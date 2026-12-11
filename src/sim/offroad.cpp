@@ -32,6 +32,61 @@ double smoothNoise(double x, double z, uint32_t seed) {
   return (a * (1.0 - ux) + b * ux) * (1.0 - uz) + (c * (1.0 - ux) + d * ux) * uz;
 }
 
+inline int floorDiv(int a, int b) {
+  const int q = a / b;
+  const int r = a % b;
+  return (r != 0 && ((r < 0) != (b < 0))) ? (q - 1) : q;
+}
+
+inline int64_t packChunkKey(int cx, int cz) {
+  return static_cast<int64_t>((static_cast<uint64_t>(static_cast<uint32_t>(cx)) << 32) |
+                              static_cast<uint64_t>(static_cast<uint32_t>(cz)));
+}
+
+inline bool isSoftSurface(OffroadSurface s) {
+  return s == OffroadSurface::Mud || s == OffroadSurface::DeepSwamp ||
+         s == OffroadSurface::DeepSnow || s == OffroadSurface::Dirt ||
+         s == OffroadSurface::RiverBed;
+}
+
+inline float baselineThicknessFor(OffroadSurface s) {
+  switch (s) {
+    case OffroadSurface::DeepSwamp: return 0.68f;
+    case OffroadSurface::Mud: return 0.50f;
+    case OffroadSurface::DeepSnow: return 0.44f;
+    case OffroadSurface::RiverBed: return 0.18f;
+    case OffroadSurface::Dirt: return 0.15f;
+    case OffroadSurface::ThinIce:
+    case OffroadSurface::ThickIce:
+    case OffroadSurface::LogBridge:
+      return 0.0f;
+  }
+  return 0.0f;
+}
+
+inline double surfaceViscosity(OffroadSurface s) {
+  switch (s) {
+    case OffroadSurface::DeepSwamp: return 1.55;
+    case OffroadSurface::Mud: return 1.05;
+    case OffroadSurface::DeepSnow: return 0.88;
+    case OffroadSurface::RiverBed: return 0.45;
+    case OffroadSurface::Dirt: return 0.34;
+    default: return 0.0;
+  }
+}
+
+void rotateByQuat(const std::array<double, 4>& q, double x, double y, double z,
+                  double& ox, double& oy, double& oz) {
+  const double qx = q[0], qy = q[1], qz = q[2], qw = q[3];
+  const double ix = qw * x + qy * z - qz * y;
+  const double iy = qw * y + qz * x - qx * z;
+  const double iz = qw * z + qx * y - qy * x;
+  const double iw = -qx * x - qy * y - qz * z;
+  ox = ix * qw + iw * -qx + iy * -qz - iz * -qy;
+  oy = iy * qw + iw * -qy + iz * -qx - ix * -qz;
+  oz = iz * qw + iw * -qz + ix * -qy - iy * -qx;
+}
+
 VehicleSpec makeOffroadSpec(const std::string& name, double mass, double wb, double track, double wr, double travel, double cgH, double torqueScale, double lowRatio, double length, double width) {
   VehicleSpec s = COMPACT_CAR;
   s.name = name;
@@ -48,7 +103,7 @@ VehicleSpec makeOffroadSpec(const std::string& name, double mass, double wb, dou
   s.damperRebound = {mass * 2.8, mass * 3.0};
   s.antiRoll = {mass * 4.5, mass * 4.0};
   s.travel = travel;
-  s.muPeak = 1.08;          // deep aggressive mud-terrain lugs
+  s.muPeak = 1.08;  // deep aggressive mud-terrain lugs
   s.slipRatioPeak = 0.18;
   s.slipAnglePeak = 0.22;
   s.rollingResistance = 0.022;
@@ -87,6 +142,39 @@ const char* surfaceName(OffroadSurface s) {
     case OffroadSurface::LogBridge: return "Log Bridge";
   }
   return "Off-Road";
+}
+
+// 2D convex polygon clipping against half-plane dot(P - origin, normal) >= margin
+struct Pt2 {
+  double x = 0.0, z = 0.0;
+};
+
+void clipConvexPoly(std::vector<Pt2>& poly, double ox, double oz, double nx, double nz, double margin) {
+  if (poly.size() < 3) return;
+  std::vector<Pt2> out;
+  out.reserve(poly.size() + 2);
+  auto dist = [&](const Pt2& p) { return (p.x - ox) * nx + (p.z - oz) * nz - margin; };
+  for (size_t i = 0; i < poly.size(); i++) {
+    const Pt2& a = poly[i];
+    const Pt2& b = poly[(i + 1) % poly.size()];
+    const double da = dist(a);
+    const double db = dist(b);
+    const bool inA = da >= 0.0;
+    const bool inB = db >= 0.0;
+    if (inA && inB) {
+      out.push_back(b);
+    } else if (inA && !inB) {
+      const double denom = da - db;
+      const double t = (std::abs(denom) > 1e-12) ? std::clamp(da / denom, 0.0, 1.0) : 0.5;
+      out.push_back({a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t});
+    } else if (!inA && inB) {
+      const double denom = da - db;
+      const double t = (std::abs(denom) > 1e-12) ? std::clamp(da / denom, 0.0, 1.0) : 0.5;
+      out.push_back({a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t});
+      out.push_back(b);
+    }
+  }
+  poly.swap(out);
 }
 
 }  // namespace
@@ -140,7 +228,16 @@ const std::vector<std::string>& offroadMaps() {
 
 // ----------------------------------------------------------------------------- OffroadTerrain
 
-OffroadTerrain::OffroadTerrain() : cells(static_cast<size_t>(GRID_N) * GRID_N) {}
+OffroadTerrain::OffroadTerrain()
+    : cells(static_cast<size_t>(GRID_N) * GRID_N),
+      voxelCols(static_cast<size_t>(VOXEL_N) * VOXEL_N),
+      voxelScratch_(static_cast<size_t>(VOXEL_N) * VOXEL_N) {}
+
+double OffroadTerrain::trailCenterX(double zl) const {
+  if (mapId == "swamp_crossing") return std::sin(zl * 0.045) * 18.0 + std::cos(zl * 0.022) * 8.0;
+  if (mapId == "frozen_river") return std::sin(zl * 0.032) * 22.0;
+  return std::sin(zl * 0.052) * 15.0 + std::sin(zl * 0.018) * 10.0;
+}
 
 void OffroadTerrain::markDirty(int gx, int gz) {
   const int x0 = std::max(0, gx - 2), x1 = std::min(GRID_N - 1, gx + 2);
@@ -154,6 +251,18 @@ void OffroadTerrain::markDirty(int gx, int gz) {
   }
 }
 
+void OffroadTerrain::markVoxelDirty(int lx, int lz) {
+  const int x0 = std::max(0, lx - 2), x1 = std::min(VOXEL_N - 1, lx + 2);
+  const int z0 = std::max(0, lz - 2), z1 = std::min(VOXEL_N - 1, lz + 2);
+  if (!voxelDirty) {
+    voxelDirtyX0 = x0; voxelDirtyZ0 = z0; voxelDirtyX1 = x1; voxelDirtyZ1 = z1;
+    voxelDirty = true;
+  } else {
+    voxelDirtyX0 = std::min(voxelDirtyX0, x0); voxelDirtyZ0 = std::min(voxelDirtyZ0, z0);
+    voxelDirtyX1 = std::max(voxelDirtyX1, x1); voxelDirtyZ1 = std::max(voxelDirtyZ1, z1);
+  }
+}
+
 void OffroadTerrain::generate(const std::string& map, double ox, double oy, double oz) {
   mapId = map;
   originX = ox;
@@ -161,19 +270,23 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
   originZ = oz;
   anchors.clear();
   checkpoints.clear();
+  voxelChunks.clear();
+  iceSlabs.clear();
+  iceSlabsDirty = true;
+  chunkClock_ = 1;
+  nextSlabId_ = 1;
+  lastBellyPenetration = 0.0;
+  lastBellyDragN = 0.0;
+  lastHighCentered = false;
+  lastWheelSinkage = {0.0f, 0.0f, 0.0f, 0.0f};
+  lastWheelMudCoat = {0.0f, 0.0f, 0.0f, 0.0f};
+  lastBodyMudCoat = 0.0f;
 
   const uint32_t seed = (map == "swamp_crossing") ? 2026u : (map == "frozen_river" ? 3033u : 1011u);
 
-  // Trail centerline x(zLocal) winding northwards from zLocal = +76 m to zLocal = -76 m
-  auto trailX = [&](double zl) -> double {
-    if (map == "swamp_crossing") return std::sin(zl * 0.045) * 18.0 + std::cos(zl * 0.022) * 8.0;
-    if (map == "frozen_river") return std::sin(zl * 0.032) * 22.0;
-    return std::sin(zl * 0.052) * 15.0 + std::sin(zl * 0.018) * 10.0;
-  };
-
   for (int gz = 0; gz < GRID_N; gz++) {
     const double zl = (static_cast<double>(gz) - GRID_N * 0.5) * CELL_M;
-    const double tx = trailX(zl);
+    const double tx = trailCenterX(zl);
     for (int gx = 0; gx < GRID_N; gx++) {
       const double xl = (static_cast<double>(gx) - GRID_N * 0.5) * CELL_M;
       const double dTrail = std::abs(xl - tx);
@@ -197,23 +310,27 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
         const bool inRiver = (zl > -22.0 && zl < 18.0);
         if (inRiver) {
           const double edge = std::min(zl + 22.0, 18.0 - zl);
-          const double depth = std::clamp(edge * 0.16, 0.0, 1.55);
+          // Smoothly sloped Arctic riverbed (max ~0.92 m depth so 8x8 wheels break through realistically without submerging the cab!)
+          const double depth = std::clamp(edge * 0.11, 0.0, 0.92);
           h = oy - depth;
           c.waterY = static_cast<float>(oy - 0.18);
-          c.flowX = 2.8f;  // brisk lateral river current!
-          c.flowZ = 0.25f;
-          // Safe thick-ice crossing follows the trail; straying off puts you onto thin cracking ice!
-          if (dTrail < 6.0) {
+          c.flowX = 2.6f;  // brisk lateral river current
+          c.flowZ = 0.22f;
+          if (edge < 2.2) {
+            // Snowy bank lip smoothly descending to river ice
+            c.surface = OffroadSurface::DeepSnow;
+            h = oy + (2.2 - edge) * 0.16 - 0.12;
+          } else if (dTrail < 5.5) {
             c.surface = OffroadSurface::ThickIce;
-          } else if (dTrail < 16.0) {
+          } else if (dTrail < 17.0) {
             c.surface = OffroadSurface::ThinIce;
           } else {
             c.surface = OffroadSurface::RiverBed;
             c.iceIntegrity = 0.0f;  // open rushing water
           }
         } else {
-          c.surface = (dTrail < 9.0) ? OffroadSurface::DeepSnow : OffroadSurface::DeepSnow;
-          if (dTrail < 5.0) h = oy + 0.35 + (n2 - 0.5) * 0.25;
+          c.surface = OffroadSurface::DeepSnow;
+          if (dTrail < 5.0) h = oy + 0.30 + (n2 - 0.5) * 0.22;
         }
       } else if (map == "swamp_crossing") {
         // Low waterlogged peat bog with deep suction pits & short corduroy log bridge around zl = -5..+5
@@ -222,16 +339,16 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
           h = oy + 0.18;
           c.surface = OffroadSurface::LogBridge;
         } else if (zl > -48.0 && zl < 44.0 && dTrail < 14.0) {
-          const double bogDip = 0.35 + 0.45 * n1;
-          h = oy - bogDip + (n2 - 0.5) * 0.22;
-          c.waterY = static_cast<float>(oy - 0.12);
+          const double bogDip = 0.28 + 0.36 * n1;
+          h = oy - bogDip + (n2 - 0.5) * 0.20;
+          c.waterY = static_cast<float>(oy - 0.42);
           c.surface = (dTrail < 7.5 || n1 > 0.48) ? OffroadSurface::DeepSwamp : OffroadSurface::Mud;
-          c.rutDepth = static_cast<float>((dTrail < 4.0) ? 0.12 * n2 : 0.0);
+          c.rutDepth = static_cast<float>((dTrail < 4.0) ? 0.08 * n2 : 0.0);
         } else {
           c.surface = (dTrail < 6.5) ? OffroadSurface::Mud : OffroadSurface::Dirt;
         }
       } else {
-        // "mud_taiga": MudRunner classic! Deep mud pits, shallow creek crossing at zl = -14..-2, hill climbs!
+        // "mud_taiga": MudRunner classic! Deep mud pits, shallow creek crossing at zl = -14..-2, hill climbs
         const bool inCreek = (zl > -15.0 && zl < -1.0);
         if (inCreek) {
           const double edge = std::min(zl + 15.0, -1.0 - zl);
@@ -240,27 +357,24 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
           c.flowX = 1.9f;
           c.surface = OffroadSurface::RiverBed;
         } else if (dTrail < 6.2) {
-          // Alternating deep mud pits, corduroy log bridges, and rutted forest tracks
-          const bool pit = (zl > 14.0 && zl < 42.0) || (zl > -52.0 && zl < -24.0);
+          // Smoothly blended deep mud pits, corduroy log bridge, and rolling forest logging tracks (zero abrupt step cliffs!)
+          auto smooth01 = [](double a, double b, double x) {
+            const double t = std::clamp((x - a) / std::max(1e-6, b - a), 0.0, 1.0);
+            return t * t * (3.0 - 2.0 * t);
+          };
+          const double pitS = smooth01(12.0, 18.0, zl) * (1.0 - smooth01(38.0, 44.0, zl));
+          const double pitN = smooth01(-54.0, -48.0, zl) * (1.0 - smooth01(-28.0, -22.0, zl));
+          const double pitBlend = std::max(pitS, pitN);
           const bool corduroy = (zl > -20.0 && zl <= -15.0 && dTrail < 2.9);
           if (corduroy) {
             h = oy + 0.14;
             c.surface = OffroadSurface::LogBridge;
-          } else if (pit) {
-            h = oy - 0.18 + (n2 - 0.5) * 0.26;
-            c.waterY = static_cast<float>(oy - 0.14);
-            c.surface = (n1 > 0.58) ? OffroadSurface::DeepSwamp : OffroadSurface::Mud;
-            const double trackDist = std::abs(dTrail - 1.05);
-            const double trackRut = std::max(0.0, 1.0 - trackDist / 0.85) * 0.11;
-            c.rutDepth = static_cast<float>(0.08 * n2 + trackRut);
           } else {
-            h = oy + 0.30 + std::sin(zl * 0.06) * 1.15 + (n2 - 0.5) * 0.22;
-            c.surface = OffroadSurface::Mud;
-            // Natural worn logging ruts along the trail
-            const double trackDist = std::abs(dTrail - 1.05);
-            if (trackDist < 0.85) {
-              c.rutDepth = static_cast<float>((1.0 - trackDist / 0.85) * (0.06 + 0.05 * n2));
-            }
+            const double hillY = oy + 0.30 + std::sin(zl * 0.06) * 1.05 + (n2 - 0.5) * 0.20;
+            const double pitY = oy + 0.10 + (n2 - 0.5) * 0.16;
+            h = hillY * (1.0 - pitBlend) + pitY * pitBlend;
+            c.waterY = static_cast<float>(oy - 10.0);
+            c.surface = (pitBlend > 0.5 && n1 > 0.62) ? OffroadSurface::DeepSwamp : OffroadSurface::Mud;
           }
         } else {
           c.surface = OffroadSurface::Dirt;
@@ -270,9 +384,9 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
     }
   }
 
-  // Place roadside pine trees, wooden winch posts & boulders as real winch anchor points every ~10 m!
+  // Place roadside trees & boulders as real winch anchor points every ~9.5 m
   for (double zl = 68.0; zl >= -68.0; zl -= 9.5) {
-    const double tx = trailX(zl);
+    const double tx = trailCenterX(zl);
     for (const double side : {-1.0, 1.0}) {
       const double ax = ox + tx + side * (7.2 + hash2(static_cast<int>(zl), side > 0 ? 1 : 2, seed) * 5.0);
       const double az = oz + zl;
@@ -285,9 +399,9 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
     }
   }
 
-  // Spawn at southern trailhead facing north (-Z); 3 sequential trail checkpoints!
+  // Spawn at southern trailhead facing north (-Z); 3 sequential trail checkpoints
   const double startZ = 66.0;
-  spawnX = ox + trailX(startZ);
+  spawnX = ox + trailCenterX(startZ);
   spawnZ = oz + startZ;
   int sgx = GRID_N / 2, sgz = GRID_N - 10;
   inGrid(spawnX, spawnZ, sgx, sgz);
@@ -295,12 +409,16 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
   spawnYaw = 0.0;
 
   for (const double cz : {24.0, -14.0, -58.0}) {
-    const double cx = ox + trailX(cz);
+    const double cx = ox + trailCenterX(cz);
     const double wz = oz + cz;
     int cgx = 0, cgz = 0;
     const double cy = inGrid(cx, wz, cgx, cgz) ? cellSurfaceY(cgx, cgz) : oy;
     checkpoints.push_back({cx, cy, wz});
   }
+
+  // Initialize high-resolution 15 cm sliding voxel grid centered on spawn
+  voxelReady = false;
+  recenterVoxelWindow(spawnX, spawnZ, true);
 
   meshDirty = true;
   dirtyX0 = 0; dirtyZ0 = 0; dirtyX1 = GRID_N - 1; dirtyZ1 = GRID_N - 1;
@@ -320,8 +438,857 @@ double OffroadTerrain::cellSurfaceY(int gx, int gz) const {
   return static_cast<double>(c.baseH) + static_cast<double>(c.bermH) - static_cast<double>(c.rutDepth);
 }
 
+double OffroadTerrain::coarseSurfaceY(double x, double z) const {
+  const double fx = (x - originX) / CELL_M + GRID_N * 0.5;
+  const double fz = (z - originZ) / CELL_M + GRID_N * 0.5;
+  const int gx = std::clamp(static_cast<int>(std::floor(fx)), 0, GRID_N - 2);
+  const int gz = std::clamp(static_cast<int>(std::floor(fz)), 0, GRID_N - 2);
+  const double tx = std::clamp(fx - gx, 0.0, 1.0);
+  const double tz = std::clamp(fz - gz, 0.0, 1.0);
+  const double h00 = cellSurfaceY(gx, gz);
+  const double h10 = cellSurfaceY(gx + 1, gz);
+  const double h01 = cellSurfaceY(gx, gz + 1);
+  const double h11 = cellSurfaceY(gx + 1, gz + 1);
+  return (h00 * (1.0 - tx) + h10 * tx) * (1.0 - tz) + (h01 * (1.0 - tx) + h11 * tx) * tz;
+}
+
+// ----------------------------------------------------------------------------- Layered Voxel Columns & Persistent 16x16 m Chunks
+
+bool OffroadTerrain::inVoxelGlobal(int ix, int iz, int& lx, int& lz) const {
+  if (!voxelReady) return false;
+  lx = ix - voxelOriginIx;
+  lz = iz - voxelOriginIz;
+  return lx >= 0 && lx < VOXEL_N && lz >= 0 && lz < VOXEL_N;
+}
+
+bool OffroadTerrain::inVoxelGrid(double wx, double wz, int& lx, int& lz) const {
+  if (!voxelReady) return false;
+  const int ix = static_cast<int>(std::floor(wx / VOXEL_CELL_M + 0.5));
+  const int iz = static_cast<int>(std::floor(wz / VOXEL_CELL_M + 0.5));
+  return inVoxelGlobal(ix, iz, lx, lz);
+}
+
+void OffroadTerrain::generateBaselineColumn(int ix, int iz, VoxelColumn& out) const {
+  const double wx = static_cast<double>(ix) * VOXEL_CELL_M;
+  const double wz = static_cast<double>(iz) * VOXEL_CELL_M;
+
+  int gx = 0, gz = 0;
+  inGrid(wx, wz, gx, gz);
+  gx = std::clamp(gx, 0, GRID_N - 1);
+  gz = std::clamp(gz, 0, GRID_N - 1);
+  const Cell& cc = cellAt(gx, gz);
+
+  // Bilinearly interpolated coarse elevation (without coarse runtime rut/berm so voxel layer owns all detail)
+  const double fx = (wx - originX) / CELL_M + GRID_N * 0.5;
+  const double fz = (wz - originZ) / CELL_M + GRID_N * 0.5;
+  const int g0x = std::clamp(static_cast<int>(std::floor(fx)), 0, GRID_N - 2);
+  const int g0z = std::clamp(static_cast<int>(std::floor(fz)), 0, GRID_N - 2);
+  const double tx = std::clamp(fx - g0x, 0.0, 1.0);
+  const double tz = std::clamp(fz - g0z, 0.0, 1.0);
+
+  auto baseYAt = [&](int cx, int cz) -> double {
+    const Cell& c = cellAt(cx, cz);
+    if ((c.surface == OffroadSurface::ThinIce || c.surface == OffroadSurface::ThickIce) && c.iceIntegrity > 0.25f) {
+      return static_cast<double>(c.waterY) + 0.05;
+    }
+    return static_cast<double>(c.baseH);
+  };
+  const double h00 = baseYAt(g0x, g0z);
+  const double h10 = baseYAt(g0x + 1, g0z);
+  const double h01 = baseYAt(g0x, g0z + 1);
+  const double h11 = baseYAt(g0x + 1, g0z + 1);
+  double surfY = (h00 * (1.0 - tx) + h10 * tx) * (1.0 - tz) + (h01 * (1.0 - tx) + h11 * tx) * tz;
+
+  // Fine organic 15 cm micro-undulation on natural ground (flat on ice & log bridges)
+  const bool rigidDeck = (cc.surface == OffroadSurface::ThinIce || cc.surface == OffroadSurface::ThickIce || cc.surface == OffroadSurface::LogBridge);
+  if (!rigidDeck) {
+    const double micro = (smoothNoise(wx * 0.72 + 17.0, wz * 0.72 - 11.0, 7717u) - 0.5) * 0.048 +
+                         (smoothNoise(wx * 1.95 - 5.0, wz * 1.95 + 23.0, 9913u) - 0.5) * 0.018;
+    surfY += micro;
+  }
+
+  const float thick = baselineThicknessFor(cc.surface);
+  out.surface = cc.surface;
+  out.baseThickness = thick;
+  out.mudThickness = thick;
+  out.hardpanH = static_cast<float>(surfY) - thick;
+  out.compaction = (cc.surface == OffroadSurface::Dirt) ? 0.35f : 0.08f;
+  out.treadStamp = 0.0f;
+  out.treadAngle = 0.0f;
+  out.dirty = 0;
+
+  // Initial groundwater puddle fill where natural bog depression lies below water table
+  const double waterDiff = static_cast<double>(cc.waterY) - surfY;
+  out.waterFill = (!rigidDeck && cc.surface != OffroadSurface::DeepSnow && waterDiff > 0.005)
+                      ? static_cast<float>(std::min(waterDiff, 0.65))
+                      : 0.0f;
+}
+
+void OffroadTerrain::saveColumnToChunk(int ix, int iz, const VoxelColumn& col) {
+  if (!col.dirty) return;
+  const int cx = floorDiv(ix, CHUNK_CELLS);
+  const int cz = floorDiv(iz, CHUNK_CELLS);
+  const int rx = ix - cx * CHUNK_CELLS;
+  const int rz = iz - cz * CHUNK_CELLS;
+  const int64_t key = packChunkKey(cx, cz);
+
+  auto it = voxelChunks.find(key);
+  if (it == voxelChunks.end()) {
+    VoxelChunk ch;
+    ch.cx = cx;
+    ch.cz = cz;
+    ch.lastUsedTick = ++chunkClock_;
+    ch.cells.resize(static_cast<size_t>(CHUNK_CELLS) * CHUNK_CELLS);
+    it = voxelChunks.emplace(key, std::move(ch)).first;
+    evictOldChunks();
+  } else {
+    it->second.lastUsedTick = ++chunkClock_;
+  }
+  VoxelChunkCell& dst = it->second.cells[static_cast<size_t>(rz) * CHUNK_CELLS + static_cast<size_t>(rx)];
+  dst.mudThickness = col.mudThickness;
+  dst.waterFill = col.waterFill;
+  dst.compaction = col.compaction;
+  dst.treadStamp = col.treadStamp;
+  dst.treadAngle = col.treadAngle;
+  dst.modified = 1;
+}
+
+void OffroadTerrain::applyChunkOverlay(int ix, int iz, VoxelColumn& col) {
+  const int cx = floorDiv(ix, CHUNK_CELLS);
+  const int cz = floorDiv(iz, CHUNK_CELLS);
+  const int64_t key = packChunkKey(cx, cz);
+  auto it = voxelChunks.find(key);
+  if (it == voxelChunks.end()) return;
+  it->second.lastUsedTick = ++chunkClock_;
+  const int rx = ix - cx * CHUNK_CELLS;
+  const int rz = iz - cz * CHUNK_CELLS;
+  const VoxelChunkCell& src = it->second.cells[static_cast<size_t>(rz) * CHUNK_CELLS + static_cast<size_t>(rx)];
+  if (!src.modified) return;
+  col.mudThickness = src.mudThickness;
+  col.waterFill = src.waterFill;
+  col.compaction = src.compaction;
+  col.treadStamp = src.treadStamp;
+  col.treadAngle = src.treadAngle;
+  col.dirty = 1;
+}
+
+void OffroadTerrain::evictOldChunks() {
+  while (voxelChunks.size() > MAX_CACHED_CHUNKS) {
+    auto oldest = voxelChunks.end();
+    for (auto it = voxelChunks.begin(); it != voxelChunks.end(); ++it) {
+      if (oldest == voxelChunks.end() || it->second.lastUsedTick < oldest->second.lastUsedTick) {
+        oldest = it;
+      }
+    }
+    if (oldest == voxelChunks.end()) break;
+    voxelChunks.erase(oldest);
+  }
+}
+
+void OffroadTerrain::flushActiveVoxelsToChunks() {
+  if (!voxelReady) return;
+  for (int lz = 0; lz < VOXEL_N; lz++) {
+    const int iz = voxelOriginIz + lz;
+    for (int lx = 0; lx < VOXEL_N; lx++) {
+      const VoxelColumn& col = voxelAt(lx, lz);
+      if (col.dirty) saveColumnToChunk(voxelOriginIx + lx, iz, col);
+    }
+  }
+}
+
+void OffroadTerrain::recenterVoxelWindow(double wx, double wz, bool force) {
+  const int centerIx = static_cast<int>(std::floor(wx / VOXEL_CELL_M + 0.5));
+  const int centerIz = static_cast<int>(std::floor(wz / VOXEL_CELL_M + 0.5));
+  const int newOx = centerIx - VOXEL_N / 2;
+  const int newOz = centerIz - VOXEL_N / 2;
+
+  if (voxelReady && !force) {
+    // Recenter only once the vehicle moves >= 3.0 m (20 cells) from active window center
+    if (std::abs(newOx - voxelOriginIx) < 20 && std::abs(newOz - voxelOriginIz) < 20) return;
+  }
+
+  if (voxelReady) {
+    // Persist every modified column leaving (or inside) the active window into 16x16 m world chunks
+    for (int lz = 0; lz < VOXEL_N; lz++) {
+      const int iz = voxelOriginIz + lz;
+      for (int lx = 0; lx < VOXEL_N; lx++) {
+        const VoxelColumn& col = voxelAt(lx, lz);
+        if (col.dirty) saveColumnToChunk(voxelOriginIx + lx, iz, col);
+      }
+    }
+  }
+
+  for (int lz = 0; lz < VOXEL_N; lz++) {
+    const int iz = newOz + lz;
+    for (int lx = 0; lx < VOXEL_N; lx++) {
+      const int ix = newOx + lx;
+      VoxelColumn& dst = voxelScratch_[static_cast<size_t>(lz) * VOXEL_N + static_cast<size_t>(lx)];
+      if (voxelReady && !force) {
+        const int olx = ix - voxelOriginIx;
+        const int olz = iz - voxelOriginIz;
+        if (olx >= 0 && olx < VOXEL_N && olz >= 0 && olz < VOXEL_N) {
+          dst = voxelAt(olx, olz);
+          continue;
+        }
+      }
+      generateBaselineColumn(ix, iz, dst);
+      applyChunkOverlay(ix, iz, dst);
+    }
+  }
+
+  voxelCols.swap(voxelScratch_);
+  voxelOriginIx = newOx;
+  voxelOriginIz = newOz;
+  voxelReady = true;
+  voxelWindowVersion++;
+  voxelDirty = true;
+  voxelFullDirty = true;
+  voxelDirtyX0 = 0;
+  voxelDirtyZ0 = 0;
+  voxelDirtyX1 = VOXEL_N - 1;
+  voxelDirtyZ1 = VOXEL_N - 1;
+}
+
+bool OffroadTerrain::sampleVoxelAt(double wx, double wz, VoxelColumn& out) const {
+  int lx = 0, lz = 0;
+  if (!inVoxelGrid(wx, wz, lx, lz)) return false;
+  out = voxelAt(lx, lz);
+  return true;
+}
+
+double OffroadTerrain::voxelSurfaceY(double wx, double wz) const {
+  if (!voxelReady) return coarseSurfaceY(wx, wz);
+  const double fx = wx / VOXEL_CELL_M - static_cast<double>(voxelOriginIx);
+  const double fz = wz / VOXEL_CELL_M - static_cast<double>(voxelOriginIz);
+  const int lx = static_cast<int>(std::floor(fx));
+  const int lz = static_cast<int>(std::floor(fz));
+  if (lx < 0 || lx >= VOXEL_N - 1 || lz < 0 || lz >= VOXEL_N - 1) {
+    return coarseSurfaceY(wx, wz);
+  }
+  const double tx = fx - lx;
+  const double tz = fz - lz;
+  const double h00 = static_cast<double>(voxelAt(lx, lz).surfaceY());
+  const double h10 = static_cast<double>(voxelAt(lx + 1, lz).surfaceY());
+  const double h01 = static_cast<double>(voxelAt(lx, lz + 1).surfaceY());
+  const double h11 = static_cast<double>(voxelAt(lx + 1, lz + 1).surfaceY());
+  return (h00 * (1.0 - tx) + h10 * tx) * (1.0 - tz) + (h01 * (1.0 - tx) + h11 * tx) * tz;
+}
+
+double OffroadTerrain::mudVolumeInBox(double x0, double z0, double x1, double z1) const {
+  if (!voxelReady) return 0.0;
+  const double minX = std::min(x0, x1), maxX = std::max(x0, x1);
+  const double minZ = std::min(z0, z1), maxZ = std::max(z0, z1);
+  const int lx0 = std::clamp(static_cast<int>(std::floor(minX / VOXEL_CELL_M)) - voxelOriginIx, 0, VOXEL_N - 1);
+  const int lx1 = std::clamp(static_cast<int>(std::ceil(maxX / VOXEL_CELL_M)) - voxelOriginIx, 0, VOXEL_N - 1);
+  const int lz0 = std::clamp(static_cast<int>(std::floor(minZ / VOXEL_CELL_M)) - voxelOriginIz, 0, VOXEL_N - 1);
+  const int lz1 = std::clamp(static_cast<int>(std::ceil(maxZ / VOXEL_CELL_M)) - voxelOriginIz, 0, VOXEL_N - 1);
+  double sumH = 0.0;
+  for (int lz = lz0; lz <= lz1; lz++) {
+    const double wz = voxelWorldZ(lz);
+    if (wz < minZ || wz > maxZ) continue;
+    for (int lx = lx0; lx <= lx1; lx++) {
+      const double wx = voxelWorldX(lx);
+      if (wx < minX || wx > maxX) continue;
+      sumH += static_cast<double>(voxelAt(lx, lz).mudThickness);
+    }
+  }
+  return sumH * VOXEL_CELL_M * VOXEL_CELL_M;
+}
+
+double OffroadTerrain::seepageTableY(double wx, double wz, const VoxelColumn& col, double coarseWaterY) const {
+  if (col.surface == OffroadSurface::DeepSnow || col.surface == OffroadSurface::LogBridge ||
+      col.surface == OffroadSurface::ThinIce || col.surface == OffroadSurface::ThickIce) {
+    return -1e6;
+  }
+  const double initialY = static_cast<double>(col.hardpanH + col.baseThickness);
+  if (col.surface == OffroadSurface::DeepSwamp) {
+    return std::max(coarseWaterY, initialY - 0.025);
+  }
+  if (col.surface == OffroadSurface::Mud) {
+    // Mud ruts deeper than ~4.5 cm pool glistening sky-reflecting groundwater in the rut trough
+    return std::max(coarseWaterY, initialY - 0.045);
+  }
+  if (col.surface == OffroadSurface::RiverBed) {
+    return coarseWaterY;
+  }
+  (void)wx;
+  (void)wz;
+  return coarseWaterY;
+}
+
+double OffroadTerrain::sculptWheelPatch(double wx, double wz, double fwdX, double fwdZ, double sideOutX, double sideOutZ,
+                                        double tireHalfW, double tireHalfL, double digAmount, double slip, double dt,
+                                        bool allowWaterSeepage, double* outMaxRut) {
+  if (!voxelReady || digAmount <= 0.0) return 0.0;
+
+  const double maxReach = std::max(tireHalfW + 0.56, tireHalfL + 0.48);
+  const int radCells = static_cast<int>(std::ceil(maxReach / VOXEL_CELL_M)) + 1;
+  int clx = 0, clz = 0;
+  if (!inVoxelGrid(wx, wz, clx, clz)) return 0.0;
+
+  const float treadHeading = static_cast<float>(std::atan2(fwdX, fwdZ));
+  float totalDisplaced = 0.0f;
+  double localMaxRut = 0.0;
+
+  struct BermCand {
+    int lx = 0;
+    int lz = 0;
+    float w = 0.0f;
+  };
+  std::array<BermCand, 192> cands{};
+  int candCount = 0;
+
+  const int lxMin = std::max(1, clx - radCells);
+  const int lxMax = std::min(VOXEL_N - 2, clx + radCells);
+  const int lzMin = std::max(1, clz - radCells);
+  const int lzMax = std::min(VOXEL_N - 2, clz + radCells);
+
+  // Pass 1: Smooth Gaussian/cosine excavation inside tire footprint (eliminates 15 cm diagonal stair-stepping)
+  const double cutHalfW = tireHalfW * 1.18;
+  const double cutHalfL = tireHalfL * 1.12;
+  for (int lz = lzMin; lz <= lzMax; lz++) {
+    const double cz = voxelWorldZ(lz);
+    const double dz = cz - wz;
+    for (int lx = lxMin; lx <= lxMax; lx++) {
+      const double cx = voxelWorldX(lx);
+      const double dx = cx - wx;
+      const double u = dx * sideOutX + dz * sideOutZ;  // +u outward berm, -u inner central crown ridge
+      const double v = dx * fwdX + dz * fwdZ;          // +v forward bow wave
+
+      VoxelColumn& col = voxelAt(lx, lz);
+      if (!isSoftSurface(col.surface) || col.baseThickness <= 0.005f) continue;
+
+      if (std::abs(u) <= cutHalfW && std::abs(v) <= cutHalfL) {
+        const double nu = std::abs(u) / std::max(0.05, cutHalfW);
+        const double nv = std::abs(v) / std::max(0.05, cutHalfL);
+        // Raised-cosine cross-section for soft rounded organic rut shoulders
+        const double wu = 0.5 * (1.0 + std::cos(PI_V * nu));
+        const double wv = 0.5 * (1.0 + std::cos(PI_V * nv));
+        const double w = wu * wv;
+        if (w > 0.01 && col.mudThickness > 0.004f) {
+          const double compFactor = 1.0 - 0.56 * static_cast<double>(col.compaction);
+          // Limit single-pass bottom depth organically so ruts look deep (18-36 cm) without trenching to zero instantly
+          const float floorMin = std::max(0.0f, col.baseThickness - 0.36f);
+          const float avail = std::max(0.0f, col.mudThickness - floorMin);
+          const float wantDig = static_cast<float>(digAmount * w * compFactor);
+          const float dMud = std::min(avail, wantDig);
+          if (dMud > 1e-6f) {
+            col.mudThickness -= dMud;
+            totalDisplaced += dMud;
+            col.dirty = 1;
+            markVoxelDirty(lx, lz);
+          }
+          if (slip > 1.1) {
+            col.compaction = std::max(0.0f, col.compaction - static_cast<float>(0.24 * dt * w));
+          } else {
+            col.compaction = std::min(1.0f, col.compaction + static_cast<float>(0.32 * dt * w));
+          }
+          col.treadStamp = std::min(1.0f, col.treadStamp + static_cast<float>(0.90 * wu * wv));
+          col.treadAngle = treadHeading;
+          localMaxRut = std::max(localMaxRut, static_cast<double>(col.rutDepth()));
+        }
+      } else if (candCount < static_cast<int>(cands.size())) {
+        // Subtle organic clumpy mud variation on extruded berms (0.82 .. 1.18)
+        const double clump = 0.84 + 0.32 * smoothNoise(cx * 2.1 + 7.0, cz * 2.1 - 3.0, 5113u);
+        double weight = 0.0;
+        // Zone A: Outer sidewall extruded berm (broad soft shoulder)
+        if (u > cutHalfW && u <= cutHalfW + 0.54 && std::abs(v) <= cutHalfL + 0.20) {
+          const double tLat = std::sin(PI_V * std::clamp((u - cutHalfW) / 0.54, 0.0, 1.0));
+          const double tLon = 1.0 - std::max(0.0, std::abs(v) - cutHalfL) / 0.20;
+          weight = 0.44 * (0.20 + 0.80 * tLat) * tLon * clump;
+        }
+        // Zone B: Inner sidewall / raised central crown ridge between left & right tracks
+        else if (u < -cutHalfW && u >= -(cutHalfW + 0.62) && std::abs(v) <= cutHalfL + 0.20) {
+          const double tLat = std::sin(PI_V * std::clamp((-u - cutHalfW) / 0.62, 0.0, 1.0));
+          const double tLon = 1.0 - std::max(0.0, std::abs(v) - cutHalfL) / 0.20;
+          weight = 0.42 * (0.20 + 0.80 * tLat) * tLon * clump;
+        }
+        // Zone C: Forward bow wave pushed ahead of the rolling tire
+        else if (v > cutHalfL && v <= cutHalfL + 0.45 && std::abs(u) <= cutHalfW + 0.20) {
+          const double tLon = std::sin(PI_V * std::clamp((v - cutHalfL) / 0.45, 0.0, 1.0));
+          const double tLat = 1.0 - std::max(0.0, std::abs(u) - cutHalfW) / 0.20;
+          weight = 0.14 * (0.25 + 0.75 * tLon) * tLat * clump;
+        }
+        if (weight > 1e-4) {
+          cands[static_cast<size_t>(candCount++)] = BermCand{lx, lz, static_cast<float>(weight)};
+        }
+      }
+    }
+  }
+
+  // Pass 2: Strictly volume-conserving redistribution into berms, central crown ridge, and bow wave
+  if (totalDisplaced > 1e-6f && candCount > 0) {
+    float remaining = totalDisplaced;
+    for (int pass = 0; pass < 3 && remaining > 1e-6f; pass++) {
+      float wSum = 0.0f;
+      for (int k = 0; k < candCount; k++) {
+        const VoxelColumn& dst = voxelAt(cands[static_cast<size_t>(k)].lx, cands[static_cast<size_t>(k)].lz);
+        const float cap = dst.baseThickness + 0.20f;
+        if (dst.mudThickness < cap - 1e-5f) wSum += cands[static_cast<size_t>(k)].w;
+      }
+      if (wSum <= 1e-6f) break;
+      float added = 0.0f;
+      for (int k = 0; k < candCount; k++) {
+        const BermCand& c = cands[static_cast<size_t>(k)];
+        VoxelColumn& dst = voxelAt(c.lx, c.lz);
+        const float cap = dst.baseThickness + 0.20f;
+        const float room = cap - dst.mudThickness;
+        if (room <= 1e-5f) continue;
+        const float dAdd = std::min(room, remaining * (c.w / wSum));
+        dst.mudThickness += dAdd;
+        dst.dirty = 1;
+        if (dst.bermLift() > 0.015f) dst.waterFill = 0.0f;
+        markVoxelDirty(c.lx, c.lz);
+        added += dAdd;
+      }
+      remaining -= added;
+    }
+
+    // Pass 2b: Strictly volume-conserving 1-pass viscous mud slump smoothing (removes diagonal voxel jaggies!)
+    const float kSlump = 0.075f;
+    for (int lz = lxMin <= lxMax ? lzMin : lzMax; lz < lzMax; lz++) {
+      for (int lx = lxMin; lx < lxMax; lx++) {
+        VoxelColumn& a = voxelAt(lx, lz);
+        if (!a.dirty || !isSoftSurface(a.surface)) continue;
+        // Pairwise symmetric transfer with +X neighbor (exact zero net volume change!)
+        VoxelColumn& b = voxelAt(lx + 1, lz);
+        if (isSoftSurface(b.surface) && b.baseThickness > 0.005f) {
+          const float diff = (a.mudThickness - a.baseThickness) - (b.mudThickness - b.baseThickness);
+          float flux = diff * kSlump;
+          flux = std::clamp(flux, -b.mudThickness * 0.25f, a.mudThickness * 0.25f);
+          a.mudThickness -= flux;
+          b.mudThickness += flux;
+          b.dirty = 1;
+          markVoxelDirty(lx + 1, lz);
+        }
+        // Pairwise symmetric transfer with +Z neighbor (exact zero net volume change!)
+        VoxelColumn& d = voxelAt(lx, lz + 1);
+        if (isSoftSurface(d.surface) && d.baseThickness > 0.005f) {
+          const float diff = (a.mudThickness - a.baseThickness) - (d.mudThickness - d.baseThickness);
+          float flux = diff * kSlump;
+          flux = std::clamp(flux, -d.mudThickness * 0.25f, a.mudThickness * 0.25f);
+          a.mudThickness -= flux;
+          d.mudThickness += flux;
+          d.dirty = 1;
+          markVoxelDirty(lx, lz + 1);
+        }
+      }
+    }
+  }
+
+  // Pass 3: Dynamic water seepage into deep ruts below local groundwater table
+  if (allowWaterSeepage) {
+    int gx = 0, gz = 0;
+    inGrid(wx, wz, gx, gz);
+    gx = std::clamp(gx, 0, GRID_N - 1);
+    gz = std::clamp(gz, 0, GRID_N - 1);
+    const double coarseWaterY = static_cast<double>(cellAt(gx, gz).waterY);
+    const double seepAlpha = std::min(1.0, dt * 4.5);
+
+    for (int lz = lzMin; lz <= lzMax; lz++) {
+      const double cz = voxelWorldZ(lz);
+      for (int lx = lxMin; lx <= lxMax; lx++) {
+        VoxelColumn& col = voxelAt(lx, lz);
+        if (!col.dirty) continue;
+        const double cx = voxelWorldX(lx);
+        const double seepY = seepageTableY(cx, cz, col, coarseWaterY);
+        const double targetW = std::max(0.0, seepY - static_cast<double>(col.surfaceY()));
+        const float nextW = static_cast<float>(col.waterFill + (targetW - col.waterFill) * seepAlpha);
+        if (std::abs(nextW - col.waterFill) > 1e-4f) {
+          col.waterFill = std::clamp(nextW, 0.0f, 0.55f);
+          markVoxelDirty(lx, lz);
+        }
+      }
+    }
+  }
+
+  if (outMaxRut) *outMaxRut = std::max(*outMaxRut, localMaxRut);
+  return static_cast<double>(totalDisplaced) * VOXEL_CELL_M * VOXEL_CELL_M;
+}
+
+// ----------------------------------------------------------------------------- Dynamic Voronoi Fracturing Buoyant River Ice
+
+int OffroadTerrain::fractureIceZone(double wx, double wz, double radius) {
+  int cgx = 0, cgz = 0;
+  if (!inGrid(wx, wz, cgx, cgz)) return 0;
+  const Cell& centerCell = cellAt(cgx, cgz);
+  const double waterY = (centerCell.waterY > originY - 5.0f) ? static_cast<double>(centerCell.waterY) : (originY - 0.18);
+  const float flowX = centerCell.flowX;
+  const float flowZ = centerCell.flowZ;
+
+  // Shatter coarse cells inside fracture zone so open icy water is exposed below the 3D slabs
+  const int coarseRad = static_cast<int>(std::ceil(radius / CELL_M));
+  for (int dz = -coarseRad; dz <= coarseRad; dz++) {
+    for (int dx = -coarseRad; dx <= coarseRad; dx++) {
+      const int nx = std::clamp(cgx + dx, 0, GRID_N - 1);
+      const int nz = std::clamp(cgz + dz, 0, GRID_N - 1);
+      const double d = std::hypot(worldX(nx) - wx, worldZ(nz) - wz);
+      if (d <= radius * 1.05) {
+        Cell& nc = cellAt(nx, nz);
+        if (nc.surface == OffroadSurface::ThinIce || nc.surface == OffroadSurface::ThickIce) {
+          nc.iceIntegrity = 0.0f;
+          markDirty(nx, nz);
+        }
+      }
+    }
+  }
+
+  // Drop voxel columns inside the fractured hole down to riverbed elevation so clipmap reveals dark icy water
+  if (voxelReady) {
+    int clx = 0, clz = 0;
+    if (inVoxelGrid(wx, wz, clx, clz)) {
+      const int vRad = static_cast<int>(std::ceil((radius * 0.96) / VOXEL_CELL_M));
+      const int lx0 = std::max(0, clx - vRad), lx1 = std::min(VOXEL_N - 1, clx + vRad);
+      const int lz0 = std::max(0, clz - vRad), lz1 = std::min(VOXEL_N - 1, clz + vRad);
+      for (int lz = lz0; lz <= lz1; lz++) {
+        const double vz = voxelWorldZ(lz);
+        for (int lx = lx0; lx <= lx1; lx++) {
+          const double vx = voxelWorldX(lx);
+          const double d = std::hypot(vx - wx, vz - wz);
+          // Irregular jagged ice-sheet perimeter
+          const double ang = std::atan2(vz - wz, vx - wx);
+          const double jaggedR = radius * (0.86 + 0.14 * std::sin(ang * 5.0 + wx * 0.7) * std::cos(ang * 3.0 - wz * 0.5));
+          if (d <= jaggedR) {
+            VoxelColumn& vc = voxelAt(lx, lz);
+            if (vc.surface == OffroadSurface::ThinIce || vc.surface == OffroadSurface::ThickIce) {
+              int gx = 0, gz = 0;
+              inGrid(vx, vz, gx, gz);
+              gx = std::clamp(gx, 0, GRID_N - 1);
+              gz = std::clamp(gz, 0, GRID_N - 1);
+              vc.surface = OffroadSurface::RiverBed;
+              vc.hardpanH = cellAt(gx, gz).baseH;
+              vc.mudThickness = 0.0f;
+              vc.baseThickness = 0.0f;
+              vc.waterFill = static_cast<float>(std::max(0.0, waterY - static_cast<double>(vc.hardpanH)));
+              vc.dirty = 1;
+              markVoxelDirty(lx, lz);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Generate 12 deterministic radial Voronoi seed points around (wx, wz)
+  const uint32_t seed = static_cast<uint32_t>(std::lround(wx * 13.0) * 73856093 ^ std::lround(wz * 13.0) * 19349663 ^ nextSlabId_ * 83492791);
+  constexpr int NUM_SEEDS = 12;
+  std::array<Pt2, NUM_SEEDS> seeds{};
+  for (int i = 0; i < 4; i++) {
+    const double baseAng = (2.0 * PI_V * i / 4.0) + (hash2(i, 1, seed) - 0.5) * 0.55;
+    const double r = radius * (0.22 + 0.16 * hash2(i, 2, seed));
+    seeds[static_cast<size_t>(i)] = {std::cos(baseAng) * r, std::sin(baseAng) * r};
+  }
+  for (int i = 0; i < 8; i++) {
+    const double baseAng = (2.0 * PI_V * i / 8.0) + 0.22 + (hash2(i + 10, 3, seed) - 0.5) * 0.32;
+    const double r = radius * (0.58 + 0.22 * hash2(i + 10, 4, seed));
+    seeds[static_cast<size_t>(4 + i)] = {std::cos(baseAng) * r, std::sin(baseAng) * r};
+  }
+
+  int spawned = 0;
+  for (int i = 0; i < NUM_SEEDS; i++) {
+    // Bounding octagon of fracture hole
+    std::vector<Pt2> poly;
+    poly.reserve(16);
+    for (int k = 0; k < 8; k++) {
+      const double a = 2.0 * PI_V * k / 8.0;
+      poly.push_back({std::cos(a) * radius * 0.94, std::sin(a) * radius * 0.94});
+    }
+
+    const Pt2& si = seeds[static_cast<size_t>(i)];
+    // Cap each Voronoi cell to a chunky natural plate diameter (~2.4 m max) so no sliver planks form at rim
+    for (int k = 0; k < 6; k++) {
+      const double a = 2.0 * PI_V * k / 6.0 + 0.31 * i;
+      const double nx = -std::cos(a), nz = -std::sin(a);
+      clipConvexPoly(poly, si.x - nx * 1.28, si.z - nz * 1.28, nx, nz, 0.0);
+      if (poly.size() < 3) break;
+    }
+    for (int j = 0; j < NUM_SEEDS; j++) {
+      if (i == j) continue;
+      const Pt2& sj = seeds[static_cast<size_t>(j)];
+      const double mx = 0.5 * (si.x + sj.x);
+      const double mz = 0.5 * (si.z + sj.z);
+      double nx = si.x - sj.x;
+      double nz = si.z - sj.z;
+      const double len = std::hypot(nx, nz);
+      if (len < 1e-6) continue;
+      nx /= len;
+      nz /= len;
+      // 2.2 cm half-gap leaves a 4.4 cm crystalline fracture crack between interlocking slabs
+      clipConvexPoly(poly, mx, mz, nx, nz, 0.022);
+      if (poly.size() < 3) break;
+    }
+    if (poly.size() < 3) continue;
+
+    // Ensure CCW winding in XZ (+Y normal up) & compute centroid + area
+    double signedArea2 = 0.0;
+    for (size_t k = 0; k < poly.size(); k++) {
+      const Pt2& a = poly[k];
+      const Pt2& b = poly[(k + 1) % poly.size()];
+      signedArea2 += a.x * b.z - b.x * a.z;
+    }
+    if (signedArea2 > 0.0) std::reverse(poly.begin(), poly.end());
+    const double area = std::abs(signedArea2) * 0.5;
+    if (area < 0.14) continue;
+
+    double cx = 0.0, cz = 0.0;
+    for (const Pt2& p : poly) { cx += p.x; cz += p.z; }
+    cx /= static_cast<double>(poly.size());
+    cz /= static_cast<double>(poly.size());
+
+    // Avoid duplicating slabs when two breakthrough zones overlap
+    bool overlapsExisting = false;
+    for (const FracturedIceSlab& ex : iceSlabs) {
+      if (std::hypot(ex.cx - (wx + cx), ex.cz - (wz + cz)) < 1.15) {
+        overlapsExisting = true;
+        break;
+      }
+    }
+    if (overlapsExisting) continue;
+
+    // Cap vertex count to 8
+    while (poly.size() > 8) poly.pop_back();
+
+    FracturedIceSlab slab;
+    slab.id = nextSlabId_++;
+    slab.cx = wx + cx;
+    slab.cz = wz + cz;
+    slab.anchorX = slab.cx;
+    slab.anchorZ = slab.cz;
+    slab.waterY = waterY;
+    slab.flowX = flowX;
+    slab.flowZ = flowZ;
+    slab.thickness = 0.12 + 0.10 * hash2(i, 7, seed);  // 12..22 cm thick 3D ice slabs
+    slab.area = area;
+    slab.polyCount = static_cast<int>(poly.size());
+    double maxR = 0.0;
+    for (int k = 0; k < slab.polyCount; k++) {
+      const double lx = poly[static_cast<size_t>(k)].x - cx;
+      const double lz = poly[static_cast<size_t>(k)].z - cz;
+      slab.poly[static_cast<size_t>(k)] = {static_cast<float>(lx), static_cast<float>(lz)};
+      maxR = std::max(maxR, std::hypot(lx, lz));
+    }
+    slab.radius = maxR;
+
+    // Initial Archimedes floating position (snow-crusted river ice ~780 kg/m^3 -> ~22% freeboard visible above water!)
+    // + dramatic breakthrough tilt exposing 12-22 cm thick crystalline fractured sidewalls!
+    const double distFromCenter = std::hypot(cx, cz);
+    const double plungeK = std::clamp(1.0 - distFromCenter / std::max(0.5, radius), 0.18, 1.0);
+    slab.y = waterY - slab.thickness * 0.28 - 0.04 * plungeK;
+    slab.vy = -0.45 * plungeK;
+    const double dirX = (distFromCenter > 0.05) ? (-cx / distFromCenter) : 0.0;
+    const double dirZ = (distFromCenter > 0.05) ? (-cz / distFromCenter) : 0.0;
+    slab.pitch = dirZ * (0.28 + 0.24 * plungeK);
+    slab.roll = -dirX * (0.28 + 0.24 * plungeK);
+    slab.vPitch = dirZ * 1.15 * plungeK;
+    slab.vRoll = -dirX * 1.15 * plungeK;
+    slab.vYaw = (hash2(i, 9, seed) - 0.5) * 0.40;
+
+    if (iceSlabs.size() >= MAX_ICE_SLABS) {
+      iceSlabs.erase(iceSlabs.begin());
+    }
+    iceSlabs.push_back(slab);
+    spawned++;
+  }
+
+  if (spawned > 0) iceSlabsDirty = true;
+  return spawned;
+}
+
+void OffroadTerrain::stepIceSlabs(Vehicle& v, double dt, std::vector<OffroadSprayEvent>* outSpray) {
+  if (iceSlabs.empty()) return;
+  const double h = std::clamp(dt, 0.0, 0.06);
+  if (h <= 0.0) return;
+
+  // Porous snow-crusted river ice effective density (780 kg/m^3 -> ~22% freeboard visibly proud of icy water!)
+  constexpr double RHO_ICE = 780.0;
+  constexpr double RHO_WATER = 1000.0;
+  constexpr double GRAVITY = 9.81;
+
+  double totalIceDragK = 0.0;
+  double totalIceLiftN = 0.0;
+
+  for (FracturedIceSlab& s : iceSlabs) {
+    s.age += h;
+    const double mass = std::max(18.0, RHO_ICE * s.area * s.thickness);
+    const double inertia = std::max(6.0, mass * s.radius * s.radius * 0.32);
+
+    double wheelPushY = 0.0;
+    double wheelTorquePitch = 0.0;
+    double wheelTorqueRoll = 0.0;
+    bool hitByWheel = false;
+
+    for (int i = 0; i < 4; i++) {
+      const WheelState& wh = v.wheels[static_cast<size_t>(i)];
+      const double dx = wh.hx - s.cx;
+      const double dz = wh.hz - s.cz;
+      const double d = std::hypot(dx, dz);
+      const double reach = s.radius + 0.55;
+      if (d > reach) continue;
+      const double tireBot = wh.hy - v.spec.wheelRadius;
+      const double slabTop = s.y + s.thickness * 0.52;
+      if (tireBot < slabTop + 0.45) {
+        hitByWheel = true;
+        const double prox = std::clamp(1.0 - d / reach, 0.20, 1.0);
+        // Stronger lever-arm tipping torque + moderate vertical push so slabs pivot steeply out of the water around tires!
+        const double downForce = std::min(6500.0, std::max(1200.0, wh.load * 0.30)) * prox;
+        wheelPushY -= downForce * 0.55;
+        wheelTorquePitch += dz * downForce * 2.15;
+        wheelTorqueRoll -= dx * downForce * 2.15;
+
+        // Accumulate bounded hydrodynamic ice-chunk breaking resistance & buoyancy counter-push
+        totalIceDragK += 0.14 * prox;
+        totalIceLiftN += std::min(downForce * 0.14, v.spec.mass * 0.6);
+
+        if (outSpray && (std::abs(s.vy) > 0.25 || std::abs(v.speed) > 0.7)) {
+          outSpray->push_back(OffroadSprayEvent{
+              wh.hx, s.waterY + 0.06, wh.hz,
+              static_cast<double>(s.flowX) * 0.25 - v.vel[0] * 0.25,
+              1.4 + std::abs(s.vy) * 1.4,
+              static_cast<double>(s.flowZ) * 0.25 - v.vel[2] * 0.25,
+              OffroadSurface::RiverBed,
+              static_cast<float>(wh.omega),
+              0.25f,
+              false});
+        }
+      }
+    }
+
+    // Archimedes vertical buoyancy + quadratic water damping
+    const double bottomY = s.y - s.thickness * 0.5;
+    const double subFrac = std::clamp((s.waterY - bottomY) / std::max(0.05, s.thickness), 0.0, 1.0);
+    s.submerged = (s.y + s.thickness * 0.45) < s.waterY;
+
+    const double buoyForce = RHO_WATER * s.area * s.thickness * subFrac * GRAVITY;
+    const double weightForce = mass * GRAVITY;
+    const double waterDragY = -s.vy * (mass * (1.8 + 5.2 * subFrac) + std::abs(s.vy) * mass * 2.2);
+    const double ay = (buoyForce - weightForce + wheelPushY + waterDragY) / mass;
+
+    s.vy += ay * h;
+    s.vy = std::clamp(s.vy, -3.5, 3.5);
+    s.y += s.vy * h;
+    // Clamp to riverbed floor & wave ceiling (zero downward velocity on riverbed contact!)
+    if (s.y <= s.waterY - 0.95) {
+      s.y = s.waterY - 0.95;
+      if (s.vy < 0.0) s.vy = 0.0;
+    } else if (s.y >= s.waterY + 0.35) {
+      s.y = s.waterY + 0.35;
+      if (s.vy > 0.0) s.vy = 0.0;
+    }
+
+    // Hydrostatic righting moment + gentle wave bobbing + water angular damping
+    const double wavePitch = std::sin(s.age * 1.7 + s.id * 1.3) * 0.04;
+    const double waveRoll = std::cos(s.age * 1.4 + s.id * 2.1) * 0.04;
+    const double rightingK = inertia * (3.2 + 2.4 * subFrac);
+    const double dampAng = inertia * (1.6 + 1.5 * subFrac);
+    const double aPitch = (wheelTorquePitch - rightingK * (s.pitch - wavePitch) - dampAng * s.vPitch) / inertia;
+    const double aRoll = (wheelTorqueRoll - rightingK * (s.roll - waveRoll) - dampAng * s.vRoll) / inertia;
+    s.vPitch += aPitch * h;
+    s.vRoll += aRoll * h;
+    s.pitch = std::clamp(s.pitch + s.vPitch * h, -0.62, 0.62);
+    s.roll = std::clamp(s.roll + s.vRoll * h, -0.62, 0.62);
+
+    // Slow river current drift & gentle yaw rotation (bounded within fractured channel pocket)
+    const double targetVx = static_cast<double>(s.flowX) * (hitByWheel ? 0.05 : 0.14);
+    const double targetVz = static_cast<double>(s.flowZ) * (hitByWheel ? 0.05 : 0.14);
+    s.vx += (targetVx - s.vx) * std::min(1.0, h * 1.6);
+    s.vz += (targetVz - s.vz) * std::min(1.0, h * 1.6);
+    const double nextX = s.cx + s.vx * h;
+    const double nextZ = s.cz + s.vz * h;
+    if (std::hypot(nextX - s.anchorX, nextZ - s.anchorZ) < 2.6) {
+      s.cx = nextX;
+      s.cz = nextZ;
+    } else {
+      s.vx *= 0.25;
+      s.vz *= 0.25;
+    }
+    s.vYaw *= std::exp(-h * 2.2);
+    s.yaw += s.vYaw * h;
+  }
+
+  // Apply bounded ice-breaking drag & buoyancy counter-support (never overshoots zero velocity!)
+  if (totalIceDragK > 0.0) {
+    const double hSpeed = std::hypot(v.vel[0], v.vel[2]);
+    const double cappedK = std::min(totalIceDragK, 0.45 / std::max(0.01, h));
+    if (hSpeed > 1e-4) {
+      v.extForce[0] -= v.vel[0] * v.spec.mass * cappedK;
+      v.extForce[2] -= v.vel[2] * v.spec.mass * cappedK;
+    }
+    v.extForce[1] += std::min(totalIceLiftN, v.spec.mass * 4.0);
+  }
+  iceSlabsDirty = true;
+}
+
+// ----------------------------------------------------------------------------- Ground::sample & Vehicle Physics
+
 void OffroadTerrain::sample(double x, double z, double yRef, GroundSample& out) {
   (void)yRef;
+
+  // Prefer the high-resolution 15 cm active voxel column grid whenever inside it
+  if (voxelReady) {
+    const double fx = x / VOXEL_CELL_M - static_cast<double>(voxelOriginIx);
+    const double fz = z / VOXEL_CELL_M - static_cast<double>(voxelOriginIz);
+    const int lx = static_cast<int>(std::floor(fx));
+    const int lz = static_cast<int>(std::floor(fz));
+    if (lx >= 1 && lx < VOXEL_N - 2 && lz >= 1 && lz < VOXEL_N - 2) {
+      const double tx = fx - lx;
+      const double tz = fz - lz;
+      const VoxelColumn& c00 = voxelAt(lx, lz);
+      const VoxelColumn& c10 = voxelAt(lx + 1, lz);
+      const VoxelColumn& c01 = voxelAt(lx, lz + 1);
+      const VoxelColumn& c11 = voxelAt(lx + 1, lz + 1);
+
+      const double h00 = static_cast<double>(c00.surfaceY());
+      const double h10 = static_cast<double>(c10.surfaceY());
+      const double h01 = static_cast<double>(c01.surfaceY());
+      const double h11 = static_cast<double>(c11.surfaceY());
+      out.y = (h00 * (1.0 - tx) + h10 * tx) * (1.0 - tz) + (h01 * (1.0 - tx) + h11 * tx) * tz;
+
+      // Smoothed normal over 2 voxel cells (0.30 m) so 15 cm ruts give crisp feedback without suspension chatter
+      const double hL = static_cast<double>(voxelAt(lx - 1, lz).surfaceY());
+      const double hR = static_cast<double>(voxelAt(lx + 1, lz).surfaceY());
+      const double hD = static_cast<double>(voxelAt(lx, lz - 1).surfaceY());
+      const double hU = static_cast<double>(voxelAt(lx, lz + 1).surfaceY());
+      const double dhdx = (hR - hL) / (2.0 * VOXEL_CELL_M);
+      const double dhdz = (hU - hD) / (2.0 * VOXEL_CELL_M);
+      const double invL = 1.0 / std::sqrt(dhdx * dhdx + 1.0 + dhdz * dhdz);
+      out.nx = -dhdx * invL;
+      out.ny = invL;
+      out.nz = -dhdz * invL;
+
+      const float rut = c00.rutDepth();
+      const float comp = c00.compaction;
+      const float wetPenalty = std::min(0.10f, c00.waterFill * 0.45f);
+      switch (c00.surface) {
+        case OffroadSurface::LogBridge:
+          out.grip = 0.78; out.rolling = 1.4; break;
+        case OffroadSurface::Dirt:
+          out.grip = std::max(0.45, 0.74 - rut * 0.25 + comp * 0.05);
+          out.rolling = 1.8 + rut * 3.0;
+          break;
+        case OffroadSurface::Mud:
+          out.grip = std::max(0.22, 0.48 - rut * 0.36 - wetPenalty + comp * 0.08);
+          out.rolling = 3.2 + rut * 7.2 + c00.waterFill * 3.0;
+          break;
+        case OffroadSurface::DeepSwamp:
+          out.grip = std::max(0.16, 0.34 - rut * 0.32 - wetPenalty + comp * 0.06);
+          out.rolling = 5.2 + rut * 10.5 + c00.waterFill * 4.5;
+          break;
+        case OffroadSurface::DeepSnow:
+          out.grip = std::max(0.22, 0.44 - rut * 0.26 + comp * 0.09);
+          out.rolling = 3.6 + rut * 6.5;
+          break;
+        case OffroadSurface::RiverBed:
+          out.grip = 0.46; out.rolling = 4.2; break;
+        case OffroadSurface::ThinIce:
+          out.grip = 0.22; out.rolling = 1.1; break;
+        case OffroadSurface::ThickIce:
+          out.grip = 0.26; out.rolling = 1.15; break;
+      }
+      return;
+    }
+  }
+
+  // Fallback outside active 38.4x38.4 m voxel window: bilinear coarse 1.5 m grid
   const double fx = (x - originX) / CELL_M + GRID_N * 0.5;
   const double fz = (z - originZ) / CELL_M + GRID_N * 0.5;
   const int gx = std::clamp(static_cast<int>(std::floor(fx)), 0, GRID_N - 2);
@@ -335,7 +1302,6 @@ void OffroadTerrain::sample(double x, double z, double yRef, GroundSample& out) 
   const double h11 = cellSurfaceY(gx + 1, gz + 1);
   out.y = (h00 * (1.0 - tx) + h10 * tx) * (1.0 - tz) + (h01 * (1.0 - tx) + h11 * tx) * tz;
 
-  // Surface normal from bilinear gradient
   const double dhdx = ((h10 - h00) * (1.0 - tz) + (h11 - h01) * tz) / CELL_M;
   const double dhdz = ((h01 - h00) * (1.0 - tx) + (h11 - h10) * tx) / CELL_M;
   const double invL = 1.0 / std::sqrt(dhdx * dhdx + 1.0 + dhdz * dhdz);
@@ -372,15 +1338,100 @@ void OffroadTerrain::sample(double x, double z, double yRef, GroundSample& out) 
   }
 }
 
+void OffroadTerrain::applyBellyDrag(Vehicle& v, double dt) {
+  (void)dt;
+  lastBellyPenetration = 0.0;
+  lastBellyDragN = 0.0;
+  lastHighCentered = false;
+  if (!voxelReady) return;
+
+  // Floorpan / axle / differential ground clearance in body frame
+  const double bellyClearance = v.spec.wheelRadius * 0.74;
+  const double bodyFloorY = bellyClearance - v.spec.cgHeight;
+  const double halfWb = v.spec.wheelbase * 0.40;
+  const double halfLat = std::min(0.42, v.spec.track * 0.24);
+
+  double maxPen = 0.0;
+  double sumPen = 0.0;
+  double sumVisc = 0.0;
+  int hits = 0;
+
+  for (int iz = -2; iz <= 2; iz++) {
+    const double bz = (static_cast<double>(iz) / 2.0) * halfWb;
+    for (int ix = -1; ix <= 1; ix++) {
+      const double bx = static_cast<double>(ix) * halfLat;
+      double rx = 0.0, ry = 0.0, rz = 0.0;
+      rotateByQuat(v.quat, bx, bodyFloorY, bz, rx, ry, rz);
+      const double px = v.pos[0] + rx;
+      const double py = v.pos[1] + ry;
+      const double pz = v.pos[2] + rz;
+
+      VoxelColumn vc;
+      if (!sampleVoxelAt(px, pz, vc)) continue;
+      if (!isSoftSurface(vc.surface)) continue;
+      const double surfY = voxelSurfaceY(px, pz);
+      const double pen = surfY - py;
+      if (pen > 0.004) {
+        hits++;
+        sumPen += pen;
+        maxPen = std::max(maxPen, pen);
+        sumVisc += std::max(0.4, surfaceViscosity(vc.surface));
+      }
+    }
+  }
+
+  if (hits == 0 || maxPen <= 0.004) return;
+
+  const double meanPen = sumPen / static_cast<double>(hits);
+  const double avgVisc = sumVisc / static_cast<double>(hits);
+  lastBellyPenetration = maxPen;
+
+  // Belly-drag + viscous mud suction opposing chassis motion (strictly bounded so drag never reverses velocity!)
+  const double safeDt = std::max(0.015, dt);
+  const double penFrac = std::clamp(meanPen / 0.14, 0.0, 1.4);
+  const double hSpeed = std::hypot(v.vel[0], v.vel[2]);
+  const double baseDrag = v.spec.mass * (3.2 + 7.5 * penFrac) * avgVisc;
+  const double rawDragForce = std::min(v.spec.mass * 11.5, baseDrag * (0.28 + hSpeed * 0.85));
+  const double maxStableForce = v.spec.mass * hSpeed * 0.65 / safeDt;
+  const double appliedForce = std::min(rawDragForce, maxStableForce);
+
+  if (hSpeed > 0.04) {
+    v.extForce[0] -= (v.vel[0] / hSpeed) * appliedForce;
+    v.extForce[2] -= (v.vel[2] / hSpeed) * appliedForce;
+  } else {
+    const double dampK = std::min(baseDrag * 1.2, v.spec.mass * 0.5 / safeDt);
+    v.extForce[0] -= v.vel[0] * dampK;
+    v.extForce[2] -= v.vel[2] * dampK;
+  }
+
+  // Upward normal support from the raised central crown ridge (partially unloads tires -> true high-centering!)
+  const double supportLift = std::min(v.spec.mass * 9.81 * 0.52, meanPen * v.spec.mass * 22.0);
+  v.extForce[1] += supportLift;
+
+  lastBellyDragN = rawDragForce;
+  lastHighCentered = (meanPen > 0.045 || maxPen > 0.095);
+}
+
 void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMaxRut, double& outWaterDepth, OffroadSurface& outDominantSurf, int& outIceCracks,
                                             std::vector<OffroadSprayEvent>* outSpray) {
   const double h = std::clamp(dt, 0.0, 0.08);
   if (h <= 0.0) return;
 
+  // Keep the 256x256 (38.4 x 38.4 m) active high-res voxel window centered on the vehicle
+  recenterVoxelWindow(v.pos[0], v.pos[2], false);
+
   outMaxRut = 0.0;
   outWaterDepth = 0.0;
   outDominantSurf = OffroadSurface::Dirt;
   int surfScore = -1;
+
+  // Vehicle horizontal basis: forward is (-sin(yaw), -cos(yaw)), right is (cos(yaw), -sin(yaw))
+  const double vehFwdX = -std::sin(v.yaw);
+  const double vehFwdZ = -std::cos(v.yaw);
+  const double vehRightX = std::cos(v.yaw);
+  const double vehRightZ = -std::sin(v.yaw);
+  const double tireHalfW = std::clamp(v.spec.wheelRadius * 0.44, 0.18, 0.30);
+  const double tireHalfL = std::clamp(v.spec.wheelRadius * 0.72, 0.28, 0.44);
 
   for (int i = 0; i < 4; i++) {
     const WheelState& wh = v.wheels[static_cast<size_t>(i)];
@@ -389,79 +1440,170 @@ void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMa
     Cell& c = cellAt(gx, gz);
 
     // Track dominant difficult surface for HUD readout
-    const int prio = (c.surface == OffroadSurface::ThinIce) ? 6 : (c.surface == OffroadSurface::DeepSwamp) ? 5 : (c.surface == OffroadSurface::RiverBed) ? 4 : (c.surface == OffroadSurface::Mud) ? 3 : (c.surface == OffroadSurface::DeepSnow) ? 2 : 1;
+    const int prio = (c.surface == OffroadSurface::ThinIce) ? 6
+                     : (c.surface == OffroadSurface::DeepSwamp) ? 5
+                     : (c.surface == OffroadSurface::RiverBed) ? 4
+                     : (c.surface == OffroadSurface::Mud) ? 3
+                     : (c.surface == OffroadSurface::DeepSnow) ? 2 : 1;
     if (prio > surfScore) {
       surfScore = prio;
       outDominantSurf = c.surface;
     }
 
-    // 1. Live wheel rut carving & displaced side berms in mud, swamp, and deep snow!
+    // 1. Volume-conserving 15 cm voxel rut sculpting (outer berm + central crown ridge + forward bow wave)
     const double wheelSpd = std::abs(wh.omega) * v.spec.wheelRadius;
-    const double slip = std::abs(wheelSpd - std::abs(v.speed)) + std::abs(wh.slipRatio) * 2.0;
-    const double loadNorm = std::clamp(wh.load / std::max(4000.0, v.spec.mass * 2.4), 0.0, 2.5);
-    const bool soft = (c.surface == OffroadSurface::Mud || c.surface == OffroadSurface::DeepSwamp || c.surface == OffroadSurface::DeepSnow);
+    const double slip = std::abs(wheelSpd - std::abs(v.speed)) + std::abs(wh.slipRatio) * 2.4;
+    const double loadNorm = std::clamp(wh.load / std::max(4000.0, v.spec.mass * 2.4), 0.15, 2.5);
+    const bool soft = (c.surface == OffroadSurface::Mud || c.surface == OffroadSurface::DeepSwamp ||
+                       c.surface == OffroadSurface::DeepSnow || c.surface == OffroadSurface::Dirt);
+
+    // Outward side normal for this wheel (wheels 0,2 are left -> -right; wheels 1,3 are right -> +right)
+    const double sideSign = (i == 1 || i == 3) ? 1.0 : -1.0;
+    const double travelSign = (wh.omega < -0.2 || v.speed < -0.2) ? -1.0 : 1.0;
+    const double steerYaw = v.yaw - wh.steer;
+    const double wFwdX = -std::sin(steerYaw) * travelSign;
+    const double wFwdZ = -std::cos(steerYaw) * travelSign;
+    const double wSideOutX = std::cos(steerYaw) * sideSign;
+    const double wSideOutZ = -std::sin(steerYaw) * sideSign;
+
     if (wh.contact && soft) {
-      const float maxSink = (c.surface == OffroadSurface::DeepSwamp) ? 0.62f : (c.surface == OffroadSurface::Mud ? 0.44f : 0.36f);
-      // Spinning wheels aggressively dig deeper (real MudRunner bogging!); crawling gently in low-range digs much less!
-      const double digRate = (0.045 + slip * 0.065) * loadNorm * (c.surface == OffroadSurface::DeepSwamp ? 1.55 : 1.0);
+      const double visc = surfaceViscosity(c.surface);
+      // Heavy off-roaders carve immediate tactile tracks even in low-range, while wheelspin aggressively digs deep bogs
+      const double digRate = (0.095 + slip * 0.115) * loadNorm * visc;
+      double localRut = 0.0;
+      sculptWheelPatch(wh.hx, wh.hz, wFwdX, wFwdZ, wSideOutX, wSideOutZ,
+                       tireHalfW, tireHalfL, digRate * h, slip, h,
+                       c.surface != OffroadSurface::DeepSnow, &localRut);
+
+      // Keep coarse cell summary synchronized for far terrain & HUD
+      const float maxCoarseSink = (c.surface == OffroadSurface::DeepSwamp) ? 0.62f : (c.surface == OffroadSurface::Mud ? 0.46f : 0.36f);
       const float prevRut = c.rutDepth;
-      c.rutDepth = std::min(maxSink, c.rutDepth + static_cast<float>(digRate * h));
-      if (c.rutDepth > prevRut + 0.001f) {
-        const float delta = c.rutDepth - prevRut;
-        // Push displaced mud/snow up into neighboring side berms
+      const float nextCoarse = std::min(maxCoarseSink, std::max(c.rutDepth, static_cast<float>(localRut)));
+      if (nextCoarse > prevRut + 0.002f) {
+        const float delta = nextCoarse - prevRut;
+        c.rutDepth = nextCoarse;
         for (const int dx : {-1, 1}) {
           const int nx = std::clamp(gx + dx, 0, GRID_N - 1);
-          cellAt(nx, gz).bermH = std::min(0.22f, cellAt(nx, gz).bermH + delta * 0.32f);
+          cellAt(nx, gz).bermH = std::min(0.24f, cellAt(nx, gz).bermH + delta * 0.30f);
         }
         markDirty(gx, gz);
       }
-      outMaxRut = std::max(outMaxRut, static_cast<double>(c.rutDepth));
 
-      // Viscous bog suction drag opposing velocity when deeply sunk into mud/swamp!
-      if (c.rutDepth > 0.16f) {
-        const double dragK = (c.rutDepth - 0.14) * v.spec.mass * (c.surface == OffroadSurface::DeepSwamp ? 3.8 : 2.1);
+      lastWheelSinkage[static_cast<size_t>(i)] = static_cast<float>(localRut);
+      outMaxRut = std::max(outMaxRut, localRut);
+
+      // Progressive wheel & lower-body mud/snow coating buildup
+      if (c.surface == OffroadSurface::Mud || c.surface == OffroadSurface::DeepSwamp || c.surface == OffroadSurface::DeepSnow) {
+        const float coatRate = static_cast<float>((0.08 + localRut * 1.1 + wheelSpd * 0.04) * h);
+        lastWheelMudCoat[static_cast<size_t>(i)] = std::min(1.0f, lastWheelMudCoat[static_cast<size_t>(i)] + coatRate);
+        lastBodyMudCoat = std::min(1.0f, lastBodyMudCoat + coatRate * 0.25f);
+      }
+
+      // Viscous bog suction drag opposing velocity when deeply sunk
+      if (localRut > 0.14) {
+        const double dragK = (localRut - 0.12) * v.spec.mass * (c.surface == OffroadSurface::DeepSwamp ? 3.8 : 2.1);
         v.extForce[0] -= v.vel[0] * dragK * 0.25;
         v.extForce[2] -= v.vel[2] * dragK * 0.25;
       }
 
-      // Emit mud clods / snow plumes from spinning tires
-      if (outSpray && wheelSpd > 2.2 && slip > 0.6) {
-        outSpray->push_back(OffroadSprayEvent{wh.hx, wh.hy - v.spec.wheelRadius * 0.4, wh.hz, -v.vel[0] * 0.2, 1.8 + wheelSpd * 0.25, -v.vel[2] * 0.2, c.surface});
+      // Tangential 3D volumetric mud/snow clods flung off spinning tires proportional to wheelOmega * sinkage
+      const double flingIntensity = wheelSpd * (0.35 + localRut * 4.0);
+      if (outSpray && wheelSpd > 1.3 && (slip > 0.35 || localRut > 0.05)) {
+        const double rearX = -wFwdX;
+        const double rearZ = -wFwdZ;
+        const double ejectSpd = std::clamp(wheelSpd * 0.62, 1.4, 9.5);
+        const double liftSpd = std::clamp(1.6 + flingIntensity * 0.55, 1.5, 5.2);
+        // Volumetric 3D clod chunk
+        outSpray->push_back(OffroadSprayEvent{
+            wh.hx + rearX * v.spec.wheelRadius * 0.55,
+            wh.hy - v.spec.wheelRadius * 0.18,
+            wh.hz + rearZ * v.spec.wheelRadius * 0.55,
+            rearX * ejectSpd + wSideOutX * 0.75,
+            liftSpd,
+            rearZ * ejectSpd + wSideOutZ * 0.75,
+            c.surface,
+            static_cast<float>(wh.omega),
+            static_cast<float>(std::max(0.06, localRut)),
+            true});
+        // Secondary fine spray mist when spinning hard
+        if (slip > 0.75) {
+          outSpray->push_back(OffroadSprayEvent{
+              wh.hx, wh.hy - v.spec.wheelRadius * 0.35, wh.hz,
+              -v.vel[0] * 0.25 + rearX * ejectSpd * 0.45,
+              1.4 + wheelSpd * 0.25,
+              -v.vel[2] * 0.25 + rearZ * ejectSpd * 0.45,
+              c.surface,
+              static_cast<float>(wh.omega),
+              static_cast<float>(localRut),
+              false});
+        }
       }
     }
 
-    // 2. Cracking river ice under heavy axle load!
-    if (wh.contact && c.surface == OffroadSurface::ThinIce && c.iceIntegrity > 0.0f) {
-      const double crackRate = (0.28 + loadNorm * 0.45) * (std::abs(v.speed) < 2.0 ? 1.4 : 0.85);
+    // 2. Cracking river ice into 3D interlocking buoyant Voronoi slabs under heavy axle load!
+    const bool onCrackableIce = (c.surface == OffroadSurface::ThinIce) ||
+                                (c.surface == OffroadSurface::ThickIce && v.spec.mass > 8500.0 && loadNorm > 1.35);
+    if (wh.contact && onCrackableIce && c.iceIntegrity > 0.0f) {
+      const double iceStrength = (c.surface == OffroadSurface::ThinIce) ? 1.0 : 3.4;
+      const double crackRate = ((0.30 + loadNorm * 0.48) / iceStrength) * (std::abs(v.speed) < 2.2 ? 1.4 : 0.85);
       const float before = c.iceIntegrity;
       c.iceIntegrity = std::max(0.0f, c.iceIntegrity - static_cast<float>(crackRate * h));
       if (before >= 0.25f && c.iceIntegrity < 0.25f) {
-        // Fracture adjacent ice cells around the breakthrough hole!
         outIceCracks++;
-        for (int dz = -1; dz <= 1; dz++)
-          for (int dx = -1; dx <= 1; dx++) {
-            const int nx = std::clamp(gx + dx, 0, GRID_N - 1);
-            const int nz = std::clamp(gz + dz, 0, GRID_N - 1);
-            if (cellAt(nx, nz).surface == OffroadSurface::ThinIce) cellAt(nx, nz).iceIntegrity = 0.0f;
-          }
-        markDirty(gx, gz);
+        fractureIceZone(wh.hx, wh.hz, 3.6);
       }
     }
 
-    // 3. Water buoyancy, rushing river cross-current & hydrodynamic splash!
+    // 3. Water buoyancy, rushing river cross-current, mud wash-off & hydrodynamic splash
     const double waterDepth = static_cast<double>(c.waterY) - (wh.hy - v.spec.wheelRadius);
-    if (waterDepth > 0.05 && !(c.surface == OffroadSurface::ThickIce || (c.surface == OffroadSurface::ThinIce && c.iceIntegrity > 0.25f))) {
+    if (waterDepth > 0.05 && !(c.surface == OffroadSurface::ThickIce && c.iceIntegrity > 0.25f) &&
+        !(c.surface == OffroadSurface::ThinIce && c.iceIntegrity > 0.25f)) {
       outWaterDepth = std::max(outWaterDepth, waterDepth);
-      // Gentle upward buoyancy + hydrodynamic drag + rushing river current push!
       const double sub = std::clamp(waterDepth / 1.4, 0.0, 1.0);
       v.extForce[1] += v.spec.mass * 2.2 * sub * 0.25;
       v.extForce[0] += (static_cast<double>(c.flowX) - v.vel[0]) * v.spec.mass * 0.55 * sub * 0.25;
       v.extForce[2] += (static_cast<double>(c.flowZ) - v.vel[2]) * v.spec.mass * 0.55 * sub * 0.25;
-      if (outSpray && (std::abs(v.speed) > 1.4 || wheelSpd > 1.8)) {
-        outSpray->push_back(OffroadSprayEvent{wh.hx, static_cast<double>(c.waterY) + 0.05, wh.hz, static_cast<double>(c.flowX) * 0.3, 1.6 + std::abs(v.speed) * 0.35, 0.0, OffroadSurface::RiverBed});
+      // Clean flowing river water slowly rinses mud off wheels
+      if (c.surface == OffroadSurface::RiverBed) {
+        lastWheelMudCoat[static_cast<size_t>(i)] = std::max(0.0f, lastWheelMudCoat[static_cast<size_t>(i)] - static_cast<float>(0.15 * h));
+      }
+      if (outSpray && (std::abs(v.speed) > 1.2 || wheelSpd > 1.5)) {
+        outSpray->push_back(OffroadSprayEvent{
+            wh.hx, static_cast<double>(c.waterY) + 0.05, wh.hz,
+            static_cast<double>(c.flowX) * 0.3, 1.6 + std::abs(v.speed) * 0.35, 0.0,
+            OffroadSurface::RiverBed,
+            static_cast<float>(wh.omega), 0.15f, false});
       }
     }
   }
+
+  // For multi-axle 6x6 / 8x8 rigs (wheelbase >= 3.8 m), sculpt continuous middle-axle contact tracks too
+  if (v.spec.wheelbase >= 3.8) {
+    for (int side = 0; side < 2; side++) {
+      const WheelState& wf = v.wheels[static_cast<size_t>(side)];
+      const WheelState& wr = v.wheels[static_cast<size_t>(2 + side)];
+      if (!wf.contact && !wr.contact) continue;
+      const double mx = 0.5 * (wf.hx + wr.hx);
+      const double mz = 0.5 * (wf.hz + wr.hz);
+      const double sideSign = (side == 1) ? 1.0 : -1.0;
+      const double omega = 0.5 * (std::abs(wf.omega) + std::abs(wr.omega));
+      const double wheelSpd = omega * v.spec.wheelRadius;
+      const double slip = std::abs(wheelSpd - std::abs(v.speed)) + 0.5 * (std::abs(wf.slipRatio) + std::abs(wr.slipRatio)) * 2.0;
+      VoxelColumn vc;
+      if (sampleVoxelAt(mx, mz, vc) && isSoftSurface(vc.surface)) {
+        const double digRate = (0.042 + slip * 0.075) * surfaceViscosity(vc.surface);
+        sculptWheelPatch(mx, mz, vehFwdX, vehFwdZ, vehRightX * sideSign, vehRightZ * sideSign,
+                         tireHalfW, tireHalfL * 0.85, digRate * h, slip, h,
+                         vc.surface != OffroadSurface::DeepSnow, &outMaxRut);
+      }
+    }
+  }
+
+  // 4. Chassis belly-drag & high-centering physics against the sculpted central crown ridge
+  applyBellyDrag(v, h);
+
+  // 5. Rigid-body buoyancy, tilt & river drift for all dynamically fractured Voronoi ice slabs
+  stepIceSlabs(v, h, outSpray);
 }
 
 // ----------------------------------------------------------------------------- OffroadSession
@@ -478,6 +1620,10 @@ void OffroadSession::start(const std::string& mapId, const std::string& rig, dou
   currentWaterDepth = 0.0;
   dominantSurface = OffroadSurface::Dirt;
   iceCracksTotal = 0;
+  bellyDragN = 0.0;
+  highCentered = false;
+  wheelCoating = {0.0f, 0.0f, 0.0f, 0.0f};
+  bodyCoating = 0.0f;
   active = true;
 }
 
@@ -493,7 +1639,7 @@ bool OffroadSession::toggleWinch(const Vehicle& v) {
     winch.currentTensionN = 0.0;
     return false;
   }
-  // Find best forward winch anchor within maxRange (prefer trees ahead of the vehicle!)
+  // Find best forward winch anchor within maxRange (prefer trees ahead of the vehicle)
   const double fx = -std::sin(v.yaw);
   const double fz = -std::cos(v.yaw);
   const WinchAnchor* best = nullptr;
@@ -504,7 +1650,7 @@ bool OffroadSession::toggleWinch(const Vehicle& v) {
     const double d = std::hypot(dx, dz);
     if (d < 2.2 || d > winch.maxRange) continue;
     const double fwdDot = (dx * fx + dz * fz) / d;
-    if (fwdDot < -0.25) continue;  // allow front & slight side anchors
+    if (fwdDot < -0.25) continue;
     const double score = fwdDot * 18.0 - std::abs(d - 14.0) * 0.6;
     if (score > bestScore) {
       bestScore = score;
@@ -521,8 +1667,12 @@ bool OffroadSession::toggleWinch(const Vehicle& v) {
 void OffroadSession::step(Vehicle& v, bool winchPull, double dt, std::vector<OffroadSprayEvent>* outSpray) {
   if (!active) return;
   terrain.stepVehicleInteraction(v, dt, maxRutDepth, currentWaterDepth, dominantSurface, iceCracksTotal, outSpray);
+  bellyDragN = terrain.lastBellyDragN;
+  highCentered = terrain.lastHighCentered;
+  wheelCoating = terrain.lastWheelMudCoat;
+  bodyCoating = terrain.lastBodyMudCoat;
 
-  // Interactive Winch physics: pulls taut cable steadily toward anchor point!
+  // Interactive Winch physics: pulls taut cable steadily toward anchor point
   if (winch.attached) {
     const double dx = winch.anchor.x - v.pos[0];
     const double dy = (winch.anchor.y + 0.6) - v.pos[1];
@@ -560,12 +1710,13 @@ void OffroadSession::step(Vehicle& v, bool winchPull, double dt, std::vector<Off
 }
 
 std::string OffroadSession::statusLine(const Vehicle& v) const {
-  char buf[220];
-  std::snprintf(buf, sizeof buf, "OFF-ROAD · %s%s%s%s · %s (rut %.0f cm, H2O %.1f m) · CP %zu/%zu",
+  char buf[260];
+  std::snprintf(buf, sizeof buf, "OFF-ROAD · %s%s%s%s%s · %s (rut %.0f cm, H2O %.1f m) · CP %zu/%zu",
                 v.awdActive ? "[AWD] " : "[2WD] ",
                 v.diffLock ? "[DIFF] " : "",
                 v.lowRange ? "[LOW] " : "[HI] ",
                 winch.attached ? "[WINCH] " : "",
+                highCentered ? "[BELLY] " : "",
                 surfaceName(dominantSurface),
                 maxRutDepth * 100.0,
                 currentWaterDepth,
