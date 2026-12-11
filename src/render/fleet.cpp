@@ -169,6 +169,9 @@ void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState
     crew_->setLayout(layout);
   }
   crew_->root->visible = true;
+  TexturePtr innerMirrorTex;
+  if (!mirrors.empty() && mirrors[0] && mirrors[0]->enabled && mirrors[0]->target) innerMirrorTex = mirrors[0]->target->texture;
+  crew_->setInstructorMirrorTexture(innerMirrorTex);
   crew_->update(eff, dt, now);
 }
 

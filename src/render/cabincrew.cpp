@@ -214,12 +214,24 @@ void CabinCrew::buildDualControls() {
   pedalBar->position.set(0.5 * (layout_.pedals.x + layout_.dualPedals.x), layout_.dualPedals.y + 0.12, layout_.dualPedals.z - 0.02);
   dualGroup_->add(pedalBar);
 
-  // Дополнительное салонное зеркало инструктора справа от основного зеркала заднего вида
+  // Secondary interior rearview mirror for the driving instructor (mounted via suction stem on passenger windshield)
   auto iMirror = make<Group>();
-  iMirror->position.set(0.18, layout_.driverSeat.y + 0.72, layout_.wheelHub.z + 0.08);
-  iMirror->add(make<Mesh>(boxGeometry(0.17, 0.052, 0.022), leather));
-  auto glass = make<Mesh>(planeGeometry(0.155, 0.042), phong({.color = Color(0x8fa4b8), .specular = Color(0xffffff), .shininess = 90}));
-  glass->position.set(0, 0, 0.012);
+  iMirror->position.set(0.24, layout_.driverSeat.y + 0.77, layout_.wheelHub.z + 0.04);
+  iMirror->rotation.y = -0.22;
+  iMirror->add(make<Mesh>(boxGeometry(0.165, 0.050, 0.020), leather));
+  // Mounting arm & windshield suction cup so the mirror never floats in mid-air
+  auto stem = make<Mesh>(cylinderGeometry(0.006, 0.008, 0.095, 8), leather);
+  stem->position.set(0.0, 0.055, -0.025);
+  stem->rotation.x = 0.55;
+  auto cup = make<Mesh>(cylinderGeometry(0.022, 0.024, 0.012, 12)->rotateX(PI * 0.5).shared_from_this(), leather);
+  cup->position.set(0.0, 0.092, -0.054);
+  iMirror->add(stem, cup);
+  // Flipped horizontal UVs matching Mirror's virtual camera render target
+  auto glassGeo = planeGeometry(0.152, 0.040);
+  glassGeo->setAttribute("uv", attr(std::vector<float>{1, 1, 0, 1, 1, 0, 0, 0}, 2));
+  instructorMirrorMat_ = basic({.color = Color(instructorMirrorTex_ ? 0xffffff : 0x222830), .map = instructorMirrorTex_, .fog = false});
+  auto glass = make<Mesh>(glassGeo, instructorMirrorMat_);
+  glass->position.set(0, 0, 0.011);
   iMirror->add(glass);
   dualGroup_->add(iMirror);
 
@@ -830,6 +842,16 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       examiner_.legR.hip->rotation.set(0.08, -0.02, 0, Euler::YXZ);
       examiner_.legR.knee->rotation.x = 0.22;
     }
+  }
+}
+
+void CabinCrew::setInstructorMirrorTexture(const TexturePtr& tex) {
+  if (instructorMirrorTex_ == tex) return;
+  instructorMirrorTex_ = tex;
+  if (instructorMirrorMat_) {
+    instructorMirrorMat_->map = tex;
+    instructorMirrorMat_->color.setHex(tex ? 0xffffff : 0x222830);
+    instructorMirrorMat_->needsUpdate();
   }
 }
 

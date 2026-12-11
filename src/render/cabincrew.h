@@ -77,6 +77,9 @@ class CabinCrew {
   /** Update layout anchors (e.g., if vehicle eye/wheel position changed). */
   void setLayout(const CabinLayout& layout);
 
+  /** Bind the live interior mirror texture (or null when mirrors are disabled) onto the instructor's secondary mirror. */
+  void setInstructorMirrorTexture(const TexturePtr& tex);
+
   bool driverVisible() const;
   bool instructorVisible() const;
   bool examinerVisible() const;
@@ -162,6 +165,8 @@ class CabinCrew {
   std::shared_ptr<Group> dualPedalClutch_;
   std::shared_ptr<Group> dualPedalBrake_;
   std::shared_ptr<Group> dualPedalGas_;
+  MaterialPtr instructorMirrorMat_;
+  TexturePtr instructorMirrorTex_;
 
   // Occupants
   Figure driver_;
