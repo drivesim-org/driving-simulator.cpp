@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Official multilingual DriveSim Wiki — complete 61-vehicle & fleet encyclopedia, driving-school licences, mechanical wear & crash physics, Passat W8 tuning, off-road, Nürburgring, map editor, graphics presets, and controls." />
+    <meta name="theme-color" content="#0b0f17" />
+    <title>DriveSim Wiki — Vehicles, Mechanics, Modes &amp; Guides</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 4l46 46-46 46L4 50z' fill='%23fff' stroke='%23222' stroke-width='3'/%3E%3Cpath d='M50 21l29 29-29 29-29-29z' fill='%23f6c817'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="wiki.css" />
+  </head>
+  <body>
+    <header class="site-header" id="top">
+      <div class="header-inner">
+        <div class="header-left">
+          <button type="button" class="icon-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Menu" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <a class="brand" href="#overview">
+            <span class="brand-diamond" aria-hidden="true"></span>
+            <span class="brand-mark"><span class="blue">DriveSim</span><span class="red">.org</span></span>
+            <span class="brand-sub" id="brand-sub">Official Multilingual Wiki</span>
+          </a>
+        </div>
+
+        <div class="global-search-wrap" id="global-search-wrap">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="global-search" class="global-search-input" autocomplete="off" placeholder="Search articles, vehicles, keys…" aria-label="Search wiki" />
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
+          <div class="search-dropdown" id="search-dropdown" hidden role="listbox"></div>
+        </div>
+
+        <div class="header-right">
+          <nav class="lang-switcher" aria-label="Language switcher">
+            <button type="button" class="lang-btn active" data-lang="en">English</button>
+            <span class="lang-sep" aria-hidden="true">·</span>
+            <button type="button" class="lang-btn" data-lang="de">Deutsch</button>
+            <span class="lang-sep" aria-hidden="true">·</span>
+            <button type="button" class="lang-btn" data-lang="ru">Русский</button>
+            <span class="lang-sep" aria-hidden="true">·</span>
+            <button type="button" class="lang-btn" data-lang="es">Español</button>
+            <span class="lang-sep" aria-hidden="true">·</span>
+            <button type="button" class="lang-btn" data-lang="fr">Français</button>
+          </nav>
+          <div class="header-actions">
+            <a class="btn btn-primary btn-sm" id="btn-play" href="../">Launch DriveSim</a>
+            <a class="btn btn-sm hide-sm" id="btn-blend" href="https://drivesim-org.github.io/driving-simulator.blend/" target="_blank" rel="noopener">3D Fleet Showcase</a>
+            <a class="btn btn-sm hide-md" id="btn-github" href="https://github.com/drivesim-org/driving-simulator.cpp" target="_blank" rel="noopener">GitHub</a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+
+    <div class="wiki-shell">
+      <aside class="wiki-sidebar" id="wiki-sidebar" aria-label="Wiki navigation">
+        <div class="sidebar-head">
+          <span class="sidebar-label" id="sidebar-label">Sections</span>
+          <button type="button" class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close">✕</button>
+        </div>
+        <nav class="sidebar-nav" id="sidebar-nav"></nav>
+        <div class="sidebar-divider"></div>
+        <div class="sidebar-quick-cats" id="sidebar-quick-cats"></div>
+      </aside>
+
+      <main class="wiki-main" id="wiki-main">
+        <section class="hero" id="hero">
+          <div class="hero-eyebrow" id="hero-eyebrow">DriveSim: Your Streets · Official Knowledge Base</div>
+          <h1 id="hero-title">The Complete DriveSim Wiki &amp; Fleet Encyclopedia</h1>
+          <p class="hero-lead" id="hero-lead"></p>
+          <div class="hero-stats" id="hero-stats"></div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#vehicles" id="cta-vehicles">Browse All 61 Vehicles</a>
+            <a class="btn" href="#modes" id="cta-modes">Explore Game Modes</a>
+          </div>
+        </section>
+
+        <div id="wiki-content" class="wiki-content">
+          <div class="loading-box" id="loading-box">Loading DriveSim Wiki…</div>
+        </div>
+
+        <footer class="wiki-footer">
+          <p id="footer-copy"></p>
+          <div class="footer-links">
+            <a href="../" id="footer-play">Launch DriveSim</a>
+            <span>·</span>
+            <a href="https://drivesim-org.github.io/driving-simulator.blend/" target="_blank" rel="noopener" id="footer-blend">3D Fleet Showcase</a>
+            <span>·</span>
+            <a href="https://github.com/drivesim-org/driving-simulator.cpp" target="_blank" rel="noopener">GitHub</a>
+            <span>·</span>
+            <a href="#top" id="footer-top">Back to top ↑</a>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="vehicle-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <div class="modal-badges" id="modal-badges"></div>
+            <h2 id="modal-title"></h2>
+            <p class="modal-subtitle" id="modal-subtitle"></p>
+          </div>
+          <div class="modal-head-actions">
+            <button type="button" class="btn btn-sm" id="modal-copy-link">Copy link</button>
+            <button type="button" class="icon-btn modal-close" id="modal-close" aria-label="Close">✕</button>
+          </div>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+      </div>
+    </div>
+
+    <noscript>
+      <div class="noscript-box">
+        DriveSim Wiki requires JavaScript to render the interactive multilingual articles and searchable 61-vehicle encyclopedia.
+      </div>
+    </noscript>
+
+    <script src="wiki.js"></script>
+  </body>
+</html>

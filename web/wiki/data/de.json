@@ -1,0 +1,523 @@
+{
+  "lang": "de",
+  "langName": "Deutsch",
+  "meta": {
+    "title": "DriveSim Wiki — Fahrzeuge, Physik, Modi & Handbuch",
+    "description": "Offizielle mehrsprachige Enzyklopädie für DriveSim: Deine Straßen — alle 61 Fahrzeuge & Maschinen, Führerscheinklassen, Verschleiß- & Crash-Physik, Passat W8 Tuning, Offroad, Nürburgring, Karteneditor und Steuerung.",
+    "brandSub": "Offizielles mehrsprachiges Wiki",
+    "playBtn": "DriveSim starten",
+    "blendBtn": "3D-Flotten-Galerie",
+    "githubBtn": "GitHub",
+    "searchPlaceholder": "Artikel, Fahrzeuge, Tasten suchen…",
+    "searchNoResults": "Keine passenden Artikel oder Fahrzeuge gefunden.",
+    "searchResultsTitle": "Suchergebnisse",
+    "menuToggle": "Menü",
+    "onThisPage": "Abschnitte",
+    "backToTop": "Nach oben",
+    "close": "Schließen",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Kopiert!",
+    "footerCopy": "DriveSim: Deine Straßen — Freier Open-Source-3D-Fahrschulsimulator (GNU AGPL-3.0-only). Alle technischen Daten stammen direkt aus driving-simulator.cpp & driving-simulator.blend."
+  },
+  "nav": {
+    "overview": "Überblick & Klassen",
+    "vehicles": "Fahrzeuge & Flotte",
+    "modes": "Spielmodi",
+    "mechanics": "Verschleiß & Schaden",
+    "tuning": "Tuning & W8",
+    "autopilot": "Autopilot & Assist",
+    "editor": "Karteneditor & Welt",
+    "graphics": "Grafik & Steuerung"
+  },
+  "hero": {
+    "eyebrow": "DriveSim: Deine Straßen · Offizielle Wissensdatenbank",
+    "title": "Das vollständige DriveSim Wiki & Fahrzeug-Lexikon",
+    "lead": "Alle technischen Daten, deutschen Führerscheinklassen nach StVO/FeV, Verschleiß- und Überhitzungsgrenzen, Passat-W8-Tuning-Umbauten, Offroad-Geländesysteme, Nürburgring-Driftregeln, Karteneditor-Werkzeuge und Tastenkürzel — direkt aus dem Simulator.",
+    "ctaVehicles": "Alle 61 Fahrzeuge durchsuchen",
+    "ctaModes": "Spielmodi entdecken",
+    "stats": [
+      { "value": "61", "label": "Fahrzeuge & Maschinen" },
+      { "value": "27", "label": "Pkw & Transporter" },
+      { "value": "8", "label": "Spielmodi" },
+      { "value": "5", "label": "Sprachen" }
+    ]
+  },
+  "vehicleUi": {
+    "heading": "Durchsuchbare Fahrzeug- & Flotten-Enzyklopädie",
+    "subtitle": "Nach Kategorie filtern, nach Modell, Motor oder Führerscheinklasse suchen und jede Karte für vollständige Physikdaten und 3D-Ansichten öffnen.",
+    "searchPlaceholder": "Nach Modell, Marke, Motor, Klasse oder Stichwort filtern…",
+    "sortLabel": "Sortieren",
+    "sortDefault": "Flotten-Reihenfolge",
+    "sortName": "Name (A–Z)",
+    "sortPower": "Leistung (PS ↓)",
+    "sortMass": "Masse (kg ↓)",
+    "sortSpeed": "Höchstgeschw. (km/h ↓)",
+    "showingCount": "{shown} von {total} Fahrzeugen & Maschinen angezeigt",
+    "emptyState": "Keine Fahrzeuge entsprechen dem Filter. Suche leeren oder andere Kategorie wählen.",
+    "resetFilters": "Filter zurücksetzen",
+    "categories": {
+      "all": "Gesamte Flotte",
+      "passenger": "Pkw",
+      "vans": "Transporter & Vans",
+      "emergency": "Einsatzfahrzeuge",
+      "trucks": "Lkw & Anhänger",
+      "transit": "ÖPNV (Bus & Bahn)",
+      "offroad": "Offroad 4×4/6×6/8×8",
+      "heavy": "Baumaschinen & Krane",
+      "moto_air": "Zweiräder & Flugzeug"
+    },
+    "badges": {
+      "drivable": "Fahrbar",
+      "aiScene": "KI / Szene",
+      "render3d": "3D-Studio-Render",
+      "glb": "3D-GLB"
+    },
+    "fields": {
+      "manufacturer": "Hersteller / Bereich",
+      "years": "Baujahre / Ära",
+      "bodyType": "Aufbauart",
+      "licence": "Führerschein / Rolle",
+      "engine": "Motor / Antrieb",
+      "power": "Serienleistung",
+      "powers": "Wählbare Motorisierungen",
+      "torque": "Max. Drehmoment",
+      "gearbox": "Getriebe / Steuerung",
+      "drivetrain": "Antriebsart",
+      "mass": "Gewicht (fahrbereit)",
+      "topSpeed": "Höchstgeschwindigkeit",
+      "accel": "0–100 km/h",
+      "dimensions": "L × B × H",
+      "wheelbase": "Radstand / Kupplung",
+      "turning": "Wendekreis",
+      "trafficShare": "KI-Verkehrsanteil",
+      "lod0": "3D-Detailgrad (LOD0)",
+      "speedCaps": "Tempolimits / Abregelung",
+      "rural": "Außerorts",
+      "motorway": "Autobahn",
+      "governed": "Abgeregelt",
+      "whereFound": "Wo du es im Spiel triffst",
+      "highlights": "Technik- & Spielhinweise",
+      "offroadSpecs": "Offroad-Expeditionsausstattung",
+      "winch": "Stahlseilwinde",
+      "snorkel": "Schnorchelhöhe",
+      "lowRange": "Untersetzung",
+      "travel": "Federweg",
+      "aircraftSpecs": "Aerodynamik & Flugbereich",
+      "wingArea": "Flügelfläche",
+      "stallClean": "Abriss (ohne Klappen)",
+      "stallFlaps": "Abriss (30° Klappen)",
+      "rotate": "Abhebegeschw. (Vr)",
+      "cruise": "Reisegeschwindigkeit",
+      "vne": "Höchstgeschw. (Vne)",
+      "fuel": "Nutzbarer Kraftstoff",
+      "galleryHeading": "3D-Blender-Studioansichten",
+      "openBlendShowcase": "In der 3D-Flotten-Galerie öffnen ↗",
+      "openBlendRepo": "3D-Modell-Repository ansehen ↗",
+      "noPreviewNote": "Interaktives 3D-GLB-Modell in driving-simulator.blend enthalten (auf Niedrig / Sehr niedrig / Primitiv wird automatisch die prozedurale Variante genutzt)."
+    },
+    "galleryViews": {
+      "01_front34.jpg": "Vorne 3/4",
+      "02_rear34.jpg": "Hinten 3/4",
+      "10_cockpit.jpg": "Cockpit",
+      "15_engine_cutaway.jpg": "Motorschnitt",
+      "16_gearbox_cutaway.jpg": "Getriebeschnitt"
+    },
+    "bodyTypes": {
+      "hatchback5": "Schrägheck 5-Türer",
+      "hatchback3": "Schrägheck 3-Türer",
+      "saloon": "Limousine",
+      "estate": "Kombi / Variant / Touring",
+      "mpv": "Großraumlimousine / Van",
+      "van": "Kleintransporter",
+      "panelvan": "Hochdach-Kastenwagen",
+      "emergency": "Einsatzfahrzeug",
+      "truck": "Koffer-Lkw",
+      "semi": "Sattelzugmaschine",
+      "trailer": "Anhänger / Auflieger",
+      "bus": "Niederflurbus",
+      "minibus": "Kleinbus",
+      "tram": "Gelenkstraßenbahn",
+      "offroad": "Expeditions-Geländewagen",
+      "crane": "Kran",
+      "forklift": "Gegengewichtsstapler",
+      "tractor": "Zugmaschine / Traktor",
+      "roadwork": "Baustellen- / Hofmaschine",
+      "motorcycle": "Motorrad / Moped",
+      "aircraft": "Leichtflugzeug"
+    }
+  },
+  "vehicleNotes": {
+    "compact": { "where": "Standard-Fahrschulfahrzeug der Klassen B und BE (sofern kein konkretes Straßenmodell gewählt wurde).", "note": "Ausgewogener 1,5-l-Turbo-Kompaktwagen für deutsche Fahrstunden, B197-Automatikausbildung und BE-Anhängerübungen." },
+    "passat3bg": { "where": "Standard-Pkw der Klasse B bei aktivierten 3D-Modellen; häufig im KI-Verkehr; Hauptfahrzeug in der Tuning-Werkstatt und am Nürburgring.", "note": "Facelift-Passat ab 2000 mit druckvollem 1.9 TDI PD (310 N·m, 6-Gang) sowie seriengetreuem W8-4.0L-Umbau und Bodykits." },
+    "passat3b": { "where": "Fahrbarer Klasse-B-Pkw, KI-Verkehr (Anteil 2,0), Karteneditor-Fahrzeug und Nürburgring-KI-Gegner.", "note": "Vor-Facelift-Passat B5 mit bewährtem 110-PS-AFN-TDI, 5-Gang-Schaltgetriebe und windschlüpfrigem cW-Wert von 0,28." },
+    "golf4": { "where": "Fahrbarer Klasse-B-Pkw, Karteneditor-Fahrzeug und das häufigste Straßenauto im KI-Verkehr (Anteil 3,0).", "note": "Ikonischer Kompaktwagen der späten 90er mit gutmütigem Frontantrieb, kurzen Überhängen und handlichem 10,9-m-Wendekreis." },
+    "golf4v": { "where": "Fahrbarer Klasse-B-Kombi und häufiges Familienauto im KI-Verkehr (Anteil 1,5).", "note": "Der längere Kombi-Überhang verlagert die Achslast leicht nach hinten (59/41) und sorgt für ruhigen Geradeauslauf." },
+    "bora": { "where": "Fahrbarer Klasse-B-Pkw, KI-Verkehr, Karteneditor und Nürburgring-Starterfeld.", "note": "Stufenheck-Schwester des Golf IV mit besserer Aerodynamik (cW 0,30) und 192 km/h Spitze." },
+    "polo3": { "where": "Fahrbarer Klasse-B-Kleinwagen, Stadtverkehr (Anteil 2,0), Karteneditor und Nürburgring-Bot.", "note": "Wenderiger 3,71-m-Kleinwagen mit nur 9,8 m Wendekreis — perfekt zum Längseinparken und für enge Altstadtgassen." },
+    "lupo": { "where": "Fahrbarer Klasse-B-Kleinstwagen im Stadtverkehr (Anteil 1,0).", "note": "Leichtester VW der Flotte (960 kg) mit 9,6 m Wendekreis und ehrlichem 50-PS-Dreizylinder-/Vierzylinder-Gefühl." },
+    "sharan": { "where": "Fahrbarer Klasse-B-Familienvan und im KI-Verkehr (Anteil 1,0).", "note": "Erhöhte Sitzposition, höherer Schwerpunkt (0,66 m) und komfortabler Federweg für echtes Van-Fahrgefühl." },
+    "a3": { "where": "Fahrbarer Klasse-B-Pkw und sportlicher Kompakter im KI-Verkehr (Anteil 1,5).", "note": "Direkte Lenkübersetzung (16,1) und leichte 1235 kg machen den A3 8L agil im Kreisverkehr." },
+    "a4": { "where": "Fahrbarer Klasse-B-Pkw und häufige Mittelklasse-Limousine im KI-Verkehr (Anteil 2,0).", "note": "Strömungsgünstige Karosserie (cW 0,29) mit drehfreudigem 1,8-l-20V-Benziner bis 205 km/h." },
+    "a4avant": { "where": "Fahrbarer Klasse-B-Kombi im KI-Verkehr (Anteil 1,5).", "note": "B5 Avant verbindet direkte 15,4-Lenkung mit praktischer Kombi-Linienführung." },
+    "e39": { "where": "Fahrbarer Klasse-B-Pkw und souveräne Reiselimousine im KI-Verkehr (Anteil 2,0).", "note": "Ausgewogene 52/48-Gewichtsverteilung und Hinterradantrieb machen den E39 zum Favoriten für Autobahn und Nürburgring-Drifts." },
+    "e39t": { "where": "Fahrbarer Klasse-B-Kombi im KI-Verkehr (Anteil 1,5).", "note": "Exakte 50/50-Achslastverteilung in einer lang gestreckten Hecktriebler-Touring-Karosserie." },
+    "e38": { "where": "Fahrbare Oberklasse-Limousine (Klasse B) und seltene Erscheinung im KI-Verkehr (Anteil 0,6).", "note": "4,98 m lange Luxuslimousine mit 280 N·m Reihensechszylinder und bis zu 326 PS wählbarer Leistung." },
+    "w202": { "where": "Fahrbare Klasse-B-Limousine und typische 90er-C-Klasse im KI-Verkehr (Anteil 2,0).", "note": "Heckgetriebene C-Klasse mit engem 10,8-m-Wendekreis und ausgewogener 53/47-Balance." },
+    "w210": { "where": "Fahrbare Klasse-B-Limousine und klassisches Taxi-/Reisebild im KI-Verkehr (Anteil 2,0).", "note": "Exzellenter cW-Wert von 0,27 sorgt für entspanntes Autobahntempo auch mit 136 PS." },
+    "w140": { "where": "Fahrbares Oberklasse-Flaggschiff (Klasse B) und seltene Erscheinung im Verkehr (Anteil 0,6).", "note": "5,11 m lange S-Klasse mit bis zu 408 PS wählbarer Leistung und sattem Geradeauslauf." },
+    "astrag": { "where": "Fahrbarer Klasse-B-Pkw und zweithäufigster Kompakter im KI-Verkehr (Anteil 2,5).", "note": "Ausgewogener 1.6 16V mit drehfreudigen 6500/min und handlichem 10,6-m-Wendekreis." },
+    "astragc": { "where": "Fahrbarer Klasse-B-Kombi im KI-Verkehr (Anteil 1,5).", "note": "Alltagstauglicher Caravan mit Dachreling und gutmütigem Frontantrieb." },
+    "zafira": { "where": "Fahrbarer Kompaktvan (Klasse B) im KI-Verkehr (Anteil 1,2).", "note": "Aufrechter Familienvan mit erhöhter Sitzposition und spürbar höherem Schwerpunkt." },
+    "vectrab": { "where": "Fahrbare Mittelklasse-Limousine (Klasse B) im KI-Verkehr (Anteil 2,0).", "note": "Windschlüpfrige Form (cW 0,28) ermöglicht echte 200 km/h aus 116 PS." },
+    "corsab": { "where": "Fahrbarer Kleinwagen (Klasse B) im Stadtverkehr (Anteil 2,0).", "note": "Federleichte 935 kg und 9,8 m Wendekreis — ideal für enge Parklücken." },
+    "omegab": { "where": "Fahrbare Heckantriebs-Limousine (Klasse B) im KI-Verkehr (Anteil 1,0).", "note": "Geräumiges Opel-Flaggschiff mit Hinterradantrieb, 52/48-Balance und bis zu 211 PS." },
+    "omegabc": { "where": "Fahrbarer Heckantriebs-Kombi (Klasse B) im KI-Verkehr (Anteil 1,0).", "note": "Perfekte 50/50-Balance und langer Radstand für kontrollierbares Übersteuern." },
+    "t4": { "where": "Fahrbarer Transporter (Klasse B), KI-Verkehr und platzierbares Karteneditor-Fahrzeug.", "note": "Langer Vorderwagen ab 1996 mit bärenstarkem 2.5 TDI (250 N·m ab 1900/min) und hoher Sitzposition." },
+    "kastenwagen": { "where": "Fahrbarer 3,5-t-Transporter (Klasse B), gewerblicher KI-Verkehr und Karteneditor-Ladungsfahrzeug.", "note": "Hochdach-Kastenwagen mit Hinterradantrieb, seitlicher Schiebetür, Heckflügeltüren und begehbarem Laderaum." },
+    "em_police_passat_3bg": { "where": "Fährt regulär Streife im KI-Verkehr (~1,5 % Anteil) UND rückt mit Blaulicht & Martinshorn zu Einsätzen aus.", "note": "Deutscher Streifenwagen auf Passat-B5-GP-Basis mit Dachbalken. Bei Sondersignal sofort rechts ranfahren oder Rettungsgasse bilden (§ 11 Abs. 2 & § 38 StVO)." },
+    "em_ambulance_rtw": { "where": "Rückt dynamisch mit Blaulicht und Einsatzhorn auf inner- und außerörtlichen Straßen aus.", "note": "6,95 m langer Rettungswagen (RTW) mit Kofferaufbau. Überquert rote Ampeln vorsichtig bei freier Kreuzung; Behinderung gibt einen Prüffehler." },
+    "em_doctor_nef": { "where": "Rückt bei medizinischen Notfällen mit Blaulicht und Frontblitzern aus.", "note": "Schnelles Notarzteinsatzfahrzeug (NEF) im Kombi-Format mit bis zu 20–30 km/h über dem Tempolimit auf Einsatzfahrt." },
+    "em_fire_hlf": { "where": "Rückt zu Feuerwehr- und Rettungseinsätzen durch das gesamte Straßennetz aus.", "note": "8,60 m langes Hilfeleistungslöschgruppenfahrzeug (HLF 20) mit Geräteräumen, Dachleitern und großem Schwenkbereich." },
+    "box_truck_7t5": { "where": "Fahrbar in Führerscheinklasse C1 (solo) und C1E (mit 2,6-t-Anhänger).", "note": "Wenderiger 7,4-m-Verteiler-Lkw; innerorts Schrittgeschwindigkeit beim Rechtsabbiegen (§ 9 Abs. 6 StVO) und 80 km/h Tempolimit." },
+    "box_truck_12t": { "where": "Fahrbar in Klasse C und CE mit 10-t-Starrdeichselanhänger (15,7 m Gesamtlänge).", "note": "Klassischer deutscher Fahrschul-12-Tonner nach Anlage 7 FeV 2.2.7a mit 1050 N·m Diesel und automatisiertem 8-Gang-Getriebe." },
+    "box_truck_26t": { "where": "Fahrbar in Klasse C als schwerer 3-achsiger Solo-Lkw.", "note": "6×2-Fahrgestell mit Nachlaufachse, 12 t fahrbereit und strengem Tempolimit (60 km/h Landstraße, 80 km/h Autobahn)." },
+    "semi_tractor": { "where": "Fahrbar in Klasse CE zusammen mit dem 13,6-m-Sattelauflieger (16,5 m Sattelzug).", "note": "Mercedes-Benz Actros MP1 1843 mit 10-Gang-Automatik, Sattelkupplungs-Physik und interaktiver An-/Abkoppel-Checkliste zu Fuß." },
+    "semi_trailer": { "where": "Am CE-Sattelzug sowie frei platzierbar im Karteneditor mit Planen-Zuständen & Ladung.", "note": "13,6-m-Dreiachs-Planenauflieger mit Sattellast-Übertragung, 83°-Einknickgrenze, Druckluftleitungen (Rot/Gelb), Stützwinden und 3 Planenzuständen (Taste \\)." },
+    "drawbar_trailer": { "where": "Gekoppelt am 12-t-Fahrschul-Lkw (Klasse CE) für Rangier- und Kurvenübungen.", "note": "Tandem-Starrdeichselanhänger (10 t zGG) mit realistischem Kurveneinzug und Rückwärts-Knickverhalten." },
+    "car_trailer": { "where": "Hinter Pkw (BE, 1,4 t), 7,5-t-Lkw (C1E, 2,6 t), Kleinbus (D1E, 1,5 t) und Bus (DE, 1,8 t).", "note": "Tandem-Kastenanhänger mit Auflaufbremse und 80 km/h Höchstgeschwindigkeit im Gespann." },
+    "bus_citaro": { "where": "Fahrbar in Klasse D / DE sowie im KI-Linienverkehr auf den regulären Buslinien der Karte.", "note": "12-m-Niederflurbus Mercedes-Benz Citaro O530 mit vorderer rechter Einstiegstür, Fahrgastwechsel und Heckmotor-Automatik." },
+    "bus_setra": { "where": "Fahrbar in Klasse D / DE und auf Überlandlinien im KI-Verkehr.", "note": "12-m-Regional-Niederflurbus Setra S315 NF mit realistischer 13,5-t-Busdynamik und 100 km/h Autobahnzulassung." },
+    "minibus": { "where": "Fahrbar in Klasse D1 (solo) und D1E (mit 1,5-t-Gepäckanhänger).", "note": "Kompakter 7,4-m-Kleinbus für bis zu 16 Fahrgäste mit rechter Einstiegstür und handlichen 4,8 t." },
+    "tram_n8c": { "where": "Fahrbar auf dem Straßenbahnnetz (BOStrab) und live im KI-Linienbetrieb.", "note": "Klassischer DUEWAG-Hochflur-Gelenkwagen (1986) als Einzelwagen, Doppeltraktion oder mit Beiwagen." },
+    "tram_ngt6c": { "where": "Fahrbar auf Stadt- und Regionalgleisen (BOStrab) sowie per „Linie mitfahren“ beobachtbar.", "note": "DUEWAG-Niederflurbahn (1996) mit Stromabnehmer-Steuerung (P), Weichenstellung über Blinker, Haltebalken und Magnetschienenbremse." },
+    "offroad_4x4": { "where": "Fahrbar im Offroad-Expeditionsmodus auf Schlamm-Taiga, Sumpfquerung und Zugefrorener Fluss.", "note": "Wenderiger 2,25-t-Expeditions-4×4 mit groben Matschreifen, 2,45:1-Untersetzung, 28-kN-Seilwinde und 1,68-m-Schnorchel." },
+    "offroad_6x6": { "where": "Fahrbar im Offroad-Expeditionsmodus für tiefe Schlammlöcher und Flussdurchfahrten.", "note": "6,8-t-Dreiachs-Holztransporter mit 1224 N·m Drehmoment, 52-kN-Winde und hohem 2,35-m-Schnorchel." },
+    "offroad_8x8": { "where": "Fahrbar im Offroad-Expeditionsmodus für extremen Sumpf und Arktis-Eisbergung.", "note": "10,4-t-Vierachs-Bergekoloss mit 1848 N·m, 82-kN-Stahlwinde, 38 cm Federweg und 2,70-m-Schnorchel." },
+    "mobile_crane": { "where": "Anfahrt zur Baustelle unter Klasse C, danach Kranbetrieb aus der Oberwagenkabine (G zum Wechseln).", "note": "37-t-Dreiachser mit 9,6–34-m-Teleskopausleger, 4 hydraulischen Abstützungen, Überlastsicherung (LMB: 90 % Warnung / 100 % Abschaltung) und Windpendel." },
+    "loader_crane_truck": { "where": "Anfahrt mit Klasse C zur Baustelle und Entladen über den Knickarm-Ladekran.", "note": "13-t-Pritschen-Lkw mit 14-tm-Knickarmkran (bis 4,5 t Hubkraft) und seitlichen Stützfüßen." },
+    "tower_crane": { "where": "Direkt auf der Baustelle aus der 30 m hohen Krankabine bedienbar.", "note": "Obendreher mit 50-m-Ausleger (6 t bis 16 m Radius, 1,6 t an der Spitze), realistischem Lastpendel und höhenabhängigen Windböen." },
+    "forklift_25": { "where": "Auf dem Stapler-Übungshof für Paletten- und Hochregal-Aufgaben (DGUV 308-001).", "note": "2,5-t-Gegengewichtsstapler mit 78°-Hinterradlenkung, 3,3-m-Hubmast, Neigung, ±10 cm Seitenschub sowie Kippphysik nach vorn und zur Seite." },
+    "tractor_slow": { "where": "Fahrbar in Klasse L auf Stadt- und Landstraßen (Autobahnverbot nach § 18 Abs. 1 StVO).", "note": "5,6-t-Traktor bis 40 km/h mit 5-Gang-Lastschaltgetriebe und gewaltigen 620 N·m bei 1400/min." },
+    "tractor_fast": { "where": "Fahrbar in Klasse T für schnelle landwirtschaftliche Transporte (Autobahnverbot).", "note": "60-km/h-Schnellläufer mit 150-kW-Basis (806 N·m) und wählbaren Motorisierungen bis 272 PS." },
+    "mini_excavator": { "where": "Steht in täglichen Baustellen (Roadworks) und im Editor gesetzten Baustellen.", "note": "Detaillierter 3D-Minibagger (36.822 Dreiecke) neben Absperrschranken, Kieshaufen und Baustellenampeln." },
+    "road_roller": { "where": "Erscheint automatisch in aktiven Straßenbaustellen neben Straßenbauarbeitern.", "note": "Tandem-Vibrationswalze (22.794 Dreiecke) in einspurigen Baustellen-Engstellen." },
+    "bauwagen": { "where": "Steht in aktiven Straßenbaustellen als mobiler Mannschafts- und Gerätewagen.", "note": "Klassischer deutscher Baustellenwagen (28.764 Dreiecke) zwischen rot-weißen Baken und gelben Blinkleuchten." },
+    "pallet_jack": { "where": "In Lager- und Verladebereichen neben dem Staplerhof platziert.", "note": "Hydraulischer Handhubwagen (13.184 Dreiecke) als Detailausstattung für Ladeszenen." },
+    "moped": { "where": "Fahrbar in Klasse AM inner- und außerorts (keine Autobahn).", "note": "50-cm³-Kleinkraftrad, exakt übersetzt auf die gesetzlichen 45 km/h." },
+    "motorcycle_125": { "where": "Fahrbar in Klasse A1 (bis 11 kW / 15 PS).", "note": "Leichtes 125-cm³-Kraftrad mit 6-Gang-Getriebe und sichtbarer Schräglage bis 39°." },
+    "motorcycle_35": { "where": "Fahrbar in Klasse A2 (bis 35 kW / 47 PS).", "note": "Mittelklasse-Motorrad mit zügiger Beschleunigung (5,4 s auf 100) und präzisem Einlenken." },
+    "motorcycle_650": { "where": "Fahrbar in der offenen Klasse A.", "note": "300 kg (mit Fahrer) leichte 650er bis 9500/min, weichen Federanschlägen gegen Bordstein-Hüpfer und bis zu 150 PS." },
+    "plane_c172": { "where": "Startbar von Flugplätzen im PPL-Flugmodus mit vollwertigem Flugmodell und Autopilot.", "note": "Zweisitziger Hochdecker (10,9 m Spannweite, 1000 kg) mit 0°/10°/20°/30°-Klappen, Trimmung, FlightAssist und automatischer Platzrunden-Landung." }
+  },
+  "articles": {
+    "overview": {
+      "title": "Überblick & Führerscheinklassen",
+      "lead": "DriveSim: Deine Straßen ist ein kostenloser Open-Source-3D-Fahrschul-, Nutzfahrzeug-, Offroad-, Renn- und Flugsimulator (GNU AGPL-3.0) auf Basis von C++/WebAssembly und WebGL 2 — direkt im Browser auf echten OpenStreetMap-Straßennetzen.",
+      "calloutTitle": "Echte Regeln nach StVO & FeV",
+      "calloutBody": "Statt reiner Arcade-Physik prüft DriveSim echte deutsche Verkehrsregeln (StVO, StVZO, FeV, BOStrab, DGUV 308-001): Rechts-vor-Links, Vorfahrtzeichen, klassenabhängige Tempolimits, Schrittgeschwindigkeit beim Rechtsabbiegen über 3,5 t, Rettungsgasse und strenge Prüfungsbewertung.",
+      "licenceHeading": "Unterstützte Führerscheinklassen & Fahrzeugkategorien",
+      "licenceHeaders": ["Klasse", "Enthaltene Fahrzeuge", "Landstraße / Autobahn", "Besonderheiten im Simulator"],
+      "licenceRows": [
+        ["B / B197", "Fahrschul-Kompaktwagen + 26 echte Pkw & Transporter (≤ 3,5 t)", "Laut Beschilderung (100 / frei)", "Schaltgetriebe, Kupplungshilfe oder Automatik (B197); Leistung pro Modell wählbar."],
+        ["BE", "Pkw + 1,4-t-Tandem-Kastenanhänger", "80 / 80 km/h", "Auflaufbremse, Rückwärts-Rangierübungen und verlängerter Bremsweg."],
+        ["AM / A1 / A2 / A", "50-cm³-Moped (45 km/h), 125er (11 kW), 35 kW, 650-cm³-Motorrad", "AM: 45 km/h (keine Autobahn)", "6-Gang manuell/Kupplungshilfe/Automatik; visuelle Schräglage bis 39°."],
+        ["C1 / C1E", "7,5-t-Koffer-Lkw (solo oder + 2,6-t-Anhänger)", "C1: 80/80 · C1E: 60/80 km/h", "Schrittgeschwindigkeit beim Rechtsabbiegen innerorts (§ 9 Abs. 6 StVO); abgeregelt bei 90 km/h."],
+        ["C", "12-t-Lkw, 26-t-Dreiachser, 40-t-Mobilkran, 18-t-Ladekran-Lkw", "60 / 80 km/h", "Großer Schwenkbereich, Schrittgeschwindigkeit beim Rechtsabbiegen, Baustellenbetrieb."],
+        ["CE", "12 t + 10-t-Anhänger (15,7 m) · Actros MP1 + 13,6-m-Auflieger (16,5 m)", "60 / 80 km/h", "Vollständige An-/Abkoppel-Reihenfolge zu Fuß, Druckluftleitungen, Stützwinden, 83°-Einknickgrenze."],
+        ["D1 / D1E / D / DE", "7,4-m-Kleinbus (16 Plätze), 12-m-Citaro O530 & Setra S315 NF (+ Anhänger)", "80 / 100 km/h (80 mit Anh.)", "Rechte Fahrgasttüren, Haltebalken-Genauigkeit, Blinken beim Abfahren (§ 20 Abs. 5 StVO)."],
+        ["L / T", "Traktoren (40 km/h Klasse L · 60 km/h Klasse T)", "Abgeregelt 40 / 60 km/h", "Autobahnverbot (§ 18 Abs. 1 StVO); drehmomentstarkes 5-Gang-Lastschaltgetriebe."],
+        ["BOStrab", "DUEWAG N8C & NGT6C Straßenbahnen (Einzel / Doppel / Beiwagen)", "70 km/h (bzw. Straßenlimit)", "Oberleitung & Stromabnehmer (P), Weichenanforderung per Blinker, Magnetschienenbremse."],
+        ["PPL", "Hochdecker-Schulflugzeug (100–180 PS)", "Reise 202 · Vne 295 km/h", "6-DOF-Flugphysik, 0–30°-Klappen, FlightAssist (Anfänger/Leicht/Aus), Platzrunden-Autopilot."],
+        ["DGUV 308-001 / Kran", "2,5-t-Gabelstapler · 50-m-Turmdrehkran", "Stapler: 20 km/h · Turmkran fest", "Lastmomentbegrenzer (LMB), Kippprüfung, Hochregal-Paletten und Windböen."]
+      ],
+      "startHeading": "Schnellstart in 4 Schritten",
+      "startSteps": [
+        "Wähle im 3D-Hauptmenü Fahrzeug und Führerscheinklasse — bei aktivierten 3D-Modellen (Hoch/Sehr hoch/Gnadenlos) startet Klasse B standardmäßig im VW Passat B5 GP (3BG).",
+        "Startort festlegen: per Standortfreigabe („Hier starten“), Straßensuche per Adresse oder über feste Startpunkte, Haltestellen und Flugplätze.",
+        "Anschnallen (B), Zündung ein (I), Motor starten (W halten), Handbremse lösen (Leertaste) — oder mit F7 den konfigurierbaren Halb-Autopiloten aktivieren.",
+        "Drücke jederzeit T für eine Komplettreparatur und sauberes Zurücksetzen auf die Fahrbahn, oder tippe in die 3D-Welt für Teleport und Karteneditor."
+      ]
+    },
+    "vehicles": {
+      "title": "Vollständiges Fahrzeug- & Flottenverzeichnis",
+      "lead": "DriveSim vereint 27 klassische europäische Pkw & Transporter der späten 1990er/frühen 2000er Jahre mit deutschen Einsatzfahrzeugen, schweren Lkw & Anhängern, Linienbussen & Straßenbahnen, Offroad-Expeditionstrucks, Baumaschinen, Motorrädern und Luftfahrt.",
+      "highlights": [
+        { "title": "27 Straßen-Pkw & Transporter", "body": "Der Fahrschul-Kompaktwagen plus 26 authentische Modelle (1991–2006) von VW, Audi, BMW, Mercedes-Benz, Opel & Kastenwagen — auf Basis realer Werksdatenblätter (Masse, Drehmomentkurven, Getriebeübersetzungen, Wendekreise, Front-/Heckantrieb)." },
+        { "title": "4 deutsche Einsatzfahrzeuge", "body": "VW Passat B5 GP Polizei (Streifenfahrt & Einsatzfahrt), Rettungswagen RTW, Notarzteinsatzfahrzeug NEF und Feuerwehr HLF 20 — mit Blaulicht, Martinshorn und voller § 11/§ 38-StVO-Rettungsgassen-Logik." },
+        { "title": "Baustellen, Fußgänger & Schnittmodelle", "body": "Tägliche Straßenbaustellen zeigen 3D-Minibagger, Straßenwalzen und Bauwagen mit Warnwesten-Arbeitern, ergänzt durch 7 europäische Fußgängermodelle (inkl. Regenschirm) sowie animierte 3D-Schnittmodelle von Motor & Getriebe (F4/F6)." }
+      ],
+      "pedsHeading": "Europäische 3D-Fußgänger & Mechanik-Schnittmodelle (manifest.json)",
+      "pedsNote": "Sind experimentelle 3D-Modelle aktiv (Standard auf Hoch / Sehr hoch / Gnadenlos), bevölkern 7 detaillierte europäische Menschenmodelle (je 11,8k–14,4k Dreiecke + 3D-Regenschirm) Gehwege, Baustellen und den Editor. Mit F4 blendest du den animierten 3D-Schnitt durch Schaltgetriebe (34.086 Dreiecke) oder Automatik (31.748 Dreiecke) ein."
+    },
+    "modes": {
+      "title": "Ratgeber zu allen Spielmodi",
+      "lead": "Von der realitätsnahen deutschen Führerscheinprüfung über 8×8-Schlammbergungen bis zu 250-km/h-Runden auf dem Nürburgring bündelt DriveSim acht vollwertige Spielmodi in einer Engine.",
+      "cards": [
+        {
+          "id": "free-drive",
+          "badge": "Kernmodus",
+          "title": "Freie Fahrt & reale Straßenwelt",
+          "body": "Erkunde echte OpenStreetMap-Regionen mit Echtzeit-Wetter (Open-Meteo oder manuelle Wahl), tageszeitabhängigem Licht, Jahreszeiten, optionaler Kraftstoffsimulation mit Tankstellen, Straßenfotos („Realitätsansicht“ mit F) und Tipp-Teleport.",
+          "tips": ["Mit M öffnest du die große Karte inklusive Routen- und Tourenplaner.", "Jedes KI-Fahrzeug lässt sich übernehmen oder live begleiten.", "In den Einstellungen vereinfacht „Arcade-Fahren“ die Bedienung ohne Abwürgen und Fehlerwertung."]
+        },
+        {
+          "id": "exam",
+          "badge": "Fahrschule",
+          "title": "Fahrstunden, Praktische Prüfung & Theorie",
+          "body": "Strukturierte Lektionen und Prüfungsfahrten bewerten dein Verhalten nach vier Schweregraden (Hinweis, Leicht, Schwer, Durchgefallen). Dazu gibt es eine 3D-Theorieprüfung (Vorfahrt, Schilder, Gefahren) sowie den Zuseh-Modus, bei dem der Autopilot vorfährt und der Fahrlehrer jeden Schritt erklärt.",
+          "tips": ["Spiegelblick (Y) und Schulterblick (J/K/U) vor jedem Abbiegen und Spurwechsel nicht vergessen.", "Auf mehrspurigen Straßen bei Blaulicht sofort eine Rettungsgasse freihalten.", "In Klasse CE gehört die exakte An- und Abkoppel-Reihenfolge mit angezogener Handbremse zur Prüfung."]
+        },
+        {
+          "id": "transit",
+          "badge": "ÖPNV",
+          "title": "Buslinien, Straßenbahn & „Linie mitfahren“",
+          "body": "Fahre Linienbusse (Citaro O530, Setra S315 NF) und Straßenbahnen (DUEWAG N8C, NGT6C) nach Plan. Halte präzise am Haltebalken (−4 m bis +3 m), öffne Türen (G) nur im Stand, warte das Ein- und Aussteigen ab, blinke beim Abfahren (§ 20 Abs. 5 StVO), steuere den Stromabnehmer (P) vor Oberleitungsenden und stelle Weichen über die Blinker Z/C.",
+          "tips": ["Senke niemals den Stromabnehmer unter Last — das zieht einen Lichtbogen und zählt als Fehler!", "Per „Linie mitfahren“ auf der ÖPNV-Karte kannst du jede KI-Bus- oder Bahnlinie als Fahrgast erleben.", "An Endhaltestellen wechseln Zweirichtungsbahnen im Stand bei geschlossenen Türen per F3 den Führerstand."]
+        },
+        {
+          "id": "crane",
+          "badge": "Schwerlast",
+          "title": "Mobilkran, Turmdrehkran & Staplerhof",
+          "body": "Fahre den 40-t-Mobilkran oder 18-t-Ladekran-Lkw zur Baustelle, fahre Stützen (1/2) und Zylinder (3/4) aus, nivelliere (5) und hebe Lasten unter echter Lastmomentbegrenzung (LMB: Warnung ab 90 %, Abschaltung bei 100 %). Oder staple Europaletten auf dem 2,5-t-Staplerhof mit realer Kippphysik.",
+          "tips": ["Halte Shift beim Kranbetrieb für feinfühligen Schleichgang.", "Neige den Staplermast mit Ladung immer nach hinten (Pos1/Home) und erst vor dem Absetzen senkrecht.", "Beachte Windböen am 50-m-Turmdrehkran — die Windstärke steigt mit der Hakenhöhe."]
+        },
+        {
+          "id": "crashtest",
+          "badge": "Physik-Labor",
+          "title": "Crash-Test-Versuchsgelände",
+          "body": "Wähle beliebiges Fahrzeug, Aufprallgeschwindigkeit (10–250 km/h), Gegenverkehrs-Tempo (0–160 km/h) und 7 Euro-NCAP-orientierte Hindernisse: Betonwand, Offset-Barriere, starrer Stahlpfahl, Gegenverkehrs-Pkw, Gegenverkehrs-Lkw, Überschlag-Rampe und Wasserfässer.",
+          "tips": ["Mit F8 schaltest du Zeitlupe durch (1,0× → 0,25× → 0,10×).", "Das HUD misst Aufprall-km/h, Spitzenverzögerung (G), maximale Stauchung (cm) und Gesamtschaden (%).", "Taste T repariert alle Knautschzonen, Räder und Lecks sofort für den nächsten Durchgang."]
+        },
+        {
+          "id": "offroad",
+          "badge": "Schlamm & Schnee",
+          "title": "Offroad-Expeditionsmodus",
+          "body": "Bezwinge 3 verformbare Geländekarten — Schlamm-Taiga (Schlammlöcher & Bachfurt), Sumpfquerung (tiefes Moor & Knüppelbrücke) und Zugefrorener Fluss (Tiefschnee, dickes/dünnes brechendes Eis & 2,8 m/s Querströmung) — im 4×4 Scout, 6×6 Holz-Lkw oder 8×8 Arktis-Bergefahrzeug.",
+          "tips": ["Durchdrehende Räder graben sich blitzschnell bis 62 cm tief ein und schieben Seitenwälle auf — lieber gefühlvoll mit Untersetzung (]), Differenzialsperre (F10) und Allrad ([) kriechen.", "Mit F9 schießt du die Stahlseilwinde an nahe Bäume oder Felsblöcke.", "Bleibe auf dem Zugefrorenen Fluss in der Dickeis-Spur — daneben bricht dünnes Eis unter schweren Achsen ein!"]
+        },
+        {
+          "id": "racing",
+          "badge": "Rennstrecke & Drift",
+          "title": "Nürburgring-Rennen & Drift-Challenge",
+          "body": "Jage über den ~3,3 km langen skalierten GP- & Nordschleifen-Kurs mit Hatzenbach, Flugplatz, Fuchsröhre, dem 16° überhöhten Beton-Karussell, Pflanzgarten und der Vollgas-Döttinger Höhe — inklusive 5-Rotlicht-Startampel, bis zu 5 KI-Gegnern und Online-Rangliste.",
+          "tips": ["Halte in der Drift-Challenge Driftwinkel zwischen 12° und 78° oberhalb von 22 km/h für bis zu ×5,0 Multiplikator.", "Scheitelpunkt-Zonen an den rot-weißen Curbs bringen ×1,75 Bonus — Leitplanken oder Dreher > 84° löschen den laufenden Kombo.", "Hecktriebler (BMW E39, Mercedes W202/W210, Opel Omega B) oder der Passat W8 Bi-Turbo glänzen auf dem Ring."]
+        },
+        {
+          "id": "multiplayer",
+          "badge": "Online",
+          "title": "Online-Mehrspieler & Community-Karten",
+          "body": "Verbinde dich im Pausenmenü („Zusammen fahren“) mit einem DriveSim-Server, um gemeinsam mit anderen zu cruisen oder auf dem Nürburgring anzutreten — inklusive synchronisierter Lichter, Türen und Rundenzeiten. Teile Fotos und reiche Karteneditor-Patches ein.",
+          "tips": ["Online-Funktionen sind rein optional — der Simulator läuft komplett lokal und ohne Konto.", "Mit „In die Nähe“ teleportierst du direkt auf die Straße neben deine Mitspieler."]
+        }
+      ]
+    },
+    "mechanics": {
+      "title": "Fahrzeugmechanik, Verschleiß & Zerstörung",
+      "lead": "Jedes Fahrzeug simuliert kontinuierlich Bauteiltemperaturen, Verschleiß, Flüssigkeitsstände, Achsgeometrie und 9-Zonen-Knautschdeformation in Echtzeit (sim/vehicle/health.cpp).",
+      "systems": [
+        {
+          "name": "Reifen (Temperatur, Verschleiß & Platzer)",
+          "thresholds": "Normal 34 °C · Überhitzt > 110 °C · Max. 165 °C · Platzer bei 100 % Verschleiß oder > 41 km/h Eckaufprall",
+          "desc": "Normales Fahren nutzt Reifen langsam ab, während Burnouts, Drifts und blockierende Räder die Temperatur hochtreiben und den Verschleiß über 105 °C um Faktor 2,2 beschleunigen. Ein Reifenplatzer senkt den Grip auf 0,32×, verzehnfacht fast den Rollwiderstand (5,5×) und zieht die Lenkung zur betroffenen Seite."
+        },
+        {
+          "name": "Kühlsystem & Überhitzungskette",
+          "thresholds": "Thermostat > 84 °C · Lüfter > 92 °C · Warnung > 106 °C · Notlauf > 115 °C · Zwangsstopp ≥ 127 °C",
+          "desc": "Fahrtwind (voller Luftstrom ab ca. 80 km/h) und elektrischer Kühlerlüfter führen die Motorwärme ab. Ein Frontaufprall ab 15 km/h beschädigt Lüfter und Kühler — unter 60 % Kühlerzustand leckt Kühlmittel. Bei langsamer Fahrt oder im Stand führt ein defekter Lüfter sicher in den Notlauf (bis 28 % Drehmoment) und schließlich zum thermischen Abwürgen."
+        },
+        {
+          "name": "Motoröl & Ölwanne",
+          "thresholds": "Normal 84 °C · Leck < 65 % Ölwanne · Reibungsspitze < 30 % · Motorschaden < 22 % · Stopp < 4 %",
+          "desc": "Harte Frontstöße über 27 km/h können die Ölwanne aufreißen. Sinkender Ölstand erhöht die innere Motorreibung und Temperatur drastisch, löst unter 35 % (oder > 128 °C) die Ölwarnung aus, halbiert die Leistung unter 20 % und legt den Motor unter 4 % still."
+        },
+        {
+          "name": "Bremsen & Fading",
+          "thresholds": "Normal 38 °C · Fading ab > 380 °C · Max. 760 °C · Min. Bremskraft 0,25×",
+          "desc": "Lange Bergabfahrten oder harte Bremsmanöver erhitzen die Bremsscheiben (vorne stärker belastet) und reiben die Beläge ab. Über 380 °C warnt das HUD vor Brems-Fading und die Verzögerung fällt spürbar ab, bis der Fahrtwind die Scheiben wieder kühlt."
+        },
+        {
+          "name": "Schaltkupplung (Schlupf & Verschleiß)",
+          "thresholds": "Normal 45 °C · Erhöhter Verschleiß > 220 °C · Fading > 240 °C · Max. 420 °C",
+          "desc": "Schleifendes Anfahren unter viel Gas erhitzt die Kupplungsscheibe rasant. Ab 220 °C steigt der Verschleiß um Faktor 2,8, und über 240 °C sinkt das übertragbare Drehmoment bis auf 20 %, sodass die Kupplung spürbar durchrutscht."
+        },
+        {
+          "name": "9-Zonen-Knautschstruktur, Fahrwerk & Radabriss",
+          "thresholds": "9 Zonen (max. 68 cm Stauchung) · Querlenker verbogen > 18 km/h · Radabriss > 65 km/h",
+          "desc": "Kollisionen stauchen gezielt Front (L/M/R), Seiten (L/R), Heck (L/M/R) oder Dach, lassen die Frontscheibe reißen, verbiegen Querlenker (bis 55 % Federverlust & anhaltender Lenkzug) und reißen bei schweren Ecktreffern ganze Räder ab."
+        }
+      ],
+      "repairCalloutTitle": "Sofort-Reparatur & Live-Schnittmodell",
+      "repairCalloutBody": "Mit Taste T reparierst du jederzeit sämtliche Blech-, Fahrwerks- und Motorschäden, füllst Kühlwasser und Öl auf und setzt das Fahrzeug sauber auf die Straße zurück. Mit F4 (bzw. F6 zum Wechseln: Schalten / Immer / Aus) beobachtest du im 3D-Schnittmodell Kolben, Kupplung und Zahnräder live bei deiner aktuellen Drehzahl."
+    },
+    "tuning": {
+      "title": "Tuning-Werkstatt & VW Passat W8 4.0L Ratgeber",
+      "lead": "Öffne die Tuning-Werkstatt im Haupt- oder Pausenmenü, um Serienfahrzeuge — allen voran den VW Passat B5 GP (3BG) — mit physikalisch simulierten Motorumbauten, echtem geschwindigkeitsabhängigem Abtrieb, Gewindefahrwerk und Sportabgasanlagen auszurüsten.",
+      "w8HighlightTitle": "Highlight-Umbau: Werks-VW Passat B5 GP W8 4.0L 4MOTION",
+      "w8HighlightBody": "Nach dem Vorbild des seltenen 2001–2004er BDN/BDP-Vierzylinder-Doppel-V-Motors (4,0 l W8) ersetzt „w8_40“ die Drehmomentkurve durch echte 275 PS bei 6000/min und 370 N·m bei 2750/min (Begrenzer 6850/min), rüstet Torsen-4MOTION-Allrad und eine 520-N·m-Kupplung nach und addiert das realistische Mehrgewicht von +125 kg. Mit der 4-Rohr-W8-Chromanlage entsteht das echte Werks-Topmodell — oder du greifst für den Nürburgring zum W8 4.0L Bi-Turbo (460 PS / 610 N·m / 7250/min)!",
+      "engineTableTitle": "Motor- & Steuergeräte-Stufen (sim/vehicle/tuning.cpp)",
+      "engineHeaders": ["Stufe", "Leistung", "Drehmoment", "Drehzahlbegrenzer", "Gewicht", "Antrieb"],
+      "engineNames": {
+        "stock": "Serienmotor",
+        "stage1": "Stage 1 Kennfeldoptimierung",
+        "stage2": "Stage 2 Turbo & Ansaugung",
+        "stage3": "Stage 3 Rennmotor",
+        "w8_40": "Werks-W8 4.0L (BDN/BDP)",
+        "w8_biturbo": "W8 4.0L Bi-Turbo Umbau"
+      },
+      "awdYes": "Allrad (4MOTION)",
+      "awdStock": "Serie",
+      "partsHeading": "Aerodynamik, Fahrwerk, Bremsen & Optik",
+      "parts": [
+        { "name": "Abrisskante (Lip-Spoiler)", "effect": "+0,22 m² Abtriebsfläche · +0,015 m² Luftwiderstand — dezente Heckstabilität bei minimalem Topspeed-Verlust." },
+        { "name": "GT-Heckflügel", "effect": "+0,68 m² Abtriebsfläche · +0,065 m² Luftwiderstand — enormer Kurvengrip in schnellen Nürburgring-Passagen." },
+        { "name": "Heck-Venturi-Diffusor", "effect": "+0,26 m² Abtrieb UND −0,035 m² weniger Luftwiderstand — reiner Effizienzgewinn für Kurven und Endgeschwindigkeit." },
+        { "name": "Widebody-Kotflügelverbreiterung", "effect": "+14 cm Spurweite & Fahrzeugbreite, +15 % Stabilisator-Steifigkeit (+0,03 m² Luftwiderstand) gegen Wankneigung." },
+        { "name": "18\"-Niederquerschnitt-Sportreifen", "effect": "+16 % Spitzenhaftung (μ × 1,16), direkterer Schräglaufwinkel (−12 %) und 20 % knackigeres Einlenken." },
+        { "name": "Gewindefahrwerk (−50 bis +30 mm)", "effect": "Tieferlegung senkt den Schwerpunkt (bis 0,32 m) und verhärtet Federn & Dämpfer; Höherlegung macht das Fahrwerk weicher." },
+        { "name": "Große Sportbremsanlage", "effect": "+32 % Betriebsbremse und +20 % Handbremsmoment mit roten Bremssätteln." },
+        { "name": "Auspuff & Wunschfarbe", "effect": "Serie, großes Einzelrohr, Sport-Doppelrohr oder 4-Rohr-W8-Chrom sowie frei wählbarer Hex-Lack — kompakt im Setup gespeichert." }
+      ]
+    },
+    "autopilot": {
+      "title": "Autopilot & konfigurierbarer Halb-Autopilot",
+      "lead": "DriveSim bietet drei getrennte Assistenzsysteme: den vollautonomen Straßen-Autopiloten (AutoDriver), den fein einstellbaren Halb-Autopiloten (F7) sowie den Flug-Autopiloten samt FlightAssist.",
+      "fullTitle": "1. Voll-Autopilot auf der Straße (AutoDriver)",
+      "fullBody": "Zuständig für „Autopilot: dorthin fahren“ und die Demonstrationsfahrten in Lektionen. AutoDriver beachtet Tempolimits, Ampeln, Haltelinien, Vorfahrt, Spurführung, Blinker, Schulterblick und Fußgänger mit derselben Fahrzeugphysik wie du. Ist „Autopilot-Assist“ aktiv, kannst du jederzeit kurz eingreifen — sobald du loslässt, fährt das Fahrzeug selbstständig zum Ziel weiter.",
+      "semiTitle": "2. Konfigurierbarer Halb-Autopilot (Taste F7)",
+      "semiBody": "Der Halb-Autopilot ist vollständig vom Voll-Autopiloten getrennt: DU behältst Lenkung, Gas und Bremse in der Hand, während das System kontinuierlich Spurmitte, vorausliegende Kurvenradien, angeblinkte Abzweigungen und Abstände analysiert — sanft gegen Abkommen sichert und vor Kurven oder Hindernissen proportional mitbremst.",
+      "semiTableHeaders": ["Einstellung", "Optionen", "Wirkungsweise"],
+      "semiRows": [
+        ["Assistenzstufe", "Minimal · Ausgewogen · Stark · Nahezu Voll", "Regelt Spurhaltestärke, Fahrbahnrand-Schutz sowie die Brems- und Kurveneingriffe."],
+        ["3D-Fahrpfad-Linie", "Immer · Nur beim Eingriff · Aus", "Projiziert die berechnete Fahrspur als 3D-Band voraus (inkl. Alternativlinie beim Blinken an Ausfahrten/Abbiegungen)."],
+        ["Tempolimit-Regel", "Beschilderung folgen · Streng 50 innerorts · Frei", "Legt fest, ob Tempolimits eingehalten, innerorts strikt 50 km/h gehalten oder die Geschwindigkeit komplett dir überlassen wird."],
+        ["Spurdisziplin", "Eigene Spur halten · Straßenmitte bei freier Bahn", "Bei freier zweispuriger Landstraße gleitet der Wagen im Modus „Mitte“ ruhig mittig und zieht bei Gegenverkehr sauber zurück."],
+        ["Gas- & Drehzahl-Regelung", "Sanft (proportional) · Seltene Impulse · Aus", "Wähle sanfte Geschwindigkeitsführung, dezente Einzelimpulse oder reine Lenk- und Bremsassistenz."]
+      ],
+      "flightTitle": "3. Flug-Autopilot & FlightAssist (PPL)",
+      "flightBody": "Beim Fliegen des Hochdeckers stehen drei FlightAssist-Stufen bereit („Anfänger“ richtet die Flügel beim Loslassen waagerecht aus + koordiniertes Seitenruder + Überziehschutz; „Leicht“ dämpft den Knüppel und verhindert Strömungsabriss; „Aus“ pur) sowie ein vollwertiger Autopilot für Start, Steigflug, Höhen-/Kurshaltung, 800-m-Kreisflug und 1000-ft-Platzrunden mit 3°-Gleitpfad und Durchstarten."
+    },
+    "editor": {
+      "title": "Karteneditor & Poly-Haven-Welt",
+      "lead": "Tippe irgendwo in die 3D-Welt und wähle „Bearbeiten“, um den eingebauten, zerstörungsfreien Karteneditor zu öffnen. Bearbeite Straßen, Schilder, Ampeln, Gelände, Gebäude, platzierte Fahrzeuge, animierte Fußgänger und Poly-Haven-PBR-Texturen — lokal speichern oder als Patch einreichen.",
+      "sections": [
+        {
+          "title": "Platzierte Fahrzeuge, Türen, Planen & Ladung",
+          "body": "Platziere 9 Fahrzeugmodelle (Passat B5 GP, Passat B5, Golf IV, Bora, Polo III, VW T4, Kastenwagen 3,5 t, Kompakt, Sattelauflieger) mit Wunschfarbe, einzeln schaltbaren 6-Bit-Türen/Motorhaube/Heckklappe und 3 Planenzuständen (voll, halb aufgerollt, offene Pritsche). Belade Kofferraum, Innenraum, Haube, Dach oder Ladefläche mit 6 Ladungstypen (Kartons, Kisten, Koffer, Paletten, Fässer, Gepäck) und setze Personen direkt auf Sitze, an Fenster oder in den Laderaum."
+        },
+        {
+          "title": "Posierte, Zonen- & Zeitachsen-Fußgänger",
+          "body": "Belebe Szenen mit 19 europäischen Erscheinungsbildern (17 Zivilisten, Warnwesten-Arbeiter, Polizei) in 4 Modi: Feste Pose, Periodische Pose, Begrenzte Bewegungszone (Kreis oder Rechteck mit Live-Rahmen) oder Skript-Zeitachse (mehrere Keyframes mit Pose, Dauer, Versatz, Blickrichtung und Schleife). 14 Posen inklusive stand, sit, wave, phone, watch, work, lean, umbrella, sit_car, stand_van, crouch_van, peek_win, peek_hood und load_cargo."
+        },
+        {
+          "title": "Volle Poly-Haven-Welt & eigener Asset-Import",
+          "body": "Aktiviere „Volle Poly-Haven-Welt“, um automatisch 13 Kern-PBR-Texturen (CC0), 4 Gebäudefassaden-/Dachvarianten, Stadtmobiliar sowie reduzierte 3D-Bäume und Büsche zu laden und lokal zu cachen. Ein VRAM-LRU-Regler skaliert Texturen dynamisch (512 / 1024 / 2048 px) passend zum Radius-Regler (30–250 m). Eigene JPEG/PNG/WebP-Texturen und .glb-Modelle lassen sich ebenfalls direkt importieren."
+        },
+        {
+          "title": "Platzierhilfe & automatische Prüffehler-Korrektur",
+          "body": "Die Platzierhilfe hält konfigurierbare X/Y/Z-Abstände zu Gebäuden, Bäumen, Schildern und Autos ein, heftet Wandobjekte direkt an Fassaden (und blendet dahinterliegende Fenster aus) und richtet Mehrfachauswahlen in Linien oder gleichen Abständen aus. Die Live-Validierung erkennt Probleme im 300-m-Umkreis und bietet „Alles hier beheben“ sowie algorithmische Vorschläge in einem rückgängig machbaren Schritt."
+        }
+      ]
+    },
+    "graphics": {
+      "title": "Grafik-Presets, Leistungstipps & Steuerung",
+      "lead": "DriveSim skaliert nahtlos von einfachen Smartphones und integrierten Laptop-Grafikkarten („Primitiv“) bis hin zu vollen Poly-Haven-PBR-Welten mit Regen, Schnee, Schmutz und 4× MSAA („Gnadenlos“).",
+      "presetHeading": "Übersicht der Grafik-Presets (src/game/settings.h)",
+      "presetHeaders": ["Preset", "Schatten", "Sicht / Ferne", "Objekte", "Poly-Haven-Stufe", "3D-Fahrzeuge & Personen", "Pixel-Cap & MSAA", "Wetter-FX"],
+      "presetNames": {
+        "primitive": "Primitiv",
+        "verylow": "Sehr niedrig",
+        "low": "Niedrig",
+        "medium": "Mittel",
+        "high": "Hoch",
+        "ultra": "Sehr hoch (Ultra)",
+        "nomercy": "Gnadenlos"
+      },
+      "perfHeading": "Tipps für hohe Bildraten (FPS)",
+      "perfTips": [
+        "Notebooks & HiDPI-Displays: Ab „Hoch“ abwärts begrenzt DriveSim die Pixeldichte automatisch auf 1,0× und deaktiviert 4× WebGL2-MSAA, damit 150-%-Displays keine unnötigen 2880×1620 Pixel rendern.",
+        "Ältere Handys & Chromebooks: „Sehr niedrig“ oder „Primitiv“ schalten Spiegel ab, reduzieren die 3D-Skalierung (0,5×–0,6×) und laden garantiert keine Poly-Haven- oder High-Poly-3D-Assets.",
+        "Gute Balance aus Optik & RAM: „Mittel“ aktiviert selektives Poly Haven auf Hauptstraßen (≤ 55 m) samt Nahschatten und 1250 m Sichtweite; bei knappem VRAM den Poly-Haven-Radius auf 30–90 m senken.",
+        "Spiegel & FPS-Anzeige: „Abwechselnd“ rendert einen Spiegel pro Bild für flüssigere FPS; aktiviere „FPS anzeigen“ zum gezielten Abstimmen von Sichtweite und Verkehrsdichte."
+      ],
+      "controlsHeading": "Vollständige Tastatur- & Steuerungsreferenz",
+      "controlTabs": {
+        "driving": "Fahren & Getriebe",
+        "systems": "Licht, Helfer & Kameras",
+        "modes": "Offroad & Crash-Test",
+        "transit": "Bus & Straßenbahn",
+        "heavy": "Krane & Stapler",
+        "flight": "Flugzeug (PPL)",
+        "foot": "Zu Fuß & Editor"
+      },
+      "controls": {
+        "driving": [
+          ["W / ↑", "Gas (bei ausgeschaltetem Motor halten zum Anlassen)"],
+          ["S / ↓", "Betriebsbremse"],
+          ["A / D oder ← / →", "Links / rechts lenken"],
+          ["E / Q", "Hoch- / herunterschalten"],
+          ["1 – 6 · R · N (0) · P", "Direkte Gänge 1–6 · Rückwärts · Leerlauf · Parkstellung"],
+          ["Leertaste (Space)", "Handbremse / Feststellbremse umschalten"],
+          ["I", "Zündung ein / aus"],
+          ["B", "Sicherheitsgurt an- / ablegen"],
+          ["T", "Komplettreparatur (Mechanik & Crash) + zurück auf die Straße"]
+        ],
+        "systems": [
+          ["Z / C / X", "Blinker links / Blinker rechts / Warnblinkanlage"],
+          ["L / O", "Abblendlicht / Kurz O: Fernlicht · O halten: Lichthupe"],
+          ["8 / 7 halten", "Scheibenwischer (Aus / Intervall / Normal / Schnell) / Waschanlage"],
+          ["H", "Hupe (Klingel in der Straßenbahn)"],
+          ["V / Y", "Kamera wechseln (Verfolger / Cockpit / Frei) / Spiegel zoomen (L / R / Innen)"],
+          ["J / K / U", "Schulterblick links / rechts / nach hinten (oder J+K gleichzeitig)"],
+          ["+ / −", "Kamera heranzoomen / herauszoomen"],
+          ["F1 / F2 / F3", "Tastenübersicht / HUD aus-/einblenden / Fahrzeug wenden"],
+          ["F4 / F6 (Shift+F4)", "3D-Motor-&-Getriebe-Schnitt ein/aus / Modus wechseln (Schalten · Immer · Aus)"],
+          ["F7", "Konfigurierbaren Halb-Autopiloten ein- / ausschalten"],
+          ["M / F / 9 / \\", "Große Karte / Straßenfoto (Realitätsansicht) / Pannendienst / Auflieger-Plane"]
+        ],
+        "modes": [
+          ["[ (Taste Ü / BracketLeft)", "Offroad: Allradantrieb (AWD) umschalten"],
+          ["F10", "Offroad: Differenzialsperre ein / aus"],
+          ["] (Taste + / BracketRight)", "Offroad: Gelände-Untersetzung (Low-Range) umschalten"],
+          ["F9", "Offroad: Stahlseilwinde an nahem Baum oder Fels ein- / aushaken"],
+          ["F8", "Crash-Test: Zeitlupe durchschalten (1,0× → 0,25× → 0,10×)"],
+          ["T", "Schäden reparieren & Crash-Test neu starten"]
+        ],
+        "transit": [
+          ["W / S", "Straßenbahn-Sollwertgeber: Fahren / Betriebsbremse"],
+          ["Leertaste (Space)", "Gefahrenbremsung inkl. Magnetschienenbremse"],
+          ["P", "Stromabnehmer heben / senken (nur stromlos / im Stand!)"],
+          ["Z / C", "Bahn: Weiche links / rechts anfordern · Bus: Abfahrtsblinker"],
+          ["G", "Fahrgasttüren an Haltestellen öffnen / schließen (nur im Stand)"],
+          ["H / F3", "Straßenbahn-Klingel / Führerstand wechseln (im Stand, Türen zu)"]
+        ],
+        "heavy": [
+          ["Kran: A / D", "Oberwagen links / rechts schwenken"],
+          ["Kran: W / S", "Hubwerk heben / senken (Ladekran: Hubarm)"],
+          ["Kran: ↑ / ↓", "Ausleger wippen (Turmkran: Laufkatze · Ladekran: Knickarm)"],
+          ["Kran: ← / →", "Teleskop aus- / einfahren (Ladekran: Ausschübe)"],
+          ["Kran: Space / Shift", "Last anhängen / lösen · Shift halten für Schleichgang"],
+          ["Kran: 1-2 · 3-4 · 5 · G", "Stützbalken · Stützzylinder · Nivellieren · Fahren / Kranbetrieb"],
+          ["Stapler: Bild↑ / Bild↓", "Gabeln heben / senken (0 – 3,3 m)"],
+          ["Stapler: Pos1 / Ende", "Mast nach hinten (10°) / vorn (6°) neigen"],
+          ["Stapler: Einfg / Entf", "Seitenschub links / rechts (±10 cm)"]
+        ],
+        "flight": [
+          ["↑ / ↓", "Höhenruder (Nase runter / hoch)"],
+          ["← / →", "Querruder (links / rechts rollen)"],
+          ["A / D", "Seitenruder & Bugfahrwerk am Boden"],
+          ["W / S", "Gas erhöhen / verringern"],
+          ["Leertaste (Space)", "Radbremsen auf der Bahn"],
+          ["E / Q", "Landeklappen aus- / einfahren (0° · 10° · 20° · 30°)"]
+        ],
+        "foot": [
+          ["W A S D / Pfeiltasten", "Gehen (Klassisch oder Panzer-Steuerung) · Shift / Feststelltaste: Laufen"],
+          ["G", "An nächster Tür ein- oder aussteigen (Fahrer- oder Beifahrersitze)"],
+          [". (Punkt)", "Neben dem Fahrzeug: Tür, Haube, Heckklappe oder Koffer-Türen öffnen/schließen"],
+          ["Alt + W A S D / Q E", "Freie Kamera fliegen (Shift für hohes Tempo)"],
+          ["Welt anklicken → Bearbeiten", "Karteneditor öffnen (Esc oder „Fertig“ kehrt zur Fahrt zurück)"]
+        ]
+      },
+      "devicesNote": "Gamepads (linker Stick lenken, RT/LT Gas & Bremse, RB/LB Schalten, A Handbremse, X/B Blinker, Y Warnblinker) und Lenkräder (Logitech, Thrustmaster, Fanatec — inklusive Kupplungspedal & H-Schaltung) werden automatisch über die Gamepad-API erkannt; auf Mobilgeräten stehen adaptive Touch-Steuerung und Neigungslenkung bereit."
+    }
+  }
+}

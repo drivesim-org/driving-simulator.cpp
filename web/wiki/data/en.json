@@ -1,0 +1,523 @@
+{
+  "lang": "en",
+  "langName": "English",
+  "meta": {
+    "title": "DriveSim Wiki — Vehicles, Mechanics, Modes & Guides",
+    "description": "Official multilingual encyclopedia and player guide for DriveSim: Your Streets — all 61 vehicles & machines, driving licences, wear & crash physics, Passat W8 tuning, off-road, Nürburgring, map editor, and controls.",
+    "brandSub": "Official Multilingual Wiki",
+    "playBtn": "Launch DriveSim",
+    "blendBtn": "3D Fleet Showcase",
+    "githubBtn": "GitHub",
+    "searchPlaceholder": "Search articles, vehicles, keys…",
+    "searchNoResults": "No matching articles or vehicles found.",
+    "searchResultsTitle": "Search results",
+    "menuToggle": "Menu",
+    "onThisPage": "Sections",
+    "backToTop": "Back to top",
+    "close": "Close",
+    "copyLink": "Copy link",
+    "linkCopied": "Copied!",
+    "footerCopy": "DriveSim: Your Streets — Free & Open-Source 3D Driving Simulator (GNU AGPL-3.0-only). Technical specifications sourced directly from driving-simulator.cpp & driving-simulator.blend."
+  },
+  "nav": {
+    "overview": "Overview & Licences",
+    "vehicles": "Vehicles & Fleet",
+    "modes": "Game Modes",
+    "mechanics": "Wear & Damage",
+    "tuning": "Tuning & W8",
+    "autopilot": "Autopilot & Assist",
+    "editor": "Map Editor & World",
+    "graphics": "Graphics & Controls"
+  },
+  "hero": {
+    "eyebrow": "DriveSim: Your Streets · Official Knowledge Base",
+    "title": "The Complete DriveSim Wiki & Fleet Encyclopedia",
+    "lead": "Every vehicle spec, German driving-school licence rule, mechanical wear threshold, tuning build, off-road terrain system, Nürburgring drift mechanic, map editor workflow, and hotkey — directly from the simulator engine.",
+    "ctaVehicles": "Browse All 61 Vehicles",
+    "ctaModes": "Explore Game Modes",
+    "stats": [
+      { "value": "61", "label": "Vehicles & Machines" },
+      { "value": "27", "label": "Street Cars & Vans" },
+      { "value": "8", "label": "Game Modes" },
+      { "value": "5", "label": "Languages" }
+    ]
+  },
+  "vehicleUi": {
+    "heading": "Searchable Vehicle & Fleet Encyclopedia",
+    "subtitle": "Filter by fleet class, search by model, engine, or licence category, and open any card for full physics data and 3D renders.",
+    "searchPlaceholder": "Filter by model, brand, engine, licence, or tag…",
+    "sortLabel": "Sort",
+    "sortDefault": "Fleet order",
+    "sortName": "Name (A–Z)",
+    "sortPower": "Power (PS ↓)",
+    "sortMass": "Mass (kg ↓)",
+    "sortSpeed": "Top speed (km/h ↓)",
+    "showingCount": "Showing {shown} of {total} vehicles & machines",
+    "emptyState": "No vehicles match your filter. Try clearing the search or choosing another category.",
+    "resetFilters": "Reset filters",
+    "categories": {
+      "all": "All Fleet",
+      "passenger": "Passenger Cars",
+      "vans": "Vans & Transporters",
+      "emergency": "Emergency Services",
+      "trucks": "Trucks & Trailers",
+      "transit": "Public Transit",
+      "offroad": "Off-Road 4×4/6×6/8×8",
+      "heavy": "Heavy & Roadwork",
+      "moto_air": "Motorcycles & Aircraft"
+    },
+    "badges": {
+      "drivable": "Drivable",
+      "aiScene": "AI / Scene",
+      "render3d": "3D Studio Render",
+      "glb": "3D GLB"
+    },
+    "fields": {
+      "manufacturer": "Manufacturer / Division",
+      "years": "Production / Era",
+      "bodyType": "Body Style",
+      "licence": "Licence / Role",
+      "engine": "Engine / Propulsion",
+      "power": "Default Power",
+      "powers": "Selectable Powers",
+      "torque": "Peak Torque",
+      "gearbox": "Transmission / Drive",
+      "drivetrain": "Drivetrain",
+      "mass": "Mass (as driven)",
+      "topSpeed": "Top Speed",
+      "accel": "0–100 km/h",
+      "dimensions": "L × W × H",
+      "wheelbase": "Wheelbase / Coupling",
+      "turning": "Turning Circle",
+      "trafficShare": "AI Traffic Weight",
+      "lod0": "3D Asset Detail (LOD0)",
+      "speedCaps": "Legal / Governed Caps",
+      "rural": "Rural",
+      "motorway": "Motorway",
+      "governed": "Governed",
+      "whereFound": "Where You Encounter It",
+      "highlights": "Engineering & Gameplay Notes",
+      "offroadSpecs": "Off-Road Expedition Hardware",
+      "winch": "Steel Winch",
+      "snorkel": "Snorkel Height",
+      "lowRange": "Low-Range Ratio",
+      "travel": "Suspension Travel",
+      "aircraftSpecs": "Aerodynamic & Flight Envelope",
+      "wingArea": "Wing Area",
+      "stallClean": "Stall (Clean)",
+      "stallFlaps": "Stall (30° Flaps)",
+      "rotate": "Rotation (Vr)",
+      "cruise": "Cruise Speed",
+      "vne": "Never Exceed (Vne)",
+      "fuel": "Usable Fuel",
+      "galleryHeading": "3D Blender Studio Views",
+      "openBlendShowcase": "Open in 3D Fleet Showcase ↗",
+      "openBlendRepo": "Inspect 3D Model Repository ↗",
+      "noPreviewNote": "Interactive 3D GLB asset included in driving-simulator.blend (procedural fallback automatically shown on Low/Very Low/Primitive graphics)."
+    },
+    "galleryViews": {
+      "01_front34.jpg": "Front 3/4",
+      "02_rear34.jpg": "Rear 3/4",
+      "10_cockpit.jpg": "Cockpit",
+      "15_engine_cutaway.jpg": "Engine Cutaway",
+      "16_gearbox_cutaway.jpg": "Gearbox Cutaway"
+    },
+    "bodyTypes": {
+      "hatchback5": "5-Door Hatchback",
+      "hatchback3": "3-Door Hatchback",
+      "saloon": "Saloon / Sedan",
+      "estate": "Estate / Wagon",
+      "mpv": "MPV / People Carrier",
+      "van": "Transporter Van",
+      "panelvan": "High-Roof Panel Van",
+      "emergency": "Emergency Vehicle",
+      "truck": "Rigid Box Truck",
+      "semi": "Semi Tractor Unit",
+      "trailer": "Trailer",
+      "bus": "Low-Floor Bus",
+      "minibus": "Minibus",
+      "tram": "Articulated Tram",
+      "offroad": "Off-Road Expedition Rig",
+      "crane": "Crane",
+      "forklift": "Counterbalance Forklift",
+      "tractor": "Agricultural Tractor",
+      "roadwork": "Roadwork / Yard Machine",
+      "motorcycle": "Motorcycle / Moped",
+      "aircraft": "Light Trainer Aircraft"
+    }
+  },
+  "vehicleNotes": {
+    "compact": { "where": "Default Class B / BE driving-school vehicle (when no specific street model is selected).", "note": "Balanced 1.5 L turbo hatchback calibrated for German driving-school lessons, B197 automatic training, and BE box-trailer towing." },
+    "passat3bg": { "where": "Default Class B car when Experimental 3D Models are active; common in AI traffic; featured in Tuning Garage & Nürburgring AI grid.", "note": "2000 facelift Passat with crisp 6-speed 1.9 TDI PD physics (310 N·m) and dedicated factory W8 4.0L & bodykit tuning support." },
+    "passat3b": { "where": "Selectable Class B car, AI traffic (share 2.0), Map Editor placed vehicle, and Nürburgring AI bot.", "note": "Pre-facelift B5 saloon powered by the classic 110 PS AFN 1.9 TDI with five-speed manual gearing and low 0.28 drag." },
+    "golf4": { "where": "Selectable Class B car, Map Editor placed vehicle, and the single most frequent car in European AI traffic (share 3.0).", "note": "Iconic late-1990s compact hatchback with predictable FWD balance, short overhangs, and approachable 10.9 m turning circle." },
+    "golf4v": { "where": "Selectable Class B car and common family estate in AI traffic (share 1.5).", "note": "Longer estate tail shifts weight distribution slightly rearward (59/41) for steady motorway cruising." },
+    "bora": { "where": "Selectable Class B car, AI traffic, Map Editor placed vehicle, and Nürburgring AI grid.", "note": "Notchback saloon sibling of the Golf IV with marginally cleaner aerodynamics (Cd 0.30) and 192 km/h top speed." },
+    "polo3": { "where": "Selectable Class B car, urban AI traffic (share 2.0), Map Editor placed vehicle, and Nürburgring bot.", "note": "Nimble 3.71 m supermini with a tight 9.8 m turning circle — ideal for parallel parking drills and narrow old-town alleys." },
+    "lupo": { "where": "Selectable Class B city car and urban AI traffic (share 1.0).", "note": "Lightest VW in the fleet (960 kg) with a 9.6 m turning circle and honest 50 PS 1.0 L engine that rewards rev management." },
+    "sharan": { "where": "Selectable Class B family MPV and AI traffic (share 1.0).", "note": "High seating eye-point, taller 0.66 m centre of gravity, and generous suspension travel for family-van driving feel." },
+    "a3": { "where": "Selectable Class B car and frequent compact in AI traffic (share 1.5).", "note": "Quick-ratio 16.1 steering and low 1235 kg kerb weight make the 8L A3 agile through town roundabouts." },
+    "a4": { "where": "Selectable Class B car and mid-size executive saloon in AI traffic (share 2.0).", "note": "Aerodynamic 0.29 Cd body with a rev-happy 1.8 L 20V petrol engine reaching 205 km/h." },
+    "a4avant": { "where": "Selectable Class B estate and AI traffic (share 1.5).", "note": "B5 Avant station wagon combining crisp 15.4 steering ratio with practical estate proportions." },
+    "e39": { "where": "Selectable Class B car and common Autobahn cruiser in AI traffic (share 2.0).", "note": "Near-50/50 weight balance (52% front) and rear-wheel drive make the E39 a favourite for both smooth touring and Nürburgring drifting." },
+    "e39t": { "where": "Selectable Class B estate and AI traffic (share 1.5).", "note": "True 50/50 front-to-rear weight distribution in a long-wheelbase rear-drive Touring body." },
+    "e38": { "where": "Selectable Class B flagship saloon and rare luxury traffic sighting (share 0.6).", "note": "Long 4.98 m executive saloon with 280 N·m inline-six torque and up to 326 PS selectable power." },
+    "w202": { "where": "Selectable Class B car and classic compact Mercedes in AI traffic (share 2.0).", "note": "Rear-wheel-drive C-Class with tight 10.8 m steering lock and balanced 53/47 weight split." },
+    "w210": { "where": "Selectable Class B car and classic German saloon/taxi silhouette in AI traffic (share 2.0).", "note": "Sleek 0.27 Cd aerodynamic drag lets the E 200 glide effortlessly on unrestricted Autobahn stretches." },
+    "w140": { "where": "Selectable Class B flagship saloon and rare prestige traffic car (share 0.6).", "note": "Heavyweight 5.11 m S-Class with up to 408 PS selectable power and commanding straight-line stability." },
+    "astrag": { "where": "Selectable Class B car and second most common hatchback in AI traffic (share 2.5).", "note": "Balanced 1.6 16V compact with a lively 6500 rpm rev limiter and light 10.6 m turning circle." },
+    "astragc": { "where": "Selectable Class B estate and AI traffic (share 1.5).", "note": "Practical Caravan estate version of the Astra G with roof rails and predictable FWD composure." },
+    "zafira": { "where": "Selectable Class B compact MPV and suburban AI traffic (share 1.2).", "note": "Upright 7-seat compact van with higher roll centre and elevated driver viewpoint." },
+    "vectrab": { "where": "Selectable Class B mid-size saloon and AI traffic (share 2.0).", "note": "Slippery 0.28 Cd body giving a genuine 200 km/h Autobahn top speed from 116 PS." },
+    "corsab": { "where": "Selectable Class B supermini and common learner/city car in AI traffic (share 2.0).", "note": "Featherweight 935 kg five-door hatchback with forgiving handling and tight city manoeuvrability." },
+    "omegab": { "where": "Selectable Class B rear-drive saloon and AI traffic (share 1.0).", "note": "Spacious rear-wheel-drive Opel flagship with 52/48 balance and up to 211 PS V6 output." },
+    "omegabc": { "where": "Selectable Class B rear-drive estate and AI traffic (share 1.0).", "note": "50/50 weight-balanced rear-drive Caravan estate — long wheelbase and smooth oversteer progression." },
+    "t4": { "where": "Selectable Class B transporter, AI traffic, and Map Editor placed vehicle.", "note": "1996 long-nose T4 with punchy 250 N·m 2.5 TDI diesel torque from 1900 rpm and tall van seating." },
+    "kastenwagen": { "where": "Selectable Class B panel van, AI commercial traffic, and Map Editor cargo/pedestrian scene vehicle.", "note": "High-roof 3.5 t RWD delivery van featuring a sliding side door, dual rear doors, and a standable interior cargo bay." },
+    "em_police_passat_3bg": { "where": "Roams AI traffic on regular patrol (~1.5% spawn share) AND responds on blue-light/siren emergency calls.", "note": "German Polizei silver-blue Passat B5 GP with roof lightbar. On active calls, you must pull right or form a Rettungsgasse (§ 11 Abs. 2 & § 38 StVO)." },
+    "em_ambulance_rtw": { "where": "Dispatched dynamically on emergency calls through urban & rural streets with blue strobes and two-tone siren.", "note": "6.95 m German Rettungswagen (RTW) box ambulance. Crosses red lights cautiously once junctions clear; blocking it triggers a rule fault." },
+    "em_doctor_nef": { "where": "Dispatched on urgent medical emergency calls alongside sirens and flashing headlights.", "note": "Rapid-response Notarzteinsatzfahrzeug (NEF) estate carrying the emergency physician at up to +20–30 km/h over posted limits." },
+    "em_fire_hlf": { "where": "Dispatched on fire & rescue emergency calls across the town road network.", "note": "8.60 m Hilfeleistungslöschgruppenfahrzeug (HLF 20) heavy fire engine with full rescue shutters, roof ladders, and wide swept turning path." },
+    "box_truck_7t5": { "where": "Drivable under Licence Class C1 (solo) and C1E (with 2.6 t box trailer).", "note": "Agile 7.4 m distribution lorry; must turn right at walking pace in built-up areas (§ 9 Abs. 6 StVO) and observe 80 km/h caps." },
+    "box_truck_12t": { "where": "Drivable in Class C/CE training, towing the 10 t tandem centre-axle trailer (15.7 m total length).", "note": "Classic German driving-school 12-tonner meeting Anlage 7 FeV 2.2.7a with 1050 N·m diesel torque and 8-speed automated gearbox." },
+    "box_truck_26t": { "where": "Drivable under Licence Class C as a heavy 3-axle solo rigid truck.", "note": "6×2 heavy chassis with tag rear axle, 12 t kerb weight as driven, and stricter 60 km/h rural / 80 km/h motorway limits." },
+    "semi_tractor": { "where": "Drivable under Licence Class CE coupled to the 13.6 m semi-trailer (full 16.5 m articulated rig).", "note": "Mercedes-Benz Actros MP1 1843 tractor unit with 10-speed automated gearbox, fifth-wheel kingpin physics, and interactive coupling checklist." },
+    "semi_trailer": { "where": "Coupled behind the Class CE semi tractor AND placeable in the Map Editor with openable tarp & cargo.", "note": "13.6 m tri-axle curtain-sider with kingpin load transfer, 83° jackknife stop, air lines (red/yellow), landing gear, and 3 tarp states (\\ key)." },
+    "drawbar_trailer": { "where": "Coupled behind the 12 t Class CE rigid truck for reversing & cornering drills.", "note": "Rigid centre-axle drawbar trailer (Starrdeichselanhänger) with realistic off-tracking and reverse articulation physics." },
+    "car_trailer": { "where": "Coupled behind Class B cars (BE, 1.4 t), 7.5 t trucks (C1E, 2.6 t), minibuses (D1E, 1.5 t), and buses (DE, 1.8 t).", "note": "Versatile tandem box trailer with overrun brake simulation and 80 km/h combination speed limit." },
+    "bus_citaro": { "where": "Drivable under Class D / DE and operating scheduled AI city bus routes across the map.", "note": "12 m Mercedes-Benz Citaro O530 low-floor bus with front-right boarding door, passenger boarding sim, and rear-engine automatic drive." },
+    "bus_setra": { "where": "Drivable under Class D / DE and operating regional AI transit lines.", "note": "12 m Setra S315 NF intercity low-floor bus; shares authentic 13.5 t rear-engine bus dynamics and 100 km/h motorway cap." },
+    "minibus": { "where": "Drivable under Class D1 (solo) and D1E (with 1.5 t luggage trailer).", "note": "Compact 7.4 m, 16-passenger minibus with right-side entry door and gentler 4.8 t urban manoeuvrability." },
+    "tram_n8c": { "where": "Drivable on tram rail networks (BOStrab) and running live scheduled AI tram services.", "note": "Classic 1986 DUEWAG high-floor articulated tram supporting single unit, coupled double traction, or trailer car sets." },
+    "tram_ngt6c": { "where": "Drivable on city & regional tram tracks (BOStrab) and watchable via 'Ride this line'.", "note": "1996 DUEWAG low-floor tram with pantograph raising/lowering (P), switch selection via indicators, stop marks, and magnetic emergency track brakes." },
+    "offroad_4x4": { "where": "Playable in Off-Road Expedition Mode across Mud Taiga, Swamp Crossing, and Frozen River.", "note": "Agile 2.25 t 4×4 scout with aggressive mud-terrain lugs, 2.45:1 low range, 28 kN steel winch, and 1.68 m wading snorkel." },
+    "offroad_6x6": { "where": "Playable in Off-Road Expedition Mode for heavy mud pits and river fords.", "note": "6.8 t three-axle timber truck delivering 1224 N·m diesel torque, 52 kN winch pull, and a tall 2.35 m snorkel." },
+    "offroad_8x8": { "where": "Playable in Off-Road Expedition Mode for extreme bog and arctic ice recovery.", "note": "10.4 t four-axle recovery behemoth with 1848 N·m torque, 82 kN steel winch, 0.38 m suspension travel, and 2.70 m snorkel." },
+    "mobile_crane": { "where": "Drivable to the construction site under Class C, then operated from the crane cab (G to switch).", "note": "37 t three-axle carrier with 9.6–34 m telescopic boom, 4 hydraulic outriggers, live LMI load-moment limiter (90% warn / 100% cutoff), and wind sway." },
+    "loader_crane_truck": { "where": "Drivable under Class C to delivery zones and operated on-site with its knuckle boom.", "note": "13 t flatbed truck equipped with a 14 t·m hydraulic knuckle-boom loader crane (up to 4.5 t lift) and side stabilisers." },
+    "tower_crane": { "where": "Operated directly on the construction site from the 30 m high cab.", "note": "Top-slewing 50 m jib tower crane lifting 6 t up to 16 m radius (1.6 t at tip) with realistic pendulum load sway and height-scaled wind gusts." },
+    "forklift_25": { "where": "Operated on the warehouse & practice yard for pallet loading and rack stacking tasks.", "note": "2.5 t counterbalance forklift with 78° rear-wheel steering, 3.3 m mast lift, forward/back tilt, ±10 cm side-shift, and forward/lateral tipping physics." },
+    "tractor_slow": { "where": "Drivable under Licence Class L on rural and town roads (motorways prohibited under § 18 Abs. 1 StVO).", "note": "5.6 t powershift tractor governed to 40 km/h with massive low-end torque (620 N·m at 1400 rpm)." },
+    "tractor_fast": { "where": "Drivable under Licence Class T for fast agricultural haulage (motorways prohibited).", "note": "Upgraded 60 km/h high-speed tractor with 150 kW / 806 N·m torque curve and selectable power up to 272 PS." },
+    "mini_excavator": { "where": "Automatically spawned inside daily roadwork zones (Baustellen) and editor-placed roadwork sites.", "note": "Detailed 36,822-triangle 3D tracked mini excavator parked beside barriers, gravel heaps, and temporary traffic lights." },
+    "road_roller": { "where": "Automatically spawned inside active roadwork construction zones alongside hi-vis workers.", "note": "22,794-triangle vibratory tandem road roller marking fresh resurfacing sections inside single-lane bottlenecks." },
+    "bauwagen": { "where": "Spawned at active roadwork zones as the construction crew's site trailer.", "note": "Iconic German mobile site cabin (28,764 tris) flanked by red-and-white Absperrgitter barriers and flashing amber beacons." },
+    "pallet_jack": { "where": "Found in warehouse loading bays and cargo handling zones alongside the forklift yard.", "note": "13,184-triangle hydraulic hand pallet truck used in cargo loading scenery." },
+    "moped": { "where": "Drivable under Licence Class AM on urban and rural roads (no motorways).", "note": "50 cm³ entry two-wheeler geared precisely to its legal 45 km/h top speed." },
+    "motorcycle_125": { "where": "Drivable under Licence Class A1 (up to 11 kW / 15 PS).", "note": "Lightweight 125 cm³ trainer bike with 6-speed gearbox and visual corner leaning up to 39°." },
+    "motorcycle_35": { "where": "Drivable under Licence Class A2 (up to 35 kW / 47 PS).", "note": "Mid-weight European A2 motorcycle with brisk 5.4 s acceleration and balanced handling." },
+    "motorcycle_650": { "where": "Drivable under unrestricted Licence Class A.", "note": "300 kg (with rider) 650 cm³ road bike revving to 9500 rpm with soft kerb-friendly bump stops and selectable power up to 150 PS." },
+    "plane_c172": { "where": "Flown from airfields in the PPL Aviation mode with full aerodynamic flight model and autopilot.", "note": "Two-seat high-wing trainer (10.9 m wingspan, 1000 kg) featuring 0°/10°/20°/30° flaps, trim, coordinated turns, FlightAssist, and autonomous traffic-pattern landings." }
+  },
+  "articles": {
+    "overview": {
+      "title": "Overview & Driving School Licences",
+      "lead": "DriveSim: Your Streets is a free, open-source (GNU AGPL-3.0) 3D driving-school, commercial fleet, off-road, racing, and aviation simulator built in C++/WebAssembly + WebGL 2 that runs directly in your browser on real OpenStreetMap street networks.",
+      "calloutTitle": "Built Around Real StVO & FeV Rules",
+      "calloutBody": "Unlike arcade sandboxes, DriveSim enforces authentic German traffic law (StVO, StVZO, FeV, BOStrab, DGUV 308-001): right-before-left, priority signs, vehicle-class speed caps, walking-pace right turns over 3.5 t, Rettungsgasse emergency corridors, and formal examiner grading.",
+      "licenceHeading": "Supported Licence Categories & Vehicle Classes",
+      "licenceHeaders": ["Class", "Vehicles Included", "Rural / Motorway Cap", "Special Rules in DriveSim"],
+      "licenceRows": [
+        ["B / B197", "Driving-School Compact + 26 Real Street Cars & Vans (≤ 3.5 t)", "Posted signs (100 / unlimited)", "Manual, Auto-Clutch, or Automatic (B197); selectable engine power per car."],
+        ["BE", "Passenger Car + 1.4 t Tandem Box Trailer", "80 / 80 km/h", "Overrun brake physics, articulated reversing drills, longer stopping distance."],
+        ["AM / A1 / A2 / A", "50 cm³ Moped (45 km/h), 125 cm³ (11 kW), 35 kW, 650 cm³ Motorcycle", "AM: 45 km/h (no motorway)", "6-speed manual/auto-clutch/auto; visual corner lean up to 39°."],
+        ["C1 / C1E", "7.5 t Box Truck (solo or + 2.6 t Trailer)", "C1: 80/80 · C1E: 60/80 km/h", "Walking pace when turning right in town (§ 9 Abs. 6 StVO); governed 90 km/h."],
+        ["C", "12 t Rigid, 26 t 6×2 Heavy Rigid, 40 t Mobile Crane, 18 t Loader Crane", "60 / 80 km/h", "Heavy vehicle swept paths, walking-pace right turns, crane site operation."],
+        ["CE", "12 t + 10 t Drawbar Trailer (15.7 m) · Actros MP1 + 13.6 m Semi-Trailer (16.5 m)", "60 / 80 km/h", "Full fifth-wheel coupling/uncoupling checklist on foot, air lines, landing gear, 83° jackknife limit."],
+        ["D1 / D1E / D / DE", "7.4 m Minibus (16 seats), 12 m Citaro O530 & Setra S315 NF (+ Luggage Trailer)", "80 / 100 km/h (80 w/ trailer)", "Right-side passenger doors, stop-pole alignment, indicator required to pull out (§ 20 Abs. 5 StVO)."],
+        ["L / T", "Agricultural Tractors (40 km/h Class L · 60 km/h Class T)", "Governed 40 / 60 km/h", "Prohibited on motorways (§ 18 Abs. 1 StVO); high-torque 5-speed powershift."],
+        ["BOStrab", "DUEWAG N8C & NGT6C Articulated Trams (Single / Double / Trailer)", "70 km/h (or street limit)", "Overhead wire & pantograph (P), switch request via indicators, magnetic track brake."],
+        ["PPL", "High-Wing Light Trainer Aircraft (100–180 PS)", "Cruise 202 · Vne 295 km/h", "Full 6-DOF flight model, 0–30° flaps, Beginner/Light/Off FlightAssist, circuit autopilot."],
+        ["DGUV 308-001 / Crane", "2.5 t Counterbalance Forklift · 50 m Top-Slewing Tower Crane", "Forklift: 20 km/h · Fixed Tower", "Load-moment limiter (LMI), tipping checks, pallet rack alignment, wind gusts."]
+      ],
+      "startHeading": "Quick Start Workflow",
+      "startSteps": [
+        "Choose a vehicle & licence class on the 3D Stage menu — with Experimental 3D Models enabled (High/Ultra/No Mercy), Class B defaults to the detailed VW Passat B5 GP (3BG).",
+        "Pick a starting spot: use geolocation ('Start here'), search any street address on the map, or pick a curated spawn, tram stop, or runway.",
+        "Buckle your seatbelt (B), switch ignition (I), start the engine (hold W or starter), release handbrake (Space), and drive — or press F7 for configurable Semi-Autopilot.",
+        "Press T at any time to repair all mechanical & crash damage and return cleanly to the road, or tap anywhere in the 3D world to Teleport or open the Map Editor."
+      ]
+    },
+    "vehicles": {
+      "title": "Complete Vehicle & Traffic Fleet Directory",
+      "lead": "DriveSim pairs 27 real late-1990s/early-2000s European passenger cars & vans with dedicated German emergency services, commercial trucks & trailers, public transit buses & trams, MudRunner-grade off-road rigs, construction machinery, motorcycles, and aviation.",
+      "highlights": [
+        { "title": "27 Street Cars & Vans", "body": "The Driving-School Compact plus 26 authentic 1991–2006 VW, Audi, BMW, Mercedes-Benz, Opel & Kastenwagen models built from manufacturer data sheets (real kerb weights, torque curves, gear ratios, turning circles, and FWD/RWD layouts)." },
+        { "title": "4 German Emergency Vehicles", "body": "VW Passat B5 GP Polizei (both roaming patrol & active calls), Ambulance RTW, Emergency Doctor NEF, and Fire Truck HLF 20 — complete with blue strobes, sirens, and full § 11/§ 38 StVO Rettungsgasse traffic yielding." },
+        { "title": "Roadworks, Pedestrians & Cutaways", "body": "Active daily roadwork zones feature 3D Mini Excavators, Vibratory Road Rollers, and Bauwagen trailers alongside 7 rigged European pedestrian types (including hi-vis workers & rain umbrellas) plus live 3D manual & automatic drivetrain cutaways (F4/F6)." }
+      ],
+      "pedsHeading": "3D European Pedestrians & Mechanical Cutaways (manifest.json)",
+      "pedsNote": "When Experimental 3D Models are active (default ON on High / Ultra / No Mercy), crowds, crosswalks, roadworks, and the Map Editor use 7 rigged European human models (11.8k–14.4k tris each + 3D umbrella), while pressing F4 shows real-time animated manual (34,086 tris) or automatic (31,748 tris) engine & gearbox cutaways."
+    },
+    "modes": {
+      "title": "Game Modes Guide",
+      "lead": "From realistic German driving examinations to mud-bogging 8×8 recovery trucks and 250 km/h Nürburgring laps, DriveSim packs eight distinct modes into one unified engine.",
+      "cards": [
+        {
+          "id": "free-drive",
+          "badge": "Core Mode",
+          "title": "Free Drive & Real-World Exploration",
+          "body": "Drive any vehicle freely across real OpenStreetMap regions with live weather (Open-Meteo or manual presets), clock-synced daylight & seasons, optional fuel consumption with petrol stations, street-level Reality Photos (F), and tap-to-teleport.",
+          "tips": ["Press M for the full-screen map & tour planner.", "Take over any AI vehicle or watch scheduled transit lines.", "Toggle Arcade Drive in Settings if you want simplified D/R controls without stall or rule grading."]
+        },
+        {
+          "id": "exam",
+          "badge": "Driving School",
+          "title": "Driving Lessons, Practical Exam & Theory",
+          "body": "Structured lessons and examiner-guided practical tests enforce German road rules with four fault tiers (Hint, Minor, Major, Fail). Includes an interactive 3D Theory quiz (right-of-way, road signs, hazard scenarios) and 'Watch Lesson' mode where the autopilot demonstrates maneuvers while the instructor narrates.",
+          "tips": ["Check mirrors (Y) and shoulder checks (J/K/U) before lane changes and turns.", "Always form a Rettungsgasse when an emergency siren approaches on multi-lane roads.", "Class CE exams include the full on-foot coupling & uncoupling checklist with handbrake safety."]
+        },
+        {
+          "id": "transit",
+          "badge": "Public Transit",
+          "title": "Bus Lines, Tram Operations & 'Ride This Line'",
+          "body": "Operate city buses (Citaro O530, Setra S315 NF) and trams (DUEWAG N8C, NGT6C) along real timetables. Stop within −4 m to +3 m of stop marks, open doors (G) only at standstill, wait until all passengers finish boarding, signal left when pulling out of bus bays, raise/lower the pantograph (P) at wire transitions, and request track switches using Z/C indicators.",
+          "tips": ["Never lower the pantograph while drawing traction power — it triggers an electrical arc fault!", "Use 'Ride this line' from the transit map to spectate any live AI bus or tram trip stop-by-stop.", "Trams can change ends at termini when stationary with doors closed (F3)."]
+        },
+        {
+          "id": "crane",
+          "badge": "Heavy Operations",
+          "title": "Mobile Crane, Tower Crane & Forklift Yard",
+          "body": "Drive the 40 t Mobile Crane or 18 t Loader Crane truck to the construction site, extend outriggers (1/2) & jacks (3/4), auto-level (5), and lift cargo under a live Load Moment Limiter (LMI: warning at 90%, hard motion cut-off at 100%). Or master pallet stacking in the 2.5 t Forklift yard with real tipping physics.",
+          "tips": ["Hold Shift during crane work for precision creep speed.", "Keep the forklift mast tilted back (Home) while travelling laden, and upright before inserting forks.", "Respect wind gusts on the 50 m Tower Crane — gust velocity increases with hook height."]
+        },
+        {
+          "id": "crashtest",
+          "badge": "Physics Lab",
+          "title": "Crash-Test Proving Ground",
+          "body": "Configure any vehicle, impact speed (10–250 km/h), obstacle speed (0–160 km/h), and 7 Euro NCAP-inspired obstacles: Concrete Wall, Offset Deformable Barrier, Rigid Steel Pole, Oncoming Car, Oncoming Truck, Rollover Launch Ramp, and Fluid Attenuator Barrels.",
+          "tips": ["Press F8 to cycle real-time slow motion (1.0× → 0.25× → 0.10×).", "Watch live HUD telemetry: Impact km/h, Peak Deceleration (G), Max Crush (cm), and Total Damage (%).", "Press T to repair every bent panel, detached wheel, and fluid leak instantly and re-run."]
+        },
+        {
+          "id": "offroad",
+          "badge": "Mud & Snow",
+          "title": "Off-Road Expedition Mode",
+          "body": "Tackle 3 procedural deformable-terrain maps — Mud Taiga (mud pits & creek ford), Swamp Crossing (deep peat bog & corduroy log bridge), and Frozen River (deep snow, thick/thin cracking ice & rushing 2.8 m/s river current) — in the 4×4 Scout, 6×6 Timber Truck, or 8×8 Arctic Recovery Rig.",
+          "tips": ["Spinning tyres aggressively carve deeper ruts (up to 62 cm in swamp) and pile displaced side berms — crawl gently in Low Range (]) with Diff-Lock (F10) & AWD ([).", "Press F9 to fire the steel winch onto nearby pine trees or boulders and pull yourself free.", "Stay inside the thick-ice trail on Frozen River; straying onto thin ice fractures the sheet under heavy axle loads!"]
+        },
+        {
+          "id": "racing",
+          "badge": "Track & Drift",
+          "title": "Nürburgring Racing & Drift Challenge",
+          "body": "Race or drift a thrilling ~3.3 km scaled GP + Nordschleife circuit complete with Hatzenbach, Flugplatz, Fuchsröhre, 16° concrete-banked Caracciola-Karussell, Pflanzgarten, and the flat-out Döttinger Höhe straight — with 5-red-lights F1/GT starts, up to 5 AI opponents, and synced online standings.",
+          "tips": ["In Drift Challenge, maintain slip angles between 12° and 78° above 22 km/h to chain points up to a ×5.0 multiplier.", "Clip marked apex zones near red/white curbs for a ×1.75 bonus — hitting barriers or spinning past 84° wipes the unbanked combo.", "RWD classics (BMW E39, Mercedes W202/W210, Opel Omega B) or a tuned Passat W8 Bi-Turbo excel on track."]
+        },
+        {
+          "id": "multiplayer",
+          "badge": "Online",
+          "title": "Online Multiplayer & Community Maps",
+          "body": "Connect to a DriveSim server from the pause menu ('Drive together') to cruise or race alongside other players with real-time position, light, openable-door, and Nürburgring lap/drift sync. Share geotagged photos and submit or review community Map Editor patches.",
+          "tips": ["Online play is completely optional — the simulator runs 100% locally offline with zero account required.", "Use 'Go near' in a multiplayer room to teleport cleanly onto the road beside a friend."]
+        }
+      ]
+    },
+    "mechanics": {
+      "title": "Vehicle Mechanics, Wear & Destruction",
+      "lead": "Every vehicle tracks continuous mechanical temperatures, component wear, fluid levels, suspension geometry, and 9-zone structural deformation in real time (sim/vehicle/health.cpp).",
+      "systems": [
+        {
+          "name": "Tyres (Heat, Wear & Blowouts)",
+          "thresholds": "Normal 34 °C · Overheat > 110 °C · Max 165 °C · Blowout at 100% wear or > 41 km/h corner hit",
+          "desc": "Normal cruising wears tyres slowly, while burnouts, drifting, and locked brakes spike temperature and accelerate wear (2.2× faster above 105 °C). Worn tyres lose up to 28% grip; a blown tyre drops grip to 0.32×, spikes rolling resistance 5.5×, and pulls steering toward the damaged side."
+        },
+        {
+          "name": "Cooling System & Overheat Chain",
+          "thresholds": "Thermostat opens > 84 °C · Fan kicks in > 92 °C · Warn > 106 °C · Limp > 115 °C · Forced Stall ≥ 127 °C",
+          "desc": "Forward airflow (ram air, peaking around 80 km/h) and the electric radiator fan reject engine heat. A front collision above 15 km/h damages the fan and radiator, triggering a coolant leak below 60% radiator health. Driving slowly or idling with a damaged fan steadily overheats the engine into limp mode (down to 28% torque) and eventual thermal stall."
+        },
+        {
+          "name": "Engine Oil & Oil Pan",
+          "thresholds": "Normal 84 °C · Leak < 65% oil pan · Starvation friction < 30% level · Engine wear < 22% · Forced Stall < 4%",
+          "desc": "Hard frontal impacts above 27 km/h can crack the oil pan, steadily draining engine oil. Low oil magnifies internal friction and heat generation, triggers dashboard warnings below 35% (or > 128 °C), cuts torque by 55% below 20%, and seizes/stalls the engine below 4%."
+        },
+        {
+          "name": "Brakes & Thermal Fade",
+          "thresholds": "Normal 38 °C · Fade onset > 380 °C · Max 760 °C · Min torque 0.25×",
+          "desc": "Sustained downhill braking or repeated high-speed stops heat the rotors (front axle takes higher bias) and wear pads. Above 380 °C, brake fade warns on the HUD and progressively reduces stopping force until airflow cools the discs."
+        },
+        {
+          "name": "Manual Clutch Slip & Wear",
+          "thresholds": "Normal 45 °C · Accelerated wear > 220 °C · Thermal fade > 240 °C · Max 420 °C",
+          "desc": "Riding the manual clutch under throttle heats the friction disc rapidly. Above 220 °C wear accelerates 2.8×, and above 240 °C clamping capacity drops (down to 0.20×), causing noticeable clutch slip under acceleration."
+        },
+        {
+          "name": "9-Zone Crumple Structure, Suspension & Wheels",
+          "thresholds": "9 crush zones (max 68 cm) · Suspension bend > 18 km/h · Wheel detachment > 65 km/h",
+          "desc": "Impacts deform localized body zones (Front L/C/R, Side L/R, Rear L/C/R, Roof), crack the windscreen, bend corner control arms (reducing spring stiffness up to 55% and inducing persistent steering pull), and shear off entire wheels in severe corner impacts."
+        }
+      ],
+      "repairCalloutTitle": "Instant Repair & Cutaway Inspection",
+      "repairCalloutBody": "Press T at any time to fully repair all structural crumpling, reattach wheels, refill coolant & oil, reset temperatures, and place your vehicle cleanly back on the road. Press F4 (or F6 to cycle shift / always / never) to watch the live 3D cutaway engine, clutch, pistons, and gearbox react to your exact RPM and gear shifts."
+    },
+    "tuning": {
+      "title": "Tuning Workshop & VW Passat W8 4.0L Guide",
+      "lead": "Open the Tuning Workshop from the main menu or pause menu to transform stock street cars — especially the VW Passat B5 GP (3BG) — with physics-backed engine swaps, genuine speed-squared aerodynamic downforce, coilovers, and custom exhausts.",
+      "w8HighlightTitle": "Featured Swap: Factory VW Passat B5 GP W8 4.0L 4MOTION",
+      "w8HighlightBody": "Based on Volkswagen's rare 2001–2004 BDN/BDP 4.0-litre W8 engine, selecting 'w8_40' replaces the torque curve with authentic 275 PS @ 6000 rpm and 370 N·m @ 2750 rpm (6850 rpm limiter), adds Torsen 4MOTION all-wheel drive, upgrades clutch holding torque to 520 N·m, and adds the realistic +125 kg block & drivetrain mass. Pair it with the Quad W8 Chrome Exhaust tips for the true factory flagship — or step up to the Built 4.0L W8 Bi-Turbo (460 PS / 610 N·m / 7250 rpm) to dominate the Nürburgring!",
+      "engineTableTitle": "Engine & ECU Upgrades (sim/vehicle/tuning.cpp)",
+      "engineHeaders": ["Package", "Power / Output", "Torque Profile", "Rev Limiter", "Mass Delta", "Drivetrain"],
+      "engineNames": {
+        "stock": "Stock Factory Engine",
+        "stage1": "Stage 1 ECU Remap",
+        "stage2": "Stage 2 Turbo & Intake",
+        "stage3": "Stage 3 Built Motor",
+        "w8_40": "Factory W8 4.0L (BDN/BDP)",
+        "w8_biturbo": "W8 4.0L Bi-Turbo Build"
+      },
+      "awdYes": "AWD (4MOTION)",
+      "awdStock": "Stock",
+      "partsHeading": "Aerodynamics, Suspension, Brakes & Visual Kits",
+      "parts": [
+        { "name": "Trunk Lip Spoiler", "effect": "+0.22 m² downforce · +0.015 m² drag — subtle rear high-speed stability with minimal top-speed penalty." },
+        { "name": "GT Rear Wing", "effect": "+0.68 m² downforce · +0.065 m² drag — massive cornering grip on Nürburgring fast sweepers." },
+        { "name": "Rear Venturi Diffuser", "effect": "+0.26 m² downforce AND −0.035 m² drag reduction — pure aerodynamic win for both top speed and grip." },
+        { "name": "Widebody Fender Flares", "effect": "+14 cm wider track & body width, +15% anti-roll stiffness (+0.03 m² drag) — resists body roll in hard bends." },
+        { "name": "Low-Profile 18\" Sport Alloys", "effect": "+16% peak tyre grip (μ × 1.16), sharper slip angle (−12%), and 20% faster lateral turn-in response." },
+        { "name": "Coilover Suspension (−50 to +30 mm)", "effect": "Lowering drops centre of gravity (down to 0.32 m min) and progressively stiffens springs & dampers; raising softens ride height for rough ground." },
+        { "name": "Big Sport Brakes", "effect": "+32% service brake torque & +20% handbrake torque with painted red calipers." },
+        { "name": "Exhaust & Paint", "effect": "Choose Stock, Large Single Cannon, Dual Sport, or Quad W8 Chrome Tips plus any custom hex paint colour — serialized cleanly in settings." }
+      ]
+    },
+    "autopilot": {
+      "title": "Autopilot & Configurable Semi-Autopilot Guide",
+      "lead": "DriveSim provides three distinct assistance systems: full autonomous road driving (AutoDriver), a highly configurable driver-assist Semi-Autopilot (F7), and an aviation Autopilot + FlightAssist suite.",
+      "fullTitle": "1. Full Road Autopilot (AutoDriver)",
+      "fullBody": "Used for 'Autopilot: drive there' map destinations and Watch-Lesson demonstrations. AutoDriver obeys speed limits, traffic lights, stop lines, right-of-way, lane discipline, turn indicators, shoulder checks, and crossing pedestrians using the exact same vehicle physics as a human player. With 'Autopilot assist' enabled in Settings, you can steer or brake temporarily to avoid something and AutoDriver smoothly resumes toward your destination once you let go.",
+      "semiTitle": "2. Configurable Semi-Autopilot (Press F7)",
+      "semiBody": "Semi-Autopilot is completely separate from full autopilot: YOU remain in control of steering, throttle, and braking while the system continuously monitors lane geometry, upcoming road curvature, signaled forks, and forward traffic gaps — gently keeping you on the road and scaling braking proportionally before tight bends or slow traffic.",
+      "semiTableHeaders": ["Setting", "Options", "How It Behaves"],
+      "semiRows": [
+        ["Assist Level", "Minimal · Balanced · Strong · Near-Full", "Scales lane-centering strength, road-edge protection, and autonomous curve/obstacle braking authority."],
+        ["3D Road Path Guide", "Always · Only when assisting · Off", "Projects a live 3D ribbon along the planned trajectory ahead (plus an alternate straight line when signalling a turn or off-ramp)."],
+        ["Speed Limit Rule", "Follow posted limits · Strict 50 km/h in town · Free", "Controls whether Semi-Autopilot gently caps speed to posted signs, forces 50 km/h inside towns, or leaves speed entirely up to you."],
+        ["Lane Discipline", "Stay in own lane · Allow road centre when clear", "In 'center' mode on empty two-way rural roads, the car rides smoothly toward the middle and returns cleanly to its lane when oncoming traffic appears."],
+        ["Throttle & RPM", "Smooth (proportional) · Rare nudges · Off", "Choose smooth cruising modulation, occasional gentle speed nudges, or pure steering + braking assist only."]
+      ],
+      "flightTitle": "3. Aviation Autopilot & FlightAssist (PPL Mode)",
+      "flightBody": "Flying the high-wing trainer supports three manual FlightAssist tiers ('Beginner' auto-levels wings when stick is released + coordinated rudder + stall/overspeed protection; 'Light' softens stick & prevents stall; 'Off' raw control) plus a full flight autopilot capable of takeoff, climb, altitude/heading hold, 800 m sight-seeing orbits, and standard 1000 ft left-hand traffic patterns with 3° glide-path landings and automatic go-arounds."
+    },
+    "editor": {
+      "title": "Map Editor & Poly Haven World Guide",
+      "lead": "Tap any spot in the 3D world and select 'Edit' to enter the built-in non-destructive World Editor. Modify roads, signs, traffic lights, terrain, buildings, parked & placed vehicles, animated pedestrians, and Poly Haven PBR textures — then save locally or submit patches to improve the shared map.",
+      "sections": [
+        {
+          "title": "Placed Vehicles, Openable Doors, Tarps & Cargo",
+          "body": "Drop any of 9 detailed vehicle models (Passat B5 GP, Passat B5, Golf IV, Bora, Polo III, VW T4, Kastenwagen 3.5t, Compact, Semi-Trailer) with custom hex paint, individual 6-bit door/hood/tailgate states, and 3 trailer tarp modes (full tarp, rolled partial, or open flatbed). Stack 6 cargo types (boxes, crates, suitcases, pallets, barrels, luggage) directly into trunk, cabin, hood, roof, or van/trailer bed slots — and snap people right into seats, peeking through windows/hoods, or standing inside the van bay!"
+        },
+        {
+          "title": "Posed, Zone & Scripted-Timeline Pedestrians",
+          "body": "Populate street scenes with 19 European pedestrian appearances (17 civilian looks, hi-vis worker, police officer) across 4 behaviour modes: Fixed Pose, Periodic Timed Pose, Bounded Wander Zone (circle or rectangle with live viewport gizmo), or Scripted Animation Timeline (multi-keyframe paths with custom pose, duration, offset, yaw, and loop). Supports 14 poses including stand, sit, wave, phone, watch, work, lean, umbrella, sit_car, stand_van, crouch_van, peek_win, peek_hood, and load_cargo."
+        },
+        {
+          "title": "Full Poly Haven World & Custom Asset Import",
+          "body": "Switch on Full Poly Haven World to progressively fetch and cache CC0 PBR textures (13 core road/terrain/facade maps + 4 architectural variety textures) plus decimated 3D street furniture and trees/shrubs. An automatic VRAM LRU budget controller dynamically scales decoded textures (512 / 1024 / 2048 px) based on your Poly Haven radius slider (30–250 m) so browser memory stays safe. You can also import your own JPEG/PNG/WebP textures and .glb 3D models directly into patches."
+        },
+        {
+          "title": "Assisted Placement & Live Validation Auto-Fix",
+          "body": "Assisted placement automatically maintains configurable X/Y/Z clearances from buildings, trees, signs, and vehicles, snaps wall props onto facades (blanking windows behind them), and aligns multi-selections in straight lines or equal gaps. Meanwhile, the live background Validator flags road/sign/signal issues within 300 m and provides one-click 'Fix all here' and algorithmic 'Try suggested fixes' — all cleanly undoable in a single step."
+        }
+      ]
+    },
+    "graphics": {
+      "title": "Graphics Presets, Performance & Controls Reference",
+      "lead": "DriveSim scales seamlessly from low-end phones and integrated laptop GPUs ('Primitive') all the way to full PBR Poly Haven worlds with rain, snow, mud, and 4× MSAA ('No Mercy').",
+      "presetHeading": "Graphics Presets Matrix (src/game/settings.h)",
+      "presetHeaders": ["Preset", "Shadows", "View / Far", "Props", "Poly Haven Tier", "3D Vehicles & Peds", "Pixel Cap & MSAA", "Weather FX"],
+      "presetNames": {
+        "primitive": "Primitive",
+        "verylow": "Very Low",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "ultra": "Very High (Ultra)",
+        "nomercy": "No Mercy"
+      },
+      "perfHeading": "Performance Optimization Tips",
+      "perfTips": [
+        "Integrated GPUs & HiDPI laptops: High and below automatically cap pixel density to 1.0× and disable WebGL2 4× MSAA so 150% DPI displays don't render at 2880×1620 unnecessarily.",
+        "Weak phones & Chromebooks: Choose 'Very Low' or 'Primitive' — both disable mirrors, cut 3D render scale (0.5×–0.6×), and guarantee zero Poly Haven or high-poly experimental 3D downloads.",
+        "Balancing visuals & RAM: 'Medium' gives Selective Poly Haven roads/terrain (≤ 55 m) with near shadows and 1250 m view distance; lower the Poly Haven Radius slider (30–90 m) if VRAM is tight.",
+        "Mirrors & FPS counter: Setting Mirrors to 'Alternate' renders one mirror per frame (great middle ground); enable 'Show FPS' in Settings to tune view distance and traffic density."
+      ],
+      "controlsHeading": "Complete Keyboard & Input Reference",
+      "controlTabs": {
+        "driving": "Driving & Gearbox",
+        "systems": "Lights, Helpers & Views",
+        "modes": "Off-Road & Crash-Test",
+        "transit": "Bus & Tram",
+        "heavy": "Cranes & Forklift",
+        "flight": "Aircraft (PPL)",
+        "foot": "On Foot & Editor"
+      },
+      "controls": {
+        "driving": [
+          ["W / ↑", "Throttle (hold to crank starter when engine is off)"],
+          ["S / ↓", "Service brake"],
+          ["A / D or ← / →", "Steer left / right"],
+          ["E / Q", "Shift gear up / down"],
+          ["1 – 6 · R · N (0) · P", "Direct gears 1–6 · Reverse · Neutral · Park"],
+          ["Space", "Toggle handbrake / parking brake"],
+          ["I", "Ignition on / off"],
+          ["B", "Fasten / unfasten seatbelt"],
+          ["T", "Full mechanical & crash repair + reset onto road"]
+        ],
+        "systems": [
+          ["Z / C / X", "Left indicator / Right indicator / Hazard lights"],
+          ["L / O", "Low beam on-off / Tap O: High beam · Hold O: Headlight flasher"],
+          ["8 / Hold 7", "Cycle windscreen wipers (off / int / normal / fast) / Washer spray"],
+          ["H", "Horn (Bell in tram)"],
+          ["V / Y", "Switch camera (Chase / Cockpit / Free) / Zoom mirrors (L / R / Rear)"],
+          ["J / K / U", "Glance left / Glance right / Look back (or J+K together)"],
+          ["+ / −", "Zoom camera in / out"],
+          ["F1 / F2 / F3", "Controls help / Hide-show HUD / Turn vehicle around"],
+          ["F4 / F6 (Shift+F4)", "Toggle 3D engine & gearbox cutaway / Cycle mode (shift · always · never)"],
+          ["F7", "Toggle configurable Semi-Autopilot on / off"],
+          ["M / F / 9 / \\", "Full-screen map / Street-level Reality photo / Roadside service / Cycle trailer tarp"]
+        ],
+        "modes": [
+          ["[ (Left Bracket)", "Off-Road: Toggle AWD (2WD / 4×4 / 6×6 / 8×8)"],
+          ["F10", "Off-Road: Toggle Differential Lock"],
+          ["] (Right Bracket)", "Off-Road: Toggle Low-Range transfer gearbox"],
+          ["F9", "Off-Road: Fire / detach steel winch to nearest tree or boulder"],
+          ["F8", "Crash-Test: Cycle slow motion (1.0× → 0.25× → 0.10×)"],
+          ["T", "Repair & re-launch Crash-Test / Reset vehicle"]
+        ],
+        "transit": [
+          ["W / S", "Tram master controller: Power / Service brake"],
+          ["Space", "Tram emergency brake (activates magnetic track brake)"],
+          ["P", "Tram: Raise / lower pantograph (only while coasting/stopped!)"],
+          ["Z / C", "Tram: Request left / right track switch ahead · Bus: Pull-out indicator"],
+          ["G", "Open / close passenger doors at stops (only while stationary)"],
+          ["H / F3", "Tram warning bell / Change ends at terminus (stationary, doors shut)"]
+        ],
+        "heavy": [
+          ["Crane: A / D", "Slew crane superstructure left / right"],
+          ["Crane: W / S", "Hoist up / down (Loader crane: Inner boom)"],
+          ["Crane: ↑ / ↓", "Luff boom (Tower: Trolley · Loader: Outer boom)"],
+          ["Crane: ← / →", "Telescope boom in / out (Loader: Hydraulic extensions)"],
+          ["Crane: Space / Shift", "Attach or release load hook / Hold Shift for fine creep speed"],
+          ["Crane: 1-2 · 3-4 · 5 · G", "Outrigger beams out/in · Jacks down/up · Auto-level · Switch Drive / Crane"],
+          ["Forklift: PageUp / PageDown", "Raise / lower forks (0 – 3.3 m)"],
+          ["Forklift: Home / End", "Tilt mast backward (10°) / forward (6°)"],
+          ["Forklift: Insert / Delete", "Side-shift forks left / right (±10 cm)"]
+        ],
+        "flight": [
+          ["↑ / ↓", "Elevator pitch (nose down / nose up)"],
+          ["← / →", "Aileron roll left / right"],
+          ["A / D", "Rudder yaw & nose-wheel ground steering"],
+          ["W / S", "Increase / decrease engine throttle"],
+          ["Space", "Wheel brakes on runway"],
+          ["E / Q", "Extend / retract flaps (0° · 10° · 20° · 30° detents)"]
+        ],
+        "foot": [
+          ["W A S D / Arrows", "Walk (classic strafe + turn or tank mode) · Shift / CapsLock to run"],
+          ["G", "Enter / exit vehicle at nearest door (driver or passenger seats)"],
+          [". (Period)", "Open / close door, bonnet, tailgate, or truck box doors while standing beside"],
+          ["Alt + W A S D / Q E", "Fly free camera (hold Shift for fast movement)"],
+          ["Click World → Edit", "Open Map Editor (Escape or 'Done' returns to driving)"]
+        ]
+      },
+      "devicesNote": "Gamepads (left stick steer, RT/LT pedals, RB/LB gears, A handbrake, X/B indicators, Y hazards) and Force-Feedback/USB Steering Wheels (Logitech, Thrustmaster, Fanatec — including clutch pedal & H-shifter) are automatically supported via the browser Gamepad API, alongside adaptive touch controls and optional phone tilt steering."
+    }
+  }
+}
