@@ -118,7 +118,7 @@ void TuningKitRig::restoreCarState(PlayerCar* target) {
     rig->setHideWheels(false);
     rig->setBodyRideOffset(0.0);
   }
-  target->exterior.group->position.y = 0.0;
+  target->exterior.setBodyDropY(0.0);
   target->cockpit->position.y = 0.0;
   const bool showProcWheels = !target->exterior.experimentalActive() && !target->exterior.primitive();
   for (const auto& w : target->exterior.wheels) {
@@ -412,11 +412,11 @@ void TuningKitRig::rebuild() {
   const double dropY = std::clamp(spec_.rideHeightMm, -50.0, 30.0) * 0.001;
   if (expActive && rig) {
     rig->setBodyRideOffset(dropY);
-    car_->exterior.group->position.y = 0.0;
+    car_->exterior.setBodyDropY(0.0);
     car_->cockpit->position.y = 0.0;
   } else {
     if (rig) rig->setBodyRideOffset(0.0);
-    car_->exterior.group->position.y = dropY;
+    car_->exterior.setBodyDropY(dropY);
     car_->cockpit->position.y = dropY;
   }
   if (std::abs(dropY) > 0.001) {

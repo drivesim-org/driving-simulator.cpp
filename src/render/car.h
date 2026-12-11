@@ -110,6 +110,8 @@ class CarExterior {
   ExpVehicleRig* expRig() const { return expRig_.get(); }
 
   void setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y);
+  /** Apply coilover ride-height drop to the chassis while keeping wheels planted on the road. */
+  void setBodyDropY(double dy);
 
   struct Lamps {
     bool low = false;
@@ -139,6 +141,7 @@ class CarExterior {
   void addLettering(const std::string& text, int paint, bool withHood = false);
   std::unique_ptr<ExpVehicleRig> expRig_;
   bool expHidden_ = false;
+  double bodyDropY_ = 0.0;
   int paintHex_ = -1;
   bool primitive_ = false;
   std::shared_ptr<Group> primitiveGroup_;

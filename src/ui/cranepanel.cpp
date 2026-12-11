@@ -224,6 +224,7 @@ CranePanel::CranePanel(const El& parent, std::function<std::string()> lang) : la
         if (again) return;
         set(true);
         setupDownAt = plat::nowMs();
+        setupDownSimMs = simNowMs;
         onClick();
         return;
       }
@@ -233,7 +234,9 @@ CranePanel::CranePanel(const El& parent, std::function<std::string()> lang) : la
         return;
       }
       // (port: let go at once – a tap, a click: it goes on by itself, lit, until unlatched)
-      if (plat::nowMs() - setupDownAt < SETUP_TAP_MS) {
+      const double wallDt = plat::nowMs() - setupDownAt;
+      const double simDt = (simNowMs > 0.0 && setupDownSimMs > 0.0) ? (simNowMs - setupDownSimMs) : 0.0;
+      if (std::max(wallDt, simDt) < SETUP_TAP_MS) {
         latched = i;
         setupButtons[static_cast<size_t>(i)].addClass("on");
         return;
@@ -457,6 +460,7 @@ bool CranePanel::fine() const {
 }
 
 void CranePanel::update(const Lmi& l, const CraneInfo& info, double now) {
+  simNowMs = now * 1000.0;
   if (root.hidden()) return;
   label();
   const bool op = info.operating;

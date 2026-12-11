@@ -471,7 +471,8 @@ static void testTrafficGlow() {
   glow.update(cars, 0.8, *camera, 720, [](int id) { return id == 3; }, 0.25);
   assert(points.visible && geo.drawRange.start == 0 && geo.drawRange.count == 6);
   assert(near(std::get<double>(mat.uniforms.at("uScale")->value), 623.538291, 1e-6));
-  expectNumbers(pos, 0, {0.62, 0.86, -47.630001, -0.62, 0.86, -47.630001, 2.38, 0.88, -27.67, 3.62, 0.88, -27.67, -2.03, 0.9, -73.879997, -3.97, 0.9, -73.879997}, "lamp");
+  // 3.0.0: rear glow anchors sit flush with the tail body (half + 0.005 m -> -27.745) instead of floating 8 cm behind.
+  expectNumbers(pos, 0, {0.62, 0.86, -47.630001, -0.62, 0.86, -47.630001, 2.38, 0.88, -27.745, 3.62, 0.88, -27.745, -2.03, 0.9, -73.879997, -3.97, 0.9, -73.879997}, "lamp");
   expectNumbers(col, 0, {0.88, 0.8448, 0.7568, 0.88, 0.8448, 0.7568, 1.267327, 0.07604, 0.050693, 1.267327, 0.07604, 0.050693, 2.356686, 2.262419, 2.02675, 2.356686, 2.262419, 2.02675}, "lamp colour");
   expectNumbers(size, 0, {0.75, 0.75, 0.7, 0.7, 2.85, 2.85}, "lamp size");
   assert(pos.version == version + 1 && col.version > 1 && size.version > 1);

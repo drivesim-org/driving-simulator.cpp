@@ -170,6 +170,8 @@ class CranePanel {
   /** the set-up button that goes on by itself after a tap (−1: none), and when the last one was pressed (ms) */
   int latched = -1;
   double setupDownAt = 0;
+  double setupDownSimMs = 0;
+  double simNowMs = 0;
   /** the set-up button whose press stopped it going on by itself (its letting go does nothing more; −1: none) */
   int stopping = -1;
   /** what the set-up buttons on the screen hold */

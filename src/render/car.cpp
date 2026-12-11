@@ -564,12 +564,16 @@ void CarExterior::setPaint(int color) {
   if (expRig_) expRig_->setPaint(color);
 }
 
+void CarExterior::setBodyDropY(double dy) {
+  bodyDropY_ = dy;
+  if (group) group->position.y = dy;
+}
+
 void CarExterior::setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y) {
-  const double bodyOffY = group->position.y;
   for (size_t i = 0; i < 4; i++) {
     // + steer = right = negative rotation about +Y
     wheels[i]->rotation.y = i < 2 ? -steer[i] : 0;
-    wheels[i]->position.y = y[i] - bodyOffY;
+    wheels[i]->position.y = y[i] - bodyDropY_;
     // rolling forward (-Z) turns the top of the wheel forward: negative rotation about +X
     wheelSpinners[i]->rotation.x = -spin[i];
   }
