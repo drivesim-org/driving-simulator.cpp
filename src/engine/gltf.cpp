@@ -1258,6 +1258,7 @@ BuiltHierarchy buildHierarchy(const HierarchyModel& model, const MaterialMaker& 
       t->srgb = true;
       t->flipY = false;
       t->wrapS = t->wrapT = Wrapping::Repeat;
+      t->anisotropy = 4;
       decodeInto(t, model.images[static_cast<size_t>(i)].bytes, model.images[static_cast<size_t>(i)].mime).detach();
       textures[static_cast<size_t>(i)] = t;
     }

@@ -773,7 +773,7 @@ void MobileCraneModel::update(const CarVisualState& s, double dt, double now) {
   const bool on = operating && jsMod(std::floor(now * 2.5), 2) == 0;
   for (const auto& b : beacons) b->material = on ? AMBER() : TAIL();
   if (expRig_ && expRig_->active()) {
-    expRig_->setWheels(s.wheelSteer, s.wheelSpin, wheelY);
+    expRig_->setWheels(s.wheelSteer, s.wheelSpin, wheelY, 0.69);
     expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
   }
 }
@@ -1068,7 +1068,7 @@ void LoaderCraneModel::update(const CarVisualState& s, double dt, double now) {
     w.rotation.set(-at(s.wheelSpin, i, 0), i < 2 ? -at(s.wheelSteer, i, 0) : 0, 0, Euler::YXZ);
   }
   if (expRig_ && expRig_->active()) {
-    expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+    expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, 0.5);
     expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
   }
 }

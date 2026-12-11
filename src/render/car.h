@@ -208,6 +208,8 @@ class PlayerCar : public VehicleModel {
 
  private:
   std::shared_ptr<Mesh> screen_;
+  std::shared_ptr<Group> displayGroup_;
+  std::shared_ptr<Mesh> dialMesh_;
   TexturePtr screenStill_;
   InstrumentPanel panel_;
   const std::shared_ptr<Group> steering_ = make<Group>();

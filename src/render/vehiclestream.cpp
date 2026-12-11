@@ -48,7 +48,8 @@ gltf::MaterialMaker makeVehicleMaterialMaker(const std::shared_ptr<const gltf::H
     const int rough = of.roughTex;
     const bool occlusion = of.occlusionTex >= 0 && of.occlusionTex == of.roughTex;
     const double roughness = std::clamp(of.roughness, 0.04, 1.0);
-    const double metallic = of.roughTex >= 0 ? std::clamp(of.metallic, 0.0, 1.0) : (of.metallic < 0.999 ? std::clamp(of.metallic, 0.0, 1.0) : 0.0);
+    // Blender glTF 2.0 exports metallicFactor=0 explicitly for non-metals and omits it only for metallic=1.0 (chrome/mirrors/alloys).
+    const double metallic = std::clamp(of.metallic, 0.0, 1.0);
 
     MaterialPtr m = skinmat::make(plain, [maps, kept, normal, rough, occlusion, roughness, metallic] {
       const auto tex = [&](int i) -> TexturePtr {
@@ -260,7 +261,7 @@ Task<void> VehicleStream::loadAsync(std::string id, ModelLod lod) {
   // 2. Fetch remotely from configured game_assets base URL if not in cache.
   if (!ok && !baseUrl_.empty()) {
     const std::string url = baseUrl_ + "/" + file;
-    plat::Response r = co_await plat::within(plat::fetch(url), 15000);
+    plat::Response r = co_await plat::within(plat::fetch(url), 30000);
     if (r.ok() && !r.body.empty()) {
       std::string why;
       if (parseAndStore(id, lod, r.body, &why)) {

@@ -167,18 +167,22 @@ const char* const REFLECTION = R"GLSL(
 		// Urban ground/facade bounce so downward-tilted metal slats do not collapse into dark mud
 		vec3 gndC = max( hemisphereLights[ 0 ].groundColor, skyC * 0.45 );
 		float rUp = dot( fsR, hemisphereLights[ 0 ].direction ) * 0.5 + 0.5;
-		vec3 sharpHemi = mix( gndC, skyC, smoothstep( 0.12, 0.85, rUp ) );
+		// Crisp horizon contrast on smooth chrome and glossy automotive clearcoat
+		float horzLo = mix( 0.36, 0.12, fsSkinRough );
+		float horzHi = mix( 0.62, 0.85, fsSkinRough );
+		vec3 sharpHemi = mix( gndC, skyC, smoothstep( horzLo, horzHi, rUp ) );
 		vec3 roughHemi = mix( gndC, skyC, 0.56 );
 		fsEnv += mix( sharpHemi, roughHemi, fsSkinRough * fsSkinRough );
 	}
 	#endif
 	#if NUM_DIR_LIGHTS > 0
 	{
-		// Soft sky-dome sun glow reflected along R (matches Poly Haven outdoor HDRI brightness)
+		// Soft sky-dome sun glow reflected along R (metals + glossy automotive clearcoat)
 		float rSun = saturate( dot( fsR, directionalLights[ 0 ].direction ) );
-		float sunExp = mix( 18.0, 2.5, fsSkinRough );
-		float sunWeight = mix( 0.22, 0.12, fsSkinRough );
-		fsEnv += directionalLights[ 0 ].color * pow( rSun, sunExp ) * sunWeight * fsSkinMetal;
+		float sunExp = mix( 26.0, 2.5, fsSkinRough );
+		float sunWeight = mix( 0.24, 0.12, fsSkinRough );
+		float clearcoatSun = ( 1.0 - fsSkinMetal ) * smoothstep( 0.38, 0.08, fsSkinRough ) * 0.65;
+		fsEnv += directionalLights[ 0 ].color * pow( rSun, sunExp ) * sunWeight * max( fsSkinMetal, clearcoatSun );
 	}
 	#endif
 
@@ -187,6 +191,9 @@ const char* const REFLECTION = R"GLSL(
 	// Matte dielectrics keep zero extra env specular so plain vs detailed matte matches closely
 	float fsEnvVis = mix( smoothstep( 0.85, 0.15, fsSkinRough ), 1.0, fsSkinMetal );
 	vec3 fsBrdf = fsSkinF0 * fsDfg.x + vec3( fsDfg.y ) + fsFms;
+	// Subtle clearcoat grazing sheen on smooth painted bodywork (roughness < 0.35)
+	float fsClearcoat = ( 1.0 - fsSkinMetal ) * smoothstep( 0.35, 0.08, fsSkinRough ) * ( 0.04 + 0.22 * pow( 1.0 - fsNV, 4.0 ) );
+	fsBrdf += vec3( fsClearcoat );
 	reflectedLight.indirectSpecular += ( fsEnv * RECIPROCAL_PI ) * fsBrdf * fsSpecAo * fsEnvVis;
 }
 #endif

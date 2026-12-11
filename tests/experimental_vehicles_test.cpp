@@ -117,11 +117,19 @@ int main() {
     CHECK(carBlue.syncExperimental("passat3bg", ModelLod::Full, 0x1f55b5), "Blue Passat LOD0 loaded");
     CHECK(carRed.experimentalActive() && carBlue.experimentalActive(), "both traffic cars active");
 
-    // 4b. Player Passat B5 GP: 6 doors, wheels, lamps, live satellite NavScreen texture
+    // 4b. Player Passat B5 GP: 6 doors, wheels, suspension travel, exterior/interior lamps, clickable NavScreen & live cluster
     PlayerCar player(carModelDims("passat3bg"));
     CarVisualState vs;
+    vs.ignition = true;
     vs.lowBeam = true;
     vs.braking = true;
+    vs.reversing = true;
+    vs.hazard = true;
+    vs.blinkOn = true;
+    vs.gear = -1;
+    vs.showGear = true;
+    vs.speedKmh = 12.0;
+    vs.rpm = 1650;
     vs.wheelSteer = {0.25, 0.25, 0, 0};
     vs.wheelSpin = {1.2, 1.2, 1.2, 1.2};
     vs.wheelY = {0.316, 0.316, 0.316, 0.316};
@@ -129,6 +137,59 @@ int main() {
     player.update(vs, 0.016, 1.0);
     player.setOpenings({0.85, 0.65, 0.5, 0.0, 0.75, 0.8});
     CHECK(player.exterior.experimentalActive(), "PlayerCar Passat B5 GP 3D GLB active");
+
+    // 4b-bis (2.7.1): Verify wheel hub suspension vertical travel moves Wheel_SteerPivot_* inside arches!
+    {
+      Object3D* pivotFL = nullptr;
+      Object3D* pivotRR = nullptr;
+      player.exterior.expRig()->holder->traverse([&](Object3D& o) {
+        if (o.name == "Wheel_SteerPivot_FL") pivotFL = &o;
+        if (o.name == "Wheel_SteerPivot_RR") pivotRR = &o;
+      });
+      CHECK(pivotFL != nullptr && pivotRR != nullptr, "found suspension hub pivots FL and RR");
+      if (pivotFL && pivotRR) {
+        const double restFL = pivotFL->position.y;
+        const double restRR = pivotRR->position.y;
+        CarVisualState bump = vs;
+        bump.wheelY = {0.436, 0.316, 0.316, 0.196};  // +12 cm bump FL, -12 cm droop RR
+        player.update(bump, 0.016, 1.05);
+        CHECK(pivotFL->position.y > restFL + 0.10, "FL wheel hub compresses UP into wheel arch on bump (rest=%.3f -> %.3f)", restFL, pivotFL->position.y);
+        CHECK(pivotRR->position.y < restRR - 0.10, "RR wheel hub extends DOWN into dip (rest=%.3f -> %.3f)", restRR, pivotRR->position.y);
+        player.update(vs, 0.016, 1.1);
+        CHECK(std::abs(pivotFL->position.y - restFL) < 0.005, "FL wheel hub returns cleanly to rest height");
+      }
+    }
+
+    // 4b-ter (2.7.1): Verify clickable in-car NavScreen raycast from driver's eye, live cluster overlay, and live mirrors!
+    {
+      Object3D* hitTarget = player.screenMesh();
+      CHECK(hitTarget != nullptr && hitTarget->name == "exp_nav_screen", "Passat screenMesh() returns clickable exp_nav_screen (%s)",
+            hitTarget ? hitTarget->name.c_str() : "null");
+      CHECK(player.exterior.expRig()->hasClusterOverlay(), "Passat binds live instrument cluster overlay");
+      for (const auto& m : player.mirrors) {
+        CHECK(m && m->mesh && m->mesh->visible, "Passat live rearview mirror stays visible in experimental mode");
+      }
+      if (hitTarget) {
+        player.root->updateMatrixWorld(true);
+        Vector3 screenPos;
+        screenPos.setFromMatrixPosition(hitTarget->matrixWorld);
+        auto eyeCam = perspectiveCamera(60.0, 16.0 / 9.0, 0.05, 100.0);
+        eyeCam->position.copy(player.eye);
+        eyeCam->lookAt(screenPos);
+        eyeCam->updateMatrixWorld(true);
+        eyeCam->updateProjectionMatrix();
+        Raycaster ray;
+        ray.setFromCamera(Vector2(0.0, 0.0), *eyeCam);
+        const auto hits = ray.intersectObject(*hitTarget, false);
+        CHECK(!hits.empty(), "Raycaster from driver eye hits clickable Passat in-car map screen");
+      }
+      // Verify a car GLB without built-in MFD screen (Golf IV Variant) keeps procedural screen clickable!
+      PlayerCar golf(carModelDims("golf4v"));
+      golf.setMapOnScreen(true);
+      golf.update(vs, 0.016, 1.0);
+      CHECK(golf.exterior.experimentalActive(), "Golf IV Variant GLB active");
+      CHECK(golf.screenMesh() != nullptr && golf.screenMesh()->visible, "Golf IV Variant keeps procedural NavScreen visible & clickable");
+    }
 
     // 4c. Emergency fleet (Police Passat + Doctor NEF + Ambulance RTW + Fire HLF)
     auto police = buildPoliceCar();
@@ -210,6 +271,45 @@ int main() {
         std::filesystem::create_directories(dumpEnv);
         plat::gl::savePng(std::string(dumpEnv) + "/passat_and_police.png", W, H);
         std::printf("experimental_vehicles_test: rendered %d vehicle pixels -> %s/passat_and_police.png\n", nonBg, dumpEnv);
+
+        // 2.7.1: Additional close-up verification renders (rear lamps + front lamps/suspension + cockpit map/cluster)
+        renderer.toneMapping = true;
+        renderer.toneMappingExposure = 0.88;
+        player.setOpenings({0, 0, 0, 0, 0, 0});
+        CarVisualState suspVs = vs;
+        suspVs.wheelY = {0.42, 0.24, 0.25, 0.40};
+        player.update(suspVs, 0.016, 1.2);
+        player.root->position.set(0, 0, 0);
+        player.root->rotation.y = 0;
+        police->group->visible = false;
+        carBlue.group->visible = false;
+
+        // Rear 3/4 view with brake + reverse + hazard blinkers ON
+        cam->position.set(1.85, 1.25, 3.85);
+        cam->lookAt(0.0, 0.72, 0.4);
+        renderer.render(*scene, *cam);
+        plat::gl::savePng(std::string(dumpEnv) + "/v271_rear_lamps.png", W, H);
+
+        // Front 3/4 view with headlights + front/side hazard blinkers ON + compressed FL wheel in arch
+        cam->position.set(-2.3, 1.2, -3.7);
+        cam->lookAt(0.0, 0.68, -0.3);
+        renderer.render(*scene, *cam);
+        plat::gl::savePng(std::string(dumpEnv) + "/v271_front_lamps_susp.png", W, H);
+
+        // Cockpit driver view showing live gauge cluster (green arrows + R) and clickable MFD nav screen
+        cam->position.copy(player.eye);
+        cam->lookAt(-0.18, player.eye.y - 0.30, -0.95);
+        renderer.render(*scene, *cam);
+        plat::gl::savePng(std::string(dumpEnv) + "/v271_cockpit_cluster_map.png", W, H);
+
+        // Center console view showing clickable MFD NavScreen + pulsing red hazard button
+        cam->position.copy(player.eye);
+        cam->lookAt(0.02, player.eye.y - 0.36, -0.78);
+        renderer.render(*scene, *cam);
+        plat::gl::savePng(std::string(dumpEnv) + "/v271_cockpit_nav_screen.png", W, H);
+
+        police->group->visible = true;
+        carBlue.group->visible = true;
       }
     }
 

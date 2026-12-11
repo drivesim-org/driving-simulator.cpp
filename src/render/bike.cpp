@@ -1633,7 +1633,7 @@ void PlayerBike::update(const CarVisualState& s, double dt, double now) {
     }
     slider_->visible = !ready;
     if (ready) {
-      expRig_->setWheels({steer, steer, 0, 0}, s.wheelSpin, s.wheelY);
+      expRig_->setWheels({steer, steer, 0, 0}, s.wheelSpin, s.wheelY, radius_);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, false, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
     }
   } else if (expRig_ && expRig_->active()) {

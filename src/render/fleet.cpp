@@ -49,6 +49,7 @@ std::shared_ptr<Group> steeringWheel(Group& group, const Vector3& at, double til
 /** The instruments, as a lit plate facing the driver. */
 void dial(Group& group, const TexturePtr& panelTex, const Vector3& at, double w, double tilt) {
   auto m = make<Mesh>(planeGeometry(w, w * 0.3), basic({.map = panelTex, .toneMapped = false}));
+  m->name = "dial";
   m->position.copy(at);
   // (a plane faces +z: the driver sits behind it, towards +z)
   m->rotation.x = -tilt;
@@ -322,7 +323,7 @@ PlayerBus::PlayerBus(const VehicleSpec& spec) : VehicleModel(Vector3(-0.72, 2.02
   }
   const double ex = eye.x;
   inside->add(box(-hw + 0.04, 0.3, 0.75, 1.32, zf + 0.04, zf + 0.55, fit, false));  // dashboard
-  dial(*inside, panelTex_.texture, Vector3(ex, 1.36, zf + 0.62), 0.5, 1.15);
+  dial(root, panelTex_.texture, Vector3(ex, 1.36, zf + 0.62), 0.5, 1.15);
   steering_ = steeringWheel(*inside, Vector3(ex, 1.38, zf + 0.82), 1.05, 0.26, fit);
   inside->add(box(ex - 0.28, ex + 0.28, 0.95, 1.12, zf + 1.1, zf + 1.65, fit, false));  // seat
   inside->add(box(ex - 0.28, ex + 0.28, 1.12, 2.0, zf + 1.55, zf + 1.69, fit, false));
@@ -330,7 +331,7 @@ PlayerBus::PlayerBus(const VehicleSpec& spec) : VehicleModel(Vector3(-0.72, 2.02
   const double sy = std::max(1.42, eye.y - 0.445 * (eye.z - zf - 0.18));
   screen_ = std::make_unique<NavScreen>(0.26);
   const Vector3 mount(-0.1, 1.32, zf + 0.22);
-  screen_->place(*inside, Vector3(-0.1, sy, zf + 0.18), eye, &mount);
+  screen_->place(root, Vector3(-0.1, sy, zf + 0.18), eye, &mount);
   navScreen = screen_.get();
   root.add(inside);
   // --- mirrors on arms in front of the windscreen
@@ -389,14 +390,20 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
     const std::string assetId = body_.long_ ? "bus_citaro" : "minibus_sprinter";
     const bool ok = expRig_->sync(assetId, ModelLod::Full, -1);
     if (ok != expHidden_) {
+      const auto keepInExp = [&](const ObjectPtr& ch) {
+        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial") return true;
+        for (const auto& m : mirrors)
+          if (m && m->mesh == ch) return true;
+        return false;
+      };
       for (const ObjectPtr& ch : root->children) {
-        if (!ch || ch == expRig_->holder || (screen_ && ch == screen_->group)) continue;
+        if (!ch || keepInExp(ch)) continue;
         ch->visible = !ok;
       }
       expHidden_ = ok;
     }
     if (ok) {
-      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
       expRig_->setBusDoors(doorsOpen_, rampOpen_);
@@ -516,12 +523,12 @@ PlayerTractor::PlayerTractor() : VehicleModel(Vector3(0, 2.42, 0.62)), shell_(TR
   inside->add(box(-0.27, 0.27, 1.62, 1.76, 0.42, 0.92, fit, false));
   inside->add(box(-0.27, 0.27, 1.76, 2.35, 0.86, 0.98, fit, false));
   inside->add(box(-0.18, 0.18, floor, 2.0, z0 + 0.02, z0 + 0.32, fit, false));  // the console before the wheel
-  dial(*inside, panelTex_.texture, Vector3(0, 2.02, z0 + 0.36), 0.36, 0.55);
+  dial(root, panelTex_.texture, Vector3(0, 2.02, z0 + 0.36), 0.36, 0.55);
   steering_ = steeringWheel(*inside, Vector3(0, 2.0, 0.02), 0.62, 0.21, fit);
   // the screen with the map, on an arm from the right front post of the cab
   screen_ = std::make_unique<NavScreen>(0.22);
   const Vector3 mount(cx - 0.04, 2.16, z0 + 0.03);
-  screen_->place(*inside, Vector3(0.47, 2.16, z0 + 0.22), eye, &mount);
+  screen_->place(root, Vector3(0.47, 2.16, z0 + 0.22), eye, &mount);
   navScreen = screen_.get();
   root.add(inside);
   // --- mirrors on arms at the front corners of the cab
@@ -547,14 +554,20 @@ void PlayerTractor::update(const CarVisualState& s, double dt, double now) {
     }
     const bool ok = expRig_->sync("tractor_fendt", ModelLod::Full, -1);
     if (ok != expHidden_) {
+      const auto keepInExp = [&](const ObjectPtr& ch) {
+        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial") return true;
+        for (const auto& m : mirrors)
+          if (m && m->mesh == ch) return true;
+        return false;
+      };
       for (const ObjectPtr& ch : root->children) {
-        if (!ch || ch == expRig_->holder || (screen_ && ch == screen_->group)) continue;
+        if (!ch || keepInExp(ch)) continue;
         ch->visible = !ok;
       }
       expHidden_ = ok;
     }
     if (ok) {
-      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, TRACTOR.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
     }

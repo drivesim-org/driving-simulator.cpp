@@ -357,14 +357,19 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
     }
     const bool ok = expRig_->sync(assetId, ModelLod::Full, -1);
     if (ok != expHidden_) {
+      const auto isMirror = [&](const ObjectPtr& ch) {
+        for (const auto& m : mirrors)
+          if (m && m->mesh == ch) return true;
+        return false;
+      };
       for (const ObjectPtr& ch : root->children) {
-        if (!ch || ch == expRig_->holder || ch == cabin_) continue;
+        if (!ch || ch == expRig_->holder || ch == cabin_ || isMirror(ch)) continue;
         ch->visible = !ok;
       }
       expHidden_ = ok;
     }
     if (ok) {
-      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
       if (body) expRig_->setRearDoors(body->doorsOpen());

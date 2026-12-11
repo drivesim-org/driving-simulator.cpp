@@ -69,13 +69,13 @@ class ExpVehicleRig {
   /** Update body paint color on cloned Paint material(s). */
   void setPaint(int hex);
 
-  /** Animate road wheels: `steer` (rad, + right), `spin` (rad), `y` (optional hub height). */
-  void setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y = {});
+  /** Animate road wheels: `steer` (rad, + right), `spin` (rad), `y` (hub height), `restWheelY` (static wheel radius). */
+  void setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y = {}, double restWheelY = 0.0);
 
   /** Animate cockpit steering wheel (+ clockwise/right). */
   void setSteeringWheel(double angleRad);
 
-  /** Update 3D lamp emissives (headlights, tail/brake, reverse, left/right blinkers). */
+  /** Update 3D lamp emissives & visible lenses/glows (headlights, tail/brake, reverse, left/right blinkers). */
   void setLamps(bool low, bool high, bool brake, bool reverse, bool left, bool right);
 
   /** Update German emergency lightbar alternating flashers & roof STOP POLIZEI sign. */
@@ -105,8 +105,17 @@ class ExpVehicleRig {
   /** Animate light aircraft propeller & control surfaces. */
   void setPlaneState(double propAngle, double flapsDeg, double aileron, double elevator, double rudder);
 
-  /** Map live satellite minimap texture onto the GLB dashboard `NavScreen` mesh (if present). */
+  /** Map live satellite minimap texture onto the GLB dashboard `NavScreen` / `mfd_screen` mesh (if present). */
   void bindNavScreen(const TexturePtr& liveTex, bool live);
+
+  /** Map live animated instrument cluster (`DashboardPanel`) onto the GLB `gauge_cluster` (if present). */
+  void bindCluster(const TexturePtr& clusterTex);
+
+  /** Clickable mesh for `ScreenTap` raycasting on the GLB's built-in dashboard display (null if GLB has none). */
+  Object3D* navScreenMesh() const { return navOverlayMesh_ ? navOverlayMesh_.get() : nullptr; }
+
+  /** True if the GLB has its own live-bound instrument cluster overlay. */
+  bool hasClusterOverlay() const { return clusterOverlayMesh_ != nullptr; }
 
   /** Apply cockpit see-through opacity (0.2..1.0) to non-instrument interior/body materials. */
   void setOpacity(double opacity);
@@ -124,6 +133,9 @@ class ExpVehicleRig {
   uint64_t seenVer_ = 0;
   int paintHex_ = -1;
   bool hasNavBound_ = false;
+  double rootScale_ = 1.0;
+  double rootOffsetY_ = 0.0;
+  std::array<double, 6> localBox_{0, 0, 0, 0, 0, 0};
 
   gltf::BuiltHierarchy inst_;
   std::vector<MaterialPtr> paintMats_;
@@ -135,6 +147,22 @@ class ExpVehicleRig {
   std::vector<MaterialPtr> blueLMats_;
   std::vector<MaterialPtr> blueRMats_;
   MaterialPtr navScreenMat_;
+  std::shared_ptr<Mesh> navOverlayMesh_;
+  std::shared_ptr<Mesh> clusterOverlayMesh_;
+  std::shared_ptr<Mesh> hazardBtnMesh_;
+  MaterialPtr hazardBtnMat_;
+
+  // Flush 3D exterior lamp overlays (visible in daylight & night across LOD0/LOD1/LOD2)
+  std::shared_ptr<Group> lampOverlayGroup_;
+  std::vector<ObjectPtr> blinkLObjs_;
+  std::vector<ObjectPtr> blinkRObjs_;
+  std::vector<ObjectPtr> reverseObjs_;
+  std::vector<ObjectPtr> tailObjs_;
+  std::vector<ObjectPtr> brakeObjs_;
+  MaterialPtr tailOverlayMat_;
+  MaterialPtr tailHaloMat_;
+  MaterialPtr brakeOverlayMat_;
+  MaterialPtr brakeHaloMat_;
 
   // Cached pivot groups and their rest transforms
   struct Pivot {
@@ -149,6 +177,7 @@ class ExpVehicleRig {
   Pivot doorFL_, doorFR_, doorRL_, doorRR_, hood_, trunk_;
   Pivot rearDoorL_, rearDoorR_, tailgate_, landingLegs_;
   Pivot steerFL_, steerFR_;
+  std::vector<Pivot> hubWheels_;
   std::vector<Pivot> spinWheels_;
   Pivot steeringWheel_, navScreen_;
   Pivot stopSign_;

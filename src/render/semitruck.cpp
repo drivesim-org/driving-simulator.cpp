@@ -172,8 +172,9 @@ class HeavyCab {
     cabin->add(box(-cx + 0.02, cx - 0.02, wy0 - 0.45, wy0 - 0.02, cz0 + 0.02, cz0 + 0.55, fit, false));
     cabin->add(box(ex - 0.33, ex + 0.33, wy0 - 0.02, wy0 + 0.2, cz0 + 0.06, cz0 + 0.24, fit, false));
     auto dial = make<Mesh>(planeGeometry(0.56, 0.17), basic({.map = panel.texture, .toneMapped = false}));
+    dial->name = "dial";
     dial->position.set(ex, wy0 + 0.095, cz0 + 0.245);
-    cabin->add(dial);
+    root.add(dial);
     auto rim = make<Mesh>(torusGeometry(0.24, 0.022, 8, 28), fit);
     auto spoke = make<Mesh>(boxGeometry(0.46, 0.035, 0.02), fit);
     auto spoke2 = make<Mesh>(boxGeometry(0.035, 0.24, 0.02), fit);
@@ -192,7 +193,7 @@ class HeavyCab {
     if (c.bunk) cabin->add(box(-cx + 0.05, cx - 0.05, cy0 + 0.55, cy0 + 0.75, cz1 - 0.7, cz1 - 0.05, fit, false));
     navScreen = std::make_unique<NavScreen>(0.27);
     const Vector3 mount(ex + 0.62, wy0 - 0.02, cz0 + 0.33);
-    navScreen->place(*cabin, Vector3(ex + 0.62, wy0 + 0.13, cz0 + 0.3), eye, &mount);
+    navScreen->place(root, Vector3(ex + 0.62, wy0 + 0.13, cz0 + 0.3), eye, &mount);
     root.add(cabin);
 
     // ---- the mirrors on arms ahead of the doors
@@ -304,14 +305,20 @@ void PlayerSemi::update(const CarVisualState& s, double dt, double now) {
     }
     const bool ok = expRig_->sync("semi_tractor", ModelLod::Full, -1);
     if (ok != expHidden_) {
+      const auto keepInExp = [&](const ObjectPtr& ch) {
+        if (ch == expRig_->holder || (cab_ && cab_->navScreen && ch == cab_->navScreen->group) || ch->name == "dial") return true;
+        for (const auto& m : mirrors)
+          if (m && m->mesh == ch) return true;
+        return false;
+      };
       for (const ObjectPtr& ch : root->children) {
-        if (!ch || ch == expRig_->holder || (cab_ && cab_->navScreen && ch == cab_->navScreen->group)) continue;
+        if (!ch || keepInExp(ch)) continue;
         ch->visible = !ok;
       }
       expHidden_ = ok;
     }
     if (ok) {
-      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
     }
@@ -397,14 +404,20 @@ void PlayerRigid::update(const CarVisualState& s, double dt, double now) {
     }
     const bool ok = expRig_->sync("box_truck_26t", ModelLod::Full, -1);
     if (ok != expHidden_) {
+      const auto keepInExp = [&](const ObjectPtr& ch) {
+        if (ch == expRig_->holder || (cab_ && cab_->navScreen && ch == cab_->navScreen->group) || ch->name == "dial") return true;
+        for (const auto& m : mirrors)
+          if (m && m->mesh == ch) return true;
+        return false;
+      };
       for (const ObjectPtr& ch : root->children) {
-        if (!ch || ch == expRig_->holder || (cab_ && cab_->navScreen && ch == cab_->navScreen->group)) continue;
+        if (!ch || keepInExp(ch)) continue;
         ch->visible = !ok;
       }
       expHidden_ = ok;
     }
     if (ok) {
-      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY);
+      expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
       if (body) expRig_->setRearDoors(body->doorsOpen());

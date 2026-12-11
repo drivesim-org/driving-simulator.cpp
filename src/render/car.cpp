@@ -510,7 +510,7 @@ void CarExterior::setWheels(const std::vector<double>& steer, const std::vector<
     // rolling forward (-Z) turns the top of the wheel forward: negative rotation about +X
     wheelSpinners[i]->rotation.x = -spin[i];
   }
-  if (expRig_ && expRig_->active()) expRig_->setWheels(steer, spin, y);
+  if (expRig_ && expRig_->active()) expRig_->setWheels(steer, spin, y, dims.wheelRadius);
 }
 
 void CarExterior::setLamps(const Lamps& o) {
@@ -1088,9 +1088,12 @@ PlayerCar::PlayerCar(const CarDims* dims)
   dial->name = "cluster";
   dial->position.set(cluster.centre[0], cluster.centre[1], cluster.centre[2]);
   dial->rotation.x = -cluster.tilt;
+  dialMesh_ = dial;
   cockpit->add(dial);
   // centre display, standing on the stack and turned a little towards the driver
   const std::shared_ptr<Group> display = make<Group>();
+  display->name = "centre display";
+  displayGroup_ = display;
   display->position.set(0, dash.browY(0) - 0.025, dash.browZ(0) + 0.05);
   display->rotation.set(-0.2, -0.13, 0, Euler::YXZ);
   {
@@ -1350,7 +1353,12 @@ PlayerCar::PlayerCar(const CarDims* dims)
   for (const std::shared_ptr<Mesh>& m : exterior.solids) ghost(m, 0);
 }
 
-Object3D* PlayerCar::screenMesh() const { return screen_.get(); }
+Object3D* PlayerCar::screenMesh() const {
+  if (exterior.experimentalActive()) {
+    if (Object3D* m = exterior.expRig()->navScreenMesh()) return m;
+  }
+  return screen_.get();
+}
 
 void PlayerCar::setMapOnScreen(bool on) {
   mapLive_ = on;
@@ -1406,13 +1414,18 @@ bool PlayerCar::seesFromInside(const Camera& camera) {
 }
 
 void PlayerCar::update(const CarVisualState& s, double dt, double now) {
-  // 2.7.0: sync experimental 3D Blender car model (Passat B5 GP default for class B, or chosen car)
+  // 2.7.0 / 2.7.1: sync experimental 3D Blender car model (Passat B5 GP default for class B, or chosen car)
   const std::string assetId = VehicleStream::carAssetId(exterior.dims.shape ? exterior.dims.shape->id : "");
   const bool expOn = exterior.syncExperimental(assetId, ModelLod::Full, -1);
+  const auto isMirrorGlass = [&](const ObjectPtr& ch) {
+    for (const std::unique_ptr<Mirror>& m : mirrors)
+      if (m && m->mesh == ch) return true;
+    return false;
+  };
   if (expOn != expCockpitHidden_) {
-    // Keep mirrors and the live centre satellite screen active while hiding procedural interior blocks
+    // Keep live rearview mirror glasses active while hiding procedural interior geometry blocks
     for (const ObjectPtr& ch : cockpit->children) {
-      if (!ch || ch == screen_) continue;
+      if (!ch || isMirrorGlass(ch)) continue;
       ch->visible = !expOn;
     }
     expCockpitHidden_ = expOn;
@@ -1422,10 +1435,18 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
     rig->setSteeringWheel(s.steerWheel);
     rig->setOpacity(cabinOpacity_);
     rig->bindNavScreen(mapLive_ ? mapTexture : screenStill_, mapLive_);
-    // If the GLB has its own dashboard NavScreen, keep procedural screen_ invisible except as raycast target
-    if (screen_) screen_->visible = (rig->node("NavScreen") == nullptr);
-  } else if (screen_) {
-    screen_->visible = true;
+    rig->bindCluster(panel_.texture);
+    // Use the GLB's own flush clickable NavScreen & live GaugeCluster when present;
+    // otherwise keep the procedural display / cluster visible and clickable!
+    const bool hasGlbNav = rig->navScreenMesh() != nullptr;
+    const bool hasGlbCluster = rig->hasClusterOverlay();
+    if (displayGroup_) displayGroup_->visible = !hasGlbNav;
+    if (screen_) screen_->visible = !hasGlbNav;
+    if (dialMesh_) dialMesh_->visible = !hasGlbCluster;
+  } else {
+    if (displayGroup_) displayGroup_->visible = true;
+    if (screen_) screen_->visible = true;
+    if (dialMesh_) dialMesh_->visible = true;
   }
 
   panel_.update(s, now);
