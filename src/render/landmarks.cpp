@@ -341,9 +341,17 @@ void emitUpQuad(const Vector3& a, const Vector3& b, const Vector3& c, const Vect
   }
 }
 
+double sampleDecalY(double x, double z, TileManager& tiles, const std::function<double(double, double)>& surfaceFn) {
+  const double th = tiles.heightAt(x, z);
+  const double sh = surfaceFn ? surfaceFn(x, z) : std::numeric_limits<double>::quiet_NaN();
+  if (std::isfinite(th) && std::isfinite(sh)) return std::max(th, sh);
+  return std::isfinite(sh) ? sh : th;
+}
+
 /** Append a terrain-conformed flat ribbon segment from `(ax, az)` to `(bx, bz)`. */
 bool appendRibbonSegment(double ax, double az, double bx, double bz, double halfWidth, double liftY,
-                         TileManager& tiles, std::vector<float>& pos, std::vector<float>& nor,
+                         TileManager& tiles, const std::function<double(double, double)>& surfaceFn,
+                         std::vector<float>& pos, std::vector<float>& nor,
                          std::vector<float>& uv, std::vector<uint32_t>& idx) {
   const double dx = bx - ax, dz = bz - az;
   const double len = std::hypot(dx, dz);
@@ -357,8 +365,8 @@ bool appendRibbonSegment(double ax, double az, double bx, double bz, double half
     const double cx = ax + dx * t, cz = az + dz * t;
     const double lx = cx - rx * halfWidth, lz = cz - rz * halfWidth;
     const double px = cx + rx * halfWidth, pz = cz + rz * halfWidth;
-    const double yl = tiles.heightAt(lx, lz);
-    const double yr = tiles.heightAt(px, pz);
+    const double yl = sampleDecalY(lx, lz, tiles, surfaceFn);
+    const double yr = sampleDecalY(px, pz, tiles, surfaceFn);
     if (!std::isfinite(yl) || !std::isfinite(yr)) return false;
     left[static_cast<size_t>(i)].set(lx, yl + liftY, lz);
     right[static_cast<size_t>(i)].set(px, yr + liftY, pz);
@@ -373,8 +381,9 @@ bool appendRibbonSegment(double ax, double az, double bx, double bz, double half
   return true;
 }
 
-/** Build StVO Zeichen 299 open white zig-zag no-parking road marking conformed onto terrain. */
-std::shared_ptr<Mesh> buildZigzag299Mesh(const LandmarkDecalDef& d, TileManager& tiles) {
+/** Build StVO Zeichen 299 open white zig-zag no-parking road marking conformed onto terrain/road. */
+std::shared_ptr<Mesh> buildZigzag299Mesh(const LandmarkDecalDef& d, TileManager& tiles,
+                                         const std::function<double(double, double)>& surfaceFn) {
   const double dx = d.x1 - d.x0, dz = d.z1 - d.z0;
   const double len = std::hypot(dx, dz);
   if (len < 0.4) return nullptr;
@@ -395,10 +404,10 @@ std::shared_ptr<Mesh> buildZigzag299Mesh(const LandmarkDecalDef& d, TileManager&
   {
     const auto [s0x, s0z] = pt(0.0, -hw - halfSw);
     const auto [s1x, s1z] = pt(0.0, hw + halfSw);
-    if (!appendRibbonSegment(s0x, s0z, s1x, s1z, halfSw, ZIGZAG_LIFT_Y, tiles, pos, nor, uv, idx)) return nullptr;
+    if (!appendRibbonSegment(s0x, s0z, s1x, s1z, halfSw, ZIGZAG_LIFT_Y, tiles, surfaceFn, pos, nor, uv, idx)) return nullptr;
     const auto [e0x, e0z] = pt(len, -hw - halfSw);
     const auto [e1x, e1z] = pt(len, hw + halfSw);
-    if (!appendRibbonSegment(e0x, e0z, e1x, e1z, halfSw, ZIGZAG_LIFT_Y, tiles, pos, nor, uv, idx)) return nullptr;
+    if (!appendRibbonSegment(e0x, e0z, e1x, e1z, halfSw, ZIGZAG_LIFT_Y, tiles, surfaceFn, pos, nor, uv, idx)) return nullptr;
   }
 
   // 2. N sharp zig-zag strokes (2*N mitered diagonal legs from s = 0 to s = len)
@@ -468,8 +477,8 @@ std::shared_ptr<Mesh> buildZigzag299Mesh(const LandmarkDecalDef& d, TileManager&
       const double f = static_cast<double>(k) / static_cast<double>(steps);
       const double lx = alx + (blx - alx) * f, lz = alz + (blz - alz) * f;
       const double rx = arx + (brx - arx) * f, rz = arz + (brz - arz) * f;
-      const double yl = tiles.heightAt(lx, lz);
-      const double yr = tiles.heightAt(rx, rz);
+      const double yl = sampleDecalY(lx, lz, tiles, surfaceFn);
+      const double yr = sampleDecalY(rx, rz, tiles, surfaceFn);
       if (!std::isfinite(yl) || !std::isfinite(yr)) return nullptr;
       lPts[static_cast<size_t>(k)].set(lx, yl + ZIGZAG_LIFT_Y, lz);
       rPts[static_cast<size_t>(k)].set(rx, yr + ZIGZAG_LIFT_Y, rz);
@@ -500,8 +509,9 @@ std::shared_ptr<Mesh> buildZigzag299Mesh(const LandmarkDecalDef& d, TileManager&
   return mesh;
 }
 
-/** Build a terrain-conformed DIN 32984 grooved tactile dropped-kerb ramp + flush gutter stone mesh. */
-std::shared_ptr<Mesh> buildTactileRampMesh(const LandmarkDecalDef& d, TileManager& tiles) {
+/** Build a terrain/road-conformed DIN 32984 grooved tactile dropped-kerb ramp + flush gutter stone mesh. */
+std::shared_ptr<Mesh> buildTactileRampMesh(const LandmarkDecalDef& d, TileManager& tiles,
+                                           const std::function<double(double, double)>& surfaceFn) {
   const double length = std::clamp(d.length, 0.4, 20.0);
   const double width = std::clamp(d.width, 0.25, 6.0);
   const double yaw = d.yawDeg * DEG_TO_RAD;
@@ -528,7 +538,7 @@ std::shared_ptr<Mesh> buildTactileRampMesh(const LandmarkDecalDef& d, TileManage
       const double lu = (fu - 0.5) * length;
       const double px = d.x + tx * lu + wx * lv;
       const double pz = d.z + tz * lu + wz * lv;
-      const double py = tiles.heightAt(px, pz);
+      const double py = sampleDecalY(px, pz, tiles, surfaceFn);
       if (!std::isfinite(py)) return nullptr;
       pos.insert(pos.end(), {static_cast<float>(px), static_cast<float>(py + TACTILE_LIFT_Y + slabLift), static_cast<float>(pz)});
       uv.insert(uv.end(), {static_cast<float>(fu * uRepeats), static_cast<float>(fv)});
@@ -927,7 +937,8 @@ void LandmarkRenderer::evictExcess(double camX, double camZ) {
       const BuildingSlot& s = buildings_[i];
       if (!s.loaded) continue;
       const double dist = std::hypot(s.def.x - camX, s.def.z - camZ);
-      if (s.lastUsedTick < oldestTick || (s.lastUsedTick == oldestTick && dist > farthestDist)) {
+      // Evict farthest landmarks first (breaking ties by oldest LRU tick) so the hero building right in front of the player is never evicted.
+      if (dist > farthestDist + 1.0 || (std::abs(dist - farthestDist) <= 1.0 && s.lastUsedTick < oldestTick)) {
         oldestTick = s.lastUsedTick;
         farthestDist = dist;
         victim = i;
@@ -952,8 +963,8 @@ void LandmarkRenderer::updateDecals(double camX, double camZ, TileManager& tiles
     if (slot.mesh && !slot.dirty) continue;
 
     std::shared_ptr<Mesh> built;
-    if (slot.def.kind == "zigzag299") built = buildZigzag299Mesh(slot.def, tiles);
-    else if (slot.def.kind == "tactileRamp") built = buildTactileRampMesh(slot.def, tiles);
+    if (slot.def.kind == "zigzag299") built = buildZigzag299Mesh(slot.def, tiles, surfaceHeight_);
+    else if (slot.def.kind == "tactileRamp") built = buildTactileRampMesh(slot.def, tiles, surfaceHeight_);
     if (!built) continue;  // Terrain tiles not ready yet; retry on subsequent frame
 
     if (slot.mesh) disposeDecal(slot);

@@ -17,6 +17,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -98,7 +99,7 @@ class LandmarkRenderer {
 
   static constexpr int MAX_CONCURRENT_FETCHES = 2;
   static constexpr size_t DEFAULT_MAX_ACTIVE = 24;
-  static constexpr size_t DEFAULT_MAX_BYTES = 96ull * 1024ull * 1024ull;
+  static constexpr size_t DEFAULT_MAX_BYTES = 192ull * 1024ull * 1024ull;
 
   LandmarkRenderer();
   ~LandmarkRenderer();
@@ -115,11 +116,14 @@ class LandmarkRenderer {
   /** Inject pre-loaded GLB bytes synchronously for a manifest building (useful for tests/previews). */
   bool registerBuildingGlb(const std::string& id, const Bytes& glb, TileManager* tiles = nullptr);
 
-  /** Configure LRU eviction caps (default: 24 active buildings, ~96 MB estimated GPU memory). */
+  /** Configure LRU eviction caps (default: 24 active buildings, ~192 MB estimated GPU memory). */
   void setMaxActive(size_t maxBuildings) { maxActive_ = maxBuildings; }
   void setMaxMemoryBytes(size_t maxBytes) { maxBytes_ = maxBytes; }
   size_t maxActive() const { return maxActive_; }
   size_t maxMemoryBytes() const { return maxBytes_; }
+
+  /** Optional surface-elevation sampler (e.g. `Game::groundHeight`) so road decals sit cleanly above raised carriageways. */
+  void setSurfaceHeight(std::function<double(double, double)> fn) { surfaceHeight_ = std::move(fn); }
 
   /** Toggle visibility for the editor's "buildings" layer toggle without discarding cached landmarks. */
   void setLayerVisible(bool on);
@@ -212,6 +216,7 @@ class LandmarkRenderer {
 
   /** Loaded tile keys currently masked by landmarks, mapped to the `LoadedTile*` pointer for reload detection. */
   std::unordered_map<std::string, const LoadedTile*> maskedTiles_;
+  std::function<double(double, double)> surfaceHeight_;
 };
 
 }  // namespace fs
