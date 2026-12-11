@@ -114,7 +114,7 @@ CabinLayout cabinLayoutFor(const std::string& modelKind, const Vector3& driverEy
 
 CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& wheelHub, double wheelRadius, double wheelTilt) {
   CabinLayout L = base;
-  // Привязываем руль, посадку водителя, КПП, педали и зеркальное дублирующее управление с точностью до миллиметра к GLB.
+  // Anchor steering wheel, driver posture, shifter, pedals, and mirrored dual controls to the GLB with millimeter precision.
   L.wheelHub.copy(wheelHub);
   L.wheelRadius = std::clamp(wheelRadius, 0.13, 0.28);
   if (std::isfinite(wheelTilt) && std::abs(wheelTilt) > 0.01) L.wheelTilt = wheelTilt;
@@ -133,15 +133,15 @@ CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& whee
 CabinCrew::CabinCrew(const CabinLayout& layout) : layout_(layout) {
   root->name = "cabin:crew";
   buildDualControls();
-  // Водитель: human_male_casual; голова скрывается в виде из кабины от первого лица.
+  // Driver: human_male_casual; head is hidden in first-person cabin view.
   driver_ = buildFigure("human_male_casual", 0x2d435a, 0x262c36, 0x3b2a1e, 0xe8bfa0, true, false);
   driver_.group->name = "crew:driver";
   root->add(driver_.group);
-  // Инструктор автошколы (переднее правое сиденье): human_male_jacket в тёмно-сером пиджаке.
+  // Driving instructor (front-right seat): human_male_jacket in a dark gray jacket.
   instructor_ = buildFigure("human_male_jacket", 0x28303a, 0x343840, 0x5c5852, 0xe4b898, false, false);
   instructor_.group->name = "crew:instructor";
   root->add(instructor_.group);
-  // Экзаменатор (заднее правое сиденье): human_senior_coat с планшетом PRÜFPROTOKOLL и ручкой.
+  // Examiner (rear-right seat): human_senior_coat with PRÜFPROTOKOLL clipboard and pen.
   examiner_ = buildFigure("human_senior_coat", 0x464e56, 0x24282e, 0x8c8a84, 0xe6bca0, false, true);
   examiner_.group->name = "crew:examiner";
   root->add(examiner_.group);
@@ -318,7 +318,7 @@ CabinCrew::Figure CabinCrew::buildFigure(const std::string& assetId, int jacketH
   MaterialPtr headSkin = hideHeadNearCamera ? lambert({.color = Color(skinHex)}) : skin;
   MaterialPtr headHair = hideHeadNearCamera ? lambert({.color = Color(hairHex)}) : hair;
 
-  // Процедурная резервная фигура (активна только в режиме primitive или пока стримится GLB)
+  // Procedural fallback figure (active only in primitive mode or while the GLB streams in)
   auto pelvis = make<Mesh>(boxGeometry(0.32, 0.14, 0.24), trouser);
   pelvis->position.set(0, 0.07, 0);
   f.procGroup->add(pelvis);
@@ -450,7 +450,7 @@ bool CabinCrew::syncExpHuman(Figure& fig) {
         GlbPivot fArmL = grabNode("Forearm_L");
         GlbPivot fArmR = grabNode("Forearm_R");
         if (pelvis.ok() && torso.ok() && uArmL.ok() && uArmR.ok() && fArmL.ok() && fArmR.ok()) {
-          // Захватываем все шарниры скелета ДО std::move(built), чтобы Head и ноги не обнулились.
+          // Capture all skeleton joints BEFORE std::move(built) so Head and legs are not nulled out.
           GlbPivot head = grabNode("Head");
           GlbPivot thighL = grabNode("Thigh_L");
           GlbPivot thighR = grabNode("Thigh_R");
@@ -477,7 +477,7 @@ bool CabinCrew::syncExpHuman(Figure& fig) {
           fig.glbFootR = footR;
           fig.glbHandR = handR;
 
-          // Окрашиваем клонированные материалы одежды/кожи/волос в сдержанную европейскую палитру.
+          // Tint cloned clothing/skin/hair materials in a muted European palette.
           for (const MaterialPtr& m : fig.expInst.materials) {
             if (!m) continue;
             const std::string lo = lowerAscii(m->name);
@@ -499,16 +499,16 @@ bool CabinCrew::syncExpHuman(Figure& fig) {
             }
           }
 
-          // Масштаб европейского взрослого под посадку в салоне (без клиппинга с потолком Passat 1.35 м).
+          // European adult scale fitted to the cabin seat (no clipping into the Passat 1.35 m headliner).
           const double h = box[4] - box[1];
           const double nativeH = (h > 0.6 && h < 2.6) ? h : 1.74;
           fig.expScale = std::clamp(1.60 / nativeH, 0.84, 1.04);
           fig.expGroup->scale.set(fig.expScale, fig.expScale, fig.expScale);
-          // Ставим таз на подушку сиденья (нижняя граница таза GLB ~ -0.13 м).
+          // Seat pelvis on the cushion (GLB pelvis bottom bound is ~ -0.13 m).
           fig.glbPelvis.g->position.set(0.0, 0.125, 0.0);
           fig.glbTorso.setRot(0.18, 0.0, 0.0);
 
-          // Привязываем аналитический 2-костный ArmRig к реальным шарнирам скелета GLB.
+          // Bind the analytic 2-bone ArmRig to the real GLB skeleton joints.
           auto bindGlbArm = [](const GlbPivot& upper, const GlbPivot& fore) -> ArmRig {
             ArmRig a;
             a.shoulder = upper.g;
@@ -517,13 +517,13 @@ bool CabinCrew::syncExpHuman(Figure& fig) {
             a.shoulderBaseQuat.copy(upper.baseQuat);
             a.elbowBaseQuat.copy(fore.baseQuat);
             a.upperLen = std::clamp(fore.basePos.length(), 0.22, 0.38);
-            a.lowerLen = 0.30;  // от локтя до центра ладони/хвата (UmbrellaPivot ~0.295 м)
+            a.lowerLen = 0.30;  // elbow to palm/grip center (UmbrellaPivot ~0.295 m)
             return a;
           };
           fig.glbArmL = bindGlbArm(fig.glbUpperArmL, fig.glbForearmL);
           fig.glbArmR = bindGlbArm(fig.glbUpperArmR, fig.glbForearmR);
 
-          // 3D-лента ремня безопасности поверх куртки GLB
+          // 3D seat-belt strap across the GLB jacket
           static MaterialPtr expBeltMat = lambert({.color = Color(0x191b1e)});
           fig.expBeltStrap = make<Mesh>(boxGeometry(0.048, 0.50, 0.014), expBeltMat);
           fig.expBeltStrap->position.set(0, 0.26, -0.138);
@@ -531,7 +531,7 @@ bool CabinCrew::syncExpHuman(Figure& fig) {
           fig.expBeltStrap->visible = false;
           fig.glbTorso.g->add(fig.expBeltStrap);
 
-          // Планшет экзаменатора PRÜFPROTOKOLL + ручка в правой кисти GLB
+          // Examiner PRÜFPROTOKOLL clipboard + pen in the right GLB hand
           if (fig.withClipboard) {
             fig.expClipboard = makeClipboardMesh();
             fig.expClipboard->position.set(-0.04, 0.28, -0.36);
@@ -566,20 +566,20 @@ bool CabinCrew::syncExpHuman(Figure& fig) {
 
 void CabinCrew::solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vector3& poleHint) {
   if (!arm.shoulder || !arm.elbow) return;
-  // Аналитическая 2-костная IK руки в локальной СК торса (плечо и предплечье в покое направлены вдоль -Y).
+  // Analytic 2-bone arm IK in torso-local coordinates (upper arm and forearm point along -Y at rest).
   const Vector3 d(targetInTorso.x - arm.shoulderOffset.x, targetInTorso.y - arm.shoulderOffset.y, targetInTorso.z - arm.shoulderOffset.z);
   const double L1 = arm.upperLen, L2 = arm.lowerLen;
   const double distRaw = d.length();
   const double dist = std::clamp(distRaw, std::abs(L1 - L2) + 0.015, L1 + L2 - 0.006);
   const Vector3 dir = distRaw > 1e-5 ? Vector3(d.x / distRaw, d.y / distRaw, d.z / distRaw) : Vector3(0, -1, 0);
 
-  // Теорема косинусов для угла плеча alpha и сгиба локтя elbowBend
+  // Law of cosines for shoulder angle alpha and elbow bend elbowBend
   const double cosAlpha = std::clamp((L1 * L1 + dist * dist - L2 * L2) / (2.0 * L1 * dist), -1.0, 1.0);
   const double alpha = std::acos(cosAlpha);
   const double cosBeta = std::clamp((L1 * L1 + L2 * L2 - dist * dist) / (2.0 * L1 * L2), -1.0, 1.0);
   const double elbowBend = PI - std::acos(cosBeta);
 
-  // Плоскость сгиба, ориентированная в сторону poleHint
+  // Bend plane oriented toward poleHint
   Vector3 projPole = poleHint;
   const double dotP = projPole.dot(dir);
   projPole.x -= dir.x * dotP;
@@ -594,12 +594,12 @@ void CabinCrew::solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vect
     projPole.set(0, -1, 0);
   }
 
-  // Направление плечевой кости от плеча к локтю
+  // Upper-arm bone direction from shoulder to elbow
   const Vector3 uDir(dir.x * std::cos(alpha) + projPole.x * std::sin(alpha),
                      dir.y * std::cos(alpha) + projPole.y * std::sin(alpha),
                      dir.z * std::cos(alpha) + projPole.z * std::sin(alpha));
 
-  // Ортонормированный базис: локальная -Y совпадает с uDir, локальная +X — ось сгиба локтя
+  // Orthonormal basis: local -Y matches uDir, local +X is the elbow bend axis
   Vector3 yAxis(-uDir.x, -uDir.y, -uDir.z);
   Vector3 xAxis = projPole.clone().cross(uDir);
   if (xAxis.lengthSq() < 1e-6) xAxis.set(1, 0, 0);
@@ -616,7 +616,7 @@ void CabinCrew::solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vect
   qShoulder.setFromRotationMatrix(m);
   arm.shoulder->quaternion.copy(arm.shoulderBaseQuat).multiply(qShoulder);
 
-  // Сгибаем локоть вокруг локальной +X в сторону цели (+elbowBend направляет предплечье к локальной -Z, точно в цель!).
+  // Bend elbow around local +X toward the target (+elbowBend directs the forearm toward local -Z, straight at the target!).
   Quaternion qElbow;
   qElbow.setFromAxisAngle(Vector3(1, 0, 0), +elbowBend);
   arm.elbow->quaternion.copy(arm.elbowBaseQuat).multiply(qElbow);
@@ -671,7 +671,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
   }
   if (writeTimer_ > 0.0) writeTimer_ = std::max(0.0, writeTimer_ - d);
 
-  // 1. Дублирующее управление автошколы
+  // 1. Driving-school dual controls
   const bool dualOn = layout_.hasDualControls && s.showDualControls;
   if (dualGroup_) {
     dualGroup_->visible = dualOn;
@@ -686,7 +686,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     }
   }
 
-  // Перевод координат из СК машины в локальную СК торса процедурной фигуры или 3D GLB-человека
+  // Transform coordinates from vehicle space into torso-local space of the procedural figure or 3D GLB human
   const auto toProcTorso = [](const Figure& fig, const Vector3& vehPt) -> Vector3 {
     const Vector3 rel(vehPt.x - fig.group->position.x, vehPt.y - fig.group->position.y - 0.14, vehPt.z - fig.group->position.z - 0.02);
     const double c = std::cos(-0.16), sn = std::sin(-0.16);
@@ -700,7 +700,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     return Vector3(rel.x, rel.y * c - rel.z * sn, rel.y * sn + rel.z * c);
   };
 
-  // 2. Анимированный 3D-водитель
+  // 2. Animated 3D driver
   const bool drvOn = s.showDriver && s.driverPresent;
   driver_.group->visible = drvOn;
   if (drvOn) {
@@ -712,7 +712,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     const double headPitch = std::clamp(s.lookPitch * 0.5, -0.35, 0.35);
     const double headYaw = std::clamp(s.lookYaw * 0.55 + steerGlance, -0.85, 0.85);
 
-    // Точки хвата на ободе руля (с ограничением угла перехвата для анатомичности рук)
+    // Steering-wheel rim grip points (clamped hand-over-hand angle for anatomical posture)
     const double effSteer = std::remainder(s.steerWheel, 2.0 * PI);
     const double gripAngle = std::clamp(effSteer, -1.9, 1.9);
     auto rimPoint = [&](double baseAngle) -> Vector3 {
@@ -728,7 +728,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     Vector3 targetR = layout_.isTram ? Vector3(layout_.driverSeat.x + 0.20, layout_.driverSeat.y + 0.22, layout_.driverSeat.z - 0.32)
                                      : rimPoint(0.12);
 
-    // Переключение передач правой рукой (плавная дуга 0.65 с)
+    // Right-hand gear shift (smooth 0.65 s arc)
     if (!layout_.isTram && shiftTimer_ > 0.0) {
       const double p = 1.0 - (shiftTimer_ / 0.65);
       const double w = p < 0.35 ? smooth01(p / 0.35) : (p < 0.70 ? 1.0 : 1.0 - smooth01((p - 0.70) / 0.30));
@@ -743,7 +743,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       targetR.lerp(shPos, w);
     }
 
-    // Пристёгивание ремня безопасности правой рукой
+    // Right-hand seat-belt fastening motion
     double beltBlend = s.seatbelt ? 1.0 : 0.0;
     if (beltTimer_ > 0.0) {
       const double p = 1.0 - (beltTimer_ / 0.95);
@@ -767,7 +767,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       updateBeltStrap(driver_.expBeltStrap, s.seatbelt, beltBlend, 1.0, 0.26, -0.138);
       solveArmIK(driver_.glbArmL, toGlbTorso(driver_, targetL), Vector3(-0.65, -0.60, 0.35));
       solveArmIK(driver_.glbArmR, toGlbTorso(driver_, targetR), Vector3(0.65, -0.60, 0.35));
-      // Посадка ног GLB-водителя на педали (в покое бедро и голень смотрят вниз -Y)
+      // Position GLB driver legs on the pedals (at rest thigh and shin point down along -Y)
       driver_.glbThighL.setRot(1.42 + cl * 0.07, 0.05, -0.07);
       driver_.glbShinL.setRot(-1.10 - cl * 0.10, 0.0, 0.0);
       driver_.glbFootL.setRot(-0.18 - cl * 0.32, 0.0, 0.0);
@@ -791,7 +791,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     if (driver_.glbHead.ok()) driver_.glbHead.g->visible = false;
   }
 
-  // 3. Инструктор автошколы (переднее правое сиденье)
+  // 3. Driving instructor (front-right seat)
   const bool instOn = layout_.hasDualControls && s.showInstructor;
   instructor_.group->visible = instOn;
   if (instOn) {
@@ -830,7 +830,7 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     }
   }
 
-  // 4. Экзаменатор (заднее правое сиденье с планшетом PRÜFPROTOKOLL)
+  // 4. Examiner (rear-right seat with PRÜFPROTOKOLL clipboard)
   const bool examOn = layout_.hasDualControls && s.showExaminer;
   examiner_.group->visible = examOn;
   if (examOn) {

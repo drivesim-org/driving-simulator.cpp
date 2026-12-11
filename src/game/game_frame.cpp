@@ -384,7 +384,7 @@ void Game::frameStep(double now) {
     fpsFrames = 0;
   }
   App& app = this->app;
-  // 3.0.0: гарантируем соблюдение эффективного ограничения pixelCap (1.0 на пресетах high и ниже)
+  // 3.0.0: enforce effective pixelCap limit (1.0 on high presets and below)
   {
     const double wantPixelCap = effectivePixelCap(settings);
     if (std::abs(app.pixelRatioCap - wantPixelCap) > 1e-6) {
@@ -763,7 +763,7 @@ void Game::frameStep(double now) {
     const bool inSeatNow = state == "drive" && !rp && !walker && !watcher && doorT < 0;
     const bool hudMirrorActive = inSeatNow && cameraMode == "cockpit" && mode != "off" && settings.insideMirror.mode == "hud";
     const bool staggerMirrors = (mode != "full") || highOrLower;
-    // 3.0.0: разводим HudMirror и боковые зеркала по разным кадрам (максимум 1 проход зеркала в кадр на high / alternate)
+    // 3.0.0: stagger HudMirror and side mirrors across separate frames (at most 1 mirror pass per frame on high / alternate)
     const bool deferToHudMirror = staggerMirrors && hudMirrorActive && frames >= 4 && ((frames & 1) == 0);
     bool sceneMatricesUpdated = false;
     if (cameraMode == "cockpit" && mode != "off" && !walker && !deferToHudMirror) {
@@ -835,7 +835,7 @@ void Game::frameStep(double now) {
     }
     lap(frameTimes.mirrors);
     scenePlate(*this);  // (2.6 lane c: a scene's words over the picture)
-    // Если активна сценарная табличка (c26->scene), разрешаем обновить её matrixWorld перед основным проходом
+    // When a scenario sign plate (c26->scene) is active, allow updating its matrixWorld before the main pass
     if (sceneMatricesUpdated && c26 && c26->scene) {
       app.renderer.skipMatrixUpdate = false;
       sceneMatricesUpdated = false;
@@ -962,7 +962,7 @@ void Game::frameStep(double now) {
     const double farMirror = std::min(highOrLower ? 220.0 : 450.0, tiles.viewRadius * 0.4);
     const bool inSeat = state == "drive" && haveCar && !rp && !walker && !watcher && doorT < 0;
     // the inside mirror where the player put it: moved in the car, or its picture in the HUD (ui/hudmirror.ts)
-    // 3.0.0: на high / alternate обновляем HudMirror только когда в этом кадре не рендерилось боковое зеркало (<= 1 зеркало/кадр)
+    // 3.0.0: on high / alternate, update HudMirror only when no side mirror rendered this frame (<= 1 mirror/frame)
     const bool hudRefresh = (settings.mirrors == "full" && !highOrLower) || (!sideMirrorDrawn && (frames & 1) == 0);
     const bool hudMirrorCut = hudRefresh && mirrorDetailCut && inSeat && cameraMode == "cockpit" &&
                               settings.mirrors != "off" && settings.insideMirror.mode == "hud";

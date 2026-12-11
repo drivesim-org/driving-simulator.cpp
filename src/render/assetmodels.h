@@ -47,7 +47,7 @@ class AssetModels {
   TexturePtr texture(const std::string& id);
   /** A material with that picture for walls and roofs (repeat; the uv are in pictures, not metres). */
   MaterialPtr skin(const std::string& id);
-  /** Материал накладного дорожного патча с альфа-смягчением краёв и прогрессивным polygonOffset по слоям. */
+  /** Road overlay patch material with feathered alpha edges and progressive per-layer polygonOffset. */
   MaterialPtr skinPatch(const std::string& id, int layerIdx);
   /** 2.6 (lane t): a picture's normal or ARM map as a texture of plain numbers (null: no such picture is known). */
   TexturePtr map(const std::string& id);

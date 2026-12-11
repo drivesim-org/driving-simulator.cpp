@@ -96,7 +96,7 @@ const char* const FOLIAGE_WRAP_PLAIN_PHONG =
     "}\n"
     "#undef RE_Direct\n#define RE_Direct RE_Direct_FsFoliagePlainPhong\n";
 
-/** Патч запекания импостора: перевод линейного вывода в sRGB до записи в 8-битный RenderTarget (без постеризации тёмной зелени). */
+/** Impostor bake patch: convert linear output to sRGB before writing to an 8-bit RenderTarget (avoids dark foliage posterization). */
 const ShaderPatchPtr& bakeSrgbPatch() {
   static const auto* p = new ShaderPatchPtr([] {
     auto sp = std::make_shared<ShaderPatch>();
@@ -109,8 +109,8 @@ const ShaderPatchPtr& bakeSrgbPatch() {
 }
 
 /**
- * Применяет шейдерный патч листвы (wrap-освещение + подповерхностное просвечивание на просвет)
- * и дымку LOOK_FOG к материалу дерева/импостора.
+ * Apply the foliage shader patch (wrap lighting + backlit subsurface translucency)
+ * and LOOK_FOG atmospheric haze to a tree/impostor material.
  */
 void patchTreeMaterial(Material& mat, bool foliageWrap, const UniformPtr& sunDir, const UniformPtr& sunColor) {
   auto patch = mat.patch ? std::make_shared<ShaderPatch>(*mat.patch) : std::make_shared<ShaderPatch>();
@@ -144,8 +144,8 @@ void patchTreeMaterial(Material& mat, bool foliageWrap, const UniformPtr& sunDir
 }
 
 /**
- * Сферическое сглаживание нормалей кроны: подмешивает 65% направления от центра кроны (+0.35 вверх),
- * чтобы листва освещалась объёмно, а не резкими тёмными гранями.
+ * Spherical canopy normal smoothing: blends 65% outward direction from the canopy center (+0.35 upward)
+ * so foliage is shaded volumetrically rather than with harsh dark facets.
  */
 GeometryPtr blendCrownNormals(const BufferGeometry& src, const Matrix4& meshWorld, const Vector3& crownCenter) {
   GeometryPtr g = src.clone();
@@ -576,7 +576,7 @@ void TreeModelRenderer::setShadows(bool on) {
   shadows = on;
   dirty_ = true;
   for (auto& [a, m] : models_) {
-    // Тени отбрасывает только ближний full LOD; средний mid LOD никогда не отбрасывает тени.
+    // Only near full LOD casts shadows; mid LOD never casts shadows.
     for (Part& p : m.full) p.mesh->castShadow = on;
     for (Part& p : m.mid) p.mesh->castShadow = false;
   }
@@ -690,7 +690,7 @@ bool TreeModelRenderer::build(Model& m) {
         if (t.kind == 1) conifer++;
       }
   m.evergreen = total > 0 && conifer * 2 > total;
-  // the bounds in the model's frame, and its triangles (плюс отдельный bbox кроны для сферических нормалей листвы)
+  // the bounds in the model's frame, and its triangles (plus a separate canopy bbox for spherical foliage normals)
   m.x0 = m.y0 = m.z0 = 1e18;
   m.x1 = m.y1 = m.z1 = -1e18;
   double fx0 = 1e18, fy0 = 1e18, fz0 = 1e18;
@@ -737,12 +737,12 @@ bool TreeModelRenderer::build(Model& m) {
     const double t = static_cast<double>(trianglesOf(*mesh->geometry));
     const bool foliage = isFoliageMaterial(*mesh->material);
     const bool growThin = seeThrough(*mesh->material);
-    // Клонируем материал, чтобы патчи листвы/дымки и сезонный оттенок не меняли общие материалы AssetModels.
+    // Clone the material so foliage/fog patches and seasonal tinting do not mutate shared AssetModels materials.
     const MaterialPtr mat = mesh->material->clone();
     mat->patch = mesh->material->patch;
     patchTreeMaterial(*mat, foliage, sunDir_, sunColor_);
     const Color baseCol = mesh->material->color;
-    // Для листвы сглаживаем нормали кроны сферически и отключаем receiveShadow (устраняет чёрное самозатенение).
+    // Smooth canopy normals spherically for foliage and disable receiveShadow (eliminates black self-shadowing).
     const GeometryPtr fullGeo = foliage ? blendCrownNormals(*mesh->geometry, mesh->matrixWorld, crownCenter) : mesh->geometry;
     const bool recvShad = !foliage;
     m.full.push_back({instanced(fullGeo, mat, 4, "trees:model:full", shadows, recvShad), mesh->matrixWorld, baseCol, foliage});
@@ -751,7 +751,7 @@ bool TreeModelRenderer::build(Model& m) {
     const bool whole = keep >= 1.0 || (!growThin && (t <= target * 0.35 || t < 0.12 * m.triangles));
     const GeometryPtr light = whole ? fullGeo : thinned(*fullGeo, keep, growThin);
     m.midTriangles += static_cast<double>(trianglesOf(*light));
-    // Средний LOD (mid) не отбрасывает тени (только full отбрасывает тени) и не принимает тени на листве.
+    // Mid LOD does not cast shadows (only full LOD casts) and foliage does not receive shadows.
     m.mid.push_back({instanced(light, mat, 8, "trees:model:mid", false, recvShad), mesh->matrixWorld, baseCol, foliage});
     group->add(m.mid.back().mesh);
   }
@@ -809,7 +809,7 @@ bool TreeModelRenderer::makePicture(Model& m) {
       mp.opacity = src.opacity;
     }
     MaterialPtr flat = basic(mp);
-    // Кодируем линейный цвет в sRGB прямо в шейдере запекания до квантования в 8-битный RenderTarget.
+    // Encode linear color to sRGB directly in the bake shader before quantization into the 8-bit RenderTarget.
     flat->patch = bakeSrgbPatch();
     auto mesh = make<Mesh>(p.mesh->geometry, flat);
     mesh->matrixAutoUpdate = false;
@@ -860,7 +860,7 @@ bool TreeModelRenderer::makePicture(Model& m) {
   renderer->setClearColor(clear, alpha);
   renderer->autoClear = autoClear;
 
-  // Атлас закодирован в sRGB (sRGBTransferOETF при запекании), поэтому srgb = true предотвращает провал тёмной хвои в чёрный.
+  // Atlas is encoded in sRGB (sRGBTransferOETF during baking), so srgb = true prevents dark conifers from crushing to black.
   TexturePtr atlas = dataTexture(std::move(atlasPx), atlasW, side, PixelFormat::RGBA);
   atlas->srgb = true;
   atlas->flipY = false;

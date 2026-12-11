@@ -17,7 +17,7 @@ namespace fs {
 
 namespace {
 
-// ----------------------------------------------------------------------------- Детерминированный шум и PBR-текстуры тайги
+// ----------------------------------------------------------------------------- Deterministic noise and PBR taiga textures
 
 double rand01(uint32_t& s) {
   s ^= s << 13;
@@ -67,7 +67,7 @@ double tileFbm(double u, double v, int basePeriod, int octaves, uint32_t seed) {
   return sum / std::max(1e-6, norm);
 }
 
-// Бесшовный клеточный шум Вороного (возвращает F1 и F2-F1 для трещин льда и комков грязи/гальки)
+// Seamless Voronoi cellular noise (returns F1 and F2-F1 for ice cracks and mud clumps/pebbles)
 void tileVoronoi(double u, double v, int cells, uint32_t seed, double& outF1, double& outEdge) {
   const double gx = u * cells;
   const double gy = v * cells;
@@ -107,7 +107,7 @@ struct TerrainTextures {
   TexturePtr macroMap;
 };
 
-// Генерация высокодетализированных тайловых PBR-карт грунта (альбедо + нормали/шероховатость + макро/трещины льда/искры снега)
+// Generate high-detail tileable PBR ground maps (albedo + normal/roughness + macro/ice cracks/snow sparkle)
 const TerrainTextures& offroadTerrainTextures() {
   static const auto* tex = new TerrainTextures([] {
     constexpr int S = 256;
@@ -132,7 +132,7 @@ const TerrainTextures& offroadTerrainTextures() {
         const double h = fbm * 0.52 + fine * 0.28 + clod * 0.26;
         hField[idx] = h;
 
-        // Нейтрально-богатое альбедо микрорельефа (модулируется цветом биома в вершинах)
+        // Rich neutral micro-relief albedo (modulated by per-vertex biome color)
         const double shade = 0.72 + h * 0.44 + (fine - 0.5) * 0.16;
         const double warm = 1.0 + (clod - 0.35) * 0.09;
         const double cool = 1.0 - (clod - 0.35) * 0.06;
@@ -141,7 +141,7 @@ const TerrainTextures& offroadTerrainTextures() {
         albPx[idx * 4 + 2] = toByte(std::clamp(shade * cool, 0.32, 1.0));
         albPx[idx * 4 + 3] = 255;
 
-        // Макрокарта: R=пятнистость почвы/мха, G=трещины льда Вороного, B=кристаллический блеск снега, A=галька русла
+        // Macro map: R=soil/moss mottling, G=Voronoi ice cracks, B=crystalline snow sparkle, A=riverbed pebbles
         const double macroPatch = tileFbm(u, v, 4, 3, 1841u);
         double iceF1 = 0.0, iceEdge = 0.0;
         tileVoronoi(u, v, 7, 5503u, iceF1, iceEdge);
@@ -161,7 +161,7 @@ const TerrainTextures& offroadTerrainTextures() {
       }
     }
 
-    // Карта касательных нормалей из поля высот + шероховатость в альфа-канале
+    // Tangent-space normal map from heightfield + roughness in alpha channel
     const double strength = 3.6;
     for (int y = 0; y < S; y++) {
       const int ym = (y - 1 + S) % S;
@@ -210,7 +210,7 @@ const TerrainTextures& offroadTerrainTextures() {
   return *tex;
 }
 
-// Текстура коры таёжной ели и сосны (для стволов и бревенчатой гати)
+// Taiga spruce and pine bark texture (for tree trunks and corduroy log bridges)
 const TexturePtr& spruceBarkTexture() {
   static const auto* tex = new TexturePtr([] {
     constexpr int S = 256;
@@ -219,7 +219,7 @@ const TexturePtr& spruceBarkTexture() {
       const double v = static_cast<double>(y) / S;
       for (int x = 0; x < S; x++) {
         const double u = static_cast<double>(x) / S;
-        // Вытянутые вертикальные трещины и чешуйки коры
+        // Elongated vertical bark fissures and scales
         const double ridge = tileFbm(u * 2.4, v * 0.55, 10, 4, 2311u);
         const double plate = tileFbm(u * 1.2, v * 1.4, 8, 3, 4729u);
         const double moss = std::clamp((tileFbm(u, v, 5, 3, 9817u) - 0.62) * 3.0, 0.0, 0.55);
@@ -247,7 +247,7 @@ const TexturePtr& spruceBarkTexture() {
   return *tex;
 }
 
-// Альфа-маскированная текстура хвойной еловой лапы с дилатацией кромок (нулевые ореолы на мипмапах)
+// Alpha-masked spruce conifer bough texture with edge dilation (zero halos on mipmaps)
 const TexturePtr& spruceBoughTexture(bool snowy) {
   auto buildBough = [](bool isSnow) {
     constexpr int S = 256;
@@ -284,10 +284,10 @@ const TexturePtr& spruceBoughTexture(bool snowy) {
     };
 
     uint32_t rng = isSnow ? 0x5011e123u : 0x3910a77du;
-    // Главная одревесневшая ветвь от основания (нижний центр) к макушке лапы
+    // Main woody stem from base (bottom center) to bough tip
     drawSeg(S * 0.50, S * 0.04, S * 0.50, S * 0.92, 3.2, 0.24, 0.16, 0.10);
 
-    // Веерные боковые побеги с густой хвоей ели
+    // Fanning side shoots with dense spruce needles
     auto drawShoot = [&](double bx, double by, double ang, double len, double widthScale, double depthTone) {
       const double ex = bx + std::cos(ang) * len;
       const double ey = by + std::sin(ang) * len;
@@ -318,7 +318,7 @@ const TexturePtr& spruceBoughTexture(bool snowy) {
       }
     };
 
-    // 9 ярусов парных боковых побегов вдоль еловой лапы
+    // 9 tiers of paired lateral shoots along the spruce bough
     for (int i = 0; i < 9; i++) {
       const double u = 0.09 + static_cast<double>(i) * 0.092;
       const double by = S * u;
@@ -330,10 +330,10 @@ const TexturePtr& spruceBoughTexture(bool snowy) {
         drawShoot(S * 0.50, by, spread, shootLen, 0.75 + 0.35 * env, depthTone);
       }
     }
-    // Центральный густой побег к вершине лапы
+    // Dense central leader shoot toward the bough tip
     drawShoot(S * 0.50, S * 0.18, PI * 0.5, S * 0.76, 1.0, 1.05);
 
-    // 6-проходная дилатация цвета кромок в прозрачные пиксели (исключает тёмные ореолы на мипмапах)
+    // 6-pass edge color dilation into transparent pixels (eliminates dark mipmap halos)
     std::vector<uint8_t> tmp = px;
     for (int pass = 0; pass < 6; pass++) {
       tmp = px;
@@ -382,7 +382,7 @@ const TexturePtr& spruceBoughTexture(bool snowy) {
   return snowy ? *snowTex : *greenTex;
 }
 
-// Текстура замшелого гранитного валуна (с трещинами и природным мхом)
+// Mossy granite boulder texture (with cracks and natural moss)
 const TexturePtr& mossyRockTexture() {
   static const auto* tex = new TexturePtr([] {
     constexpr int S = 256;
@@ -420,17 +420,17 @@ const TexturePtr& mossyRockTexture() {
   return *tex;
 }
 
-// ----------------------------------------------------------------------------- Геометрия 3D-ели (без конусов!) и колотых валунов
+// ----------------------------------------------------------------------------- 3D spruce geometry (zero cones!) and split boulders
 
 struct ConiferTemplate {
   GeometryPtr trunkGeo;
   GeometryPtr boughGeo;
 };
 
-// Построение реалистичной 3D-ели единичной высоты 1.0 (ствол + ветви + многоярусные поникающие хвойные лапы)
+// Build a realistic unit-height (1.0) 3D spruce (trunk + branches + multi-tier drooping conifer boughs)
 const ConiferTemplate& spruceTemplate() {
   static const auto* tpl = new ConiferTemplate([] {
-    // 1. Ствол с корневыми наплывами + нижние сухие сучья
+    // 1. Trunk with root flare + lower dead stubs
     std::vector<float> tPos, tNor, tUv;
     std::vector<uint32_t> tIdx;
     auto pushCylinder = [&](double y0, double y1, double r0, double r1, int seg, double ox0, double oz0, double ox1, double oz1) {
@@ -456,7 +456,7 @@ const ConiferTemplate& spruceTemplate() {
       }
     };
 
-    // Ствол из 4 слегка изгибающихся секций (высота 0 .. 0.94)
+    // Trunk made of 4 gently curving segments (height 0 .. 0.94)
     pushCylinder(-0.04, 0.18, 0.036, 0.025, 8, 0.0, 0.0, 0.005, -0.004);
     pushCylinder(0.18, 0.46, 0.025, 0.018, 7, 0.005, -0.004, -0.004, 0.006);
     pushCylinder(0.46, 0.74, 0.018, 0.011, 6, -0.004, 0.006, 0.003, 0.002);
@@ -469,11 +469,11 @@ const ConiferTemplate& spruceTemplate() {
     trunkGeo->setIndex(tIdx);
     trunkGeo->computeBoundingSphere();
 
-    // 2. Многоярусные поникающие хвойные лапы (8 ярусов + вертикальные крестовые вершинные побеги, 0 конусов!)
+    // 2. Multi-tier drooping conifer boughs (8 tiers + vertical crossed leader tips, 0 cones!)
     std::vector<float> bPos, bNor, bUv, bCol;
     std::vector<uint32_t> bIdx;
 
-    // Добавляет изогнутую 3D-лапу (2 сегмента по длине с естественным прогибом и V-образной чашей)
+    // Add a curved 3D bough (2 longitudinal segments with natural droop and V-shaped cup)
     auto addBough = [&](double yRoot, double azimuth, double length, double width, double droop, double twist, double aoInner, double aoOuter) {
       const double ca = std::cos(azimuth);
       const double sa = std::sin(azimuth);
@@ -482,12 +482,12 @@ const ConiferTemplate& spruceTemplate() {
       const double ct = std::cos(twist);
       const double st = std::sin(twist);
 
-      // 3 поперечных ряда (корень, середина, кончик) × 3 вершины по ширине (левый край, хребет, правый край)
+      // 3 cross rows (root, mid, tip) x 3 width vertices (left edge, spine, right edge)
       const uint32_t base = static_cast<uint32_t>(bPos.size() / 3);
       for (int row = 0; row < 3; row++) {
         const double v = row * 0.5;
         const double dist = length * v;
-        // Плавный прогиб вниз на середине и лёгкий подъём кончика еловой лапы
+        // Smooth downward droop in the middle and slight upturn at the bough tip
         const double yCur = yRoot - droop * (v * 0.85) + (row == 2 ? droop * 0.14 : 0.0);
         const double wScale = (row == 0) ? 0.55 : (row == 1 ? 1.0 : 0.72);
         const double halfW = width * 0.5 * wScale;
@@ -503,7 +503,7 @@ const ConiferTemplate& spruceTemplate() {
           const double py = yCur + ly;
           const double pz = sa * dist + rz * lx;
 
-          // Наружные сглаженные нормали кроны для объёмного солнечного освещения
+          // Outward-smoothed canopy normals for volumetric sunlight shading
           double nx = ca * 0.55 + rx * side * 0.35;
           double ny = 0.72;
           double nz = sa * 0.55 + rz * side * 0.35;
@@ -530,7 +530,7 @@ const ConiferTemplate& spruceTemplate() {
     constexpr int TIERS = 9;
     const double golden = 2.399963229728653;
     for (int t = 0; t < TIERS; t++) {
-      const double frac = static_cast<double>(t) / (TIERS - 1);  // 0 снизу -> 1 к вершине
+      const double frac = static_cast<double>(t) / (TIERS - 1);  // 0 at base -> 1 at crown tip
       const double yTier = 0.16 + frac * 0.73;
       const double radProfile = std::pow(1.0 - frac * 0.84, 0.78);
       const int branches = (t < 3) ? 6 : (t < 6 ? 5 : 4);
@@ -546,7 +546,7 @@ const ConiferTemplate& spruceTemplate() {
       }
     }
 
-    // Вертикальные скрещенные хвойные шпили на самой верхушке (0.80 .. 1.04), чтобы силуэт был острым и живым
+    // Vertical crossed conifer spires at the very crown (0.80 .. 1.04) for a sharp, organic silhouette
     for (int k = 0; k < 3; k++) {
       const double az = k * (PI / 3.0);
       const double ca = std::cos(az), sa = std::sin(az);
@@ -582,7 +582,7 @@ const ConiferTemplate& spruceTemplate() {
   return *tpl;
 }
 
-// Скульптурный колотый гранитный валун с плоским основанием и замшелой шапкой (вместо 8-гранного шара)
+// Sculpted split granite boulder with flat base and mossy cap (instead of an 8-sided sphere)
 const GeometryPtr& sculptedBoulderGeometry() {
   static const auto* geo = new GeometryPtr([] {
     GeometryPtr g = icosahedronGeometry(1.0, 2);
@@ -591,7 +591,7 @@ const GeometryPtr& sculptedBoulderGeometry() {
     std::vector<float> uvs(n * 2, 0.0f);
     std::vector<float> cols(n * 3, 1.0f);
 
-    // 7 секущих сколов и многочастотное 3D-смещение граней гранита
+    // 7 fracture cleavage planes and multi-frequency 3D granite facet displacement
     const std::array<Vector3, 6> planes = {{
         Vector3(0.75, 0.55, 0.36).normalize(),
         Vector3(-0.68, 0.42, 0.60).normalize(),
@@ -605,30 +605,30 @@ const GeometryPtr& sculptedBoulderGeometry() {
       Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
       const Vector3 dir = p.clone().normalize();
       double r = 0.92;
-      // Сколы породы
+      // Rock fracture planes
       for (const Vector3& pl : planes) {
         const double d = dir.dot(pl);
         if (d > 0.58) r -= (d - 0.58) * 0.55;
       }
-      // Мелкая фактурная ребристость
+      // Fine surface ribbing
       const double n1 = std::sin(dir.x * 4.7 + dir.z * 3.1) * std::cos(dir.y * 5.2 - dir.x * 2.3);
       const double n2 = std::sin(dir.x * 9.3 - dir.y * 7.8 + dir.z * 8.1);
       r += n1 * 0.11 + n2 * 0.045;
       p.copy(dir).multiplyScalar(r);
-      // Приплюснутое естественное основание и чуть вытянутый силуэт
+      // Flattened natural base and slightly elongated silhouette
       p.x *= 1.18;
       p.z *= 0.96;
       if (p.y < -0.25) p.y = -0.25 + (p.y + 0.25) * 0.35;
       p.y += 0.36;
       pos->setXYZ(i, p.x, p.y, p.z);
 
-      // Сферическая проекция UV для текстуры гранита
+      // Spherical UV projection for the granite texture
       const double u = std::atan2(dir.z, dir.x) / (2.0 * PI) + 0.5;
       const double v = dir.y * 0.5 + 0.5;
       uvs[i * 2 + 0] = static_cast<float>(u * 2.0);
       uvs[i * 2 + 1] = static_cast<float>(v * 2.0);
 
-      // Моховая шапка сверху + тёмное AO у основания
+      // Top moss cap + dark contact AO at the base
       const double moss = std::clamp((dir.y - 0.35) * 1.65, 0.0, 0.65);
       const double ao = std::clamp(0.55 + (p.y / 1.2) * 0.55, 0.45, 1.05);
       cols[i * 3 + 0] = static_cast<float>(ao * (1.0 - moss * 0.42));
@@ -644,7 +644,7 @@ const GeometryPtr& sculptedBoulderGeometry() {
   return *geo;
 }
 
-// Скульптурная треснувшая льдина для frozen_river (6-угольная плита со скошенными гранями)
+// Sculpted cracked ice floe for frozen_river (hexagonal slab with beveled edges)
 const GeometryPtr& iceFloeGeometry() {
   static const auto* geo = new GeometryPtr([] {
     constexpr int SIDES = 7;
@@ -653,7 +653,7 @@ const GeometryPtr& iceFloeGeometry() {
     const std::array<double, SIDES> rad = {1.05, 0.86, 1.12, 0.78, 0.98, 1.08, 0.84};
     const double hTop = 0.08, hBot = -0.07;
 
-    // Верхняя крышка
+    // Top cap
     pos.insert(pos.end(), {0.0f, static_cast<float>(hTop), 0.0f});
     nor.insert(nor.end(), {0.0f, 1.0f, 0.0f});
     col.insert(col.end(), {0.88f, 0.94f, 0.99f});
@@ -666,7 +666,7 @@ const GeometryPtr& iceFloeGeometry() {
     for (int i = 0; i < SIDES; i++) {
       idx.insert(idx.end(), {0u, static_cast<uint32_t>(1 + (i + 1) % SIDES), static_cast<uint32_t>(1 + i)});
     }
-    // Ледяные бирюзовые борта
+    // Turquoise icy sides
     const uint32_t sb = static_cast<uint32_t>(pos.size() / 3);
     for (int i = 0; i < SIDES; i++) {
       const double a = 2.0 * PI * i / SIDES;
@@ -696,9 +696,9 @@ const GeometryPtr& iceFloeGeometry() {
   return *geo;
 }
 
-// ----------------------------------------------------------------------------- Материалы PBR (рельеф, хвойная листва, речная вода, брызги)
+// ----------------------------------------------------------------------------- PBR materials (terrain, conifer foliage, river water, spray)
 
-// PBR-материал деформируемого рельефа: альбедо+нормали+макро + живой влажный блеск в нарезанных колеях (aSplat.x)
+// Deformable terrain PBR material: albedo+normal+macro + live wet sheen inside carved ruts (aSplat.x)
 MaterialPtr makeTerrainMaterial() {
   const TerrainTextures& tex = offroadTerrainTextures();
   MaterialPtr mat = phong({
@@ -759,7 +759,7 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   vec4 detail2 = texture2D(map, uvRot);
   vec4 mac = texture2D(uOrMacro, uvMacro);
 
-  // Смешиваем 2 масштаба микрорельефа + макро-пятнистость, чтобы полностью убрать тайлинг
+  // Blend 2 scales of micro-relief + macro mottling to eliminate tiling completely
   diffuseColor.rgb *= mix(vec3(0.84), vec3(1.16), detail2.rgb) * (0.86 + mac.r * 0.28);
 
   fsOrWet = clamp(vOrSplat.x, 0.0, 1.0);
@@ -767,14 +767,14 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   float isMud = clamp(vOrSplat.z, 0.0, 1.0);
   fsOrIce = clamp(vOrSplat.w, 0.0, 1.0);
 
-  // Галька и каменистость на крутых склонах и в русле
+  // Pebbles and rockiness on steep slopes and in the riverbed
   float cobble = mac.a * (0.35 + 0.65 * isMud);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.82 + vec3(0.06, 0.055, 0.048), cobble * 0.22);
 
-  // Влажная грязь и нарезанная колея темнеют (мокрый грунт глубже поглощает свет)
+  // Wet mud and carved ruts darken (wet soil absorbs more light)
   diffuseColor.rgb *= mix(1.0, 0.56, fsOrWet * (1.0 - fsOrIce * 0.7));
 
-  // Снежная зернистость и трещины голубого речного льда
+  // Granular snow and blue river-ice cracks
   if (isSnow > 0.05 && fsOrIce < 0.35) {
     float spark = texture2D(uOrMacro, vMapUv * 2.4).b;
     diffuseColor.rgb += vec3(0.24, 0.27, 0.32) * spark * isSnow;
@@ -791,7 +791,7 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   vec4 nr1 = texture2D(uOrNormRough, vMapUv);
   vec4 nr2 = texture2D(uOrNormRough, vMapUv * 0.37 + vec2(0.41, 0.19));
   vec3 mapN = normalize(mix(nr1.xyz * 2.0 - 1.0, nr2.xyz * 2.0 - 1.0, 0.35));
-  // Стоячая вода в колее и гладкий лёд сглаживают микронормаль для зеркального блика
+  // Standing water in ruts and smooth ice flatten micro-normals for crisp specular highlights
   float smoothK = clamp(fsOrWet * 0.58 + fsOrIce * 0.72, 0.0, 0.85);
   mapN.xy *= mix(1.15, 0.22, smoothK);
   mapN = normalize(mapN);
@@ -803,7 +803,7 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   patch->after(ShaderPatch::Fragment, "lights_phong_fragment", R"GLSL(
 {
   float roughMap = texture2D(uOrNormRough, vMapUv).a;
-  // Влажный блеск концентрируется на дне нарезанных колей и пологих берегах (без пересвета на крутых откосах)
+  // Wet sheen concentrates at the bottom of carved ruts and gentle banks (no blow-out on steep slopes)
   float flatMask = smoothstep(0.68, 0.96, vOrUp);
   float wetBoost = clamp((fsOrWet * 1.10 * flatMask) + fsOrIce * 0.85, 0.0, 1.0);
   float drySpec = (1.0 - roughMap) * 0.10;
@@ -813,7 +813,7 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
 }
 )GLSL");
 
-  // Френелевское отражение неба в мокрых колеях и на речном льду
+  // Fresnel sky reflection in wet ruts and on river ice
   patch->before(ShaderPatch::Fragment, "opaque_fragment", R"GLSL(
 {
   float flatMask = smoothstep(0.70, 0.96, vOrUp);
@@ -832,7 +832,7 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   return mat;
 }
 
-// Материал хвойных лап с мягким wrap-освещением (исключает чёрные тени внутри крон)
+// Conifer bough material with soft wrap lighting (prevents harsh black shadows inside crowns)
 MaterialPtr makeSpruceBoughMaterial(bool snowy) {
   MaterialPtr mat = lambert({
       .color = Color(0xffffff),
@@ -844,14 +844,14 @@ MaterialPtr makeSpruceBoughMaterial(bool snowy) {
   auto patch = std::make_shared<ShaderPatch>();
   patch->key = snowy ? "offroad-spruce-snow-v1" : "offroad-spruce-green-v1";
   patch->before(ShaderPatch::Fragment, "opaque_fragment", R"GLSL(
-// Мягкая просвечиваемость хвои, чтобы теневая сторона кроны сохраняла объём
+// Soft needle translucency so the shaded side of the canopy keeps volumetric depth
 outgoingLight += diffuseColor.rgb * vec3(0.11, 0.14, 0.11);
 )GLSL");
   mat->patch = patch;
   return mat;
 }
 
-// Анимированный шейдер речной/болотной воды (Fresnel + двух-октавная рябь по течению + береговая пена)
+// Animated river/bog water shader (Fresnel + dual-octave current ripples + shoreline foam)
 MaterialPtr makeRiverWaterMaterial(const std::string& mapId, const UniformPtr& uTime, const UniformPtr& uFlow) {
   const Color shallowCol = (mapId == "swamp_crossing") ? Color(0x3a4424) : (mapId == "frozen_river" ? Color(0x2d6888) : Color(0x3b584e));
   const Color deepCol = (mapId == "swamp_crossing") ? Color(0x1b2414) : (mapId == "frozen_river" ? Color(0x0c2c44) : Color(0x13303d));
@@ -920,7 +920,7 @@ void main() {
   float ndotv = clamp(dot(N, V), 0.0, 1.0);
   float fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, 4.2);
 
-  // Отражение неба и таёжной дымки
+  // Sky and taiga haze reflection
   float skyT = clamp(R.y * 1.35 + 0.12, 0.0, 1.0);
   vec3 skyCol = mix(vec3(0.68, 0.78, 0.86), vec3(0.24, 0.48, 0.78), skyT);
 
@@ -928,12 +928,12 @@ void main() {
   vec3 bodyCol = mix(uShallow, uDeep, depthK);
   vec3 col = mix(bodyCol, skyCol, clamp(fresnel * 0.85 + 0.08, 0.0, 0.92));
 
-  // Солнечный блик по ряби
+  // Sun glints across the ripples
   vec3 H = normalize(sunDir + V);
   float spec = pow(clamp(dot(N, H), 0.0, 1.0), 120.0) * 1.35 + pow(clamp(dot(N, H), 0.0, 1.0), 22.0) * 0.18;
   col += vec3(1.0, 0.96, 0.86) * spec;
 
-  // Анимированная береговая пена и мелководный кант (мягкая естественная кромка без белой полосы на дальних склонах)
+  // Animated shoreline foam and shallow-water edge (soft natural margin without a white band on distant banks)
   float edgeBand = (1.0 - smoothstep(0.0, 0.20, abs(vDepth))) * smoothstep(-0.02, 0.05, vDepth);
   float foamNoise = smoothstep(0.46, 0.78, h0 + edgeBand * 0.25);
   float foam = edgeBand * foamNoise * 0.36;
@@ -959,7 +959,7 @@ void main() {
       {.transparent = true, .side = Side::Double, .depthWrite = false, .fog = true});
 }
 
-// Цвет биома и параметры PBR-сплиттинга (wetness, snow, mud, ice) для каждой ячейки рельефа
+// Biome color and PBR splat weights (wetness, snow, mud, ice) for each terrain cell
 void surfaceBiomeAndSplat(const OffroadTerrain::Cell& c, double wx, double wz, double slope,
                           float& r, float& g, float& b, float& outWet, float& outSnow, float& outMud, float& outIce) {
   const float rutDark = std::clamp(c.rutDepth * 0.95f, 0.0f, 0.52f);
@@ -973,7 +973,7 @@ void surfaceBiomeAndSplat(const OffroadTerrain::Cell& c, double wx, double wz, d
 
   switch (c.surface) {
     case OffroadSurface::Dirt: {
-      // Мшистый лесной покров с каменистыми проплешинами на крутых склонах
+      // Mossy forest floor with rocky patches on steep slopes
       const float rock = std::clamp(static_cast<float>((slope - 0.18) * 2.2), 0.0f, 0.70f);
       r = static_cast<float>((0.17 * var) * (1.0 - rock) + 0.28 * rock);
       g = static_cast<float>((0.25 * var) * (1.0 - rock) + 0.27 * rock);
@@ -1104,7 +1104,7 @@ void OffroadRenderer::build(OffroadSession& session) {
     for (int gx = 0; gx < N; gx++) {
       const size_t i = static_cast<size_t>(gz) * N + static_cast<size_t>(gx);
       const float wx = static_cast<float>(t.worldX(gx));
-      // Мировые UV-координаты (повтор тайла каждые 4.8 м для чёткой фактуры комков грязи и гравия)
+      // World UV coordinates (tile repeats every 4.8 m for crisp mud clumps and gravel texture)
       uv[i * 2 + 0] = wx / 4.8f;
       uv[i * 2 + 1] = wz / 4.8f;
     }
@@ -1145,19 +1145,19 @@ void OffroadRenderer::build(OffroadSession& session) {
   root->add(terrainMesh_);
   syncTerrainMesh(t, true);
 
-  // Внешняя таёжная долина-юбка до горизонта (чтобы край 192×192 м не обрывался в небо)
+  // Outer taiga valley skirt to the horizon (so the 192x192 m boundary never drops off into sky)
   buildHorizonSkirt(t);
 
-  // Анимированная речная/болотная вода + плавающие льдины на frozen_river
+  // Animated river/bog water + floating ice floes on frozen_river
   buildWater(t);
 
-  // Реалистичный таёжный хвойный лес (200+ деревьев в 2 draw call), колотые валуны и поваленные брёвна
+  // Realistic taiga spruce forest (200+ trees in 2 draw calls), split boulders, and fallen logs
   buildForestAndRocks(t);
 
-  // Реальные 3D-брёвна бревенчатой гати вдоль OffroadSurface::LogBridge
+  // Real 3D logs of the corduroy log bridge along OffroadSurface::LogBridge
   buildLogBridges(t);
 
-  // Светящиеся кольца маршрутных чекпоинтов
+  // Glowing route checkpoint rings
   cpGroup_ = make<Group>();
   cpGroup_->name = "offroad:checkpoints";
   static MaterialPtr cpMat = basic({.color = Color(0xf5a623), .transparent = true, .opacity = 0.65, .depthWrite = false});
@@ -1168,7 +1168,7 @@ void OffroadRenderer::build(OffroadSession& session) {
   }
   root->add(cpGroup_);
 
-  // Стальной трос лебёдки и кольцо якорной привязки
+  // Steel winch cable and anchor tie-off ring
   static MaterialPtr cableMat = phong({.color = Color(0xd0d6dc), .specular = Color(0xffffff), .shininess = 90});
   winchCable_ = make<Mesh>(cylinderGeometry(0.024, 0.024, 1.0, 6)->rotateX(PI * 0.5).shared_from_this(), cableMat);
   winchCable_->name = "offroad:winchCable";
@@ -1179,7 +1179,7 @@ void OffroadRenderer::build(OffroadSession& session) {
   winchRing_->visible = false;
   root->add(winchCable_, winchRing_);
 
-  // Единый одно-проходный Points-пул для брызг грязи, снега и воды
+  // Unified single-pass Points pool for mud, snow, and water spray
   buildSprayPool();
 }
 
@@ -1242,7 +1242,7 @@ void OffroadRenderer::buildHorizonSkirt(const OffroadTerrain& t) {
       const uint32_t i1 = i0 + 1;
       const uint32_t i2 = i0 + static_cast<uint32_t>(ANG + 1);
       const uint32_t i3 = i2 + 1;
-      // Обходка против часовой сверху (+Y нормали вверх!)
+      // Counter-clockwise winding viewed from above (+Y normals upward!)
       idx.insert(idx.end(), {i0, i1, i2, i1, i3, i2});
     }
   }
@@ -1266,7 +1266,7 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
   const double waterY = (t.mapId == "swamp_crossing") ? (t.originY - 0.12)
                         : (t.mapId == "frozen_river" ? (t.originY - 0.18) : (t.originY - 0.22));
 
-  // Усредняем вектор течения из речных ячеек карты
+  // Average flow vector across river cells of the map
   double sumFx = 0.0, sumFz = 0.0;
   int flowCount = 0;
   for (const OffroadTerrain::Cell& c : t.cells) {
@@ -1279,7 +1279,7 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
   const double avgFx = flowCount > 0 ? (sumFx / flowCount) : 0.45;
   const double avgFz = flowCount > 0 ? (sumFz / flowCount) : 0.18;
 
-  // Подразделённая сетка водной глади (64×64) с глубиной воды в каждой вершине (для береговой пены и мягкого контура)
+  // Subdivided water-surface grid (64x64) with per-vertex water depth (for shoreline foam and soft edges)
   constexpr int WN = 64;
   const double span = OffroadTerrain::GRID_N * OffroadTerrain::CELL_M;
   const size_t vc = static_cast<size_t>(WN + 1) * (WN + 1);
@@ -1331,7 +1331,7 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
   waterMesh_->renderOrder = 1;
   root->add(waterMesh_);
 
-  // 3D плавающие и треснувшие льдины на замёрзшей реке (frozen_river)
+  // 3D floating and cracked ice floes on frozen_river
   if (t.mapId == "frozen_river") {
     std::vector<Matrix4> mats;
     std::vector<double> phases;
@@ -1392,7 +1392,7 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
   std::vector<LogInst> fallenLogs;
   uint32_t rng = (t.mapId == "swamp_crossing") ? 0x5aa9102u : (snowy ? 0xf105791u : 0x7a16a88u);
 
-  // 1. Все якорные деревья и валуны лебёдки (строго по координатам WinchAnchor!)
+  // 1. All winch anchor trees and boulders (placed strictly at WinchAnchor coordinates!)
   for (const WinchAnchor& a : t.anchors) {
     if (a.kind == "boulder") {
       const double sc = 0.85 + rand01(rng) * 0.45;
@@ -1407,7 +1407,7 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     }
   }
 
-  // 2. Густой окружающий таёжный лес по холмам долины (220+ елей) + разбросанные валуны и бурелом
+  // 2. Dense surrounding taiga forest on valley hills (220+ spruces) + scattered boulders and windfall
   const int N = OffroadTerrain::GRID_N;
   const double halfSpan = N * OffroadTerrain::CELL_M * 0.5 - 3.0;
   for (int tries = 0; tries < 950 && trees.size() < 245; tries++) {
@@ -1418,7 +1418,7 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     int gx = 0, gz = 0;
     if (!t.inGrid(wx, wz, gx, gz)) continue;
     const OffroadTerrain::Cell& c = t.cellAt(gx, gz);
-    // Ставим лес на берегах и холмах, не перекрывая саму трассу, реку и чекпоинты
+    // Place forest on banks and hills without blocking the trail, river, or checkpoints
     if (c.surface == OffroadSurface::Mud || c.surface == OffroadSurface::DeepSwamp ||
         c.surface == OffroadSurface::RiverBed || c.surface == OffroadSurface::ThinIce ||
         c.surface == OffroadSurface::ThickIce || c.surface == OffroadSurface::LogBridge)
@@ -1430,12 +1430,12 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     for (const auto& cp : t.checkpoints)
       if (std::hypot(wx - cp[0], wz - cp[2]) < 9.5) nearCp = true;
     if (nearCp) continue;
-    // На frozen_river проверяем, чтобы не ставить деревья прямо на накатанной колее
+    // On frozen_river ensure trees are not placed right on the driven track
     if (snowy) {
       const double trailCenter = t.originX + std::sin(lz * 0.032) * 22.0;
       if (std::abs(wx - trailCenter) < 9.0) continue;
     }
-    // Минимальный интервал между стволами
+    // Minimum spacing between tree trunks
     bool tooClose = false;
     for (const TreeInst& o : trees) {
       if (std::hypot(wx - o.x, wz - o.z) < 4.6) {
@@ -1454,7 +1454,7 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     trees.push_back({wx, wy - 0.12, wz, h, rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.07, (rand01(rng) - 0.5) * 0.07, tc});
   }
 
-  // Ещё ~45 колотых замшелых валунов у берегов и на склонах + ~18 поваленных мшистых стволов
+  // Another ~45 split mossy boulders near banks and slopes + ~18 fallen mossy logs
   for (int tries = 0; tries < 240 && rocks.size() < 56; tries++) {
     const double wx = t.originX + (rand01(rng) * 2.0 - 1.0) * (halfSpan - 4.0);
     const double wz = t.originZ + (rand01(rng) * 2.0 - 1.0) * (halfSpan - 4.0);
@@ -1484,7 +1484,7 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     fallenLogs.push_back({wx, wy + 0.10, wz, 3.2 + rand01(rng) * 3.8, 0.14 + rand01(rng) * 0.10, rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.14});
   }
 
-  // GPU InstancedMesh для всех 245 елей (2 draw call: кора стволов + альфа-хвойные лапы!)
+  // GPU InstancedMesh for all 245 spruces (2 draw calls: bark trunks + alpha conifer boughs!)
   if (!trees.empty()) {
     const ConiferTemplate& tpl = spruceTemplate();
     static MaterialPtr barkMat = lambert({.color = Color(0xffffff), .map = spruceBarkTexture()});
@@ -1519,7 +1519,7 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     propsGroup_->add(trunkInst, boughInst);
   }
 
-  // GPU InstancedMesh для всех колотых замшелых валунов (1 draw call)
+  // GPU InstancedMesh for all split mossy boulders (1 draw call)
   if (!rocks.empty()) {
     static MaterialPtr rockMat = phong({.color = Color(0xffffff), .map = mossyRockTexture(), .vertexColors = true, .specular = Color(0x202426), .shininess = 18});
     auto rockInst = make<InstancedMesh>(sculptedBoulderGeometry(), rockMat, static_cast<int>(rocks.size()));
@@ -1541,7 +1541,7 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     propsGroup_->add(rockInst);
   }
 
-  // GPU InstancedMesh для поваленных замшелых стволов (1 draw call)
+  // GPU InstancedMesh for fallen mossy logs (1 draw call)
   if (!fallenLogs.empty()) {
     static GeometryPtr unitLogGeo = cylinderGeometry(0.92, 1.0, 1.0, 10)->rotateZ(PI * 0.5).shared_from_this();
     static MaterialPtr fallenMat = lambert({.color = Color(0xbaa890), .map = spruceBarkTexture()});
@@ -1565,7 +1565,7 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
   root->add(propsGroup_);
 }
 
-// Реальные 3D-брёвна бревенчатой гати вдоль всех ячеек OffroadSurface::LogBridge
+// Real 3D logs of the corduroy log bridge along all OffroadSurface::LogBridge cells
 void OffroadRenderer::buildLogBridges(const OffroadTerrain& t) {
   const int N = OffroadTerrain::GRID_N;
   struct RowSpan {
@@ -1596,7 +1596,7 @@ void OffroadRenderer::buildLogBridges(const OffroadTerrain& t) {
     const double spanW = std::max(4.6, (rs.xMax - rs.xMin) + OffroadTerrain::CELL_M * 1.15);
     const double avgY = rs.ySum / rs.count;
     const double wz0 = t.worldZ(gz) - OffroadTerrain::CELL_M * 0.5;
-    // 5 плотно уложенных поперечных сосновых брёвен на каждую 1.5 м ячейку гати
+    // 5 tightly packed transverse pine logs per 1.5 m log-bridge cell
     constexpr int LOGS_PER_CELL = 5;
     for (int k = 0; k < LOGS_PER_CELL; k++) {
       const double z = wz0 + (static_cast<double>(k) + 0.5) * (OffroadTerrain::CELL_M / LOGS_PER_CELL);
@@ -1613,7 +1613,7 @@ void OffroadRenderer::buildLogBridges(const OffroadTerrain& t) {
       c.setRGB(shade, shade * 0.92, shade * 0.80);
       logCols.push_back(c);
     }
-    // Продольные направляющие брёвна-отбойники по обоим краям гати
+    // Longitudinal guide curb logs along both edges of the log bridge
     for (const double side : {-1.0, 1.0}) {
       Matrix4 m;
       Quaternion q;
@@ -1697,15 +1697,15 @@ void main() {
   if (r > 1.0 || vAlpha <= 0.005) discard;
   float mask = 0.0;
   if (vKind < 0.5) {
-    // Органический комок грязи с неровными краями
+    // Organic mud clump with irregular edges
     float ang = atan(d.y, d.x);
     float edge = 0.78 + 0.16 * sin(ang * 3.0 + 1.2) + 0.08 * cos(ang * 5.0 - 0.7);
     mask = 1.0 - smoothstep(edge * 0.55, edge, r);
   } else if (vKind < 1.5) {
-    // Мягкий пушистый снежный шлейф
+    // Soft fluffy snow plume
     mask = pow(max(0.0, 1.0 - r * r), 1.85);
   } else {
-    // Водяной всплеск с ярким ободком капель
+    // Water splash with bright droplet rim
     float ring = exp(-pow((r - 0.55) * 4.5, 2.0)) * 0.45;
     mask = clamp(pow(max(0.0, 1.0 - r), 1.4) + ring, 0.0, 1.0);
   }
@@ -1734,7 +1734,7 @@ void main() {
 void OffroadRenderer::updateSprayPool(const std::vector<OffroadSprayEvent>& events, double dt) {
   if (!sprayGeo_ || !sprayPoints_) return;
   for (const OffroadSprayEvent& ev : events) {
-    // Порождаем по 2 мягкие частицы на каждое событие пробуксовки/всплеска
+    // Spawn 2 soft particles per wheel-spin/splash event
     for (int sub = 0; sub < 2; sub++) {
       SpraySlot* slot = nullptr;
       if (sprayLive_ < MAX_SPRAY) slot = &sprayPool_[static_cast<size_t>(sprayLive_++)];
@@ -1867,7 +1867,7 @@ void OffroadRenderer::update(OffroadSession& session, const Vehicle& v, const st
   if (!session.active) return;
   if (session.terrain.meshDirty) syncTerrainMesh(session.terrain, false);
 
-  // Анимация течения и ряби речной воды + покачивание 3D-льдин на frozen_river
+  // River current and ripple animation + gentle bobbing of 3D ice floes on frozen_river
   if (uWaterTime_) uWaterTime_->value = now;
   if (iceFloesMesh_ && !iceFloeBase_.empty()) {
     Matrix4 m;
@@ -1879,7 +1879,7 @@ void OffroadRenderer::update(OffroadSession& session, const Vehicle& v, const st
     iceFloesMesh_->instanceMatrix->needsUpdate();
   }
 
-  // Кольца маршрутных чекпоинтов
+  // Route checkpoint rings
   if (cpGroup_) {
     for (size_t i = 0; i < cpGroup_->children.size(); i++) {
       cpGroup_->children[i]->visible = (i >= session.nextCheckpoint);
@@ -1890,7 +1890,7 @@ void OffroadRenderer::update(OffroadSession& session, const Vehicle& v, const st
     }
   }
 
-  // Трос лебёдки от переднего бампера к активному якорю
+  // Winch cable from front bumper to active anchor
   if (winchCable_ && winchRing_) {
     if (session.winch.attached) {
       const double halfL = v.spec.length.value_or(4.6) * 0.48;
@@ -1909,11 +1909,11 @@ void OffroadRenderer::update(OffroadSession& session, const Vehicle& v, const st
     }
   }
 
-  // Обновление единого пула брызг грязи/снега/воды
+  // Update unified mud/snow/water spray pool
   updateSprayPool(spray, dt);
 }
 
-// ----------------------------------------------------------------------------- Живой Blender GLB-внедорожник (ExpVehicleRig)
+// ----------------------------------------------------------------------------- Live Blender GLB off-road vehicle (ExpVehicleRig)
 
 std::shared_ptr<Group> OffroadRenderer::attachRig(const OffroadRigDef& rig, bool allowGlb) {
   detachRig();
@@ -1922,7 +1922,7 @@ std::shared_ptr<Group> OffroadRenderer::attachRig(const OffroadRigDef& rig, bool
   rigGroup_ = make<Group>();
   rigGroup_->name = "offroad:rigRoot:" + rig.id;
 
-  // Процедурный фоллбэк создаём только как временную заглушку на время стриминга или для primitive/low
+  // Build the procedural fallback only as a temporary placeholder while streaming or in primitive/low mode
   rigFallback_ = buildRigVisual(rig, true);
   rigGroup_->add(rigFallback_);
 
@@ -1955,7 +1955,7 @@ void OffroadRenderer::syncRig(const OffroadRigDef& rig, const Vehicle& v, bool a
       const std::vector<double> ws = {v.wheels[0].steer, v.wheels[1].steer, v.wheels[2].steer, v.wheels[3].steer};
       const std::vector<double> wsp = {v.wheels[0].spin, v.wheels[1].spin, v.wheels[2].spin, v.wheels[3].spin};
       const std::vector<double> wy = {wyArr[0], wyArr[1], wyArr[2], wyArr[3]};
-      // ExpVehicleRig::setWheels автоматически управляет всеми 4/6/8 колёсами и 2-й рулевой осью ML/MR на 8x8!
+      // ExpVehicleRig::setWheels automatically drives all 4/6/8 wheels and the 2nd steering axle ML/MR on 8x8!
       rigExp_->setWheels(ws, wsp, wy, rig.spec.wheelRadius);
       rigExp_->setSteeringWheel(v.steerWheelAngle);
       rigExp_->setLamps(lowBeam, highBeam, braking, reverse, blinkL, blinkR);
@@ -2008,7 +2008,7 @@ std::shared_ptr<Group> OffroadRenderer::buildRigVisual(const OffroadRigDef& rig,
   auto g = make<Group>();
   g->name = "offroad:rig:" + rig.id;
 
-  // Пытаемся сразу инстанцировать реальный Blender GLB (`offroad_4x4`, `offroad_6x6`, `offroad_8x8`)
+  // Try instantiating the real Blender GLB immediately (`offroad_4x4`, `offroad_6x6`, `offroad_8x8`)
   if (!proceduralOnly) {
     ModelLod gotLod = ModelLod::Far;
     std::array<double, 6> box{0, 0, 0, 0, 0, 0};
@@ -2024,7 +2024,7 @@ std::shared_ptr<Group> OffroadRenderer::buildRigVisual(const OffroadRigDef& rig,
           m->color.setHex(rig.paintHex);
         }
       }
-      // Гарантированно скрываем любые автошкольные таблички/наклейки на экспедиционных грузовиках
+      // Always hide any driving-school signs/decals on expedition trucks
       inst.root->traverse([](Object3D& o) {
         const std::string lo = toLowerStr(o.name);
         if (lo.find("roofsign") != std::string::npos || lo.find("roof_sign") != std::string::npos ||
@@ -2037,7 +2037,7 @@ std::shared_ptr<Group> OffroadRenderer::buildRigVisual(const OffroadRigDef& rig,
     }
   }
 
-  // Временный процедурный фоллбэк (используется только пока стримится GLB или в режиме primitive/low)
+  // Temporary procedural fallback (used only while GLB streams in or in primitive/low mode)
   const double L = rig.spec.length.value_or(4.8);
   const double W = rig.spec.width.value_or(2.0);
   const double wr = rig.spec.wheelRadius;

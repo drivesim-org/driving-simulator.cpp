@@ -240,7 +240,7 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
           c.flowX = 1.9f;
           c.surface = OffroadSurface::RiverBed;
         } else if (dTrail < 6.2) {
-          // Чередование глубоких грязевых ванн, бревенчатой гати и разбитой лесной колеи
+          // Alternating deep mud pits, corduroy log bridges, and rutted forest tracks
           const bool pit = (zl > 14.0 && zl < 42.0) || (zl > -52.0 && zl < -24.0);
           const bool corduroy = (zl > -20.0 && zl <= -15.0 && dTrail < 2.9);
           if (corduroy) {
@@ -256,7 +256,7 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
           } else {
             h = oy + 0.30 + std::sin(zl * 0.06) * 1.15 + (n2 - 0.5) * 0.22;
             c.surface = OffroadSurface::Mud;
-            // Естественная наезженная лесовозная колея вдоль трассы
+            // Natural worn logging ruts along the trail
             const double trackDist = std::abs(dTrail - 1.05);
             if (trackDist < 0.85) {
               c.rutDepth = static_cast<float>((1.0 - trackDist / 0.85) * (0.06 + 0.05 * n2));

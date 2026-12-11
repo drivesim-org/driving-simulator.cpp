@@ -1,4 +1,4 @@
-/* Основные переменные темы DriveSim.org (совместимо с driving-simulator.blend/docs) */
+/* Core DriveSim.org theme variables (compatible with driving-simulator.blend/docs) */
 :root {
   --bg: #0b0f17;
   --bg-elev: #121826;
@@ -88,7 +88,7 @@ code {
   color: #93c5fd;
 }
 
-/* Верхняя навигационная панель */
+/* Top navigation bar */
 .site-header {
   position: sticky;
   top: 0;
@@ -155,7 +155,7 @@ code {
   padding-left: 10px;
 }
 
-/* Глобальный поиск */
+/* Global search */
 .global-search-wrap {
   position: relative;
   flex: 1 1 240px;
@@ -263,7 +263,7 @@ code {
   text-align: center;
 }
 
-/* Переключатель языков (стиль maureranton.com) */
+/* Language switcher (maureranton.com style) */
 .header-right {
   display: flex;
   align-items: center;
@@ -317,7 +317,7 @@ code {
   gap: 8px;
 }
 
-/* Кнопки */
+/* Buttons */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -380,7 +380,7 @@ code {
   display: none;
 }
 
-/* Сетка вики: боковая панель + основное содержимое */
+/* Wiki grid: sidebar + main content */
 .wiki-shell {
   max-width: 1460px;
   margin: 0 auto;
@@ -493,7 +493,7 @@ code {
   color: #93c5fd;
 }
 
-/* Основная колонка и заглавный блок */
+/* Main column and hero block */
 .wiki-main {
   min-width: 0;
 }
@@ -570,7 +570,7 @@ code {
   gap: 10px;
 }
 
-/* Секции статей вики */
+/* Wiki article sections */
 .wiki-section {
   background: rgba(18, 24, 38, 0.76);
   border: 1px solid var(--border);
@@ -603,7 +603,7 @@ code {
   color: #e2e8f0;
 }
 
-/* Выделенные блоки и информационные вставки */
+/* Callouts and info boxes */
 .callout {
   background: var(--accent-blue-soft);
   border: 1px solid rgba(59, 130, 246, 0.34);
@@ -637,7 +637,7 @@ code {
   color: var(--text-soft);
 }
 
-/* Таблицы */
+/* Tables */
 .table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -684,7 +684,7 @@ td strong,
   font-weight: 700;
 }
 
-/* Карточки, списки шагов и сетки */
+/* Cards, step lists, and grids */
 .card-grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
@@ -758,7 +758,7 @@ td strong,
   font-weight: 700;
 }
 
-/* Энциклопедия транспортных средств */
+/* Vehicle encyclopedia */
 .fleet-controls {
   display: flex;
   flex-direction: column;
@@ -1003,7 +1003,7 @@ td strong,
   gap: 12px;
 }
 
-/* Полоса пешеходов и 3D-разрезов */
+/* Pedestrians and 3D cutaway strip */
 .ped-chip-row {
   display: flex;
   flex-wrap: wrap;
@@ -1025,7 +1025,7 @@ td strong,
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Вкладки управления */
+/* Controls tabs */
 .control-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1050,7 +1050,7 @@ td strong,
   color: #ffffff;
 }
 
-/* Модальное окно детальной карточки транспорта */
+/* Vehicle detail modal */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1223,7 +1223,7 @@ td strong,
   gap: 10px;
 }
 
-/* Подвал */
+/* Footer */
 .wiki-footer {
   margin-top: 12px;
   padding: 24px 6px 10px;
@@ -1265,7 +1265,7 @@ td strong,
   display: none;
 }
 
-/* Адаптивность для планшетов и смартфонов */
+/* Responsive layout for tablets and smartphones */
 @media (max-width: 1120px) {
   .hide-md {
     display: none;

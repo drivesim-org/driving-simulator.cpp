@@ -43,9 +43,9 @@ AttrPtr attrOf(SectionArray* s, int itemSize, bool normalized = false) {
 }
 
 /**
- * Достройка 14-см горизонтальной гранитной полки бордюра (GM_KERB) для уже собранных .fsb-тайлов
- * (например, реальная карта Касселя), где бордюр состоял только из вертикальных треугольников,
- * а также расчёт контактного AO у основания бордюра (`aKerbAo`) для всех тайлов.
+ * Synthesize a 14 cm horizontal granite kerb cap (GM_KERB) for prebuilt .fsb tiles
+ * (e.g., the real Kassel map) where kerbs only had vertical face triangles,
+ * and compute contact AO at the kerb base (`aKerbAo`) for all tiles.
  */
 void enhanceGroundKerbs(BufferGeometry& g) {
   const AttrPtr pos = g.position();
@@ -60,7 +60,7 @@ void enhanceGroundKerbs(BufferGeometry& g) {
   struct TopEdge {
     double x0, y0, z0;
     double x1, y1, z1;
-    double wx, wz;  // направление вглубь тротуара (от проезжей части)
+    double wx, wz;  // direction inward toward the sidewalk (away from the carriageway)
   };
   std::vector<TopEdge> topEdges;
   std::vector<uint8_t> kerbAo(nVerts, 0);
@@ -107,7 +107,7 @@ void enhanceGroundKerbs(BufferGeometry& g) {
     if (absNy >= 0.35) continue;
     vertKerbTris++;
 
-    // Помечаем нижние вершины вертикальной грани бордюра для контактного AO у лотка.
+    // Mark lower vertices of the vertical kerb face for gutter contact AO.
     const double minY = std::min({py[0], py[1], py[2]});
     const double maxY = std::max({py[0], py[1], py[2]});
     if (maxY - minY >= 0.03) {
@@ -118,11 +118,11 @@ void enhanceGroundKerbs(BufferGeometry& g) {
 
     const double hLen = std::hypot(nx, nz);
     if (!(hLen > 1e-6)) continue;
-    // Нормаль вертикального бордюра направлена к проезжей части; противоположно — в сторону тротуара.
+    // Vertical kerb normal points toward the carriageway; opposite points toward the sidewalk.
     const double wx = -nx / hLen;
     const double wz = -nz / hLen;
 
-    // Ищем верхнее горизонтальное ребро вертикального треугольника (две вершины выше третьей).
+    // Find the top horizontal edge of the vertical triangle (two vertices higher than the third).
     for (int e = 0; e < 3; e++) {
       const int a = e, b = (e + 1) % 3, c = (e + 2) % 3;
       const double edgeH = std::hypot(px[b] - px[a], pz[b] - pz[a]);
@@ -139,11 +139,11 @@ void enhanceGroundKerbs(BufferGeometry& g) {
 
   if (!anyKerb) return;
 
-  // Если тайл старого формата (только вертикальные треугольники GM_KERB), достраиваем лёгкую 14-см гранитную полку с фаской.
+  // If this is a legacy tile (vertical GM_KERB triangles only), add a lightweight 14 cm chamfered granite cap.
   if (!topEdges.empty() && horizKerbTris * 4 < vertKerbTris) {
-    constexpr double CHAMF_W = 0.02;  // 2 см фаска
-    constexpr double CAP_W = 0.14;    // 14 см полная ширина гранитной полки
-    constexpr double CAP_LIFT = 0.01; // +1 см (1 ед. POS_Y_SCALE) над существующим тротуаром без z-fighting
+    constexpr double CHAMF_W = 0.02;  // 2 cm chamfer
+    constexpr double CAP_W = 0.14;    // 14 cm total granite cap width
+    constexpr double CAP_LIFT = 0.01; // +1 cm (1 POS_Y_SCALE unit) above existing sidewalk without z-fighting
 
     std::vector<uint32_t> newIdx;
     newIdx.reserve(idx->count() + topEdges.size() * 12);
@@ -169,7 +169,7 @@ void enhanceGroundKerbs(BufferGeometry& g) {
     };
     const auto pushQuadUp = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d,
                                 double ax, double az, double bx, double bz, double cx, double cz) {
-      // Гарантируем обход с нормалью вверх (+Y).
+      // Ensure winding order produces an upward (+Y) normal.
       const double cy = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
       if (cy >= 0.0) newIdx.insert(newIdx.end(), {a, b, c, a, c, d});
       else newIdx.insert(newIdx.end(), {a, c, b, a, d, c});
@@ -185,13 +185,13 @@ void enhanceGroundKerbs(BufferGeometry& g) {
       const double cx1 = e.x1 + e.wx * CHAMF_W, cz1 = e.z1 + e.wz * CHAMF_W;
       const double bx0 = e.x0 + e.wx * CAP_W, bz0 = e.z0 + e.wz * CAP_W;
       const double bx1 = e.x1 + e.wx * CAP_W, bz1 = e.z1 + e.wz * CAP_W;
-      // 2 см фаска от верхнего края вертикального бордюра до +1 см
+      // 2 cm chamfer from top edge of vertical kerb to +1 cm
       const uint32_t f0 = addVert(e.x0, e.y0, e.z0);
       const uint32_t f1 = addVert(e.x1, e.y1, e.z1);
       const uint32_t c0 = addVert(cx0, e.y0 + CAP_LIFT, cz0);
       const uint32_t c1 = addVert(cx1, e.y1 + CAP_LIFT, cz1);
       pushQuadUp(f0, f1, c1, c0, e.x0, e.z0, e.x1, e.z1, cx1, cz1);
-      // 12 см горизонтальная гранитная верхняя полка
+      // 12 cm horizontal granite top shelf
       const uint32_t t0 = addVert(cx0, e.y0 + CAP_LIFT, cz0);
       const uint32_t t1 = addVert(cx1, e.y1 + CAP_LIFT, cz1);
       const uint32_t b0 = addVert(bx0, e.y0 + CAP_LIFT, bz0);
@@ -417,7 +417,7 @@ void TileManager::detailFor(double x, double z, bool mirror) {
     const double baseThin = !tileLayerLod ? 0 : mirror ? thinForMirror(dist) : thinFor(dist);
     for (const ObjectPtr& c : tile->group->children) {
       if (c->type != ObjectType::Mesh || !c->userData.count("thickFirst")) continue;
-      // Не отбрасываем тонкие треугольники дорожной разметки и бордюров в зеркалах на ближних/средних дистанциях.
+      // Do not cull thin road-marking and kerb triangles in mirrors at near/mid distances.
       double thin = baseThin;
       if (mirror && (c->name == "mark" || c->name == "ground")) {
         thin = dist < 200.0 ? 0.0 : std::min(baseThin, 0.08);

@@ -19,7 +19,7 @@ namespace fs {
 
 namespace {
 
-// ----------------------------------------------------------------------------- Детерминированный шум и PBR-текстуры трассы Нюрбургринг
+// ----------------------------------------------------------------------------- Deterministic noise and Nürburgring PBR track textures
 
 double rand01(uint32_t& s) {
   s ^= s << 13;
@@ -85,7 +85,7 @@ TexturePtr makeRepeatTex(std::vector<uint8_t> px, int w, int h, bool srgb) {
   return t;
 }
 
-// PBR-пара: альбедо + карта нормалей/шероховатости из поля высот
+// PBR pair: albedo + tangent normal/roughness map derived from heightfield
 struct PbrPair {
   TexturePtr albedo;
   TexturePtr normRough;
@@ -117,7 +117,7 @@ TexturePtr normalRoughFromHeight(const std::vector<double>& hField, int S, doubl
   return makeRepeatTex(std::move(px), S, S, false);
 }
 
-// 1. Гоночный асфальт Нюрбургринга (минеральная крошка, следы шин, микротрещины)
+// 1. Nürburgring racing asphalt (mineral aggregate, tire tracks, micro-cracks)
 const PbrPair& racingAsphaltTex() {
   static const auto* pair = new PbrPair([] {
     constexpr int S = 256;
@@ -146,7 +146,7 @@ const PbrPair& racingAsphaltTex() {
   return *pair;
 }
 
-// 2. Бетонные плиты бэнкинга Caracciola-Karussell с отчётливыми поперечными и продольными швами!
+// 2. Caracciola-Karussell banked concrete slabs with distinct transverse and longitudinal joints!
 const PbrPair& karussellConcreteTex() {
   static const auto* pair = new PbrPair([] {
     constexpr int S = 256;
@@ -159,13 +159,13 @@ const PbrPair& karussellConcreteTex() {
         const size_t i = static_cast<size_t>(y) * S + static_cast<size_t>(x);
         const double grain = tileFbm(u, v, 14, 3, 7121u);
         const double brush = tileFbm(u * 4.0, v * 0.8, 12, 2, 8231u);
-        // Чёткие температурные швы между бетонными плитами (2 ряда поперёк и 2 плиты вдоль тайла)
+        // Crisp expansion joints between concrete slabs (2 rows across and 2 slabs along the tile)
         const double jointV = std::min(std::fmod(v * 2.0, 1.0), 1.0 - std::fmod(v * 2.0, 1.0));
         const double jointU = std::min(std::fmod(u * 2.0, 1.0), 1.0 - std::fmod(u * 2.0, 1.0));
         const double seamV = std::clamp((jointV - 0.014) / 0.018, 0.0, 1.0);
         const double seamU = std::clamp((jointU - 0.010) / 0.014, 0.0, 1.0);
         const double seam = std::min(seamV, 0.25 + 0.75 * seamU);
-        // Полосы от резины шин по внутренней канавке Карусели
+        // Rubber tire marks along the inner Karussell trough
         const double scrub = std::exp(-std::pow((u - 0.45) * 4.2, 2.0)) * (0.14 + 0.10 * grain);
         const double hv = (grain * 0.6 + brush * 0.4) * seam;
         h[i] = hv;
@@ -181,7 +181,7 @@ const PbrPair& karussellConcreteTex() {
   return *pair;
 }
 
-// 3. Гравийная ловушка FIA (крупная светлая галька с бороздами граблей параллельно трассе)
+// 3. FIA gravel trap (coarse pale pebbles with rake furrows parallel to the track)
 const PbrPair& gravelTrapTex() {
   static const auto* pair = new PbrPair([] {
     constexpr int S = 256;
@@ -210,7 +210,7 @@ const PbrPair& gravelTrapTex() {
   return *pair;
 }
 
-// 4. Изношенные красно-белые гоночные поребрики со следами чёрной резины
+// 4. Weathered red-and-white racing kerbs with black tire scuffs
 const TexturePtr& curbPaintTex() {
   static const auto* tex = new TexturePtr([] {
     constexpr int S = 128;
@@ -222,7 +222,7 @@ const TexturePtr& curbPaintTex() {
         const size_t i = (static_cast<size_t>(y) * S + static_cast<size_t>(x)) * 4;
         const double grit = tileFbm(u, v, 12, 3, 9203u);
         const double scuff = std::clamp((tileFbm(u * 1.6, v * 3.0, 6, 3, 4447u) - 0.58) * 2.4, 0.0, 0.42);
-        // Чёткое ребро зубца поперёк поребрика
+        // Crisp sawtooth ridge across the kerb
         const double tooth = 0.88 + 0.12 * std::sin(v * 2.0 * PI * 4.0);
         const double lum = (0.84 + (grit - 0.5) * 0.20) * tooth * (1.0 - scuff * 0.65);
         px[i + 0] = toByte(std::clamp(lum, 0.30, 1.0));
@@ -236,7 +236,7 @@ const TexturePtr& curbPaintTex() {
   return *tex;
 }
 
-// 5. Оцинкованная гофрированная сталь отбойников ARMCO
+// 5. Galvanized corrugated ARMCO steel guardrails
 const TexturePtr& armcoSteelTex() {
   static const auto* tex = new TexturePtr([] {
     constexpr int S = 128;
@@ -246,7 +246,7 @@ const TexturePtr& armcoSteelTex() {
       for (int x = 0; x < S; x++) {
         const double u = static_cast<double>(x) / S;
         const size_t i = (static_cast<size_t>(y) * S + static_cast<size_t>(x)) * 4;
-        // Кристаллический узор горячего цинкования + тёмные горизонтальные волны W-профиля + стыки секций
+        // Hot-dip galvanized spangle pattern + dark horizontal W-beam corrugations + panel splices
         const double spangle = tileFbm(u * 2.0, v * 2.0, 16, 3, 3001u);
         const double wave = 0.78 + 0.22 * std::cos(v * 2.0 * PI * 2.0);
         const double boltSeam = (std::abs(std::fmod(u, 1.0) - 0.5) < 0.018) ? 0.62 : 1.0;
@@ -262,7 +262,7 @@ const TexturePtr& armcoSteelTex() {
   return *tex;
 }
 
-// 6. Покров лугов и хвойных холмов гор Айфеля
+// 6. Eifel mountain meadows and conifer hillside ground cover
 const PbrPair& eifelMeadowTex() {
   static const auto* pair = new PbrPair([] {
     constexpr int S = 256;
@@ -288,7 +288,7 @@ const PbrPair& eifelMeadowTex() {
   return *pair;
 }
 
-// Применить касательную карту нормалей + микро-шероховатость к Phong-материалу трассы/рельефа
+// Apply tangent-space normal map + micro-roughness to a track/terrain Phong material
 MaterialPtr makeNormalMappedPhong(const PbrPair& pbr, const std::string& patchKey,
                                   const Color& specCol, double shininess, bool vertexColors = true) {
   MaterialPtr mat = phong({
@@ -336,7 +336,7 @@ mat3 fsRtTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   return mat;
 }
 
-// ----------------------------------------------------------------------------- Текстуры и 3D-деревья гор Айфеля (ель + бук/дуб)
+// ----------------------------------------------------------------------------- Eifel mountain textures and 3D trees (spruce + beech/oak)
 
 const TexturePtr& eifelBarkTex() {
   static const auto* tex = new TexturePtr([] {
@@ -360,7 +360,7 @@ const TexturePtr& eifelBarkTex() {
   return *tex;
 }
 
-// Дилатация прозрачных кромок для чистого альфа-теста без ореолов на мипмапах
+// Dilate transparent edges for clean alpha-testing without mipmap halos
 void dilateRgbaEdges(std::vector<uint8_t>& px, int S, int passes) {
   std::vector<uint8_t> tmp(px.size());
   for (int pass = 0; pass < passes; pass++) {
@@ -396,7 +396,7 @@ void dilateRgbaEdges(std::vector<uint8_t>& px, int S, int passes) {
   }
 }
 
-// Альфа-маскированная хвойная лапа ели Айфеля
+// Alpha-masked Eifel spruce conifer bough
 const TexturePtr& eifelSpruceBoughTex() {
   static const auto* tex = new TexturePtr([] {
     constexpr int S = 192;
@@ -464,14 +464,14 @@ const TexturePtr& eifelSpruceBoughTex() {
   return *tex;
 }
 
-// Альфа-маскированный кластер листвы европейского бука/дуба (для смешанного леса Айфеля)
+// Alpha-masked European beech/oak foliage cluster (for mixed Eifel woodland)
 const TexturePtr& eifelLeafClusterTex() {
   static const auto* tex = new TexturePtr([] {
     constexpr int S = 192;
     std::vector<uint8_t> px(static_cast<size_t>(S) * S * 4, 0);
     uint32_t rng = 0xb33c4881u;
 
-    // 70 перекрывающихся овальных листьев, расходящихся от ветки
+    // 70 overlapping oval leaves radiating from a twig
     for (int i = 0; i < 72; i++) {
       const double a = rand01(rng) * 2.0 * PI;
       const double rad = std::sqrt(rand01(rng)) * (S * 0.39);
@@ -525,7 +525,7 @@ struct TreeGeoPair {
   GeometryPtr crown;
 };
 
-// 3D ель гор Айфеля единичной высоты (ствол + многоярусные поникающие хвойные лапы, 0 конусов!)
+// Unit-height 3D Eifel spruce (trunk + multi-tier drooping conifer boughs, 0 cones!)
 const TreeGeoPair& eifelSpruceGeo() {
   static const auto* pair = new TreeGeoPair([] {
     std::vector<float> tPos, tNor, tUv;
@@ -616,7 +616,7 @@ const TreeGeoPair& eifelSpruceGeo() {
   return *pair;
 }
 
-// 3D широколиственное дерево (бук/дуб Айфеля): разветвлённый ствол + облако альфа-лиственных крон
+// 3D broadleaf tree (Eifel beech/oak): forked trunk + cloud of alpha foliage clusters
 const TreeGeoPair& eifelBroadleafGeo() {
   static const auto* pair = new TreeGeoPair([] {
     std::vector<float> tPos, tNor, tUv;
@@ -659,7 +659,7 @@ const TreeGeoPair& eifelBroadleafGeo() {
     tg->setIndex(tIdx);
     tg->computeBoundingSphere();
 
-    // 18 скрещенных лиственных кластеров в объёмной раскидистой кроне с наружными радиальными нормалями
+    // 18 crossed foliage clusters forming a volumetric spreading canopy with outward radial normals
     std::vector<float> cPos, cNor, cUv, cCol;
     std::vector<uint32_t> cIdx;
     struct Lobe {
@@ -727,19 +727,19 @@ outgoingLight += diffuseColor.rgb * vec3(0.10, 0.13, 0.09);
   return mat;
 }
 
-// ----------------------------------------------------------------------------- Текстуры архитектуры (баннер NÜRBURGRING, боксы, трибуна, щиты 150/100/50м)
+// ----------------------------------------------------------------------------- Architecture textures (NÜRBURGRING banner, pit boxes, grandstand, 150/100/50 m boards)
 
 const TexturePtr& nurburgringBannerTex() {
   static const auto* tex = new TexturePtr([] {
     Canvas cv(1024, 192);
     Ctx2D g = cv.getContext2D();
-    // Тёмный антрацитовый корпус + культовая красная полоса Нюрбургринга
+    // Dark anthracite body + iconic Nürburgring red stripe
     g.fillStyle("#151920");
     g.fillRect(0, 0, 1024, 192);
     g.fillStyle("#c41e24");
     g.fillRect(0, 0, 1024, 24);
     g.fillRect(0, 168, 1024, 24);
-    // Шахматный финишный кант по бокам баннера
+    // Checkered finish trim on both ends of the banner
     for (int col = 0; col < 3; col++) {
       for (int row = 0; row < 4; row++) {
         g.fillStyle(((col + row) % 2 == 0) ? "#f2f2ee" : "#1c2026");
@@ -799,7 +799,7 @@ const TexturePtr& brakingBoardTex(int meters) {
     g.strokeStyle("#1b1f24");
     g.lineWidth(8);
     g.strokeRect(4, 4, 184, 120);
-    // Диагональные чёрные полосы FIA (3 для 150 м, 2 для 100 м, 1 для 50 м)
+    // Diagonal black FIA stripes (3 for 150 m, 2 for 100 m, 1 for 50 m)
     const int bars = (m >= 150) ? 3 : (m >= 100 ? 2 : 1);
     g.fillStyle("#181c20");
     for (int i = 0; i < bars; i++) {
@@ -820,7 +820,7 @@ const TexturePtr& brakingBoardTex(int meters) {
   return (meters >= 150) ? *b150 : (meters >= 100 ? *b100 : *b50);
 }
 
-// Мягкая многолепестковая облачная текстура для дыма шин в дрифте (128×128 RGBA)
+// Soft multi-lobe cloud texture for tire drift smoke (128x128 RGBA)
 const TexturePtr& driftSmokeTex() {
   static const auto* tex = new TexturePtr([] {
     constexpr int S = 128;
@@ -851,7 +851,7 @@ const TexturePtr& driftSmokeTex() {
   return *tex;
 }
 
-// Вспомогательная структура для сборки UV-развёрнутых лент трассы с корректной обходкой (+Y вверх)
+// Helper struct for assembling UV-mapped track ribbons with consistent +Y upward winding
 struct StripBuf {
   std::vector<float> pos;
   std::vector<float> uv;
@@ -871,7 +871,7 @@ struct StripBuf {
       uv.insert(uv.end(), {uvs[k][0], uvs[k][1]});
       col.insert(col.end(), {cs[k][0], cs[k][1], cs[k][2]});
     }
-    // (b - a) x (c - a) = (+right) x (+forward) = +Y (строго вверх!)
+    // (b - a) x (c - a) = (+right) x (+forward) = +Y (strictly upward!)
     idx.insert(idx.end(), {base, base + 1, base + 2, base + 1, base + 3, base + 2});
   }
 
@@ -929,19 +929,19 @@ void RaceTrackRenderer::build(const RacingSession& session) {
   clear();
   if (session.track.samples.size() < 4) return;
 
-  // 1. Раздельные UV-развёрнутые PBR-слои трассы (асфальт + накатанная траектория, бетон Карусели, гравий, 3D-поребрики)
+  // 1. Separate UV-mapped PBR track layers (asphalt + rubbered racing line, Karussell concrete, gravel, 3D kerbs)
   buildTrackLayers(session.track);
 
-  // 2. Гофрированные металлические отбойники ARMCO + стойки каждые 4 м + шинные барьеры + щиты 150/100/50 м
+  // 2. Corrugated steel ARMCO barriers + posts every 4 m + tire walls + 150/100/50 m braking boards
   buildBarriersAndMarkers(session.track);
 
-  // 3. Сплошной рельеф гор Айфеля до горизонта + густой инстансированный лес (380+ хвойных и лиственных 3D-деревьев)
+  // 3. Continuous Eifel mountain terrain to the horizon + dense instanced forest (380+ conifer and broadleaf 3D trees)
   buildEifelTerrainAndForest(session.track);
 
-  // 4. Архитектурный стартовый комплекс (ферменная арка NÜRBURGRING, 5 козырьковых светофоров, трибуна, пит-здание, башня управления)
+  // 4. Architectural start complex (NÜRBURGRING truss gantry, 5 hooded light pods, grandstand, pit building, control tower)
   buildStartComplex(session.track);
 
-  // 5. ИИ-соперники на реальных габаритах carModelDims(b.modelId) (готовые к Blender GLB passat3bg/golf4/bora/e39/a4)
+  // 5. AI rivals sized to actual carModelDims(b.modelId) (ready for Blender GLBs passat3bg/golf4/bora/e39/a4)
   for (const RaceBot& b : session.bots) {
     CarExteriorOptions opts;
     opts.dims = carModelDims(b.modelId);
@@ -954,7 +954,7 @@ void RaceTrackRenderer::build(const RacingSession& session) {
     botCars_.push_back(std::move(car));
   }
 
-  // 6. Единый пул мягкого текстурированного дыма из-под колёс в дрифте (1 draw call)
+  // 6. Unified pool of soft textured tire drift smoke (1 draw call)
   buildSmokePool();
 }
 
@@ -964,16 +964,16 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
 
   StripBuf asphalt, karussell, gravel, curbs, lines;
 
-  // Поперечный профиль асфальта из 6 полос, чтобы плавно прорисовывать накатанную резиновую траекторию и зоны торможения
+  // 6-strip transverse asphalt profile to blend the rubbered-in racing line and braking zones smoothly
   constexpr int ASPH_STRIPS = 6;
   auto racingLineShade = [&](const TrackSample& st, const TrackSample& nextSt, double lat) -> std::array<float, 3> {
     const double hw = st.width * 0.5;
-    // Смещение гоночной траектории к внутреннему апексу в поворотах
+    // Shift the racing line toward the inside apex in corners
     const double apexLat = std::clamp(-st.curvature * 190.0, -hw * 0.58, hw * 0.58);
     const double dLine = std::abs(lat - apexLat);
-    // Тёмная накатанная резиновая колея шириной ~2.4 м
+    // Dark rubbered-in groove ~2.4 m wide
     const double rubber = std::exp(-std::pow(dLine / 1.45, 2.0)) * 0.24;
-    // Усиленные следы торможения перед крутыми поворотами
+    // Heavier braking rubber marks ahead of sharp corners
     const double brakeZone = std::clamp((std::abs(nextSt.curvature) - std::abs(st.curvature)) * 45.0, 0.0, 1.0);
     const double wheelTrack = std::exp(-std::pow((std::abs(lat - apexLat) - 0.85) / 0.42, 2.0)) * brakeZone * 0.20;
     const float k = static_cast<float>(std::clamp(0.96 - rubber - wheelTrack, 0.52, 1.02));
@@ -991,7 +991,7 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
     const double s1Eff = (i + 1 == M) ? track.totalLength : s1.s;
     const float v1 = static_cast<float>(s1Eff / 5.5);
 
-    // 1. Гравийные ловушки по обеим сторонам полотна (с плавным уклоном от кромки)
+    // 1. Gravel traps on both sides of the track (gently sloped away from the edge)
     gravel.quadFlat(trackPointAt(s0, -hw0 - 8.2, -0.09), trackPointAt(s0, -hw0 - 1.05, -0.02),
                     trackPointAt(s1, -hw1 - 8.2, -0.09), trackPointAt(s1, -hw1 - 1.05, -0.02),
                     0.0f, v0 * 0.85f, 1.8f, v1 * 0.85f, 0.96f, 0.94f, 0.90f);
@@ -999,14 +999,14 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
                     trackPointAt(s1, hw1 + 1.05, -0.02), trackPointAt(s1, hw1 + 8.2, -0.09),
                     0.0f, v0 * 0.85f, 1.8f, v1 * 0.85f, 0.96f, 0.94f, 0.90f);
 
-    // 2. Бетонные плиты бэнкинга Caracciola-Karussell + основной гоночный асфальт
+    // 2. Caracciola-Karussell banked concrete slabs + main racing asphalt
     if (s0.concreteInner) {
       const float kv0 = static_cast<float>(s0.s / 5.6);
       const float kv1 = static_cast<float>(s1Eff / 5.6);
       karussell.quadFlat(trackPointAt(s0, -hw0, 0.015), trackPointAt(s0, -1.1, 0.015),
                          trackPointAt(s1, -hw1, 0.015), trackPointAt(s1, -1.1, 0.015),
                          0.0f, kv0, 1.0f, kv1, 1.0f, 0.99f, 0.97f);
-      // Верхний асфальтовый обход Карусели
+      // Upper asphalt bypass around the Karussell
       asphalt.quad(trackPointAt(s0, -1.1, 0.012), trackPointAt(s0, hw0, 0.012),
                    trackPointAt(s1, -1.1, 0.012), trackPointAt(s1, hw1, 0.012),
                    0.8f, v0, 2.2f, v1,
@@ -1028,7 +1028,7 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
       }
     }
 
-    // 3. Чёткие белые ограничительные линии кромок асфальта
+    // 3. Crisp white track-limit edge lines
     lines.quadFlat(trackPointAt(s0, -hw0 + 0.04, 0.028), trackPointAt(s0, -hw0 + 0.24, 0.028),
                    trackPointAt(s1, -hw1 + 0.04, 0.028), trackPointAt(s1, -hw1 + 0.24, 0.028),
                    0.0f, 0.0f, 1.0f, 1.0f, 0.94f, 0.94f, 0.92f);
@@ -1036,7 +1036,7 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
                    trackPointAt(s1, hw1 - 0.24, 0.028), trackPointAt(s1, hw1 - 0.04, 0.028),
                    0.0f, 0.0f, 1.0f, 1.0f, 0.94f, 0.94f, 0.92f);
 
-    // 4. 3D-скошенные красно-белые поребрики в апексах и зонах клиппинга (наклонный въезд + гребень + внешний спад)
+    // 4. 3D beveled red-and-white kerbs at apexes and clipping zones (sloped entry + crest + outer drop)
     const bool red = (i % 2 == 0);
     const float cr = red ? 0.86f : 0.95f;
     const float cg = red ? 0.14f : 0.95f;
@@ -1045,7 +1045,7 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
     const float cv1 = static_cast<float>(s1Eff / 2.2);
 
     if (s0.curbLeft || s0.clipZone) {
-      // Внешний спад -> верхняя грань (+8.5 см) -> внутренний скошенный заезд к асфальту
+      // Outer drop -> top crest (+8.5 cm) -> inner beveled ramp down to asphalt
       curbs.quadFlat(trackPointAt(s0, -hw0 - 1.12, -0.02), trackPointAt(s0, -hw0 - 0.95, 0.085),
                      trackPointAt(s1, -hw1 - 1.12, -0.02), trackPointAt(s1, -hw1 - 0.95, 0.085),
                      0.0f, cv0, 0.2f, cv1, cr * 0.72f, cg * 0.72f, cb * 0.72f);
@@ -1069,18 +1069,18 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
     }
   }
 
-  // Белые стартовые ячейки решётки (6 мест позади линии старт/финиш)
+  // White starting grid boxes (6 positions behind the start/finish line)
   for (int slot = 0; slot < 6; slot++) {
     const double sBack = track.totalLength - 18.0 - slot * 8.5;
     const TrackSample sf = track.atArc(sBack + 2.3);
     const TrackSample sb = track.atArc(sBack - 0.5);
     const double lat = (slot % 2 == 0) ? -2.6 : 2.6;
     const double bw = 1.25;
-    // Передняя перекладина бокса старта
+    // Front bar of the starting grid box
     lines.quadFlat(trackPointAt(sf, lat - bw, 0.030), trackPointAt(sf, lat + bw, 0.030),
                    trackPointAt(track.atArc(sBack + 2.6), lat - bw, 0.030), trackPointAt(track.atArc(sBack + 2.6), lat + bw, 0.030),
                    0, 0, 1, 1, 0.95f, 0.95f, 0.92f);
-    // Боковые короткие риски
+    // Short side ticks
     for (const double sd : {-1.0, 1.0}) {
       lines.quadFlat(trackPointAt(sb, lat + sd * bw - 0.08, 0.030), trackPointAt(sb, lat + sd * bw + 0.08, 0.030),
                      trackPointAt(sf, lat + sd * bw - 0.08, 0.030), trackPointAt(sf, lat + sd * bw + 0.08, 0.030),
@@ -1107,14 +1107,14 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
   const auto& samples = track.samples;
   const size_t M = samples.size();
 
-  // 1. Настоящий 3D W-образный гофрированный металлический отбойник ARMCO с обеих сторон трассы
+  // 1. Authentic 3D W-beam corrugated steel ARMCO guardrail along both sides of the track
   StripBuf armco;
   struct ProfilePt {
     double dOut;
     double y;
     float v;
   };
-  // 5-сегментный профиль волны W-балки (высота 0.36..0.86 м)
+  // 5-segment W-beam wave profile (height 0.36..0.86 m)
   const std::array<ProfilePt, 6> prof = {{
       {0.08, 0.36, 0.00f},
       {0.00, 0.46, 0.22f},
@@ -1133,7 +1133,7 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     const float u0 = static_cast<float>(s0.s / 4.0);
     const float u1 = static_cast<float>(s1Eff / 4.0);
 
-    // Пропускаем правый барьер прямо напротив выезда из пит-лейн у старта/финиша (s рядом с 0)
+    // Leave a gap in the right-hand barrier across from the pit-lane exit near start/finish (s near 0)
     const bool pitOpening = (s0.s < 32.0 || s0.s > track.totalLength - 38.0);
     for (const double side : {-1.0, 1.0}) {
       if (side > 0.0 && pitOpening) continue;
@@ -1169,7 +1169,7 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     root->add(armcoMesh);
   }
 
-  // 2. Оцинкованные стойки отбойника ARMCO каждые 4 м по всему кольцу (1 GPU InstancedMesh!)
+  // 2. Galvanized ARMCO barrier posts every 4 m around the entire circuit (1 GPU InstancedMesh!)
   std::vector<Matrix4> postMats;
   for (double s = 0.0; s < track.totalLength; s += 4.0) {
     const TrackSample st = track.atArc(s);
@@ -1198,12 +1198,12 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     root->add(postInst);
   }
 
-  // 3. Красно-белые шинные барьеры на внешних радиусах ключевых поворотов (2 InstancedMesh: красные и белые)
+  // 3. Red-and-white tire walls on the outer radius of key corners (2 InstancedMesh: red and white)
   std::vector<Matrix4> redTires, whiteTires;
   for (double s = 0.0; s < track.totalLength; s += 1.45) {
     const TrackSample st = track.atArc(s);
     if (std::abs(st.curvature) < 0.0052) continue;
-    // Ставим шинные стеки на внешней (ударной) стороне поворота
+    // Place tire stacks on the outer (impact) side of the corner
     const double outerSide = (st.curvature > 0.0) ? 1.0 : -1.0;
     const double hw = st.width * 0.5;
     const bool isRed = (static_cast<int>(s / 2.9) % 2 == 0);
@@ -1237,7 +1237,7 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     root->add(inst);
   }
 
-  // 4. Щиты торможения 150м / 100м / 50м перед ключевыми торможениями (включая Т1 после старт/финиша!)
+  // 4. 150 m / 100 m / 50 m braking boards ahead of major braking zones (including T1 after start/finish!)
   auto boardsGroup = make<Group>();
   boardsGroup->name = "racing:brakingBoards";
   static MaterialPtr legMat = lambert({.color = Color(0xd8dde2)});
@@ -1251,7 +1251,7 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
       }
     }
   }
-  // Гарантируем щиты торможения на главной прямой к T1 (видимые со старта!)
+  // Guarantee braking boards on the main straight toward T1 (visible from the grid!)
   if (cornerStarts.empty() || cornerStarts.front() > 260.0) {
     cornerStarts.insert(cornerStarts.begin(), 215.0);
   }
@@ -1260,7 +1260,7 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
       const TrackSample st = track.atArc(sCorner - static_cast<double>(distM));
       const double hw = st.width * 0.5;
       const double yaw = std::atan2(-st.tx, -st.tz);
-      // Размещаем на левой кромке трассы перед входом в поворот
+      // Place on the left edge of the track before turn-in
       const Vector3 basePt = trackPointAt(st, -hw - 2.35, 0.0);
       auto bGrp = make<Group>();
       bGrp->position.copy(basePt);
@@ -1282,7 +1282,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
   const auto& samples = track.samples;
   if (samples.empty()) return;
 
-  // Определяем охватывающий прямоугольник кольца + 420 м гор Айфеля в каждую сторону до горизонта
+  // Compute circuit bounding box + 420 m of Eifel hills on every side to the horizon
   double minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (const TrackSample& s : samples) {
     minX = std::min(minX, s.x);
@@ -1294,7 +1294,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
   const double x0 = minX - pad, x1 = maxX + pad;
   const double z0 = minZ - pad, z1 = maxZ + pad;
 
-  // Удобная функция естественного рельефа гор Айфеля, гладко сопряжённого с полотном трассы
+  // Smooth natural Eifel terrain height function seamlessly blended into the circuit surface
   auto sampleEifel = [&](double wx, double wz, double& outTrackDist, double& outTrackY) -> double {
     double bestD2 = 1e18;
     size_t bestI = 0;
@@ -1307,7 +1307,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
         bestI = i;
       }
     }
-    // Уточняем по соседним станциям
+    // Refine against adjacent track stations
     const size_t M = samples.size();
     for (int off = -2; off <= 2; off++) {
       const size_t i = (bestI + M + static_cast<size_t>(off)) % M;
@@ -1329,7 +1329,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     const double bLat = std::clamp(lat, -hw, hw);
     outTrackY = st.y + std::sin(st.bankRad) * (bLat + hw * 0.45);
 
-    // Волнистые лесистые холмы и дальние хребты гор Айфеля
+    // Rolling forested Eifel hills and distant ridges
     const double lx = (wx - track.originX) * 0.0055;
     const double lz = (wz - track.originZ) * 0.0055;
     const double rolling = std::sin(lx * 1.7 + 0.4) * std::cos(lz * 1.4 - 0.6) * 24.0 +
@@ -1340,7 +1340,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     const double mountainRing = std::pow(outerDist / 260.0, 1.38) * 62.0 * (0.68 + 0.32 * std::sin(std::atan2(wz - cz, wx - cx) * 5.0 + 0.8));
     const double naturalY = track.originY + 2.0 + rolling + mountainRing;
 
-    // Бесшовное сопряжение: строго под полотном и гравием (никогда не пробивает асфальт!), плавный переход к горам
+    // Seamless blend: strictly below track and gravel (never pokes through asphalt!), smooth transition to hills
     if (outTrackDist <= hw + 9.0) {
       const double underDip = (outTrackDist < hw + 1.5) ? 0.38 : 0.14;
       return outTrackY - underDip;
@@ -1350,7 +1350,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     return (outTrackY - 0.12) * (1.0 - smooth) + naturalY * smooth;
   };
 
-  // 1. Сетка горного рельефа Айфеля 128×128
+  // 1. 128x128 Eifel mountain terrain mesh
   constexpr int TN = 128;
   const size_t vc = static_cast<size_t>(TN + 1) * (TN + 1);
   std::vector<float> pos(vc * 3), uv(vc * 2), col(vc * 3);
@@ -1370,7 +1370,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
       uv[i * 2 + 0] = static_cast<float>(wx / 16.0);
       uv[i * 2 + 1] = static_cast<float>(wz / 16.0);
 
-      // Цвет биома Айфеля: сочный зелёный газон у трассы -> глубокий хвойно-лесной склон -> дымчатый горный хребет
+      // Eifel biome tint: lush green turf by the track -> deep conifer forest slope -> hazy mountain ridge
       const double elev = std::clamp((wy - track.originY) / 75.0, 0.0, 1.0);
       const double forestMix = std::clamp((dTrack - 18.0) / 48.0, 0.0, 1.0);
       const double var = 0.90 + 0.20 * std::sin(wx * 0.025) * std::cos(wz * 0.023);
@@ -1405,7 +1405,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
   terrMesh->receiveShadow = true;
   root->add(terrMesh);
 
-  // 2. Густой инстансированный лес Айфеля (340+ елей + 140+ лиственных буков/дубов = 480 деревьев в 4 draw call!)
+  // 2. Dense instanced Eifel forest (340+ spruces + 140+ broadleaf beeches/oaks = 480 trees in 4 draw calls!)
   struct ForestTree {
     double x, y, z, h, yaw;
     Color tint;
@@ -1419,11 +1419,11 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     const double dz = wz - sf.z;
     const double along = dx * sf.tx + dz * sf.tz;
     const double lat = dx * sf.rx + dz * sf.rz;
-    // Оставляем расчищенную площадку под главную трибуну (слева) и пит-комплекс (справа)
+    // Keep a clear footprint for the main grandstand (left) and pit complex (right)
     return (along > -48.0 && along < 52.0 && std::abs(lat) < 36.0);
   };
 
-  // А) Плотные придорожные рощи вдоль всего кольца Нюрбургринга (создают «Зелёный ад» в кадре!)
+  // A) Dense trackside groves around the whole Nürburgring (bringing the "Green Hell" into frame!)
   for (size_t i = 0; i < samples.size(); i += 2) {
     const TrackSample& st = samples[i];
     const double hw = st.width * 0.5;
@@ -1451,7 +1451,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     }
   }
 
-  // Б) Густые лесные массивы на холмах внутри кольца, за пит-зданием, за трибуной и по горным склонам («Зелёный ад»!)
+  // B) Dense woodland across infield hills, behind the pit building, behind the grandstand, and on mountain slopes ("Green Hell"!)
   for (int k = 0; k < 420; k++) {
     const double wx = minX - 240.0 + rand01(rng) * (maxX - minX + 480.0);
     const double wz = minZ - 240.0 + rand01(rng) * (maxZ - minZ + 480.0);
@@ -1470,7 +1470,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
       broadleafs.push_back({wx, wy - 0.30, wz, h * 0.92, rand01(rng) * 2.0 * PI, c});
     }
   }
-  // В) Прицельная плотная крона леса на видимых холмах вокруг главной прямой, трибуны и башни управления
+  // C) Targeted dense tree canopy on visible hills framing the main straight, grandstand, and control tower
   for (int k = 0; k < 150; k++) {
     const double wx = sf.x - 160.0 + rand01(rng) * 340.0;
     const double wz = sf.z - 280.0 + rand01(rng) * 340.0;
@@ -1544,7 +1544,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   const double hw = sf.width * 0.5;
   const double span = sf.width + 3.2;
 
-  // --- А. Шахматная линия старт/финиш поперёк трассы ---
+  // --- A. Checkered start/finish line across the track ---
   for (int row = 0; row < 2; row++) {
     for (int c = -6; c <= 5; c++) {
       auto sq = make<Mesh>(boxGeometry(0.98, 0.025, 0.72), ((c + row) % 2 == 0) ? whiteMat : steelDark);
@@ -1553,13 +1553,13 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     }
   }
 
-  // --- Б. Ферменная стальная арка NÜRBURGRING с 5 козырьковыми F1-светофорами ---
+  // --- B. NÜRBURGRING steel truss gantry with 5 hooded F1 start light pods ---
   for (const double sx : {-span * 0.5, span * 0.5}) {
-    // Бетонный постамент
+    // Concrete plinth
     auto plinth = make<Mesh>(boxGeometry(1.15, 0.75, 1.45), concreteMat);
     plinth->position.set(sx, 0.375, 0.0);
     complex->add(plinth);
-    // 4 вертикальные стойки пространственной фермы + раскосы
+    // 4 vertical space-truss columns + diagonal bracing
     for (const double dx : {-0.32, 0.32}) {
       for (const double dz : {-0.42, 0.42}) {
         auto chord = make<Mesh>(boxGeometry(0.11, 6.7, 0.11), steelLight);
@@ -1578,7 +1578,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
       complex->add(ringX, diag);
     }
   }
-  // Верхняя несущая ферма + чёткий баннер NÜRBURGRING с обеих сторон
+  // Upper main truss + crisp NÜRBURGRING banner on both faces
   auto topChord = make<Mesh>(boxGeometry(span + 1.2, 0.22, 1.05), steelDark);
   topChord->position.set(0, 7.25, 0);
   auto botChord = make<Mesh>(boxGeometry(span + 1.2, 0.22, 1.05), steelDark);
@@ -1594,7 +1594,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   bannerBack->rotation.y = PI;
   complex->add(topChord, botChord, bannerCore, bannerFront, bannerBack);
 
-  // 5 козырьковых F1/GT стартовых подов под аркой (по 2 светодиодных линзы в каждом)
+  // 5 hooded F1/GT start light pods beneath the gantry (2 LED lenses each)
   auto lightRail = make<Mesh>(boxGeometry(5.8, 0.14, 0.18), steelDark);
   lightRail->position.set(0, 5.36, 0.48);
   complex->add(lightRail);
@@ -1603,7 +1603,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     const double px = (l - 2) * 1.12;
     auto pod = make<Mesh>(boxGeometry(0.42, 0.78, 0.34), steelDark);
     pod->position.set(px, 4.92, 0.48);
-    // Верхний и боковые солнцезащитные козырьки пода
+    // Top and side glare hoods for the light pod
     auto visorTop = make<Mesh>(boxGeometry(0.46, 0.05, 0.28), steelDark);
     visorTop->position.set(px, 5.30, 0.66);
     auto visorMid = make<Mesh>(boxGeometry(0.44, 0.04, 0.22), steelDark);
@@ -1621,7 +1621,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     startLightMats_.push_back(std::move(podMats));
   }
 
-  // --- В. Ярусная крытая главная трибуна (слева от старт/финиша) ---
+  // --- C. Tiered covered main grandstand (left of start/finish) ---
   auto grand = make<Group>();
   grand->name = "racing:grandstand";
   const double gx = -hw - 12.2;
@@ -1629,7 +1629,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   const double gzCenter = 8.0;
   grand->position.set(gx, 0.0, gzCenter);
 
-  // Нижняя бетонная стена конкорса + фирменная красная полоса ограждения
+  // Lower concrete concourse wall + signature red safety stripe
   auto baseWall = make<Mesh>(boxGeometry(2.2, 2.2, gLen), concreteMat);
   baseWall->position.set(4.4, 1.1, 0);
   baseWall->receiveShadow = true;
@@ -1639,7 +1639,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   glassRail->position.set(5.48, 2.65, 0);
   grand->add(baseWall, frontTrim, glassRail);
 
-  // 8 чистых ступенчатых бетонных ярусов + цветные сектора сидений (без Z-конфликтов!)
+  // 8 clean stepped concrete tiers + color-coded seating sectors (zero Z-fighting!)
   static MaterialPtr seatRed = lambert({.color = Color(0xb82428)});
   static MaterialPtr seatBlue = lambert({.color = Color(0x204a84)});
   static MaterialPtr seatSilver = lambert({.color = Color(0xc8cdd4)});
@@ -1654,7 +1654,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     step->castShadow = true;
     step->receiveShadow = true;
     grand->add(step);
-    // Скамья-ряд сидений по 4 цветовым секторам с бетонными лестничными проходами между ними
+    // Bench seating rows across 4 color sectors separated by concrete stair aisles
     for (int sec = 0; sec < 4; sec++) {
       const double sz = -gLen * 0.5 + 2.0 + (sec + 0.5) * secLen;
       const MaterialPtr& sMat = secMats[static_cast<size_t>((sec + tier / 3) % 4)];
@@ -1666,7 +1666,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     }
   }
 
-  // Задняя стена, торцевые боковины и стальные колонны консольной крыши
+  // Rear wall, end gables, and cantilevered roof steel columns
   auto backWall = make<Mesh>(boxGeometry(0.6, 11.2, gLen), concreteMat);
   backWall->position.set(-5.2, 5.6, 0);
   backWall->castShadow = true;
@@ -1676,7 +1676,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     sideWall->position.set(-0.2, 4.4, ez);
     grand->add(sideWall);
   }
-  // 9 стальных несущих колонн и консольных ферм крыши
+  // 9 steel support columns and cantilevered roof trusses
   for (int p = 0; p < 9; p++) {
     const double pz = -gLen * 0.48 + p * (gLen * 0.96 / 8.0);
     auto colRear = make<Mesh>(boxGeometry(0.38, 12.2, 0.38), steelLight);
@@ -1684,12 +1684,12 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     auto truss = make<Mesh>(boxGeometry(12.2, 0.42, 0.24), steelLight);
     truss->position.set(0.6, 11.4, pz);
     truss->rotation.z = 0.14;
-    // Подкрышные прожекторы
+    // Under-roof floodlights
     auto lamp = make<Mesh>(boxGeometry(0.45, 0.16, 0.95), bayGlow);
     lamp->position.set(5.4, 11.85, pz);
     grand->add(colRear, truss, lamp);
   }
-  // Консольная крыша с красной фасадной кромкой
+  // Cantilevered roof with red fascia trim
   auto roofDeck = make<Mesh>(boxGeometry(12.6, 0.32, gLen + 1.2), whiteMat);
   roofDeck->position.set(0.7, 11.75, 0);
   roofDeck->rotation.z = 0.14;
@@ -1699,7 +1699,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   grand->add(roofDeck, roofFascia);
   complex->add(grand);
 
-  // --- Г. Пит-лейн, стена пит-волла, 2-этажное пит-здание с 8 боксами и стеклянная башня управления ---
+  // --- D. Pit lane, pit wall, 2-story 8-bay pit building, and glass Race Control Tower ---
   auto pit = make<Group>();
   pit->name = "racing:pitBuilding";
   const double pitWallX = hw + 2.1;
@@ -1707,15 +1707,15 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   const double pitLen = 64.0;
   pit->position.set(0.0, 0.0, 6.0);
 
-  // Бетонная плита асфальта/перрона пит-лейн (перекрывает гравий и газон без просветов!)
+  // Concrete pit-lane apron slab (covers gravel and grass cleanly with zero gaps!)
   auto apron = make<Mesh>(boxGeometry(16.5, 0.12, pitLen + 18.0), concreteDark);
   apron->position.set(hw + 10.2, 0.02, 0.0);
   apron->receiveShadow = true;
-  // Жёлтая разметка полосы пит-лейн
+  // Yellow pit-lane guide stripe
   static MaterialPtr pitLineMat = lambert({.color = Color(0xe8be2e)});
   auto pitLaneLine = make<Mesh>(boxGeometry(0.18, 0.02, pitLen + 12.0), pitLineMat);
   pitLaneLine->position.set(hw + 6.4, 0.09, 0.0);
-  // Бетонная стена пит-волла с красным кантом и стойками сетки безопасности
+  // Concrete pit wall with red cap stripe and catch-fence posts
   auto pitWall = make<Mesh>(boxGeometry(0.55, 1.08, pitLen + 4.0), concreteMat);
   pitWall->position.set(pitWallX, 0.54, 0.0);
   pitWall->castShadow = true;
@@ -1728,12 +1728,12 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     pit->add(post);
   }
 
-  // Основной корпус пит-здания: 1-й этаж с 8 углублёнными гаражными боксами
+  // Main pit-building structure: ground floor with 8 recessed garage bays
   auto pitRear = make<Mesh>(boxGeometry(7.2, 8.2, pitLen), whiteMat);
   pitRear->position.set(pitBldgX + 1.8, 4.1, 0.0);
   pitRear->castShadow = true;
   pitRear->receiveShadow = true;
-  // Углублённая тёмная полость гаражных боксов + потолочные световые полосы внутри
+  // Recessed dark garage bay cavity + interior ceiling light strips
   auto baysBack = make<Mesh>(boxGeometry(0.3, 3.6, pitLen - 1.2), garageDark);
   baysBack->position.set(pitBldgX - 1.5, 1.85, 0.0);
   auto baysLight = make<Mesh>(boxGeometry(0.5, 0.10, pitLen - 2.0), bayGlow);
@@ -1742,7 +1742,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   headerBeam->position.set(pitBldgX - 3.38, 4.25, 0.0);
   pit->add(pitRear, baysBack, baysLight, headerBeam);
 
-  // 9 бетонных колонн-пилонов между 8 боксами + полуподнятые секционные ворота + чёткие таблички BOX 01..08
+  // 9 concrete pilasters between 8 bays + half-raised sectional doors + crisp BOX 01..08 signage
   for (int b = 0; b <= 8; b++) {
     const double bz = -pitLen * 0.5 + b * (pitLen / 8.0);
     auto pier = make<Mesh>(boxGeometry(2.6, 3.8, 0.65), concreteMat);
@@ -1759,7 +1759,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
       pit->add(rollDoor, sign);
     }
   }
-  // 2-й этаж: панорамное остекление VIP-лаунжей, балконная плита и козырёк крыши
+  // 2nd floor: panoramic VIP lounge glazing, balcony slab, and roof canopy
   auto balconySlab = make<Mesh>(boxGeometry(4.4, 0.42, pitLen + 0.6), concreteMat);
   balconySlab->position.set(pitBldgX - 2.4, 4.78, 0.0);
   auto glassFloor2 = make<Mesh>(boxGeometry(0.24, 2.75, pitLen - 0.8), glassMat);
@@ -1770,7 +1770,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   auto pitRoofEdge = make<Mesh>(boxGeometry(0.26, 0.48, pitLen + 1.6), redAccent);
   pitRoofEdge->position.set(pitBldgX - 5.9, 8.25, 0.0);
   pit->add(balconySlab, glassFloor2, pitRoof, pitRoofEdge);
-  // Алюминиевые импосты панорамных окон 2-го этажа
+  // Aluminum mullions for 2nd-floor panoramic windows
   for (int m = 0; m <= 12; m++) {
     const double mz = -pitLen * 0.48 + m * (pitLen * 0.96 / 12.0);
     auto mul = make<Mesh>(boxGeometry(0.16, 2.85, 0.12), steelDark);
@@ -1778,7 +1778,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     pit->add(mul);
   }
 
-  // --- Д. Многоэтажная стеклянная башня управления гонкой (Race Control Tower) ---
+  // --- E. Multi-story glass Race Control Tower ---
   auto tower = make<Group>();
   tower->name = "racing:controlTower";
   tower->position.set(pitBldgX - 3.2, 0.0, -pitLen * 0.5 - 5.2);
@@ -1948,7 +1948,7 @@ void RaceTrackRenderer::update(const RacingSession& session, const Vehicle& v, d
   (void)now;
   if (!session.active) return;
 
-  // 1. Обновляем 5 F1/GT стартовых подов (1..5 красных огней -> зелёный СТАРТ!)
+  // 1. Update 5 F1/GT start light pods (1..5 red lights -> green GO!)
   for (size_t i = 0; i < startLightMats_.size(); i++) {
     const int hex = (session.startLightsLit < 0)
                         ? 0x22f04c
@@ -1958,8 +1958,8 @@ void RaceTrackRenderer::update(const RacingSession& session, const Vehicle& v, d
     }
   }
 
-  // 2. Синхронизируем 3D ИИ-ботов (динамический LOD, реальные GLB через VehicleStream::carAssetId,
-  //    полная 3D-ориентация с креном бэнкинга Карусели и продольным тангажем склонов!)
+  // 2. Synchronize 3D AI rivals (dynamic LOD, real GLBs via VehicleStream::carAssetId,
+  //    full 3D orientation with Karussell banking roll and longitudinal grade pitch!)
   const bool useExp = expvehicle::enabled();
   for (size_t i = 0; i < session.bots.size() && i < botCars_.size(); i++) {
     const RaceBot& b = session.bots[i];
@@ -1999,7 +1999,7 @@ void RaceTrackRenderer::update(const RacingSession& session, const Vehicle& v, d
     }
   }
 
-  // 3. Мягкий текстурированный дым шин при дрифте (1 draw call)
+  // 3. Soft textured tire drift smoke (1 draw call)
   updateSmokePool(session, v, dt);
 }
 

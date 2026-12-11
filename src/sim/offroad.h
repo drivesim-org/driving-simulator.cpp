@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 3.0.0 (Pillar 8): Mud / SnowRunner Off-Road Mode ("Гряземесиво").
+ * 3.0.0 (Pillar 8): Mud / SnowRunner Off-Road Mode.
  *
  * Extensible off-road simulation engine built cleanly on top of `Vehicle` & `Ground`:
  *  - Off-road fleet (4×4 Expedition Scout, 6×6 Taiga Timber Truck, 8×8 Arctic Recovery Rig)

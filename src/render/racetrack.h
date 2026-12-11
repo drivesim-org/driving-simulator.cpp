@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 3.0.0 (Pillar 9): 3D Nürburgring GP + Nordschleife circuit renderer (100% GLB + PBR окружение):
- *  - Раздельные UV-развёрнутые PBR-слои трассы: гоночный асфальт с накатанной резиновой
- *    траекторией и зонами торможения, бетонные плиты бэнкинга Caracciola-Karussell со швами,
- *    гравийные ловушки, 3D-скошенные красно-белые поребрики;
- *  - Гофрированный металлический отбойник ARMCO W-профиля на оцинкованных стойках каждые 4 м,
- *    красно-белые шинные барьеры в ключевых поворотах и щиты торможения 150м / 100м / 50м;
- *  - Сплошной горный рельеф Айфеля до горизонта и густой инстансированный лес (380+ хвойных
- *    и лиственных 3D-деревьев за 4 draw call через InstancedMesh);
- *  - Архитектурный стартовый комплекс: ферменная арка NÜRBURGRING с 5 козырьковыми F1-светофорами,
- *    ярусная крытая трибуна со зрительскими рядами, пит-здание с 8 боксами и стеклянной башней управления;
- *  - ИИ-соперники на реальных Blender GLB (passat3bg, golf4, bora, e39, a4) с динамическим LOD
- *    и полной 3D-ориентацией по крену бэнкинга и продольному уклону;
- *  - Одно-проходный мягкий текстурированный дым из-под колёс в дрифте (Points).
+ * 3.0.0 (Pillar 9): 3D Nürburgring GP + Nordschleife circuit renderer (100% GLB + PBR environment):
+ *  - Separate UV-mapped PBR track layers: racing asphalt with rubbered-in racing line
+ *    and braking zones, Caracciola-Karussell banked concrete slabs with expansion joints,
+ *    gravel traps, and 3D beveled red-and-white kerbs;
+ *  - Corrugated W-beam ARMCO steel guardrails on galvanized posts every 4 m,
+ *    red-and-white tire barriers at key corners, and 150 m / 100 m / 50 m braking boards;
+ *  - Continuous Eifel mountain terrain to the horizon and dense instanced forest (380+ conifer
+ *    and broadleaf 3D trees in 4 draw calls via InstancedMesh);
+ *  - Architectural start complex: NÜRBURGRING truss gantry with 5 hooded F1 start light pods,
+ *    tiered covered grandstand with spectator rows, 8-bay pit building, and glass race-control tower;
+ *  - AI rivals using real Blender GLBs (passat3bg, golf4, bora, e39, a4) with dynamic LOD
+ *    and full 3D orientation following banking roll and longitudinal grade;
+ *  - Single-pass soft textured tire-drift smoke (Points).
  */
 #pragma once
 
@@ -32,10 +32,10 @@ class RaceTrackRenderer {
   RaceTrackRenderer();
   ~RaceTrackRenderer();
 
-  /** Построить 3D-трассу Нюрбургринг, горы и лес Айфеля, трибуну, пит-лейн, арку и машины ИИ. */
+  /** Build the 3D Nürburgring circuit, Eifel hills and forest, grandstand, pit lane, gantry, and AI cars. */
   void build(const RacingSession& session);
 
-  /** Обновить стартовые огни, 3D-трансформы/GLB/LOD ботов и текстурированный дым в дрифте. */
+  /** Update start lights, 3D transforms/GLB/LOD for AI rivals, and textured drift smoke. */
   void update(const RacingSession& session, const Vehicle& v, double dt, double now);
 
   void clear();
@@ -59,7 +59,7 @@ class RaceTrackRenderer {
   void buildSmokePool();
   void updateSmokePool(const RacingSession& session, const Vehicle& v, double dt);
 
-  // Для каждого из 5 стартовых подов храним его верхний и нижний светодиоды
+  // Store both upper and lower LEDs for each of the 5 start light pods
   std::vector<std::vector<MaterialPtr>> startLightMats_;
   std::vector<std::unique_ptr<CarExterior>> botCars_;
 

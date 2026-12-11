@@ -293,13 +293,13 @@ void ParkedCarRenderer::buildAssetTemplate(const std::string& assetId, const Loa
   pool.tplPtr = &tpl;
   if (!tpl.built.root) return;
 
-  // Выравниваем модель по Y = 0 так же, как ExpVehicleRig::sync
+  // Align the model to Y = 0 just like ExpVehicleRig::sync
   const double minY = tpl.box[1];
   const double rootOffsetY = (std::abs(minY) > 0.004 && std::abs(minY) < 1.5) ? -minY : 0.0;
   Matrix4 rootOffset;
   rootOffset.makeTranslation(0.0, rootOffsetY, 0.0);
 
-  // Собираем меши шаблона: (1) Paint с instanceColor, (2) статические непрозрачные без текстур в 1 vertex-colored батч, (3) стекло/спецматериалы
+  // Collect template meshes: (1) Paint with instanceColor, (2) static untextured opaques into 1 vertex-colored batch, (3) glass/special materials
   ParkedMergeBuf paintBuf;
   MaterialPtr paintSrcMat;
   std::unordered_map<int, ParkedMergeBuf> vcBatches;
@@ -350,7 +350,7 @@ void ParkedCarRenderer::buildAssetTemplate(const std::string& assetId, const Loa
   });
 
   if (paintSrcMat && !paintBuf.idx.empty()) {
-    // Клонируем материал Paint с белым базовым цветом и сохраняем PBR-патч (skinmat), чтобы instanceColor задавал точный цвет кузова
+    // Clone the Paint material with a white base color and preserve the PBR patch (skinmat) so instanceColor sets the exact body paint
     MaterialPtr pm = paintSrcMat->clone();
     pm->patch = paintSrcMat->patch;
     pm->color.setRGB(1.0, 1.0, 1.0);
@@ -471,7 +471,7 @@ void ParkedCarRenderer::update(double x, double z) {
       if (p.meshes[i]->geometry != geo) p.meshes[i]->geometry = geo;
     }
   }
-  // 3.0.0: GPU-инстансированные 3D GLB припаркованные машины (только при detail && experimentalModels)
+  // 3.0.0: GPU-instanced 3D GLB parked cars (only when detail && experimentalModels)
   const bool wantExp = detail && expvehicle::enabled();
   if (!wantExp) {
     if (expWasEnabled_ || expShownCount_ > 0) restoreAllExp();
@@ -479,7 +479,7 @@ void ParkedCarRenderer::update(double x, double z) {
     return;
   }
 
-  // O(1) проверка без аллокаций: пересобираем инстансы только при смещении камеры > 8 м, изменении тайлов или версии VehicleStream
+  // O(1) allocation-free check: rebuild instances only on camera shift > 8 m, tile change, or VehicleStream version bump
   const uint64_t streamVer = VehicleStream::get().version();
   const double mdx = x - builtX_;
   const double mdz = z - builtZ_;
@@ -521,7 +521,7 @@ void ParkedCarRenderer::update(double x, double z) {
     cands_.resize(MAX_EXP_PARKED);
   }
 
-  // Скрываем все пулы перед заполнением активного набора
+  // Hide all pools before populating the active set
   for (auto& [id, pool] : pools_) {
     for (const auto& m : pool.meshes) {
       if (!m) continue;
@@ -530,7 +530,7 @@ void ParkedCarRenderer::update(double x, double z) {
     }
   }
 
-  // Группируем выбранные слоты по assetId (без лишних копий строк)
+  // Group selected slots by assetId (avoiding unnecessary string copies)
   std::unordered_map<std::string_view, std::vector<const Cand*>> byAsset;
   byAsset.reserve(32);
   for (const Cand& c : cands_) {

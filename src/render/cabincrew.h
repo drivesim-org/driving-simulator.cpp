@@ -59,7 +59,7 @@ struct CabinCrewState {
 /** Default cockpit layout for a given vehicle kind/model (`car`, `truck`, `semi`, `bus`, `minibus`, `tractor`, `tram`, `plane`, `crane`, `forklift`). */
 CabinLayout cabinLayoutFor(const std::string& modelKind, const Vector3& driverEye, bool isCar = false);
 
-/** Выровнять компоновку салона и двойное управление по точным локальным координатам руля GLB (например, passat3bg). */
+/** Align cabin layout and dual controls to the exact local steering-wheel coordinates of the GLB (e.g. passat3bg). */
 CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& wheelHub, double wheelRadius, double wheelTilt);
 
 class CabinCrew {
@@ -93,7 +93,7 @@ class CabinCrew {
   bool instructorVisible() const;
   bool examinerVisible() const;
   bool dualControlsVisible() const;
-  /** True, если хотя бы один член экипажа отображается в виде 3D GLB-человека. */
+  /** True if at least one crew member is rendered as a 3D GLB human. */
   bool using3dHumans() const;
 
  private:
@@ -137,7 +137,7 @@ class CabinCrew {
     std::shared_ptr<Group> clipboard;
     std::shared_ptr<Group> pen;
 
-    // Потоковый 3D GLB европейский человек (заменяет процедурную заглушку сразу после загрузки)
+    // Streamed 3D GLB European human (replaces the procedural fallback right after loading)
     std::string assetId;
     int topHex = 0x2d435a;
     int bottomHex = 0x262c36;

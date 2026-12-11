@@ -3611,7 +3611,7 @@ diffuseColor.rgb = fsGround(vFsMat, vFsWorld, distance(vFsWorld, cameraPosition)
 	#include <envmap_fragment>
 	
 if (uFsWet > 0.001) {
-  // Термопластиковая разметка непористая: в дождь сохраняет яркость и контраст, а старые лотки (vFsMat < 19.5) темнеют как дорога.
+  // Thermoplastic markings are non-porous: they keep brightness and contrast in rain, while old gutters (vFsMat < 19.5) darken like the road.
   float fsC = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
   float fsF = 0.03 + 0.97 * pow(1.0 - fsC, 5.0);
   float fsPuddle = smoothstep(0.64, 0.74, fsWetNoise(vFsWetXZ * 0.23)) * smoothstep(0.55, 1.0, uFsWet);

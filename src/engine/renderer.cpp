@@ -380,7 +380,7 @@ struct Renderer::Impl {
   // (2.6 lane perf: the pass the draws are counted for, and what went into targets since the last screen picture)
   Renderer::Info::Pass* pass = nullptr;
   Renderer::Info::Pass offscreen;
-  // (2.6 lane perf / 3.0.0: кэш последнего shadow-прохода для повторного использования карты и матрицы на пропускаемых кадрах)
+  // (2.6 lane perf / 3.0.0: cache the last shadow pass to reuse the map and matrix on skipped frames)
   struct ShadowCache {
     Matrix4 lastShadowMatrix;
     Vector3 lastTarget;
@@ -569,7 +569,7 @@ struct Renderer::Impl {
     if (mips) glGenerateMipmap(GL_TEXTURE_2D);
     if (t.anisotropy > 1 && r.getMaxAnisotropy() > 1)
       glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<GLfloat>(std::min(t.anisotropy, r.getMaxAnisotropy())));
-    // (2.8.0 / 3.0.0) Освобождаем CPU-ресурсы (ImageBitmap, pixel buffer, 2D Canvas) сразу после загрузки на GPU
+    // (2.8.0 / 3.0.0) Release CPU resources (ImageBitmap, pixel buffer, 2D Canvas) right after GPU upload
     if (uploaded && t.releaseSourceAfterUpload) {
       if (t.ownsImage && t.image > 0) {
         Image tmp;
@@ -1264,7 +1264,7 @@ struct Renderer::Impl {
     }
     if (s.radius < 0.0) return false;
     s.applyMatrix4(o.matrixWorld);
-    // (2.6 lane perf / 3.0.0: отбрасываем слишком мелкие объекты, включая InstancedMesh с вычисленной boundingSphere)
+    // (2.6 lane perf / 3.0.0: cull overly small objects, including InstancedMesh with a computed boundingSphere)
     if (small && r.smallCull > 0 && (o.type != ObjectType::InstancedMesh || hasInstSphere) &&
         s.radius < r.smallCull * s.center.distanceTo(cameraPosition))
       return false;
@@ -1431,7 +1431,7 @@ struct Renderer::Impl {
     (void)viewCamera;
     Light::Shadow& sh = light.shadow;
     if (!sh.camera) return;
-    // Кэшируем GL_MAX_TEXTURE_SIZE один раз на GL-контекст (без синхронного glGetIntegerv каждый кадр)
+    // Cache GL_MAX_TEXTURE_SIZE once per GL context (avoid synchronous glGetIntegerv every frame)
     int size = std::min(std::max(16, static_cast<int>(sh.mapSize.x)), cachedMaxTextureSize());
     if (!sh.map) {
       sh.map = std::make_shared<RenderTarget>(size, size, false);
@@ -1458,8 +1458,8 @@ struct Renderer::Impl {
       return;
     }
 
-    // --- 2.6 lane perf / 3.0.0: зеркала и пропускаемые кадры shadowMap.every переиспользуют предыдущую карту
-    //     и замороженную матрицу lastShadowMatrix даже во время движения (кроме скачка > 12 м / смены сцены / needsUpdate) ---
+    // --- 2.6 lane perf / 3.0.0: mirrors and skipped shadowMap.every frames reuse the previous map
+    //     and frozen lastShadowMatrix even while moving (except jump > 12 m / scene change / needsUpdate) ---
     if (!sh.needsUpdate && hasValidCache) {
       ShadowCache& last = cacheIt->second;
       if (r.getRenderTarget() && r.shadowMap.targetsReuse) {
@@ -1497,7 +1497,7 @@ struct Renderer::Impl {
 
     Frustum sf;
     sf.setFromProjectionMatrix(ps);
-    // Отбираем видимых в shadow frustum кастеров и сортируем по (программа/alphaTest, material->id) против переключений шейдеров
+    // Collect casters visible in the shadow frustum and sort by (program/alphaTest, material->id) to minimize shader switches
     shadowDraw.clear();
     for (const Item& it : casters) {
       Object3D& o = *it.object;

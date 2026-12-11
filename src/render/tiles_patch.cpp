@@ -379,7 +379,7 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
     g->setAttribute("astyle", std::make_shared<BufferAttribute>(std::move(bytes), 4));
     g->setAttribute("auvd", std::make_shared<BufferAttribute>(std::move(uvd), 4));
   } else g->setAttribute("amat", std::make_shared<BufferAttribute>(std::move(bytes), 1));
-  // Контактное AO у основания вертикальных граней бордюра (GM_KERB) для пересобранных редактором дорог.
+  // Contact AO at the base of vertical kerb faces (GM_KERB) for editor-rebuilt roads.
   if (layer == "ground") {
     const AttrPtr posAttr = g->position();
     const AttrPtr idxAttr = g->index;
@@ -422,7 +422,7 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   m->name = onGround ? "skin:" + skinId : layer;
   if (layer == "ground" || onGround) m->receiveShadow = true;
   else if (layer == "mark" || layer == "pmark") {
-    // Разметка всегда рисуется поверх накладных дорожных текстурных патчей (renderOrder = 1).
+    // Road markings are always drawn above road texture overlay patches (renderOrder = 1).
     m->renderOrder = 2;
     m->receiveShadow = true;
   } else m->castShadow = m->receiveShadow = true;
@@ -510,7 +510,7 @@ struct SurfaceUv {
   }
 };
 
-/** Точное измерение высоты дорожного/грунтового меша в точке (x, z) для накладных патчей. */
+/** Exact height sampling of the road/ground mesh at (x, z) for overlay patches. */
 struct GroundPatchSampler {
   struct Tri {
     double x0, y0, z0, x1, y1, z1, x2, y2, z2;
@@ -564,7 +564,7 @@ struct GroundPatchSampler {
   }
 };
 
-/** Евклидово расстояние от точки (x, z) до границы замкнутого контура `ring`. */
+/** Euclidean distance from point (x, z) to the boundary of closed contour `ring`. */
 double distToRing(double x, double z, const std::vector<double>& ring) {
   const size_t n = ring.size() / 2;
   if (n < 2) return 0.0;
@@ -648,13 +648,13 @@ void TileManager::surface(LoadedTile& tile) {
   for (const patch::SurfacePicture& s : surfaces_)
     if (!s.asset.empty() && (s.everywhere || (s.ring.size() >= 6 && !(s.x1 < tx0 || s.x0 > tx1 || s.z1 < tz0 || s.z0 > tz1)))) here.emplace_back(s, tx0, tz0);
   if (here.empty()) return;
-  // Поднимаем renderOrder запечённой разметки до 2, чтобы дорожная разметка всегда лежала поверх накладных патчей (renderOrder = 1).
+  // Raise baked markings renderOrder to 2 so road markings always sit above overlay patches (renderOrder = 1).
   if (std::shared_ptr<Mesh> ownMark = ownMesh(tile, "mark")) ownMark->renderOrder = 2;
   std::map<std::string, SkinOut> out;
   Surfaced state;
   std::shared_ptr<Mesh> own = ownMesh(tile, "ground");
-  // Собираем исходные треугольники дорог ДО вырезания take(own)/take(ov), чтобы накладные патчи
-  // всегда знали точную высоту дороги (даже поверх заменённых дорожных покрытий), а режим on=="both" не перекрывал асфальт.
+  // Collect original road triangles BEFORE take(own)/take(ov) cutting so overlay patches
+  // always know exact road elevation (even over replaced surfaces) and on=="both" never covers asphalt.
   GroundPatchSampler fullRoadSampler;
   {
     double rx0 = 1e30, rz0 = 1e30, rx1 = -1e30, rz1 = -1e30;
@@ -737,7 +737,7 @@ void TileManager::surface(LoadedTile& tile) {
   take(own);
   for (const auto& o : tile.overlays)
     if (o.first == "ground") take(o.second);
-  // 1) Не-патчевые покрытия рельефа (!s.patch && s.terrain): объединяются по ассету в обычные заменяющие слои #s.
+  // 1) Non-patch terrain coverings (!s.patch && s.terrain): merged per asset into standard #s replacement layers.
   for (const SurfaceUv& p : here) {
     const patch::SurfacePicture& s = p.s;
     if (s.patch || !s.terrain || s.everywhere) continue;
@@ -775,7 +775,7 @@ void TileManager::surface(LoadedTile& tile) {
             const double ry = localRoad.sample(vx, vz, y, &hit);
             if (hit) {
               roadHits++;
-              // Прижимаем край рельефной ячейки на 2 см ниже асфальта, чтобы избежать двойного перекрытия.
+              // Depress the terrain cell edge 2 cm below asphalt to avoid double overlap.
               y = std::min(y, ry - 0.02 - lift);
             }
           }
@@ -811,8 +811,8 @@ void TileManager::surface(LoadedTile& tile) {
       usedSimpleKey.insert(asset);
     }
   }
-  // 2) Накладные дорожные патчи (s.patch): послойный вывод в детерминированном порядке `here` с float32-позициями,
-  // строгим послойным подъёмом (0.004..0.0136 м < PAINT_LIFT 0.018 м), мягким краем по вершинному альфа-каналу и прогрессивным polygonOffset.
+  // 2) Road overlay patches (s.patch): layered emission in deterministic `here` order with float32 positions,
+  // strict per-layer lift (0.004..0.0136 m < PAINT_LIFT 0.018 m), feathered vertex-alpha edges, and progressive polygonOffset.
   int layerIdx = 0;
   for (const SurfaceUv& p : here) {
     const patch::SurfacePicture& s = p.s;
@@ -875,7 +875,7 @@ void TileManager::surface(LoadedTile& tile) {
         if (!whole) continue;
         mx /= static_cast<double>(n);
         mz /= static_cast<double>(n);
-        // Если все вершины ячейки оказались на границе контура (маленький патч внутри одной сетки), добавляем внутренний центр веером.
+        // If all cell vertices lie on the contour boundary (small patch inside a single grid cell), add an interior fan center.
         bool useCenter = false;
         double my = 0.0, mAlpha = 0.0;
         if (maxAlpha < 0.2 && pointInRing(mx, mz, s.ring)) {
@@ -925,8 +925,8 @@ void TileManager::surface(LoadedTile& tile) {
     m->name = "skin:" + s.asset;
     m->receiveShadow = true;
     m->renderOrder = 1;
-    // Первый накладной патч для ассета без заменяющего слоя сохраняет ключ "skin:<asset>#s" для совместимости тестов,
-    // а последующие слои получают уникальные ключи "skin:<asset>#p<layerIdx>#s" (суффикс #s защищает от удаления в building.cpp).
+    // First overlay patch for an asset without a replacement layer keeps key "skin:<asset>#s" for test compatibility,
+    // while subsequent layers get unique keys "skin:<asset>#p<layerIdx>#s" (#s suffix prevents removal in building.cpp).
     std::string ovKey;
     if (!usedSimpleKey.count(s.asset)) {
       ovKey = "skin:" + s.asset + "#s";
@@ -959,7 +959,7 @@ std::string num(double v) {
 /** pictures per metre, such that a whole number of pictures lies on a tile's side: the tiles' own corners (exact, small numbers) can be the uv, and the picture runs on across their rims */
 double perMetre(double metres) { return std::max(1.0, std::round(TILE / std::max(0.05, metres))) / TILE; }
 
-/** Перевод 8-битного канала в линейное пространство (для sRGB-текстур). */
+/** Convert an 8-bit channel to linear space (for sRGB textures). */
 double channelToLin(uint8_t b, bool srgb) {
   const double v = static_cast<double>(b) / 255.0;
   if (!srgb) return v;
@@ -967,9 +967,9 @@ double channelToLin(uint8_t b, bool srgb) {
 }
 
 /**
- * Предрасчёт среднего линейного RGB текстуры на CPU (заменяет попиксельный textureLod(..., 12.0)).
- * Возвращает (0, 0, 0), если пиксели текстуры ещё не декодированы — в этом случае шейдер
- * временно использует запасной textureLod до обновления юниформы в lookFollow().
+ * Precompute a texture's mean linear RGB on the CPU (replaces per-pixel textureLod(..., 12.0)).
+ * Returns (0, 0, 0) if texture pixels are not decoded yet — in that case the shader
+ * temporarily falls back to textureLod until the uniform is updated in lookFollow().
  */
 Vector3 textureMeanRgb(const TexturePtr& tex) {
   if (!tex) return Vector3(0, 0, 0);
@@ -1035,7 +1035,7 @@ Vector3 textureMeanRgb(const TexturePtr& tex) {
   return Vector3(0, 0, 0);
 }
 
-/** Привязка отложенных CPU-юниформ среднего RGB для асинхронно декодируемых текстур. */
+/** Bind deferred CPU mean-RGB uniforms for asynchronously decoded textures. */
 struct MeanBinding {
   std::weak_ptr<ShaderPatch> patch;
   std::vector<std::pair<std::weak_ptr<Texture>, UniformPtr>> items;
@@ -1088,7 +1088,7 @@ const char* const LOOK_GROUND_VERTEX =
  * the same for all pixels), so the copies' seams have no mip-map rims.  A picture of a regular pattern (bricks,
  * pavers, roof tiles – `pattern`) is drawn as it is: shifted copies would cut its joints.
  *
- * `fsPhDetail`: the picture's *detail* – its brightness over its mean (предвычисленный CPU meanRgb, с фолбэком на
+ * `fsPhDetail`: the picture's *detail* – its brightness over its mean (precomputed CPU meanRgb, with fallback to
  * textureLod): 1 on average, so the colour stays the map's (a verge green, a house its own colour), and only the
  * light and dark of the picture is added.  `strength` is an exponent: 1 the picture's own contrast in linear light.
  */
@@ -1158,7 +1158,7 @@ const char* const LOOK_COMMON_CHEAP =
     "float fsPhDetail( sampler2D t, vec4 s, float strength, vec3 meanRgb ) {\n"
     "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / fsPhMeanLum( t, meanRgb ), strength );\n"
     "}\n";
-/** Швы метровых гранитных блоков, контактное AO у лотка и лёгкое высветление фаски бордюра (GM_KERB). */
+/** Meter-spaced granite kerb joints, gutter contact AO, and subtle chamfer brightening (GM_KERB). */
 const char* const LOOK_KERB =
     "float fsPhKerbJoint( vec2 pk, float fk, float dist ) {\n"
     "\tfloat fade = 1.0 - smoothstep( 12.0, 48.0, dist );\n"
@@ -1175,7 +1175,7 @@ const char* const LOOK_KERB =
     "\tfloat bevel = 1.0 + 0.06 * smoothstep( 0.5, 0.95, normY );\n"
     "\treturn blockVar * ( 1.0 - 0.34 * joint ) * footAo * bevel;\n"
     "}\n";
-/** Быстрая база без процедурного высокочастотного шума/швов для материалов, уже покрытых текстурой Poly Haven. */
+/** Fast base without procedural high-frequency noise/seams for materials already covered by a Poly Haven texture. */
 const char* const LOOK_GROUND_BASE =
     "vec3 fsPhGroundBase( float m, vec3 wp, float dist ) {\n"
     "\tfloat mid = 1.0 - smoothstep( 40.0, 220.0, dist );\n"
@@ -1451,7 +1451,7 @@ const char* const LOOK_WALL_LIGHT =
     "\tfsPhF0 = mix( f0, 0.08, glass );\n"
     "\tfsPhAo = ao;\n"
     "}\n";
-/** PBR-освещение и световозвращение фар для термопластиковой разметки (paintMat_). */
+/** PBR lighting and headlight retroreflection for thermoplastic markings (paintMat_). */
 const char* const LOOK_PAINT_LIGHT =
     "float fsPhRetro = 0.0;\n"
     "void RE_Direct_FsPaint( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {\n"
@@ -1912,7 +1912,7 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     mine->replaceText(ShaderPatch::Vertex, "flat varying float vFsMat;",
                       std::string("flat varying float vFsMat;\nattribute float aKerbAo;\n") + LOOK_GROUND_VARYING);
     mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_GROUND_VERTEX);
-    // Убираем лишние процедурные шумы/швы fsGround() для материалов, покрытых текстурами Poly Haven.
+    // Strip redundant procedural fsGround() noise/seams for materials covered by Poly Haven textures.
     uint32_t coveredMats = 0;
     std::vector<const Texture*> seenTex;
     for (const TileLook::Ground& g : look.ground) {
@@ -1971,7 +1971,7 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
                       std::string(LOOK_GLOBALS) + LOOK_BLDG_EMIT_GLOBAL + code +
                           "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {\n  fsPhWinEmit = vec3( 0.0 );");
     mine->replaceText(ShaderPatch::Fragment, LOOK_FACADE_WINDOW_STOCK, LOOK_FACADE_WINDOW_PBR);
-    // Убираем лишний процедурный шум/швы fsFacade() там, где поверхность покрыта текстурой Poly Haven.
+    // Strip redundant procedural fsFacade() noise/seams where the surface is covered by a Poly Haven texture.
     if (look.plaster.on() || look.concrete.on()) {
       mine->replaceText(ShaderPatch::Fragment, "  float grain = (fsNoise(wp.xz * 9.0 + wp.y * 7.0) - 0.5) * 0.06 * fine;",
                         look.selectiveCourtyard ? "  float grain = vFsCourtyard > 0.5 ? (fsNoise(wp.xz * 9.0 + wp.y * 7.0) - 0.5) * 0.06 * fine : 0.0;" : "  float grain = 0.0;");
@@ -2031,7 +2031,7 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
                               "    c = mix(c, vec3(0.62, 0.60, 0.56), joint * fine * 0.55);\n"
                               "    c *= 1.0 - 0.06 * fine * (fsNoise(wp.xz * 0.9 + wp.y * 0.7) - 0.5);\n"
                               "  }"
-                            : "  // Кирпичная кладка покрыта фототекстурой Poly Haven.");
+                            : "  // Brickwork covered by a Poly Haven photo texture.");
     }
     mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );\n  fsPhGrain = fsPhLum( c ) / max( fsPhLum( base + grain ), 0.001 );");
     const std::pair<const char*, const TileLook::Slot*> slots[] = {

@@ -310,7 +310,7 @@ Task<void> bootGame() {
   }
   try {
     co_await game->boot(URLSearchParams(plat::locationSearch()));
-    // 3.0.0: гарантируем применение эффективного ограничения pixelCap (1.0 на high и ниже)
+    // 3.0.0: enforce effective pixelCap limit (1.0 on high and below)
     game->app.pixelRatioCap = effectivePixelCap(game->settings);
     game->app.resize();
   } catch (const std::exception& e) {
@@ -365,7 +365,7 @@ int main() {
   // 2.4 (lane r): back from an earlier version of this site – the settings as they were before it (game/versions.h)
   restoreAfterOldVersion(plat::locationBase());
   // (does this browser draw the 3D picture at all? – the WebGL 2 context is made on the page's canvas)
-  // (2.6 lane perf / 3.0.0: отключаем 4x MSAA на WebGL2 high и ниже ради FPS на iGPU, оставляем на ultra/nomercy/custom)
+  // (2.6 lane perf / 3.0.0: disable 4x MSAA on WebGL2 high and below for iGPU FPS; keep on ultra/nomercy/custom)
   plat::gl::ContextOptions contextOptions;
   Settings startup = loadSettings();
   const std::string qq = param("quality");

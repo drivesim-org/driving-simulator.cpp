@@ -129,7 +129,7 @@ std::shared_ptr<Mesh> letterBox(Group& group, const std::string& text, double hw
   return rear;
 }
 
-/** Состояние светотехники тягача для передачи на 3D-прицеп в setTrailer(). */
+/** Tractor lighting state forwarded to the 3D trailer in setTrailer(). */
 struct TractorLampState {
   bool low = false;
   bool high = false;

@@ -105,7 +105,7 @@ struct GlowCar {
   int blinker = 0;
   bool blinkOn = false;
   bool reverse = false;
-  // Продольный тангаж кузова (рад), признак активного 3D ExpVehicleRig и точные якоря задних фонарей
+  // Longitudinal body pitch (rad), active 3D ExpVehicleRig flag, and exact taillight anchors
   double pitch = 0;
   bool hasExpRig = false;
   bool hasRearAnchors = false;
@@ -176,7 +176,7 @@ class TrafficGlow {
   void update(const std::vector<GlowCar>& cars, double dark, const Camera& camera, double heightPx,
               const std::function<bool(int id)>& high, double glare, int detail = 2, double visibility = 1e9);
 
-  /** Данные активного 3D ExpVehicleRig автомобиля трафика для точной привязки огней и гашения дубликатов. */
+  /** Active 3D ExpVehicleRig data for a traffic vehicle to anchor lights accurately and suppress duplicates. */
   struct CarRigInfo {
     bool hasExpRig = false;
     bool hasRearAnchors = false;
@@ -195,7 +195,7 @@ class TrafficGlow {
     double zRear = 0.0;
   };
 
-  /** Передать актуальную карту 3D-ригов трафика и синхронизированное время симуляции (для фазы поворотников). */
+  /** Pass the current traffic 3D rig map and synchronized simulation time (for turn-signal blink phase). */
   void setCarRigs(std::unordered_map<int, CarRigInfo> rigs, double simTime);
   const CarRigInfo* carRig(int id) const;
   bool hasSimTime() const { return hasSimTime_; }

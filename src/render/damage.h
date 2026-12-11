@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 3.0.0 (Pillar 7): Подкапотная механика и реалистичная мягкотельная деформация (BeamNG / Wreckfest):
- *  - Внутренняя силовая структура (передний/задний усилители бампера, лонжероны, радиатор +
- *    вращающийся электровентилятор, подвеска McPherson и нижние рычаги; для процедурных машин —
- *    блок ДВС и бачки, для GLB с собственным Engine_* — без дублирующих коробок и z-fighting);
- *  - Локальное мягкотельное сминание вершин процедурных и Blender GLB кузовов с отслеживанием
- *    `expRig->buildId()`, автоматическим перезахватом при смене LOD и переприменением повреждений,
- *    а также эффектом содранной краски и оголённого металла (vertex colors) при деформации > 0.04 м;
- *  - Настоящий отрыв смятых деталей GLB (`hood`, `door_fl`, `door_fr`, `door_rl`, `door_rr`, `trunk`)
- *    и колёс через `cloneDetachedPart()` / `setPartDetached()` / `setWheelDamage()`;
- *  - Обновлённые спецэффекты: аддитивные вытянутые по скорости искры, мягкие текстурированные
- *    облака пара/дыма (billboard Sprite), органичные глянцевые лужи охлаждайки/масла и `addFluidSpill()`.
+ * 3.0.0 (Pillar 7): Under-hood mechanics and realistic soft-body deformation (BeamNG / Wreckfest):
+ *  - Internal structural frame (front/rear crash beams, frame rails, radiator +
+ *    spinning electric fan, McPherson struts and lower control arms; for procedural cars —
+ *    engine block and reservoirs; for GLBs with their own Engine_* — no duplicate boxes or z-fighting);
+ *  - Local soft-body vertex crumpling on procedural and Blender GLB bodies tracking
+ *    `expRig->buildId()`, with automatic recapture on LOD switches and damage reapplication,
+ *    plus scraped paint and bare-metal vertex colors when deformation > 0.04 m;
+ *  - Real detachment of crumpled GLB panels (`hood`, `door_fl`, `door_fr`, `door_rl`, `door_rr`, `trunk`)
+ *    and wheels via `cloneDetachedPart()` / `setPartDetached()` / `setWheelDamage()`;
+ *  - Upgraded VFX: additive velocity-stretched sparks, soft textured
+ *    steam/smoke clouds (billboard Sprite), organic glossy coolant/oil puddles, and `addFluidSpill()`.
  */
 #pragma once
 
@@ -32,7 +32,7 @@ class VehicleModel;
 
 class VehicleDamageRig {
  public:
-  /** Контейнер мировых спецэффектов (отлетевшие детали, искры, пар/дым, осколки стекла, лужи). */
+  /** World-space VFX container (detached parts, sparks, steam/smoke, glass shards, puddles). */
   const std::shared_ptr<Group> worldGroup = make<Group>();
 
   VehicleDamageRig();
@@ -40,28 +40,28 @@ class VehicleDamageRig {
   VehicleDamageRig(const VehicleDamageRig&) = delete;
   VehicleDamageRig& operator=(const VehicleDamageRig&) = delete;
 
-  /** Прикрепить силовую структуру и слой трещин стекла к модели автомобиля `model`. */
+  /** Attach the structural frame and glass crack layer to the vehicle model `model`. */
   void attachTo(VehicleModel* model, double length = 4.68, double width = 1.76, double height = 1.46);
 
-  /** Прикрепить напрямую к произвольной группе и `ExpVehicleRig` (например, встречному авто в краш-тесте). */
+  /** Attach directly to an arbitrary group and `ExpVehicleRig` (e.g., an oncoming crash-test vehicle). */
   void attachToGroup(const std::shared_ptr<Group>& rootGroup, ExpVehicleRig* expRig = nullptr,
                      double length = 4.68, double width = 1.76, double height = 1.46);
 
-  /** Применить локальный удар: смять сетку, содрать краску, выпустить искры/стекло и оторвать панели/колёса. */
+  /** Apply a local impact: crumple mesh, scrape paint, emit sparks/glass, and detach panels/wheels. */
   void onImpact(const LocalImpact& imp, const VehicleHealth& health, const Vector3& carWorldPos,
                 const Quaternion& carWorldQuat, const Vector3& carVel, int paintHex = 0xf4f4f0);
 
-  /** Шаг симуляции: вентилятор, пар/дым, искры, обломки, лужи, синхронизация колёс и смены LOD GLB. */
+  /** Simulation step: fan, steam/smoke, sparks, debris, puddles, wheel sync, and GLB LOD switches. */
   void step(const VehicleHealth& health, const Vector3& carWorldPos, const Quaternion& carWorldQuat,
             double dt, double now, const std::function<double(double, double)>& heightAt = nullptr);
 
-  /** Мгновенный разлив жидкости (брызги + органичные глянцевые лужи), например при ударе по бочкам краш-теста. */
+  /** Instant fluid spill (splashes + organic glossy puddles), e.g. when hitting crash-test barrels. */
   void addFluidSpill(const Vector3& worldPt, int colorHex = 0x1e6040, double radius = 0.0, double groundY = -1e9);
 
-  /** Полное восстановление геометрии, окраски, деталей и колёс (вызывается по клавише T). */
+  /** Full restoration of geometry, paint, detached panels, and wheels (triggered by key T). */
   void repair();
 
-  /** Диагностические метрики для тестов и телеметрии краш-теста. */
+  /** Diagnostic metrics for tests and crash-test telemetry. */
   size_t deformedMeshCount() const { return tracks_.size(); }
   size_t activeDebrisCount() const { return debris_.size(); }
   size_t activePuddleCount() const { return puddles_.size(); }
@@ -81,7 +81,7 @@ class VehicleDamageRig {
     bool allowScuff = true;
     MaterialPtr origMat;
     std::vector<MaterialPtr> origMats;
-    Matrix4 toRoot;    // перевод из локальной СК меша в локальную СК root автомобиля
+    Matrix4 toRoot;    // transform from mesh-local space to vehicle-root local space
     Matrix4 fromRoot;
   };
   struct DebrisPiece {

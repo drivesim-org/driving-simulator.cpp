@@ -272,8 +272,8 @@ GeometryPtr binGeometry() {
   return merged({post, bin});
 }
 
-// Состояние авто-настройки lookNear / lookRadius для каждого PropRenderer (чтобы setLookTrees
-// не перезаписывал явно заданные лимиты для ламп/скамеек).
+// Auto-tuning state for lookNear / lookRadius per PropRenderer (so setLookTrees
+// does not overwrite limits explicitly configured for lamps/benches).
 struct LookAutoState {
   size_t lastAutoNear = 24;
   double lastAutoRadius = 110.0;
@@ -287,7 +287,7 @@ std::unordered_map<const PropRenderer*, LookAutoState>& lookAutoMap() {
   return *m;
 }
 
-// Объединение подмешей модели с одинаковым материалом в одну BufferGeometry для GPU InstancedMesh
+// Merge model submeshes sharing the same material into a single BufferGeometry for GPU InstancedMesh
 GeometryPtr mergeLookMaterialGroup(const std::vector<std::pair<std::shared_ptr<Mesh>, Matrix4>>& group) {
   std::vector<float> pos, nor, uv, col;
   std::vector<uint32_t> idx;
@@ -818,8 +818,8 @@ bool PropRenderer::lookMake(LookKind& k) {
   Matrix4 fix, t;
   fix.makeScale(scale, scale, scale).multiply(t.makeRotationY(-turn)).multiply(Matrix4().makeTranslation(-fx, -lo, -fz));
 
-  // Считаем суммарное число треугольников модели и группируем подмеши по материалу
-  // в минимальное число GPU InstancedMesh (~1-2 draw calls вместо десятков).
+  // Count total model triangles and group submeshes by material
+  // into a minimal number of GPU InstancedMesh objects (~1-2 draw calls instead of dozens).
   size_t modelTris = 0;
   std::vector<MaterialPtr> matOrder;
   std::unordered_map<const Material*, std::vector<std::pair<std::shared_ptr<Mesh>, Matrix4>>> byMat;
@@ -847,7 +847,7 @@ bool PropRenderer::lookMake(LookKind& k) {
       partOffset = grp[0].second;
     } else {
       geo = mergeLookMaterialGroup(grp);
-      // Трансформация fix * matrixWorld уже запечена в объединённую геометрию
+      // The fix * matrixWorld transform is already baked into the merged geometry
       partOffset.identity();
     }
     auto inst = make<InstancedMesh>(geo, mat, static_cast<int>(std::max<size_t>(1, lookNear)));
@@ -931,7 +931,7 @@ void PropRenderer::lookChoose(double x, double z) {
       inst->count = static_cast<int>(k.shown);
       inst->visible = k.shown > 0;
       inst->instanceMatrix->needsUpdate();
-      // Реальная ограничивающая сфера всех активных инстансов для frustum culling
+      // Actual bounding sphere of all active instances for frustum culling
       if (k.shown > 0) inst->computeBoundingSphere();
       else inst->boundingSphere = Sphere(Vector3(0, 0, 0), 0);
     }
@@ -952,7 +952,7 @@ void PropRenderer::setLookTrees(const std::array<std::string, 4>& assets, double
   treeModels.midReach = std::clamp(clamped * 1.15, 40.0, 260.0);
   treeModels.midCount = static_cast<size_t>(std::clamp(std::round(clamped * 1.1), 32.0, 160.0));
   if (radiusChanged) {
-    // Не перезаписываем lookNear / lookRadius, если они были явно сконфигурированы ранее для ламп/скамеек
+    // Do not overwrite lookNear / lookRadius if they were explicitly configured earlier for lamps/benches
     if (!st.explicitConfig) {
       lookRadius = clamped;
       lookNear = static_cast<size_t>(std::clamp(std::round(clamped * 0.26), 8.0, 48.0));

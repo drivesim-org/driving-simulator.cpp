@@ -39,7 +39,7 @@ bool containsAny(const std::string& lo, std::initializer_list<const char*> keys)
   return false;
 }
 
-/** Паутина трещин на триплексе лобового стекла (процедурная альфа-текстура). */
+/** Spiderweb cracks on laminated windshield glass (procedural alpha texture). */
 TexturePtr shatterTexture() {
   static TexturePtr tex;
   if (tex) return tex;
@@ -48,7 +48,7 @@ TexturePtr shatterTexture() {
   g.clearRect(0, 0, 256, 256);
   const double cx = 112.0, cy = 136.0;
 
-  // Белёсый очаг удара триплекса в центре паутины
+  // Whitish laminated-glass impact point at the center of the web
   CanvasGradient core = g.createRadialGradient(cx, cy, 2.0, cx, cy, 34.0);
   core.addColorStop(0.0, "rgba(240, 248, 255, 0.78)");
   core.addColorStop(0.45, "rgba(220, 236, 248, 0.32)");
@@ -58,7 +58,7 @@ TexturePtr shatterTexture() {
   g.arc(cx, cy, 34.0, 0, PI * 2.0);
   g.fill();
 
-  // Основные радиальные трещины
+  // Primary radial cracks
   g.strokeStyle("rgba(238, 247, 255, 0.94)");
   g.lineWidth(2.0);
   for (int i = 0; i < 22; i++) {
@@ -71,7 +71,7 @@ TexturePtr shatterTexture() {
     g.lineTo(cx + std::cos(a - 0.04) * r2, cy + std::sin(a - 0.04) * r2);
     g.stroke();
   }
-  // Концентрические кольца разрыва плёнки
+  // Concentric interlayer fracture rings
   g.lineWidth(1.35);
   for (const double rad : {18.0, 36.0, 62.0, 92.0, 122.0}) {
     g.beginPath();
@@ -90,23 +90,23 @@ TexturePtr shatterTexture() {
   return tex;
 }
 
-/** Текстура вытянутого светящегося шлейфа искры (бело-жёлтое ядро + оранжевый ореол, плавный спад в 0 по краям). */
+/** Elongated glowing spark streak texture (white-yellow core + orange halo, smooth fade to 0 at edges). */
 TexturePtr sparkStreakTexture() {
   static TexturePtr tex;
   if (tex) return tex;
   constexpr int W = 64, H = 32;
   std::vector<uint8_t> px(W * H * 4, 0);
   for (int y = 0; y < H; y++) {
-    const double v = (y + 0.5) / H * 2.0 - 1.0;  // поперёк шлейфа [-1..1]
+    const double v = (y + 0.5) / H * 2.0 - 1.0;  // across the streak [-1..1]
     for (int x = 0; x < W; x++) {
-      const double u = (x + 0.5) / W;            // вдоль шлейфа [0..1] (0 = хвост, 1 = горячий кончик)
-      // Асимметричный профиль вдоль шлейфа: плавный длинный хвост, яркая головка около u = 0.82
+      const double u = (x + 0.5) / W;            // along the streak [0..1] (0 = tail, 1 = hot tip)
+      // Asymmetric longitudinal profile: smooth long tail, bright head near u = 0.82
       const double along = (u < 0.82) ? std::pow(u / 0.82, 1.35) : std::pow((1.0 - u) / 0.18, 0.75);
       const double across = std::exp(-v * v * 7.5);
       const double halo = std::pow(std::max(0.0, 1.0 - std::abs(v)), 2.4) * 0.55;
       const double core = std::exp(-v * v * 28.0) * std::pow(along, 0.8);
       const double intensity = std::clamp(along * (across + halo), 0.0, 1.0);
-      // От бело-жёлтого в ядре к насыщенно-оранжевому на ореоле
+      // White-yellow core transitioning to saturated orange halo
       const double r = std::clamp(1.0, 0.0, 1.0);
       const double g = std::clamp(0.45 + 0.55 * core + 0.25 * across, 0.0, 1.0);
       const double b = std::clamp(0.08 + 0.88 * core, 0.0, 1.0);
@@ -125,13 +125,13 @@ TexturePtr sparkStreakTexture() {
   return tex;
 }
 
-/** Мягкая радиальная облачная текстура пара/дыма для billboard-спрайтов (без граней и квадратных краёв). */
+/** Soft radial steam/smoke cloud texture for billboard sprites (no hard edges or square borders). */
 TexturePtr smokeCloudTexture() {
   static TexturePtr tex;
   if (tex) return tex;
   constexpr int S = 128;
   std::vector<uint8_t> px(S * S * 4, 0);
-  // Пять перекрывающихся мягких клубов для органичного объёмного силуэта облака
+  // Five overlapping soft puffs for an organic volumetric cloud silhouette
   struct Lobe { double x, y, r, w; };
   const Lobe lobes[5] = {
       {0.00, 0.02, 0.56, 0.82},
@@ -155,7 +155,7 @@ TexturePtr smokeCloudTexture() {
         }
       }
       const double a = std::clamp(d * edgeMask, 0.0, 1.0);
-      // Лёгкая подсветка верхней части облака для ощущения объёма
+      // Subtle top-lighting of the cloud for volumetric depth
       const double shade = std::clamp(0.84 - ny * 0.14 + d * 0.08, 0.65, 1.0);
       const uint8_t c = static_cast<uint8_t>(std::lround(shade * 255.0));
       const size_t idx = static_cast<size_t>((y * S + x) * 4);
@@ -173,7 +173,7 @@ TexturePtr smokeCloudTexture() {
   return tex;
 }
 
-/** Текстура всплеска капель жидкости при разрыве бочек или радиатора. */
+/** Droplet splash texture for bursting barrels or ruptured radiators. */
 TexturePtr splashDropTexture() {
   static TexturePtr tex;
   if (tex) return tex;
@@ -202,7 +202,7 @@ TexturePtr splashDropTexture() {
   return tex;
 }
 
-/** Органическая асимметричная текстура глянцевой лужи жидкости (4 варианта с мелкими брызгами по краям). */
+/** Organic asymmetric glossy fluid puddle texture (4 variants with small edge droplets). */
 TexturePtr puddleTexture(int variant) {
   static std::array<TexturePtr, 4> cache;
   const size_t vIdx = static_cast<size_t>(variant & 3);
@@ -213,7 +213,7 @@ TexturePtr puddleTexture(int variant) {
   const double p1 = 0.9 + vIdx * 1.37;
   const double p2 = 2.1 + vIdx * 0.89;
   const double p3 = 0.4 + vIdx * 2.11;
-  // Несколько мелких оторвавшихся капель вокруг основной лужи
+  // Several small detached droplets around the main puddle
   struct Drop { double x, y, r; };
   const Drop drops[3] = {
       {std::cos(p1) * 0.72, std::sin(p1) * 0.70, 0.11},
@@ -230,7 +230,7 @@ TexturePtr puddleTexture(int variant) {
                            0.055 * std::sin(5.0 * ang + p3) + 0.03 * std::cos(7.0 * ang - p1);
       double a = 0.0;
       if (rad < edgeR) {
-        // Плавный влажный мениск у кромки
+        // Smooth wet meniscus at the rim
         a = std::clamp((edgeR - rad) / 0.075, 0.0, 1.0);
         a = a * a * (3.0 - 2.0 * a);
       }
@@ -241,7 +241,7 @@ TexturePtr puddleTexture(int variant) {
           a = std::max(a, da * da * (3.0 - 2.0 * da));
         }
       }
-      // Плотная более тёмная сердцевина + едва заметный влажный блик вдоль кромки
+      // Dense darker core + subtle wet highlight along the rim
       const double depth = std::clamp(1.0 - (rad / std::max(0.1, edgeR)), 0.0, 1.0);
       const double rimGlint = (rad > edgeR - 0.08 && rad < edgeR) ? 0.14 : 0.0;
       const double shade = std::clamp(0.70 + (1.0 - depth) * 0.22 + rimGlint, 0.0, 1.0);
@@ -262,13 +262,13 @@ TexturePtr puddleTexture(int variant) {
   return tex;
 }
 
-/** Скрещённая пара вытянутых вдоль локальной оси +Z квадов для искры (видна под любым ракурсом камеры). */
+/** Crossed pair of quads stretched along local +Z for a spark streak (visible from any camera angle). */
 GeometryPtr sparkStreakGeometry() {
   static GeometryPtr geo;
   if (geo) return geo;
   constexpr float hw = 0.028f;
   constexpr float z0 = -0.65f, z1 = 0.35f;
-  // Плоскость 1 (вдоль X-Z) + плоскость 2 (вдоль Y-Z); UV.u = 0 на хвосте (z0), UV.u = 1 на кончике (z1)
+  // Plane 1 (along X-Z) + plane 2 (along Y-Z); UV.u = 0 at tail (z0), UV.u = 1 at tip (z1)
   std::vector<float> pos = {
       -hw, 0.0f, z0,  hw, 0.0f, z0,  -hw, 0.0f, z1,  hw, 0.0f, z1,
       0.0f, -hw, z0,  0.0f, hw, z0,  0.0f, -hw, z1,  0.0f, hw, z1,
@@ -289,7 +289,7 @@ GeometryPtr sparkStreakGeometry() {
   return geo;
 }
 
-/** Смятая листовая панель для процедурного резервного обломка (вместо идеально ровной белой коробки). */
+/** Crumpled sheet-metal panel for procedural fallback debris (instead of a flat white box). */
 GeometryPtr buildCrumpledPanelGeometry(const Vector3& dims, uint32_t& rng) {
   auto geo = boxGeometry(dims.x, dims.y, dims.z, 5, 2, 4);
   AttrPtr pos = geo->getAttribute("position");
@@ -312,7 +312,7 @@ GeometryPtr buildCrumpledPanelGeometry(const Vector3& dims, uint32_t& rng) {
   return geo;
 }
 
-/** Детализированное резервное 5-спицевое колесо для процедурных машин без активного GLB. */
+/** Detailed fallback 5-spoke wheel for procedural vehicles without an active GLB. */
 std::shared_ptr<Group> buildDetailedWheelFallback(double radius) {
   auto g = make<Group>();
   static MaterialPtr tyreMat = skinmat::make({.color = Color(0x1b1d21)}, [] {
@@ -370,7 +370,7 @@ bool materialAllowsScuff(const Material* m) {
 
 bool rigHasModelledEngine(const ExpVehicleRig* rig) {
   if (!rig || !rig->active()) return false;
-  // 1. Все Blender GLB с открываемым капотом или из линейки авто/грузовиков уже имеют детальный 3D-двигатель
+  // 1. All Blender GLBs with an openable hood or from the car/truck lineup already have a detailed 3D engine
   if (rig->node("Hood_Pivot") || rig->node("Hood") || rig->node("Bonnet_Pivot") || rig->node("Bonnet")) return true;
   const std::string aid = lowerStr(rig->assetId());
   if (containsAny(aid, {"passat", "golf", "bora", "a3", "a4", "astra", "corsa", "e38", "e39", "lupo", "omega",
@@ -378,7 +378,7 @@ bool rigHasModelledEngine(const ExpVehicleRig* rig) {
                         "semi_tractor", "sprinter", "kastenwagen", "em_", "bus_", "tractor", "forklift"})) {
     return true;
   }
-  // 2. Прямая проверка узлов и материалов `Engine_*` (для нескомпактированных или новых GLB)
+  // 2. Direct inspection of `Engine_*` nodes and materials (for uncompacted or newer GLBs)
   bool found = false;
   rig->holder->traverse([&](Object3D& o) {
     if (found) return;
@@ -417,7 +417,7 @@ std::shared_ptr<Group> findGlbPartNode(const ExpVehicleRig* rig, const std::stri
   return rig->node(part);
 }
 
-/** Клонировать реальное 3D-колесо GLB через `ExpVehicleRig::cloneDetachedPart(...)` по имени узла вращения/ступицы. */
+/** Clone a real 3D GLB wheel via `ExpVehicleRig::cloneDetachedPart(...)` by spin/hub node name. */
 ObjectPtr cloneGlbWheel(const ExpVehicleRig* rig, int corner) {
   if (!rig || !rig->active() || corner < 0 || corner >= 4) return nullptr;
   static const std::array<std::initializer_list<const char*>, 4> candidates = {{
@@ -432,7 +432,7 @@ ObjectPtr cloneGlbWheel(const ExpVehicleRig* rig, int corner) {
   return nullptr;
 }
 
-/** Вычислить ограничивающий шар и локальный центр узла `obj` в СК `root`. */
+/** Compute the bounding sphere and local center of node `obj` in `root` space. */
 bool computeNodeLocalBox(Object3D& obj, const Matrix4& invRoot, Vector3& outCenter, double& outRadius) {
   double x0 = 1e9, y0 = 1e9, z0 = 1e9;
   double x1 = -1e9, y1 = -1e9, z1 = -1e9;
@@ -463,7 +463,7 @@ bool computeNodeLocalBox(Object3D& obj, const Matrix4& invRoot, Vector3& outCent
   return true;
 }
 
-/** Подготовить клонированный материал с поддержкой vertexColors (сохраняя PBR shader patch). */
+/** Prepare a cloned material with vertexColors enabled (preserving the PBR shader patch). */
 MaterialPtr cloneMatForScuff(const MaterialPtr& src) {
   if (!src) return nullptr;
   MaterialPtr m = src->clone();
@@ -586,19 +586,19 @@ void VehicleDamageRig::syncTargetRig() {
   lastExpActive_ = expNow;
   lastExpBuildId_ = bidNow;
 
-  // Перестраиваем подкапотные элементы под точные габариты нового GLB / LOD (и скрываем дубль ДВС при наличии Engine_*)
+  // Rebuild under-hood structure to match the exact dimensions of the new GLB / LOD (hiding duplicate engine block when Engine_* exists)
   if (internals_) root->remove(internals_);
   if (crackOverlay_) root->remove(crackOverlay_);
   buildInternals();
   root->add(internals_);
   root->add(crackOverlay_);
 
-  // Очищаем устаревшие ссылки на старую геометрию LOD1/процедурную и перезахватываем актуальный кузов
+  // Drop stale references to previous LOD1/procedural geometry and recapture the live body meshes
   clearTracks();
   totalDisp_ = 0.0;
   captureDeformableMeshes();
 
-  // Восстанавливаем все накопленные сминания и оторванные детали на новом LOD без потери повреждений!
+  // Reapply all accumulated crumpling and detached panels onto the new LOD without losing damage!
   for (const LocalImpact& past : impactHistory_) {
     applyDeformation(past);
   }
@@ -620,7 +620,7 @@ void VehicleDamageRig::buildInternals() {
   const bool expActive = rig && rig->active();
   hasGlbEngine_ = expActive && rigHasModelledEngine(rig);
 
-  // При наличии активного GLB выравниваем всю силовую структуру строго по `expRig->localBounds()`
+  // With an active GLB, align the entire structural frame strictly to `expRig->localBounds()`
   Vector3 bMin, bMax;
   const bool hasGlbBounds = expActive && rig->localBounds(bMin, bMax);
   const double zF = hasGlbBounds ? bMin.z : (-length_ * 0.5);
@@ -663,7 +663,7 @@ void VehicleDamageRig::buildInternals() {
   static MaterialPtr washerTankMat = lambert({.color = Color(0x4b93d6)});
   static MaterialPtr springMat = lambert({.color = Color(0xba2c2c)});
 
-  // 1. Два продольных лонжерона под полом кузова (аккуратно утоплены внутрь габаритов)
+  // 1. Twin longitudinal frame rails beneath the floorpan (neatly recessed inside body bounds)
   const double railX = hw * 0.42;
   const double railY = minY + 0.30;
   const double railLen = std::max(1.6, len - 0.56);
@@ -673,7 +673,7 @@ void VehicleDamageRig::buildInternals() {
     internals_->add(rail);
   }
 
-  // 2. Передний алюминиевый и задний стальной усилители бампера + крэш-боксы
+  // 2. Front aluminum and rear steel bumper crash beams + crash boxes
   auto frontBeam = make<Mesh>(boxGeometry(wid * 0.70, 0.095, 0.068), alu);
   frontBeam->position.set(0, minY + 0.40, zF + 0.17);
   internals_->add(frontBeam);
@@ -686,7 +686,7 @@ void VehicleDamageRig::buildInternals() {
   rearBeam->position.set(0, minY + 0.42, zR - 0.17);
   internals_->add(rearBeam);
 
-  // 3. Радиатор охлаждения + кожух + вращающийся электровентилятор (аккуратно ниже линии капота)
+  // 3. Cooling radiator + shroud + spinning electric fan (kept cleanly below the hood line)
   const double radH = hasGlbEngine_ ? 0.25 : 0.30;
   const double radY = minY + (hasGlbEngine_ ? 0.43 : 0.48);
   const double radZ = zF + (hasGlbEngine_ ? 0.27 : 0.32);
@@ -707,8 +707,8 @@ void VehicleDamageRig::buildInternals() {
   }
   internals_->add(fanBlade_);
 
-  // 4. Блок ДВС, клапанная крышка, АКБ и бачки — ТОЛЬКО если у GLB нет собственного смоделированного Engine_*!
-  //    (На Passat B5 GP, Golf 4, Bora, Actros и др. там уже стоит детальный 3D-двигатель без z-fighting!)
+  // 4. Engine block, valve cover, battery, and reservoirs — ONLY when the GLB lacks its own modeled Engine_*!
+  //    (Passat B5 GP, Golf 4, Bora, Actros, etc. already have a detailed 3D engine with zero z-fighting!)
   if (!hasGlbEngine_) {
     auto block = make<Mesh>(boxGeometry(0.42, 0.36, 0.52), alu);
     block->position.set(0, minY + 0.48, zF + 0.80);
@@ -723,7 +723,7 @@ void VehicleDamageRig::buildInternals() {
     internals_->add(block, valveCover, battery, coolantTank, washerTank);
   }
 
-  // 5. Четыре стойки McPherson и нижние поперечные рычаги подвески (привязаны к ступицам GLB при наличии)
+  // 5. Four McPherson struts and lower control arms (anchored to GLB wheel hubs when available)
   const double wb = len * 0.58;
   for (int i = 0; i < 4; i++) {
     const double sx = (i % 2 == 0) ? -1.0 : 1.0;
@@ -745,7 +745,7 @@ void VehicleDamageRig::buildInternals() {
     internals_->add(arm, strut);
   }
 
-  // 6. Оверлей разбитого лобового стекла (выровнен по реальным габаритам кузова)
+  // 6. Shattered windshield overlay (aligned to actual body bounds)
   crackMat_ = lambert({.color = Color(0xffffff),
                        .map = shatterTexture(),
                        .transparent = true,
@@ -777,7 +777,7 @@ void VehicleDamageRig::captureDeformableMeshes() {
   for (const MeshTrack& tr : tracks_)
     if (auto sp = tr.mesh.lock()) already.insert(sp.get());
 
-  // При активном GLB обходим именно `expRig->holder`, чтобы не деформировать скрытую процедурную оболочку
+  // With an active GLB, traverse `expRig->holder` specifically so we do not deform the hidden procedural shell
   ExpVehicleRig* rig = resolveExpRig();
   ObjectPtr startNode = (rig && rig->active()) ? ObjectPtr(rig->holder) : ObjectPtr(root);
 
@@ -789,7 +789,7 @@ void VehicleDamageRig::captureDeformableMeshes() {
       if (m && m->geometry && !already.count(m.get())) {
         const AttrPtr pos = m->geometry->getAttribute("position");
         if (pos && pos->count() >= 4 && pos->count() <= 120000) {
-          // Клонируем геометрию строго на экземпляр, чтобы общие шаблоны трафика и пулов оставались нетронутыми
+          // Clone geometry per instance so shared traffic and pool templates stay untouched
           GeometryPtr cloned = m->geometry->clone();
           AttrPtr cpos = cloned->getAttribute("position");
           AttrPtr cnor = cloned->getAttribute("normal");
@@ -807,7 +807,7 @@ void VehicleDamageRig::captureDeformableMeshes() {
             tr.hadOrigColor = true;
             tr.restCol = ccol->clone();
           }
-          // Проверяем, допустимо ли добавлять царапины/оголённый металл на материал этого меша
+          // Check whether paint-scrape / bare-metal vertex colors are appropriate for this mesh's material
           if (m->material) {
             tr.allowScuff = materialAllowsScuff(m->material.get());
           } else if (!m->materials.empty()) {
@@ -861,7 +861,7 @@ void VehicleDamageRig::applyDeformation(const LocalImpact& imp) {
       if (distSq >= radius * radius) continue;
       const double dist = std::sqrt(distSq);
 
-      // Плавный кубический спад + волна металлических заломов
+      // Smooth cubic falloff + metallic crease wave
       const double t = 1.0 - dist / radius;
       const double falloff = t * t * (3.0 - 2.0 * t);
       const bool inCabin = !imp.roof && std::abs(pt.z - zMid) < hl * 0.34 && pt.y > 0.55 && pt.y < height_ * 0.85;
@@ -874,12 +874,12 @@ void VehicleDamageRig::applyDeformation(const LocalImpact& imp) {
       pt.y += dir.y * disp + hoodBuckle + crease * 0.5;
       pt.z += dir.z * disp + crease * 0.7;
 
-      // Предотвращаем выворачивание вершин на противоположную сторону кузова
+      // Prevent vertices from inverting onto the opposite side of the body
       pt.x = std::clamp(pt.x, -hw * 1.12, hw * 1.12);
       pt.y = std::max(0.12, pt.y);
       pt.z = std::clamp(pt.z, zFront_ - 0.14, zRear_ + 0.14);
 
-      // Вычисляем суммарное смещение от заводской геометрии для эффекта содранной краски и оголённого металла
+      // Measure total displacement from factory geometry for paint-scrape and bare-metal shading
       restPt.set(tr.restPos->getX(i), tr.restPos->getY(i), tr.restPos->getZ(i));
       restPt.applyMatrix4(tr.toRoot);
       const double cumDisp = pt.distanceTo(restPt);
@@ -891,7 +891,7 @@ void VehicleDamageRig::applyDeformation(const LocalImpact& imp) {
 
       if (cumDisp > 0.04 && tr.allowScuff) {
         if (!tr.scuffReady) {
-          // Подключаем поэкземплярный атрибут вершинного цвета и клонируем материал с vertexColors = true
+          // Attach a per-instance vertex-color attribute and clone the material with vertexColors = true
           AttrPtr colAttr = tr.geom->getAttribute("color");
           if (!colAttr || colAttr->count() != n) {
             std::vector<float> white(n * 3, 1.0f);
@@ -914,13 +914,13 @@ void VehicleDamageRig::applyDeformation(const LocalImpact& imp) {
         }
         if (AttrPtr col = tr.geom->getAttribute("color"); col && i < col->count()) {
           const double s = std::clamp((cumDisp - 0.04) / 0.26, 0.0, 1.0);
-          // Деликатные потёртости грунта и царапины оголённой стали (в линейном пространстве без провала в черноту)
+          // Subtle primer scuffs and bare-steel scratches (in linear space without crushing to black)
           const double scratch = 0.5 + 0.5 * std::sin(restPt.x * 47.0 + restPt.z * 39.0 + restPt.y * 61.0);
           const double baseR = tr.hadOrigColor && tr.restCol ? tr.restCol->getX(i) : 1.0;
           const double baseG = tr.hadOrigColor && tr.restCol ? tr.restCol->getY(i) : 1.0;
           const double baseB = tr.hadOrigColor && tr.restCol ? tr.restCol->getZ(i) : 1.0;
           const double creaseMul = 1.0 - s * (0.34 - 0.18 * scratch);
-          // Целевой оттенок оголённой шлифованной стали на сильно смятых рёбрах
+          // Target brushed bare-steel tint along heavily crumpled edges
           const double bareR = 0.46 + 0.24 * scratch;
           const double bareG = 0.48 + 0.24 * scratch;
           const double bareB = 0.52 + 0.25 * scratch;
@@ -955,7 +955,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
 
   if (impactHistory_.size() < 64) impactHistory_.push_back(imp);
 
-  // Сначала сминаем сетку (включая капот, двери и крышку багажника), чтобы оторванные GLB-панели отлетали уже помятыми!
+  // Crumple the mesh first (including hood, doors, and trunk lid) so detached GLB panels fly off already dented!
   applyDeformation(imp);
 
   Vector3 dir(imp.nx, imp.ny, imp.nz);
@@ -967,11 +967,11 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
   worldPt.applyQuaternion(carWorldQuat).add(carWorldPos);
   Vector3 worldDir = dir.clone().applyQuaternion(carWorldQuat);
 
-  // Искры при умеренных и сильных ударах металла
+  // Sparks on moderate and heavy metal impacts
   if (imp.speed > 4.2) {
     spawnSparks(worldPt, worldDir, std::min(30, 8 + static_cast<int>(imp.speed * 0.95)));
   }
-  // Осколки стекла при растрескивании лобового
+  // Glass shards when the windshield fractures
   if (health.windscreenCrack > 0.22 && imp.speed > 6.0) {
     Vector3 winPt(0, height_ * 0.74, zFront_ + length_ * 0.34);
     winPt.applyQuaternion(carWorldQuat).add(carWorldPos);
@@ -984,7 +984,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
   const double frontAvg = (health.zoneCrush[0] + health.zoneCrush[1] + health.zoneCrush[2]) / 3.0;
   const double rearAvg = (health.zoneCrush[5] + health.zoneCrush[6] + health.zoneCrush[7]) / 3.0;
 
-  // Передний бампер / решётка радиатора: на GLB вместо плоской белой доски отлетают фрагменты решётки/облицовки
+  // Front bumper / grille: on GLBs emit grille/trim fragments instead of a flat white board
   if (!detachedFlags_[0] && (health.zoneCrush[1] > 0.45 || frontAvg > 0.40)) {
     detachedFlags_[0] = true;
     if (expActive) {
@@ -993,7 +993,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
       spawnDebris("frontBumper", Vector3(0, 0.36, zFront_ - 0.04), Vector3(width_ * 0.90, 0.24, 0.20), paintHex, carWorldPos, carWorldQuat, carVel, imp.speed);
     }
   }
-  // Задний бампер
+  // Rear bumper
   if (!detachedFlags_[1] && (health.zoneCrush[6] > 0.45 || rearAvg > 0.40)) {
     detachedFlags_[1] = true;
     if (expActive) {
@@ -1002,7 +1002,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
       spawnDebris("rearBumper", Vector3(0, 0.38, zRear_ + 0.04), Vector3(width_ * 0.90, 0.26, 0.18), paintHex, carWorldPos, carWorldQuat, carVel, imp.speed);
     }
   }
-  // Капот: настоящий смятый GLB-капот срывается с петель и исчезает с кузова, открывая подкапотное пространство!
+  // Hood: real crumpled GLB hood tears off its hinges and disappears from the body, exposing the engine bay!
   if (!detachedFlags_[2] && (health.zoneCrush[1] > 0.65 || frontAvg > 0.56)) {
     detachedFlags_[2] = true;
     const Vector3 hoodLocal(0, height_ * 0.60, zFront_ + length_ * 0.19);
@@ -1010,7 +1010,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
       spawnDebris("hood", hoodLocal, Vector3(width_ * 0.78, 0.055, length_ * 0.26), paintHex, carWorldPos, carWorldQuat, carVel, imp.speed * 1.15);
     }
   }
-  // Передние крылья (на GLB — мелкие осколки подкрылка/поворотника, на процедурной — смятая панель)
+  // Front fenders (on GLBs: small wheel-arch/blinker fragments; on procedural: crumpled panel)
   if (!detachedFlags_[3] && health.zoneCrush[0] > 0.68) {
     detachedFlags_[3] = true;
     if (expActive) {
@@ -1027,7 +1027,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
       spawnDebris("fenderR", Vector3(hw, 0.58, zFront_ + length_ * 0.22), Vector3(0.09, 0.36, 0.84), paintHex, carWorldPos, carWorldQuat, carVel, imp.speed);
     }
   }
-  // Передние двери: реальное клонирование и скрытие Door_FL / Door_FR на GLB!
+  // Front doors: real cloning and hiding of Door_FL / Door_FR on GLBs!
   if (!detachedFlags_[5] && health.zoneCrush[3] > 0.62) {
     detachedFlags_[5] = true;
     const Vector3 posL(-hw - 0.04, 0.68, zFront_ + length_ * 0.45);
@@ -1042,7 +1042,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
       spawnDebris("doorR", posR, Vector3(0.08, 0.66, 0.96), paintHex, carWorldPos, carWorldQuat, carVel, imp.speed);
     }
   }
-  // Крышка багажника / пятая дверь: реальное клонирование и скрытие Trunk на GLB!
+  // Trunk lid / tailgate: real cloning and hiding of Trunk on GLBs!
   if (!detachedFlags_[7] && (health.zoneCrush[6] > 0.62 || rearAvg > 0.54)) {
     detachedFlags_[7] = true;
     const Vector3 posT(0, height_ * 0.62, zRear_ - length_ * 0.14);
@@ -1050,7 +1050,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
       spawnDebris("trunk", posT, Vector3(width_ * 0.72, 0.07, length_ * 0.18), paintHex, carWorldPos, carWorldQuat, carVel, imp.speed * 1.05);
     }
   }
-  // Задние двери при сильных боковых/заднебоковых ударах
+  // Rear doors on severe side / rear-quarter impacts
   if (!detachedFlags_[8] && expActive && (health.zoneCrush[3] > 0.80 || health.zoneCrush[5] > 0.74)) {
     detachedFlags_[8] = true;
     tryDetachGlbPart("door_rl", Vector3(-hw - 0.04, 0.68, zRear_ - length_ * 0.34), carWorldPos, carWorldQuat, carVel, imp.speed);
@@ -1060,7 +1060,7 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
     tryDetachGlbPart("door_rr", Vector3(hw + 0.04, 0.68, zRear_ - length_ * 0.34), carWorldPos, carWorldQuat, carVel, imp.speed);
   }
 
-  // Отрыв колёс: клонируем реальный 3D-меш колеса GLB и мгновенно скрываем его на ступице!
+  // Wheel detachment: clone the real 3D GLB wheel mesh and hide it on the hub immediately!
   for (int i = 0; i < 4; i++) {
     const size_t idx = static_cast<size_t>(i);
     if (health.wheelDetached[idx] && !detachedWheels_[idx]) {
@@ -1091,7 +1091,7 @@ bool VehicleDamageRig::tryDetachGlbPart(const std::string& glbPart, const Vector
     computeNodeLocalBox(*piv, invRoot, localCenter, partRadius);
   }
 
-  // Скрываем оригинальную деталь на самом GLB-автомобиле
+  // Hide the original panel on the GLB vehicle itself
   rig->setPartDetached(glbPart, true);
 
   if (debris_.size() >= 18) {
@@ -1223,7 +1223,7 @@ void VehicleDamageRig::spawnWheelDebris(int corner, const Vector3& carPos, const
     rig->wheelLocalPos(corner, localHub, wheelRad);
   }
 
-  // Пытаемся клонировать реальный 3D-меш колеса GLB; если его нет — строим детализированное 5-спицевое колесо
+  // Try cloning the real 3D GLB wheel mesh; if unavailable, build a detailed 5-spoke fallback wheel
   ObjectPtr glbWheel = expActive ? cloneGlbWheel(rig, corner) : nullptr;
   if (glbWheel) {
     g->add(glbWheel);
@@ -1251,7 +1251,7 @@ void VehicleDamageRig::spawnSparks(const Vector3& worldPt, const Vector3& worldN
   GeometryPtr geo = sparkStreakGeometry();
   TexturePtr tex = sparkStreakTexture();
   for (int i = 0; i < count && particles_.size() < 120; i++) {
-    // Лёгкая вариация оттенка от ярко-бело-золотого до раскалённо-оранжевого
+    // Subtle hue variation from bright white-gold to incandescent orange
     const int hex = (i % 3 == 0) ? 0xfff0b0 : ((i % 3 == 1) ? 0xffcc48 : 0xff9228);
     MaterialPtr mat = basic({.color = Color(hex),
                              .map = tex,
@@ -1278,7 +1278,7 @@ void VehicleDamageRig::spawnSparks(const Vector3& worldPt, const Vector3& worldN
     p.baseScale = 0.8 + rand01(rng_) * 0.6;
     p.gravity = true;
 
-    // Сразу ориентируем шлейф вдоль вектора скорости
+    // Orient the spark streak immediately along its velocity vector
     const double spd = p.vel.length();
     const double len = std::clamp(spd * 0.048 * p.baseScale, 0.18, 0.72);
     m->scale.set(0.85, 0.85, len);
@@ -1354,7 +1354,7 @@ void VehicleDamageRig::spawnFluidPuddle(const Vector3& worldPt, int colorHex, do
   (void)rand01(rng_);
   TexturePtr tex = puddleTexture(variant);
 
-  // Органическая тёмно-глянцевая лужа с влажным бликом (PBR clearcoat через skinmat::make)
+  // Organic dark-gloss puddle with wet highlight (PBR clearcoat via skinmat::make)
   MaterialParams mp;
   mp.color = Color(colorHex);
   mp.map = tex;
@@ -1387,10 +1387,10 @@ void VehicleDamageRig::addFluidSpill(const Vector3& worldPt, int colorHex, doubl
   const double gy = (groundY > -1e8) ? groundY : worldPt.y;
   const double r = (radius > 0.05) ? radius : (0.58 + rand01(rng_) * 0.34);
   spawnFluidPuddle(worldPt, colorHex, r, gy);
-  // Добавляем перекрывающееся пятно разлива со смещением для натуральной формы лужи
+  // Add an overlapping offset spill blotch for a natural puddle silhouette
   Vector3 offPt(worldPt.x + randSym(rng_) * r * 0.55, gy, worldPt.z + randSym(rng_) * r * 0.55);
   spawnFluidPuddle(offPt, colorHex, r * 0.65, gy);
-  // Мгновенный выброс капель и водяной взвеси
+  // Instant burst of fluid droplets and spray mist
   spawnFluidSplash(Vector3(worldPt.x, gy + 0.35, worldPt.z), colorHex, 10);
 }
 
@@ -1400,10 +1400,10 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
   const double h = std::clamp(dt, 0.0, 0.1);
   if (h <= 0.0) return;
 
-  // Отслеживаем смену LOD или модели GLB (`expRig->buildId()`) и сохраняем все повреждения
+  // Track GLB LOD or model switches (`expRig->buildId()`) and preserve all damage
   syncTargetRig();
 
-  // 1. Вращение вентилятора радиатора и прозрачность трещин на лобовом стекле
+  // 1. Radiator fan spin and windshield crack opacity
   if (fanBlade_) fanBlade_->rotation.z = health.fanAngle;
   if (crackOverlay_ && crackMat_) {
     const bool show = health.windscreenCrack > 0.08;
@@ -1411,7 +1411,7 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
     if (show) crackMat_->opacity = std::clamp(health.windscreenCrack * 0.92, 0.0, 0.92);
   }
 
-  // 2. Реальный развал погнутой подвески и скрытие оторванных колёс на GLB (и процедурном резерве)
+  // 2. Real bent-suspension camber and detached-wheel hiding on GLBs (and procedural fallback)
   ExpVehicleRig* rig = resolveExpRig();
   const bool expActive = rig && rig->active();
   if (expActive) {
@@ -1432,7 +1432,7 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
     }
   }
 
-  // 3. Пар при перегреве ОЖ (> 103 °C) или густой тёмный дым при повреждении двигателя (мягкие billboard-облака)
+  // 3. Steam on coolant overheat (> 103 C) or thick dark smoke on engine damage (soft billboard clouds)
   const bool steaming = health.coolantTemp > 103.0 || health.engineHealth < 0.45;
   if (steaming && !targetRoot_.expired()) {
     const double rate = health.coolantTemp > 112.0 ? 11.0 : 5.5;
@@ -1475,7 +1475,7 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
     }
   }
 
-  // 4. Подтёки антифриза и моторного масла под пробитым передком (органичные глянцевые лужи)
+  // 4. Coolant and engine-oil leaks beneath a damaged front end (organic glossy puddles)
   if ((health.fluidLeakCoolant && health.coolantLevel > 0.02) || (health.fluidLeakOil && health.oilLevel > 0.02)) {
     puddleAccum_ += h;
     if (puddleAccum_ > 1.25) {
@@ -1494,7 +1494,7 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
     }
   }
 
-  // 5. Физика кувыркающихся оторванных деталей (гравитация, отскок от дороги, трение)
+  // 5. Tumbling detached-part physics (gravity, road bounce, friction)
   for (auto it = debris_.begin(); it != debris_.end();) {
     it->life -= h;
     if (it->life <= 0.0) {
@@ -1526,7 +1526,7 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
     ++it;
   }
 
-  // 6. Обновление искр, осколков стекла, облаков пара/дыма и брызг жидкости
+  // 6. Update sparks, glass shards, steam/smoke clouds, and fluid splashes
   for (auto it = particles_.begin(); it != particles_.end();) {
     it->life -= h;
     if (it->life <= 0.0) {
@@ -1562,7 +1562,7 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
       }
       if (it->mat) it->mat->opacity = it->baseOpacity * std::pow(1.0 - age, 0.85);
     } else if (it->kind == ParticleKind::Smoke) {
-      // Мягкое расширение, закручивание и плавное появление/растворение клуба
+      // Gentle expansion, swirl, and smooth fade-in/dissipation of the puff
       it->vel.x *= std::max(0.0, 1.0 - 0.55 * h);
       it->vel.z *= std::max(0.0, 1.0 - 0.55 * h);
       const double sc = it->baseScale * (1.0 + age * it->grow);
@@ -1638,7 +1638,7 @@ void VehicleDamageRig::repair() {
 
   if (crackOverlay_) crackOverlay_->visible = false;
 
-  // Восстанавливаем все скрытые детали и погнутые/оторванные колёса на GLB
+  // Restore all hidden panels and bent/detached wheels on the GLB
   if (ExpVehicleRig* rig = resolveExpRig()) {
     rig->clearDamage();
   }

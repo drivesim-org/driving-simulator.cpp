@@ -231,7 +231,7 @@ MaterialPtr instancedTrafficBeamMaterial(const UniformPtr& uIntensity, const Uni
       {{"uIntensity", uIntensity}, {"uHaze", uHaze}}, p);
 }
 
-/** Перевод локальной точки кузова (x вправо, y вверх, +z назад) в мировые координаты с учётом pitch и yaw (Euler::YXZ). */
+/** Transform a body-local point (x right, y up, +z rear) into world coordinates with pitch and yaw (Euler::YXZ). */
 Vector3 localToWorld(const GlowCar& c, double lx, double ly, double lz) {
   const double cp = std::cos(c.pitch), sp = std::sin(c.pitch);
   const double cy = std::cos(c.yaw), sy = std::sin(c.yaw);
@@ -243,7 +243,7 @@ Vector3 localToWorld(const GlowCar& c, double lx, double ly, double lz) {
 /** Soft elliptical red brake-light glow laid on the road right behind braking traffic cars. */
 GeometryPtr brakePoolGeometry() {
   const int rings = 4, sides = 16;
-  // Высота задаётся один раз при позиционировании инстанса (+0.025 м), чтобы избежать двойного подъёма над асфальтом.
+  // Height is applied once when positioning the instance (+0.025 m) to avoid double elevation above the asphalt.
   const double ax = 1.9, az = 2.8, cz = 1.7, lift = 0.0;
   std::vector<float> pos{0, static_cast<float>(lift), static_cast<float>(cz)};
   std::vector<float> col{1, 1, 1};
@@ -718,8 +718,8 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
     const bool lit = high(c.id);
     if (dist < 155.0) nearCars.push_back({dist, &c, lit});
 
-    // Для трафика с активным 3D ExpVehicleRig плавно гасим дублирующие задние точки ближе 55 м,
-    // поскольку точные 3D-накладки фонарей уже рендерятся самим ригом.
+    // For traffic vehicles with an active 3D ExpVehicleRig, smoothly fade out duplicate rear dots closer than 55 m,
+    // since accurate 3D lamp overlays are already rendered by the rig itself.
     double rearFade = 1.0;
     if (c.hasExpRig) {
       const double u = std::clamp((dist - 35.0) / 20.0, 0.0, 1.0);
@@ -862,7 +862,7 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
         pools++;
       }
 
-      // Rear red brake road reflection behind braking vehicles (ориентация по тангажу от реального zRear, подъём +0.025 м)
+      // Rear red brake road reflection behind braking vehicles (pitch-oriented from actual zRear, +0.025 m lift)
       if (c.braking && brakes < MAX_BEAM_CARS) {
         const double zRear = (c.hasRearAnchors && c.zRear > 0.2) ? c.zRear : half;
         Quaternion qPitch;

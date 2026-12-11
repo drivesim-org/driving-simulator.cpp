@@ -1339,7 +1339,7 @@ BuiltHierarchy buildHierarchy(const HierarchyModel& model, const MaterialMaker& 
       for (const auto& [geo, mat] : builtMeshes[static_cast<size_t>(nd.mesh)]) {
         auto mesh = make<Mesh>(geo, mat);
         mesh->castShadow = !mat->transparent;
-        // Двусторонние меши GLB не принимают тень, чтобы исключить артефакты самозатенения на изогнутых панелях и салоне.
+        // Double-sided GLB meshes do not receive shadows to avoid self-shadowing artifacts on curved panels and interiors.
         mesh->receiveShadow = !mat->transparent && mat->side != Side::Double;
         g->add(mesh);
       }

@@ -139,7 +139,7 @@ void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState
                              loKind.find("rally") != std::string::npos || loKind.find("4x4") != std::string::npos ||
                              loKind.find("6x6") != std::string::npos || loKind.find("8x8") != std::string::npos;
 
-  // Уважаем флаги showDualControls / showInstructor / showExaminer и никогда не допускаем утечку дубль-органов в оффроад/гонки.
+  // Respect showDualControls / showInstructor / showExaminer flags and never leak dual controls into off-road/racing modes.
   CabinCrewState eff = s;
   const bool allowSchoolDual = isCar && !nonSchoolMode;
   if (!allowSchoolDual) {

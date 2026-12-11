@@ -261,7 +261,7 @@ void RacingSession::start(RaceKind mode, int laps, int botCount, double ox, doub
 
   static const char* NAMES[5] = {"K. Schmidt", "L. Weber", "M. Hoffmann", "S. Braun", "T. Richter"};
   static const int PAINTS[5] = {0xc82222, 0x1d4e89, 0xd99b18, 0x1f6e43, 0x7c3298};
-  // Реальные идентификаторы Blender GLB-моделей (VehicleStream::carAssetId / carModelDims)
+  // Real Blender GLB model identifiers (VehicleStream::carAssetId / carModelDims)
   static const char* MODELS[5] = {"passat3bg", "golf4", "bora", "e39", "a4"};
 
   const int nBots = (mode == RaceKind::Drift) ? std::min(botCount, 2) : std::clamp(botCount, 0, 5);

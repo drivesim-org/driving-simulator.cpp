@@ -151,8 +151,8 @@ class Renderer {
    */
   double smallCull = 0;
   /**
-   * 3.0.0: пропустить обход scene.updateMatrixWorld() внутри render(), если матрицы сцены уже обновлены
-   * в текущем кадре (используется для проходов зеркал без повторного обхода графа сцены).
+   * 3.0.0: skip the scene.updateMatrixWorld() traversal inside render() when scene matrices were already updated
+   * in the current frame (used for mirror passes without re-traversing the scene graph).
    */
   bool skipMatrixUpdate = false;
   // --- lane perf: end ---

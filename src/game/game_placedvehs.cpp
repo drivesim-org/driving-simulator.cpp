@@ -16,7 +16,7 @@ namespace fs {
 
 namespace {
 
-// Сопоставление редакторских ID моделей с габаритами carModelDims()
+// Map editor model IDs to carModelDims() dimensions
 const char* carModelIdFor(const std::string& m) {
   if (m == "passat_b5_gp" || m == "passat3bg") return "passat3bg";
   if (m == "passat_b5" || m == "passat3b") return "passat3b";
@@ -28,7 +28,7 @@ const char* carModelIdFor(const std::string& m) {
   return "";
 }
 
-// Сопоставление всех 7 размещаемых моделей редактора с реальными Blender GLB-ассетами VehicleStream
+// Map all 7 placeable editor vehicle models to real VehicleStream Blender GLB assets
 const char* expAssetFor(const std::string& m) {
   if (m == "passat_b5_gp" || m == "passat3bg") return "passat3bg";
   if (m == "passat_b5" || m == "passat3b") return "passat3b";
@@ -41,7 +41,7 @@ const char* expAssetFor(const std::string& m) {
   return "";
 }
 
-// ----------------------------------------------------------------------------- Детализированные текстуры грузов редактора
+// ----------------------------------------------------------------------------- Detailed editor cargo textures
 
 const TexturePtr& crateWoodTexture() {
   static const auto* tex = new TexturePtr([] {
@@ -49,7 +49,7 @@ const TexturePtr& crateWoodTexture() {
     Ctx2D g = cv.getContext2D();
     g.fillStyle("#b68a52");
     g.fillRect(0, 0, 256, 256);
-    // Доски ящика с волокнами древесины и стыками
+    // Crate planks with wood grain and seams
     for (int row = 0; row < 5; row++) {
       const double y = row * 51.2;
       g.fillStyle((row % 2 == 0) ? "#bc9058" : "#ab7e48");
@@ -61,7 +61,7 @@ const TexturePtr& crateWoodTexture() {
         g.fillRect(0, y + 4 + gr * 6.2, 256, 2.2);
       }
     }
-    // Наружная рамка и диагональный раскос
+    // Outer frame and diagonal brace
     g.strokeStyle("#845b30");
     g.lineWidth(16);
     g.strokeRect(8, 8, 240, 240);
@@ -69,7 +69,7 @@ const TexturePtr& crateWoodTexture() {
     g.moveTo(16, 240);
     g.lineTo(240, 16);
     g.stroke();
-    // Трафаретная маркировка груза
+    // Stenciled cargo markings
     g.font("700 22px system-ui, sans-serif");
     g.textAlign("center");
     g.textBaseline("middle");
@@ -89,18 +89,18 @@ const TexturePtr& cardboardBoxTexture() {
     Ctx2D g = cv.getContext2D();
     g.fillStyle("#c69f6b");
     g.fillRect(0, 0, 256, 256);
-    // Волокнистая фактура гофрокартона
+    // Fibrous corrugated cardboard texture
     for (int i = 0; i < 64; i++) {
       g.fillStyle((i % 2 == 0) ? "rgba(130,96,54,0.12)" : "rgba(230,202,158,0.12)");
       g.fillRect(0, i * 4, 256, 2);
     }
-    // Клапанный стык и клейкая лента
+    // Flap seam and packing tape
     g.fillStyle("#947144");
     g.fillRect(0, 114, 256, 28);
     g.strokeStyle("rgba(70,50,28,0.35)");
     g.lineWidth(2);
     g.strokeRect(3, 3, 250, 250);
-    // Белая накладная со штрихкодом
+    // White shipping label with barcode
     g.fillStyle("#f2f2ee");
     g.fillRect(24, 26, 94, 58);
     g.fillStyle("#22262b");
@@ -110,7 +110,7 @@ const TexturePtr& cardboardBoxTexture() {
     g.font("700 13px system-ui, sans-serif");
     g.textAlign("left");
     g.fillText("DE-34117 KS", 30, 42);
-    // Маркировка «верх / не кантовать»
+    // "This side up / handle with care" markings
     g.fillStyle("#2b221a");
     g.font("700 20px system-ui, sans-serif");
     g.fillText("▲▲", 184, 214);
@@ -128,12 +128,12 @@ const TexturePtr& barrelSteelTexture() {
     Ctx2D g = cv.getContext2D();
     g.fillStyle("#1d5a8a");
     g.fillRect(0, 0, 256, 256);
-    // Металлическая шагрень и лёгкие потёртости краски
+    // Metallic orange-peel finish and light paint scuffs
     for (int i = 0; i < 48; i++) {
       g.fillStyle((i % 2 == 0) ? "rgba(255,255,255,0.05)" : "rgba(10,20,32,0.08)");
       g.fillRect(0, i * 5.3, 256, 2.5);
     }
-    // Центральная белая маркировочная полоса с жёлтым ромбом опасности
+    // Central white marking stripe with yellow hazard diamond
     g.fillStyle("#e8ecee");
     g.fillRect(0, 96, 256, 64);
     g.fillStyle("#c83024");
@@ -170,7 +170,7 @@ const TexturePtr& suitcaseShellTexture() {
     Ctx2D g = cv.getContext2D();
     g.fillStyle("#264a72");
     g.fillRect(0, 0, 256, 256);
-    // Ребристая фактура жёсткого поликарбонатного корпуса
+    // Ribbed texture of a hard polycarbonate shell
     for (int i = 0; i < 16; i++) {
       const double x = i * 16.0;
       g.fillStyle("rgba(255,255,255,0.12)");
@@ -191,14 +191,14 @@ const TexturePtr& palletWrapTexture() {
     Ctx2D g = cv.getContext2D();
     g.fillStyle("#b88856");
     g.fillRect(0, 0, 256, 256);
-    // Сложенные коробки под полупрозрачной стрейч-плёнкой
+    // Stacked boxes under translucent stretch wrap
     g.strokeStyle("#6b4b28");
     g.lineWidth(4);
     g.strokeRect(4, 4, 120, 120);
     g.strokeRect(130, 4, 122, 120);
     g.strokeRect(4, 130, 120, 122);
     g.strokeRect(130, 130, 122, 122);
-    // Блеск диагональной стрейч-плёнки
+    // Specular sheen of diagonal stretch wrap
     g.fillStyle("rgba(236,244,252,0.26)");
     g.fillRect(0, 22, 256, 212);
     g.strokeStyle("rgba(255,255,255,0.34)");
@@ -249,7 +249,7 @@ std::shared_ptr<Group> makePlacedCargoMesh(const std::string& kind) {
     band1->position.set(0, 0.055, 0);
     auto band2 = make<Mesh>(boxGeometry(0.48, 0.045, 0.48), slat);
     band2->position.set(0, 0.305, 0);
-    // Металлические уголки жёсткости на 4 рёбрах ящика
+    // Metal reinforcing corners on the 4 crate edges
     for (const double sx : {-0.232, 0.232}) {
       for (const double sz : {-0.232, 0.232}) {
         auto corner = make<Mesh>(boxGeometry(0.032, 0.37, 0.032), darkSteel);
@@ -263,7 +263,7 @@ std::shared_ptr<Group> makePlacedCargoMesh(const std::string& kind) {
     auto body = make<Mesh>(boxGeometry(0.44, 0.24, 0.32), shell);
     body->position.set(0, 0.125, 0);
     body->castShadow = true;
-    // Центральная молния-окантовка, алюминиевые накладки углов, выдвижная ручка и замки TSA
+    // Central zipper trim, aluminum corner guards, telescopic handle, and TSA locks
     auto zipSeam = make<Mesh>(boxGeometry(0.448, 0.024, 0.328), darkSteel);
     zipSeam->position.set(0, 0.125, 0);
     auto handle = make<Mesh>(boxGeometry(0.14, 0.032, 0.035), darkSteel);
@@ -284,7 +284,7 @@ std::shared_ptr<Group> makePlacedCargoMesh(const std::string& kind) {
   } else if (kind == "pallet") {
     static MaterialPtr wood = lambert({.color = Color(0xbd9562), .map = crateWoodTexture()});
     static MaterialPtr wrap = phong({.color = Color(0xffffff), .map = palletWrapTexture(), .specular = Color(0xc8d8e8), .shininess = 62});
-    // Настоящий европоддон (EPAL): нижние полозья, 9 шашек и верхний реечный настил
+    // Authentic Euro-pallet (EPAL): bottom runners, 9 blocks, and top deck boards
     for (const double sz : {-0.23, 0.0, 0.23}) {
       auto runner = make<Mesh>(boxGeometry(0.74, 0.022, 0.09), wood);
       runner->position.set(0, 0.011, sz);
@@ -303,7 +303,7 @@ std::shared_ptr<Group> makePlacedCargoMesh(const std::string& kind) {
     auto load = make<Mesh>(boxGeometry(0.68, 0.36, 0.50), wrap);
     load->position.set(0, 0.28, 0);
     load->castShadow = true;
-    // Утяжные ремни с трещотками поверх паллеты
+    // Ratchet lashing straps over the pallet
     for (const double sx : {-0.20, 0.20}) {
       auto strap = make<Mesh>(boxGeometry(0.028, 0.375, 0.515), strapMat);
       strap->position.set(sx, 0.28, 0);
@@ -316,7 +316,7 @@ std::shared_ptr<Group> makePlacedCargoMesh(const std::string& kind) {
     auto cyl = make<Mesh>(cylinderGeometry(0.18, 0.18, 0.56, 18), drum);
     cyl->position.set(0, 0.28, 0);
     cyl->castShadow = true;
-    // Закатанные кромки (chimes), два рёбра жёсткости и пробки заливной горловины сверху
+    // Rolled chimes, two rolling hoops, and top bung plugs
     for (const double ry : {0.015, 0.18, 0.38, 0.545}) {
       auto r = make<Mesh>(torusGeometry(0.182, 0.014, 8, 18)->rotateX(PI * 0.5).shared_from_this(), rib);
       r->position.set(0, ry, 0);
@@ -328,7 +328,7 @@ std::shared_ptr<Group> makePlacedCargoMesh(const std::string& kind) {
     bungVent->position.set(-0.08, 0.563, -0.02);
     g->add(cyl, bungMain, bungVent);
   } else if (kind == "luggage") {
-    // Аэродинамический автобокс на крышу со скошенным носом, глянцем, замками и поперечинами багажника
+    // Aerodynamic roof cargo box with tapered nose, gloss finish, latches, and roof-rack crossbars
     static MaterialPtr roofBox = phong({.color = Color(0x23272e), .specular = Color(0x9aa4b0), .shininess = 78});
     static MaterialPtr roofBase = lambert({.color = Color(0x181a1f)});
     auto base = make<Mesh>(boxGeometry(0.64, 0.09, 1.24), roofBase);
@@ -341,7 +341,7 @@ std::shared_ptr<Group> makePlacedCargoMesh(const std::string& kind) {
     nose->rotation.x = 0.26;
     auto strip = make<Mesh>(boxGeometry(0.645, 0.018, 1.16), chromeMat);
     strip->position.set(0, 0.122, 0.02);
-    // Алюминиевые дуги крепления под боксом
+    // Aluminum mounting bars beneath the box
     for (const double bz : {-0.36, 0.36}) {
       auto bar = make<Mesh>(boxGeometry(0.76, 0.028, 0.048), chromeMat);
       bar->position.set(0, 0.022, bz);
@@ -349,7 +349,7 @@ std::shared_ptr<Group> makePlacedCargoMesh(const std::string& kind) {
     }
     g->add(base, lid, nose, strip);
   } else {
-    // Гофрокартонная посылка со скотчем, накладной со штрихкодом и упаковочными стропами
+    // Corrugated cardboard parcel with tape, barcode label, and strapping bands
     static MaterialPtr card = lambert({.color = Color(0xffffff), .map = cardboardBoxTexture()});
     auto bx = make<Mesh>(boxGeometry(0.40, 0.32, 0.38), card);
     bx->position.set(0, 0.16, 0);

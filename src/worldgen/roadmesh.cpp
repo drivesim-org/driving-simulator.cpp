@@ -306,7 +306,7 @@ void RoadMesher::edge(const Edge& e) {
       std::vector<double> back;
       double at = half;
       if (hasKerbTop) {
-        // Полноценный 3D-бордюр из гранита: вертикальная грань -> фаска 2 см -> горизонтальная полка 15 см
+        // Full 3D granite kerb: vertical face -> 2 cm chamfer -> 15 cm horizontal top shelf
         std::vector<double> riserTop(st.size() * 3), chamfTop(st.size() * 3), kerbBack(st.size() * 3);
         for (size_t i = 0; i < st.size(); i++) {
           const Station& q = st[i];
@@ -667,7 +667,7 @@ void RoadMesher::junction(const Node& n) {
     if (!gutter.empty()) {
       std::vector<double> lifted = kerb;
       for (size_t j = 1; j < lifted.size(); j += 3) lifted[j] += PAINT_LIFT;
-      // Переносим лоток GM_SETT из Layer::mark в Layer::ground, чтобы он получал брусчатку Poly Haven.
+      // Move GM_SETT gutter from Layer::mark to Layer::ground so it receives Poly Haven cobblestone.
       addBand(ts, Layer::ground, gutter, lifted, m1(GM_SETT));
     }
     if (hasWalk) {

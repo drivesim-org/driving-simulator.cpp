@@ -228,7 +228,7 @@ bool isTrailerOrHeavyAsset(const std::string& assetId) {
   return containsAny(lo, {"trailer", "truck", "semi_", "bus_", "coach", "crane", "tractor", "fire_", "ambulance", "motorcycle"});
 }
 
-// Реестр активных ExpVehicleRig по указателю holder для точного извлечения якорей фонарей в TrafficGlow.
+// Registry of active ExpVehicleRig instances by holder pointer for exact lamp-anchor lookup in TrafficGlow.
 std::mutex& rigRegistryMutex() {
   static auto* m = new std::mutex();
   return *m;
@@ -238,7 +238,7 @@ std::unordered_map<const Object3D*, const ExpVehicleRig*>& rigRegistry() {
   return *r;
 }
 
-/** Аналитический кластер заднего фонаря с фильтрацией крышевых маркеров, нижних отражателей и точным расчётом изогнутой поверхности zSurf. */
+/** Analytic taillight cluster filtering out roof markers and lower reflectors with exact curved-surface zSurf computation. */
 struct RearLampFit {
   bool valid = false;
   double cx = 0.0;
@@ -284,7 +284,7 @@ struct RearLampFit {
 RearLampFit fitRearCluster(const std::vector<Vector3>& rawPts, double minYAll, double halfWAll, bool isBus, bool filterCenterChmsl) {
   RearLampFit out;
   if (rawPts.empty()) return out;
-  // 1) Оставляем только строгую заднюю грань фонаря (в пределах 35 см от максимального Z кластера).
+  // 1) Keep only the strict rear face of the lamp (within 35 cm of the cluster's maximum Z).
   double maxZ = -1e9;
   for (const Vector3& v : rawPts) maxZ = std::max(maxZ, v.z);
   std::vector<Vector3> pts;
@@ -294,7 +294,7 @@ RearLampFit fitRearCluster(const std::vector<Vector3>& rawPts, double minYAll, d
   }
   if (pts.empty()) pts = rawPts;
 
-  // 2) Отбрасываем центральный CHMSL, если он оказался слит с задними фонарями в LOD2 (например, e39_lod2).
+  // 2) Discard central CHMSL if it was merged with the taillights in LOD2 (e.g., e39_lod2).
   if (filterCenterChmsl && halfWAll > 0.55) {
     bool hasOuter = false;
     for (const Vector3& v : pts) {
@@ -313,7 +313,7 @@ RearLampFit fitRearCluster(const std::vector<Vector3>& rawPts, double minYAll, d
     }
   }
 
-  // 3) Отбрасываем верхние габаритные огни крыши (y > minY + 1.65), если присутствуют нижние основные фонари (y < minY + 1.55).
+  // 3) Discard upper roof marker lamps (y > minY + 1.65) when lower main lamps are present (y < minY + 1.55).
   bool hasLower = false;
   for (const Vector3& v : pts) {
     if (v.y < minYAll + 1.55) {
@@ -330,7 +330,7 @@ RearLampFit fitRearCluster(const std::vector<Vector3>& rawPts, double minYAll, d
     if (!low.empty()) pts = std::move(low);
   }
 
-  // 4) На автобусах (например, bus_citaro, где разброс по Y > 0.45 м из-за нижних катафотов) выбираем верхний основной блок фонарей.
+  // 4) On buses (e.g., bus_citaro, where Y spread > 0.45 m due to lower reflectors), pick the upper main lamp cluster.
   double yMin = 1e9, yMax = -1e9;
   for (const Vector3& v : pts) {
     yMin = std::min(yMin, v.y);
@@ -736,8 +736,8 @@ void ExpVehicleRig::bindPivots() {
         }
       }
 
-      // Считаем чистые габариты кузова без боковых зеркал и маяков/табличек на крыше,
-      // чтобы тюнинг-обвес (пороги, сплиттер, арки, диффузор) привязывался строго к панелям кузова.
+      // Compute clean body bounds excluding side mirrors and roof beacons/signs
+      // so tuning kits (side skirts, splitter, arches, diffuser) fit snugly against body panels.
       if (!containsAny(nodeLo, {"mirror", "roofsign", "roof_sign", "drivingschool", "driving_school", "lightbar", "beacon", "antenna"})) {
         const bool isFrontDoor = containsAny(nodeLo, {"door_fl", "door_fr"});
         if (!isFrontDoor) {
@@ -918,7 +918,7 @@ void ExpVehicleRig::bindPivots() {
     hasDashTop_ = true;
   }
 
-  // Создаём оверлей-плоскость скрытой (visible = false) и НЕ прячем исходный запечённый экран/приборку до вызова bindCluster/bindNavScreen.
+  // Create the overlay plane hidden (visible = false) and do NOT hide the original baked screen/cluster until bindCluster/bindNavScreen is called.
   const auto mountPlaneOverlay = [&](const ScreenPlane& sp, const char* name, double offsetN, double minW, double minH, int order) {
     const double w = std::max(minW, sp.width);
     const double h = std::max(minH, sp.height);
@@ -962,7 +962,7 @@ void ExpVehicleRig::bindPivots() {
     }
   }
 
-  // Точное смещение 0.0018 м сохраняет 3D-хромированные кольца спидометра и тахометра перед плоскостью шкал без клиппинга.
+  // Exact 0.0018 m offset preserves the 3D chrome speedometer/tachometer rings in front of the dial plane without clipping.
   if (clusterPlane.valid && inst_.root) {
     clusterOverlayMesh_ = mountPlaneOverlay(clusterPlane, "exp_gauge_cluster", 0.0018, 0.18, 0.075, 4);
     clusterSourceMesh_ = clusterPlane.sourceMesh;
@@ -992,7 +992,7 @@ void ExpVehicleRig::bindPivots() {
     };
 
     // Dual-layer bulb sprite: saturated inner core (readable even against bright white paint in daylight) + additive radial bloom halo
-    // Точный зазор +3 мм (ядро) и +6 мм (ореол) вдоль нормали исключает эффект парящих фонарей.
+    // Exact +3 mm (core) and +6 mm (halo) clearance along the normal avoids floating lamps.
     const auto addLampPair = [&](std::vector<ObjectPtr>& list, double x, double y, double z, double coreW, double coreH, double rotY, int coreHex, int haloHex, double haloSize) {
       const double nx = std::sin(rotY), nz = std::cos(rotY);
       auto core = make<Sprite>(makeGlowMat(coreHex, 0.96, false));
@@ -1045,7 +1045,7 @@ void ExpVehicleRig::bindPivots() {
       addLampPair(blinkRObjs_, halfW, minY + bodyH * 0.50, zFront * 0.38, 0.085, 0.055, PI * 0.5, 0xffa800, 0xff8800, 0.22);
     }
 
-    // Точная кластеризация задних фонарей: фильтрация крышевых маркеров, нижних катафотов и проекция на локальную изогнутую поверхность zSurf.
+    // Accurate taillight clustering: filter roof markers and lower reflectors and project onto the local curved surface zSurf.
     const RearLampFit tailFitL = fitRearCluster(rearTailLPts, minY, halfWAll, isBus, true);
     const RearLampFit tailFitR = fitRearCluster(rearTailRPts, minY, halfWAll, isBus, true);
     const RearLampFit brakeFitL = fitRearCluster(rearBrakeLPts, minY, halfWAll, isBus, true);
@@ -1072,7 +1072,7 @@ void ExpVehicleRig::bindPivots() {
     const double defRearY = fallbackRearY();
     const double defRearZ = tFitL.valid ? tFitL.cz : (tFitR.valid ? tFitR.cz : zRear);
 
-    // Привязка утопленной внутренней лампы (например, amber_bulb) к внешней поверхности рассеивателя на тех же (x, y).
+    // Snap a recessed inner bulb (e.g., amber_bulb) onto the outer lens surface at the same (x, y).
     const auto snapToOuterLens = [](double z, double qx, double qy, const RearLampFit& outer) {
       if (!outer.valid) return z;
       const double oz = outer.zSurf(qx, qy, true);
@@ -1080,7 +1080,7 @@ void ExpVehicleRig::bindPivots() {
       return z;
     };
 
-    // Задние поворотники (при отсутствии amber_bulb на LOD2 привязываются к реальному zSurf блока задних фонарей).
+    // Rear turn signals (when amber_bulb is absent on LOD2, snap to the actual zSurf of the taillight block).
     const double rTurnLX = turnFitL.valid ? turnFitL.cx : (tFitL.valid ? tFitL.box.x0 + std::min(0.06, tFitL.w * 0.25) : -halfW * 0.72);
     const double rTurnLY = turnFitL.valid ? turnFitL.cy : (tFitL.valid ? tFitL.cy : defRearY);
     const double rTurnLZ = turnFitL.valid ? snapToOuterLens(turnFitL.zSurf(rTurnLX, rTurnLY), rTurnLX, rTurnLY, tFitL)
@@ -1094,7 +1094,7 @@ void ExpVehicleRig::bindPivots() {
     addLampPair(blinkLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8800, 0.38);
     addLampPair(blinkRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8800, 0.38);
 
-    // Фонари заднего хода: НЕ синтезируем фальшивый левый фонарь, если модель имеет только правый (как европейский bus_citaro).
+    // Reverse lamps: do NOT synthesize a fake left lamp if the model only has a right one (like the European bus_citaro).
     const bool anyRevDetected = revFitL.valid || revFitR.valid;
     const bool mountRevL = anyRevDetected ? revFitL.valid : true;
     const bool mountRevR = anyRevDetected ? revFitR.valid : true;
@@ -1162,7 +1162,7 @@ void ExpVehicleRig::bindPivots() {
     addRedPair(brakeObjs_, brakeOverlayMat_, brakeHaloMat_, bLX, bLY, bLZ, bwL, bhL, 0.44);
     addRedPair(brakeObjs_, brakeOverlayMat_, brakeHaloMat_, bRX, bRY, bRZ, bwR, bhR, 0.44);
 
-    // Третий стоп-сигнал (CHMSL): монтируем только по реально найденному мешу, без захардкоженного zRear * 0.64 внутри салона.
+    // Center high-mounted stop lamp (CHMSL): mount only from a genuinely found mesh, never a hardcoded zRear * 0.64 inside the cabin.
     if (!chmslPts.empty()) {
       const RearLampFit chFit = fitRearCluster(chmslPts, minY, halfWAll, false, false);
       if (chFit.valid) {
@@ -1176,7 +1176,7 @@ void ExpVehicleRig::bindPivots() {
       }
     }
 
-    // Экспортируем точные локальные якоря задних фонарей в СК `holder` (с учётом масштаба и выравнивания по земле).
+    // Export exact local taillight anchors in `holder` space (accounting for scale and ground alignment).
     const auto toHolder = [&](double x, double y, double z) {
       return Vector3(x * rootScale_, y * rootScale_ + rootOffsetY_, z * rootScale_);
     };
@@ -1210,7 +1210,7 @@ void ExpVehicleRig::bindPivots() {
   tailgate_ = grabAny({"Tailgate", "TrailerRamp", "RearRamp"});
   landingLegs_ = grabAny({"LandingLegs", "LandingGear", "SupportLegs"});
 
-  // Рулевые и колёсные шарниры (до 8 колёс: FL, FR, RL, RR, ML, MR, RL2, RR2, включая 2-ю рулевую ось 8x8)
+  // Steering and wheel pivots (up to 8 wheels: FL, FR, RL, RR, ML, MR, RL2, RR2, including the 2nd steering axle on 8x8)
   steerFL_ = grabAny({"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_Ax1_L_Steer", "Wheel_TR_FL_Steer", "FrontFork"});
   steerFR_ = grabAny({"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_Ax1_R_Steer", "Wheel_TR_FR_Steer"});
   steerML_ = grabAny({"Wheel_ML_Steer_Pivot", "Wheel_ML_Steer", "Wheel_Steer_ML", "Wheel_SteerPivot_ML"});
@@ -1221,7 +1221,7 @@ void ExpVehicleRig::bindPivots() {
   bikeSprocket_ = grabAny({"Sprocket_F_Spin"});
   bikeCrank_ = grabAny({"Engine_Crank_Pivot"});
 
-  // 8 фиксированных слотов: 0=FL, 1=FR, 2=RL, 3=RR, 4=ML, 5=MR, 6=RL2, 7=RR2
+  // 8 fixed slots: 0=FL, 1=FR, 2=RL, 3=RR, 4=ML, 5=MR, 6=RL2, 7=RR2
   const std::array<std::initializer_list<const char*>, 8> hubNames = {{
       {"Wheel_Steer_FL", "Wheel_SteerPivot_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_Ax1_L_Steer", "Wheel_TR_FL_Steer", "Wheel_FL", "Wheel_L1", "Wheel_SpinPivot_FL", "Wheel_Spin_FL", "Wheel_FL_Spin_Pivot", "Wheel_FL_Spin", "Wheel_F_Spin"},
       {"Wheel_Steer_FR", "Wheel_SteerPivot_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_Ax1_R_Steer", "Wheel_TR_FR_Steer", "Wheel_FR", "Wheel_R1", "Wheel_SpinPivot_FR", "Wheel_Spin_FR", "Wheel_FR_Spin_Pivot", "Wheel_FR_Spin"},
@@ -1399,7 +1399,7 @@ void ExpVehicleRig::bindPivots() {
         maxRimR = std::max(maxRimR, std::hypot(v.x, v.y));
       }
     });
-    // Вычитаем половину толщины обода (~16 мм), чтобы получить точный радиус линии хвата рук.
+    // Subtract half the rim thickness (~16 mm) to obtain the exact hand-grip centerline radius.
     swRadiusRoot_ = (maxRimR > 0.10 && maxRimR < 0.35) ? std::clamp(maxRimR - 0.016, 0.13, 0.28) : 0.175;
     hasSteeringWheel_ = true;
   }
@@ -1575,7 +1575,7 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
   const double frontSteerR = steer.size() > 1 ? steer[1] : frontSteerL;
   const double rearS = (assetId_ == "forklift_25") ? frontSteerL : (assetId_ == "mobile_crane" ? -frontSteerL * 0.45 : 0.0);
 
-  // Расчёт углов поворота для всех 8 слотов (вторая рулевая ось ML/MR у 8x8 поворачивает на 0.62 * frontSteer).
+  // Compute steering angles for all 8 slots (the second steering axle ML/MR on 8x8 turns at 0.62 * frontSteer).
   wheelSteerAngle_[0] = steerFL_.ok() ? frontSteerL : 0.0;
   wheelSteerAngle_[1] = steerFR_.ok() ? frontSteerR : 0.0;
   wheelSteerAngle_[2] = steerRL_.ok() ? rearS : 0.0;
@@ -1585,7 +1585,7 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
   wheelSteerAngle_[6] = (assetId_ == "mobile_crane") ? rearS : 0.0;
   wheelSteerAngle_[7] = (assetId_ == "mobile_crane") ? rearS : 0.0;
 
-  // Отдельные рулевые узлы, не совпадающие со слотом ступицы (например, FrontFork мотоцикла или Ax3 у крана).
+  // Separate steering nodes that do not coincide with a hub slot (e.g., motorcycle FrontFork or crane Ax3).
   const auto syncExtraSteer = [&](const Pivot& p, int slot, double ang) {
     if (!p.ok()) return;
     if (slot >= 0 && slot < 8 && hubWheels_[static_cast<size_t>(slot)].ok() && hubWheels_[static_cast<size_t>(slot)].g == p.g) return;
@@ -1600,7 +1600,7 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
   syncExtraSteer(steerRL_, 2, rearS);
   syncExtraSteer(steerRR_, 3, rearS);
 
-  // Продольный диапазон осей для плавной интерполяции хода подвески на 6x6 и 8x8.
+  // Longitudinal axle span for smooth suspension-travel interpolation on 6x6 and 8x8.
   const double invScale = 1.0 / std::max(0.1, rootScale_);
   const bool hasRear2 = hubWheels_[6].ok() || hubWheels_[7].ok();
   const double zFrontRef = hasWheelRest_[0] ? wheelRestLocal_[0].z : -1.5;
@@ -1612,12 +1612,12 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
     if (!hubWheels_[i].ok() && !spinWheels_[i].ok()) continue;
     const size_t side = i % 2;  // 0 = left, 1 = right
 
-    // Вертикальный ход подвески: прямой при >= 6/8 входах или линейная интерполяция по координате Z оси на 4-колёсной физике.
+    // Vertical suspension travel: direct when >= 6/8 inputs are provided, or linear interpolation by axle Z under 4-wheel physics.
     if (!y.empty()) {
       double yVal = std::numeric_limits<double>::quiet_NaN();
       if (i < y.size() && std::isfinite(y[i])) {
         if (hasRear2 && y.size() == 4 && (i == 2 || i == 3)) {
-          // На 8x8 третья ось (RL/RR) находится между передней и крайней задней (RL2/RR2).
+          // On 8x8 the third axle (RL/RR) lies between the front and rearmost (RL2/RR2) axles.
           const double yF = y[side];
           const double yR = y[2 + side];
           const double t = hasWheelRest_[i] ? std::clamp((wheelRestLocal_[i].z - zFrontRef) / zSpan, 0.0, 1.0) : 0.72;
@@ -1645,7 +1645,7 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
       }
     }
 
-    // Вращение колеса вокруг X: прямое при полном векторе spin или согласованное со стороной на 6x6/8x8.
+    // Wheel spin around X: direct when a full spin vector is given, or matched by side on 6x6/8x8.
     if (!spin.empty()) {
       if (i < spin.size()) {
         wheelSpinAngle_[i] = spin[i];
@@ -2311,7 +2311,7 @@ ObjectPtr ExpVehicleRig::cloneDetachedPart(const std::string& part) const {
   });
   if (meshes.empty() || !box.valid()) return nullptr;
 
-  // Центрируем клонированную деталь в её центре масс (с учётом rootScale_), чтобы обломок вращался естественно.
+  // Center the cloned part at its center of mass (including rootScale_) so detached debris tumbles naturally.
   const double cx = (box.x0 + box.x1) * 0.5 * rootScale_;
   const double cy = (box.y0 + box.y1) * 0.5 * rootScale_;
   const double cz = (box.z0 + box.z1) * 0.5 * rootScale_;

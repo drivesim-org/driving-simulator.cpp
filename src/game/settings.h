@@ -474,9 +474,9 @@ inline double effectivePolyHavenRadius(const Settings& s) {
 }
 
 /**
- * 3.0.0: Эффективный предел плотности пикселей (pixelCap) по пресету графики.
- * На пресетах high и ниже ограничиваем до 1.0 (родные 1920x1080 вместо 2880x1620 на экранах 150% DPI),
- * сохраняя выбор пользователя на ultra / nomercy / custom.
+ * 3.0.0: Effective pixel-density cap (pixelCap) per graphics preset.
+ * On high presets and below, cap at 1.0 (native 1920x1080 instead of 2880x1620 on 150% DPI screens),
+ * preserving the user's choice on ultra / nomercy / custom.
  */
 inline double effectivePixelCap(const Settings& s) {
   if (s.quality == "primitive") return std::min(s.pixelCap, PRIMITIVE_RES.pixelCap);
@@ -486,9 +486,9 @@ inline double effectivePixelCap(const Settings& s) {
 }
 
 /**
- * 3.0.0: Эффективный WebGL2 MSAA: на пресетах high и ниже отключаем 4x MSAA по умолчанию
- * (критическая потеря пропускной способности iGPU в WebGL2); на ultra / nomercy / custom
- * сохраняем пользовательское значение s.antialias.
+ * 3.0.0: Effective WebGL2 MSAA: disable 4x MSAA by default on high presets and below
+ * (severe iGPU bandwidth penalty in WebGL2); on ultra / nomercy / custom
+ * preserve the user's s.antialias setting.
  */
 inline bool effectiveWebglAntialias(const Settings& s) {
   if (!s.antialias) return false;

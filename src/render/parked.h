@@ -28,7 +28,7 @@ class ParkedCarRenderer {
  public:
   /** near by in detail (medium graphics and above) */
   bool detail = true;
-  /** 2.7.2 / 3.0.0: контейнер для GPU-инстансированных 3D-припаркованных машин (добавляется в сцену из Game) */
+  /** 2.7.2 / 3.0.0: container for GPU-instanced 3D parked cars (added to the scene from Game) */
   const std::shared_ptr<Group> expGroup = make<Group>();
 
   ParkedCarRenderer();

@@ -159,7 +159,7 @@ std::string fileLayer(const std::string& overlay) {
   // (N6: the details of the facades of buildings made anew are the tile's details; the pictures on them its skins)
   if (overlay == "fdet") return overlay;
   if (overlay.rfind("skin:", 0) == 0) {
-    // Снимаем служебные суффиксы #s / #p<N> с накладных дорожных и грунтовых патчей для совместимости с запеканием.
+    // Strip internal #s / #p<N> suffixes from road/ground overlay patches for bake compatibility.
     const size_t hash = overlay.find('#', 5);
     return hash == std::string::npos ? overlay : overlay.substr(0, hash);
   }

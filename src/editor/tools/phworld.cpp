@@ -182,8 +182,8 @@ const std::vector<PhWorldTexture>& phWorldExtraTextures() {
 
 const std::vector<PhWorldTree>& phWorldTrees() {
   static const auto* list = new std::vector<PhWorldTree>{
-      // Полноразмерные CC0-модели: кустарник, хвойное и лиственное дерево
-      // (при наличии предсобранных GLB в game_assets используются они, иначе Poly Haven API).
+      // Full-size CC0 models: bush, conifer, and broadleaf tree
+      // (use prebuilt GLBs from game_assets when present, otherwise fall back to the Poly Haven API).
       {"shrub_02", "Shrub 02", "Rico Cilliers", 2, -1, "shrub_european"},
       {"fir_tree_01", "Fir Tree 01", "Rico Cilliers, Rob Tuytel", 1, -1, "tree_conifer"},
       {"tree_small_02", "Tree Small 02", "Rico Cilliers, Rob Tuytel", 0, 3, "tree_broadleaf"},

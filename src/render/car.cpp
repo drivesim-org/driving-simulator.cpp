@@ -560,7 +560,7 @@ void CarExterior::setPaint(int color) {
   paintHex_ = color;
   paint->color.setHex(color);
   if (ink) ink->color.setHex(inkFor(color));
-  // Передаём цвет в expRig_ даже до завершения асинхронной загрузки GLB, чтобы окраска не терялась.
+  // Forward the paint color to expRig_ even before async GLB loading finishes so the tint is not lost.
   if (expRig_) expRig_->setPaint(color);
 }
 
@@ -1542,7 +1542,7 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
   // 2.7.0 / 2.7.1: sync experimental 3D Blender car model (Passat B5 GP default for class B, or chosen car)
   const std::string assetId = VehicleStream::carAssetId(exterior.dims.shape ? exterior.dims.shape->id : "");
   VehicleStream::get().setPinnedAsset(assetId);
-  // Сохраняем пользовательский цвет кузова (например, из TuningKitRig) при ленивой подгрузке GLB.
+  // Preserve custom body paint (e.g. from TuningKitRig) during lazy GLB loading.
   const int customPaint = (exterior.paint && exterior.paint->color.getHex() != 0xc9cdd2) ? exterior.paint->color.getHex() : -1;
   const bool expOn = exterior.syncExperimental(assetId, ModelLod::Full, customPaint);
   const auto isKeptMirrorPart = [&](const ObjectPtr& ch) {

@@ -774,7 +774,7 @@ struct PeopleRenderer::ExpHuman {
   bool syncModel(const std::string& wantedAsset, ModelLod wantedLod) {
     VehicleStream& stream = VehicleStream::get();
     const uint64_t ver = stream.version();
-    // Пропускаем пересборку только если уже загружен точный wantedLod или этот же wantedLod уже запрашивался при текущей версии потока
+    // Skip rebuilding only if the exact wantedLod is already loaded or this same wantedLod was already requested at the current stream version
     if (loaded && assetId == wantedAsset && (activeLod == wantedLod || (seenVer == ver && lastWantedLod == wantedLod))) {
       root->visible = true;
       return true;
@@ -792,7 +792,7 @@ struct PeopleRenderer::ExpHuman {
       root->visible = false;
       return false;
     }
-    // Принимаем и повышение, и понижение LOD (Full -> Mid/Far), если полученный уровень ближе к wantedLod
+    // Accept both LOD upgrades and downgrades (Full -> Mid/Far) when the received level is closer to wantedLod
     if (loaded && assetId == wantedAsset) {
       const int curDist = std::abs(static_cast<int>(activeLod) - static_cast<int>(wantedLod));
       const int gotDist = std::abs(static_cast<int>(gotLod) - static_cast<int>(wantedLod));
@@ -860,7 +860,7 @@ struct PeopleRenderer::ExpHuman {
   void applyLook(const Look& L) {
     if (paintedLookId == L.id) return;
     paintedLookId = L.id;
-    // Изменение Material::color передаётся через uniform diffuse на каждый draw; needsUpdate() вызывать нельзя (сбрасывает кэш программ)
+    // Material::color changes are sent via the diffuse uniform on every draw; do not call needsUpdate() (it resets the program cache)
     const auto tint = [](const std::vector<MaterialPtr>& mats, const Color& c) {
       for (const MaterialPtr& m : mats) {
         m->color.copy(c);
@@ -1218,7 +1218,7 @@ int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const
   if (expSlot) {
     const double dist = view ? std::hypot(p.x - view->position.x, p.z - view->position.z)
                              : (hasViewPos_ ? std::hypot(p.x - viewPos_[0], p.z - viewPos_[1]) : 12.0);
-    // Учитываем VehicleStream::lodBias() (на High жестче пороги Full / Mid)
+    // Account for VehicleStream::lodBias() (stricter Full / Mid thresholds on High)
     const int bias = VehicleStream::lodBias();
     const double fullCut = bias >= 2 ? 7.0 : (bias == 1 ? 10.0 : 24.0);
     const double midCut = bias >= 2 ? 16.0 : (bias == 1 ? 22.0 : 42.0);

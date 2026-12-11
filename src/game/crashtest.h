@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 3.0.0 (Pillar 7): Интерактивный режим краш-теста (полигон Euro NCAP / BeamNG).
+ * 3.0.0 (Pillar 7): Interactive crash-test mode (Euro NCAP / BeamNG proving ground).
  *
- * Поддерживает 7 инженерных препятствий Euro NCAP (`concreteWall`, `offsetBarrier`, `rigidPole`,
- * `oncomingCar`, `oncomingTruck`, `rampWall`, `fluidBarrels`), разгон автомобиля игрока (10..250 км/ч)
- * и встречного транспорта (0..160 км/ч), реальные 3D Blender GLB встречные автомобили (`golf4`/`bora`,
- * `box_truck_12t`) с собственной живой мягкотельной деформацией (`VehicleDamageRig`), замедление времени
- * (F8), телеметрию удара и мгновенный ремонт (T).
+ * Supports 7 Euro NCAP engineering obstacles (`concreteWall`, `offsetBarrier`, `rigidPole`,
+ * `oncomingCar`, `oncomingTruck`, `rampWall`, `fluidBarrels`), player vehicle launch (10..250 km/h)
+ * and oncoming traffic (0..160 km/h), real 3D Blender GLB oncoming vehicles (`golf4`/`bora`,
+ * `box_truck_12t`) with their own live soft-body deformation (`VehicleDamageRig`), slow motion
+ * (F8), impact telemetry, and instant repair (T).
  */
 #pragma once
 
@@ -28,11 +28,11 @@ class VehicleDamageRig;
 struct CrashTestConfig {
   /** 'concreteWall' | 'offsetBarrier' | 'rigidPole' | 'oncomingCar' | 'oncomingTruck' | 'rampWall' | 'fluidBarrels' */
   std::string obstacle = "concreteWall";
-  /** скорость запуска автомобиля игрока (км/ч, 10..250) */
+  /** Player vehicle launch speed (km/h, 10..250) */
   double vehicleSpeedKmh = 70.0;
-  /** скорость встречного автомобиля/грузовика (км/ч, 0..160) */
+  /** Oncoming car/truck speed (km/h, 0..160) */
   double obstacleSpeedKmh = 50.0;
-  /** коэффициент замедления времени (1.0 | 0.25 | 0.10), переключается клавишей F8 */
+  /** Slow-motion time scale (1.0 | 0.25 | 0.10), toggled with F8 */
   double timeScale = 1.0;
 };
 
@@ -49,25 +49,25 @@ class CrashTestSession {
   CrashTestSession();
   ~CrashTestSession();
 
-  /** Построить полосу полигона Euro NCAP и препятствие впереди `(originX, originY, originZ)` по курсу `yaw`. */
+  /** Build the Euro NCAP proving-ground lane and obstacle ahead of `(originX, originY, originZ)` along `yaw`. */
   void setup(double originX, double originY, double originZ, double yaw, const CrashTestConfig& cfg);
 
-  /** Запустить автомобиль игрока со скоростью `config.vehicleSpeedKmh` на препятствие (и встречный транспорт). */
+  /** Launch the player vehicle at `config.vehicleSpeedKmh` toward the obstacle (and oncoming traffic). */
   void launch(Vehicle& v);
 
-  /** Шаг физики препятствия и проверка столкновения; возвращает `LocalImpact` для автомобиля игрока. */
+  /** Step obstacle physics and test for impact; returns `LocalImpact` for the player vehicle. */
   std::vector<LocalImpact> step(Vehicle& v, double dt, std::vector<Vector3>* outSpillPts = nullptr);
 
-  /** Переключить режим замедления (1.0 -> 0.25 -> 0.10 -> 1.0). */
+  /** Cycle slow-motion scale (1.0 -> 0.25 -> 0.10 -> 1.0). */
   double cycleSlowMo();
 
-  /** Очистить объекты полигона и выйти из режима краш-теста. */
+  /** Clear proving-ground objects and exit crash-test mode. */
   void stop();
 
-  /** Строка телеметрии краш-теста для HUD. */
+  /** Crash-test telemetry string for the HUD. */
   std::string telemetryLine(const VehicleHealth& health) const;
 
-  /** Диагностика состояния встречного автомобиля (для тестов и отладки). */
+  /** Diagnostics for the oncoming vehicle state (for tests and debugging). */
   const VehicleHealth& oncomingHealth() const { return oncomingHealth_; }
   bool oncomingGlbActive() const;
   const VehicleDamageRig* oncomingDamage() const { return oncomingDamage_.get(); }
@@ -79,11 +79,11 @@ class CrashTestSession {
   void syncOncomingRig(double dt);
 
   double ox_ = 0, oy_ = 0, oz_ = 0, yaw_ = 0;
-  double fx_ = 0, fz_ = -1;  // единичный вектор вперёд
-  double rx_ = 1, rz_ = 0;   // единичный вектор вправо
-  double obsDist_ = 44.0;    // дистанция до препятствия вдоль оси полигона
-  double obsLat_ = 0.0;      // поперечное смещение (40% ODB и трамплин)
-  double obsVel_ = 0.0;      // скорость препятствия навстречу игроку (м/с)
+  double fx_ = 0, fz_ = -1;  // unit forward vector
+  double rx_ = 1, rz_ = 0;   // unit right vector
+  double obsDist_ = 44.0;    // distance to obstacle along the proving-ground axis
+  double obsLat_ = 0.0;      // lateral offset (40% ODB and launch ramp)
+  double obsVel_ = 0.0;      // obstacle speed toward the player (m/s)
   double obsHalfW_ = 1.6;
   double obsHalfL_ = 0.7;
   bool obsPole_ = false;
@@ -98,7 +98,7 @@ class CrashTestSession {
   std::shared_ptr<Group> oncomingFallback_;
   std::vector<std::shared_ptr<Group>> oncomingFallbackWheels_;
 
-  // Порядок важен: oncomingDamage_ уничтожается раньше oncomingRig_!
+  // Destruction order matters: oncomingDamage_ must be destroyed before oncomingRig_!
   std::unique_ptr<ExpVehicleRig> oncomingRig_;
   VehicleHealth oncomingHealth_;
   std::unique_ptr<VehicleDamageRig> oncomingDamage_;

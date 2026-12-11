@@ -101,7 +101,7 @@ BeamFrameResult BeamPlay::frame(const BeamFrame& f) {
     streetLights_->update(f.streetLamps, refPos, dk, lampBudget);
   }
   if (f.camera) {
-    // Синхронизируем фазу мигания поворотников с TrafficRenderer / EmergencyFleet (floor(time * 3) % 2 == 0).
+    // Synchronize turn-signal blink phase with TrafficRenderer / EmergencyFleet (floor(time * 3) % 2 == 0).
     const double blinkTime = glow.hasSimTime() ? glow.simTime() : clock_;
     const bool blinkPhase = std::fmod(std::floor(blinkTime * 3.0), 2.0) == 0.0;
     std::vector<GlowCar> glowCars;

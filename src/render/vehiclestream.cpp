@@ -44,7 +44,7 @@ gltf::MaterialMaker makeVehicleMaterialMaker(const std::shared_ptr<const gltf::H
     // Keep translucent glass and pure emissive lamps on standard shaded materials so alpha/emissive stay crisp.
     const bool isGlass = of.alphaMode == "BLEND";
     const bool hasEmissive = of.emissive[0] > 0.25 || of.emissive[1] > 0.25 || of.emissive[2] > 0.25 || of.emissiveTex >= 0;
-    // Расширенный порог roughness <= 0.96, чтобы потолок (beige_headliner 0.92), алькантара и мягкий пластик салона получали плавный PBR-шейдинг.
+    // Widened roughness <= 0.96 threshold so headliners (beige_headliner 0.92), alcantara, and soft cabin plastics get smooth PBR shading.
     const bool wantPbr = !isGlass && !hasEmissive && (of.normalTex >= 0 || of.roughTex >= 0 || of.roughness <= 0.96 || of.metallic > 0.05);
     if (!wantPbr) return nullptr;
 
@@ -409,7 +409,7 @@ void compactVehicleHierarchy(gltf::BuiltHierarchy& built, const std::string& id,
   built.root->updateMatrixWorld(true);
 }
 
-/** Отключаем самозатенение на интерьерных и кузовных мешах ТС, чтобы исключить зубчатый shadow acne в салоне. */
+/** Disable self-shadowing on vehicle interior and body meshes to avoid jagged shadow acne inside the cabin. */
 void sanitizeVehicleShadows(gltf::BuiltHierarchy& built, bool isHuman) {
   if (!built.root) return;
   built.root->traverse([&](Object3D& o) {
@@ -425,7 +425,7 @@ void sanitizeVehicleShadows(gltf::BuiltHierarchy& built, bool isHuman) {
   });
 }
 
-/** Приблизительный объём CPU/GPU-памяти (геометрия + декодированные текстуры с мипмапами) одного шаблона. */
+/** Approximate CPU/GPU memory footprint (geometry + decoded mipmapped textures) of one template. */
 size_t estimateTemplateBytes(const gltf::BuiltHierarchy& built, const gltf::HierarchyModel& model) {
   size_t total = 4096u + model.nodes.size() * 256u;
   if (built.root) {
@@ -514,7 +514,7 @@ void VehicleStream::evictIfNeeded(const Key& keepKey) {
     }
     return best;
   };
-  // Сначала вытесняем неиспользуемые LOD0 (Full) сторонних моделей, затем LOD1 (Mid), сохраняя лёгкие Far-силуэты.
+  // Evict unused LOD0 (Full) templates of other models first, then LOD1 (Mid), keeping lightweight Far silhouettes.
   while (cacheBytes_ > maxCacheBytes_) {
     auto victim = pickVictim(static_cast<int>(ModelLod::Full), false);
     if (victim == cache_.end()) victim = pickVictim(static_cast<int>(ModelLod::Mid), false);

@@ -183,8 +183,8 @@ std::string stripResTag(std::string stem) {
 }
 
 /**
- * Поиск PNG-диффуза с альфа-каналом в дереве файлов Poly Haven, чтобы материалы
- * с alphaMode == "MASK"/"BLEND" не получали 3-канальный JPEG (чёрные квадраты листвы).
+ * Search the Poly Haven file tree for a PNG diffuse map with an alpha channel so materials
+ * with alphaMode == "MASK"/"BLEND" do not receive 3-channel JPEGs (black foliage quads).
  */
 std::string findAlphaPngUrl(const Json& files, const Json& gInclude, const std::string& uri, const std::string& res) {
   const std::string stem = stemOfFile(uri);
@@ -570,8 +570,8 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
   got += static_cast<double>(main.body.size());
   if (progress) progress(got, total);
 
-  // Определяем текстуры, привязанные к материалам с alphaMode == "MASK"/"BLEND":
-  // для них предпочитаем PNG с альфа-каналом вместо 3-канального JPEG.
+  // Identify textures bound to materials with alphaMode == "MASK"/"BLEND":
+  // prefer alpha-channel PNG over 3-channel JPEG for these.
   std::vector<std::string> alphaUris;
   {
     Json doc;

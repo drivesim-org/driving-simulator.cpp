@@ -79,13 +79,13 @@ class VehicleStream {
   /** Clear cached templates and failure state (for tests). */
   void clear();
 
-  /** Настроить лимит памяти LRU-кеша шаблонов (байты; по умолчанию ~160 МБ для защиты WASM от OOM). */
+  /** Configure LRU template cache memory limit (bytes; default ~160 MB to protect WASM from OOM). */
   void setMaxCacheBytes(size_t maxBytes);
   size_t maxCacheBytes() const { return maxCacheBytes_; }
   size_t cacheBytes() const { return cacheBytes_; }
-  /** Проверить, находится ли шаблон `(id, lod)` в оперативном LRU-кеше. */
+  /** Check whether template `(id, lod)` is currently resident in the LRU cache. */
   bool hasCached(const std::string& id, ModelLod lod) const;
-  /** Закрепить основной ассет игрока, чтобы LRU не выгружал его детализацию при переполнении кеша. */
+  /** Pin the player's primary asset so LRU eviction does not unload its detail on cache overflow. */
   void setPinnedAsset(const std::string& id);
 
   /** Pick the desired LOD tier from camera distance (metres) and whether this is the player's own vehicle. */

@@ -37,10 +37,10 @@ class Renderer;
 
 /** the triangles the full models near the viewer may have together */
 inline constexpr double TREE_FULL_BUDGET_DESKTOP = 1.5e6;
-/** облегчённый бюджет полных 3D-деревьев для пресета High / iGPU */
+/** Lightweight budget of full 3D trees for High / iGPU preset */
 inline constexpr double TREE_FULL_BUDGET_HIGH = 4.5e5;
 inline constexpr double TREE_FULL_BUDGET_PHONE = 3e5;
-/** лимиты экземпляров среднего LOD для десктопа и High/iGPU */
+/** Mid-LOD instance limits for desktop and High/iGPU */
 inline constexpr size_t TREE_MID_CAP_DESKTOP = 80;
 inline constexpr size_t TREE_MID_CAP_HIGH = 48;
 /** the lighter copy's triangles at most */
@@ -48,7 +48,7 @@ inline constexpr double TREE_MID_TRIANGLES_DESKTOP = 12000;
 inline constexpr double TREE_MID_TRIANGLES_PHONE = 3000;
 /** How many trees of a model of `triangles` are drawn in full near the viewer (1 … 48). */
 int treeFullCount(double triangles, bool phone);
-/** Бюджет полных деревьев с учётом облегчённого режима High/iGPU (`simplified`). */
+/** Full-tree budget accounting for the lightweight High/iGPU mode (`simplified`). */
 int treeFullCount(double triangles, bool phone, bool simplified);
 
 /**
@@ -81,7 +81,7 @@ class TreeModelRenderer {
   Renderer* renderer = nullptr;
   /** a phone: the smaller budget, lighter copies and pictures */
   bool phone = false;
-  /** облегчённый режим High / iGPU: более строгие бюджеты full/mid LOD */
+  /** Lightweight High / iGPU mode: stricter full/mid LOD budgets */
   bool simplified = false;
   /** the full models throw shadows (the game's graphics setting for its trees; mid LOD never casts shadows) */
   bool shadows = true;
@@ -97,7 +97,7 @@ class TreeModelRenderer {
   void setShadows(bool on);
   /** Apply seasonal tinting (spring freshness, autumn warmth, winter frost) to replaced tree foliage & impostors. */
   void setSeason(const TreeSeasonTint& tint);
-  /** Передать актуальные uniform-переменные неба/солнца для согласования дымки LOOK_FOG на листве и импосторах. */
+  /** Upload current sky/sun uniforms to synchronize LOOK_FOG haze on foliage and impostors. */
   void setSky(const UniformPtr& sunDir, const UniformPtr& sunColor);
 
   /** The things of a tile that stand for trees (patch::isTreeModel) – the tile's earlier ones replaced. */

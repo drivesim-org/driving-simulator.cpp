@@ -43,7 +43,7 @@ struct ExpCranePose {
   double anemometer = 0;
 };
 
-/** Точные локальные координаты задних фонарей GLB в СК `holder` (масштабированы и прижаты к поверхности). */
+/** Exact local GLB taillight coordinates in `holder` space (scaled and flush with the surface). */
 struct LampAnchors {
   bool valid = false;
   bool hasTailL = false;
@@ -162,29 +162,29 @@ class ExpVehicleRig {
   /** Toggle static fallback mirror glass visibility when live mirrors are active without a dedicated GLB mirror glass mesh. */
   void setLiveMirrorsActive(bool active);
 
-  /** Повреждение колеса: скрывает оторванное колесо и задаёт развал/схождение погнутой подвески (углы 0..7: FL,FR,RL,RR,ML,MR,RL2,RR2). */
+  /** Wheel damage: hides a detached wheel and sets camber/toe of bent suspension (corners 0..7: FL,FR,RL,RR,ML,MR,RL2,RR2). */
   void setWheelDamage(int corner, bool detached, double camberRad);
   bool wheelDetached(int corner) const;
   double wheelCamber(int corner) const;
 
-  /** Скрыть или восстановить оторванную кузовную деталь GLB (`hood`, `doorFL`/`doorL`, `doorFR`/`doorR`, `doorRL`, `doorRR`, `trunk`). */
+  /** Hide or restore a detached GLB body panel (`hood`, `doorFL`/`doorL`, `doorFR`/`doorR`, `doorRL`, `doorRR`, `trunk`). */
   void setPartDetached(const std::string& part, bool detached);
-  /** Клонировать реальную геометрию кузовной детали GLB (центрированную в локальной СК) для отлетающего обломка. */
+  /** Clone real GLB body-panel geometry (centered in local space) for flying debris. */
   ObjectPtr cloneDetachedPart(const std::string& part) const;
-  /** Сбросить все визуальные повреждения колёс и оторванных деталей. */
+  /** Reset all visual wheel damage and detached panel states. */
   void clearDamage();
 
-  /** Точные локальные координаты центра и радиуса рулевого колеса GLB в системе координат `holder`. */
+  /** Exact local coordinates of the GLB steering-wheel center and radius in `holder` space. */
   bool steeringWheelLocal(Vector3& outCenter, double& outRadius) const;
-  /** Наклон рулевой колонки GLB вокруг оси X (рад). */
+  /** GLB steering-column tilt around the X axis (rad). */
   double steeringWheelTilt() const { return hasSteeringWheel_ ? swTilt_ : -0.36; }
-  /** Точные локальные границы (min/max) модели GLB в системе координат `holder` (без смещения клиренса). */
+  /** Exact local bounds (min/max) of the GLB model in `holder` space (without ride-height offset). */
   bool localBounds(Vector3& outMin, Vector3& outMax) const;
-  /** Точные локальные координаты ступицы и радиус колеса GLB (углы 0..7) в системе координат `holder`. */
+  /** Exact local hub coordinates and radius of a GLB wheel (corners 0..7) in `holder` space. */
   bool wheelLocalPos(int corner, Vector3& outPos, double& outRadius) const;
-  /** Скрыть штатные колёса GLB (например, при установке 18" спортивных дисков в TuningKitRig). */
+  /** Hide stock GLB wheels (e.g. when fitting 18" sport rims in TuningKitRig). */
   void setHideWheels(bool hide);
-  /** Сместить кузов по вертикали (например, занижение койловерами) с сохранением контакта колёс с дорогой. */
+  /** Offset body vertically (e.g. coilover lowering) while keeping wheel contact with the road. */
   void setBodyRideOffset(double dy);
   double bodyRideOffset() const { return bodyRideOffsetY_; }
 
@@ -200,10 +200,10 @@ class ExpVehicleRig {
   /** Lookup an arbitrary named node in the instantiated GLB (for tests & specialized hooks). */
   std::shared_ptr<Group> node(const std::string& name) const;
 
-  /** Точные локальные якоря задних фонарей GLB в СК `holder`. */
+  /** Exact local GLB taillight anchors in `holder` space. */
   const LampAnchors& rearLampAnchors() const { return rearAnchors_; }
 
-  /** Поиск активного `ExpVehicleRig` по его группе `holder`. */
+  /** Look up an active `ExpVehicleRig` by its `holder` group. */
   static const ExpVehicleRig* findByHolder(const Object3D* holder);
 
  private:
@@ -316,7 +316,7 @@ class ExpVehicleRig {
   Pivot rearDoorL_, rearDoorR_, tailgate_, landingLegs_;
   Pivot steerFL_, steerFR_, steerML_, steerMR_, steerRL_, steerRR_;
   Pivot bikeSteer_, bikeSprocket_, bikeCrank_;
-  // 8 слотов колёс: 0=FL, 1=FR, 2=RL, 3=RR, 4=ML, 5=MR, 6=RL2, 7=RR2
+  // 8 wheel slots: 0=FL, 1=FR, 2=RL, 3=RR, 4=ML, 5=MR, 6=RL2, 7=RR2
   std::array<Pivot, 8> hubWheels_;
   std::array<Pivot, 8> spinWheels_;
   Pivot steeringWheel_, navScreen_;

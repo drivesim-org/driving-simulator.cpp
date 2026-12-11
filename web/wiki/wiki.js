@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  // Поддерживаемые языки (строго совпадают с maureranton.com)
+  // Supported languages (strictly matching maureranton.com)
   const SUPPORTED_LANGS = ['en', 'de', 'ru', 'es', 'fr'];
   const STORAGE_KEY = 'drivesim_wiki_lang';
   const SECTION_IDS = ['overview', 'vehicles', 'modes', 'mechanics', 'tuning', 'autopilot', 'editor', 'graphics'];
@@ -13,7 +13,7 @@
     '16_gearbox_cutaway.jpg',
   ];
 
-  // Состояние приложения
+  // Application state
   const state = {
     lang: 'en',
     data: null,
@@ -26,7 +26,7 @@
     activeVehicleId: null,
   };
 
-  // Безопасное экранирование HTML
+  // Safe HTML escaping
   function esc(val) {
     return String(val ?? '')
       .replace(/&/g, '&amp;')
@@ -36,7 +36,7 @@
       .replace(/'/g, '&#39;');
   }
 
-  // Определение стартового языка: ?lang -> localStorage -> navigator.language -> en
+  // Initial language detection: ?lang -> localStorage -> navigator.language -> en
   function detectInitialLang() {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -62,7 +62,7 @@
     return 'en';
   }
 
-  // Сохранение выбранного языка в localStorage и URL (?lang=...)
+  // Persist selected language in localStorage and URL (?lang=...)
   function persistLang(lang) {
     try {
       localStorage.setItem(STORAGE_KEY, lang);
@@ -74,7 +74,7 @@
     } catch (_) {}
   }
 
-  // Векторная заглушка по типу кузова для машин без студийного рендера или при офлайн-режиме
+  // Vector placeholder silhouette by body style when offline or no studio render exists
   function svgSilhouette(bodyType) {
     const colorMap = {
       emergency: '#ef4444',
@@ -139,20 +139,20 @@
         <circle cx="62" cy="76" r="12" stroke="#cbd5e1" stroke-width="3"/><circle cx="160" cy="76" r="12" stroke="#cbd5e1" stroke-width="3"/>
       </svg>`;
     }
-    // Базовый силуэт легкового автомобиля / внедорожника
+    // Base passenger car / SUV silhouette
     return `<svg class="veh-svg-fallback" viewBox="0 0 220 110" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path d="M26 72 L36 52 L72 36 H138 L168 50 L194 56 V72 Z" stroke="${stroke}" stroke-width="3.5" stroke-linejoin="round" fill="rgba(45,127,249,0.14)"/>
       <circle cx="64" cy="76" r="13" stroke="#cbd5e1" stroke-width="3.2"/><circle cx="158" cy="76" r="13" stroke="#cbd5e1" stroke-width="3.2"/>
     </svg>`;
   }
 
-  // Ссылка на превью-изображение из репозитория driving-simulator.blend
+  // Preview image URL from the driving-simulator.blend repository
   function previewUrl(veh, file = '01_front34.jpg') {
     if (!veh.previewDir || !state.fleet) return null;
     return `${state.fleet.blendBaseUrl}/assets/${veh.previewDir}/${file}`;
   }
 
-  // Загрузка общей базы техники и языкового пакета
+  // Load shared vehicle database and active language pack
   async function loadFleet() {
     if (state.fleet) return state.fleet;
     const res = await fetch('data/vehicles.json');
@@ -170,7 +170,7 @@
     return json;
   }
 
-  // Обновление шапки, метаданных, боковой панели и заглавного блока
+  // Update header, metadata, sidebar, and hero section
   function renderChrome() {
     const d = state.data;
     document.documentElement.lang = d.lang;
@@ -192,14 +192,14 @@
     document.getElementById('modal-close').setAttribute('aria-label', d.meta.close);
     document.getElementById('mobile-menu-btn').setAttribute('aria-label', d.meta.menuToggle);
 
-    // Активная кнопка языка
+    // Active language button
     document.querySelectorAll('.lang-btn').forEach((btn) => {
       const isAct = btn.dataset.lang === d.lang;
       btn.classList.toggle('active', isAct);
       btn.setAttribute('aria-current', isAct ? 'true' : 'false');
     });
 
-    // Заглавный блок (Hero)
+    // Hero section
     document.getElementById('hero-eyebrow').textContent = d.hero.eyebrow;
     document.getElementById('hero-title').textContent = d.hero.title;
     document.getElementById('hero-lead').textContent = d.hero.lead;
@@ -209,14 +209,14 @@
       .map((s) => `<div class="stat-card"><div class="stat-val">${esc(s.value)}</div><div class="stat-lbl">${esc(s.label)}</div></div>`)
       .join('');
 
-    // Боковое меню разделов
+    // Sidebar section navigation
     const navEl = document.getElementById('sidebar-nav');
     navEl.innerHTML = SECTION_IDS.map((id) => {
       const pill = id === 'vehicles' ? `<span class="sidebar-pill">${state.fleet.vehicles.length}</span>` : '';
       return `<a class="sidebar-link" data-section="${id}" href="#${id}"><span>${esc(d.nav[id])}</span>${pill}</a>`;
     }).join('');
 
-    // Быстрые кнопки категорий автопарка в боковой панели
+    // Quick fleet category buttons in the sidebar
     const quickCats = document.getElementById('sidebar-quick-cats');
     quickCats.innerHTML = state.fleet.categories
       .map((cat) => `<button type="button" class="quick-cat-btn" data-quick-cat="${cat}">${esc(d.vehicleUi.categories[cat])}</button>`)
@@ -233,7 +233,7 @@
     });
   }
 
-  // Генерация HTML для всех 8 статей вики
+  // Generate HTML for all 8 wiki articles
   function renderArticles() {
     const d = state.data;
     const f = state.fleet;
@@ -466,7 +466,7 @@
     updateScrollSpy();
   }
 
-  // Подсчёт машин по категориям
+  // Count vehicles per category
   function categoryCounts() {
     const counts = { all: state.fleet.vehicles.length };
     for (const c of state.fleet.categories) counts[c] = 0;
@@ -474,7 +474,7 @@
     return counts;
   }
 
-  // Привязка обработчиков фильтров энциклопедии
+  // Bind encyclopedia filter event handlers
   function bindFleetControls() {
     const searchInput = document.getElementById('fleet-search');
     const sortSel = document.getElementById('fleet-sort');
@@ -494,7 +494,7 @@
     }
   }
 
-  // Отрисовка кнопок категорий и карточек автопарка
+  // Render category buttons and fleet vehicle cards
   function renderFleetGrid() {
     const d = state.data;
     const ui = d.vehicleUi;
@@ -602,7 +602,7 @@
       })
       .join('');
 
-    // Подмена сломанного внешнего изображения на векторный силуэт
+    // Replace broken external image with a vector silhouette
     grid.querySelectorAll('img[data-fallback-body]').forEach((imgEl) => {
       imgEl.addEventListener('error', () => {
         const parent = imgEl.parentElement;
@@ -618,7 +618,7 @@
     });
   }
 
-  // Вкладки справочника клавиш и управления
+  // Controls and keybindings reference tabs
   function renderControlTabs() {
     const g = state.data.articles.graphics;
     const tabsEl = document.getElementById('control-tabs');
@@ -649,7 +649,7 @@
     `;
   }
 
-  // Модальное окно подробных характеристик автомобиля
+  // Detailed vehicle specifications modal
   function openVehicleModal(vehId, pushHash = false) {
     const veh = state.fleet.vehicles.find((v) => v.id === vehId);
     if (!veh) return;
@@ -676,7 +676,7 @@
     if (veh.lod0Tris) badges.push(`<span class="mini-badge badge-licence">${esc(ui.badges.glb)} · ${veh.lod0Tris.toLocaleString()} tris</span>`);
     document.getElementById('modal-badges').innerHTML = badges.join('');
 
-    // Галерея студийных рендеров (если доступна) или SVG-силуэт
+    // Studio render gallery (when available) or SVG silhouette
     let galleryHtml = '';
     if (veh.previewDir) {
       const firstUrl = previewUrl(veh, GALLERY_FILES[0]);
@@ -704,7 +704,7 @@
       `;
     }
 
-    // Блок технических параметров
+    // Technical specifications block
     const specs = [
       [f.engine, veh.engine],
       [f.power, veh.powerPs ? `${veh.powerPs} PS` : '—'],
@@ -781,7 +781,7 @@
       </div>
     `;
 
-    // Переключение ракурсов в галерее модального окна
+    // Switch camera angles in the modal gallery
     const stageImg = document.getElementById('modal-stage-img');
     if (stageImg) {
       stageImg.addEventListener('error', () => {
@@ -816,7 +816,7 @@
     }
   }
 
-  // Глобальный быстрый поиск по статьям и всему автопарку
+  // Global quick search across articles and the full fleet
   function setupGlobalSearch() {
     const input = document.getElementById('global-search');
     const dd = document.getElementById('search-dropdown');
@@ -834,7 +834,7 @@
       }
 
       const hits = [];
-      // Поиск по 8 разделам статей
+      // Search across all 8 article sections
       for (const id of SECTION_IDS) {
         const art = state.data.articles[id];
         const blob = `${state.data.nav[id]} ${art.title} ${art.lead}`.toLowerCase();
@@ -849,7 +849,7 @@
         }
       }
 
-      // Поиск по всем 61 единицам техники
+      // Search across all 61 vehicles
       for (const v of state.fleet.vehicles) {
         const note = state.data.vehicleNotes[v.id] || {};
         const blob = `${v.id} ${v.name} ${v.manufacturer} ${v.engine} ${v.licence} ${(v.tags || []).join(' ')} ${note.where || ''} ${note.note || ''}`.toLowerCase();
@@ -909,7 +909,7 @@
     });
   }
 
-  // Мобильная шторка бокового меню
+  // Mobile sidebar drawer
   function openDrawer() {
     document.getElementById('wiki-sidebar').classList.add('open');
     document.getElementById('drawer-backdrop').hidden = false;
@@ -922,7 +922,7 @@
     document.getElementById('mobile-menu-btn').setAttribute('aria-expanded', 'false');
   }
 
-  // Подсветка активного раздела при прокрутке (scrollspy)
+  // Highlight active section while scrolling (scrollspy)
   function updateScrollSpy() {
     const offset = 120;
     let activeId = SECTION_IDS[0];
@@ -935,7 +935,7 @@
     });
   }
 
-  // Обработка якорных ссылок (#vehicles/<id> или #<section>)
+  // Handle hash links (#vehicles/<id> or #<section>)
   function handleHashRoute() {
     const raw = (window.location.hash || '').replace(/^#/, '');
     if (raw.startsWith('vehicles/')) {
@@ -951,7 +951,7 @@
     }
   }
 
-  // Переключение языка интерфейса и статей
+  // Switch UI and article language
   async function setLanguage(lang, save = true) {
     if (!SUPPORTED_LANGS.includes(lang)) lang = 'en';
     state.lang = lang;
@@ -962,19 +962,19 @@
     if (state.activeVehicleId) openVehicleModal(state.activeVehicleId, false);
   }
 
-  // Инициализация SPA
+  // Initialize SPA
   async function init() {
     try {
       await loadFleet();
       const initialLang = detectInitialLang();
       await setLanguage(initialLang, false);
 
-      // Кнопки переключения языков
+      // Language switcher buttons
       document.querySelectorAll('.lang-btn').forEach((btn) => {
         btn.addEventListener('click', () => setLanguage(btn.dataset.lang, true));
       });
 
-      // Кнопки модального окна и мобильного меню
+      // Modal and mobile menu buttons
       document.getElementById('modal-close').addEventListener('click', closeVehicleModal);
       document.getElementById('vehicle-modal').addEventListener('click', (e) => {
         if (e.target.id === 'vehicle-modal') closeVehicleModal();

@@ -12,8 +12,8 @@ namespace fs {
 
 namespace {
 
-// Желаемое ограничение стороны текстуры по умолчанию для ассетов Poly Haven (устанавливается
-// при rescale через setTextureMaxSide или по VRAM-бюджету в trimCache и применяется сразу в came()).
+// Desired default texture side limit for Poly Haven assets (set on rescale via
+// setTextureMaxSide or by the VRAM budget in trimCache, and applied immediately in came()).
 int gDesiredMaxSide = 0;
 int gLastBudgetTier = 0;
 
@@ -264,7 +264,7 @@ void AssetModels::came(const std::string& id) {
   const patch::AssetMeta* meta = patch::Assets::get().meta(id);
   if (!meta) return;
   if (meta->kind == "texture") {
-    // (текстура, запрошенная до прихода байтов: декодируем сразу с учётом активного maxSide)
+    // (texture requested before bytes arrived: decode immediately with the active maxSide)
     const auto t = textures_.find(id);
     if (t != textures_.end() && !t->second->image && !t->second->canvas && t->second->width == 0) {
       const int cap = desiredCapFor(texMaxSide_, id, meta, !t->second->srgb);
@@ -348,7 +348,7 @@ size_t AssetModels::estimatedTextureBytes() const {
 
 bool AssetModels::setTextureMaxSide(const std::string& id, int maxSide) {
   const patch::AssetMeta* meta = patch::Assets::get().meta(id);
-  // Запоминаем желаемое ограничение разрешения для вновь загружаемых текстур Poly Haven
+  // Remember the desired resolution cap for newly loaded Poly Haven textures
   if (maxSide > 0 && isPolyHavenAsset(meta) && (meta->role != "nor" || gDesiredMaxSide == 0)) {
     gDesiredMaxSide = maxSide;
   }
@@ -364,8 +364,8 @@ bool AssetModels::setTextureMaxSide(const std::string& id, int maxSide) {
 }
 
 size_t AssetModels::trimCache(size_t maxTextureBytes, size_t maxModels) {
-  // Синхронизируем ограничение стороны по умолчанию с бюджетом VRAM (даже до прихода первых ассетов Poly Haven),
-  // не перезаписывая явно заданное через setTextureMaxSide значение при повторных тиках того же бюджета
+  // Sync the default side cap with the VRAM budget (even before the first Poly Haven assets arrive),
+  // without overwriting a value explicitly set via setTextureMaxSide on repeated ticks of the same budget
   if (maxTextureBytes >= 32ull * 1024ull * 1024ull) {
     const int budgetTier = (maxTextureBytes <= 76ull * 1024ull * 1024ull) ? 512
                          : (maxTextureBytes <= 182ull * 1024ull * 1024ull ? 1024 : 2048);
@@ -455,7 +455,7 @@ MaterialPtr AssetModels::skinPatch(const std::string& id, int layerIdx) {
   if (!t) return nullptr;
   const patch::AssetMeta* meta = patch::Assets::get().meta(id);
   const std::string nor = meta ? meta->nor : std::string(), arm = meta ? meta->arm : std::string();
-  // Прогрессивный polygonOffset и мягкое альфа-смешивание без записи глубины исключают z-fighting между перекрывающимися патчами.
+  // Progressive polygonOffset and soft alpha blending without depth writes prevent z-fighting between overlapping patches.
   const MaterialParams params{
       .map = t,
       .vertexColors = true,

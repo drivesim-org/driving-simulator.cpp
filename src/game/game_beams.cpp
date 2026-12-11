@@ -83,7 +83,7 @@ void Game::headlights(double dt, VehicleModel* model) {
   f.camera = app.camera.get();
   f.heightPx = app.canvas.num("height");
   f.heightAt = [this](double x, double z) { return app.tiles->heightAt(x, z); };
-  // Собираем точные якоря задних фонарей активных 3D ExpVehicleRig из сцены трафика и спецтранспорта.
+  // Gather exact taillight anchors for active 3D ExpVehicleRig instances in traffic and emergency fleets.
   std::unordered_map<int, TrafficGlow::CarRigInfo> carRigs;
   if (night && actors && actors->group) {
     struct PlacedRig {
@@ -187,7 +187,7 @@ void Game::headlights(double dt, VehicleModel* model) {
       }
       // the street lights: the nearest four
       for (const Vector3& h : props->lampsNear(cam.x, cam.z, 4, 160)) glints.push_back({h, lamp, 0.9 * props->lampsOn()});
-      // the traffic: the nearest cars' lamps that face the camera (по сглаженной позе и точным задним координатам без вылета +0.08)
+      // the traffic: the nearest cars' lamps that face the camera (using smoothed pose and exact rear coordinates without +0.08 offset)
       if (traffic) {
         std::vector<std::pair<double, const TrafficCar*>> near;
         for (const TrafficCar* c : traffic->cars) {

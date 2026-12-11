@@ -15,7 +15,7 @@ namespace fs {
 
 namespace {
 
-/** Процедурная текстура диагонального плетения карбона 2x2 twill (64x64). */
+/** Procedural 2x2 diagonal twill carbon-fiber weave texture (64x64). */
 TexturePtr carbonTexture() {
   static TexturePtr tex;
   if (tex) return tex;
@@ -46,7 +46,7 @@ TexturePtr carbonTexture() {
   return tex;
 }
 
-/** Процедурная текстура перфорированного тормозного диска с вентиляционными слотами. */
+/** Procedural cross-drilled brake rotor texture with cooling slots. */
 TexturePtr brakeRotorTexture() {
   static TexturePtr tex;
   if (tex) return tex;
@@ -56,7 +56,7 @@ TexturePtr brakeRotorTexture() {
   g.fillStyle("#7d858f");
   g.fillRect(0, 0, S, S);
   const double cx = S * 0.5, cy = S * 0.5;
-  // Концентрические следы притирки колодок
+  // Concentric pad-wear grooves
   g.strokeStyle("rgba(230,236,242,0.35)");
   g.lineWidth(1.2);
   for (int r = 24; r <= 58; r += 4) {
@@ -64,12 +64,12 @@ TexturePtr brakeRotorTexture() {
     g.arc(cx, cy, r, 0, PI * 2.0);
     g.stroke();
   }
-  // Центральная ступица (тёмная сталь)
+  // Central rotor hat (dark steel)
   g.fillStyle("#343940");
   g.beginPath();
   g.arc(cx, cy, 22.0, 0, PI * 2.0);
   g.fill();
-  // Перфорация (отверстия сверления по спиральным лучам)
+  // Cross-drilling (perforation holes along spiral rays)
   g.fillStyle("#181b20");
   for (int arm = 0; arm < 10; arm++) {
     const double baseA = (static_cast<double>(arm) / 10.0) * PI * 2.0;
@@ -143,7 +143,7 @@ void TuningKitRig::rebuild() {
   activeParts_ = 0;
   if (!car_) return;
 
-  // Убеждаемся, что контейнер тюнинга прикреплён к PlayerCar::root.
+  // Ensure the tuning container is attached to PlayerCar::root.
   bool attached = false;
   for (const ObjectPtr& ch : car_->root->children)
     if (ch == root) attached = true;
@@ -157,19 +157,19 @@ void TuningKitRig::rebuild() {
   const CarDims& d = car_->exterior.dims;
   const CarShell& sh = car_->exterior.shell;
 
-  // Считываем реальные габариты GLB (если активна 3D-модель Blender) либо процедурной оболочки.
+  // Read actual GLB bounds (when a Blender 3D model is active) or procedural shell dimensions.
   Vector3 bMin, bMax;
   const bool hasGlbBounds = expActive && rig->localBounds(bMin, bMax);
   const double width = hasGlbBounds ? std::max(1.35, bMax.x - bMin.x) : d.width;
   const double hw = width * 0.5;
   const double minY = hasGlbBounds ? bMin.y : 0.0;
-  // Ограничиваем высоту кузова по паспортной высоте, чтобы знак FAHRSCHULE на крыше не задирал спойлер вверх.
+  // Clamp body height to nominal spec height so a roof FAHRSCHULE sign does not push the spoiler upward.
   const double bodyH = hasGlbBounds ? std::min(bMax.y - bMin.y, d.height * 1.04) : d.height;
   const double zFront = hasGlbBounds ? bMin.z : sh.zFront;
   const double zRear = hasGlbBounds ? bMax.z : sh.zRear;
   const double length = std::max(2.6, zRear - zFront);
 
-  // Реальные координаты 4 колёс и радиусы шин из GLB (или процедурные оси).
+  // Actual 4-wheel coordinates and tire radii from the GLB (or procedural axles).
   for (int i = 0; i < 4; i++) {
     const size_t idx = static_cast<size_t>(i);
     Vector3 wp;
@@ -188,7 +188,7 @@ void TuningKitRig::rebuild() {
   const double wb = std::max(1.8, wheelRestZ_[2] - wheelRestZ_[0]);
   const double wrAvg = 0.5 * (wheelRestR_[0] + wheelRestR_[2]);
 
-  // Применяем и сохраняем кастомную окраску кузова (в том числе на свежезагруженный GLB).
+  // Apply and persist custom body paint (including onto freshly loaded GLBs).
   const int bodyHex = spec_.paint >= 0 ? spec_.paint : car_->exterior.paint->color.getHex();
   if (spec_.paint >= 0) car_->exterior.setPaint(spec_.paint);
 
@@ -203,14 +203,14 @@ void TuningKitRig::rebuild() {
   static MaterialPtr caliperRed = makePbrMat(0xe02222, 0.24, 0.22);
   MaterialPtr bodyMat = makePbrMat(bodyHex, 0.16, 0.08);
 
-  // Определяем тип кузова: седан (Passat, Bora, A4, E39) vs хэтчбек/универсал (Golf IV, Polo, Avant),
-  // чтобы задний спойлер никогда не прорезал крышу или заднее стекло.
+  // Distinguish body style: sedan (Passat, Bora, A4, E39) vs hatchback/wagon (Golf IV, Polo, Avant),
+  // so the rear spoiler never clips through the roof or rear glass.
   const bool hasTrunkLid = expActive && rig->node("Trunk_Lid_Pivot") != nullptr;
   const bool hasTailgate = expActive && rig->node("Tailgate_Pivot") != nullptr;
   const bool isSaloon = hasTrunkLid || (!hasTailgate && d.tail == 2);
   const bool isWagon = (d.tail == 1);
 
-  // 1. Задний спойлер (лип-спойлер или карбоновое GT-антикрыло с учётом типа кузова)
+  // 1. Rear spoiler (lip spoiler or carbon GT wing adapted to body style)
   if (spec_.spoiler == "lip") {
     const double lipW = isSaloon ? (width * 0.78) : (width * 0.70);
     const double lipY = isSaloon ? (minY + bodyH * 0.640) : (minY + bodyH * 0.965);
@@ -249,7 +249,7 @@ void TuningKitRig::rebuild() {
     activeParts_++;
   }
 
-  // 2. Расширители арок (widebody) + пороги + передний карбоновый сплиттер вплотную к панелям кузова
+  // 2. Fender flares (widebody) + side skirts + front carbon splitter flush against body panels
   if (spec_.widebody) {
     auto wbGrp = make<Group>();
     wbGrp->name = "tuning:widebody";
@@ -264,7 +264,7 @@ void TuningKitRig::rebuild() {
       arch->castShadow = true;
       wbGrp->add(arch);
     }
-    // Пороги строго между передней и задней колёсными арками, вплотную к нижнему канту дверей
+    // Side skirts strictly between front and rear wheel arches, flush with the lower door sill
     const double skirtZ0 = wheelRestZ_[0] + wheelRestR_[0] + 0.08;
     const double skirtZ1 = wheelRestZ_[2] - wheelRestR_[2] - 0.08;
     const double skirtLen = std::max(0.8, skirtZ1 - skirtZ0);
@@ -274,7 +274,7 @@ void TuningKitRig::rebuild() {
       skirt->position.set(sx * (hw - 0.036), minY + 0.165, skirtMidZ);
       wbGrp->add(skirt);
     }
-    // Передний карбоновый сплиттер: задняя часть утоплена под нижнюю губу бампера, передняя аккуратно выступает на ~4 см
+    // Front carbon splitter: rear section tucked beneath the lower bumper lip, front protrudes cleanly by ~4 cm
     auto splitter = make<Mesh>(boxGeometry(width * 0.88, 0.026, 0.30), carbon);
     splitter->position.set(0, minY + 0.155, zFront + 0.19);
     wbGrp->add(splitter);
@@ -289,7 +289,7 @@ void TuningKitRig::rebuild() {
     (void)flareW;
   }
 
-  // 3. Задний диффузор Вентури с 5 вертикальными рёбрами (интегрирован в нижнюю юбку заднего бампера)
+  // 3. Rear Venturi diffuser with 5 vertical fins (integrated into the lower rear bumper valance)
   if (spec_.diffuser) {
     auto difGrp = make<Group>();
     difGrp->name = "tuning:diffuser";
@@ -306,7 +306,7 @@ void TuningKitRig::rebuild() {
     activeParts_++;
   }
 
-  // 4. Спортивный выхлоп из PBR-хрома (big_single / dual_sport / Passat W8 quad_w8) заподлицо с бампером
+  // 4. PBR chrome sport exhaust (big_single / dual_sport / Passat W8 quad_w8) flush with the bumper
   if (spec_.exhaust != "stock") {
     auto exhGrp = make<Group>();
     exhGrp->name = "tuning:exhaust_" + spec_.exhaust;
@@ -323,7 +323,7 @@ void TuningKitRig::rebuild() {
       addTip(-hw * 0.46, 0.044);
       addTip(hw * 0.46, 0.044);
     } else if (spec_.exhaust == "quad_w8") {
-      // Фирменный четырёхтрубный хромированный выхлоп VW Passat B5 GP W8
+      // Signature VW Passat B5 GP W8 quad chrome exhaust tips
       addTip(-hw * 0.50, 0.036);
       addTip(-hw * 0.39, 0.036);
       addTip(hw * 0.39, 0.036);
@@ -333,7 +333,7 @@ void TuningKitRig::rebuild() {
     activeParts_++;
   }
 
-  // 5. 18" низкопрофильные спортивные диски (полый профиль шины + 7 сдвоенных спиц + перфорированный тормозной диск + красный суппорт)
+  // 5. 18" low-profile sport rims (hollow tire profile + 7 twin spokes + drilled brake rotor + red caliper)
   if (spec_.lowProfile) {
     const double widen = spec_.widebody ? 0.042 : 0.012;
     const double wWidth = 0.240;
@@ -349,12 +349,12 @@ void TuningKitRig::rebuild() {
       steerGrp->name = "tuning:sportWheel_" + std::to_string(i);
       steerGrp->position.set(wheelRestX_[idx], wr, wheelRestZ_[idx]);
 
-      // Неподвижный относительно вращения колеса красный 6-поршневой суппорт (виден сквозь открытые спицы)
+      // Non-rotating red 6-piston brake caliper (visible through the open spokes)
       auto cal = make<Mesh>(boxGeometry(0.054, 0.145, 0.088), caliperRed);
       cal->position.set(sx * 0.056, 0.025, (i < 2 ? 0.130 : -0.130));
       steerGrp->add(cal);
 
-      // Вращающийся узел колеса: полая шина с боковинами, открытый обод, хромированная полка, 7 Y-пар спиц и перфорированный диск
+      // Rotating wheel assembly: hollow tire with sidewalls, open barrel, chrome lip, 7 Y-spoke pairs, and drilled rotor
       auto spinGrp = make<Group>();
       spinGrp->name = "tuning:sportWheelSpin_" + std::to_string(i);
       auto tyreTread = make<Mesh>(cylinderGeometry(wr, wr, wWidth, 28, 1, true)->rotateZ(PI * 0.5).shared_from_this(), tyreMat);
@@ -372,14 +372,14 @@ void TuningKitRig::rebuild() {
       auto centerCap = make<Mesh>(cylinderGeometry(0.030, 0.030, 0.042, 14)->rotateZ(PI * 0.5).shared_from_this(), chrome);
       centerCap->position.x = sx * (wWidth * 0.355);
 
-      // Перфорированный тормозной диск (лицевая грань с радиальным UV сверления + толщина диска)
+      // Cross-drilled brake rotor (front face with radial drilling UV + disc thickness)
       auto rotorFace = make<Mesh>(circleGeometry(rotorR, 28)->rotateY(sx > 0 ? PI * 0.5 : -PI * 0.5).shared_from_this(), rotorMat);
       rotorFace->position.x = sx * 0.044;
       auto rotorBody = make<Mesh>(cylinderGeometry(rotorR, rotorR, 0.022, 24)->rotateZ(PI * 0.5).shared_from_this(), rotorEdgeMat);
       rotorBody->position.x = sx * 0.030;
       spinGrp->add(tyreTread, sideOuter, sideInner, barrel, lipRing, hubRing, centerCap, rotorFace, rotorBody);
 
-      // 7 сдвоенных радиальных спортивных спиц от ступицы до хромированной полки обода
+      // 7 twin radial sport spokes from hub to chrome rim lip
       const double spokeLen = rimR * 0.84;
       for (int sp = 0; sp < 7; sp++) {
         const double a = (static_cast<double>(sp) / 7.0) * 2.0 * PI;
@@ -408,7 +408,7 @@ void TuningKitRig::rebuild() {
       if (w) w->visible = showProcWheels;
   }
 
-  // 6. Реальное занижение кузова койловерами (колёса остаются на дороге)
+  // 6. Real coilover body lowering (wheels stay planted on the road)
   const double dropY = std::clamp(spec_.rideHeightMm, -50.0, 30.0) * 0.001;
   if (expActive && rig) {
     rig->setBodyRideOffset(dropY);
@@ -436,13 +436,13 @@ void TuningKitRig::update(const CarVisualState& s) {
   const bool expNow = car_->exterior.experimentalActive() && rig != nullptr;
   const uint64_t bidNow = expNow ? rig->buildId() : 0;
 
-  // Если GLB подгрузился лениво уже после apply(), автоматически перепривязываем тюнинг, колёса, клиренс и окраску.
+  // If the GLB loaded lazily after apply(), automatically rebind tuning parts, wheels, ride height, and paint.
   if (expNow != builtForExp_ || bidNow != builtExpBuildId_) {
     rebuild();
     rig = car_->exterior.expRig();
   }
 
-  // Поддерживаем пользовательскую окраску, если её сбросила переинициализация.
+  // Reapply custom paint if a reinitialization reset it.
   if (spec_.paint >= 0 && expNow && rig) {
     rig->setPaint(spec_.paint);
   }
@@ -458,7 +458,7 @@ void TuningKitRig::update(const CarVisualState& s) {
     const double ws = i < s.wheelSteer.size() ? s.wheelSteer[i] : 0.0;
     const double wspin = i < s.wheelSpin.size() ? s.wheelSpin[i] : 0.0;
 
-    // Учитываем отрыв и развал погнутого колеса из ExpVehicleRig / процедурной подвески.
+    // Account for detached wheels and bent suspension camber from ExpVehicleRig / procedural suspension.
     const bool detached = rig ? rig->wheelDetached(static_cast<int>(i)) : false;
     double camber = rig ? rig->wheelCamber(static_cast<int>(i)) : 0.0;
     if (!expNow && i < car_->exterior.wheels.size() && car_->exterior.wheels[i]) {

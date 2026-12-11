@@ -1169,7 +1169,7 @@ void Game::openOffroad() {
           offroadWorldAdded = true;
         }
         repairVehicle();
-        // Поднимаем таёжную долину 192×192 м над картой мира, чтобы дорожные объекты города не просвечивали
+        // Elevate the 192x192 m taiga valley above the world map so city road objects do not poke through
         const double ox = lastGood.x, oz = lastGood.z, oy = lastGood.y + 85.0;
         offroad->start(mapId, rigId, ox, oy, oz);
         offroadView->build(*offroad);
@@ -1186,8 +1186,8 @@ void Game::openOffroad() {
         vehicle = std::move(v);
         input->setSteering(ospec.wheelbase, ospec.maxWheelAngle, SteerSpec(ospec));
         input->c.handbrake = 0;
-        // Подключаем реальный Blender GLB-внедорожник (offroad_4x4 / offroad_6x6 / offroad_8x8) через ExpVehicleRig
-        // и полностью убираем автошкольный CabinCrew (дубль-органы и инструктор выключены на время оффроада)
+        // Attach the real Blender GLB off-road vehicle (offroad_4x4 / offroad_6x6 / offroad_8x8) via ExpVehicleRig
+        // and completely hide the driving-school CabinCrew (dual controls and instructor are disabled during off-road mode)
         VehicleModel& m = this->model();
         if (!m.cabinCrew()) {
           CabinCrewState offCrew{};
@@ -1688,7 +1688,7 @@ void Game::stepDrive(double dt) {
       localHits.push_back(LocalImpact{.lx = 0.0, .ly = 1.44, .lz = 0.05, .nx = 0.0, .ny = -1.0, .nz = 0.0, .speed = v.lastBodyImpact, .impulse = v.spec.mass * v.lastBodyImpact * 0.5, .pole = false, .roof = true});
       if (v.lastBodyImpact > impact) impact = v.lastBodyImpact;
     }
-    // Физика краш-теста: бетонная стена / встречная машина / трамплин / разрыв водяных бочек
+    // Crash-test physics: concrete wall / oncoming car / launch ramp / water-barrel burst
     if (crashTest && crashTest->active) {
       std::vector<Vector3> spillPts;
       auto ctHits = crashTest->step(v, PHYS_DT, &spillPts);
@@ -1722,7 +1722,7 @@ void Game::stepDrive(double dt) {
       if (raceTrackView) raceTrackView->update(*racing, v, PHYS_DT, time);
     }
   }
-  // Синхронизируем живой Blender GLB-внедорожник (колёса 4x4/6x6/8x8, руль, оптика) и скрываем автошкольный CabinCrew
+  // Synchronize the live Blender GLB off-road vehicle (4x4/6x6/8x8 wheels, steering, lighting) and hide driving-school CabinCrew
   if (offroad && offroad->active && offroadView) {
     const OffroadRigDef* rdef = findOffroadRig(offroad->rigId);
     const OffroadRigDef& rigDef = rdef ? *rdef : offroadRigs()[0];

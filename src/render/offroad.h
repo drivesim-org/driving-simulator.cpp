@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 3.0.0 (Pillar 8): Mud / SnowRunner 3D Renderer (100% GLB + PBR окружение).
- *  - Живой деформируемый рельеф (128×128) с мировыми UV, PBR-текстурированием
- *    (грязь, мох, гравий, зернистый снег, треснувший речной лёд), картой нормалей
- *    и живым усилением влажного блеска (Fresnel + specular) в нарезанных колеях;
- *  - Внешняя долина-юбка тайги до горизонта (без обрыва в пустоту);
- *  - Анимированный шейдер речной/болотной воды (Fresnel + двух-октавная рябь по течению
- *    flowX/flowZ, береговая пена и 3D-льдины на frozen_river);
- *  - Реалистичные 3D-хвойные деревья (текстурированная кора + многоярусные альфа-лапы
- *    с мягким освещением, 2 draw call через InstancedMesh), колотые замшелые валуны,
- *    поваленные брёвна и 3D-бревенчатая гать по ячейкам OffroadSurface::LogBridge;
- *  - Единый одно-проходный Points-шейдер брызг грязи, снега и воды;
- *  - Реальные Blender GLB-внедорожники (offroad_4x4, offroad_6x6, offroad_8x8) через
- *    ExpVehicleRig (8 колёс + 2 рулевые оси, руль, фары) с процедурным фоллбэком
- *    только на время стриминга или в режиме primitive/low.
+ * 3.0.0 (Pillar 8): Mud / SnowRunner 3D Renderer (100% GLB + PBR environment).
+ *  - Live deformable terrain (128x128) with world UVs, PBR texturing
+ *    (mud, moss, gravel, granular snow, cracked river ice), normal map,
+ *    and dynamic wet sheen boost (Fresnel + specular) inside carved ruts;
+ *  - Outer taiga valley skirt extending to the horizon (no drop-off into void);
+ *  - Animated river/bog water shader (Fresnel + dual-octave current ripples along
+ *    flowX/flowZ, shoreline foam, and 3D ice floes on frozen_river);
+ *  - Realistic 3D conifers (textured bark + multi-tier alpha foliage boughs
+ *    with soft lighting, 2 draw calls via InstancedMesh), split mossy boulders,
+ *    fallen logs, and a 3D corduroy log bridge over OffroadSurface::LogBridge cells;
+ *  - Single-pass Points shader for mud, snow, and water spray;
+ *  - Real Blender GLB off-road vehicles (offroad_4x4, offroad_6x6, offroad_8x8) via
+ *    ExpVehicleRig (8 wheels + 2 steering axles, steering wheel, lights) with procedural fallback
+ *    only while streaming or in primitive/low mode.
  */
 #pragma once
 
@@ -35,36 +35,36 @@ class OffroadRenderer {
   OffroadRenderer();
   ~OffroadRenderer();
 
-  /** Построить PBR-рельеф, воду, таёжный лес, валуны, бревенчатую гать, чекпоинты и трос лебёдки. */
+  /** Build PBR terrain, water, taiga forest, boulders, corduroy log bridge, checkpoints, and winch cable. */
   void build(OffroadSession& session);
 
-  /** Обновить грязные вершины колеи/льда, шейдер воды, брызги (Points), чекпоинты и трос лебёдки. */
+  /** Update rutted mud/ice vertices, water shader, spray particles (Points), checkpoints, and winch cable. */
   void update(OffroadSession& session, const Vehicle& v, const std::vector<OffroadSprayEvent>& spray, double dt, double now);
 
   /**
-   * Построить 3D-модель внедорожника (`offroad_4x4`, `offroad_6x6`, `offroad_8x8`).
-   * По умолчанию загружает реальный Blender GLB из VehicleStream (с перекраской и
-   * посадкой на Y=0), используя процедурную заготовку лишь при `proceduralOnly = true`
-   * или отсутствии GLB.
+   * Build a 3D off-road vehicle model (`offroad_4x4`, `offroad_6x6`, `offroad_8x8`).
+   * By default loads the real Blender GLB from VehicleStream (with tinting and
+   * Y=0 ground alignment), falling back to procedural geometry only when `proceduralOnly = true`
+   * or the GLB is unavailable.
    */
   static std::shared_ptr<Group> buildRigVisual(const OffroadRigDef& rig, bool proceduralOnly = false);
 
-  /** Подготовить живой управляемый контейнер внедорожника (ExpVehicleRig + фоллбэк) для игры. */
+  /** Prepare the live drivable off-road vehicle container (ExpVehicleRig + fallback) for gameplay. */
   std::shared_ptr<Group> attachRig(const OffroadRigDef& rig, bool allowGlb);
 
-  /** Синхронизировать живой ExpVehicleRig каждый кадр (колёса 4x4/6x6/8x8, руль, оптика). */
+  /** Synchronize the live ExpVehicleRig each frame (4x4/6x6/8x8 wheels, steering, lighting). */
   void syncRig(const OffroadRigDef& rig, const Vehicle& v, bool allowGlb,
                bool braking = false, bool reverse = false,
                bool lowBeam = true, bool highBeam = false,
                bool blinkL = false, bool blinkR = false);
 
-  /** Освободить управляемый контейнер внедорожника. */
+  /** Release the drivable off-road vehicle container. */
   void detachRig();
 
-  /** Активный ExpVehicleRig (или nullptr, если показан фоллбэк). */
+  /** Active ExpVehicleRig (or nullptr when the fallback is shown). */
   ExpVehicleRig* activeRig() const;
 
-  /** Сохранить и временно скрыть/открепить CabinCrew (двойное управление и инструктор автошколы). */
+  /** Save and temporarily hide/detach driving-school CabinCrew (dual controls and instructor). */
   void stashCrewRoot(const std::shared_ptr<Group>& crewRoot, const Vector3& savedEye);
   void restoreCrewRoot(const std::shared_ptr<Group>& hostRoot, Vector3& outEye);
   bool hasSavedEye() const { return hasSavedEye_; }
@@ -78,7 +78,7 @@ class OffroadRenderer {
     double age = 0, life = 0.7;
     double size0 = 0.16, size1 = 0.34;
     float r = 0.25f, g = 0.17f, b = 0.10f;
-    float kind = 0.0f;  // 0 = комок грязи, 1 = снежный шлейф, 2 = водяные брызги
+    float kind = 0.0f;  // 0 = mud clump, 1 = snow plume, 2 = water spray
   };
 
   void syncTerrainMesh(OffroadTerrain& terrain, bool full);
@@ -103,7 +103,7 @@ class OffroadRenderer {
   std::shared_ptr<Mesh> winchCable_;
   std::shared_ptr<Mesh> winchRing_;
 
-  // Единый пул частиц грязи/снега/воды (1 draw call)
+  // Unified mud/snow/water particle pool (1 draw call)
   static constexpr int MAX_SPRAY = 256;
   std::vector<SpraySlot> sprayPool_;
   int sprayLive_ = 0;
@@ -113,14 +113,14 @@ class OffroadRenderer {
   UniformPtr sprayViewH_;
   std::shared_ptr<Points> sprayPoints_;
 
-  // Живой Blender GLB-внедорожник (ExpVehicleRig) + временный фоллбэк
+  // Live Blender GLB off-road vehicle (ExpVehicleRig) + temporary fallback
   std::unique_ptr<ExpVehicleRig> rigExp_;
   std::shared_ptr<Group> rigGroup_;
   std::shared_ptr<Group> rigFallback_;
   std::string rigId_;
   bool rigLastAllowGlb_ = true;
 
-  // Откреплённый на время оффроада CabinCrew автошколы и сохранённая точка глаз водителя
+  // Driving-school CabinCrew detached during off-road mode and saved driver eye point
   std::shared_ptr<Group> stashedCrew_;
   Vector3 savedEye_{};
   bool hasSavedEye_ = false;
