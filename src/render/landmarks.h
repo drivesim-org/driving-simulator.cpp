@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 3.0.0: Data-driven, LRU-streamed 3D Landmark & Street-Detail renderer (`LandmarkRenderer`).
+ *
+ * Replaces stock LoD2 map buildings with custom high-detail glTF 2.0 (.glb) landmarks on High /
+ * Ultra / No Mercy presets without z-fighting, without blocking startup, and within a strict
+ * active-count and VRAM budget.  Also generates crisp ground-conformed German street details
+ * (`zigzag299` StVO Zeichen 299 no-parking markings and `tactileRamp` DIN 32984 dropped-kerb
+ * tactile slabs + flush concrete gutter stones).
+ *
+ * Stock `"bldg"` and `"fdet"` triangles inside each landmark's `mask` AABB are hidden ONLY
+ * after the replacement GLB has finished streaming and snapped onto terrain, and are restored
+ * automatically when the landmark is evicted or landmarks are disabled.
+ */
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "core/task.h"
+#include "engine/engine.h"
+#include "platform/plat.h"
+
+namespace fs {
+
+struct LoadedTile;
+class TileManager;
+
+/** World-space XZ axis-aligned bounding box used to mask stock LoD2 building geometry. */
+struct LandmarkMaskBox {
+  double minX = 0.0;
+  double maxX = 0.0;
+  double minZ = 0.0;
+  double maxZ = 0.0;
+
+  bool valid() const { return maxX > minX && maxZ > minZ; }
+  bool contains(double x, double z) const { return x >= minX && x <= maxX && z >= minZ && z <= maxZ; }
+  bool overlaps(double x0, double z0, double x1, double z1) const {
+    return valid() && !(maxX < x0 || minX > x1 || maxZ < z0 || minZ > z1);
+  }
+  bool operator==(const LandmarkMaskBox&) const = default;
+};
+
+/** Manifest entry describing one streamable 3D landmark building. */
+struct LandmarkBuildingDef {
+  std::string id;
+  std::string glb;
+  double x = 0.0;
+  double z = 0.0;
+  double yOffset = 0.0;
+  double yawDeg = 0.0;
+  double scale = 1.0;
+  double radius = 240.0;
+  LandmarkMaskBox mask;
+};
+
+/** Manifest entry describing a crisp ground-conformed street decal (`zigzag299` or `tactileRamp`). */
+struct LandmarkDecalDef {
+  std::string id;
+  std::string kind;  // "zigzag299" | "tactileRamp"
+  // zigzag299 fields
+  double x0 = 0.0;
+  double z0 = 0.0;
+  double x1 = 0.0;
+  double z1 = 0.0;
+  int cycles = 4;
+  // tactileRamp fields
+  double x = 0.0;
+  double z = 0.0;
+  double yawDeg = 0.0;
+  double length = 2.2;
+  // Shared fields
+  double width = 1.8;
+  double radius = 200.0;
+};
+
+class LandmarkRenderer {
+ public:
+  /** Scene root containing all active streamed landmark buildings and street decals. */
+  const std::shared_ptr<Group> group = make<Group>();
+
+  /** Runtime diagnostics and streaming budget snapshot. */
+  struct Stats {
+    size_t manifestBuildings = 0;
+    size_t manifestDecals = 0;
+    size_t loadedBuildings = 0;
+    size_t visibleBuildings = 0;
+    size_t inflightFetches = 0;
+    size_t loadedDecals = 0;
+    size_t maskedTiles = 0;
+    size_t estimatedBytes = 0;
+  };
+
+  static constexpr int MAX_CONCURRENT_FETCHES = 2;
+  static constexpr size_t DEFAULT_MAX_ACTIVE = 24;
+  static constexpr size_t DEFAULT_MAX_BYTES = 96ull * 1024ull * 1024ull;
+
+  LandmarkRenderer();
+  ~LandmarkRenderer();
+  LandmarkRenderer(const LandmarkRenderer&) = delete;
+  LandmarkRenderer& operator=(const LandmarkRenderer&) = delete;
+
+  /**
+   * Override the manifest directly from JSON text (for unit tests and staged previews).
+   * If `baseUrl` is empty, GLB paths resolve relative to `plat::locationBase() + "game_assets/"`.
+   * Invalid JSON fails silently and returns false.
+   */
+  bool setManifestJson(const std::string& json, const std::string& baseUrl = "");
+
+  /** Inject pre-loaded GLB bytes synchronously for a manifest building (useful for tests/previews). */
+  bool registerBuildingGlb(const std::string& id, const Bytes& glb, TileManager* tiles = nullptr);
+
+  /** Configure LRU eviction caps (default: 24 active buildings, ~96 MB estimated GPU memory). */
+  void setMaxActive(size_t maxBuildings) { maxActive_ = maxBuildings; }
+  void setMaxMemoryBytes(size_t maxBytes) { maxBytes_ = maxBytes; }
+  size_t maxActive() const { return maxActive_; }
+  size_t maxMemoryBytes() const { return maxBytes_; }
+
+  /** Toggle visibility for the editor's "buildings" layer toggle without discarding cached landmarks. */
+  void setLayerVisible(bool on);
+  bool layerVisible() const { return layerVisible_; }
+
+  /**
+   * Per-frame streaming, placement, LRU eviction, decal update, and tile masking update.
+   *  - `active`: true only when graphics tier allows landmarks (`effectivePolyHavenTier >= Simplified`).
+   *  - `radiusScale`: distance multiplier (`0.85` on High/Simplified, `1.0` on Ultra/No Mercy).
+   */
+  void update(double camX, double camZ, TileManager& tiles, bool active, double radiusScale = 1.0);
+
+  /** Notify the renderer when a map tile loads or unloads so masks and terrain-snapped decals stay in sync. */
+  void onTile(TileManager& tiles, const std::string& key, bool loaded);
+
+  /** Unmask all tiles and dispose all loaded GPU landmark/decal resources. */
+  void clear(TileManager* tiles = nullptr);
+
+  Stats stats() const;
+  const std::vector<LandmarkBuildingDef>& buildings() const { return buildingDefs_; }
+  const std::vector<LandmarkDecalDef>& decals() const { return decalDefs_; }
+  bool isBuildingReady(const std::string& id) const;
+  bool isManifestRequested() const { return manifestAsked_; }
+  bool isManifestLoaded() const { return manifestLoaded_; }
+
+ private:
+  struct MaskState {
+    std::vector<LandmarkMaskBox> boxes;
+    bool contains(double x, double z) const {
+      for (const LandmarkMaskBox& b : boxes)
+        if (b.contains(x, z)) return true;
+      return false;
+    }
+  };
+  struct MaskHook;
+  struct DetailMaskHook;
+
+  struct BuildingSlot {
+    LandmarkBuildingDef def;
+    std::shared_ptr<Group> node;
+    std::shared_ptr<std::vector<TexturePtr>> pbrMaps;
+    std::array<double, 6> localBox{0, 0, 0, 0, 0, 0};
+    size_t estimatedBytes = 0;
+    uint64_t lastUsedTick = 0;
+    bool loading = false;
+    bool loaded = false;
+    bool placed = false;
+    bool failed = false;
+  };
+
+  struct DecalSlot {
+    LandmarkDecalDef def;
+    std::shared_ptr<Mesh> mesh;
+    bool dirty = false;
+  };
+
+  bool parseManifest(const std::string& json);
+  Task<void> fetchManifestAsync(uint64_t gen);
+  Task<void> fetchBuildingAsync(size_t index, std::string url, std::string rawGlb, uint64_t gen);
+  bool buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes);
+  bool tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles);
+  void disposeBuilding(BuildingSlot& slot);
+  void disposeDecal(DecalSlot& slot);
+  void evictExcess(double camX, double camZ);
+  void updateDecals(double camX, double camZ, TileManager& tiles, double radiusScale);
+  void syncMasks(TileManager& tiles, bool active);
+  void unmaskAll(TileManager& tiles);
+
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  std::shared_ptr<MaskState> maskState_ = std::make_shared<MaskState>();
+
+  std::string baseUrl_;
+  uint64_t manifestGen_ = 1;
+  uint64_t lruClock_ = 0;
+  bool manifestAsked_ = false;
+  bool manifestOverride_ = false;
+  bool manifestLoaded_ = false;
+  bool layerVisible_ = true;
+  bool lastActive_ = false;
+  bool masksDirty_ = false;
+
+  int inflightFetches_ = 0;
+  size_t maxActive_ = DEFAULT_MAX_ACTIVE;
+  size_t maxBytes_ = DEFAULT_MAX_BYTES;
+
+  std::vector<LandmarkBuildingDef> buildingDefs_;
+  std::vector<LandmarkDecalDef> decalDefs_;
+  std::vector<BuildingSlot> buildings_;
+  std::vector<DecalSlot> decals_;
+
+  /** Loaded tile keys currently masked by landmarks, mapped to the `LoadedTile*` pointer for reload detection. */
+  std::unordered_map<std::string, const LoadedTile*> maskedTiles_;
+};
+
+}  // namespace fs

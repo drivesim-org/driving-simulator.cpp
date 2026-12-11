@@ -25,11 +25,15 @@
 #include <string>
 #include <vector>
 
+#include "editor/tools/asset.h"
+#include "editor/tools/look.h"
+#include "editor/tools/phworld.h"
 #include "engine/engine.h"
 #include "engine/geometries.h"
 #include "engine/renderer.h"
 #include "game/crashtest.h"
 #include "game/settings.h"
+#include "patch/assets.h"
 #include "patch/placedped.h"
 #include "patch/placedveh.h"
 #include "platform/glhost.h"
@@ -39,12 +43,16 @@
 #include "render/car.h"
 #include "render/damage.h"
 #include "render/expvehicle.h"
+#include "render/landmarks.h"
 #include "render/offroad.h"
+#include "render/props.h"
 #include "render/racetrack.h"
 #include "render/sky.h"
 #include "render/tiles.h"
 #include "render/tuningkit.h"
 #include "render/vehiclestream.h"
+#include "world/grid.h"
+#include "world/tilefmt.h"
 #include "sim/offroad.h"
 #include "sim/racing.h"
 #include "sim/vehicle/carmodels.h"
@@ -459,6 +467,358 @@ void testNurburgringRacingAndDrift(Renderer* renderer, const std::string& shotDi
   }
 }
 
+void testLandmarksDecalsAndMasking() {
+  std::printf("9. Streamed 3D Landmarks, German street decals (StVO 299 / tactile ramp), tile masking & LED lamp\n");
+
+  // Build a synthetic Baunatal-like sloped tile containing [500..1000] x [0..500]
+  const int ix = gridIndex(808.0, TILE);
+  const int iz = gridIndex(196.0, TILE);
+  const std::string tkey = tileKey(ix, iz);
+  const double cx = gridStart(ix, TILE) + TILE * 0.5;
+  const double cz = gridStart(iz, TILE) + TILE * 0.5;
+
+  const auto makeSyntheticTileBytes = [&]() -> Bytes {
+    TileHeader h;
+    h.v = 2;
+    h.ix = ix;
+    h.iz = iz;
+    h.cx = cx;
+    h.cz = cz;
+    h.yBase = 200.0;
+    h.size = TILE;
+    h.terrainN = 9;
+    h.terrainMin = 190.0;
+    h.terrainScale = 0.01;
+    h.coverN = 2;
+
+    // Gentle east-west slope across Theodor-Heuss-Allee: y = 200 + (x - cx) * 0.02
+    std::vector<uint16_t> hgt(static_cast<size_t>(h.terrainN * h.terrainN), 0);
+    for (int gz = 0; gz < h.terrainN; gz++) {
+      for (int gx = 0; gx < h.terrainN; gx++) {
+        const double wx = (cx - TILE * 0.5) + (static_cast<double>(gx) / (h.terrainN - 1)) * TILE;
+        const double y = 200.0 + (wx - cx) * 0.02;
+        hgt[static_cast<size_t>(gz * h.terrainN + gx)] = static_cast<uint16_t>(std::lround((y - h.terrainMin) / h.terrainScale));
+      }
+    }
+
+    const auto q = [](double metres, double scale) { return static_cast<int16_t>(std::lround(metres / scale)); };
+    // Two baked buildings: one inside Theodor-Heuss-Allee 5-7 mask [793..823, 184..208], one neighbor outside at (860, 196)
+    std::vector<int16_t> bpos, buvd;
+    std::vector<uint16_t> bidx;
+    std::vector<uint8_t> ba8;
+    const auto addQuad = [&](double x0, double z0, double x1, double z1, double y) {
+      const uint16_t base = static_cast<uint16_t>(bpos.size() / 3);
+      const double pts[4][2] = {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
+      for (int k = 0; k < 4; k++) {
+        bpos.insert(bpos.end(), {q(pts[k][0] - cx, POS_XZ_SCALE), q(y - h.yBase, POS_Y_SCALE), q(pts[k][1] - cz, POS_XZ_SCALE)});
+        ba8.insert(ba8.end(), {0, 210, 200, 190});
+        buvd.insert(buvd.end(), {0, 0, 100, 100});
+      }
+      bidx.insert(bidx.end(), {base, static_cast<uint16_t>(base + 1), static_cast<uint16_t>(base + 2),
+                               base, static_cast<uint16_t>(base + 2), static_cast<uint16_t>(base + 3)});
+    };
+    addQuad(800.0, 190.0, 816.0, 202.0, 205.0);  // inside Theodor-Heuss-Allee 5-7 mask
+    addQuad(855.0, 190.0, 870.0, 202.0, 205.0);  // outside mask (neighbor)
+
+    // Matching measured facade details ("fdet"): one quad inside mask, one outside
+    std::vector<int16_t> fpos;
+    std::vector<uint16_t> fidx;
+    std::vector<uint8_t> fa8;
+    const auto addFdet = [&](double x0, double z0, double x1, double z1, double y) {
+      const uint16_t base = static_cast<uint16_t>(fpos.size() / 3);
+      const double pts[4][2] = {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
+      for (int k = 0; k < 4; k++) {
+        fpos.insert(fpos.end(), {q(pts[k][0] - cx, POS_XZ_SCALE), q(y - h.yBase, POS_Y_SCALE), q(pts[k][1] - cz, POS_XZ_SCALE)});
+        fa8.insert(fa8.end(), {180, 180, 180});
+      }
+      fidx.insert(fidx.end(), {base, static_cast<uint16_t>(base + 1), static_cast<uint16_t>(base + 2),
+                               base, static_cast<uint16_t>(base + 2), static_cast<uint16_t>(base + 3)});
+    };
+    addFdet(804.0, 188.0, 812.0, 192.0, 203.0);  // inside mask
+    addFdet(858.0, 188.0, 866.0, 192.0, 203.0);  // outside mask
+
+    SectionList sections;
+    sections.emplace_back("hgt", SectionData(SectionArray(std::move(hgt))));
+    sections.emplace_back("cov", SectionData(SectionArray(std::vector<uint8_t>(4, 0))));
+    sections.emplace_back("bldg_pos", SectionData(SectionArray(std::move(bpos))));
+    sections.emplace_back("bldg_idx", SectionData(SectionArray(std::move(bidx))));
+    sections.emplace_back("bldg_a8", SectionData(SectionArray(std::move(ba8))));
+    sections.emplace_back("bldg_a16", SectionData(SectionArray(std::move(buvd))));
+    sections.emplace_back("fdet_pos", SectionData(SectionArray(std::move(fpos))));
+    sections.emplace_back("fdet_idx", SectionData(SectionArray(std::move(fidx))));
+    sections.emplace_back("fdet_a8", SectionData(SectionArray(std::move(fa8))));
+    return packTile(h, sections);
+  };
+
+  TileGrid grid;
+  grid.x0 = -GRID_OFFSET;
+  grid.z0 = -GRID_OFFSET;
+  grid.size = TILE;
+  grid.has = [ix, iz](int x, int z) { return x == ix && z == iz; };
+  TileManager tiles(grid, "http://test/map/");
+  const Bytes tileData = makeSyntheticTileBytes();
+  tiles.fetch = [tileData](std::string) -> Task<plat::Response> {
+    plat::Response r;
+    r.status = 200;
+    r.body = tileData;
+    co_await plat::sleep(0);
+    co_return r;
+  };
+  tiles.viewRadius = 300.0;
+  for (int i = 0; i < 100 && !tiles.tiles.count(tkey); i++) {
+    tiles.update(808.0, 196.0);
+    plat::native::wait(plat::sleep(1));
+  }
+  CHECK(tiles.tiles.count(tkey) == 1, "synthetic Baunatal tile loaded");
+  if (!tiles.tiles.count(tkey)) return;
+
+  // Install a pre-existing "struct" maskAlso hook (simulating RailPicture) to ensure LandmarkRenderer chains cleanly.
+  tiles.maskAlso = [](const std::string& layer, double x, double, double) { return layer == "struct" && x > 500.0; };
+
+  const auto countBldgTris = [&]() -> size_t {
+    LoadedTile& t = *tiles.tiles.at(tkey);
+    for (const ObjectPtr& c : t.group->children) {
+      if (c->name == "bldg") {
+        auto m = std::dynamic_pointer_cast<Mesh>(c);
+        if (m && m->geometry && m->geometry->index) return m->geometry->index->length() / 3;
+      }
+    }
+    return 0;
+  };
+  const auto countFdetTris = [&]() -> size_t {
+    LoadedTile& t = *tiles.tiles.at(tkey);
+    if (!t.detail) return 0;
+    size_t total = 0;
+    for (const ObjectPtr& c : t.detail->children) {
+      auto lod = std::dynamic_pointer_cast<LOD>(c);
+      if (!lod || lod->levels.empty()) continue;
+      auto m = std::dynamic_pointer_cast<Mesh>(lod->levels[0].object);
+      if (m && m->geometry && m->geometry->index) total += m->geometry->index->length() / 3;
+    }
+    return total;
+  };
+
+  CHECK(countBldgTris() == 4 && countFdetTris() == 4, "baseline tile has 4 bldg tris and 4 fdet tris (got %zu, %zu)",
+        countBldgTris(), countFdetTris());
+
+  LandmarkRenderer lr;
+  // Invalid JSON fails silently without throwing
+  CHECK(!lr.setManifestJson("{invalid json"), "invalid manifest JSON rejected silently");
+
+  const std::string manifest = R"JSON({
+    "version": 1,
+    "buildings": [
+      {
+        "id": "theodor_heuss_allee_5_7",
+        "glb": "crate.glb",
+        "x": 808.0,
+        "z": 196.0,
+        "yOffset": 0.0,
+        "yawDeg": 15.0,
+        "scale": 1.0,
+        "radius": 240.0,
+        "mask": { "minX": 793.0, "maxX": 823.0, "minZ": 184.0, "maxZ": 208.0 }
+      },
+      {
+        "id": "far_neighbor_building",
+        "glb": "crate.glb",
+        "x": 1400.0,
+        "z": 196.0,
+        "radius": 200.0,
+        "mask": { "minX": 1390.0, "maxX": 1410.0, "minZ": 186.0, "maxZ": 206.0 }
+      }
+    ],
+    "decals": [
+      {
+        "id": "th7_zigzag_stvo299",
+        "kind": "zigzag299",
+        "x0": 788.0, "z0": 182.0,
+        "x1": 803.0, "z1": 181.0,
+        "width": 1.8,
+        "cycles": 4
+      },
+      {
+        "id": "th7_curb_ramp_nw",
+        "kind": "tactileRamp",
+        "x": 787.0, "z": 184.5,
+        "yawDeg": 15.0,
+        "length": 2.2,
+        "width": 0.9
+      }
+    ]
+  })JSON";
+  CHECK(lr.setManifestJson(manifest, "tests/fixtures/assets/"), "valid landmarks manifest parsed cleanly");
+  CHECK(lr.buildings().size() == 2 && lr.decals().size() == 2, "parsed 2 buildings and 2 street decals");
+
+  // Low/primitive inactive mode: never streams, never masks
+  lr.update(808.0, 196.0, tiles, false, 0.85);
+  CHECK(!lr.group->visible && lr.stats().loadedBuildings == 0 && countBldgTris() == 4 && countFdetTris() == 4,
+        "inactive landmarks stay hidden and leave stock bldg/fdet unmasked");
+
+  // Activate at High (0.85 radiusScale) near Theodor-Heuss-Allee 5-7: triggers lazy fetch for near building only
+  for (int i = 0; i < 60 && !lr.isBuildingReady("theodor_heuss_allee_5_7"); i++) {
+    lr.update(808.0, 196.0, tiles, true, 0.85);
+    plat::native::wait(plat::sleep(5));
+  }
+  lr.update(808.0, 196.0, tiles, true, 0.85);
+
+  const LandmarkRenderer::Stats st = lr.stats();
+  CHECK(lr.isBuildingReady("theodor_heuss_allee_5_7") && !lr.isBuildingReady("far_neighbor_building"),
+        "distance streaming loaded nearby Theodor-Heuss-Allee 5-7 and skipped far neighbor");
+  CHECK(st.loadedBuildings == 1 && st.visibleBuildings == 1 && st.loadedDecals == 2 && st.maskedTiles == 1,
+        "stats show 1 visible landmark, 2 decals, 1 masked tile (got b=%zu v=%zu d=%zu m=%zu)",
+        st.loadedBuildings, st.visibleBuildings, st.loadedDecals, st.maskedTiles);
+
+  // Stock building & facade details inside mask box are masked out, while outside neighbor stays intact
+  CHECK(countBldgTris() == 2 && countFdetTris() == 2,
+        "stock bldg & fdet masked inside landmark AABB while neighbor stays intact (bldg=%zu fdet=%zu)",
+        countBldgTris(), countFdetTris());
+  CHECK(tiles.maskAlso && tiles.maskAlso("struct", 800.0, 200.0, 196.0),
+        "LandmarkRenderer chains onto TileManager::maskAlso without clobbering existing struct mask");
+
+  // Inspect generated decal meshes (zigzag299 & tactileRamp) and sloped landmark placement
+  std::shared_ptr<Mesh> zigzagMesh, rampMesh;
+  std::shared_ptr<Group> bldgGroup;
+  for (const ObjectPtr& ch : lr.group->children) {
+    if (ch->name == "landmark:decal:th7_zigzag_stvo299") zigzagMesh = std::dynamic_pointer_cast<Mesh>(ch);
+    else if (ch->name == "landmark:decal:th7_curb_ramp_nw") rampMesh = std::dynamic_pointer_cast<Mesh>(ch);
+    else if (ch->name == "landmark:theodor_heuss_allee_5_7") bldgGroup = std::dynamic_pointer_cast<Group>(ch);
+  }
+  CHECK(bldgGroup != nullptr && bldgGroup->visible, "landmark building group placed and visible");
+  if (bldgGroup) {
+    const double centerY = tiles.heightAt(808.0, 196.0);
+    // Min/median corner sampling places plinth at or slightly below center elevation on sloped terrain so it never floats
+    CHECK(std::isfinite(centerY) && bldgGroup->position.y <= centerY + 0.01 && bldgGroup->position.y >= centerY - 0.5,
+          "sloped terrain grounding avoids floating plinth (placedY=%.3f centerY=%.3f)", bldgGroup->position.y, centerY);
+  }
+  CHECK(zigzagMesh != nullptr && zigzagMesh->geometry && zigzagMesh->geometry->index &&
+            zigzagMesh->renderOrder == 2 && zigzagMesh->receiveShadow &&
+            zigzagMesh->material && zigzagMesh->material->polygonOffset,
+        "zigzag299 StVO Zeichen 299 decal built with renderOrder=2, shadows & polygonOffset");
+  if (zigzagMesh && zigzagMesh->geometry && zigzagMesh->geometry->position()) {
+    const AttrPtr zp = zigzagMesh->geometry->position();
+    const double vx = zp->getX(0), vy = zp->getY(0), vz = zp->getZ(0);
+    const double gy = tiles.heightAt(vx, vz);
+    CHECK(zigzagMesh->geometry->index->length() / 3 >= 20 && std::abs(vy - (gy + 0.016)) < 0.005,
+          "zigzag299 conforms to terrain + 0.016 m (tris=%zu, dy=%.4f)",
+          zigzagMesh->geometry->index->length() / 3, vy - gy);
+  }
+  CHECK(rampMesh != nullptr && rampMesh->geometry && rampMesh->geometry->index &&
+            rampMesh->receiveShadow && rampMesh->material && rampMesh->material->polygonOffset &&
+            rampMesh->material->map != nullptr,
+        "tactileRamp decal built with procedural ribbed concrete map, shadows & polygonOffset");
+  if (rampMesh && rampMesh->geometry && rampMesh->geometry->position()) {
+    const AttrPtr rp = rampMesh->geometry->position();
+    const double vx = rp->getX(0), vy = rp->getY(0), vz = rp->getZ(0);
+    const double gy = tiles.heightAt(vx, vz);
+    CHECK(rampMesh->geometry->index->length() / 3 >= 8 && std::abs(vy - (gy + 0.012)) < 0.008,
+          "tactileRamp conforms to terrain + 0.012 m (tris=%zu, dy=%.4f)",
+          rampMesh->geometry->index->length() / 3, vy - gy);
+  }
+
+  // Far distance eviction (> radius * 1.5) cleanly disposes building/decals and restores stock bldg + fdet
+  lr.update(2500.0, 2500.0, tiles, true, 0.85);
+  CHECK(lr.stats().loadedBuildings == 0 && lr.stats().loadedDecals == 0 && countBldgTris() == 4 && countFdetTris() == 4,
+        "far eviction disposes GPU resources and unmasks stock bldg/fdet (b=%zu d=%zu bldg=%zu fdet=%zu)",
+        lr.stats().loadedBuildings, lr.stats().loadedDecals, countBldgTris(), countFdetTris());
+
+  // Re-load near Theodor-Heuss-Allee, then drop quality to low (active=false) -> unmasks & unwraps maskAlso cleanly
+  for (int i = 0; i < 60 && !lr.isBuildingReady("theodor_heuss_allee_5_7"); i++) {
+    lr.update(808.0, 196.0, tiles, true, 1.0);
+    plat::native::wait(plat::sleep(5));
+  }
+  lr.update(808.0, 196.0, tiles, true, 1.0);
+  CHECK(countBldgTris() == 2 && countFdetTris() == 2, "re-approaching landmark re-masks stock bldg & fdet");
+  lr.update(808.0, 196.0, tiles, false, 1.0);
+  CHECK(lr.stats().loadedBuildings == 0 && countBldgTris() == 4 && countFdetTris() == 4 &&
+            tiles.maskAlso && tiles.maskAlso("struct", 800.0, 200.0, 196.0),
+        "disabling landmarks restores stock bldg/fdet and preserves pre-existing struct maskAlso");
+
+  // Verify tile streaming in AFTER a landmark is already loaded gets masked automatically
+  {
+    LandmarkRenderer late;
+    CHECK(late.setManifestJson(manifest, "tests/fixtures/assets/"), "late-tile manifest parsed");
+    TileManager lateTiles(grid, "http://test/map/");
+    lateTiles.fetch = tiles.fetch;
+    lateTiles.viewRadius = 300.0;
+    std::FILE* f = std::fopen("tests/fixtures/assets/crate.glb", "rb");
+    Bytes crateBytes;
+    if (f) {
+      int c;
+      while ((c = std::fgetc(f)) != EOF) crateBytes.push_back(static_cast<uint8_t>(c));
+      std::fclose(f);
+    }
+    // Landmark loads BEFORE the map tile arrives: stays unplaced & unmasked until terrain exists
+    CHECK(late.registerBuildingGlb("theodor_heuss_allee_5_7", crateBytes, &lateTiles), "registered landmark GLB before tile arrival");
+    late.update(808.0, 196.0, lateTiles, true, 1.0);
+    CHECK(!late.isBuildingReady("theodor_heuss_allee_5_7") && late.stats().maskedTiles == 0,
+          "landmark waits for terrain tile before placing or masking");
+    for (int i = 0; i < 100 && !lateTiles.tiles.count(tkey); i++) {
+      lateTiles.update(808.0, 196.0);
+      plat::native::wait(plat::sleep(1));
+    }
+    late.onTile(lateTiles, tkey, true);
+    late.update(808.0, 196.0, lateTiles, true, 1.0);
+    size_t lateBldg = 0;
+    for (const ObjectPtr& c : lateTiles.tiles.at(tkey)->group->children)
+      if (c->name == "bldg")
+        if (auto m = std::dynamic_pointer_cast<Mesh>(c); m && m->geometry && m->geometry->index) lateBldg = m->geometry->index->length() / 3;
+    CHECK(late.isBuildingReady("theodor_heuss_allee_5_7") && lateBldg == 2 && late.stats().maskedTiles == 1,
+          "tile arriving after landmark GLB load is automatically masked (bldg=%zu)", lateBldg);
+  }
+
+  // Verify modern German LED street lamp preference in phWorldFurniture() without affecting lookFurniture()
+  {
+    patch::Assets::get().clear();
+    ed::setLookOn(true);
+    std::FILE* f = std::fopen("tests/fixtures/assets/crate.glb", "rb");
+    Bytes crateBytes;
+    if (f) {
+      int c;
+      while ((c = std::fgetc(f)) != EOF) crateBytes.push_back(static_cast<uint8_t>(c));
+      std::fclose(f);
+    }
+    CHECK(!crateBytes.empty(), "read crate.glb fixture for lamp integration check");
+    ed::Imported imPh = ed::importModel("street_lamp_01.glb", crateBytes, false);
+    imPh.meta.from = "polyhaven:street_lamp_01";
+    imPh.meta.licence.spdx = "CC0-1.0";
+    const auto keptPh = patch::Assets::get().keep(imPh.meta, imPh.bytes, false);
+
+    // Distinct valid GLB bytes (pad JSON chunk by 4 spaces and adjust GLB/JSON lengths) so both coexist in patch::Assets
+    Bytes lampBytes = crateBytes;
+    if (lampBytes.size() >= 20) {
+      const uint32_t jsonLen = static_cast<uint32_t>(lampBytes[12]) | (static_cast<uint32_t>(lampBytes[13]) << 8) |
+                               (static_cast<uint32_t>(lampBytes[14]) << 16) | (static_cast<uint32_t>(lampBytes[15]) << 24);
+      const uint32_t totalLen = static_cast<uint32_t>(lampBytes[8]) | (static_cast<uint32_t>(lampBytes[9]) << 8) |
+                                (static_cast<uint32_t>(lampBytes[10]) << 16) | (static_cast<uint32_t>(lampBytes[11]) << 24);
+      lampBytes.insert(lampBytes.begin() + 20 + static_cast<long>(jsonLen), 4, static_cast<uint8_t>(' '));
+      const uint32_t newJson = jsonLen + 4u, newTotal = totalLen + 4u;
+      for (int b = 0; b < 4; b++) {
+        lampBytes[8 + b] = static_cast<uint8_t>((newTotal >> (b * 8)) & 0xffu);
+        lampBytes[12 + b] = static_cast<uint8_t>((newJson >> (b * 8)) & 0xffu);
+      }
+    }
+    ed::Imported imDe = ed::importModel("street_lamp_modern_de.glb", lampBytes, false);
+    imDe.meta.from = "game_assets:street_lamp_modern_de";
+    imDe.meta.licence.spdx = "CC0-1.0";
+    const auto keptDe = patch::Assets::get().keep(imDe.meta, imDe.bytes, false);
+    CHECK(keptPh.has_value() && keptDe.has_value() && keptPh->id != keptDe->id, "both Poly Haven and German LED lamp fixtures stored");
+    CHECK(!ed::phWorldLampAsset().empty() && ed::phWorldLampAsset() == keptDe->id,
+          "phWorldLampAsset locates bundled game_assets:street_lamp_modern_de");
+    const auto phFurn = ed::phWorldFurniture();
+    const auto lookFurn = ed::lookFurniture();
+    bool hasModernInPh = false, hasPolyInLook = false;
+    for (const auto& lf : phFurn)
+      if (lf.use == "lamp" && lf.asset == keptDe->id) hasModernInPh = true;
+    for (const auto& lf : lookFurn)
+      if (lf.use == "lamp" && lf.asset == keptPh->id) hasPolyInLook = true;
+    CHECK(hasModernInPh && hasPolyInLook,
+          "phWorldFurniture prefers bundled German LED lamp while lookFurniture keeps Poly Haven street_lamp_01");
+    ed::setLookOn(false);
+    patch::Assets::get().clear();
+  }
+}
+
 void testBlenderAssetsAndBatching() {
   std::printf("8. New 3.0.0 Blender GLB assets & runtime draw-call compaction\n");
   VehicleStream::get().setLocalDir("/home/user/Documents/driving-simulator.blend/docs/game_assets");
@@ -504,6 +864,7 @@ int main(int argc, char** argv) {
   testOffroadMudSnowRunner(renderer.get(), shotDir);
   testNurburgringRacingAndDrift(renderer.get(), shotDir);
   testBlenderAssetsAndBatching();
+  testLandmarksDecalsAndMasking();
 
   if (failures > 0) {
     std::printf("FAILED: %d check(s)\n", failures);

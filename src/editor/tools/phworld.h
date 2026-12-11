@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/task.h"
+#include "editor/tools/look.h"
 #include "render/tiles.h"
 
 namespace fs::ed {
@@ -38,7 +39,7 @@ struct PhWorldTree {
   int kind;
   /** optional secondary kind sharing the same model (-1: none) */
   int alsoKind;
-  /** опциональный предсобранный CC0 GLB в game_assets / VehicleStream (nullptr: только Poly Haven) */
+  /** optional pre-baked CC0 GLB id in game_assets / VehicleStream (nullptr: Poly Haven API only) */
   const char* gameAsset = nullptr;
 };
 
@@ -81,6 +82,16 @@ void phWorldFillLook(TileLook& look, bool normals);
 
 /** Resident asset ids for automatic stock-tree replacement by kind [0..3] (empty if not yet fetched). */
 std::array<std::string, 4> phWorldTreeAssets();
+
+/** Resident asset id for the bundled 356-tri modern German LED street lamp (`street_lamp_modern_de.glb`), or empty. */
+std::string phWorldLampAsset();
+
+/**
+ * Street furniture models for Full / Simplified Poly Haven World mode: prefers bundled lightweight
+ * `street_lamp_modern_de.glb` (~356 tris) over Poly Haven's 30,600-tri `street_lamp_01` when present,
+ * falling back cleanly to `lookFurniture()`.
+ */
+std::vector<LookFurniture> phWorldFurniture();
 
 /**
  * Periodic RAM/VRAM budget controller (safe to call every frame; throttled internally to ~2 s unless forced):

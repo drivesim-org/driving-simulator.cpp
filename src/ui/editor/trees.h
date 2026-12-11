@@ -24,6 +24,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -103,6 +104,8 @@ class TreesUi {
  private:
   TreesHost host;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  // Deduplicate in-flight and completed background size lookups per (slug, maps) pair.
+  std::set<std::string> askedBytes_;
   std::string t(const std::string& key, const TrParams& params = {}) const { return host.t ? host.t(key, params) : key; }
   void again() const {
     if (host.redraw) host.redraw();

@@ -60,6 +60,7 @@
 #include "render/far.h"
 #include "render/semiautoguide.h"
 #include "render/grass.h"
+#include "render/landmarks.h"
 #include "render/pedlights.h"
 #include "render/people.h"
 #include "render/plane.h"
@@ -233,6 +234,7 @@ Game::Game(const dom::El& canvas, const dom::El& ui)
   // (the aeroplane's controls: throttle, elevator, aileron, rudder, flaps, trim, brake 0, no parking brake, the engine on – game.ts:435)
   flightControls->engineOn = true;
   grass = std::make_unique<GrassRenderer>();
+  landmarks = std::make_unique<LandmarkRenderer>();
   windscreen = std::make_unique<WindscreenView>();
   driver.steer = 0;
   driver.throttle = 0;
@@ -489,6 +491,7 @@ Task<void> Game::boot(URLSearchParams q) {
   app.scene->add(markers->group, figure->group, drillScene->group, semiAutoGuide->group);
   // --- 2.6.13 lane trees: the trees drawn with an imported model (render/treemodels.h): their far level's pictures drawn once by the game's renderer ---
   app.scene->add(props->treeModels.group, props->parked.expGroup);
+  if (landmarks) app.scene->add(landmarks->group);
   props->treeModels.renderer = &app.renderer;
   props->treeModels.phone = plat::matchMedia("(pointer: coarse)");
   // --- lane trees: end ---
@@ -1168,6 +1171,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     // deleted for good is out of the collisions too (game/editor_baked.h) ---
     editorBakedTile(*this, tile);
     railEditTile(*this, tile.key);  // (2.4, lane t: the tracks patches made or took away – game/railedit.h)
+    if (landmarks && app.tiles) landmarks->onTile(*app.tiles, tile.key, true);
     const std::vector<uint8_t>* ringSkip = u8("collSkip");
     std::vector<float> keptRings;
     std::vector<uint16_t> keptCounts;
@@ -1198,6 +1202,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     openablesTile(*this, tile, false);  // (2.6 lane g)
     placedPedsTile(*this, tile, false);  // (2.8.0)
     placedVehsTile(*this, tile, false);  // (3.0.0)
+    if (landmarks && app.tiles) landmarks->onTile(*app.tiles, tile.key, false);
     props->remove(tile);
     grass->remove(tile.key);
     signs->remove(tile);

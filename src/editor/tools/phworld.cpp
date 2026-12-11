@@ -38,7 +38,7 @@ std::string variantTexAsset(const std::string& slug) { return lookAsset(slug); }
 
 std::string variantModelAsset(const std::string& slug) { return lookModelAsset(slug); }
 
-std::string gameTreeAsset(const char* gameId) {
+std::string gameModelAsset(const char* gameId) {
   if (!gameId || !*gameId) return "";
   const std::string from = std::string("game_assets:") + gameId;
   for (const patch::AssetMeta& m : patch::Assets::get().mine())
@@ -47,7 +47,7 @@ std::string gameTreeAsset(const char* gameId) {
 }
 
 std::string residentTreeAsset(const PhWorldTree& tr) {
-  if (std::string local = gameTreeAsset(tr.gameAsset); !local.empty()) return local;
+  if (std::string local = gameModelAsset(tr.gameAsset); !local.empty()) return local;
   return variantModelAsset(tr.slug);
 }
 
@@ -64,12 +64,19 @@ bool readLocalGlb(const std::string& path, Bytes& out) {
 #endif
 
 /**
- * Попытка загрузить предсобранный CC0 GLB дерева/кустарника из локальной папки game_assets
- * или CDN VehicleStream; при отсутствии возвращает false для плавного fallback на Poly Haven API.
+ * Load a pre-baked CC0 GLB model (European tree/shrub or modern German LED street lamp) from
+ * local game_assets/, site-hosted game_assets/, or VehicleStream CDN.
+ * Preserves authored alphaMode:"MASK" foliage and spherical crown normals verbatim (never applies
+ * destructive Poly Haven 96% decimation to pre-baked game_assets models).
  */
-Task<bool> tryLoadGameTreeGlb(std::string gameId, std::string displayName, bool phone, size_t maxTris, int maxImgSide) {
+Task<bool> tryLoadGameModelGlb(std::string gameId, std::string displayName, bool phone, bool hasLods, int maxImgSide) {
   if (gameId.empty()) co_return false;
-  if (!gameTreeAsset(gameId.c_str()).empty()) co_return true;
+  if (!gameModelAsset(gameId.c_str()).empty()) co_return true;
+
+  const std::vector<std::string> files = !hasLods
+      ? std::vector<std::string>{gameId + ".glb"}
+      : (phone ? std::vector<std::string>{gameId + "_lod1.glb", gameId + ".glb", gameId + "_lod0.glb"}
+               : std::vector<std::string>{gameId + "_lod0.glb", gameId + ".glb", gameId + "_lod1.glb"});
 
   Bytes bytes;
 #ifndef __EMSCRIPTEN__
@@ -82,6 +89,7 @@ Task<bool> tryLoadGameTreeGlb(std::string gameId, std::string displayName, bool 
       if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) dirs.push_back(env);
       dirs.push_back("game_assets");
       dirs.push_back("web/game_assets");
+      dirs.push_back("docs/game_assets");
       dirs.push_back("../driving-simulator.blend/docs/game_assets");
       dirs.push_back("../driving-simulator.blend/game_assets");
       if (const char* home = std::getenv("HOME"); home && *home) {
@@ -89,9 +97,6 @@ Task<bool> tryLoadGameTreeGlb(std::string gameId, std::string displayName, bool 
         dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/game_assets");
       }
     }
-    const std::vector<std::string> files = phone
-        ? std::vector<std::string>{gameId + "_lod1.glb", gameId + ".glb", gameId + "_lod0.glb"}
-        : std::vector<std::string>{gameId + ".glb", gameId + "_lod0.glb", gameId + "_lod1.glb"};
     for (const std::string& d : dirs) {
       for (const std::string& f : files) {
         if (readLocalGlb(d + "/" + f, bytes)) break;
@@ -101,25 +106,32 @@ Task<bool> tryLoadGameTreeGlb(std::string gameId, std::string displayName, bool 
   }
 #endif
 
-  const std::string blobKey = "v30/trees/" + gameId + (phone ? "_lod1.glb" : ".glb");
+  const std::string blobKey = std::string(hasLods ? "v30/trees/" : "v30/props/") + gameId + (hasLods && phone ? "_lod1.glb" : ".glb");
   if (bytes.empty()) {
     if (std::optional<Bytes> cached = co_await plat::blobs().get(blobKey); cached && gltf::isGlb(*cached)) {
       bytes = std::move(*cached);
     }
   }
 
-  if (bytes.empty() && !VehicleStream::get().baseUrl().empty()) {
-    const std::string base = VehicleStream::get().baseUrl();
-    const std::vector<std::string> candidates = phone
-        ? std::vector<std::string>{base + "/" + gameId + "_lod1.glb", base + "/" + gameId + ".glb"}
-        : std::vector<std::string>{base + "/" + gameId + "_lod0.glb", base + "/" + gameId + ".glb"};
-    for (const std::string& url : candidates) {
-      plat::Response r = co_await plat::within(plat::fetch(url), 12000);
-      if (r.ok() && !r.body.empty() && gltf::isGlb(r.body)) {
-        bytes = std::move(r.body);
-        co_await plat::blobs().put(blobKey, bytes);
-        break;
+  if (bytes.empty()) {
+    std::vector<std::string> bases;
+    std::string siteBase = plat::locationBase() + "game_assets";
+    while (!siteBase.empty() && siteBase.back() == '/') siteBase.pop_back();
+    if (!siteBase.empty()) bases.push_back(siteBase);
+    std::string cdnBase = VehicleStream::get().baseUrl();
+    while (!cdnBase.empty() && cdnBase.back() == '/') cdnBase.pop_back();
+    if (!cdnBase.empty() && cdnBase != siteBase) bases.push_back(cdnBase);
+
+    for (const std::string& base : bases) {
+      for (const std::string& f : files) {
+        plat::Response r = co_await plat::within(plat::fetch(base + "/" + f), 12000);
+        if (r.ok() && !r.body.empty() && gltf::isGlb(r.body)) {
+          bytes = std::move(r.body);
+          co_await plat::blobs().put(blobKey, bytes);
+          break;
+        }
       }
+      if (!bytes.empty()) break;
     }
   }
 
@@ -127,14 +139,7 @@ Task<bool> tryLoadGameTreeGlb(std::string gameId, std::string displayName, bool 
 
   Imported im = importModel(gameId + ".glb", std::move(bytes), phone);
   if (im.bytes.empty()) co_return false;
-  if (im.meta.triangles > maxTris) {
-    std::string why;
-    Bytes dec = gltf::decimateGlb(im.bytes, maxTris, &why);
-    if (!dec.empty()) {
-      Imported re = importModel(gameId + ".glb", std::move(dec), phone);
-      if (!re.bytes.empty()) im = std::move(re);
-    }
-  }
+  // Never run Poly Haven decimation on pre-baked game_assets models; only downscale oversized textures if needed.
   if (importSide(im) > maxImgSide) im = co_await reduceImport(std::move(im), phone, maxImgSide);
   im.meta.name = displayName;
   im.meta.licence.spdx = "CC0-1.0";
@@ -198,7 +203,11 @@ PhWorldStatus phWorldStatus() {
   for (const PhWorldTexture& t : phWorldExtraTextures())
     if (!variantTexAsset(t.slug).empty()) st.texturesHave++;
   st.modelsTotal = table.models.size() + phWorldTrees().size();
-  st.modelsHave = lookModelsHave();
+  st.modelsHave = 0;
+  for (const LookModel& m : table.models) {
+    const bool have = (m.use == "lamp" && !gameModelAsset("street_lamp_modern_de").empty()) || !lookModelAsset(m.slug).empty();
+    if (have) st.modelsHave++;
+  }
   for (const PhWorldTree& tr : phWorldTrees())
     if (!residentTreeAsset(tr).empty()) st.modelsHave++;
   st.vramMb = static_cast<double>(AssetModels::get().estimatedTextureBytes()) / (1024.0 * 1024.0);
@@ -252,15 +261,34 @@ Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgres
     notify(t.name);
   }
 
-  // Stage 3: Уличная мебель (фонари, скамейки) — отделена от карт нормалей (maps),
-  // чтобы пресет High (phNormals=false) также загружал 3D-пропы.
+  // Stage 3: Street furniture (lamps, benches) — decoupled from normal maps so High also loads 3D props.
+  // Prefer bundled 356-tri German LED street lamp over 30,600-tri Poly Haven street_lamp_01 when available.
   if (loadProps) {
     notify("Street furniture");
-    failed += co_await lookFetchModels(phone);
+    bool hasModernLamp = !gameModelAsset("street_lamp_modern_de").empty();
+    if (!hasModernLamp) {
+      hasModernLamp = co_await tryLoadGameModelGlb("street_lamp_modern_de", "Modern German LED Street Lamp", phone, false, 1024);
+    }
+    if (hasModernLamp) {
+      const LookData table = lookTable();
+      const std::string res = lookRes(phone) == "4k" ? std::string("2k") : lookRes(phone);
+      for (const LookModel& m : table.models) {
+        if (m.use == "lamp" || !lookModelAsset(m.slug).empty()) continue;
+        PolyOptions how;
+        how.phone = phone;
+        how.res = phone ? "1k" : res;
+        how.maps = !phone;
+        PolySet set = co_await polyImportSet(m.slug, "models", how);
+        const bool kept = set.main.ok() && !set.main.bytes.empty() && patch::Assets::get().keep(set.main.meta, set.main.bytes, phone).has_value();
+        failed += kept ? 0 : 1;
+      }
+    } else {
+      failed += co_await lookFetchModels(phone);
+    }
     notify("Street furniture");
   }
 
-  // Stage 4: Облегчённые 3D-модели деревьев и кустарников (сначала game_assets CC0 GLB, иначе Poly Haven API).
+  // Stage 4: Lightweight 3D European trees and shrubs (pre-baked CC0 game_assets first, Poly Haven API fallback).
   if (loadProps) {
     const size_t maxTris = phone ? 6000 : 16000;
     const int maxImgSide = phone ? 512 : 1024;
@@ -269,7 +297,7 @@ Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgres
       notify(tr.name);
       bool kept = false;
       if (tr.gameAsset && *tr.gameAsset) {
-        kept = co_await tryLoadGameTreeGlb(tr.gameAsset, tr.name, phone, maxTris, maxImgSide);
+        kept = co_await tryLoadGameModelGlb(tr.gameAsset, tr.name, phone, true, maxImgSide);
       }
       if (!kept) {
         PolyOptions how;
@@ -305,9 +333,9 @@ Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgres
       if (!kept) failed++;
       notify(tr.name);
     }
-    // Опциональная берёза из game_assets для плодовых/декоративных деревьев (kind 3) — не считается ошибкой при отсутствии.
-    if (gameTreeAsset("tree_birch").empty()) {
-      if (co_await tryLoadGameTreeGlb("tree_birch", "European Birch", phone, maxTris, maxImgSide)) {
+    // Optional European birch from game_assets for orchard/ornamental trees (kind 3); absence is not an error.
+    if (gameModelAsset("tree_birch").empty()) {
+      if (co_await tryLoadGameModelGlb("tree_birch", "European Birch", phone, true, maxImgSide)) {
         notify("European Birch");
       }
     }
@@ -353,7 +381,32 @@ std::array<std::string, 4> phWorldTreeAssets() {
     if (tr.kind >= 0 && tr.kind < 4) out[static_cast<size_t>(tr.kind)] = id;
     if (tr.alsoKind >= 0 && tr.alsoKind < 4) out[static_cast<size_t>(tr.alsoKind)] = id;
   }
-  if (const std::string birch = gameTreeAsset("tree_birch"); !birch.empty()) out[3] = birch;
+  if (const std::string birch = gameModelAsset("tree_birch"); !birch.empty()) out[3] = birch;
+  return out;
+}
+
+std::string phWorldLampAsset() { return gameModelAsset("street_lamp_modern_de"); }
+
+std::vector<LookFurniture> phWorldFurniture() {
+  std::vector<LookFurniture> out;
+  if (!lookOn()) return out;
+  const std::string modernLamp = phWorldLampAsset();
+  bool lampAdded = false;
+  for (const LookModel& m : lookTable().models) {
+    if (m.use == "lamp" && !modernLamp.empty()) {
+      out.push_back({m.use, modernLamp, m.metres > 0.0 ? m.metres : 7.3});
+      lampAdded = true;
+      continue;
+    }
+    const std::string asset = lookModelAsset(m.slug);
+    if (!asset.empty()) {
+      out.push_back({m.use, asset, m.metres});
+      if (m.use == "lamp") lampAdded = true;
+    }
+  }
+  if (!lampAdded && !modernLamp.empty()) {
+    out.push_back({"lamp", modernLamp, 7.3});
+  }
   return out;
 }
 
@@ -390,7 +443,8 @@ void phWorldMaintain(bool enabled, double radius, bool phone, double nowSec, boo
       const std::string id = residentTreeAsset(tr);
       if (!id.empty()) assets.touch(id);
     }
-    if (const std::string birch = gameTreeAsset("tree_birch"); !birch.empty()) assets.touch(birch);
+    if (const std::string birch = gameModelAsset("tree_birch"); !birch.empty()) assets.touch(birch);
+    if (const std::string lamp = gameModelAsset("street_lamp_modern_de"); !lamp.empty()) assets.touch(lamp);
   } else {
     st.lastMaxSide = 0;
   }

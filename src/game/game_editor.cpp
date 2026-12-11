@@ -91,6 +91,7 @@
 #include "editor/tools/look.h"  // (2.6, lane t)
 #include "editor/tools/phworld.h"  // (2.8.0: Full Poly Haven world mode)
 #include "render/assetmodels.h"  // (2.6, lane t)
+#include "render/landmarks.h"    // (3.0.0: streamed 3D landmarks)
 #include "ui/editor/texts.h"  // (2.6, lane t)
 #include "render/skinmat.h"  // (2.6, lane t)
 #include "render/props.h"  // (2.6.x lane look, look-2)
@@ -426,6 +427,7 @@ void makeEditor(Game& g) {
     host.ground = [&g](double gx, double gz, double yRef) { return g.footGround(gx, gz, std::isfinite(yRef) ? yRef + 1.5 : g.app.tiles->heightAt(gx, gz) + 3); };
     host.showLayer = [&g](const std::string& id, bool on) {
       for (auto& entry : g.app.tiles->tiles) tileLayer(*entry.second, id, on);
+      if (id == "buildings" && g.landmarks) g.landmarks->setLayerVisible(on);
     };
     host.netChanged = [&g] {
       g.editorNetChanged = true;
@@ -2043,7 +2045,8 @@ void Game::editorFrame() {
       if (props) {
         std::vector<PropRenderer::LookModel> furniture;
         if (wantFurniture) {
-          for (const ed::LookFurniture& f : ed::lookFurniture()) furniture.push_back({f.use, f.asset, f.metres});
+          const std::vector<ed::LookFurniture> list = phFull ? ed::phWorldFurniture() : ed::lookFurniture();
+          for (const ed::LookFurniture& f : list) furniture.push_back({f.use, f.asset, f.metres});
         }
         props->lookNear = phFull
                               ? static_cast<size_t>(std::clamp(std::round(effRadius * (phTier == PolyHavenTier::Simplified ? 0.18 : 0.26)), 6.0, 48.0))
@@ -2232,6 +2235,7 @@ void Game::editorNetReady() {
 void editorBakedTile(Game& game, LoadedTile& tile) {
   if (!game.app.tiles || !game.app.patches || game.app.patches->empty()) return;
   ed::maskBaked(*game.app.tiles, *game.app.patches, tile, game.editor ? game.editor->roadRegen() : nullptr);
+  if (game.landmarks) game.landmarks->onTile(*game.app.tiles, tile.key, true);
 }
 
 bool editorBakedRings(Game& game, const LoadedTile& tile, std::vector<float>& pts, std::vector<uint16_t>& cnt, std::vector<uint8_t>& skip) {

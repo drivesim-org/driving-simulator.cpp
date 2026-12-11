@@ -793,9 +793,15 @@ double polyModelBytesKnown(const std::string& slug, const std::string& res, bool
 Task<double> polyModelBytes(std::string slug, std::string res, bool maps) {
   const std::string key = slug + "|" + res + (maps ? "|m" : "");
   if (const auto it = bytesKept().find(key); it != bytesKept().end()) co_return it->second;
-  if (!slugOk(slug)) co_return 0.0;
+  if (!slugOk(slug)) {
+    bytesKept()[key] = 0.0;
+    co_return 0.0;
+  }
   const Json files = co_await askJson(std::string(POLYHAVEN_API) + "/files/" + slug);
-  if (!files.isObject()) co_return 0.0;
+  if (!files.isObject()) {
+    bytesKept()[key] = 0.0;
+    co_return 0.0;
+  }
   const Json& g = atResolution(files.at("gltf"), res).at("gltf");
   double total = g.at("size").isNumber() ? g.at("size").number : 0;
   for (const auto& [uri, f] : g.at("include").object)

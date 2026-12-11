@@ -50,6 +50,7 @@
 #include "render/semiautoguide.h"
 #include "sim/semiauto.h"
 #include "render/grass.h"
+#include "render/landmarks.h"
 #include "render/mirrors.h"
 #include "render/pedlights.h"
 #include "render/plane.h"
@@ -701,6 +702,19 @@ void Game::frameStep(double now) {
     }
     // the level crossings around the camera: their lights, barriers and bells
     if (crossingView && levelCrossings) crossingView->update(*levelCrossings, signs.get(), cam.x, cam.z, time);
+    // 3.0.0: streamed 3D landmarks & German street details (active on High / Ultra / No Mercy)
+    if (landmarks && app.tiles && state != "loading" && state != "theory") {
+      const PolyHavenTier tier = effectivePolyHavenTier(settings);
+      const bool active = tier >= PolyHavenTier::Simplified;
+      const double radiusScale = (tier == PolyHavenTier::Simplified) ? 0.85 : 1.0;
+      double lx = cam.x, lz = cam.z;
+      if (haveCar && !rp) {
+        const std::array<double, 2> lf = focus();
+        lx = lf[0];
+        lz = lf[1];
+      }
+      landmarks->update(lx, lz, *app.tiles, active, radiusScale);
+    }
   }
   // (later: explosion – game.ts:6708)
   headlights(dt, haveCar && !rp ? &model : nullptr);

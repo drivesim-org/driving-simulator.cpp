@@ -352,12 +352,13 @@ void TreesUi::card(const dom::El& grid, const std::string& asset) {
 void TreesUi::polyCard(const dom::El& grid, const PolyHit& h) {
   const bool maps = skinmat::detailedChosen() ? skinmat::detailed() : !phone();
   const double bytes = polyModelBytesKnown(h.slug, "1k", maps);
-  if (bytes < 0) {
-    // (its size asked once – the card says it when the answer is here)
+  const std::string askKey = h.slug + (maps ? "|m" : "");
+  if (bytes < 0 && askedBytes_.insert(askKey).second) {
+    // Ask for each model's download size at most once; redraw only when a positive size arrives.
     const std::weak_ptr<bool> alive = alive_;
     [](std::string slug, bool maps, std::weak_ptr<bool> alive, TreesUi* self) -> Task<void> {
-      co_await polyModelBytes(slug, "1k", maps);
-      if (!alive.expired()) self->again();
+      const double got = co_await polyModelBytes(slug, "1k", maps);
+      if (got > 0 && !alive.expired()) self->again();
     }(h.slug, maps, alive, this).detach();
   }
   const patch::ImportLimits lim = patch::importLimits(phone());

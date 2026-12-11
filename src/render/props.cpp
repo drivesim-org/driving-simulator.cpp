@@ -832,8 +832,9 @@ bool PropRenderer::lookMake(LookKind& k) {
     if (!byMat.count(key)) matOrder.push_back(m->material);
     byMat[key].emplace_back(m, Matrix4().multiplyMatrices(fix, m->matrixWorld));
   }
-  // Сложные 30k-треугольные фонари (street_lamp_01) не должны рендериться в shadow map
-  const bool heavyModel = (k.model.kind == "lamp") || (modelTris > 2000);
+  // Skip shadow-map rendering for heavy high-poly furniture (e.g. 30,600-tri Poly Haven street_lamp_01),
+  // while letting lightweight bundled German LED street lamps (~356 tris) cast crisp shadows.
+  const bool heavyModel = (modelTris > 2000);
 
   for (const MaterialPtr& mat : matOrder) {
     const auto& grp = byMat[mat.get()];

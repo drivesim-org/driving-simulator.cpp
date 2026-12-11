@@ -110,6 +110,7 @@ class FarTerrain;
 class FaultLog;
 class FlyCam;
 class GrassRenderer;
+class LandmarkRenderer;
 class GameAudio;
 struct LessonDef;
 struct MapFollowers;
@@ -1118,6 +1119,8 @@ class Game {
   // --- weather, seasons, the windscreen ---
   /** vertical grass on the ground ("No mercy"): render/grass.h (game.ts:290) */
   std::unique_ptr<GrassRenderer> grass;
+  /** 3.0.0: streamed 3D landmarks and crisp German street details (render/landmarks.h) */
+  std::unique_ptr<LandmarkRenderer> landmarks;
   /** 2.6 lane perf (part C): the mirrors drawn with less detail (game_frame.cpp; false: as up to 2.6.0 – for comparisons) */
   bool mirrorDetailCut = true;
   /** the weather and the season (game/outdoors.h): made once the map is read (game.ts:443) */
