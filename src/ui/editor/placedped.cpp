@@ -162,6 +162,66 @@ void PlacedPedUi::drawControls(const dom::El& into, const patch::PlacedPedSpec& 
     row.append(ctl);
     into.append(row);
   }
+  // Vertical elevation offset (for placing people seated/standing inside vehicles or on trailer beds)
+  {
+    const dom::El row = el("div", "ed-row");
+    row.dataset("key", "ped-yoff");
+    row.append(el("label", "", t("ed.ped.yOffset")));
+    const dom::El ctl = el("div", "ed-ctl");
+    const auto ch = [spec, put](double d) {
+      patch::PlacedPedSpec n = spec;
+      n.yOffset = std::clamp(std::round((n.yOffset + d) * 20.0) / 20.0, -0.5, 3.0);
+      put(n);
+    };
+    ctl.append(iconButton("ed-step", "", "−", "", [ch] { ch(-0.05); }), el("output", "", jsNumberText(spec.yOffset) + " m"), iconButton("ed-step", "", "+", "", [ch] { ch(0.05); }));
+    row.append(ctl);
+    into.append(row);
+  }
+  // 3.0.0: Scripted animation timeline builder (mode == "timeline")
+  if (spec.mode == "timeline") {
+    const dom::El row = el("div", "ed-row");
+    row.dataset("key", "ped-timeline");
+    row.append(el("label", "", t("ed.ped.timeline") + " (" + std::to_string(spec.timeline.size()) + ")"));
+    const dom::El set = el("div", "ed-choices");
+    const dom::El addHere = iconButton("ed-choice ed-small", "", "+ " + t("ed.ped.tlAddStep"), "", [spec, put] {
+      if (spec.timeline.size() >= 16) return;
+      patch::PlacedPedSpec n = spec;
+      const double stepIdx = static_cast<double>(n.timeline.size());
+      n.timeline.push_back({spec.pose, 3.5, 0.0, -stepIdx * 1.1, 0.0});
+      put(n);
+    });
+    addHere.dataset("act", "ped-tl-add");
+    const dom::El preset = iconButton("ed-choice ed-small", "", t("ed.ped.tlPresetInspect"), "", [spec, put] {
+      patch::PlacedPedSpec n = spec;
+      n.timeline = {
+          {"stand", 2.0, 0.0, 0.0, 0.0},
+          {"peek_win", 3.5, 0.0, -1.5, -1.57},
+          {"peek_hood", 4.0, -1.2, -3.0, 3.14},
+          {"load_cargo", 3.5, 0.0, 0.8, 0.0},
+      };
+      n.loop = true;
+      put(n);
+    });
+    preset.dataset("act", "ped-tl-preset");
+    const dom::El loopBtn = iconButton(std::string("ed-choice ed-small") + (spec.loop ? " on" : ""), "", t("ed.ped.tlLoop"), "", [spec, put] {
+      patch::PlacedPedSpec n = spec;
+      n.loop = !n.loop;
+      put(n);
+    });
+    loopBtn.dataset("act", "ped-tl-loop");
+    set.append(addHere, preset, loopBtn);
+    if (!spec.timeline.empty()) {
+      const dom::El popBtn = iconButton("ed-choice ed-small", "", t("ed.ped.tlRemoveLast"), "", [spec, put] {
+        patch::PlacedPedSpec n = spec;
+        n.timeline.pop_back();
+        put(n);
+      });
+      popBtn.dataset("act", "ped-tl-pop");
+      set.append(popBtn);
+    }
+    row.append(set);
+    into.append(row);
+  }
   // Restricted zone controls
   if (spec.mode == "zone") {
     const dom::El srow = el("div", "ed-row");

@@ -111,6 +111,7 @@ class RouteOverlay;
 struct RailEditState;  // (2.4, lane t)
 struct OpenablesState;
 struct PlacedPedState;  // (2.6 lane g)
+struct PlacedVehState;  // (3.0.0 Pillar 2)
 class ParkedCarRenderer;
 class PedLightRenderer;
 struct PedPole;
@@ -1451,6 +1452,8 @@ class Game {
   // --- 2.6 lane g: end ---
   // --- 2.8.0: editor-placed posed, periodic, and zone-bound pedestrians (game/game_placedpeds.h) ---
   std::shared_ptr<PlacedPedState> placedPeds;
+  // --- 3.0.0: editor-placed vehicles with openable doors & cargo (game/game_placedvehs.h) ---
+  std::shared_ptr<PlacedVehState> placedVehs;
 };
 
 }  // namespace fs

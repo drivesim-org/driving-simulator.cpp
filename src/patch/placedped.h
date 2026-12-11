@@ -19,12 +19,24 @@
 
 namespace fs::patch {
 
+/** 3.0.0: One keyframe step in a scripted pedestrian animation timeline. */
+struct PedTimelineStep {
+  std::string pose = "stand";
+  double duration = 3.0;
+  /** local offset relative to the pedestrian's home anchor (metres) & yaw offset (rad) */
+  double dx = 0.0;
+  double dz = 0.0;
+  double dyaw = 0.0;
+
+  bool operator==(const PedTimelineStep&) const = default;
+};
+
 struct PlacedPedSpec {
   /** appearance index: 0..16 civilian European looks, 17 worker (hi-vis), 18 police */
   int look = 0;
-  /** 'pose' (always holds pose) | 'periodic' (enters pose periodically) | 'zone' (stays within bounded zone) */
+  /** 'pose' (fixed) | 'periodic' (timed) | 'zone' (bounded area) | 'timeline' (3.0.0 scripted animation) */
   std::string mode = "pose";
-  /** 'stand' | 'sit' | 'wave' | 'phone' | 'watch' | 'work' | 'lean' | 'umbrella' */
+  /** 'stand' | 'sit' | 'wave' | 'phone' | 'watch' | 'work' | 'lean' | 'umbrella' | 'sit_car' | 'stand_van' | 'crouch_van' | 'peek_win' | 'peek_hood' | 'load_cargo' */
   std::string pose = "stand";
   /** periodic mode: seconds between pose episodes (3..60) and duration of each pose (1..30) */
   double interval = 12.0;
@@ -34,8 +46,13 @@ struct PlacedPedSpec {
   double radius = 4.0;
   double width = 6.0;
   double depth = 4.0;
-  /** walking speed inside zone (m/s, 0.5..2.0) */
+  /** walking speed inside zone / between timeline steps (m/s, 0.5..2.0) */
   double speed = 1.15;
+  /** 3.0.0: vertical floor/seat offset (m, -0.5..3.0) for placing people inside cars, vans, or on trailer beds */
+  double yOffset = 0.0;
+  /** 3.0.0: scripted animation keyframes (used when mode == "timeline") */
+  std::vector<PedTimelineStep> timeline;
+  bool loop = true;
   /** deterministic phase / wander seed */
   uint32_t seed = 1;
 };

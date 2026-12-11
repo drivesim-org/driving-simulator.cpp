@@ -102,6 +102,7 @@
 #include "ui/editor/assist.h"
 #include "ui/editor/garage.h"   // (2.6 lane g)
 #include "ui/editor/placedped.h"  // (2.8.0: placeable posed/zone pedestrians)
+#include "ui/editor/placedveh.h"  // (3.0.0: placeable vehicles, doors, cargo & vehicle-anchored people)
 #include "ui/editor/scatter.h"  // (2.6 lane g)
 #include "ui/editor/position.h"
 // --- 2.6 lane p: end ---
@@ -248,6 +249,7 @@ struct EditorMore {
   std::shared_ptr<ed::GarageUi> garages;
   std::shared_ptr<ed::ScatterUi> scatter;
   std::shared_ptr<ed::PlacedPedUi> placedPeds;  // (2.8.0)
+  std::shared_ptr<ed::PlacedVehUi> placedVehs;  // (3.0.0)
   // --- 2.6 lane g: end ---
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
@@ -756,6 +758,16 @@ void Game::enterEditor(double x, double y, double z) {
         if (editorShell) editorShell->say(words);
       };
       more->placedPeds = std::make_shared<ed::PlacedPedUi>(std::move(pph));
+      ed::PlacedVehHost pvh;
+      pvh.editor = editor.get();
+      pvh.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      pvh.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      pvh.say = [this](const std::string& words) {
+        if (editorShell) editorShell->say(words);
+      };
+      more->placedVehs = std::make_shared<ed::PlacedVehUi>(std::move(pvh));
       ed::ScatterHost sc;
       sc.editor = editor.get();
       sc.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
@@ -1438,6 +1450,7 @@ void Game::enterEditor(double x, double y, double z) {
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
+      if (more->placedVehs->tapped(px, py, pz)) return true;  // (3.0.0: placed vehicle)
       if (more->placedPeds->tapped(px, py, pz)) return true;  // (2.8.0: placed pedestrian)
       if (more->garages->tapped(px, py, pz)) return true;  // (2.6 lane g: a garage put down where one taps)
       if (more->assets->tapped(px, py, pz)) return true;  // (lane G, B4: a model put down where one taps)
@@ -1467,6 +1480,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->place->toolBar(into);  // (2.6 lane p: "tap the wall")
       more->garages->toolBar(into);  // (2.6 lane g: a garage or a garage's door being put down)
       more->placedPeds->toolBar(into);  // (2.8.0: placing a pedestrian)
+      more->placedVehs->toolBar(into);  // (3.0.0: placing a vehicle)
     };
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
@@ -1512,7 +1526,8 @@ void Game::enterEditor(double x, double y, double z) {
       more->surface->extra(into, thing);  // (2.6, lane t: a picture on its surfaces)
       // --- 2.6 lane g: a garage's choices, a model's "It opens"; "Fill this garage", a filling's things ---
       more->garages->extra(into, thing);
-      more->placedPeds->extra(into, thing);  // (2.8.0: placed pedestrian pose / periodic / zone controls)
+      more->placedPeds->extra(into, thing);  // (2.8.0: placed pedestrian pose / periodic / zone / timeline controls)
+      more->placedVehs->extra(into, thing);  // (3.0.0: placed vehicle doors / tarp / cargo / people controls)
       more->scatter->extra(into, thing);
       // --- 2.6 lane g: end ---
       more->patterns->roadExtra(into, thing);
@@ -1540,6 +1555,7 @@ void Game::enterEditor(double x, double y, double z) {
           m->assets->addTiles(grid, close);  // (lane G, B4)
           m->garages->addTiles(grid, close);  // (2.6 lane g: a garage, a garage's door on a wall)
           m->placedPeds->addTiles(grid, close);  // (2.8.0: placeable person)
+          m->placedVehs->addTiles(grid, close);  // (3.0.0: placeable vehicle)
         }
       };
       editorShell->things->manyMore = [weak](const dom::El& into, const std::vector<ed::Thing>& things) {

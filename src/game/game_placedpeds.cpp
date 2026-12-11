@@ -67,11 +67,49 @@ void pickZoneTarget(PlacedPedRuntime& rt) {
   clampToZone(rt, rt.targetX, rt.targetZ);
 }
 
-/** Apply one of the 8 expressive poses onto `PersonPose` (works on both 3D ExpHuman & procedural PeopleRenderer). */
+/** Apply one of the 14 expressive poses (including 3.0.0 vehicle-seated, crouched-in-van, peeking & cargo loading). */
 void applyPoseAction(const std::string& pose, double now, double seedPhase, PersonPose& out) {
   if (pose == "sit") {
     out.sit = true;
     out.arms = std::array<double, 4>{0.35, 0.06, 0.35, 0.06};
+  } else if (pose == "sit_car") {
+    // Seated inside a vehicle (hands resting on lap/wheel, natural road scanning)
+    out.sit = true;
+    out.seatHeight = 0.42;
+    out.arms = std::array<double, 4>{0.72, 0.08, 0.72, 0.08};
+    out.head = 0.24 * std::sin(now * 0.75 + seedPhase);
+  } else if (pose == "stand_van") {
+    // Standing upright inside a high-roof Kastenwagen / trailer bay
+    out.arms = std::array<double, 4>{0.24, 0.10, 0.24, 0.10};
+    out.head = 0.28 * std::sin(now * 0.65 + seedPhase);
+  } else if (pose == "crouch_van") {
+    // Stooped / crouched inside a Kastenwagen cargo bay arranging goods
+    const double w = std::sin(now * 2.4 + seedPhase);
+    out.crouch = 0.52;
+    out.arms = std::array<double, 4>{0.88 + 0.16 * w, 0.14, 0.82 - 0.16 * w, 0.14};
+    out.headPitch = 0.22;
+  } else if (pose == "peek_win") {
+    // Bending knees & leaning torso down to peek inside a car window
+    out.crouch = 0.36;
+    out.lean = 0.34;
+    out.headPitch = 0.28;
+    out.head = 0.22 * std::sin(now * 0.9 + seedPhase);
+    out.arms = std::array<double, 4>{0.62, 0.18, 0.62, 0.18};
+  } else if (pose == "peek_hood") {
+    // Leaning over an open car bonnet inspecting the engine bay
+    const double w = std::sin(now * 1.9 + seedPhase);
+    out.crouch = 0.22;
+    out.lean = 0.44;
+    out.headPitch = 0.42;
+    out.head = 0.18 * std::sin(now * 0.7 + seedPhase);
+    out.arms = std::array<double, 4>{0.96 + 0.14 * w, 0.12, 0.85, 0.16};
+  } else if (pose == "load_cargo") {
+    // Rhythmic bending/reaching to load/unload cargo in a trunk or van bay
+    const double cyc = 0.5 + 0.5 * std::sin(now * 1.6 + seedPhase);
+    out.crouch = 0.28 * cyc;
+    out.lean = 0.24 * cyc;
+    out.arms = std::array<double, 4>{1.05 + 0.28 * cyc, 0.16, 1.05 + 0.28 * cyc, 0.16};
+    out.headPitch = 0.22 * cyc;
   } else if (pose == "wave") {
     const double w = std::sin(now * 6.5 + seedPhase);
     out.arms = std::array<double, 4>{2.35, 0.45 + 0.35 * w, 0.12, 0.06};
@@ -118,7 +156,7 @@ PersonPose evaluatePlacedPed(PlacedPedRuntime& rt, double dt, double now, const 
 
   if (rt.spec.mode == "pose") {
     p.x = rt.homeX;
-    p.y = rt.homeY;
+    p.y = rt.homeY + rt.spec.yOffset;
     p.z = rt.homeZ;
     p.yaw = rt.homeYaw;
     applyPoseAction(rt.spec.pose, now, seedPhase, p);
@@ -127,7 +165,7 @@ PersonPose evaluatePlacedPed(PlacedPedRuntime& rt, double dt, double now, const 
 
   if (rt.spec.mode == "periodic") {
     p.x = rt.homeX;
-    p.y = rt.homeY;
+    p.y = rt.homeY + rt.spec.yOffset;
     p.z = rt.homeZ;
     p.yaw = rt.homeYaw;
     const double cycle = std::max(1.0, rt.spec.interval + rt.spec.duration);
@@ -138,6 +176,75 @@ PersonPose evaluatePlacedPed(PlacedPedRuntime& rt, double dt, double now, const 
     } else {
       // Relaxed standing idle between periodic poses
       p.head = 0.22 * std::sin(now * 0.55 + seedPhase);
+    }
+    return p;
+  }
+
+  // 3.0.0: Scripted animation timeline (walks smoothly between local keyframes and performs each step's pose & yaw)
+  if (rt.spec.mode == "timeline") {
+    if (rt.spec.timeline.empty()) {
+      p.x = rt.homeX;
+      p.y = rt.homeY + rt.spec.yOffset;
+      p.z = rt.homeZ;
+      p.yaw = rt.homeYaw;
+      applyPoseAction(rt.spec.pose, now, seedPhase, p);
+      return p;
+    }
+    if (rt.tlStep >= rt.spec.timeline.size()) rt.tlStep = 0;
+    const patch::PedTimelineStep& st = rt.spec.timeline[rt.tlStep];
+    const double c = std::cos(rt.homeYaw), s = std::sin(rt.homeYaw);
+    const double tx = rt.homeX + st.dx * c - st.dz * s;
+    const double tz = rt.homeZ + st.dx * s + st.dz * c;
+    const double goalYaw = wrapAngle(rt.homeYaw + st.dyaw);
+    const double dx = tx - rt.x;
+    const double dz = tz - rt.z;
+    const double dist = std::hypot(dx, dz);
+    bool moving = dist > 0.12;
+    if (h > 0.0) {
+      if (moving) {
+        const double walkYaw = std::atan2(-dx, -dz);
+        const double diff = wrapAngle(walkYaw - rt.yaw);
+        rt.yaw = wrapAngle(rt.yaw + std::clamp(diff, -4.0 * h, 4.0 * h));
+        const double step = std::min(dist, rt.spec.speed * h);
+        rt.x += (dx / dist) * step;
+        rt.z += (dz / dist) * step;
+        rt.walked += step;
+        if (dist - step <= 0.12) {
+          rt.x = tx;
+          rt.z = tz;
+          moving = false;
+        }
+      } else {
+        const double diff = wrapAngle(goalYaw - rt.yaw);
+        rt.yaw = wrapAngle(rt.yaw + std::clamp(diff, -4.5 * h, 4.5 * h));
+        rt.tlHold += h;
+        if (rt.tlHold >= st.duration) {
+          if (rt.tlStep + 1 < rt.spec.timeline.size()) {
+            rt.tlStep++;
+            rt.tlHold = 0.0;
+          } else if (rt.spec.loop) {
+            rt.tlStep = 0;
+            rt.tlHold = 0.0;
+          }
+        }
+      }
+    }
+    double y = rt.homeY;
+    if (heightAt) {
+      const double sampled = heightAt(rt.x, rt.z);
+      if (std::isfinite(sampled)) y = sampled;
+    }
+    rt.y = y + rt.spec.yOffset;
+    p.x = rt.x;
+    p.y = rt.y;
+    p.z = rt.z;
+    p.yaw = rt.yaw;
+    if (moving) {
+      p.walk = rt.walked;
+      if (st.pose == "umbrella") p.umbrella = true;
+    } else {
+      p.walk = -1.0;
+      applyPoseAction(st.pose, now, seedPhase, p);
     }
     return p;
   }

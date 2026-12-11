@@ -64,6 +64,12 @@ struct PersonPose {
    * rollator (the theory lessons: game/theoryscenes armsAt).
    */
   std::optional<std::array<double, 4>> arms{};
+  /** 3.0.0: crouch/stoop depth (0..1) – bending knees & torso inside a Kastenwagen or peeking into a car window */
+  std::optional<double> crouch{};
+  /** 3.0.0: extra head pitch (rad, + = looking down into window/hood/trunk, - = looking up) */
+  std::optional<double> headPitch{};
+  /** 3.0.0: custom seat height above y (m, default SEAT_HEIGHT = 0.45) for car/van/truck seats */
+  std::optional<double> seatHeight{};
 };
 
 /** How high the seats are that people sit on (m): the benches of render/stopmodels have this height. */

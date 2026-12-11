@@ -31,12 +31,15 @@ std::string fmtNum(double v) {
 }  // namespace
 
 const std::vector<std::string>& placedPedModes() {
-  static const auto* v = new std::vector<std::string>{"pose", "periodic", "zone"};
+  static const auto* v = new std::vector<std::string>{"pose", "periodic", "zone", "timeline"};
   return *v;
 }
 
 const std::vector<std::string>& placedPedPoses() {
-  static const auto* v = new std::vector<std::string>{"stand", "sit", "wave", "phone", "watch", "work", "lean", "umbrella"};
+  static const auto* v = new std::vector<std::string>{
+      "stand", "sit", "wave", "phone", "watch", "work", "lean", "umbrella",
+      "sit_car", "stand_van", "crouch_van", "peek_win", "peek_hood", "load_cargo",
+  };
   return *v;
 }
 
@@ -68,6 +71,35 @@ PlacedPedSpec placedPedFrom(const std::string& p) {
     else if (k == "zw") s.width = std::clamp(num(), 1.0, 40.0);
     else if (k == "zd") s.depth = std::clamp(num(), 1.0, 40.0);
     else if (k == "spd") s.speed = std::clamp(num(), 0.5, 2.0);
+    else if (k == "yoff") s.yOffset = std::clamp(num(), -0.5, 3.0);
+    else if (k == "loop") s.loop = (v != "0" && v != "false");
+    else if (k == "tl") {
+      s.timeline.clear();
+      size_t j = 0;
+      while (j < v.size() && s.timeline.size() < 16) {
+        size_t comma = v.find(',', j);
+        if (comma == std::string::npos) comma = v.size();
+        const std::string item = v.substr(j, comma - j);
+        j = comma + 1;
+        // format: pose:dur:dx:dz:dyaw (fields after pose are optional)
+        std::vector<std::string> parts;
+        size_t p0 = 0;
+        while (p0 <= item.size()) {
+          size_t col = item.find(':', p0);
+          if (col == std::string::npos) { parts.push_back(item.substr(p0)); break; }
+          parts.push_back(item.substr(p0, col - p0));
+          p0 = col + 1;
+        }
+        if (parts.empty() || !hasOne(placedPedPoses(), parts[0])) continue;
+        PedTimelineStep st;
+        st.pose = parts[0];
+        if (parts.size() > 1) st.duration = std::clamp(std::strtod(parts[1].c_str(), nullptr), 0.5, 60.0);
+        if (parts.size() > 2) st.dx = std::clamp(std::strtod(parts[2].c_str(), nullptr), -30.0, 30.0);
+        if (parts.size() > 3) st.dz = std::clamp(std::strtod(parts[3].c_str(), nullptr), -30.0, 30.0);
+        if (parts.size() > 4) st.dyaw = std::clamp(std::strtod(parts[4].c_str(), nullptr), -6.29, 6.29);
+        s.timeline.push_back(std::move(st));
+      }
+    }
     else if (k == "seed") s.seed = static_cast<uint32_t>(std::max<long long>(1, std::strtoll(v.c_str(), nullptr, 10)));
   }
   return s;
@@ -92,13 +124,27 @@ std::string placedPedText(const PlacedPedSpec& s) {
   if (std::abs(s.width - d.width) > 0.01) put("zw", fmtNum(std::clamp(s.width, 1.0, 40.0)));
   if (std::abs(s.depth - d.depth) > 0.01) put("zd", fmtNum(std::clamp(s.depth, 1.0, 40.0)));
   if (std::abs(s.speed - d.speed) > 0.01) put("spd", fmtNum(std::clamp(s.speed, 0.5, 2.0)));
+  if (std::abs(s.yOffset - d.yOffset) > 0.005) put("yoff", fmtNum(std::clamp(s.yOffset, -0.5, 3.0)));
+  if (!s.loop) put("loop", "0");
+  if (!s.timeline.empty()) {
+    std::string tl;
+    const size_t n = std::min<size_t>(s.timeline.size(), 16);
+    for (size_t i = 0; i < n; i++) {
+      const PedTimelineStep& st = s.timeline[i];
+      if (!hasOne(placedPedPoses(), st.pose)) continue;
+      if (!tl.empty()) tl.push_back(',');
+      tl += st.pose + ":" + fmtNum(std::clamp(st.duration, 0.5, 60.0)) + ":" + fmtNum(std::clamp(st.dx, -30.0, 30.0)) + ":" + fmtNum(std::clamp(st.dz, -30.0, 30.0)) + ":" + fmtNum(std::clamp(st.dyaw, -6.29, 6.29));
+    }
+    if (!tl.empty()) put("tl", tl);
+  }
   if (s.seed != d.seed) put("seed", std::to_string(s.seed ? s.seed : 1u));
   return out;
 }
 
 std::array<double, 6> placedPedBounds(const PlacedPedSpec& s) {
-  const double top = s.pose == "sit" ? 1.32 : 1.76;
-  return {-0.32, 0.0, -0.25, 0.32, top, 0.25};
+  const double top = (s.pose == "sit" || s.pose == "sit_car") ? 1.32 : (s.pose == "crouch_van" || s.pose == "peek_win" ? 1.48 : 1.76);
+  const double y0 = std::clamp(s.yOffset, -0.5, 3.0);
+  return {-0.32, y0, -0.25, 0.32, y0 + top, 0.25};
 }
 
 std::vector<double> placedPedZoneOutline(double x, double z, double yaw, const PlacedPedSpec& s) {

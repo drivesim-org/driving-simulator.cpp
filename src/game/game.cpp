@@ -2,6 +2,7 @@
 // Origin: src/game/game.ts @ v1.7.7 (the constructor, boot, the settings, the menu – game.ts:1 … 1952)
 #include "game/game_openables.h"  // (2.6 lane g)
 #include "game/game_placedpeds.h"  // (2.8.0: placed pedestrians)
+#include "game/game_placedvehs.h"  // (3.0.0 Pillar 2: placed vehicles & cargo)
 #include "game/game.h"
 #include "world/newmap.h"  // (2.5, lane nm)
 #include "net/online.h"
@@ -1183,9 +1184,11 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     }
     openablesTile(*this, tile, true);  // (2.6 lane g: its garages drawn, its doors in the collisions)
     placedPedsTile(*this, tile, true);  // (2.8.0: placed pedestrians)
+    placedVehsTile(*this, tile, true);  // (3.0.0: placed vehicles with openable doors & cargo)
   } else {
     openablesTile(*this, tile, false);  // (2.6 lane g)
     placedPedsTile(*this, tile, false);  // (2.8.0)
+    placedVehsTile(*this, tile, false);  // (3.0.0)
     props->remove(tile);
     grass->remove(tile.key);
     signs->remove(tile);

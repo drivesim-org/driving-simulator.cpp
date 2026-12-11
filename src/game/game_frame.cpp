@@ -12,6 +12,7 @@
 #include "core/js.h"
 #include "game/game_openables.h"
 #include "game/game_placedpeds.h"  // (2.6 lane g)
+#include "game/game_placedvehs.h"  // (3.0.0 Pillar 2)
 #include "game/address.h"
 #include "game/arcadedrive.h"
 #include "game/clock.h"
@@ -386,7 +387,8 @@ void Game::frameStep(double now) {
   if (spawnCars) spawnCars->frame();
   footFlyFrame();
   openablesFrame(*this, dt);  // (2.6 lane g: the doors move on; in a replay they stand as they did)
-  placedPedsFrame(*this, dt, now);  // (2.8.0: placed posed / periodic / zone pedestrians)
+  placedPedsFrame(*this, dt, now);  // (2.8.0: placed posed / periodic / zone / timeline pedestrians)
+  placedVehsFrame(*this, dt, now);  // (3.0.0: placed vehicles with openable doors & cargo)
 
   // the road network around where things happen (it may come in pieces), and the signal heads of what is loaded
   if (state == "placing") app.map->update(spawn->x, spawn->z, 40);

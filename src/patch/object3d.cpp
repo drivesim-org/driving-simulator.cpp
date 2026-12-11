@@ -6,6 +6,7 @@
 
 #include "patch/garage.h"
 #include "patch/placedped.h"  // (2.6 lane g)
+#include "patch/placedveh.h"  // (3.0.0 Pillar 2)
 #include "world/assets.h"
 
 namespace fs::patch {
@@ -40,6 +41,7 @@ std::array<double, 6> objectBounds(const TileObject& o, const std::array<double,
   // --- 2.6 lane g --- (a garage fills the box its record says: patch/garage.h)
   if (isGarage(o) && !hasModel(o)) return garageBounds(garageFrom(o.p));
   if (isPlacedPed(o) && !hasModel(o)) return placedPedBounds(placedPedFrom(o.p));
+  if (isPlacedVeh(o) && !hasModel(o)) return placedVehBounds(placedVehFrom(o.p));
   // --- 2.6 lane g: end ---
   if (fallback && !hasModel(o)) return *fallback;
   if (hasModel(o)) {

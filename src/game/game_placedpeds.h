@@ -25,12 +25,14 @@ class Game;
 struct PlacedPedRuntime {
   double homeX = 0, homeY = 0, homeZ = 0, homeYaw = 0;
   patch::PlacedPedSpec spec;
-  // Live state for zone-mode pedestrians
+  // Live state for zone-mode & scripted timeline pedestrians
   double x = 0, y = 0, z = 0, yaw = 0;
   double targetX = 0, targetZ = 0;
   double walked = 0.0;
   double pauseTimer = 0.0;
   bool walking = false;
+  size_t tlStep = 0;
+  double tlHold = 0.0;
   uint32_t rng = 1;
 };
 

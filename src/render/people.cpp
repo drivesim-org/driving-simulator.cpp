@@ -1100,10 +1100,11 @@ int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const
   const bool inHand = L.item == HANDBAG || L.item == SHOPPING_BAG || L.item == BRIEFCASE;
   if (sitting) {
     // the hips on the seat, the thighs along it, the feet on the ground (children's dangle)
-    hip = SEAT_HEIGHT / s + 0.095;
+    const double seatH = p.seatHeight.value_or(SEAT_HEIGHT);
+    hip = seatH / s + 0.095;
     const double lift = 1.42;
     const double reach = (hip - THIGH * std::cos(lift)) / LOWER_LEG;
-    const double forward = reach >= 1 ? 0 : std::acos(reach);
+    const double forward = reach >= 1 ? 0 : std::acos(std::clamp(reach, -1.0, 1.0));
     hipR = lift;
     hipL = lift;
     kneeR = lift - forward - 0.12 * L.seed;
@@ -1153,14 +1154,26 @@ int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const
     aL = 0.03 + 0.025 * std::sin(t * 0.7 + 2);
     hip = THIGH + LOWER_LEG;
   }
+  // 3.0.0: crouch/stoop inside low-roof vans (Kastenwagen) or peeking into car windows / under hoods
+  if (!sitting && !walking && p.crouch && *p.crouch > 0.01) {
+    const double cr = std::clamp(*p.crouch, 0.0, 1.0);
+    hipR = 0.52 * cr;
+    hipL = 0.52 * cr;
+    kneeR = 0.96 * cr;
+    kneeL = 0.96 * cr;
+    lean += 0.36 * cr;
+    hip = -std::min(lowestFoot(hipR, kneeR), lowestFoot(hipL, kneeL));
+  }
   // the people of the town (sim/pedestrians): looking out for the traffic, a start, in a hurry, an umbrella
-  if (p.head && !sitting) {
+  // 3.0.0: allow explicit head yaw & arm poses when seated as well (e.g., seated inside placed vehicles!)
+  if (p.head) {
     const double ph = *p.head;
     headYaw = walking ? headYaw + ph : ph;
     // (a look to the side lifts the head – and turns the shoulders a little with it)
     if (!walking && std::abs(ph) > 0.25) headBow = std::min(headBow, 0.05);
     twist += ph * 0.15;
   }
+  if (p.headPitch) headBow += *p.headPitch;
   if (p.lean && *p.lean != 0) lean += *p.lean;
   const double start = sitting ? 0 : p.startle.value_or(0);
   if (start > 0.01) {
@@ -1177,7 +1190,7 @@ int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const
     aR = 0.62;
     outR = 0.08;
   }
-  if (p.arms && !sitting) {
+  if (p.arms) {
     aR = (*p.arms)[0];
     outR = (*p.arms)[1];
     aL = (*p.arms)[2];
