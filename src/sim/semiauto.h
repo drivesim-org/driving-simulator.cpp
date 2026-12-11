@@ -43,7 +43,7 @@ struct SemiAutoState {
   double reqDecel = 0;
   /** lateral offset from lane center (m; + right of center) */
   double latOffset = 0;
-  /** dominant assist reason: '' | 'lane' | 'edge' | 'curve' | 'obstacle' | 'overspeed' */
+  /** dominant assist reason: '' | 'lane' | 'edge' | 'turn' | 'curve' | 'obstacle' | 'limit' | 'overspeed' */
   std::string reason;
 };
 
@@ -79,13 +79,22 @@ class SemiAutopilot {
   SemiAutoState state_;
   PolyProjection proj_;
   PolySample smp_ = newPolySample();
-  std::array<float, 2 * 48> sampleDir_{};
+  std::array<float, 2 * 96> sampleDir_{};
   double smoothSteer_ = 0;
   double smoothBrake_ = 0;
   SelfDriving me_;
 
-  /** Choose the natural onward connector from a lane: follows active route if present, else straightest continuation. */
-  static Connector* pickOnward(const Lane& lane, const std::vector<Connector*>& route);
+  /**
+   * Choose the onward connector from a lane:
+   *  - if `indicator != 0` (+1 right, -1 left) and a turn or diverging exit on that side exists, picks that first turn/exit;
+   *  - else if `exitBias != 0` (+1 right, -1 left) and a diverging exit on that side exists, follows the driver's exit choice;
+   *  - else follows active route if present, or straightest continuation.
+   */
+  static Connector* pickOnward(const Lane& lane, const std::vector<Connector*>& route, int indicator = 0, int exitBias = 0, bool* matchedBranch = nullptr);
+  /** Signed lateral divergence of connector `c` leaving `lane` (+ right, - left). */
+  static double connectorLateral(const Lane& lane, const Connector& c);
+  /** Find adjacent same-direction drivable lane on `side` (+1 right, -1 left), or nullptr if outer road edge. */
+  Lane* adjacentLane(const Lane& lane, int side) const;
 };
 
 }  // namespace fs
