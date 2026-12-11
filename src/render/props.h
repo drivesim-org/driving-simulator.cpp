@@ -109,6 +109,8 @@ class PropRenderer {
    * trees get thinned 3D LODs, and distant trees become seamless 3-angle sun-lit 12-triangle impostors.
    */
   void setLookTrees(const std::array<std::string, 4>& assets, double radius);
+  /** Optional extra broadleaf species asset ids (e.g. linden, oak) mixed deterministically with kind 0. */
+  void setLookBroadleafVariants(std::vector<std::string> variants);
   /** how many stock trees are currently routed through automatic Poly Haven 3D/impostor tree models */
   size_t lookTreesActive() const { return lookTreesActive_; }
   // --- 2.8.0: end ---
@@ -186,6 +188,8 @@ class PropRenderer {
   // --- 2.8.0: automatic Poly Haven tree replacement state ---
   std::array<std::string, 4> lookTreeAssets_{};
   std::array<bool, 4> lookTreeReady_{false, false, false, false};
+  std::vector<std::string> lookBroadleafExtras_{};
+  std::vector<bool> lookBroadleafExtrasReady_{};
   double lookTreeRadius_ = 90;
   size_t lookTreesActive_ = 0;
   bool lookTreesDirty_ = false;

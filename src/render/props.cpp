@@ -756,6 +756,19 @@ void PropRenderer::update(double x, double z, double fx, double fz) {
       treeReadyChanged = true;
     }
   }
+  for (size_t e = 0; e < lookBroadleafExtras_.size(); e++) {
+    bool nowReady = false;
+    const std::string& id = lookBroadleafExtras_[e];
+    if (!id.empty()) {
+      AssetModels::get().touch(id);
+      if (!AssetModels::get().ready(id)) (void)AssetModels::get().instance(id);
+      nowReady = AssetModels::get().ready(id);
+    }
+    if (e < lookBroadleafExtrasReady_.size() && nowReady != lookBroadleafExtrasReady_[e]) {
+      lookBroadleafExtrasReady_[e] = nowReady;
+      treeReadyChanged = true;
+    }
+  }
   if (treeReadyChanged || lookTreesDirty_) syncAllLookTrees();
   // --- 2.8.0: end ---
   treeModels.density = density;  // (2.6.13 / 2.7.0 lane trees)
@@ -1005,6 +1018,21 @@ void PropRenderer::setLookTrees(const std::array<std::string, 4>& assets, double
   syncAllLookTrees();
 }
 
+void PropRenderer::setLookBroadleafVariants(std::vector<std::string> variants) {
+  if (variants == lookBroadleafExtras_) return;
+  lookBroadleafExtras_ = std::move(variants);
+  lookBroadleafExtrasReady_.assign(lookBroadleafExtras_.size(), false);
+  for (size_t e = 0; e < lookBroadleafExtras_.size(); e++) {
+    const std::string& id = lookBroadleafExtras_[e];
+    if (!id.empty()) {
+      AssetModels::get().touch(id);
+      if (!AssetModels::get().ready(id)) (void)AssetModels::get().instance(id);
+      lookBroadleafExtrasReady_[e] = AssetModels::get().ready(id);
+    }
+  }
+  syncAllLookTrees();
+}
+
 void PropRenderer::syncTileLookTrees(const std::string& key, TileProps& p) {
   bool anyActive = false;
   std::array<std::array<double, 6>, 4> boxes{};
@@ -1014,6 +1042,21 @@ void PropRenderer::syncTileLookTrees(const std::string& key, TileProps& p) {
       if (const auto m = AssetModels::get().model(lookTreeAssets_[ku])) {
         boxes[ku] = m->box;
         anyActive = true;
+      }
+    }
+  }
+  struct ExtraSpecies {
+    std::string id;
+    std::array<double, 6> box{};
+  };
+  std::vector<ExtraSpecies> broadleafPool;
+  if (!lookTreeAssets_[0].empty() && lookTreeReady_[0]) {
+    broadleafPool.push_back({lookTreeAssets_[0], boxes[0]});
+    for (size_t e = 0; e < lookBroadleafExtras_.size(); e++) {
+      if (e < lookBroadleafExtrasReady_.size() && lookBroadleafExtrasReady_[e] && !lookBroadleafExtras_[e].empty()) {
+        if (const auto m = AssetModels::get().model(lookBroadleafExtras_[e])) {
+          broadleafPool.push_back({lookBroadleafExtras_[e], m->box});
+        }
       }
     }
   }
@@ -1035,13 +1078,21 @@ void PropRenderer::syncTileLookTrees(const std::string& key, TileProps& p) {
     const double seedOff = static_cast<double>(lookTreeSeed % 9973u) * 0.173;
     const double yaw = hash01(static_cast<double>(i) * 13.0 + static_cast<double>(st.kind) + seedOff) * 6.2831853;
     const double factor = 0.92 + 0.16 * hash01(static_cast<double>(i) * 29.0 + 7.0 + seedOff * 1.3);
+    const std::string* chosenAsset = &lookTreeAssets_[ku];
+    const std::array<double, 6>* chosenBox = &boxes[ku];
+    if (st.kind == 0 && broadleafPool.size() > 1) {
+      const double spH = hash01(static_cast<double>(st.x) * 0.37 + static_cast<double>(st.z) * 0.61 + seedOff * 1.7);
+      const size_t spIdx = std::min(broadleafPool.size() - 1, static_cast<size_t>(std::floor(spH * static_cast<double>(broadleafPool.size()))));
+      chosenAsset = &broadleafPool[spIdx].id;
+      chosenBox = &broadleafPool[spIdx].box;
+    }
     TileObject t;
     t.k = "model";
     t.x = std::round(st.x * 100.0) / 100.0;
     t.y = std::round(st.y * 100.0) / 100.0;
     t.z = std::round(st.z * 100.0) / 100.0;
-    t.a = lookTreeAssets_[ku];
-    const double bh = std::max(0.05, boxes[ku][4] - std::min(0.0, boxes[ku][1]));
+    t.a = *chosenAsset;
+    const double bh = std::max(0.05, (*chosenBox)[4] - std::min(0.0, (*chosenBox)[1]));
     const double s = std::round(std::clamp(std::clamp(st.h / bh, 0.05, 50.0) * factor, 0.05, 50.0) * 10000.0) / 10000.0;
     if (std::abs(s - 1.0) > 1e-9) t.s = s;
     t.yaw = std::round(std::remainder(yaw, 2.0 * M_PI) * 10000.0) / 10000.0;

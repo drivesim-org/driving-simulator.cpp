@@ -333,10 +333,16 @@ Task<size_t> phWorldFetch(bool phone, bool maps, std::function<void()> onProgres
       if (!kept) failed++;
       notify(tr.name);
     }
-    // Optional European birch from game_assets for orchard/ornamental trees (kind 3); absence is not an error.
-    if (gameModelAsset("tree_birch").empty()) {
-      if (co_await tryLoadGameModelGlb("tree_birch", "European Birch", phone, true, maxImgSide)) {
-        notify("European Birch");
+    // Optional European birch, linden & oak from game_assets for botanical variety; absence is not an error.
+    for (const auto& [gid, label] : std::array<std::pair<const char*, const char*>, 3>{{
+             {"tree_birch", "European Birch"},
+             {"tree_linden", "European Linden"},
+             {"tree_oak", "European Oak"},
+         }}) {
+      if (gameModelAsset(gid).empty()) {
+        if (co_await tryLoadGameModelGlb(gid, label, phone, true, maxImgSide)) {
+          notify(label);
+        }
       }
     }
   }
@@ -382,6 +388,14 @@ std::array<std::string, 4> phWorldTreeAssets() {
     if (tr.alsoKind >= 0 && tr.alsoKind < 4) out[static_cast<size_t>(tr.alsoKind)] = id;
   }
   if (const std::string birch = gameModelAsset("tree_birch"); !birch.empty()) out[3] = birch;
+  return out;
+}
+
+std::vector<std::string> phWorldBroadleafVariants() {
+  std::vector<std::string> out;
+  for (const char* gid : {"tree_linden", "tree_oak"}) {
+    if (const std::string id = gameModelAsset(gid); !id.empty()) out.push_back(id);
+  }
   return out;
 }
 
@@ -443,8 +457,9 @@ void phWorldMaintain(bool enabled, double radius, bool phone, double nowSec, boo
       const std::string id = residentTreeAsset(tr);
       if (!id.empty()) assets.touch(id);
     }
-    if (const std::string birch = gameModelAsset("tree_birch"); !birch.empty()) assets.touch(birch);
-    if (const std::string lamp = gameModelAsset("street_lamp_modern_de"); !lamp.empty()) assets.touch(lamp);
+    for (const char* gid : {"tree_birch", "tree_linden", "tree_oak", "street_lamp_modern_de"}) {
+      if (const std::string id = gameModelAsset(gid); !id.empty()) assets.touch(id);
+    }
   } else {
     st.lastMaxSide = 0;
   }

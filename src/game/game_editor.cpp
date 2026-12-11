@@ -1973,6 +1973,7 @@ void Game::editorFrame() {
         props->treeModels.simplified = (phTier == PolyHavenTier::Simplified || phTier == PolyHavenTier::Selective);
         props->treeModels.setSky(app.sky.uSunDir, app.sky.uSunColor);
         props->lookTreeSeed = mapSeed;
+        props->setLookBroadleafVariants(phFull ? ed::phWorldBroadleafVariants() : std::vector<std::string>{});
         props->setLookTrees(phFull ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, effRadius);
       }
     }
@@ -2057,6 +2058,7 @@ void Game::editorFrame() {
         props->lookTreeSeed = mapSeed;
         props->treeModels.simplified = (phTier == PolyHavenTier::Simplified || phTier == PolyHavenTier::Selective);
         props->treeModels.setSky(app.sky.uSunDir, app.sky.uSunColor);
+        props->setLookBroadleafVariants(phFull ? ed::phWorldBroadleafVariants() : std::vector<std::string>{});
         props->setLookTrees(phFull ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, effRadius);
         if (!props->treeModels.group->parent) app.scene->add(props->treeModels.group);
       }

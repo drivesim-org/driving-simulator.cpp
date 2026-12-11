@@ -83,6 +83,9 @@ void phWorldFillLook(TileLook& look, bool normals);
 /** Resident asset ids for automatic stock-tree replacement by kind [0..3] (empty if not yet fetched). */
 std::array<std::string, 4> phWorldTreeAssets();
 
+/** Optional extra broadleaf species (e.g. European linden, European oak) for varied street/park canopies. */
+std::vector<std::string> phWorldBroadleafVariants();
+
 /** Resident asset id for the bundled 356-tri modern German LED street lamp (`street_lamp_modern_de.glb`), or empty. */
 std::string phWorldLampAsset();
 
