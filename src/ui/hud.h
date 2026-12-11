@@ -35,6 +35,7 @@
 #include "game/faultlog.h"
 #include "game/settings.h"
 #include "game/vehicles.h"
+#include "sim/vehicle/tuning.h"
 #include "i18n/index.h"
 #include "platform/canvas.h"
 #include "platform/dom.h"
@@ -366,6 +367,9 @@ class Hud {
   /** 3.0.0 (Pillar 7): Interactive Crash-Test setup dialog (obstacle, vehicle speed, obstacle speed, launch/stop). */
   void showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpeedKmh, bool running,
                      std::function<void(std::string, double, double)> launch, std::function<void()> stop, std::function<void()> back);
+
+  /** 3.0.0 (Pillar 10): Interactive Vehicle Tuning Garage (W8 4.0L swap, ECU stages, spoiler, widebody, low-profile alloys, diffuser, exhaust, coilovers, paint). */
+  void showTuning(TuningSpec cur, double basePowerPs, std::function<void(const TuningSpec&)> apply, std::function<void()> back);
 
   /** Free drive: put the car in front of an address. */
   void showTeleport();

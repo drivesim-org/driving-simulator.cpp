@@ -297,15 +297,21 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   routeFor.noMotorway = def->noMotorway;
   // (the fuel in the tank, the dirt – and a truck's goods in its physics: game/serviceworld.ts)
   services->fuelSim = settings.fuelSim;   // 2.1.3
-  const VehicleSpec spec = services->begin(*def, def->spec(arcadeTransmission(settings.arcadeDrive, settings.transmission), powerOf(*def, settings.powers)), !lesson && mode == "free");
+  VehicleSpec spec = services->begin(*def, def->spec(arcadeTransmission(settings.arcadeDrive, settings.transmission), powerOf(*def, settings.powers)), !lesson && mode == "free");
+  if (def->model == "car" && !settings.tuning.empty()) spec = applyTuning(spec, TuningSpec::parse(settings.tuning));
   arcadeDrive->reset();
   vehicle = std::make_unique<Vehicle>(spec, *ground);
+  vehicle->awdActive = spec.awd;
   wading->reset();
   // the sound of this kind of vehicle (its engine's revs – the tram and the aeroplane have their own)
   audio->setVehicle(soundKindOf(def->kind), spec);
   // (the aeroplane's model is kept beside the road vehicles': planeAdapter)
   if (def->model == "plane") planeAdapter();
   else ensureModel(*def);
+  if (PlayerCar* pc = playerCar()) {
+    if (!tuningKit) tuningKit = std::make_unique<TuningKitRig>();
+    tuningKit->apply(pc, TuningSpec::parse(settings.tuning));
+  }
   trailer = def->trailer ? makeTrailer(*def->trailer, *ground) : nullptr;
   linkTowed(carTrailer.get(), trailer.get());
   if (carTrailer) carTrailer->setTarp(settings.trailerTarp);
@@ -1038,6 +1044,48 @@ void Game::openCrashTest() {
       [this] { hud->showPause(); });
 }
 
+void Game::openTuning() {
+  const TuningSpec cur = TuningSpec::parse(settings.tuning);
+  const double basePs = def ? powerOf(*def, settings.powers) : 130.0;
+  hud->showTuning(
+      cur, basePs,
+      [this, basePs](const TuningSpec& next) {
+        settings.tuning = next.serialize();
+        saveSettings(settings);
+        applyPlayerTuning();
+        resume();
+        const double ps = vehicle ? peakPowerPs(vehicle->spec) : basePs;
+        char msg[96];
+        std::snprintf(msg, sizeof msg, "%s · %.0f PS", next.isStock() ? tr("tunStock", settings.lang).c_str() : tr("tuningTitle", settings.lang).c_str(), ps);
+        hud->message(msg);
+      },
+      [this] { hud->showPause(); });
+}
+
+void Game::applyPlayerTuning() {
+  if (!vehicle || !def || def->model != "car") return;
+  const TuningSpec ts = TuningSpec::parse(settings.tuning);
+  Vehicle& old = *vehicle;
+  old.getModelPosition(mpos.data());
+  const double yaw = old.yaw;
+  const double odo = old.odometer;
+  const bool running = old.engineRunning;
+  VehicleSpec base = services->begin(*def, def->spec(arcadeTransmission(settings.arcadeDrive, settings.transmission), powerOf(*def, settings.powers)), !lesson);
+  const VehicleSpec tuned = applyTuning(base, ts);
+  auto v = std::make_unique<Vehicle>(tuned, *ground);
+  v->awdActive = tuned.awd;
+  v->teleport(mpos[0], mpos[1] + 0.04, mpos[2], yaw);
+  v->odometer = odo;
+  v->resetDrivetrain(running);
+  vehicle = std::move(v);
+  audio->setVehicle(soundKindOf(def->kind), tuned);
+  input->setSteering(tuned.wheelbase, tuned.maxWheelAngle, SteerSpec(tuned));
+  if (PlayerCar* pc = playerCar()) {
+    if (!tuningKit) tuningKit = std::make_unique<TuningKitRig>();
+    tuningKit->apply(pc, ts);
+  }
+}
+
 void Game::resetToRoad() {
   Vehicle& v = *vehicle;
   // 3.0.0: KeyT repairs ALL structural & mechanical damage AND places vehicle cleanly back on road (or re-runs Crash-Test!)
@@ -1158,8 +1206,10 @@ void Game::toAutomatic() {
   if (vehicle->spec.transmission == "automatic") return;
   Vehicle& old = *vehicle;
   old.getModelPosition(mpos.data());
-  const VehicleSpec spec = def->spec("automatic", powerOf(*def, settings.powers));
+  VehicleSpec spec = def->spec("automatic", powerOf(*def, settings.powers));
+  if (def->model == "car" && !settings.tuning.empty()) spec = applyTuning(spec, TuningSpec::parse(settings.tuning));
   std::unique_ptr<Vehicle> v = std::make_unique<Vehicle>(spec, *ground);
+  v->awdActive = spec.awd;
   v->teleport(mpos[0], mpos[1] + 0.02, mpos[2], old.yaw);
   v->odometer = old.odometer;
   vehicle = std::move(v);

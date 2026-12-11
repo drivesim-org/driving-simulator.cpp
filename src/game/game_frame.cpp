@@ -998,6 +998,7 @@ void Game::updateVisuals(double dt) {
   // (the aeroplane's model moves with the flight, in frame: planeVisual – it has no screen)
   const bool plane = def->model == "plane" && planeModel;
   if (!plane) model.update(s, dt, time);
+  if (tuningKit && def->model == "car") tuningKit->update(s);
   // 3.0.0 (Pillar 5): Driving-school dual controls, seated instructor, rear examiner with checklist & optional animated driver IK
   if (def->model != "motorcycle" && def->kind != "pedestrian") {
     const bool isCar = def->model == "car";

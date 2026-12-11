@@ -852,6 +852,117 @@ void Hud::showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpee
   setOverlay(o);
 }
 
+void Hud::showTuning(TuningSpec cur, double basePowerPs, std::function<void(const TuningSpec&)> apply, std::function<void()> back) {
+  El o = el("div", "overlay");
+  El p = el("div", "panel narrow");
+  p.append(closeX(t("back"), back), el("h1", "", t("tuningTitle")));
+  p.append(el("p", "note", t("tuningDesc")));
+  auto spec = std::make_shared<TuningSpec>(std::move(cur));
+
+  auto addSelect = [&](const std::string& label, const std::string& val, const std::vector<std::pair<std::string, std::string>>& opts, std::function<void(const std::string&)> set) {
+    El row = el("div", "row");
+    El sel = el("select");
+    for (const auto& [k, lbl] : opts) {
+      El op = el("option");
+      op.value(k);
+      op.textContent(lbl);
+      sel.append(op);
+    }
+    sel.value(val);
+    sel.onchange([sel, set = std::move(set)] { set(sel.value()); });
+    row.append(el("label", "", label), sel);
+    p.append(row);
+  };
+  auto addCheck = [&](const std::string& label, bool val, std::function<void(bool)> set) {
+    El row = el("div", "row");
+    El cb = el("input");
+    cb.type("checkbox");
+    cb.checked(val);
+    cb.onchange([cb, set = std::move(set)] { set(cb.checked()); });
+    El lbl = el("label", "", label);
+    lbl.style("minWidth", "0");
+    lbl.style("flex", "1");
+    row.append(cb, lbl);
+    p.append(row);
+  };
+
+  addSelect(t("tunEngine"), spec->engine,
+            {{"stock", t("tunEngStock") + " (" + jsStr(jsRound(basePowerPs)) + " PS)"},
+             {"w8_40", t("tunEngW8")},
+             {"stage1", t("tunEngStage1")},
+             {"stage2", t("tunEngStage2")},
+             {"stage3", t("tunEngStage3")},
+             {"w8_biturbo", t("tunEngW8BiTurbo")}},
+            [spec](const std::string& v) { spec->engine = v; });
+
+  addSelect(t("tunSpoiler"), spec->spoiler,
+            {{"none", t("tunNone")}, {"lip", t("tunSpoilerLip")}, {"gt_wing", t("tunSpoilerGt")}},
+            [spec](const std::string& v) { spec->spoiler = v; });
+
+  addSelect(t("tunExhaust"), spec->exhaust,
+            {{"stock", t("tunStock")}, {"big_single", t("tunExhBig")}, {"dual_sport", t("tunExhDual")}, {"quad_w8", t("tunExhQuadW8")}},
+            [spec](const std::string& v) { spec->exhaust = v; });
+
+  addCheck(t("tunWidebody"), spec->widebody, [spec](bool v) { spec->widebody = v; });
+  addCheck(t("tunLowProfile"), spec->lowProfile, [spec](bool v) { spec->lowProfile = v; });
+  addCheck(t("tunDiffuser"), spec->diffuser, [spec](bool v) { spec->diffuser = v; });
+  addCheck(t("tunSportBrakes"), spec->sportBrakes, [spec](bool v) { spec->sportBrakes = v; });
+
+  // Coilover ride height slider (-50 mm .. +30 mm)
+  {
+    El row = el("div", "row");
+    El val = el("span", "", jsStr(jsRound(spec->rideHeightMm)) + " mm");
+    El r = el("input");
+    r.type("range");
+    r.set("min", "-50");
+    r.set("max", "30");
+    r.set("step", "5");
+    r.value(jsStr(jsRound(spec->rideHeightMm)));
+    r.oninput([r, val, spec] {
+      spec->rideHeightMm = jsNumber(r.value());
+      val.textContent(jsStr(jsRound(spec->rideHeightMm)) + " mm");
+    });
+    row.append(el("label", "", t("tunRideHeight")), r, val);
+    p.append(row);
+  }
+
+  // Paint selector
+  {
+    const std::string paintKey = spec->paint < 0 ? "stock" : [&] {
+      char buf[16];
+      std::snprintf(buf, sizeof buf, "%06x", spec->paint & 0xffffff);
+      return std::string(buf);
+    }();
+    addSelect(t("tunPaint"), paintKey,
+              {{"stock", t("tunStock")},
+               {"f4f4f0", "Candy White"},
+               {"1b3252", "W8 Midnight Blue"},
+               {"a82020", "Tornado Red"},
+               {"7a828c", "Nardo Grey"},
+               {"1f4e32", "Racing Green"},
+               {"1e2024", "Matte Black"},
+               {"d8a218", "Imola Yellow"}},
+              [spec](const std::string& v) {
+                if (v == "stock") spec->paint = -1;
+                else spec->paint = static_cast<int>(std::strtol(v.c_str(), nullptr, 16) & 0xffffff);
+              });
+  }
+
+  El btns = el("div", "row");
+  El applyBtn = el("button", "btn primary", "🔧 " + t("tunApply"));
+  applyBtn.onclick([spec, apply] {
+    if (apply) apply(*spec);
+  });
+  El resetBtn = el("button", "btn ghost", t("tunReset"));
+  resetBtn.onclick([apply] {
+    if (apply) apply(TuningSpec{});
+  });
+  btns.append(applyBtn, resetBtn);
+  p.append(btns);
+  o.append(p);
+  setOverlay(o);
+}
+
 void Hud::showTeleport() {
   El o = el("div", "overlay");
   El p = el("div", "panel narrow");

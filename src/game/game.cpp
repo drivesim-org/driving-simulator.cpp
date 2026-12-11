@@ -680,6 +680,7 @@ Task<void> Game::boot(URLSearchParams q) {
     if (state == "pause") hud->showArcade();
   };
   hud->onCrashTest = [this] { openCrashTest(); };
+  hud->onTuning = [this] { openTuning(); };
   hud->onRepair = [this] {
     repairVehicle();
     resume();

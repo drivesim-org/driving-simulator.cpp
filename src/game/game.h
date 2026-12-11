@@ -42,6 +42,8 @@
 #include "sim/vehicle/health.h"  // (3.0.0 Pillar 7: wear, health, thermal & crash damage)
 #include "game/crashtest.h"      // (3.0.0 Pillar 7: Crash-Test mode)
 #include "render/damage.h"       // (3.0.0 Pillar 7: internals & soft-body destruction)
+#include "render/tuningkit.h"    // (3.0.0 Pillar 10: 3D visual vehicle tuning kit)
+#include "sim/vehicle/tuning.h"  // (3.0.0 Pillar 10: W8 swap, aero, widebody, coilovers)
 #include "game/wading.h"
 #include "game/walkmodes.h"
 #include "game/vehicles.h"
@@ -673,6 +675,8 @@ class Game {
   void resetToRoad();
   void repairVehicle();
   void openCrashTest();
+  void openTuning();
+  void applyPlayerTuning();
   double resetHop = 0;
   struct ResetAt {
     double x = 0;
@@ -1467,6 +1471,8 @@ class Game {
   bool damageWorldAdded = false;
   std::unique_ptr<CrashTestSession> crashTest;
   bool crashTestWorldAdded = false;
+  // --- 3.0.0 (Pillar 10): vehicle tuning visual kit ---
+  std::unique_ptr<TuningKitRig> tuningKit;
 };
 
 }  // namespace fs

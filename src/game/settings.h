@@ -203,6 +203,8 @@ struct Settings {
   int trailerTarp = 0;
   /** 3.0.0: render animated 3D driver inside the vehicle cabin (hands on wheel/shifter/belt, feet on pedals) */
   bool showDriver = true;
+  /** 3.0.0: compact vehicle tuning string (engine swap e.g. w8_40, spoiler, widebody, lowProfile, diffuser, exhaust, rideHeight, paint) */
+  std::string tuning;
   /** arcade driving (game/arcadedrive.h): the automatic gearbox, D and R by the pedals, no handbrake, the engine always running – none of it judged */
   bool arcadeDrive = false;
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */
