@@ -1592,11 +1592,23 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
     rig->setOpacity(cabinOpacity_);
     rig->bindNavScreen(mapLive_ ? mapTexture : screenStill_, mapLive_);
     rig->bindCluster(panel_.texture);
-    // Bind live mirror render targets directly onto the GLB's shaped Door_FL/FR_Mirror_Glass meshes when available.
-    // Fall back to a seated, yaw-clamped quad only for GLBs lacking dedicated side mirror glass meshes.
+    // Bind live mirror render targets directly onto the GLB's shaped Interior/Door_FL/FR_Mirror_Glass meshes when available.
+    // Fall back to a seated, yaw-clamped quad only for GLBs lacking dedicated mirror glass meshes.
     bool fallbackSideLive = false;
     for (const std::unique_ptr<Mirror>& m : mirrors) {
-      if (!m || m->spec.name == "inside") continue;
+      if (!m) continue;
+      if (m->spec.name == "inside") {
+        const bool boundIn = rig->bindLiveInsideMirror(m->target ? m->target->texture : nullptr, m->enabled);
+        if (boundIn) {
+          m->externalGlass = m->enabled;
+          if (m->mesh) m->mesh->visible = false;
+          for (const ObjectPtr& a : m->attached)
+            if (a) a->visible = false;
+        } else {
+          m->externalGlass = false;
+        }
+        continue;
+      }
       const bool isLeft = m->spec.name == "left";
       const bool bound = rig->bindLiveSideMirror(isLeft, m->target ? m->target->texture : nullptr, m->enabled);
       if (bound) {
@@ -1631,9 +1643,17 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
       for (const std::unique_ptr<Mirror>& m : mirrors) {
         if (!m) continue;
         if (m->spec.name == "inside") {
-          // Seat cleanly in front of the Passat's built-in interior mirror housing (z=-0.296) so the reflection is 100% unobstructed
-          const Vector3 c(0.0, 1.255, -0.276);
-          m->setCustomBase(c, 0.206, 0.052, mirrorNormal(c, eye, Vector3(0, -0.04, 1)));
+          std::array<double, 6> ib{};
+          if (rig->insideMirrorGlassBox(ib)) {
+            const Vector3 c((ib[0] + ib[3]) * 0.5, (ib[1] + ib[4]) * 0.5, (ib[2] + ib[5]) * 0.5);
+            const double w = std::clamp(ib[3] - ib[0], 0.14, 0.28);
+            const double h = std::clamp(ib[4] - ib[1], 0.04, 0.09);
+            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(0, -0.04, 1)));
+          } else {
+            // Seat cleanly in front of older GLBs' built-in interior mirror housing (z=-0.296)
+            const Vector3 c(0.0, 1.255, -0.276);
+            m->setCustomBase(c, 0.206, 0.052, mirrorNormal(c, eye, Vector3(0, -0.04, 1)));
+          }
         } else {
           const bool isLeft = m->spec.name == "left";
           std::array<double, 6> b{};

@@ -200,14 +200,15 @@ int main() {
           }
         }
       });
-      CHECK(boundLiveMirrorGlasses == 2, "Passat GLB side Mirror_Glass meshes stay visible with live UVs & textures (got %d)", boundLiveMirrorGlasses);
+      CHECK(boundLiveMirrorGlasses == 3, "Passat GLB Mirror_Glass meshes (L, R, Interior) stay visible with live UVs & textures (got %d)", boundLiveMirrorGlasses);
       CHECK(player.exterior.expRig()->hasClusterOverlay(), "Passat binds live instrument cluster overlay");
       CHECK(player.mirrors.size() == 3, "PlayerCar::mirrors stays [inside, left, right] (size=%zu)", player.mirrors.size());
       CHECK(player.instructorMirror() != nullptr && player.instructorMirror()->spec.name == "instructor",
             "PlayerCar owns independent instructor rearview mirror");
       for (const auto& m : player.mirrors) {
         if (m->spec.name == "inside") {
-          CHECK(m && m->mesh && m->mesh->visible, "Passat live inside rearview mirror stays visible in experimental mode");
+          CHECK(m && m->externalGlass && m->mesh && !m->mesh->visible,
+                "Passat live inside rearview mirror binds directly onto GLB Interior_Mirror_Glass without duplicate procedural box");
         } else {
           CHECK(m && m->externalGlass && m->mesh && !m->mesh->visible,
                 "Passat side mirror '%s' binds live reflection onto GLB Mirror_Glass without protruding procedural quad", m->spec.name.c_str());

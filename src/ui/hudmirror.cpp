@@ -121,9 +121,11 @@ void HudMirror::frame(const HudMirrorView& v) {
 }
 
 void HudMirror::show(Mirror& mirror, bool on) {
-  if (mirror.mesh->visible == on) return;
-  mirror.mesh->visible = on;
-  for (const ObjectPtr& o : mirror.attached) o->visible = on;
+  const bool vis = on && !mirror.externalGlass;
+  if (mirror.mesh->visible == vis) return;
+  mirror.mesh->visible = vis;
+  for (const ObjectPtr& o : mirror.attached)
+    if (o) o->visible = vis;
 }
 
 }  // namespace fs

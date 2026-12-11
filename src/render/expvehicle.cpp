@@ -445,23 +445,31 @@ void ExpVehicleRig::clear() {
   hasBodyBox_ = false;
   hasMirrorL_ = false;
   hasMirrorR_ = false;
+  hasMirrorIn_ = false;
   mirrorBoxL_ = {0, 0, 0, 0, 0, 0};
   mirrorBoxR_ = {0, 0, 0, 0, 0, 0};
+  mirrorBoxIn_ = {0, 0, 0, 0, 0, 0};
   mirrorOcclL_.clear();
   mirrorOcclR_.clear();
   mirrorStaticParts_.clear();
   mirrorGlassL_ = nullptr;
   mirrorGlassR_ = nullptr;
+  mirrorGlassIn_ = nullptr;
   mirrorOrigMatL_.reset();
   mirrorOrigMatR_.reset();
+  mirrorOrigMatIn_.reset();
   mirrorLiveMatL_.reset();
   mirrorLiveMatR_.reset();
+  mirrorLiveMatIn_.reset();
   mirrorRestRelL_.identity();
   mirrorRestRelR_.identity();
+  mirrorRestRelIn_.identity();
   mirrorUvBuiltL_ = false;
   mirrorUvBuiltR_ = false;
+  mirrorUvBuiltIn_ = false;
   mirrorLiveBoundL_ = false;
   mirrorLiveBoundR_ = false;
+  mirrorLiveBoundIn_ = false;
   hasDashTop_ = false;
   dashTopY_ = 0.0;
   hasSteeringWheel_ = false;
@@ -628,7 +636,7 @@ void ExpVehicleRig::bindPivots() {
   LocalBox frontTurnL, frontTurnR, sideTurnL, sideTurnR, headLBox, headRBox;
   std::vector<Vector3> rearTurnLPts, rearTurnRPts, rearRevLPts, rearRevRPts, rearRevFbLPts, rearRevFbRPts;
   std::vector<Vector3> rearBrakeLPts, rearBrakeRPts, rearTailLPts, rearTailRPts, chmslPts;
-  LocalBox mirrorLBox, mirrorRBox, dashBox, bodyBox;
+  LocalBox mirrorLBox, mirrorRBox, mirrorInBox, dashBox, bodyBox;
   std::vector<std::pair<Object3D*, double>> mirrorFrameInnerL, mirrorFrameInnerR;
   ScreenPlane navPlanePrio1, navPlanePrio2, clusterPlane;
   const bool isBidirectionalTram = containsAny(lowerStr(assetId_), {"tram_"});
@@ -659,8 +667,9 @@ void ExpVehicleRig::bindPivots() {
         }
       };
       if (containsAny(nodeLo, {"mirror"}) && !containsAny(nodeLo, {"beacon", "reflectormirror"})) {
-        const bool isLeft = containsAny(nodeLo, {"_fl_", "mirror_l", "_l_", "head_l", "left"});
-        const bool isRight = containsAny(nodeLo, {"_fr_", "mirror_r", "_r_", "head_r", "right"});
+        const bool isInside = containsAny(nodeLo, {"interior", "rearview", "inside", "cabin"});
+        const bool isLeft = !isInside && containsAny(nodeLo, {"_fl_", "mirror_l", "_l_", "head_l", "left"});
+        const bool isRight = !isInside && containsAny(nodeLo, {"_fr_", "mirror_r", "_r_", "head_r", "right"});
         const bool isGlassNode = containsAny(nodeLo, {"mirror_glass", "mirrorglass"}) ||
                                  (matLo == "mirror_chrome" && containsAny(nodeLo, {"mirror_head"}));
         if (isGlassNode) {
@@ -669,7 +678,15 @@ void ExpVehicleRig::bindPivots() {
             const double cx = (b.x0 + b.x1) * 0.5;
             Matrix4 rel;
             rel.multiplyMatrices(invRoot, mesh.matrixWorld);
-            if (isLeft || (!isRight && cx < 0)) {
+            if (isInside) {
+              mirrorInBox.expand(Vector3(b.x0, b.y0, b.z0));
+              mirrorInBox.expand(Vector3(b.x1, b.y1, b.z1));
+              if (!mirrorGlassIn_) {
+                mirrorGlassIn_ = &mesh;
+                mirrorOrigMatIn_ = mesh.material;
+                mirrorRestRelIn_ = rel;
+              }
+            } else if (isLeft || (!isRight && cx < 0)) {
               mirrorLBox.expand(Vector3(b.x0, b.y0, b.z0));
               mirrorLBox.expand(Vector3(b.x1, b.y1, b.z1));
               if (!mirrorGlassL_) {
@@ -687,6 +704,8 @@ void ExpVehicleRig::bindPivots() {
               }
             }
           }
+        } else if (isInside) {
+          // Built-in interior mirror housing stays visible around Interior_Mirror_Glass (hidden automatically via holder->visible on inside pass)
         } else if (containsAny(nodeLo, {"mirror_frameinner"})) {
           const LocalBox fb = meshBoxInRoot(mesh, invRoot);
           const double fcx = fb.valid() ? (fb.x0 + fb.x1) * 0.5 : 0.0;
@@ -899,6 +918,10 @@ void ExpVehicleRig::bindPivots() {
         mirrorStaticParts_.push_back(obj);
       }
     }
+  }
+  if (mirrorInBox.valid()) {
+    mirrorBoxIn_ = toHolderBox(mirrorInBox);
+    hasMirrorIn_ = true;
   }
   if (mirrorRBox.valid()) {
     mirrorBoxR_ = toHolderBox(mirrorRBox);
@@ -2130,6 +2153,12 @@ bool ExpVehicleRig::mirrorGlassBox(bool left, std::array<double, 6>& out) const 
   return false;
 }
 
+bool ExpVehicleRig::insideMirrorGlassBox(std::array<double, 6>& out) const {
+  if (!hasMirrorIn_) return false;
+  out = mirrorBoxIn_;
+  return true;
+}
+
 void ExpVehicleRig::setMirrorRenderHidden(int which, bool hidden) {
   if (!loaded_) return;
   if (which == 0) {
@@ -2146,14 +2175,10 @@ void ExpVehicleRig::setMirrorRenderHidden(int which, bool hidden) {
   }
 }
 
-bool ExpVehicleRig::bindLiveSideMirror(bool left, const TexturePtr& tex, bool active) {
-  if (!this->active() || !inst_.root) return false;
-  Mesh* glass = left ? mirrorGlassL_ : mirrorGlassR_;
-  MaterialPtr& origMat = left ? mirrorOrigMatL_ : mirrorOrigMatR_;
-  MaterialPtr& liveMat = left ? mirrorLiveMatL_ : mirrorLiveMatR_;
-  bool& uvBuilt = left ? mirrorUvBuiltL_ : mirrorUvBuiltR_;
-  bool& bound = left ? mirrorLiveBoundL_ : mirrorLiveBoundR_;
-  const Matrix4& restRel = left ? mirrorRestRelL_ : mirrorRestRelR_;
+namespace {
+
+bool bindLiveMirrorGlassMesh(Mesh* glass, MaterialPtr& origMat, MaterialPtr& liveMat, bool& uvBuilt, bool& bound,
+                             const Matrix4& restRel, const TexturePtr& tex, bool active, const char* matName) {
   if (!glass || !glass->geometry) return false;
 
   glass->visible = true;
@@ -2226,7 +2251,7 @@ bool ExpVehicleRig::bindLiveSideMirror(bool left, const TexturePtr& tex, bool ac
 
   if (!liveMat) {
     liveMat = basic({.color = Color(0xffffff), .map = tex, .fog = false});
-    liveMat->name = left ? "live_mirror_L" : "live_mirror_R";
+    liveMat->name = matName;
   } else if (liveMat->map != tex) {
     liveMat->map = tex;
     liveMat->needsUpdate();
@@ -2236,6 +2261,25 @@ bool ExpVehicleRig::bindLiveSideMirror(bool left, const TexturePtr& tex, bool ac
   }
   bound = true;
   return true;
+}
+
+}  // namespace
+
+bool ExpVehicleRig::bindLiveSideMirror(bool left, const TexturePtr& tex, bool active) {
+  if (!this->active() || !inst_.root) return false;
+  return bindLiveMirrorGlassMesh(left ? mirrorGlassL_ : mirrorGlassR_,
+                                 left ? mirrorOrigMatL_ : mirrorOrigMatR_,
+                                 left ? mirrorLiveMatL_ : mirrorLiveMatR_,
+                                 left ? mirrorUvBuiltL_ : mirrorUvBuiltR_,
+                                 left ? mirrorLiveBoundL_ : mirrorLiveBoundR_,
+                                 left ? mirrorRestRelL_ : mirrorRestRelR_,
+                                 tex, active, left ? "live_mirror_L" : "live_mirror_R");
+}
+
+bool ExpVehicleRig::bindLiveInsideMirror(const TexturePtr& tex, bool active) {
+  if (!this->active() || !inst_.root) return false;
+  return bindLiveMirrorGlassMesh(mirrorGlassIn_, mirrorOrigMatIn_, mirrorLiveMatIn_, mirrorUvBuiltIn_,
+                                 mirrorLiveBoundIn_, mirrorRestRelIn_, tex, active, "live_mirror_inside");
 }
 
 void ExpVehicleRig::setLiveMirrorsActive(bool active) {

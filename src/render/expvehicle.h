@@ -153,11 +153,17 @@ class ExpVehicleRig {
   /** 2.7.2: Exact local bounds (`{x0,y0,z0,x1,y1,z1}` in `holder` space) of the GLB's left or right side mirror glass, if found. */
   bool mirrorGlassBox(bool left, std::array<double, 6>& out) const;
 
+  /** Exact local bounds (`{x0,y0,z0,x1,y1,z1}` in `holder` space) of the GLB's built-in interior rearview mirror glass, if found. */
+  bool insideMirrorGlassBox(std::array<double, 6>& out) const;
+
   /** 2.7.2: Temporarily hide GLB occluders while a live mirror camera renders (`which`: 0 = inside, -1 = left, +1 = right). */
   void setMirrorRenderHidden(int which, bool hidden);
 
   /** Bind a live Mirror render-target texture directly onto the GLB's shaped left or right side mirror glass mesh. */
   bool bindLiveSideMirror(bool left, const TexturePtr& tex, bool active);
+
+  /** Bind a live Mirror render-target texture directly onto the GLB's built-in interior rearview mirror glass mesh. */
+  bool bindLiveInsideMirror(const TexturePtr& tex, bool active);
 
   /** Toggle static fallback mirror glass visibility when live mirrors are active without a dedicated GLB mirror glass mesh. */
   void setLiveMirrorsActive(bool active);
@@ -229,23 +235,31 @@ class ExpVehicleRig {
   bool hasBodyBox_ = false;
   bool hasMirrorL_ = false;
   bool hasMirrorR_ = false;
+  bool hasMirrorIn_ = false;
   std::array<double, 6> mirrorBoxL_{0, 0, 0, 0, 0, 0};
   std::array<double, 6> mirrorBoxR_{0, 0, 0, 0, 0, 0};
+  std::array<double, 6> mirrorBoxIn_{0, 0, 0, 0, 0, 0};
   std::vector<Object3D*> mirrorOcclL_;
   std::vector<Object3D*> mirrorOcclR_;
   std::vector<Object3D*> mirrorStaticParts_;
   Mesh* mirrorGlassL_ = nullptr;
   Mesh* mirrorGlassR_ = nullptr;
+  Mesh* mirrorGlassIn_ = nullptr;
   MaterialPtr mirrorOrigMatL_;
   MaterialPtr mirrorOrigMatR_;
+  MaterialPtr mirrorOrigMatIn_;
   MaterialPtr mirrorLiveMatL_;
   MaterialPtr mirrorLiveMatR_;
+  MaterialPtr mirrorLiveMatIn_;
   Matrix4 mirrorRestRelL_;
   Matrix4 mirrorRestRelR_;
+  Matrix4 mirrorRestRelIn_;
   bool mirrorUvBuiltL_ = false;
   bool mirrorUvBuiltR_ = false;
+  bool mirrorUvBuiltIn_ = false;
   bool mirrorLiveBoundL_ = false;
   bool mirrorLiveBoundR_ = false;
+  bool mirrorLiveBoundIn_ = false;
   bool liveMirrorsActive_ = false;
   bool hasDashTop_ = false;
   double dashTopY_ = 0.0;
