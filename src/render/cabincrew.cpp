@@ -756,10 +756,11 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       return Vector3(layout_.wheelHub.x + lx, layout_.wheelHub.y + ly * c, layout_.wheelHub.z + ly * sn);
     };
 
+    // Standard German driving-school 10-and-2 ("Zehn-vor-Zwei") rim grip so both anatomical hands sit cleanly on the upper wood/leather rim
     Vector3 targetL = layout_.isTram ? Vector3(layout_.shifter.x, layout_.shifter.y, layout_.shifter.z - s.throttle * 0.08 + s.brake * 0.08)
-                                     : rimPoint(PI - 0.22);
+                                     : rimPoint(PI - 0.48);
     Vector3 targetR = layout_.isTram ? Vector3(layout_.driverSeat.x + 0.20, layout_.driverSeat.y + 0.22, layout_.driverSeat.z - 0.32)
-                                     : rimPoint(0.22);
+                                     : rimPoint(0.48);
 
     // Right-hand gear shift (smooth 0.65 s arc)
     if (!layout_.isTram && shiftTimer_ > 0.0) {

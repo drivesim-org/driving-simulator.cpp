@@ -100,8 +100,8 @@ class LandmarkRenderer {
     size_t estimatedBytes = 0;
   };
 
-  static constexpr int MAX_CONCURRENT_FETCHES = 2;
-  static constexpr size_t DEFAULT_MAX_ACTIVE = 24;
+  static constexpr int MAX_CONCURRENT_FETCHES = 4;
+  static constexpr size_t DEFAULT_MAX_ACTIVE = 48;
   static constexpr size_t DEFAULT_MAX_BYTES = 192ull * 1024ull * 1024ull;
 
   LandmarkRenderer();
