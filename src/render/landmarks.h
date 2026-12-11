@@ -32,6 +32,7 @@ namespace fs {
 struct LoadedTile;
 class TileManager;
 class PropRenderer;
+class TransitScene;
 
 /** World-space XZ axis-aligned bounding box used to mask stock LoD2 building geometry. */
 struct LandmarkMaskBox {
@@ -66,6 +67,8 @@ struct LandmarkBuildingDef {
   LandmarkMaskBox groundMask;
   /** Optional XZ boxes suppressing duplicate stock OSM trees inside custom plazas, turning islands, or forecourts. */
   std::vector<LandmarkMaskBox> clearTrees;
+  /** Optional XZ boxes suppressing procedural TransitScene stop shelters, poles, and platforms inside custom transit hubs. */
+  std::vector<LandmarkMaskBox> clearStops;
 };
 
 /** Manifest entry describing a crisp ground-conformed street decal (`zigzag299` or `tactileRamp`). */
@@ -106,8 +109,8 @@ class LandmarkRenderer {
   };
 
   static constexpr int MAX_CONCURRENT_FETCHES = 4;
-  static constexpr size_t DEFAULT_MAX_ACTIVE = 48;
-  static constexpr size_t DEFAULT_MAX_BYTES = 192ull * 1024ull * 1024ull;
+  static constexpr size_t DEFAULT_MAX_ACTIVE = 72;
+  static constexpr size_t DEFAULT_MAX_BYTES = 256ull * 1024ull * 1024ull;
 
   LandmarkRenderer();
   ~LandmarkRenderer();
@@ -134,6 +137,8 @@ class LandmarkRenderer {
   void setSurfaceHeight(std::function<double(double, double)> fn) { surfaceHeight_ = std::move(fn); }
   /** Optional PropRenderer reference so active landmark `clearTrees` boxes suppress duplicate stock OSM trees cleanly. */
   void setProps(PropRenderer* props) { props_ = props; }
+  /** Optional TransitScene reference so active landmark `clearStops` boxes suppress overlapping procedural stop shelters cleanly. */
+  void setTransit(TransitScene* transit) { transit_ = transit; }
 
   /** Toggle visibility for the editor's "buildings" layer toggle without discarding cached landmarks. */
   void setLayerVisible(bool on);
@@ -164,6 +169,7 @@ class LandmarkRenderer {
     std::vector<LandmarkMaskBox> boxes;
     std::vector<LandmarkMaskBox> groundBoxes;
     std::vector<LandmarkMaskBox> treeBoxes;
+    std::vector<LandmarkMaskBox> stopBoxes;
     bool contains(double x, double z) const {
       for (const LandmarkMaskBox& b : boxes)
         if (b.contains(x, z)) return true;
@@ -176,6 +182,11 @@ class LandmarkRenderer {
     }
     bool containsTree(double x, double z) const {
       for (const LandmarkMaskBox& b : treeBoxes)
+        if (b.contains(x, z)) return true;
+      return false;
+    }
+    bool containsStop(double x, double z) const {
+      for (const LandmarkMaskBox& b : stopBoxes)
         if (b.contains(x, z)) return true;
       return false;
     }
@@ -244,6 +255,7 @@ class LandmarkRenderer {
       std::make_shared<std::unordered_map<uint64_t, std::weak_ptr<Texture>>>();
   std::function<double(double, double)> surfaceHeight_;
   PropRenderer* props_ = nullptr;
+  TransitScene* transit_ = nullptr;
 };
 
 }  // namespace fs

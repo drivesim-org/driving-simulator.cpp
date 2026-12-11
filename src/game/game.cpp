@@ -434,6 +434,7 @@ Task<void> Game::boot(URLSearchParams q) {
   buildPedLights();
   // [stops lane] the stops, their furniture and their people (render/transit – game.ts:659)
   transit = std::make_unique<TransitScene>(world, [this](double x, double z, double yRef) { return footGround(x, z, yRef); });
+  if (landmarks) landmarks->setTransit(transit.get());
   // the people on foot in the town (sim/pedestrians): posts and walls in their way, the stops they go to and get off at – and the hour of the game's clock in Kassel
   traffic->crowd->blocked = [this](double x, double y, double z, double r) { return collider->circleBlocked(x, y, z, r); };
   traffic->crowd->toStop = [this](const Walker& p) { return transit->join(p.x, p.y, p.z, p.colour); };

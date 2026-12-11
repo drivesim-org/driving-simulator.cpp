@@ -96,16 +96,33 @@ const char* const FOLIAGE_WRAP_PLAIN_PHONG =
     "}\n"
     "#undef RE_Direct\n#define RE_Direct RE_Direct_FsFoliagePlainPhong\n";
 
-/** Impostor bake patch: convert linear output to sRGB before writing to an 8-bit RenderTarget (avoids dark foliage posterization). */
-const ShaderPatchPtr& bakeSrgbPatch() {
-  static const auto* p = new ShaderPatchPtr([] {
-    auto sp = std::make_shared<ShaderPatch>();
-    sp->key = "fstree-bake-srgb";
-    sp->replace(ShaderPatch::Fragment, "colorspace_fragment",
-                "gl_FragColor = sRGBTransferOETF( vec4( max( gl_FragColor.rgb, vec3( 0.0 ) ), gl_FragColor.a ) );\n");
-    return sp;
-  }());
-  return *p;
+/** Impostor bake patch: volumetric crown radial AO + vertical canopy shading + linear-to-sRGB transfer before 8-bit RenderTarget quantization. */
+ShaderPatchPtr makeBakeCrownAoPatch(const Vector3& crownCenter, const Vector3& crownBounds, bool foliage) {
+  auto sp = std::make_shared<ShaderPatch>();
+  sp->key = "fstree-bake-srgb-ao";
+  sp->after(ShaderPatch::Vertex, "common", "varying vec3 vFsBakePos;\n");
+  sp->after(ShaderPatch::Vertex, "project_vertex", "vFsBakePos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n");
+  sp->after(ShaderPatch::Fragment, "common",
+            "varying vec3 vFsBakePos;\n"
+            "uniform vec3 fsBakeCenter;\n"
+            "uniform vec3 fsBakeBounds;\n"
+            "uniform float fsBakeFoliage;\n");
+  sp->replace(ShaderPatch::Fragment, "colorspace_fragment",
+              "vec3 fsCol = max( gl_FragColor.rgb, vec3( 0.0 ) );\n"
+              "if ( fsBakeFoliage > 0.5 ) {\n"
+              "\tvec3 fsD = vFsBakePos - fsBakeCenter;\n"
+              "\tfloat fsRad = clamp( length( vec3( fsD.x, fsD.y * 0.85, fsD.z ) ) / max( fsBakeBounds.x, 0.25 ), 0.0, 1.0 );\n"
+              "\tfloat fsH = clamp( ( vFsBakePos.y - fsBakeBounds.y ) / fsBakeBounds.z, 0.0, 1.0 );\n"
+              "\tfloat fsAo = mix( 0.44, 0.92, clamp( fsRad * 0.42 + fsH * 0.58, 0.0, 1.0 ) );\n"
+              "\tfsCol *= fsAo * vec3( 0.90, 0.92, 0.88 );\n"
+              "} else {\n"
+              "\tfsCol *= 0.86;\n"
+              "}\n"
+              "gl_FragColor = sRGBTransferOETF( vec4( fsCol, gl_FragColor.a ) );\n");
+  sp->uniform("fsBakeCenter", uniform(crownCenter));
+  sp->uniform("fsBakeBounds", uniform(crownBounds));
+  sp->uniform("fsBakeFoliage", uniform(foliage ? 1.0 : 0.0));
+  return sp;
 }
 
 /**
@@ -790,6 +807,11 @@ bool TreeModelRenderer::makePicture(Model& m) {
   target->texture->minFilter = Filter::Linear;
   target->texture->magFilter = Filter::Linear;
 
+  const double cx = (m.x0 + m.x1) / 2.0, cz = (m.z0 + m.z1) / 2.0;
+  const double hw = std::max({(m.x1 - m.x0) / 2.0, (m.z1 - m.z0) / 2.0, 0.05});
+  const Vector3 bakeCenter(cx, m.y0 + (m.y1 - m.y0) * 0.56, cz);
+  const Vector3 bakeBounds(hw, m.y0, std::max(0.1, m.y1 - m.y0));
+
   auto scene = make<Scene>();
   for (const Part& p : m.full) {
     const Material& src = *p.mesh->material;
@@ -809,8 +831,8 @@ bool TreeModelRenderer::makePicture(Model& m) {
       mp.opacity = src.opacity;
     }
     MaterialPtr flat = basic(mp);
-    // Encode linear color to sRGB directly in the bake shader before quantization into the 8-bit RenderTarget.
-    flat->patch = bakeSrgbPatch();
+    // Bake volumetric crown radial AO + vertical canopy shading and encode linear-to-sRGB before 8-bit quantization.
+    flat->patch = makeBakeCrownAoPatch(bakeCenter, bakeBounds, p.foliage);
     auto mesh = make<Mesh>(p.mesh->geometry, flat);
     mesh->matrixAutoUpdate = false;
     mesh->matrix.copy(p.at);
@@ -818,8 +840,6 @@ bool TreeModelRenderer::makePicture(Model& m) {
     scene->add(mesh);
   }
 
-  const double cx = (m.x0 + m.x1) / 2.0, cz = (m.z0 + m.z1) / 2.0;
-  const double hw = std::max({(m.x1 - m.x0) / 2.0, (m.z1 - m.z0) / 2.0, 0.05});
   const double rad = std::hypot((m.x1 - m.x0) / 2.0, (m.z1 - m.z0) / 2.0);
   const double depth = rad + 1.0;
   auto camera = orthographicCamera(-hw, hw, m.y1, m.y0, 0.01, depth * 2.0 + 1.0);

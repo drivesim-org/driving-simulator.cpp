@@ -55,6 +55,10 @@ class TransitScene {
 
   /** The stops of the map (null: none). */
   void setStops(const Stops* stops);
+  /** 3.0.0: Optional predicate suppressing procedural stop shelters/signs/platforms inside custom 3D landmark hubs (passengers still wait & board normally). */
+  std::function<bool(double x, double z)> skipStopFurniture = nullptr;
+  /** Drop cached stop meshes so active stops rebuild on the next update() (used when landmark stop masks change). */
+  void rebuildStops();
 
   /**
    * The timetables of the trams and buses (null: none): the departure

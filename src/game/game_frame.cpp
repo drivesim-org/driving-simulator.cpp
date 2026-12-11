@@ -710,10 +710,10 @@ void Game::frameStep(double now) {
     if (landmarks && app.tiles && state != "loading" && state != "theory") {
       const PolyHavenTier tier = effectivePolyHavenTier(settings);
       const bool active = tier >= PolyHavenTier::Simplified;
-      landmarks->setMaxActive(tier == PolyHavenTier::Simplified ? 48 : 64);
-      const double radiusScale = (tier == PolyHavenTier::Simplified) ? 1.0 : 1.35;
+      landmarks->setMaxActive(tier == PolyHavenTier::Simplified ? 72 : 96);
+      const double radiusScale = (tier == PolyHavenTier::Simplified) ? 1.15 : 1.50;
       double lx = cam.x, lz = cam.z;
-      if (haveCar && !rp) {
+      if (haveCar && !rp && cameraMode != "dev") {
         const std::array<double, 2> lf = focus();
         lx = lf[0];
         lz = lf[1];

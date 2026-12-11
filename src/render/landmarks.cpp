@@ -12,6 +12,7 @@
 #include "render/props.h"
 #include "render/skinmat.h"
 #include "render/tiles.h"
+#include "render/transit.h"
 #include "render/vehiclestream.h"
 #include "world/tilefmt.h"
 
@@ -747,6 +748,12 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
           if (parseBox(cbox, tb)) b.clearTrees.push_back(tb);
         }
       }
+      if (const Json& cs = item.at("clearStops"); cs.isArray()) {
+        for (const Json& cbox : cs.array) {
+          LandmarkMaskBox sb;
+          if (parseBox(cbox, sb)) b.clearStops.push_back(sb);
+        }
+      }
       parsedBuildings.push_back(std::move(b));
     }
   }
@@ -1107,6 +1114,7 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     maskState_->boxes.clear();
     maskState_->groundBoxes.clear();
     maskState_->treeBoxes.clear();
+    maskState_->stopBoxes.clear();
   }
 
   for (const auto& [key, ptr] : maskedTiles_) {
@@ -1134,6 +1142,12 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
   }
   treeMaskedTiles_.clear();
 
+  if (transit_) {
+    const bool hadSkip = static_cast<bool>(transit_->skipStopFurniture);
+    transit_->skipStopFurniture = {};
+    if (hadSkip) transit_->rebuildStops();
+  }
+
   if (auto* hook = tiles.maskAlso.target<MaskHook>(); hook && hook->state.lock() == maskState_) {
     auto prev = std::move(hook->prev);
     tiles.maskAlso = std::move(prev);
@@ -1145,6 +1159,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   std::vector<LandmarkMaskBox> activeBoxes;
   std::vector<LandmarkMaskBox> activeGroundBoxes;
   std::vector<LandmarkMaskBox> activeTreeBoxes;
+  std::vector<LandmarkMaskBox> activeStopBoxes;
   if (active) {
     for (const BuildingSlot& slot : buildings_) {
       if (slot.loaded && slot.placed && slot.node && slot.node->visible) {
@@ -1153,13 +1168,16 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
         for (const LandmarkMaskBox& tb : slot.def.clearTrees) {
           if (tb.valid()) activeTreeBoxes.push_back(tb);
         }
+        for (const LandmarkMaskBox& sb : slot.def.clearStops) {
+          if (sb.valid()) activeStopBoxes.push_back(sb);
+        }
       }
     }
   }
 
-  if (activeBoxes.empty() && activeGroundBoxes.empty() && activeTreeBoxes.empty()) {
+  if (activeBoxes.empty() && activeGroundBoxes.empty() && activeTreeBoxes.empty() && activeStopBoxes.empty()) {
     if (!maskedTiles_.empty() || !treeMaskedTiles_.empty() ||
-        !maskState_->boxes.empty() || !maskState_->groundBoxes.empty() || !maskState_->treeBoxes.empty()) {
+        !maskState_->boxes.empty() || !maskState_->groundBoxes.empty() || !maskState_->treeBoxes.empty() || !maskState_->stopBoxes.empty()) {
       unmaskAll(tiles);
     } else {
       if (auto* hook = tiles.maskAlso.target<MaskHook>(); hook && hook->state.lock() == maskState_) {
@@ -1174,9 +1192,11 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   const bool boxesChanged = (activeBoxes != maskState_->boxes);
   const bool groundChanged = (activeGroundBoxes != maskState_->groundBoxes);
   const bool treesChanged = (activeTreeBoxes != maskState_->treeBoxes);
+  const bool stopsChanged = (activeStopBoxes != maskState_->stopBoxes);
   maskState_->boxes = std::move(activeBoxes);
   maskState_->groundBoxes = std::move(activeGroundBoxes);
   maskState_->treeBoxes = std::move(activeTreeBoxes);
+  maskState_->stopBoxes = std::move(activeStopBoxes);
 
   // Ensure our non-destructive MaskHook is chained onto TileManager::maskAlso
   // (preserving RailPicture's "struct" mask if active).
@@ -1310,6 +1330,22 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
         props_->add(tile);
         treeMaskedTiles_[key] = &tile;
       }
+    }
+  }
+
+  // 4. Synchronize TransitScene stop-furniture suppression inside active custom transit hubs.
+  if (transit_ && (stopsChanged || masksDirty_)) {
+    const std::weak_ptr<MaskState> wState = maskState_;
+    if (maskState_->stopBoxes.empty()) {
+      const bool hadSkip = static_cast<bool>(transit_->skipStopFurniture);
+      transit_->skipStopFurniture = {};
+      if (hadSkip) transit_->rebuildStops();
+    } else {
+      transit_->skipStopFurniture = [wState](double x, double z) {
+        if (const std::shared_ptr<MaskState> s = wState.lock()) return s->containsStop(x, z);
+        return false;
+      };
+      transit_->rebuildStops();
     }
   }
 

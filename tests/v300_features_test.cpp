@@ -51,11 +51,13 @@
 #include "render/racetrack.h"
 #include "render/sky.h"
 #include "render/tiles.h"
+#include "render/transit.h"
 #include "render/tuningkit.h"
 #include "render/vehiclestream.h"
 #include "world/cover.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"
+#include "world/world.h"
 #include "sim/offroad.h"
 #include "sim/racing.h"
 #include "sim/vehicle/carmodels.h"
@@ -604,7 +606,10 @@ void testLandmarksDecalsAndMasking() {
   CHECK(countBldgTris() == 4 && countFdetTris() == 4, "baseline tile has 4 bldg tris and 4 fdet tris (got %zu, %zu)",
         countBldgTris(), countFdetTris());
 
+  World stopWorld{WorldJson{}};
+  TransitScene transitScene(stopWorld, [](double, double, double) { return 200.0; });
   LandmarkRenderer lr;
+  lr.setTransit(&transitScene);
   // Invalid JSON fails silently without throwing
   CHECK(!lr.setManifestJson("{invalid json"), "invalid manifest JSON rejected silently");
 
@@ -620,7 +625,8 @@ void testLandmarksDecalsAndMasking() {
         "yawDeg": 15.0,
         "scale": 1.0,
         "radius": 240.0,
-        "mask": { "minX": 793.0, "maxX": 823.0, "minZ": 184.0, "maxZ": 208.0 }
+        "mask": { "minX": 793.0, "maxX": 823.0, "minZ": 184.0, "maxZ": 208.0 },
+        "clearStops": [{ "minX": 790.0, "maxX": 826.0, "minZ": 180.0, "maxZ": 210.0 }]
       },
       {
         "id": "far_neighbor_building",
@@ -652,6 +658,8 @@ void testLandmarksDecalsAndMasking() {
   })JSON";
   CHECK(lr.setManifestJson(manifest, "tests/fixtures/assets/"), "valid landmarks manifest parsed cleanly");
   CHECK(lr.buildings().size() == 2 && lr.decals().size() == 2, "parsed 2 buildings and 2 street decals");
+  CHECK(lr.buildings()[0].clearStops.size() == 1 && lr.buildings()[0].clearStops[0].contains(808.0, 196.0),
+        "parsed clearStops box on custom transit hub landmark");
 
   // Low/primitive inactive mode: never streams, never masks
   lr.update(808.0, 196.0, tiles, false, 0.85);
@@ -678,6 +686,8 @@ void testLandmarksDecalsAndMasking() {
         countBldgTris(), countFdetTris());
   CHECK(tiles.maskAlso && tiles.maskAlso("struct", 800.0, 200.0, 196.0),
         "LandmarkRenderer chains onto TileManager::maskAlso without clobbering existing struct mask");
+  CHECK(transitScene.skipStopFurniture && transitScene.skipStopFurniture(808.0, 196.0) && !transitScene.skipStopFurniture(900.0, 196.0),
+        "clearStops suppresses procedural stop shelters inside hub box while keeping stops outside intact");
 
   // Inspect generated decal meshes (zigzag299 & tactileRamp) and sloped landmark placement
   std::shared_ptr<Mesh> zigzagMesh, rampMesh;

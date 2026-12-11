@@ -44,6 +44,10 @@ TransitScene::~TransitScene() {
 
 void TransitScene::setStops(const Stops* s) {
   stops = s;
+  rebuildStops();
+}
+
+void TransitScene::rebuildStops() {
   for (auto& [id, v] : places) dropPlace(v);
   places.clear();
 }
@@ -192,6 +196,7 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
       const double y = ground(pole.x, pole.z, 400);
       if (!std::isfinite(y)) continue;
       const StopSpot spot = stopSpot(world, pole.x, pole.z, y, pole.flags);
+      if (skipStopFurniture && (skipStopFurniture(pole.x, pole.z) || skipStopFurniture(spot.x, spot.z))) continue;
       const double yaw = spot.edge ? spot.yaw : faceRoad(pole.x, pole.z);
       auto g = make<Group>();
       auto post = make<Mesh>(postGeo, postMat);
@@ -249,45 +254,48 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
       view.placed.emplace_back(o->name, std::array<double, 3>{o->position.x, o->position.y, o->position.z});
     };
     const StopKind kind = pole.flags & STOP_FLAG_TRAM ? (pole.flags & STOP_FLAG_BUS ? StopKind::Both : StopKind::Tram) : StopKind::Bus;
-    // (the tiles already show the sign of a stop mapped on the road itself)
-    if (!(pole.flags & STOP_FLAG_ON_ROAD)) {
-      const std::shared_ptr<Group> sign = stopSign(kind, place.name);
-      const auto [sx, sz] = spot.moved || extra > 0 ? at(0, 0) : std::array<double, 2>{pole.x, pole.z};
-      sign->position.set(sx, groundOr(sx, sz, y + 2, y), sz);
-      sign->rotation.y = yaw;
-      view.root->add(sign);
-      view.signs.push_back(sign);
-      view.placed.emplace_back(sign->name, std::array<double, 3>{sign->position.x, sign->position.y, sign->position.z});
-    }
-    if (pole.flags & STOP_FLAG_SHELTER) {
-      const double w = 3.6;
-      put(shelter(w), 2.6, 1.6);
-      for (const auto& [sx, sz] : shelterSeats(w)) {
-        const auto [px, pz] = at(2.6 + sx, 1.6 - sz);
-        view.seats.push_back(Spot{px, pz, yaw});
+    const bool customHub = skipStopFurniture && (skipStopFurniture(pole.x, pole.z) || skipStopFurniture(spot.x, spot.z));
+    if (!customHub) {
+      // (the tiles already show the sign of a stop mapped on the road itself)
+      if (!(pole.flags & STOP_FLAG_ON_ROAD)) {
+        const std::shared_ptr<Group> sign = stopSign(kind, place.name);
+        const auto [sx, sz] = spot.moved || extra > 0 ? at(0, 0) : std::array<double, 2>{pole.x, pole.z};
+        sign->position.set(sx, groundOr(sx, sz, y + 2, y), sz);
+        sign->rotation.y = yaw;
+        view.root->add(sign);
+        view.signs.push_back(sign);
+        view.placed.emplace_back(sign->name, std::array<double, 3>{sign->position.x, sign->position.y, sign->position.z});
       }
-    } else if (pole.flags & STOP_FLAG_BENCH) {
-      put(bench(), -1.8, 1.4);
-      for (const auto& [sx, sz] : benchSeats()) {
-        const auto [px, pz] = at(-1.8 + sx, 1.4 - sz);
-        view.seats.push_back(Spot{px, pz, yaw});
+      if (pole.flags & STOP_FLAG_SHELTER) {
+        const double w = 3.6;
+        put(shelter(w), 2.6, 1.6);
+        for (const auto& [sx, sz] : shelterSeats(w)) {
+          const auto [px, pz] = at(2.6 + sx, 1.6 - sz);
+          view.seats.push_back(Spot{px, pz, yaw});
+        }
+      } else if (pole.flags & STOP_FLAG_BENCH) {
+        put(bench(), -1.8, 1.4);
+        for (const auto& [sx, sz] : benchSeats()) {
+          const auto [px, pz] = at(-1.8 + sx, 1.4 - sz);
+          view.seats.push_back(Spot{px, pz, yaw});
+        }
       }
-    }
-    if (pole.flags & STOP_FLAG_BIN) put(bin(), 0.9, 0.5);
-    // --- 2.6 lane n --- (tactile paving along the kerb where the doors open; the stop's own lamp behind those waiting)
-    if (pole.flags & STOP_FLAG_TACTILE) put(tactilePaving(), 1.2, 0.3);
-    if (pole.flags & STOP_FLAG_LIT) put(stopLamp(), -2.7, 1.9);
-    // --- lane n: end ---
-    // the departure display: a board where the map has one, at a shelter and at the trams' stops, a small one at a simple pole (stopboards.ts) – asleep until the camera comes near
-    const DisplaySize display = displayAt(pole.flags, place.kind, served);
-    if (!display.empty()) {
-      auto b = std::make_unique<DepartureBoard>(true, display == "board" ? BoardSize::Board : BoardSize::Small, false);
-      const auto [px, pz] = at(-0.9, 0.6);
-      b->group->position.set(px, groundOr(px, pz, y + 2, y), pz);
-      b->group->rotation.y = yaw;
-      view.root->add(b->group);
-      view.placed.emplace_back(b->group->name, std::array<double, 3>{b->group->position.x, b->group->position.y, b->group->position.z});
-      view.boards.push_back(std::move(b));
+      if (pole.flags & STOP_FLAG_BIN) put(bin(), 0.9, 0.5);
+      // --- 2.6 lane n --- (tactile paving along the kerb where the doors open; the stop's own lamp behind those waiting)
+      if (pole.flags & STOP_FLAG_TACTILE) put(tactilePaving(), 1.2, 0.3);
+      if (pole.flags & STOP_FLAG_LIT) put(stopLamp(), -2.7, 1.9);
+      // --- lane n: end ---
+      // the departure display: a board where the map has one, at a shelter and at the trams' stops, a small one at a simple pole (stopboards.ts) – asleep until the camera comes near
+      const DisplaySize display = displayAt(pole.flags, place.kind, served);
+      if (!display.empty()) {
+        auto b = std::make_unique<DepartureBoard>(true, display == "board" ? BoardSize::Board : BoardSize::Small, false);
+        const auto [px, pz] = at(-0.9, 0.6);
+        b->group->position.set(px, groundOr(px, pz, y + 2, y), pz);
+        b->group->rotation.y = yaw;
+        view.root->add(b->group);
+        view.placed.emplace_back(b->group->name, std::array<double, 3>{b->group->position.x, b->group->position.y, b->group->position.z});
+        view.boards.push_back(std::move(b));
+      }
     }
     for (int k = -2; k <= 2; k++) {
       const auto [px, pz] = at(k * 1.1, 1.2 + (k & 1) * 0.5);
@@ -311,9 +319,12 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
     // (right of the line's direction is (−dz, dx) … in the world frame (x east, z south): (−dz, dx) points right)
     const int side = -std::sin(yaw) * -dz + -std::cos(yaw) * dx > 0 ? 1 : -1;
     const double width = pf.width > 0.8 ? std::min(pf.width, 5.0) : tram ? 2.6 : 2;
-    const std::shared_ptr<Mesh> m = platform(pts, width, tram ? 0.24 : 0.16, side);
-    statics->add(m);
-    view.placed.emplace_back(m->name, std::array<double, 3>{mid[0], mid[1], mid[2]});
+    const bool customPlat = skipStopFurniture && skipStopFurniture(mid[0], mid[2]);
+    if (!customPlat) {
+      const std::shared_ptr<Mesh> m = platform(pts, width, tram ? 0.24 : 0.16, side);
+      statics->add(m);
+      view.placed.emplace_back(m->name, std::array<double, 3>{mid[0], mid[1], mid[2]});
+    }
     for (size_t i = 1; i < pts.size(); i += 2) view.spots.push_back(Spot{pts[i][0], pts[i][2], yaw});
   }
   // the tram's stops: the board where its front stops, and a platform beside the track where the map draws none
@@ -351,12 +362,15 @@ void TransitScene::addTramStops(PlaceView& view, Group& statics, bool served) {
         // right of the way of travel: (−tz, tx)·dir
         const double rx = -smp.tz * dir;
         const double rz = smp.tx * dir;
-        const std::shared_ptr<Group> board = stopBoard();
-        board->position.set(smp.x + rx * side * 1.85, smp.y - 0.1, smp.z + rz * side * 1.85);
-        board->rotation.y = std::atan2(smp.tx * dir, smp.tz * dir);
-        statics.add(board);
-        view.placed.emplace_back(board->name, std::array<double, 3>{board->position.x, board->position.y, board->position.z});
-        if (served) addTramBoard(view, path, mark, dir, side);
+        const bool customTram = skipStopFurniture && skipStopFurniture(smp.x, smp.z);
+        if (!customTram) {
+          const std::shared_ptr<Group> board = stopBoard();
+          board->position.set(smp.x + rx * side * 1.85, smp.y - 0.1, smp.z + rz * side * 1.85);
+          board->rotation.y = std::atan2(smp.tx * dir, smp.tz * dir);
+          statics.add(board);
+          view.placed.emplace_back(board->name, std::array<double, 3>{board->position.x, board->position.y, board->position.z});
+          if (served) addTramBoard(view, path, mark, dir, side);
+        }
         if (hasPlatform) continue;
         // a platform along the 32 m behind the mark – not where the track runs in the road (people get on from the pavement there)
         std::vector<std::array<double, 3>> pts;
@@ -370,9 +384,11 @@ void TransitScene::addTramStops(PlaceView& view, Group& statics, bool served) {
         }
         if (onRoad > 1 || pts.size() < 3) continue;
         // (the points run the way the trams do; a platform on their right has its edge – the track – on its left)
-        const std::shared_ptr<Mesh> pm = platform(pts, 2.5, 0.24, side > 0 ? -1 : 1);
-        statics.add(pm);
-        view.placed.emplace_back(pm->name, pts[pts.size() / 2]);
+        if (!customTram) {
+          const std::shared_ptr<Mesh> pm = platform(pts, 2.5, 0.24, side > 0 ? -1 : 1);
+          statics.add(pm);
+          view.placed.emplace_back(pm->name, pts[pts.size() / 2]);
+        }
         for (size_t q = 1; q < pts.size(); q += 2)
           view.spots.push_back(Spot{pts[q][0] - -smp.tz * dir * side * 0.6, pts[q][2] - smp.tx * dir * side * 0.6, std::atan2(-smp.tz * dir * side, smp.tx * dir * side)});
       }

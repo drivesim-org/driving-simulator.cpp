@@ -38,11 +38,11 @@ class Renderer;
 /** the triangles the full models near the viewer may have together */
 inline constexpr double TREE_FULL_BUDGET_DESKTOP = 1.5e6;
 /** Lightweight budget of full 3D trees for High / iGPU preset */
-inline constexpr double TREE_FULL_BUDGET_HIGH = 4.5e5;
+inline constexpr double TREE_FULL_BUDGET_HIGH = 6.0e5;
 inline constexpr double TREE_FULL_BUDGET_PHONE = 3e5;
 /** Mid-LOD instance limits for desktop and High/iGPU */
-inline constexpr size_t TREE_MID_CAP_DESKTOP = 80;
-inline constexpr size_t TREE_MID_CAP_HIGH = 48;
+inline constexpr size_t TREE_MID_CAP_DESKTOP = 96;
+inline constexpr size_t TREE_MID_CAP_HIGH = 64;
 /** the lighter copy's triangles at most */
 inline constexpr double TREE_MID_TRIANGLES_DESKTOP = 12000;
 inline constexpr double TREE_MID_TRIANGLES_PHONE = 3000;
