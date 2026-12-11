@@ -8,7 +8,6 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "engine/geometries.h"
-#include "patch/treemodel.h"
 #include "world/assets.h"
 #include "render/assetmodels.h"
 #include "render/tiles.h"
@@ -836,7 +835,18 @@ void PropRenderer::syncTileLookTrees(const std::string& key, TileProps& p) {
     if (lookTreeAssets_[ku].empty() || !lookTreeReady_[ku]) continue;
     const double yaw = hash01(static_cast<double>(i) * 13.0 + static_cast<double>(st.kind)) * 6.2831853;
     const double factor = 0.92 + 0.16 * hash01(static_cast<double>(i) * 29.0 + 7.0);
-    combined.push_back(patch::treeModelObject(lookTreeAssets_[ku], boxes[ku], false, factor, st.x, st.y, st.z, st.h, st.kind, yaw));
+    TileObject t;
+    t.k = "model";
+    t.x = std::round(st.x * 100.0) / 100.0;
+    t.y = std::round(st.y * 100.0) / 100.0;
+    t.z = std::round(st.z * 100.0) / 100.0;
+    t.a = lookTreeAssets_[ku];
+    const double bh = std::max(0.05, boxes[ku][4] - std::min(0.0, boxes[ku][1]));
+    const double s = std::round(std::clamp(std::clamp(st.h / bh, 0.05, 50.0) * factor, 0.05, 50.0) * 10000.0) / 10000.0;
+    if (std::abs(s - 1.0) > 1e-9) t.s = s;
+    t.yaw = std::round(std::remainder(yaw, 2.0 * M_PI) * 10000.0) / 10000.0;
+    t.p = patch::treeTag(st.kind, st.h);
+    combined.push_back(std::move(t));
   }
   treeModels.add(key, combined);
 }

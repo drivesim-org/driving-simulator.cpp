@@ -551,13 +551,13 @@ void AssetsUi::phWorldBox(const dom::El& into) {
   box.append(el("p", "ed-muted", t("ed.phworld.about")));
   const dom::El row = el("div", "ed-row");
   row.dataset("key", "phWorldRadius");
-  const dom::El ctl = el("div", "ed-step-row");
-  const dom::El less = iconButton("ed-step", "minus", "", t("ed.phworld.radius"), [this, on, rad] {
+  const dom::El ctl = el("div", "ed-ctl");
+  const dom::El less = iconButton("ed-step", "", "−", t("ed.phworld.radius"), [this, on, rad] {
     host.setPhWorld(on, std::max(30.0, rad - 20.0));
     again();
   });
   less.dataset("act", "phworld-rad-less");
-  const dom::El more = iconButton("ed-step", "plus", "", t("ed.phworld.radius"), [this, on, rad] {
+  const dom::El more = iconButton("ed-step", "", "+", t("ed.phworld.radius"), [this, on, rad] {
     host.setPhWorld(on, std::min(250.0, rad + 20.0));
     again();
   });
