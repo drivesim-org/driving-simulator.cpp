@@ -129,6 +129,7 @@ class PropRenderer {
     std::vector<StockTree> stockTrees;
     std::vector<TileObject> manualTreeObjs;
     double cx = 0;
+    double yBase = 0;
     double cz = 0;
     /** 2.2.3 / 2.7.1: the lamps' glass, pools of light, 3D volumetric cones, and glowing luminaire coronas */
     std::shared_ptr<InstancedMesh> glass, pools, cones, coronas;

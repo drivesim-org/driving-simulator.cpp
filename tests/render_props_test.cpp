@@ -78,10 +78,13 @@ static InstancedMesh& instanced(const ObjectPtr& o) {
   return static_cast<InstancedMesh&>(*o);
 }
 
-/** instance `i` of a mesh: the sixteen numbers of its matrix (and its colour) */
+/** instance `i` of a mesh in world space: its matrix shifted by `m.position` (and its colour) */
 static void expectInstance(const InstancedMesh& m, int i, std::initializer_list<double> matrix, std::initializer_list<double> colour = {}) {
   Matrix4 m4;
   m.getMatrixAt(i, m4);
+  m4.elements[12] += m.position.x;
+  m4.elements[13] += m.position.y;
+  m4.elements[14] += m.position.z;
   size_t k = 0;
   for (const double v : matrix) {
     if (!near(m4.elements[k], v, 2e-5 * (1 + std::fabs(v)))) std::printf("%s instance %d element %zu: %.6f, not %.6f\n", m.name.c_str(), i, k, m4.elements[k], v);
@@ -157,8 +160,11 @@ static void testTile() {
     for (InstancedMesh* m : {&trees0, &trees1, &trees3}) {
       for (int k = 0; k < m->count; k++) {
         m->getMatrixAt(k, m4);
-        const int i = static_cast<int>(std::lround((m4.elements[12] - 965) / 10) + 8 * std::lround((m4.elements[14] + 524) / 12));
-        assert(i >= 0 && i < 40 && near(m4.elements[13], 201 + i * 0.1 - 0.15, 1e-4) && near(m4.elements[5], 6 + (i % 7)));
+        const double wx = m4.elements[12] + m->position.x;
+        const double wy = m4.elements[13] + m->position.y;
+        const double wz = m4.elements[14] + m->position.z;
+        const int i = static_cast<int>(std::lround((wx - 965) / 10) + 8 * std::lround((wz + 524) / 12));
+        assert(i >= 0 && i < 40 && near(wy, 201 + i * 0.1 - 0.15, 1e-4) && near(m4.elements[5], 6 + (i % 7)));
         assert((i < 25 ? &trees0 : i < 35 ? &trees1 : &trees3) == m);
         // (broadleaf trees wider than the others of their height)
         const double wide = std::hypot(m4.elements[0], m4.elements[2]);
@@ -169,16 +175,21 @@ static void testTile() {
     for (const int n : seen) assert(n == 1);
   }
   assert(trees0.boundingSphere && lamps.boundingSphere && saloons.boundingSphere);
-  expectSphere(*trees0.boundingSphere, 997.2833, 206.6252, -510.0095, 45.1498, 2e-3);
-  expectSphere(*trees1.boundingSphere, 999.051, 208.8074, -484.5345, 40.7355, 2e-3);
-  expectSphere(*trees3.boundingSphere, 1016.11, 208.6977, -476, 24.2216, 2e-3);
+  const auto worldSphere = [](const InstancedMesh& m) {
+    Sphere s = *m.boundingSphere;
+    s.center.add(m.position);
+    return s;
+  };
+  expectSphere(worldSphere(trees0), 997.2833, 206.6252, -510.0095, 45.1498, 2e-3);
+  expectSphere(worldSphere(trees1), 999.051, 208.8074, -484.5345, 40.7355, 2e-3);
+  expectSphere(worldSphere(trees3), 1016.11, 208.6977, -476, 24.2216, 2e-3);
 
   // the lamps: where the tile says, turned to the road; no colours of their own
   expectInstance(lamps, 0, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 990, 201, -510, 1});
   expectInstance(lamps, 1, {std::cos(1.2), 0, -std::sin(1.2), 0, 0, 1, 0, 0, std::sin(1.2), 0, std::cos(1.2), 0, 1010, 202, -490, 1});
   expectInstance(lamps, 2, {0.87758, 0, 0.47943, 0, 0, 1, 0, 0, -0.47943, 0, 0.87758, 0, 1020, 203, -480, 1});
   assert(!lamps.instanceColor && corners(lamps) == 102);
-  expectSphere(*lamps.boundingSphere, 1004.9303, 205.4966, -495.4494, 25.1102, 2e-3);
+  expectSphere(worldSphere(lamps), 1004.9303, 205.4966, -495.4494, 25.1102, 2e-3);
 
   // the parked cars: by kind, each in its colour
   expectInstance(small, 0, {-1, 0, 0.00001, 0, 0, 1, 0, 0, -0.00001, 0, -1, 0, 1000, 200, -500, 1}, {0.043735, 0.114435, 0.254152});

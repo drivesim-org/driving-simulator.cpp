@@ -1,0 +1,473 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "world/macroworld.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstring>
+
+namespace fs {
+
+namespace {
+
+std::string normalizeBaseUrl(std::string url) {
+  if (url.empty()) return std::string(MAP_ASSETS_HF_URL);
+  if (url.back() != '/') url.push_back('/');
+  return url;
+}
+
+inline void writeU16LE(Bytes& out, uint16_t v) {
+  out.push_back(static_cast<uint8_t>(v & 0xFFu));
+  out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+}
+
+inline void writeU32LE(Bytes& out, uint32_t v) {
+  out.push_back(static_cast<uint8_t>(v & 0xFFu));
+  out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+  out.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+  out.push_back(static_cast<uint8_t>((v >> 24) & 0xFFu));
+}
+
+inline uint16_t readU16LE(const uint8_t* p) {
+  return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+}
+
+inline uint32_t readU32LE(const uint8_t* p) {
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+         (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+inline uint64_t zigZagEncode(int32_t v) {
+  return (static_cast<uint64_t>(static_cast<int64_t>(v)) << 1) ^ static_cast<uint64_t>(static_cast<int64_t>(v) >> 63);
+}
+
+inline int32_t zigZagDecode(uint64_t u) {
+  return static_cast<int32_t>((u >> 1) ^ (~(u & 1u) + 1u));
+}
+
+}  // namespace
+
+std::string macroCellKey(int mx, int mz) {
+  return std::to_string(mx) + "_" + std::to_string(mz);
+}
+
+bool parseTileKey(std::string_view key, int& ix, int& iz) {
+  const size_t sep = key.find('_');
+  if (sep == std::string_view::npos || sep == 0 || sep + 1 >= key.size()) return false;
+  int x = 0, z = 0;
+  const auto r1 = std::from_chars(key.data(), key.data() + sep, x);
+  if (r1.ec != std::errc{} || r1.ptr != key.data() + sep) return false;
+  const auto r2 = std::from_chars(key.data() + sep + 1, key.data() + key.size(), z);
+  if (r2.ec != std::errc{} || r2.ptr != key.data() + key.size()) return false;
+  ix = x;
+  iz = z;
+  return true;
+}
+
+int64_t macroGlobalId(int mx, int mz, uint32_t localId) {
+  const int bx = mx + MACRO_ID_BIAS;
+  const int bz = mz + MACRO_ID_BIAS;
+  if (bx >= 0 && bx < MACRO_ID_STRIDE && bz >= 0 && bz < MACRO_ID_STRIDE && localId <= MACRO_LOCAL_MASK) {
+    const uint64_t cellSlot = static_cast<uint64_t>(bz) * static_cast<uint64_t>(MACRO_ID_STRIDE) + static_cast<uint64_t>(bx);
+    return static_cast<int64_t>((cellSlot << MACRO_LOCAL_SHIFT) | static_cast<uint64_t>(localId));
+  }
+  // Extended fallback outside the primary 1,024 x 1,024 km frame: guaranteed disjoint from [0 .. 2^28).
+  constexpr uint64_t PRIMARY_LIMIT = uint64_t{MACRO_ID_STRIDE * MACRO_ID_STRIDE} << MACRO_LOCAL_SHIFT;
+  const uint64_t zx = zigZagEncode(mx) & 0xFFFFu;
+  const uint64_t zz = zigZagEncode(mz) & 0xFFFFu;
+  return static_cast<int64_t>(PRIMARY_LIMIT + ((zz << 32) | (zx << 16) | static_cast<uint64_t>(localId & MACRO_LOCAL_MASK)));
+}
+
+bool decodeMacroGlobalId(int64_t globalId, int& mx, int& mz, uint32_t& localId) {
+  if (globalId < 0) return false;
+  const uint64_t u = static_cast<uint64_t>(globalId);
+  constexpr uint64_t PRIMARY_LIMIT = uint64_t{MACRO_ID_STRIDE * MACRO_ID_STRIDE} << MACRO_LOCAL_SHIFT;
+  if (u < PRIMARY_LIMIT) {
+    localId = static_cast<uint32_t>(u & MACRO_LOCAL_MASK);
+    const uint64_t cellSlot = u >> MACRO_LOCAL_SHIFT;
+    mx = static_cast<int>(cellSlot % static_cast<uint64_t>(MACRO_ID_STRIDE)) - MACRO_ID_BIAS;
+    mz = static_cast<int>(cellSlot / static_cast<uint64_t>(MACRO_ID_STRIDE)) - MACRO_ID_BIAS;
+    return true;
+  }
+  const uint64_t ext = u - PRIMARY_LIMIT;
+  localId = static_cast<uint32_t>(ext & MACRO_LOCAL_MASK);
+  mx = zigZagDecode((ext >> 16) & 0xFFFFu);
+  mz = zigZagDecode((ext >> 32) & 0xFFFFu);
+  return true;
+}
+
+std::optional<MacroWorldManifest> parseMacroWorldManifest(const Json& json) {
+  if (!json.isObject()) return std::nullopt;
+  const Json& cellsJson = json.at("cells");
+  if (!cellsJson.isObject()) return std::nullopt;
+
+  const auto numOr = [](const Json& j, double fallback) -> double { return j.isNumber() ? j.number : fallback; };
+  const auto strOr = [](const Json& j, const char* fallback) -> std::string { return j.isString() ? j.str : std::string(fallback); };
+  const auto boolOr = [](const Json& j, bool fallback) -> bool { return j.isBool() ? j.boolean : fallback; };
+
+  GridBits bits;
+  bits.x0 = static_cast<int>(numOr(cellsJson.at("x0"), 0.0));
+  bits.z0 = static_cast<int>(numOr(cellsJson.at("z0"), 0.0));
+  bits.w = static_cast<int>(numOr(cellsJson.at("w"), 0.0));
+  bits.h = static_cast<int>(numOr(cellsJson.at("h"), 0.0));
+  bits.bits = cellsJson.at("bits").asStr();
+  if (bits.w < 0 || bits.h < 0) return std::nullopt;
+
+  MacroWorldManifest m;
+  m.version = static_cast<int>(numOr(json.at("version"), 1.0));
+  m.name = json.at("name").asStr();
+  m.baseUrl = normalizeBaseUrl(json.at("baseUrl").asStr());
+  m.cells = GridSet::from(bits);
+  const std::string bb = json.at("backbone").asStr();
+  if (!bb.empty()) m.backbone = bb;
+
+  const Json& metaJ = json.at("meta");
+  if (metaJ.isObject()) {
+    m.meta.name = metaJ.at("name").asStr();
+    m.meta.generated = metaJ.at("generated").asStr();
+    m.meta.minX = numOr(metaJ.at("minX"), 0.0);
+    m.meta.maxX = numOr(metaJ.at("maxX"), 0.0);
+    m.meta.minZ = numOr(metaJ.at("minZ"), 0.0);
+    m.meta.maxZ = numOr(metaJ.at("maxZ"), 0.0);
+    m.meta.tileSize = numOr(metaJ.at("tileSize"), TILE);
+    m.meta.originE = numOr(metaJ.at("originE"), 528000.0);
+    m.meta.originN = numOr(metaJ.at("originN"), 5678000.0);
+  }
+
+  const Json& placesJ = json.at("majorPlaces").isArray() ? json.at("majorPlaces") : json.at("places");
+  if (placesJ.isArray()) {
+    for (const Json& p : placesJ.array) {
+      if (!p.isObject()) continue;
+      PlaceJson pj;
+      pj.name = p.at("name").asStr();
+      if (pj.name.empty()) continue;
+      pj.x = numOr(p.at("x"), 0.0);
+      pj.z = numOr(p.at("z"), 0.0);
+      pj.kind = p.at("kind").asStr();
+      m.majorPlaces.push_back(std::move(pj));
+    }
+  }
+
+  const Json& spawnsJ = json.at("spawns");
+  if (spawnsJ.isArray()) {
+    for (const Json& s : spawnsJ.array) {
+      if (!s.isObject()) continue;
+      SpawnJson sj;
+      sj.name = s.at("name").asStr();
+      sj.x = numOr(s.at("x"), 0.0);
+      sj.z = numOr(s.at("z"), 0.0);
+      sj.yaw = numOr(s.at("yaw"), 0.0);
+      sj.kind = strOr(s.at("kind"), "street");
+      sj.rough = boolOr(s.at("rough"), false);
+      sj.g = s.at("g").asStr();
+      m.spawns.push_back(std::move(sj));
+    }
+  }
+
+  return m;
+}
+
+std::optional<MacroWorldManifest> parseMacroWorldManifestText(std::string_view text) {
+  Json doc;
+  if (!Json::parse(text, doc)) return std::nullopt;
+  return parseMacroWorldManifest(doc);
+}
+
+const MacroTileRecord* MacroTileIndex::find(uint16_t localIdx) const {
+  auto it = std::lower_bound(records.begin(), records.end(), localIdx,
+                             [](const MacroTileRecord& r, uint16_t k) { return r.localIdx < k; });
+  if (it != records.end() && it->localIdx == localIdx) return &*it;
+  return nullptr;
+}
+
+const MacroTileRecord* MacroTileIndex::findLocal(int tx, int tz) const {
+  if (tx < 0 || tx >= MACRO_TILES || tz < 0 || tz >= MACRO_TILES) return nullptr;
+  return find(static_cast<uint16_t>(tz * MACRO_TILES + tx));
+}
+
+Bytes encodeMacroTileIndex(const std::vector<MacroTileRecord>& input) {
+  std::vector<MacroTileRecord> sorted;
+  sorted.reserve(input.size());
+  for (const MacroTileRecord& r : input) {
+    if (r.localIdx < static_cast<uint16_t>(MACRO_TILES * MACRO_TILES)) sorted.push_back(r);
+  }
+  std::stable_sort(sorted.begin(), sorted.end(),
+                   [](const MacroTileRecord& a, const MacroTileRecord& b) { return a.localIdx < b.localIdx; });
+  // Deduplicate keeping the last record for any duplicate localIdx.
+  if (sorted.size() > 1) {
+    size_t write = 0;
+    for (size_t read = 0; read < sorted.size(); read++) {
+      if (read + 1 < sorted.size() && sorted[read].localIdx == sorted[read + 1].localIdx) continue;
+      sorted[write++] = sorted[read];
+    }
+    sorted.resize(write);
+  }
+  const uint16_t count = static_cast<uint16_t>(std::min<size_t>(sorted.size(), 65535u));
+  Bytes out;
+  out.reserve(8 + static_cast<size_t>(count) * 10u);
+  out.push_back('M');
+  out.push_back('T');
+  out.push_back('I');
+  out.push_back('1');
+  writeU16LE(out, count);
+  writeU16LE(out, 0u);
+  for (size_t i = 0; i < count; i++) {
+    writeU16LE(out, sorted[i].localIdx);
+    writeU32LE(out, sorted[i].offset);
+    writeU32LE(out, sorted[i].size);
+  }
+  return out;
+}
+
+std::optional<MacroTileIndex> decodeMacroTileIndex(const Bytes& bytes) {
+  if (bytes.size() < 8) return std::nullopt;
+  if (bytes[0] != 'M' || bytes[1] != 'T' || bytes[2] != 'I' || bytes[3] != '1') return std::nullopt;
+  const uint16_t count = readU16LE(bytes.data() + 4);
+  const size_t expected = 8u + static_cast<size_t>(count) * 10u;
+  if (bytes.size() < expected) return std::nullopt;
+
+  MacroTileIndex idx;
+  idx.records.resize(count);
+  bool needSort = false;
+  for (size_t i = 0; i < count; i++) {
+    const uint8_t* p = bytes.data() + 8u + i * 10u;
+    MacroTileRecord r;
+    r.localIdx = readU16LE(p);
+    r.offset = readU32LE(p + 2);
+    r.size = readU32LE(p + 6);
+    if (r.localIdx >= static_cast<uint16_t>(MACRO_TILES * MACRO_TILES)) return std::nullopt;
+    if (i > 0 && r.localIdx < idx.records[i - 1].localIdx) needSort = true;
+    idx.records[i] = r;
+  }
+  if (needSort) {
+    std::sort(idx.records.begin(), idx.records.end(),
+              [](const MacroTileRecord& a, const MacroTileRecord& b) { return a.localIdx < b.localIdx; });
+  }
+  return idx;
+}
+
+MacroWorldManager::MacroWorldManager(MacroWorldManifest manifest) : manifest_(std::move(manifest)) {
+  manifest_.baseUrl = normalizeBaseUrl(std::move(manifest_.baseUrl));
+}
+
+MacroWorldManager::~MacroWorldManager() { *alive_ = false; }
+
+std::string MacroWorldManager::cellPrefix(int mx, int mz) const {
+  return manifest_.baseUrl + "m/" + macroCellKey(mx, mz) + "/";
+}
+
+std::string MacroWorldManager::tileIndexUrl(int mx, int mz) const {
+  return cellPrefix(mx, mz) + "tiles.idx";
+}
+
+std::string MacroWorldManager::tileTarUrl(int mx, int mz) const {
+  return cellPrefix(mx, mz) + "tiles.tar";
+}
+
+std::string MacroWorldManager::farUrl(int mx, int mz) const {
+  return cellPrefix(mx, mz) + "far.bin.gz";
+}
+
+std::string MacroWorldManager::chunkUrl(int cx, int cz) const {
+  const auto [mx, mz] = macroOfChunk(cx, cz);
+  return cellPrefix(mx, mz) + "w/" + std::to_string(cx) + "_" + std::to_string(cz) + ".json.gz";
+}
+
+std::string MacroWorldManager::metaUrl(int mx, int mz) const {
+  return cellPrefix(mx, mz) + "meta.json";
+}
+
+std::string MacroWorldManager::backboneUrl() const {
+  return manifest_.baseUrl + manifest_.backbone;
+}
+
+Task<plat::Response> MacroWorldManager::doFetch(plat::Request req) {
+  if (fetch) co_return co_await fetch(std::move(req));
+  co_return co_await plat::fetch(std::move(req));
+}
+
+Task<void> MacroWorldManager::loadCellBackground(int mx, int mz, std::string key) {
+  const std::shared_ptr<bool> alive = alive_;
+  plat::Request req;
+  req.url = tileIndexUrl(mx, mz);
+  plat::Response res = co_await doFetch(std::move(req));
+  if (!*alive) co_return;
+  auto it = cells_.find(key);
+  if (it == cells_.end()) co_return;  // cell was evicted while in flight
+  if (!res.ok()) {
+    it->second.status = CellState::Status::Missing;
+    co_return;
+  }
+  bytesFetched += static_cast<double>(res.body.size());
+  Bytes payload = plat::isGzip(res.body) ? plat::gunzip(res.body) : std::move(res.body);
+  std::optional<MacroTileIndex> decoded = decodeMacroTileIndex(payload);
+  if (!decoded) {
+    it->second.status = CellState::Status::Missing;
+    co_return;
+  }
+  it->second.index = std::move(*decoded);
+  it->second.status = CellState::Status::Ready;
+}
+
+void MacroWorldManager::update(double camX, double camZ) {
+  const int camMx = macroIndex(camX);
+  const int camMz = macroIndex(camZ);
+  if (camMx == std::numeric_limits<int>::min() || camMz == std::numeric_limits<int>::min()) return;
+
+  const int evict = std::max(loadRadius, evictRadius);
+  for (auto it = cells_.begin(); it != cells_.end();) {
+    const int d = std::max(std::abs(it->second.mx - camMx), std::abs(it->second.mz - camMz));
+    if (d > evict) it = cells_.erase(it);
+    else ++it;
+  }
+
+  for (int dz = -loadRadius; dz <= loadRadius; dz++) {
+    for (int dx = -loadRadius; dx <= loadRadius; dx++) {
+      const int mx = camMx + dx;
+      const int mz = camMz + dz;
+      if (!manifest_.cells.has(mx, mz)) continue;
+      const std::string key = macroCellKey(mx, mz);
+      if (cells_.count(key)) continue;
+      CellState st;
+      st.mx = mx;
+      st.mz = mz;
+      st.status = CellState::Status::Loading;
+      cells_.emplace(key, std::move(st));
+      loadCellBackground(mx, mz, key).detach();
+    }
+  }
+}
+
+Task<bool> MacroWorldManager::ensureCell(int mx, int mz) {
+  if (!manifest_.cells.has(mx, mz)) co_return false;
+  const std::string key = macroCellKey(mx, mz);
+  auto it = cells_.find(key);
+  if (it != cells_.end()) {
+    if (it->second.status == CellState::Status::Ready) co_return true;
+    if (it->second.status == CellState::Status::Missing) co_return false;
+  } else {
+    CellState st;
+    st.mx = mx;
+    st.mz = mz;
+    st.status = CellState::Status::Loading;
+    cells_.emplace(key, std::move(st));
+  }
+
+  const std::shared_ptr<bool> alive = alive_;
+  plat::Request req;
+  req.url = tileIndexUrl(mx, mz);
+  plat::Response res = co_await doFetch(std::move(req));
+  if (!*alive) co_return false;
+
+  auto cur = cells_.find(key);
+  if (cur == cells_.end()) co_return false;
+  if (cur->second.status == CellState::Status::Ready) co_return true;
+  if (!res.ok()) {
+    cur->second.status = CellState::Status::Missing;
+    co_return false;
+  }
+  bytesFetched += static_cast<double>(res.body.size());
+  Bytes payload = plat::isGzip(res.body) ? plat::gunzip(res.body) : std::move(res.body);
+  std::optional<MacroTileIndex> decoded = decodeMacroTileIndex(payload);
+  if (!decoded) {
+    cur->second.status = CellState::Status::Missing;
+    co_return false;
+  }
+  cur->second.index = std::move(*decoded);
+  cur->second.status = CellState::Status::Ready;
+  co_return true;
+}
+
+bool MacroWorldManager::isCellActive(int mx, int mz) const {
+  return cells_.count(macroCellKey(mx, mz)) > 0;
+}
+
+bool MacroWorldManager::isCellReady(int mx, int mz) const {
+  auto it = cells_.find(macroCellKey(mx, mz));
+  return it != cells_.end() && it->second.status == CellState::Status::Ready;
+}
+
+size_t MacroWorldManager::readyCellCount() const {
+  size_t n = 0;
+  for (const auto& [k, c] : cells_)
+    if (c.status == CellState::Status::Ready) n++;
+  return n;
+}
+
+std::vector<std::pair<int, int>> MacroWorldManager::activeCells() const {
+  std::vector<std::pair<int, int>> out;
+  out.reserve(cells_.size());
+  for (const auto& [k, c] : cells_) out.emplace_back(c.mx, c.mz);
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+std::optional<MacroWorldManager::TileLocation> MacroWorldManager::locateTile(int ix, int iz) const {
+  const auto [mx, mz] = macroOfTile(ix, iz);
+  auto it = cells_.find(macroCellKey(mx, mz));
+  if (it == cells_.end() || it->second.status != CellState::Status::Ready) return std::nullopt;
+  const uint16_t localIdx = macroLocalTileIdx(ix, iz);
+  const MacroTileRecord* rec = it->second.index.find(localIdx);
+  if (!rec || rec->size == 0) return std::nullopt;
+
+  TileLocation loc;
+  loc.mx = mx;
+  loc.mz = mz;
+  loc.localIdx = localIdx;
+  loc.offset = rec->offset;
+  loc.size = rec->size;
+  loc.tarUrl = tileTarUrl(mx, mz);
+  loc.rangeHeader = "bytes=" + std::to_string(rec->offset) + "-" + std::to_string(static_cast<uint64_t>(rec->offset) + rec->size - 1u);
+  return loc;
+}
+
+std::optional<MacroWorldManager::TileLocation> MacroWorldManager::locateTile(std::string_view tileKey) const {
+  int ix = 0, iz = 0;
+  if (!parseTileKey(tileKey, ix, iz)) return std::nullopt;
+  return locateTile(ix, iz);
+}
+
+Task<plat::Response> MacroWorldManager::fetchTile(std::string tileKey) {
+  int ix = 0, iz = 0;
+  if (!parseTileKey(tileKey, ix, iz)) {
+    plat::Response bad;
+    bad.status = 404;
+    co_return bad;
+  }
+  const auto [mx, mz] = macroOfTile(ix, iz);
+  if (!isCellReady(mx, mz)) {
+    const bool ok = co_await ensureCell(mx, mz);
+    if (!ok) {
+      plat::Response none;
+      none.status = 404;
+      co_return none;
+    }
+  }
+  const std::optional<TileLocation> loc = locateTile(ix, iz);
+  if (!loc) {
+    plat::Response none;
+    none.status = 404;
+    co_return none;
+  }
+
+  plat::Request req;
+  req.url = loc->tarUrl;
+  req.headers.emplace_back("Range", loc->rangeHeader);
+  plat::Response res = co_await doFetch(std::move(req));
+  if (res.status == 206) {
+    res.status = 200;
+  } else if (res.status == 200 && res.body.size() > loc->size) {
+    const uint64_t end = static_cast<uint64_t>(loc->offset) + loc->size;
+    if (res.body.size() >= end) {
+      Bytes slice(res.body.begin() + static_cast<ptrdiff_t>(loc->offset),
+                  res.body.begin() + static_cast<ptrdiff_t>(end));
+      res.body = std::move(slice);
+    } else {
+      res.status = 0;
+    }
+  }
+  if (res.ok()) bytesFetched += static_cast<double>(res.body.size());
+  co_return res;
+}
+
+}  // namespace fs

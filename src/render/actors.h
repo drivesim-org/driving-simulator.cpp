@@ -68,8 +68,13 @@ class TrafficRenderer {
   void update(const std::vector<TrafficCar*>& cars, const std::vector<Pedestrian*>& peds, double time, const std::vector<Cyclist*>& cyclists = {});
   /** 2.6 lane perf: the cars' models let go (the next update makes them anew – merged or not, as `mergeTrafficCars` says) */
   void forgetCars();
+  /** Current 500 m-snapped anchor XZ for dynamic instanced actors. */
+  double anchorX() const { return anchorX_; }
+  double anchorZ() const { return anchorZ_; }
 
  private:
+  double anchorX_ = 0.0;
+  double anchorZ_ = 0.0;
   /** `Map<number, T>`: the models by the id of what they show, gone through in the order they came (as JavaScript's) */
   template <class T>
   struct ById {

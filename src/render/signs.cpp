@@ -581,6 +581,9 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
   std::vector<uint32_t> idxBack;
   auto group = make<Group>();
   auto postMesh = make<InstancedMesh>(postGeo_, postMat_, static_cast<int>(posts.size()));
+  postMesh->position.set(cx, yBase, cz);
+  postMesh->updateMatrix();
+  postMesh->matrixAutoUpdate = false;
   Matrix4 m4;
   Quaternion quat;
   // (each sign the group shows is counted at once: its cell is not drawn over while the group is there)
@@ -645,7 +648,7 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
       y = std::max(y, yb);
     }
     quat.identity();
-    m4.compose(Vector3(p.x, p.y - 0.3, p.z), quat, Vector3(1, y - p.y + 0.3, 1));
+    m4.compose(Vector3(p.x - cx, p.y - 0.3 - yBase, p.z - cz), quat, Vector3(1, y - p.y + 0.3, 1));
     postMesh->setMatrixAt(static_cast<int>(pi), m4);
   }
   postMesh->instanceMatrix->needsUpdate();

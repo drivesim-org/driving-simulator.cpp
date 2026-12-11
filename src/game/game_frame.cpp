@@ -1891,12 +1891,12 @@ void Game::edgeCheck() {
   if (!edgeIndex.done()) return;                      // (still being read: next frame)
   const std::optional<RegionIndex>& index = edgeIndex.get();
   if (!index) return;
-  // where the car is and the way it drives (a little further on, where the next region would be)
+  // where the car is and the way it drives (car nose points along (-sin(yaw), -cos(yaw)))
   const double x = mpos[0];
   const double z = mpos[2];
   const double yaw = vehicle ? vehicle->yaw : 0;
-  const double nx = x + std::sin(yaw) * 60;
-  const double nz = z + std::cos(yaw) * 60;
+  const double nx = x - std::sin(yaw) * 60;
+  const double nz = z - std::cos(yaw) * 60;
   const Region* next = regionAt(&*index, nx, nz);
   if (!next || next->id == app.regionId) return;         // (no region there, or the one already loaded)
   edgeOffered = true;

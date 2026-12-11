@@ -62,6 +62,8 @@ struct RegionIndex {
 inline const char* const REGIONS_DIR = "regions";
 /** where map-assets is read from: the original repository over raw.githubusercontent.com */
 inline const char* const MAP_ASSETS_URL = "https://raw.githubusercontent.com/drivesim-org/driving-simulator.ts/main/map-assets/";
+/** primary HTTP Range-streaming host on Hugging Face Datasets for seamless all-Germany map assets */
+inline constexpr const char* MAP_ASSETS_HF_URL = "https://huggingface.co/datasets/drivesim/map-assets/resolve/main/";
 
 /** The path of a region's map.json from its id (the folder it is kept in). */
 std::string regionMapPath(const std::string& id);

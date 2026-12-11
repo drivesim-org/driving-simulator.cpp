@@ -140,8 +140,17 @@ void PedLightRenderer::rebuild(const std::vector<PedPole>& poles) {
                                            bare(cylinderGeometry(0.03, 0.03, 0.02, 12)->rotateX(PI / 2).translate(0, BOX_Y - 0.06, -0.145).shared_from_this())},
                                           false);
   box->computeVertexNormals();
-  const auto mk = [this](const GeometryPtr& geo, const MaterialPtr& mat, int count) {
+  double sumX = 0.0, sumZ = 0.0;
+  for (const PedPole& p : poles) {
+    sumX += p.x;
+    sumZ += p.z;
+  }
+  const double anchorX = std::round((sumX / n) / 500.0) * 500.0;
+  const double anchorZ = std::round((sumZ / n) / 500.0) * 500.0;
+  const auto mk = [this, anchorX, anchorZ](const GeometryPtr& geo, const MaterialPtr& mat, int count) {
     auto m = make<InstancedMesh>(geo, mat, count);
+    m->position.set(anchorX, 0.0, anchorZ);
+    m->updateMatrix();
     m->frustumCulled = false;
     meshes_.push_back(m);
     group->add(m);
@@ -161,7 +170,7 @@ void PedLightRenderer::rebuild(const std::vector<PedPole>& poles) {
   Vector3 at;
   for (int i = 0; i < n; i++) {
     const PedPole& p = poles[static_cast<size_t>(i)];
-    at.set(p.x, p.y, p.z);
+    at.set(p.x - anchorX, p.y, p.z - anchorZ);
     q.setFromAxisAngle(up, p.yaw);
     m4.compose(at, q, one);
     housingMesh->setMatrixAt(i, m4);

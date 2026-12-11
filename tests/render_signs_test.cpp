@@ -258,6 +258,7 @@ static void testAtlas() {
   expectSphere(*geo.boundingSphere, 0.2075, 3.53, 0.4175, 22.912496, 2e-5);
   // the posts: from 30 cm in the ground to the top of the highest plate
   assert(poles.count == 3 && poles.geometry->position()->count() == 14 && poles.material->type == MaterialType::Lambert && poles.boundingSphere);
+  assert(poles.position.x == 1000 && poles.position.y == 200 && poles.position.z == -500);
   {
     const double want[3][16] = {
         {1, 0, 0, 0, 0, 3.479144, 0, 0, 0, 0, 1, 0, 1010, 200.699997, -520, 1},
@@ -267,6 +268,9 @@ static void testAtlas() {
     Matrix4 m4;
     for (int i = 0; i < 3; i++) {
       poles.getMatrixAt(i, m4);
+      m4.elements[12] += poles.position.x;
+      m4.elements[13] += poles.position.y;
+      m4.elements[14] += poles.position.z;
       for (size_t k = 0; k < 16; k++) assert(near(m4.elements[k], want[i][k], 2e-6 * (1 + std::fabs(want[i][k]))));
     }
   }

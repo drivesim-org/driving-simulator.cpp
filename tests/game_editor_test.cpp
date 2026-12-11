@@ -217,7 +217,9 @@ int main() {
       if (first) {
         Matrix4 m;
         first->getMatrixAt(0, m);
-        CHECK(std::hypot(m.elements[12] - made.treeX, m.elements[14] - made.treeZ) < 0.2, "the planted tree is drawn first: %.1f, %.1f", m.elements[12], m.elements[14]);
+        const double wx = m.elements[12] + first->position.x;
+        const double wz = m.elements[14] + first->position.z;
+        CHECK(std::hypot(wx - made.treeX, wz - made.treeZ) < 0.2, "the planted tree is drawn first: %.1f, %.1f", wx, wz);
       }
     }
     {

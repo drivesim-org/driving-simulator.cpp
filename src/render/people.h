@@ -205,6 +205,9 @@ class PeopleRenderer {
   int expActiveCount_ = 0;
   std::array<double, 2> viewPos_{0, 0};
   bool hasViewPos_ = false;
+  // 500 m-snapped anchor for dynamic instanced body meshes (keeps float32 instance matrices sub-millimetre across Germany)
+  double anchorX_ = 0.0;
+  double anchorZ_ = 0.0;
 };
 
 }  // namespace fs

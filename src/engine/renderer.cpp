@@ -48,7 +48,7 @@ enum class U : uint8_t {
   // once per material
   Diffuse, Opacity, Emissive, Map, MapTransform, AlphaMap, AlphaMapTransform, EmissiveMap, EmissiveMapTransform, UvTransform, AlphaTest, Specular, Shininess, Size, Scale, Rotation,
   // once per frame
-  ProjectionMatrix, ViewMatrix, CameraPosition, IsOrthographic, FogColor, FogNear, FogFar, ToneMappingExposure, AmbientLightColor, LightProbe,
+  ProjectionMatrix, ViewMatrix, CameraPosition, Origin, IsOrthographic, FogColor, FogNear, FogFar, ToneMappingExposure, AmbientLightColor, LightProbe,
   DirDirection, DirColor, HemiDirection, HemiSky, HemiGround,
   SpotPosition, SpotDirection, SpotColor, SpotDistance, SpotDecay, SpotConeCos, SpotPenumbraCos,
   PointPosition, PointColor, PointDistance, PointDecay,
@@ -126,6 +126,7 @@ const NameKind PLAIN[] = {
     {"projectionMatrix", U::ProjectionMatrix, 2},
     {"viewMatrix", U::ViewMatrix, 2},
     {"cameraPosition", U::CameraPosition, 2},
+    {"uOrigin", U::Origin, 2},
     {"isOrthographic", U::IsOrthographic, 2},
     {"fogColor", U::FogColor, 2},
     {"fogNear", U::FogNear, 2},
@@ -382,7 +383,7 @@ struct Renderer::Impl {
   Renderer::Info::Pass offscreen;
   // (2.6 lane perf / 3.0.0: cache the last shadow pass to reuse the map and matrix on skipped frames)
   struct ShadowCache {
-    Matrix4 lastShadowMatrix;
+    Matrix4 lastWorldShadowMatrix;
     Vector3 lastTarget;
     Vector3 lastCamPos;
     Vector3 lastLightDir;
@@ -394,8 +395,9 @@ struct Renderer::Impl {
   std::unordered_map<const Light*, ShadowCache> shadowDrawnOnce;
   LightState lights;
   Frustum frustum;
-  Matrix4 projScreen, viewMatrix, projectionMatrix;
-  Vector3 cameraPosition;
+  Matrix4 projScreen, viewMatrix, viewRel, projectionMatrix;
+  Vector3 cameraPosition, cameraPositionRel;
+  double originX = 0.0, originZ = 0.0;
   bool cameraOrtho = false;
   Scene* scene = nullptr;
   Color clearColor{0, 0, 0};
@@ -983,12 +985,34 @@ struct Renderer::Impl {
     return p;
   }
 
+  Matrix4 relativeModel(const Matrix4& world) const {
+    Matrix4 m = world;
+    m.e[12] -= originX;
+    m.e[14] -= originZ;
+    return m;
+  }
+  Matrix4 shiftOriginMatrix(const Matrix4& m) const {
+    if (originX == 0.0 && originZ == 0.0) return m;
+    Matrix4 shift, out;
+    shift.makeTranslation(originX, 0.0, originZ);
+    out.multiplyMatrices(m, shift);
+    return out;
+  }
+  void syncCachedShadowMatrix(Light& light) {
+    const uint32_t ctxGen = gpu::contextGeneration();
+    auto it = shadowDrawnOnce.find(&light);
+    if (it != shadowDrawnOnce.end() && it->second.contextGen == ctxGen) {
+      light.shadow.matrix.copy(shiftOriginMatrix(it->second.lastWorldShadowMatrix));
+    }
+  }
+
   void setFrameUniforms(Program& p) {
     for (const Slot& s : p.frame) {
       switch (s.kind) {
         case U::ProjectionMatrix: setMat4(s.loc, projectionMatrix); break;
-        case U::ViewMatrix: setMat4(s.loc, viewMatrix); break;
-        case U::CameraPosition: set3(s.loc, cameraPosition); break;
+        case U::ViewMatrix: setMat4(s.loc, viewRel); break;
+        case U::CameraPosition: set3(s.loc, cameraPositionRel); break;
+        case U::Origin: set3(s.loc, Vector3(originX, 0.0, originZ)); break;
         case U::IsOrthographic: glUniform1i(s.loc, cameraOrtho ? 1 : 0); break;
         case U::FogColor:
           if (scene && scene->fog) {
@@ -1043,7 +1067,9 @@ struct Renderer::Impl {
             Light& l = *lights.spot[static_cast<size_t>(s.index)];
             if (s.kind == U::SpotPosition) {
               Vector3 pos = worldPositionOf(l);
-              pos.applyMatrix4(viewMatrix);
+              pos.x -= originX;
+              pos.z -= originZ;
+              pos.applyMatrix4(viewRel);
               set3(s.loc, pos);
             } else if (s.kind == U::SpotDirection) {
               Vector3 d = worldPositionOf(l);
@@ -1064,7 +1090,9 @@ struct Renderer::Impl {
             Light& l = *lights.point[static_cast<size_t>(s.index)];
             if (s.kind == U::PointPosition) {
               Vector3 pos = worldPositionOf(l);
-              pos.applyMatrix4(viewMatrix);
+              pos.x -= originX;
+              pos.z -= originZ;
+              pos.applyMatrix4(viewRel);
               set3(s.loc, pos);
             } else if (s.kind == U::PointColor) setColor(s.loc, l.color, l.intensity);
             else if (s.kind == U::PointDistance) glUniform1f(s.loc, static_cast<GLfloat>(l.distance));
@@ -1103,6 +1131,7 @@ struct Renderer::Impl {
   void setCustom(Program& p, const Slot& s, const Uniform& u) {
     (void)p;
     const Uniform::Value& v = u.value;
+    const bool shifted = (originX != 0.0 || originZ != 0.0);
     if (const double* d = std::get_if<double>(&v)) {
       if (s.type == GL_INT || s.type == GL_BOOL) glUniform1i(s.loc, static_cast<GLint>(*d));
       else glUniform1f(s.loc, static_cast<GLfloat>(*d));
@@ -1112,22 +1141,39 @@ struct Renderer::Impl {
     } else if (const bool* b = std::get_if<bool>(&v)) {
       glUniform1i(s.loc, *b ? 1 : 0);
     } else if (const Vector2* v2 = std::get_if<Vector2>(&v)) {
-      glUniform2f(s.loc, static_cast<GLfloat>(v2->x), static_cast<GLfloat>(v2->y));
+      if (shifted && s.name == "uCam") glUniform2f(s.loc, static_cast<GLfloat>(v2->x - originX), static_cast<GLfloat>(v2->y - originZ));
+      else glUniform2f(s.loc, static_cast<GLfloat>(v2->x), static_cast<GLfloat>(v2->y));
     } else if (const Vector3* v3 = std::get_if<Vector3>(&v)) {
-      set3(s.loc, *v3);
+      if (shifted && s.name == "fsPhPlayerPos") set3(s.loc, Vector3(v3->x - originX, v3->y, v3->z - originZ));
+      else set3(s.loc, *v3);
     } else if (const Vector4* v4 = std::get_if<Vector4>(&v)) {
-      glUniform4f(s.loc, static_cast<GLfloat>(v4->x), static_cast<GLfloat>(v4->y), static_cast<GLfloat>(v4->z), static_cast<GLfloat>(v4->w));
+      if (shifted && s.name == "fsPhAoAt")
+        glUniform4f(s.loc, static_cast<GLfloat>(v4->x - originX), static_cast<GLfloat>(v4->y - originZ), static_cast<GLfloat>(v4->z), static_cast<GLfloat>(v4->w));
+      else
+        glUniform4f(s.loc, static_cast<GLfloat>(v4->x), static_cast<GLfloat>(v4->y), static_cast<GLfloat>(v4->z), static_cast<GLfloat>(v4->w));
     } else if (const Color* c = std::get_if<Color>(&v)) {
       setColor(s.loc, *c);
     } else if (const Matrix3* m3 = std::get_if<Matrix3>(&v)) {
       setMat3(s.loc, *m3);
     } else if (const Matrix4* m4 = std::get_if<Matrix4>(&v)) {
-      setMat4(s.loc, *m4);
+      if (shifted && s.name == "uDirtFrame") setMat4(s.loc, shiftOriginMatrix(*m4));
+      else setMat4(s.loc, *m4);
     } else if (std::get_if<TexturePtr>(&v)) {
       // (a picture: bound for every draw – bindMaterialTextures)
     } else if (const std::vector<float>* a = std::get_if<std::vector<float>>(&v)) {
       int n = static_cast<int>(a->size());
       if (n == 0) return;
+      if (shifted && s.type == GL_FLOAT_VEC4 && s.name == "uFsGlint") {
+        std::vector<float> rel = *a;
+        for (size_t gi = 0; gi + 3 < rel.size(); gi += 4) {
+          if (rel[gi + 3] > 0.0f) {
+            rel[gi] = static_cast<float>(static_cast<double>(rel[gi]) - originX);
+            rel[gi + 2] = static_cast<float>(static_cast<double>(rel[gi + 2]) - originZ);
+          }
+        }
+        glUniform4fv(s.loc, std::min(n / 4, s.size), rel.data());
+        return;
+      }
       switch (s.type) {
         case GL_FLOAT: glUniform1fv(s.loc, std::min(n, s.size), a->data()); break;
         case GL_FLOAT_VEC2: glUniform2fv(s.loc, std::min(n / 2, s.size), a->data()); break;
@@ -1216,15 +1262,16 @@ struct Renderer::Impl {
   }
 
   void setObjectUniforms(Program& p, Object3D& o) {
+    const Matrix4 modelRel = (originX != 0.0 || originZ != 0.0) ? relativeModel(o.matrixWorld) : o.matrixWorld;
     Matrix4 mv;
     bool haveMv = false;
     for (const Slot& s : p.object) {
       if ((s.kind == U::ModelViewMatrix || s.kind == U::NormalMatrix) && !haveMv) {
-        mv.multiplyMatrices(viewMatrix, o.matrixWorld);
+        mv.multiplyMatrices(viewRel, modelRel);
         haveMv = true;
       }
       switch (s.kind) {
-        case U::ModelMatrix: setMat4(s.loc, o.matrixWorld); break;
+        case U::ModelMatrix: setMat4(s.loc, modelRel); break;
         case U::ModelViewMatrix: setMat4(s.loc, mv); break;
         case U::NormalMatrix: {
           Matrix3 n;
@@ -1454,16 +1501,16 @@ struct Renderer::Impl {
     const bool hasValidCache = (sh.map && sh.map->texture && cacheIt != shadowDrawnOnce.end() && cacheIt->second.contextGen == ctxGen);
 
     if (!sh.autoUpdate && !sh.needsUpdate) {
-      if (hasValidCache) sh.matrix.copy(cacheIt->second.lastShadowMatrix);
+      if (hasValidCache) sh.matrix.copy(shiftOriginMatrix(cacheIt->second.lastWorldShadowMatrix));
       return;
     }
 
     // --- 2.6 lane perf / 3.0.0: mirrors and skipped shadowMap.every frames reuse the previous map
-    //     and frozen lastShadowMatrix even while moving (except jump > 12 m / scene change / needsUpdate) ---
+    //     and frozen lastWorldShadowMatrix even while moving (except jump > 12 m / scene change / needsUpdate) ---
     if (!sh.needsUpdate && hasValidCache) {
       ShadowCache& last = cacheIt->second;
       if (r.getRenderTarget() && r.shadowMap.targetsReuse) {
-        sh.matrix.copy(last.lastShadowMatrix);
+        sh.matrix.copy(shiftOriginMatrix(last.lastWorldShadowMatrix));
         return;
       }
       if (!r.getRenderTarget() && r.shadowMap.every > 1 && last.skipped + 1 < r.shadowMap.every) {
@@ -1474,7 +1521,7 @@ struct Renderer::Impl {
                             (last.lastScene != scene);
         if (!jumped) {
           last.skipped++;
-          sh.matrix.copy(last.lastShadowMatrix);
+          sh.matrix.copy(shiftOriginMatrix(last.lastWorldShadowMatrix));
           return;
         }
       }
@@ -1483,20 +1530,23 @@ struct Renderer::Impl {
     cam.position.copy(lp);
     cam.lookAt(tp);
     cam.updateMatrixWorld();
-    Matrix4 ps;
-    ps.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    Matrix4 psWorld;
+    psWorld.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    Matrix4 psRel = shiftOriginMatrix(psWorld);
     Matrix4 bias;
     bias.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-    sh.matrix.multiplyMatrices(bias, ps);
+    Matrix4 worldShadowMatrix;
+    worldShadowMatrix.multiplyMatrices(bias, psWorld);
+    sh.matrix.multiplyMatrices(bias, psRel);
     if (!r.getRenderTarget()) {
-      shadowDrawnOnce[&light] = ShadowCache{sh.matrix, tp, cameraPosition, lightDir, orthoSpan, scene, 0, ctxGen};
+      shadowDrawnOnce[&light] = ShadowCache{worldShadowMatrix, tp, cameraPosition, lightDir, orthoSpan, scene, 0, ctxGen};
       r.info.shadowDrawn = true;
     }
     // --- lane perf: end ---
     sh.needsUpdate = false;
 
     Frustum sf;
-    sf.setFromProjectionMatrix(ps);
+    sf.setFromProjectionMatrix(psWorld);
     // Collect casters visible in the shadow frustum and sort by (program/alphaTest, material->id) to minimize shader switches
     shadowDraw.clear();
     for (const Item& it : casters) {
@@ -1539,14 +1589,14 @@ struct Renderer::Impl {
       if ((lightUploadedMask & pbit) == 0 || lastDepthProg != &p) {
         if ((lightUploadedMask & pbit) == 0) {
           for (const Slot& s : p.frame)
-            if (s.kind == U::LightMatrix) setMat4(s.loc, ps);
+            if (s.kind == U::LightMatrix) setMat4(s.loc, psRel);
           lightUploadedMask |= pbit;
         }
         lastDepthProg = &p;
         lastAlphaMatId = 0;
       }
       for (const Slot& s : p.object)
-        if (s.kind == U::ModelMatrix) setMat4(s.loc, o.matrixWorld);
+        if (s.kind == U::ModelMatrix) setMat4(s.loc, (originX != 0.0 || originZ != 0.0) ? relativeModel(o.matrixWorld) : o.matrixWorld);
       if (map && lastAlphaMatId != m.id) {
         lastAlphaMatId = m.id;
         for (const Slot& s : p.material) {
@@ -1686,6 +1736,11 @@ void Renderer::render(Scene& scene, Camera& camera) {
   d.viewMatrix = camera.matrixWorldInverse;
   d.projectionMatrix = camera.projectionMatrix;
   d.cameraPosition.setFromMatrixPosition(camera.matrixWorld);
+  // 500 m-snapped camera-relative floating origin keeps GPU float32 precision crisp across all of Germany (±442 km).
+  d.originX = std::isfinite(d.cameraPosition.x) ? std::floor(d.cameraPosition.x / 500.0) * 500.0 : 0.0;
+  d.originZ = std::isfinite(d.cameraPosition.z) ? std::floor(d.cameraPosition.z / 500.0) * 500.0 : 0.0;
+  d.cameraPositionRel.set(d.cameraPosition.x - d.originX, d.cameraPosition.y, d.cameraPosition.z - d.originZ);
+  d.viewRel = d.shiftOriginMatrix(d.viewMatrix);
   d.cameraOrtho = !camera.isPerspective;
   d.projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   d.frustum.setFromProjectionMatrix(d.projScreen);
@@ -1709,7 +1764,10 @@ void Renderer::render(Scene& scene, Camera& camera) {
 
   // (shadowMap.autoUpdate false: the map of the last picture is used again – a second view of the same frame)
   d.pass = target_ ? &d.offscreen : &info.shadow;
-  if (d.lights.dirShadows > 0 && (shadowMap.autoUpdate || !d.lights.dir[0]->shadow.map)) d.renderShadow(*d.lights.dir[0], camera);
+  if (d.lights.dirShadows > 0) {
+    if (shadowMap.autoUpdate || !d.lights.dir[0]->shadow.map) d.renderShadow(*d.lights.dir[0], camera);
+    else d.syncCachedShadowMatrix(*d.lights.dir[0]);
+  }
   d.pass = target_ ? &d.offscreen : &info.main;
 
   int w = 0, h = 0;

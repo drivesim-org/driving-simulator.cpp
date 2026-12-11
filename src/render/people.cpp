@@ -971,6 +971,29 @@ void PeopleRenderer::update(const std::vector<PersonPose>& people, double time) 
   lo.set(JS_INF, JS_INF, JS_INF);
   hi.set(-JS_INF, -JS_INF, -JS_INF);
 
+  // Compute a 500 m-snapped anchor for the 6 dynamic InstancedMesh parts so pedestrian instanceMatrix stays near 0.
+  double refX = 0.0, refZ = 0.0;
+  if (view) {
+    refX = view->position.x;
+    refZ = view->position.z;
+  } else if (hasViewPos_) {
+    refX = viewPos_[0];
+    refZ = viewPos_[1];
+  } else if (n > 0) {
+    for (int i = 0; i < n; i++) {
+      refX += people[static_cast<size_t>(i)].x;
+      refZ += people[static_cast<size_t>(i)].z;
+    }
+    refX /= n;
+    refZ /= n;
+  }
+  anchorX_ = std::isfinite(refX) ? std::round(refX / 500.0) * 500.0 : 0.0;
+  anchorZ_ = std::isfinite(refZ) ? std::round(refZ / 500.0) * 500.0 : 0.0;
+  for (Part* part : {thigh.get(), shin.get(), torso.get(), arm.get(), head.get(), item.get()}) {
+    part->mesh->position.set(anchorX_, 0.0, anchorZ_);
+    part->mesh->updateMatrix();
+  }
+
   // 2.7.0: select closest pedestrians (within ~58 m of camera) for articulated 3D European human models
   std::vector<ExpHuman*> assigned(static_cast<size_t>(n), nullptr);
   expActiveCount_ = 0;
@@ -1043,7 +1066,7 @@ void PeopleRenderer::update(const std::vector<PersonPose>& people, double time) 
       torsoShown[static_cast<size_t>(i)] = static_cast<int8_t>(t);
     }
     items = pose(i, p, look, time, items, assigned[static_cast<size_t>(i)]);
-    lo.min(_v.set(p.x, p.y, p.z));
+    lo.min(_v.set(p.x - anchorX_, p.y, p.z - anchorZ_));
     hi.max(_v);
   }
   if (n > 0) {
@@ -1203,8 +1226,8 @@ int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const
     outL = (*p.arms)[3];
   }
 
-  // ---- the frames, in the person's own measure: the world matrix scales them to the height
-  world.compose(_p.set(p.x, p.y, p.z), _q.setFromAxisAngle(UP, p.yaw), _s.set(s, s, s));
+  // ---- the frames, in the person's own measure: the world matrix scales them to the height (relative to the 500 m anchor)
+  world.compose(_p.set(p.x - anchorX_, p.y, p.z - anchorZ_), _q.setFromAxisAngle(UP, p.yaw), _s.set(s, s, s));
   joint(base, IDENTITY, 0, hip, 0, 0, 0, 0);
   joint(body, base, shift, 0, 0, -lean, twist, roll);
   joint(armR, body, SHOULDER_X * L.wide, SHOULDER_Y, 0, aR, 0, outR);

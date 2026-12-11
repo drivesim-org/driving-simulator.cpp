@@ -474,8 +474,12 @@ void PropRenderer::add(LoadedTile& tile) {
   auto group = make<Group>();
   TileProps props;
   props.group = group;
-  props.cx = tile.header.cx;
-  props.cz = tile.header.cz;
+  const double tileCx = tile.header.cx;
+  const double tileYBase = tile.header.yBase;
+  const double tileCz = tile.header.cz;
+  props.cx = tileCx;
+  props.yBase = tileYBase;
+  props.cz = tileCz;
   const SectionArray* treesSection = tile.data.get("trees");
   if (treesSection) {
     const std::vector<float>& trees = treesSection->f32;
@@ -514,6 +518,8 @@ void PropRenderer::add(LoadedTile& tile) {
     for (int kind = 0; kind < 4; kind++) {
       if (!counts[kind]) continue;
       auto mesh = make<InstancedMesh>(geos_.hi[static_cast<size_t>(kind)], treeMats_[static_cast<size_t>(kind)], counts[kind]);
+      mesh->position.set(tileCx, tileYBase, tileCz);
+      mesh->updateMatrix();
       int k = 0;
       for (size_t oi = 0; oi < n; oi++) {
         const size_t i = order[oi];
@@ -522,7 +528,7 @@ void PropRenderer::add(LoadedTile& tile) {
         const double r = hash01(static_cast<double>(i) * 13 + kind);
         q.setFromAxisAngle(up, r * 6.283);
         const double wide = treeWidth(kind, h, hash01(static_cast<double>(i) * 29 + 5));
-        m4.compose(Vector3(trees[i * 5], trees[i * 5 + 1] - 0.15, trees[i * 5 + 2]), q, Vector3(wide, h, wide));
+        m4.compose(Vector3(trees[i * 5] - tileCx, trees[i * 5 + 1] - 0.15 - tileYBase, trees[i * 5 + 2] - tileCz), q, Vector3(wide, h, wide));
         mesh->setMatrixAt(k, m4);
         const double v = 0.82 + 0.36 * hash01(static_cast<double>(i) * 3 + 11);
         col.setRGB(v * (0.94 + 0.12 * r), v, v * (0.9 + 0.1 * r));
@@ -543,13 +549,15 @@ void PropRenderer::add(LoadedTile& tile) {
     if (o.k == "lamp" && !patch::hasModel(o)) lamps.push_back(&o);
   if (!lamps.empty()) {
     auto mesh = make<InstancedMesh>(lampGeo_, lampMat_, static_cast<int>(lamps.size()));
+    mesh->position.set(tileCx, tileYBase, tileCz);
+    mesh->updateMatrix();
     Matrix4 m4;
     Quaternion q;
     const Vector3 up(0, 1, 0);
     for (size_t i = 0; i < lamps.size(); i++) {
       const TileObject& l = *lamps[i];
       q.setFromAxisAngle(up, l.yaw.value_or(0));
-      m4.compose(Vector3(l.x, objectY(l), l.z), q, Vector3(1, 1, 1));  // (2.6 lane p: its height above the ground)
+      m4.compose(Vector3(l.x - tileCx, objectY(l) - tileYBase, l.z - tileCz), q, Vector3(1, 1, 1));  // (2.6 lane p: its height above the ground)
       mesh->setMatrixAt(static_cast<int>(i), m4);
     }
     mesh->instanceMatrix->needsUpdate();
@@ -562,6 +570,11 @@ void PropRenderer::add(LoadedTile& tile) {
     auto pools = make<InstancedMesh>(poolGeo_, poolMat_, static_cast<int>(lamps.size()));
     auto cones = make<InstancedMesh>(coneGeo_, coneMat_, static_cast<int>(lamps.size()));
     auto coronas = make<InstancedMesh>(coronaGeo_, coronaMat_, static_cast<int>(lamps.size()));
+    glass->position.set(tileCx, tileYBase, tileCz);
+    glass->updateMatrix();
+    pools->position.set(tileCx, tileYBase, tileCz);
+    pools->updateMatrix();
+    // cones and coronas are children of pools, so they inherit pools' tile-local position.
     const Vector3 head(0, 7.12, -1.3);
     for (size_t i = 0; i < lamps.size(); i++) {
       Matrix4 m;
@@ -570,7 +583,11 @@ void PropRenderer::add(LoadedTile& tile) {
       pools->setMatrixAt(static_cast<int>(i), m);
       cones->setMatrixAt(static_cast<int>(i), m);
       coronas->setMatrixAt(static_cast<int>(i), m);
-      props.heads.push_back(head.clone().applyMatrix4(m));
+      Vector3 headWorld = head.clone().applyMatrix4(m);
+      headWorld.x += tileCx;
+      headWorld.y += tileYBase;
+      headWorld.z += tileCz;
+      props.heads.push_back(headWorld);
     }
     for (const std::shared_ptr<InstancedMesh>& x : {glass, pools, cones, coronas}) {
       x->instanceMatrix->needsUpdate();
@@ -602,6 +619,8 @@ void PropRenderer::add(LoadedTile& tile) {
       if (o.k == kind && !patch::hasModel(o)) mine.push_back(&o);
     if (mine.empty()) continue;
     auto mesh = make<InstancedMesh>(geo, lampMat_, static_cast<int>(mine.size()));
+    mesh->position.set(tileCx, tileYBase, tileCz);
+    mesh->updateMatrix();
     Matrix4 m4;
     Quaternion q;
     const Vector3 up(0, 1, 0);
@@ -609,7 +628,7 @@ void PropRenderer::add(LoadedTile& tile) {
       // --- 2.6 lane p: a thing of the game's own shapes in 3D too – lifted, tipped, sized ---
       const std::array<double, 3> size = objectScale(*mine[i]);
       q.setFromEuler(Euler(mine[i]->pitch.value_or(0), mine[i]->yaw.value_or(0), mine[i]->roll.value_or(0), Euler::YXZ));
-      m4.compose(Vector3(mine[i]->x, objectY(*mine[i]), mine[i]->z), q, Vector3(size[0], size[1], size[2]));
+      m4.compose(Vector3(mine[i]->x - tileCx, objectY(*mine[i]) - tileYBase, mine[i]->z - tileCz), q, Vector3(size[0], size[1], size[2]));
       // --- 2.6 lane p: end ---
       mesh->setMatrixAt(static_cast<int>(i), m4);
     }
@@ -893,8 +912,12 @@ void PropRenderer::lookChoose(double x, double z) {
       mesh->instanceMatrix->needsUpdate();
     }
   hidden_.clear();
+  const double anchorX = std::floor(x / 500.0) * 500.0;
+  const double anchorZ = std::floor(z / 500.0) * 500.0;
+  lookGroup->position.set(anchorX, 0.0, anchorZ);
+  lookGroup->updateMatrix();
   const Matrix4 none = Matrix4().makeScale(0, 0, 0);
-  Matrix4 m, out;
+  Matrix4 m, mRel, out;
   for (LookKind& k : look_) {
     k.shown = 0;
     if (k.parts.empty()) continue;
@@ -909,9 +932,11 @@ void PropRenderer::lookChoose(double x, double z) {
         if (std::hypot(p.cx - x, p.cz - z) > lookRadius + 400) continue;
         for (const auto& [kind, mesh] : p.stock) {
           if (kind != k.model.kind || !mesh) continue;
+          const double mx = mesh->position.x;
+          const double mz = mesh->position.z;
           for (int i = 0; i < mesh->count; i++) {
             mesh->getMatrixAt(i, m);
-            const double d = std::hypot(m.elements[12] - x, m.elements[14] - z);
+            const double d = std::hypot((m.elements[12] + mx) - x, (m.elements[14] + mz) - z);
             if (d < lookRadius) near.push_back({d, mesh, i});
           }
         }
@@ -923,7 +948,11 @@ void PropRenderer::lookChoose(double x, double z) {
         hidden_.push_back({n.mesh, n.index, m});
         n.mesh->setMatrixAt(n.index, none);
         n.mesh->instanceMatrix->needsUpdate();
-        for (auto& [inst, at] : k.parts) inst->setMatrixAt(static_cast<int>(k.shown), out.multiplyMatrices(m, at));
+        mRel.copy(m);
+        mRel.elements[12] += n.mesh->position.x - anchorX;
+        mRel.elements[13] += n.mesh->position.y;
+        mRel.elements[14] += n.mesh->position.z - anchorZ;
+        for (auto& [inst, at] : k.parts) inst->setMatrixAt(static_cast<int>(k.shown), out.multiplyMatrices(mRel, at));
         k.shown++;
       }
     }

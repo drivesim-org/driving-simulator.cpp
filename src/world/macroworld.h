@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Seamless 16 x 16 km macro-cell world streamer for all-Germany coverage.
+ *
+ * Each macro-cell spans 16,000 x 16,000 m (32 x 32 = 1,024 tiles of 500 m,
+ * 4 x 4 = 16 road chunks of 4,000 m).  Instead of fetching hundreds of
+ * part indexes at startup, MacroWorldManager keeps only a 3 x 3 window of
+ * active macro-cells around the camera, lazily fetching each cell's compact
+ * binary "MTI1" tile index (<= 10.25 KB) and issuing HTTP Range requests
+ * directly against Hugging Face Datasets (MAP_ASSETS_HF_URL) or any
+ * manifest-specified baseUrl.
+ */
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "core/task.h"
+#include "platform/json.h"
+#include "platform/plat.h"
+#include "world/grid.h"
+#include "world/regions.h"
+#include "world/types.h"
+
+namespace fs {
+
+/** Side length of one macro-cell in world metres. */
+inline constexpr double MACRO_SIZE = 16000.0;
+/** Number of 500 m tiles along each side of a macro-cell (32 x 32 = 1024). */
+inline constexpr int MACRO_TILES = 32;
+/** Number of 4 km road chunks along each side of a macro-cell (4 x 4 = 16). */
+inline constexpr int MACRO_CHUNKS = 4;
+
+/** Signed floor division (always rounds towards -infinity so remainder is in [0, d)). */
+inline int macroFloorDiv(int v, int d) {
+  int q = v / d;
+  int r = v % d;
+  if (r < 0) q--;
+  return q;
+}
+
+/** Macro-cell grid index for world coordinate `v` (metres) in the shared GRID_OFFSET frame. */
+inline int macroIndex(double v) { return gridIndex(v, MACRO_SIZE); }
+
+/** Lower (west or north) world boundary (metres) of macro-cell index `m`. */
+inline double macroStart(int m) { return gridStart(m, MACRO_SIZE); }
+
+/** Macro-cell coordinates (mx, mz) that contain 500 m tile (ix, iz). */
+inline std::pair<int, int> macroOfTile(int ix, int iz) {
+  return {macroFloorDiv(ix, MACRO_TILES), macroFloorDiv(iz, MACRO_TILES)};
+}
+
+/** Local tile index (tz * 32 + tx, in [0, 1023]) of tile (ix, iz) inside its macro-cell. */
+inline uint16_t macroLocalTileIdx(int ix, int iz) {
+  const int mx = macroFloorDiv(ix, MACRO_TILES);
+  const int mz = macroFloorDiv(iz, MACRO_TILES);
+  const int tx = ix - mx * MACRO_TILES;
+  const int tz = iz - mz * MACRO_TILES;
+  return static_cast<uint16_t>(tz * MACRO_TILES + tx);
+}
+
+/** Macro-cell coordinates (mx, mz) that contain 4 km road chunk (cx, cz). */
+inline std::pair<int, int> macroOfChunk(int cx, int cz) {
+  return {macroFloorDiv(cx, MACRO_CHUNKS), macroFloorDiv(cz, MACRO_CHUNKS)};
+}
+
+/** Canonical cell key string "mx_mz". */
+std::string macroCellKey(int mx, int mz);
+
+/** Parse a tile key "ix_iz" into signed tile coordinates; returns false on invalid input. */
+bool parseTileKey(std::string_view key, int& ix, int& iz);
+
+/**
+ * Deterministic collision-free global ID encoding for macro-cell road elements
+ * (nodes, edges, lanes, controllers), page-aligned to Sparse<T>::PAGE_SIZE (4096)
+ * so evicting a macro-cell reclaims 100% of its Sparse<T> pages.
+ *
+ * Primary Germany frame: mx, mz in [-16 .. +47] (1,024 x 1,024 km), localId in [0 .. 65535].
+ */
+inline constexpr int MACRO_ID_BIAS = 16;
+inline constexpr int MACRO_ID_STRIDE = 64;
+inline constexpr unsigned MACRO_LOCAL_SHIFT = 16;
+inline constexpr uint32_t MACRO_LOCAL_MASK = (uint32_t{1} << MACRO_LOCAL_SHIFT) - 1u;
+
+int64_t macroGlobalId(int mx, int mz, uint32_t localId);
+bool decodeMacroGlobalId(int64_t globalId, int& mx, int& mz, uint32_t& localId);
+
+/** Lightweight all-Germany manifest parsed from world.json. */
+struct MacroWorldManifest {
+  int version = 1;
+  std::string name;
+  std::string baseUrl = MAP_ASSETS_HF_URL;
+  GridSet cells;
+  std::string backbone = "backbone.bbn";
+  std::vector<PlaceJson> majorPlaces;
+  std::vector<SpawnJson> spawns;
+  WorldMetaJson meta;
+};
+
+/** Parse a MacroWorldManifest from JSON (returns std::nullopt if invalid). */
+std::optional<MacroWorldManifest> parseMacroWorldManifest(const Json& json);
+std::optional<MacroWorldManifest> parseMacroWorldManifestText(std::string_view text);
+
+/** One tile entry inside a macro-cell's "MTI1" binary index (10 bytes on disk). */
+struct MacroTileRecord {
+  /** tz * 32 + tx (0..1023) */
+  uint16_t localIdx = 0;
+  /** byte offset inside m/<mx>_<mz>/tiles.tar */
+  uint32_t offset = 0;
+  /** byte length of the gzipped .fsb tile entry inside tiles.tar */
+  uint32_t size = 0;
+};
+
+/** Decoded "MTI1" macro-cell tile index with O(log N) binary lookup. */
+struct MacroTileIndex {
+  std::vector<MacroTileRecord> records;
+
+  const MacroTileRecord* find(uint16_t localIdx) const;
+  const MacroTileRecord* findLocal(int tx, int tz) const;
+  size_t size() const { return records.size(); }
+  bool empty() const { return records.empty(); }
+};
+
+/**
+ * Encode records into compact "MTI1" binary format:
+ *   4B magic "MTI1" + u16 count + u16 reserved (0) + count * {u16 localIdx, u32 offset, u32 size}.
+ * Records are sorted ascending by localIdx before encoding.
+ */
+Bytes encodeMacroTileIndex(const std::vector<MacroTileRecord>& records);
+
+/** Decode an "MTI1" binary buffer; returns std::nullopt if truncated or corrupt. */
+std::optional<MacroTileIndex> decodeMacroTileIndex(const Bytes& bytes);
+
+/**
+ * Streams a 3 x 3 window of 16 x 16 km macro-cells around the camera and resolves
+ * individual 500 m tile requests into HTTP Range fetches against each cell's tiles.tar.
+ */
+class MacroWorldManager {
+ public:
+  struct TileLocation {
+    int mx = 0;
+    int mz = 0;
+    uint16_t localIdx = 0;
+    uint32_t offset = 0;
+    uint32_t size = 0;
+    std::string tarUrl;
+    std::string rangeHeader;
+  };
+
+  using FetchFn = std::function<Task<plat::Response>(plat::Request)>;
+
+  explicit MacroWorldManager(MacroWorldManifest manifest);
+  ~MacroWorldManager();
+  MacroWorldManager(const MacroWorldManager&) = delete;
+  MacroWorldManager& operator=(const MacroWorldManager&) = delete;
+
+  /** Active cell window half-extent in macro-cells (default 1 -> 3 x 3 window). */
+  int loadRadius = 1;
+  /** Eviction radius in macro-cells (default 2 -> evict beyond 2 cells / > 24 km). */
+  int evictRadius = 2;
+  /** Custom HTTP transport hook (defaults to plat::fetch when unset). */
+  FetchFn fetch;
+  /** Total payload bytes fetched via tiles.idx and Range tile requests. */
+  double bytesFetched = 0.0;
+
+  const MacroWorldManifest& manifest() const { return manifest_; }
+  const std::string& baseUrl() const { return manifest_.baseUrl; }
+
+  /** Asset URL builders targeting `<baseUrl>m/<mx>_<mz>/...`. */
+  std::string cellPrefix(int mx, int mz) const;
+  std::string tileIndexUrl(int mx, int mz) const;
+  std::string tileTarUrl(int mx, int mz) const;
+  std::string farUrl(int mx, int mz) const;
+  std::string chunkUrl(int cx, int cz) const;
+  std::string metaUrl(int mx, int mz) const;
+  std::string backboneUrl() const;
+
+  /** Whether the manifest declares macro-cell (mx, mz) as available. */
+  bool hasCell(int mx, int mz) const { return manifest_.cells.has(mx, mz); }
+
+  /**
+   * Update the active macro-cell window around world position (camX, camZ):
+   * evicts cells beyond `evictRadius` and starts lazy tiles.idx fetches ONLY
+   * for cells inside the `(2*loadRadius+1) x (2*loadRadius+1)` window.
+   */
+  void update(double camX, double camZ);
+
+  /** Lazily fetch and decode `m/<mx>_<mz>/tiles.idx` if not already loaded. */
+  Task<bool> ensureCell(int mx, int mz);
+
+  /** Inspect currently tracked/loaded cells (for diagnostics and tests). */
+  bool isCellActive(int mx, int mz) const;
+  bool isCellReady(int mx, int mz) const;
+  size_t activeCellCount() const { return cells_.size(); }
+  size_t readyCellCount() const;
+  std::vector<std::pair<int, int>> activeCells() const;
+
+  /** Resolve a tile key ("ix_iz") or coordinates (ix, iz) against already-loaded cell indexes. */
+  std::optional<TileLocation> locateTile(int ix, int iz) const;
+  std::optional<TileLocation> locateTile(std::string_view tileKey) const;
+
+  /**
+   * Fetch one 500 m tile ("ix_iz") via HTTP Range directly from `<baseUrl>m/<mx>_<mz>/tiles.tar`,
+   * lazily loading `tiles.idx` for its macro-cell first if needed.
+   */
+  Task<plat::Response> fetchTile(std::string tileKey);
+
+ private:
+  struct CellState {
+    enum class Status { Loading, Ready, Missing };
+    int mx = 0;
+    int mz = 0;
+    Status status = Status::Loading;
+    MacroTileIndex index;
+  };
+
+  Task<plat::Response> doFetch(plat::Request req);
+  Task<void> loadCellBackground(int mx, int mz, std::string key);
+
+  MacroWorldManifest manifest_;
+  std::unordered_map<std::string, CellState> cells_;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+};
+
+}  // namespace fs

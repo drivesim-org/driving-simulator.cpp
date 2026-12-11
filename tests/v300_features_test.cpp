@@ -811,8 +811,8 @@ void testLandmarksDecalsAndMasking() {
       int bladesOnRoad = 0;
       if (gm && gm->instanceMatrix) {
         for (int k = 0; k < gm->count; k++) {
-          const double bx = gm->instanceMatrix->f32[static_cast<size_t>(k) * 16u + 12u];
-          const double bz = gm->instanceMatrix->f32[static_cast<size_t>(k) * 16u + 14u];
+          const double bx = gm->position.x + gm->instanceMatrix->f32[static_cast<size_t>(k) * 16u + 12u];
+          const double bz = gm->position.z + gm->instanceMatrix->f32[static_cast<size_t>(k) * 16u + 14u];
           if (std::abs(bx - cx) < 38.0 && std::abs(bz - cz) < 8.5) bladesOnRoad++;
         }
       }

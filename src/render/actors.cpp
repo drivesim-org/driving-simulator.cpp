@@ -272,11 +272,17 @@ void TrafficRenderer::drawPeople(const std::vector<Pedestrian*>& peds, double ti
   if (cam) {
     cx = cam->position.x;
     cz = cam->position.z;
+    anchorX_ = std::isfinite(cx) ? std::round(cx / 500.0) * 500.0 : 0.0;
+    anchorZ_ = std::isfinite(cz) ? std::round(cz / 500.0) * 500.0 : 0.0;
+    if (people) people->setViewPos(cx, cz);
     cam->getWorldDirection(look_);
     const double h = std::hypot(look_.x, look_.z);
     const double l = h != 0 && h == h ? h : 1;
     fx = look_.x / l;
     fz = look_.z / l;
+  } else if (!peds.empty()) {
+    anchorX_ = std::isfinite(peds[0]->x) ? std::round(peds[0]->x / 500.0) * 500.0 : 0.0;
+    anchorZ_ = std::isfinite(peds[0]->z) ? std::round(peds[0]->z / 500.0) * 500.0 : 0.0;
   }
   std::vector<PersonPose>& shown = shown_;
   shown.clear();
@@ -413,6 +419,13 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   spots = placements;
   spots.insert(spots.end(), turnSpots.begin(), turnSpots.end());
   const int n = static_cast<int>(placements.size());
+  double sumX = 0.0, sumZ = 0.0;
+  for (const HeadSpot& p : placements) {
+    sumX += p.x;
+    sumZ += p.z;
+  }
+  const double anchorX = n > 0 ? std::round((sumX / n) / 500.0) * 500.0 : 0.0;
+  const double anchorZ = n > 0 ? std::round((sumZ / n) / 500.0) * 500.0 : 0.0;
   const GeometryPtr pole = cylinderGeometry(0.055, 0.065, 3.5, 8, 1, true);
   pole->translate(0, 1.75, 0);
   const GeometryPtr box = boxGeometry(0.3, 0.92, 0.22);
@@ -430,6 +443,10 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   const std::shared_ptr<InstancedMesh> housing = make<InstancedMesh>(merged, lambert({.color = Color(0x1d2022)}), std::max(1, n));
   const GeometryPtr lampGeo = circleGeometry(0.095, 14);
   lamps_ = make<InstancedMesh>(lampGeo, basic({.color = Color(0xffffff), .fog = true}), std::max(1, n * 3));
+  housing->position.set(anchorX, 0.0, anchorZ);
+  housing->updateMatrix();
+  lamps_->position.set(anchorX, 0.0, anchorZ);
+  lamps_->updateMatrix();
   Matrix4 m4;
   Quaternion q;
   const Vector3 up(0, 1, 0);
@@ -439,13 +456,13 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
     const HeadSpot& p = placements[static_cast<size_t>(i)];
     // the head faces along its local -Z (same convention as sign plates)
     q.setFromAxisAngle(up, p.yaw);
-    m4.compose(Vector3(p.x, p.y - 0.25, p.z), q, Vector3(1, 1, 1));
+    m4.compose(Vector3(p.x - anchorX, p.y - 0.25, p.z - anchorZ), q, Vector3(1, 1, 1));
     housing->setMatrixAt(i, m4);
     for (int k = 0; k < 3; k++) {
       off.set(0, 3.0 + 0.29 - k * 0.29 - 0.25, -0.095).applyQuaternion(q);
       // CircleGeometry faces +Z: turn it round to face -Z
       const Quaternion ql = q.clone().multiply(Quaternion().setFromAxisAngle(up, PI));
-      m4.compose(Vector3(p.x + off.x, p.y + off.y, p.z + off.z), ql, Vector3(1, 1, 1));
+      m4.compose(Vector3(p.x - anchorX + off.x, p.y + off.y, p.z - anchorZ + off.z), ql, Vector3(1, 1, 1));
       lamps_->setMatrixAt(i * 3 + k, m4);
       lamps_->setColorAt(i * 3 + k, dark);
     }
@@ -477,11 +494,15 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
     const GeometryPtr arrowLens = arrowShape();
     arrowLens->scale(1.1, 1.1, 1);
     const std::shared_ptr<InstancedMesh> turnLamps = make<InstancedMesh>(arrowLens, basic({.color = Color(0xffffff), .fog = true}), count * 3);
+    turnHousing->position.set(anchorX, 0.0, anchorZ);
+    turnHousing->updateMatrix();
+    turnLamps->position.set(anchorX, 0.0, anchorZ);
+    turnLamps->updateMatrix();
     const Vector3 ahead(0, 0, 1);
     for (int i = 0; i < count; i++) {
       const HeadSpot& p = turnSpots[static_cast<size_t>(i)];
       q.setFromAxisAngle(up, p.yaw);
-      m4.compose(Vector3(p.x, p.y - 0.25, p.z), q, Vector3(1, 1, 1));
+      m4.compose(Vector3(p.x - anchorX, p.y - 0.25, p.z - anchorZ), q, Vector3(1, 1, 1));
       turnHousing->setMatrixAt(i, m4);
       // (the shape points along +X; turned round to face the car it points to the car's right – left: half a turn
       // more about its own axis, straight on: a quarter, up)
@@ -489,7 +510,7 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
       const Quaternion ql = q.clone().multiply(Quaternion().setFromAxisAngle(up, PI)).multiply(Quaternion().setFromAxisAngle(ahead, spin));
       for (int k = 0; k < 3; k++) {
         off.set(0, 3.0 + 0.29 - k * 0.29 - 0.25, -0.095).applyQuaternion(q);
-        m4.compose(Vector3(p.x + off.x, p.y + off.y, p.z + off.z), ql, Vector3(1, 1, 1));
+        m4.compose(Vector3(p.x - anchorX + off.x, p.y + off.y, p.z - anchorZ + off.z), ql, Vector3(1, 1, 1));
         turnLamps->setMatrixAt(i * 3 + k, m4);
         turnLamps->setColorAt(i * 3 + k, dark);
       }
@@ -519,17 +540,21 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   const int arrows = static_cast<int>(withArrow.size());
   const std::shared_ptr<InstancedMesh> arrowHousing = make<InstancedMesh>(small, lambert({.color = Color(0x1d2022)}), arrows);
   const std::shared_ptr<InstancedMesh> arrowLamps = make<InstancedMesh>(arrowShape(), basic({.color = Color(0xffffff), .fog = true}), arrows * 2);
+  arrowHousing->position.set(anchorX, 0.0, anchorZ);
+  arrowHousing->updateMatrix();
+  arrowLamps->position.set(anchorX, 0.0, anchorZ);
+  arrowLamps->updateMatrix();
   const Quaternion turned = Quaternion().setFromAxisAngle(up, PI);
   for (int i = 0; i < arrows; i++) {
     const HeadSpot& p = withArrow[static_cast<size_t>(i)];
     q.setFromAxisAngle(up, p.yaw);
-    m4.compose(Vector3(p.x, p.y - 0.25, p.z), q, Vector3(1, 1, 1));
+    m4.compose(Vector3(p.x - anchorX, p.y - 0.25, p.z - anchorZ), q, Vector3(1, 1, 1));
     arrowHousing->setMatrixAt(i, m4);
     // (the shape faces +Z and points along +X: turned round it faces the car and points to its right)
     const Quaternion ql = q.clone().multiply(turned);
     for (int k = 0; k < 2; k++) {
       off.set(SIDE, 3.0 - k * 0.29 - 0.25, -0.095).applyQuaternion(q);
-      m4.compose(Vector3(p.x + off.x, p.y + off.y, p.z + off.z), ql, Vector3(1, 1, 1));
+      m4.compose(Vector3(p.x - anchorX + off.x, p.y + off.y, p.z - anchorZ + off.z), ql, Vector3(1, 1, 1));
       arrowLamps->setMatrixAt(i * 2 + k, m4);
       arrowLamps->setColorAt(i * 2 + k, dark);
     }

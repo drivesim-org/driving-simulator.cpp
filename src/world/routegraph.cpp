@@ -53,6 +53,7 @@ double turnSeconds(const RouteGraph& g, int w, uint32_t k) {
 
 RouteGraph routeGraphOf(const LaneGraph& lanes) {
   const Sparse<Edge>& edges = lanes.world.edges;
+  if (edges.count() != edges.size()) throw std::runtime_error("routeGraphOf: the road network has gaps (it is loaded in pieces)");
   const size_t n = edges.size() * 2;
   RouteGraph g;
   g.n = static_cast<int>(n);

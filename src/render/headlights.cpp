@@ -676,6 +676,12 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
   uScale_->value = heightPx / (2 * std::tan((camera.fov * PI) / 360));
   const double cx = camera.position.x;
   const double cz = camera.position.z;
+  const double anchorX = std::isfinite(cx) ? std::floor(cx / 500.0) * 500.0 : 0.0;
+  const double anchorZ = std::isfinite(cz) ? std::floor(cz / 500.0) * 500.0 : 0.0;
+  points->position.set(anchorX, 0.0, anchorZ);
+  points->updateMatrix();
+  beams->position.set(anchorX, 0.0, anchorZ);
+  beams->updateMatrix();
   std::vector<float>& pos = pos_->f32;
   std::vector<float>& col = col_->f32;
   std::vector<float>& size = size_->f32;
@@ -683,9 +689,9 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
   const auto put = [&](double x, double y, double z, double r, double g, double b, double s) {
     if (n >= MAX_POINTS) return;
     const size_t k = static_cast<size_t>(n);
-    pos[k * 3] = static_cast<float>(x);
+    pos[k * 3] = static_cast<float>(x - anchorX);
     pos[k * 3 + 1] = static_cast<float>(y);
-    pos[k * 3 + 2] = static_cast<float>(z);
+    pos[k * 3 + 2] = static_cast<float>(z - anchorZ);
     col[k * 3] = static_cast<float>(r);
     col[k * 3 + 1] = static_cast<float>(g);
     col[k * 3 + 2] = static_cast<float>(b);
@@ -845,8 +851,8 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
       if (litHigh) tint.multiplyScalar(1.35);
       for (const double sg : {-1.0, 1.0}) {
         if (cones >= MAX_BEAM_CARS * 2) break;
-        const double px = c.x + fx * (half + 0.08) + rx * side * sg;
-        const double pz = c.z + fz * (half + 0.08) + rz * side * sg;
+        const double px = c.x + fx * (half + 0.08) + rx * side * sg - anchorX;
+        const double pz = c.z + fz * (half + 0.08) + rz * side * sg - anchorZ;
         m4.compose(Vector3(px, hy, pz), q, Vector3(1.0, 1.0, lenScale));
         coneMesh_->setMatrixAt(cones, m4);
         coneMesh_->setColorAt(cones, tint);
@@ -855,8 +861,8 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
 
       // Forward headlight road light pool on the asphalt
       if (pools < MAX_BEAM_CARS) {
-        const double px = c.x + fx * half;
-        const double pz = c.z + fz * half;
+        const double px = c.x + fx * half - anchorX;
+        const double pz = c.z + fz * half - anchorZ;
         m4.compose(Vector3(px, c.y + 0.05, pz), q, Vector3(1.0, 1.0, litHigh ? 1.35 : 1.0));
         roadPoolMesh_->setMatrixAt(pools, m4);
         pools++;
@@ -867,7 +873,9 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
         const double zRear = (c.hasRearAnchors && c.zRear > 0.2) ? c.zRear : half;
         Quaternion qPitch;
         qPitch.setFromEuler(Euler(c.pitch, c.yaw, 0.0, Euler::YXZ));
-        const Vector3 pRear = localToWorld(c, 0.0, 0.025, zRear);
+        Vector3 pRear = localToWorld(c, 0.0, 0.025, zRear);
+        pRear.x -= anchorX;
+        pRear.z -= anchorZ;
         m4.compose(pRear, qPitch, Vector3(1.0, 1.0, 1.0));
         brakePoolMesh_->setMatrixAt(brakes, m4);
         brakes++;

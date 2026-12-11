@@ -319,12 +319,14 @@ void GrassRenderer::add(LoadedTile& tile) {
     if (cell.empty() && reach > 0) continue;
     const int total = static_cast<int>(cell.size());
     auto mesh = std::make_shared<InstancedMesh>(geo_, mat_, std::max(1, total));
+    mesh->position.set(h.cx, h.yBase, h.cz);
+    mesh->updateMatrix();
     for (int k = 0; k < total; k++) {
       const Spot& s = cell[static_cast<size_t>(k)];
       q.setFromAxisAngle(up, s.r * 6.283);
       const double hh = 0.22 + s.r * 0.16;
       sc.set(0.05 + s.r * 0.03, hh, 1);
-      m4.compose(Vector3(s.x, s.y, s.z), q, sc);
+      m4.compose(Vector3(s.x - h.cx, s.y - h.yBase, s.z - h.cz), q, sc);
       mesh->setMatrixAt(k, m4);
       // (a little colour apart: darker at the root, lighter at the tip, a touch of yellow)
       const double v = 0.7 + s.r * 0.5;
