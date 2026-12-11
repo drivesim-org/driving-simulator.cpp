@@ -567,6 +567,12 @@ void Game::frameStep(double now) {
     tiles.update(f[0], f[1]);
     const Vector3 camFwd = Vector3(0, 0, -1).applyQuaternion(app.camera->quaternion);
     props->update(f[0], f[1], camFwd.x, camFwd.z);
+    {
+      const double hemiScale = std::clamp(app.sky.hemi->intensity / 1.1, 0.12, 1.4);
+      grass->setLight(std::get<Vector3>(app.sky.uSunDir->value), app.sky.sun->color, app.sky.sun->intensity / 3.0,
+                      app.sky.hemi->color.clone().multiplyScalar(hemiScale),
+                      app.sky.hemi->groundColor.clone().multiplyScalar(hemiScale));
+    }
     grass->update(f[0], f[1], dt);
     railTrace("frame: the editor's");
     editorFrame();
@@ -594,6 +600,12 @@ void Game::frameStep(double now) {
     const double cz = menuFocus.z + std::sin(a) * 260;
     tiles.update(menuFocus.x, menuFocus.z);
     props->update(cx, cz);
+    {
+      const double hemiScale = std::clamp(app.sky.hemi->intensity / 1.1, 0.12, 1.4);
+      grass->setLight(std::get<Vector3>(app.sky.uSunDir->value), app.sky.sun->color, app.sky.sun->intensity / 3.0,
+                      app.sky.hemi->color.clone().multiplyScalar(hemiScale),
+                      app.sky.hemi->groundColor.clone().multiplyScalar(hemiScale));
+    }
     grass->update(cx, cz, dt);
     const double gy = tiles.heightAt(menuFocus.x, menuFocus.z);
     const double base = std::isnan(gy) ? 230 : gy;
@@ -713,6 +725,7 @@ void Game::frameStep(double now) {
   else if (haveCar && rp) {
     replayCamera();
     updateOutdoors(dt, model);
+    far->setSky(app.sky.uSunDir, app.sky.uZenith, app.sky.uHorizon, app.sky.uSunColor);
     far->update(app.camera->position.x, app.camera->position.z);
     scenePlate(*this);  // (2.6 lane c)
     app.render(replayRoot().position);
@@ -727,6 +740,7 @@ void Game::frameStep(double now) {
       const bool umbrella = rainOf(RainWeather{.kind = wn.kind, .intensity = wn.intensity}) > 0.2;
       figure->show(fw->x, fw->y, fw->z, fw->yaw, fw->distance, fw->speed > 0.25, time, umbrella);
     } else figure->hide();
+    far->setSky(app.sky.uSunDir, app.sky.uZenith, app.sky.uHorizon, app.sky.uSunColor);
     far->update(app.camera->position.x, app.camera->position.z);
     const std::string& mode = settings.mirrors;
     const bool highOrLower = (settings.quality == "high" || effectivePolyHavenTier(settings) <= PolyHavenTier::Simplified);

@@ -17,9 +17,109 @@ namespace {
 /** cells (of 100 m) along a side of a chunk */
 constexpr int CHUNK = 32;
 
+const char* const FAR_ATMOS_PARS =
+    "varying vec3 vFarWorld;\n"
+    "uniform vec3 uFarSunDir;\n"
+    "uniform vec3 uFarZenith;\n"
+    "uniform vec3 uFarHorizon;\n"
+    "uniform vec3 uFarSunCol;\n"
+    "uniform float uFarRadius;\n"
+    "float fsFarHash( vec2 p ) {\n"
+    "\tp = fract( p * vec2( 123.34, 456.21 ) );\n"
+    "\tp += dot( p, p + 45.32 );\n"
+    "\treturn fract( p.x * p.y );\n"
+    "}\n"
+    "float fsFarNoise( vec2 p ) {\n"
+    "\tvec2 i = floor( p ); vec2 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );\n"
+    "\treturn mix( mix( fsFarHash( i ), fsFarHash( i + vec2( 1.0, 0.0 ) ), f.x ),\n"
+    "\t            mix( fsFarHash( i + vec2( 0.0, 1.0 ) ), fsFarHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );\n"
+    "}\n";
+
+const char* const FAR_MACRO_DETAIL =
+    "{\n"
+    "\tfloat fDist = length( vFarXZ - uCam );\n"
+    "\tfloat detailFade = 1.0 - smoothstep( 2400.0, 9600.0, fDist );\n"
+    "\tfloat m1 = fsFarNoise( vFarXZ * 0.0055 );\n"
+    "\tfloat m2 = fsFarNoise( vFarXZ * 0.022 + vec2( 13.7, 7.1 ) );\n"
+    "\tfloat m3 = fsFarNoise( vFarXZ * 0.085 + vec2( 31.4, 19.2 ) );\n"
+    "\tfloat pat = mix( 0.85, 1.15, m1 * 0.55 + m2 * 0.30 + m3 * 0.15 );\n"
+    "\tfloat isLand = 1.0 - smoothstep( 0.01, 0.05, diffuseColor.b - diffuseColor.g ) * step( diffuseColor.r + 0.04, diffuseColor.b );\n"
+    "\tdiffuseColor.rgb *= mix( 1.0, pat, detailFade * isLand );\n"
+    "\tfloat ridge = smoothstep( 180.0, 420.0, vFarWorld.y );\n"
+    "\tdiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.94, 0.97, 1.02 ), ridge * 0.24 * isLand );\n"
+    "}\n";
+
+const char* const FAR_AERIAL_BLEND =
+    "{\n"
+    "\tvec3 toFrag = vFarWorld - cameraPosition;\n"
+    "\tfloat farDist = length( toFrag );\n"
+    "\tvec3 viewRay = toFrag / max( farDist, 1.0 );\n"
+    "\tfloat sunCos = max( dot( viewRay, uFarSunDir ), 0.0 );\n"
+    "\tfloat dayK = smoothstep( - 0.08, 0.16, uFarSunDir.y );\n"
+    "\tfloat baseFog = 0.0;\n"
+    "\t#ifdef USE_FOG\n"
+    "\t\t#ifdef FOG_EXP2\n"
+    "\t\t\tbaseFog = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );\n"
+    "\t\t#else\n"
+    "\t\t\tbaseFog = smoothstep( fogNear, fogFar, vFogDepth );\n"
+    "\t\t#endif\n"
+    "\t#endif\n"
+    "\t// Exponential Rayleigh aerial scattering + clean horizon dissolve matching Sky::dome\n"
+    "\tfloat aerial = 1.0 - exp( - max( farDist - 400.0, 0.0 ) * 0.00024 );\n"
+    "\tfloat outerFade = smoothstep( uFarRadius * 0.62, uFarRadius * 0.96, farDist );\n"
+    "\tfloat elevClear = smoothstep( 0.015, 0.12, max( viewRay.y, 0.0 ) );\n"
+    "\tfloat hazeFactor = clamp( max( max( baseFog, aerial * mix( 0.80, 0.50, elevClear ) ), outerFade ), 0.0, 1.0 );\n"
+    "\tfloat luma = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );\n"
+    "\tgl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( luma ), aerial * 0.30 );\n"
+    "\tvec3 rayleigh = mix( uFarHorizon, mix( uFarHorizon, uFarZenith, 0.24 ), ( 1.0 - outerFade ) * 0.42 * dayK );\n"
+    "\tvec3 mieGlow = uFarSunCol * ( pow( sunCos, 4.0 ) * 0.06 + pow( sunCos, 24.0 ) * 0.22 ) * dayK;\n"
+    "\tvec3 horizonSky = mix( rayleigh, uFarHorizon, smoothstep( 0.35, 0.95, hazeFactor ) ) + mieGlow * mix( 0.65, 1.0, outerFade );\n"
+    "\tgl_FragColor.rgb = mix( gl_FragColor.rgb, horizonSky, hazeFactor );\n"
+    "}\n";
+
 }  // namespace
 
-void FarTerrain::setSeason(const std::function<void(Material&)>& patch) { patch(*material_); }
+void FarTerrain::setSeason(const std::function<void(Material&)>& patch) {
+  if (atmosPatch_ && material_->patch == atmosPatch_ && basePatch_) material_->patch = basePatch_;
+  patch(*material_);
+  basePatch_ = material_->patch;
+  atmosBaseKey_.clear();
+  syncAtmosphere();
+}
+
+void FarTerrain::setSky(const UniformPtr& sunDir, const UniformPtr& zenith, const UniformPtr& horizon, const UniformPtr& sunColor) {
+  const bool changed = (uSunDir_ != sunDir || uZenith_ != zenith || uHorizon_ != horizon || uSunColor_ != sunColor);
+  uSunDir_ = sunDir;
+  uZenith_ = zenith;
+  uHorizon_ = horizon;
+  uSunColor_ = sunColor;
+  if (changed) atmosBaseKey_.clear();
+  syncAtmosphere();
+}
+
+void FarTerrain::syncAtmosphere() {
+  if (!uSunDir_ || !uZenith_ || !uHorizon_ || !uSunColor_ || !material_) return;
+  if (material_->patch != atmosPatch_) basePatch_ = material_->patch;
+  if (!basePatch_) return;
+  if (material_->patch == atmosPatch_ && atmosBaseKey_ == basePatch_->key) return;
+  atmosBaseKey_ = basePatch_->key;
+  auto p = std::make_shared<ShaderPatch>(*basePatch_);
+  p->key = atmosBaseKey_ + "|fs-far-atmos";
+  p->after(ShaderPatch::Vertex, "common", "varying vec3 vFarWorld;\n");
+  p->after(ShaderPatch::Vertex, "begin_vertex", "vFarWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n");
+  p->after(ShaderPatch::Fragment, "common", FAR_ATMOS_PARS);
+  p->after(ShaderPatch::Fragment, "color_fragment", FAR_MACRO_DETAIL);
+  p->after(ShaderPatch::Fragment, "opaque_fragment", FAR_AERIAL_BLEND);
+  p->replace(ShaderPatch::Fragment, "fog_fragment", "// aerial perspective & fog blended in linear space above\n");
+  p->uniform("uFarSunDir", uSunDir_)
+      .uniform("uFarZenith", uZenith_)
+      .uniform("uFarHorizon", uHorizon_)
+      .uniform("uFarSunCol", uSunColor_)
+      .uniform("uFarRadius", uFarRadius_);
+  atmosPatch_ = std::move(p);
+  material_->patch = atmosPatch_;
+  material_->needsUpdate();
+}
 
 FarTerrain::FarTerrain() {
   group->name = "far ground";
@@ -94,7 +194,9 @@ size_t FarTerrain::setLift(const std::unordered_map<size_t, double>& lift) {
 
 void FarTerrain::update(double x, double z, int budget) {
   uInner_->value = inner;
+  uFarRadius_->value = radius;
   std::get<Vector2>(uCam_->value).set(x, z);
+  syncAtmosphere();
   if (!data || !group->visible) return;
   const FarGround& f = *data;
   const double size = CHUNK * f.cell;

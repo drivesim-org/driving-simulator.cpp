@@ -1244,6 +1244,8 @@ std::string sampleOf(const std::string& tex, const TileLook::Slot& s, const std:
 const char* const LOOK_GLOBALS =
     "float fsPhRough = 1.0;\nfloat fsPhF0 = 0.04;\nfloat fsPhAo = 1.0;\nfloat fsPhGrain = 1.0;\n"
     "uniform vec3 fsPhSunDir;\nuniform vec3 fsPhZenith;\nuniform vec3 fsPhHorizon;\nuniform vec3 fsPhSunCol;\n";
+/** Extra building-only global for dusk/night warm interior window glow. */
+const char* const LOOK_BLDG_EMIT_GLOBAL = "vec3 fsPhWinEmit = vec3( 0.0 );\n";
 const char* const LOOK_AO =
     "uniform sampler2D fsPhAoMap;\nuniform vec4 fsPhAoAt;\n"
     "float fsPhAoGround( vec3 wp ) {\n"
@@ -1292,6 +1294,111 @@ const char* const LOOK_OUTGOING_STOCK = "vec3 outgoingLight = reflectedLight.dir
 const char* const LOOK_OUTGOING =
     "reflectedLight.indirectSpecular += fsPhIndirectSpecular( geometryNormal, geometryViewDir );\n"
     "\tvec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;";
+/** Building outgoing light with architectural Fresnel sky reflection, horizon band, sun glint, and dusk window glow. */
+const char* const LOOK_OUTGOING_BLDG =
+    "reflectedLight.indirectSpecular += fsPhIndirectSpecular( geometryNormal, geometryViewDir );\n"
+    "\ttotalEmissiveRadiance += fsPhWinEmit * ( 1.0 - fsGlass );\n"
+    "\tvec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;\n"
+    "\tif ( fsGlass > 0.01 ) {\n"
+    "\t\tvec3 rW = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix );\n"
+    "\t\tfloat nvG = saturate( dot( geometryNormal, geometryViewDir ) );\n"
+    "\t\tfloat fresnel = 0.14 + 0.86 * pow( 1.0 - nvG, 3.8 );\n"
+    "\t\tfloat dayG = smoothstep( - 0.08, 0.18, fsPhSunDir.y );\n"
+    "\t\tvec3 skyUp = mix( fsPhHorizon * 1.12, fsPhZenith * 0.95, smoothstep( 0.0, 0.50, max( rW.y, 0.0 ) ) );\n"
+    "\t\tfloat horBand = exp( - abs( rW.y - 0.025 ) * 14.0 );\n"
+    "\t\tskyUp += fsPhHorizon * horBand * 0.28;\n"
+    "\t\tfloat cloudHint = smoothstep( 0.46, 0.80, fsPhNoise( rW.xz / ( max( rW.y, 0.08 ) + 0.16 ) * 1.35 ) ) * smoothstep( 0.02, 0.26, rW.y );\n"
+    "\t\tskyUp = mix( skyUp, mix( fsPhHorizon, vec3( 1.0 ), 0.38 ) * max( dayG, 0.12 ), cloudHint * 0.38 );\n"
+    "\t\tvec3 streetBounce = mix( fsPhHorizon * 0.20, fsPhHorizon * 0.38, smoothstep( - 0.45, 0.02, rW.y ) );\n"
+    "\t\tvec3 glassEnv = mix( streetBounce, skyUp, smoothstep( - 0.04, 0.04, rW.y ) );\n"
+    "\t\tfloat sunGlint = pow( max( dot( rW, fsPhSunDir ), 0.0 ), 48.0 ) * dayG;\n"
+    "\t\tglassEnv += fsPhSunCol * sunGlint * 1.65;\n"
+    "\t\tvec3 glassLit = mix( outgoingLight * 0.65, glassEnv, fresnel ) + fsPhWinEmit;\n"
+    "\t\toutgoingLight = mix( outgoingLight, glassLit, fsGlass );\n"
+    "\t}";
+/** Facade detail (fdet) outgoing light with architectural Fresnel sky reflection on measured glass panes. */
+const char* const LOOK_OUTGOING_DETAIL =
+    "reflectedLight.indirectSpecular += fsPhIndirectSpecular( geometryNormal, geometryViewDir );\n"
+    "\tvec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;\n"
+    "\tif ( fsPhDetGlass > 0.01 ) {\n"
+    "\t\tvec3 rW = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix );\n"
+    "\t\tfloat nvG = saturate( dot( geometryNormal, geometryViewDir ) );\n"
+    "\t\tfloat fresnel = 0.14 + 0.86 * pow( 1.0 - nvG, 3.8 );\n"
+    "\t\tfloat dayG = smoothstep( - 0.08, 0.18, fsPhSunDir.y );\n"
+    "\t\tvec3 skyUp = mix( fsPhHorizon * 1.12, fsPhZenith * 0.95, smoothstep( 0.0, 0.50, max( rW.y, 0.0 ) ) );\n"
+    "\t\tfloat horBand = exp( - abs( rW.y - 0.025 ) * 14.0 );\n"
+    "\t\tskyUp += fsPhHorizon * horBand * 0.28;\n"
+    "\t\tvec3 streetBounce = mix( fsPhHorizon * 0.20, fsPhHorizon * 0.38, smoothstep( - 0.45, 0.02, rW.y ) );\n"
+    "\t\tvec3 glassEnv = mix( streetBounce, skyUp, smoothstep( - 0.04, 0.04, rW.y ) );\n"
+    "\t\tfloat sunGlint = pow( max( dot( rW, fsPhSunDir ), 0.0 ), 48.0 ) * dayG;\n"
+    "\t\tglassEnv += fsPhSunCol * sunGlint * 1.65;\n"
+    "\t\tvec3 glassLit = mix( outgoingLight * 0.65, glassEnv, fresnel ) + fsPhDetEmit;\n"
+    "\t\toutgoingLight = mix( outgoingLight, glassLit, fsPhDetGlass );\n"
+    "\t}";
+/** Upgraded procedural facade windows: recessed reveal, bright sill, white/anthracite frames, curtains, Rolladen slats, dusk glow. */
+const char* const LOOK_FACADE_WINDOW_STOCK =
+    "      // frame\n"
+    "      vec2 e = min(q - lo, lo + win - q);\n"
+    "      float frame = (1.0 - smoothstep(0.03, 0.07, min(e.x, e.y))) * w * fine;\n"
+    "      float mullion = (1.0 - smoothstep(0.015, 0.035, abs(q.x - (lo.x + win.x * 0.5)))) * w * fine;\n"
+    "      vec3 glassCol = mix(vec3(0.10, 0.14, 0.19), vec3(0.32, 0.42, 0.52), 0.35 + 0.5 * rnd);\n"
+    "      c = mix(c, glassCol, w);\n"
+    "      c = mix(c, vec3(0.88, 0.88, 0.86), max(frame, mullion * 0.8));\n"
+    "      c = mix(c, base * 0.45 + vec3(0.12, 0.09, 0.06), door * mid);\n"
+    "      glass = w * (1.0 - max(frame, mullion));";
+const char* const LOOK_FACADE_WINDOW_PBR =
+    "      // recessed architectural window: sill, lintel reveal, frame, interior depth, curtains, Rolladen slats & dusk glow\n"
+    "      float bSeed = fsHash(vec2(L * 1.37 + H * 2.91, dot(base, vec3(19.3, 37.7, 53.1))));\n"
+    "      float rnd2 = fsHash(id * 1.73 + floor(wp.xz * 0.09) + vec2(17.3, 9.1));\n"
+    "      vec2 puv = clamp((q - lo) / max(win, vec2(0.01)), 0.0, 1.0);\n"
+    "      float hasDoor = step(id.y, 0.5) * step(0.82, rnd) * house;\n"
+    "      float cellWin = below * mid * (1.0 - hasDoor);\n"
+    "      float sillX = step(lo.x - 0.07, q.x) * step(q.x, lo.x + win.x + 0.07);\n"
+    "      float sill = sillX * step(lo.y - 0.085, q.y) * step(q.y, lo.y + 0.012) * cellWin * fine;\n"
+    "      float sillHi = smoothstep(lo.y - 0.045, lo.y + 0.005, q.y);\n"
+    "      vec3 sillCol = mix(vec3(0.64, 0.63, 0.60), vec3(0.94, 0.93, 0.90), sillHi);\n"
+    "      float sillShad = sillX * smoothstep(lo.y - 0.17, lo.y - 0.085, q.y) * step(q.y, lo.y - 0.085) * cellWin * fine;\n"
+    "      float lintel = step(lo.x - 0.03, q.x) * step(q.x, lo.x + win.x + 0.03) * step(lo.y + win.y, q.y) * (1.0 - smoothstep(lo.y + win.y, lo.y + win.y + 0.07, q.y)) * cellWin * fine;\n"
+    "      float sideRev = step(lo.y, q.y) * step(q.y, lo.y + win.y) * max(step(lo.x - 0.045, q.x) * step(q.x, lo.x) * smoothstep(lo.x - 0.045, lo.x, q.x), step(lo.x + win.x, q.x) * step(q.x, lo.x + win.x + 0.045) * (1.0 - smoothstep(lo.x + win.x, lo.x + win.x + 0.045, q.x))) * cellWin * fine;\n"
+    "      c *= 1.0 - (sillShad * 0.28 + lintel * 0.24 + sideRev * 0.20);\n"
+    "      c = mix(c, sillCol, sill);\n"
+    "      vec2 e = min(q - lo, lo + win - q);\n"
+    "      float frame = (1.0 - smoothstep(0.035, 0.072, min(e.x, e.y))) * w * fine;\n"
+    "      float outerEdge = (1.0 - smoothstep(0.005, 0.020, min(e.x, e.y))) * w * fine;\n"
+    "      float mullion = (1.0 - smoothstep(0.016, 0.036, abs(q.x - (lo.x + win.x * 0.5)))) * w * fine;\n"
+    "      float transom = step(1.25, win.y) * step(0.28, bSeed) * step(bSeed, 0.78) * (1.0 - smoothstep(0.015, 0.032, abs(puv.y - 0.68))) * w * fine;\n"
+    "      float frameMask = clamp(max(frame, max(mullion * 0.95, transom * 0.90)), 0.0, 1.0);\n"
+    "      float darkFrame = clamp(step(0.62, bSeed) * house + (1.0 - house) * step(0.35, bSeed), 0.0, 1.0);\n"
+    "      vec3 frameBase = mix(vec3(0.95, 0.95, 0.93), vec3(0.20, 0.22, 0.25), darkFrame);\n"
+    "      vec3 frameCol = frameBase * mix(0.84, 1.05, smoothstep(0.15, 0.85, (1.0 - puv.y) * 0.65 + puv.x * 0.35));\n"
+    "      frameCol *= 1.0 - 0.32 * outerEdge;\n"
+    "      float innerReveal = max(smoothstep(0.82, 0.98, puv.y), 1.0 - smoothstep(0.02, 0.14, puv.x));\n"
+    "      vec3 roomWall = mix(vec3(0.14, 0.16, 0.19), vec3(0.26, 0.24, 0.20), rnd2);\n"
+    "      vec3 interior = mix(vec3(0.085, 0.10, 0.125), roomWall, smoothstep(0.08, 0.44, puv.y));\n"
+    "      interior = mix(interior, vec3(0.07, 0.085, 0.115), smoothstep(0.68, 0.94, puv.y));\n"
+    "      interior *= mix(1.0, 0.56, innerReveal * fine);\n"
+    "      float hasCurtain = house * step(0.22, rnd) * step(rnd, 0.58);\n"
+    "      float curtain = hasCurtain * smoothstep(0.26, 0.03, min(puv.x, 1.0 - puv.x)) * (0.86 + 0.14 * sin(puv.x * 46.0 + rnd * 11.0)) * fine;\n"
+    "      interior = mix(interior, vec3(0.74, 0.72, 0.67) * mix(0.78, 1.0, puv.y), curtain * 0.68);\n"
+    "      float hasRoll = house * step(0.74, rnd2);\n"
+    "      float rollDrop = mix(0.26, 0.64, fract(rnd * 7.31));\n"
+    "      float rollArea = hasRoll * step(1.0 - rollDrop, puv.y) * w;\n"
+    "      float slatF = fract(q.y / 0.046);\n"
+    "      float slatShade = (0.80 + 0.20 * smoothstep(0.12, 0.48, slatF)) * (0.64 + 0.36 * smoothstep(0.0, 0.15, slatF));\n"
+    "      float rollBar = 1.0 - smoothstep(0.0, 0.04, abs(puv.y - (1.0 - rollDrop)));\n"
+    "      vec3 rollCol = mix(vec3(0.80, 0.79, 0.75), vec3(0.26, 0.28, 0.31), darkFrame) * mix(slatShade, 1.06, rollBar * 0.65);\n"
+    "      vec3 paneCol = mix(interior, rollCol, rollArea * fine);\n"
+    "      c = mix(c, paneCol, w);\n"
+    "      c = mix(c, frameCol, frameMask);\n"
+    "      c = mix(c, (base * 0.42 + vec3(0.12, 0.09, 0.06)) * (0.88 + 0.12 * smoothstep(0.08, 0.18, abs(q.x - cs.x * 0.5))), door * mid);\n"
+    "      float openPane = w * (1.0 - frameMask);\n"
+    "      glass = openPane * (1.0 - rollArea * fine) * (1.0 - curtain * 0.28);\n"
+    "      float dusk = smoothstep(0.15, -0.05, fsPhSunDir.y);\n"
+    "      float litRoom = step(0.46, fract(rnd * 13.7 + rnd2 * 5.3));\n"
+    "      vec3 warmLamp = mix(vec3(1.0, 0.68, 0.30), vec3(1.0, 0.85, 0.56), rnd2);\n"
+    "      float rollSlit = 0.08 + 0.24 * (1.0 - smoothstep(0.0, 0.16, slatF));\n"
+    "      float glowK = openPane * dusk * litRoom * mix(1.0, rollSlit, rollArea * fine) * mix(0.45, 1.05, puv.y) * (0.75 + 0.40 * curtain);\n"
+    "      fsPhWinEmit = warmLamp * (glowK * 0.85);";
 /** the fog: as the stock one, towards the sun as bright as the sky is there (render/sky.cpp), and a little haze nearer by */
 const char* const LOOK_FOG =
     "#ifdef USE_FOG\n"
@@ -1612,6 +1719,144 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     // --- lane look: end ---
     return code + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON) + "vec3 fsPhWall( vec3 c, float style, vec4 uvd, vec3 wp, float dist ) {\n\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n" + body + "\treturn c;\n}\n" + wallNormal;
   }
+  if (kind == "struct") {
+    // Bridges, tunnels, retaining walls, concrete parapets, stone walls, railings, and hedges (<= 4 samplers including fsPhAoMap).
+    const TileLook::Slot& conc = look.concrete.on() ? look.concrete : (look.roofFlat.on() ? look.roofFlat : look.plaster);
+    const TileLook::Slot& grass = look.grass.on() ? look.grass : look.soil;
+    if (!conc.on() && !grass.on()) return "";
+    code = (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON);
+    if (conc.on()) {
+      code += "uniform sampler2D fsPhStructConc;\nuniform vec3 fsPhStructConcMean;\n";
+      if (!look.cheap && conc.normal) code += "uniform sampler2D fsPhStructConcN;\n";
+    }
+    if (grass.on()) code += "uniform sampler2D fsPhStructGrass;\nuniform vec3 fsPhStructGrassMean;\n";
+    code += "void fsPhStructShade( inout vec3 col, inout vec3 nView, vec3 pView, vec3 wp, float dist ) {\n"
+            "\tvec3 wn = normalize( inverseTransformDirection( nView, viewMatrix ) );\n"
+            "\tvec2 pH = wp.xz;\n"
+            "\tvec2 pV = vec2( wp.x + wp.z, wp.y );\n"
+            "\tvec4 dH = vec4( dFdx( pH ), dFdy( pH ) );\n"
+            "\tvec4 dV = vec4( dFdx( pV ), dFdy( pV ) );\n"
+            "\tvec3 dpx = dFdx( pView );\n"
+            "\tvec3 dpy = dFdy( pView );\n"
+            "\tbool horiz = abs( wn.y ) > 0.55;\n"
+            "\tvec2 p = horiz ? pH : pV;\n"
+            "\tvec4 d = horiz ? dH : dV;\n"
+            "\tfloat far = smoothstep( 14.0, 70.0, dist ) * 0.55;\n"
+            "\tfloat lum = fsPhLum( col );\n"
+            "\tfloat maxC = max( col.r, max( col.g, col.b ) );\n"
+            "\tfloat minC = min( col.r, min( col.g, col.b ) );\n"
+            "\tfloat chroma = maxC - minC;\n"
+            "\tbool isHedge = col.g > col.r * 1.12 && col.g > col.b * 1.12;\n"
+            "\tbool isMetal = !isHedge && ( ( col.b > col.r + 0.006 && chroma < 0.12 ) || ( lum < 0.38 && chroma < 0.08 ) );\n"
+            "\tfloat underAo = mix( 0.60, 1.0, smoothstep( - 0.6, 0.15, wn.y ) );\n"
+            "\tfsPhAo = fsPhAoGround( wp ) * underAo;\n"
+            "\tif ( isHedge ) {\n";
+    if (grass.on()) {
+      code += "\t\tfloat det = fsPhDetail( fsPhStructGrass, " + sampleOf("fsPhStructGrass", grass, "p", "p", false) + ", 1.0, fsPhStructGrassMean );\n";
+    } else {
+      code += "\t\tfloat det = 0.90 + 0.20 * fsPhNoise( p * 3.5 );\n";
+    }
+    code += "\t\tfloat leaf = 0.90 + 0.20 * fsPhNoise( p * 3.8 );\n"
+            "\t\tfloat crown = mix( 0.76, 1.08, smoothstep( - 0.25, 0.85, wn.y ) );\n"
+            "\t\tcol *= det * leaf * crown;\n"
+            "\t\tfsPhGrain = det;\n"
+            "\t\tfsPhRough = 0.92;\n"
+            "\t\tfsPhF0 = 0.03;\n"
+            "\t} else if ( isMetal ) {\n"
+            "\t\tfloat brush = 0.95 + 0.10 * fsPhNoise( p * 12.0 );\n"
+            "\t\tcol *= 0.82 * brush;\n"
+            "\t\tfsPhGrain = brush;\n"
+            "\t\tfsPhRough = 0.34;\n"
+            "\t\tfsPhF0 = 0.42;\n"
+            "\t} else {\n";
+    if (conc.on()) {
+      code += "\t\tfloat det = fsPhDetail( fsPhStructConc, " + sampleOf("fsPhStructConc", conc, "p", "p", false) + ", 0.90, fsPhStructConcMean );\n";
+    } else {
+      code += "\t\tfloat det = 0.92 + 0.16 * fsPhNoise( p * 2.5 );\n";
+    }
+    code += "\t\tfloat macro = 0.93 + 0.14 * fsPhNoise( wp.xz * 0.24 + wp.y * 0.18 );\n"
+            "\t\tfloat seamFade = ( 1.0 - smoothstep( 12.0, 42.0, dist ) ) * ( 1.0 - smoothstep( 0.35, 0.65, abs( wn.y ) ) );\n"
+            "\t\tfloat jf = fract( pV.x / 2.4 );\n"
+            "\t\tfloat seam = ( 1.0 - smoothstep( 0.004, 0.014, min( jf, 1.0 - jf ) ) ) * seamFade;\n"
+            "\t\tfloat topLift = mix( 1.0, 1.05, smoothstep( 0.55, 0.95, wn.y ) );\n"
+            "\t\tcol *= det * macro * topLift * ( 1.0 - 0.22 * seam );\n"
+            "\t\tfsPhGrain = det;\n"
+            "\t\tfsPhRough = clamp( 0.80 + ( 1.0 - clamp( det, 0.0, 2.0 ) ) * 0.22, 0.46, 0.98 );\n"
+            "\t\tfsPhF0 = 0.04;\n";
+    if (conc.on() && !look.cheap && conc.normal) {
+      code += "\t\tfloat nFade = 1.0 - smoothstep( 10.0, 44.0, dist );\n"
+              "\t\tif ( nFade > 0.001 ) {\n"
+              "\t\t\tvec3 q1 = cross( dpy, nView ), q2 = cross( nView, dpx );\n"
+              "\t\t\tvec3 T = q1 * d.x + q2 * d.z, B = q1 * d.y + q2 * d.w;\n"
+              "\t\t\tfloat s = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-12 ) );\n"
+              "\t\t\tvec3 tn = " + sampleOf("fsPhStructConcN", conc, "p", "p", false) + ".xyz * 2.0 - 1.0;\n"
+              "\t\t\tnView = normalize( mix( nView, mat3( T * s, B * s, nView ) * tn, nFade * 0.65 ) );\n"
+              "\t\t}\n";
+    }
+    code += "\t}\n}\n";
+    return code;
+  }
+  if (kind == "detail") {
+    // Measured facade details (fdet): glass panes, frames, concrete sills/balconies/steps, wood doors, dark railings (<= 2 samplers).
+    const TileLook::Slot& conc = look.concrete.on() ? look.concrete : (look.roofFlat.on() ? look.roofFlat : look.plaster);
+    if (!conc.on()) return "";
+    code = (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON);
+    code += "uniform sampler2D fsPhDetConc;\nuniform vec3 fsPhDetConcMean;\n"
+            "float fsPhDetGlass = 0.0;\nvec3 fsPhDetEmit = vec3( 0.0 );\n"
+            "void fsPhDetailShade( inout vec3 col, vec3 nView, vec3 wp, float dist ) {\n"
+            "\tvec3 wn = normalize( inverseTransformDirection( nView, viewMatrix ) );\n"
+            "\tvec2 pH = wp.xz;\n"
+            "\tvec2 pV = vec2( wp.x + wp.z, wp.y );\n"
+            "\tvec4 dH = vec4( dFdx( pH ), dFdy( pH ) );\n"
+            "\tvec4 dV = vec4( dFdx( pV ), dFdy( pV ) );\n"
+            "\tbool horiz = abs( wn.y ) > 0.55;\n"
+            "\tvec2 p = horiz ? pH : pV;\n"
+            "\tvec4 d = horiz ? dH : dV;\n"
+            "\tfloat far = smoothstep( 14.0, 65.0, dist ) * 0.5;\n"
+            "\tfloat lum = fsPhLum( col );\n"
+            "\tfloat maxC = max( col.r, max( col.g, col.b ) );\n"
+            "\tfloat minC = min( col.r, min( col.g, col.b ) );\n"
+            "\tfloat chroma = maxC - minC;\n"
+            "\tfsPhDetGlass = 0.0;\n"
+            "\tfsPhDetEmit = vec3( 0.0 );\n"
+            "\tfsPhAo = mix( 0.62, 1.0, smoothstep( - 0.55, 0.15, wn.y ) );\n"
+            "\tif ( col.b > col.g + 0.025 && col.g > col.r + 0.025 ) {\n"
+            "\t\t// Measured window or shopfront glass pane\n"
+            "\t\tfloat rnd = fsPhHash( floor( wp.xz * 0.45 ) + floor( wp.y * 0.35 ) * 19.3 );\n"
+            "\t\tfloat vGrad = fract( wp.y * 0.36 );\n"
+            "\t\tcol *= mix( 0.24, 0.44, vGrad );\n"
+            "\t\tfsPhDetGlass = 1.0;\n"
+            "\t\tfsPhRough = 0.06;\n"
+            "\t\tfsPhF0 = 0.09;\n"
+            "\t\tfloat dusk = smoothstep( 0.15, - 0.05, fsPhSunDir.y );\n"
+            "\t\tfloat lit = step( 0.48, rnd );\n"
+            "\t\tvec3 warm = mix( vec3( 1.0, 0.70, 0.32 ), vec3( 1.0, 0.86, 0.58 ), fract( rnd * 7.1 ) );\n"
+            "\t\tfsPhDetEmit = warm * ( dusk * lit * mix( 0.45, 0.95, vGrad ) * 0.80 );\n"
+            "\t} else if ( col.b > col.r + 0.008 && lum < 0.38 ) {\n"
+            "\t\t// Dark anthracite metal balcony railing or shopfront frame\n"
+            "\t\tcol *= 0.86;\n"
+            "\t\tfsPhRough = 0.32;\n"
+            "\t\tfsPhF0 = 0.36;\n"
+            "\t} else if ( lum > 0.82 && chroma < 0.06 ) {\n"
+            "\t\t// Painted white PVC/wood window or door frame\n"
+            "\t\tfsPhRough = 0.38;\n"
+            "\t\tfsPhF0 = 0.05;\n"
+            "\t} else if ( col.r > col.g + 0.04 && col.g > col.b + 0.03 ) {\n"
+            "\t\t// Wooden door leaf\n"
+            "\t\tfloat grain = 0.90 + 0.18 * fsPhNoise( vec2( pV.x * 14.0, wp.y * 2.2 ) );\n"
+            "\t\tcol *= grain;\n"
+            "\t\tfsPhRough = 0.48;\n"
+            "\t\tfsPhF0 = 0.04;\n"
+            "\t} else {\n"
+            "\t\t// Concrete/stone window sill, balcony slab, plinth, or porch steps\n"
+            "\t\tfloat det = fsPhDetail( fsPhDetConc, " + sampleOf("fsPhDetConc", conc, "p", "p", false) + ", 0.82, fsPhDetConcMean );\n"
+            "\t\tcol *= det * mix( 1.0, 1.05, smoothstep( 0.55, 0.95, wn.y ) );\n"
+            "\t\tfsPhGrain = det;\n"
+            "\t\tfsPhRough = clamp( 0.78 + ( 1.0 - clamp( det, 0.0, 2.0 ) ) * 0.20, 0.46, 0.96 );\n"
+            "\t\tfsPhF0 = 0.04;\n"
+            "\t}\n}\n";
+    return code;
+  }
   return "";
 }
 
@@ -1634,8 +1879,9 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
   }
   it->key = key;
   it->mine = nullptr;
-  const std::string name = kind == 0 ? "ground" : kind == 1 ? "terrain" : kind == 2 ? "building" : "paint";
-  const std::string code = look_ && it->base ? lookShader(*look_, name) : std::string();
+  const std::string name = kind == 0 ? "ground" : kind == 1 ? "terrain" : kind == 2 ? "building" : kind == 3 ? "paint" : kind == 4 ? "struct" : "detail";
+  const bool allowNullBase = (kind == 4 || kind == 5);
+  const std::string code = look_ && (it->base || allowNullBase) ? lookShader(*look_, name) : std::string();
   if (code.empty()) {
     // (off, or nothing of this kind is here: as it was)
     if (material->patch != it->base) {
@@ -1645,20 +1891,22 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     it->mine = it->base;
     return;
   }
-  auto mine = std::make_shared<ShaderPatch>(*it->base);
-  mine->key = it->base->key + "|fsph:" + name + ":" + key;
+  auto mine = it->base ? std::make_shared<ShaderPatch>(*it->base) : std::make_shared<ShaderPatch>();
+  mine->key = (it->base ? it->base->key : std::string()) + "|fsph:" + name + ":" + key;
   const TileLook& look = *look_;
   MeanBinding mb;
   mb.patch = mine;
-  // --- 2.6.x lane look (look-1): the look's light (LOOK_LIGHT) on ground, terrain, buildings and paint ---
-  const bool wet = it->base->key.find("fs-wet") != std::string::npos;
+  // --- 2.6.x lane look (look-1): the look's light (LOOK_LIGHT) on ground, terrain, buildings, paint, struct, and detail ---
+  const bool wet = it->base && it->base->key.find("fs-wet") != std::string::npos;
+  const bool needsAo = (kind != 2 && kind != 5);
   mine->after(ShaderPatch::Fragment, "lights_lambert_pars_fragment",
-              std::string(kind == 2 ? "" : LOOK_GLOBALS) + (kind == 2 ? "" : LOOK_AO) + LOOK_LIGHT +
+              std::string(kind == 2 ? "" : LOOK_GLOBALS) + (needsAo ? LOOK_AO : "") + LOOK_LIGHT +
                   (kind == 0 ? LOOK_GROUND_LIGHT : kind == 2 ? LOOK_WALL_LIGHT : kind == 3 ? LOOK_PAINT_LIGHT : ""));
-  mine->replaceText(ShaderPatch::Fragment, LOOK_OUTGOING_STOCK, LOOK_OUTGOING);
+  mine->replaceText(ShaderPatch::Fragment, LOOK_OUTGOING_STOCK,
+                    kind == 2 ? LOOK_OUTGOING_BLDG : kind == 5 ? LOOK_OUTGOING_DETAIL : LOOK_OUTGOING);
   mine->replace(ShaderPatch::Fragment, "fog_fragment", LOOK_FOG);
   lookSkyUniforms(*mine, look);
-  if (kind != 2) mine->uniform("fsPhAoMap", aoMap_).uniform("fsPhAoAt", aoAt_);
+  if (needsAo) mine->uniform("fsPhAoMap", aoMap_).uniform("fsPhAoAt", aoAt_);
   // --- lane look: end ---
   if (kind == 0) {
     mine->replaceText(ShaderPatch::Vertex, "flat varying float vFsMat;",
@@ -1719,7 +1967,10 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
       mine->uniform("fsPhYardRadius", uniform(look.courtyardRadius));
     }
     if ((look.plaster2.on() || look.stone.on() || look.roofTiles2.on() || look.roofSlate.on()) && look.seed != 0) mine->uniform("fsPhSeed", uniform(look.seed));
-    mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {", std::string(LOOK_GLOBALS) + code + "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {");
+    mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {",
+                      std::string(LOOK_GLOBALS) + LOOK_BLDG_EMIT_GLOBAL + code +
+                          "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {\n  fsPhWinEmit = vec3( 0.0 );");
+    mine->replaceText(ShaderPatch::Fragment, LOOK_FACADE_WINDOW_STOCK, LOOK_FACADE_WINDOW_PBR);
     // Убираем лишний процедурный шум/швы fsFacade() там, где поверхность покрыта текстурой Poly Haven.
     if (look.plaster.on() || look.concrete.on()) {
       mine->replaceText(ShaderPatch::Fragment, "  float grain = (fsNoise(wp.xz * 9.0 + wp.y * 7.0) - 0.5) * 0.06 * fine;",
@@ -1798,8 +2049,8 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     mine->after(ShaderPatch::Fragment, "normal_fragment_maps",
                 std::string(code.find("fsPhWallNormal") != std::string::npos ? "normal = normalize( mix( fsPhWallNormal( normal, - vViewPosition, vFsStyle.x, vFsUvd, distance( vFsWorld, cameraPosition ) ), normal, fsGlass ) );\n" : "") +
                     "fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );\n");
-  } else {
-    // Дорожная разметка (paintMat_) + совместимость со старыми лотками GM_SETT в .fsb.
+  } else if (kind == 3) {
+    // Road markings (paintMat_) + compatibility with legacy GM_SETT gutters in .fsb.
     mine->replaceText(ShaderPatch::Vertex, "flat varying float vFsMat;", std::string("flat varying float vFsMat;\n") + LOOK_VARYING);
     mine->after(ShaderPatch::Vertex, "begin_vertex", LOOK_VERTEX);
     if (it->base->vertexSource.find("1.5e-5 * gl_Position.w") == std::string::npos) {
@@ -1834,6 +2085,38 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
       bindMean(*mine, mb, "fsPhPaintSettMean", sett->colour);
       if (sett->normal) mine->uniform("fsPhPaintSettN", uniform(sett->normal));
     }
+  } else if (kind == 4) {
+    // Structures (bridges, tunnels, retaining walls, parapets, railings, sound barriers, hedges).
+    mine->after(ShaderPatch::Vertex, "common", "varying vec3 vFsWorld;\n");
+    mine->after(ShaderPatch::Vertex, "begin_vertex", "vFsWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n");
+    mine->after(ShaderPatch::Fragment, "common", "varying vec3 vFsWorld;\n");
+    mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
+    mine->after(ShaderPatch::Fragment, "normal_fragment_maps",
+                "fsPhStructShade( diffuseColor.rgb, normal, - vViewPosition, vFsWorld, distance( vFsWorld, cameraPosition ) );\n");
+    const TileLook::Slot& conc = look.concrete.on() ? look.concrete : (look.roofFlat.on() ? look.roofFlat : look.plaster);
+    const TileLook::Slot& grass = look.grass.on() ? look.grass : look.soil;
+    if (conc.on()) {
+      mine->uniform("fsPhStructConc", uniform(conc.colour));
+      bindMean(*mine, mb, "fsPhStructConcMean", conc.colour);
+      if (!look.cheap && conc.normal) mine->uniform("fsPhStructConcN", uniform(conc.normal));
+    }
+    if (grass.on()) {
+      mine->uniform("fsPhStructGrass", uniform(grass.colour));
+      bindMean(*mine, mb, "fsPhStructGrassMean", grass.colour);
+    }
+  } else if (kind == 5) {
+    // Measured facade details (fdet: window glass/frames/sills, balcony slabs/railings, doors, steps).
+    mine->after(ShaderPatch::Vertex, "common", "varying vec3 vFsWorld;\n");
+    mine->after(ShaderPatch::Vertex, "begin_vertex", "vFsWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n");
+    mine->after(ShaderPatch::Fragment, "common", "varying vec3 vFsWorld;\n");
+    mine->replaceText(ShaderPatch::Fragment, "void main() {", code + "void main() {");
+    mine->after(ShaderPatch::Fragment, "normal_fragment_maps",
+                "fsPhDetailShade( diffuseColor.rgb, normal, vFsWorld, distance( vFsWorld, cameraPosition ) );\n");
+    const TileLook::Slot& conc = look.concrete.on() ? look.concrete : (look.roofFlat.on() ? look.roofFlat : look.plaster);
+    if (conc.on()) {
+      mine->uniform("fsPhDetConc", uniform(conc.colour));
+      bindMean(*mine, mb, "fsPhDetConcMean", conc.colour);
+    }
   }
   if (!mb.items.empty()) meanBindings().push_back(std::move(mb));
   it->mine = mine;
@@ -1853,6 +2136,8 @@ void TileManager::lookFollow() {
   lookOn(groundMat_, 0);
   lookOn(paintMat_, 3);
   lookOn(bldgMat_, 2);
+  lookOn(structMat_, 4);
+  lookOn(detailMat_, 5);
   for (auto& [key, tile] : tiles)
     for (const ObjectPtr& child : tile->group->children) {
       const std::shared_ptr<LOD> lod = std::dynamic_pointer_cast<LOD>(child);
@@ -1991,8 +2276,8 @@ void TileManager::lookSkyUniforms(ShaderPatch& patch, const TileLook& look) {
 size_t TileManager::looked() const {
   size_t n = 0;
   for (const Looked& l : looked_) {
-    // paintMat_ следует за groundMat_ и не меняет ожидаемый счётчик (ground + bldg + terrain).
-    if (l.kind == 3) continue;
+    // paintMat_, structMat_, and detailMat_ follow the look without changing the legacy count (ground + bldg + terrain).
+    if (l.kind >= 3) continue;
     const MaterialPtr m = l.material.lock();
     n += m && m->patch == l.mine && l.mine != l.base ? 1 : 0;
   }

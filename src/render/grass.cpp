@@ -14,66 +14,141 @@ namespace fs {
 
 namespace {
 
-/** A clump of grass: a few blades bent from the ground, each a thin quad. */
+/** A grass blade: a tapered curved quad from root (y=0) to tip (y=1). */
 GeometryPtr grassGeometry() {
   auto g = make<BufferGeometry>();
-  // (one blade: a quad of two triangles, from the ground up; x is across the blade, y up)
+  // Tapered blade quad (two triangles): full width at root, narrowed tip
   std::vector<float> pos = {
-      -0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0,
-      -0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0,
+      -0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.22f, 1.0f, 0.0f,
+      -0.5f, 0.0f, 0.0f, 0.22f, 1.0f, 0.0f, -0.22f, 1.0f, 0.0f,
   };
-  // (the tip leans back a little, so a blade reads as grass and not a wall)
+  // The tip leans back gently so each blade reads naturally from above and at eye level
   for (size_t i = 0; i < pos.size(); i += 3) {
     const double y = pos[i + 1];
     pos[i + 2] = static_cast<float>(pos[i + 2] + y * y * 0.35);
   }
   g->setAttribute("position", attr(std::move(pos), 3));
-  // (0 at the root, 1 at the tip: how far the wind may bend it)
-  g->setAttribute("bend", attr(std::vector<float>{0, 0, 0, 1, 1, 1}, 1));
-  // (a blade's own colour, a little apart from its neighbours')
+  // 0 at root vertices (0, 1, 3), 1 at tip vertices (2, 4, 5)
+  g->setAttribute("bend", attr(std::vector<float>{0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f}, 1));
   g->setAttribute("color", attr(std::vector<float>(18, 1.0f), 3));
   g->setIndex(std::vector<uint32_t>{0, 1, 2, 3, 4, 5});
   return g;
 }
 
-// (the original's ShaderMaterial, as it is written there – but for one line.  2.1.3, issue #2: with vertex colours on,
-//  three.js declares `attribute vec3 color` itself in the shader's prefix (WebGLProgram, USE_COLOR); the original
-//  declared it a second time, and the shader did not compile ("'color' : redefinition") – 1.7.7's "No mercy"
-//  grass was never drawn, the port's neither.  The shader's own declaration is left out; and each blade takes the
-//  colour `add` gives it (setColorAt – three.js declares `instanceColor` then), which the original's shader, never
-//  compiled, did not read: its blades would have been white.)
 const char* const GRASS_VERT = R"GLSL(
         attribute float bend;
         uniform float uTime;
         uniform vec2 uWind;
+        uniform float uReach;
         varying vec3 vCol;
+        varying float vBend;
+        varying float vDist;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalW;
+        #include <fog_pars_vertex>
         void main() {
           vCol = color;
           #ifdef USE_INSTANCING_COLOR
           vCol *= instanceColor;
           #endif
+          vBend = bend;
+          #ifdef USE_INSTANCING
+          vec4 baseW = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          vec3 instFwd = normalize((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+          #else
+          vec4 baseW = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          vec3 instFwd = normalize((modelMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+          #endif
+          float dist = distance(baseW.xyz, cameraPosition);
+          vDist = dist;
+          float reachFade = 1.0 - smoothstep(uReach * 0.78, uReach, dist);
           vec3 p = position;
-          // (a wind that travels across the world: a wave over the field, the blades bending with it)
-          vec4 world = instanceMatrix * vec4(p, 1.0);
-          float phase = world.x * 0.15 + world.z * 0.11 + uTime * 1.7;
-          float sway = sin(phase) * 0.16 + sin(phase * 0.5 + 1.3) * 0.06;
-          p.x += uWind.x * sway * bend;
-          p.z += uWind.y * sway * bend;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+          p.y *= reachFade;
+          // Rolling world-space wind wave ripple across the grass cover
+          float wave = sin(baseW.x * 0.6 + baseW.z * 0.45 + uTime * 2.1);
+          float gust = sin(baseW.x * 0.15 + baseW.z * 0.11 + uTime * 1.4 + 1.3);
+          float sway = (wave * 0.14 + gust * 0.07) * bend * bend;
+          p.x += uWind.x * sway;
+          p.z += uWind.y * sway;
+          #ifdef USE_INSTANCING
+          vec4 instPos = instanceMatrix * vec4(p, 1.0);
+          #else
+          vec4 instPos = vec4(p, 1.0);
+          #endif
+          vec4 wp = modelMatrix * instPos;
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(mix(instFwd, vec3(0.0, 1.0, 0.0), 0.52 + 0.34 * bend));
+          vec4 mvPosition = modelViewMatrix * instPos;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
         }
       )GLSL";
 const char* const GRASS_FRAG = R"GLSL(
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform vec3 uSkyColor;
+        uniform vec3 uGroundColor;
+        uniform float uSunIntensity;
+        uniform float uReach;
         varying vec3 vCol;
+        varying float vBend;
+        varying float vDist;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalW;
+        #include <fog_pars_fragment>
         void main() {
-          gl_FragColor = vec4(vCol, 1.0);
+          float fade = 1.0 - smoothstep(uReach * 0.78, uReach, vDist);
+          if (fade <= 0.01) discard;
+          // Grounded linear albedo matching Poly Haven meadow/grass turf
+          vec3 base = pow(clamp(vCol * vec3(0.56, 0.64, 0.44), 0.0, 1.0), vec3(2.2));
+          base = mix(base * vec3(0.84, 0.94, 0.80), base * vec3(1.12, 1.06, 0.78), vBend);
+          vec3 n = normalize(vNormalW);
+          if (!gl_FrontFacing) n = normalize(mix(-n, vec3(0.0, 1.0, 0.0), 0.65));
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float sunUp = smoothstep(-0.04, 0.16, uSunDir.y) * uSunIntensity;
+          // Wrapped sun directional diffuse
+          float wrapNdl = clamp((dot(n, uSunDir) + 0.35) / 1.35, 0.0, 1.0);
+          vec3 direct = uSunColor * (wrapNdl * 1.15 * sunUp);
+          // Hemisphere sky/ground ambient (naturally dims at dusk/night)
+          float hemiK = 0.45 + 0.55 * clamp(n.y, 0.0, 1.0);
+          vec3 ambient = mix(uGroundColor, uSkyColor, hemiK) * (0.28 + 0.48 * sunUp);
+          // Backlit subsurface translucency through sunlit blade tips
+          float back = pow(max(dot(viewDir, -uSunDir), 0.0), 3.0) * vBend * 0.35 * sunUp;
+          vec3 translucency = uSunColor * vec3(0.95, 1.05, 0.45) * (back * 1.35);
+          // Root-to-tip ambient occlusion grounding blades into turf
+          float ao = mix(0.42, 1.08, smoothstep(0.0, 0.85, vBend));
+          vec3 col = base * (direct + ambient + translucency) * ao;
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
         }
       )GLSL";
 
 }  // namespace
 
 GrassRenderer::GrassRenderer() : geo_(grassGeometry()) {
-  // (as in the original: vertex colours on – three.js then declares `color` itself)
-  mat_ = shaderMaterial(GRASS_VERT, GRASS_FRAG, {{"uTime", uTime_}, {"uWind", uWind_}}, {.vertexColors = true, .side = Side::Double});
+  // Vertex colours enabled so ShaderMaterial receives built-in `color` and `instanceColor`
+  mat_ = shaderMaterial(
+      GRASS_VERT, GRASS_FRAG,
+      {{"uTime", uTime_},
+       {"uWind", uWind_},
+       {"uSunDir", uSunDir_},
+       {"uSunColor", uSunColor_},
+       {"uSkyColor", uSkyColor_},
+       {"uGroundColor", uGroundColor_},
+       {"uSunIntensity", uSunIntensity_},
+       {"uReach", uReach_}},
+      {.vertexColors = true, .side = Side::Double, .fog = true});
+}
+
+void GrassRenderer::setLight(const Vector3& sunDir, const Color& sunColor, double sunIntensity,
+                             const Color& skyColor, const Color& groundColor) {
+  std::get<Vector3>(uSunDir_->value).copy(sunDir);
+  std::get<Color>(uSunColor_->value).copy(sunColor);
+  uSunIntensity_->value = std::clamp(sunIntensity, 0.0, 1.5);
+  std::get<Color>(uSkyColor_->value).copy(skyColor);
+  std::get<Color>(uGroundColor_->value).copy(groundColor);
 }
 
 void GrassRenderer::setEnabled(bool on) {
@@ -181,6 +256,7 @@ void GrassRenderer::remove(const std::string& key) {
 void GrassRenderer::update(double x, double z, double dt) {
   time_ += dt;
   uTime_->value = time_;
+  uReach_->value = reach > 0 ? reach : 900.0;
   for (auto& [key, t] : perTile_)
     for (Patch& g : t.patches) {
       const double d = std::hypot(g.cx - x, g.cz - z);

@@ -53,6 +53,9 @@ class GrassRenderer {
   void remove(const std::string& key);
   /** Thinning the grass with the distance and the graphics' density, and the wind moving on. */
   void update(double x, double z, double dt);
+  /** Update sun, sky, and ground lighting uniforms for physically grounded grass shading. */
+  void setLight(const Vector3& sunDir, const Color& sunColor, double sunIntensity,
+                const Color& skyColor, const Color& groundColor);
   void dispose();
 
   /** the grass of a tile (null: none) – for the tests */
@@ -75,6 +78,12 @@ class GrassRenderer {
   MaterialPtr mat_;
   UniformPtr uTime_ = uniform(0.0);
   UniformPtr uWind_ = uniform(Vector2(1, 0.3));
+  UniformPtr uSunDir_ = uniform(Vector3(0.4, 0.7, 0.3).normalize());
+  UniformPtr uSunColor_ = uniform(Color(0xfff2d0));
+  UniformPtr uSkyColor_ = uniform(Color(0xbfd6ff));
+  UniformPtr uGroundColor_ = uniform(Color(0x555e44));
+  UniformPtr uSunIntensity_ = uniform(1.0);
+  UniformPtr uReach_ = uniform(150.0);
   std::unordered_map<std::string, TileGrass> perTile_;
   /** whether it is drawn at all */
   bool enabled_ = false;

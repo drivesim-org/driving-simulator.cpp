@@ -38,6 +38,8 @@ class FarTerrain {
 
   /** The season on the far hills (game/outdoors); the material's kind is 'far'. */
   void setSeason(const std::function<void(Material&)>& patch);
+  /** Connect Sky uniforms for Rayleigh-Mie aerial perspective, macro terrain detail, and horizon blending. */
+  void setSky(const UniformPtr& sunDir, const UniformPtr& zenith, const UniformPtr& horizon, const UniformPtr& sunColor);
   /** The grid to draw from (none: nothing is drawn). */
   void set(std::optional<FarGround> data);
   bool ready() const { return data.has_value(); }
@@ -69,6 +71,12 @@ class FarTerrain {
   MaterialPtr material_;
   const UniformPtr uInner_ = uniform(1200.0);
   const UniformPtr uCam_ = uniform(Vector2());
+  const UniformPtr uFarRadius_ = uniform(12000.0);
+  UniformPtr uSunDir_, uZenith_, uHorizon_, uSunColor_;
+  ShaderPatchPtr basePatch_;
+  ShaderPatchPtr atmosPatch_;
+  std::string atmosBaseKey_;
+  void syncAtmosphere();
   /** the colours of the cover classes, a little greyer than near by (seen through the air) */
   std::vector<std::array<double, 3>> colours_;
 
