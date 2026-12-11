@@ -156,6 +156,16 @@ struct Settings {
   bool autopilotAssist = true;
   /** 2.7.0: semi-autopilot driver assist (lane/road keeping + proportional curve & overspeed braking; full autopilot remains separate) */
   bool semiAutopilot = false;
+  /** 2.7.3: semi-autopilot assistance level ('minimal' | 'balanced' | 'strong' | 'nearFull') */
+  std::string semiAutoLevel = "balanced";
+  /** 2.7.3: semi-autopilot 3D road path guide visibility ('always' | 'active' | 'off') */
+  std::string semiAutoPath = "always";
+  /** 2.7.3: semi-autopilot speed limit rule ('limit' | 'city50' | 'free') */
+  std::string semiAutoSpeedRule = "limit";
+  /** 2.7.3: semi-autopilot lane discipline ('lane' | 'center') */
+  std::string semiAutoLaneRule = "lane";
+  /** 2.7.3: semi-autopilot throttle & RPM modulation ('smooth' | 'rare' | 'off') */
+  std::string semiAutoThrottle = "smooth";
   /** 2.7.0: experimental 3D Blender vehicles & realistic European pedestrians (off by default) */
   bool experimentalModels = false;
   /** 2.7.0: live 3D engine & gearbox cutaway window mode when experimentalModels is on ('shift' | 'always' | 'never') */

@@ -1277,15 +1277,24 @@ void Game::stepDrive(double dt) {
     saOpts.heavy = def->model == "truck" || def->model == "semi" || def->model == "bus" || def->model == "tractor";
     saOpts.grip = ground ? ground->weatherGrip : 1.0;
     saOpts.indicator = c.indicator;
+    saOpts.level = settings.semiAutoLevel;
+    saOpts.speedRule = settings.semiAutoSpeedRule;
+    saOpts.laneRule = settings.semiAutoLaneRule;
+    saOpts.throttleMode = settings.semiAutoThrottle;
     const SemiAutoState& st = semiAuto->step(dt, v, mpos.data(), nav && nav->route ? *nav->route : noneRoute, d, saOpts);
-    semiAutoAssisting = st.brakeAssist > 0.02 || std::abs(st.steerAssist) > 0.03;
+    semiAutoAssisting = st.brakeAssist > 0.02 || std::abs(st.steerAssist) > 0.03 || st.throttleAssist > 0.02;
     semiAutoBadgeText = tr("semiAutoBadge", settings.lang);
     if (st.targetBranch < 0) semiAutoBadgeText += " ↰";
     else if (st.targetBranch > 0) semiAutoBadgeText += " ↱";
-    if ((st.brakeAssist > 0.05 || st.reqDecel > 0.85) && std::isfinite(st.safeSpeed) && st.safeSpeed < 50.0)
+    if ((st.brakeAssist > 0.05 || st.reqDecel > 0.85) && std::isfinite(st.safeSpeed) && st.safeSpeed < 50.0) {
       semiAutoBadgeText += " · " + std::to_string(static_cast<int>(std::lround(st.safeSpeed * 3.6))) + " km/h";
+    } else if (std::isfinite(st.targetSpeed) && st.targetSpeed < 60.0) {
+      semiAutoBadgeText += " · " + std::to_string(static_cast<int>(std::lround(st.targetSpeed * 3.6))) + " km/h";
+    }
     if (semiAutoGuide) {
-      semiAutoGuide->update(st, true, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
+      const bool showGuide = settings.semiAutoPath == "always" ||
+                             (settings.semiAutoPath == "active" && (semiAutoAssisting || st.targetBranch != 0 || st.reqDecel > 0.65));
+      semiAutoGuide->update(st, showGuide, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
     }
   } else {
     if (semiAuto) semiAuto->reset();

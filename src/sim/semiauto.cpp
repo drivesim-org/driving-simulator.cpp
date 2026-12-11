@@ -6,6 +6,7 @@
 
 #include "sim/jsmath.h"
 #include "world/types.h"
+#include "world/world.h"
 
 namespace fs {
 
@@ -104,6 +105,9 @@ void SemiAutopilot::reset() {
   state_ = SemiAutoState{};
   smoothSteer_ = 0;
   smoothBrake_ = 0;
+  smoothThrottle_ = 0;
+  smoothCenterBias_ = 0;
+  rareNudgeActive_ = false;
 }
 
 double SemiAutopilot::connectorLateral(const Lane& lane, const Connector& c) { return computeConnectorLateral(lane, c); }
@@ -136,8 +140,20 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   if (!lane || lane->len < 0.5) {
     smoothSteer_ *= std::max(0.0, 1.0 - dt * 6.0);
     smoothBrake_ *= std::max(0.0, 1.0 - dt * 6.0);
+    smoothThrottle_ *= std::max(0.0, 1.0 - dt * 6.0);
+    smoothCenterBias_ *= std::max(0.0, 1.0 - dt * 6.0);
+    rareNudgeActive_ = false;
     return state_;
   }
+
+  // 2.7.3: Decode configurable assistance profile (`minimal` .. `nearFull`) and rules
+  const int lvl = opts.level == "minimal" ? 0 : (opts.level == "strong" ? 2 : (opts.level == "nearFull" ? 3 : 1));
+  const bool freeSpeed = opts.speedRule == "free";
+  const bool city50Rule = opts.speedRule == "city50";
+  const bool allowCenter = opts.laneRule == "center";
+  const bool thrSmooth = opts.throttleMode == "smooth";
+  const bool thrRare = opts.throttleMode == "rare";
+  const bool thrOff = !thrSmooth && !thrRare;
 
   const double front = opts.front;
   const double laneS = clamp(rules_.laneFront() - front, 0.0, lane->len);
@@ -147,7 +163,7 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   const bool indicating = indicator != 0;
 
   // ---------------------------------------------------------------------------
-  // 1. Road geometry, adjacent lanes, highway exit & turn-signal intent
+  // 1. Road geometry, adjacent lanes, lane-center vs carriageway-center, & exit intent
   // ---------------------------------------------------------------------------
   const PolySample here = lanePoint(*lane, laneS, smp_);
   // Lane right vector: tangent (tx, tz) rotated +90 deg clockwise in (x, z) is (-tz, tx).
@@ -161,6 +177,44 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   const bool hasAdjLeft = adjacentLane(*lane, -1) != nullptr;
   state_.hasAdjLeft = hasAdjLeft;
   state_.hasAdjRight = hasAdjRight;
+
+  // 2.7.3: Optional carriageway-center allowance on quiet, narrow two-way non-motorway roads
+  // (smoothly tucks back into own right lane whenever oncoming traffic approaches within 70 m!)
+  double targetCenterBias = 0.0;
+  if (allowCenter && !indicating && !hasAdjLeft && lane->edge) {
+    const Edge& e = *lane->edge;
+    const bool isTwoWay = e.lanesF > 0 && e.lanesB > 0;
+    const bool isFastOrDivided = (e.cls == MOTORWAY || e.cls == MOTORWAY_LINK || e.cls == TRUNK || (e.flags & EF_DUAL) != 0);
+    if (isTwoWay && !isFastOrDivided && (!std::isfinite(lane->limit) || lane->limit <= 28.5)) {
+      bool oncomingNear = false;
+      if (traffic_) {
+        for (const TrafficCar* tc : traffic_->cars) {
+          if (!tc || !tc->lane) continue;
+          const double dtx = tc->x - mpos[0];
+          const double dtz = tc->z - mpos[2];
+          const double fwdDist = dtx * here.tx + dtz * here.tz;
+          if (fwdDist < -5.0 || fwdDist > 75.0) continue;
+          const double latDist = std::abs(dtx * lrx + dtz * lrz);
+          if (latDist > 5.0) continue;
+          // Heading opposite to our lane tangent
+          const double tcFx = -std::sin(tc->yaw);
+          const double tcFz = -std::cos(tc->yaw);
+          if (tcFx * here.tx + tcFz * here.tz < -0.3) {
+            oncomingNear = true;
+            break;
+          }
+        }
+      }
+      if (!oncomingNear) {
+        // Shift left toward carriageway center (limited gently to ~35% of lane width)
+        targetCenterBias = -std::min(lane->width * 0.36, 1.15);
+      }
+    }
+  }
+  smoothCenterBias_ += (targetCenterBias - smoothCenterBias_) * (1.0 - std::exp(-dt * 4.0));
+  if (std::abs(smoothCenterBias_) < 0.02 && targetCenterBias == 0.0) smoothCenterBias_ = 0.0;
+  state_.centerBiased = std::abs(smoothCenterBias_) > 0.12;
+  const double effLatOffset = latOffset - smoothCenterBias_;
 
   // Scan slightly ahead (up to 65 m) to detect whether a valid exit/turn branches off to the left or right.
   double distRightExit = 1e9;
@@ -258,16 +312,21 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
         continue;
       }
       const PolySample vsp = vOnLane ? lanePoint(*vLane, vs, smp_) : samplePolyline(vConn->pl, vs, smp_);
-      state_.planPath.push_back({vsp.x, vsp.z});
+      const double vrx = -vsp.tz, vrz = vsp.tx;
+      const double biasVis = (vOnLane && vLane == lane) ? smoothCenterBias_ : 0.0;
+      state_.planPath.push_back({vsp.x + vrx * biasVis, vsp.z + vrz * biasVis});
       vs += VIS_STEP;
       vWalk += VIS_STEP;
     }
   }
 
-  // Do not interfere with steering/braking while reversing, parked, or almost stopped.
-  if (drive.gear < 0 || drive.handbrake > 0.5 || speed < 0.8) {
+  // Do not interfere while reversing or parked. In `nearFull` with throttle modulation enabled, allow smooth launch from standstill.
+  const bool allowNearFullLaunch = (lvl >= 3 && !thrOff && drive.brake < 0.05 && drive.gear >= 0 && drive.handbrake <= 0.5);
+  const double minActiveSpeed = allowNearFullLaunch ? -0.1 : (lvl >= 2 ? 0.35 : 0.8);
+  if (drive.gear < 0 || drive.handbrake > 0.5 || speed < minActiveSpeed) {
     smoothSteer_ *= std::max(0.0, 1.0 - dt * 8.0);
     smoothBrake_ *= std::max(0.0, 1.0 - dt * 8.0);
+    smoothThrottle_ *= std::max(0.0, 1.0 - dt * 8.0);
     return state_;
   }
 
@@ -327,39 +386,40 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
     }
   }
 
-  const double dx = targetSmp.x - mpos[0];
-  const double dz = targetSmp.z - mpos[2];
+  const double targetBiasX = (onLane && curLane == lane) ? (-targetSmp.tz * smoothCenterBias_) : 0.0;
+  const double targetBiasZ = (onLane && curLane == lane) ? (targetSmp.tx * smoothCenterBias_) : 0.0;
+  const double dx = (targetSmp.x + targetBiasX) - mpos[0];
+  const double dz = (targetSmp.z + targetBiasZ) - mpos[2];
   const double localLat = dx * rx + dz * rz;  // + = target is to our right
   const double distSq = std::max(dx * dx + dz * dz, 1.0);
   const double curv = (2.0 * localLat) / distSq;
   const double maxWheel = std::max(0.25, v.spec.maxWheelAngle);
   const double ppSteer = std::atan(v.spec.wheelbase * curv) / maxWheel;
   // Speed-damped Stanley lateral-offset term gives calm, non-oscillatory centering at all speeds.
-  const double stanleySteer = std::atan2(-latOffset * 1.12, std::max(5.0, speed * 0.95)) / maxWheel;
+  const double stanleySteer = std::atan2(-effLatOffset * 1.12, std::max(5.0, speed * 0.95)) / maxWheel;
   const double idealSteer = clamp(ppSteer + stanleySteer * 0.55, -1.0, 1.0);
 
-  // Obey user steering:
-  //  - With turn indicator ON:
-  //      * Yield lane centering whenever there is an adjacent lane on that side OR the driver is actively steering;
-  //      * If we are already in the outer lane approaching the FIRST turn/exit on the signaled side and the driver's
-  //        hands are neutral, smoothly guide into that exit/turn instead of keeping straight!
-  //  - Without indicator:
-  //      * Gently keep lane center, fading smoothly under deliberate driver steering;
-  //      * NEVER pull back against a valid adjacent lane or an upcoming highway exit/off-ramp on that side;
-  //      * Only activate strong road-edge guard against real carriageway boundaries!
+  // Per-level steering authority profile (`minimal` .. `nearFull`)
+  static constexpr double kBaseGain[4] = {0.30, 0.62, 0.84, 0.96};
+  static constexpr double kTurnGain[4] = {0.35, 0.65, 0.85, 0.95};
+  static constexpr double kMaxDelta[4] = {0.24, 0.42, 0.68, 0.92};
+  static constexpr double kEdgeDelta[4] = {0.36, 0.60, 0.78, 0.95};
+  static constexpr double kYieldSpan[4] = {0.26, 0.42, 0.54, 0.70};
+  static constexpr double kAutoBrakeMin[4] = {2.10, 1.25, 0.90, 0.65};
+
   const double halfLane = std::max(1.2, lane->width * 0.5);
   double steerGain = 0.0;
   bool edgeGuard = false;
   bool turnAssist = false;
 
   if (indicating) {
-    if (!hasAdjOnSignal && lookaheadMatchedTurn && distSignaledExit < lookDist + 6.0 && absUser < 0.06 && speed > 1.8) {
+    if (!hasAdjOnSignal && lookaheadMatchedTurn && distSignaledExit < lookDist + 6.0 && absUser < 0.08 && speed > 1.5) {
       // Driver blinked for the first turn / exit from the turning lane with hands neutral: gently guide into the exit!
-      steerGain = 0.65;
+      steerGain = kTurnGain[lvl];
       turnAssist = true;
     }
-  } else if (speed > 2.2) {
-    const int driftSide = latOffset >= 0 ? +1 : -1;
+  } else if (speed > (lvl >= 2 ? 0.8 : 2.2)) {
+    const int driftSide = effLatOffset >= 0 ? +1 : -1;
     const bool validAdjacentOnDrift = driftSide > 0 ? hasAdjRight : hasAdjLeft;
     const bool validExitOnDrift = (driftSide > 0 ? distRightExit : distLeftExit) < 65.0;
     const bool deliberateToValidSide = (userSteer > 0.06 && (hasAdjRight || distRightExit < 65.0)) ||
@@ -372,17 +432,17 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
       // Driver is deliberately changing to a valid adjacent lane or preparing to exit: fade centering rapidly.
       steerGain = 0.16 * clamp(1.0 - absUser / 0.25, 0.0, 1.0);
     } else {
-      // Base gentle lane-keeping gain: stronger when hands are mostly straight, fades smoothly under deliberate steering.
-      const double baseYield = clamp(1.0 - std::max(0.0, absUser - 0.07) / 0.42, 0.0, 1.0);
-      steerGain = 0.62 * baseYield;
+      // Base lane-keeping gain scaled by assistance level, fading smoothly under deliberate driver steering.
+      const double baseYield = clamp(1.0 - std::max(0.0, absUser - 0.07) / kYieldSpan[lvl], 0.0, 1.0);
+      steerGain = kBaseGain[lvl] * baseYield;
 
       // Road-edge guard: ONLY against real outer carriageway edges (no adjacent same-direction lane and no valid exit)!
       if (!validAdjacentOnDrift && !validExitOnDrift) {
-        const double edgeMargin = std::abs(latOffset) - (halfLane - 0.25);
-        const bool driftingOut = (latOffset > 0 && idealSteer < -0.02) || (latOffset < 0 && idealSteer > 0.02);
+        const double edgeMargin = std::abs(effLatOffset) - (halfLane - 0.25);
+        const bool driftingOut = (effLatOffset > 0 && idealSteer < -0.02) || (effLatOffset < 0 && idealSteer > 0.02);
         if (edgeMargin > 0.0 && driftingOut && absUser < 0.80) {
           const double edgeStrength = clamp(edgeMargin / 0.85, 0.0, 1.0);
-          steerGain = std::max(steerGain, 0.46 + 0.44 * edgeStrength);
+          steerGain = std::max(steerGain, (lvl == 0 ? 0.30 : 0.46) + 0.44 * edgeStrength);
           edgeGuard = edgeStrength > 0.25;
         }
       }
@@ -390,12 +450,12 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   }
 
   // Speed-aware authority & slew-rate limiting: prevents twitchy or risky high-speed swerves on motorways.
-  const double speedAuthority = clamp(14.0 / std::max(14.0, speed), 0.22, 1.0);
-  const double maxDelta = (edgeGuard ? 0.60 : (turnAssist ? 0.55 : 0.42)) * speedAuthority;
+  const double speedAuthority = clamp((lvl >= 3 ? 22.0 : 14.0) / std::max(14.0, speed), lvl >= 2 ? 0.32 : 0.22, 1.0);
+  const double maxDelta = (edgeGuard ? kEdgeDelta[lvl] : (turnAssist ? std::max(kMaxDelta[lvl], 0.55) : kMaxDelta[lvl])) * speedAuthority;
   const double wantAssistSteer = clamp((idealSteer - userSteer) * steerGain, -maxDelta, maxDelta);
   const double steerAlpha = 1.0 - std::exp(-dt * (edgeGuard ? 9.5 : 8.0));
   const double nextSteer = smoothSteer_ + (wantAssistSteer - smoothSteer_) * steerAlpha;
-  const double maxStep = (edgeGuard ? 2.2 : 1.4) * dt;
+  const double maxStep = (edgeGuard ? 2.4 : (lvl >= 2 ? 1.9 : 1.4)) * dt;
   smoothSteer_ += clamp(nextSteer - smoothSteer_, -maxStep, maxStep);
   const double appliedSteer = clamp(smoothSteer_, -maxDelta, maxDelta);
   if (std::abs(appliedSteer) > 0.004) {
@@ -441,11 +501,36 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
     }
   };
 
-  // Check current lane speed limit: prevent reckless overspeed (> +18 km/h over posted limit) gently.
-  if (std::isfinite(lane->limit) && lane->limit > 2.0) {
-    const double softLimit = lane->limit + 2.5;
-    if (speed > softLimit + 2.5) {
-      considerCap(softLimit, 28.0, "limit");
+  // Classify road environment (city street vs country road vs motorway / Autobahn acceleration lane)
+  const bool edgeUrban = lane->edge && ((lane->edge->flags & EF_URBAN) != 0 || lane->edge->cls == RESIDENTIAL || lane->edge->cls == LIVING_STREET);
+  const bool edgeMotorway = lane->edge && (lane->edge->cls == MOTORWAY || lane->edge->cls == MOTORWAY_LINK || lane->edge->cls == TRUNK || lane->edge->cls == TRUNK_LINK);
+  bool mergingToFast = edgeMotorway;
+  if (!mergingToFast) {
+    Connector* nxt = pickOnward(*lane, route, indicator, exitBias, nullptr);
+    if (nxt && nxt->to && nxt->to->edge) {
+      const int ncls = nxt->to->edge->cls;
+      if (ncls == MOTORWAY || ncls == TRUNK || (std::isfinite(nxt->to->limit) && nxt->to->limit >= 27.5)) mergingToFast = true;
+    }
+  }
+  const bool isMotorwayContext = mergingToFast || (std::isfinite(lane->limit) && lane->limit >= 28.5) || (!std::isfinite(lane->limit) && !edgeUrban);
+  const bool isTownContext = !isMotorwayContext && (edgeUrban || (std::isfinite(lane->limit) && lane->limit <= 16.7));
+
+  // Effective speed-limit rule (`limit` | `city50` | `free`)
+  double effectiveRuleLimit = 1e9;
+  if (!freeSpeed) {
+    if (std::isfinite(lane->limit) && lane->limit > 2.0) effectiveRuleLimit = lane->limit;
+    if (city50Rule && isTownContext) {
+      effectiveRuleLimit = std::min(effectiveRuleLimit, 50.0 / 3.6);
+    }
+  }
+
+  // Enforce current road speed limit according to configured rule (`free` skips straight-road speed caps!)
+  if (!freeSpeed && std::isfinite(effectiveRuleLimit) && effectiveRuleLimit < 1e8) {
+    const double allowance = city50Rule ? 0.35 : (lvl >= 2 ? 0.8 : 2.5);
+    const double softLimit = effectiveRuleLimit + allowance;
+    const double triggerPad = city50Rule ? 0.45 : (lvl >= 2 ? 1.0 : 2.5);
+    if (speed > softLimit + triggerPad) {
+      considerCap(softLimit, city50Rule ? 18.0 : 28.0, "limit");
     }
   }
 
@@ -475,9 +560,9 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
         pLane = nullptr;
       } else {
         pLane = pConn->to;
-        if (pLane && std::isfinite(pLane->limit) && pLane->limit > 2.0 && speed > pLane->limit + 3.0) {
+        if (!freeSpeed && pLane && std::isfinite(pLane->limit) && pLane->limit > 2.0 && speed > pLane->limit + (city50Rule ? 1.0 : 3.0)) {
           // Upcoming lower speed-limit zone (e.g. off-ramp or town entrance): start slowing smoothly before entering!
-          considerCap(pLane->limit + 1.5, std::max(1.5, distWalked - 2.0), "limit");
+          considerCap(pLane->limit + (city50Rule ? 0.4 : 1.5), std::max(1.5, distWalked - 2.0), "limit");
         }
         pConn = nullptr;
       }
@@ -549,13 +634,88 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   state_.safeSpeed = limitingSafeSpeed;
   state_.reqDecel = worstReqDecel;
 
+  // Compute effective cruise target speed for HUD telemetry & human-like throttle modulation
+  const double defaultCruise = isMotorwayContext ? 36.11 : (isTownContext ? 13.89 : 25.0);
+  double cruiseTarget = std::min(limitingSafeSpeed, std::isfinite(effectiveRuleLimit) && effectiveRuleLimit < 1e8 ? effectiveRuleLimit : defaultCruise);
+  if (freeSpeed) {
+    cruiseTarget = std::min(limitingSafeSpeed, std::max(speed, defaultCruise));
+  }
+  state_.targetSpeed = cruiseTarget;
+
   // ---------------------------------------------------------------------------
-  // 3. Calm early throttle taper, proportional brake-assist & autonomous braking
+  // 3. Human-like throttle / RPM modulation (`smooth` | `rare` | `off`)
+  // ---------------------------------------------------------------------------
+  const double userThrottle = drive.throttle;
+  const double userBrake = drive.brake;
+  if (!thrOff && userBrake < 0.02 && worstReqDecel < 0.70 && drive.gear >= 0) {
+    // Context-aware proportional pedal envelope:
+    //  - In town: calm, civil partial throttle (never floors/redlines in town!)
+    //  - Rural road: moderate proportional throttle
+    //  - Motorway / Autobahn acceleration slip road: strong progressive throttle to merge cleanly
+    const double maxCtxThr = isMotorwayContext ? 0.86 : (isTownContext ? 0.36 : 0.58);
+    const double speedDeficit = cruiseTarget - speed;
+
+    if (thrSmooth) {
+      // Smooth human-like modulation proportional to actual acceleration need
+      const double denom = isMotorwayContext ? 12.0 : (isTownContext ? 6.5 : 9.0);
+      double wantAutoThr = 0.0;
+      if (lvl >= 2 && speedDeficit > 0.35) {
+        // Strong / Near-full actively holds cruise speed with gentle proportional pedal
+        wantAutoThr = clamp(speedDeficit / denom, 0.0, maxCtxThr);
+        if (speedDeficit < 2.2) wantAutoThr *= clamp(speedDeficit / 2.2, 0.25, 1.0);
+      } else if (lvl == 1 && speed > 1.5 && userThrottle > 0.02 && speedDeficit > 0.2) {
+        // Balanced: shapes digital keyboard input into realistic proportional human throttle
+        wantAutoThr = clamp(std::min(userThrottle, maxCtxThr), 0.0, maxCtxThr);
+      }
+
+      const double thrRate = wantAutoThr > smoothThrottle_ ? (isMotorwayContext ? 4.5 : 3.2) : 7.5;
+      smoothThrottle_ += (wantAutoThr - smoothThrottle_) * (1.0 - std::exp(-dt * thrRate));
+      if (smoothThrottle_ < 0.01 && wantAutoThr == 0.0) smoothThrottle_ = 0.0;
+
+      // Shape raw digital full-throttle in town / rural zones when not in `free` speed rule & not minimal assist
+      if (userThrottle > 0.02) {
+        if (!freeSpeed && lvl >= 1) {
+          const double shapedCap = isMotorwayContext ? 0.90 : (isTownContext ? 0.40 : 0.64);
+          const double shaped = std::min(userThrottle, shapedCap);
+          drive.throttle = std::max(shaped, lvl >= 2 ? smoothThrottle_ : 0.0);
+        } else {
+          drive.throttle = std::max(userThrottle, lvl >= 2 ? smoothThrottle_ : 0.0);
+        }
+      } else if (lvl >= 2 && smoothThrottle_ > 0.015) {
+        drive.throttle = smoothThrottle_;
+      }
+      state_.throttleAssist = drive.throttle;
+    } else if (thrRare) {
+      // Rare / sparse gentle throttle nudges: coasts mostly, only nudges briefly when dropping >14% below target
+      const double lowThresh = cruiseTarget * 0.86;
+      const double hiThresh = cruiseTarget * 0.97;
+      if (lvl >= 1 && speed > 1.2) {
+        if (speed < lowThresh) rareNudgeActive_ = true;
+        else if (speed >= hiThresh) rareNudgeActive_ = false;
+      } else {
+        rareNudgeActive_ = false;
+      }
+      const double wantRare = (rareNudgeActive_ && userThrottle < 0.02) ? (isTownContext ? 0.22 : (isMotorwayContext ? 0.44 : 0.30)) : 0.0;
+      smoothThrottle_ += (wantRare - smoothThrottle_) * (1.0 - std::exp(-dt * 4.0));
+      if (smoothThrottle_ > 0.015 && userThrottle < 0.02) {
+        drive.throttle = smoothThrottle_;
+        state_.throttleAssist = drive.throttle;
+      }
+    }
+  } else {
+    smoothThrottle_ *= std::max(0.0, 1.0 - dt * 10.0);
+    rareNudgeActive_ = false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Calm early throttle taper, proportional brake-assist & autonomous braking
   // ---------------------------------------------------------------------------
   const double neededBrake = clamp(worstReqDecel / std::max(1.0, aBrakeMax), 0.0, 1.0);
-  const double userBrake = drive.brake;
   double targetAutoBrake = 0.0;
   double brakeCoeff = 1.0;
+
+  const double autoBrakeMin = kAutoBrakeMin[lvl];
+  const double taperMin = std::max(0.45, autoBrakeMin - 0.40);
 
   if (userBrake > 0.02 && worstReqDecel > 0.65) {
     // User is actively braking for an upcoming bend/hazard: scale braking proportionally to what is actually needed!
@@ -568,14 +728,14 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
       brakeCoeff = clamp(neededBrake / std::max(0.02, userBrake), 0.65, 1.0);
       targetAutoBrake = userBrake;
     }
-  } else if (worstReqDecel > 0.85) {
+  } else if (worstReqDecel > taperMin) {
     // Approaching a bend, speed-limit drop, or obstacle too fast:
-    // taper throttle early and smoothly (0.85..1.35 m/s^2), then apply proportional autonomous braking (> 1.25 m/s^2).
-    const double throttleScale = clamp(1.0 - (worstReqDecel - 0.85) / 0.50, 0.0, 1.0);
+    // taper throttle early and smoothly, then apply proportional autonomous braking above `autoBrakeMin`.
+    const double throttleScale = clamp(1.0 - (worstReqDecel - taperMin) / std::max(0.35, autoBrakeMin - taperMin + 0.15), 0.0, 1.0);
     drive.throttle *= throttleScale;
-    if (worstReqDecel > 1.25) {
+    if (worstReqDecel > autoBrakeMin) {
       drive.throttle = 0.0;
-      const double excessBrake = clamp((worstReqDecel - 1.05) / (aBrakeMax * 0.68), 0.12, 1.0);
+      const double excessBrake = clamp((worstReqDecel - (autoBrakeMin - 0.20)) / (aBrakeMax * 0.68), 0.12, 1.0);
       targetAutoBrake = std::max(neededBrake, excessBrake);
       brakeCoeff = 1.0 + targetAutoBrake;
       if (brakeReason.empty()) brakeReason = "overspeed";

@@ -153,7 +153,7 @@ void SemiAutoGuide::update(const SemiAutoState& st, bool visible, double time, c
 
   std::get<Color>(uColor_->value).copy(guideColor(st));
   uTime_->value = time;
-  uAlpha_->value = st.active ? 0.80 : 0.45;
+  uAlpha_->value = st.active ? 0.84 : 0.62;
   group->visible = true;
 }
 

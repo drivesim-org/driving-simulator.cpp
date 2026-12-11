@@ -165,6 +165,21 @@ void Hud::showSettings(std::function<void()> back) {
   check(t("autopilotAssist"), s.autopilotAssist, [sp](bool v) { sp->autopilotAssist = v; });
   check(t("semiAutopilot"), s.semiAutopilot, [sp](bool v) { sp->semiAutopilot = v; });
   target.append(el("p", "note", t("semiAutopilotNote")));
+  select(t("semiAutoLevel"), s.semiAutoLevel,
+         {{"minimal", t("semiAutoLvlMinimal")}, {"balanced", t("semiAutoLvlBalanced")}, {"strong", t("semiAutoLvlStrong")}, {"nearFull", t("semiAutoLvlNearFull")}},
+         [sp](const std::string& v) { sp->semiAutoLevel = v; });
+  select(t("semiAutoPath"), s.semiAutoPath,
+         {{"always", t("semiAutoPathAlways")}, {"active", t("semiAutoPathActive")}, {"off", t("semiAutoPathOff")}},
+         [sp](const std::string& v) { sp->semiAutoPath = v; });
+  select(t("semiAutoSpeedRule"), s.semiAutoSpeedRule,
+         {{"limit", t("semiAutoSpdLimit")}, {"city50", t("semiAutoSpdCity50")}, {"free", t("semiAutoSpdFree")}},
+         [sp](const std::string& v) { sp->semiAutoSpeedRule = v; });
+  select(t("semiAutoLaneRule"), s.semiAutoLaneRule,
+         {{"lane", t("semiAutoLaneKeep")}, {"center", t("semiAutoLaneCenter")}},
+         [sp](const std::string& v) { sp->semiAutoLaneRule = v; });
+  select(t("semiAutoThrottle"), s.semiAutoThrottle,
+         {{"smooth", t("semiAutoThrSmooth")}, {"rare", t("semiAutoThrRare")}, {"off", t("semiAutoThrOff")}},
+         [sp](const std::string& v) { sp->semiAutoThrottle = v; });
   // the simulator's chores left out (game/arcadedrive.ts) and the road physics off (sim/ground.ts) – also in the arcade panel
   check(t("arcadeDrive"), s.arcadeDrive, [sp](bool v) { sp->arcadeDrive = v; });
   target.append(el("p", "note", t("arcadeDriveNote")));

@@ -59,6 +59,11 @@ struct SemiAutoState {
   bool hasAdjRight = false;
   /** 2.7.2: distance to detected lead vehicle in lane (m; large if clear) */
   double leadGap = 1e9;
+  /** 2.7.3: applied throttle assist/modulation (0..1) and effective target speed (m/s) */
+  double throttleAssist = 0;
+  double targetSpeed = 1e9;
+  /** 2.7.3: true when riding smoothly toward carriageway center on an empty two-way road (`laneRule == "center"`) */
+  bool centerBiased = false;
 };
 
 struct SemiAutoOptions {
@@ -70,6 +75,14 @@ struct SemiAutoOptions {
   double grip = 1.0;
   /** active turn signal (-1 left, 0 off, +1 right): yields lane centering during lane change / turn */
   int indicator = 0;
+  /** 2.7.3: assistance strength ('minimal' | 'balanced' | 'strong' | 'nearFull') */
+  std::string level = "balanced";
+  /** 2.7.3: speed-limit adherence ('limit' | 'city50' | 'free') */
+  std::string speedRule = "limit";
+  /** 2.7.3: lane keeping discipline ('lane' | 'center') */
+  std::string laneRule = "lane";
+  /** 2.7.3: throttle & RPM modulation ('smooth' | 'rare' | 'off') */
+  std::string throttleMode = "smooth";
 };
 
 class SemiAutopilot {
@@ -96,6 +109,9 @@ class SemiAutopilot {
   std::array<float, 2 * 96> sampleDir_{};
   double smoothSteer_ = 0;
   double smoothBrake_ = 0;
+  double smoothThrottle_ = 0;
+  double smoothCenterBias_ = 0;
+  bool rareNudgeActive_ = false;
   SelfDriving me_;
 
   /**

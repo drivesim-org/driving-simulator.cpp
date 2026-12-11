@@ -116,7 +116,7 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> words) {
 bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numbers.begin(), numbers.end(), v) != numbers.end(); }
 
 /** every setting by its name (and the two that are settings no more, or not always there) */
-const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "experimentalModels", "drivetrainView", "arcadeDrive",      "evenRoads",      "fuelSim",
+const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
                              "musicVolume",  "runSpeed",       "steerSensitivity", "speedGentle", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
@@ -139,6 +139,11 @@ Settings merge(const Json& parsed) {
   take(parsed, "limiter", s.limiter);
   take(parsed, "autopilotAssist", s.autopilotAssist);
   take(parsed, "semiAutopilot", s.semiAutopilot);
+  take(parsed, "semiAutoLevel", s.semiAutoLevel);
+  take(parsed, "semiAutoPath", s.semiAutoPath);
+  take(parsed, "semiAutoSpeedRule", s.semiAutoSpeedRule);
+  take(parsed, "semiAutoLaneRule", s.semiAutoLaneRule);
+  take(parsed, "semiAutoThrottle", s.semiAutoThrottle);
   take(parsed, "experimentalModels", s.experimentalModels);
   take(parsed, "drivetrainView", s.drivetrainView);
   take(parsed, "arcadeDrive", s.arcadeDrive);
@@ -327,6 +332,11 @@ Settings merge(const Json& parsed) {
   }
   if (!oneOf(s.transmission, {"assist", "manual", "automatic"})) s.transmission = d.transmission;
   if (!oneOf(s.drivetrainView, {"shift", "always", "never"})) s.drivetrainView = d.drivetrainView;
+  if (!oneOf(s.semiAutoLevel, {"minimal", "balanced", "strong", "nearFull"})) s.semiAutoLevel = d.semiAutoLevel;
+  if (!oneOf(s.semiAutoPath, {"always", "active", "off"})) s.semiAutoPath = d.semiAutoPath;
+  if (!oneOf(s.semiAutoSpeedRule, {"limit", "city50", "free"})) s.semiAutoSpeedRule = d.semiAutoSpeedRule;
+  if (!oneOf(s.semiAutoLaneRule, {"lane", "center"})) s.semiAutoLaneRule = d.semiAutoLaneRule;
+  if (!oneOf(s.semiAutoThrottle, {"smooth", "rare", "off"})) s.semiAutoThrottle = d.semiAutoThrottle;
   if (!oneOf(s.quality, {"verylow", "low", "medium", "high", "ultra", "nomercy", "custom"})) s.quality = d.quality;
   // (stored before there were advanced graphics settings: what the level gave then)
   if (!truthy(graphics)) {
@@ -427,6 +437,11 @@ std::string textOf(const Settings& s) {
   flag("limiter", s.limiter);
   flag("autopilotAssist", s.autopilotAssist);
   if (s.semiAutopilot) flag("semiAutopilot", s.semiAutopilot);
+  if (s.semiAutoLevel != "balanced") str("semiAutoLevel", s.semiAutoLevel);
+  if (s.semiAutoPath != "always") str("semiAutoPath", s.semiAutoPath);
+  if (s.semiAutoSpeedRule != "limit") str("semiAutoSpeedRule", s.semiAutoSpeedRule);
+  if (s.semiAutoLaneRule != "lane") str("semiAutoLaneRule", s.semiAutoLaneRule);
+  if (s.semiAutoThrottle != "smooth") str("semiAutoThrottle", s.semiAutoThrottle);
   if (s.experimentalModels) flag("experimentalModels", s.experimentalModels);
   if (s.drivetrainView != "shift") str("drivetrainView", s.drivetrainView);
   flag("arcadeDrive", s.arcadeDrive);
