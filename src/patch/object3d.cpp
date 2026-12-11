@@ -4,7 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "patch/garage.h"  // (2.6 lane g)
+#include "patch/garage.h"
+#include "patch/placedped.h"  // (2.6 lane g)
 #include "world/assets.h"
 
 namespace fs::patch {
@@ -38,6 +39,7 @@ std::array<Vec3, 3> objectAxes(double yaw, double pitch, double roll) {
 std::array<double, 6> objectBounds(const TileObject& o, const std::array<double, 6>* fallback) {
   // --- 2.6 lane g --- (a garage fills the box its record says: patch/garage.h)
   if (isGarage(o) && !hasModel(o)) return garageBounds(garageFrom(o.p));
+  if (isPlacedPed(o) && !hasModel(o)) return placedPedBounds(placedPedFrom(o.p));
   // --- 2.6 lane g: end ---
   if (fallback && !hasModel(o)) return *fallback;
   if (hasModel(o)) {

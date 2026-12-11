@@ -29,6 +29,8 @@ std::string areaNumbers(const Json& rule);
 
 /** Is it an outline an area can have: at least three corners, none of them twice in a row, an area of 4 m² or more? */
 bool outlineOk(const std::vector<double>& ring);
+/** (2.8.0) Same for a small draped texture patch (e.g. a 40×40 cm tile fragment): edges >= 0.10 m, area >= 0.01 m². */
+bool patchOutlineOk(const std::vector<double>& ring);
 
 /** A sign to put up where a road crosses the edge of a zone. */
 struct ZoneSign {

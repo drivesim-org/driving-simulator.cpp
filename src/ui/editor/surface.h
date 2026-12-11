@@ -64,8 +64,15 @@ class SurfaceUi {
   /** the tool that takes the next tap: '' none | 'put' (the picture `asset` goes onto what is tapped) */
   std::string tool;
   std::string asset;
-  /** the side of the square a tap on the bare ground makes (metres) */
+  /** the side of the square a tap on the bare ground (or a patch piece) makes (metres; down to 0.10 m = 10 cm) */
   double square = 12;
+  /** (2.8.0) drop a draped texture piece anywhere (even on roads/pavements) instead of retexturing the whole road */
+  bool patchMode = false;
+  /** (2.8.0) random sub-crop UV offset [0..1) inside the texture on each dropped patch */
+  bool randomCrop = true;
+  /** (2.8.0) how many distinct random-crop pieces to scatter on one tap (1, 3, 5, 8) */
+  int patchCount = 1;
+  uint32_t cropSeq = 1;
 
   /** under the inspector of one thing: its surfaces */
   void extra(const dom::El& into, const Thing& thing);

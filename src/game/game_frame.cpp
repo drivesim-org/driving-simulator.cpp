@@ -10,7 +10,8 @@
 #include "audio/speech.h"
 #include "core/geom.h"
 #include "core/js.h"
-#include "game/game_openables.h"  // (2.6 lane g)
+#include "game/game_openables.h"
+#include "game/game_placedpeds.h"  // (2.6 lane g)
 #include "game/address.h"
 #include "game/arcadedrive.h"
 #include "game/clock.h"
@@ -384,6 +385,7 @@ void Game::frameStep(double now) {
   if (spawnCars) spawnCars->frame();
   footFlyFrame();
   openablesFrame(*this, dt);  // (2.6 lane g: the doors move on; in a replay they stand as they did)
+  placedPedsFrame(*this, dt, now);  // (2.8.0: placed posed / periodic / zone pedestrians)
 
   // the road network around where things happen (it may come in pieces), and the signal heads of what is loaded
   if (state == "placing") app.map->update(spawn->x, spawn->z, 40);

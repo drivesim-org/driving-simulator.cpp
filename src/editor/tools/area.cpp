@@ -61,6 +61,16 @@ bool outlineOk(const std::vector<double>& ring) {
   return patch::ringArea(ring) >= 4;
 }
 
+bool patchOutlineOk(const std::vector<double>& ring) {
+  if (ring.size() < 6 || ring.size() % 2 != 0) return false;
+  const size_t n = ring.size() / 2;
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    if (std::hypot(ring[i * 2] - ring[j * 2], ring[i * 2 + 1] - ring[j * 2 + 1]) < 0.1) return false;
+  }
+  return patch::ringArea(ring) >= 0.01;
+}
+
 std::vector<int> roadsIn(const World& world, const std::vector<double>& ring) {
   std::vector<int> out;
   if (ring.size() < 6) return out;

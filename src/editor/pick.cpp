@@ -216,7 +216,7 @@ std::optional<Thing> pickThing(const Vector3& origin, const Vector3& dir, const 
         const TileObject& o = h.objects[i];
         // (2.7.0 lane trees: replaced trees are picked under filter.trees by their trunk, not by their crown box)
         if (patch::isTreeModel(o)) continue;
-        if (patch::hasModel(o) || o.k == "garage") {  // (2.6 lane g: a garage is met where its box is)
+        if (patch::hasModel(o) || o.k == "garage" || o.k == "ped") {  // (2.6 lane g / 2.8.0: garage & placed pedestrian met by their box)
           patch::ObjectBox box = patch::objectBox(o);
           // (a finger is not a needle: a thin model – a window flat on a wall – is met a hand's width round it)
           const double far = std::hypot(box.c[0] - origin.x, box.c[1] - origin.y, box.c[2] - origin.z);

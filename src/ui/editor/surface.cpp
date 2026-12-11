@@ -96,7 +96,14 @@ void SurfaceUi::extra(const dom::El& into, const Thing& thing) {
     });
     turned.dataset("act", "surf-turn");
     turned.dataset("part", part);
-    ctl.append(less, el("output", "", jsNumberText(metres) + " m · " + jsNumberText(turn) + "°"), more, turned);
+    const dom::El reroll = iconButton("ed-step", "brush", t("ed.t26.surf.reroll"), t("ed.t26.surf.rerollTip"), [this, thing, part] {
+      cropSeq = cropSeq * 1664525u + 1013904223u;
+      rerollSurfaceCrop(*host.editor, thing, part, cropSeq ? cropSeq : 1u);
+      again();
+    });
+    reroll.dataset("act", "surf-reroll");
+    reroll.dataset("part", part);
+    ctl.append(less, el("output", "", jsNumberText(metres) + " m · " + jsNumberText(turn) + "°"), more, turned, reroll);
     size.append(el("label", "", t("ed.asset.tile")), ctl);
     box.append(size);
   }
@@ -120,6 +127,30 @@ bool SurfaceUi::tapped(double x, double y, double z) {
   if (tool != "put" || asset.empty()) return false;
   Editor& ed = *host.editor;
   const std::string id = asset;
+  // (2.8.0) Patch piece mode: place 1 or several draped sub-rect texture fragments directly at (x, z) — even on roads/sidewalks!
+  if (patchMode) {
+    cropSeq = cropSeq * 1664525u + 1013904223u;
+    const uint32_t seed = cropSeq ? cropSeq : 1u;
+    bool ok = false;
+    if (patchCount > 1) {
+      const double spread = std::max(square * 1.4, square * std::sqrt(static_cast<double>(patchCount)) * 0.75);
+      ok = scatterSurfacePatches(ed, x, z, square, patchCount, spread, id, 0, seed) > 0;
+    } else if (randomCrop) {
+      uint32_t r = seed;
+      const auto next01 = [&]() {
+        r ^= r << 13;
+        r ^= r >> 17;
+        r ^= r << 5;
+        return static_cast<double>(r & 0x00ffffffu) / static_cast<double>(0x01000000u);
+      };
+      ok = addSurfacePatch(ed, surfaceSquare(x, z, square), id, 0, std::round(next01() * 360.0), next01(), next01());
+    } else {
+      ok = addSurfacePatch(ed, surfaceSquare(x, z, square), id, 0, 0, 0, 0);
+    }
+    // Keep patch tool armed when scattering/stamping so multiple patches can be placed rapidly (cancel closes it)
+    done(ok, "both");
+    return true;
+  }
   cancel();
   // what lies there: looked at straight from above
   ed.tap(Vector3(x, y + 60, z), Vector3(0, -1, 0));
@@ -145,8 +176,20 @@ bool SurfaceUi::tapped(double x, double y, double z) {
     done(setSurface(ed, thing, "both", id), "both");
     return true;
   }
-  // the bare ground: a square of the picture, an area like any other
-  done(addSurface(ed, surfaceSquare(x, z, square), "ground", id), "ground");
+  // the bare ground: a square of the picture (uses draped patch if < 2 m or random crop is on)
+  if (square < 2.0 || randomCrop) {
+    cropSeq = cropSeq * 1664525u + 1013904223u;
+    uint32_t r = cropSeq ? cropSeq : 1u;
+    const auto next01 = [&]() {
+      r ^= r << 13;
+      r ^= r >> 17;
+      r ^= r << 5;
+      return static_cast<double>(r & 0x00ffffffu) / static_cast<double>(0x01000000u);
+    };
+    done(addSurfacePatch(ed, surfaceSquare(x, z, square), id, 0, 0, randomCrop ? next01() : 0.0, randomCrop ? next01() : 0.0), "ground");
+  } else {
+    done(addSurface(ed, surfaceSquare(x, z, square), "ground", id), "ground");
+  }
   return true;
 }
 
@@ -186,13 +229,36 @@ void SurfaceUi::toolBar(const dom::El& into) {
       }
     bar.append(set);
   }
+  const dom::El patchBtn = iconButton(std::string("ed-choice ed-small") + (patchMode ? " on" : ""), "", t("ed.t26.surf.patchMode"), t("ed.t26.surf.patchModeTip"), [this] {
+    patchMode = !patchMode;
+    if (patchMode && square > 2.0) square = 0.4;
+    again();
+  });
+  patchBtn.dataset("act", "surf-patch-mode");
+  const dom::El cropBtn = iconButton(std::string("ed-choice ed-small") + (randomCrop ? " on" : ""), "", t("ed.t26.surf.randomCrop"), "", [this] {
+    randomCrop = !randomCrop;
+    again();
+  });
+  cropBtn.dataset("act", "surf-random-crop");
+  const dom::El cm40 = iconButton(std::string("ed-choice ed-small") + (std::abs(square - 0.4) < 0.02 ? " on" : ""), "", "40 cm", "", [this] {
+    square = 0.4;
+    patchMode = true;
+    again();
+  });
+  cm40.dataset("act", "surf-40cm");
+  const dom::El cntBtn = iconButton("ed-choice ed-small", "", t("ed.t26.surf.pieces", {{"n", static_cast<double>(patchCount)}}), "", [this] {
+    patchCount = patchCount == 1 ? 3 : patchCount == 3 ? 5 : patchCount == 5 ? 8 : 1;
+    if (patchCount > 1) patchMode = true;
+    again();
+  });
+  cntBtn.dataset("act", "surf-patch-count");
   const dom::El less = iconButton("ed-step", "", "−", t("ed.t26.surf.squareLess"), [this] {
-    square = std::max(2.0, square / 1.5);
+    square = square <= 0.2 ? 0.1 : square <= 1.0 ? std::round((square - 0.1) * 10.0) / 10.0 : std::max(0.1, std::round((square / 1.5) * 10.0) / 10.0);
     again();
   });
   less.dataset("act", "surf-square-less");
   const dom::El more = iconButton("ed-step", "", "+", t("ed.t26.surf.squareMore"), [this] {
-    square = std::min(200.0, square * 1.5);
+    square = square < 1.0 ? std::round((square + 0.1) * 10.0) / 10.0 : std::min(200.0, std::round((square * 1.5) * 10.0) / 10.0);
     again();
   });
   more.dataset("act", "surf-square-more");
@@ -201,7 +267,8 @@ void SurfaceUi::toolBar(const dom::El& into) {
     again();
   });
   no.dataset("act", "surf-cancel");
-  bar.append(less, el("output", "", jsNumberText(std::round(square)) + " m"), more, no);
+  const std::string szLabel = square < 1.0 ? (std::to_string(static_cast<int>(std::lround(square * 100.0))) + " cm") : (jsNumberText(std::round(square * 10.0) / 10.0) + " m");
+  bar.append(patchBtn, cropBtn, cm40, cntBtn, less, el("output", "", szLabel), more, no);
   into.append(bar);
 }
 

@@ -62,8 +62,8 @@ int takeAssets(PatchDoc& doc, bool keep, std::string* why = nullptr);
  * know, gives none.
  */
 std::vector<SurfacePicture> surfacePictures(const PatchSet& set);
-/** A `tex` record: `{"a", "m", "r", "on"}` and, where given, `of` (what it was made for) and `l` (the line it runs along). */
-Json texRecord(const std::string& asset, double metres, double turnDeg, const std::string& on, const std::string& of = "", const std::vector<double>& along = {});
+/** A `tex` record: `{"a", "m", "r", "on"}` and, where given, `of` (what it was made for), `l` (the line it runs along), and (2.8.0) `uo`/`vo` UV crop offset + `patch` draped fragment flag. */
+Json texRecord(const std::string& asset, double metres, double turnDeg, const std::string& on, const std::string& of = "", const std::vector<double>& along = {}, double uo = 0, double vo = 0, bool patch = false);
 // --- lane t: end ---
 
 // --- things drawn with a model ---

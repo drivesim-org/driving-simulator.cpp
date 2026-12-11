@@ -49,7 +49,8 @@ bool Editor::selectArea(const std::string& p) {
 }
 
 bool Editor::addArea(const std::vector<double>& outline, const Json& rule) {
-  if (!outlineOk(outline) || !(host_.map && host_.map->pieces)) return false;
+  const bool isTex = rule.isObject() && rule.at("tex").isObject();
+  if (!(isTex ? patchOutlineOk(outline) : outlineOk(outline)) || !(host_.map && host_.map->pieces)) return false;
   const patch::Op o = areaOp(session.newThingId(), outline, rule);
   Step s;
   s.label = "ed.step.add";
@@ -86,7 +87,8 @@ bool Editor::setAreaRule(const std::string& name, const Json& value) {
 }
 
 bool Editor::setAreaOutline(const std::vector<double>& outline) {
-  if (!selected || selected->kind != "area" || !selected->editable() || !outlineOk(outline)) return false;
+  const bool isTex = selected && selected->record.at("rule").at("tex").isObject();
+  if (!selected || selected->kind != "area" || !selected->editable() || !(isTex ? patchOutlineOk(outline) : outlineOk(outline))) return false;
   const Thing t = *selected;
   std::vector<double> was;
   if (t.record.at("p").isArray())

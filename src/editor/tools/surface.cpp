@@ -93,6 +93,9 @@ std::optional<SurfaceNow> surfaceNow(const Editor& ed, const Thing& thing, const
     now.asset = t.at("a").asStr();
     now.m = t.at("m").isNumber() ? t.at("m").number : 0;
     now.r = t.at("r").isNumber() ? t.at("r").number : 0;
+    now.uo = t.at("uo").isNumber() ? t.at("uo").number : 0;
+    now.vo = t.at("vo").isNumber() ? t.at("vo").number : 0;
+    now.patch = t.at("patch").isBool() && t.at("patch").boolean;
     return now;
   };
   if (thing.kind == "area") {
@@ -213,7 +216,7 @@ bool setSurface(Editor& ed, const Thing& thing, const std::string& part, const s
       if (rule.isObject() && rule.object.size() == 1 && rule.has("tex")) return ed.removeArea();
       return ed.setAreaRule("tex", Json());
     }
-    return ed.setAreaRule("tex", patch::texRecord(asset, metres, turn, part));
+    return ed.setAreaRule("tex", patch::texRecord(asset, metres, turn, part, "", {}, now ? now->uo : 0.0, now ? now->vo : 0.0, now && now->patch));
   }
 
   // a road, a junction: an area of its footprint, made for it
@@ -243,7 +246,7 @@ bool setSurface(Editor& ed, const Thing& thing, const std::string& part, const s
 }
 
 bool addSurface(Editor& ed, const std::vector<double>& outline, const std::string& on, const std::string& asset, double metres, double turn) {
-  if (!isPicture(asset) || (on != "ground" && on != "all" && on != "both") || !outlineOk(outline)) return false;
+  if (!isPicture(asset) || (on != "ground" && on != "all" && on != "both") || !patchOutlineOk(outline)) return false;
   if (!(metres > 0)) {
     const patch::AssetMeta* meta = patch::Assets::get().meta(asset);
     metres = meta && meta->tile > 0 ? meta->tile : 3;
@@ -253,9 +256,122 @@ bool addSurface(Editor& ed, const std::vector<double>& outline, const std::strin
   return ed.addArea(outline, rule);
 }
 
+bool addSurfacePatch(Editor& ed, const std::vector<double>& outline, const std::string& asset, double metres, double turn, double uo, double vo) {
+  if (!isPicture(asset) || !patchOutlineOk(outline)) return false;
+  if (!(metres > 0)) {
+    const patch::AssetMeta* meta = patch::Assets::get().meta(asset);
+    metres = meta && meta->tile > 0 ? meta->tile : 3;
+  }
+  const double u = uo - std::floor(uo);
+  const double v = vo - std::floor(vo);
+  Json rule = Json::makeObject();
+  rule.set("tex", patch::texRecord(asset, metres, turn, "both", "", {}, u, v, true));
+  return ed.addArea(outline, rule);
+}
+
+namespace {
+double hash01(uint32_t& s) {
+  s ^= s << 13;
+  s ^= s >> 17;
+  s ^= s << 5;
+  return static_cast<double>(s & 0x00ffffffu) / static_cast<double>(0x01000000u);
+}
+}  // namespace
+
+int scatterSurfacePatches(Editor& ed, double x, double z, double side, int count, double spread, const std::string& asset, double metres, uint32_t seed) {
+  if (!isPicture(asset) || count < 1 || !ed.host().map || !ed.host().map->pieces) return 0;
+  const double sz = std::clamp(side, 0.10, 200.0);
+  const int n = std::clamp(count, 1, 24);
+  if (!(metres > 0)) {
+    const patch::AssetMeta* meta = patch::Assets::get().meta(asset);
+    metres = meta && meta->tile > 0 ? meta->tile : 3;
+  }
+  uint32_t rng = seed ? seed : 0x9e3779b9u;
+  const double rad = std::max(sz * 0.8, spread);
+  Step step;
+  step.label = "ed.t26.step.patchScatter";
+  step.what = std::to_string(n);
+  patch::Ref lastRef;
+  std::vector<std::pair<double, double>> placed;
+  for (int i = 0; i < n; i++) {
+    double px = x, pz = z;
+    if (n > 1) {
+      // Golden-angle spiral distribution with gentle random jitter so pieces spread cleanly without stacking identically
+      for (int tries = 0; tries < 8; tries++) {
+        const double ang = i * 2.399963229728653 + (hash01(rng) - 0.5) * 0.55;
+        const double r = rad * std::sqrt((i + 0.35 + hash01(rng) * 0.45) / static_cast<double>(n));
+        const double cx = x + std::cos(ang) * r;
+        const double cz = z + std::sin(ang) * r;
+        bool clear = true;
+        for (const auto& [ox, oz] : placed)
+          if (std::hypot(cx - ox, cz - oz) < sz * 0.85) clear = false;
+        px = cx;
+        pz = cz;
+        if (clear) break;
+      }
+    }
+    placed.emplace_back(px, pz);
+    const double yaw = n > 1 ? hash01(rng) * 6.283185307179586 : 0.0;
+    const double uo = hash01(rng);
+    const double vo = hash01(rng);
+    const double turnDeg = std::round(hash01(rng) * 360.0);
+    const std::vector<double> ring = surfaceRect(px, pz, sz, sz, yaw);
+    if (!patchOutlineOk(ring)) continue;
+    patch::Op o;
+    o.op = "area";
+    o.id = ed.session.newThingId();
+    for (double v : ring) o.p.push_back(r2(v));
+    o.rule = Json::makeObject();
+    o.rule.set("tex", patch::texRecord(asset, metres, turnDeg, "both", "", {}, uo, vo, true));
+    lastRef = ed.session.madeRef("area", o.id);
+    step.ops.push_back(std::move(o));
+  }
+  const int made = static_cast<int>(step.ops.size());
+  if (!made) return 0;
+  return ed.apply(std::move(step), lastRef) ? made : 0;
+}
+
+bool rerollSurfaceCrop(Editor& ed, const Thing& thing, const std::string& part, uint32_t seed) {
+  const std::optional<SurfaceNow> now = surfaceNow(ed, thing, part);
+  if (!now || now->asset.empty() || thing.kind == "object") return false;
+  uint32_t rng = seed ? seed : 0x517cc1b7u;
+  const double uo = hash01(rng);
+  const double vo = hash01(rng);
+  if (thing.kind == "area") {
+    if (!ed.selected || ed.selected->kind != "area" || ed.selected->ref.p != thing.ref.p) {
+      if (!ed.selectArea(thing.ref.p)) return false;
+    }
+    return ed.setAreaRule("tex", patch::texRecord(now->asset, now->m, now->r, part, "", {}, uo, vo, now->patch));
+  }
+  if (!now->area.empty() && ed.selectArea(now->area)) {
+    Json tex = ed.selected->record.at("rule").at("tex");
+    tex.set("uo", Json(std::round(uo * 10000) / 10000));
+    tex.set("vo", Json(std::round(vo * 10000) / 10000));
+    const bool ok = ed.setAreaRule("tex", tex);
+    ed.select(thing);
+    return ok;
+  }
+  return false;
+}
+
 std::vector<double> surfaceSquare(double x, double z, double side) {
-  const double h = std::max(2.0, side) / 2;
+  const double h = std::max(0.10, side) / 2;
   return {x - h, z - h, x + h, z - h, x + h, z + h, x - h, z + h};
+}
+
+std::vector<double> surfaceRect(double x, double z, double w, double d, double yawRad) {
+  const double hw = std::max(0.10, w) * 0.5;
+  const double hd = std::max(0.10, d) * 0.5;
+  const double c = std::cos(yawRad), s = std::sin(yawRad);
+  const double cx[4] = {-hw, hw, hw, -hw};
+  const double cz[4] = {-hd, -hd, hd, hd};
+  std::vector<double> out;
+  out.reserve(8);
+  for (int i = 0; i < 4; i++) {
+    out.push_back(x + cx[i] * c - cz[i] * s);
+    out.push_back(z + cx[i] * s + cz[i] * c);
+  }
+  return out;
 }
 
 }  // namespace fs::ed

@@ -175,12 +175,15 @@ std::vector<SurfacePicture> surfacePictures(const PatchSet& set) {
     s.z1 = a.z1;
     if (t.at("l").isArray() && t.at("l").array.size() >= 4 && t.at("l").array.size() % 2 == 0)
       for (const Json& v : t.at("l").array) s.along.push_back(v.asNum());
+    if (t.at("uo").isNumber()) s.uo = t.at("uo").number;
+    if (t.at("vo").isNumber()) s.vo = t.at("vo").number;
+    if (t.at("patch").isBool()) s.patch = t.at("patch").boolean;
     out.push_back(std::move(s));
   }
   return out;
 }
 
-Json texRecord(const std::string& asset, double metres, double turnDeg, const std::string& on, const std::string& of, const std::vector<double>& along) {
+Json texRecord(const std::string& asset, double metres, double turnDeg, const std::string& on, const std::string& of, const std::vector<double>& along, double uo, double vo, bool patch) {
   Json t = Json::makeObject();
   t.set("a", Json(asset));
   if (metres > 0) t.set("m", Json(std::round(std::clamp(metres, 0.05, 500.0) * 100) / 100));
@@ -192,6 +195,9 @@ Json texRecord(const std::string& asset, double metres, double turnDeg, const st
     for (double v : along) l.push(Json(std::round(v * 100) / 100));
     t.set("l", std::move(l));
   }
+  if (std::abs(uo) > 1e-6) t.set("uo", Json(std::round(uo * 10000) / 10000));
+  if (std::abs(vo) > 1e-6) t.set("vo", Json(std::round(vo * 10000) / 10000));
+  if (patch) t.set("patch", Json(true));
   return t;
 }
 

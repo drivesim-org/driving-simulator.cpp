@@ -44,6 +44,10 @@ struct SurfaceNow {
   /** metres one picture covers (0: the asset's own), its turn in degrees */
   double m = 0;
   double r = 0;
+  /** (2.8.0) normalized UV sub-crop offset [0..1) and draped fragment flag */
+  double uo = 0;
+  double vo = 0;
+  bool patch = false;
 };
 
 /**
@@ -64,7 +68,15 @@ std::vector<double> surfaceOutline(const Editor& ed, const Thing& thing, const s
 bool setSurface(Editor& ed, const Thing& thing, const std::string& part, const std::string& asset, double metres = 0, double turn = 0);
 /** A picture on an outline of its own (x, z, …): an area made for it ('ground', 'all', 'both'), selected afterwards. */
 bool addSurface(Editor& ed, const std::vector<double>& outline, const std::string& on, const std::string& asset, double metres = 0, double turn = 0);
-/** A square of `side` metres round a place, as an outline (the tool "tap the ground"). */
+/** (2.8.0) A draped sub-rect texture patch (down to 10×10 cm, e.g. a 40×40 cm crop from a 50×50 m texture) at normalized UV offset (uo, vo). */
+bool addSurfacePatch(Editor& ed, const std::vector<double>& outline, const std::string& asset, double metres = 0, double turn = 0, double uo = 0, double vo = 0);
+/** (2.8.0) Scatter `count` distinct randomly-cropped sub-rect patches of size `side × side` around (x, z) in one undoable step. */
+int scatterSurfacePatches(Editor& ed, double x, double z, double side, int count, double spread, const std::string& asset, double metres = 0, uint32_t seed = 1);
+/** (2.8.0) Reroll the random UV crop (uo, vo) of the texture on `thing` / `part`. */
+bool rerollSurfaceCrop(Editor& ed, const Thing& thing, const std::string& part, uint32_t seed);
+/** A square of `side` metres round a place, as an outline (down to 0.10 m / 10 cm). */
 std::vector<double> surfaceSquare(double x, double z, double side);
+/** (2.8.0) A rotated rectangle `w × d` metres round (x, z), turned by `yawRad`. */
+std::vector<double> surfaceRect(double x, double z, double w, double d, double yawRad = 0);
 
 }  // namespace fs::ed

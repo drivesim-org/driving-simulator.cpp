@@ -109,7 +109,8 @@ class Outdoors;
 class NetIndex;
 class RouteOverlay;
 struct RailEditState;  // (2.4, lane t)
-struct OpenablesState;  // (2.6 lane g)
+struct OpenablesState;
+struct PlacedPedState;  // (2.6 lane g)
 class ParkedCarRenderer;
 class PedLightRenderer;
 struct PedPole;
@@ -1448,6 +1449,8 @@ class Game {
   // --- 2.6 lane g: the things that open – garages' doors, gates, doors on walls (game/game_openables.h) ---
   std::shared_ptr<OpenablesState> openables;
   // --- 2.6 lane g: end ---
+  // --- 2.8.0: editor-placed posed, periodic, and zone-bound pedestrians (game/game_placedpeds.h) ---
+  std::shared_ptr<PlacedPedState> placedPeds;
 };
 
 }  // namespace fs

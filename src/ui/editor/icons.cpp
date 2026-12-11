@@ -162,6 +162,8 @@ const Drawing DRAWINGS[] = {
     {"compare", "<rect x='3' y='5' width='8' height='14' rx='1'/><rect x='13' y='5' width='8' height='14' rx='1' stroke-dasharray='3 2'/>"},
     {"movie", "<rect x='3' y='5' width='18' height='14' rx='1'/><path d='M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4'/><path d='M10.5 9.5v5l4-2.5z'/>"},
     // --- end 2.6 lane c ---
+    // --- 2.8.0: placed pedestrian ---
+    {"person", "<circle cx='12' cy='5.5' r='2.5'/><path d='M12 8.5v6.5M8.5 11.5h7M12 15l-3 5.5M12 15l3 5.5'/>"},
 };
 
 }  // namespace

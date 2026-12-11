@@ -249,6 +249,12 @@ struct SurfacePicture {
   bool everywhere = false;
   /** x, z, …: the picture runs along this line (v along it, u across); empty: it lies as the map's axes, turned by `r` */
   std::vector<double> along;
+  // --- 2.8.0: sub-rect texture crop offset & draped fragment patch mode ---
+  /** normalized UV offset [0..1) inside the texture (e.g. a random 40×40 cm crop from a 50×50 m material) */
+  double uo = 0;
+  double vo = 0;
+  /** draped surface patch: clipped strictly to `ring` on top of roads/sidewalks/terrain without deleting road triangles */
+  bool patch = false;
 };
 /** The surfaces a `tex` may name with `on`: 'road' (the carriageway's materials), 'walk' (pavements, paths, cycle tracks), 'kerb', 'verge', 'all' (every material of the ground's mesh), 'ground' (the terrain), 'both' ('all' and 'ground'). */
 const std::vector<std::string>& surfaceParts();
