@@ -53,6 +53,24 @@ class AssetModels {
   std::shared_ptr<const gltf::Model> model(const std::string& id);
   /** how many things wait for their model's bytes */
   size_t waiting() const;
+  // --- 2.8.0: LRU GPU memory tracking, downscale decoding, and eviction for browser/WASM RAM budgets ---
+  /** Mark a texture or model asset as actively used this frame (updates LRU timestamp). */
+  void touch(const std::string& id);
+  /** Estimated GPU VRAM bytes held by live decoded textures in AssetModels (including mipmaps). */
+  size_t estimatedTextureBytes() const;
+  /** Number of decoded textures and built models currently resident in AssetModels. */
+  size_t residentTextures() const { return textures_.size(); }
+  size_t residentModels() const { return made_.size(); }
+  /**
+   * Evict least-recently-used textures & unreferenced models until texture VRAM <= `maxTextureBytes`
+   * and model count <= `maxModels`.  Returns how many entries were released.
+   */
+  size_t trimCache(size_t maxTextureBytes, size_t maxModels = 32);
+  /**
+   * Re-decode an existing texture asset in-place at a capped side resolution (`maxSide`, e.g. 512 or 1024 or 2048)
+   * without replacing the TexturePtr (zero shader recompiles / zero WebGL program leaks!).
+   */
+  bool setTextureMaxSide(const std::string& id, int maxSide);
 
  private:
   AssetModels();
@@ -60,10 +78,14 @@ class AssetModels {
     std::shared_ptr<const gltf::Model> model;
     ObjectPtr meshes;
     bool failed = false;
+    uint64_t lastUsed = 0;
   };
   std::unordered_map<std::string, Made> made_;
   std::unordered_map<std::string, std::vector<std::weak_ptr<Object3D>>> waiting_;
   std::unordered_map<std::string, TexturePtr> textures_;
+  std::unordered_map<std::string, uint64_t> texUsed_;
+  std::unordered_map<std::string, int> texMaxSide_;
+  uint64_t lruClock_ = 1;
   std::unordered_map<std::string, MaterialPtr> skins_;
   /** the model made from the bytes now here (false: none) */
   bool build(const std::string& id);

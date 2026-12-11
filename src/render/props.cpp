@@ -8,6 +8,7 @@
 #include "core/geom.h"
 #include "core/js.h"
 #include "engine/geometries.h"
+#include "patch/treemodel.h"
 #include "world/assets.h"
 #include "render/assetmodels.h"
 #include "render/tiles.h"
@@ -385,10 +386,14 @@ void PropRenderer::add(LoadedTile& tile) {
     }
     // (a kind that is none of the four has no mesh: such a tree is not drawn)
     const auto kindOf = [&trees](size_t i) { return jsInt32(trees[i * 5 + 4]); };
+    props.stockTrees.reserve(n);
     int counts[4] = {0, 0, 0, 0};
     for (size_t i = 0; i < n; i++) {
       const int kind = kindOf(i);
-      if (kind >= 0 && kind < 4) counts[kind]++;
+      if (kind >= 0 && kind < 4) {
+        counts[kind]++;
+        props.stockTrees.push_back({trees[i * 5], trees[i * 5 + 1], trees[i * 5 + 2], trees[i * 5 + 3], kind});
+      }
     }
     Matrix4 m4;
     Quaternion q;
@@ -519,11 +524,14 @@ void PropRenderer::add(LoadedTile& tile) {
     m->name = "objects:model";
     group->add(m);
   }
-  treeModels.add(tile.key, tile.header.objects);  // (2.6.13 lane trees)
+  for (const TileObject& o : tile.header.objects)
+    if (patch::isTreeModel(o)) props.manualTreeObjs.push_back(o);
+  syncTileLookTrees(tile.key, props);
   parked.add(tile, group);
   tile.group->add(group);
   perTile_[tile.key] = std::move(props);
   lookDirty_ = true;  // (2.6.x lane look, look-2)
+  lookTreesDirty_ = true;
 }
 
 void PropRenderer::remove(const LoadedTile& tile) {
@@ -538,6 +546,7 @@ void PropRenderer::remove(const LoadedTile& tile) {
     if (c->type == ObjectType::InstancedMesh) static_cast<InstancedMesh&>(*c).dispose();
   perTile_.erase(p);
   lookDirty_ = true;  // (2.6.x lane look, look-2)
+  lookTreesDirty_ = true;
 }
 
 void PropRenderer::setNight(double dark, bool pools, int detail, double visibility) {
@@ -600,6 +609,22 @@ void PropRenderer::update(double x, double z, double fx, double fz) {
       t.mesh->count = static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
     }
   }
+  // --- 2.8.0: check if any automatic Poly Haven tree models newly finished building ---
+  bool treeReadyChanged = false;
+  for (int k = 0; k < 4; k++) {
+    bool nowReady = false;
+    if (!lookTreeAssets_[static_cast<size_t>(k)].empty()) {
+      AssetModels::get().touch(lookTreeAssets_[static_cast<size_t>(k)]);
+      if (!AssetModels::get().ready(lookTreeAssets_[static_cast<size_t>(k)])) (void)AssetModels::get().instance(lookTreeAssets_[static_cast<size_t>(k)]);
+      nowReady = AssetModels::get().ready(lookTreeAssets_[static_cast<size_t>(k)]);
+    }
+    if (nowReady != lookTreeReady_[static_cast<size_t>(k)]) {
+      lookTreeReady_[static_cast<size_t>(k)] = nowReady;
+      treeReadyChanged = true;
+    }
+  }
+  if (treeReadyChanged || lookTreesDirty_) syncAllLookTrees();
+  // --- 2.8.0: end ---
   treeModels.density = density;  // (2.6.13 / 2.7.0 lane trees)
   treeModels.update(x, z, fx, fz);
   // --- 2.6.x lane look (look-2) ---
@@ -691,7 +716,16 @@ bool PropRenderer::lookMake(LookKind& k) {
 
 void PropRenderer::lookChoose(double x, double z) {
   bool made = false;
-  for (LookKind& k : look_) made = (k.parts.empty() && lookMake(k)) || made;
+  for (LookKind& k : look_) {
+    if (!k.parts.empty() && k.parts[0].first && k.parts[0].first->capacity() < static_cast<int>(lookNear)) {
+      for (auto& [mesh, at] : k.parts) {
+        lookGroup->remove(mesh);
+        mesh->dispose();
+      }
+      k.parts.clear();
+    }
+    made = (k.parts.empty() && lookMake(k)) || made;
+  }
   if (!made && !lookDirty_ && std::hypot(x - lookX_, z - lookZ_) < 6) return;
   lookDirty_ = false;
   lookX_ = x;
@@ -742,5 +776,81 @@ void PropRenderer::lookChoose(double x, double z) {
   }
 }
 // --- lane look: end ---
+
+// --- 2.8.0: Full Poly Haven world mode automatic 3D trees & radius-driven LODs ---
+void PropRenderer::setLookTrees(const std::array<std::string, 4>& assets, double radius) {
+  const double clamped = std::clamp(radius, 30.0, 250.0);
+  const bool radiusChanged = std::abs(clamped - lookTreeRadius_) > 0.5;
+  const bool assetsChanged = assets != lookTreeAssets_;
+  lookTreeRadius_ = clamped;
+  // Drive foreground full-3D reach, mid-LOD reach/budget, and street furniture reach directly from the radius slider
+  treeModels.nearReach = std::clamp(clamped * 0.45, 16.0, 110.0);
+  treeModels.midReach = std::clamp(clamped * 1.15, 40.0, 260.0);
+  treeModels.midCount = static_cast<size_t>(std::clamp(std::round(clamped * 1.1), 32.0, 160.0));
+  if (radiusChanged) {
+    lookRadius = clamped;
+    lookNear = static_cast<size_t>(std::clamp(std::round(clamped * 0.26), 8.0, 48.0));
+    lookDirty_ = true;
+  }
+  if (!assetsChanged && !radiusChanged) return;
+  lookTreeAssets_ = assets;
+  for (int k = 0; k < 4; k++) {
+    const std::string& id = lookTreeAssets_[static_cast<size_t>(k)];
+    if (!id.empty()) {
+      AssetModels::get().touch(id);
+      if (!AssetModels::get().ready(id)) (void)AssetModels::get().instance(id);
+      lookTreeReady_[static_cast<size_t>(k)] = AssetModels::get().ready(id);
+    } else {
+      lookTreeReady_[static_cast<size_t>(k)] = false;
+    }
+  }
+  syncAllLookTrees();
+}
+
+void PropRenderer::syncTileLookTrees(const std::string& key, TileProps& p) {
+  bool anyActive = false;
+  std::array<std::array<double, 6>, 4> boxes{};
+  for (int k = 0; k < 4; k++) {
+    const size_t ku = static_cast<size_t>(k);
+    if (!lookTreeAssets_[ku].empty() && lookTreeReady_[ku]) {
+      if (const auto m = AssetModels::get().model(lookTreeAssets_[ku])) {
+        boxes[ku] = m->box;
+        anyActive = true;
+      }
+    }
+  }
+  for (TreeMesh& t : p.trees) {
+    const bool replaced = t.kind >= 0 && t.kind < 4 && !lookTreeAssets_[static_cast<size_t>(t.kind)].empty() && lookTreeReady_[static_cast<size_t>(t.kind)];
+    t.mesh->visible = !replaced;
+  }
+  if (!anyActive) {
+    treeModels.add(key, p.manualTreeObjs);
+    return;
+  }
+  std::vector<TileObject> combined = p.manualTreeObjs;
+  combined.reserve(p.manualTreeObjs.size() + p.stockTrees.size());
+  for (size_t i = 0; i < p.stockTrees.size(); i++) {
+    const TileProps::StockTree& st = p.stockTrees[i];
+    if (st.kind < 0 || st.kind >= 4) continue;
+    const size_t ku = static_cast<size_t>(st.kind);
+    if (lookTreeAssets_[ku].empty() || !lookTreeReady_[ku]) continue;
+    const double yaw = hash01(static_cast<double>(i) * 13.0 + static_cast<double>(st.kind)) * 6.2831853;
+    const double factor = 0.92 + 0.16 * hash01(static_cast<double>(i) * 29.0 + 7.0);
+    combined.push_back(patch::treeModelObject(lookTreeAssets_[ku], boxes[ku], false, factor, st.x, st.y, st.z, st.h, st.kind, yaw));
+  }
+  treeModels.add(key, combined);
+}
+
+void PropRenderer::syncAllLookTrees() {
+  lookTreesDirty_ = false;
+  size_t active = 0;
+  for (auto& [key, p] : perTile_) {
+    syncTileLookTrees(key, p);
+    for (const TileProps::StockTree& st : p.stockTrees)
+      if (st.kind >= 0 && st.kind < 4 && !lookTreeAssets_[static_cast<size_t>(st.kind)].empty() && lookTreeReady_[static_cast<size_t>(st.kind)]) active++;
+  }
+  lookTreesActive_ = active;
+}
+// --- 2.8.0: end ---
 
 }  // namespace fs

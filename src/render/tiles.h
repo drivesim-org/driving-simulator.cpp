@@ -104,6 +104,8 @@ struct TileLook {
   std::vector<Ground> ground;
   Slot grass, soil;
   Slot brick, plaster, concrete, roofTiles, roofFlat, roofMetal;
+  /** 2.8.0: optional per-building variety textures (empty unless Full Poly Haven world mode is on) */
+  Slot plaster2, stone, roofTiles2, roofSlate;
   // --- 2.6.x lane look (look-1): the light of the look ---
   /**
    * The sky the look's light reflects and its fog fits: the game's Sky's own uniforms (the weather and the night reach

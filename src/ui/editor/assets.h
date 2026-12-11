@@ -52,6 +52,10 @@ struct AssetsHost {
   std::function<void(const std::string& asset)> putPicture;
   /** an HDRI as the sky of this editing session (null: the game's own sky again); false: it cannot be shown here */
   std::function<bool(const PolySky* sky)> setSky;
+  // --- 2.8.0: Full Poly Haven world mode button + high-quality radius slider in the editor ---
+  std::function<bool()> phWorldOn;
+  std::function<double()> phWorldRadius;
+  std::function<void(bool on, double radius)> setPhWorld;
   // --- lane t: end ---
 };
 
@@ -165,6 +169,7 @@ class AssetsUi {
   void patchPanel(const dom::El& into);
   void polyPanel(const dom::El& into);
   void limitsPanel(const dom::El& into);
+  void phWorldBox(const dom::El& into);
   void linkRow(const dom::El& into);
   void afterKept(const std::string& id);
   void sheet(const dom::El& into);

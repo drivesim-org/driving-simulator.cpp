@@ -294,6 +294,8 @@ class Hud {
   // --- 2.6 lane t --- (the Poly Haven look: its switch among the graphics settings, its credits in "About")
   std::function<void(dom::El into)> settingsLook = nullptr;
   std::function<void(dom::El into)> aboutLook = nullptr;
+  // --- 2.8.0: Full Poly Haven world status readout in Settings -> Graphics ---
+  std::function<std::string()> polyhavenWorldStatus = nullptr;
   // --- lane t: end ---
   /** 2.1.2: "Report a map problem" in the pause menu (null: not offered) */
   std::function<void()> onMapReport = nullptr;

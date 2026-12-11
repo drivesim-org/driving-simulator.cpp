@@ -458,12 +458,15 @@ struct Renderer::Impl {
         case gpu::Kind::Buffer: glDeleteBuffers(1, &h); break;
         case gpu::Kind::VertexArray:
           if (curVao == h) curVao = 0;
+          vaoAttribs.erase(h);
+          vaoInstances.erase(h);
           glDeleteVertexArrays(1, &h);
           break;
         case gpu::Kind::Texture:
           for (GLuint& t : curTex)
             if (t == h) t = 0;
           glDeleteTextures(1, &h);
+          if (r.info.textures > 0) r.info.textures--;
           break;
         case gpu::Kind::Framebuffer: glDeleteFramebuffers(1, &h); break;
         case gpu::Kind::Renderbuffer: glDeleteRenderbuffers(1, &h); break;
@@ -543,6 +546,16 @@ struct Renderer::Impl {
     if (mips) glGenerateMipmap(GL_TEXTURE_2D);
     if (t.anisotropy > 1 && r.getMaxAnisotropy() > 1)
       glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<GLfloat>(std::min(t.anisotropy, r.getMaxAnisotropy())));
+    // (2.8.0) Free CPU-side ImageBitmap / pixel buffer right after successful GPU upload to prevent 2x RAM usage in browsers
+    if (uploaded && t.releaseSourceAfterUpload) {
+      if (t.ownsImage && t.image > 0) {
+        Image tmp;
+        tmp.handle = t.image;
+        freeImage(tmp);
+        t.image = 0;
+      }
+      if (t.data) t.data.reset();
+    }
   }
 
   // --- render targets -----------------------------------------------------------

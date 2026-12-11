@@ -468,8 +468,51 @@ struct SurfaceUv {
       b = z - oz;
     }
     const double m = s.m > 0 ? s.m : 3;
-    u = (a * c + b * sn) / m;
-    v = (-a * sn + b * c) / m;
+    u = s.uo + (a * c + b * sn) / m;
+    v = s.vo + (-a * sn + b * c) / m;
+  }
+};
+
+/** (2.8.0) Exact surface elevation of a ground/road mesh at (x, z) inside a small draped patch (NaN if no ground triangle covers it). */
+struct GroundPatchSampler {
+  struct Tri {
+    double x0, y0, z0, x1, y1, z1, x2, y2, z2;
+  };
+  std::vector<Tri> tris;
+  void collect(const LoadedTile& tile, const std::shared_ptr<Mesh>& mesh, double bx0, double bz0, double bx1, double bz1) {
+    if (!mesh || !mesh->geometry || !mesh->geometry->index || !mesh->geometry->position()) return;
+    const TileHeader& h = tile.header;
+    const BufferAttribute& pos = *mesh->geometry->position();
+    const BufferAttribute& idx = *mesh->geometry->index;
+    const size_t n = idx.length() / 3;
+    for (size_t t = 0; t < n; t++) {
+      const uint32_t v0 = static_cast<uint32_t>(idx.at(t * 3));
+      const uint32_t v1 = static_cast<uint32_t>(idx.at(t * 3 + 1));
+      const uint32_t v2 = static_cast<uint32_t>(idx.at(t * 3 + 2));
+      const double x0 = h.cx + pos.at(v0 * 3) * POS_XZ_SCALE, z0 = h.cz + pos.at(v0 * 3 + 2) * POS_XZ_SCALE;
+      const double x1 = h.cx + pos.at(v1 * 3) * POS_XZ_SCALE, z1 = h.cz + pos.at(v1 * 3 + 2) * POS_XZ_SCALE;
+      const double x2 = h.cx + pos.at(v2 * 3) * POS_XZ_SCALE, z2 = h.cz + pos.at(v2 * 3 + 2) * POS_XZ_SCALE;
+      if (std::max({x0, x1, x2}) < bx0 || std::min({x0, x1, x2}) > bx1 || std::max({z0, z1, z2}) < bz0 || std::min({z0, z1, z2}) > bz1) continue;
+      const double y0 = h.yBase + pos.at(v0 * 3 + 1) * POS_Y_SCALE;
+      const double y1 = h.yBase + pos.at(v1 * 3 + 1) * POS_Y_SCALE;
+      const double y2 = h.yBase + pos.at(v2 * 3 + 1) * POS_Y_SCALE;
+      tris.push_back(Tri{x0, y0, z0, x1, y1, z1, x2, y2, z2});
+    }
+  }
+  double sample(double x, double z, double fallback) const {
+    double best = fallback;
+    for (const Tri& t : tris) {
+      const double d00 = (t.x1 - t.x0) * (t.z2 - t.z0) - (t.z1 - t.z0) * (t.x2 - t.x0);
+      if (std::abs(d00) < 1e-9) continue;
+      const double w1 = ((x - t.x0) * (t.z2 - t.z0) - (z - t.z0) * (t.x2 - t.x0)) / d00;
+      const double w2 = ((t.x1 - t.x0) * (z - t.z0) - (t.z1 - t.z0) * (x - t.x0)) / d00;
+      const double w0 = 1.0 - w1 - w2;
+      if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) {
+        const double y = w0 * t.y0 + w1 * t.y1 + w2 * t.y2;
+        if (!(best == best) || y > best) best = y;
+      }
+    }
+    return best;
   }
 };
 
@@ -563,7 +606,7 @@ void TileManager::surface(LoadedTile& tile) {
       size_t which = here.size();
       for (size_t k = here.size(); k-- > 0;) {
         const patch::SurfacePicture& s = here[k].s;
-        if (s.mats == 0 || (!s.everywhere && (mx < s.x0 || mx > s.x1 || mz < s.z0 || mz > s.z1))) continue;
+        if (s.patch || s.mats == 0 || (!s.everywhere && (mx < s.x0 || mx > s.x1 || mz < s.z0 || mz > s.z1))) continue;
         if (s.mats != 0xffffffffu && (mat < 0 || mat > 31 || !((s.mats >> mat) & 1u))) continue;
         if (!s.everywhere && !pointInRing(mx, mz, s.ring)) continue;
         which = k;
@@ -601,14 +644,21 @@ void TileManager::surface(LoadedTile& tile) {
   take(own);
   for (const auto& o : tile.overlays)
     if (o.first == "ground") take(o.second);
-  // the terrain inside an outline: a mesh of the picture laid on it, cut to the outline cell by cell
+  // the terrain inside an outline (and 2.8.0 draped texture patches): cut cleanly to the outline cell by cell
   for (const SurfaceUv& p : here) {
     const patch::SurfacePicture& s = p.s;
-    if (!s.terrain || s.everywhere) continue;
+    if ((!s.terrain && !s.patch) || s.everywhere) continue;
     const double x0 = std::max(tx0, s.x0), z0 = std::max(tz0, s.z0), x1 = std::min(tx1, s.x1), z1 = std::min(tz1, s.z1);
     if (!(x1 > x0) || !(z1 > z0)) continue;
-    double step = 2;
+    double step = s.patch ? std::min(2.0, std::max(0.25, std::max(x1 - x0, z1 - z0))) : 2.0;
     while ((x1 - x0) * (z1 - z0) / (step * step) > 20000) step *= 2;
+    GroundPatchSampler roadSampler;
+    if (s.patch) {
+      roadSampler.collect(tile, own, x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5);
+      for (const auto& ov : tile.overlays)
+        if (ov.first == "ground") roadSampler.collect(tile, ov.second, x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5);
+    }
+    const double lift = s.patch ? 0.024 : 0.04;
     SkinOut& o = out[s.asset];
     for (double cz = std::floor(z0 / step) * step; cz < z1; cz += step)
       for (double cx = std::floor(x0 / step) * step; cx < x1; cx += step) {
@@ -626,12 +676,16 @@ void TileManager::surface(LoadedTile& tile) {
         std::vector<double> ys(n);
         for (size_t i = 0; i < n && whole; i++) {
           // (asked a hair inside the tile: a place on its rim is the neighbour's, which need not be here)
-          ys[i] = heightAt(std::clamp(poly[i * 2], tx0 + 0.01, tx1 - 0.01), std::clamp(poly[i * 2 + 1], tz0 + 0.01, tz1 - 0.01));
+          const double px = std::clamp(poly[i * 2], tx0 + 0.01, tx1 - 0.01);
+          const double pz = std::clamp(poly[i * 2 + 1], tz0 + 0.01, tz1 - 0.01);
+          double y = heightAt(px, pz);
+          if (s.patch) y = roadSampler.sample(poly[i * 2], poly[i * 2 + 1], y);
+          ys[i] = y;
           whole = ys[i] == ys[i];
         }
         if (!whole) continue;
         for (size_t i = 0; i < n; i++) {
-          o.pos.insert(o.pos.end(), {poly[i * 2], ys[i] + 0.04, poly[i * 2 + 1]});
+          o.pos.insert(o.pos.end(), {poly[i * 2], ys[i] + lift, poly[i * 2 + 1]});
           double u, w;
           p.at(poly[i * 2], poly[i * 2 + 1], u, w);
           o.uv.insert(o.uv.end(), {u, w});
@@ -914,10 +968,12 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
   if (kind == "building") {
     // (the facade's colours are the eye's – fsFacade's result is made linear after it: the detail as the eye sees it, strength / 2.2)
     // (look-1: one sampler per texture – plaster and concrete walls share White Stucco 02)
+    // (2.8.0: strictly enforce LOOK_GROUND_SAMPLERS (13) so WebGL 2's 16-unit minimum is never exceeded even with building variants)
     std::vector<std::pair<const Texture*, std::string>> samplers;
     const auto samplerOf = [&](const TexturePtr& t, const std::string& want) -> std::string {
       for (const auto& [tex, nm] : samplers)
         if (tex == t.get()) return nm;
+      if (samplers.size() >= LOOK_GROUND_SAMPLERS) return "";
       samplers.emplace_back(t.get(), want);
       code += "uniform sampler2D " + want + ";\n";
       return want;
@@ -925,14 +981,34 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     const auto slot = [&](const TileLook::Slot& s, const char* name0, const std::string& when, double strength) {
       if (!s.on()) return std::string();
       const std::string name = samplerOf(s.colour, name0);
+      if (name.empty()) return std::string();
       return "\tif ( " + when + " ) return c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + " );\n";
     };
+    const bool hasVariants = look.plaster2.on() || look.stone.on() || look.roofTiles2.on() || look.roofSlate.on();
     std::string body;
+    if (hasVariants) body += "\tfloat bh = fsPhHash( floor( wp.xz / 14.0 ) );\n";
     body += slot(look.roofMetal, "fsPhRoofMetal", "style > 9.5", 0.9);
     body += slot(look.roofFlat, "fsPhRoofFlat", "style > 8.5 && style <= 9.5", 0.8);
+    if (look.roofTiles2.on() && look.roofSlate.on()) {
+      body += slot(look.roofSlate, "fsPhRoofSlate", "style > 7.5 && style <= 8.5 && bh < 0.34", 1.0);
+      body += slot(look.roofTiles2, "fsPhRoofTiles2", "style > 7.5 && style <= 8.5 && bh < 0.67", 1.0);
+    } else if (look.roofSlate.on()) {
+      body += slot(look.roofSlate, "fsPhRoofSlate", "style > 7.5 && style <= 8.5 && bh < 0.45", 1.0);
+    } else if (look.roofTiles2.on()) {
+      body += slot(look.roofTiles2, "fsPhRoofTiles2", "style > 7.5 && style <= 8.5 && bh < 0.5", 1.0);
+    }
     body += slot(look.roofTiles, "fsPhRoofTiles", "style > 7.5 && style <= 8.5", 1.0);
     body += slot(look.brick, "fsPhBrick", "style > 5.5 && style < 6.5", 0.9);
+    if (look.plaster2.on()) body += slot(look.plaster2, "fsPhPlaster2", "style > 1.5 && style < 4.5 && bh > 0.55", 0.85);
     body += slot(look.concrete, "fsPhConcrete", "style > 1.5 && style < 4.5", 0.8);
+    if (look.stone.on() && look.plaster2.on()) {
+      body += slot(look.stone, "fsPhStone", "style < 7.5 && bh < 0.28", 0.95);
+      body += slot(look.plaster2, "fsPhPlaster2", "style < 7.5 && bh < 0.64", 0.9);
+    } else if (look.stone.on()) {
+      body += slot(look.stone, "fsPhStone", "style < 7.5 && bh < 0.35", 0.95);
+    } else if (look.plaster2.on()) {
+      body += slot(look.plaster2, "fsPhPlaster2", "style < 7.5 && bh < 0.5", 0.9);
+    }
     body += slot(look.plaster, "fsPhPlaster", "style < 7.5", 0.9);
     if (body.empty()) return "";
     // --- 2.6.x lane look (look-1): the walls' and roofs' normal maps – a tangent frame from the screen's derivatives
@@ -941,6 +1017,7 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
     const auto normalOf = [&](const TileLook::Slot& s, const char* name, const std::string& when) {
       if (!s.on() || !s.normal) return;
       const std::string nm = samplerOf(s.normal, std::string(name) + "N");
+      if (nm.empty()) return;
       normals += "\tif ( " + when + " ) t = " + sampleOf(nm, s, "uvd.xy", "uvd.xy", false) + ".xyz * 2.0 - 1.0;\n\telse";
     };
     normalOf(look.roofMetal, "fsPhRoofMetal", "style > 9.5");
@@ -1042,7 +1119,11 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     // (look-1: the light's globals before fsFacade, which sets the grain)
     mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {", std::string(LOOK_GLOBALS) + code + "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {");
     mine->replaceText(ShaderPatch::Fragment, "  vec3 c = base + grain;", "  vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );\n  fsPhGrain = fsPhLum( c ) / max( fsPhLum( base + grain ), 0.001 );");
-    const std::pair<const char*, const TileLook::Slot*> slots[] = {{"fsPhRoofMetal", &look.roofMetal}, {"fsPhRoofFlat", &look.roofFlat}, {"fsPhRoofTiles", &look.roofTiles}, {"fsPhBrick", &look.brick}, {"fsPhConcrete", &look.concrete}, {"fsPhPlaster", &look.plaster}};
+    const std::pair<const char*, const TileLook::Slot*> slots[] = {
+        {"fsPhRoofMetal", &look.roofMetal}, {"fsPhRoofFlat", &look.roofFlat}, {"fsPhRoofTiles", &look.roofTiles},
+        {"fsPhBrick", &look.brick}, {"fsPhConcrete", &look.concrete}, {"fsPhPlaster", &look.plaster},
+        {"fsPhPlaster2", &look.plaster2}, {"fsPhStone", &look.stone}, {"fsPhRoofTiles2", &look.roofTiles2}, {"fsPhRoofSlate", &look.roofSlate},
+    };
     for (const auto& [name2, slot] : slots) {
       if (slot->on()) mine->uniform(name2, uniform(slot->colour));
       if (slot->on() && slot->normal) mine->uniform(std::string(name2) + "N", uniform(slot->normal));

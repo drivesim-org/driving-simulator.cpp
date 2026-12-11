@@ -314,6 +314,32 @@ void Hud::showSettings(std::function<void()> back) {
   target.append(el("p", "note", t("experimentalModelsNote")));
   select(t("drivetrainView"), s.drivetrainView, {{"shift", t("drivetrainShift")}, {"always", t("drivetrainAlways")}, {"never", t("drivetrainNever")}},
          [sp](const std::string& v) { sp->drivetrainView = v; });
+  // 2.8.0: Full Poly Haven world mode (textures, varied buildings, street furniture & 3D trees with LOD/LRU streaming)
+  check(t("polyhavenWorld"), s.polyhavenWorld, [sp](bool v) { sp->polyhavenWorld = v; });
+  target.append(el("p", "note", t("polyhavenWorldNote")));
+  {
+    El row = el("div", "row");
+    El lbl = el("label", "", t("polyhavenRadius") + " (" + jsStr(jsRound(s.polyhavenRadius)) + " m)");
+    El r = el("input");
+    r.type("range");
+    r.set("min", "30");
+    r.set("max", "250");
+    r.set("step", "10");
+    r.value(jsStr(jsRound(s.polyhavenRadius)));
+    const std::string baseLbl = t("polyhavenRadius");
+    r.oninput([this, sp, r, lbl, baseLbl] {
+      sp->polyhavenRadius = std::clamp(std::round(jsNumber(r.value())), 30.0, 250.0);
+      lbl.textContent(baseLbl + " (" + jsStr(jsRound(sp->polyhavenRadius)) + " m)");
+      saveSettings(settings);
+      run(onSettingsChanged);
+    });
+    row.append(lbl, r);
+    target.append(row);
+    if (polyhavenWorldStatus) {
+      const std::string st = polyhavenWorldStatus();
+      if (!st.empty()) target.append(el("p", "note", st));
+    }
+  }
   // --- sound & weather ---
   goTab("sound");
   range(t("volume"), s.volume, [sp](double v) { sp->volume = v; });

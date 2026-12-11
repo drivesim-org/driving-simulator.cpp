@@ -170,6 +170,10 @@ struct Settings {
   bool experimentalModels = false;
   /** 2.7.0: live 3D engine & gearbox cutaway window mode when experimentalModels is on ('shift' | 'always' | 'never') */
   std::string drivetrainView = "shift";
+  /** 2.8.0: full Poly Haven world mode – replaces visible terrain, roads, buildings, street furniture and trees with Poly Haven assets (off by default) */
+  bool polyhavenWorld = false;
+  /** 2.8.0: high-quality Poly Haven replacement radius in metres (30 … 250) to keep browser RAM/VRAM bounded */
+  double polyhavenRadius = 90;
   /** arcade driving (game/arcadedrive.h): the automatic gearbox, D and R by the pedals, no handbrake, the engine always running – none of it judged */
   bool arcadeDrive = false;
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */

@@ -7,6 +7,7 @@
 #include "core/js.h"
 #include "editor/tools/building.h"
 #include "editor/tools/object.h"
+#include "editor/tools/phworld.h"
 #include "patch/assets.h"
 #include "render/skinmat.h"
 #include "ui/editor/icons.h"
@@ -220,6 +221,7 @@ void AssetsUi::limitsPanel(const dom::El& into) {
     credits.append(el("p", "ed-muted", t("ed.t26.look.credit")));
     into.append(credits);
   }
+  phWorldBox(into);
   // the detailed materials
   into.append(el("h4", "", t("ed.t26.detail.title")));
   const bool on = skinmat::detailed();
@@ -533,10 +535,49 @@ void AssetsUi::patchPanel(const dom::El& into) {
   if (bytes >= patch::PATCH_BYTES_MAX) into.append(el("p", "ed-muted", t("ed.t26.lim.server", {{"size", sizeText(static_cast<double>(patch::PATCH_BYTES_MAX))}})));
 }
 
+void AssetsUi::phWorldBox(const dom::El& into) {
+  if (!host.phWorldOn || !host.setPhWorld) return;
+  const bool on = host.phWorldOn();
+  const double rad = host.phWorldRadius ? std::clamp(std::round(host.phWorldRadius()), 30.0, 250.0) : 90.0;
+  const PhWorldStatus st = phWorldStatus();
+  const dom::El box = el("div", "ed-phworld-box");
+  box.append(el("h4", "", t("ed.phworld.title")));
+  const dom::El sw = iconButton(std::string("ed-wide") + (on ? " on" : ""), on ? "tickOn" : "tickOff", t("ed.phworld.toggle"), "", [this, on, rad] {
+    host.setPhWorld(!on, rad);
+    again();
+  });
+  sw.dataset("act", "phworld");
+  box.append(sw);
+  box.append(el("p", "ed-muted", t("ed.phworld.about")));
+  const dom::El row = el("div", "ed-row");
+  row.dataset("key", "phWorldRadius");
+  const dom::El ctl = el("div", "ed-step-row");
+  const dom::El less = iconButton("ed-step", "minus", "", t("ed.phworld.radius"), [this, on, rad] {
+    host.setPhWorld(on, std::max(30.0, rad - 20.0));
+    again();
+  });
+  less.dataset("act", "phworld-rad-less");
+  const dom::El more = iconButton("ed-step", "plus", "", t("ed.phworld.radius"), [this, on, rad] {
+    host.setPhWorld(on, std::min(250.0, rad + 20.0));
+    again();
+  });
+  more.dataset("act", "phworld-rad-more");
+  ctl.append(less, el("output", "", std::to_string(static_cast<int>(rad)) + " m"), more);
+  row.append(el("label", "", t("ed.phworld.radius")), ctl);
+  box.append(row);
+  if (st.busy && !st.current.empty()) {
+    box.append(el("p", "ed-muted", t("ed.phworld.busy", {{"name", st.current}, {"have", static_cast<double>(st.texturesHave + st.modelsHave)}, {"total", static_cast<double>(st.texturesTotal + st.modelsTotal)}})));
+  } else {
+    box.append(el("p", "ed-muted", t("ed.phworld.status", {{"th", static_cast<double>(st.texturesHave)}, {"tt", static_cast<double>(st.texturesTotal)}, {"mh", static_cast<double>(st.modelsHave)}, {"mt", static_cast<double>(st.modelsTotal)}, {"mb", std::round(st.vramMb)}})));
+  }
+  into.append(box);
+}
+
 void AssetsUi::polyPanel(const dom::El& into) {
   // "Powered by Poly Haven" with their page, as their API's terms ask; the link to their library works without the API
   const dom::El credit = el("p", "ed-muted ed-ph-credit", t("ed.ph.powered"));
   into.append(credit);
+  phWorldBox(into);
   const dom::El kinds = el("div", "ed-choices");
   for (const char* k : {"models", "textures"}) {
     const std::string key = k;

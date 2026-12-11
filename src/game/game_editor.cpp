@@ -89,6 +89,7 @@
 #include "render/props.h"
 #include "core/js.h"  // (2.6, lane t)
 #include "editor/tools/look.h"  // (2.6, lane t)
+#include "editor/tools/phworld.h"  // (2.8.0: Full Poly Haven world mode)
 #include "render/assetmodels.h"  // (2.6, lane t)
 #include "ui/editor/texts.h"  // (2.6, lane t)
 #include "render/skinmat.h"  // (2.6, lane t)
@@ -100,6 +101,7 @@
 #include "editor/tools/attach.h"
 #include "ui/editor/assist.h"
 #include "ui/editor/garage.h"   // (2.6 lane g)
+#include "ui/editor/placedped.h"  // (2.8.0: placeable posed/zone pedestrians)
 #include "ui/editor/scatter.h"  // (2.6 lane g)
 #include "ui/editor/position.h"
 // --- 2.6 lane p: end ---
@@ -245,6 +247,7 @@ struct EditorMore {
   // --- 2.6 lane g: garages and things that open; bulk filling ---
   std::shared_ptr<ed::GarageUi> garages;
   std::shared_ptr<ed::ScatterUi> scatter;
+  std::shared_ptr<ed::PlacedPedUi> placedPeds;  // (2.8.0)
   // --- 2.6 lane g: end ---
   /** (lane D, R6) the findings of the validation */
   std::shared_ptr<ed::FindingsUi> findings;
@@ -743,6 +746,16 @@ void Game::enterEditor(double x, double y, double z) {
         if (editorShell) editorShell->openPanel(name);
       };
       more->garages = std::make_shared<ed::GarageUi>(std::move(gh));
+      ed::PlacedPedHost pph;
+      pph.editor = editor.get();
+      pph.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
+      pph.redraw = [this] {
+        if (editorShell) editorShell->refresh();
+      };
+      pph.say = [this](const std::string& words) {
+        if (editorShell) editorShell->say(words);
+      };
+      more->placedPeds = std::make_shared<ed::PlacedPedUi>(std::move(pph));
       ed::ScatterHost sc;
       sc.editor = editor.get();
       sc.t = [this](const std::string& key, const TrParams& params) { return ed::text(key, settings.lang, params); };
@@ -816,6 +829,14 @@ void Game::enterEditor(double x, double y, double z) {
         app.sky.dome->add(dome);
         m->skyDome = dome;
         return true;
+      };
+      ah.phWorldOn = [this] { return settings.polyhavenWorld; };
+      ah.phWorldRadius = [this] { return settings.polyhavenRadius; };
+      ah.setPhWorld = [this](bool on, double radius) {
+        settings.polyhavenWorld = on;
+        settings.polyhavenRadius = std::clamp(std::round(radius), 30.0, 250.0);
+        saveSettings(settings);
+        applySettings();
       };
       skinmat::setPhone(plat::matchMedia("(pointer: coarse)"));
       // --- lane t: end ---
@@ -1414,6 +1435,7 @@ void Game::enterEditor(double x, double y, double z) {
     // (one tool at a time takes the taps: an outline being drawn, or the tape)
     // (the tools that are armed come first – a route being laid, the tape –; an area's line is picked last)
     shell.placeTap = [this, more](double px, double py, double pz) {
+      if (more->placedPeds->tapped(px, py, pz)) return true;  // (2.8.0: placed pedestrian)
       if (more->garages->tapped(px, py, pz)) return true;  // (2.6 lane g: a garage put down where one taps)
       if (more->assets->tapped(px, py, pz)) return true;  // (lane G, B4: a model put down where one taps)
       if (more->surface->tapped(px, py, pz)) return true;  // (2.6, lane t: a picture onto what is tapped)
@@ -1441,6 +1463,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->lessons->toolBar(into);  // (2.5, G1)
       more->place->toolBar(into);  // (2.6 lane p: "tap the wall")
       more->garages->toolBar(into);  // (2.6 lane g: a garage or a garage's door being put down)
+      more->placedPeds->toolBar(into);  // (2.8.0: placing a pedestrian)
     };
     shell.outlines = [this, more] {
       std::vector<ed::ShellOutline> all = editorAreas->outlines();
@@ -1460,6 +1483,7 @@ void Game::enterEditor(double x, double y, double z) {
       for (ed::ShellOutline& o : more->buses->outlines()) all.push_back(std::move(o));  // (2.5.0, lane z)
       for (ed::ShellOutline& o : more->lessons->outlines()) all.push_back(std::move(o));  // (2.5, G1)
       for (ed::ShellOutline& o : more->assist->outlines()) all.push_back(std::move(o));  // (2.6 lane p: what the selected thing stands too near to)
+      for (ed::ShellOutline& o : more->placedPeds->outlines()) all.push_back(std::move(o));  // (2.8.0: zone outline for selected zone pedestrian)
       return all;
     };
     shell.inspectorExtra = [this, more](const dom::El& into, const ed::Thing& thing) {
@@ -1485,6 +1509,7 @@ void Game::enterEditor(double x, double y, double z) {
       more->surface->extra(into, thing);  // (2.6, lane t: a picture on its surfaces)
       // --- 2.6 lane g: a garage's choices, a model's "It opens"; "Fill this garage", a filling's things ---
       more->garages->extra(into, thing);
+      more->placedPeds->extra(into, thing);  // (2.8.0: placed pedestrian pose / periodic / zone controls)
       more->scatter->extra(into, thing);
       // --- 2.6 lane g: end ---
       more->patterns->roadExtra(into, thing);
@@ -1511,6 +1536,7 @@ void Game::enterEditor(double x, double y, double z) {
           m->patterns->addTiles(grid, close);
           m->assets->addTiles(grid, close);  // (lane G, B4)
           m->garages->addTiles(grid, close);  // (2.6 lane g: a garage, a garage's door on a wall)
+          m->placedPeds->addTiles(grid, close);  // (2.8.0: placeable person)
         }
       };
       editorShell->things->manyMore = [weak](const dom::El& into, const std::vector<ed::Thing>& things) {
@@ -1863,63 +1889,99 @@ void Game::editorFrame() {
       if (ed::lookModelsHave() < ed::lookTable().models.size()) ed::lookFetchModels(phone).detach();
     }
     // --- lane look: end ---
-    const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 2 + (skinmat::detailed() ? 1 : 0);
+    const bool phone = plat::matchMedia("(pointer: coarse)");
+    // --- 2.8.0: Full Poly Haven World mode sync, progressive background download, auto 3D trees & LRU VRAM control ---
+    static bool phWorldWasOn = false;
+    static double phWorldLastRadius = -1;
+    if (settings.polyhavenWorld) {
+      if (!ed::lookOn()) ed::setLookOn(true);
+      const ed::PhWorldStatus st = ed::phWorldStatus();
+      if (!st.busy && (st.texturesHave < st.texturesTotal || st.modelsHave < st.modelsTotal)) {
+        static bool phFetchTried = false;
+        if (!phFetchTried || !phWorldWasOn) {
+          phFetchTried = true;
+          ed::phWorldFetch(phone, skinmat::detailed(), [this] {
+            if (editorShell) editorShell->refresh();
+          }).detach();
+        }
+      }
+      phWorldWasOn = true;
+    } else if (phWorldWasOn) {
+      phWorldWasOn = false;
+      ed::setLookOn(false);
+      if (props) props->setLookTrees({}, settings.polyhavenRadius);
+      ed::phWorldMaintain(false, settings.polyhavenRadius, phone, nowMs / 1000.0, true);
+    }
+    const bool radiusMoved = std::abs(settings.polyhavenRadius - phWorldLastRadius) > 0.5;
+    if (radiusMoved) {
+      phWorldLastRadius = settings.polyhavenRadius;
+      if (props) props->setLookTrees(settings.polyhavenWorld ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, settings.polyhavenRadius);
+    }
+    ed::phWorldMaintain(settings.polyhavenWorld || ed::lookOn(), settings.polyhavenRadius, phone, nowMs / 1000.0, radiusMoved);
+    // --- 2.8.0: end ---
+    const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 4 + ed::phWorldVersion() * 1009ull + (skinmat::detailed() ? 1 : 0) + (settings.polyhavenWorld ? 2 : 0);
     if (app.tiles->lookOf != now) {
       app.tiles->lookOf = now;
       const ed::LookSpec spec = ed::lookSpec(skinmat::detailed());
       const std::string had = app.tiles->look() ? app.tiles->look()->key : std::string();
-      if (spec.key != had) {
-        if (spec.empty()) app.tiles->setLook(nullptr);
-        else {
-          auto look = std::make_shared<TileLook>();
-          look->key = spec.key;
-          const auto slot = [](const ed::LookSpec::Use& u, TileLook::Slot& into) {
-            into.colour = AssetModels::get().texture(u.asset);
-            into.metres = u.metres;
-            into.pattern = u.pattern;
-            // --- 2.6.x lane look (look-1): the walls' and roofs' normal maps too ---
-            if (!u.normal.empty()) into.normal = AssetModels::get().map(u.normal);
-            // --- lane look: end ---
-          };
-          for (const ed::LookSpec::Use& u : spec.ground) {
-            TileLook::Ground g;
-            slot(u, g);
-            g.mats = u.mats;
-            g.detail = u.detail;
-            look->ground.push_back(std::move(g));
-          }
-          const auto named = [&](const std::map<std::string, ed::LookSpec::Use>& from, const char* name, TileLook::Slot& into) {
-            const auto it = from.find(name);
-            if (it != from.end()) slot(it->second, into);
-          };
-          named(spec.terrain, "grass", look->grass);
-          named(spec.terrain, "soil", look->soil);
-          named(spec.buildings, "brick", look->brick);
-          named(spec.buildings, "plaster", look->plaster);
-          named(spec.buildings, "concrete", look->concrete);
-          named(spec.buildings, "roofTiles", look->roofTiles);
-          named(spec.buildings, "roofFlat", look->roofFlat);
-          named(spec.buildings, "roofMetal", look->roofMetal);
-          // --- 2.6.x lane look (look-1): the sky its light reflects and its fog fits; a phone's cheaper light ---
-          look->sunDir = app.sky.uSunDir;
-          look->zenith = app.sky.uZenith;
-          look->horizon = app.sky.uHorizon;
-          look->sunColor = app.sky.uSunColor;
-          look->cheap = !skinmat::detailed();
+      if (spec.empty()) {
+        if (!had.empty()) app.tiles->setLook(nullptr);
+      } else {
+        auto look = std::make_shared<TileLook>();
+        look->key = spec.key;
+        const auto slot = [](const ed::LookSpec::Use& u, TileLook::Slot& into) {
+          into.colour = AssetModels::get().texture(u.asset);
+          into.metres = u.metres;
+          into.pattern = u.pattern;
+          // --- 2.6.x lane look (look-1): the walls' and roofs' normal maps too ---
+          if (!u.normal.empty()) into.normal = AssetModels::get().map(u.normal);
           // --- lane look: end ---
-          app.tiles->setLook(std::move(look));
+        };
+        for (const ed::LookSpec::Use& u : spec.ground) {
+          TileLook::Ground g;
+          slot(u, g);
+          g.mats = u.mats;
+          g.detail = u.detail;
+          look->ground.push_back(std::move(g));
         }
+        const auto named = [&](const std::map<std::string, ed::LookSpec::Use>& from, const char* name, TileLook::Slot& into) {
+          const auto it = from.find(name);
+          if (it != from.end()) slot(it->second, into);
+        };
+        named(spec.terrain, "grass", look->grass);
+        named(spec.terrain, "soil", look->soil);
+        named(spec.buildings, "brick", look->brick);
+        named(spec.buildings, "plaster", look->plaster);
+        named(spec.buildings, "concrete", look->concrete);
+        named(spec.buildings, "roofTiles", look->roofTiles);
+        named(spec.buildings, "roofFlat", look->roofFlat);
+        named(spec.buildings, "roofMetal", look->roofMetal);
+        // --- 2.8.0: per-building architectural variety slots in Full Poly Haven world mode ---
+        if (settings.polyhavenWorld) ed::phWorldFillLook(*look, skinmat::detailed());
+        // --- 2.6.x lane look (look-1): the sky its light reflects and its fog fits; a phone's cheaper light ---
+        look->sunDir = app.sky.uSunDir;
+        look->zenith = app.sky.uZenith;
+        look->horizon = app.sky.uHorizon;
+        look->sunColor = app.sky.uSunColor;
+        look->cheap = !skinmat::detailed();
+        // --- lane look: end ---
+        if (look->key != had) app.tiles->setLook(std::move(look));
       }
       // --- 2.6.x lane look (look-1): the look's sky with it ---
       app.sky.setLook(!spec.empty(), !skinmat::detailed());
       // --- lane look: end ---
-      // --- 2.6.x lane look (look-2): the street furniture's models (the nearest lamps and benches; fewer on a phone) ---
+      // --- 2.6.x lane look (look-2) & 2.8.0: street furniture & automatic 3D Poly Haven trees ---
       if (props) {
         std::vector<PropRenderer::LookModel> furniture;
         for (const ed::LookFurniture& f : ed::lookFurniture()) furniture.push_back({f.use, f.asset, f.metres});
-        props->lookNear = skinmat::detailed() ? 24 : 8;
+        props->lookNear = settings.polyhavenWorld
+                              ? static_cast<size_t>(std::clamp(std::round(settings.polyhavenRadius * 0.26), 8.0, 48.0))
+                              : (skinmat::detailed() ? 24 : 8);
+        props->lookRadius = settings.polyhavenWorld ? std::clamp(settings.polyhavenRadius, 30.0, 250.0) : 110.0;
         props->setLookModels(std::move(furniture));
         if (!props->lookGroup->parent) app.scene->add(props->lookGroup);
+        props->setLookTrees(settings.polyhavenWorld ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, settings.polyhavenRadius);
+        if (!props->treeModels.group->parent) app.scene->add(props->treeModels.group);
       }
       // --- lane look: end ---
     }
@@ -1967,7 +2029,24 @@ void Game::editorFrame() {
       const dom::El ul = dom::el("ul", "about-edits-list");
       for (const std::string& line : ed::lookCredits()) ul.append(dom::el("li", "", line));
       for (const std::string& line : ed::lookModelCredits()) ul.append(dom::el("li", "", line));  // (look-2)
+      for (const std::string& line : ed::phWorldCredits()) ul.append(dom::el("li", "", line));  // (2.8.0)
       into.append(ul);
+    };
+    hud->polyhavenWorldStatus = [this]() -> std::string {
+      const ed::PhWorldStatus st = ed::phWorldStatus();
+      if (st.busy && !st.current.empty()) {
+        return ed::text("ed.phworld.busy", settings.lang,
+                        {{"name", st.current},
+                         {"have", static_cast<double>(st.texturesHave + st.modelsHave)},
+                         {"total", static_cast<double>(st.texturesTotal + st.modelsTotal)}});
+      }
+      if (!settings.polyhavenWorld && st.texturesHave == 0 && st.modelsHave == 0) return "";
+      return ed::text("ed.phworld.status", settings.lang,
+                      {{"th", static_cast<double>(st.texturesHave)},
+                       {"tt", static_cast<double>(st.texturesTotal)},
+                       {"mh", static_cast<double>(st.modelsHave)},
+                       {"mt", static_cast<double>(st.modelsTotal)},
+                       {"mb", std::round(st.vramMb)}});
     };
   }
   // --- lane t: end ---

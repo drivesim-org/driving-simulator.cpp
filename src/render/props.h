@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <string>
@@ -97,6 +98,17 @@ class PropRenderer {
   size_t lookShown() const;
   // --- lane look: end ---
 
+  // --- 2.8.0: Full Poly Haven world mode automatic 3D trees & radius-driven LODs ---
+  /**
+   * Automatic Poly Haven models for stock trees by kind (0=broadleaf, 1=conifer, 2=shrub, 3=fruit; empty: stock)
+   * and high-quality replacement radius in metres (30 … 250).  Foreground trees get full 3D models, mid-range
+   * trees get thinned 3D LODs, and distant trees become seamless 3-angle sun-lit 12-triangle impostors.
+   */
+  void setLookTrees(const std::array<std::string, 4>& assets, double radius);
+  /** how many stock trees are currently routed through automatic Poly Haven 3D/impostor tree models */
+  size_t lookTreesActive() const { return lookTreesActive_; }
+  // --- 2.8.0: end ---
+
  private:
   struct TreeMesh {
     std::shared_ptr<InstancedMesh> mesh;
@@ -106,6 +118,12 @@ class PropRenderer {
   struct TileProps {
     std::shared_ptr<Group> group;
     std::vector<TreeMesh> trees;
+    struct StockTree {
+      float x = 0, y = 0, z = 0, h = 0;
+      int kind = 0;
+    };
+    std::vector<StockTree> stockTrees;
+    std::vector<TileObject> manualTreeObjs;
     double cx = 0;
     double cz = 0;
     /** 2.2.3 / 2.7.1: the lamps' glass, pools of light, 3D volumetric cones, and glowing luminaire coronas */
@@ -160,6 +178,15 @@ class PropRenderer {
   void lookChoose(double x, double z);
   bool lookMake(LookKind& k);
   // --- lane look: end ---
+  // --- 2.8.0: automatic Poly Haven tree replacement state ---
+  std::array<std::string, 4> lookTreeAssets_{};
+  std::array<bool, 4> lookTreeReady_{false, false, false, false};
+  double lookTreeRadius_ = 90;
+  size_t lookTreesActive_ = 0;
+  bool lookTreesDirty_ = false;
+  void syncTileLookTrees(const std::string& key, TileProps& p);
+  void syncAllLookTrees();
+  // --- 2.8.0: end ---
 };
 
 }  // namespace fs

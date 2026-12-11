@@ -4,6 +4,7 @@
 //         SpriteMaterial,PointsMaterial,ShaderMaterial}.js (the constructors' defaults, copy)
 #include "engine/engine.h"
 #include "engine/gpu.h"
+#include "platform/canvas.h"
 
 namespace fs {
 
@@ -13,9 +14,23 @@ namespace fs {
 
 Texture::Texture() : id(gpu::nextId()) {}
 
-Texture::~Texture() { gpu::release(gpu::Kind::Texture, gpu); }
+Texture::~Texture() {
+  if (ownsImage && image > 0) {
+    Image tmp;
+    tmp.handle = image;
+    freeImage(tmp);
+    image = 0;
+  }
+  gpu::release(gpu::Kind::Texture, gpu);
+}
 
 void Texture::dispose() {
+  if (ownsImage && image > 0) {
+    Image tmp;
+    tmp.handle = image;
+    freeImage(tmp);
+    image = 0;
+  }
   gpu::release(gpu::Kind::Texture, gpu);
   gpu = 0;
   gpuVersion = 0xffffffffu;

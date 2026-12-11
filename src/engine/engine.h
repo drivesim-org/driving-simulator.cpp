@@ -283,6 +283,10 @@ class Texture {
   Canvas canvas;
   /** … or a picture the host has decoded (see plat images) */
   int image = 0;
+  /** (2.8.0) true when this Texture owns `image` (calls freeImage on dispose/dtor) */
+  bool ownsImage = false;
+  /** (2.8.0) true to immediately release CPU `image`/`data` after GPU upload (halves browser RAM/VRAM) */
+  bool releaseSourceAfterUpload = false;
 
   Texture();
   virtual ~Texture();

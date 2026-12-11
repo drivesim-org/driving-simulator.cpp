@@ -12,10 +12,38 @@ namespace fs {
 
 namespace {
 
-Task<void> decodeTexture(TexturePtr t, std::shared_ptr<const Bytes> bytes, std::string mime) {
+Task<void> decodeTexture(TexturePtr t, std::shared_ptr<const Bytes> bytes, std::string mime, int maxSide = 0) {
   Image img = co_await decodeImage(*bytes, mime);
   if (!img) co_return;
+  if (maxSide > 0 && (img.width > maxSide || img.height > maxSide)) {
+    const double scale = static_cast<double>(maxSide) / static_cast<double>(std::max(img.width, img.height));
+    const int w = std::max(1, static_cast<int>(std::lround(img.width * scale)));
+    const int h = std::max(1, static_cast<int>(std::lround(img.height * scale)));
+    Canvas c(w, h);
+    Ctx2D g = c.getContext2D();
+    g.drawImage(img, 0, 0, w, h);
+    freeImage(img);
+    if (t->ownsImage && t->image > 0) {
+      Image old;
+      old.handle = t->image;
+      freeImage(old);
+      t->image = 0;
+    }
+    t->canvas = c;
+    t->width = w;
+    t->height = h;
+    t->needsUpdate();
+    co_return;
+  }
+  if (t->ownsImage && t->image > 0) {
+    Image old;
+    old.handle = t->image;
+    freeImage(old);
+  }
+  t->canvas = Canvas{};
   t->image = img.handle;
+  t->ownsImage = true;
+  t->releaseSourceAfterUpload = true;
   t->width = img.width;
   t->height = img.height;
   t->needsUpdate();
@@ -232,6 +260,7 @@ void AssetModels::came(const std::string& id) {
 }
 
 TexturePtr AssetModels::texture(const std::string& id) {
+  texUsed_[id] = ++lruClock_;
   const auto it = textures_.find(id);
   if (it != textures_.end()) return it->second;
   const patch::AssetMeta* meta = patch::Assets::get().meta(id);
@@ -240,14 +269,18 @@ TexturePtr AssetModels::texture(const std::string& id) {
   t->srgb = true;
   t->wrapS = t->wrapT = Wrapping::Repeat;
   t->anisotropy = 4;
+  t->ownsImage = true;
+  t->releaseSourceAfterUpload = true;
   textures_[id] = t;
-  if (std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id)) decodeTexture(t, b, meta->mime).detach();
+  const int cap = texMaxSide_.count(id) ? texMaxSide_[id] : 0;
+  if (std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id)) decodeTexture(t, b, meta->mime, cap).detach();
   else patch::Assets::get().fetch(id).detach();
   return t;
 }
 
 // (2.6, lane t) a map that belongs to a picture: plain numbers, laid as the picture is
 TexturePtr AssetModels::map(const std::string& id) {
+  texUsed_[id] = ++lruClock_;
   const auto it = textures_.find(id);
   if (it != textures_.end()) return it->second;
   const patch::AssetMeta* meta = patch::Assets::get().meta(id);
@@ -256,10 +289,91 @@ TexturePtr AssetModels::map(const std::string& id) {
   t->srgb = false;
   t->wrapS = t->wrapT = Wrapping::Repeat;
   t->anisotropy = 4;
+  t->ownsImage = true;
+  t->releaseSourceAfterUpload = true;
   textures_[id] = t;
-  if (std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id)) decodeTexture(t, b, meta->mime).detach();
+  const int cap = texMaxSide_.count(id) ? texMaxSide_[id] : 0;
+  if (std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id)) decodeTexture(t, b, meta->mime, cap).detach();
   else patch::Assets::get().fetch(id).detach();
   return t;
+}
+
+void AssetModels::touch(const std::string& id) {
+  const uint64_t now = ++lruClock_;
+  if (textures_.count(id)) texUsed_[id] = now;
+  if (auto it = made_.find(id); it != made_.end()) it->second.lastUsed = now;
+}
+
+size_t AssetModels::estimatedTextureBytes() const {
+  size_t total = 0;
+  for (const auto& [id, t] : textures_) {
+    if (!t || t->width <= 0 || t->height <= 0) continue;
+    // RGBA8 + 1/3 mipmap pyramid
+    total += static_cast<size_t>(t->width) * static_cast<size_t>(t->height) * 4u * 4u / 3u;
+  }
+  return total;
+}
+
+bool AssetModels::setTextureMaxSide(const std::string& id, int maxSide) {
+  const int prev = texMaxSide_.count(id) ? texMaxSide_[id] : 0;
+  if (prev == maxSide) return false;
+  texMaxSide_[id] = maxSide;
+  const auto it = textures_.find(id);
+  if (it == textures_.end() || !it->second) return false;
+  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
+  const std::shared_ptr<const Bytes> b = patch::Assets::get().bytes(id);
+  if (!meta || !b) return false;
+  decodeTexture(it->second, b, meta->mime, maxSide).detach();
+  return true;
+}
+
+size_t AssetModels::trimCache(size_t maxTextureBytes, size_t maxModels) {
+  size_t freed = 0;
+  // 1. Evict least-recently-used unreferenced textures if over VRAM budget; for referenced textures over budget, downscale to 512px in-place
+  size_t bytes = estimatedTextureBytes();
+  if (bytes > maxTextureBytes) {
+    std::vector<std::pair<uint64_t, std::string>> order;
+    order.reserve(textures_.size());
+    for (const auto& [id, t] : textures_) order.emplace_back(texUsed_.count(id) ? texUsed_[id] : 0ull, id);
+    std::sort(order.begin(), order.end());
+    for (const auto& [ts, id] : order) {
+      if (bytes <= maxTextureBytes) break;
+      auto it = textures_.find(id);
+      if (it == textures_.end() || !it->second) continue;
+      const TexturePtr& t = it->second;
+      const size_t tBytes = t->width > 0 && t->height > 0 ? static_cast<size_t>(t->width) * static_cast<size_t>(t->height) * 4u * 4u / 3u : 0;
+      if (t.use_count() == 1) {
+        t->dispose();
+        textures_.erase(it);
+        texUsed_.erase(id);
+        texMaxSide_.erase(id);
+        bytes = bytes > tBytes ? bytes - tBytes : 0;
+        freed++;
+      } else if (t->width > 512 || t->height > 512) {
+        if (setTextureMaxSide(id, 512)) {
+          const size_t smallBytes = 512u * 512u * 4u * 4u / 3u;
+          bytes = bytes > (tBytes - smallBytes) ? bytes - (tBytes - smallBytes) : smallBytes;
+          freed++;
+        }
+      }
+    }
+  }
+  // 2. Evict least-recently-used unreferenced 3D models if over model cap
+  if (made_.size() > maxModels) {
+    std::vector<std::pair<uint64_t, std::string>> order;
+    for (const auto& [id, m] : made_) order.emplace_back(m.lastUsed, id);
+    std::sort(order.begin(), order.end());
+    for (const auto& [ts, id] : order) {
+      if (made_.size() <= maxModels) break;
+      auto it = made_.find(id);
+      if (it == made_.end()) continue;
+      if (it->second.meshes && it->second.meshes.use_count() > 1) continue;
+      if (it->second.model && it->second.model.use_count() > 1) continue;
+      made_.erase(it);
+      freed++;
+    }
+  }
+  return freed;
 }
 
 MaterialPtr AssetModels::skin(const std::string& id) {

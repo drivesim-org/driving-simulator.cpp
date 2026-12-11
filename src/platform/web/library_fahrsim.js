@@ -27,6 +27,7 @@ addToLibrary({
     ctxOf: null,
     grads: [null],
     images: [null],
+    freeImages: [],
     /** the back button: a guard entry in the page's history while the drive is on (fsp_back_guard) */
     backArmed: false,
     backPushed: false,
@@ -678,8 +679,9 @@ addToLibrary({
     img.referrerPolicy = 'no-referrer';
     img.decoding = 'async';
     img.onload = () => {
-      FSD.images.push(img);
-      _fsc_image_done(id, FSD.images.length - 1, img.naturalWidth, img.naturalHeight);
+      const h = FSD.freeImages.length ? FSD.freeImages.pop() : FSD.images.length;
+      FSD.images[h] = img;
+      _fsc_image_done(id, h, img.naturalWidth, img.naturalHeight);
     };
     img.onerror = () => _fsc_image_done(id, 0, 0, 0);
     img.src = FSD.str(url);
@@ -689,17 +691,22 @@ addToLibrary({
     const blob = new Blob([HEAPU8.slice(ptr, ptr + n)], { type: FSD.str(mime) });
     createImageBitmap(blob).then(
       (bmp) => {
-        FSD.images.push(bmp);
-        _fsc_image_done(id, FSD.images.length - 1, bmp.width, bmp.height);
+        const h = FSD.freeImages.length ? FSD.freeImages.pop() : FSD.images.length;
+        FSD.images[h] = bmp;
+        _fsc_image_done(id, h, bmp.width, bmp.height);
       },
       () => _fsc_image_done(id, 0, 0, 0),
     );
   },
   fsc_image_free__deps: ['$FSD'],
   fsc_image_free: function (h) {
+    if (h <= 0 || h >= FSD.images.length) return;
     const img = FSD.images[h];
     if (img && img.close) img.close();
-    FSD.images[h] = null;
+    if (FSD.images[h] !== null) {
+      FSD.images[h] = null;
+      FSD.freeImages.push(h);
+    }
   },
 
   // ---------------------------------------------------------------------------

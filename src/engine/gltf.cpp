@@ -531,7 +531,14 @@ bool splitGlb(const Bytes& bytes, std::string_view& json, Bytes& bin, std::strin
 Task<void> decodeInto(TexturePtr t, Bytes bytes, std::string mime) {
   fs::Image img = co_await decodeImage(std::move(bytes), mime.empty() ? "image/png" : mime);
   if (!img) co_return;
+  if (t->ownsImage && t->image > 0) {
+    fs::Image old;
+    old.handle = t->image;
+    freeImage(old);
+  }
   t->image = img.handle;
+  t->ownsImage = true;
+  t->releaseSourceAfterUpload = true;
   t->width = img.width;
   t->height = img.height;
   t->needsUpdate();
