@@ -1,0 +1,307 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Zero-local-traffic GitHub Release publisher:
+# Triggered automatically when a `v*` tag is pushed, or manually via `workflow_dispatch`.
+# Reuses already-green `desktop` and `android` workflow artifacts for the exact tagged commit
+# directly inside GitHub Actions (zero download/upload traffic on the developer's machine!),
+# or invokes `desktop.yml` / `android.yml` via `workflow_call` when artifacts are missing or
+# `mode=rebuild` is chosen.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Git tag to publish (e.g. v2.8.0)"
+        required: true
+        type: string
+      mode:
+        description: "auto = reuse green CI runs for the tag SHA or build missing; reuse = reuse only; rebuild = build fresh"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - reuse
+          - rebuild
+      draft:
+        description: "Create the GitHub Release as a draft"
+        required: false
+        default: false
+        type: boolean
+      prerelease:
+        description: "Mark the GitHub Release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Resolve tag and check reusable CI artifacts
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      commit: ${{ steps.resolve.outputs.commit }}
+      desktop_run: ${{ steps.resolve.outputs.desktop_run }}
+      android_run: ${{ steps.resolve.outputs.android_run }}
+      need_desktop: ${{ steps.resolve.outputs.need_desktop }}
+      need_android: ${{ steps.resolve.outputs.need_android }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          MODE: ${{ inputs.mode || 'auto' }}
+        run: |
+          set -euo pipefail
+          tag="$REF_NAME"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            tag="$INPUT_TAG"
+          fi
+          case "$tag" in
+            v*) ;;
+            *) echo "::error::Tag must start with 'v' (got '$tag')"; exit 1 ;;
+          esac
+          if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::Tag '$tag' does not exist in this repository."
+            exit 1
+          fi
+          sha="$(git rev-parse "${tag}^{commit}")"
+          commit="${sha:0:12}"
+          version="${tag#v}"
+          echo "Resolved $tag -> $sha (short $commit, mode=$MODE)"
+
+          find_run() {
+            local wf="$1"
+            shift
+            local want=("$@")
+            local run_ids
+            run_ids="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/runs?status=success&per_page=30" \
+              --jq ".workflow_runs[] | select(.head_sha == \"${sha}\") | .id")"
+            for rid in $run_ids; do
+              local names
+              names="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${rid}/artifacts?per_page=30" \
+                --jq '.artifacts[] | select(.expired == false) | .name')"
+              local ok=1
+              for w in "${want[@]}"; do
+                if ! grep -Fxq "$w" <<< "$names"; then
+                  ok=0
+                  break
+                fi
+              done
+              if [ "$ok" -eq 1 ]; then
+                echo "$rid"
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          desktop_run=""
+          android_run=""
+          if [ "$MODE" != "rebuild" ]; then
+            desktop_run="$(find_run desktop.yml \
+              "drivesim-${commit}-linux-x86_64" \
+              "drivesim-${commit}-windows-x86_64" \
+              "drivesim-${commit}-macos-arm64" || true)"
+            android_run="$(find_run android.yml \
+              "drivesim-${commit}-android-arm64-v8a" \
+              "drivesim-${commit}-android-armeabi-v7a" \
+              "drivesim-${commit}-android-x86_64" || true)"
+          fi
+
+          need_desktop=false
+          need_android=false
+          [ -z "$desktop_run" ] && need_desktop=true
+          [ -z "$android_run" ] && need_android=true
+
+          if [ "$MODE" = "reuse" ] && { [ "$need_desktop" = "true" ] || [ "$need_android" = "true" ]; }; then
+            echo "::error::mode=reuse requested, but reusable green CI runs are missing for $sha (desktop_run='$desktop_run', android_run='$android_run')."
+            exit 1
+          fi
+
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "sha=$sha"
+            echo "commit=$commit"
+            echo "desktop_run=$desktop_run"
+            echo "android_run=$android_run"
+            echo "need_desktop=$need_desktop"
+            echo "need_android=$need_android"
+          } >> "$GITHUB_OUTPUT"
+          echo "Plan: desktop_run='${desktop_run:-rebuild}', android_run='${android_run:-rebuild}'"
+
+  build_desktop:
+    name: Build desktop packages
+    needs: plan
+    if: needs.plan.outputs.need_desktop == 'true'
+    uses: ./.github/workflows/desktop.yml
+    secrets: inherit
+
+  build_android:
+    name: Build Android APKs
+    needs: plan
+    if: needs.plan.outputs.need_android == 'true'
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
+  publish:
+    name: Publish GitHub Release
+    needs: [plan, build_desktop, build_android]
+    if: >-
+      always() &&
+      needs.plan.result == 'success' &&
+      (needs.build_desktop.result == 'success' || needs.build_desktop.result == 'skipped') &&
+      (needs.build_android.result == 'success' || needs.build_android.result == 'skipped')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Download newly built desktop artifacts
+        if: needs.plan.outputs.need_desktop == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: drivesim-${{ needs.plan.outputs.commit }}-@(linux-x86_64|windows-x86_64|macos-arm64)
+          path: raw
+          merge-multiple: true
+
+      - name: Download newly built Android artifacts
+        if: needs.plan.outputs.need_android == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: drivesim-${{ needs.plan.outputs.commit }}-android-@(arm64-v8a|armeabi-v7a|x86_64)
+          path: raw
+          merge-multiple: true
+
+      - name: Reuse existing green CI artifacts (zero local traffic)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          DESKTOP_RUN: ${{ needs.plan.outputs.desktop_run }}
+          ANDROID_RUN: ${{ needs.plan.outputs.android_run }}
+          NEED_DESKTOP: ${{ needs.plan.outputs.need_desktop }}
+          NEED_ANDROID: ${{ needs.plan.outputs.need_android }}
+        run: |
+          set -euo pipefail
+          mkdir -p raw
+          if [ "$NEED_DESKTOP" != "true" ]; then
+            for target in linux-x86_64 windows-x86_64 macos-arm64; do
+              gh run download "$DESKTOP_RUN" -n "drivesim-${COMMIT}-${target}" -D raw
+            done
+          fi
+          if [ "$NEED_ANDROID" != "true" ]; then
+            for abi in arm64-v8a armeabi-v7a x86_64; do
+              gh run download "$ANDROID_RUN" -n "drivesim-${COMMIT}-android-${abi}" -D raw
+            done
+          fi
+          ls -la raw
+
+      - name: Rename release packages and generate SHA256SUMS.txt
+        env:
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp "raw/drivesim-${COMMIT}-linux-x86_64.tar.gz"      "release-assets/drivesim-${VERSION}-linux-x86_64.tar.gz"
+          cp "raw/drivesim-${COMMIT}-windows-x86_64.zip"        "release-assets/drivesim-${VERSION}-windows-x86_64.zip"
+          cp "raw/drivesim-${COMMIT}-macos-arm64.zip"           "release-assets/drivesim-${VERSION}-macos-arm64.zip"
+          cp "raw/drivesim-${COMMIT}-android-arm64-v8a.apk"     "release-assets/drivesim-${VERSION}-android-arm64-v8a.apk"
+          cp "raw/drivesim-${COMMIT}-android-armeabi-v7a.apk"   "release-assets/drivesim-${VERSION}-android-armeabi-v7a.apk"
+          cp "raw/drivesim-${COMMIT}-android-x86_64.apk"        "release-assets/drivesim-${VERSION}-android-x86_64.apk"
+          (cd release-assets && sha256sum drivesim-* > SHA256SUMS.txt)
+          ls -lh release-assets
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Generate release notes from releases.h and en.json
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          python3 - <<'PY' > release-notes.md
+          import json, os, re
+
+          ver = os.environ["VERSION"]
+          key_prefix = "news." + ver.replace(".", "_") + "."
+
+          en = {}
+          try:
+              with open("web/lang/en.json", encoding="utf-8") as f:
+                  en = json.load(f)
+          except Exception:
+              pass
+
+          item_keys = []
+          try:
+              with open("src/game/releases.h", encoding="utf-8") as f:
+                  src = f.read()
+              m = re.search(r'\.version\s*=\s*"' + re.escape(ver) + r'".*?\.items\s*=\s*\{([^}]*)\}', src, re.S)
+              if m:
+                  item_keys = re.findall(r'"([^"]+)"', m.group(1))
+          except Exception:
+              pass
+
+          intro = en.get(key_prefix + "intro", "")
+          print(f"## DriveSim {ver}\n")
+          if intro:
+              print(f"{intro}\n")
+          if item_keys:
+              for k in item_keys:
+                  if k in en:
+                      print(f"- {en[k]}")
+              print()
+          else:
+              items = [v for k, v in en.items() if k.startswith(key_prefix) and not k.endswith(".intro")]
+              for line in items:
+                  print(f"- {line}")
+              if items:
+                  print()
+          print("### Downloads\n")
+          print(f"- **Linux (x86_64):** `drivesim-{ver}-linux-x86_64.tar.gz`")
+          print(f"- **Windows (x86_64):** `drivesim-{ver}-windows-x86_64.zip`")
+          print(f"- **macOS (Apple Silicon arm64, macOS 15+):** `drivesim-{ver}-macos-arm64.zip`")
+          print(f"- **Android:** `drivesim-{ver}-android-arm64-v8a.apk` (64-bit phones), `armeabi-v7a.apk` (32-bit), `x86_64.apk` (emulators/Chromebooks)")
+          print("- **Web:** https://drivesim.org")
+          print("- **Checksums:** `SHA256SUMS.txt`")
+          PY
+          cat release-notes.md
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          DRAFT: ${{ inputs.draft && 'true' || 'false' }}
+          PRERELEASE: ${{ inputs.prerelease && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "DriveSim ${VERSION}" --notes-file release-notes.md
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            args=(--title "DriveSim ${VERSION}" --notes-file release-notes.md)
+            [ "$DRAFT" = "true" ] && args+=(--draft)
+            [ "$PRERELEASE" = "true" ] && args+=(--prerelease)
+            gh release create "$TAG" release-assets/* "${args[@]}"
+          fi

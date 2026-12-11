@@ -25,6 +25,7 @@ on:
         description: "Before the start, make another app (Settings) freeze on a key – an ANR, as the runner's key 82 can cause"
         type: boolean
         default: false
+  workflow_call:
 
 permissions:
   contents: read
