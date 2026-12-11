@@ -410,6 +410,13 @@ void ExpVehicleRig::clear() {
   clusterSourceSingleEnd_ = true;
   hazardBtnMesh_.reset();
   hazardBtnMat_.reset();
+  brandOverlayGroup_.reset();
+  brandOverlayMat_.reset();
+  brandDecalMats_.clear();
+  origBrandMaps_.clear();
+  origTransparentMats_.clear();
+  hasBrandDecals_ = false;
+  tarpMeshes_.clear();
   lampOverlayGroup_.reset();
   headLObjs_.clear();
   headRObjs_.clear();
@@ -566,7 +573,7 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
     return containsAny(lo, {"headlight", "headlamp", "projector_lens", "taillight", "brakelight", "brake_light", "reverselight", "reverse_light",
                             "reverse_white", "celis_led_red", "blinker", "indicator", "turn_amber", "amber_bulb", "amber_led", "amber_turn",
                             "glass_turn_amber", "beacon", "blue", "strobe", "navscreen", "mfd_screen", "comand_screen", "bordmonitor", "ibis",
-                            "gauge_cluster", "vdv_cluster", "setra_cluster", "cockpit_gauges", "screen", "display"});
+                            "gauge_cluster", "vdv_cluster", "setra_cluster", "cockpit_gauges", "screen", "display", "decal", "drivesim", "sticker"});
   };
 
   gltf::BuiltHierarchy h = stream.instantiate(assetId, wanted, clonePred, &gotLod, &box);
@@ -625,6 +632,7 @@ void ExpVehicleRig::bindPivots() {
   // Classify materials for paint recoloring & live lamp / emergency lightbar illumination
   for (const MaterialPtr& m : inst_.materials) {
     if (!m) continue;
+    if (m->transparent) origTransparentMats_.insert(m.get());
     if (VehicleStream::isVehicleRecolorMaterial(m->name)) paintMats_.push_back(m);
     const std::string lo = lowerStr(m->name);
     if (containsAny(lo, {"headlight", "headlamp", "lamp_front", "mat_headlight", "projector_lens", "headlight_bulb", "headlight_lens"}) &&
@@ -1500,8 +1508,38 @@ void ExpVehicleRig::bindPivots() {
       }
     });
   }
+  // Shared crisp DriveSim.org decal textures: dark ink for light paint, white ink for dark/black paint
+  const auto makeBrandTex = [](bool lightInk) -> TexturePtr {
+    Canvas cv(512, 96);
+    Ctx2D g = cv.getContext2D();
+    g.clearRect(0, 0, 512, 96);
+    g.font("700 62px system-ui, -apple-system, sans-serif");
+    g.textAlign("center");
+    g.textBaseline("middle");
+    if (lightInk) {
+      g.fillStyle("rgba(10,16,26,0.72)");
+      g.fillText("DriveSim.org", 258, 50);
+      g.fillStyle("#f4f8ff");
+      g.fillText("DriveSim.org", 256, 48);
+    } else {
+      g.fillStyle("rgba(255,255,255,0.90)");
+      g.fillText("DriveSim.org", 258, 50);
+      g.fillStyle("#0e2a5c");
+      g.fillText("DriveSim.org", 256, 48);
+    }
+    TexturePtr tex = canvasTexture(cv);
+    tex->srgb = true;
+    return tex;
+  };
+  static TexturePtr brandTexDark;
+  static TexturePtr brandTexLight;
+  if (!brandTexDark) brandTexDark = makeBrandTex(false);
+  if (!brandTexLight) brandTexLight = makeBrandTex(true);
+
   // Hide driving-school roof sign & school decals on street traffic/parked cars (paintHex_ >= 0 unless forceSchoolBranding_)
   hasBrandDecals_ = false;
+  brandDecalMats_.clear();
+  origBrandMaps_.clear();
   const bool hideSchool = (paintHex_ >= 0 && !forceSchoolBranding_);
   if (inst_.root) {
     inst_.root->traverse([&](Object3D& o) {
@@ -1518,7 +1556,35 @@ void ExpVehicleRig::bindPivots() {
           matSign = containsAny(mn, {"roof_sign", "driving_school"});
         }
       }
-      if (nameBrand || matBrand) hasBrandDecals_ = true;
+      if (nameBrand || matBrand) {
+        if (o.type == ObjectType::Mesh) {
+          auto& mesh = static_cast<Mesh&>(o);
+          if (!mesh.material || !mesh.material->map) {
+            // LOD1/LOD2 stripped decal textures: hide opaque untextured rectangle so body paint / overlay stays clean
+            o.visible = false;
+            return;
+          }
+          mesh.material->transparent = true;
+          mesh.material->depthWrite = false;
+          mesh.material->polygonOffset = true;
+          mesh.material->polygonOffsetFactor = -2;
+          mesh.material->polygonOffsetUnits = -4;
+          origTransparentMats_.insert(mesh.material.get());
+          o.renderOrder = 4;
+          bool seen = false;
+          for (const MaterialPtr& existing : brandDecalMats_) {
+            if (existing == mesh.material) {
+              seen = true;
+              break;
+            }
+          }
+          if (!seen) {
+            brandDecalMats_.push_back(mesh.material);
+            origBrandMaps_.emplace_back(mesh.material, mesh.material->map);
+          }
+          hasBrandDecals_ = true;
+        }
+      }
       if (hideSchool && (nameBrand || nameSign || matBrand || matSign)) {
         o.visible = false;
       }
@@ -1529,27 +1595,16 @@ void ExpVehicleRig::bindPivots() {
     holder->remove(brandOverlayGroup_);
     brandOverlayGroup_.reset();
   }
+  brandOverlayMat_.reset();
   if (!hideSchool && !hasBrandDecals_ && inst_.root && !containsAny(assetId_, {"trailer", "crane", "forklift", "tram", "plane", "human", "cutaway", "umbrella", "em_", "excavator", "roller", "bauwagen", "pallet"})) {
     const double bw = localBox_[3] - localBox_[0];
     const double bh = localBox_[4] - localBox_[1];
     const double bl = localBox_[5] - localBox_[2];
     if (bw > 1.2 && bl > 2.5 && bh > 1.0) {
-      static TexturePtr brandTex;
-      if (!brandTex) {
-        Canvas cv(512, 96);
-        Ctx2D g = cv.getContext2D();
-        g.clearRect(0, 0, 512, 96);
-        g.font("700 62px system-ui, -apple-system, sans-serif");
-        g.textAlign("center");
-        g.textBaseline("middle");
-        g.fillStyle("rgba(255,255,255,0.88)");
-        g.fillText("DriveSim.org", 258, 50);
-        g.fillStyle("#11161d");
-        g.fillText("DriveSim.org", 256, 48);
-        brandTex = canvasTexture(cv);
-        brandTex->srgb = true;
-      }
-      MaterialPtr mat = lambert({.color = Color(0xffffff), .map = brandTex, .transparent = true, .depthWrite = false, .polygonOffset = true, .polygonOffsetFactor = -2, .polygonOffsetUnits = -4});
+      MaterialPtr mat = lambert({.color = Color(0xffffff), .map = brandTexDark, .transparent = true, .depthWrite = false, .polygonOffset = true, .polygonOffsetFactor = -2, .polygonOffsetUnits = -4});
+      mat->name = "decal_drivesim_overlay";
+      brandOverlayMat_ = mat;
+      origTransparentMats_.insert(mat.get());
       brandOverlayGroup_ = make<Group>();
       brandOverlayGroup_->name = "exp:drivesim_branding";
       const double hw = bw * 0.5;
@@ -1699,9 +1754,72 @@ void ExpVehicleRig::bindPivots() {
 }
 
 void ExpVehicleRig::applyPaint() {
-  if (paintHex_ < 0) return;
-  for (const MaterialPtr& m : paintMats_) {
-    if (m) m->color.setHex(paintHex_);
+  if (paintHex_ >= 0) {
+    for (const MaterialPtr& m : paintMats_) {
+      if (m) m->color.setHex(paintHex_);
+    }
+  }
+  // Automatically switch DriveSim.org lettering between dark ink (light body) and crisp white ink (dark/black body)
+  double linLum = 0.5;
+  if (paintHex_ >= 0) {
+    Color c(paintHex_);
+    linLum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  } else if (!paintMats_.empty() && paintMats_[0]) {
+    const Color& c = paintMats_[0]->color;
+    linLum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  }
+  const bool darkBody = linLum < 0.09;
+  const auto getContrastTex = [](bool lightInk) -> TexturePtr {
+    static TexturePtr darkInkTex;
+    static TexturePtr lightInkTex;
+    auto build = [](bool whiteText) {
+      Canvas cv(512, 96);
+      Ctx2D g = cv.getContext2D();
+      g.clearRect(0, 0, 512, 96);
+      g.font("700 62px system-ui, -apple-system, sans-serif");
+      g.textAlign("center");
+      g.textBaseline("middle");
+      if (whiteText) {
+        g.fillStyle("rgba(10,16,26,0.72)");
+        g.fillText("DriveSim.org", 258, 50);
+        g.fillStyle("#f4f8ff");
+        g.fillText("DriveSim.org", 256, 48);
+      } else {
+        g.fillStyle("rgba(255,255,255,0.90)");
+        g.fillText("DriveSim.org", 258, 50);
+        g.fillStyle("#0e2a5c");
+        g.fillText("DriveSim.org", 256, 48);
+      }
+      TexturePtr tex = canvasTexture(cv);
+      tex->srgb = true;
+      return tex;
+    };
+    if (lightInk) {
+      if (!lightInkTex) lightInkTex = build(true);
+      return lightInkTex;
+    }
+    if (!darkInkTex) darkInkTex = build(false);
+    return darkInkTex;
+  };
+  if (brandOverlayMat_) {
+    TexturePtr want = getContrastTex(darkBody);
+    if (brandOverlayMat_->map != want) {
+      brandOverlayMat_->map = want;
+      brandOverlayMat_->needsUpdate();
+    }
+    brandOverlayMat_->transparent = true;
+    brandOverlayMat_->depthWrite = false;
+  }
+  for (const auto& [m, origMap] : origBrandMaps_) {
+    if (!m) continue;
+    TexturePtr want = darkBody ? getContrastTex(true) : origMap;
+    if (m->map != want) {
+      m->map = want;
+      m->needsUpdate();
+    }
+    m->color.setHex(0xffffff);
+    m->transparent = true;
+    m->depthWrite = false;
   }
 }
 
@@ -2449,8 +2567,10 @@ void ExpVehicleRig::setOpacity(double opacity) {
   const bool trans = op < 0.99;
   for (const MaterialPtr& m : inst_.materials) {
     if (!m || m == navScreenMat_) continue;
+    if (origTransparentMats_.count(m.get()) > 0) continue;
     const std::string lo = lowerStr(m->name);
-    if (containsAny(lo, {"glass", "window", "lens", "screen", "gauge", "dial", "mirror", "lamp", "light"})) continue;
+    if (containsAny(lo, {"glass", "window", "lens", "screen", "gauge", "dial", "mirror", "lamp", "light",
+                         "decal", "drivesim", "sticker", "badge", "emblem", "logo", "plate", "sign"})) continue;
     m->transparent = trans;
     m->opacity = op;
   }

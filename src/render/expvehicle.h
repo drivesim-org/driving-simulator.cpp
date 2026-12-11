@@ -402,6 +402,10 @@ class ExpVehicleRig {
   bool hasBrandDecals_ = false;
   bool forceSchoolBranding_ = false;
   std::shared_ptr<Group> brandOverlayGroup_;
+  MaterialPtr brandOverlayMat_;
+  std::vector<MaterialPtr> brandDecalMats_;
+  std::vector<std::pair<MaterialPtr, TexturePtr>> origBrandMaps_;
+  std::unordered_set<const Material*> origTransparentMats_;
   std::vector<Object3D*> tarpMeshes_;
   int tarpMode_ = 0;
   Pivot rearDoorL_, rearDoorR_, tailgate_, landingLegs_;

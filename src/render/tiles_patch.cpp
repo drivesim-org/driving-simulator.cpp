@@ -1123,6 +1123,12 @@ const char* const LOOK_COMMON =
     "}\n"
     "float fsPhDetail( sampler2D t, vec4 s, float strength, vec3 meanRgb ) {\n"
     "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / fsPhMeanLum( t, meanRgb ), strength );\n"
+    "}\n"
+    "vec3 fsPhWallTint( sampler2D t, vec4 s, float strength, float chromaMix, vec3 meanRgb ) {\n"
+    "\tfloat d = fsPhDetail( t, s, strength, meanRgb );\n"
+    "\tvec3 m = max( meanRgb, vec3( 0.03 ) );\n"
+    "\tvec3 ratio = clamp( s.rgb / m, vec3( 0.58 ), vec3( 1.52 ) );\n"
+    "\treturn mix( vec3( d ), mix( vec3( d ), ratio, 0.55 ) * pow( d, 0.45 ), chromaMix );\n"
     "}\n";
 /** 3.0.0: High/Medium cheap fast-path — drops 4-tap fsPhTex to 1 tap past ~42m and 1-2 near + 1 far mid-range. */
 const char* const LOOK_COMMON_CHEAP =
@@ -1157,6 +1163,12 @@ const char* const LOOK_COMMON_CHEAP =
     "}\n"
     "float fsPhDetail( sampler2D t, vec4 s, float strength, vec3 meanRgb ) {\n"
     "\treturn pow( max( fsPhLum( s.rgb ), 0.002 ) / fsPhMeanLum( t, meanRgb ), strength );\n"
+    "}\n"
+    "vec3 fsPhWallTint( sampler2D t, vec4 s, float strength, float chromaMix, vec3 meanRgb ) {\n"
+    "\tfloat d = fsPhDetail( t, s, strength, meanRgb );\n"
+    "\tvec3 m = max( meanRgb, vec3( 0.03 ) );\n"
+    "\tvec3 ratio = clamp( s.rgb / m, vec3( 0.58 ), vec3( 1.52 ) );\n"
+    "\treturn mix( vec3( d ), mix( vec3( d ), ratio, 0.55 ) * pow( d, 0.45 ), chromaMix );\n"
     "}\n";
 /** Meter-spaced granite kerb joints, gutter contact AO, and subtle chamfer brightening (GM_KERB). */
 const char* const LOOK_KERB =
@@ -1302,18 +1314,18 @@ const char* const LOOK_OUTGOING_BLDG =
     "\tif ( fsGlass > 0.01 ) {\n"
     "\t\tvec3 rW = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix );\n"
     "\t\tfloat nvG = saturate( dot( geometryNormal, geometryViewDir ) );\n"
-    "\t\tfloat fresnel = 0.14 + 0.86 * pow( 1.0 - nvG, 3.8 );\n"
+    "\t\tfloat fresnel = 0.24 + 0.76 * pow( 1.0 - nvG, 3.0 );\n"
     "\t\tfloat dayG = smoothstep( - 0.08, 0.18, fsPhSunDir.y );\n"
-    "\t\tvec3 skyUp = mix( fsPhHorizon * 1.12, fsPhZenith * 0.95, smoothstep( 0.0, 0.50, max( rW.y, 0.0 ) ) );\n"
+    "\t\tvec3 skyUp = mix( fsPhHorizon * 1.15, fsPhZenith * 0.98, smoothstep( 0.0, 0.50, max( rW.y, 0.0 ) ) );\n"
     "\t\tfloat horBand = exp( - abs( rW.y - 0.025 ) * 14.0 );\n"
-    "\t\tskyUp += fsPhHorizon * horBand * 0.28;\n"
+    "\t\tskyUp += fsPhHorizon * horBand * 0.30;\n"
     "\t\tfloat cloudHint = smoothstep( 0.46, 0.80, fsPhNoise( rW.xz / ( max( rW.y, 0.08 ) + 0.16 ) * 1.35 ) ) * smoothstep( 0.02, 0.26, rW.y );\n"
-    "\t\tskyUp = mix( skyUp, mix( fsPhHorizon, vec3( 1.0 ), 0.38 ) * max( dayG, 0.12 ), cloudHint * 0.38 );\n"
-    "\t\tvec3 streetBounce = mix( fsPhHorizon * 0.20, fsPhHorizon * 0.38, smoothstep( - 0.45, 0.02, rW.y ) );\n"
+    "\t\tskyUp = mix( skyUp, mix( fsPhHorizon, vec3( 1.0 ), 0.38 ) * max( dayG, 0.12 ), cloudHint * 0.40 );\n"
+    "\t\tvec3 streetBounce = mix( fsPhHorizon * 0.24, fsPhHorizon * 0.42, smoothstep( - 0.45, 0.02, rW.y ) );\n"
     "\t\tvec3 glassEnv = mix( streetBounce, skyUp, smoothstep( - 0.04, 0.04, rW.y ) );\n"
-    "\t\tfloat sunGlint = pow( max( dot( rW, fsPhSunDir ), 0.0 ), 48.0 ) * dayG;\n"
-    "\t\tglassEnv += fsPhSunCol * sunGlint * 1.65;\n"
-    "\t\tvec3 glassLit = mix( outgoingLight * 0.65, glassEnv, fresnel ) + fsPhWinEmit;\n"
+    "\t\tfloat sunGlint = pow( max( dot( rW, fsPhSunDir ), 0.0 ), 44.0 ) * dayG;\n"
+    "\t\tglassEnv += fsPhSunCol * sunGlint * 1.75;\n"
+    "\t\tvec3 glassLit = mix( outgoingLight * 0.60, glassEnv, fresnel ) + fsPhWinEmit;\n"
     "\t\toutgoingLight = mix( outgoingLight, glassLit, fsGlass );\n"
     "\t}";
 /** Facade detail (fdet) outgoing light with architectural Fresnel sky reflection on measured glass panes. */
@@ -1347,39 +1359,44 @@ const char* const LOOK_FACADE_WINDOW_STOCK =
     "      c = mix(c, base * 0.45 + vec3(0.12, 0.09, 0.06), door * mid);\n"
     "      glass = w * (1.0 - max(frame, mullion));";
 const char* const LOOK_FACADE_WINDOW_PBR =
-    "      // recessed architectural window: sill, lintel reveal, frame, interior depth, curtains, Rolladen slats & dusk glow\n"
+    "      // recessed architectural window: sill, lintel reveal, floor cornice, frame, interior depth, curtains, Rolladen slats & dusk glow\n"
     "      float bSeed = fsHash(vec2(L * 1.37 + H * 2.91, dot(base, vec3(19.3, 37.7, 53.1))));\n"
     "      float rnd2 = fsHash(id * 1.73 + floor(wp.xz * 0.09) + vec2(17.3, 9.1));\n"
+    "      float frameVis = max(fine, mid * 0.58);\n"
+    "      // subtle floor-slab shadow seam & eave cornice so distant multi-storey German buildings read crisply\n"
+    "      float slabBand = (1.0 - smoothstep(0.0, 0.11, min(q.y, cs.y - q.y))) * step(0.5, id.y) * below * mid;\n"
+    "      float eaveShadow = smoothstep(H - 0.55, H - 0.04, uvd.y) * below * mid;\n"
+    "      c *= 1.0 - slabBand * 0.075 - eaveShadow * 0.16;\n"
     "      vec2 puv = clamp((q - lo) / max(win, vec2(0.01)), 0.0, 1.0);\n"
     "      float hasDoor = step(id.y, 0.5) * step(0.82, rnd) * house;\n"
     "      float cellWin = below * mid * (1.0 - hasDoor);\n"
     "      float sillX = step(lo.x - 0.07, q.x) * step(q.x, lo.x + win.x + 0.07);\n"
-    "      float sill = sillX * step(lo.y - 0.085, q.y) * step(q.y, lo.y + 0.012) * cellWin * fine;\n"
+    "      float sill = sillX * step(lo.y - 0.085, q.y) * step(q.y, lo.y + 0.012) * cellWin * frameVis;\n"
     "      float sillHi = smoothstep(lo.y - 0.045, lo.y + 0.005, q.y);\n"
     "      vec3 sillCol = mix(vec3(0.64, 0.63, 0.60), vec3(0.94, 0.93, 0.90), sillHi);\n"
-    "      float sillShad = sillX * smoothstep(lo.y - 0.17, lo.y - 0.085, q.y) * step(q.y, lo.y - 0.085) * cellWin * fine;\n"
-    "      float lintel = step(lo.x - 0.03, q.x) * step(q.x, lo.x + win.x + 0.03) * step(lo.y + win.y, q.y) * (1.0 - smoothstep(lo.y + win.y, lo.y + win.y + 0.07, q.y)) * cellWin * fine;\n"
-    "      float sideRev = step(lo.y, q.y) * step(q.y, lo.y + win.y) * max(step(lo.x - 0.045, q.x) * step(q.x, lo.x) * smoothstep(lo.x - 0.045, lo.x, q.x), step(lo.x + win.x, q.x) * step(q.x, lo.x + win.x + 0.045) * (1.0 - smoothstep(lo.x + win.x, lo.x + win.x + 0.045, q.x))) * cellWin * fine;\n"
+    "      float sillShad = sillX * smoothstep(lo.y - 0.17, lo.y - 0.085, q.y) * step(q.y, lo.y - 0.085) * cellWin * frameVis;\n"
+    "      float lintel = step(lo.x - 0.03, q.x) * step(q.x, lo.x + win.x + 0.03) * step(lo.y + win.y, q.y) * (1.0 - smoothstep(lo.y + win.y, lo.y + win.y + 0.07, q.y)) * cellWin * frameVis;\n"
+    "      float sideRev = step(lo.y, q.y) * step(q.y, lo.y + win.y) * max(step(lo.x - 0.045, q.x) * step(q.x, lo.x) * smoothstep(lo.x - 0.045, lo.x, q.x), step(lo.x + win.x, q.x) * step(q.x, lo.x + win.x + 0.045) * (1.0 - smoothstep(lo.x + win.x, lo.x + win.x + 0.045, q.x))) * cellWin * frameVis;\n"
     "      c *= 1.0 - (sillShad * 0.28 + lintel * 0.24 + sideRev * 0.20);\n"
     "      c = mix(c, sillCol, sill);\n"
     "      vec2 e = min(q - lo, lo + win - q);\n"
-    "      float frame = (1.0 - smoothstep(0.035, 0.072, min(e.x, e.y))) * w * fine;\n"
-    "      float outerEdge = (1.0 - smoothstep(0.005, 0.020, min(e.x, e.y))) * w * fine;\n"
-    "      float mullion = (1.0 - smoothstep(0.016, 0.036, abs(q.x - (lo.x + win.x * 0.5)))) * w * fine;\n"
-    "      float transom = step(1.25, win.y) * step(0.28, bSeed) * step(bSeed, 0.78) * (1.0 - smoothstep(0.015, 0.032, abs(puv.y - 0.68))) * w * fine;\n"
+    "      float frame = (1.0 - smoothstep(0.038, 0.082, min(e.x, e.y))) * w * frameVis;\n"
+    "      float outerEdge = (1.0 - smoothstep(0.005, 0.022, min(e.x, e.y))) * w * frameVis;\n"
+    "      float mullion = (1.0 - smoothstep(0.018, 0.042, abs(q.x - (lo.x + win.x * 0.5)))) * w * frameVis;\n"
+    "      float transom = step(1.25, win.y) * step(0.28, bSeed) * step(bSeed, 0.78) * (1.0 - smoothstep(0.016, 0.036, abs(puv.y - 0.68))) * w * frameVis;\n"
     "      float frameMask = clamp(max(frame, max(mullion * 0.95, transom * 0.90)), 0.0, 1.0);\n"
     "      float darkFrame = clamp(step(0.62, bSeed) * house + (1.0 - house) * step(0.35, bSeed), 0.0, 1.0);\n"
     "      vec3 frameBase = mix(vec3(0.95, 0.95, 0.93), vec3(0.20, 0.22, 0.25), darkFrame);\n"
     "      vec3 frameCol = frameBase * mix(0.84, 1.05, smoothstep(0.15, 0.85, (1.0 - puv.y) * 0.65 + puv.x * 0.35));\n"
     "      frameCol *= 1.0 - 0.32 * outerEdge;\n"
     "      float innerReveal = max(smoothstep(0.82, 0.98, puv.y), 1.0 - smoothstep(0.02, 0.14, puv.x));\n"
-    "      vec3 roomWall = mix(vec3(0.14, 0.16, 0.19), vec3(0.26, 0.24, 0.20), rnd2);\n"
-    "      vec3 interior = mix(vec3(0.085, 0.10, 0.125), roomWall, smoothstep(0.08, 0.44, puv.y));\n"
-    "      interior = mix(interior, vec3(0.07, 0.085, 0.115), smoothstep(0.68, 0.94, puv.y));\n"
-    "      interior *= mix(1.0, 0.56, innerReveal * fine);\n"
+    "      vec3 roomWall = mix(vec3(0.16, 0.19, 0.23), vec3(0.30, 0.28, 0.24), rnd2);\n"
+    "      vec3 interior = mix(vec3(0.11, 0.135, 0.17), roomWall, smoothstep(0.08, 0.44, puv.y));\n"
+    "      interior = mix(interior, vec3(0.09, 0.115, 0.155), smoothstep(0.68, 0.94, puv.y));\n"
+    "      interior *= mix(1.0, 0.56, innerReveal * frameVis);\n"
     "      float hasCurtain = house * step(0.22, rnd) * step(rnd, 0.58);\n"
-    "      float curtain = hasCurtain * smoothstep(0.26, 0.03, min(puv.x, 1.0 - puv.x)) * (0.86 + 0.14 * sin(puv.x * 46.0 + rnd * 11.0)) * fine;\n"
-    "      interior = mix(interior, vec3(0.74, 0.72, 0.67) * mix(0.78, 1.0, puv.y), curtain * 0.68);\n"
+    "      float curtain = hasCurtain * smoothstep(0.26, 0.03, min(puv.x, 1.0 - puv.x)) * (0.86 + 0.14 * sin(puv.x * 46.0 + rnd * 11.0)) * frameVis;\n"
+    "      interior = mix(interior, vec3(0.76, 0.74, 0.69) * mix(0.78, 1.0, puv.y), curtain * 0.68);\n"
     "      float hasRoll = house * step(0.74, rnd2);\n"
     "      float rollDrop = mix(0.26, 0.64, fract(rnd * 7.31));\n"
     "      float rollArea = hasRoll * step(1.0 - rollDrop, puv.y) * w;\n"
@@ -1387,17 +1404,17 @@ const char* const LOOK_FACADE_WINDOW_PBR =
     "      float slatShade = (0.80 + 0.20 * smoothstep(0.12, 0.48, slatF)) * (0.64 + 0.36 * smoothstep(0.0, 0.15, slatF));\n"
     "      float rollBar = 1.0 - smoothstep(0.0, 0.04, abs(puv.y - (1.0 - rollDrop)));\n"
     "      vec3 rollCol = mix(vec3(0.80, 0.79, 0.75), vec3(0.26, 0.28, 0.31), darkFrame) * mix(slatShade, 1.06, rollBar * 0.65);\n"
-    "      vec3 paneCol = mix(interior, rollCol, rollArea * fine);\n"
+    "      vec3 paneCol = mix(interior, rollCol, rollArea * frameVis);\n"
     "      c = mix(c, paneCol, w);\n"
     "      c = mix(c, frameCol, frameMask);\n"
     "      c = mix(c, (base * 0.42 + vec3(0.12, 0.09, 0.06)) * (0.88 + 0.12 * smoothstep(0.08, 0.18, abs(q.x - cs.x * 0.5))), door * mid);\n"
     "      float openPane = w * (1.0 - frameMask);\n"
-    "      glass = openPane * (1.0 - rollArea * fine) * (1.0 - curtain * 0.28);\n"
+    "      glass = openPane * (1.0 - rollArea * frameVis) * (1.0 - curtain * 0.28);\n"
     "      float dusk = smoothstep(0.15, -0.05, fsPhSunDir.y);\n"
     "      float litRoom = step(0.46, fract(rnd * 13.7 + rnd2 * 5.3));\n"
     "      vec3 warmLamp = mix(vec3(1.0, 0.68, 0.30), vec3(1.0, 0.85, 0.56), rnd2);\n"
     "      float rollSlit = 0.08 + 0.24 * (1.0 - smoothstep(0.0, 0.16, slatF));\n"
-    "      float glowK = openPane * dusk * litRoom * mix(1.0, rollSlit, rollArea * fine) * mix(0.45, 1.05, puv.y) * (0.75 + 0.40 * curtain);\n"
+    "      float glowK = openPane * dusk * litRoom * mix(1.0, rollSlit, rollArea * frameVis) * mix(0.45, 1.05, puv.y) * (0.75 + 0.40 * curtain);\n"
     "      fsPhWinEmit = warmLamp * (glowK * 0.85);";
 /** the fog: as the stock one, towards the sun as bright as the sky is there (render/sky.cpp), and a little haze nearer by */
 const char* const LOOK_FOG =
@@ -1640,13 +1657,14 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
       if (withMean) code += "uniform vec3 " + want + "Mean;\n";
       return want;
     };
-    const auto slot = [&](const TileLook::Slot& s, const char* name0, const std::string& when, double strength) {
+    const auto slot = [&](const TileLook::Slot& s, const char* name0, const std::string& when, double strength, double chromaMix = 0.36) {
       if (!s.on()) return std::string();
       const std::string name = samplerOf(s.colour, name0, true);
       if (name.empty()) return std::string();
+      const std::string expr = "fsPhWallTint( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 1.65) + ", " + num(chromaMix) + ", " + name + "Mean )";
       if (look.selectiveCourtyard)
-        return "\tif ( " + when + " ) return mix( c, c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + ", " + name + "Mean ), fsYard );\n";
-      return "\tif ( " + when + " ) return c * fsPhDetail( " + name + ", " + sampleOf(name, s, "uvd.xy", "uvd.xy", false) + ", " + num(strength / 2.2) + ", " + name + "Mean );\n";
+        return "\tif ( " + when + " ) return mix( c, c * " + expr + ", fsYard );\n";
+      return "\tif ( " + when + " ) return c * " + expr + ";\n";
     };
     const bool hasVariants = look.plaster2.on() || look.stone.on() || look.roofTiles2.on() || look.roofSlate.on();
     if (hasVariants && look.seed != 0) code += "uniform float fsPhSeed;\n";
@@ -1706,18 +1724,18 @@ std::string TileManager::lookShader(const TileLook& look, const std::string& kin
       wallNormal = "vec3 fsPhWallNormal( vec3 n, vec3 p, float style, vec4 uvd, float dist ) {\n"
                    "\tstyle -= 16.0 * step( 15.5, style );\n"
                    "\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n"
-                   "\tfloat fade = 1.0 - smoothstep( 12.0, 60.0, dist );\n"
+                   "\tfloat fade = 1.0 - smoothstep( " + std::string(look.cheap ? "32.0, 145.0" : "52.0, 215.0") + ", dist );\n"
                    "\tif ( fade <= 0.001 ) return n;\n"
-                   "\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n"
+                   "\tfloat far = smoothstep( 40.0, 175.0, dist ) * 0.5;\n"
                    "\tvec3 q1 = cross( dFdy( p ), n ), q2 = cross( n, dFdx( p ) );\n"
                    "\tvec3 T = q1 * d.x + q2 * d.z, B = q1 * d.y + q2 * d.w;\n"
                    "\tfloat s = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-12 ) );\n"
                    "\tvec3 t = vec3( 0.0, 0.0, 1.0 );\n" +
                    normals + " return n;\n"
-                   "\treturn normalize( mix( n, mat3( T * s, B * s, n ) * t, fade * 0.85 ) );\n"
+                   "\treturn normalize( mix( n, mat3( T * s, B * s, n ) * t, fade * 0.90 ) );\n"
                    "}\n";
     // --- lane look: end ---
-    return code + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON) + "vec3 fsPhWall( vec3 c, float style, vec4 uvd, vec3 wp, float dist ) {\n\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n\tfloat far = smoothstep( 20.0, 90.0, dist ) * 0.5;\n" + body + "\treturn c;\n}\n" + wallNormal;
+    return code + (look.cheap ? LOOK_COMMON_CHEAP : LOOK_COMMON) + "vec3 fsPhWall( vec3 c, float style, vec4 uvd, vec3 wp, float dist ) {\n\tvec4 d = vec4( dFdx( uvd.xy ), dFdy( uvd.xy ) );\n\tfloat far = smoothstep( 40.0, 175.0, dist ) * 0.5;\n\tfloat macro = 0.91 + 0.16 * fsPhNoise( wp.xz * 0.045 + vec2( wp.y * 0.07 ) );\n\tc *= mix( 1.0, macro, 0.55 );\n" + body + "\treturn c;\n}\n" + wallNormal;
   }
   if (kind == "struct") {
     // Bridges, tunnels, retaining walls, concrete parapets, stone walls, railings, and hedges (<= 4 samplers including fsPhAoMap).
@@ -1970,6 +1988,11 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
     mine->replaceText(ShaderPatch::Fragment, "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {",
                       std::string(LOOK_GLOBALS) + LOOK_BLDG_EMIT_GLOBAL + code +
                           "vec3 fsFacade(float style, vec3 base, vec4 uvd, vec3 wp, float dist, out float glass) {\n  fsPhWinEmit = vec3( 0.0 );");
+    mine->replaceText(ShaderPatch::Fragment,
+                      "  float fine = 1.0 - smoothstep(25.0, 110.0, dist);\n"
+                      "  float mid = 1.0 - smoothstep(120.0, 420.0, dist);",
+                      "  float fine = 1.0 - smoothstep(95.0, 340.0, dist);\n"
+                      "  float mid = 1.0 - smoothstep(420.0, 1150.0, dist);");
     mine->replaceText(ShaderPatch::Fragment, LOOK_FACADE_WINDOW_STOCK, LOOK_FACADE_WINDOW_PBR);
     // Strip redundant procedural fsFacade() noise/seams where the surface is covered by a Poly Haven texture.
     if (look.plaster.on() || look.concrete.on()) {
