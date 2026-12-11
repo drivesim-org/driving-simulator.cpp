@@ -116,9 +116,12 @@ NavScreen& NavScreen::place(Object3D& parent, const Vector3& at, const Vector3& 
   return *this;
 }
 
-Object3D* NavScreen::hitMesh() { return face_.get(); }
+Object3D* NavScreen::hitMesh() { return externalHit_ ? externalHit_ : face_.get(); }
+
+TexturePtr NavScreen::activeTexture() const { return live_ ? texture_ : still(); }
 
 void NavScreen::setLive(bool on) {
+  live_ = on;
   Material& m = *face_->material;
   const TexturePtr& want = on ? texture_ : still();
   if (m.map != want) {

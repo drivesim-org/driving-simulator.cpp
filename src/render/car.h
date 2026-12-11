@@ -221,6 +221,8 @@ class PlayerCar : public VehicleModel {
   std::unique_ptr<CarDetail> detail_;
   /** the doors, the bonnet and the tailgate as parts that open (render/caropen.ts): made the first time one opens */
   std::unique_ptr<CarOpenings> opener_;
+  /** 2.7.3: own VehicleScreen adapter so EVERY PlayerCar instance (including real cars like passat3bg) gets live map & ScreenTap */
+  std::unique_ptr<VehicleScreen> ownScreen_;
   double leverX_ = 0;
   double leverZ_ = 0;
   double gate_ = 0;

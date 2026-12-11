@@ -58,9 +58,16 @@ class NavScreen : public VehicleScreen {
 
   void drawn() override;
 
+  /** 2.7.3: Expose current map texture & live state so ExpVehicleRig can render the map inside an OEM built-in slot. */
+  TexturePtr activeTexture() const;
+  bool isLive() const { return live_; }
+  void setExternalHitMesh(Object3D* mesh) { externalHit_ = mesh; }
+
  private:
   const TexturePtr texture_ = canvasTexture(canvas);
   std::shared_ptr<Mesh> face_;
+  bool live_ = false;
+  Object3D* externalHit_ = nullptr;
 };
 
 }  // namespace fs

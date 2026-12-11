@@ -86,9 +86,144 @@ LocalBox meshBoxInRoot(const Mesh& mesh, const Matrix4& invRoot) {
   return b;
 }
 
+/** Exact front-facing oriented plane fitted to a GLB screen or gauge cluster primitive in `inst_.root` local space. */
+struct ScreenPlane {
+  bool valid = false;
+  Vector3 center;
+  Vector3 right;
+  Vector3 up;
+  Vector3 normal;
+  double width = 0.0;
+  double height = 0.0;
+  LocalBox box;
+  Mesh* sourceMesh = nullptr;
+  bool singleEnd = true;
+};
+
+ScreenPlane fitScreenPlane(Mesh& mesh, const Matrix4& invRoot, bool frontHalfOnly) {
+  ScreenPlane sp;
+  if (!mesh.geometry) return sp;
+  const AttrPtr pos = mesh.geometry->position();
+  if (!pos || pos->count() == 0) return sp;
+  const AttrPtr nrm = mesh.geometry->normal();
+  Matrix4 rel;
+  rel.multiplyMatrices(invRoot, mesh.matrixWorld);
+  Matrix3 normMat;
+  normMat.getNormalMatrix(rel);
+
+  struct Sample {
+    Vector3 p;
+    Vector3 n;
+    bool hasN = false;
+  };
+  std::vector<Sample> all;
+  all.reserve(pos->count());
+  double zMinAll = 1e9, zMaxAll = -1e9;
+  for (size_t i = 0; i < pos->count(); i++) {
+    Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
+    p.applyMatrix4(rel);
+    zMinAll = std::min(zMinAll, p.z);
+    zMaxAll = std::max(zMaxAll, p.z);
+    if (frontHalfOnly && p.z > 0.0) continue;
+    Sample s;
+    s.p = p;
+    if (nrm && i < nrm->count()) {
+      s.n.set(nrm->getX(i), nrm->getY(i), nrm->getZ(i)).applyMatrix3(normMat);
+      if (s.n.lengthSq() > 1e-8) {
+        s.n.normalize();
+        s.hasN = true;
+      }
+    }
+    all.push_back(s);
+    sp.box.expand(p);
+  }
+  if (all.size() < 3 || !sp.box.valid()) return sp;
+  sp.singleEnd = !(zMinAll < -2.0 && zMaxAll > 2.0);
+
+  // Prefer vertices whose normal faces the driver (+Z); this cleanly isolates the front glass face of thick 3D bezels/boxes.
+  std::vector<Sample> front;
+  Vector3 avgN(0, 0, 0);
+  for (const Sample& s : all) {
+    if (s.hasN && s.n.z > 0.25) {
+      front.push_back(s);
+      avgN.add(s.n);
+    }
+  }
+  if (front.size() < 3) {
+    front = all;
+    avgN.set(0, 0, 0);
+    for (const Sample& s : front) {
+      if (s.hasN) avgN.add(s.n.z >= 0 ? s.n : s.n.clone().negate());
+    }
+  }
+  if (avgN.lengthSq() < 1e-6 || avgN.z < 0.2) {
+    // Fallback: derive tilt directly from upper vs lower vertex averages
+    const double midY = (sp.box.y0 + sp.box.y1) * 0.5;
+    double yTop = 0, zTop = 0, yBot = 0, zBot = 0;
+    int nTop = 0, nBot = 0;
+    for (const Sample& s : front) {
+      if (s.p.y >= midY) {
+        yTop += s.p.y;
+        zTop += s.p.z;
+        nTop++;
+      } else {
+        yBot += s.p.y;
+        zBot += s.p.z;
+        nBot++;
+      }
+    }
+    if (nTop > 0 && nBot > 0) {
+      const double dy = (yTop / nTop) - (yBot / nBot);
+      const double dz = (zTop / nTop) - (zBot / nBot);
+      avgN.set(0, -dz, std::max(1e-4, dy));
+    } else {
+      avgN.set(0, 0, 1);
+    }
+  }
+  avgN.normalize();
+  if (avgN.z < 0) avgN.negate();
+
+  Vector3 right;
+  right.crossVectors(Vector3(0, 1, 0), avgN);
+  if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+  else right.normalize();
+  Vector3 up;
+  up.crossVectors(avgN, right).normalize();
+
+  double uMin = 1e9, uMax = -1e9, vMin = 1e9, vMax = -1e9, wMax = -1e9;
+  for (const Sample& s : front) {
+    const double u = s.p.dot(right);
+    const double v = s.p.dot(up);
+    const double w = s.p.dot(avgN);
+    uMin = std::min(uMin, u);
+    uMax = std::max(uMax, u);
+    vMin = std::min(vMin, v);
+    vMax = std::max(vMax, v);
+    wMax = std::max(wMax, w);
+  }
+  if (uMax - uMin < 0.04 || vMax - vMin < 0.025) return sp;
+
+  sp.valid = true;
+  sp.normal = avgN;
+  sp.right = right;
+  sp.up = up;
+  sp.width = uMax - uMin;
+  sp.height = vMax - vMin;
+  sp.center = right.clone().multiplyScalar((uMin + uMax) * 0.5)
+                  .addScaledVector(up, (vMin + vMax) * 0.5)
+                  .addScaledVector(avgN, wMax);
+  sp.sourceMesh = &mesh;
+  return sp;
+}
+
 bool wantsRoadLamps(const std::string& assetId) {
   const std::string lo = lowerStr(assetId);
-  return !containsAny(lo, {"crane", "forklift", "plane", "motorcycle", "tram", "excavator", "roller", "bauwagen", "pallet", "cutaway", "human", "umbrella"});
+  return !containsAny(lo, {"tower_crane", "forklift", "plane", "tram", "excavator", "roller", "bauwagen", "pallet", "cutaway", "human", "umbrella"});
+}
+
+bool isTrailerOrHeavyAsset(const std::string& assetId) {
+  const std::string lo = lowerStr(assetId);
+  return containsAny(lo, {"trailer", "truck", "semi_", "bus_", "coach", "crane", "tractor", "fire_", "ambulance", "motorcycle"});
 }
 
 }  // namespace
@@ -222,7 +357,10 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
   const auto clonePred = [](const std::string& mName) {
     if (VehicleStream::isVehicleRecolorMaterial(mName)) return true;
     const std::string lo = lowerStr(mName);
-    return containsAny(lo, {"headlight", "headlamp", "projector_lens", "taillight", "brake", "reverse", "blinker", "indicator", "amber_bulb", "beacon", "blue", "strobe", "navscreen", "mfd_screen", "comand_screen", "gauge_cluster", "screen", "display"});
+    return containsAny(lo, {"headlight", "headlamp", "projector_lens", "taillight", "brakelight", "brake_light", "reverselight", "reverse_light",
+                            "reverse_white", "blinker", "indicator", "turn_amber", "amber_bulb", "amber_led", "amber_turn", "glass_turn_amber",
+                            "beacon", "blue", "strobe", "navscreen", "mfd_screen", "comand_screen", "bordmonitor", "ibis", "gauge_cluster",
+                            "vdv_cluster", "setra_cluster", "cockpit_gauges", "screen", "display"});
   };
 
   gltf::BuiltHierarchy h = stream.instantiate(assetId, wanted, clonePred, &gotLod, &box);
@@ -282,36 +420,51 @@ void ExpVehicleRig::bindPivots() {
     if (!m) continue;
     if (VehicleStream::isVehicleRecolorMaterial(m->name)) paintMats_.push_back(m);
     const std::string lo = lowerStr(m->name);
-    if (containsAny(lo, {"headlight", "headlamp", "lamp_front", "mat_headlight", "projector_lens"}) &&
-        !containsAny(lo, {"dark_chrome", "housing", "bezel", "seal", "shroud", "dustcap", "glass_headlight"}))
+    if (containsAny(lo, {"headlight", "headlamp", "lamp_front", "mat_headlight", "projector_lens", "headlight_bulb", "headlight_lens"}) &&
+        !containsAny(lo, {"dark_chrome", "housing", "bezel", "seal", "shroud", "dustcap", "glass_headlight", "amber_bar"}))
       headMats_.push_back(m);
-    if (containsAny(lo, {"taillight_red", "taillight_reflector", "taillamp", "brakelight", "brake_light", "mat_tail", "mat_brake"}) &&
-        !containsAny(lo, {"rotor", "disc", "caliper", "pad", "housing", "bezel", "seal"}))
+    if ((lo == "taillight" ||
+         containsAny(lo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp", "brakelight", "brake_light", "mat_tail", "mat_brake"})) &&
+        !containsAny(lo, {"rotor", "disc", "caliper", "pad", "drum", "fluid", "housing", "bezel", "seal"}))
       tailMats_.push_back(m);
-    if (containsAny(lo, {"reverselight", "reverse_light", "backup_light", "taillight_clear"})) reverseMats_.push_back(m);
+    if (containsAny(lo, {"reverselight", "reverse_light", "backup_light", "reverse_white_lens", "taillight_clear", "taillight_reflector_clear",
+                         "taillight_reverse_white", "taillight_smoked_clear", "taillight_smoked_white"}))
+      reverseMats_.push_back(m);
     if (containsAny(lo, {"blinker_l", "indicator_l", "turn_l"})) blinkLMats_.push_back(m);
     if (containsAny(lo, {"blinker_r", "indicator_r", "turn_r"})) blinkRMats_.push_back(m);
     if (containsAny(lo, {"blue_l", "beacon_l", "strobe_l", "bluebeacon_l"})) blueLMats_.push_back(m);
     if (containsAny(lo, {"blue_r", "beacon_r", "strobe_r", "bluebeacon_r"})) blueRMats_.push_back(m);
-    if (!navScreenMat_ && containsAny(lo, {"navscreen", "nav_screen", "mfd_screen", "comand_screen", "gps_screen", "display_screen"})) navScreenMat_ = m;
+    if (!navScreenMat_ && containsAny(lo, {"navscreen", "nav_screen", "mfd_screen", "comand_screen", "bordmonitor_screen", "omega_cid_display",
+                                           "ibis_screen", "cockpit_ibis", "ibis_panel", "gps_screen", "display_screen"}))
+      navScreenMat_ = m;
   }
 
-  // Scan instantiated hierarchy in root-local coordinates for per-side lamp bulbs, lamp bounds, mirrors, NavScreen, and GaugeCluster
-  LocalBox frontTurnL, frontTurnR, rearAmberBox, rearClearBox, rearRedBox, headLBox, headRBox;
-  LocalBox navBox, clusterBox, mirrorLBox, mirrorRBox, dashBox;
+  // Scan instantiated hierarchy in root-local coordinates for per-corner lamp boxes, mirrors, built-in NavScreen, and GaugeCluster
+  LocalBox frontTurnL, frontTurnR, sideTurnL, sideTurnR, rearTurnL, rearTurnR;
+  LocalBox rearRevL, rearRevR, rearBrakeL, rearBrakeR, rearTailL, rearTailR, headLBox, headRBox;
+  LocalBox mirrorLBox, mirrorRBox, dashBox;
+  ScreenPlane navPlanePrio1, navPlanePrio2, clusterPlane;
+  const bool isBidirectionalTram = containsAny(lowerStr(assetId_), {"tram_"});
+  const double zCenter = (localBox_[2] + localBox_[5]) * 0.5;
+  const double spanZ = std::max(1.0, localBox_[5] - localBox_[2]);
+  const double frontCutZ = zCenter - spanZ * 0.16;
+  const double rearCutZ = zCenter + spanZ * 0.16;
+  const double halfWAll = std::max(0.5, (localBox_[3] - localBox_[0]) * 0.5);
+
   if (inst_.root) {
     inst_.root->updateMatrixWorld(true);
     Matrix4 invRoot = inst_.root->matrixWorld.clone().invert();
     inst_.root->traverse([&](Object3D& o) {
       if (o.type != ObjectType::Mesh) return;
       auto& mesh = static_cast<Mesh&>(o);
-      if (!mesh.material) return;
+      if (!mesh.material || !mesh.geometry) return;
       const std::string matLo = lowerStr(mesh.material->name);
       const std::string parentLo = o.parent ? lowerStr(o.parent->name) : lowerStr(o.name);
       const std::string selfLo = lowerStr(o.name);
       const std::string nodeLo = parentLo + " " + selfLo;
 
-      // 2.7.2: Detect static GLB side mirror glass & housing assemblies so live mirrors seat cleanly and never get occluded
+      // 2.7.3: Detect static GLB side mirror glass AND inner backing plate (`mirror_frameinner` caused black mirrors in 2.7.2!)
+      // plus truck door mirror glass (`Merged_Door_FL/FR [mirror_chrome]`) and tram front side mirrors.
       if (containsAny(nodeLo, {"mirror"}) && !containsAny(nodeLo, {"beacon", "reflectormirror"})) {
         const bool isLeft = containsAny(nodeLo, {"_fl_", "mirror_l", "_l_", "head_l", "left"});
         const bool isRight = containsAny(nodeLo, {"_fr_", "mirror_r", "_r_", "head_r", "right"});
@@ -322,17 +475,55 @@ void ExpVehicleRig::bindPivots() {
             if (isLeft || (!isRight && cx < 0)) {
               mirrorLBox.expand(Vector3(b.x0, b.y0, b.z0));
               mirrorLBox.expand(Vector3(b.x1, b.y1, b.z1));
-              o.visible = false;  // Hide static flat chrome glass so the live reflective Mirror::mesh fills the bezel
+              o.visible = false;
+              if (o.parent && containsAny(parentLo, {"mirror_glass"})) o.parent->visible = false;
             } else if (isRight || cx > 0) {
               mirrorRBox.expand(Vector3(b.x0, b.y0, b.z0));
               mirrorRBox.expand(Vector3(b.x1, b.y1, b.z1));
               o.visible = false;
+              if (o.parent && containsAny(parentLo, {"mirror_glass"})) o.parent->visible = false;
             }
           }
+        } else if (containsAny(nodeLo, {"mirror_frameinner"})) {
+          // Hide solid pitch-black inner backing plate behind the mirror glass so it never occludes the live reflective glass
+          o.visible = false;
+          if (o.parent && containsAny(parentLo, {"mirror_frameinner"})) o.parent->visible = false;
         } else if (isLeft) {
           mirrorOcclL_.push_back(&o);
         } else if (isRight) {
           mirrorOcclR_.push_back(&o);
+        }
+      } else if (matLo == "mirror_chrome" && (containsAny(nodeLo, {"door_fl"}) || containsAny(nodeLo, {"door_fr"}))) {
+        // Actros trucks (`box_truck_*`, `semi_tractor`): door-mounted side mirror glass sits inside Merged_Door_FL / Merged_Door_FR
+        const bool isLeft = containsAny(nodeLo, {"door_fl"});
+        const AttrPtr pos = mesh.geometry->position();
+        if (pos && pos->count() > 0) {
+          Matrix4 rel;
+          rel.multiplyMatrices(invRoot, mesh.matrixWorld);
+          double minZ = 1e9;
+          std::vector<Vector3> pts;
+          pts.reserve(pos->count());
+          for (size_t i = 0; i < pos->count(); i++) {
+            Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
+            p.applyMatrix4(rel);
+            minZ = std::min(minZ, p.z);
+            pts.push_back(p);
+          }
+          // Keep the primary forward side mirror glass (exclude secondary kerb/ramp mirror mounted further aft on right door)
+          LocalBox b;
+          for (const Vector3& p : pts) {
+            if (p.z <= minZ + 0.14) b.expand(p);
+          }
+          if (b.valid()) {
+            if (isLeft) {
+              mirrorLBox.expand(Vector3(b.x0, b.y0, b.z0));
+              mirrorLBox.expand(Vector3(b.x1, b.y1, b.z1));
+            } else {
+              mirrorRBox.expand(Vector3(b.x0, b.y0, b.z0));
+              mirrorRBox.expand(Vector3(b.x1, b.y1, b.z1));
+            }
+            o.visible = false;
+          }
         }
       }
 
@@ -344,47 +535,102 @@ void ExpVehicleRig::bindPivots() {
         }
       }
 
-      // Per-side cloning for shared amber front turn bulbs (e.g. Headlight_Turn_Bulb_L / R)
-      if (containsAny(parentLo, {"turn_bulb", "turn_lens", "blinker", "indicator"}) && (containsAny(parentLo, {"_l", "left"}) || containsAny(parentLo, {"_r", "right"}))) {
+      // Per-side material cloning for shared amber front turn bulbs (e.g. Headlight_Turn_Bulb_L / R)
+      const bool isNamedTurnNode = containsAny(parentLo, {"turn_bulb", "turn_lens", "blinker", "indicator"}) &&
+                                   (containsAny(parentLo, {"_l", "left"}) || containsAny(parentLo, {"_r", "right"}));
+      if (isNamedTurnNode) {
         const bool isLeft = containsAny(parentLo, {"_l", "left"});
         MaterialPtr cloned = mesh.material->clone();
         cloned->patch = mesh.material->patch;
         mesh.material = cloned;
         if (isLeft) blinkLMats_.push_back(cloned);
         else blinkRMats_.push_back(cloned);
-        const LocalBox b = meshBoxInRoot(mesh, invRoot);
-        if (b.valid()) {
-          if (isLeft) frontTurnL = b;
-          else frontTurnR = b;
-        }
-      } else if (matLo == "amber_bulb") {
-        const LocalBox b = meshBoxInRoot(mesh, invRoot);
-        if (b.valid() && (b.z0 + b.z1) * 0.5 > 0.4) rearAmberBox = b;
-      } else if (containsAny(matLo, {"taillight_clear", "reverselight", "reverse_light"})) {
-        const LocalBox b = meshBoxInRoot(mesh, invRoot);
-        if (b.valid() && (b.z0 + b.z1) * 0.5 > 0.4) rearClearBox = b;
-      } else if (containsAny(matLo, {"taillight_red", "taillight_reflector"})) {
-        const LocalBox b = meshBoxInRoot(mesh, invRoot);
-        if (b.valid() && (b.z0 + b.z1) * 0.5 > 0.4) {
-          rearRedBox.expand(Vector3(b.x0, b.y0, b.z0));
-          rearRedBox.expand(Vector3(b.x1, b.y1, b.z1));
-        }
-      } else if (containsAny(matLo, {"projector_lens", "glass_headlight"})) {
-        const LocalBox b = meshBoxInRoot(mesh, invRoot);
-        if (b.valid() && (b.z0 + b.z1) * 0.5 < -0.5) {
-          const double cx = (b.x0 + b.x1) * 0.5;
-          if (cx < -0.1) headLBox = b;
-          else if (cx > 0.1) headRBox = b;
+      }
+
+      // Per-vertex, per-corner lamp scanning across ALL 60 GLB material naming conventions
+      const bool isBlinkL = containsAny(matLo, {"blinker_l", "indicator_l", "turn_l"});
+      const bool isBlinkR = containsAny(matLo, {"blinker_r", "indicator_r", "turn_r"});
+      const bool isSideRepeaterMat = containsAny(matLo, {"amber_repeater", "side_repeater_amber", "mirror_turn_clear"}) ||
+                                     (containsAny(nodeLo, {"mirror_turn", "repeater", "fender_turn"}) && containsAny(matLo, {"amber", "turn"}));
+      const bool isAmberTurn = isBlinkL || isBlinkR || isNamedTurnNode ||
+                               containsAny(matLo, {"amber_bulb", "amber_led", "amber_turn_lens", "glass_turn_amber", "headlight_amber_bar",
+                                                   "taillight_amber", "taillight_reflector_amber", "taillight_smoked_turn", "turn_amber"});
+      const bool isBrakeMat = containsAny(matLo, {"brakelight", "brake_light", "mat_brake"});
+      const bool isTailMat = (matLo == "taillight" ||
+                              containsAny(matLo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp", "mat_tail"})) &&
+                             !containsAny(matLo, {"rotor", "disc", "caliper", "pad", "drum", "fluid"});
+      const bool isRevMat = containsAny(matLo, {"reverselight", "reverse_light", "backup_light", "reverse_white_lens", "taillight_clear",
+                                                "taillight_reflector_clear", "taillight_reverse_white", "taillight_smoked_clear",
+                                                "taillight_smoked_white"});
+      const bool isHeadMat = containsAny(matLo, {"projector_lens", "glass_headlight", "headlight_bulb", "headlight_lens"}) &&
+                             !containsAny(matLo, {"dark_chrome", "housing", "bezel", "seal", "amber"});
+
+      if (isSideRepeaterMat || isAmberTurn || isBrakeMat || isTailMat || isRevMat || isHeadMat) {
+        const AttrPtr pos = mesh.geometry->position();
+        if (pos && pos->count() > 0) {
+          Matrix4 rel;
+          rel.multiplyMatrices(invRoot, mesh.matrixWorld);
+          Vector3 v;
+          for (size_t i = 0; i < pos->count(); i++) {
+            v.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(rel);
+            const bool onLeft = isBlinkL || (!isBlinkR && v.x < -0.04);
+            const bool onRight = isBlinkR || (!isBlinkL && v.x > 0.04);
+            const bool isFront = v.z < frontCutZ;
+            const bool isRear = v.z > rearCutZ;
+            if (isSideRepeaterMat) {
+              if (onLeft) sideTurnL.expand(v);
+              else if (onRight) sideTurnR.expand(v);
+            } else if (isAmberTurn) {
+              if (isFront) {
+                if (onLeft) frontTurnL.expand(v);
+                else if (onRight) frontTurnR.expand(v);
+              } else if (isRear) {
+                if (onLeft) rearTurnL.expand(v);
+                else if (onRight) rearTurnR.expand(v);
+              } else if (std::abs(v.x) > halfWAll * 0.72) {
+                if (onLeft) sideTurnL.expand(v);
+                else if (onRight) sideTurnR.expand(v);
+              }
+            }
+            if (isBrakeMat && isRear) {
+              if (v.x < -0.04) rearBrakeL.expand(v);
+              else if (v.x > 0.04) rearBrakeR.expand(v);
+            }
+            if (isTailMat && isRear) {
+              if (v.x < -0.04) rearTailL.expand(v);
+              else if (v.x > 0.04) rearTailR.expand(v);
+            }
+            if (isRevMat && isRear) {
+              if (v.x < -0.04) rearRevL.expand(v);
+              else if (v.x > 0.04) rearRevR.expand(v);
+            }
+            if (isHeadMat && isFront) {
+              if (v.x < -0.08) headLBox.expand(v);
+              else if (v.x > 0.08) headRBox.expand(v);
+            }
+          }
         }
       }
 
-      if (containsAny(matLo, {"mfd_screen", "comand_screen", "navscreen", "nav_screen", "gps_screen"})) {
-        const LocalBox b = meshBoxInRoot(mesh, invRoot);
-        if (b.valid()) navBox = b;
+      // Built-in OEM sat-nav / MFD / IBIS screen (Priority 1) or center-stack DIN radio/display slot (Priority 2)
+      if (!navPlanePrio1.valid &&
+          containsAny(matLo, {"mfd_screen", "comand_screen", "bordmonitor_screen", "omega_cid_display", "ibis_screen", "cockpit_ibis",
+                              "ibis_panel", "navscreen", "nav_screen", "gps_screen"})) {
+        const ScreenPlane sp = fitScreenPlane(mesh, invRoot, isBidirectionalTram);
+        if (sp.valid) navPlanePrio1 = sp;
+      } else if (!navPlanePrio2.valid &&
+                 containsAny(matLo, {"gamma_radio", "business_rds_radio", "audi_concert_radio", "concert_screen", "opel_radio",
+                                     "opel_car300_radio", "cdr500_radio", "exquisit_radio_screen", "audio10_rds", "truck_radio_tacho"})) {
+        const ScreenPlane sp = fitScreenPlane(mesh, invRoot, isBidirectionalTram);
+        if (sp.valid) navPlanePrio2 = sp;
       }
-      if (containsAny(matLo, {"gauge_cluster", "instrument_cluster", "cluster_face"})) {
-        const LocalBox b = meshBoxInRoot(mesh, invRoot);
-        if (b.valid()) clusterBox = b;
+
+      // Built-in instrument cluster across cars, trucks, buses, tractors, forklifts, cranes, and trams
+      if (!clusterPlane.valid &&
+          containsAny(matLo, {"gauge_cluster", "omega_gauge_cluster", "vdv_cluster", "setra_cluster", "cab_cluster_screen", "cockpit_gauges",
+                              "cab_cluster_tex", "instrument_cluster", "cluster_face"})) {
+        const ScreenPlane sp = fitScreenPlane(mesh, invRoot, isBidirectionalTram);
+        if (sp.valid) clusterPlane = sp;
       }
     });
   }
@@ -407,47 +653,54 @@ void ExpVehicleRig::bindPivots() {
     hasDashTop_ = true;
   }
 
-  // Build crisp upright lower-stack MFD overlay (tilted cleanly back toward driver's face) + glowing interior hazard button
-  if (navBox.valid() && inst_.root) {
-    const double w = std::max(0.12, navBox.x1 - navBox.x0);
-    const double dy = std::max(0.05, navBox.y1 - navBox.y0);
-    const double dz = std::max(0.0, navBox.z1 - navBox.z0);
-    const double h = std::hypot(dy, dz);
-    const double tilt = std::atan2(dz, dy);
-    navOverlayMesh_ = make<Mesh>(planeGeometry(w, h), basic({.color = Color(0xffffff), .side = Side::Double, .toneMapped = false}));
-    navOverlayMesh_->name = "exp_nav_screen";
-    // Center console slopes backward toward the bottom (+z at bottom, -z at top), so +tilt faces upward toward the driver's eyes!
-    navOverlayMesh_->position.set((navBox.x0 + navBox.x1) * 0.5, (navBox.y0 + navBox.y1) * 0.5, (navBox.z0 + navBox.z1) * 0.5 + 0.008);
-    navOverlayMesh_->rotation.x = +tilt;
-    navOverlayMesh_->renderOrder = 3;
-    inst_.root->add(navOverlayMesh_);
+  // Helper: place an upright, unmirrored overlay plane flush onto a fitted ScreenPlane
+  const auto mountPlaneOverlay = [&](const ScreenPlane& sp, const char* name, double offsetN, double minW, double minH, int order) {
+    const double w = std::max(minW, sp.width);
+    const double h = std::max(minH, sp.height);
+    MaterialParams mp;
+    mp.color = Color(0xffffff);
+    mp.side = Side::Double;
+    mp.toneMapped = false;
+    mp.polygonOffset = true;
+    mp.polygonOffsetFactor = -2;
+    mp.polygonOffsetUnits = -4;
+    auto m = make<Mesh>(planeGeometry(w, h), basic(mp));
+    m->name = name;
+    m->position.copy(sp.center).addScaledVector(sp.normal, offsetN);
+    Matrix4 basis;
+    basis.makeBasis(sp.right, sp.up, sp.normal);
+    m->quaternion.setFromRotationMatrix(basis);
+    m->renderOrder = order;
+    inst_.root->add(m);
+    if (sp.sourceMesh && sp.singleEnd) sp.sourceMesh->visible = false;
+    return m;
+  };
 
-    // Illuminated red hazard triangle button just above the MFD bezel (pulses in cockpit when hazard is active)
-    hazardBtnMat_ = basic({.color = Color(0x551212), .side = Side::Double, .toneMapped = false});
-    hazardBtnMesh_ = make<Mesh>(planeGeometry(0.028, 0.018), hazardBtnMat_);
-    hazardBtnMesh_->name = "exp_hazard_button";
-    hazardBtnMesh_->position.set((navBox.x0 + navBox.x1) * 0.5, navBox.y1 + 0.022, navBox.z0 + 0.008);
-    hazardBtnMesh_->rotation.x = +tilt;
-    hazardBtnMesh_->renderOrder = 3;
-    inst_.root->add(hazardBtnMesh_);
+  // Build crisp upright built-in OEM sat-nav overlay + glowing interior hazard button
+  const ScreenPlane& navPlane = navPlanePrio1.valid ? navPlanePrio1 : navPlanePrio2;
+  if (navPlane.valid && inst_.root) {
+    navOverlayMesh_ = mountPlaneOverlay(navPlane, "exp_nav_screen", isBidirectionalTram ? 0.015 : 0.005, 0.12, 0.065, 4);
+
+    // Illuminated red hazard triangle button just above the OEM MFD bezel (for passenger cars)
+    if (!isBidirectionalTram && !isTrailerOrHeavyAsset(assetId_)) {
+      hazardBtnMat_ = basic({.color = Color(0x551212), .side = Side::Double, .toneMapped = false});
+      hazardBtnMesh_ = make<Mesh>(planeGeometry(0.028, 0.018), hazardBtnMat_);
+      hazardBtnMesh_->name = "exp_hazard_button";
+      hazardBtnMesh_->position.copy(navPlane.center)
+          .addScaledVector(navPlane.up, navPlane.height * 0.5 + 0.020)
+          .addScaledVector(navPlane.normal, 0.006);
+      hazardBtnMesh_->quaternion.copy(navOverlayMesh_->quaternion);
+      hazardBtnMesh_->renderOrder = 4;
+      inst_.root->add(hazardBtnMesh_);
+    }
   }
 
-  // Build crisp upright live instrument cluster overlay (shows live speedo, RPM, blinking green turn arrows, gear R, high-beam)
-  if (clusterBox.valid() && inst_.root) {
-    const double w = std::max(0.18, clusterBox.x1 - clusterBox.x0);
-    const double dy = std::max(0.06, clusterBox.y1 - clusterBox.y0);
-    const double dz = std::max(0.0, clusterBox.z1 - clusterBox.z0);
-    const double h = std::hypot(dy, dz);
-    const double tilt = std::atan2(dz, dy);
-    clusterOverlayMesh_ = make<Mesh>(planeGeometry(w, h), basic({.color = Color(0xffffff), .side = Side::Double, .toneMapped = false}));
-    clusterOverlayMesh_->name = "exp_gauge_cluster";
-    clusterOverlayMesh_->position.set((clusterBox.x0 + clusterBox.x1) * 0.5, (clusterBox.y0 + clusterBox.y1) * 0.5 - 0.005, clusterBox.z1 + 0.018);
-    clusterOverlayMesh_->rotation.x = -tilt;
-    clusterOverlayMesh_->renderOrder = 3;
-    inst_.root->add(clusterOverlayMesh_);
+  // Build crisp upright live instrument cluster overlay (speedo, RPM, turn arrows, gear R, high-beam)
+  if (clusterPlane.valid && inst_.root) {
+    clusterOverlayMesh_ = mountPlaneOverlay(clusterPlane, "exp_gauge_cluster", 0.006, 0.18, 0.075, 4);
   }
 
-  // Build organic glowing 3D bulb cores & radial halos for turn signals, reverse, and brake/tail lamps (unmistakably visible day & night across all LODs)
+  // Build organic glowing 3D bulb cores & radial halos for turn signals, reverse, and brake/tail lamps
   if (inst_.root && wantsRoadLamps(assetId_)) {
     lampOverlayGroup_ = make<Group>();
     lampOverlayGroup_->name = "exp_lamp_overlays";
@@ -460,6 +713,7 @@ void ExpVehicleRig::bindPivots() {
     const double bodyH = std::max(1.1, maxY - minY);
     const double zFront = minZ < -0.5 ? minZ : -2.15;
     const double zRear = maxZ > 0.5 ? maxZ : 2.15;
+    const bool heavyOrTrailer = isTrailerOrHeavyAsset(assetId_);
 
     const auto makeGlowMat = [](int hex, double opacity, bool additive) {
       MaterialPtr m = spriteMaterial({.color = Color(hex), .map = lampGlowTexture(), .transparent = true, .opacity = opacity, .depthWrite = false});
@@ -488,78 +742,121 @@ void ExpVehicleRig::bindPivots() {
       list.push_back(halo);
     };
 
-    // Front-L / Front-R turn signals
-    const double fTurnLX = frontTurnL.valid() ? (frontTurnL.x0 + frontTurnL.x1) * 0.5 : -halfW * 0.68;
-    const double fTurnRX = frontTurnR.valid() ? (frontTurnR.x0 + frontTurnR.x1) * 0.5 : halfW * 0.68;
-    const double fTurnY = frontTurnL.valid() ? (frontTurnL.y0 + frontTurnL.y1) * 0.5 : (headLBox.valid() ? (headLBox.y0 + headLBox.y1) * 0.5 : minY + bodyH * 0.44);
-    const double fTurnZL = frontTurnL.valid() ? (frontTurnL.z0 - 0.010) : ((headLBox.valid() ? headLBox.z0 : zFront) - 0.010);
-    const double fTurnZR = frontTurnR.valid() ? (frontTurnR.z0 - 0.010) : fTurnZL;
-    addLampPair(blinkLObjs_, fTurnLX, fTurnY, fTurnZL, 0.14, 0.12, PI, 0xffaa00, 0xff8c00, 0.38);
-    addLampPair(blinkRObjs_, fTurnRX, fTurnY, fTurnZR, 0.14, 0.12, PI, 0xffaa00, 0xff8c00, 0.38);
+    const auto boxCoreSize = [](const LocalBox& b, double defW, double defH) -> std::pair<double, double> {
+      if (!b.valid()) return {defW, defH};
+      return {std::clamp((b.x1 - b.x0) * 1.15, 0.10, 0.26), std::clamp((b.y1 - b.y0) * 1.15, 0.08, 0.18)};
+    };
 
-    // Side fender / mirror turn repeaters (visible from 3/4 and side views!)
-    const double sideY = minY + bodyH * 0.50;
-    const double sideZ = zFront * 0.38;
-    addLampPair(blinkLObjs_, -halfW - 0.006, sideY, sideZ, 0.085, 0.055, -PI * 0.5, 0xffa800, 0xff8800, 0.22);
-    addLampPair(blinkRObjs_, halfW + 0.006, sideY, sideZ, 0.085, 0.055, PI * 0.5, 0xffa800, 0xff8800, 0.22);
+    // Front-L / Front-R turn signals (skip front lamps on trailers)
+    const bool isTrailer = containsAny(lowerStr(assetId_), {"trailer"});
+    if (!isTrailer) {
+      const double fTurnLX = frontTurnL.valid() ? (frontTurnL.x0 + frontTurnL.x1) * 0.5 : (headLBox.valid() ? headLBox.x0 + 0.06 : -halfW * 0.68);
+      const double fTurnRX = frontTurnR.valid() ? (frontTurnR.x0 + frontTurnR.x1) * 0.5 : (headRBox.valid() ? headRBox.x1 - 0.06 : halfW * 0.68);
+      const double fTurnYL = frontTurnL.valid() ? (frontTurnL.y0 + frontTurnL.y1) * 0.5 : (headLBox.valid() ? (headLBox.y0 + headLBox.y1) * 0.5 : minY + bodyH * 0.44);
+      const double fTurnYR = frontTurnR.valid() ? (frontTurnR.y0 + frontTurnR.y1) * 0.5 : fTurnYL;
+      const double fTurnZL = frontTurnL.valid() ? (frontTurnL.z0 - 0.012) : ((headLBox.valid() ? headLBox.z0 : zFront) - 0.012);
+      const double fTurnZR = frontTurnR.valid() ? (frontTurnR.z0 - 0.012) : ((headRBox.valid() ? headRBox.z0 : zFront) - 0.012);
+      const auto [fwL, fhL] = boxCoreSize(frontTurnL, 0.14, 0.12);
+      const auto [fwR, fhR] = boxCoreSize(frontTurnR, 0.14, 0.12);
+      addLampPair(blinkLObjs_, fTurnLX, fTurnYL, fTurnZL, fwL, fhL, PI, 0xffaa00, 0xff8c00, 0.38);
+      addLampPair(blinkRObjs_, fTurnRX, fTurnYR, fTurnZR, fwR, fhR, PI, 0xffaa00, 0xff8c00, 0.38);
+    }
 
-    // Rear-L / Rear-R turn signals (centered cleanly inside amber lens strip)
-    const double rLampZ = rearRedBox.valid() ? (rearRedBox.z0 * 0.14 + rearRedBox.z1 * 0.86 + 0.008) : (zRear + 0.010);
-    const double rTurnX = rearAmberBox.valid() ? std::max(0.42, rearAmberBox.x1 - 0.085) : halfW * 0.72;
-    const double rTurnY = rearAmberBox.valid() ? (rearAmberBox.y0 + rearAmberBox.y1) * 0.5 : (rearRedBox.valid() ? (rearRedBox.y0 + rearRedBox.y1) * 0.55 : minY + bodyH * 0.52);
-    const double rTurnZ = rearAmberBox.valid() ? (rearAmberBox.z1 + 0.008) : rLampZ;
-    addLampPair(blinkLObjs_, -rTurnX, rTurnY, rTurnZ, 0.15, 0.10, 0.0, 0xffaa00, 0xff8800, 0.38);
-    addLampPair(blinkRObjs_, rTurnX, rTurnY, rTurnZ, 0.15, 0.10, 0.0, 0xffaa00, 0xff8800, 0.38);
+    // Side fender / mirror turn repeaters: ONLY place at exact detected repeater lens or on passenger cars (never floating on cargo boxes!)
+    if (sideTurnL.valid()) {
+      addLampPair(blinkLObjs_, sideTurnL.x0 - 0.008, (sideTurnL.y0 + sideTurnL.y1) * 0.5, (sideTurnL.z0 + sideTurnL.z1) * 0.5, 0.085, 0.055, -PI * 0.5, 0xffa800, 0xff8800, 0.22);
+    } else if (!heavyOrTrailer && bodyH < 1.95) {
+      addLampPair(blinkLObjs_, -halfW - 0.006, minY + bodyH * 0.50, zFront * 0.38, 0.085, 0.055, -PI * 0.5, 0xffa800, 0xff8800, 0.22);
+    }
+    if (sideTurnR.valid()) {
+      addLampPair(blinkRObjs_, sideTurnR.x1 + 0.008, (sideTurnR.y0 + sideTurnR.y1) * 0.5, (sideTurnR.z0 + sideTurnR.z1) * 0.5, 0.085, 0.055, PI * 0.5, 0xffa800, 0xff8800, 0.22);
+    } else if (!heavyOrTrailer && bodyH < 1.95) {
+      addLampPair(blinkRObjs_, halfW + 0.006, minY + bodyH * 0.50, zFront * 0.38, 0.085, 0.055, PI * 0.5, 0xffa800, 0xff8800, 0.22);
+    }
 
-    // Rear-L / Rear-R bright white reverse lights (inboard of amber turn indicator inside clear strip)
-    const double revX = rearClearBox.valid() ? std::max(0.35, rearClearBox.x1 - 0.145) : halfW * 0.60;
-    const double revY = rearClearBox.valid() ? (rearClearBox.y0 + rearClearBox.y1) * 0.5 : rTurnY;
-    const double revZ = rearClearBox.valid() ? (rearClearBox.z1 + 0.010) : (rLampZ + 0.004);
-    addLampPair(reverseObjs_, -revX, revY, revZ, 0.15, 0.10, 0.0, 0xffffff, 0xeef6ff, 0.40);
-    addLampPair(reverseObjs_, revX, revY, revZ, 0.15, 0.10, 0.0, 0xffffff, 0xeef6ff, 0.40);
+    // Rear-L / Rear-R exact per-corner turn signals
+    const auto fallbackRearY = [&]() {
+      if (rearTailL.valid()) return (rearTailL.y0 + rearTailL.y1) * 0.5;
+      if (rearBrakeL.valid()) return (rearBrakeL.y0 + rearBrakeL.y1) * 0.5;
+      return heavyOrTrailer ? (minY + 0.84) : (minY + bodyH * 0.52);
+    };
+    const double defRearY = fallbackRearY();
+    const double defRearZ = rearTailL.valid() ? (rearTailL.z1 + 0.012) : (rearBrakeL.valid() ? (rearBrakeL.z1 + 0.012) : (zRear + 0.012));
 
-    // Rear tail running lamps & intense brake lamps + subtle parcel-shelf 3rd brake light glow (CHMSL)
-    const double rBrakeX = rearRedBox.valid() ? std::max(0.42, rearRedBox.x1 - 0.125) : halfW * 0.70;
-    const double rBrakeY = rearRedBox.valid() ? (rearRedBox.y0 * 0.35 + rearRedBox.y1 * 0.65) : rTurnY + 0.05;
+    const double rTurnLX = rearTurnL.valid() ? (rearTurnL.x0 + rearTurnL.x1) * 0.5 : (rearTailL.valid() ? rearTailL.x0 + 0.06 : -halfW * 0.72);
+    const double rTurnLY = rearTurnL.valid() ? (rearTurnL.y0 + rearTurnL.y1) * 0.5 : defRearY;
+    const double rTurnLZ = rearTurnL.valid() ? (rearTurnL.z1 + 0.012) : defRearZ;
+    const double rTurnRX = rearTurnR.valid() ? (rearTurnR.x0 + rearTurnR.x1) * 0.5 : (rearTailR.valid() ? rearTailR.x1 - 0.06 : halfW * 0.72);
+    const double rTurnRY = rearTurnR.valid() ? (rearTurnR.y0 + rearTurnR.y1) * 0.5 : defRearY;
+    const double rTurnRZ = rearTurnR.valid() ? (rearTurnR.z1 + 0.012) : defRearZ;
+    const auto [rtwL, rthL] = boxCoreSize(rearTurnL, 0.15, 0.11);
+    const auto [rtwR, rthR] = boxCoreSize(rearTurnR, 0.15, 0.11);
+    addLampPair(blinkLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8800, 0.38);
+    addLampPair(blinkRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8800, 0.38);
+
+    // Rear-L / Rear-R bright white reverse lights (exact reverse lens box)
+    const double revLX = rearRevL.valid() ? (rearRevL.x0 + rearRevL.x1) * 0.5 : -halfW * 0.58;
+    const double revLY = rearRevL.valid() ? (rearRevL.y0 + rearRevL.y1) * 0.5 : rTurnLY;
+    const double revLZ = rearRevL.valid() ? (rearRevL.z1 + 0.012) : defRearZ;
+    const double revRX = rearRevR.valid() ? (rearRevR.x0 + rearRevR.x1) * 0.5 : halfW * 0.58;
+    const double revRY = rearRevR.valid() ? (rearRevR.y0 + rearRevR.y1) * 0.5 : rTurnRY;
+    const double revRZ = rearRevR.valid() ? (rearRevR.z1 + 0.012) : defRearZ;
+    const auto [rwL, rhL] = boxCoreSize(rearRevL, 0.14, 0.10);
+    const auto [rwR, rhR] = boxCoreSize(rearRevR, 0.14, 0.10);
+    addLampPair(reverseObjs_, revLX, revLY, revLZ, rwL, rhL, 0.0, 0xffffff, 0xeef6ff, 0.38);
+    addLampPair(reverseObjs_, revRX, revRY, revRZ, rwR, rhR, 0.0, 0xffffff, 0xeef6ff, 0.38);
+
+    // Rear tail running lamps & intense brake lamps (separate exact boxes when vehicle has distinct BrakeLight & TailLight chambers!)
     tailOverlayMat_ = makeGlowMat(0xd41414, 0.78, false);
     tailHaloMat_ = makeGlowMat(0xff1e14, 0.52, true);
     brakeOverlayMat_ = makeGlowMat(0xff2014, 0.96, false);
     brakeHaloMat_ = makeGlowMat(0xff2818, 0.90, true);
-    for (double sg : {-1.0, 1.0}) {
-      auto tCore = make<Sprite>(tailOverlayMat_);
-      tCore->position.set(sg * rBrakeX, rBrakeY, rLampZ + 0.015);
-      tCore->scale.set(0.16, 0.11, 1.0);
-      tCore->renderOrder = 4;
-      tCore->visible = false;
-      lampOverlayGroup_->add(tCore);
-      tailObjs_.push_back(tCore);
+    const auto addRedPair = [&](std::vector<ObjectPtr>& list, const MaterialPtr& coreMat, const MaterialPtr& haloMat,
+                                double x, double y, double z, double cw, double ch, double haloSz) {
+      auto core = make<Sprite>(coreMat);
+      core->position.set(x, y, z + 0.015);
+      core->scale.set(cw, ch, 1.0);
+      core->renderOrder = 4;
+      core->visible = false;
+      lampOverlayGroup_->add(core);
+      list.push_back(core);
 
-      auto tHalo = make<Sprite>(tailHaloMat_);
-      tHalo->position.set(sg * rBrakeX, rBrakeY, rLampZ + 0.032);
-      tHalo->scale.set(0.32, 0.32, 1.0);
-      tHalo->renderOrder = 5;
-      tHalo->visible = false;
-      lampOverlayGroup_->add(tHalo);
-      tailObjs_.push_back(tHalo);
+      auto halo = make<Sprite>(haloMat);
+      halo->position.set(x, y, z + 0.032);
+      halo->scale.set(haloSz, haloSz, 1.0);
+      halo->renderOrder = 5;
+      halo->visible = false;
+      lampOverlayGroup_->add(halo);
+      list.push_back(halo);
+    };
+    const LocalBox& tBoxL = rearTailL.valid() ? rearTailL : rearBrakeL;
+    const LocalBox& tBoxR = rearTailR.valid() ? rearTailR : rearBrakeR;
+    const LocalBox& bBoxL = rearBrakeL.valid() ? rearBrakeL : rearTailL;
+    const LocalBox& bBoxR = rearBrakeR.valid() ? rearBrakeR : rearTailR;
+    const double tLX = tBoxL.valid() ? (tBoxL.x0 + tBoxL.x1) * 0.5 : -halfW * 0.68;
+    const double tLY = tBoxL.valid() ? (tBoxL.y0 + tBoxL.y1) * 0.5 : defRearY;
+    const double tLZ = tBoxL.valid() ? (tBoxL.z1 + 0.010) : defRearZ;
+    const double tRX = tBoxR.valid() ? (tBoxR.x0 + tBoxR.x1) * 0.5 : halfW * 0.68;
+    const double tRY = tBoxR.valid() ? (tBoxR.y0 + tBoxR.y1) * 0.5 : defRearY;
+    const double tRZ = tBoxR.valid() ? (tBoxR.z1 + 0.010) : defRearZ;
+    const auto [twL, thL] = boxCoreSize(tBoxL, 0.16, 0.11);
+    const auto [twR, thR] = boxCoreSize(tBoxR, 0.16, 0.11);
+    addRedPair(tailObjs_, tailOverlayMat_, tailHaloMat_, tLX, tLY, tLZ, twL, thL, 0.32);
+    addRedPair(tailObjs_, tailOverlayMat_, tailHaloMat_, tRX, tRY, tRZ, twR, thR, 0.32);
 
-      auto bCore = make<Sprite>(brakeOverlayMat_);
-      bCore->position.set(sg * rBrakeX, rBrakeY, rLampZ + 0.018);
-      bCore->scale.set(0.20, 0.14, 1.0);
-      bCore->renderOrder = 4;
-      bCore->visible = false;
-      lampOverlayGroup_->add(bCore);
-      brakeObjs_.push_back(bCore);
+    const double bLX = bBoxL.valid() ? (bBoxL.x0 + bBoxL.x1) * 0.5 : -halfW * 0.68;
+    const double bLY = bBoxL.valid() ? (bBoxL.y0 * 0.4 + bBoxL.y1 * 0.6) : defRearY;
+    const double bLZ = bBoxL.valid() ? (bBoxL.z1 + 0.012) : defRearZ;
+    const double bRX = bBoxR.valid() ? (bBoxR.x0 + bBoxR.x1) * 0.5 : halfW * 0.68;
+    const double bRY = bBoxR.valid() ? (bBoxR.y0 * 0.4 + bBoxR.y1 * 0.6) : defRearY;
+    const double bRZ = bBoxR.valid() ? (bBoxR.z1 + 0.012) : defRearZ;
+    const auto [bwL, bhL] = boxCoreSize(bBoxL, 0.19, 0.13);
+    const auto [bwR, bhR] = boxCoreSize(bBoxR, 0.19, 0.13);
+    addRedPair(brakeObjs_, brakeOverlayMat_, brakeHaloMat_, bLX, bLY, bLZ, bwL, bhL, 0.44);
+    addRedPair(brakeObjs_, brakeOverlayMat_, brakeHaloMat_, bRX, bRY, bRZ, bwR, bhR, 0.44);
 
-      auto bHalo = make<Sprite>(brakeHaloMat_);
-      bHalo->position.set(sg * rBrakeX, rBrakeY, rLampZ + 0.038);
-      bHalo->scale.set(0.46, 0.46, 1.0);
-      bHalo->renderOrder = 5;
-      bHalo->visible = false;
-      lampOverlayGroup_->add(bHalo);
-      brakeObjs_.push_back(bHalo);
-    }
-    // Center high-mounted 3rd brake light glow (seated cleanly on rear parcel shelf of sedans/hatchbacks)
-    if (bodyH < 2.2) {
+    // Center high-mounted 3rd brake light glow (passenger sedans/estates/hatchbacks ONLY, never box trucks or trailers)
+    if (!heavyOrTrailer && bodyH < 1.95) {
       auto chmsl = make<Sprite>(brakeOverlayMat_);
       chmsl->position.set(0.0, minY + bodyH * 0.68, zRear * 0.64);
       chmsl->scale.set(0.28, 0.048, 1.0);
@@ -979,19 +1276,34 @@ void ExpVehicleRig::setCraneState(const std::string& type, const ExpCranePose& p
       boom_.g->quaternion.copy(boom_.baseQuat).multiply(q);
     }
     if (luffCyl_.ok()) {
-      // Track boom elevation smoothly with the hydraulic luffing cylinder & chrome rod
+      // 2.7.3: Exact 2D analytical triangle IK locking the hydraulic luffing cylinder & chrome rod
+      // onto `Boom_Sec1_LuffPin` (`(0, -0.42, -3.675)` in Boom_Root_Pivot) from `0..82 deg`!
+      const double cl = std::cos(p.luff), sl = std::sin(p.luff);
+      const double yPin = 1.48 + (-0.42) * cl - (-3.675) * sl;
+      const double zPin = 1.625 + (-0.42) * sl + (-3.675) * cl;
+      const double dY = yPin - 0.38;
+      const double dZ = zPin - (-0.25);
+      const double len = std::max(1.2, std::hypot(dY, dZ));
+      static const double restAngle = std::atan2(-1.80, 0.68);
+      const double deltaAng = std::atan2(dZ, dY) - restAngle;
       Quaternion q;
-      q.setFromAxisAngle(Vector3(1, 0, 0), p.luff * 0.72);
+      q.setFromAxisAngle(Vector3(1, 0, 0), deltaAng);
       luffCyl_.g->quaternion.copy(luffCyl_.baseQuat).multiply(q);
-    }
-    if (luffRod_.ok()) {
+      if (luffRod_.ok()) {
+        luffRod_.g->position.y = len;
+      }
+    } else if (luffRod_.ok()) {
       luffRod_.g->position.y = luffRod_.basePos.y + std::max(0.0, std::sin(p.luff)) * 2.15;
     }
-    // Telescoping boom sections extend progressively along local -Z
-    const double totalTele = std::clamp(p.tele, 0.0, 1.0) * 18.0;
-    const double perSec = boomExts_.empty() ? 0.0 : totalTele / static_cast<double>(boomExts_.size());
+    // Telescoping boom sections extend cleanly along local -Z up to full 34 m physics reach
+    // (translate within structural overlap up to 12.6 m, plus smooth sleeve extension beyond)
+    const double uTele = std::clamp(p.tele, 0.0, 1.0);
+    const double totalTele = uTele * 24.4;
+    const double perSec = boomExts_.empty() ? 0.0 : std::min(12.6, totalTele) / static_cast<double>(boomExts_.size());
+    const double sleeveScaleZ = totalTele > 12.6 ? (1.0 + (totalTele - 12.6) / 14.4) : 1.0;
     for (size_t i = 0; i < boomExts_.size(); i++) {
       boomExts_[i].g->position.z = boomExts_[i].basePos.z - perSec;
+      boomExts_[i].g->scale.z = sleeveScaleZ;
     }
   } else if (type == "loader") {
     if (innerBoom_.ok()) {
@@ -1010,10 +1322,13 @@ void ExpVehicleRig::setCraneState(const std::string& type, const ExpCranePose& p
   }
   for (size_t i = 0; i < outriggers_.size() && i < 4; i++) {
     const double side = outriggers_[i].basePos.x < 0 ? -1.0 : 1.0;
-    outriggers_[i].g->position.x = outriggers_[i].basePos.x + side * p.beams[i] * (type == "loader" ? 1.4 : 1.9);
+    outriggers_[i].g->position.x = outriggers_[i].basePos.x + side * p.beams[i] * (type == "loader" ? 1.4 : 1.80);
   }
+  // 2.7.3: Mobile crane jack footpads sit at y=0.44m in GLB rest pose; retract +0.16m when stowed so they clear the road cleanly,
+  // and stroke down onto exact mat contact (y=0.05m) as `p.jacks[i]` increases without sinking underground.
+  const double jackStowLift = (type == "mobile") ? 0.16 : 0.0;
   for (size_t i = 0; i < jacks_.size() && i < 4; i++) {
-    jacks_[i].g->position.y = jacks_[i].basePos.y - p.jacks[i];
+    jacks_[i].g->position.y = jacks_[i].basePos.y + jackStowLift - p.jacks[i];
   }
 }
 

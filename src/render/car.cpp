@@ -1356,9 +1356,28 @@ PlayerCar::PlayerCar(const CarDims* dims)
 
   // ---- see-through cabin: the body belongs to it as well --------------------
   for (const std::shared_ptr<Mesh>& m : exterior.solids) ghost(m, 0);
+
+  // 2.7.3: Bind every PlayerCar's own VehicleScreen adapter to VehicleModel::navScreen so
+  // real cars (Passat B5 GP, Golf IV, Bora, Polo III, ...) get live satellite map rendering & ScreenTap clickability.
+  class OwnCarScreen : public VehicleScreen {
+   public:
+    explicit OwnCarScreen(PlayerCar& c) : VehicleScreen(c.mapCanvas), car_(c) {}
+    void drawn() override { car_.mapTexture->needsUpdate(); }
+    void setLive(bool on) override { car_.setMapOnScreen(on); }
+    Object3D* hitMesh() override { return car_.screenMesh(); }
+   private:
+    PlayerCar& car_;
+  };
+  ownScreen_ = std::make_unique<OwnCarScreen>(*this);
+  navScreen = ownScreen_.get();
 }
 
-Object3D* PlayerCar::screenMesh() const { return screen_.get(); }
+Object3D* PlayerCar::screenMesh() const {
+  if (exterior.experimentalActive()) {
+    if (Object3D* m = exterior.expRig()->navScreenMesh()) return m;
+  }
+  return screen_.get();
+}
 
 void PlayerCar::setMapOnScreen(bool on) {
   mapLive_ = on;
@@ -1455,18 +1474,22 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
     rig->setOpacity(cabinOpacity_);
     rig->bindNavScreen(mapLive_ ? mapTexture : screenStill_, mapLive_);
     rig->bindCluster(panel_.texture);
-    // 2.7.2: Keep the large, driver-angled, clickable high-mounted dashboard sat-nav visible on top of the GLB dash,
-    // while also feeding the live map to the lower center-stack MFD.
+    // 2.7.3: NEVER show two screens! When the GLB has a built-in center-console MFD / radio display slot,
+    // hide the procedural dashboard addon stand completely so ONLY the OEM built-in screen renders and receives clicks.
+    const bool hasBuiltInNav = rig->navScreenMesh() != nullptr;
     if (displayGroup_) {
-      displayGroup_->visible = true;
-      const double dashY = rig->dashTopY() > 0.6 ? rig->dashTopY() : 0.92;
-      displayGroup_->position.set(0.02, std::clamp(dashY + 0.035, 0.92, 1.03), -0.45);
-      displayGroup_->rotation.set(-0.14, -0.22, 0, Euler::YXZ);
+      displayGroup_->visible = !hasBuiltInNav;
+      if (!hasBuiltInNav) {
+        const double dashY = rig->dashTopY() > 0.6 ? rig->dashTopY() : 0.92;
+        displayGroup_->position.set(0.02, std::clamp(dashY + 0.035, 0.92, 1.03), -0.45);
+        displayGroup_->rotation.set(-0.14, -0.22, 0, Euler::YXZ);
+      }
     }
-    if (screen_) screen_->visible = true;
+    if (screen_) screen_->visible = !hasBuiltInNav;
     const bool hasGlbCluster = rig->hasClusterOverlay();
     if (dialMesh_) dialMesh_->visible = !hasGlbCluster;
-    // 2.7.2: Seat live side mirrors flush inside the GLB's sculpted side-mirror bezels and clear the inside mirror below the headliner
+    // 2.7.3: Seat live side mirrors proud of the mirror opening (static `mirror_glass` + black `mirror_frameinner` are hidden)
+    // and aim them slightly further outward so the adjacent lane fills the glass instead of the car's own door panel.
     if (rig->buildId() != expMirrorBuild_) {
       expMirrorBuild_ = rig->buildId();
       for (const std::unique_ptr<Mirror>& m : mirrors) {
@@ -1480,10 +1503,10 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
           std::array<double, 6> b{};
           if (rig->mirrorGlassBox(isLeft, b)) {
             const double side = isLeft ? -1.0 : 1.0;
-            const Vector3 c((b[0] + b[3]) * 0.5 - side * 0.010, (b[1] + b[4]) * 0.5, (b[2] + b[5]) * 0.5 + 0.002);
-            const double w = std::clamp((b[3] - b[0]) * 0.86, 0.088, 0.20);
-            const double h = std::clamp((b[4] - b[1]) * 0.84, 0.052, 0.13);
-            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(side * 0.18, -0.05, 1.0)));
+            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.003);
+            const double w = std::clamp((b[3] - b[0]) * 0.92, 0.095, 0.22);
+            const double h = std::clamp((b[4] - b[1]) * 0.90, 0.056, 0.14);
+            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(side * 0.28, -0.04, 1.0)));
           }
           for (const ObjectPtr& a : m->attached) a->visible = false;
         }

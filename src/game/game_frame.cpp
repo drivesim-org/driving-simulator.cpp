@@ -624,6 +624,7 @@ void Game::frameStep(double now) {
     actors->update(cars, rp->pedList, time, rp->cyclistList);
     lap(frameTimes.scene);
     const std::vector<const RailVehicle*> trains(rp->railList.begin(), rp->railList.end());
+    railActors->player = nullptr;
     railActors->update(trains, rail->lines);
   } else {
     static const std::vector<Cyclist*> noCyclists;
@@ -632,6 +633,7 @@ void Game::frameStep(double now) {
     static const std::vector<WildAnimal> noAnimals;
     if (wildView) wildView->update(traffic->wild ? traffic->wild->animals : noAnimals);
     railTrace("frame: trams drawn");  // (2.4, lane t)
+    railActors->player = tram ? &tram->v : nullptr;
     railActors->update(rail->vehicles, rail->lines);
   }
   // [stops lane] the stops, the people at the stops – around the camera (game.ts:6686)
@@ -951,6 +953,7 @@ void Game::updateVisuals(double dt) {
     cab->setLever(tram->emergency ? -1.2 : tram->lever);
     // (the port's: the desk shows the tram's own instruments – render/tramdesk.h)
     cab->setDesk(TramDeskState{std::abs(kmh), tram->lever, tram->emergency, tram->wish, tram->doorsOpen, tram->panto, tram->pantoUp, tram->wired(), tram->hybrid()});
+    cab->syncExperimentalRig(railActors ? railActors->playerRig() : nullptr);
   }
   s.speedKmh = std::abs(kmh);
   s.rpm = v.rpm;
@@ -989,7 +992,9 @@ void Game::updateVisuals(double dt) {
   if (!plane) model.update(s, dt, time);
   // the map on the vehicle's own screen, in the driver's seat – the corner map is hidden meanwhile (render/navscreen.ts)
   // (the port's, 2.1.3: the aeroplane's moving map on its panel is the map of the place too – 1.7.7 has a made-up picture there)
-  VehicleScreen* screen = &model == &car && !plane ? carScreen.get() : plane ? planeModel->panelMap() : model.navScreen;
+  // 2.7.3: Every PlayerCar owns its own VehicleScreen (via model.navScreen), so real cars with def.body (Passat B5 GP, Golf IV, ...)
+  // draw the live satellite map onto their own screen and respond to ScreenTap clicks just like the driving-school compact!
+  VehicleScreen* screen = plane ? planeModel->panelMap() : (model.navScreen ? model.navScreen : (&model == &car ? carScreen.get() : nullptr));
   const bool onScreen = screen && settings.mapOnScreen && cameraMode == "cockpit" && !walker && doorT < 0;
   // (a tap on the screen opens the big map – or, as the settings choose, brings the map back into the corner: ui/screentap.ts)
   if (!screenTap) screenTap = std::make_unique<ScreenTap>(app.canvas, app.camera, [this] { return settings.screenTap; }, [this] { openMap(); });
