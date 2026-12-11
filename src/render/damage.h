@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 3.0.0 (Pillar 7): Under-hood mechanics and realistic soft-body deformation (BeamNG / Wreckfest):
- *  - Internal structural frame (front/rear crash beams, frame rails, radiator +
- *    spinning electric fan, McPherson struts and lower control arms; for procedural cars —
- *    engine block and reservoirs; for GLBs with their own Engine_* — no duplicate boxes or z-fighting);
- *  - Local soft-body vertex crumpling on procedural and Blender GLB bodies tracking
- *    `expRig->buildId()`, with automatic recapture on LOD switches and damage reapplication,
- *    plus scraped paint and bare-metal vertex colors when deformation > 0.04 m;
- *  - Real detachment of crumpled GLB panels (`hood`, `door_fl`, `door_fr`, `door_rl`, `door_rr`, `trunk`)
- *    and wheels via `cloneDetachedPart()` / `setPartDetached()` / `setWheelDamage()`;
- *  - Upgraded VFX: additive velocity-stretched sparks, soft textured
- *    steam/smoke clouds (billboard Sprite), organic glossy coolant/oil puddles, and `addFluidSpill()`.
+ * 3.0.0 (Destruction v2 — BeamNG / Wreckfest Level):
+ *  - 3D Mass-Spring JBeam-Lite structural chassis cage (`JBeamChassis`, 44 mass nodes, ~152 beams)
+ *    with elastoplastic yield, Euler compression buckling (rail kinks & tented hood V-crease),
+ *    tensile fracture, and progressive 120-200 ms crumple waves (silky F8 0.10x slow-motion);
+ *  - Precomputed 4-node smooth inverse-distance 3D cage skinning onto Blender GLB and procedural
+ *    body meshes with zone affinity, compliance grading (preserving solid exposed TDI engines),
+ *    blended crease normal recalculation, and scraped bare-metal vertex shading;
+ *  - Real 4-stage panel damage lifecycle (`Intact -> Deformed -> Dangling -> Detached`) across
+ *    hood, trunk, 4 doors, front/rear bumpers (using disconnected GLB mesh islands!), and side
+ *    mirrors, with hinged wobble, asphalt drag sparks, and multi-bounce tumbling debris;
+ *  - Mechanical, suspension & electrical cascade: JBeam-driven wheel camber/toe/vertical bend,
+ *    rim sparks, per-corner headlight/taillight kill & electrical flicker, immediate pressurized
+ *    radiator steam plumes, glossy coolant/oil puddles, and exact bitwise/epsilon KeyT repair.
  */
 #pragma once
 
@@ -22,6 +24,7 @@
 #include <vector>
 
 #include "engine/engine.h"
+#include "sim/jbeam.h"
 #include "sim/vehicle/health.h"
 
 namespace fs {
@@ -29,6 +32,29 @@ namespace fs {
 class ExpVehicleRig;
 class PlayerCar;
 class VehicleModel;
+
+/** All 10 vehicle panels participating in the 4-stage damage lifecycle. */
+enum class PanelSlot : int {
+  Hood = 0,
+  Trunk = 1,
+  DoorFL = 2,
+  DoorFR = 3,
+  DoorRL = 4,
+  DoorRR = 5,
+  FrontBumper = 6,
+  RearBumper = 7,
+  MirrorL = 8,
+  MirrorR = 9,
+  Count = 10,
+};
+
+/** 4-stage realistic panel damage lifecycle. */
+enum class PanelStage : uint8_t {
+  Intact = 0,
+  Deformed = 1,
+  Dangling = 2,
+  Detached = 3,
+};
 
 class VehicleDamageRig {
  public:
@@ -40,35 +66,48 @@ class VehicleDamageRig {
   VehicleDamageRig(const VehicleDamageRig&) = delete;
   VehicleDamageRig& operator=(const VehicleDamageRig&) = delete;
 
-  /** Attach the structural frame and glass crack layer to the vehicle model `model`. */
+  /** Attach the structural frame, JBeam cage, and glass crack layer to `model`. */
   void attachTo(VehicleModel* model, double length = 4.68, double width = 1.76, double height = 1.46);
 
   /** Attach directly to an arbitrary group and `ExpVehicleRig` (e.g., an oncoming crash-test vehicle). */
   void attachToGroup(const std::shared_ptr<Group>& rootGroup, ExpVehicleRig* expRig = nullptr,
                      double length = 4.68, double width = 1.76, double height = 1.46);
 
-  /** Apply a local impact: crumple mesh, scrape paint, emit sparks/glass, and detach panels/wheels. */
+  /** Inject a localized collision as a progressive 120-200 ms JBeam crumple wave (zero 1-frame snap). */
   void onImpact(const LocalImpact& imp, const VehicleHealth& health, const Vector3& carWorldPos,
                 const Quaternion& carWorldQuat, const Vector3& carVel, int paintHex = 0xf4f4f0);
 
-  /** Simulation step: fan, steam/smoke, sparks, debris, puddles, wheel sync, and GLB LOD switches. */
+  /** Advance JBeam solver, smooth cage skinning, dangling panels, wheel bend, lamp kill, steam, sparks & debris. */
   void step(const VehicleHealth& health, const Vector3& carWorldPos, const Quaternion& carWorldQuat,
             double dt, double now, const std::function<double(double, double)>& heightAt = nullptr);
+
+  /** Sync JBeam suspension bend, lamp kill, and radiator/oil rupture back into `VehicleHealth`. */
+  void syncToHealth(VehicleHealth& health) const { jbeam_.syncToHealth(health); }
 
   /** Instant fluid spill (splashes + organic glossy puddles), e.g. when hitting crash-test barrels. */
   void addFluidSpill(const Vector3& worldPt, int colorHex = 0x1e6040, double radius = 0.0, double groundY = -1e9);
 
-  /** Full restoration of geometry, paint, detached panels, and wheels (triggered by key T). */
+  /** Full restoration of JBeam cage, factory vertices/normals, panels, wheels, lamps, and VFX (KeyT). */
   void repair();
 
-  /** Diagnostic metrics for tests and crash-test telemetry. */
+  /** Diagnostic & test inspection metrics. */
+  const JBeamChassis& jbeam() const { return jbeam_; }
+  PanelStage panelStage(PanelSlot slot) const;
+  double panelHingeAngle(PanelSlot slot) const;
+  bool radiatorRuptured() const { return jbeam_.cascade().radiatorRuptured; }
   size_t deformedMeshCount() const { return tracks_.size(); }
   size_t activeDebrisCount() const { return debris_.size(); }
   size_t activePuddleCount() const { return puddles_.size(); }
   double totalVertexDisplacement() const { return totalDisp_; }
+  double maxVertexDisplacement() const { return maxDisp_; }
 
  private:
   enum class ParticleKind { Spark, Glass, Smoke, Splash };
+
+  struct SkinBind {
+    std::array<uint8_t, 4> node{0, 0, 0, 0};
+    std::array<float, 4> w{1.0f, 0.0f, 0.0f, 0.0f};
+  };
 
   struct MeshTrack {
     std::weak_ptr<Mesh> mesh;
@@ -76,21 +115,41 @@ class VehicleDamageRig {
     AttrPtr restPos;
     AttrPtr restNor;
     AttrPtr restCol;
+    std::vector<Vector3> restRoot;   // factory vertex positions in vehicle-root local space
+    std::vector<SkinBind> binds;     // precomputed 4-node smooth JBeam cage weights
+    std::vector<uint8_t> islandTag;  // 0 = body, 1 = front bumper island, 2 = rear bumper island
+    double skinScale = 1.0;          // 1.0 sheet metal, 0.65 chassis, 0.22 solid engine core
+    bool hasFrontBumperIsland = false;
+    bool hasRearBumperIsland = false;
     bool hadOrigColor = false;
     bool scuffReady = false;
     bool allowScuff = true;
     MaterialPtr origMat;
     std::vector<MaterialPtr> origMats;
-    Matrix4 toRoot;    // transform from mesh-local space to vehicle-root local space
+    Matrix4 toRoot;
     Matrix4 fromRoot;
   };
+
+  struct PanelState {
+    PanelStage stage = PanelStage::Intact;
+    double damage = 0.0;
+    double angle = 0.0;
+    double angVel = 0.0;
+    double targetAngle = 0.0;
+    double twistRoll = 0.0;
+    double tornSide = -1.0;   // -1 left torn / right hinged, +1 right torn / left hinged
+    double sparkAccum = 0.0;
+  };
+
   struct DebrisPiece {
     std::shared_ptr<Group> obj;
     Vector3 vel;
     Vector3 angVel;
     double radius = 0.25;
     double life = 18.0;
+    int bounces = 0;
   };
+
   struct Particle {
     ObjectPtr obj;
     MaterialPtr mat;
@@ -109,10 +168,16 @@ class VehicleDamageRig {
   void syncTargetRig();
   void clearTracks();
   void buildInternals();
+  void updateInternalsFromJBeam();
   void captureDeformableMeshes();
-  void applyDeformation(const LocalImpact& imp);
+  void updateDeformedMeshes(bool forceUpdate);
+  void updatePanelLifecycle(const VehicleHealth& health, const Vector3& carPos, const Quaternion& carQuat,
+                            const Vector3& carVel, double dt, const std::function<double(double, double)>& heightAt);
+  void updateLampAndWheelCascade(const VehicleHealth& health, const Vector3& carPos, const Quaternion& carQuat,
+                                 const Vector3& carVel, double dt);
   bool tryDetachGlbPart(const std::string& glbPart, const Vector3& fallbackLocalPos, const Vector3& carPos,
                         const Quaternion& carQuat, const Vector3& carVel, double impulse);
+  bool tryDetachBumperIsland(bool front, const Vector3& carPos, const Quaternion& carQuat, const Vector3& carVel, double impulse);
   void spawnDebris(const std::string& partName, const Vector3& localPos, const Vector3& dims, int colorHex,
                    const Vector3& carPos, const Quaternion& carQuat, const Vector3& carVel, double impulse);
   void spawnTrimFragments(const std::string& tag, const Vector3& localPos, int colorHex, int count,
@@ -133,10 +198,20 @@ class VehicleDamageRig {
   double length_ = 4.68;
   double width_ = 1.76;
   double height_ = 1.46;
+  double yMin_ = 0.0;
   double zFront_ = -2.34;
   double zRear_ = 2.34;
 
+  JBeamChassis jbeam_;
+
   std::shared_ptr<Group> internals_;
+  std::shared_ptr<Mesh> frontBeamMesh_;
+  std::shared_ptr<Mesh> crashBoxLMesh_;
+  std::shared_ptr<Mesh> crashBoxRMesh_;
+  std::shared_ptr<Mesh> rearBeamMesh_;
+  std::shared_ptr<Mesh> radMesh_;
+  std::shared_ptr<Mesh> railLMesh_;
+  std::shared_ptr<Mesh> railRMesh_;
   std::shared_ptr<Group> fanBlade_;
   std::shared_ptr<Mesh> crackOverlay_;
   MaterialPtr crackMat_;
@@ -146,12 +221,26 @@ class VehicleDamageRig {
   std::vector<DebrisPiece> debris_;
   std::vector<Particle> particles_;
   std::vector<std::shared_ptr<Mesh>> puddles_;
-  // 0:frontBumper, 1:rearBumper, 2:hood, 3:fenderL, 4:fenderR, 5:doorFL, 6:doorFR, 7:trunk, 8:doorRL, 9:doorRR
-  std::array<bool, 10> detachedFlags_{};
+
+  std::array<PanelState, static_cast<size_t>(PanelSlot::Count)> panels_{};
   std::array<bool, 4> detachedWheels_{false, false, false, false};
+  std::array<bool, 4> lampShatterSpawned_{false, false, false, false};
+  bool radiatorBurstSpawned_ = false;
+  bool oilBurstSpawned_ = false;
+  bool frontTrimSpawned_ = false;
+  bool rearTrimSpawned_ = false;
+
+  int lastPaintHex_ = 0xf4f4f0;
+  double lastImpactSpeed_ = 0.0;
+  Vector3 prevCarPos_;
+  Vector3 estCarVel_;
+  bool hasPrevCarPos_ = false;
+
   double steamAccum_ = 0.0;
   double puddleAccum_ = 0.0;
+  double rimSparkAccum_ = 0.0;
   double totalDisp_ = 0.0;
+  double maxDisp_ = 0.0;
   uint32_t rng_ = 0x51a7c0deu;
 };
 

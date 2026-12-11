@@ -388,12 +388,19 @@ void ExpVehicleRig::clear() {
   inst_ = {};
   paintMats_.clear();
   headMats_.clear();
+  headLMats_.clear();
+  headRMats_.clear();
   tailMats_.clear();
+  tailLMats_.clear();
+  tailRMats_.clear();
   reverseMats_.clear();
   blinkLMats_.clear();
   blinkRMats_.clear();
   blueLMats_.clear();
   blueRMats_.clear();
+  lampOrigColors_.clear();
+  headGlassLObjs_.clear();
+  headGlassRObjs_.clear();
   navScreenMat_.reset();
   navOverlayMesh_.reset();
   clusterOverlayMesh_.reset();
@@ -404,15 +411,31 @@ void ExpVehicleRig::clear() {
   hazardBtnMesh_.reset();
   hazardBtnMat_.reset();
   lampOverlayGroup_.reset();
+  headLObjs_.clear();
+  headRObjs_.clear();
   blinkLObjs_.clear();
   blinkRObjs_.clear();
+  blinkFLObjs_.clear();
+  blinkFRObjs_.clear();
+  blinkRLObjs_.clear();
+  blinkRRObjs_.clear();
   reverseObjs_.clear();
+  revLObjs_.clear();
+  revRObjs_.clear();
   tailObjs_.clear();
+  tailLObjs_.clear();
+  tailRObjs_.clear();
   brakeObjs_.clear();
+  brakeLObjs_.clear();
+  brakeRObjs_.clear();
+  chmslObjs_.clear();
+  for (auto& v : cornerLampRestPos_) v.clear();
   tailOverlayMat_.reset();
   tailHaloMat_.reset();
   brakeOverlayMat_.reset();
   brakeHaloMat_.reset();
+  mirrorNodesL_.clear();
+  mirrorNodesR_.clear();
   rearAnchors_ = {};
   hubWheels_ = {};
   spinWheels_ = {};
@@ -638,6 +661,12 @@ void ExpVehicleRig::bindPivots() {
   std::vector<Vector3> rearBrakeLPts, rearBrakeRPts, rearTailLPts, rearTailRPts, chmslPts;
   LocalBox mirrorLBox, mirrorRBox, mirrorInBox, dashBox, bodyBox;
   std::vector<std::pair<Object3D*, double>> mirrorFrameInnerL, mirrorFrameInnerR;
+  struct LampSplitCandidate {
+    Object3D* parent = nullptr;
+    Mesh* mesh = nullptr;
+    int kind = 0;  // 0 = head emissive/projector, 1 = head outer glass, 2 = tail emissive
+  };
+  std::vector<LampSplitCandidate> lampSplitCands;
   ScreenPlane navPlanePrio1, navPlanePrio2, clusterPlane;
   const bool isBidirectionalTram = containsAny(lowerStr(assetId_), {"tram_"});
   const double zCenter = (localBox_[2] + localBox_[5]) * 0.5;
@@ -873,7 +902,7 @@ void ExpVehicleRig::bindPivots() {
               if (v.x < -0.04) rearRevFbLPts.push_back(v);
               else if (v.x > 0.04) rearRevFbRPts.push_back(v);
             }
-            if (isHeadMat && isFront) {
+            if (isHeadMat && isFront && v.y > localBox_[1] + 0.44) {
               if (v.x < -0.08) headLBox.expand(v);
               else if (v.x > 0.08) headRBox.expand(v);
             }
@@ -901,7 +930,129 @@ void ExpVehicleRig::bindPivots() {
         const ScreenPlane sp = fitScreenPlane(mesh, invRoot, isBidirectionalTram);
         if (sp.valid) clusterPlane = sp;
       }
+
+      // Track exterior side-mirror nodes for dangling/detached mirror damage states
+      const bool isSideMirNode = containsAny(nodeLo, {"mirror_housing", "mirror_glass", "mirror_frameinner", "mirror_arm"}) &&
+                                 !containsAny(nodeLo, {"interior_mirror", "inside_mirror"});
+      if (isSideMirNode) {
+        const bool isLeftMir = containsAny(nodeLo, {"door_fl", "_l_", "left"}) || nodeLo.ends_with("_l");
+        const bool isRightMir = containsAny(nodeLo, {"door_fr", "_r_", "right"}) || nodeLo.ends_with("_r");
+        if (isLeftMir && !isRightMir) mirrorNodesL_.push_back(MirrorNodeRest{&o, o.position, o.quaternion});
+        else if (isRightMir && !isLeftMir) mirrorNodesR_.push_back(MirrorNodeRest{&o, o.position, o.quaternion});
+      }
+
+      // Collect symmetric front headlight & rear taillight meshes for independent Left/Right corner lamp kill
+      if (o.parent && mesh.geometry && mesh.geometry->index) {
+        const bool isHeadEmitMat = containsAny(matLo, {"projector_lens", "headlight_bulb", "headlight_lens", "mat_headlight", "lamp_front"}) &&
+                                   !containsAny(matLo, {"dark_chrome", "housing", "bezel", "seal", "shroud", "dustcap", "glass_headlight", "amber"});
+        const bool isHeadGlassMat = (matLo == "glass_headlight");
+        const bool isTailEmitMat = (matLo == "taillight" ||
+                                    containsAny(matLo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp",
+                                                        "brakelight", "brake_light", "mat_tail", "mat_brake", "celis_led_red"})) &&
+                                   !containsAny(matLo, {"rotor", "disc", "caliper", "pad", "drum", "fluid", "housing", "bezel", "seal"});
+        if (isHeadEmitMat) lampSplitCands.push_back({o.parent, &mesh, 0});
+        else if (isHeadGlassMat) lampSplitCands.push_back({o.parent, &mesh, 1});
+        else if (isTailEmitMat) lampSplitCands.push_back({o.parent, &mesh, 2});
+      }
     });
+
+    // Split symmetric headlight/taillight meshes along X=0 into independent Left and Right submeshes
+    // so an offset crash kills ONLY the struck corner lamp while the intact opposite lamp keeps shining!
+    for (const LampSplitCandidate& cand : lampSplitCands) {
+      if (!cand.parent || !cand.mesh || !cand.mesh->geometry || !cand.mesh->material) continue;
+      const AttrPtr pos = cand.mesh->geometry->position();
+      const AttrPtr idx = cand.mesh->geometry->index;
+      if (!pos || !idx || idx->count() < 3) continue;
+
+      // Locate shared_ptr owning cand.mesh inside cand.parent->children
+      std::shared_ptr<Mesh> origSp;
+      for (const ObjectPtr& ch : cand.parent->children) {
+        if (ch.get() == cand.mesh) {
+          origSp = std::static_pointer_cast<Mesh>(ch);
+          break;
+        }
+      }
+      if (!origSp) continue;
+
+      Matrix4 rel;
+      rel.multiplyMatrices(invRoot, origSp->matrixWorld);
+      std::vector<uint32_t> idxL, idxR, idxRest;
+      idxL.reserve(idx->count() / 2);
+      idxR.reserve(idx->count() / 2);
+
+      const double frontHeadZCut = frontCutZ + (localBox_[5] - localBox_[2]) * 0.08;
+      for (size_t t = 0; t + 2 < idx->count(); t += 3) {
+        const uint32_t i0 = static_cast<uint32_t>(idx->at(t));
+        const uint32_t i1 = static_cast<uint32_t>(idx->at(t + 1));
+        const uint32_t i2 = static_cast<uint32_t>(idx->at(t + 2));
+        Vector3 v0(pos->getX(i0), pos->getY(i0), pos->getZ(i0));
+        Vector3 v1(pos->getX(i1), pos->getY(i1), pos->getZ(i1));
+        Vector3 v2(pos->getX(i2), pos->getY(i2), pos->getZ(i2));
+        v0.applyMatrix4(rel);
+        v1.applyMatrix4(rel);
+        v2.applyMatrix4(rel);
+        const double cx = (v0.x + v1.x + v2.x) / 3.0;
+        const double cz = (v0.z + v1.z + v2.z) / 3.0;
+        if (cand.kind == 1 && cz > frontHeadZCut) {
+          // Keep non-headlight glass (e.g., side repeaters / license plate lenses) untouched in idxRest
+          idxRest.push_back(i0);
+          idxRest.push_back(i1);
+          idxRest.push_back(i2);
+          continue;
+        }
+        if (cx < 0.0) {
+          idxL.push_back(i0);
+          idxL.push_back(i1);
+          idxL.push_back(i2);
+        } else {
+          idxR.push_back(i0);
+          idxR.push_back(i1);
+          idxR.push_back(i2);
+        }
+      }
+      if (idxL.empty() || idxR.empty()) continue;
+
+      const auto makeHalf = [&](const std::vector<uint32_t>& subIdx, const std::string& suffix, const MaterialPtr& mat) {
+        GeometryPtr g = origSp->geometry->clone();
+        g->setIndex(subIdx);
+        g->computeBoundingSphere();
+        auto nm = make<Mesh>(g, mat);
+        nm->name = origSp->name + suffix;
+        nm->position.copy(origSp->position);
+        nm->quaternion.copy(origSp->quaternion);
+        nm->scale.copy(origSp->scale);
+        nm->castShadow = origSp->castShadow;
+        nm->receiveShadow = origSp->receiveShadow;
+        nm->renderOrder = origSp->renderOrder;
+        return nm;
+      };
+
+      MaterialPtr matL = origSp->material->clone();
+      matL->patch = origSp->material->patch;
+      MaterialPtr matR = origSp->material->clone();
+      matR->patch = origSp->material->patch;
+      lampOrigColors_.push_back({matL, matL->color.getHex()});
+      lampOrigColors_.push_back({matR, matR->color.getHex()});
+
+      auto mL = makeHalf(idxL, "_L", matL);
+      auto mR = makeHalf(idxR, "_R", matR);
+      cand.parent->remove(origSp);
+      cand.parent->add(mL, mR);
+      if (!idxRest.empty()) {
+        auto mRest = makeHalf(idxRest, "_Rest", origSp->material);
+        cand.parent->add(mRest);
+      }
+      if (cand.kind == 0) {
+        headLMats_.push_back(matL);
+        headRMats_.push_back(matR);
+      } else if (cand.kind == 1) {
+        headGlassLObjs_.push_back(mL);
+        headGlassRObjs_.push_back(mR);
+      } else if (cand.kind == 2) {
+        tailLMats_.push_back(matL);
+        tailRMats_.push_back(matR);
+      }
+    }
   }
 
   // Store side mirror glass boxes & dashboard top in `holder` space (scaled + grounded)
@@ -1052,8 +1203,20 @@ void ExpVehicleRig::bindPivots() {
       const double fTurnZR = frontTurnR.valid() ? frontTurnR.z0 : (headRBox.valid() ? headRBox.z0 : zFront);
       const auto [fwL, fhL] = boxCoreSize(frontTurnL, 0.14, 0.12);
       const auto [fwR, fhR] = boxCoreSize(frontTurnR, 0.14, 0.12);
-      addLampPair(blinkLObjs_, fTurnLX, fTurnYL, fTurnZL, fwL, fhL, PI, 0xffaa00, 0xff8c00, 0.38);
-      addLampPair(blinkRObjs_, fTurnRX, fTurnYR, fTurnZR, fwR, fhR, PI, 0xffaa00, 0xff8c00, 0.38);
+      addLampPair(blinkFLObjs_, fTurnLX, fTurnYL, fTurnZL, fwL, fhL, PI, 0xffaa00, 0xff8c00, 0.38);
+      addLampPair(blinkFRObjs_, fTurnRX, fTurnYR, fTurnZR, fwR, fhR, PI, 0xffaa00, 0xff8c00, 0.38);
+
+      // Front-L / Front-R headlight projector glow cores & halos (allows individual FL vs FR bulb kill!)
+      const double hLX = headLBox.valid() ? (headLBox.x0 + headLBox.x1) * 0.5 : -halfW * 0.68;
+      const double hLY = headLBox.valid() ? (headLBox.y0 + headLBox.y1) * 0.5 : minY + bodyH * 0.44;
+      const double hLZ = headLBox.valid() ? headLBox.z0 - 0.012 : zFront - 0.012;
+      const double hRX = headRBox.valid() ? (headRBox.x0 + headRBox.x1) * 0.5 : halfW * 0.68;
+      const double hRY = headRBox.valid() ? (headRBox.y0 + headRBox.y1) * 0.5 : hLY;
+      const double hRZ = headRBox.valid() ? headRBox.z0 - 0.012 : zFront - 0.012;
+      const auto [hwL, hhL] = boxCoreSize(headLBox, 0.16, 0.11);
+      const auto [hwR, hhR] = boxCoreSize(headRBox, 0.16, 0.11);
+      addLampPair(headLObjs_, hLX, hLY, hLZ, hwL, hhL, PI, 0xfff8dc, 0xfff0b8, 0.34);
+      addLampPair(headRObjs_, hRX, hRY, hRZ, hwR, hhR, PI, 0xfff8dc, 0xfff0b8, 0.34);
     }
 
     // Side fender / mirror turn repeaters: ONLY place at exact detected repeater lens or on passenger cars (never floating on cargo boxes!)
@@ -1114,8 +1277,8 @@ void ExpVehicleRig::bindPivots() {
                                           : (tFitR.valid ? tFitR.zSurf(rTurnRX, rTurnRY) : defRearZ);
     const auto [rtwL, rthL] = boxCoreSize(turnFitL.box, 0.15, 0.11);
     const auto [rtwR, rthR] = boxCoreSize(turnFitR.box, 0.15, 0.11);
-    addLampPair(blinkLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8800, 0.38);
-    addLampPair(blinkRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8800, 0.38);
+    addLampPair(blinkRLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8800, 0.38);
+    addLampPair(blinkRRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8800, 0.38);
 
     // Reverse lamps: do NOT synthesize a fake left lamp if the model only has a right one (like the European bus_citaro).
     const bool anyRevDetected = revFitL.valid || revFitR.valid;
@@ -1129,7 +1292,7 @@ void ExpVehicleRig::bindPivots() {
       revLZ = revFitL.valid ? snapToOuterLens(revFitL.zSurf(revLX, revLY), revLX, revLY, tFitL)
                             : (tFitL.valid ? tFitL.zSurf(revLX, revLY) : defRearZ);
       const auto [rwL, rhL] = boxCoreSize(revFitL.box, 0.14, 0.10);
-      addLampPair(reverseObjs_, revLX, revLY, revLZ, rwL, rhL, 0.0, 0xffffff, 0xeef6ff, 0.38);
+      addLampPair(revLObjs_, revLX, revLY, revLZ, rwL, rhL, 0.0, 0xffffff, 0xeef6ff, 0.38);
     }
     if (mountRevR) {
       revRX = revFitR.valid ? revFitR.cx : (tFitR.valid ? tFitR.box.x0 + std::min(0.06, tFitR.w * 0.25) : halfW * 0.58);
@@ -1137,7 +1300,7 @@ void ExpVehicleRig::bindPivots() {
       revRZ = revFitR.valid ? snapToOuterLens(revFitR.zSurf(revRX, revRY), revRX, revRY, tFitR)
                             : (tFitR.valid ? tFitR.zSurf(revRX, revRY) : defRearZ);
       const auto [rwR, rhR] = boxCoreSize(revFitR.box, 0.14, 0.10);
-      addLampPair(reverseObjs_, revRX, revRY, revRZ, rwR, rhR, 0.0, 0xffffff, 0xeef6ff, 0.38);
+      addLampPair(revRObjs_, revRX, revRY, revRZ, rwR, rhR, 0.0, 0xffffff, 0xeef6ff, 0.38);
     }
 
     // Rear tail running lamps & intense brake lamps (separate exact boxes when vehicle has distinct BrakeLight & TailLight chambers!)
@@ -1171,8 +1334,8 @@ void ExpVehicleRig::bindPivots() {
     const double tRZ = tFitR.valid ? tFitR.zSurf(tRX, tRY) : defRearZ;
     const auto [twL, thL] = boxCoreSize(tFitL.box, 0.16, 0.11);
     const auto [twR, thR] = boxCoreSize(tFitR.box, 0.16, 0.11);
-    addRedPair(tailObjs_, tailOverlayMat_, tailHaloMat_, tLX, tLY, tLZ, twL, thL, 0.32);
-    addRedPair(tailObjs_, tailOverlayMat_, tailHaloMat_, tRX, tRY, tRZ, twR, thR, 0.32);
+    addRedPair(tailLObjs_, tailOverlayMat_, tailHaloMat_, tLX, tLY, tLZ, twL, thL, 0.32);
+    addRedPair(tailRObjs_, tailOverlayMat_, tailHaloMat_, tRX, tRY, tRZ, twR, thR, 0.32);
 
     const double bLX = bFitL.valid ? bFitL.cx : -halfW * 0.68;
     const double bLY = bFitL.valid ? (brakeFitL.valid ? bFitL.cy : (bFitL.box.y0 * 0.4 + bFitL.box.y1 * 0.6)) : defRearY;
@@ -1182,8 +1345,8 @@ void ExpVehicleRig::bindPivots() {
     const double bRZ = bFitR.valid ? bFitR.zSurf(bRX, bRY) : defRearZ;
     const auto [bwL, bhL] = boxCoreSize(bFitL.box, 0.19, 0.13);
     const auto [bwR, bhR] = boxCoreSize(bFitR.box, 0.19, 0.13);
-    addRedPair(brakeObjs_, brakeOverlayMat_, brakeHaloMat_, bLX, bLY, bLZ, bwL, bhL, 0.44);
-    addRedPair(brakeObjs_, brakeOverlayMat_, brakeHaloMat_, bRX, bRY, bRZ, bwR, bhR, 0.44);
+    addRedPair(brakeLObjs_, brakeOverlayMat_, brakeHaloMat_, bLX, bLY, bLZ, bwL, bhL, 0.44);
+    addRedPair(brakeRObjs_, brakeOverlayMat_, brakeHaloMat_, bRX, bRY, bRZ, bwR, bhR, 0.44);
 
     // Center high-mounted stop lamp (CHMSL): mount only from a genuinely found mesh, never a hardcoded zRear * 0.64 inside the cabin.
     if (!chmslPts.empty()) {
@@ -1195,7 +1358,7 @@ void ExpVehicleRig::bindPivots() {
         chmsl->renderOrder = 4;
         chmsl->visible = false;
         lampOverlayGroup_->add(chmsl);
-        brakeObjs_.push_back(chmsl);
+        chmslObjs_.push_back(chmsl);
       }
     }
 
@@ -1217,6 +1380,25 @@ void ExpVehicleRig::bindPivots() {
     if (mountRevL) rearAnchors_.revL = toHolder(revLX, revLY, revLZ);
     if (mountRevR) rearAnchors_.revR = toHolder(revRX, revRY, revRZ);
     rearAnchors_.zRear = std::max(tLZ, tRZ) * rootScale_;
+
+    // Snapshot rest positions of per-corner lamp overlay sprites so they track deformed JBeam corners cleanly
+    auto recCorner = [&](int corner, const std::vector<ObjectPtr>& list) {
+      for (const ObjectPtr& o : list) {
+        if (o) cornerLampRestPos_[static_cast<size_t>(corner)].push_back({o, o->position});
+      }
+    };
+    recCorner(0, headLObjs_);
+    recCorner(0, blinkFLObjs_);
+    recCorner(1, headRObjs_);
+    recCorner(1, blinkFRObjs_);
+    recCorner(2, tailLObjs_);
+    recCorner(2, brakeLObjs_);
+    recCorner(2, blinkRLObjs_);
+    recCorner(2, revLObjs_);
+    recCorner(3, tailRObjs_);
+    recCorner(3, brakeRObjs_);
+    recCorner(3, blinkRRObjs_);
+    recCorner(3, revRObjs_);
   }
 
   // Standard 6 car openings (support bare, *_Pivot, and *_Lid_Pivot naming from Blender models)
@@ -1538,11 +1720,12 @@ void ExpVehicleRig::applyWheelSlot(int slot) {
   const double steerA = wheelSteerAngle_[i];
   const double spinA = wheelSpinAngle_[i];
   const double cam = wheelCamber_[i];
-  const double toe = cam * 0.22;
+  const double toe = (std::abs(wheelToe_[i]) > 1e-4) ? wheelToe_[i] : (cam * 0.22);
+  const double offY = wheelOffsetY_[i] * invScale;
 
   if (hubWheels_[i].ok()) {
     hubWheels_[i].g->visible = !hidden;
-    hubWheels_[i].g->position.y = hubWheels_[i].basePos.y + wheelSuspDelta_[i] + compY;
+    hubWheels_[i].g->position.y = hubWheels_[i].basePos.y + wheelSuspDelta_[i] + offY + compY;
   }
   if (spinWheels_[i].ok() && spinWheels_[i].g != hubWheels_[i].g) {
     spinWheels_[i].g->visible = !hidden;
@@ -1585,6 +1768,12 @@ void ExpVehicleRig::applyPersistentOverrides() {
     if (auto piv = resolvePartPivot(part)) piv->visible = false;
   }
   for (int i = 0; i < 8; i++) applyWheelSlot(i);
+  for (int s = 0; s < 6; s++) {
+    if (panelHinge_[static_cast<size_t>(s)].active) applyPanelPivotPose(s, lastOpeningVal_[static_cast<size_t>(s)]);
+  }
+  setMirrorDamage(true, mirrorDangling_[0], mirrorDetached_[0], mirrorSway_[0]);
+  setMirrorDamage(false, mirrorDangling_[1], mirrorDetached_[1], mirrorSway_[1]);
+  applyLampsInternal();
 }
 
 void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y, double restWheelY) {
@@ -1760,33 +1949,123 @@ ObjectPtr ExpVehicleRig::cloneSteeringWheelMesh() const {
 }
 
 void ExpVehicleRig::setLamps(bool low, bool high, bool brake, bool reverse, bool left, bool right) {
+  lastLampLow_ = low;
+  lastLampHigh_ = high;
+  lastLampBrake_ = brake;
+  lastLampRev_ = reverse;
+  lastLampLeft_ = left;
+  lastLampRight_ = right;
+  applyLampsInternal();
+}
+
+void ExpVehicleRig::applyLampsInternal() {
   if (!active()) return;
+  const bool low = lastLampLow_;
+  const bool high = lastLampHigh_;
+  const bool brake = lastLampBrake_;
+  const bool reverse = lastLampRev_;
+  const bool left = lastLampLeft_;
+  const bool right = lastLampRight_;
+
+  const double mFL = lampKilled_[0] ? 0.0 : std::clamp(lampIntensity_[0], 0.0, 1.0);
+  const double mFR = lampKilled_[1] ? 0.0 : std::clamp(lampIntensity_[1], 0.0, 1.0);
+  const double mRL = lampKilled_[2] ? 0.0 : std::clamp(lampIntensity_[2], 0.0, 1.0);
+  const double mRR = lampKilled_[3] ? 0.0 : std::clamp(lampIntensity_[3], 0.0, 1.0);
+
+  const double headBase = high ? 2.4 : (low ? 1.35 : 0.0);
+  const double headAvg = 0.5 * (mFL + mFR);
   for (const MaterialPtr& m : headMats_) {
     m->emissive.setHex(high ? 0xffffff : 0xfff0c8);
-    m->emissiveIntensity = high ? 2.4 : (low ? 1.35 : 0.0);
+    m->emissiveIntensity = headBase * headAvg;
   }
+  for (const MaterialPtr& m : headLMats_) {
+    if (lampKilled_[0]) {
+      m->color.setHex(0x16191e);
+      m->emissive.setHex(0x000000);
+      m->emissiveIntensity = 0.0;
+    } else {
+      m->emissive.setHex(high ? 0xffffff : 0xfff0c8);
+      m->emissiveIntensity = headBase * mFL;
+    }
+  }
+  for (const MaterialPtr& m : headRMats_) {
+    if (lampKilled_[1]) {
+      m->color.setHex(0x16191e);
+      m->emissive.setHex(0x000000);
+      m->emissiveIntensity = 0.0;
+    } else {
+      m->emissive.setHex(high ? 0xffffff : 0xfff0c8);
+      m->emissiveIntensity = headBase * mFR;
+    }
+  }
+  for (const ObjectPtr& o : headGlassLObjs_) o->visible = !lampKilled_[0];
+  for (const ObjectPtr& o : headGlassRObjs_) o->visible = !lampKilled_[1];
+
+  const double tailBase = brake ? 2.4 : (low || high ? 0.85 : 0.0);
+  const double tailAvg = 0.5 * (mRL + mRR);
   for (const MaterialPtr& m : tailMats_) {
     m->emissive.setHex(brake ? 0xff2416 : 0xb8100c);
-    m->emissiveIntensity = brake ? 2.4 : (low || high ? 0.85 : 0.0);
+    m->emissiveIntensity = tailBase * tailAvg;
+  }
+  for (const MaterialPtr& m : tailLMats_) {
+    if (lampKilled_[2]) {
+      m->color.setHex(0x221012);
+      m->emissive.setHex(0x000000);
+      m->emissiveIntensity = 0.0;
+    } else {
+      m->emissive.setHex(brake ? 0xff2416 : 0xb8100c);
+      m->emissiveIntensity = tailBase * mRL;
+    }
+  }
+  for (const MaterialPtr& m : tailRMats_) {
+    if (lampKilled_[3]) {
+      m->color.setHex(0x221012);
+      m->emissive.setHex(0x000000);
+      m->emissiveIntensity = 0.0;
+    } else {
+      m->emissive.setHex(brake ? 0xff2416 : 0xb8100c);
+      m->emissiveIntensity = tailBase * mRR;
+    }
   }
   for (const MaterialPtr& m : reverseMats_) {
     m->emissive.setHex(0xffffff);
-    m->emissiveIntensity = reverse ? 2.2 : 0.0;
+    m->emissiveIntensity = reverse ? (2.2 * tailAvg) : 0.0;
   }
   for (const MaterialPtr& m : blinkLMats_) {
     m->emissive.setHex(0xff9800);
-    m->emissiveIntensity = left ? 2.6 : 0.0;
+    m->emissiveIntensity = left ? (2.6 * std::max(mFL, mRL)) : 0.0;
   }
   for (const MaterialPtr& m : blinkRMats_) {
     m->emissive.setHex(0xff9800);
-    m->emissiveIntensity = right ? 2.6 : 0.0;
+    m->emissiveIntensity = right ? (2.6 * std::max(mFR, mRR)) : 0.0;
   }
-  // Toggle flush exterior 3D lenses & halos so turn signals, hazard, reverse, and brake lights are unmistakable
-  for (const ObjectPtr& o : blinkLObjs_) o->visible = left;
-  for (const ObjectPtr& o : blinkRObjs_) o->visible = right;
-  for (const ObjectPtr& o : reverseObjs_) o->visible = reverse;
-  for (const ObjectPtr& o : tailObjs_) o->visible = (low || high) && !brake;
-  for (const ObjectPtr& o : brakeObjs_) o->visible = brake;
+
+  // Per-corner 3D glow lenses & halos: dead/flickering corners drop out individually!
+  const bool headLOn = (low || high) && mFL > 0.20;
+  const bool headROn = (low || high) && mFR > 0.20;
+  for (const ObjectPtr& o : headLObjs_) o->visible = headLOn;
+  for (const ObjectPtr& o : headRObjs_) o->visible = headROn;
+
+  for (const ObjectPtr& o : blinkLObjs_) o->visible = left && (mFL > 0.20 || mRL > 0.20);
+  for (const ObjectPtr& o : blinkRObjs_) o->visible = right && (mFR > 0.20 || mRR > 0.20);
+  for (const ObjectPtr& o : blinkFLObjs_) o->visible = left && mFL > 0.20;
+  for (const ObjectPtr& o : blinkFRObjs_) o->visible = right && mFR > 0.20;
+  for (const ObjectPtr& o : blinkRLObjs_) o->visible = left && mRL > 0.20;
+  for (const ObjectPtr& o : blinkRRObjs_) o->visible = right && mRR > 0.20;
+
+  for (const ObjectPtr& o : reverseObjs_) o->visible = reverse && tailAvg > 0.20;
+  for (const ObjectPtr& o : revLObjs_) o->visible = reverse && mRL > 0.20;
+  for (const ObjectPtr& o : revRObjs_) o->visible = reverse && mRR > 0.20;
+
+  for (const ObjectPtr& o : tailObjs_) o->visible = (low || high) && !brake && tailAvg > 0.20;
+  for (const ObjectPtr& o : tailLObjs_) o->visible = (low || high) && !brake && mRL > 0.20;
+  for (const ObjectPtr& o : tailRObjs_) o->visible = (low || high) && !brake && mRR > 0.20;
+
+  for (const ObjectPtr& o : brakeObjs_) o->visible = brake && tailAvg > 0.20;
+  for (const ObjectPtr& o : brakeLObjs_) o->visible = brake && mRL > 0.20;
+  for (const ObjectPtr& o : brakeRObjs_) o->visible = brake && mRR > 0.20;
+  for (const ObjectPtr& o : chmslObjs_) o->visible = brake;
+
   if (hazardBtnMat_) {
     hazardBtnMat_->color.setHex((left && right) ? 0xff2818 : 0x551212);
   }
@@ -1811,31 +2090,67 @@ void ExpVehicleRig::setEmergencyFlash(bool on, double time, bool stopSign) {
   }
 }
 
-void ExpVehicleRig::setCarOpenings(const std::vector<double>& values) {
-  if (!active()) return;
-  const auto val = [&](size_t i) { return i < values.size() ? std::clamp(values[i], 0.0, 1.0) : 0.0; };
-  const auto rotAxis = [](const Pivot& p, const Vector3& axis, double angle) {
-    if (!p.ok()) return;
-    Quaternion q;
-    q.setFromAxisAngle(axis, angle);
-    p.g->quaternion.copy(p.baseQuat).multiply(q);
-  };
-  // fl, fr, rl, rr, bonnet, boot
-  rotAxis(doorFL_, Vector3(0, 1, 0), -val(0) * 1.13);  // ~65 deg outward left
-  rotAxis(doorFR_, Vector3(0, 1, 0), +val(1) * 1.13);  // ~65 deg outward right
-  rotAxis(doorRL_, Vector3(0, 1, 0), -val(2) * 1.13);
-  if (doorRR_.ok() && slidingRightDoor_) {
-    // 3.0.0: sliding cargo door (VW T4 / Kastenwagen / Sprinter) pops outward (+X) then slides back (+Z) along side rail
-    const double u = val(3);
+void ExpVehicleRig::applyPanelPivotPose(int slot, double openVal) {
+  if (slot < 0 || slot >= 6 || !active()) return;
+  const size_t idx = static_cast<size_t>(slot);
+  const Pivot* p = nullptr;
+  switch (slot) {
+    case 0: p = &doorFL_; break;
+    case 1: p = &doorFR_; break;
+    case 2: p = &doorRL_; break;
+    case 3: p = &doorRR_; break;
+    case 4: p = &hood_; break;
+    case 5: p = &trunk_; break;
+    default: break;
+  }
+  if (!p || !p->ok()) return;
+
+  const PanelHingeOverride& ho = panelHinge_[idx];
+  const double u = std::clamp(openVal, 0.0, 1.0);
+  if (slot == 3 && slidingRightDoor_ && !ho.active) {
     const double pop = std::clamp(u / 0.25, 0.0, 1.0);
     const double slide = std::clamp((u - 0.18) / 0.82, 0.0, 1.0);
-    doorRR_.g->quaternion.copy(doorRR_.baseQuat);
-    doorRR_.g->position.set(doorRR_.basePos.x + pop * 0.13, doorRR_.basePos.y, doorRR_.basePos.z + slide * 1.15);
-  } else {
-    rotAxis(doorRR_, Vector3(0, 1, 0), +val(3) * 1.13);
+    p->g->quaternion.copy(p->baseQuat);
+    p->g->position.set(p->basePos.x + pop * 0.13, p->basePos.y, p->basePos.z + slide * 1.15);
+    return;
   }
-  rotAxis(hood_, Vector3(1, 0, 0), +val(4) * 0.84);    // ~48 deg lift up
-  rotAxis(trunk_, Vector3(1, 0, 0), -val(5) * 1.10);   // ~63 deg lift up
+
+  double pitch = 0.0, yaw = 0.0, roll = 0.0;
+  if (slot == 0) yaw = -u * 1.13;
+  else if (slot == 1) yaw = +u * 1.13;
+  else if (slot == 2) yaw = -u * 1.13;
+  else if (slot == 3) yaw = +u * 1.13;
+  else if (slot == 4) pitch = +u * 0.84;
+  else if (slot == 5) pitch = -u * 1.10;
+
+  if (ho.active) {
+    pitch += ho.pitch;
+    yaw += ho.yaw;
+    roll += ho.roll;
+  }
+
+  Quaternion qX, qY, qZ;
+  qX.setFromAxisAngle(Vector3(1, 0, 0), pitch);
+  qY.setFromAxisAngle(Vector3(0, 1, 0), yaw);
+  qZ.setFromAxisAngle(Vector3(0, 0, 1), roll);
+  p->g->quaternion.copy(p->baseQuat).multiply(qY).multiply(qX).multiply(qZ);
+  if (ho.active) {
+    const double invScale = 1.0 / std::max(0.1, rootScale_);
+    p->g->position.set(p->basePos.x + ho.posDelta.x * invScale,
+                       p->basePos.y + ho.posDelta.y * invScale,
+                       p->basePos.z + ho.posDelta.z * invScale);
+  } else {
+    p->g->position.copy(p->basePos);
+  }
+}
+
+void ExpVehicleRig::setCarOpenings(const std::vector<double>& values) {
+  if (!active()) return;
+  for (int s = 0; s < 6; s++) {
+    const double v = static_cast<size_t>(s) < values.size() ? std::clamp(values[static_cast<size_t>(s)], 0.0, 1.0) : 0.0;
+    lastOpeningVal_[static_cast<size_t>(s)] = v;
+    applyPanelPivotPose(s, v);
+  }
 }
 
 void ExpVehicleRig::setTrailerTarp(int mode) {
@@ -2290,11 +2605,13 @@ void ExpVehicleRig::setLiveMirrorsActive(bool active) {
   }
 }
 
-void ExpVehicleRig::setWheelDamage(int corner, bool detached, double camberRad) {
+void ExpVehicleRig::setWheelDamage(int corner, bool detached, double camberRad, double toeRad, double offsetY) {
   if (corner < 0 || corner >= 8) return;
   const size_t i = static_cast<size_t>(corner);
   wheelDetached_[i] = detached;
   wheelCamber_[i] = std::isfinite(camberRad) ? std::clamp(camberRad, -0.75, 0.75) : 0.0;
+  wheelToe_[i] = std::isfinite(toeRad) ? std::clamp(toeRad, -0.55, 0.55) : 0.0;
+  wheelOffsetY_[i] = std::isfinite(offsetY) ? std::clamp(offsetY, -0.22, 0.22) : 0.0;
   if (active()) applyWheelSlot(corner);
 }
 
@@ -2306,6 +2623,105 @@ bool ExpVehicleRig::wheelDetached(int corner) const {
 double ExpVehicleRig::wheelCamber(int corner) const {
   if (corner < 0 || corner >= 8) return 0.0;
   return wheelCamber_[static_cast<size_t>(corner)];
+}
+
+double ExpVehicleRig::wheelToe(int corner) const {
+  if (corner < 0 || corner >= 8) return 0.0;
+  return wheelToe_[static_cast<size_t>(corner)];
+}
+
+double ExpVehicleRig::wheelOffsetY(int corner) const {
+  if (corner < 0 || corner >= 8) return 0.0;
+  return wheelOffsetY_[static_cast<size_t>(corner)];
+}
+
+void ExpVehicleRig::setCornerLampDamage(int corner, bool killed, double intensityMul) {
+  if (corner < 0 || corner >= 4) return;
+  const size_t i = static_cast<size_t>(corner);
+  lampKilled_[i] = killed;
+  lampIntensity_[i] = killed ? 0.0 : std::clamp(intensityMul, 0.0, 1.0);
+  if (active()) applyLampsInternal();
+}
+
+void ExpVehicleRig::setCornerLampOffset(int corner, const Vector3& localDisp) {
+  if (corner < 0 || corner >= 4) return;
+  const size_t i = static_cast<size_t>(corner);
+  lampDisp_[i] = localDisp;
+  if (!active()) return;
+  const double invScale = 1.0 / std::max(0.1, rootScale_);
+  for (const auto& [obj, rest] : cornerLampRestPos_[i]) {
+    if (!obj) continue;
+    obj->position.set(rest.x + localDisp.x * invScale, rest.y + localDisp.y * invScale, rest.z + localDisp.z * invScale);
+  }
+}
+
+bool ExpVehicleRig::cornerLampKilled(int corner) const {
+  if (corner < 0 || corner >= 4) return false;
+  return lampKilled_[static_cast<size_t>(corner)];
+}
+
+double ExpVehicleRig::cornerLampIntensity(int corner) const {
+  if (corner < 0 || corner >= 4) return 1.0;
+  return lampKilled_[static_cast<size_t>(corner)] ? 0.0 : lampIntensity_[static_cast<size_t>(corner)];
+}
+
+int ExpVehicleRig::resolvePanelSlot(const std::string& part) const {
+  const std::string lo = lowerStr(part);
+  if (lo == "doorl" || lo == "doorfl" || lo == "door_fl" || lo == "fl" || lo == "door_fl_pivot") return 0;
+  if (lo == "doorr" || lo == "doorfr" || lo == "door_fr" || lo == "fr" || lo == "door_fr_pivot") return 1;
+  if (lo == "doorrl" || lo == "door_rl" || lo == "rl" || lo == "door_rl_pivot") return 2;
+  if (lo == "doorrr" || lo == "door_rr" || lo == "rr" || lo == "door_rr_pivot") return 3;
+  if (lo == "hood" || lo == "bonnet" || lo == "hood_pivot" || lo == "bonnet_pivot") return 4;
+  if (lo == "trunk" || lo == "boot" || lo == "tailgate" || lo == "hatch" || lo == "trunk_pivot" || lo == "trunk_lid_pivot") return 5;
+  return -1;
+}
+
+void ExpVehicleRig::setPanelHingeOffset(const std::string& part, double pitchRad, double yawRad, double rollRad,
+                                        const Vector3& posDelta) {
+  const int slot = resolvePanelSlot(part);
+  if (slot < 0 || slot >= 6) return;
+  PanelHingeOverride& ho = panelHinge_[static_cast<size_t>(slot)];
+  ho.pitch = std::isfinite(pitchRad) ? std::clamp(pitchRad, -1.6, 1.6) : 0.0;
+  ho.yaw = std::isfinite(yawRad) ? std::clamp(yawRad, -1.6, 1.6) : 0.0;
+  ho.roll = std::isfinite(rollRad) ? std::clamp(rollRad, -0.8, 0.8) : 0.0;
+  ho.posDelta = posDelta;
+  ho.active = true;
+  if (active()) applyPanelPivotPose(slot, lastOpeningVal_[static_cast<size_t>(slot)]);
+}
+
+void ExpVehicleRig::clearPanelHingeOffsets() {
+  for (int s = 0; s < 6; s++) {
+    panelHinge_[static_cast<size_t>(s)] = PanelHingeOverride{};
+    if (active()) applyPanelPivotPose(s, lastOpeningVal_[static_cast<size_t>(s)]);
+  }
+}
+
+void ExpVehicleRig::setMirrorDamage(bool left, bool dangling, bool detached, double swayRad) {
+  const size_t idx = left ? 0u : 1u;
+  mirrorDangling_[idx] = dangling && !detached;
+  mirrorDetached_[idx] = detached;
+  mirrorSway_[idx] = std::isfinite(swayRad) ? std::clamp(swayRad, -0.8, 0.8) : 0.0;
+  if (!active()) return;
+  const auto& nodes = left ? mirrorNodesL_ : mirrorNodesR_;
+  const double sideSign = left ? -1.0 : 1.0;
+  for (const MirrorNodeRest& mn : nodes) {
+    if (!mn.obj) continue;
+    if (detached) {
+      mn.obj->visible = false;
+    } else {
+      mn.obj->visible = true;
+      if (dangling) {
+        mn.obj->position.set(mn.basePos.x + sideSign * 0.03, mn.basePos.y - 0.11, mn.basePos.z + 0.03);
+        Quaternion qDrop, qSway;
+        qDrop.setFromAxisAngle(Vector3(0, 0, 1), sideSign * 0.82);
+        qSway.setFromAxisAngle(Vector3(1, 0, 0), 0.35 + mirrorSway_[idx]);
+        mn.obj->quaternion.copy(mn.baseQuat).multiply(qDrop).multiply(qSway);
+      } else {
+        mn.obj->position.copy(mn.basePos);
+        mn.obj->quaternion.copy(mn.baseQuat);
+      }
+    }
+  }
 }
 
 std::shared_ptr<Group> ExpVehicleRig::resolvePartPivot(const std::string& part) const {
@@ -2385,14 +2801,26 @@ ObjectPtr ExpVehicleRig::cloneDetachedPart(const std::string& part) const {
 void ExpVehicleRig::clearDamage() {
   wheelDetached_.fill(false);
   wheelCamber_.fill(0.0);
+  wheelToe_.fill(0.0);
+  wheelOffsetY_.fill(0.0);
+  lampKilled_.fill(false);
+  lampIntensity_.fill(1.0);
+  for (int c = 0; c < 4; c++) setCornerLampOffset(c, Vector3(0, 0, 0));
+  for (const auto& [mat, hex] : lampOrigColors_) {
+    if (mat) mat->color.setHex(hex);
+  }
   if (active()) {
     for (const std::string& part : detachedParts_) {
       if (auto piv = resolvePartPivot(part)) piv->visible = true;
     }
   }
   detachedParts_.clear();
+  clearPanelHingeOffsets();
+  setMirrorDamage(true, false, false, 0.0);
+  setMirrorDamage(false, false, false, 0.0);
   if (active()) {
     for (int i = 0; i < 8; i++) applyWheelSlot(i);
+    applyLampsInternal();
   }
 }
 
