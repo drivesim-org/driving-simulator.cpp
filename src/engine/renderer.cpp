@@ -398,6 +398,8 @@ struct Renderer::Impl {
   Matrix4 projScreen, viewMatrix, viewRel, projectionMatrix;
   Vector3 cameraPosition, cameraPositionRel;
   double originX = 0.0, originZ = 0.0;
+  double explicitOriginX = 0.0, explicitOriginZ = 0.0;
+  bool hasExplicitOrigin = false;
   bool cameraOrtho = false;
   Scene* scene = nullptr;
   Color clearColor{0, 0, 0};
@@ -1691,6 +1693,24 @@ void Renderer::setClearColor(const Color& color, double alpha) {
   d_->clearColor = color;
   d_->clearAlpha = alpha;
 }
+
+void Renderer::setWorldOrigin(double x, double z) {
+  const double ox = std::isfinite(x) ? std::floor(x / 500.0) * 500.0 : 0.0;
+  const double oz = std::isfinite(z) ? std::floor(z / 500.0) * 500.0 : 0.0;
+  d_->explicitOriginX = ox;
+  d_->explicitOriginZ = oz;
+  d_->originX = ox;
+  d_->originZ = oz;
+  d_->hasExplicitOrigin = true;
+}
+
+void Renderer::clearWorldOrigin() {
+  d_->hasExplicitOrigin = false;
+}
+
+std::pair<double, double> Renderer::worldOrigin() const {
+  return {d_->originX, d_->originZ};
+}
 Color Renderer::getClearColor() const { return d_->clearColor; }
 double Renderer::getClearAlpha() const { return d_->clearAlpha; }
 int Renderer::maxTextureSize() {
@@ -1737,8 +1757,15 @@ void Renderer::render(Scene& scene, Camera& camera) {
   d.projectionMatrix = camera.projectionMatrix;
   d.cameraPosition.setFromMatrixPosition(camera.matrixWorld);
   // 500 m-snapped camera-relative floating origin keeps GPU float32 precision crisp across all of Germany (±442 km).
-  d.originX = std::isfinite(d.cameraPosition.x) ? std::floor(d.cameraPosition.x / 500.0) * 500.0 : 0.0;
-  d.originZ = std::isfinite(d.cameraPosition.z) ? std::floor(d.cameraPosition.z / 500.0) * 500.0 : 0.0;
+  if (d.hasExplicitOrigin && std::isfinite(d.cameraPosition.x) && std::isfinite(d.cameraPosition.z) &&
+      std::abs(d.cameraPosition.x - d.explicitOriginX) <= 1000.0 &&
+      std::abs(d.cameraPosition.z - d.explicitOriginZ) <= 1000.0) {
+    d.originX = d.explicitOriginX;
+    d.originZ = d.explicitOriginZ;
+  } else {
+    d.originX = std::isfinite(d.cameraPosition.x) ? std::floor(d.cameraPosition.x / 500.0) * 500.0 : 0.0;
+    d.originZ = std::isfinite(d.cameraPosition.z) ? std::floor(d.cameraPosition.z / 500.0) * 500.0 : 0.0;
+  }
   d.cameraPositionRel.set(d.cameraPosition.x - d.originX, d.cameraPosition.y, d.cameraPosition.z - d.originZ);
   d.viewRel = d.shiftOriginMatrix(d.viewMatrix);
   d.cameraOrtho = !camera.isPerspective;

@@ -307,6 +307,8 @@ class Hud {
   /** 2.1.2: "Report a map problem" in the pause menu (null: not offered) */
   std::function<void()> onMapReport = nullptr;
   std::vector<Lane*> routeLanes;
+  /** Phase 2 Seamless All-Germany: flat [x0, z0, x1, z1, ...] corridor polyline from Tier-1 BackboneRouter for minimap/GPS display. */
+  std::vector<float> backboneRouteLine;
 
   /** the player's arrangement of the HUD's parts (ui/hudlayout.ts) – see `layout` at the end of the class */
 

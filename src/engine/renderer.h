@@ -161,6 +161,12 @@ class Renderer {
   int getMaxAnisotropy();
   /** 2.4: `renderer.capabilities.maxTextureSize` (4096 without a context) */
   int maxTextureSize();
+  /** Snap the 500 m camera-relative floating origin to world coordinates (x, z). */
+  void setWorldOrigin(double x, double z);
+  /** Clear any explicit floating-origin hint (fall back to camera-snapped origin per render). */
+  void clearWorldOrigin();
+  /** Current 500 m-snapped floating origin (originX, originZ) in world metres. */
+  std::pair<double, double> worldOrigin() const;
   /** make the programs the scene needs now, so that the first frame does not stall (`renderer.compile`) */
   void compile(Scene& scene, Camera& camera);
   /** upload a texture now (`renderer.initTexture`) */

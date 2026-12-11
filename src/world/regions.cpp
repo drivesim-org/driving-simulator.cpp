@@ -33,6 +33,9 @@ std::optional<RegionIndex> parseRegions(const Json& json) {
     r.id = id;
     r.map = e.at("map").isString() && !e.at("map").str.empty() ? e.at("map").str : regionMapPath(id);
     r.name = e.at("name").isString() && !e.at("name").str.empty() ? e.at("name").str : id;
+    if (e.at("worldUrl").isString() && !e.at("worldUrl").str.empty()) r.worldUrl = e.at("worldUrl").str;
+    else if (e.at("world").isString() && !e.at("world").str.empty()) r.worldUrl = e.at("world").str;
+    r.seamless = (e.at("seamless").isBool() && e.at("seamless").boolean) || !r.worldUrl.empty() || r.id == "germany";
     if (e.at("tiles").isArray())
       for (const Json& t : e.at("tiles").array)
         if (t.isString()) r.tiles.push_back(t.str);

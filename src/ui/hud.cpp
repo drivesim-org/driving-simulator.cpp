@@ -897,6 +897,26 @@ void Hud::drawMap(const HudState& s, const Canvas& c, double zoom) {
     g.arc(tx, tz, 6 / scale, 0, 2 * M_PI);
     g.fill();
   }
+  if (backboneRouteLine.size() >= 4) {
+    g.strokeStyle("#22a6f2");
+    g.globalAlpha(0.85);
+    g.lineWidth(6 / scale);
+    g.beginPath();
+    bool pen = false;
+    for (size_t i = 0; i + 1 < backboneRouteLine.size(); i += 2) {
+      const double x = backboneRouteLine[i];
+      const double z = backboneRouteLine[i + 1];
+      if (!std::isfinite(x) || !std::isfinite(z)) {
+        pen = false;
+        continue;
+      }
+      if (pen) g.lineTo(x, z);
+      else g.moveTo(x, z);
+      pen = true;
+    }
+    g.stroke();
+    g.globalAlpha(1);
+  }
   if (!routeLanes.empty()) {
     g.strokeStyle("#3d8bff");
     g.lineWidth(7);

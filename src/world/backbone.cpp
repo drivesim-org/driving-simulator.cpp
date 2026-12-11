@@ -195,7 +195,7 @@ Bytes encodeBackbone(const BackboneGraph& bb) {
   const bool hasGlobal = (bb.globalEdgeId.size() == static_cast<size_t>(n) && n > 0);
   const uint32_t flags = hasGlobal ? 1u : 0u;
 
-  const size_t totalBytes = 20u + static_cast<size_t>(n) * (26u + (hasGlobal ? 4u : 0u)) + 4u + static_cast<size_t>(m) * 9u;
+  const size_t totalBytes = 20u + static_cast<size_t>(n) * (30u + (hasGlobal ? 4u : 0u)) + 4u + static_cast<size_t>(m) * 9u;
   Bytes out;
   out.reserve(totalBytes);
   out.push_back('B');
@@ -233,7 +233,7 @@ std::optional<BackboneGraph> decodeBackbone(const Bytes& bytes) {
   const uint32_t m = readU32LE(bytes.data() + 12);
   const bool hasGlobal = (flags & 1u) != 0u;
 
-  const uint64_t expected = 20ull + static_cast<uint64_t>(n) * (26ull + (hasGlobal ? 4ull : 0ull)) + 4ull + static_cast<uint64_t>(m) * 9ull;
+  const uint64_t expected = 20ull + static_cast<uint64_t>(n) * (30ull + (hasGlobal ? 4ull : 0ull)) + 4ull + static_cast<uint64_t>(m) * 9ull;
   if (bytes.size() < expected) return std::nullopt;
 
   BackboneGraph bb;
@@ -480,6 +480,212 @@ std::optional<BackboneRouter::TwoTierRoute> BackboneRouter::routeTwoTier(const R
     }
   }
 
+  return best;
+}
+
+namespace {
+
+struct ScopedRouteFor {
+  bool active = false;
+  RouteFor saved;
+  explicit ScopedRouteFor(const RouteFor* opts) {
+    if (opts) {
+      saved = routeFor;
+      routeFor = *opts;
+      active = true;
+    }
+  }
+  ~ScopedRouteFor() {
+    if (active) routeFor = saved;
+  }
+};
+
+void pushWaypoint(SeamlessRoute& out, double x, double z, uint8_t cls, bool onBackbone, int way) {
+  if (!std::isfinite(x) || !std::isfinite(z)) return;
+  if (!out.waypoints.empty()) {
+    const SeamlessWaypoint& prev = out.waypoints.back();
+    const double d = std::hypot(x - prev.x, z - prev.z);
+    if (d < 0.5) return;
+    out.totalMetres += d;
+  }
+  out.waypoints.push_back(SeamlessWaypoint{x, z, cls, onBackbone, way});
+  out.line.push_back(static_cast<float>(x));
+  out.line.push_back(static_cast<float>(z));
+}
+
+void appendWaysToRoute(SeamlessRoute& out, const RouteGraph& g, const std::vector<int>& ways, bool onBackbone,
+                       int leadWay = -1) {
+  const auto emitWay = [&](int w) {
+    if (w < 0 || w >= g.n) return;
+    const size_t wu = static_cast<size_t>(w);
+    const uint8_t c = wu < g.cls.size() ? g.cls[wu] : 0;
+    pushWaypoint(out, static_cast<double>(g.x0[wu]), static_cast<double>(g.z0[wu]), c, onBackbone, w);
+    pushWaypoint(out, static_cast<double>(g.x1[wu]), static_cast<double>(g.z1[wu]), c, onBackbone, w);
+  };
+  if (leadWay >= 0) emitWay(leadWay);
+  for (int w : ways) emitWay(w);
+}
+
+int nearestWayEndpoint(const RouteGraph& g, double x, double z, bool allowMotorway, int noUse, double maxDist) {
+  const int byStart = nearestLocalWay(g, x, z, true, allowMotorway, noUse, maxDist);
+  const int byEnd = nearestLocalWay(g, x, z, false, allowMotorway, noUse, maxDist);
+  if (byStart < 0) return byEnd;
+  if (byEnd < 0) return byStart;
+  const double ds = std::hypot(static_cast<double>(g.x0[static_cast<size_t>(byStart)]) - x,
+                               static_cast<double>(g.z0[static_cast<size_t>(byStart)]) - z);
+  const double de = std::hypot(static_cast<double>(g.x1[static_cast<size_t>(byEnd)]) - x,
+                               static_cast<double>(g.z1[static_cast<size_t>(byEnd)]) - z);
+  return ds <= de ? byStart : byEnd;
+}
+
+}  // namespace
+
+std::optional<SeamlessRoute> planSeamlessRoute(const RouteGraph* localGraph, int startLocalWay, double startX,
+                                               double startZ, const RouteGraph* goalLocalGraph, int goalLocalWay,
+                                               double goalX, double goalZ, const BackboneGraph* backbone,
+                                               BackboneRouter& router, const RouteFor* opts, double localMaxDist) {
+  ScopedRouteFor scopedOpts(opts);
+  const RouteFor& rf = opts ? *opts : routeFor;
+  const bool allowMotorway = !rf.noMotorway;
+  const double directDist = std::hypot(goalX - startX, goalZ - startZ);
+
+  int sWay = -1;
+  if (localGraph && localGraph->n > 0) {
+    if (startLocalWay >= 0 && startLocalWay < localGraph->n && localGraph->len[static_cast<size_t>(startLocalWay)] > 0.0f) {
+      sWay = startLocalWay;
+    } else {
+      sWay = nearestWayEndpoint(*localGraph, startX, startZ, allowMotorway, rf.noUse, 500.0);
+    }
+  }
+
+  const RouteGraph* effGoalGraph = goalLocalGraph ? goalLocalGraph : localGraph;
+  int gWay = -1;
+  if (effGoalGraph && effGoalGraph->n > 0) {
+    if (goalLocalWay >= 0 && goalLocalWay < effGoalGraph->n && effGoalGraph->len[static_cast<size_t>(goalLocalWay)] > 0.0f) {
+      gWay = goalLocalWay;
+    } else {
+      gWay = nearestWayEndpoint(*effGoalGraph, goalX, goalZ, allowMotorway, rf.noUse, 500.0);
+    }
+  }
+
+  // 1. Short trip within the loaded local road window: solve directly on local RouteGraph.
+  if (directDist <= localMaxDist && localGraph && effGoalGraph == localGraph && sWay >= 0 && gWay >= 0) {
+    if (sWay == gWay) {
+      SeamlessRoute r;
+      r.usedBackbone = false;
+      r.totalSecs = static_cast<double>(localGraph->secs[static_cast<size_t>(sWay)]);
+      appendWaysToRoute(r, *localGraph, {}, false, sWay);
+      return r;
+    }
+    if (auto direct = quickestTimed(*localGraph, sWay, gWay)) {
+      SeamlessRoute r;
+      r.usedBackbone = false;
+      r.localWays = std::move(direct->ways);
+      r.totalSecs = direct->secs;
+      appendWaysToRoute(r, *localGraph, r.localWays, false, sWay);
+      return r;
+    }
+  }
+
+  // 2. Long-distance (> localMaxDist) or locally unreachable destination: use Tier-1 nationwide backbone.
+  if (!backbone || backbone->graph.n <= 0) return std::nullopt;
+  const BackboneGraph& bb = *backbone;
+
+  // 2a. Both local start and local goal graphs are available: full two-tier stitching.
+  if (localGraph && effGoalGraph && sWay >= 0 && gWay >= 0) {
+    if (auto stitched = router.routeTwoTier(*localGraph, sWay, *effGoalGraph, gWay, bb, opts)) {
+      SeamlessRoute r;
+      r.localWays = std::move(stitched->localStartWays);
+      r.backboneWays = std::move(stitched->backboneWays);
+      r.localGoalWays = std::move(stitched->localGoalWays);
+      r.totalSecs = stitched->totalSecs;
+      r.usedBackbone = stitched->usedBackbone;
+      appendWaysToRoute(r, *localGraph, r.localWays, false, sWay);
+      if (r.usedBackbone) {
+        appendWaysToRoute(r, bb.graph, r.backboneWays, true);
+        appendWaysToRoute(r, *effGoalGraph, r.localGoalWays, false);
+      }
+      return r;
+    }
+  }
+
+  // 2b. Only local start graph is loaded (goal lies in an unloaded macro-cell far away):
+  //     stitch localStart -> on-ramp -> backbone -> nearest exit portal to (goalX, goalZ).
+  constexpr double APPROACH_SPEED_MPS = 50.0 / 3.6;
+  const auto startPortals = bb.nearestPortals(startX, startZ, 6, 50000.0, allowMotorway, true);
+  const auto goalPortals = bb.nearestPortals(goalX, goalZ, 6, 50000.0, allowMotorway, false);
+  if (startPortals.empty() || goalPortals.empty()) return std::nullopt;
+
+  if (localGraph && sWay >= 0) {
+    struct LocalEntry {
+      int localWay = -1;
+      int bbWay = -1;
+      std::vector<int> ways;
+      double secs = 0.0;
+    };
+    std::vector<LocalEntry> entries;
+    for (const PortalHit& p : startPortals) {
+      const int lw = nearestLocalWay(*localGraph, p.x, p.z, false, allowMotorway, rf.noUse, 25000.0);
+      if (lw < 0) continue;
+      if (lw == sWay) {
+        entries.push_back(LocalEntry{lw, p.way, {}, 0.0});
+      } else if (auto leg = quickestTimed(*localGraph, sWay, lw)) {
+        entries.push_back(LocalEntry{lw, p.way, std::move(leg->ways), leg->secs});
+      }
+    }
+
+    std::optional<SeamlessRoute> best;
+    double bestScore = std::numeric_limits<double>::infinity();
+    for (const LocalEntry& on : entries) {
+      for (const PortalHit& ex : goalPortals) {
+        auto bbRoute = router.route(bb, on.bbWay, ex.way, opts);
+        if (!bbRoute) continue;
+        const double entrySecs = static_cast<double>(bb.graph.secs[static_cast<size_t>(on.bbWay)]);
+        const double tailSecs = ex.dist / APPROACH_SPEED_MPS;
+        const double score = on.secs + entrySecs + bbRoute->secs + tailSecs;
+        if (score >= bestScore) continue;
+        bestScore = score;
+
+        SeamlessRoute r;
+        r.localWays = on.ways;
+        r.backboneWays.reserve(bbRoute->ways.size() + 1u);
+        r.backboneWays.push_back(on.bbWay);
+        r.backboneWays.insert(r.backboneWays.end(), bbRoute->ways.begin(), bbRoute->ways.end());
+        r.totalSecs = on.secs + entrySecs + bbRoute->secs;
+        r.usedBackbone = true;
+        appendWaysToRoute(r, *localGraph, r.localWays, false, sWay);
+        appendWaysToRoute(r, bb.graph, r.backboneWays, true);
+        if (ex.dist > 5.0) pushWaypoint(r, goalX, goalZ, RESIDENTIAL, false, -1);
+        best = std::move(r);
+      }
+    }
+    if (best) return best;
+  }
+
+  // 2c. Pure Tier-1 backbone coordinate routing (nearest start portal -> nearest exit portal).
+  std::optional<SeamlessRoute> best;
+  double bestScore = std::numeric_limits<double>::infinity();
+  for (const PortalHit& e : startPortals) {
+    for (const PortalHit& x : goalPortals) {
+      auto bbRoute = router.route(bb, e.way, x.way, opts);
+      if (!bbRoute) continue;
+      const double entrySecs = static_cast<double>(bb.graph.secs[static_cast<size_t>(e.way)]);
+      const double score = (e.dist + x.dist) / APPROACH_SPEED_MPS + entrySecs + bbRoute->secs;
+      if (score >= bestScore) continue;
+      bestScore = score;
+
+      SeamlessRoute r;
+      r.backboneWays.reserve(bbRoute->ways.size() + 1u);
+      r.backboneWays.push_back(e.way);
+      r.backboneWays.insert(r.backboneWays.end(), bbRoute->ways.begin(), bbRoute->ways.end());
+      r.totalSecs = entrySecs + bbRoute->secs;
+      r.usedBackbone = true;
+      if (e.dist > 5.0) pushWaypoint(r, startX, startZ, RESIDENTIAL, false, -1);
+      appendWaysToRoute(r, bb.graph, r.backboneWays, true);
+      if (x.dist > 5.0) pushWaypoint(r, goalX, goalZ, RESIDENTIAL, false, -1);
+      best = std::move(r);
+    }
+  }
   return best;
 }
 

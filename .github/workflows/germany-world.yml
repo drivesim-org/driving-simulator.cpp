@@ -1,0 +1,148 @@
+name: Seamless Germany World Pipeline
+
+# Manual cloud-runner workflow to pack any Bundesland or macro-cell batch into
+# 16 x 16 km macro-cells (m/<mx>_<mz>/tiles.{tar,mti}), build the Tier-1 highway
+# backbone (backbone.bbn), verify all MTI1/tar/BBN1 invariants, and optionally
+# publish directly to Hugging Face Datasets (drivesim/map-assets).
+on:
+  workflow_dispatch:
+    inputs:
+      bundesland:
+        description: "Target Bundesland or region batch (e.g. hessen, bayern, berlin-brandenburg, nrw, all)"
+        required: true
+        default: "hessen"
+        type: choice
+        options:
+          - hessen
+          - bayern
+          - baden-wuerttemberg
+          - berlin-brandenburg
+          - hamburg-schleswig-holstein
+          - niedersachsen
+          - nordrhein-westfalen
+          - rheinland-pfalz-saarland
+          - sachsen
+          - sachsen-anhalt-thueringen
+          - mecklenburg-vorpommern
+          - all
+      cells:
+        description: "Optional comma-separated macro-cell filter (e.g. 12_12,12_13); empty packs all cells in batch"
+        required: false
+        default: ""
+        type: string
+      source_url:
+        description: "Optional URL to a regional tar/archive containing tiles/ and net.bin.gz (empty uses default release map)"
+        required: false
+        default: ""
+        type: string
+      hf_repo:
+        description: "Target Hugging Face dataset repository"
+        required: false
+        default: "drivesim/map-assets"
+        type: string
+      push_hf:
+        description: "Upload validated output to Hugging Face (requires HF_TOKEN secret; false runs dry-run verification)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  pack-germany:
+    name: Pack & Verify (${{ inputs.bundesland }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check repository language policy (EN/DE only)
+        run: node tools/check-lang.mjs
+
+      - name: Fetch regional source assets
+        env:
+          BUNDESLAND: ${{ inputs.bundesland }}
+          SOURCE_URL: ${{ inputs.source_url }}
+        run: |
+          mkdir -p work/src work/out
+          if [ -n "$SOURCE_URL" ]; then
+            echo "Downloading source archive from $SOURCE_URL"
+            curl -fSL "$SOURCE_URL" -o work/source.tar
+            tar -xf work/source.tar -C work/src
+          else
+            echo "Fetching default release map assets for batch '$BUNDESLAND'"
+            tools/ci/fetch-map.sh fetch work/src
+          fi
+          ls -la work/src
+
+      - name: Pack 16 x 16 km macro-cells (tiles.tar + MTI1 tiles.mti + world.json)
+        env:
+          CELLS: ${{ inputs.cells }}
+          HF_REPO: ${{ inputs.hf_repo }}
+        run: |
+          BASE_URL="https://huggingface.co/datasets/${HF_REPO}/resolve/main/"
+          ARGS=(--in work/src/tiles --out work/out --base-url "$BASE_URL" --name "Germany Seamless")
+          if [ -f work/src/map.json ]; then
+            ARGS+=(--map work/src/map.json)
+          fi
+          if [ -n "$CELLS" ]; then
+            ARGS+=(--cells "$CELLS")
+          fi
+          node tools/germany/pack-macro-cell.mjs "${ARGS[@]}"
+
+      - name: Build Tier-1 nationwide highway backbone (BBN1)
+        run: |
+          INPUTS=()
+          for candidate in work/src/net.bin.gz work/src/net.bin work/src/routes.json.gz work/src/routes.json; do
+            if [ -f "$candidate" ]; then
+              INPUTS+=(--in "$candidate")
+            fi
+          done
+          if [ "${#INPUTS[@]}" -eq 0 ]; then
+            echo "::error::No net.bin(.gz) or routes.json(.gz) found in work/src"
+            exit 1
+          fi
+          node tools/germany/build-backbone.mjs "${INPUTS[@]}" --out work/out/backbone.bbn
+
+      - name: Validate manifest, MTI1 offsets, ustar tar slices, and BBN1 header
+        env:
+          HF_REPO: ${{ inputs.hf_repo }}
+        run: |
+          python3 tools/germany/upload-hf.py --dir work/out --repo "$HF_REPO" --dry-run | tee work/verify.log
+
+      - name: Upload to Hugging Face Datasets
+        if: ${{ inputs.push_hf }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_REPO: ${{ inputs.hf_repo }}
+          BUNDESLAND: ${{ inputs.bundesland }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::warning::push_hf was enabled, but secrets.HF_TOKEN is not configured; upload skipped."
+            exit 0
+          fi
+          python3 -m pip install --quiet huggingface_hub
+          python3 tools/germany/upload-hf.py \
+            --dir work/out \
+            --repo "$HF_REPO" \
+            --message "Seamless Germany batch: ${BUNDESLAND}" \
+            --push
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "## Seamless Germany Pack Summary (${{ inputs.bundesland }})"
+            echo '```'
+            cat work/verify.log 2>/dev/null || echo "No validation log produced."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

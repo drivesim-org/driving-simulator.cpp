@@ -128,4 +128,44 @@ class BackboneRouter {
   size_t lastExpanded_ = 0;
 };
 
+/** One GPS/HUD/minimap waypoint along a seamless local + Tier-1 backbone route. */
+struct SeamlessWaypoint {
+  double x = 0.0;
+  double z = 0.0;
+  uint8_t cls = 0;
+  bool onBackbone = false;
+  int way = -1;
+};
+
+/** Result of cross-region / long-distance seamless route planning. */
+struct SeamlessRoute {
+  /** Ways in the local start RouteGraph (excluding startWay, compatible with Navigator::setWays). */
+  std::vector<int> localWays;
+  /** Ways in BackboneGraph::graph along the Tier-1 highway corridor (empty for short local routes). */
+  std::vector<int> backboneWays;
+  /** Optional ways in the local goal RouteGraph when both endpoints are locally loaded. */
+  std::vector<int> localGoalWays;
+  /** Ordered world-space GPS waypoints (local + backbone + goal) for HUD, minimap, and BigMap. */
+  std::vector<SeamlessWaypoint> waypoints;
+  /** Flat polyline [x0, z0, x1, z1, ...] in world metres for direct HUD / BigMap drawing. */
+  std::vector<float> line;
+  /** Total estimated route length (metres) and travel time (seconds). */
+  double totalMetres = 0.0;
+  double totalSecs = 0.0;
+  /** True when the Tier-1 nationwide highway backbone was used. */
+  bool usedBackbone = false;
+};
+
+/**
+ * Plan a seamless route between two world positions:
+ *   - Uses `localGraph` directly for short trips (<= `localMaxDist`, default 16 km) inside the loaded road window.
+ *   - Seamlessly falls back to `BackboneRouter::routeTwoTier(...)` or `routeCoords(...)` when the destination lies
+ *     beyond `localMaxDist` or is unreachable in `localGraph`, emitting HUD/minimap/GPS waypoints and polyline.
+ */
+std::optional<SeamlessRoute> planSeamlessRoute(const RouteGraph* localGraph, int startLocalWay, double startX,
+                                               double startZ, const RouteGraph* goalLocalGraph, int goalLocalWay,
+                                               double goalX, double goalZ, const BackboneGraph* backbone,
+                                               BackboneRouter& router, const RouteFor* opts = nullptr,
+                                               double localMaxDist = 16000.0);
+
 }  // namespace fs
