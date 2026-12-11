@@ -155,6 +155,9 @@ void Hud::showSettings(std::function<void()> back) {
     target.append(row);
   }
   select(t("transmission"), s.transmission, {{"assist", t("trAssist")}, {"manual", t("trManual")}, {"automatic", t("trAutomatic")}}, [sp](const std::string& v) { sp->transmission = v; });
+  select(t("trailerTarp"), jsStr(s.trailerTarp), {{"0", t("tarpFull")}, {"1", t("tarpPartial")}, {"2", t("tarpRemoved")}}, [sp](const std::string& v) {
+    sp->trailerTarp = std::clamp(static_cast<int>(jsNumber(v)), 0, 2);
+  });
   target.append(el("p", "note", t("settingsNextDrive")));
   // where the lessons take place (game/lessonplaces.ts)
   target.append(lessonPlaceRows(tFn(), s, world.json.spawns, [this] {

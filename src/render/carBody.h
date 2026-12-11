@@ -70,6 +70,8 @@ struct BodyShape {
   /** the heights the lettering strips span on the nose and on the tail */
   double letterFront[2] = {0.455, 0.625};
   double letterRear[2] = {0.435, 0.595};
+  /** 3.0.0: right rear door is a sliding cargo/van door (pops out +X then slides back +Z along rail) */
+  bool slidingRightDoor = false;
 };
 // --- lane cars: end ---
 

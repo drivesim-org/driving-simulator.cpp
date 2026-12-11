@@ -187,6 +187,9 @@ class TowedModel {
   virtual void place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) = 0;
   /** 2.7.0: Open/close trailer rear doors or drop tailgate [0..1]. */
   virtual void setRearOpen(double open) { (void)open; }
+  /** 3.0.0: Set trailer tarp mode (0 = full tarp, 1 = partial rolled back, 2 = removed open flatbed). */
+  virtual void setTarp(int mode) { (void)mode; }
+  virtual int tarp() const { return 0; }
 };
 
 /** A tandem box trailer with a tarpaulin behind a car (class BE), around the middle of its axles. */
@@ -198,13 +201,20 @@ class CarTrailerModel : public TowedModel {
   /** Where it is (the middle of its axles on the ground), and its lamps as the car's. */
   void place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) override;
   void setRearOpen(double open) override;
+  void setTarp(int mode) override;
+  int tarp() const override { return tarpMode_; }
 
  private:
   std::vector<std::shared_ptr<Group>> wheels_;
   Lamps lamps_;
+  std::shared_ptr<Group> tailgatePivot_;
+  std::shared_ptr<Group> tarpBows_;
+  std::shared_ptr<Group> tarpFront_;
+  std::shared_ptr<Group> tarpRear_;
   std::unique_ptr<ExpVehicleRig> expRig_;
   bool expHidden_ = false;
   double rearOpen_ = 0;
+  int tarpMode_ = 0;
 };
 
 /**

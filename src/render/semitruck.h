@@ -113,14 +113,20 @@ class SemiTrailerModel : public TowedModel {
   /** Where it is (the middle of its axles on the ground), its lamps as the tractor's – and its legs as the semi-trailer has them. */
   void place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) override;
   void setRearOpen(double open) override;
+  void setTarp(int mode) override;
+  int tarp() const override { return tarpMode_; }
 
  private:
   std::vector<std::shared_ptr<Group>> wheels_;
   const std::shared_ptr<Group> feet_ = make<Group>();
+  std::shared_ptr<Group> curtainFull_;
+  std::shared_ptr<Group> curtainRear_;
+  std::shared_ptr<Group> roofTarp_;
   Lamps lamps_;
   std::unique_ptr<ExpVehicleRig> expRig_;
   bool expHidden_ = false;
   double rearOpen_ = 0;
+  int tarpMode_ = 0;
 };
 
 // ------------------------------------------------------------------------- for the game

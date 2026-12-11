@@ -170,6 +170,13 @@ std::vector<CarModel> build() {
                       {.mass = 1975, .engine = {.kw = 75, .powerRpm = 3500, .nm = 250, .torqueRpm = 1900, .limiter = 4500, .diesel = true},
                        .gears = {4.11, 2.12, 1.36, 0.97, 0.76}, .finalDrive = 3.56, .reverse = 4.0, .turning = 11.7, .dragArea = 1.15, .cgHeight = 0.78,
                        .frontShare = 0.55, .steeringRatio = 18.5, .travel = 0.26}));
+  // 3.0.0: High-roof 3.5t Kastenwagen panel van (sliding side door, dual rear doors, standable cargo bay)
+  out.push_back(model({.id = "kastenwagen", .name = "Kastenwagen 3.5t", .years = "1998–2006", .tail = 1, .length = 5.35, .width = 2.02, .height = 2.48, .wheelbase = 3.30,
+                       .track = 1.70, .wheelRadius = 0.355, .tyreWidth = 0.225, .frontOverhang = 0.96, .spec = {}, .powers = {102, 130, 150, 174}, .power = 130, .traffic = 1.2},
+                      "Kastenwagen 2.5 TDI, 5-Gang",
+                      {.mass = 2040, .engine = {.kw = 96, .powerRpm = 3600, .nm = 300, .torqueRpm = 1900, .limiter = 4600, .diesel = true},
+                       .gears = {4.20, 2.24, 1.42, 1.00, 0.78}, .finalDrive = 3.72, .reverse = 4.1, .turning = 12.6, .dragArea = 1.55, .cgHeight = 0.92,
+                       .frontShare = 0.53, .steeringRatio = 19.0, .travel = 0.27, .rearDrive = true}));
   // VW Sharan I (7M), original shape: 4620 × 1810 × 1732 mm, wheelbase 2835, tracks 1536 / 1546, 195/60 R15 … 205/60 R15;
   // 2.0 l 85 kW (115 PS) at 5400, 170 N·m at 2600; 1620 kg; 180 km/h; turning circle 11.9 m; cw 0.33
   out.push_back(model({.id = "sharan", .name = "VW Sharan", .years = "1995–2000", .tail = 1, .length = 4.62, .width = 1.81, .height = 1.732, .wheelbase = 2.835,

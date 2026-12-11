@@ -116,7 +116,7 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> words) {
 bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numbers.begin(), numbers.end(), v) != numbers.end(); }
 
 /** every setting by its name (and the two that are settings no more, or not always there) */
-const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "polyhavenWorld", "polyhavenRadius", "arcadeDrive",      "evenRoads",      "fuelSim",
+const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "polyhavenWorld", "polyhavenRadius", "trailerTarp", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
                              "musicVolume",  "runSpeed",       "steerSensitivity", "speedGentle", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
@@ -150,6 +150,11 @@ Settings merge(const Json& parsed) {
   take(parsed, "polyhavenWorld", s.polyhavenWorld);
   if (parsed.has("polyhavenWorld") && isBoolean(parsed.at("polyhavenWorld"))) s.polyhavenWorldSet = true;
   take(parsed, "polyhavenRadius", s.polyhavenRadius);
+  {
+    double tt = 0;
+    take(parsed, "trailerTarp", tt);
+    s.trailerTarp = std::clamp(static_cast<int>(std::lround(tt)), 0, 2);
+  }
   take(parsed, "arcadeDrive", s.arcadeDrive);
   take(parsed, "evenRoads", s.evenRoads);
   take(parsed, "fuelSim", s.fuelSim);   // 2.1.3
@@ -452,6 +457,7 @@ std::string textOf(const Settings& s) {
   if (s.drivetrainView != "shift") str("drivetrainView", s.drivetrainView);
   if (s.polyhavenWorld || s.polyhavenWorldSet) flag("polyhavenWorld", s.polyhavenWorld);
   if (std::abs(s.polyhavenRadius - 90.0) > 0.5) num("polyhavenRadius", s.polyhavenRadius);
+  if (s.trailerTarp != 0) num("trailerTarp", s.trailerTarp);
   flag("arcadeDrive", s.arcadeDrive);
   flag("evenRoads", s.evenRoads);
   // (2.1.3: only when it is on – the settings of 1.7.7 and 2.1.2 are written as they were, and read back as off)

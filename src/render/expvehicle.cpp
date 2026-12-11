@@ -911,20 +911,103 @@ void ExpVehicleRig::bindPivots() {
     Pivot p = grabAny(pair);
     if (p.ok()) spinWheels_.push_back(p);
   }
-  // Hide driving-school roof sign & school decals on street traffic/parked cars (paintHex_ >= 0)
-  if (paintHex_ >= 0 && inst_.root) {
-    inst_.root->traverse([](Object3D& o) {
-      const std::string lo = lowerStr(o.name);
-      if (containsAny(lo, {"roofsign", "roof_sign", "drivingschool", "driving_school", "decal_drivesim"})) {
-        o.visible = false;
-      } else if (o.type == ObjectType::Mesh) {
-        auto& mesh = static_cast<Mesh&>(o);
-        if (mesh.material && containsAny(lowerStr(mesh.material->name), {"roof_sign", "driving_school"})) {
-          o.visible = false;
-        }
+  // 3.0.0: detect sliding side door vans (T4, Kastenwagen, Sprinter) so doorRR slides along rail instead of swinging
+  slidingRightDoor_ = (assetId_ == "t4" || assetId_ == "kastenwagen" || assetId_ == "minibus_sprinter");
+  if (!slidingRightDoor_ && doorRR_.ok()) {
+    const std::string lo = lowerStr(doorRR_.g->name);
+    if (containsAny(lo, {"slide", "sidedoor", "side_door"})) slidingRightDoor_ = true;
+  }
+  // Collect trailer tarp / curtain meshes for 3.0.0 Full / Partial / Removed tarp toggle
+  tarpMeshes_.clear();
+  if (inst_.root && containsAny(assetId_, {"trailer"})) {
+    inst_.root->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      auto& m = static_cast<Mesh&>(o);
+      const std::string no = lowerStr(o.name);
+      const std::string mn = m.material ? lowerStr(m.material->name) : "";
+      if (containsAny(no, {"tarp", "canopy", "curtain", "plane", "bow", "spriegel"}) || containsAny(mn, {"tarp", "canopy", "curtain", "vinyl"})) {
+        tarpMeshes_.push_back(&o);
       }
     });
   }
+  // Hide driving-school roof sign & school decals on street traffic/parked cars (paintHex_ >= 0 unless forceSchoolBranding_)
+  hasBrandDecals_ = false;
+  const bool hideSchool = (paintHex_ >= 0 && !forceSchoolBranding_);
+  if (inst_.root) {
+    inst_.root->traverse([&](Object3D& o) {
+      const std::string lo = lowerStr(o.name);
+      const bool nameBrand = containsAny(lo, {"decal_drivesim"});
+      const bool nameSign = containsAny(lo, {"roofsign", "roof_sign", "drivingschool", "driving_school"});
+      bool matBrand = false;
+      bool matSign = false;
+      if (o.type == ObjectType::Mesh) {
+        auto& mesh = static_cast<Mesh&>(o);
+        if (mesh.material) {
+          const std::string mn = lowerStr(mesh.material->name);
+          matBrand = containsAny(mn, {"decal_drivesim"});
+          matSign = containsAny(mn, {"roof_sign", "driving_school"});
+        }
+      }
+      if (nameBrand || matBrand) hasBrandDecals_ = true;
+      if (hideSchool && (nameBrand || nameSign || matBrand || matSign)) {
+        o.visible = false;
+      }
+    });
+  }
+  // 3.0.0 (Pillar 6): ensure DriveSim.org branding on rear bumper, hood near emblem, and front doors for player driving-school car
+  if (brandOverlayGroup_) {
+    holder->remove(brandOverlayGroup_);
+    brandOverlayGroup_.reset();
+  }
+  if (!hideSchool && !hasBrandDecals_ && inst_.root && !containsAny(assetId_, {"trailer", "crane", "forklift", "tram", "plane", "human", "cutaway", "umbrella", "em_", "excavator", "roller", "bauwagen", "pallet"})) {
+    const double bw = localBox_[3] - localBox_[0];
+    const double bh = localBox_[4] - localBox_[1];
+    const double bl = localBox_[5] - localBox_[2];
+    if (bw > 1.2 && bl > 2.5 && bh > 1.0) {
+      static TexturePtr brandTex;
+      if (!brandTex) {
+        Canvas cv(512, 96);
+        Ctx2D g = cv.getContext2D();
+        g.clearRect(0, 0, 512, 96);
+        g.font("700 62px system-ui, -apple-system, sans-serif");
+        g.textAlign("center");
+        g.textBaseline("middle");
+        g.fillStyle("rgba(255,255,255,0.88)");
+        g.fillText("DriveSim.org", 258, 50);
+        g.fillStyle("#11161d");
+        g.fillText("DriveSim.org", 256, 48);
+        brandTex = canvasTexture(cv);
+        brandTex->srgb = true;
+      }
+      MaterialPtr mat = lambert({.color = Color(0xffffff), .map = brandTex, .transparent = true, .depthWrite = false, .polygonOffset = true, .polygonOffsetFactor = -2, .polygonOffsetUnits = -4});
+      brandOverlayGroup_ = make<Group>();
+      brandOverlayGroup_->name = "exp:drivesim_branding";
+      const double hw = bw * 0.5;
+      const double zF = localBox_[2];
+      const double zR = localBox_[5];
+      // 1) Rear bumper
+      auto rear = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.58), 0.20), mat);
+      rear->position.set(0, std::max(0.32, bh * 0.26), zR + 0.015);
+      rear->renderOrder = 4;
+      brandOverlayGroup_->add(rear);
+      // 2) Hood right behind front emblem
+      auto hood = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.58), 0.20), mat);
+      hood->position.set(0, bh * 0.57, zF + bl * 0.12);
+      hood->rotation.set(-PI * 0.44, PI, 0, Euler::YXZ);
+      hood->renderOrder = 4;
+      brandOverlayGroup_->add(hood);
+      // 3) Both front doors
+      for (const double side : {-1.0, 1.0}) {
+        auto door = make<Mesh>(planeGeometry(std::min(1.0, bl * 0.22), 0.19), mat);
+        door->position.set(side * (hw + 0.012), bh * 0.38, zF + bl * 0.44);
+        door->rotation.y = side * PI * 0.5;
+        door->renderOrder = 4;
+        brandOverlayGroup_->add(door);
+      }
+      holder->add(brandOverlayGroup_);
+    }
+  }
+  if (tarpMode_ != 0) setTrailerTarp(tarpMode_);
   steeringWheel_ = grabAny({"SteeringWheel", "SteeringWheel_Pivot", "Steering_Wheel_Pivot", "VDV_SteeringWheel_Pivot", "Setra_SteeringWheel_Pivot", "Cab_SteeringWheel_Pivot", "Handlebar"});
   navScreen_ = grabAny({"NavScreen", "NavScreen_Pivot", "MFD_Screen", "GPS_Screen"});
   stopSign_ = grabAny({"StopSign", "StopPolizei", "MatrixSign"});
@@ -1161,9 +1244,37 @@ void ExpVehicleRig::setCarOpenings(const std::vector<double>& values) {
   rotAxis(doorFL_, Vector3(0, 1, 0), -val(0) * 1.13);  // ~65 deg outward left
   rotAxis(doorFR_, Vector3(0, 1, 0), +val(1) * 1.13);  // ~65 deg outward right
   rotAxis(doorRL_, Vector3(0, 1, 0), -val(2) * 1.13);
-  rotAxis(doorRR_, Vector3(0, 1, 0), +val(3) * 1.13);
+  if (doorRR_.ok() && slidingRightDoor_) {
+    // 3.0.0: sliding cargo door (VW T4 / Kastenwagen / Sprinter) pops outward (+X) then slides back (+Z) along side rail
+    const double u = val(3);
+    const double pop = std::clamp(u / 0.25, 0.0, 1.0);
+    const double slide = std::clamp((u - 0.18) / 0.82, 0.0, 1.0);
+    doorRR_.g->quaternion.copy(doorRR_.baseQuat);
+    doorRR_.g->position.set(doorRR_.basePos.x + pop * 0.13, doorRR_.basePos.y, doorRR_.basePos.z + slide * 1.15);
+  } else {
+    rotAxis(doorRR_, Vector3(0, 1, 0), +val(3) * 1.13);
+  }
   rotAxis(hood_, Vector3(1, 0, 0), +val(4) * 0.84);    // ~48 deg lift up
   rotAxis(trunk_, Vector3(1, 0, 0), -val(5) * 1.10);   // ~63 deg lift up
+}
+
+void ExpVehicleRig::setTrailerTarp(int mode) {
+  tarpMode_ = std::clamp(mode, 0, 2);
+  if (!active()) return;
+  for (Object3D* o : tarpMeshes_) {
+    if (!o) continue;
+    o->visible = (tarpMode_ != 2);
+    if (tarpMode_ == 1) {
+      o->scale.z = 0.52;
+    } else if (tarpMode_ == 0) {
+      o->scale.z = 1.0;
+    }
+  }
+}
+
+void ExpVehicleRig::setShowSchoolBranding(bool show) {
+  forceSchoolBranding_ = show;
+  if (brandOverlayGroup_) brandOverlayGroup_->visible = show;
 }
 
 void ExpVehicleRig::setRearDoors(double open) {

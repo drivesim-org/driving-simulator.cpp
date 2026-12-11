@@ -51,7 +51,12 @@ std::vector<BodyShape> build() {
   out.push_back({.id = "t4", .belt = 0.545, .cowl = 0.10, .screen = 0.62, .roofRear = 0.64, .tailTop = 0.78, .bootRise = 0.0, .nose0 = 0.93, .nose1 = 0.98,
                  .nose2 = 1.01, .bonnet = 1.02, .noseW = 0.93, .tailW = 0.95, .tailDrop = 0.04, .crease = 0.78, .roofW = 1.22, .faceLamps = true,
                  .head = {0.34, 0.17, 0.60, 0.82}, .blink = {0.07, 0.15, 0.86, 0.82}, .tail = {0.17, 0.26, 0.84, 0.76}, .tailBlink = {0.17, 0.08, 0.84, 0.94},
-                 .reverse = {0.15, 0.05, 0.84, 0.59}, .grille = {0.70, 0.14, 0, 0.82}, .letterFront = {0.40, 0.60}, .letterRear = {0.38, 0.54}});
+                 .reverse = {0.15, 0.05, 0.84, 0.59}, .grille = {0.70, 0.14, 0, 0.82}, .letterFront = {0.40, 0.60}, .letterRear = {0.38, 0.54}, .slidingRightDoor = true});
+  // 3.0.0: Kastenwagen 3.5t – high-roof Euro cargo panel van with sliding right door and standable cargo bay
+  out.push_back({.id = "kastenwagen", .belt = 0.50, .cowl = 0.08, .screen = 0.58, .roofRear = 0.82, .tailTop = 0.90, .bootRise = 0.0, .nose0 = 1.05, .nose1 = 1.12,
+                 .nose2 = 1.18, .bonnet = 1.20, .noseW = 0.94, .tailW = 0.96, .tailDrop = 0.03, .crease = 0.84, .roofW = 1.32, .faceLamps = true,
+                 .head = {0.36, 0.20, 0.64, 0.94}, .blink = {0.08, 0.16, 0.86, 0.94}, .tail = {0.17, 0.30, 0.80, 0.88}, .tailBlink = {0.17, 0.09, 0.80, 1.08},
+                 .reverse = {0.15, 0.06, 0.80, 0.68}, .grille = {0.78, 0.18, 0, 0.92}, .letterFront = {0.45, 0.68}, .letterRear = {0.42, 0.62}, .slidingRightDoor = true});
   // Sharan: a one-box people carrier – the bonnet running into a long windscreen, high flanks, an upright tailgate
   out.push_back({.id = "sharan", .belt = 0.56, .cowl = 0.16, .screen = 0.98, .roofRear = 0.62, .tailTop = 0.74, .bootRise = 0.0, .nose0 = 0.72, .nose1 = 0.79,
                  .nose2 = 0.85, .bonnet = 0.91, .noseW = 0.9, .tailW = 0.92, .tailDrop = 0.06, .crease = 0.70, .roofW = 1.12, .faceLamps = true,

@@ -148,6 +148,8 @@ class CarOpenings {
   std::function<std::vector<std::array<double, 2>>(double z)> profile_;
   std::vector<std::shared_ptr<Group>> pivots_;
   std::vector<std::shared_ptr<Group>> holders_;
+  std::array<Vector3, 6> pivotBase_{};
+  bool slidingRightDoor_ = false;
   std::vector<Swap> swaps_;
   /** what is shown only while its part is open: the dark edges of the opening, the engine bay */
   std::vector<Show> shows_;

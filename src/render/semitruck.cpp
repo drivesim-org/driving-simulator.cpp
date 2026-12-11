@@ -549,16 +549,24 @@ SemiTrailerModel::SemiTrailerModel() {
   auto pin = make<Mesh>(cylinderGeometry(0.045, 0.045, 0.1, 10), SILVER());
   pin->position.set(0, FIFTH_WHEEL.height - 0.03, kp);
   g.add(pin);
-  // ---- the body: front wall and roof light grey, curtains, rear frame with doors
+  // ---- the body: front wall, stanchions, and removable/rollable roof & side curtains (3.0.0)
   g.add(box(-hw, hw, deck, t.height, front, front + 0.06, LIGHT_GREY()));
-  g.add(box(-hw, hw, t.height - 0.12, t.height, front, rear, LIGHT_GREY()));
+  roofTarp_ = make<Group>();
+  roofTarp_->add(box(-hw, hw, t.height - 0.12, t.height, front, rear, LIGHT_GREY()));
+  g.add(roofTarp_);
+  curtainFull_ = make<Group>();
+  curtainRear_ = make<Group>();
+  const double midZ = (front + rear) * 0.5;
   for (const int side : {-1, 1}) {
-    g.add(box(side * hw - 0.02, side * hw, deck, t.height - 0.12, front + 0.06, rear - 0.1, CURTAIN()));
+    // Low side rave / drop-boards stay visible in open flatbed mode
+    g.add(box(side * hw - 0.025, side * hw, deck, deck + 0.42, front + 0.06, rear - 0.1, FRAME()));
+    curtainFull_->add(box(side * hw - 0.02, side * hw, deck + 0.42, t.height - 0.12, front + 0.06, midZ, CURTAIN()));
+    curtainRear_->add(box(side * hw - 0.02, side * hw, deck + 0.42, t.height - 0.12, midZ, rear - 0.1, CURTAIN()));
     auto plate = lettering(BRAND, 7.5, 7.5 * 0.13);
     plate->position.set(side * (hw + 0.005), 2.9, (front + rear) / 2);
     plate->rotation.y = (side * PI) / 2;
     plate->name = side < 0 ? "lettering left" : "lettering right";
-    g.add(plate);
+    curtainFull_->add(plate);
     // the sockets for the lines on the front wall: red, yellow, the cable
     const std::pair<const MaterialPtr*, double> sockets[] = {
         {&RED_LINE(), 0.2},
@@ -572,6 +580,7 @@ SemiTrailerModel::SemiTrailerModel() {
     // amber side markers along the deck
     for (double z = front + 1; z < rear - 0.5; z += 3) g.add(box(side * (hw + 0.005) - 0.01, side * (hw + 0.005) + 0.01, 1.32, 1.4, z - 0.05, z + 0.05, MARKER(), false));
   }
+  g.add(curtainFull_, curtainRear_);
   g.add(box(-hw, hw, deck, t.height, rear - 0.1, rear, FRAME()));
   g.add(box(-0.02, 0.02, deck + 0.05, t.height - 0.05, rear, rear + 0.02, DARK(), false));
   // (the port's, 2.1.3: the site on the doors too – on every side)
@@ -614,6 +623,14 @@ void SemiTrailerModel::setRearOpen(double open) {
   if (expRig_ && expRig_->active()) expRig_->setRearDoors(open);
 }
 
+void SemiTrailerModel::setTarp(int mode) {
+  tarpMode_ = std::clamp(mode, 0, 2);
+  if (roofTarp_) roofTarp_->visible = (tarpMode_ != 2);
+  if (curtainFull_) curtainFull_->visible = (tarpMode_ != 2);
+  if (curtainRear_) curtainRear_->visible = (tarpMode_ == 0);
+  if (expRig_ && expRig_->active()) expRig_->setTrailerTarp(tarpMode_);
+}
+
 void SemiTrailerModel::place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) {
   group->position.set(x, y, z);
   group->rotation.set(pitch, yaw, 0, Euler::YXZ);
@@ -621,7 +638,8 @@ void SemiTrailerModel::place(double x, double y, double z, double yaw, double pi
   const double legs = sim ? (sim->coupled ? sim->legs : 1) : 0;
   feet_->position.y = (1 - legs) * LEG_LIFT;
   if (s) lamps_.update(*s);
-  if (expvehicle::enabled()) {
+  const bool useExp = expvehicle::enabled() && tarpMode_ == 0;
+  if (useExp) {
     if (!expRig_) {
       expRig_ = std::make_unique<ExpVehicleRig>();
       group->add(expRig_->holder);
@@ -638,6 +656,7 @@ void SemiTrailerModel::place(double x, double y, double z, double yaw, double pi
       expRig_->setWheels({}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin, wheelSpin, wheelSpin});
       expRig_->setLandingLegs(legs);
       expRig_->setRearDoors(rearOpen_);
+      expRig_->setTrailerTarp(tarpMode_);
       if (s) expRig_->setLamps(s->lowBeam, s->highBeam, s->braking, s->reversing, s->blinkOn && (s->hazard || s->indicator < 0), s->blinkOn && (s->hazard || s->indicator > 0));
     }
   } else if (expHidden_) {
@@ -645,6 +664,7 @@ void SemiTrailerModel::place(double x, double y, double z, double yaw, double pi
     for (const ObjectPtr& ch : group->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
+    setTarp(tarpMode_);
   }
 }
 

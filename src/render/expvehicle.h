@@ -89,6 +89,10 @@ class ExpVehicleRig {
 
   /** Extend/retract semi-trailer landing legs (0 = up, 1 = down). */
   void setLandingLegs(double down);
+  /** 3.0.0: Set trailer tarp mode (0 = Full, 1 = Partial rolled back, 2 = Removed open flatbed). */
+  void setTrailerTarp(int mode);
+  /** 3.0.0: Toggle driving-school roof sign & DriveSim.org branding independent of paint color. */
+  void setShowSchoolBranding(bool show);
 
   /** Animate bus doors [0..1] and wheelchair ramp [0..1]. */
   void setBusDoors(double open, double ramp = 0.0);
@@ -200,6 +204,12 @@ class ExpVehicleRig {
   Pivot grabAny(std::initializer_list<const char*> names) const;
 
   Pivot doorFL_, doorFR_, doorRL_, doorRR_, hood_, trunk_;
+  bool slidingRightDoor_ = false;
+  bool hasBrandDecals_ = false;
+  bool forceSchoolBranding_ = false;
+  std::shared_ptr<Group> brandOverlayGroup_;
+  std::vector<Object3D*> tarpMeshes_;
+  int tarpMode_ = 0;
   Pivot rearDoorL_, rearDoorR_, tailgate_, landingLegs_;
   Pivot steerFL_, steerFR_, steerRL_, steerRR_;
   Pivot bikeSteer_, bikeSprocket_, bikeCrank_;

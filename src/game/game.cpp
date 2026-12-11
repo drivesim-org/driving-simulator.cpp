@@ -1528,7 +1528,10 @@ void Game::showModel(bool on) {
   // (the vehicle left standing when the player got into another stays drawn – game/spawncar.ts)
   for (const auto& [k, model] : models)
     if (model != &car) model->root->visible = (on && k == key) || (spawnCars && spawnCars->keeps(model->root.get()));
-  if (carTrailer) carTrailer->group->visible = on && def->trailer && def->model != "truck";
+  if (carTrailer) {
+    carTrailer->group->visible = on && def->trailer && def->model != "truck";
+    carTrailer->setTarp(settings.trailerTarp);
+  }
   if (truck) {
     truck->trailer->visible = on && def->kind == "truck";
   }

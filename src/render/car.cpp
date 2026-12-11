@@ -393,7 +393,7 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
     front->userData["detail"] = rear->userData["detail"] = 1;   // (2.6 lane perf)
     g.add(front, rear);
   }
-  if (!opts.lettering.empty()) addLettering(opts.lettering, color);
+  if (!opts.lettering.empty()) addLettering(opts.lettering, color, opts.roofSign);
   if (opts.roofSign) {
     const TexturePtr tex = roofSignTexture();
     const MaterialPtr sm = basic({.map = tex});
@@ -415,7 +415,7 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
   // --- lane perf: end ---
 }
 
-void CarExterior::addLettering(const std::string& text, int paint_) {
+void CarExterior::addLettering(const std::string& text, int paint_, bool withHood) {
   const CarShell& sh = shell;
   // dark letters on light paint, light ones on dark paint
   ink = lambert({
@@ -445,6 +445,23 @@ void CarExterior::addLettering(const std::string& text, int paint_) {
   const BodyShape& at = dims.shape ? *dims.shape : PLAIN;
   strip(sh.noseOutline, at.letterFront[0], at.letterFront[1], sh.zFront, -1);
   strip(sh.tailOutline, at.letterRear[0], at.letterRear[1], sh.zRear, 1);
+  // 3.0.0 (Pillar 6): crisp DriveSim.org strip on the hood right behind the front emblem on driving-school cars
+  if (withHood) {
+    const double hoodLen = std::max(0.35, sh.zCowl - sh.zFront);
+    const double hoodW = std::min(1.18, sh.halfWidth * 1.38);
+    const double hoodH = hoodW / LETTERING_ASPECT;
+    const double hoodSlope = std::atan2(std::max(0.02, sh.cowlY - at.bonnet), hoodLen);
+    const double hoodZ = sh.zFront + std::min(0.46, hoodLen * 0.34);
+    const double tHood = std::clamp((hoodZ - sh.zFront) / hoodLen, 0.0, 1.0);
+    const double hoodY = at.bonnet + (sh.cowlY - at.bonnet) * tHood + 0.014;
+    const std::shared_ptr<Mesh> hm = make<Mesh>(planeGeometry(hoodW, hoodH), ink);
+    hm->position.set(0, hoodY, hoodZ);
+    hm->rotation.set(-PI / 2 - hoodSlope, PI, 0, Euler::YXZ);
+    hm->name = "lettering hood";
+    hm->userData["detail"] = 1;
+    hm->renderOrder = 4;
+    group->add(hm);
+  }
   // (the port's, 2.1.3) the flanks: on the doors, between the wheel arches (render/carBody.ts: an arch is the wheel's
   // radius + 7.5 cm round its axle), where the side is flat – from the rocker (0.33 m) up to the shoulder (0.63 m)
   const double arch = dims.wheelRadius + 0.075 + 0.1;

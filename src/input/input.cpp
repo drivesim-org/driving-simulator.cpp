@@ -481,6 +481,9 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     else if (code == "Period") {
       // (on foot: open or shut the door, the bonnet, the boot where one stands – game/openplay.ts)
       fire("open");
+    } else if (code == "Backslash") {
+      // 3.0.0: cycle trailer tarp state (Full -> Partial -> Removed open flatbed)
+      fire("tarpToggle");
     } else if (code == "KeyM") fire("map");
     else if (code == "KeyY") fire("mirror");
     else if (code == "KeyT") fire("reset");

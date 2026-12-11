@@ -308,6 +308,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   else ensureModel(*def);
   trailer = def->trailer ? makeTrailer(*def->trailer, *ground) : nullptr;
   linkTowed(carTrailer.get(), trailer.get());
+  if (carTrailer) carTrailer->setTarp(settings.trailerTarp);
   hud->gearbox(spec.transmission == "automatic" && ((def->model != "car" && def->model != "motorcycle") || settings.arcadeDrive) ? std::optional<Transmission>("automatic") : std::nullopt);
   endTasks();
   // the camera stands further back for 16 m of vehicle
@@ -914,6 +915,15 @@ void Game::onAction(const std::string& a) {
     saveSettings(settings);
     audio->click("tick");
     hud->message(tr(settings.drivetrainView == "always" ? "drivetrainAlways" : settings.drivetrainView == "never" ? "drivetrainNever" : "drivetrainShift", settings.lang));
+  }
+  else if (a == "tarpToggle" && state == "drive" && carTrailer && def && def->trailer && def->model != "truck") {
+    // 3.0.0: cycle trailer tarp state: Full -> Partial -> Removed (open flatbed)
+    settings.trailerTarp = (settings.trailerTarp + 1) % 3;
+    carTrailer->setTarp(settings.trailerTarp);
+    saveSettings(settings);
+    audio->click("tick");
+    const char* key = settings.trailerTarp == 0 ? "tarpFull" : settings.trailerTarp == 1 ? "tarpPartial" : "tarpRemoved";
+    hud->message(tr(key, settings.lang));
   }
   else if (a == "view" && state == "drive" && !walker && forklift) {
     // the forklift: from the side → the operator's seat → behind it → the free camera → …

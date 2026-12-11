@@ -451,10 +451,14 @@ CarOpenings::CarOpenings(const OpeningsHost& host) : host_(host) {
   const std::array<double, 3> hinges[] = {
       {-hw, 0, L.zFD}, {hw, 0, L.zFD}, {-hw, 0, L.zB}, {hw, 0, L.zB}, {0, at(L.bz1)[6][1], L.bz1}, {0, at(L.tz0)[6][1], L.tz0},
   };
+  slidingRightDoor_ = host.exterior.dims && host.exterior.dims->shape && host.exterior.dims->shape->slidingRightDoor;
+  size_t pi = 0;
   for (const auto& [x, y, z] : hinges) {
     const auto pivot = make<Group>();
     pivot->name = "opening";
     pivot->position.set(x, y, z);
+    if (pi < pivotBase_.size()) pivotBase_[pi] = Vector3(x, y, z);
+    pi++;
     const auto holder = make<Group>();
     holder->position.set(-x, -y, -z);
     pivot->add(holder);
@@ -571,9 +575,19 @@ void CarOpenings::poseNow() {
     const double v = values_[static_cast<size_t>(i)];
     const double e = v * v * (3 - 2 * v);
     Group& pv = *pivots_[static_cast<size_t>(i)];
-    if (i <= RR) pv.rotation.y = (i % 2 == 0 ? -1 : 1) * DOOR_ANGLE * e;
-    else if (i == BONNET) pv.rotation.x = BONNET_ANGLE * e;
-    else pv.rotation.x = -BOOT_ANGLE * e;
+    if (i == RR && slidingRightDoor_) {
+      // 3.0.0: Kastenwagen / T4 sliding side door pops outward (+X) then slides back (+Z) along its side rail
+      const double pop = std::clamp(e / 0.25, 0.0, 1.0);
+      const double slide = std::clamp((e - 0.18) / 0.82, 0.0, 1.0);
+      pv.rotation.y = 0;
+      pv.position.set(pivotBase_[RR].x + pop * 0.13, pivotBase_[RR].y, pivotBase_[RR].z + slide * 1.10);
+    } else if (i <= RR) {
+      pv.rotation.y = (i % 2 == 0 ? -1 : 1) * DOOR_ANGLE * e;
+    } else if (i == BONNET) {
+      pv.rotation.x = BONNET_ANGLE * e;
+    } else {
+      pv.rotation.x = -BOOT_ANGLE * e;
+    }
   }
 }
 

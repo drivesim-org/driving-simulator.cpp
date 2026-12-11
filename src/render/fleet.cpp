@@ -622,13 +622,50 @@ CarTrailerModel::CarTrailerModel() {
   const double hw = t.width / 2;
   const double front = -(t.hitchToAxle - t.bodyFront);
   const double rear = t.length - t.hitchToAxle;
+  const double midZ = (front + rear) * 0.5;
   const double hitchY = t.hitch ? t.hitch->height : 0.45;
-  // (named for the tailgate and the tarpaulin's rear flap that open: render/rearopen.ts)
-  auto body = box(-hw, hw, 0.55, 0.95, front, rear, TRAILER_PAINT());  // the box
-  body->name = "trailer box";
-  auto tarp = box(-hw + 0.02, hw - 0.02, 0.95, t.height, front + 0.02, rear - 0.02, TARP());  // the tarpaulin
-  tarp->name = "trailer tarp";
-  g.add(body, tarp);
+  const double wallT = 0.04;
+  // 3.0.0: Hollow cargo bed with wood deck, 3 fixed drop-sides, and hinged rear tailgate (works both open and with tarp!)
+  static MaterialPtr deckMat = lambert({.color = Color(0x6e543c)});
+  static MaterialPtr bowMat = lambert({.color = Color(0x9ca4ac)});
+  g.add(box(-hw, hw, 0.55, 0.61, front, rear, deckMat));                                         // plywood floor
+  g.add(box(-hw, -hw + wallT, 0.61, 0.98, front, rear, TRAILER_PAINT()));                        // left drop-side
+  g.add(box(hw - wallT, hw, 0.61, 0.98, front, rear, TRAILER_PAINT()));                          // right drop-side
+  g.add(box(-hw + wallT, hw - wallT, 0.61, 0.98, front, front + wallT, TRAILER_PAINT()));        // front headboard
+  // Hinged rear tailgate (pivots at bottom edge y=0.61, z=rear)
+  tailgatePivot_ = make<Group>();
+  tailgatePivot_->name = "trailer tailgate";
+  tailgatePivot_->position.set(0, 0.61, rear - wallT * 0.5);
+  auto gateMesh = box(-hw + wallT, hw - wallT, 0.0, 0.37, -wallT * 0.5, wallT * 0.5, TRAILER_PAINT());
+  tailgatePivot_->add(gateMesh);
+  g.add(tailgatePivot_);
+  // Removable canopy aluminum bows + 2-part rollable tarp (Full / Partial / Removed)
+  tarpBows_ = make<Group>();
+  tarpBows_->name = "trailer bows";
+  const double bowH = t.height - 0.02;
+  for (int i = 0; i < 4; i++) {
+    const double bz = front + 0.06 + (rear - front - 0.12) * (static_cast<double>(i) / 3.0);
+    tarpBows_->add(box(-hw + 0.02, -hw + 0.05, 0.98, bowH, bz - 0.015, bz + 0.015, bowMat));
+    tarpBows_->add(box(hw - 0.05, hw - 0.02, 0.98, bowH, bz - 0.015, bz + 0.015, bowMat));
+    tarpBows_->add(box(-hw + 0.02, hw - 0.02, bowH - 0.03, bowH, bz - 0.015, bz + 0.015, bowMat));
+  }
+  for (const double sx : {-hw + 0.035, 0.0, hw - 0.035})
+    tarpBows_->add(box(sx - 0.015, sx + 0.015, bowH - 0.03, bowH, front + 0.04, rear - 0.04, bowMat));
+  g.add(tarpBows_);
+  tarpFront_ = make<Group>();
+  tarpFront_->name = "trailer tarp front";
+  tarpFront_->add(box(-hw + 0.01, -hw + 0.03, 0.95, t.height, front + 0.01, midZ, TARP()));
+  tarpFront_->add(box(hw - 0.03, hw - 0.01, 0.95, t.height, front + 0.01, midZ, TARP()));
+  tarpFront_->add(box(-hw + 0.01, hw - 0.01, t.height - 0.03, t.height, front + 0.01, midZ, TARP()));
+  tarpFront_->add(box(-hw + 0.01, hw - 0.01, 0.95, t.height, front + 0.01, front + 0.03, TARP()));
+  g.add(tarpFront_);
+  tarpRear_ = make<Group>();
+  tarpRear_->name = "trailer tarp rear";
+  tarpRear_->add(box(-hw + 0.01, -hw + 0.03, 0.95, t.height, midZ, rear - 0.01, TARP()));
+  tarpRear_->add(box(hw - 0.03, hw - 0.01, 0.95, t.height, midZ, rear - 0.01, TARP()));
+  tarpRear_->add(box(-hw + 0.01, hw - 0.01, t.height - 0.03, t.height, midZ, rear - 0.01, TARP()));
+  tarpRear_->add(box(-hw + 0.01, hw - 0.01, 0.95, t.height, rear - 0.03, rear - 0.01, TARP()));
+  g.add(tarpRear_);
   g.add(box(-0.6, 0.6, 0.42, 0.55, front - 0.1, rear - 0.2, FRAME()));
   // the drawbar (an A-frame) up to the coupling head
   for (const int side : {-1, 1}) {
@@ -659,8 +696,17 @@ CarTrailerModel::CarTrailerModel() {
 CarTrailerModel::~CarTrailerModel() = default;
 
 void CarTrailerModel::setRearOpen(double open) {
-  rearOpen_ = open;
-  if (expRig_ && expRig_->active()) expRig_->setRearDoors(open);
+  rearOpen_ = std::clamp(open, 0.0, 1.0);
+  if (tailgatePivot_) tailgatePivot_->rotation.x = rearOpen_ * (PI * 0.54);
+  if (expRig_ && expRig_->active()) expRig_->setRearDoors(rearOpen_);
+}
+
+void CarTrailerModel::setTarp(int mode) {
+  tarpMode_ = std::clamp(mode, 0, 2);
+  if (tarpBows_) tarpBows_->visible = (tarpMode_ != 2);
+  if (tarpFront_) tarpFront_->visible = (tarpMode_ != 2);
+  if (tarpRear_) tarpRear_->visible = (tarpMode_ == 0);
+  if (expRig_ && expRig_->active()) expRig_->setTrailerTarp(tarpMode_);
 }
 
 void CarTrailerModel::place(double x, double y, double z, double yaw, double pitch, double wheelSpin, const CarVisualState* s) {
@@ -668,7 +714,9 @@ void CarTrailerModel::place(double x, double y, double z, double yaw, double pit
   group->rotation.set(pitch, yaw, 0, Euler::YXZ);
   for (const std::shared_ptr<Group>& w : wheels_) w->rotation.x = -wheelSpin;
   if (s) lamps_.update(*s);
-  if (expvehicle::enabled()) {
+  // 3.0.0: when tarp is Partial or Removed, show our hollow open/partial-tarp trailer mesh (unless a dedicated open GLB is available)
+  const bool useExp = expvehicle::enabled() && tarpMode_ == 0;
+  if (useExp) {
     if (!expRig_) {
       expRig_ = std::make_unique<ExpVehicleRig>();
       group->add(expRig_->holder);
@@ -684,6 +732,7 @@ void CarTrailerModel::place(double x, double y, double z, double yaw, double pit
     if (ok) {
       expRig_->setWheels({}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin});
       expRig_->setRearDoors(rearOpen_);
+      expRig_->setTrailerTarp(tarpMode_);
       if (s) expRig_->setLamps(s->lowBeam, s->highBeam, s->braking, s->reversing, s->blinkOn && (s->hazard || s->indicator < 0), s->blinkOn && (s->hazard || s->indicator > 0));
     }
   } else if (expHidden_) {
@@ -691,6 +740,7 @@ void CarTrailerModel::place(double x, double y, double z, double yaw, double pit
     for (const ObjectPtr& ch : group->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
+    setTarp(tarpMode_);
   }
 }
 
