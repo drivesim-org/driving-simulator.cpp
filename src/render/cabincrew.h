@@ -157,14 +157,20 @@ class CabinCrew {
     std::shared_ptr<Mesh> expBeltStrap;
     std::shared_ptr<Group> expClipboard;
     std::shared_ptr<Group> expPen;
+    bool driverHandsLoadedL = false;
+    bool driverHandsLoadedR = false;
+    uint64_t driverHandsSeenVer = 0;
+    gltf::BuiltHierarchy driverHandInstL;
+    gltf::BuiltHierarchy driverHandInstR;
   };
 
   void buildDualControls();
   Figure buildFigure(const std::string& assetId, int jacketHex, int trouserHex, int hairHex, int skinHex, bool hideHeadNearCamera, bool withClipboard);
   bool syncExpHuman(Figure& fig);
+  void syncDriverAnatomicalHands();
   static std::shared_ptr<Group> makeClipboardMesh();
   static std::shared_ptr<Group> makePenMesh();
-  static void solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vector3& poleHint);
+  static void solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vector3& poleHint, double forearmRollRad = 0.0);
   void updateBeltStrap(const std::shared_ptr<Mesh>& strap, bool buckled, double buckleBlend, double sideSign, double yBase, double zFront);
 
   CabinLayout layout_;

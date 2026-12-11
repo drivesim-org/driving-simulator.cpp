@@ -133,8 +133,9 @@ CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& whee
 CabinCrew::CabinCrew(const CabinLayout& layout) : layout_(layout) {
   root->name = "cabin:crew";
   buildDualControls();
-  // Driver: human_male_casual; head is hidden in first-person cabin view.
-  driver_ = buildFigure("human_male_casual", 0x2d435a, 0x262c36, 0x3b2a1e, 0xe8bfa0, true, false);
+  // Driver: sleeved human_male_jacket (upgraded with anatomical cockpit hands when driver_hand_l/r.glb exist);
+  // head is hidden in first-person cabin view.
+  driver_ = buildFigure("human_male_jacket", 0x2b3e54, 0x262c36, 0x3b2a1e, 0xe2b494, true, false);
   driver_.group->name = "crew:driver";
   root->add(driver_.group);
   // Driving instructor (front-right seat): human_male_jacket in a dark gray jacket.
@@ -564,7 +565,33 @@ bool CabinCrew::syncExpHuman(Figure& fig) {
   return false;
 }
 
-void CabinCrew::solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vector3& poleHint) {
+void CabinCrew::syncDriverAnatomicalHands() {
+  if (!driver_.expLoaded || !driver_.glbForearmL.ok() || !driver_.glbForearmR.ok()) return;
+  if (driver_.driverHandsLoadedL && driver_.driverHandsLoadedR) return;
+  VehicleStream& stream = VehicleStream::get();
+  const uint64_t ver = stream.version();
+  if (driver_.driverHandsSeenVer == ver) return;
+  driver_.driverHandsSeenVer = ver;
+
+  auto mountHand = [&](const char* id, GlbPivot& forearm, gltf::BuiltHierarchy& outInst, bool& loadedFlag) {
+    if (loadedFlag || !forearm.ok()) return;
+    ModelLod gotLod = ModelLod::Far;
+    gltf::BuiltHierarchy built = stream.instantiate(id, ModelLod::Full, nullptr, &gotLod, nullptr);
+    if (!built.root) return;
+    // Hide the coarse pedestrian forearm/mitten meshes under this elbow pivot and mount the anatomical cockpit arm+hand.
+    for (const ObjectPtr& ch : forearm.g->children) {
+      if (ch && ch->name != "anatomicalDriverHand") ch->visible = false;
+    }
+    built.root->name = "anatomicalDriverHand";
+    forearm.g->add(built.root);
+    outInst = std::move(built);
+    loadedFlag = true;
+  };
+  mountHand("driver_hand_l", driver_.glbForearmL, driver_.driverHandInstL, driver_.driverHandsLoadedL);
+  mountHand("driver_hand_r", driver_.glbForearmR, driver_.driverHandInstR, driver_.driverHandsLoadedR);
+}
+
+void CabinCrew::solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vector3& poleHint, double forearmRollRad) {
   if (!arm.shoulder || !arm.elbow) return;
   // Analytic 2-bone arm IK in torso-local coordinates (upper arm and forearm point along -Y at rest).
   const Vector3 d(targetInTorso.x - arm.shoulderOffset.x, targetInTorso.y - arm.shoulderOffset.y, targetInTorso.z - arm.shoulderOffset.z);
@@ -616,9 +643,15 @@ void CabinCrew::solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vect
   qShoulder.setFromRotationMatrix(m);
   arm.shoulder->quaternion.copy(arm.shoulderBaseQuat).multiply(qShoulder);
 
-  // Bend elbow around local +X toward the target (+elbowBend directs the forearm toward local -Z, straight at the target!).
+  // Bend elbow around local +X toward the target (+elbowBend directs the forearm toward local -Z, straight at the target!),
+  // then apply optional longitudinal forearm pronation/supination roll around local Y.
   Quaternion qElbow;
   qElbow.setFromAxisAngle(Vector3(1, 0, 0), +elbowBend);
+  if (std::abs(forearmRollRad) > 1e-4) {
+    Quaternion qRoll;
+    qRoll.setFromAxisAngle(Vector3(0, 1, 0), forearmRollRad);
+    qElbow.multiply(qRoll);
+  }
   arm.elbow->quaternion.copy(arm.elbowBaseQuat).multiply(qElbow);
 }
 
@@ -724,9 +757,9 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     };
 
     Vector3 targetL = layout_.isTram ? Vector3(layout_.shifter.x, layout_.shifter.y, layout_.shifter.z - s.throttle * 0.08 + s.brake * 0.08)
-                                     : rimPoint(PI - 0.12);
+                                     : rimPoint(PI - 0.22);
     Vector3 targetR = layout_.isTram ? Vector3(layout_.driverSeat.x + 0.20, layout_.driverSeat.y + 0.22, layout_.driverSeat.z - 0.32)
-                                     : rimPoint(0.12);
+                                     : rimPoint(0.22);
 
     // Right-hand gear shift (smooth 0.65 s arc)
     if (!layout_.isTram && shiftTimer_ > 0.0) {
@@ -762,11 +795,12 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     const double lateralFoot = braking ? 0.10 : -0.08;
 
     if (drv3d) {
+      syncDriverAnatomicalHands();
       driver_.glbTorso.setRot(0.18, 0.0, 0.0);
       driver_.glbHead.setRot(headPitch, headYaw, 0.0);
       updateBeltStrap(driver_.expBeltStrap, s.seatbelt, beltBlend, 1.0, 0.26, -0.138);
-      solveArmIK(driver_.glbArmL, toGlbTorso(driver_, targetL), Vector3(-0.65, -0.60, 0.35));
-      solveArmIK(driver_.glbArmR, toGlbTorso(driver_, targetR), Vector3(0.65, -0.60, 0.35));
+      solveArmIK(driver_.glbArmL, toGlbTorso(driver_, targetL), Vector3(-0.65, -0.60, 0.35), layout_.isTram ? 0.0 : +0.35);
+      solveArmIK(driver_.glbArmR, toGlbTorso(driver_, targetR), Vector3(0.65, -0.60, 0.35), layout_.isTram ? 0.0 : -0.35);
       // Position GLB driver legs on the pedals (at rest thigh and shin point down along -Y)
       driver_.glbThighL.setRot(1.42 + cl * 0.07, 0.05, -0.07);
       driver_.glbShinL.setRot(-1.10 - cl * 0.10, 0.0, 0.0);

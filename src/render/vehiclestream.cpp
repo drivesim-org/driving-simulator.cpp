@@ -23,7 +23,7 @@ std::string toLower(std::string_view s) {
 }
 
 bool singleLodModel(std::string_view id) {
-  return id.rfind("cutaway_", 0) == 0 || id == "umbrella_3d";
+  return id.rfind("cutaway_", 0) == 0 || id == "umbrella_3d" || id.rfind("driver_hand_", 0) == 0;
 }
 
 #ifndef __EMSCRIPTEN__

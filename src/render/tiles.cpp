@@ -211,6 +211,125 @@ void enhanceGroundKerbs(BufferGeometry& g) {
   g.setAttribute("aKerbAo", std::make_shared<BufferAttribute>(std::move(kerbAo), 1, true));
 }
 
+/**
+ * Remove degenerate GM_VERGE (9) grass-embankment miter spikes that shoot strictly inside
+ * a GM_ASPHALT / GM_SETT road carriageway at road elevation (pre-baked junction corner artifact).
+ */
+void sanitizeGroundVergeSpikes(BufferGeometry& g, double tileSize) {
+  const AttrPtr pos = g.position();
+  const AttrPtr idx = g.index;
+  const AttrPtr amat = g.getAttribute("amat");
+  if (!pos || !idx || !amat || amat->type != AttrType::U8) return;
+  const size_t nVerts = pos->count();
+  const size_t nTris = idx->count() / 3;
+  if (nVerts == 0 || nTris == 0 || amat->u8.size() < nVerts) return;
+
+  struct RoadTri {
+    double x[3], z[3], yMean;
+    double minx, maxx, minz, maxz;
+    double sign;
+  };
+  std::vector<RoadTri> roads;
+  roads.reserve(nTris / 3);
+  const double half = std::max(50.0, tileSize * 0.5);
+  constexpr int GN = 64;
+  const double invCell = static_cast<double>(GN) / (2.0 * half);
+  std::vector<std::vector<uint32_t>> grid(static_cast<size_t>(GN) * static_cast<size_t>(GN));
+
+  auto toCell = [&](double v) -> int {
+    return std::clamp(static_cast<int>(std::floor((v + half) * invCell)), 0, GN - 1);
+  };
+
+  for (size_t t = 0; t < nTris; t++) {
+    const uint32_t i0 = static_cast<uint32_t>(idx->at(t * 3));
+    const uint32_t i1 = static_cast<uint32_t>(idx->at(t * 3 + 1));
+    const uint32_t i2 = static_cast<uint32_t>(idx->at(t * 3 + 2));
+    if (i0 >= nVerts || i1 >= nVerts || i2 >= nVerts) continue;
+    const int m = static_cast<int>(amat->u8[i0]);
+    if (m != GM_ASPHALT && m != GM_SETT) continue;
+    RoadTri r;
+    const uint32_t ids[3] = {i0, i1, i2};
+    double ySum = 0.0;
+    for (int k = 0; k < 3; k++) {
+      r.x[k] = pos->at(ids[k] * 3) * POS_XZ_SCALE;
+      ySum += pos->at(ids[k] * 3 + 1) * POS_Y_SCALE;
+      r.z[k] = pos->at(ids[k] * 3 + 2) * POS_XZ_SCALE;
+    }
+    const double area2 = (r.x[1] - r.x[0]) * (r.z[2] - r.z[0]) - (r.z[1] - r.z[0]) * (r.x[2] - r.x[0]);
+    if (std::abs(area2) < 1e-4) continue;
+    r.sign = area2 > 0.0 ? 1.0 : -1.0;
+    r.yMean = ySum / 3.0;
+    r.minx = std::min({r.x[0], r.x[1], r.x[2]});
+    r.maxx = std::max({r.x[0], r.x[1], r.x[2]});
+    r.minz = std::min({r.z[0], r.z[1], r.z[2]});
+    r.maxz = std::max({r.z[0], r.z[1], r.z[2]});
+    const uint32_t rId = static_cast<uint32_t>(roads.size());
+    roads.push_back(r);
+    const int x0 = toCell(r.minx), x1 = toCell(r.maxx);
+    const int z0 = toCell(r.minz), z1 = toCell(r.maxz);
+    for (int cz = z0; cz <= z1; cz++)
+      for (int cx = x0; cx <= x1; cx++) grid[static_cast<size_t>(cz * GN + cx)].push_back(rId);
+  }
+  if (roads.empty()) return;
+
+  auto ptStrictlyInRoad = [](double px, double pz, const RoadTri& r, double margin) -> bool {
+    if (px < r.minx || px > r.maxx || pz < r.minz || pz > r.maxz) return false;
+    auto edgeDist = [](double x1, double z1, double x2, double z2, double qx, double qz) -> double {
+      const double ex = x2 - x1, ez = z2 - z1;
+      const double len = std::hypot(ex, ez);
+      return len > 1e-6 ? (ex * (qz - z1) - ez * (qx - x1)) / len : -1e9;
+    };
+    return (r.sign * edgeDist(r.x[0], r.z[0], r.x[1], r.z[1], px, pz) > margin) &&
+           (r.sign * edgeDist(r.x[1], r.z[1], r.x[2], r.z[2], px, pz) > margin) &&
+           (r.sign * edgeDist(r.x[2], r.z[2], r.x[0], r.z[0], px, pz) > margin);
+  };
+
+  bool modified = false;
+  for (size_t t = 0; t < nTris; t++) {
+    const uint32_t i0 = static_cast<uint32_t>(idx->at(t * 3));
+    const uint32_t i1 = static_cast<uint32_t>(idx->at(t * 3 + 1));
+    const uint32_t i2 = static_cast<uint32_t>(idx->at(t * 3 + 2));
+    if (i0 >= nVerts || i1 >= nVerts || i2 >= nVerts) continue;
+    if (amat->u8[i0] != GM_VERGE && amat->u8[i1] != GM_VERGE && amat->u8[i2] != GM_VERGE) continue;
+    const uint32_t ids[3] = {i0, i1, i2};
+    double vx[3], vy[3], vz[3];
+    for (int k = 0; k < 3; k++) {
+      vx[k] = pos->at(ids[k] * 3) * POS_XZ_SCALE;
+      vy[k] = pos->at(ids[k] * 3 + 1) * POS_Y_SCALE;
+      vz[k] = pos->at(ids[k] * 3 + 2) * POS_XZ_SCALE;
+    }
+    const double pts[4][3] = {
+        {(vx[0] + vx[1] + vx[2]) / 3.0, (vy[0] + vy[1] + vy[2]) / 3.0, (vz[0] + vz[1] + vz[2]) / 3.0},
+        {vx[0], vy[0], vz[0]},
+        {vx[1], vy[1], vz[1]},
+        {vx[2], vy[2], vz[2]},
+    };
+    bool bad = false;
+    for (int p = 0; p < 4 && !bad; p++) {
+      const int cx = toCell(pts[p][0]), cz = toCell(pts[p][2]);
+      for (uint32_t rId : grid[static_cast<size_t>(cz * GN + cx)]) {
+        const RoadTri& r = roads[rId];
+        if (!ptStrictlyInRoad(pts[p][0], pts[p][2], r, 0.25)) continue;
+        if (pts[p][1] > r.yMean - 0.15 && pts[p][1] < r.yMean + 0.60) {
+          bad = true;
+          break;
+        }
+      }
+    }
+    if (bad) {
+      if (idx->type == AttrType::U16) {
+        idx->u16[t * 3 + 1] = idx->u16[t * 3];
+        idx->u16[t * 3 + 2] = idx->u16[t * 3];
+      } else if (idx->type == AttrType::U32) {
+        idx->u32[t * 3 + 1] = idx->u32[t * 3];
+        idx->u32[t * 3 + 2] = idx->u32[t * 3];
+      }
+      modified = true;
+    }
+  }
+  if (modified) idx->needsUpdate();
+}
+
 }  // namespace
 
 TileManager::TileManager(const TileGrid& grid, const std::string& baseUrl, const std::string& version)
@@ -675,6 +794,7 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   auto a8 = [&](const std::string& name) { return data.get(name + "_a8"); };
   auto ground = mesh("ground", groundMat_, [&](BufferGeometry& g) {
     g.setAttribute("amat", attrOf(a8("ground"), 1));
+    sanitizeGroundVergeSpikes(g, h.size);
     enhanceGroundKerbs(g);
   });
   if (ground) ground->receiveShadow = true;
