@@ -219,6 +219,9 @@ class LandmarkRenderer {
 
   /** Loaded tile keys currently masked by landmarks, mapped to the `LoadedTile*` pointer for reload detection. */
   std::unordered_map<std::string, const LoadedTile*> maskedTiles_;
+  /** Cross-landmark content-hashed weak texture cache so shared PBR/brick/roof textures upload once across all buildings. */
+  std::shared_ptr<std::unordered_map<uint64_t, std::weak_ptr<Texture>>> sharedTextures_ =
+      std::make_shared<std::unordered_map<uint64_t, std::weak_ptr<Texture>>>();
   std::function<double(double, double)> surfaceHeight_;
 };
 

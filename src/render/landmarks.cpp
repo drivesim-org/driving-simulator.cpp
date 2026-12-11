@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <unordered_set>
 
@@ -10,6 +11,7 @@
 #include "platform/json.h"
 #include "render/skinmat.h"
 #include "render/tiles.h"
+#include "render/vehiclestream.h"
 #include "world/tilefmt.h"
 
 namespace fs {
@@ -76,14 +78,66 @@ bool readLocalFileBytes(const std::string& path, Bytes& out) {
 }
 #endif
 
+using SharedTexMap = std::unordered_map<uint64_t, std::weak_ptr<Texture>>;
+
+uint64_t hashImageBytes(const Bytes& b, bool srgb) {
+  uint64_t h = 14695981039346656037ull;
+  for (uint8_t byte : b) {
+    h ^= static_cast<uint64_t>(byte);
+    h *= 1099511628211ull;
+  }
+  h ^= static_cast<uint64_t>(b.size()) * 0x9e3779b97f4a7c15ull;
+  if (srgb) h ^= 0xa5a5a5a55a5a5a5aull;
+  return h;
+}
+
+TexturePtr getOrMakeSharedTex(const std::shared_ptr<SharedTexMap>& cache, const gltf::Image& img, bool srgb,
+                              const TexturePtr& fallback = nullptr) {
+  if (!cache || img.bytes.empty()) return fallback;
+  const uint64_t key = hashImageBytes(img.bytes, srgb);
+  if (auto it = cache->find(key); it != cache->end()) {
+    if (TexturePtr existing = it->second.lock()) return existing;
+  }
+  TexturePtr t = fallback ? fallback : gltf::mapTexture(img);
+  if (t) {
+    t->srgb = srgb;
+    t->anisotropy = 4;
+    t->releaseSourceAfterUpload = true;
+    (*cache)[key] = t;
+  }
+  return t;
+}
+
 /** Clean PBR material builder matching AssetModels / VehicleStream sRGB, linear and roughness discipline. */
 gltf::MaterialMaker makeLandmarkMaterialMaker(const std::shared_ptr<const gltf::Model>& kept,
-                                              const std::shared_ptr<std::vector<TexturePtr>>& maps) {
-  return [maps, kept](const MaterialParams& plain, const gltf::Material& of) -> MaterialPtr {
+                                              const std::shared_ptr<std::vector<TexturePtr>>& maps,
+                                              const std::shared_ptr<SharedTexMap>& sharedTex) {
+  return [maps, kept, sharedTex](const MaterialParams& plain, const gltf::Material& of) -> MaterialPtr {
+    // Deduplicate baseColor and emissive textures across landmarks before uploading to GL.
+    MaterialParams dedup = plain;
+    if (dedup.map && of.baseTex >= 0 && static_cast<size_t>(of.baseTex) < kept->images.size()) {
+      TexturePtr shared = getOrMakeSharedTex(sharedTex, kept->images[static_cast<size_t>(of.baseTex)], true, dedup.map);
+      if (shared && shared != dedup.map) {
+        dedup.map->dispose();
+        dedup.map = std::move(shared);
+      }
+    }
+    if (dedup.emissiveMap && of.emissiveTex >= 0 && static_cast<size_t>(of.emissiveTex) < kept->images.size()) {
+      TexturePtr shared = getOrMakeSharedTex(sharedTex, kept->images[static_cast<size_t>(of.emissiveTex)], true, dedup.emissiveMap);
+      if (shared && shared != dedup.emissiveMap) {
+        dedup.emissiveMap->dispose();
+        dedup.emissiveMap = std::move(shared);
+      }
+    }
+
     const bool isBlend = of.alphaMode == "BLEND";
     const bool hasEmissive = of.emissive[0] > 0.25 || of.emissive[1] > 0.25 || of.emissive[2] > 0.25 || of.emissiveTex >= 0;
     const bool wantPbr = !isBlend && !hasEmissive && (of.normalTex >= 0 || of.roughTex >= 0 || of.roughness <= 0.96 || of.metallic > 0.05);
-    if (!wantPbr) return nullptr;
+    if (!wantPbr) {
+      MaterialPtr m = lambert(dedup);
+      if (m && m->name.empty()) m->name = of.name;
+      return m;
+    }
 
     const int normal = of.normalTex;
     const int rough = of.roughTex;
@@ -93,16 +147,11 @@ gltf::MaterialMaker makeLandmarkMaterialMaker(const std::shared_ptr<const gltf::
     const double metallic = of.roughTex >= 0 ? std::clamp(of.metallic, 0.0, 1.0)
                                              : (of.metallic < 0.999 ? std::clamp(of.metallic, 0.0, 1.0) : 0.0);
 
-    MaterialPtr m = skinmat::make(plain, [maps, kept, normal, rough, occlusion, roughness, metallic] {
+    MaterialPtr m = skinmat::make(dedup, [maps, kept, sharedTex, normal, rough, occlusion, roughness, metallic] {
       const auto tex = [&](int i) -> TexturePtr {
         if (i < 0 || static_cast<size_t>(i) >= kept->images.size()) return nullptr;
         if (!(*maps)[static_cast<size_t>(i)]) {
-          TexturePtr t = gltf::mapTexture(kept->images[static_cast<size_t>(i)]);
-          if (t) {
-            t->anisotropy = 4;
-            t->releaseSourceAfterUpload = true;
-          }
-          (*maps)[static_cast<size_t>(i)] = std::move(t);
+          (*maps)[static_cast<size_t>(i)] = getOrMakeSharedTex(sharedTex, kept->images[static_cast<size_t>(i)], false);
         }
         return (*maps)[static_cast<size_t>(i)];
       };
@@ -121,11 +170,23 @@ gltf::MaterialMaker makeLandmarkMaterialMaker(const std::shared_ptr<const gltf::
   };
 }
 
-/** Estimate GPU buffer + texture memory footprint for LRU budget control. */
-size_t estimateLandmarkBytes(Object3D& root, const gltf::Model& model) {
+/** Estimate GPU buffer + texture memory footprint for LRU budget control (no double-counting; shared textures amortized). */
+size_t estimateLandmarkBytes(Object3D& root, const std::shared_ptr<std::vector<TexturePtr>>& pbrMaps, const gltf::Model& model) {
   size_t bytes = 0;
   std::unordered_set<const BufferGeometry*> seenGeo;
   std::unordered_set<const Texture*> seenTex;
+  auto addTexBytes = [&](const TexturePtr& t) {
+    if (!t || !seenTex.insert(t.get()).second) return;
+    size_t tb = 0;
+    if (t->width > 0 && t->height > 0) {
+      tb = static_cast<size_t>(t->width) * static_cast<size_t>(t->height) * 4u * 4u / 3u;
+    } else {
+      tb = 512u * 512u * 4u;  // conservative fallback until async decode populates dimensions
+    }
+    // Amortize textures shared across multiple live landmarks via sharedTextures_.
+    const long refs = std::max<long>(1, t.use_count() - 1);
+    bytes += tb / static_cast<size_t>(refs);
+  };
   root.traverse([&](Object3D& o) {
     if (o.type != ObjectType::Mesh) return;
     const auto& mesh = static_cast<const Mesh&>(o);
@@ -136,45 +197,45 @@ size_t estimateLandmarkBytes(Object3D& root, const gltf::Model& model) {
       if (mesh.geometry->index) bytes += mesh.geometry->index->count() * 4u;
     }
     if (mesh.material) {
-      for (const TexturePtr& t : {mesh.material->map, mesh.material->emissiveMap, mesh.material->alphaMap}) {
-        if (t && seenTex.insert(t.get()).second && t->width > 0 && t->height > 0) {
-          bytes += static_cast<size_t>(t->width) * static_cast<size_t>(t->height) * 4u * 4u / 3u;
-        }
-      }
+      addTexBytes(mesh.material->map);
+      addTexBytes(mesh.material->emissiveMap);
+      addTexBytes(mesh.material->alphaMap);
     }
   });
-  for (const gltf::Image& img : model.images) {
-    int w = 0, h = 0;
-    if (!img.bytes.empty() && gltf::imageSize(img.bytes, w, h)) {
-      bytes += static_cast<size_t>(w) * static_cast<size_t>(h) * 4u * 4u / 3u;
-    } else {
-      bytes += img.bytes.size() * 4u;
+  if (pbrMaps) {
+    for (const TexturePtr& t : *pbrMaps) addTexBytes(t);
+  }
+  if (seenTex.empty() && !model.images.empty()) {
+    for (const gltf::Image& img : model.images) {
+      int w = 0, h = 0;
+      if (!img.bytes.empty() && gltf::imageSize(img.bytes, w, h)) {
+        bytes += static_cast<size_t>(w) * static_cast<size_t>(h) * 4u * 4u / 3u;
+      }
     }
   }
   return std::max<size_t>(bytes, 64u * 1024u);
 }
 
-/** Dispose every unique BufferGeometry and Texture owned by a landmark subtree. */
-void disposeLandmarkSubtree(Object3D& root, const std::shared_ptr<std::vector<TexturePtr>>& pbrMaps) {
-  std::unordered_set<BufferGeometry*> geos;
-  std::unordered_set<Texture*> texs;
+/** Collect unique BufferGeometry and Texture handles owned by a landmark subtree so unshared ones can be disposed safely. */
+void collectLandmarkResources(Object3D& root, const std::shared_ptr<std::vector<TexturePtr>>& pbrMaps,
+                              std::vector<GeometryPtr>& geos, std::vector<TexturePtr>& texs) {
+  std::unordered_set<const BufferGeometry*> seenG;
+  std::unordered_set<const Texture*> seenT;
   root.traverse([&](Object3D& o) {
     if (o.type != ObjectType::Mesh) return;
     auto& mesh = static_cast<Mesh&>(o);
-    if (mesh.geometry) geos.insert(mesh.geometry.get());
+    if (mesh.geometry && seenG.insert(mesh.geometry.get()).second) geos.push_back(mesh.geometry);
     if (mesh.material) {
-      if (mesh.material->map) texs.insert(mesh.material->map.get());
-      if (mesh.material->emissiveMap) texs.insert(mesh.material->emissiveMap.get());
-      if (mesh.material->alphaMap) texs.insert(mesh.material->alphaMap.get());
+      for (const TexturePtr& t : {mesh.material->map, mesh.material->emissiveMap, mesh.material->alphaMap}) {
+        if (t && seenT.insert(t.get()).second) texs.push_back(t);
+      }
     }
   });
   if (pbrMaps) {
     for (const TexturePtr& t : *pbrMaps) {
-      if (t) texs.insert(t.get());
+      if (t && seenT.insert(t.get()).second) texs.push_back(t);
     }
   }
-  for (BufferGeometry* g : geos) g->dispose();
-  for (Texture* t : texs) t->dispose();
 }
 
 /** Crisp white German thermoplastic paint material for StVO Zeichen 299 zig-zag markings. */
@@ -745,14 +806,47 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
 
 Task<void> LandmarkRenderer::fetchManifestAsync(uint64_t gen) {
   const std::shared_ptr<bool> alive = alive_;
-  const std::string base = plat::locationBase() + "game_assets/";
-  const plat::Response res = co_await plat::within(plat::fetch(base + "landmarks.json"), 15000);
-  if (!*alive || gen != manifestGen_) co_return;
-  if (!res.ok() || res.body.empty()) co_return;  // Silent fallback when manifest is absent
-  baseUrl_ = base;
-  if (parseManifest(res.text())) {
-    manifestLoaded_ = true;
-    masksDirty_ = true;
+#ifndef __EMSCRIPTEN__
+  // Prefer local bundled game_assets/ on native builds (matching VehicleStream search order).
+  std::vector<std::string> localDirs;
+  if (!VehicleStream::get().localDir().empty()) localDirs.push_back(VehicleStream::get().localDir());
+  localDirs.push_back("game_assets");
+  localDirs.push_back("../driving-simulator.blend/docs/game_assets");
+  localDirs.push_back("../driving-simulator.blend/game_assets");
+  if (const char* home = std::getenv("HOME"); home && *home) {
+    localDirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/game_assets");
+    localDirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/game_assets");
+  }
+  for (const std::string& dir : localDirs) {
+    Bytes raw;
+    const std::string base = ensureTrailingSlash(dir);
+    if (readLocalFileBytes(base + "landmarks.json", raw) && !raw.empty()) {
+      std::string text(reinterpret_cast<const char*>(raw.data()), raw.size());
+      if (parseManifest(text)) {
+        baseUrl_ = base;
+        manifestLoaded_ = true;
+        masksDirty_ = true;
+        co_return;
+      }
+    }
+  }
+#endif
+  // Try site-local game_assets/ first, then fall back to VehicleStream's configured CDN baseUrl.
+  std::vector<std::string> bases = {plat::locationBase() + "game_assets/"};
+  const std::string cdn = ensureTrailingSlash(VehicleStream::get().baseUrl());
+  if (!cdn.empty() && cdn != bases[0]) bases.push_back(cdn);
+
+  for (const std::string& base : bases) {
+    const plat::Response res = co_await plat::within(plat::fetch(base + "landmarks.json"), 15000);
+    if (!*alive || gen != manifestGen_) co_return;
+    if (res.ok() && !res.body.empty()) {
+      baseUrl_ = base;
+      if (parseManifest(res.text())) {
+        manifestLoaded_ = true;
+        masksDirty_ = true;
+      }
+      co_return;
+    }
   }
 }
 
@@ -762,7 +856,7 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
   if (!gltf::parseGlb(bytes, *model)) return false;
 
   auto maps = std::make_shared<std::vector<TexturePtr>>(model->images.size());
-  ObjectPtr built = gltf::buildObject(*model, makeLandmarkMaterialMaker(model, maps));
+  ObjectPtr built = gltf::buildObject(*model, makeLandmarkMaterialMaker(model, maps, sharedTextures_));
   if (!built) return false;
 
   auto root = make<Group>();
@@ -789,7 +883,7 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
   slot.node = root;
   slot.pbrMaps = maps;
   slot.localBox = model->box;
-  slot.estimatedBytes = estimateLandmarkBytes(*root, *model);
+  slot.estimatedBytes = estimateLandmarkBytes(*root, maps, *model);
   slot.lastUsedTick = ++lruClock_;
   slot.loaded = true;
   slot.placed = false;
@@ -817,17 +911,20 @@ bool LandmarkRenderer::registerBuildingGlb(const std::string& id, const Bytes& g
 Task<void> LandmarkRenderer::fetchBuildingAsync(size_t index, std::string url, std::string rawGlb, uint64_t gen) {
   const std::shared_ptr<bool> alive = alive_;
   Bytes bytes;
-  const plat::Response res = co_await plat::within(plat::fetch(url), 25000);
-  if (!*alive || gen != manifestGen_) co_return;
-  if (res.ok() && !res.body.empty()) {
-    bytes = res.body;
-  }
 #ifndef __EMSCRIPTEN__
-  if (bytes.empty() && !isAbsoluteUrl(url)) {
+  if (!isAbsoluteUrl(url)) {
     readLocalFileBytes(url, bytes);
     if (bytes.empty() && !rawGlb.empty() && !isAbsoluteUrl(rawGlb)) readLocalFileBytes(rawGlb, bytes);
   }
-#else
+#endif
+  if (bytes.empty()) {
+    const plat::Response res = co_await plat::within(plat::fetch(url), 25000);
+    if (!*alive || gen != manifestGen_) co_return;
+    if (res.ok() && !res.body.empty()) {
+      bytes = res.body;
+    }
+  }
+#ifdef __EMSCRIPTEN__
   (void)rawGlb;
 #endif
   inflightFetches_ = std::max(0, inflightFetches_ - 1);
@@ -905,12 +1002,20 @@ bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) 
 }
 
 void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
+  std::vector<GeometryPtr> geos;
+  std::vector<TexturePtr> texs;
   if (slot.node) {
     group->remove(slot.node);
-    disposeLandmarkSubtree(*slot.node, slot.pbrMaps);
+    collectLandmarkResources(*slot.node, slot.pbrMaps, geos, texs);
     slot.node.reset();
   }
   slot.pbrMaps.reset();
+  for (GeometryPtr& g : geos) {
+    if (g && g.use_count() == 1) g->dispose();
+  }
+  for (TexturePtr& t : texs) {
+    if (t && t.use_count() == 1) t->dispose();
+  }
   slot.estimatedBytes = 0;
   slot.loaded = false;
   if (slot.placed) masksDirty_ = true;
