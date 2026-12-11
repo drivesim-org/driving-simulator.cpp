@@ -37,14 +37,29 @@ struct VehicleHealthModifiers {
   bool forceStall = false;      // seized / thermally shut down engine
 };
 
+/** Impact obstacle geometry class for JBeam structural deformation and crash tests. */
+enum class ImpactGeometry : uint8_t {
+  Auto = 0,          // inferred from pole/roof/position/normal
+  FlatWall = 1,      // full-width rigid barrier (symmetric frontal crush)
+  OffsetBarrier = 2, // 40% small-overlap / ODB barrier (asymmetric twist & A-pillar pushback)
+  RigidPole = 3,     // narrow 254 mm pole/tree (deep V-wrap & inward-pulled fenders)
+  SideTBone = 4,     // broadside intrusion into door / B-pillar / sill
+  RearEnd = 5,       // rear-end crush into trunk & rear frame rails
+  RolloverRoof = 6,  // rollover asymmetric roof pillar collapse
+  VehicleHit = 7,    // vehicle-to-vehicle deformable collision
+};
+
 /** One localized impact event in vehicle-local coordinates (+X right, +Y up, -Z forward). */
 struct LocalImpact {
   double lx = 0, ly = 0.6, lz = 0;
   double nx = 0, ny = 0, nz = 1;  // inward push direction into the vehicle body
   double speed = 0;               // closing impact speed (m/s)
-  double impulse = 0;             // impulse magnitude (N·s)
+  double impulse = 0;             // impulse magnitude (N*s)
   bool pole = false;              // narrow rigid pole concentrates crush deeply
   bool roof = false;              // rollover / roof contact
+  ImpactGeometry geometry = ImpactGeometry::Auto;
+  double contactWidth = 0.0;      // >0: half-width / radius of barrier contact region (m)
+  double durationSec = 0.0;       // >0: explicit progressive crumple duration (default 0.12..0.20 s)
 };
 
 struct VehicleHealth {
@@ -79,7 +94,12 @@ struct VehicleHealth {
   // Order: 0=FL, 1=FC, 2=FR, 3=Left, 4=Right, 5=RL, 6=RC, 7=RR, 8=Roof
   std::array<double, 9> zoneCrush{0, 0, 0, 0, 0, 0, 0, 0, 0};
   std::array<double, 4> suspBend{0, 0, 0, 0};        // 0..1 bent control arm / strut per corner
+  std::array<double, 4> wheelCamberRad{0, 0, 0, 0};  // rad bent wheel camber from JBeam strut/rail displacement
+  std::array<double, 4> wheelToeRad{0, 0, 0, 0};     // rad bent wheel toe from JBeam rail pushback
+  std::array<double, 4> wheelDamage{0, 0, 0, 0};     // 0..1 combined corner wheel/suspension damage
   std::array<bool, 4> wheelDetached{false, false, false, false};
+  std::array<bool, 4> lampKilled{false, false, false, false};  // 0=FL, 1=FR, 2=RL, 3=RR broken corner lamp
+  double wheelWobblePhase = 0.0;                     // rad wheel-rotation phase driving bent-wheel steer wobble
   double windscreenCrack = 0.0;                      // 0..1
   bool fluidLeakCoolant = false;
   bool fluidLeakOil = false;

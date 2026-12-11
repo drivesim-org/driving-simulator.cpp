@@ -168,16 +168,33 @@ class ExpVehicleRig {
   /** Toggle static fallback mirror glass visibility when live mirrors are active without a dedicated GLB mirror glass mesh. */
   void setLiveMirrorsActive(bool active);
 
-  /** Wheel damage: hides a detached wheel and sets camber/toe of bent suspension (corners 0..7: FL,FR,RL,RR,ML,MR,RL2,RR2). */
-  void setWheelDamage(int corner, bool detached, double camberRad);
+  /** Wheel damage: hides a detached wheel and sets camber/toe/vertical offset of bent suspension (corners 0..7: FL,FR,RL,RR,ML,MR,RL2,RR2). */
+  void setWheelDamage(int corner, bool detached, double camberRad, double toeRad = 0.0, double offsetY = 0.0);
   bool wheelDetached(int corner) const;
   double wheelCamber(int corner) const;
+  double wheelToe(int corner) const;
+  double wheelOffsetY(int corner) const;
+
+  /** Individual corner lamp electrical/lens damage (corners: 0=FL, 1=FR, 2=RL, 3=RR). */
+  void setCornerLampDamage(int corner, bool killed, double intensityMul = 1.0);
+  /** Shift a corner lamp's glow overlay sprites along with deformed JBeam corner node displacement. */
+  void setCornerLampOffset(int corner, const Vector3& localDisp);
+  bool cornerLampKilled(int corner) const;
+  double cornerLampIntensity(int corner) const;
+
+  /** Dangling/sprung panel hinge pose override (preserved across `setCarOpenings` calls until cleared). */
+  void setPanelHingeOffset(const std::string& part, double pitchRad, double yawRad, double rollRad,
+                           const Vector3& posDelta = Vector3());
+  void clearPanelHingeOffsets();
+
+  /** Side mirror damage: dangling on wiring harness or completely detached (`left`: true=FL, false=FR). */
+  void setMirrorDamage(bool left, bool dangling, bool detached, double swayRad = 0.0);
 
   /** Hide or restore a detached GLB body panel (`hood`, `doorFL`/`doorL`, `doorFR`/`doorR`, `doorRL`, `doorRR`, `trunk`). */
   void setPartDetached(const std::string& part, bool detached);
   /** Clone real GLB body-panel geometry (centered in local space) for flying debris. */
   ObjectPtr cloneDetachedPart(const std::string& part) const;
-  /** Reset all visual wheel damage and detached panel states. */
+  /** Reset all visual wheel damage, corner lamp kills, dangling hinges, mirrors, and detached panel states. */
   void clearDamage();
 
   /** Exact local coordinates of the GLB steering-wheel center and radius in `holder` space. */
@@ -217,7 +234,10 @@ class ExpVehicleRig {
   void applyPaint();
   void applyPersistentOverrides();
   void applyWheelSlot(int slot);
+  void applyLampsInternal();
+  void applyPanelPivotPose(int slot, double openVal);
   std::shared_ptr<Group> resolvePartPivot(const std::string& part) const;
+  int resolvePanelSlot(const std::string& part) const;
 
   std::string assetId_;
   ModelLod activeLod_ = ModelLod::Far;
@@ -270,6 +290,8 @@ class ExpVehicleRig {
   bool hideWheels_ = false;
   std::array<bool, 8> wheelDetached_{false, false, false, false, false, false, false, false};
   std::array<double, 8> wheelCamber_{0, 0, 0, 0, 0, 0, 0, 0};
+  std::array<double, 8> wheelToe_{0, 0, 0, 0, 0, 0, 0, 0};
+  std::array<double, 8> wheelOffsetY_{0, 0, 0, 0, 0, 0, 0, 0};
   std::array<double, 8> wheelSteerAngle_{0, 0, 0, 0, 0, 0, 0, 0};
   std::array<double, 8> wheelSpinAngle_{0, 0, 0, 0, 0, 0, 0, 0};
   std::array<double, 8> wheelSuspDelta_{0, 0, 0, 0, 0, 0, 0, 0};
@@ -278,15 +300,57 @@ class ExpVehicleRig {
   std::array<double, 8> wheelRadiusLocal_{0.32, 0.32, 0.32, 0.32, 0.32, 0.32, 0.32, 0.32};
   std::unordered_set<std::string> detachedParts_;
 
+  // Per-corner (0=FL, 1=FR, 2=RL, 3=RR) electrical lamp damage & last commanded lamp state
+  std::array<bool, 4> lampKilled_{false, false, false, false};
+  std::array<double, 4> lampIntensity_{1.0, 1.0, 1.0, 1.0};
+  std::array<Vector3, 4> lampDisp_{};
+  std::array<std::vector<std::pair<ObjectPtr, Vector3>>, 4> cornerLampRestPos_;
+  bool lastLampLow_ = false;
+  bool lastLampHigh_ = false;
+  bool lastLampBrake_ = false;
+  bool lastLampRev_ = false;
+  bool lastLampLeft_ = false;
+  bool lastLampRight_ = false;
+
+  // Dangling panel hinge overrides (0=doorFL, 1=doorFR, 2=doorRL, 3=doorRR, 4=hood, 5=trunk)
+  struct PanelHingeOverride {
+    double pitch = 0.0;
+    double yaw = 0.0;
+    double roll = 0.0;
+    Vector3 posDelta;
+    bool active = false;
+  };
+  std::array<PanelHingeOverride, 6> panelHinge_{};
+  std::array<double, 6> lastOpeningVal_{0, 0, 0, 0, 0, 0};
+
+  // Side mirror damage pivots (left & right mirror housings/glasses/arms)
+  struct MirrorNodeRest {
+    Object3D* obj = nullptr;
+    Vector3 basePos;
+    Quaternion baseQuat;
+  };
+  std::vector<MirrorNodeRest> mirrorNodesL_;
+  std::vector<MirrorNodeRest> mirrorNodesR_;
+  std::array<bool, 2> mirrorDangling_{false, false};
+  std::array<bool, 2> mirrorDetached_{false, false};
+  std::array<double, 2> mirrorSway_{0.0, 0.0};
+
   gltf::BuiltHierarchy inst_;
   std::vector<MaterialPtr> paintMats_;
   std::vector<MaterialPtr> headMats_;
+  std::vector<MaterialPtr> headLMats_;
+  std::vector<MaterialPtr> headRMats_;
   std::vector<MaterialPtr> tailMats_;
+  std::vector<MaterialPtr> tailLMats_;
+  std::vector<MaterialPtr> tailRMats_;
   std::vector<MaterialPtr> reverseMats_;
   std::vector<MaterialPtr> blinkLMats_;
   std::vector<MaterialPtr> blinkRMats_;
   std::vector<MaterialPtr> blueLMats_;
   std::vector<MaterialPtr> blueRMats_;
+  std::vector<std::pair<MaterialPtr, int>> lampOrigColors_;
+  std::vector<ObjectPtr> headGlassLObjs_;
+  std::vector<ObjectPtr> headGlassRObjs_;
   MaterialPtr navScreenMat_;
   std::shared_ptr<Mesh> navOverlayMesh_;
   std::shared_ptr<Mesh> clusterOverlayMesh_;
@@ -299,11 +363,24 @@ class ExpVehicleRig {
 
   // Flush 3D exterior lamp overlays (visible in daylight & night across LOD0/LOD1/LOD2)
   std::shared_ptr<Group> lampOverlayGroup_;
+  std::vector<ObjectPtr> headLObjs_;
+  std::vector<ObjectPtr> headRObjs_;
   std::vector<ObjectPtr> blinkLObjs_;
   std::vector<ObjectPtr> blinkRObjs_;
+  std::vector<ObjectPtr> blinkFLObjs_;
+  std::vector<ObjectPtr> blinkFRObjs_;
+  std::vector<ObjectPtr> blinkRLObjs_;
+  std::vector<ObjectPtr> blinkRRObjs_;
   std::vector<ObjectPtr> reverseObjs_;
+  std::vector<ObjectPtr> revLObjs_;
+  std::vector<ObjectPtr> revRObjs_;
   std::vector<ObjectPtr> tailObjs_;
+  std::vector<ObjectPtr> tailLObjs_;
+  std::vector<ObjectPtr> tailRObjs_;
   std::vector<ObjectPtr> brakeObjs_;
+  std::vector<ObjectPtr> brakeLObjs_;
+  std::vector<ObjectPtr> brakeRObjs_;
+  std::vector<ObjectPtr> chmslObjs_;
   MaterialPtr tailOverlayMat_;
   MaterialPtr tailHaloMat_;
   MaterialPtr brakeOverlayMat_;

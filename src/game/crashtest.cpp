@@ -1025,12 +1025,13 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
     }
     syncOncomingRig(h);
 
-    // Step secondary damage rig for the oncoming vehicle (sparks, tumbling GLB hood/wheel, steam, puddles)
+    // Step secondary damage rig for the oncoming vehicle (JBeam cage, tumbling GLB hood/wheel, steam, puddles)
     if (oncomingDamage_ && obstacleObj_) {
       const Vector3 obsPos = obstacleObj_->position;
       Quaternion obsQuat;
       obsQuat.setFromAxisAngle(Vector3(0, 1, 0), yaw_ + oncomingYawOffset_ + PI);
       oncomingDamage_->step(oncomingHealth_, obsPos, obsQuat, h, elapsedTime_, [this](double, double) { return oy_; });
+      oncomingDamage_->syncToHealth(oncomingHealth_);
     }
   }
 
@@ -1145,6 +1146,8 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
           obsImp.impulse = (isTruck ? 7500.0 : 1450.0) * obsDv;
           obsImp.pole = false;
           obsImp.roof = false;
+          obsImp.geometry = ImpactGeometry::VehicleHit;
+          obsImp.contactWidth = std::min(carHalfW, obsHalfW_);
 
           oncomingHealth_.applyImpact(obsImp, oncomingTargetLWH_[0], oncomingTargetLWH_[1], oncomingTargetLWH_[2]);
           if (oncomingHealth_.radiatorHealth < 0.72) oncomingHealth_.coolantTemp = 114.0;
@@ -1165,10 +1168,24 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
           obsVel_ *= 0.18;
         }
 
+        ImpactGeometry impGeom = ImpactGeometry::FlatWall;
+        double impWidth = carHalfW;
+        if (obsPole_) {
+          impGeom = ImpactGeometry::RigidPole;
+          impWidth = 0.145;
+        } else if (config.obstacle == "offsetBarrier") {
+          impGeom = ImpactGeometry::OffsetBarrier;
+          impWidth = obsHalfW_;
+        } else if (obsOncoming_) {
+          impGeom = ImpactGeometry::VehicleHit;
+          impWidth = std::min(carHalfW, obsHalfW_);
+        }
+
         hits.push_back(LocalImpact{
             .lx = localHitX, .ly = 0.58, .lz = localHitZ,
             .nx = 0.0, .ny = 0.0, .nz = 1.0,
             .speed = dv, .impulse = j, .pole = obsPole_, .roof = false,
+            .geometry = impGeom, .contactWidth = impWidth,
         });
       }
     }

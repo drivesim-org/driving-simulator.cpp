@@ -33,7 +33,12 @@ void VehicleHealth::repairAll() {
   engineHealth = 1.0;
   zoneCrush = {0, 0, 0, 0, 0, 0, 0, 0, 0};
   suspBend = {0, 0, 0, 0};
+  wheelCamberRad = {0, 0, 0, 0};
+  wheelToeRad = {0, 0, 0, 0};
+  wheelDamage = {0, 0, 0, 0};
   wheelDetached = {false, false, false, false};
+  lampKilled = {false, false, false, false};
+  wheelWobblePhase = 0.0;
   windscreenCrack = 0.0;
   fluidLeakCoolant = false;
   fluidLeakOil = false;
@@ -139,7 +144,9 @@ void VehicleHealth::step(const Vehicle& v, double brakePedal, double throttlePed
   const double spd = std::abs(v.speed);
   const double rpmNorm = clamp01(v.rpm / std::max(1000.0, v.spec.limiterRpm));
 
-  // --- 1. Tyres (wear + heat + blowout) ---
+  // --- 1. Tyres (wear + heat + blowout) & bent-wheel wobble phase ---
+  const double frontOmega = 0.5 * (std::abs(v.wheels[0].omega) + std::abs(v.wheels[1].omega));
+  if (frontOmega > 0.05) wheelWobblePhase += frontOmega * h;
   for (int i = 0; i < 4; i++) {
     const WheelState& wh = v.wheels[static_cast<size_t>(i)];
     if (wheelDetached[static_cast<size_t>(i)]) continue;
@@ -252,11 +259,15 @@ VehicleHealthModifiers VehicleHealth::modifiers() const {
     if (brakeTemp[idx] > 380.0) brk *= std::max(0.38, 1.0 - (brakeTemp[idx] - 380.0) / 480.0);
     m.brakeMul[idx] = std::clamp(brk, 0.25, 1.0);
 
-    // Bent control arm weakens corner spring & induces steering pull (left corners pull left, right pull right)
-    m.springMul[idx] = std::max(0.35, 1.0 - suspBend[idx] * 0.55);
+    // Bent control arm weakens corner spring & induces steering pull + wheel-rotation wobble
+    const double bend = std::max(suspBend[idx], wheelDamage[idx]);
+    m.springMul[idx] = std::max(0.35, 1.0 - bend * 0.55);
     const double sideSign = (i % 2 == 0) ? -1.0 : 1.0;
     if (i < 2) {
-      pull += sideSign * suspBend[idx] * 0.12;
+      pull += sideSign * bend * 0.12 + wheelToeRad[idx] * 0.35;
+      if (bend > 0.15) {
+        pull += std::sin(wheelWobblePhase + i * 1.1) * bend * 0.045;
+      }
       if (tyreBlown[idx]) pull += sideSign * 0.08;
     }
   }
@@ -290,7 +301,13 @@ std::vector<std::string> VehicleHealth::activeAlerts() const {
     if (tyreBlown[static_cast<size_t>(i)]) { out.push_back("Tyre blowout"); break; }
   }
   for (int i = 0; i < 4; i++) {
-    if (suspBend[static_cast<size_t>(i)] > 0.30) { out.push_back("Suspension bent"); break; }
+    if (suspBend[static_cast<size_t>(i)] > 0.30 || wheelDamage[static_cast<size_t>(i)] > 0.30) {
+      out.push_back("Suspension bent");
+      break;
+    }
+  }
+  if (lampKilled[0] || lampKilled[1] || lampKilled[2] || lampKilled[3]) {
+    out.push_back("Exterior lamp damaged");
   }
   if (engineHealth < 0.25) out.push_back("Engine critical");
   return out;

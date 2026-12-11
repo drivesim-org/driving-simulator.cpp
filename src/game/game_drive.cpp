@@ -1683,9 +1683,12 @@ void Game::stepDrive(double dt) {
         localHits.push_back(LocalImpact{.lx = lp.x, .ly = std::max(0.25, lp.y), .lz = lp.z, .nx = ln.x, .ny = ln.y, .nz = ln.z, .speed = ch.speed, .impulse = ch.impulse, .pole = ch.pole, .roof = false});
       }
     }
-    // Rollover roof/pillar impact detection
+    // Rollover roof/pillar impact detection (asymmetric side bias from roll angle)
     if (v.lastBodyImpact > 2.6 && v.upright < 0.35) {
-      localHits.push_back(LocalImpact{.lx = 0.0, .ly = 1.44, .lz = 0.05, .nx = 0.0, .ny = -1.0, .nz = 0.0, .speed = v.lastBodyImpact, .impulse = v.spec.mass * v.lastBodyImpact * 0.5, .pole = false, .roof = true});
+      const double roofSide = (v.angVel[2] >= 0.0) ? -0.58 : 0.58;
+      localHits.push_back(LocalImpact{.lx = roofSide, .ly = 1.44, .lz = 0.05, .nx = 0.0, .ny = -1.0, .nz = 0.0,
+                                      .speed = v.lastBodyImpact, .impulse = v.spec.mass * v.lastBodyImpact * 0.5,
+                                      .pole = false, .roof = true, .geometry = ImpactGeometry::RolloverRoof});
       if (v.lastBodyImpact > impact) impact = v.lastBodyImpact;
     }
     // Crash-test physics: concrete wall / oncoming car / launch ramp / water-barrel burst
@@ -1758,6 +1761,7 @@ void Game::stepDrive(double dt) {
     vehicleHealth.step(v, pedal, d.throttle, effDt);
     if (damageRig) {
       damageRig->step(vehicleHealth, carPos, carQuat, effDt, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
+      damageRig->syncToHealth(vehicleHealth);
     }
   }
   d.brake = pedal;
