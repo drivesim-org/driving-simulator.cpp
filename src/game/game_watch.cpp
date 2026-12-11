@@ -54,9 +54,18 @@ void Game::startWatch(const WatchRequest& v) {
   if (!src || lesson || replay || (state != "map" && state != "drive" && state != "pause")) return;
   if (watcher) watcher->dispose();
   watcher = nullptr;
-  // (the trams and cars round the player go: those round the vehicle watched come – the tram itself with them)
+  // 3.0.0: keep an already-spawned watched bus alive instead of wiping it and forcing a phantom reload
+  bool alreadyHaveBus = false;
+  if (v.kind == "bus" && traffic) {
+    for (TrafficCar* c : traffic->cars)
+      if (c->bus && c->bus->trip == v.trip) {
+        alreadyHaveBus = true;
+        traffic->keepId = c->id;
+        break;
+      }
+  }
   clearRail();
-  traffic->clear();
+  if (!alreadyHaveBus) traffic->clear();
   WatchHost host;
   host.hud = [this] { return ui.querySelector(".hud"); };
   host.ui = ui;
@@ -65,7 +74,11 @@ void Game::startWatch(const WatchRequest& v) {
   host.rail = [this]() -> RailTraffic& { return *rail; };
   host.traffic = [this]() -> Traffic& { return *traffic; };
   host.lanes = lanes.get();
-  host.ready = [this](double x, double z) { return app.map->ready(x, z, 400) && !std::isnan(app.tiles->heightAt(x, z)); };
+  // 3.0.0: 140 m chunk check + never block permanently when a tile is outside coverage or failed to load
+  host.ready = [this](double x, double z) {
+    if (!app.map->ready(x, z, 140)) return false;
+    return !app.tiles->covers(x, z) || app.tiles->lost(x, z) || !std::isnan(app.tiles->heightAt(x, z));
+  };
   host.ground = [this](double x, double z) { return groundHeight(x, z); };
   host.takeOver = [this](const WatchRequest& w, const TakeOver& at) { takeOverWatched(w, at); };
   host.back = [this] { endWatch(); };
@@ -424,6 +437,7 @@ void Game::watchView() {
 
 void Game::watchCamera(Camera& cam, double dt) {
   WatchView& w = *watcher;
+  w.syncPose();
   if (w.view == "free") {
     // (the game's free camera, going along with what is watched)
     const Vector3 centre(w.at.x, w.at.y, w.at.z);

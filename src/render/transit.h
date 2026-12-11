@@ -209,7 +209,7 @@ class TransitScene {
   void dropTrack(TrackView& t);
   void arrive(PlaceView& v, int i, double time, bool already);
   std::vector<Door> openDoors(const PlaceView& v, const std::vector<const TrafficCar*>& buses) const;
-  std::vector<std::array<double, 2>> tramDoors(const RailVehicle& rv) const;
+  std::vector<std::array<double, 2>> tramDoors(const RailVehicle& rv, int sideMode = 1) const;
   void movePeople(double time, double dt, const std::vector<const TrafficCar*>& buses);
 
   World& world;

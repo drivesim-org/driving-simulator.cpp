@@ -84,7 +84,9 @@ std::optional<Spot> Watcher::spotOfTrip(const TripState& trip) {
 
 void Watcher::update(double dt) {
   clock_ += dt;
-  if (clock_ - tripAt_ > 0.5 || tripAt_ < 0) {
+  const bool haveVehicle = (req.kind == "tram" ? tram() != nullptr : bus() != nullptr);
+  // 3.0.0: while following the timetable phantom (!haveVehicle), refresh every frame for silky 60 FPS motion instead of 2 Hz snaps
+  if (!haveVehicle || clock_ - tripAt_ > 0.5 || tripAt_ < 0) {
     tripAt_ = clock_;
     trip_ = timetableTrip();
     const std::optional<Spot> s = trip_ ? spotOfTrip(*trip_) : std::nullopt;
@@ -105,7 +107,7 @@ void Watcher::update(double dt) {
     // (the traffic of the trams did not bring it – it has enough about: it is put on its tracks here)
     if (!tram && spot_ && trip_ && h_.ready(spot_->x, spot_->z)) {
       waited_ += dt;
-      if (waited_ > 3) {
+      if (waited_ > 1.5) {
         waited_ = 0;
         tram = placeTram(rail, *trip_);
       }
@@ -123,21 +125,61 @@ void Watcher::update(double dt) {
         }
     if (!bus && spot_ && trip_ && h_.ready(spot_->x, spot_->z)) bus = placeBus(traffic);
     busId_ = bus ? bus->id : 0;
+    traffic.keepId = busId_;
   }
-  // where it is now
-  if (locate()) {
+  // where it is now (with smooth handover between phantom and newly spawned physical vehicle)
+  const WatchAt prev = at;
+  const bool prevReady = atReady_;
+  const bool realNow = locate();
+  if (realNow) {
+    if (prevReady && !wasReal_) {
+      const double jump = std::hypot(at.x - prev.x, at.z - prev.z);
+      if (jump > 0.1 && jump < 45.0) {
+        blendX_ = prev.x - at.x;
+        blendY_ = prev.y - at.y;
+        blendZ_ = prev.z - at.z;
+        blendYaw_ = wrapAngle(prev.yaw - at.yaw);
+        blendLeft_ = 0.45;
+      }
+    }
+    if (blendLeft_ > 0 && dt > 0) {
+      blendLeft_ = std::max(0.0, blendLeft_ - dt);
+      const double decay = std::exp(-dt * 9.0);
+      blendX_ *= decay;
+      blendY_ *= decay;
+      blendZ_ *= decay;
+      blendYaw_ *= decay;
+      if (blendLeft_ <= 0) blendX_ = blendY_ = blendZ_ = blendYaw_ = 0;
+    }
+    atReady_ = true;
+    wasReal_ = true;
     // the traffic comes and goes round its last car (behind it, a "player" is in nobody's way)
     if (RailVehicle* tram = this->tram()) {
       const RailCar& r = tram->cars.back();
       setGhost(r.x, r.y, r.z, r.yaw);
     } else if (TrafficCar* bus = this->bus()) setGhost(bus->x, bus->y, bus->z, bus->yaw);
   } else if (spot_) {
-    at.x = spot_->x;
-    at.z = spot_->z;
-    at.yaw = spot_->yaw;
     const double gy = h_.ground(spot_->x, spot_->z);
-    at.y = std::isfinite(gy) ? gy : at.y;
-    setGhost(spot_->x, at.y, spot_->z, spot_->yaw);
+    const double ty = std::isfinite(gy) ? gy : (atReady_ ? at.y : 0.0);
+    if (!atReady_ || std::hypot(spot_->x - at.x, spot_->z - at.z) > 60.0) {
+      at.x = spot_->x;
+      at.y = ty;
+      at.z = spot_->z;
+      at.yaw = spot_->yaw;
+      atReady_ = true;
+    } else {
+      const double kp = dt > 0 ? 1.0 - std::exp(-dt * 12.0) : 1.0;
+      const double ky = dt > 0 ? 1.0 - std::exp(-dt * 7.0) : 1.0;
+      const double ka = dt > 0 ? 1.0 - std::exp(-dt * 6.0) : 1.0;
+      at.x += (spot_->x - at.x) * kp;
+      at.z += (spot_->z - at.z) * kp;
+      at.y += (ty - at.y) * ky;
+      at.yaw = wrapAngle(at.yaw + wrapAngle(spot_->yaw - at.yaw) * ka);
+    }
+    wasReal_ = false;
+    blendLeft_ = 0;
+    blendX_ = blendY_ = blendZ_ = blendYaw_ = 0;
+    setGhost(at.x, at.y, at.z, at.yaw);
   }
 }
 
@@ -167,10 +209,10 @@ bool Watcher::locate() {
   }
   if (const TrafficCar* bus = this->bus()) {
     // (as it is drawn: eased through the corners of its way – sim/smoothpose.ts)
-    at.x = bus->drawn ? bus->drawn->x : bus->x;
-    at.y = bus->y;
-    at.z = bus->drawn ? bus->drawn->z : bus->z;
-    at.yaw = bus->drawn ? bus->drawn->yaw : bus->yaw;
+    at.x = (bus->drawn ? bus->drawn->x : bus->x) + blendX_;
+    at.y = bus->y + blendY_;
+    at.z = (bus->drawn ? bus->drawn->z : bus->z) + blendZ_;
+    at.yaw = wrapAngle((bus->drawn ? bus->drawn->yaw : bus->yaw) + blendYaw_);
     return true;
   }
   return false;
@@ -208,27 +250,95 @@ RailVehicle* Watcher::placeTram(RailTraffic& rail, const TripState& trip) {
 
 TrafficCar* Watcher::placeBus(Traffic& traffic) {
   const std::optional<Spot>& s = spot_;
+  if (!s || !h_.lanes) return nullptr;
   BusLines* lines = h_.source->busLines();
   const BusLine* line = lines && req.line >= 0 && static_cast<size_t>(req.line) < lines->lines.size() ? lines->lines[static_cast<size_t>(req.line)] : nullptr;
-  if (!s || !line || !s->k) return nullptr;
-  if (*s->k < 0 || static_cast<size_t>(*s->k) >= line->ways.size()) return nullptr;
-  const int w = line->ways[static_cast<size_t>(*s->k)];
-  if (w < 0) return nullptr;
-  const LaneGraph::EdgeLanes* el = h_.lanes->edgeLanes[w >> 1];
-  static const std::vector<Lane*> none;
-  const std::vector<Lane*>& lanes = el ? ((w & 1) == 0 ? el->fwd : el->back) : none;
+
+  auto pickLaneOn = [&](int w, bool allowOpposite) -> Lane* {
+    if (w < 0) return nullptr;
+    const int eid = w >> 1;
+    if (eid < 0 || static_cast<size_t>(eid) >= h_.lanes->edgeLanes.size()) return nullptr;
+    const LaneGraph::EdgeLanes* el = h_.lanes->edgeLanes[static_cast<size_t>(eid)];
+    if (!el) return nullptr;
+    auto pick = [](const std::vector<Lane*>& ls) -> Lane* {
+      for (Lane* l : ls)
+        if (l && l->idx == 0 && l->len >= 0.5) return l;
+      for (Lane* l : ls)
+        if (l && l->len >= 0.5) return l;
+      return nullptr;
+    };
+    if (Lane* l = pick((w & 1) == 0 ? el->fwd : el->back)) return l;
+    if (allowOpposite) return pick((w & 1) == 0 ? el->back : el->fwd);
+    return nullptr;
+  };
+
   Lane* lane = nullptr;
-  for (Lane* l : lanes)
-    if (l->idx == 0) {
-      lane = l;
-      break;
+  int useK = s->k ? *s->k : 0;
+  // Tier 1: exact route way at spot->k
+  if (line && s->k && *s->k >= 0 && static_cast<size_t>(*s->k) < line->ways.size()) {
+    lane = pickLaneOn(line->ways[static_cast<size_t>(*s->k)], false);
+  }
+  // Tier 2: adjacent route ways (k +/- 1..4), or nearest loaded way on the bus line when spot->k was lost in betweenPlaces()
+  if (!lane && line && !line->ways.empty()) {
+    if (s->k) {
+      for (int off = 1; off <= 4 && !lane; off++) {
+        for (int dir : {1, -1}) {
+          const int kk = *s->k + off * dir;
+          if (kk >= 0 && static_cast<size_t>(kk) < line->ways.size()) {
+            if (Lane* l = pickLaneOn(line->ways[static_cast<size_t>(kk)], false)) {
+              lane = l;
+              useK = kk;
+              break;
+            }
+          }
+        }
+      }
+    } else {
+      double bestD2 = 90.0 * 90.0;
+      for (size_t kk = 0; kk < line->ways.size(); kk++) {
+        Lane* l = pickLaneOn(line->ways[kk], false);
+        if (!l || !l->edge) continue;
+        PolyProjection pr;
+        projectOnPolyline(l->edge->pl, s->x, s->z, pr);
+        if (pr.d2 < bestD2) {
+          bestD2 = pr.d2;
+          lane = l;
+          useK = static_cast<int>(kk);
+        }
+      }
     }
-  if (!lane && !lanes.empty()) lane = lanes[0];
-  if (!lane) return nullptr;
+  }
+  // Tier 3: allow opposite direction on exact way (contraflow / one-way bus corridors)
+  if (!lane && line && s->k && *s->k >= 0 && static_cast<size_t>(*s->k) < line->ways.size()) {
+    lane = pickLaneOn(line->ways[static_cast<size_t>(*s->k)], true);
+  }
+  // Tier 4: nearest drivable lane within 90 m aligned best with s->yaw
+  if (!lane) {
+    double bestScore = 1e9;
+    const double fx = -std::sin(s->yaw), fz = -std::cos(s->yaw);
+    PolySample smp;
+    for (Lane* l : h_.lanes->lanes) {
+      if (!l || !l->edge || l->len < 1.0) continue;
+      PolyProjection pr;
+      projectOnPolyline(l->edge->pl, s->x, s->z, pr);
+      if (pr.d2 > 90.0 * 90.0) continue;
+      samplePolyline(l->edge->pl, pr.s, smp);
+      const double dirSign = l->dir > 0 ? 1.0 : -1.0;
+      const double dot = smp.tx * dirSign * fx + smp.tz * dirSign * fz;
+      const double score = std::sqrt(pr.d2) + (dot < 0 ? 25.0 : 0.0);
+      if (score < bestScore) {
+        bestScore = score;
+        lane = l;
+      }
+    }
+  }
+  if (!lane || !lane->edge) return nullptr;
   PolyProjection proj;
   projectOnPolyline(lane->edge->pl, s->x, s->z, proj);
   const double along = lane->dir > 0 ? proj.s - lane->s0 : lane->s0 - proj.s;
-  TrafficCar* car = traffic.addCar(*lane, std::max(1.0, std::min(lane->len - 1, along)), true, BusOnLine{.ref = req.ref, .to = req.dest, .index = req.line, .k = *s->k, .off = 0});
+  const double pad = std::min(1.0, lane->len * 0.45);
+  const double safeAlong = std::clamp(along, pad, std::max(0.0, lane->len - pad));
+  TrafficCar* car = traffic.addCar(*lane, safeAlong, true, BusOnLine{.ref = req.ref, .to = req.dest, .index = req.line, .k = useK, .off = line && s->k ? 0 : 1});
   if (!car) return nullptr;
   // (it drives off at once if it is under way, not at a crawl – and keeps to its trip's times)
   car->v = trip_ && trip_->standing ? 0 : car->v;
@@ -279,6 +389,21 @@ std::optional<WatchSeat> Watcher::seat() const {
   return WatchSeat{.fwd = length_ / 2 - 1.1, .up = 2.3, .left = 0.65};
 }
 // --- end v223/b ---
+
+dom::El watchHideButton(bool hidden, const std::string& label, const std::function<void()>& toggle) {
+  El b = el("button", "btn ghost wb-hide", hidden ? "▾" : "▴");
+  b.type("button");
+  b.title(label);
+  b.setAttribute("aria-label", label);
+  b.onclick([toggle](dom::Event& e) {
+    e.stopPropagation();
+    if (toggle) {
+      const std::function<void()> fn = toggle;
+      fn();
+    }
+  });
+  return b;
+}
 
 dom::El watchCamButton(const std::string& view, const std::function<std::string(const std::string&)>& t, const std::function<void()>& next) {
   const std::string name = t(view == "cockpit" ? "viewCockpit" : view == "free" ? "viewFree" : view == "passenger" ? "cam.passenger" : "viewChase");
@@ -375,7 +500,7 @@ void Watcher::showBar() {
                            : trip->standing     ? t("transitAt", {{"stop", stopName(trip->from)}})
                                                 : t("transitNext", {{"stop", stopName(trip->to)}, {"min", std::max(0.0, jsRound((trip->until - h_.source->now().s) / 60))}});
   const std::string waiting = !tram() && !bus() ? t("watchWaiting") : "";
-  const std::string text = req.ref + "|" + req.dest + "|" + next + "|" + waiting + "|" + h_.lang() + "|" + view;
+  const std::string text = req.ref + "|" + req.dest + "|" + next + "|" + waiting + "|" + h_.lang() + "|" + view + "|" + (barHidden_ ? "1" : "0");
   if (bar_ && text == barText_) return;
   barText_ = text;
   const El hud = h_.hud();
@@ -387,11 +512,26 @@ void Watcher::showBar() {
     hud.addClass("watching");
   }
   const El b = bar_;
+  b.toggleClass("collapsed", barHidden_);
   b.replaceChildren();
   const std::string colour = lineColour(req.kind, req.ref, {req.colour});
   El badge = el("span", "bm-line " + req.kind, req.ref.empty() ? "?" : req.ref);
   badge.style("background", colour);
   badge.style("color", textOn(colour));
+  El hideBtn = watchHideButton(barHidden_, t(barHidden_ ? "watchShowBar" : "watchHideBar"), [this] {
+    barHidden_ = !barHidden_;
+    showBar();
+  });
+  if (barHidden_) {
+    badge.onclick([this](dom::Event& e) {
+      e.stopPropagation();
+      barHidden_ = false;
+      showBar();
+    });
+    El camBtn = watchCamButton(view, [this](const std::string& k) { return t(k); }, h_.nextView);
+    b.append(badge, camBtn, hideBtn);
+    return;
+  }
   El what = el("div", "wb-text");
   El title = el("b", "", t(req.kind == "tram" ? "transitTram" : "transitBus") + " " + req.ref + " → " + req.dest);
   const std::string second = waiting.empty() ? t("watchHint") : waiting;
@@ -412,7 +552,7 @@ void Watcher::showBar() {
   });
   // (v223/b, issue #6 item 3: the camera's mode – as the camera key does, V; text: the mode now)
   El camBtn = watchCamButton(view, [this](const std::string& k) { return t(k); }, h_.nextView);
-  b.append(badge, what, take, back, camBtn);
+  b.append(badge, what, take, back, camBtn, hideBtn);
 }
 
 void Watcher::ask() {
@@ -481,10 +621,14 @@ void Watcher::take() {
 
 void Watcher::dispose() {
   closeDialog();
-  // (the tram watched is one of the traffic's again)
+  // (the tram or bus watched is one of the traffic's again)
   if (req.kind == "tram" && tramId_ && h_.rail) {
     RailTraffic& rail = h_.rail();
     if (rail.keepId == tramId_) rail.keepId = 0;
+  }
+  if (req.kind == "bus" && busId_ && h_.traffic) {
+    Traffic& traffic = h_.traffic();
+    if (traffic.keepId == busId_) traffic.keepId = 0;
   }
   if (bar_) {
     if (El parent = bar_.parentElement()) parent.removeClass("watching");

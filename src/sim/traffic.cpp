@@ -1388,9 +1388,10 @@ void Traffic::update(double dt, const PlayerState& player) {
   // --- 2.6 lane x: end ---
   for (int i = static_cast<int>(cars.size()) - 1; i >= 0; i--) {
     TrafficCar* car = cars[static_cast<size_t>(i)];
+    const bool kept = keepId != 0 && car->id == keepId;
     const double d = jsHypot(car->x - player.x, car->z - player.z);
-    if (d > spawnRadius + 110 || car->stuck > 45 || (car->crashed > 0 && (car->crashed -= dt) <= 0 && d > 60) ||
-        (car->bus && car->bus->retired && car->bus->dwell <= 0 && d > 120)) {
+    if (!kept && (d > spawnRadius + 110 || car->stuck > 45 || (car->crashed > 0 && (car->crashed -= dt) <= 0 && d > 60) ||
+                  (car->bus && car->bus->retired && car->bus->dwell <= 0 && d > 120))) {
       remove(car);
       continue;
     }
@@ -1812,12 +1813,17 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   if (car.v < 0.05 && acc <= 0) car.v = 0;
   // (2.4, N5: waiting before an approach with arrow signals of its own – whose cycle is longer by their phases – for
   // the red of its turn is not being stuck)
-  bool redArrow = false;
-  if (car.lane && car.next && car.lane->armTo && car.lane->armTo->turnLamps() && car.lane->to && car.lane->to->sc >= 0) {
-    const int st = signals.get(car.lane->to->sc, car.lane->armTo->groupFor(car.next->turn));
-    redArrow = st == SIG_RED || st == SIG_RED_AMBER;
+  bool redSignal = false;
+  if (car.lane && car.lane->to && car.lane->to->sc >= 0) {
+    if (car.next && car.lane->armTo && car.lane->armTo->turnLamps()) {
+      const int st = signals.get(car.lane->to->sc, car.lane->armTo->groupFor(car.next->turn));
+      redSignal = st == SIG_RED || st == SIG_RED_AMBER;
+    } else if (car.lane->armTo) {
+      const int st = signals.get(car.lane->to->sc, car.lane->armTo->sg);
+      redSignal = st == SIG_RED || st == SIG_RED_AMBER;
+    }
   }
-  car.stuck = car.v < 0.1 && !redArrow ? car.stuck + dt : 0;
+  car.stuck = car.v < 0.1 && !redSignal && !(keepId != 0 && car.id == keepId) ? car.stuck + dt : 0;
   const double ds = car.v * dt;
   car.wheelSpin += ds / 0.31;
   if (car.past) pastBlocks.slide(car, ds, dt);
@@ -1854,6 +1860,13 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
         next = nextFor(car.bus && car.bus->line ? &*car.bus->line : nullptr, *car.lane, carp);
       }
       if (!next) {
+        if (keepId != 0 && car.id == keepId) {
+          // 3.0.0: watched bus reached a chunk edge or stub – wait cleanly for adjacent road chunk rather than self-destructing
+          car.s = std::max(0.0, car.lane->len - 0.15);
+          car.v = 0;
+          car.stuck = 0;
+          break;
+        }
         // dead end of the map: leave the simulation
         car.s = car.lane->len;
         car.stuck = 100;

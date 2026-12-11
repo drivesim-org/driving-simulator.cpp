@@ -191,6 +191,8 @@ struct RailVehicle {
   std::string trip;
   /** its passenger doors: 0 shut … 1 open (shut if not said) – they take DOOR_TIME to open or close */
   double doors = 0;
+  /** 3.0.0: which side's doors open (+1 = right side default at normal stops, -1 = left island platform, 0 = both sides) */
+  int doorSide = 1;
   /** its trip has ended (at the last stop of its timetable): it goes as soon as the player is not close by */
   bool retire = false;
   /** the speed it keeps to so as to be at its next stop on time (m/s, by the timetable – Infinity: none), and when that is worked out again (s) */

@@ -612,8 +612,11 @@ double paceFor(double dist, double time, double ramp) {
 std::unique_ptr<RailSchedule> tramSchedule(TramScheduleHost h) { return std::make_unique<TramSchedule>(std::move(h)); }
 
 void resyncBuses(Traffic& traffic) {
-  for (size_t i = traffic.cars.size(); i-- > 0;)
-    if (traffic.cars[i]->bus && !traffic.cars[i]->bus->trip.empty()) traffic.removeCar(traffic.cars[i]);
+  for (size_t i = traffic.cars.size(); i-- > 0;) {
+    TrafficCar* c = traffic.cars[i];
+    if (traffic.keepId != 0 && c->id == traffic.keepId) continue;
+    if (c->bus && !c->bus->trip.empty()) traffic.removeCar(c);
+  }
   if (traffic.busSchedule) traffic.busSchedule->reset();
 }
 

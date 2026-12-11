@@ -303,6 +303,8 @@ class Traffic {
   BusSchedule* busSchedule = nullptr;
   int targetCount = 24;
   double spawnRadius = 330;
+  /** 3.0.0: id of a watched bus/vehicle that must never be despawned by stuck/range/resync while observed */
+  int64_t keepId = 0;
   // --- 2.6 lane x: more or less traffic in a part of the world (an area's rule "traffic", patch/arearules.h) ---
   /**
    * How much traffic a place has, times what `targetCount` asks for (null: 1 everywhere).  A car comes into being at

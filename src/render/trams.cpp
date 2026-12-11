@@ -455,7 +455,7 @@ MaterialPtr RailActors::displayMaterial(const std::string& text) {
   return m;
 }
 
-void RailActors::placeLeaves(Shown& s, double open) {
+void RailActors::placeLeaves(Shown& s, double open, int doorSide) {
   const double out = LEAF_OUT * ease(open / 0.25);
   // (sliding starts when a leaf is clear of the wall)
   const double slide = LEAF_SLIDE * ease((open - 0.2) / 0.8);
@@ -467,7 +467,8 @@ void RailActors::placeLeaves(Shown& s, double open) {
       const int way = LEAF_GROUPS[k][1];
       Mesh& leaf = *p.doors->leaves[k];
       leaf.visible = open > 0;
-      leaf.position.set(side * out, 0, way * slide);
+      const bool active = (doorSide == 0) || (doorSide > 0 ? side > 0 : side < 0);
+      leaf.position.set(active ? side * out : 0.0, 0, active ? way * slide : 0.0);
       leaf.updateMatrix();
     }
   }
@@ -595,7 +596,7 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         const ModelLod lod = (isPlayerTram && u == 0) ? ModelLod::Full : VehicleStream::pickLod(dist, false);
         const bool ok = rig.sync(assetId, lod, -1, nullptr);
         if (ok) {
-          rig.setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0));
+          rig.setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0), v.doorSide);
         } else {
           allOk = false;
         }
@@ -636,9 +637,10 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
     // --- lane perf: end ---
     // the doors: only when they have moved since the last picture
     const double open = far ? 0.0 : std::max(0.0, std::min(1.0, v.doors));
-    if (s.doorsAt != open) {
+    if (s.doorsAt != open || s.doorSideAt != v.doorSide) {
       s.doorsAt = open;
-      placeLeaves(s, open);
+      s.doorSideAt = v.doorSide;
+      placeLeaves(s, open, v.doorSide);
     }
     // the line and its destination over the windscreen (and at the back of the last car)
     const RailLine* line = v.line && v.line->index >= 0 && v.line->index < static_cast<int>(lines.size()) ? &lines[static_cast<size_t>(v.line->index)] : nullptr;

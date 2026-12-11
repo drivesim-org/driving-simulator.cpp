@@ -711,7 +711,19 @@ std::vector<TransitScene::Door> TransitScene::openDoors(const PlaceView& v, cons
       if (rv->doors < 0.9 || std::abs(rv->speed) > 0.05) continue;
       const RailCar& c0 = rv->cars[0];
       if (std::hypot(c0.x - px, c0.z - pz) > 120) continue;
-      for (const auto& [dx, dz] : tramDoors(*rv)) out.push_back(Door{static_cast<double>(rv->id) * 16 + static_cast<double>(out.size()), dx, dz});
+      // 3.0.0: trams normally open right-side doors only; allow left/both only if the stop platform is strictly on the left/both or explicitly set on the tram
+      int sideMode = rv->doorSide;
+      if (sideMode == 1 && !v.spots.empty()) {
+        const double rx = std::cos(c0.yaw), rz = -std::sin(c0.yaw);
+        int rightCount = 0, leftCount = 0;
+        for (const Spot& sp : v.spots) {
+          const double d = (sp.x - c0.x) * rx + (sp.z - c0.z) * rz;
+          if (d > 0.6) rightCount++;
+          else if (d < -0.6) leftCount++;
+        }
+        if (leftCount > 0 && rightCount == 0) sideMode = -1;
+      }
+      for (const auto& [dx, dz] : tramDoors(*rv, sideMode)) out.push_back(Door{static_cast<double>(rv->id) * 16 + static_cast<double>(out.size()), dx, dz});
     }
   }
   for (const TrafficCar* b : buses) {
@@ -727,7 +739,7 @@ std::vector<TransitScene::Door> TransitScene::openDoors(const PlaceView& v, cons
   return out;
 }
 
-std::vector<std::array<double, 2>> TransitScene::tramDoors(const RailVehicle& rv) const {
+std::vector<std::array<double, 2>> TransitScene::tramDoors(const RailVehicle& rv, int sideMode) const {
   std::vector<std::array<double, 2>> out;
   const std::vector<CarRole>& roles = carLayout(*rv.consist);
   for (size_t i = 0; i < rv.cars.size(); i++) {
@@ -736,6 +748,8 @@ std::vector<std::array<double, 2>> TransitScene::tramDoors(const RailVehicle& rv
     const double co = std::cos(c.yaw);
     for (const double along : {-0.25, 0.25}) {
       for (const double side : {-1.0, 1.0}) {
+        if (sideMode > 0 && side < 0) continue;
+        if (sideMode < 0 && side > 0) continue;
         const double a = along * roles[i].len;
         const double r = side * (rv.consist->width / 2 + 0.35);
         out.push_back({c.x - s * a + co * r, c.z - co * a - s * r});

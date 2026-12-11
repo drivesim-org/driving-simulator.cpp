@@ -133,17 +133,23 @@ bool MapLoader::isLoaded(const std::string& key) const {
 }
 
 std::vector<std::string> MapLoader::around(double x, double z, double radius) const {
-  std::vector<std::string> out;
-  if (!chunks_) return out;
+  std::vector<std::pair<double, std::string>> ranked;
+  if (!chunks_) return {};
   for (int cx = gridIndex(x - radius, CHUNK); cx <= gridIndex(x + radius, CHUNK); cx++) {
     for (int cz = gridIndex(z - radius, CHUNK); cz <= gridIndex(z + radius, CHUNK); cz++) {
       if (!chunks_->has(cx, cz)) continue;
       // (the point of the chunk nearest to the place)
       const double nx = jsMax(gridStart(cx, CHUNK), jsMin(gridStart(cx + 1, CHUNK), x));
       const double nz = jsMax(gridStart(cz, CHUNK), jsMin(gridStart(cz + 1, CHUNK), z));
-      if (jsHypot(nx - x, nz - z) <= radius) out.push_back(chunkKey(cx, cz));
+      const double d = jsHypot(nx - x, nz - z);
+      if (d <= radius) ranked.emplace_back(d, chunkKey(cx, cz));
     }
   }
+  // 3.0.0: load the chunk directly under the viewer/watched bus FIRST instead of far corner chunks
+  std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<std::string> out;
+  out.reserve(ranked.size());
+  for (auto& [d, k] : ranked) out.push_back(std::move(k));
   return out;
 }
 

@@ -93,8 +93,8 @@ class ExpVehicleRig {
   /** Animate bus doors [0..1] and wheelchair ramp [0..1]. */
   void setBusDoors(double open, double ramp = 0.0);
 
-  /** Animate tram sliding doors [0..1] and pantograph raise [0..1]. */
-  void setTramState(double doorsOpen, double pantoUp);
+  /** Animate tram sliding doors [0..1] (side: +1 right default, -1 left, 0 both) and pantograph raise [0..1]. */
+  void setTramState(double doorsOpen, double pantoUp, int doorSide = 1);
 
   /** Animate crane joints (mobile, loader, or tower crane). */
   void setCraneState(const std::string& type, const ExpCranePose& p);

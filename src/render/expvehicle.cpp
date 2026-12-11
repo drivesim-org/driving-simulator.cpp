@@ -1206,13 +1206,16 @@ void ExpVehicleRig::setBusDoors(double open, double ramp) {
   }
 }
 
-void ExpVehicleRig::setTramState(double doorsOpen, double pantoUp) {
+void ExpVehicleRig::setTramState(double doorsOpen, double pantoUp, int doorSide) {
   if (!active()) return;
-  const double d = std::clamp(doorsOpen, 0.0, 1.0);
-  const double pop = std::min(1.0, d / 0.28);
-  const double slide = std::clamp((d - 0.18) / 0.82, 0.0, 1.0);
+  const double dAll = std::clamp(doorsOpen, 0.0, 1.0);
   for (const TramLeaf& lf : tramLeaves_) {
     if (!lf.p.ok()) continue;
+    // 3.0.0: open only the active platform side (+1 right default, -1 left, 0 both)
+    const bool sideActive = (doorSide == 0) || (doorSide > 0 ? lf.side > 0 : lf.side < 0);
+    const double d = sideActive ? dAll : 0.0;
+    const double pop = std::min(1.0, d / 0.28);
+    const double slide = std::clamp((d - 0.18) / 0.82, 0.0, 1.0);
     if (lf.fold) {
       // DUEWAG N8C folding doors swing inward around their vertical hinge shaft
       Quaternion q;
@@ -1227,7 +1230,8 @@ void ExpVehicleRig::setTramState(double doorsOpen, double pantoUp) {
   for (const Pivot& st : tramSteps_) {
     if (!st.ok()) continue;
     const double side = st.basePos.x < 0 ? -1.0 : 1.0;
-    st.g->position.x = st.basePos.x + side * d * 0.22;
+    const bool sideActive = (doorSide == 0) || (doorSide > 0 ? side > 0 : side < 0);
+    st.g->position.x = st.basePos.x + side * (sideActive ? dAll : 0.0) * 0.22;
   }
   const double p = std::clamp(pantoUp, 0.0, 1.0);
   if (pantoLower_.ok()) {

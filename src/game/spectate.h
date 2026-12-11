@@ -115,6 +115,8 @@ class WatchView {
   virtual void step(double dt, const Controls& c) = 0;
   virtual void camera(Camera& cam, const Controls& c, double dt) = 0;
   virtual void dispose() = 0;
+  /** 3.0.0: refresh `at` from live vehicle pose right before free/chase camera renders (eliminates 1-frame lag). */
+  virtual void syncPose() {}
 
   // --- v223/b (issue #6 item 3): the camera modes of the game while watching – the same key (V) and button (Camera) ---
   /** "cockpit" (the seat of what is watched – a person's own eyes) | "chase" (behind and above, as the player looks round) | "free" (the game's free camera, going along)
@@ -152,6 +154,7 @@ class Watcher : public WatchView {
 
   /** The camera: behind and above the vehicle, turned and moved as the player looks round. */
   void camera(Camera& cam, const Controls& c, double dt) override;
+  void syncPose() override { (void)locate(); }
 
   /** Watching ends: the bar and any question go. */
   void dispose() override;
@@ -178,7 +181,14 @@ class Watcher : public WatchView {
   double waited_ = 0;
   dom::El bar_;
   std::string barText_;
+  /** 3.0.0: collapse/hide the info banner into a tiny corner pill */
+  bool barHidden_ = false;
   dom::El dialog_;
+  /** 3.0.0: smooth phantom motion & phantom->real vehicle handover without camera snaps */
+  bool atReady_ = false;
+  bool wasReal_ = false;
+  double blendX_ = 0, blendY_ = 0, blendZ_ = 0, blendYaw_ = 0;
+  double blendLeft_ = 0;
   /** the controls as they were when watching began (and after "keep watching"): a change is a touch */
   struct Base {
     double handbrake = 0;
@@ -218,5 +228,8 @@ class Watcher : public WatchView {
   /** Take the vehicle over: where it is, the stop it stands at or runs to next – a bus with its line's ways from here on. */
   void take();
 };
+
+/** 3.0.0: compact hide/show toggle button shared by Watcher and PointWatcher banners. */
+dom::El watchHideButton(bool hidden, const std::string& label, const std::function<void()>& toggle);
 
 }  // namespace fs

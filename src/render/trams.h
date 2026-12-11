@@ -100,6 +100,7 @@ class RailActors {
     std::vector<std::shared_ptr<ExpVehicleRig>> expRigs;
     bool expHidden = false;
     double doorsAt = -1;
+    int doorSideAt = 1;
     /** (2.6 lane perf) drawn as far off: doors shut, no displays */
     bool far = false;
   };
@@ -120,7 +121,7 @@ class RailActors {
   GeometryPtr carGeometry(const Consist& c, int kind, const CarRole& role, bool coupler, const std::string& mode = "none");
   GeometryPtr leafGeometry(const Consist& c, int kind, const CarRole& role, int side, int way);
   MaterialPtr displayMaterial(const std::string& text);
-  static void placeLeaves(Shown& s, double open);
+  static void placeLeaves(Shown& s, double open, int doorSide = 1);
 };
 
 }  // namespace fs

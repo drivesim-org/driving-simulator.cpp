@@ -72,6 +72,7 @@ class PointWatcher : public WatchView {
   void step(double dt, const Controls& c) override;
   /** Behind and above it, turned and moved as the player looks round. */
   void camera(Camera& cam, const Controls& c, double dt) override;
+  void syncPose() override { update(); }
   void dispose() override;
 
   /** (v223/b) */
@@ -85,6 +86,8 @@ class PointWatcher : public WatchView {
   PointWatchHost h_;
   bool gone_ = false;
   bool camReady_ = false;
+  bool barHidden_ = false;
+  double offX_ = 0, offY_ = 0, offZ_ = 0;
   dom::El bar_;
   dom::El sub_;
   dom::El dialog_;

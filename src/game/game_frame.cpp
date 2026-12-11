@@ -391,7 +391,9 @@ void Game::frameStep(double now) {
   if (state == "placing") app.map->update(spawn->x, spawn->z, 40);
   else if (vehicle && state != "menu" && state != "loading") {
     const std::array<double, 2> f = focus();
-    app.map->update(f[0], f[1], state == "drive" ? 5 : 25);
+    // 3.0.0: boost road-chunk parsing budget while watching so observed buses spawn quickly instead of staying phantoms
+    const double mapBudget = state == "drive" ? (watcher ? 18.0 : 5.0) : 25.0;
+    app.map->update(f[0], f[1], mapBudget);
   }
   if (signalsDirty && time - signalsBuilt > 0.6) {
     signalsDirty = false;
@@ -432,11 +434,12 @@ void Game::frameStep(double now) {
       double done = 0;
       for (int i = 0; i < n && state == "drive"; i++) {
         time += sub;
+        gameClock.tick(sub);
         stepDrive(sub);
         done += sub;
         if (plat::nowMs() - t0 > 28) break;
       }
-      gameClock.tick(done);
+      (void)done;
     } else {
       stepDrive(dt);
       gameClock.tick(dt);

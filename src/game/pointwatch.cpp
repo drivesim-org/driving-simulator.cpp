@@ -108,6 +108,7 @@ void PointWatcher::closeDialog() {
 }
 
 void PointWatcher::camera(Camera& cam, const Controls& c, double dt) {
+  update();
   const WatchAt& a = at;
   // (v223/b, issue #6 item 3: its seat – a person's own eyes; the free camera is the game's – Game::updateCamera)
   if (view == "cockpit" && target_.seat) {
@@ -121,21 +122,26 @@ void PointWatcher::camera(Camera& cam, const Controls& c, double dt) {
   const double yaw = a.yaw + c.lookYaw;
   const double lift = std::max(0.05, std::min(1.45, 0.35 - c.lookPitch));
   const double dist = std::max(target_.length / 2 + keep, std::min(220.0, c.lookZoom * (target_.length < 1.5 ? 0.6 : 1.7)));
-  double tx = a.x + std::sin(yaw) * dist * std::cos(lift);
-  double ty = a.y + 1.8 + dist * std::sin(lift);
-  double tz = a.z + std::cos(yaw) * dist * std::cos(lift);
-  const double g = h_.ground(tx, tz);
-  if (std::isfinite(g)) ty = std::max(ty, g + 1.5);
+  const double wx = std::sin(yaw) * dist * std::cos(lift);
+  const double wy = 1.8 + dist * std::sin(lift);
+  const double wz = std::cos(yaw) * dist * std::cos(lift);
   if (!camReady_) {
-    cam.position.set(tx, ty, tz);
+    offX_ = wx;
+    offY_ = wy;
+    offZ_ = wz;
     camReady_ = true;
   } else {
     const double k = 1 - std::exp(-dt * 5);
-    tx = cam.position.x + (tx - cam.position.x) * k;
-    ty = cam.position.y + (ty - cam.position.y) * k;
-    tz = cam.position.z + (tz - cam.position.z) * k;
-    cam.position.set(tx, ty, tz);
+    offX_ += (wx - offX_) * k;
+    offY_ += (wy - offY_) * k;
+    offZ_ += (wz - offZ_) * k;
   }
+  const double tx = a.x + offX_;
+  double ty = a.y + offY_;
+  const double tz = a.z + offZ_;
+  const double g = h_.ground(tx, tz);
+  if (std::isfinite(g)) ty = std::max(ty, g + 1.5);
+  cam.position.set(tx, ty, tz);
   cam.near = 0.3;
   cam.fov = 55;
   cam.lookAt(a.x, a.y + 1.8, a.z);
@@ -144,8 +150,31 @@ void PointWatcher::camera(Camera& cam, const Controls& c, double dt) {
 
 void PointWatcher::showBar() {
   const El hud = h_.hud();
-  if (!hud || bar_) return;
-  El b = el("div", "watchbar");
+  if (!hud) return;
+  if (!bar_) {
+    bar_ = el("div", "watchbar");
+    hud.append(bar_);
+    hud.addClass("watching");
+  }
+  El b = bar_;
+  b.toggleClass("collapsed", barHidden_);
+  b.replaceChildren();
+  El hideBtn = watchHideButton(barHidden_, h_.t(barHidden_ ? "watchShowBar" : "watchHideBar", {}), [this] {
+    barHidden_ = !barHidden_;
+    showBar();
+  });
+  cam_ = watchCamButton(view, [this](const std::string& k) { return h_.t(k, {}); }, h_.nextView);
+  camView_ = view;
+  if (barHidden_) {
+    El pill = el("span", "bm-line", target_.title);
+    pill.onclick([this](dom::Event& e) {
+      e.stopPropagation();
+      barHidden_ = false;
+      showBar();
+    });
+    b.append(pill, cam_, hideBtn);
+    return;
+  }
   El text = el("div", "watch-text");
   sub_ = el("small", "", subText());
   text.append(el("b", "", target_.title), sub_);
@@ -168,13 +197,7 @@ void PointWatcher::showBar() {
     const std::function<void()> fn = h_.back;
     fn();
   });
-  // (v223/b) the camera's mode
-  cam_ = watchCamButton(view, [this](const std::string& k) { return h_.t(k, {}); }, h_.nextView);
-  camView_ = view;
-  b.append(cam_, back);
-  hud.append(b);
-  hud.addClass("watching");
-  bar_ = b;
+  b.append(cam_, back, hideBtn);
 }
 
 void PointWatcher::dispose() {
