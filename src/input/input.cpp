@@ -484,6 +484,24 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     } else if (code == "Backslash") {
       // 3.0.0: cycle trailer tarp state (Full -> Partial -> Removed open flatbed)
       fire("tarpToggle");
+    } else if (code == "F8") {
+      // 3.0.0: Crash-Test slow-motion toggle (1x -> 0.25x -> 0.10x)
+      e.preventDefault();
+      fire("slowMo");
+    } else if (code == "F9") {
+      // 3.0.0: Off-Road interactive winch attach / detach
+      e.preventDefault();
+      fire("winchToggle");
+    } else if (code == "F10") {
+      // 3.0.0: Off-Road differential lock toggle
+      e.preventDefault();
+      fire("diffLock");
+    } else if (code == "BracketLeft") {
+      // 3.0.0: Off-Road AWD toggle
+      fire("awdToggle");
+    } else if (code == "BracketRight") {
+      // 3.0.0: Off-Road low-range transfer gear toggle
+      fire("lowRange");
     } else if (code == "KeyM") fire("map");
     else if (code == "KeyY") fire("mirror");
     else if (code == "KeyT") fire("reset");

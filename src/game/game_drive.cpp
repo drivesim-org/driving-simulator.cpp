@@ -925,6 +925,14 @@ void Game::onAction(const std::string& a) {
     const char* key = settings.trailerTarp == 0 ? "tarpFull" : settings.trailerTarp == 1 ? "tarpPartial" : "tarpRemoved";
     hud->message(tr(key, settings.lang));
   }
+  else if (a == "slowMo" && state == "drive" && crashTest && crashTest->active) {
+    // 3.0.0: cycle Crash-Test slow-motion timescale (1.0x -> 0.25x -> 0.10x)
+    const double sc = crashTest->cycleSlowMo();
+    audio->click("tick");
+    char msg[64];
+    std::snprintf(msg, sizeof msg, "Slow-Mo: %.2fx", sc);
+    hud->message(msg);
+  }
   else if (a == "view" && state == "drive" && !walker && forklift) {
     // the forklift: from the side → the operator's seat → behind it → the free camera → …
     forklift->nextView();
@@ -978,8 +986,69 @@ void Game::onAction(const std::string& a) {
  * in, where it touches nothing.  Asked for again from there (something is
  * still in the way): a stretch further on each time.
  */
+void Game::repairVehicle() {
+  vehicleHealth.repairAll();
+  healthModCache = vehicleHealth.modifiers();
+  if (damageRig) damageRig->repair();
+  if (vehicle) {
+    vehicle->healthMod = nullptr;
+    vehicle->resetDrivetrain(true);
+  }
+}
+
+void Game::openCrashTest() {
+  if (!crashTest) crashTest = std::make_unique<CrashTestSession>();
+  const CrashTestConfig cur = crashTest->config;
+  const bool running = crashTest->active;
+  hud->showCrashTest(
+      cur.obstacle, cur.vehicleSpeedKmh, cur.obstacleSpeedKmh, running,
+      [this](std::string obstacle, double vehSpd, double obsSpd) {
+        if (!crashTest) crashTest = std::make_unique<CrashTestSession>();
+        if (!crashTestWorldAdded && app.scene) {
+          app.scene->add(crashTest->root);
+          crashTestWorldAdded = true;
+        }
+        repairVehicle();
+        CrashTestConfig cfg;
+        cfg.obstacle = std::move(obstacle);
+        cfg.vehicleSpeedKmh = vehSpd;
+        cfg.obstacleSpeedKmh = obsSpd;
+        cfg.timeScale = 1.0;
+        double ox = lastGood.x, oy = lastGood.y, oz = lastGood.z, yaw = lastGood.yaw;
+        if (vehicle) {
+          vehicle->getModelPosition(mpos.data());
+          ox = mpos[0];
+          oy = mpos[1];
+          oz = mpos[2];
+          yaw = vehicle->yaw;
+        }
+        crashTest->setup(ox, oy, oz, yaw, cfg);
+        if (vehicle) {
+          crashTest->launch(*vehicle);
+          input->c.handbrake = 0;
+          input->c.gear = 1;
+        }
+        resume();
+      },
+      [this] {
+        if (crashTest) crashTest->stop();
+        repairVehicle();
+        resume();
+      },
+      [this] { hud->showPause(); });
+}
+
 void Game::resetToRoad() {
   Vehicle& v = *vehicle;
+  // 3.0.0: KeyT repairs ALL structural & mechanical damage AND places vehicle cleanly back on road (or re-runs Crash-Test!)
+  repairVehicle();
+  if (crashTest && crashTest->active) {
+    crashTest->setup(lastGood.x, lastGood.y, lastGood.z, lastGood.yaw, crashTest->config);
+    crashTest->launch(v);
+    input->c.handbrake = 0;
+    hud->message(tr("vehicleRepaired", settings.lang));
+    return;
+  }
   const GoodSpot g = lastGood;
   v.getModelPosition(mpos.data());
   const bool again = time - resetAt.t < 10 && std::hypot(mpos[0] - resetAt.x, mpos[2] - resetAt.z) < 6;
@@ -989,6 +1058,7 @@ void Game::resetToRoad() {
   // (the parking brake on – unless the car drives by itself: then it simply drives on from there)
   // (later: … nor while the lesson is watched, lessonWatch – game.ts:3972)
   if (!(demo && demo->active)) input->c.handbrake = 1;
+  hud->message(tr("vehicleRepaired", settings.lang));
 }
 
 void Game::putOnRoad(const Spot& spot) {
@@ -1323,9 +1393,28 @@ void Game::stepDrive(double dt) {
   const double pedal = d.brake;
   // (wet brakes are road physics too: not when it is switched off)
   if (!settings.evenRoads) d.brake *= wading->brakeFactor();
-  acc = std::min(acc + dt, 0.1);
+  // 3.0.0: Crash-Test slow-motion timescale & soft-body destruction + component health hooks
+  const double simScale = (crashTest && crashTest->active) ? crashTest->config.timeScale : 1.0;
+  const double effDt = dt * simScale;
+  if (!damageRig) damageRig = std::make_unique<VehicleDamageRig>();
+  if (!damageWorldAdded && app.scene) {
+    app.scene->add(damageRig->worldGroup);
+    damageWorldAdded = true;
+  }
+  VehicleModel& curModel = this->model();
+  if (damageAttachedTo != &curModel && !aircraft && !tram && def->model != "motorcycle" && def->kind != "pedestrian") {
+    damageAttachedTo = &curModel;
+    damageRig->attachTo(&curModel, v.spec.length.value_or(4.65), v.spec.width.value_or(1.76), def->model == "car" ? 1.46 : 2.6);
+  }
+  const bool applyHealth = !aircraft && !tram && def->kind != "pedestrian" && !settings.arcadeDrive;
+  healthModCache = vehicleHealth.modifiers();
+  v.healthMod = applyHealth ? &healthModCache : nullptr;
+
+  acc = std::min(acc + effDt, 0.1);
   bool stalled = false;
   bool grind = false;
+  std::vector<CollisionHit> frameHits;
+  std::vector<LocalImpact> localHits;
   // (later: a vehicle that went up in flames is not there any more, wrecked – game.ts:4246)
   if (flyHold()) acc = 0;
   while (acc >= PHYS_DT) {
@@ -1336,9 +1425,57 @@ void Game::stepDrive(double dt) {
     acc -= PHYS_DT;
     if (v.stalledEvent) stalled = true;
     if (v.gearGrind) grind = true;
-    const double hitSpeed = collider->resolve(v);
+    frameHits.clear();
+    const double hitSpeed = collider->resolve(v, &frameHits);
     if (hitSpeed > impact) impact = hitSpeed;
-    // (later: collider.lastBuilding, into the wall of a building at 70 km/h: explode – game.ts:4259)
+    // Convert world-space scenery contacts into vehicle-local soft-body impacts
+    if (!frameHits.empty() && !aircraft && !tram) {
+      const Quaternion qCar(v.quat[0], v.quat[1], v.quat[2], v.quat[3]);
+      const Quaternion invQ = qCar.clone().conjugate();
+      v.getModelPosition(mpos.data());
+      const Vector3 carOrigin(mpos[0], mpos[1], mpos[2]);
+      for (const CollisionHit& ch : frameHits) {
+        if (ch.speed < 2.2) continue;
+        Vector3 lp(ch.wx - carOrigin.x, ch.wy - carOrigin.y, ch.wz - carOrigin.z);
+        lp.applyQuaternion(invQ);
+        Vector3 ln(ch.nx, ch.ny, ch.nz);
+        ln.applyQuaternion(invQ);
+        localHits.push_back(LocalImpact{.lx = lp.x, .ly = std::max(0.25, lp.y), .lz = lp.z, .nx = ln.x, .ny = ln.y, .nz = ln.z, .speed = ch.speed, .impulse = ch.impulse, .pole = ch.pole, .roof = false});
+      }
+    }
+    // Rollover roof/pillar impact detection
+    if (v.lastBodyImpact > 2.6 && v.upright < 0.35) {
+      localHits.push_back(LocalImpact{.lx = 0.0, .ly = 1.44, .lz = 0.05, .nx = 0.0, .ny = -1.0, .nz = 0.0, .speed = v.lastBodyImpact, .impulse = v.spec.mass * v.lastBodyImpact * 0.5, .pole = false, .roof = true});
+      if (v.lastBodyImpact > impact) impact = v.lastBodyImpact;
+    }
+    // Crash-Test barrier / oncoming car / ramp / fluid barrels physics
+    if (crashTest && crashTest->active) {
+      auto ctHits = crashTest->step(v, PHYS_DT);
+      for (LocalImpact& li : ctHits) {
+        if (li.speed > impact) impact = li.speed;
+        localHits.push_back(li);
+      }
+    }
+  }
+  // Apply localized mechanical & visual soft-body destruction + step thermal/wear/debris sim
+  if (!aircraft && !tram && def->kind != "pedestrian") {
+    const double vLen = v.spec.length.value_or(4.65);
+    const double vWid = v.spec.width.value_or(1.76);
+    const double vHgt = def->model == "car" ? 1.46 : 2.6;
+    v.getModelPosition(mpos.data());
+    const Vector3 carPos(mpos[0], mpos[1], mpos[2]);
+    const Quaternion carQuat(v.quat[0], v.quat[1], v.quat[2], v.quat[3]);
+    const Vector3 carVel(v.vel[0], v.vel[1], v.vel[2]);
+    int paintHex = 0xf4f4f0;
+    if (const auto* pc = dynamic_cast<const PlayerCar*>(&curModel)) paintHex = pc->exterior.paint->color.getHex();
+    for (const LocalImpact& li : localHits) {
+      vehicleHealth.applyImpact(li, vLen, vWid, vHgt);
+      if (damageRig) damageRig->onImpact(li, vehicleHealth, carPos, carQuat, carVel, paintHex);
+    }
+    vehicleHealth.step(v, pedal, d.throttle, effDt);
+    if (damageRig) {
+      damageRig->step(vehicleHealth, carPos, carQuat, effDt, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
+    }
   }
   d.brake = pedal;
   path->add(v.pos[0], v.pos[2]);

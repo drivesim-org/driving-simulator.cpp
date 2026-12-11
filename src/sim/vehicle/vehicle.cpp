@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/vehicle/vehicle.ts @ v1.7.7
 #include "sim/vehicle/vehicle.h"
+#include "sim/vehicle/health.h"
 
 #include <cmath>
 
@@ -241,8 +242,9 @@ void Vehicle::substep(double h, const DriverInput& inp) {
   const double vForward = vx * fwdX + vy * fwdY + vz * fwdZ;
 
   // ---- steering (Ackermann) ------------------------------------------------
-  const double delta = clamp(inp.steer, -1, 1) * s.maxWheelAngle;
-  steerWheelAngle = delta * s.steeringRatio;
+  const double rawDelta = clamp(inp.steer, -1, 1) * s.maxWheelAngle;
+  steerWheelAngle = rawDelta * s.steeringRatio;
+  const double delta = healthMod ? clamp(rawDelta + healthMod->steerPull, -s.maxWheelAngle * 1.15, s.maxWheelAngle * 1.15) : rawDelta;
   if (std::abs(delta) > 1e-4) {
     const double R = s.wheelbase / jsTan(std::abs(delta));
     const double inner = jsAtan(s.wheelbase / (R - s.track / 2));
@@ -260,10 +262,11 @@ void Vehicle::substep(double h, const DriverInput& inp) {
   }
 
   // ---- gearbox / clutch engagement ----------------------------------------
-  // the driven axle: wheels 0 and 1 (front) or 2 and 3 (rear)
+  // the driven axle: wheels 0 and 1 (front) or 2 and 3 (rear) – or all 4 when AWD is engaged (3.0.0)
+  const bool allWheel = awdActive;
   const int d0 = s.rearDrive ? 2 : 0;
   const int d1 = d0 + 1;
-  const double driveOmega = (w[d0].omega + w[d1].omega) / 2;
+  const double driveOmega = allWheel ? (w[0].omega + w[1].omega + w[2].omega + w[3].omega) / 4.0 : (w[d0].omega + w[d1].omega) / 2;
   double engagement;
   int gear_ = gear;
   bool parkLock = false;
@@ -341,15 +344,25 @@ void Vehicle::substep(double h, const DriverInput& inp) {
   }
   if (shiftTimer > 0) shiftTimer -= h;
   gear = gear_;
-  const double ratio_ = ratio(gear_);
+  const double rangeMul = (lowRange && s.lowRangeRatio > 1.0) ? s.lowRangeRatio : 1.0;
+  const double ratio_ = ratio(gear_) * rangeMul;
 
   // ---- wheels: suspension and tyres ---------------------------------------
-  double Fx = 0;
-  double Fy = -s.mass * G;
-  double Fz = 0;
-  double Tx = 0;
-  double Ty = 0;
-  double Tz = 0;
+  double Fx = extForce[0];
+  double Fy = -s.mass * G + extForce[1];
+  double Fz = extForce[2];
+  double Tx = extTorque[0];
+  double Ty = extTorque[1];
+  double Tz = extTorque[2];
+  extForce = {0, 0, 0};
+  extTorque = {0, 0, 0};
+  // 3.0.0: Aero downforce (tuning rear spoiler & diffuser Cl·A)
+  if (s.downforceArea > 0.0) {
+    const double df = 0.5 * AIR_DENSITY * s.downforceArea * vForward * vForward;
+    Fx -= upX * df;
+    Fy -= upY * df;
+    Fz -= upZ * df;
+  }
   GroundSample& smp = sample;
   double frontLat_ = 0;
   for (int i = 0; i < 4; i++) {
@@ -381,8 +394,8 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     const double nx = smp.nx;
     const double ny = smp.ny;
     const double nz = smp.nz;
-    const double grip = smp.grip;
-    const double rolling = smp.rolling;
+    const double grip = smp.grip * (healthMod ? healthMod->tyreGripMul[static_cast<size_t>(i)] : 1.0);
+    const double rolling = smp.rolling * (healthMod ? healthMod->tyreRollingMul[static_cast<size_t>(i)] : 1.0);
     const double fl = orOne(jsHypot(fx, fz));
     const double hx = fx / fl;
     const double hz = fz / fl;
@@ -404,13 +417,20 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     }
     double comp_ = L_MAX - l;
     double N = 0;
+    const bool detached = healthMod && healthMod->wheelDetached[static_cast<size_t>(i)];
+    if (detached) {
+      contact = false;
+      comp_ = 0;
+      l = L_MAX;
+    }
     if (contact) {
       if (comp_ > s.travel + 0.06) comp_ = s.travel + 0.06;  // the bump stop is not infinitely soft
       l = L_MAX - comp_;
       double vc = (comp_ - compPrev[i]) / h;
       vc = clamp(vc, -3, 3);
       const double other = compPrev[i ^ 1];
-      N = s.springRate[axle] * comp_ + (vc > 0 ? s.damperBump[axle] : s.damperRebound[axle]) * vc + s.antiRoll[axle] * (comp_ - other);
+      const double sprMul = healthMod ? healthMod->springMul[static_cast<size_t>(i)] : 1.0;
+      N = (s.springRate[axle] * sprMul) * comp_ + (vc > 0 ? s.damperBump[axle] : s.damperRebound[axle]) * vc + s.antiRoll[axle] * (comp_ - other);
       if (comp_ > s.travel - 0.035) {
         const auto& stop = s.bumpStop;
         N += (stop ? stop->stiffness : 260000) * (comp_ - (s.travel - 0.035));
@@ -550,7 +570,8 @@ void Vehicle::substep(double h, const DriverInput& inp) {
   // (rolled, or nose-down in a ditch) the corners of the body shell take over,
   // so that it comes to rest on its side or roof instead of sinking away.
   bodyContact = false;
-  if (upY < 0.9) {
+  lastBodyImpact = 0.0;
+  if (upY < 0.9 || (healthMod && (healthMod->wheelDetached[0] || healthMod->wheelDetached[1] || healthMod->wheelDetached[2] || healthMod->wheelDetached[3]))) {
     const auto& mo = modelOrigin;
     // (a heavier vehicle needs a harder shell to be carried by it)
     const double shell = s.mass / 1375;
@@ -568,6 +589,7 @@ void Vehicle::substep(double h, const DriverInput& inp) {
       const double vpy = vy + wz * rx - wx * rz;
       const double vpz = vz + wx * ry - wy * rx;
       const double vn = vpx * smp.nx + vpy * smp.ny + vpz * smp.nz;
+      if (vn < 0) lastBodyImpact = jsMax(lastBodyImpact, -vn);
       const double N = clamp((BODY_STIFFNESS * jsMin(depth, 0.4) - BODY_DAMPING * vn) * shell, 0, 90000 * shell);
       if (N <= 0) continue;
       // sheet metal sliding on the ground
@@ -592,7 +614,7 @@ void Vehicle::substep(double h, const DriverInput& inp) {
   const double Ie = s.engineInertia;
   const double Iw = s.wheelInertia;
   double we = engineOmega;
-  if (!inp.ignition && engineRunning) engineRunning = false;
+  if ((!inp.ignition || (healthMod && healthMod->forceStall)) && engineRunning) engineRunning = false;
   const double rpm_ = we * RPM;
   double Te = 0;
   double offFriction = 0;
@@ -607,7 +629,8 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     else if (rpm_ < s.limiterRpm - 140) limiterCut = false;
     if (limiterCut) thr = 0;
     const double fr = s.engineFriction[0] + s.engineFriction[1] * jsMax(rpm_, 0);
-    Te = thr * (torqueAt(rpm_) + fr) - fr;
+    const double engMul = healthMod ? healthMod->engineTorqueMul : 1.0;
+    Te = thr * (torqueAt(rpm_) * engMul + fr) - fr;
     engineLoad = thr;
   } else {
     engineLoad = 0;
@@ -634,10 +657,13 @@ void Vehicle::substep(double h, const DriverInput& inp) {
   }
 
   // ---- clutch as a friction constraint ---------------------------------------
-  // inverse inertia of the two driven wheels (implicit against the tyre damping, see above)
+  // inverse inertia of the driven wheels (2WD axle or all 4 wheels in AWD mode)
   const double inv0 = 1 / (s.wheelInertia * wheelImp[d0]);
   const double inv1 = 1 / (s.wheelInertia * wheelImp[d1]);
-  const double S = rollTorque(fxTyre[d0], s.wheelRadius) * inv0 + rollTorque(fxTyre[d1], s.wheelRadius) * inv1;
+  const double invAll = allWheel ? (1 / (s.wheelInertia * wheelImp[0]) + 1 / (s.wheelInertia * wheelImp[1]) + 1 / (s.wheelInertia * wheelImp[2]) + 1 / (s.wheelInertia * wheelImp[3])) : (inv0 + inv1);
+  const double S = allWheel ? (rollTorque(fxTyre[0], s.wheelRadius) / (s.wheelInertia * wheelImp[0]) + rollTorque(fxTyre[1], s.wheelRadius) / (s.wheelInertia * wheelImp[1]) +
+                               rollTorque(fxTyre[2], s.wheelRadius) / (s.wheelInertia * wheelImp[2]) + rollTorque(fxTyre[3], s.wheelRadius) / (s.wheelInertia * wheelImp[3]))
+                            : (rollTorque(fxTyre[d0], s.wheelRadius) * inv0 + rollTorque(fxTyre[d1], s.wheelRadius) * inv1);
   // Gearbox and differential losses: less torque arrives when the engine
   // drives, more is taken when the wheels drive the engine.
   const bool driving = lastTc * ratio_ * driveOmega >= 0;
@@ -655,10 +681,12 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     } else {
       capacity = engagement * s.clutchTorque;
     }
+    if (healthMod) capacity *= healthMod->clutchMul;
     if (capacity > 0) {
       const double win = ratio_ * driveOmega;
       const double est = offFriction > 0 && std::abs(we) > 0.5 ? -jsSign(we) * offFriction : 0;
-      const double lock = ((we - win) / h + (Te + est) / Ie + (ratio_ * S) / 2) / (1 / Ie + (ratio_ * wheelRatio * (inv0 + inv1)) / 4);
+      const double nDriven = allWheel ? 4.0 : 2.0;
+      const double lock = ((we - win) / h + (Te + est) / Ie + (ratio_ * S) / nDriven) / (1 / Ie + (ratio_ * wheelRatio * invAll) / (nDriven * nDriven));
       Tc = clamp(lock, -capacity, capacity);
     }
   }
@@ -686,11 +714,18 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     const bool front = i < 2;
     const double Ii = Iw * wheelImp[i];
     double T = -fxTyre[i] * s.wheelRadius;
-    if (i == d0 || i == d1) T += (Tc * wheelRatio) / 2;
+    if (allWheel) T += (Tc * wheelRatio) / 4.0;
+    else if (i == d0 || i == d1) T += (Tc * wheelRatio) / 2;
+    // 3.0.0: Mechanical differential lock equalizes spinning vs gripped wheels in mud/snow/off-road
+    if (diffLock && (allWheel || i == d0 || i == d1)) {
+      const double targetW = allWheel ? driveOmega : (w[d0].omega + w[d1].omega) * 0.5;
+      T += clamp((targetW - wh.omega) * 420.0, -3200.0, 3200.0);
+    }
     wh.omega += (T / Ii) * h;
-    double brake = inp.brake * s.brakeTorque * (front ? s.brakeBiasFront / 2 : (1 - s.brakeBiasFront) / 2) * absMul[i];
+    const double brkMul = healthMod ? healthMod->brakeMul[static_cast<size_t>(i)] : 1.0;
+    double brake = inp.brake * s.brakeTorque * brkMul * (front ? s.brakeBiasFront / 2 : (1 - s.brakeBiasFront) / 2) * absMul[i];
     if (!front) brake += inp.handbrake * (s.handbrakeTorque / 2);
-    if ((i == d0 || i == d1) && parkLock) brake += 6000 * jsMax(1, s.mass / 1375);
+    if ((allWheel || i == d0 || i == d1) && parkLock) brake += 6000 * jsMax(1, s.mass / 1375);
     if (brake > 0) {
       const double need = (std::abs(wh.omega) * Ii) / h;
       if (brake >= need) wh.omega = 0;

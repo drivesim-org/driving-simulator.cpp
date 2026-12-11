@@ -22,6 +22,16 @@
 
 namespace fs {
 
+/** 3.0.0: Exact world-space contact record from SceneryCollider::resolve() for localized soft-body destruction. */
+struct CollisionHit {
+  double wx = 0, wy = 0, wz = 0;
+  double nx = 0, ny = 0, nz = 0;  // normal pointing into the vehicle
+  double speed = 0;               // closing impact speed (m/s)
+  double impulse = 0;             // normal impulse (N·s)
+  bool building = false;
+  bool pole = false;
+};
+
 struct CollisionSource {
   std::string key;
   /** building footprints: flat x,z rings and their vertex counts */
@@ -71,8 +81,9 @@ class SceneryCollider {
   /**
    * Push the car out of anything it penetrates and take the velocity into
    * the obstacle away.  Returns the largest impact speed (m/s) of this call.
+   * Optional `outHits` collects every contact point/normal/impulse for localized damage.
    */
-  double resolve(Vehicle& v);
+  double resolve(Vehicle& v, std::vector<CollisionHit>* outHits = nullptr);
 
  private:
   struct Prim {

@@ -30,6 +30,8 @@
 
 namespace fs {
 
+struct VehicleHealthModifiers;
+
 class Vehicle {
  public:
   const VehicleSpec spec;
@@ -70,6 +72,17 @@ class Vehicle {
 
   /** the body shell (not just the tyres) touches the ground: rolled over or stuck nose-down */
   bool bodyContact = false;
+  /** 3.0.0: largest body-shell ground impact speed (m/s) during the last step (for rollover roof crush) */
+  double lastBodyImpact = 0;
+  /** 3.0.0: optional live health/wear/damage modifiers (null = factory-perfect, preserves all existing tests) */
+  const VehicleHealthModifiers* healthMod = nullptr;
+  /** 3.0.0: runtime drivetrain toggles for Mud/SnowRunner off-roaders & AWD vehicles */
+  bool awdActive = false;
+  bool diffLock = false;
+  bool lowRange = false;
+  /** 3.0.0: one-step external world force & torque (N, N·m) for winch pull, river current & buoyancy (auto-cleared after step) */
+  std::array<double, 3> extForce{0, 0, 0};
+  std::array<double, 3> extTorque{0, 0, 0};
   /** number of internal integration steps per step() call */
   int substeps = 2;
 

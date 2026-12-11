@@ -228,6 +228,12 @@ class Hud {
   ArcadeHost* arcade = nullptr;
   /** the clock in the HUD was tapped: the game pauses and shows the arcade panel */
   std::function<void()> onArcade = [] {};
+  /** 3.0.0: Pause & Menu launchers for Crash-Test, Tuning Garage, Mud/SnowRunner Off-Road, Nürburgring Racing/Drift & Instant Repair */
+  std::function<void()> onCrashTest = nullptr;
+  std::function<void()> onTuning = nullptr;
+  std::function<void()> onOffroad = nullptr;
+  std::function<void()> onRacing = nullptr;
+  std::function<void()> onRepair = nullptr;
   /** after the vehicle went up in flames: the button for a new one */
   std::function<void()> onNewVehicle = [] {};
   /** free drive: the pause menu offers to jump to an address */
@@ -356,6 +362,10 @@ class Hud {
   void showIntro(const std::string& title, const std::string& text, std::function<void()> go);
 
   void showPause();
+
+  /** 3.0.0 (Pillar 7): Interactive Crash-Test setup dialog (obstacle, vehicle speed, obstacle speed, launch/stop). */
+  void showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpeedKmh, bool running,
+                     std::function<void(std::string, double, double)> launch, std::function<void()> stop, std::function<void()> back);
 
   /** Free drive: put the car in front of an address. */
   void showTeleport();

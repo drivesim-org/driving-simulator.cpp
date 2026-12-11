@@ -39,6 +39,9 @@
 #include "game/spectate.h"
 #include "game/serviceworld.h"
 #include "game/settings.h"
+#include "sim/vehicle/health.h"  // (3.0.0 Pillar 7: wear, health, thermal & crash damage)
+#include "game/crashtest.h"      // (3.0.0 Pillar 7: Crash-Test mode)
+#include "render/damage.h"       // (3.0.0 Pillar 7: internals & soft-body destruction)
 #include "game/wading.h"
 #include "game/walkmodes.h"
 #include "game/vehicles.h"
@@ -668,6 +671,8 @@ class Game {
    */
   int backPressed();
   void resetToRoad();
+  void repairVehicle();
+  void openCrashTest();
   double resetHop = 0;
   struct ResetAt {
     double x = 0;
@@ -1454,6 +1459,14 @@ class Game {
   std::shared_ptr<PlacedPedState> placedPeds;
   // --- 3.0.0: editor-placed vehicles with openable doors & cargo (game/game_placedvehs.h) ---
   std::shared_ptr<PlacedVehState> placedVehs;
+  // --- 3.0.0 (Pillar 7): mechanical wear/health/thermal, soft-body destruction & Crash-Test mode ---
+  VehicleHealth vehicleHealth;
+  VehicleHealthModifiers healthModCache;
+  std::unique_ptr<VehicleDamageRig> damageRig;
+  VehicleModel* damageAttachedTo = nullptr;
+  bool damageWorldAdded = false;
+  std::unique_ptr<CrashTestSession> crashTest;
+  bool crashTestWorldAdded = false;
 };
 
 }  // namespace fs

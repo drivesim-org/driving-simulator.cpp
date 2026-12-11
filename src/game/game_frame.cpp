@@ -1354,6 +1354,20 @@ void Game::updateVisuals(double dt) {
   // (on foot below the tower crane: the walker's place)
   if (crane) crane->hud(hs, touch, w ? std::optional<std::array<double, 2>>(std::array<double, 2>{w->x, w->z}) : std::nullopt);
   if (forklift) forklift->hud(hs, touch, w ? std::optional<std::array<double, 2>>(std::array<double, 2>{w->x, w->z}) : std::nullopt);
+  // 3.0.0: Crash-Test live telemetry & mechanical component health / overheat alerts
+  if (crashTest && crashTest->active) {
+    hs.navText = crashTest->telemetryLine(vehicleHealth);
+  }
+  if (hs.tip.empty() && !walker && !aircraft && !tram) {
+    const auto alerts = vehicleHealth.activeAlerts();
+    if (!alerts.empty()) {
+      std::string msg = alerts[0];
+      if (vehicleHealth.coolantTemp > 105.0) msg += " (" + std::to_string(static_cast<int>(std::lround(vehicleHealth.coolantTemp))) + "°C)";
+      if (vehicleHealth.totalDamage > 0.15 || vehicleHealth.engineOverheatWarn || vehicleHealth.oilWarn) msg += " · T";
+      hs.tip = msg;
+      hs.tipAction = "KeyT";
+    }
+  }
   hud->update(hs, time);
 }
 

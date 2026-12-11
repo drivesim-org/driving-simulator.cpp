@@ -679,6 +679,12 @@ Task<void> Game::boot(URLSearchParams q) {
     pause();
     if (state == "pause") hud->showArcade();
   };
+  hud->onCrashTest = [this] { openCrashTest(); };
+  hud->onRepair = [this] {
+    repairVehicle();
+    resume();
+    hud->message(tr("vehicleRepaired", settings.lang));
+  };
   hud->onGetOut = [this] {
     // (off the forklift, down from the tower crane: on foot beside it – game/forkliftplay.ts, craneplay.ts)
     if (!walker && (forklift || (crane && crane->type == "tower"))) {

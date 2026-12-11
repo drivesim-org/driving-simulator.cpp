@@ -701,6 +701,27 @@ void Hud::showPause() {
   }
   // 2.7.2: arcade mode (time of day, weather, clock rate) also available in crane, tram & forklift free sessions
   if (arcade && arcadePanel && canFinish) tile("🕹️", t("arcadeTitle"), [this] { showArcade(); });
+  // 3.0.0: Crash-Test mode, Tuning Garage, Off-Road, Racing/Drift & Instant Repair
+  if (onCrashTest) {
+    const std::function<void()> go = onCrashTest;
+    tile("💥", t("crashTestTitle"), go);
+  }
+  if (onTuning) {
+    const std::function<void()> go = onTuning;
+    tile("🔧", t("tuningTitle"), go);
+  }
+  if (onOffroad) {
+    const std::function<void()> go = onOffroad;
+    tile("🏔️", t("offroadTitle"), go);
+  }
+  if (onRacing) {
+    const std::function<void()> go = onRacing;
+    tile("🏎️", t("racingTitle"), go);
+  }
+  if (onRepair) {
+    const std::function<void()> go = onRepair;
+    tile("🛠️", t("repairVehicle"), go);
+  }
   if (onReplay) {
     const std::function<void()> go = onReplay;
     tile("⏪", t("replay"), go);
@@ -742,6 +763,93 @@ void Hud::showPause() {
   o.append(p);
   setOverlay(o);
   r.focus();
+}
+
+void Hud::showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpeedKmh, bool running,
+                        std::function<void(std::string, double, double)> launch, std::function<void()> stop, std::function<void()> back) {
+  El o = el("div", "overlay");
+  El p = el("div", "panel narrow");
+  p.append(closeX(t("back"), back), el("h1", "", t("crashTestTitle")));
+  p.append(el("p", "note", t("crashTestDesc")));
+
+  auto curObs = std::make_shared<std::string>(std::move(obstacle));
+  auto curVeh = std::make_shared<double>(std::clamp(vehSpeedKmh, 10.0, 250.0));
+  auto curObsSpd = std::make_shared<double>(std::clamp(obsSpeedKmh, 0.0, 160.0));
+
+  // Obstacle picker
+  {
+    El row = el("div", "row");
+    El sel = el("select");
+    const std::vector<std::pair<std::string, std::string>> opts = {
+        {"concreteWall", t("ctObsWall")},
+        {"offsetBarrier", t("ctObsOffset")},
+        {"rigidPole", t("ctObsPole")},
+        {"oncomingCar", t("ctObsCar")},
+        {"oncomingTruck", t("ctObsTruck")},
+        {"rampWall", t("ctObsRamp")},
+        {"fluidBarrels", t("ctObsBarrels")},
+    };
+    for (const auto& [k, lbl] : opts) {
+      El op = el("option");
+      op.value(k);
+      op.textContent(lbl);
+      sel.append(op);
+    }
+    sel.value(*curObs);
+    sel.onchange([sel, curObs] { *curObs = sel.value(); });
+    row.append(el("label", "", t("ctObstacle")), sel);
+    p.append(row);
+  }
+  // Vehicle launch speed (10..250 km/h)
+  {
+    El row = el("div", "row");
+    El val = el("span", "", jsStr(jsRound(*curVeh)) + " km/h");
+    El r = el("input");
+    r.type("range");
+    r.set("min", "10");
+    r.set("max", "250");
+    r.set("step", "5");
+    r.value(jsStr(jsRound(*curVeh)));
+    r.oninput([r, val, curVeh] {
+      *curVeh = jsNumber(r.value());
+      val.textContent(jsStr(jsRound(*curVeh)) + " km/h");
+    });
+    row.append(el("label", "", t("ctVehSpeed")), r, val);
+    p.append(row);
+  }
+  // Oncoming obstacle speed (0..160 km/h)
+  {
+    El row = el("div", "row");
+    El val = el("span", "", jsStr(jsRound(*curObsSpd)) + " km/h");
+    El r = el("input");
+    r.type("range");
+    r.set("min", "0");
+    r.set("max", "160");
+    r.set("step", "5");
+    r.value(jsStr(jsRound(*curObsSpd)));
+    r.oninput([r, val, curObsSpd] {
+      *curObsSpd = jsNumber(r.value());
+      val.textContent(jsStr(jsRound(*curObsSpd)) + " km/h");
+    });
+    row.append(el("label", "", t("ctObsSpeed")), r, val);
+    p.append(row);
+  }
+  El btns = el("div", "row");
+  El goBtn = el("button", "btn primary", "💥 " + t("ctLaunch"));
+  goBtn.onclick([curObs, curVeh, curObsSpd, launch = std::move(launch)] {
+    if (launch) launch(*curObs, *curVeh, *curObsSpd);
+  });
+  btns.append(goBtn);
+  if (running) {
+    El stopBtn = el("button", "btn ghost", t("ctStop"));
+    stopBtn.onclick([stop = std::move(stop)] {
+      if (stop) stop();
+    });
+    btns.append(stopBtn);
+  }
+  p.append(btns);
+  o.append(p);
+  setOverlay(o);
 }
 
 void Hud::showTeleport() {

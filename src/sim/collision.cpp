@@ -176,7 +176,7 @@ bool SceneryCollider::circleBlocked(double x, double y, double z, double r) cons
   return false;
 }
 
-double SceneryCollider::resolve(Vehicle& v) {
+double SceneryCollider::resolve(Vehicle& v, std::vector<CollisionHit>* outHits) {
   double impact = 0;
   lastBuilding = 0;
   const auto& mo = v.modelOrigin;
@@ -242,6 +242,15 @@ double SceneryCollider::resolve(Vehicle& v) {
             const double vt = vx * tx + vz * tz;
             const double jt = -jsMax(-0.35 * j, jsMin(0.35 * j, vt * m));
             v.applyImpulse(px, v.pos[1], pz, ux * j + tx * jt, 0, uz * j + tz * jt);
+            if (outHits) {
+              outHits->push_back(CollisionHit{
+                  .wx = px, .wy = v.pos[1], .wz = pz,
+                  .nx = ux, .ny = 0.0, .nz = uz,
+                  .speed = -vn, .impulse = j,
+                  .building = (p.kind == 0 && std::isnan(p.y)),
+                  .pole = (p.kind == 1),
+              });
+            }
           }
         }
       }

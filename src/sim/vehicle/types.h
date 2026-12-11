@@ -146,12 +146,17 @@ struct VehicleSpec {
   double steeringRatio = 0;
   double maxWheelAngle = 0;
 
-  // aerodynamics: drag area Cd·A (m²)
+  // aerodynamics: drag area Cd·A (m²) & 3.0.0 aero downforce area Cl·A (m², tuning spoiler/diffuser)
   double dragArea = 0;
+  double downforceArea = 0;
 
   // ---- what differs for a truck (a car leaves these out) ----
   /** the rear wheels are driven (default: the front wheels) */
   bool rearDrive = false;
+  /** 3.0.0: all-wheel drive capability (4×4 / 6×6 / 8×8 off-roaders & W8 4MOTION tuning) */
+  bool awd = false;
+  /** 3.0.0: low-range transfer-case reduction multiplier (e.g. 2.35 for Mud/SnowRunner off-roaders) */
+  double lowRangeRatio = 1.0;
   /** outer length and width of the vehicle (m); default: a compact car */
   std::optional<double> length = std::nullopt;
   std::optional<double> width = std::nullopt;
