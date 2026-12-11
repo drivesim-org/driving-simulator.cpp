@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Pontos lámpapozíciók modellenként: az irányjelzők, fék-, helyzetjelző és tolatólámpák minden személyautón, teherautón és pótkocsin a valódi lámpatestekre illeszkednek.",
 "news.2_7_3.cockpits":"Javított motoros, villamos és teherautó-fülkék: a 3D motoros sötét plexis zárt sisakot visel és fogja a kormányt és a lábtartókat; a villamos elrejti a kilógó régi fülkét és a saját 3D fülkéjét használja; a teherautóknál a kamera a háttámla elé került élő műszerfallal, térképpel és tükrökkel.",
 "news.2_7_3.semiauto":"Állítható félautopilóta: a minimális sávtartástól a majdnem teljes autopilótáig, állandó 3D útvonallal, sebesség- és sávszabályokkal, valamint arányos vagy ritka gázadással.",
-"news.2_7_3.crane":"Teljes mobil daru animáció és darus főmenü: elsőbbségi teljes 3D betöltés, emelőhenger, teleszkópos gém, talpalók pontos illesztése és darus főmenü mindhárom stílusban."
+"news.2_7_3.crane":"Teljes mobil daru animáció és darus főmenü: elsőbbségi teljes 3D betöltés, emelőhenger, teleszkópos gém, talpalók pontos illesztése és darus főmenü mindhárom stílusban.",
+"polyhavenWorld":"Teljes Poly Haven világ",
+"polyhavenWorldNote":"Letölti, gyorsítótárazza és alkalmazza a változatos Poly Haven textúrákat és 3D modelleket az utakra, járdákra, fűre, falakra, tetőkre, utcabútorokra és fákra – közelről teljes részletességgel, távolról egyszerűsítve a memória kímélése érdekében.",
+"polyhavenRadius":"Kiváló minőség sugara",
+"news.2_8_0.intro":"A DriveSim 2.8.0 algoritmikus térképjavításokkal, textúrakivágásokkal és elhelyezhető gyalogosokkal bővíti a szerkesztőt, valamint egykattintásos Teljes Poly Haven világ módot kínál memóriakezeléssel. Újdonságok a 2.8.0-ban:",
+"news.2_8_0.autofix":"Algoritmikus javítások a szerkesztőben: az egyetlen gyorsjavítás nélküli térképhibák mostantól egykattintásos javasolt javítást kínálnak (jelzőlámpa-fázisok, ütköző zöldek, átfedő utak, úttestre lógó épületek, lebegő tárgyak, meredek lejtők), egy lépésben visszavonhatóan.",
+"news.2_8_0.patches":"Textúradarabok és szórás: helyezz el kis darabokat (pl. 40 × 40 cm-es lapokat) egy nagy textúra véletlenszerű részéből torzítás nélkül, vagy szórj szét több különböző kivágást egy helyre.",
+"news.2_8_0.peds":"Elhelyezhető személyek pózzal és zónával: tegyél le olyan gyalogosokat a szerkesztőben, akik egy pózt tartanak, időszakosan felveszik azt, vagy egy kör vagy téglalap alakú zónán belül mozognak.",
+"news.2_8_0.phworld":"Teljes Poly Haven világ mód: egy kapcsoló a szerkesztőben és a grafikai beállításokban változatos Poly Haven textúrákat és 3D modelleket alkalmaz az utakra, járdákra, terepre, épületekre, utcabútorokra és fákra.",
+"news.2_8_0.memory":"Böngészős memória- és részletesség-optimalizálás: a közeli fák teljes 3D-ben jelennek meg, a távoliak észrevétlenül leegyszerűsödnek, a nem használt textúrák automatikusan kiürülnek, a sugár csúszka pedig szabályozza a memóriahasználatot."
 }

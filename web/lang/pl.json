@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Dokładne położenie świateł dla każdego modelu: kierunkowskazy, światła stop, pozycyjne i cofania trafiają teraz dokładnie w lampy aut, ciężarówek i przyczep.",
 "news.2_7_3.cockpits":"Ulepszono motocyklistę, tramwaj i kabiny ciężarówek: motocyklista 3D ma kask integralny z ciemną szybką i pewnie trzyma kierownicę oraz podnóżki; tramwaje ukrywają wystającą starą kabinę i używają rodzimej kabiny 3D; w ciężarówkach kamera jest przed oparciem z działającymi zegarami, mapą i lusterkami.",
 "news.2_7_3.semiauto":"Konfigurowalny półautopilot: regulacja siły od minimalnej asysty do prawie pełnego autopilota, stale widoczna trasa 3D, zasady prędkości i pasa oraz płynne lub rzadkie dozowanie gazu.",
-"news.2_7_3.crane":"Animacja żurawia samojezdnego i menu główne dla żurawi: priorytetowe ładowanie pełnego modelu 3D, siłownik podnoszenia, wysięgnik teleskopowy, podpory na podkładkach oraz menu dla żurawi we wszystkich trzech stylach."
+"news.2_7_3.crane":"Animacja żurawia samojezdnego i menu główne dla żurawi: priorytetowe ładowanie pełnego modelu 3D, siłownik podnoszenia, wysięgnik teleskopowy, podpory na podkładkach oraz menu dla żurawi we wszystkich trzech stylach.",
+"polyhavenWorld":"Pełny świat Poly Haven",
+"polyhavenWorldNote":"Pobiera, zapisuje w pamięci podręcznej i stosuje różnorodne tekstury oraz modele 3D Poly Haven na drogach, chodnikach, trawie, ścianach i dachach budynków, meblach ulicznych i drzewach, zachowując pełne detale z bliska i upraszczając dalekie obiekty dla oszczędności pamięci.",
+"polyhavenRadius":"Promień wysokiej jakości",
+"news.2_8_0.intro":"DriveSim 2.8.0 dodaje do edytora algorytmiczne naprawy mapy, wycinki tekstur i umieszczanych pieszych oraz tryb pełnego świata Poly Haven z optymalizacją pamięci. Nowości w 2.8.0:",
+"news.2_8_0.autofix":"Algorytmiczne naprawy w edytorze: problemy mapy bez jednej szybkiej poprawki oferują teraz sugerowaną naprawę jednym kliknięciem (fazy świateł, kolizyjne zielone, nakładające się drogi, budynki na jezdni, lewitujące obiekty i strome spadki), z cofaniem w jednym kroku.",
+"news.2_8_0.patches":"Wycinki tekstur i rozrzucanie: umieszczaj małe fragmenty (np. płytki 40 × 40 cm) wycięte losowo z dużej tekstury bez zniekształceń albo rozrzuć kilka różnych losowych wycinków w jednym miejscu.",
+"news.2_8_0.peds":"Umieszczani piesi z pozą i strefą: stawiaj w edytorze osoby utrzymujące stałą pozę, przyjmujące ją okresowo lub poruszające się wyłącznie wewnątrz wyznaczonej strefy kołowej albo prostokątnej.",
+"news.2_8_0.phworld":"Tryb pełnego świata Poly Haven: jeden przełącznik w edytorze i ustawieniach grafiki pobiera i stosuje różnorodne tekstury oraz modele 3D Poly Haven do dróg, chodników, terenu, budynków, mebli ulicznych i drzew.",
+"news.2_8_0.memory":"Optymalizacja pamięci i szczegółowości w przeglądarce: bliskie drzewa są rysowane w pełnym 3D, a dalekie płynnie upraszczane; nieużywane tekstury są automatycznie zwalniane, a suwak promienia równoważy zasięg detali z zużyciem pamięci."
 }

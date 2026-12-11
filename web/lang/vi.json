@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Vị trí đèn chính xác theo từng mẫu xe: đèn xi-nhan, phanh, hậu và lùi giờ khớp chính xác với cụm đèn thật trên ô tô, xe tải và rơ-moóc.",
 "news.2_7_3.cockpits":"Cải thiện người lái mô tô, tàu điện và cabin xe tải: người lái 3D đội mũ bảo hiểm full-face kính tối màu và cầm tay lái, đặt chân đúng chỗ; tàu điện ẩn cabin cũ nhô ra và dùng cabin 3D nguyên bản; cabin xe tải đặt camera trước tựa lưng với đồng hồ sống, bản đồ và gương cửa.",
 "news.2_7_3.semiauto":"Bán tự lái tùy chỉnh: chọn mức hỗ trợ từ tối thiểu đến gần như tự lái hoàn toàn, luôn hiển thị đường 3D, tùy chọn quy tắc tốc độ và làn đường cùng điều tiết ga mượt hoặc ít.",
-"news.2_7_3.crane":"Hoạt ảnh cần cẩu di động và menu chính riêng cho cẩu: ưu tiên tải mô hình 3D khớp đầy đủ, xi-lanh nâng, cần ống lồng, chân chống cân chỉnh và menu riêng cho cần cẩu ở cả ba kiểu giao diện."
+"news.2_7_3.crane":"Hoạt ảnh cần cẩu di động và menu chính riêng cho cẩu: ưu tiên tải mô hình 3D khớp đầy đủ, xi-lanh nâng, cần ống lồng, chân chống cân chỉnh và menu riêng cho cần cẩu ở cả ba kiểu giao diện.",
+"polyhavenWorld":"Toàn bộ thế giới Poly Haven",
+"polyhavenWorldNote":"Tự động tải, lưu bộ nhớ đệm và áp dụng đa dạng kết cấu cùng mô hình 3D Poly Haven cho đường, vỉa hè, cỏ, tường và mái nhà, đồ dùng đường phố và cây cối, giữ chi tiết đầy đủ ở gần và đơn giản hóa ở xa để tiết kiệm bộ nhớ.",
+"polyhavenRadius":"Bán kính chất lượng cao",
+"news.2_8_0.intro":"DriveSim 2.8.0 bổ sung sửa lỗi bản đồ theo thuật toán, mảnh kết cấu và người đi bộ có thể đặt trong trình chỉnh sửa, cùng chế độ toàn bộ thế giới Poly Haven tối ưu bộ nhớ. Mới trong 2.8.0:",
+"news.2_8_0.autofix":"Sửa lỗi bản đồ theo thuật toán: các lỗi chưa có nút sửa nhanh đơn lẻ nay có gợi ý sửa một chạm (pha đèn giao thông, xung đột đèn xanh, đường chồng lấn, tòa nhà lấn đường, vật thể lơ lửng và dốc gắt), hoàn tác gọn trong một bước.",
+"news.2_8_0.patches":"Công cụ mảnh kết cấu và rải ngẫu nhiên: đặt các mảnh nhỏ (như gạch 40 × 40 cm) cắt ngẫu nhiên từ một kết cấu lớn mà không bị bóp méo, hoặc rải nhiều mảnh cắt khác nhau tại cùng một vị trí.",
+"news.2_8_0.peds":"Người đi bộ theo tư thế và vùng giới hạn: đặt người trong trình chỉnh sửa giữ nguyên một tư thế, thực hiện định kỳ hoặc chỉ di chuyển trong vùng hình tròn hay hình chữ nhật.",
+"news.2_8_0.phworld":"Chế độ toàn bộ thế giới Poly Haven: một nút bật trong trình chỉnh sửa và cài đặt đồ họa sẽ tải và áp dụng đa dạng kết cấu cùng mô hình 3D Poly Haven cho đường, vỉa hè, địa hình, tòa nhà, đồ đường phố và cây cối.",
+"news.2_8_0.memory":"Tối ưu bộ nhớ và mức chi tiết cho trình duyệt: cây ở gần hiển thị 3D đầy đủ còn cây xa tự động đơn giản hóa mượt mà, kết cấu không dùng sẽ tự giải phóng và thanh trượt bán kính giúp cân bằng hình ảnh với bộ nhớ."
 }

@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Točan položaj svjetala po modelu: žmigavci, stop, pozicijska i svjetla za vožnju unatrag sada točno odgovaraju stvarnim svjetlima svakog automobila, kamiona i prikolice.",
 "news.2_7_3.cockpits":"Poboljšani motociklist, tramvaj i kabine kamiona: 3D motociklist nosi integralnu kacigu s tamnim vizirom i drži upravljač i oslonce; tramvaji skrivaju staru stršeću kabinu i koriste vlastitu 3D kabinu; u kamionima je kamera ispred naslona sa živim instrumentima, kartom i ogledalima.",
 "news.2_7_3.semiauto":"Podesivi poluautopilot: razina od minimalne pomoći do gotovo potpunog autopilota, stalno vidljiva 3D putanja, pravila brzine i trake te glatko ili rijetko doziranje gasa.",
-"news.2_7_3.crane":"Animacija mobilne dizalice i izbornik za dizalice: prioritetno učitavanje zglobnog 3D modela, podizni cilindar, teleskopska strijela, stabilizatori na podlogama i poseban izbornik u sva tri stila."
+"news.2_7_3.crane":"Animacija mobilne dizalice i izbornik za dizalice: prioritetno učitavanje zglobnog 3D modela, podizni cilindar, teleskopska strijela, stabilizatori na podlogama i poseban izbornik u sva tri stila.",
+"polyhavenWorld":"Cijeli svijet Poly Haven",
+"polyhavenWorldNote":"Preuzima, sprema u predmemoriju i primjenjuje raznolike teksture i 3D modele Poly Haven na ceste, nogostupe, travu, zidove i krovove zgrada, urbanu opremu i drveće, uz punu razinu detalja izbliza i pojednostavljenje u daljini radi uštede memorije.",
+"polyhavenRadius":"Polumjer visoke kvalitete",
+"news.2_8_0.intro":"DriveSim 2.8.0 donosi algoritamske popravke u uređivaču, isječke tekstura, postavljanje pješaka i način rada Cijeli svijet Poly Haven s optimizacijom memorije. Novo u 2.8.0:",
+"news.2_8_0.autofix":"Algoritamski popravci u uređivaču: problemi karte bez jednog brzog popravka sada nude predloženo rješenje jednim klikom (faze semafora, sukobi zelenog svjetla, preklapanja cesta, zgrade na kolniku, lebdeći objekti i strmi nagibi), uz poništavanje u jednom koraku.",
+"news.2_8_0.patches":"Isječci tekstura i raspršivanje: postavite male komadiće (npr. ploče 40 × 40 cm) izrezane iz nasumičnog dijela velike teksture bez izobličenja ili rasporedite više različitih isječaka na jednom mjestu.",
+"news.2_8_0.peds":"Postavljanje pješaka s pozom i zonom: postavite osobe u uređivaču koje drže fiksnu pozu, povremeno je zauzimaju ili se kreću isključivo unutar kružne ili pravokutne zone.",
+"news.2_8_0.phworld":"Način rada Cijeli svijet Poly Haven: jedan prekidač u uređivaču i grafičkim postavkama preuzima i primjenjuje raznolike teksture i 3D modele Poly Haven na ceste, nogostupe, teren, zgrade, urbanu opremu i drveće.",
+"news.2_8_0.memory":"Optimizacije memorije i detalja u pregledniku: bliska stabla prikazuju se u punom 3D-u dok se udaljena neprimjetno pojednostavljuju, nekorištene teksture automatski se oslobađaju, a klizač polumjera uravnotežuje doseg detalja i potrošnju memorije."
 }

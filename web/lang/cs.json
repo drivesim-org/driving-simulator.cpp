@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Přesné umístění světel podle modelu: směrovky, brzdová, obrysová i couvací světla přesně lícují se světly každého auta, náklaďáku i přívěsu.",
 "news.2_7_3.cockpits":"Vylepšený motocyklista, tramvaj i kabiny nákladních vozů: 3D jezdec má integrální helmu s tmavým hledím a pevně drží řídítka i stupačky; tramvaj skrývá starou přečnívající kabinu a využívá vlastní 3D kabinu; v náklaďácích je kamera před opěradlem s funkčními budíky, mapou a zrcátky.",
 "news.2_7_3.semiauto":"Nastavitelný poloautopilot: volba síly od minimální asistence po téměř plného autopilota, trvale viditelná 3D trasa, pravidla rychlosti a pruhu i plynulé nebo občasné přidávání plynu.",
-"news.2_7_3.crane":"Animace mobilního jeřábu a jeřábové hlavní menu: přednostní načítání kloubového 3D modelu, píst zdvihu, teleskopický výložník, podpěry na deskách a vyhrazené menu ve všech třech stylech."
+"news.2_7_3.crane":"Animace mobilního jeřábu a jeřábové hlavní menu: přednostní načítání kloubového 3D modelu, píst zdvihu, teleskopický výložník, podpěry na deskách a vyhrazené menu ve všech třech stylech.",
+"polyhavenWorld":"Celý svět Poly Haven",
+"polyhavenWorldNote":"Stahuje, ukládá do mezipaměti a používá rozmanité textury a 3D modely Poly Haven pro silnice, chodníky, trávu, stěny a střechy budov, městský mobiliář i stromy – zblízka v plném detailu, z dálky zjednodušeně kvůli úspoře paměti.",
+"polyhavenRadius":"Poloměr vysoké kvality",
+"news.2_8_0.intro":"DriveSim 2.8.0 přidává do editoru algoritmické opravy mapy, výřezy textur a umístitelné chodce a přináší režim celého světa Poly Haven s řízením paměti. Novinky ve 2.8.0:",
+"news.2_8_0.autofix":"Algoritmické opravy v editoru: potíže mapy bez jediné rychlé opravy nyní nabízejí navrženou opravu na jedno kliknutí (fáze semaforů, konfliktní zelené, překrývající se silnice, budovy ve vozovce, vznášející se objekty a prudké sklony) s vrácením v jednom kroku.",
+"news.2_8_0.patches":"Výřezy textur a rozptyl: pokládejte malé kousky (např. dlaždice 40 × 40 cm) vyříznuté z náhodné části velké textury bez deformace, nebo rozptylte několik odlišných výřezů na jedno místo.",
+"news.2_8_0.peds":"Umístitelní chodci s pózou a zónou: umísťujte v editoru osoby, které drží pevnou pózu, pravidelně ji zaujímají nebo se pohybují jen uvnitř kruhové či obdélníkové zóny.",
+"news.2_8_0.phworld":"Režim celého světa Poly Haven: jediný přepínač v editoru i grafickém nastavení stáhne a použije rozmanité textury a 3D modely Poly Haven na silnice, chodníky, terén, budovy, mobiliář i stromy.",
+"news.2_8_0.memory":"Optimalizace paměti a detailů pro prohlížeč: blízké stromy se vykreslují v plném 3D a vzdálené se plynule zjednodušují, nevyužité textury se automaticky uvolňují a posuvník poloměru vyvažuje kvalitu a spotřebu paměti."
 }

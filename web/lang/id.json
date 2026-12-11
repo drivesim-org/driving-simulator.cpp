@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Posisi lampu presisi tiap model: lampu sein, rem, belakang, dan mundur kini sejajar tepat dengan rumah lampu asli mobil, truk, dan trailer.",
 "news.2_7_3.cockpits":"Pengendara motor, trem, dan kabin truk ditingkatkan: pengendara 3D kini memakai helm full-face bervisor gelap serta menggenggam setang dan pijakan kaki; trem menyembunyikan kabin lama yang menonjol dan memakai kabin 3D asli; kamera truk dimajukan di depan sandaran kursi dengan panel instrumen hidup, peta, dan spion pintu.",
 "news.2_7_3.semiauto":"Semi-autopilot yang dapat diatur: pilih tingkat bantuan dari minimal hingga hampir autopilot penuh, tampilkan jalur 3D terus-menerus, atur aturan kecepatan dan lajur (kota 50, batas rambu atau bebas; lajur sendiri atau tengah jalan saat kosong), serta modulasi gas halus atau sesekali.",
-"news.2_7_3.crane":"Animasi derek mobil dan menu utama khusus derek: pemuatan prioritas model 3D berengsel, silinder angkat, boom teleskopik, dongkrak penopang terkalibrasi, dan menu khusus derek di ketiga gaya menu."
+"news.2_7_3.crane":"Animasi derek mobil dan menu utama khusus derek: pemuatan prioritas model 3D berengsel, silinder angkat, boom teleskopik, dongkrak penopang terkalibrasi, dan menu khusus derek di ketiga gaya menu.",
+"polyhavenWorld":"Dunia Poly Haven penuh",
+"polyhavenWorldNote":"Mengunduh, menyimpan di tembolok, dan menerapkan beragam tekstur serta model 3D Poly Haven pada jalan, trotoar, rumput, dinding dan atap bangunan, perabot jalan, dan pohon, dengan detail penuh di dekat dan penyederhanaan di kejauhan agar hemat memori.",
+"polyhavenRadius":"Radius kualitas tinggi",
+"news.2_8_0.intro":"DriveSim 2.8.0 menambahkan perbaikan peta algoritmik, potongan tekstur, dan pejalan kaki yang dapat ditempatkan di editor, serta mode Dunia Poly Haven penuh dengan pengelolaan memori. Baru di 2.8.0:",
+"news.2_8_0.autofix":"Perbaikan peta algoritmik di editor: masalah peta tanpa satu perbaikan cepat kini menawarkan saran perbaikan satu klik (fase lampu lalu lintas, konflik hijau, jalan bertumpuk, bangunan di badan jalan, objek melayang, dan tanjakan curam), semuanya bisa dibatalkan dalam satu langkah.",
+"news.2_8_0.patches":"Alat potongan tekstur dan sebar: tempatkan potongan kecil (seperti ubin 40 × 40 cm) dari bagian acak tekstur besar tanpa gepeng, atau sebarkan beberapa potongan acak berbeda di satu titik sekaligus.",
+"news.2_8_0.peds":"Pejalan kaki berpose dan berzona: tempatkan orang di editor yang mempertahankan pose tetap, mengambil pose secara berkala, atau berjalan di dalam zona lingkaran maupun persegi panjang.",
+"news.2_8_0.phworld":"Mode Dunia Poly Haven penuh: satu tombol di editor dan pengaturan grafis mengunduh serta menerapkan beragam tekstur dan model 3D Poly Haven ke jalan, trotoar, medan, bangunan, perabot jalan, dan pohon.",
+"news.2_8_0.memory":"Optimasi memori dan detail peramban: pohon dekat tampil 3D penuh sementara pohon jauh disederhanakan mulus, tekstur tak terpakai dilepas otomatis, dan penggeser radius menyeimbangkan jangkauan detail dengan memori."
 }

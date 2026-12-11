@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Modele özel kesin lamba konumu: sinyaller, fren, park ve geri vites lambaları artık otomobil, kamyon ve römorkların gerçek lamba yuvalarıyla tam hizalanır.",
 "news.2_7_3.cockpits":"Motosiklet sürücüsü, tramvay ve kamyon kabinleri geliştirildi: 3B sürücü artık koyu vizörlü tam kask takar ve gidon ile ayaklıkları doğru kavrar; tramvaylar eski taşan kabini gizleyip yerel 3B kabini kullanır; kamyonlarda kamera koltuk önüne alınarak canlı gösterge, harita ve kapı aynaları etkinleştirildi.",
 "news.2_7_3.semiauto":"Ayarlanabilir yarı otopilot: asgari şerit desteğinden neredeyse tam otopilota kadar düzey seçimi, sürekli 3D yol çizgisi, hız ve şerit kuralları ile akıcı ya da seyrek gaz ayarı.",
-"news.2_7_3.crane":"Mobil vinç animasyonu ve vince özel ana menü: oyuncu vinci için öncelikli tam 3B yükleme, kaldırma silindiri, teleskopik bom, destek ayakları ve üç menü stilinde de vince özel ana menü."
+"news.2_7_3.crane":"Mobil vinç animasyonu ve vince özel ana menü: oyuncu vinci için öncelikli tam 3B yükleme, kaldırma silindiri, teleskopik bom, destek ayakları ve üç menü stilinde de vince özel ana menü.",
+"polyhavenWorld":"Tam Poly Haven dünyası",
+"polyhavenWorldNote":"Yollar, kaldırımlar, çimenler, bina duvarları ve çatıları, sokak mobilyaları ve ağaçlar için çeşitli Poly Haven dokularını ve 3B modellerini indirir, önbelleğe alır ve uygular; yakında tam ayrıntı korurken belleği korumak için uzaktakileri basitleştirir.",
+"polyhavenRadius":"Yüksek kalite yarıçapı",
+"news.2_8_0.intro":"DriveSim 2.8.0, düzenleyiciye algoritmik harita onarımları, doku parçaları ve yerleştirilebilir yayalar ekler; ayrıca bellek dostu Tam Poly Haven dünyası modunu sunar. 2.8.0 yenilikleri:",
+"news.2_8_0.autofix":"Düzenleyicide algoritmik onarımlar: tek bir hızlı çözümü olmayan harita sorunları artık tek tıkla önerilen onarım sunar (trafik ışığı fazları, çakışan yeşiller, üst üste binen yollar, yola taşan binalar, havada kalan nesneler ve dik eğimler) ve tek adımda geri alınabilir.",
+"news.2_8_0.patches":"Doku parçası ve serpiştirme aracı: büyük bir dokunun rastgele bir bölümünden sıkıştırmadan kesilmiş küçük parçalar (ör. 40 × 40 cm karolar) yerleştirin veya aynı noktaya birkaç farklı kesit serpiştirin.",
+"news.2_8_0.peds":"Pozlu ve bölgeli yerleştirilebilir yayalar: düzenleyicide sabit bir pozu koruyan, belirli aralıklarla poza geçen veya yalnızca dairesel ya da dikdörtgen bir bölgede dolaşan kişiler yerleştirin.",
+"news.2_8_0.phworld":"Tam Poly Haven dünyası modu: düzenleyicide ve grafik ayarlarında tek bir anahtar, yollar, kaldırımlar, arazi, binalar, sokak mobilyaları ve ağaçlar için çeşitli Poly Haven dokuları ile 3B modellerini indirip uygular.",
+"news.2_8_0.memory":"Tarayıcı bellek ve ayrıntı iyileştirmeleri: yakındaki ağaçlar tam 3B çizilirken uzaktakiler pürüzsüz biçimde basitleşir, kullanılmayan dokular otomatik boşaltılır ve yarıçap kaydırıcısı görsel mesafeyi bellek kullanımıyla dengeler."
 }

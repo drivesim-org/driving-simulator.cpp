@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Poziționare exactă a luminilor per model: semnalizările, stopurile, pozițiile și marșarierul se aliniază exact cu blocurile optice reale ale fiecărui vehicul și camion.",
 "news.2_7_3.cockpits":"Motociclist, tramvai și cabine de camion îmbunătățite: motociclistul 3D poartă cască integrală cu vizieră fumurie și ține ghidonul și scărițele; tramvaiele ascund vechea cabină ieșită în afară și folosesc cabina 3D nativă; camioanele mută camera înaintea spătarului cu bord activ, hartă și oglinzi.",
 "news.2_7_3.semiauto":"Semi-autopilot configurabil: intensitate de la minim la aproape autopilot complet, traseu 3D mereu vizibil, reguli de viteză și bandă și dozare lină sau rară a accelerației.",
-"news.2_7_3.crane":"Animație completă pentru automacara și meniu dedicat: încărcare prioritară a modelului articulat, cilindru hidraulic, braț telescopic, calaje calibrate pe plăci și meniu specific în toate cele trei stiluri."
+"news.2_7_3.crane":"Animație completă pentru automacara și meniu dedicat: încărcare prioritară a modelului articulat, cilindru hidraulic, braț telescopic, calaje calibrate pe plăci și meniu specific în toate cele trei stiluri.",
+"polyhavenWorld":"Lume completă Poly Haven",
+"polyhavenWorldNote":"Descarcă, memorează local și aplică texturi și modele 3D variate Poly Haven pe drumuri, trotuare, iarbă, pereți și acoperișuri, mobilier stradal și copaci, păstrând detaliile complete aproape și simplificând la distanță pentru a economisi memorie.",
+"polyhavenRadius":"Rază de înaltă calitate",
+"news.2_8_0.intro":"DriveSim 2.8.0 aduce în editor reparații algoritmice ale hărții, decupaje de texturi și pietoni plasabili, plus un mod Lume completă Poly Haven cu optimizarea memoriei. Noutăți în 2.8.0:",
+"news.2_8_0.autofix":"Reparații algoritmice în editor: problemele de hartă fără o soluție rapidă unică oferă acum o reparație sugerată cu un clic (faze de semafor, conflicte, drumuri suprapuse, clădiri pe carosabil, obiecte plutitoare și pante abrupte), reversibilă într-un singur pas.",
+"news.2_8_0.patches":"Decupaje de textură și împrăștiere: plasează bucăți mici (cum ar fi dale de 40 × 40 cm) decupate aleatoriu dintr-o textură mare fără deformare, sau împrăștie mai multe decupaje distincte în același loc.",
+"news.2_8_0.peds":"Pietoni plasabili cu postură și zonă: plasează în editor persoane care mențin o postură fixă, o adoptă periodic sau rămân strict într-o zonă circulară ori dreptunghiulară.",
+"news.2_8_0.phworld":"Mod Lume completă Poly Haven: un singur comutator în editor și în setările grafice descarcă și aplică texturi și modele 3D variate Poly Haven pe drumuri, trotuare, teren, clădiri, mobilier stradal și copaci.",
+"news.2_8_0.memory":"Optimizări de memorie și detalii pentru browser: copacii apropiați sunt redați complet 3D, cei îndepărtați sunt simplificați lin, texturile nefolosite se descarcă automat din memorie, iar glisorul de rază echilibrează detaliile cu memoria."
 }

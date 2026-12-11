@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Pozicionim i saktë i dritave sipas modelit: sinjalet, dritat e frenimit, pozicionit dhe marshit mbrapa përputhen me fenerët realë të makinave, kamionëve dhe rimorkiove.",
 "news.2_7_3.cockpits":"Motoçiklist, tramvaj dhe kabina kamionësh të përmirësuara: motoçiklisti 3D mban helmetë integrale me xham të errët dhe kap timonin e pedalet; tramvajet fshehin kabinën e vjetër dalëse dhe përdorin kabinën 3D; në kamionë kamera lëviz para mbështetëses me instrumente aktive, hartë dhe pasqyra.",
 "news.2_7_3.semiauto":"Gjysmë-autopilot i konfigurueshëm: intensitet nga minimal në pothuajse autopilot të plotë, rrugë 3D gjithmonë e dukshme, rregulla shpejtësie e korsie dhe dozim i butë ose i rrallë i gazit.",
-"news.2_7_3.crane":"Animacion i plotë i vinçit mobil dhe meny kryesore për vinça: ngarkim me përparësi i modelit 3D të artikuluar, cilindër ngritës, krah teleskopik, mbështetëse të kalibruara dhe meny e posaçme në të tre stilet."
+"news.2_7_3.crane":"Animacion i plotë i vinçit mobil dhe meny kryesore për vinça: ngarkim me përparësi i modelit 3D të artikuluar, cilindër ngritës, krah teleskopik, mbështetëse të kalibruara dhe meny e posaçme në të tre stilet.",
+"polyhavenWorld":"Botë e plotë Poly Haven",
+"polyhavenWorldNote":"Shkarkon, ruan në memorie dhe zbaton tekstura e modele 3D të larmishme Poly Haven në rrugë, trotuare, bar, mure dhe çati, mobilie rrugore dhe pemë, me detaje të plota afër dhe thjeshtim në distancë për të kursyer memorie.",
+"polyhavenRadius":"Rrezja e cilësisë së lartë",
+"news.2_8_0.intro":"DriveSim 2.8.0 sjell në redaktor riparime algoritmike të hartës, copa teksturash dhe këmbësorë të vendosshëm, si dhe modalitetin Botë e plotë Poly Haven me menaxhim të memories. Të rejat në 2.8.0:",
+"news.2_8_0.autofix":"Riparime algoritmike në redaktor: problemet e hartës pa një zgjidhje të shpejtë ofrojnë tani një riparim të sugjeruar me një klikim (fazat e semaforëve, konfliktet, rrugët e mbivendosura, ndërtesat në rrugë, objektet pezull dhe pjerrësitë e forta), që zhbëhet me një hap.",
+"news.2_8_0.patches":"Copa teksturash dhe shpërndarje: vendosni pjesë të vogla (si pllaka 40 × 40 cm) të prera rastësisht nga një teksturë e madhe pa shtrembërim, ose shpërndani disa prerje të ndryshme në një vend.",
+"news.2_8_0.peds":"Këmbësorë me pozë dhe zonë: vendosni në redaktor njerëz që mbajnë një pozë fikse, e marrin atë periodikisht ose qëndrojnë brenda një zone rrethore apo drejtkëndore.",
+"news.2_8_0.phworld":"Modaliteti Botë e plotë Poly Haven: një çelës i vetëm në redaktor dhe në cilësimet grafike shkarkon dhe zbaton tekstura e modele 3D Poly Haven në rrugë, trotuare, terren, ndërtesa, mobilie rrugore dhe pemë.",
+"news.2_8_0.memory":"Optimizime të memories dhe detajeve për shfletuesin: pemët afër shfaqen në 3D të plotë ndërsa të largëtat thjeshtohen natyrshëm, teksturat e papërdorura lirohen automatikisht dhe rrëshqitësi i rrezes balancon detajet me memorien."
 }

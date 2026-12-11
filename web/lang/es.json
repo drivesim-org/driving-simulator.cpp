@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Posición exacta de luces por modelo: intermitentes, luces de freno, posición y marcha atrás coinciden ahora con los pilotos reales de cada turismo, camión y remolque.",
 "news.2_7_3.cockpits":"Motorista, tranvía y cabinas de camión mejorados: el motorista 3D lleva casco integral con visera oscura y sujeta el manillar y las estriberas; el tranvía oculta la antigua cabina sobresaliente y usa la cabina 3D nativa; los camiones sitúan la cámara delante del respaldo con cuadro activo, mapa y espejos.",
 "news.2_7_3.semiauto":"Semiautopiloto configurable: intensidad ajustable desde apoyo mínimo hasta casi piloto automático, ruta 3D siempre visible, reglas de velocidad y carril y modulación progresiva o poco frecuente del acelerador.",
-"news.2_7_3.crane":"Animación completa de la grúa móvil y menú específico: carga prioritaria del modelo articulado, cilindro de elevación, pluma telescópica, estabilizadores calibrados sobre planchas y menú propio de grúas en los tres estilos."
+"news.2_7_3.crane":"Animación completa de la grúa móvil y menú específico: carga prioritaria del modelo articulado, cilindro de elevación, pluma telescópica, estabilizadores calibrados sobre planchas y menú propio de grúas en los tres estilos.",
+"polyhavenWorld":"Mundo completo de Poly Haven",
+"polyhavenWorldNote":"Descarga, almacena en caché y aplica texturas y modelos 3D variados de Poly Haven a carreteras, aceras, césped, muros y tejados, mobiliario urbano y árboles, manteniendo todo el detalle de cerca y simplificando lo lejano para ahorrar memoria.",
+"polyhavenRadius":"Radio de alta calidad",
+"news.2_8_0.intro":"DriveSim 2.8.0 añade al editor correcciones algorítmicas, fragmentos de textura y peatones colocables, además de un modo de mundo completo de Poly Haven con gestión de memoria. Novedades en 2.8.0:",
+"news.2_8_0.autofix":"Correcciones algorítmicas en el editor: los problemas del mapa sin solución rápida única ofrecen ahora una reparación sugerida en un clic (fases de semáforos, conflictos, calles superpuestas, edificios en la calzada, objetos flotantes y pendientes pronunciadas), deshacible en un paso.",
+"news.2_8_0.patches":"Fragmentos de textura y dispersión: coloca pequeños recortes (como baldosas de 40 × 40 cm) tomados de una zona aleatoria de una textura grande sin deformarla, o dispersa varios recortes distintos en un mismo punto.",
+"news.2_8_0.peds":"Peatones colocables con pose y zona: coloca personas en el editor que mantengan una pose fija, la adopten periódicamente o permanezcan dentro de una zona circular o rectangular.",
+"news.2_8_0.phworld":"Modo mundo completo de Poly Haven: un solo interruptor en el editor y en ajustes gráficos descarga y aplica texturas y modelos 3D variados de Poly Haven a carreteras, aceras, terreno, edificios, mobiliario urbano y árboles.",
+"news.2_8_0.memory":"Optimizaciones de memoria y detalle para navegador: los árboles cercanos se dibujan en 3D completo y los lejanos se simplifican sin saltos, las texturas sin uso se descargan automáticamente y un deslizador de radio controla el consumo de memoria."
 }

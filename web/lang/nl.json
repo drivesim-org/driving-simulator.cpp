@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Exacte lampposities per model: richtingaanwijzers, rem-, achter- en achteruitrijlichten sluiten nu precies aan op de echte lichtunits van auto’s, vrachtwagens en aanhangers.",
 "news.2_7_3.cockpits":"Verbeterde motorrijder, tram en vrachtwagencabines: de 3D-motorrijder draagt een integraalhelm met donker vizier en houdt stuur en voetsteunen vast; trams verbergen de uitstekende oude cabine en plaatsen de bestuurder in de eigen 3D-cabine; vrachtwagens plaatsen de camera voor de rugleuning met werkend dashboard, kaart en deurspiegels.",
 "news.2_7_3.semiauto":"Instelbare half-autopiloot: sterkte van minimale rijstrookhulp tot bijna volledige autopiloot, blijvend zichtbare 3D-rijlijn, snelheids- en rijstrookregels en vloeiende of spaarzame gasdosering.",
-"news.2_7_3.crane":"Volledig geanimeerde mobiele kraan en kraanspecifiek hoofdmenu: prioritaire 3D-lading van het gelede model, hefcilinder, telescoopgiek, stempels op platen en eigen kraanmenu in alle drie de stijlen."
+"news.2_7_3.crane":"Volledig geanimeerde mobiele kraan en kraanspecifiek hoofdmenu: prioritaire 3D-lading van het gelede model, hefcilinder, telescoopgiek, stempels op platen en eigen kraanmenu in alle drie de stijlen.",
+"polyhavenWorld":"Volledige Poly Haven-wereld",
+"polyhavenWorldNote":"Downloadt, bewaart en past gevarieerde Poly Haven-texturen en 3D-modellen toe op wegen, stoepen, gras, gevels, daken, straatmeubilair en bomen, met volledig detail dichtbij en vereenvoudiging op afstand om geheugen te sparen.",
+"polyhavenRadius":"Straal voor hoge kwaliteit",
+"news.2_8_0.intro":"DriveSim 2.8.0 voegt algoritmische kaartreparaties, textuuruitsneden en plaatsbare voetgangers toe aan de editor, plus een volledige Poly Haven-wereldmodus met slim geheugenbeheer. Nieuw in 2.8.0:",
+"news.2_8_0.autofix":"Algoritmische kaartreparaties in de editor: problemen zonder enkele snelle oplossing bieden nu een voorgestelde reparatie met één klik (verkeerslichtfasen, conflicten, overlappende wegen, gebouwen op de rijbaan, zwevende objecten en steile hellingen), in één stap ongedaan te maken.",
+"news.2_8_0.patches":"Textuurstukjes en verspreiden: plaats kleine uitsneden (zoals tegels van 40 × 40 cm) uit een willekeurig deel van een grote textuur zonder vervorming, of verspreid meerdere verschillende uitsneden op één plek.",
+"news.2_8_0.peds":"Plaatsbare personen met houding en zone: plaats mensen in de editor die een vaste houding aannemen, deze periodiek herhalen of strikt binnen een ronde of rechthoekige zone blijven.",
+"news.2_8_0.phworld":"Volledige Poly Haven-wereldmodus: één schakelaar in de editor en grafische instellingen downloadt en past gevarieerde Poly Haven-texturen en 3D-modellen toe op wegen, stoepen, terrein, gebouwen, straatmeubilair en bomen.",
+"news.2_8_0.memory":"Geheugen- en detailoptimalisaties voor de browser: bomen dichtbij worden in volledig 3D getekend en verre bomen naadloos vereenvoudigd, ongebruikte texturen worden automatisch vrijgegeven en een straalschuifregelaar regelt het geheugengebruik."
 }

@@ -2950,5 +2950,14 @@
 "news.2_7_3.lamps":"Posizione esatta delle luci per ogni modello: frecce, stop, luci di posizione e retromarcia coincidono con i gruppi ottici reali di auto, camion e rimorchi.",
 "news.2_7_3.cockpits":"Motociclista, tram e cabine camion migliorati: il pilota 3D indossa ora un casco integrale con visiera scura e impugna manubrio e pedane; i tram nascondono la vecchia cabina sporgente e usano quella 3D nativa; nei camion la visuale avanza davanti allo schienale con strumenti attivi, mappa e specchietti.",
 "news.2_7_3.semiauto":"Semi-autopilota configurabile: livello regolabile dal minimo al quasi pilota automatico, percorso 3D sempre visibile, regole di velocità e corsia e modulazione fluida o rara dell’acceleratore.",
-"news.2_7_3.crane":"Animazione completa dell’autogrù e menu dedicato: caricamento prioritario del modello articolato, cilindro di sollevamento, braccio telescopico, stabilizzatori calibrati sulle piastre e menu specifico in tutti e tre gli stili."
+"news.2_7_3.crane":"Animazione completa dell’autogrù e menu dedicato: caricamento prioritario del modello articolato, cilindro di sollevamento, braccio telescopico, stabilizzatori calibrati sulle piastre e menu specifico in tutti e tre gli stili.",
+"polyhavenWorld":"Mondo completo Poly Haven",
+"polyhavenWorldNote":"Scarica, salva nella cache e applica texture e modelli 3D vari di Poly Haven a strade, marciapiedi, prati, muri e tetti, arredo urbano e alberi, mantenendo il massimo dettaglio vicino e semplificando lontano per risparmiare memoria.",
+"polyhavenRadius":"Raggio alta qualità",
+"news.2_8_0.intro":"DriveSim 2.8.0 arricchisce l'editor con correzioni algoritmiche, ritagli di texture e pedoni posizionabili, e aggiunge una modalità Mondo completo Poly Haven attenta alla memoria. Novità nella 2.8.0:",
+"news.2_8_0.autofix":"Correzioni algoritmiche nell'editor: i problemi della mappa senza correzione rapida unica offrono ora una riparazione suggerita con un clic (fasi semaforiche, conflitti, strade sovrapposte, edifici in carreggiata, oggetti sospesi e pendenze ripide), annullabile in un passo.",
+"news.2_8_0.patches":"Ritagli di texture e distribuzione: posiziona piccoli pezzi (come piastrelle 40 × 40 cm) ritagliati casualmente da una grande texture senza schiacciarla, oppure spargi più ritagli diversi nello stesso punto.",
+"news.2_8_0.peds":"Pedoni posizionabili con posa e zona: posiziona nell'editor persone che mantengono una posa fissa, la assumono periodicamente o restano dentro una zona circolare o rettangolare.",
+"news.2_8_0.phworld":"Modalità Mondo completo Poly Haven: un solo interruttore nell'editor e nelle impostazioni grafiche scarica e applica texture e modelli 3D vari di Poly Haven a strade, marciapiedi, terreno, edifici, arredo urbano e alberi.",
+"news.2_8_0.memory":"Ottimizzazioni di memoria e dettaglio nel browser: gli alberi vicini sono in 3D completo mentre quelli lontani si semplificano in modo fluido, le texture inutilizzate vengono scaricate automaticamente e il cursore del raggio bilancia qualità e memoria."
 }
