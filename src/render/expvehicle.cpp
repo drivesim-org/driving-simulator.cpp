@@ -6,6 +6,8 @@
 #include <cctype>
 #include <cmath>
 #include <limits>
+#include <mutex>
+#include <unordered_map>
 
 #include "engine/geometries.h"
 
@@ -226,6 +228,135 @@ bool isTrailerOrHeavyAsset(const std::string& assetId) {
   return containsAny(lo, {"trailer", "truck", "semi_", "bus_", "coach", "crane", "tractor", "fire_", "ambulance", "motorcycle"});
 }
 
+// Реестр активных ExpVehicleRig по указателю holder для точного извлечения якорей фонарей в TrafficGlow.
+std::mutex& rigRegistryMutex() {
+  static auto* m = new std::mutex();
+  return *m;
+}
+std::unordered_map<const Object3D*, const ExpVehicleRig*>& rigRegistry() {
+  static auto* r = new std::unordered_map<const Object3D*, const ExpVehicleRig*>();
+  return *r;
+}
+
+/** Аналитический кластер заднего фонаря с фильтрацией крышевых маркеров, нижних отражателей и точным расчётом изогнутой поверхности zSurf. */
+struct RearLampFit {
+  bool valid = false;
+  double cx = 0.0;
+  double cy = 0.0;
+  double cz = 0.0;
+  double w = 0.0;
+  double h = 0.0;
+  LocalBox box;
+  std::vector<Vector3> pts;
+
+  double zSurf(double qx, double qy, bool tightOnly = false) const {
+    if (pts.empty()) return cz;
+    const double radii[4] = {0.10, 0.16, 0.25, 0.45};
+    const int nRadii = tightOnly ? 1 : 4;
+    for (int ri = 0; ri < nRadii; ri++) {
+      const double r2 = radii[ri] * radii[ri];
+      double bestZ = -1e9;
+      bool hit = false;
+      for (const Vector3& p : pts) {
+        const double dx = p.x - qx, dy = p.y - qy;
+        if (dx * dx + dy * dy <= r2) {
+          bestZ = std::max(bestZ, p.z);
+          hit = true;
+        }
+      }
+      if (hit) return bestZ;
+    }
+    if (tightOnly) return -1e9;
+    double bestD2 = 1e18;
+    double bestZ = cz;
+    for (const Vector3& p : pts) {
+      const double dx = p.x - qx, dy = p.y - qy;
+      const double d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestZ = p.z;
+      }
+    }
+    return bestZ;
+  }
+};
+
+RearLampFit fitRearCluster(const std::vector<Vector3>& rawPts, double minYAll, double halfWAll, bool isBus, bool filterCenterChmsl) {
+  RearLampFit out;
+  if (rawPts.empty()) return out;
+  // 1) Оставляем только строгую заднюю грань фонаря (в пределах 35 см от максимального Z кластера).
+  double maxZ = -1e9;
+  for (const Vector3& v : rawPts) maxZ = std::max(maxZ, v.z);
+  std::vector<Vector3> pts;
+  pts.reserve(rawPts.size());
+  for (const Vector3& v : rawPts) {
+    if (v.z >= maxZ - 0.35) pts.push_back(v);
+  }
+  if (pts.empty()) pts = rawPts;
+
+  // 2) Отбрасываем центральный CHMSL, если он оказался слит с задними фонарями в LOD2 (например, e39_lod2).
+  if (filterCenterChmsl && halfWAll > 0.55) {
+    bool hasOuter = false;
+    for (const Vector3& v : pts) {
+      if (std::abs(v.x) > 0.25) {
+        hasOuter = true;
+        break;
+      }
+    }
+    if (hasOuter) {
+      std::vector<Vector3> outer;
+      outer.reserve(pts.size());
+      for (const Vector3& v : pts) {
+        if (std::abs(v.x) > 0.22) outer.push_back(v);
+      }
+      if (!outer.empty()) pts = std::move(outer);
+    }
+  }
+
+  // 3) Отбрасываем верхние габаритные огни крыши (y > minY + 1.65), если присутствуют нижние основные фонари (y < minY + 1.55).
+  bool hasLower = false;
+  for (const Vector3& v : pts) {
+    if (v.y < minYAll + 1.55) {
+      hasLower = true;
+      break;
+    }
+  }
+  if (hasLower) {
+    std::vector<Vector3> low;
+    low.reserve(pts.size());
+    for (const Vector3& v : pts) {
+      if (v.y <= minYAll + 1.65) low.push_back(v);
+    }
+    if (!low.empty()) pts = std::move(low);
+  }
+
+  // 4) На автобусах (например, bus_citaro, где разброс по Y > 0.45 м из-за нижних катафотов) выбираем верхний основной блок фонарей.
+  double yMin = 1e9, yMax = -1e9;
+  for (const Vector3& v : pts) {
+    yMin = std::min(yMin, v.y);
+    yMax = std::max(yMax, v.y);
+  }
+  if (isBus && (yMax - yMin) > 0.45) {
+    std::vector<Vector3> upper;
+    upper.reserve(pts.size());
+    for (const Vector3& v : pts) {
+      if (v.y >= yMax - 0.32) upper.push_back(v);
+    }
+    if (!upper.empty()) pts = std::move(upper);
+  }
+
+  for (const Vector3& v : pts) out.box.expand(v);
+  if (!out.box.valid()) return out;
+  out.pts = std::move(pts);
+  out.cx = (out.box.x0 + out.box.x1) * 0.5;
+  out.cy = (out.box.y0 + out.box.y1) * 0.5;
+  out.w = out.box.x1 - out.box.x0;
+  out.h = out.box.y1 - out.box.y0;
+  out.cz = out.zSurf(out.cx, out.cy);
+  out.valid = true;
+  return out;
+}
+
 }  // namespace
 
 namespace expvehicle {
@@ -236,9 +367,21 @@ bool enabled() { return gExpEnabled.load(std::memory_order_relaxed); }
 ExpVehicleRig::ExpVehicleRig() {
   holder->name = "exp_vehicle_rig";
   holder->visible = false;
+  std::lock_guard<std::mutex> lk(rigRegistryMutex());
+  rigRegistry()[holder.get()] = this;
 }
 
-ExpVehicleRig::~ExpVehicleRig() = default;
+ExpVehicleRig::~ExpVehicleRig() {
+  std::lock_guard<std::mutex> lk(rigRegistryMutex());
+  rigRegistry().erase(holder.get());
+}
+
+const ExpVehicleRig* ExpVehicleRig::findByHolder(const Object3D* h) {
+  if (!h) return nullptr;
+  std::lock_guard<std::mutex> lk(rigRegistryMutex());
+  const auto it = rigRegistry().find(h);
+  return it != rigRegistry().end() ? it->second : nullptr;
+}
 
 void ExpVehicleRig::clear() {
   for (const ObjectPtr& ch : std::vector<ObjectPtr>(holder->children)) holder->remove(ch);
@@ -270,6 +413,7 @@ void ExpVehicleRig::clear() {
   tailHaloMat_.reset();
   brakeOverlayMat_.reset();
   brakeHaloMat_.reset();
+  rearAnchors_ = {};
   hubWheels_ = {};
   spinWheels_ = {};
   busDoors_.clear();
@@ -375,9 +519,9 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
     if (VehicleStream::isVehicleRecolorMaterial(mName)) return true;
     const std::string lo = lowerStr(mName);
     return containsAny(lo, {"headlight", "headlamp", "projector_lens", "taillight", "brakelight", "brake_light", "reverselight", "reverse_light",
-                            "reverse_white", "blinker", "indicator", "turn_amber", "amber_bulb", "amber_led", "amber_turn", "glass_turn_amber",
-                            "beacon", "blue", "strobe", "navscreen", "mfd_screen", "comand_screen", "bordmonitor", "ibis", "gauge_cluster",
-                            "vdv_cluster", "setra_cluster", "cockpit_gauges", "screen", "display"});
+                            "reverse_white", "celis_led_red", "blinker", "indicator", "turn_amber", "amber_bulb", "amber_led", "amber_turn",
+                            "glass_turn_amber", "beacon", "blue", "strobe", "navscreen", "mfd_screen", "comand_screen", "bordmonitor", "ibis",
+                            "gauge_cluster", "vdv_cluster", "setra_cluster", "cockpit_gauges", "screen", "display"});
   };
 
   gltf::BuiltHierarchy h = stream.instantiate(assetId, wanted, clonePred, &gotLod, &box);
@@ -442,10 +586,11 @@ void ExpVehicleRig::bindPivots() {
         !containsAny(lo, {"dark_chrome", "housing", "bezel", "seal", "shroud", "dustcap", "glass_headlight", "amber_bar"}))
       headMats_.push_back(m);
     if ((lo == "taillight" ||
-         containsAny(lo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp", "brakelight", "brake_light", "mat_tail", "mat_brake"})) &&
+         containsAny(lo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp", "brakelight", "brake_light", "mat_tail",
+                          "mat_brake", "celis_led_red"})) &&
         !containsAny(lo, {"rotor", "disc", "caliper", "pad", "drum", "fluid", "housing", "bezel", "seal"}))
       tailMats_.push_back(m);
-    if (containsAny(lo, {"reverselight", "reverse_light", "backup_light", "reverse_white_lens", "taillight_clear", "taillight_reflector_clear",
+    if (containsAny(lo, {"reverselight", "reverse_light", "backup_light", "reverse_white", "taillight_clear", "taillight_reflector_clear",
                          "taillight_reverse_white", "taillight_smoked_clear", "taillight_smoked_white"}))
       reverseMats_.push_back(m);
     if (containsAny(lo, {"blinker_l", "indicator_l", "turn_l"})) blinkLMats_.push_back(m);
@@ -456,10 +601,19 @@ void ExpVehicleRig::bindPivots() {
                                            "ibis_screen", "cockpit_ibis", "ibis_panel", "gps_screen", "display_screen"}))
       navScreenMat_ = m;
   }
+  if (reverseMats_.empty()) {
+    for (const MaterialPtr& m : inst_.materials) {
+      if (!m) continue;
+      const std::string lo = lowerStr(m->name);
+      if (lo == "taillight_smoked" || containsAny(lo, {"taillight_smoked_mopf", "taillight_smoked_blende", "taillight_center_strip"}))
+        reverseMats_.push_back(m);
+    }
+  }
 
   // Scan instantiated hierarchy in root-local coordinates for per-corner lamp boxes, mirrors, built-in NavScreen, and GaugeCluster
-  LocalBox frontTurnL, frontTurnR, sideTurnL, sideTurnR, rearTurnL, rearTurnR;
-  LocalBox rearRevL, rearRevR, rearBrakeL, rearBrakeR, rearTailL, rearTailR, headLBox, headRBox;
+  LocalBox frontTurnL, frontTurnR, sideTurnL, sideTurnR, headLBox, headRBox;
+  std::vector<Vector3> rearTurnLPts, rearTurnRPts, rearRevLPts, rearRevRPts, rearRevFbLPts, rearRevFbRPts;
+  std::vector<Vector3> rearBrakeLPts, rearBrakeRPts, rearTailLPts, rearTailRPts, chmslPts;
   LocalBox mirrorLBox, mirrorRBox, dashBox, bodyBox;
   ScreenPlane navPlanePrio1, navPlanePrio2, clusterPlane;
   const bool isBidirectionalTram = containsAny(lowerStr(assetId_), {"tram_"});
@@ -599,25 +753,31 @@ void ExpVehicleRig::bindPivots() {
         else blinkRMats_.push_back(cloned);
       }
 
-      // Per-vertex, per-corner lamp scanning across ALL 60 GLB material naming conventions
+      // Per-vertex, per-corner lamp scanning across ALL 63 GLB material naming conventions
+      const bool isChmslNode = containsAny(nodeLo, {"third_brake", "thirdbrake", "chmsl", "high_brake"});
       const bool isBlinkL = containsAny(matLo, {"blinker_l", "indicator_l", "turn_l"});
       const bool isBlinkR = containsAny(matLo, {"blinker_r", "indicator_r", "turn_r"});
       const bool isSideRepeaterMat = containsAny(matLo, {"amber_repeater", "side_repeater_amber", "mirror_turn_clear"}) ||
                                      (containsAny(nodeLo, {"mirror_turn", "repeater", "fender_turn"}) && containsAny(matLo, {"amber", "turn"}));
       const bool isAmberTurn = isBlinkL || isBlinkR || isNamedTurnNode ||
                                containsAny(matLo, {"amber_bulb", "amber_led", "amber_turn_lens", "glass_turn_amber", "headlight_amber_bar",
-                                                   "taillight_amber", "taillight_reflector_amber", "taillight_smoked_turn", "turn_amber"});
+                                                   "taillight_amber", "taillight_reflector_amber", "taillight_smoked_turn",
+                                                   "taillight_smoked_3b", "indicator_amber", "turn_amber"});
       const bool isBrakeMat = containsAny(matLo, {"brakelight", "brake_light", "mat_brake"});
       const bool isTailMat = (matLo == "taillight" ||
-                              containsAny(matLo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp", "mat_tail"})) &&
+                              containsAny(matLo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp", "mat_tail",
+                                                  "celis_led_red"})) &&
                              !containsAny(matLo, {"rotor", "disc", "caliper", "pad", "drum", "fluid"});
-      const bool isRevMat = containsAny(matLo, {"reverselight", "reverse_light", "backup_light", "reverse_white_lens", "taillight_clear",
-                                                "taillight_reflector_clear", "taillight_reverse_white", "taillight_smoked_clear",
-                                                "taillight_smoked_white"});
+      const bool isRevPrimary = containsAny(matLo, {"reverselight", "reverse_light", "backup_light", "reverse_white", "taillight_clear",
+                                                    "taillight_reflector_clear", "taillight_reverse_white", "taillight_smoked_clear",
+                                                    "taillight_smoked_white"});
+      const bool isRevFallback = !isRevPrimary && !isAmberTurn &&
+                                 (matLo == "taillight_smoked" ||
+                                  containsAny(matLo, {"taillight_smoked_mopf", "taillight_smoked_blende", "taillight_center_strip"}));
       const bool isHeadMat = containsAny(matLo, {"projector_lens", "glass_headlight", "headlight_bulb", "headlight_lens"}) &&
                              !containsAny(matLo, {"dark_chrome", "housing", "bezel", "seal", "amber"});
 
-      if (isSideRepeaterMat || isAmberTurn || isBrakeMat || isTailMat || isRevMat || isHeadMat) {
+      if (isChmslNode || isSideRepeaterMat || isAmberTurn || isBrakeMat || isTailMat || isRevPrimary || isRevFallback || isHeadMat) {
         const AttrPtr pos = mesh.geometry->position();
         if (pos && pos->count() > 0) {
           Matrix4 rel;
@@ -625,6 +785,10 @@ void ExpVehicleRig::bindPivots() {
           Vector3 v;
           for (size_t i = 0; i < pos->count(); i++) {
             v.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(rel);
+            if (isChmslNode) {
+              chmslPts.push_back(v);
+              continue;
+            }
             const bool onLeft = isBlinkL || (!isBlinkR && v.x < -0.04);
             const bool onRight = isBlinkR || (!isBlinkL && v.x > 0.04);
             const bool isFront = v.z < frontCutZ;
@@ -637,24 +801,27 @@ void ExpVehicleRig::bindPivots() {
                 if (onLeft) frontTurnL.expand(v);
                 else if (onRight) frontTurnR.expand(v);
               } else if (isRear) {
-                if (onLeft) rearTurnL.expand(v);
-                else if (onRight) rearTurnR.expand(v);
+                if (onLeft) rearTurnLPts.push_back(v);
+                else if (onRight) rearTurnRPts.push_back(v);
               } else if (std::abs(v.x) > halfWAll * 0.72) {
                 if (onLeft) sideTurnL.expand(v);
                 else if (onRight) sideTurnR.expand(v);
               }
             }
             if (isBrakeMat && isRear) {
-              if (v.x < -0.04) rearBrakeL.expand(v);
-              else if (v.x > 0.04) rearBrakeR.expand(v);
+              if (v.x < -0.04) rearBrakeLPts.push_back(v);
+              else if (v.x > 0.04) rearBrakeRPts.push_back(v);
             }
             if (isTailMat && isRear) {
-              if (v.x < -0.04) rearTailL.expand(v);
-              else if (v.x > 0.04) rearTailR.expand(v);
+              if (v.x < -0.04) rearTailLPts.push_back(v);
+              else if (v.x > 0.04) rearTailRPts.push_back(v);
             }
-            if (isRevMat && isRear) {
-              if (v.x < -0.04) rearRevL.expand(v);
-              else if (v.x > 0.04) rearRevR.expand(v);
+            if (isRevPrimary && isRear) {
+              if (v.x < -0.04) rearRevLPts.push_back(v);
+              else if (v.x > 0.04) rearRevRPts.push_back(v);
+            } else if (isRevFallback && isRear) {
+              if (v.x < -0.04) rearRevFbLPts.push_back(v);
+              else if (v.x > 0.04) rearRevFbRPts.push_back(v);
             }
             if (isHeadMat && isFront) {
               if (v.x < -0.08) headLBox.expand(v);
@@ -783,10 +950,11 @@ void ExpVehicleRig::bindPivots() {
     };
 
     // Dual-layer bulb sprite: saturated inner core (readable even against bright white paint in daylight) + additive radial bloom halo
+    // Точный зазор +3 мм (ядро) и +6 мм (ореол) вдоль нормали исключает эффект парящих фонарей.
     const auto addLampPair = [&](std::vector<ObjectPtr>& list, double x, double y, double z, double coreW, double coreH, double rotY, int coreHex, int haloHex, double haloSize) {
       const double nx = std::sin(rotY), nz = std::cos(rotY);
       auto core = make<Sprite>(makeGlowMat(coreHex, 0.96, false));
-      core->position.set(x + nx * 0.015, y, z + nz * 0.015);
+      core->position.set(x + nx * 0.003, y, z + nz * 0.003);
       core->scale.set(coreW, coreH, 1.0);
       core->renderOrder = 4;
       core->visible = false;
@@ -794,7 +962,7 @@ void ExpVehicleRig::bindPivots() {
       list.push_back(core);
 
       auto halo = make<Sprite>(makeGlowMat(haloHex, 0.86, true));
-      halo->position.set(x + nx * 0.032, y, z + nz * 0.032);
+      halo->position.set(x + nx * 0.006, y, z + nz * 0.006);
       halo->scale.set(haloSize, haloSize, 1.0);
       halo->renderOrder = 5;
       halo->visible = false;
@@ -809,13 +977,14 @@ void ExpVehicleRig::bindPivots() {
 
     // Front-L / Front-R turn signals (skip front lamps on trailers)
     const bool isTrailer = containsAny(lowerStr(assetId_), {"trailer"});
+    const bool isBus = containsAny(lowerStr(assetId_), {"bus_", "coach"});
     if (!isTrailer) {
       const double fTurnLX = frontTurnL.valid() ? (frontTurnL.x0 + frontTurnL.x1) * 0.5 : (headLBox.valid() ? headLBox.x0 + 0.06 : -halfW * 0.68);
       const double fTurnRX = frontTurnR.valid() ? (frontTurnR.x0 + frontTurnR.x1) * 0.5 : (headRBox.valid() ? headRBox.x1 - 0.06 : halfW * 0.68);
       const double fTurnYL = frontTurnL.valid() ? (frontTurnL.y0 + frontTurnL.y1) * 0.5 : (headLBox.valid() ? (headLBox.y0 + headLBox.y1) * 0.5 : minY + bodyH * 0.44);
       const double fTurnYR = frontTurnR.valid() ? (frontTurnR.y0 + frontTurnR.y1) * 0.5 : fTurnYL;
-      const double fTurnZL = frontTurnL.valid() ? (frontTurnL.z0 - 0.012) : ((headLBox.valid() ? headLBox.z0 : zFront) - 0.012);
-      const double fTurnZR = frontTurnR.valid() ? (frontTurnR.z0 - 0.012) : ((headRBox.valid() ? headRBox.z0 : zFront) - 0.012);
+      const double fTurnZL = frontTurnL.valid() ? frontTurnL.z0 : (headLBox.valid() ? headLBox.z0 : zFront);
+      const double fTurnZR = frontTurnR.valid() ? frontTurnR.z0 : (headRBox.valid() ? headRBox.z0 : zFront);
       const auto [fwL, fhL] = boxCoreSize(frontTurnL, 0.14, 0.12);
       const auto [fwR, fhR] = boxCoreSize(frontTurnR, 0.14, 0.12);
       addLampPair(blinkLObjs_, fTurnLX, fTurnYL, fTurnZL, fwL, fhL, PI, 0xffaa00, 0xff8c00, 0.38);
@@ -824,47 +993,87 @@ void ExpVehicleRig::bindPivots() {
 
     // Side fender / mirror turn repeaters: ONLY place at exact detected repeater lens or on passenger cars (never floating on cargo boxes!)
     if (sideTurnL.valid()) {
-      addLampPair(blinkLObjs_, sideTurnL.x0 - 0.008, (sideTurnL.y0 + sideTurnL.y1) * 0.5, (sideTurnL.z0 + sideTurnL.z1) * 0.5, 0.085, 0.055, -PI * 0.5, 0xffa800, 0xff8800, 0.22);
+      addLampPair(blinkLObjs_, sideTurnL.x0, (sideTurnL.y0 + sideTurnL.y1) * 0.5, (sideTurnL.z0 + sideTurnL.z1) * 0.5, 0.085, 0.055, -PI * 0.5, 0xffa800, 0xff8800, 0.22);
     } else if (!heavyOrTrailer && bodyH < 1.95) {
-      addLampPair(blinkLObjs_, -halfW - 0.006, minY + bodyH * 0.50, zFront * 0.38, 0.085, 0.055, -PI * 0.5, 0xffa800, 0xff8800, 0.22);
+      addLampPair(blinkLObjs_, -halfW, minY + bodyH * 0.50, zFront * 0.38, 0.085, 0.055, -PI * 0.5, 0xffa800, 0xff8800, 0.22);
     }
     if (sideTurnR.valid()) {
-      addLampPair(blinkRObjs_, sideTurnR.x1 + 0.008, (sideTurnR.y0 + sideTurnR.y1) * 0.5, (sideTurnR.z0 + sideTurnR.z1) * 0.5, 0.085, 0.055, PI * 0.5, 0xffa800, 0xff8800, 0.22);
+      addLampPair(blinkRObjs_, sideTurnR.x1, (sideTurnR.y0 + sideTurnR.y1) * 0.5, (sideTurnR.z0 + sideTurnR.z1) * 0.5, 0.085, 0.055, PI * 0.5, 0xffa800, 0xff8800, 0.22);
     } else if (!heavyOrTrailer && bodyH < 1.95) {
-      addLampPair(blinkRObjs_, halfW + 0.006, minY + bodyH * 0.50, zFront * 0.38, 0.085, 0.055, PI * 0.5, 0xffa800, 0xff8800, 0.22);
+      addLampPair(blinkRObjs_, halfW, minY + bodyH * 0.50, zFront * 0.38, 0.085, 0.055, PI * 0.5, 0xffa800, 0xff8800, 0.22);
     }
 
-    // Rear-L / Rear-R exact per-corner turn signals
+    // Точная кластеризация задних фонарей: фильтрация крышевых маркеров, нижних катафотов и проекция на локальную изогнутую поверхность zSurf.
+    const RearLampFit tailFitL = fitRearCluster(rearTailLPts, minY, halfWAll, isBus, true);
+    const RearLampFit tailFitR = fitRearCluster(rearTailRPts, minY, halfWAll, isBus, true);
+    const RearLampFit brakeFitL = fitRearCluster(rearBrakeLPts, minY, halfWAll, isBus, true);
+    const RearLampFit brakeFitR = fitRearCluster(rearBrakeRPts, minY, halfWAll, isBus, true);
+    const RearLampFit turnFitL = fitRearCluster(rearTurnLPts, minY, halfWAll, isBus, false);
+    const RearLampFit turnFitR = fitRearCluster(rearTurnRPts, minY, halfWAll, isBus, false);
+    RearLampFit revFitL = fitRearCluster(rearRevLPts, minY, halfWAll, false, false);
+    RearLampFit revFitR = fitRearCluster(rearRevRPts, minY, halfWAll, false, false);
+    if (!revFitL.valid && !revFitR.valid) {
+      revFitL = fitRearCluster(rearRevFbLPts, minY, halfWAll, false, false);
+      revFitR = fitRearCluster(rearRevFbRPts, minY, halfWAll, false, false);
+    }
+
+    const RearLampFit& tFitL = tailFitL.valid ? tailFitL : brakeFitL;
+    const RearLampFit& tFitR = tailFitR.valid ? tailFitR : brakeFitR;
+    const RearLampFit& bFitL = brakeFitL.valid ? brakeFitL : tailFitL;
+    const RearLampFit& bFitR = brakeFitR.valid ? brakeFitR : tailFitR;
+
     const auto fallbackRearY = [&]() {
-      if (rearTailL.valid()) return (rearTailL.y0 + rearTailL.y1) * 0.5;
-      if (rearBrakeL.valid()) return (rearBrakeL.y0 + rearBrakeL.y1) * 0.5;
+      if (tFitL.valid) return tFitL.cy;
+      if (tFitR.valid) return tFitR.cy;
       return heavyOrTrailer ? (minY + 0.84) : (minY + bodyH * 0.52);
     };
     const double defRearY = fallbackRearY();
-    const double defRearZ = rearTailL.valid() ? (rearTailL.z1 + 0.012) : (rearBrakeL.valid() ? (rearBrakeL.z1 + 0.012) : (zRear + 0.012));
+    const double defRearZ = tFitL.valid ? tFitL.cz : (tFitR.valid ? tFitR.cz : zRear);
 
-    const double rTurnLX = rearTurnL.valid() ? (rearTurnL.x0 + rearTurnL.x1) * 0.5 : (rearTailL.valid() ? rearTailL.x0 + 0.06 : -halfW * 0.72);
-    const double rTurnLY = rearTurnL.valid() ? (rearTurnL.y0 + rearTurnL.y1) * 0.5 : defRearY;
-    const double rTurnLZ = rearTurnL.valid() ? (rearTurnL.z1 + 0.012) : defRearZ;
-    const double rTurnRX = rearTurnR.valid() ? (rearTurnR.x0 + rearTurnR.x1) * 0.5 : (rearTailR.valid() ? rearTailR.x1 - 0.06 : halfW * 0.72);
-    const double rTurnRY = rearTurnR.valid() ? (rearTurnR.y0 + rearTurnR.y1) * 0.5 : defRearY;
-    const double rTurnRZ = rearTurnR.valid() ? (rearTurnR.z1 + 0.012) : defRearZ;
-    const auto [rtwL, rthL] = boxCoreSize(rearTurnL, 0.15, 0.11);
-    const auto [rtwR, rthR] = boxCoreSize(rearTurnR, 0.15, 0.11);
+    // Привязка утопленной внутренней лампы (например, amber_bulb) к внешней поверхности рассеивателя на тех же (x, y).
+    const auto snapToOuterLens = [](double z, double qx, double qy, const RearLampFit& outer) {
+      if (!outer.valid) return z;
+      const double oz = outer.zSurf(qx, qy, true);
+      if (oz > z && (oz - z) < 0.12) return oz;
+      return z;
+    };
+
+    // Задние поворотники (при отсутствии amber_bulb на LOD2 привязываются к реальному zSurf блока задних фонарей).
+    const double rTurnLX = turnFitL.valid ? turnFitL.cx : (tFitL.valid ? tFitL.box.x0 + std::min(0.06, tFitL.w * 0.25) : -halfW * 0.72);
+    const double rTurnLY = turnFitL.valid ? turnFitL.cy : (tFitL.valid ? tFitL.cy : defRearY);
+    const double rTurnLZ = turnFitL.valid ? snapToOuterLens(turnFitL.zSurf(rTurnLX, rTurnLY), rTurnLX, rTurnLY, tFitL)
+                                          : (tFitL.valid ? tFitL.zSurf(rTurnLX, rTurnLY) : defRearZ);
+    const double rTurnRX = turnFitR.valid ? turnFitR.cx : (tFitR.valid ? tFitR.box.x1 - std::min(0.06, tFitR.w * 0.25) : halfW * 0.72);
+    const double rTurnRY = turnFitR.valid ? turnFitR.cy : (tFitR.valid ? tFitR.cy : defRearY);
+    const double rTurnRZ = turnFitR.valid ? snapToOuterLens(turnFitR.zSurf(rTurnRX, rTurnRY), rTurnRX, rTurnRY, tFitR)
+                                          : (tFitR.valid ? tFitR.zSurf(rTurnRX, rTurnRY) : defRearZ);
+    const auto [rtwL, rthL] = boxCoreSize(turnFitL.box, 0.15, 0.11);
+    const auto [rtwR, rthR] = boxCoreSize(turnFitR.box, 0.15, 0.11);
     addLampPair(blinkLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8800, 0.38);
     addLampPair(blinkRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8800, 0.38);
 
-    // Rear-L / Rear-R bright white reverse lights (exact reverse lens box)
-    const double revLX = rearRevL.valid() ? (rearRevL.x0 + rearRevL.x1) * 0.5 : -halfW * 0.58;
-    const double revLY = rearRevL.valid() ? (rearRevL.y0 + rearRevL.y1) * 0.5 : rTurnLY;
-    const double revLZ = rearRevL.valid() ? (rearRevL.z1 + 0.012) : defRearZ;
-    const double revRX = rearRevR.valid() ? (rearRevR.x0 + rearRevR.x1) * 0.5 : halfW * 0.58;
-    const double revRY = rearRevR.valid() ? (rearRevR.y0 + rearRevR.y1) * 0.5 : rTurnRY;
-    const double revRZ = rearRevR.valid() ? (rearRevR.z1 + 0.012) : defRearZ;
-    const auto [rwL, rhL] = boxCoreSize(rearRevL, 0.14, 0.10);
-    const auto [rwR, rhR] = boxCoreSize(rearRevR, 0.14, 0.10);
-    addLampPair(reverseObjs_, revLX, revLY, revLZ, rwL, rhL, 0.0, 0xffffff, 0xeef6ff, 0.38);
-    addLampPair(reverseObjs_, revRX, revRY, revRZ, rwR, rhR, 0.0, 0xffffff, 0xeef6ff, 0.38);
+    // Фонари заднего хода: НЕ синтезируем фальшивый левый фонарь, если модель имеет только правый (как европейский bus_citaro).
+    const bool anyRevDetected = revFitL.valid || revFitR.valid;
+    const bool mountRevL = anyRevDetected ? revFitL.valid : true;
+    const bool mountRevR = anyRevDetected ? revFitR.valid : true;
+    double revLX = 0.0, revLY = 0.0, revLZ = 0.0;
+    double revRX = 0.0, revRY = 0.0, revRZ = 0.0;
+    if (mountRevL) {
+      revLX = revFitL.valid ? revFitL.cx : (tFitL.valid ? tFitL.box.x1 - std::min(0.06, tFitL.w * 0.25) : -halfW * 0.58);
+      revLY = revFitL.valid ? revFitL.cy : (tFitL.valid ? tFitL.cy : rTurnLY);
+      revLZ = revFitL.valid ? snapToOuterLens(revFitL.zSurf(revLX, revLY), revLX, revLY, tFitL)
+                            : (tFitL.valid ? tFitL.zSurf(revLX, revLY) : defRearZ);
+      const auto [rwL, rhL] = boxCoreSize(revFitL.box, 0.14, 0.10);
+      addLampPair(reverseObjs_, revLX, revLY, revLZ, rwL, rhL, 0.0, 0xffffff, 0xeef6ff, 0.38);
+    }
+    if (mountRevR) {
+      revRX = revFitR.valid ? revFitR.cx : (tFitR.valid ? tFitR.box.x0 + std::min(0.06, tFitR.w * 0.25) : halfW * 0.58);
+      revRY = revFitR.valid ? revFitR.cy : (tFitR.valid ? tFitR.cy : rTurnRY);
+      revRZ = revFitR.valid ? snapToOuterLens(revFitR.zSurf(revRX, revRY), revRX, revRY, tFitR)
+                            : (tFitR.valid ? tFitR.zSurf(revRX, revRY) : defRearZ);
+      const auto [rwR, rhR] = boxCoreSize(revFitR.box, 0.14, 0.10);
+      addLampPair(reverseObjs_, revRX, revRY, revRZ, rwR, rhR, 0.0, 0xffffff, 0xeef6ff, 0.38);
+    }
 
     // Rear tail running lamps & intense brake lamps (separate exact boxes when vehicle has distinct BrakeLight & TailLight chambers!)
     tailOverlayMat_ = makeGlowMat(0xd41414, 0.78, false);
@@ -874,7 +1083,7 @@ void ExpVehicleRig::bindPivots() {
     const auto addRedPair = [&](std::vector<ObjectPtr>& list, const MaterialPtr& coreMat, const MaterialPtr& haloMat,
                                 double x, double y, double z, double cw, double ch, double haloSz) {
       auto core = make<Sprite>(coreMat);
-      core->position.set(x, y, z + 0.015);
+      core->position.set(x, y, z + 0.003);
       core->scale.set(cw, ch, 1.0);
       core->renderOrder = 4;
       core->visible = false;
@@ -882,49 +1091,67 @@ void ExpVehicleRig::bindPivots() {
       list.push_back(core);
 
       auto halo = make<Sprite>(haloMat);
-      halo->position.set(x, y, z + 0.032);
+      halo->position.set(x, y, z + 0.006);
       halo->scale.set(haloSz, haloSz, 1.0);
       halo->renderOrder = 5;
       halo->visible = false;
       lampOverlayGroup_->add(halo);
       list.push_back(halo);
     };
-    const LocalBox& tBoxL = rearTailL.valid() ? rearTailL : rearBrakeL;
-    const LocalBox& tBoxR = rearTailR.valid() ? rearTailR : rearBrakeR;
-    const LocalBox& bBoxL = rearBrakeL.valid() ? rearBrakeL : rearTailL;
-    const LocalBox& bBoxR = rearBrakeR.valid() ? rearBrakeR : rearTailR;
-    const double tLX = tBoxL.valid() ? (tBoxL.x0 + tBoxL.x1) * 0.5 : -halfW * 0.68;
-    const double tLY = tBoxL.valid() ? (tBoxL.y0 + tBoxL.y1) * 0.5 : defRearY;
-    const double tLZ = tBoxL.valid() ? (tBoxL.z1 + 0.010) : defRearZ;
-    const double tRX = tBoxR.valid() ? (tBoxR.x0 + tBoxR.x1) * 0.5 : halfW * 0.68;
-    const double tRY = tBoxR.valid() ? (tBoxR.y0 + tBoxR.y1) * 0.5 : defRearY;
-    const double tRZ = tBoxR.valid() ? (tBoxR.z1 + 0.010) : defRearZ;
-    const auto [twL, thL] = boxCoreSize(tBoxL, 0.16, 0.11);
-    const auto [twR, thR] = boxCoreSize(tBoxR, 0.16, 0.11);
+    const double tLX = tFitL.valid ? tFitL.cx : -halfW * 0.68;
+    const double tLY = tFitL.valid ? tFitL.cy : defRearY;
+    const double tLZ = tFitL.valid ? tFitL.zSurf(tLX, tLY) : defRearZ;
+    const double tRX = tFitR.valid ? tFitR.cx : halfW * 0.68;
+    const double tRY = tFitR.valid ? tFitR.cy : defRearY;
+    const double tRZ = tFitR.valid ? tFitR.zSurf(tRX, tRY) : defRearZ;
+    const auto [twL, thL] = boxCoreSize(tFitL.box, 0.16, 0.11);
+    const auto [twR, thR] = boxCoreSize(tFitR.box, 0.16, 0.11);
     addRedPair(tailObjs_, tailOverlayMat_, tailHaloMat_, tLX, tLY, tLZ, twL, thL, 0.32);
     addRedPair(tailObjs_, tailOverlayMat_, tailHaloMat_, tRX, tRY, tRZ, twR, thR, 0.32);
 
-    const double bLX = bBoxL.valid() ? (bBoxL.x0 + bBoxL.x1) * 0.5 : -halfW * 0.68;
-    const double bLY = bBoxL.valid() ? (bBoxL.y0 * 0.4 + bBoxL.y1 * 0.6) : defRearY;
-    const double bLZ = bBoxL.valid() ? (bBoxL.z1 + 0.012) : defRearZ;
-    const double bRX = bBoxR.valid() ? (bBoxR.x0 + bBoxR.x1) * 0.5 : halfW * 0.68;
-    const double bRY = bBoxR.valid() ? (bBoxR.y0 * 0.4 + bBoxR.y1 * 0.6) : defRearY;
-    const double bRZ = bBoxR.valid() ? (bBoxR.z1 + 0.012) : defRearZ;
-    const auto [bwL, bhL] = boxCoreSize(bBoxL, 0.19, 0.13);
-    const auto [bwR, bhR] = boxCoreSize(bBoxR, 0.19, 0.13);
+    const double bLX = bFitL.valid ? bFitL.cx : -halfW * 0.68;
+    const double bLY = bFitL.valid ? (brakeFitL.valid ? bFitL.cy : (bFitL.box.y0 * 0.4 + bFitL.box.y1 * 0.6)) : defRearY;
+    const double bLZ = bFitL.valid ? bFitL.zSurf(bLX, bLY) : defRearZ;
+    const double bRX = bFitR.valid ? bFitR.cx : halfW * 0.68;
+    const double bRY = bFitR.valid ? (brakeFitR.valid ? bFitR.cy : (bFitR.box.y0 * 0.4 + bFitR.box.y1 * 0.6)) : defRearY;
+    const double bRZ = bFitR.valid ? bFitR.zSurf(bRX, bRY) : defRearZ;
+    const auto [bwL, bhL] = boxCoreSize(bFitL.box, 0.19, 0.13);
+    const auto [bwR, bhR] = boxCoreSize(bFitR.box, 0.19, 0.13);
     addRedPair(brakeObjs_, brakeOverlayMat_, brakeHaloMat_, bLX, bLY, bLZ, bwL, bhL, 0.44);
     addRedPair(brakeObjs_, brakeOverlayMat_, brakeHaloMat_, bRX, bRY, bRZ, bwR, bhR, 0.44);
 
-    // Center high-mounted 3rd brake light glow (passenger sedans/estates/hatchbacks ONLY, never box trucks or trailers)
-    if (!heavyOrTrailer && bodyH < 1.95) {
-      auto chmsl = make<Sprite>(brakeOverlayMat_);
-      chmsl->position.set(0.0, minY + bodyH * 0.68, zRear * 0.64);
-      chmsl->scale.set(0.28, 0.048, 1.0);
-      chmsl->renderOrder = 4;
-      chmsl->visible = false;
-      lampOverlayGroup_->add(chmsl);
-      brakeObjs_.push_back(chmsl);
+    // Третий стоп-сигнал (CHMSL): монтируем только по реально найденному мешу, без захардкоженного zRear * 0.64 внутри салона.
+    if (!chmslPts.empty()) {
+      const RearLampFit chFit = fitRearCluster(chmslPts, minY, halfWAll, false, false);
+      if (chFit.valid) {
+        auto chmsl = make<Sprite>(brakeOverlayMat_);
+        chmsl->position.set(chFit.cx, chFit.cy, chFit.cz + 0.003);
+        chmsl->scale.set(std::clamp(chFit.w * 1.05, 0.18, 0.36), std::clamp(chFit.h * 1.15, 0.032, 0.065), 1.0);
+        chmsl->renderOrder = 4;
+        chmsl->visible = false;
+        lampOverlayGroup_->add(chmsl);
+        brakeObjs_.push_back(chmsl);
+      }
     }
+
+    // Экспортируем точные локальные якоря задних фонарей в СК `holder` (с учётом масштаба и выравнивания по земле).
+    const auto toHolder = [&](double x, double y, double z) {
+      return Vector3(x * rootScale_, y * rootScale_ + rootOffsetY_, z * rootScale_);
+    };
+    rearAnchors_.valid = true;
+    rearAnchors_.hasTailL = true;
+    rearAnchors_.hasTailR = true;
+    rearAnchors_.tailL = toHolder(tLX, tLY, tLZ);
+    rearAnchors_.tailR = toHolder(tRX, tRY, tRZ);
+    rearAnchors_.hasTurnL = true;
+    rearAnchors_.hasTurnR = true;
+    rearAnchors_.turnL = toHolder(rTurnLX, rTurnLY, rTurnLZ);
+    rearAnchors_.turnR = toHolder(rTurnRX, rTurnRY, rTurnRZ);
+    rearAnchors_.hasRevL = mountRevL;
+    rearAnchors_.hasRevR = mountRevR;
+    if (mountRevL) rearAnchors_.revL = toHolder(revLX, revLY, revLZ);
+    if (mountRevR) rearAnchors_.revR = toHolder(revRX, revRY, revRZ);
+    rearAnchors_.zRear = std::max(tLZ, tRZ) * rootScale_;
   }
 
   // Standard 6 car openings (support bare, *_Pivot, and *_Lid_Pivot naming from Blender models)

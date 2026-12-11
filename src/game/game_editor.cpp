@@ -1921,11 +1921,20 @@ void Game::editorFrame() {
       mapSeed ^= ch;
       mapSeed *= 16777619u;
     }
+    static const Game* phLastGame = nullptr;
     static PolyHavenTier phLastTier = PolyHavenTier::None;
     static bool phLastNormals = false;
     static double phWorldLastRadius = -1;
     static double phLastFetchEndSec = -1e9;
     static bool phWasBusy = false;
+    if (phLastGame != this) {
+      phLastGame = this;
+      phLastTier = PolyHavenTier::None;
+      phLastNormals = false;
+      phWorldLastRadius = -1;
+      phLastFetchEndSec = -1e9;
+      phWasBusy = false;
+    }
     const double nowSec = nowMs / 1000.0;
     if (phActive) {
       if (!ed::lookOn()) ed::setLookOn(true);
@@ -1937,8 +1946,8 @@ void Game::editorFrame() {
       const bool tierUpgraded = (phLastTier == PolyHavenTier::None) || (phFull && phLastTier == PolyHavenTier::Selective) || (phNormals && !phLastNormals);
       if (!st.busy && missing && (tierUpgraded || (nowSec - phLastFetchEndSec) >= 15.0)) {
         phLastFetchEndSec = nowSec;
-        // Отделяем загрузку 3D-пропов и деревьев (loadProps=phFull) от карт нормалей (maps=phNormals),
-        // чтобы пресет High также загружал уличные фонари, скамейки и 3D-деревья.
+        // Separate 3D props/trees (loadProps=phFull) from normal maps (maps=phNormals),
+        // so High also loads street lamps, benches, and 3D trees.
         ed::phWorldFetch(phone, phNormals, [this] {
           if (editorShell) editorShell->refresh();
         }, phFull).detach();
@@ -1965,15 +1974,21 @@ void Game::editorFrame() {
         props->setLookTrees(phFull ? ed::phWorldTreeAssets() : std::array<std::string, 4>{}, effRadius);
       }
     }
+    // Manual editor Look toggle (ed::lookOn()) still works on Medium+ when auto Poly Haven World is opted out.
+    const bool manualLook = !lowGraphics(settings.quality) && ed::lookOn();
+    const bool wantLook = phActive || manualLook;
+    const bool wantFurniture = phFull || (!phActive && manualLook);
+    const bool lookNormals = phActive ? phNormals : skinmat::detailed();
     // On High/Medium, bias texture resolution tighter (like phone) for strong memory/GPU simplification vs Ultra/No Mercy
     const bool simplifyTex = phone || phTier == PolyHavenTier::Simplified || phTier == PolyHavenTier::Selective;
-    ed::phWorldMaintain(phActive || (!lowGraphics(settings.quality) && ed::lookOn()), effRadius, simplifyTex, nowSec, radiusMoved);
+    ed::phWorldMaintain(wantLook, effRadius, simplifyTex, nowSec, radiusMoved);
     // --- 2.8.0 / 3.0.0: end ---
     const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 4 + ed::phWorldVersion() * 1009ull +
-                         static_cast<uint64_t>(phTier) * 17ull + (phNormals ? 1ull : 0ull) + static_cast<uint64_t>(mapSeed % 97u) * 257ull;
+                         static_cast<uint64_t>(phTier) * 17ull + (lookNormals ? 1ull : 0ull) + (wantLook ? 3ull : 0ull) +
+                         static_cast<uint64_t>(mapSeed % 97u) * 257ull;
     if (app.tiles->lookOf != now) {
       app.tiles->lookOf = now;
-      const ed::LookSpec spec = phActive ? ed::lookSpec(phNormals) : ed::LookSpec{};
+      const ed::LookSpec spec = wantLook ? ed::lookSpec(lookNormals) : ed::LookSpec{};
       const std::string had = app.tiles->look() ? app.tiles->look()->key : std::string();
       if (spec.empty()) {
         if (!had.empty()) app.tiles->setLook(nullptr);
@@ -2011,29 +2026,29 @@ void Game::editorFrame() {
         named(spec.buildings, "roofFlat", look->roofFlat);
         named(spec.buildings, "roofMetal", look->roofMetal);
         // --- 2.8.0 / 3.0.0: per-building architectural variety slots in Simplified/Full Poly Haven world mode ---
-        if (phFull) ed::phWorldFillLook(*look, phNormals);
+        if (phFull) ed::phWorldFillLook(*look, lookNormals);
         // --- 2.6.x lane look (look-1): the sky its light reflects and its fog fits; cheaper light on phone/medium/high ---
         look->sunDir = app.sky.uSunDir;
         look->zenith = app.sky.uZenith;
         look->horizon = app.sky.uHorizon;
         look->sunColor = app.sky.uSunColor;
-        look->cheap = !phNormals;
+        look->cheap = !lookNormals;
         // --- lane look: end ---
         if (look->key != had) app.tiles->setLook(std::move(look));
       }
       // --- 2.6.x lane look (look-1): the look's sky with it ---
-      app.sky.setLook(!spec.empty(), !phNormals);
+      app.sky.setLook(!spec.empty(), !lookNormals);
       // --- lane look: end ---
       // --- 2.6.x lane look (look-2) & 2.8.0/3.0.0: street furniture & automatic 3D Poly Haven trees ---
       if (props) {
         std::vector<PropRenderer::LookModel> furniture;
-        if (phFull) {
+        if (wantFurniture) {
           for (const ed::LookFurniture& f : ed::lookFurniture()) furniture.push_back({f.use, f.asset, f.metres});
         }
         props->lookNear = phFull
                               ? static_cast<size_t>(std::clamp(std::round(effRadius * (phTier == PolyHavenTier::Simplified ? 0.18 : 0.26)), 6.0, 48.0))
-                              : 0;
-        props->lookRadius = phFull ? std::clamp(effRadius, 30.0, 250.0) : 0.0;
+                              : (wantFurniture ? 24 : 0);
+        props->lookRadius = phFull ? std::clamp(effRadius, 30.0, 250.0) : (wantFurniture ? 120.0 : 0.0);
         props->setLookModels(std::move(furniture));
         if (!props->lookGroup->parent) app.scene->add(props->lookGroup);
         props->lookTreeSeed = mapSeed;

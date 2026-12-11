@@ -240,16 +240,27 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
           c.flowX = 1.9f;
           c.surface = OffroadSurface::RiverBed;
         } else if (dTrail < 6.2) {
-          // Alternating mud bogs and firm forest dirt tracks
+          // Чередование глубоких грязевых ванн, бревенчатой гати и разбитой лесной колеи
           const bool pit = (zl > 14.0 && zl < 42.0) || (zl > -52.0 && zl < -24.0);
-          if (pit) {
+          const bool corduroy = (zl > -20.0 && zl <= -15.0 && dTrail < 2.9);
+          if (corduroy) {
+            h = oy + 0.14;
+            c.surface = OffroadSurface::LogBridge;
+          } else if (pit) {
             h = oy - 0.18 + (n2 - 0.5) * 0.26;
             c.waterY = static_cast<float>(oy - 0.14);
             c.surface = (n1 > 0.58) ? OffroadSurface::DeepSwamp : OffroadSurface::Mud;
-            c.rutDepth = static_cast<float>(0.10 * n2);
+            const double trackDist = std::abs(dTrail - 1.05);
+            const double trackRut = std::max(0.0, 1.0 - trackDist / 0.85) * 0.11;
+            c.rutDepth = static_cast<float>(0.08 * n2 + trackRut);
           } else {
             h = oy + 0.30 + std::sin(zl * 0.06) * 1.15 + (n2 - 0.5) * 0.22;
             c.surface = OffroadSurface::Mud;
+            // Естественная наезженная лесовозная колея вдоль трассы
+            const double trackDist = std::abs(dTrail - 1.05);
+            if (trackDist < 0.85) {
+              c.rutDepth = static_cast<float>((1.0 - trackDist / 0.85) * (0.06 + 0.05 * n2));
+            }
           }
         } else {
           c.surface = OffroadSurface::Dirt;

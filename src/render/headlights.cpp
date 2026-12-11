@@ -231,10 +231,20 @@ MaterialPtr instancedTrafficBeamMaterial(const UniformPtr& uIntensity, const Uni
       {{"uIntensity", uIntensity}, {"uHaze", uHaze}}, p);
 }
 
+/** Перевод локальной точки кузова (x вправо, y вверх, +z назад) в мировые координаты с учётом pitch и yaw (Euler::YXZ). */
+Vector3 localToWorld(const GlowCar& c, double lx, double ly, double lz) {
+  const double cp = std::cos(c.pitch), sp = std::sin(c.pitch);
+  const double cy = std::cos(c.yaw), sy = std::sin(c.yaw);
+  const double y1 = ly * cp - lz * sp;
+  const double z1 = ly * sp + lz * cp;
+  return Vector3(c.x + lx * cy + z1 * sy, c.y + y1, c.z - lx * sy + z1 * cy);
+}
+
 /** Soft elliptical red brake-light glow laid on the road right behind braking traffic cars. */
 GeometryPtr brakePoolGeometry() {
   const int rings = 4, sides = 16;
-  const double ax = 1.9, az = 2.8, cz = 1.7, lift = 0.06;
+  // Высота задаётся один раз при позиционировании инстанса (+0.025 м), чтобы избежать двойного подъёма над асфальтом.
+  const double ax = 1.9, az = 2.8, cz = 1.7, lift = 0.0;
   std::vector<float> pos{0, static_cast<float>(lift), static_cast<float>(cz)};
   std::vector<float> col{1, 1, 1};
   std::vector<uint32_t> idx;
@@ -621,6 +631,17 @@ void TrafficGlow::attachScene(const ObjectPtr& scene) {
   activeSpotCount_ = 0;
 }
 
+void TrafficGlow::setCarRigs(std::unordered_map<int, CarRigInfo> rigs, double simTime) {
+  carRigs_ = std::move(rigs);
+  simTime_ = simTime;
+  hasSimTime_ = true;
+}
+
+const TrafficGlow::CarRigInfo* TrafficGlow::carRig(int id) const {
+  const auto it = carRigs_.find(id);
+  return it != carRigs_.end() ? &it->second : nullptr;
+}
+
 void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Camera& camera, double heightPx,
                          const std::function<bool(int id)>& high, double glare, int detail, double visibility) {
   const bool show = dark > 0.05 && !cars.empty();
@@ -689,8 +710,6 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
     const double d = dist == 0 || dist != dist ? 1 : dist;
     const double fx = -std::sin(c.yaw);
     const double fz = -std::cos(c.yaw);
-    const double rx = -fz;
-    const double rz = fx;
     // (seen from in front, or from behind: how squarely)
     const double face = (fx * dx + fz * dz) / d;
     const bool big = c.length > 7;
@@ -699,24 +718,57 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
     const bool lit = high(c.id);
     if (dist < 155.0) nearCars.push_back({dist, &c, lit});
 
+    // Для трафика с активным 3D ExpVehicleRig плавно гасим дублирующие задние точки ближе 55 м,
+    // поскольку точные 3D-накладки фонарей уже рендерятся самим ригом.
+    double rearFade = 1.0;
+    if (c.hasExpRig) {
+      const double u = std::clamp((dist - 35.0) / 20.0, 0.0, 1.0);
+      rearFade = u * u * (3.0 - 2.0 * u);
+    }
+
     if (face > 0.05) {
       const double k = dark * face * face * (lit ? 2.2 + 3 * glare : 1.1);
       const double s = lit ? 1.6 + 5 * glare : 0.75;
-      const double hy = c.y + (big ? 0.9 : 0.66);
+      const double hy = big ? 0.9 : 0.66;
       for (const double sg : {-1.0, 1.0}) {
-        put(c.x + fx * (half + 0.12) + rx * side * sg, hy, c.z + fz * (half + 0.12) + rz * side * sg, k, k * 0.96, k * 0.86, s);
+        const Vector3 p = localToWorld(c, side * sg, hy, -(half + 0.12));
+        put(p.x, p.y, p.z, k, k * 0.96, k * 0.86, s);
       }
-    } else if (face < -0.05) {
-      const double k = dark * face * face * (c.braking ? 1.6 : 0.7);
-      const double hy = c.y + (big ? 1.0 : 0.88);
-      for (const double sg : {-1.0, 1.0}) {
-        put(c.x - fx * (half + 0.08) + rx * side * sg, hy, c.z - fz * (half + 0.08) + rz * side * sg, k, k * 0.06, k * 0.04, c.braking ? 0.7 : 0.45);
+    } else if (face < -0.05 && rearFade > 0.01) {
+      const double k = dark * face * face * (c.braking ? 1.6 : 0.7) * rearFade;
+      const double hy = big ? 1.0 : 0.88;
+      if (c.hasRearAnchors) {
+        if (c.hasTailL) {
+          const Vector3 p = localToWorld(c, c.tailL.x, c.tailL.y, c.tailL.z + 0.005);
+          put(p.x, p.y, p.z, k, k * 0.06, k * 0.04, c.braking ? 0.7 : 0.45);
+        }
+        if (c.hasTailR) {
+          const Vector3 p = localToWorld(c, c.tailR.x, c.tailR.y, c.tailR.z + 0.005);
+          put(p.x, p.y, p.z, k, k * 0.06, k * 0.04, c.braking ? 0.7 : 0.45);
+        }
+      } else {
+        for (const double sg : {-1.0, 1.0}) {
+          const Vector3 p = localToWorld(c, side * sg, hy, half + 0.005);
+          put(p.x, p.y, p.z, k, k * 0.06, k * 0.04, c.braking ? 0.7 : 0.45);
+        }
       }
       // Bright white reverse lamps when reversing
       if (c.reverse) {
-        const double rk = dark * face * face * 1.45;
-        for (const double sg : {-1.0, 1.0}) {
-          put(c.x - fx * (half + 0.09) + rx * (side * 0.78) * sg, hy - 0.04, c.z - fz * (half + 0.09) + rz * (side * 0.78) * sg, rk, rk * 0.98, rk * 0.95, 0.58);
+        const double rk = dark * face * face * 1.45 * rearFade;
+        if (c.hasRearAnchors) {
+          if (c.hasRevL) {
+            const Vector3 p = localToWorld(c, c.revL.x, c.revL.y, c.revL.z + 0.005);
+            put(p.x, p.y, p.z, rk, rk * 0.98, rk * 0.95, 0.58);
+          }
+          if (c.hasRevR) {
+            const Vector3 p = localToWorld(c, c.revR.x, c.revR.y, c.revR.z + 0.005);
+            put(p.x, p.y, p.z, rk, rk * 0.98, rk * 0.95, 0.58);
+          }
+        } else {
+          for (const double sg : {-1.0, 1.0}) {
+            const Vector3 p = localToWorld(c, (side * 0.78) * sg, hy - 0.04, half + 0.005);
+            put(p.x, p.y, p.z, rk, rk * 0.98, rk * 0.95, 0.58);
+          }
         }
       }
     }
@@ -725,13 +777,26 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
     if (c.blinker != 0 && c.blinkOn) {
       const double sg = c.blinker > 0 ? 1.0 : -1.0;
       const double bk = dark * 1.65;
-      const double hyF = c.y + (big ? 0.92 : 0.66);
-      const double hyR = c.y + (big ? 1.02 : 0.84);
+      const double hyF = big ? 0.92 : 0.66;
+      const double hyR = big ? 1.02 : 0.84;
       if (face > -0.35) {
-        put(c.x + fx * (half + 0.13) + rx * (side + 0.06) * sg, hyF, c.z + fz * (half + 0.13) + rz * (side + 0.06) * sg, bk, bk * 0.56, bk * 0.03, 0.68);
+        const Vector3 p = localToWorld(c, (side + 0.06) * sg, hyF, -(half + 0.13));
+        put(p.x, p.y, p.z, bk, bk * 0.56, bk * 0.03, 0.68);
       }
-      if (face < 0.35) {
-        put(c.x - fx * (half + 0.09) + rx * (side + 0.04) * sg, hyR, c.z - fz * (half + 0.09) + rz * (side + 0.04) * sg, bk, bk * 0.56, bk * 0.03, 0.68);
+      if (face < 0.35 && rearFade > 0.01) {
+        const double rbk = bk * rearFade;
+        if (c.hasRearAnchors) {
+          if (c.blinker < 0 && c.hasTurnL) {
+            const Vector3 p = localToWorld(c, c.turnL.x, c.turnL.y, c.turnL.z + 0.005);
+            put(p.x, p.y, p.z, rbk, rbk * 0.56, rbk * 0.03, 0.68);
+          } else if (c.blinker > 0 && c.hasTurnR) {
+            const Vector3 p = localToWorld(c, c.turnR.x, c.turnR.y, c.turnR.z + 0.005);
+            put(p.x, p.y, p.z, rbk, rbk * 0.56, rbk * 0.03, 0.68);
+          }
+        } else {
+          const Vector3 p = localToWorld(c, (side + 0.04) * sg, hyR, half + 0.005);
+          put(p.x, p.y, p.z, rbk, rbk * 0.56, rbk * 0.03, 0.68);
+        }
       }
     }
   }
@@ -797,11 +862,13 @@ void TrafficGlow::update(const std::vector<GlowCar>& cars, double dark, const Ca
         pools++;
       }
 
-      // Rear red brake road reflection behind braking vehicles
+      // Rear red brake road reflection behind braking vehicles (ориентация по тангажу от реального zRear, подъём +0.025 м)
       if (c.braking && brakes < MAX_BEAM_CARS) {
-        const double px = c.x - fx * half;
-        const double pz = c.z - fz * half;
-        m4.compose(Vector3(px, c.y + 0.05, pz), q, Vector3(1.0, 1.0, 1.0));
+        const double zRear = (c.hasRearAnchors && c.zRear > 0.2) ? c.zRear : half;
+        Quaternion qPitch;
+        qPitch.setFromEuler(Euler(c.pitch, c.yaw, 0.0, Euler::YXZ));
+        const Vector3 pRear = localToWorld(c, 0.0, 0.025, zRear);
+        m4.compose(pRear, qPitch, Vector3(1.0, 1.0, 1.0));
         brakePoolMesh_->setMatrixAt(brakes, m4);
         brakes++;
       }

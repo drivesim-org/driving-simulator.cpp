@@ -4,11 +4,411 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <unordered_map>
 
 #include "core/geom.h"
 #include "engine/geometries.h"
+#include "platform/canvas.h"
+#include "render/damage.h"
+#include "render/expvehicle.h"
+#include "render/skinmat.h"
 
 namespace fs {
+
+namespace {
+
+uint32_t hashStep(uint32_t& s) {
+  s ^= s << 13;
+  s ^= s >> 17;
+  s ^= s << 5;
+  return s;
+}
+
+double rand01(uint32_t& s) { return static_cast<double>(hashStep(s) & 0x00ffffffu) / static_cast<double>(0x01000000u); }
+
+/** Состаренный армированный бетон (опалубочные швы, анкерные отверстия, зерно и подтёки). */
+TexturePtr weatheredConcreteTexture() {
+  static TexturePtr tex;
+  if (tex) return tex;
+  constexpr int S = 256;
+  Canvas cv(S, S);
+  Ctx2D g = cv.getContext2D();
+  g.fillStyle("#959a9f");
+  g.fillRect(0, 0, S, S);
+
+  // Неоднородная фактура и мелкий заполнитель
+  uint32_t rng = 0xc0c4e7e1u;
+  for (int i = 0; i < 2400; i++) {
+    const double x = rand01(rng) * S;
+    const double y = rand01(rng) * S;
+    const double sz = 1.0 + rand01(rng) * 3.5;
+    const int shade = 115 + static_cast<int>(rand01(rng) * 62.0);
+    char css[64];
+    std::snprintf(css, sizeof css, "rgba(%d,%d,%d,0.34)", shade, shade + 1, shade - 1);
+    g.fillStyle(css);
+    g.fillRect(x, y, sz, sz);
+  }
+  // Вертикальные тёмные следы влаги от верхней кромки и потёртости у основания
+  CanvasGradient damp = g.createLinearGradient(0, 0, 0, S);
+  damp.addColorStop(0.0, "rgba(38,42,46,0.22)");
+  damp.addColorStop(0.18, "rgba(38,42,46,0.0)");
+  damp.addColorStop(0.75, "rgba(32,36,40,0.0)");
+  damp.addColorStop(1.0, "rgba(28,30,34,0.34)");
+  g.fillStyle(damp);
+  g.fillRect(0, 0, S, S);
+
+  // Швы плит опалубки и отверстия от стяжек
+  g.strokeStyle("rgba(55,58,62,0.45)");
+  g.lineWidth(2.0);
+  g.beginPath();
+  g.moveTo(0, S * 0.5);
+  g.lineTo(S, S * 0.5);
+  g.moveTo(S * 0.5, 0);
+  g.lineTo(S * 0.5, S);
+  g.stroke();
+
+  g.fillStyle("rgba(42,45,48,0.68)");
+  for (const double cx : {S * 0.25, S * 0.75}) {
+    for (const double cy : {S * 0.25, S * 0.75}) {
+      g.beginPath();
+      g.arc(cx, cy, 4.0, 0, PI * 2.0);
+      g.fill();
+    }
+  }
+  tex = canvasTexture(cv);
+  tex->srgb = true;
+  tex->wrapS = tex->wrapT = Wrapping::Repeat;
+  tex->anisotropy = 4;
+  return tex;
+}
+
+/** Контрастные чёрно-жёлтые шевроны Euro NCAP с лёгкими потёртостями и рамкой. */
+TexturePtr euroNcapChevronTexture() {
+  static TexturePtr tex;
+  if (tex) return tex;
+  constexpr int W = 256, H = 128;
+  Canvas cv(W, H);
+  Ctx2D g = cv.getContext2D();
+  g.fillStyle("#f2bc1b");
+  g.fillRect(0, 0, W, H);
+
+  g.fillStyle("#181b20");
+  const double stripeW = 28.0;
+  for (double x = -H; x < W + H; x += stripeW * 2.0) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x + stripeW, 0);
+    g.lineTo(x + stripeW + H * 0.85, H);
+    g.lineTo(x + H * 0.85, H);
+    g.closePath();
+    g.fill();
+  }
+  // Лёгкие эксплуатационные потёртости резины/краски
+  uint32_t rng = 0x57a1be99u;
+  for (int i = 0; i < 180; i++) {
+    g.fillStyle(i % 2 == 0 ? "rgba(25,27,30,0.16)" : "rgba(245,245,240,0.12)");
+    g.fillRect(rand01(rng) * W, rand01(rng) * H, 2.0 + rand01(rng) * 9.0, 1.5 + rand01(rng) * 3.0);
+  }
+  g.strokeStyle("#121418");
+  g.lineWidth(5.0);
+  g.strokeRect(2.5, 2.5, W - 5.0, H - 5.0);
+
+  tex = canvasTexture(cv);
+  tex->srgb = true;
+  tex->wrapS = tex->wrapT = Wrapping::Repeat;
+  tex->anisotropy = 4;
+  return tex;
+}
+
+/** Силовая динамометрическая плита Euro NCAP (сетка из 128 датчиков нагрузки на передней грани стены). */
+TexturePtr loadCellGridTexture() {
+  static TexturePtr tex;
+  if (tex) return tex;
+  constexpr int W = 256, H = 128;
+  Canvas cv(W, H);
+  Ctx2D g = cv.getContext2D();
+  g.fillStyle("#7f8790");
+  g.fillRect(0, 0, W, H);
+
+  const int cols = 8, rows = 4;
+  const double cw = static_cast<double>(W) / cols;
+  const double ch = static_cast<double>(H) / rows;
+  for (int r = 0; r < rows; r++) {
+    for (int c = 0; c < cols; c++) {
+      g.fillStyle(((r + c) & 1) ? "#8a929b" : "#788089");
+      g.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
+      g.strokeStyle("rgba(30,34,40,0.65)");
+      g.lineWidth(1.5);
+      g.strokeRect(c * cw + 1, r * ch + 1, cw - 2, ch - 2);
+      // Четыре крепёжных болта на каждой динамометрической ячейке
+      g.fillStyle("#343942");
+      for (const double bx : {c * cw + 6.0, (c + 1) * cw - 6.0}) {
+        for (const double by : {r * ch + 6.0, (r + 1) * ch - 6.0}) {
+          g.beginPath();
+          g.arc(bx, by, 1.8, 0, PI * 2.0);
+          g.fill();
+        }
+      }
+    }
+  }
+  tex = canvasTexture(cv);
+  tex->srgb = true;
+  tex->anisotropy = 4;
+  return tex;
+}
+
+/** Шестиугольные алюминиевые соты деформируемого барьера Euro NCAP 40% ODB. */
+TexturePtr aluminumHoneycombTexture() {
+  static TexturePtr tex;
+  if (tex) return tex;
+  constexpr int S = 256;
+  Canvas cv(S, S);
+  Ctx2D g = cv.getContext2D();
+  g.fillStyle("#b4bcc6");
+  g.fillRect(0, 0, S, S);
+
+  const double r = 9.0;
+  const double dx = r * 1.5;
+  const double dy = r * std::sqrt(3.0);
+  for (int col = -1; col < static_cast<int>(S / dx) + 2; col++) {
+    for (int row = -1; row < static_cast<int>(S / dy) + 2; row++) {
+      const double cx = col * dx;
+      const double cy = row * dy + ((col & 1) ? dy * 0.5 : 0.0);
+      // Глубокая теневая полость ячейки
+      g.beginPath();
+      for (int k = 0; k < 6; k++) {
+        const double a = k * PI / 3.0;
+        const double px = cx + std::cos(a) * (r * 0.80);
+        const double py = cy + std::sin(a) * (r * 0.80);
+        if (k == 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.fillStyle("#383e47");
+      g.fill();
+      // Светлая грань алюминиевой фольги
+      g.strokeStyle("#d5dce4");
+      g.lineWidth(1.6);
+      g.stroke();
+    }
+  }
+  // Диагональный технологический стык сот и рамка
+  g.strokeStyle("rgba(220,228,236,0.45)");
+  g.lineWidth(3.0);
+  g.strokeRect(2.0, 2.0, S - 4.0, S - 4.0);
+
+  tex = canvasTexture(cv);
+  tex->srgb = true;
+  tex->wrapS = tex->wrapT = Wrapping::Repeat;
+  tex->anisotropy = 4;
+  return tex;
+}
+
+/** Оцинкованная конструкционная сталь (для ферм, контрфорсов, тележки ODB и опорной плиты). */
+TexturePtr galvanizedSteelTexture() {
+  static TexturePtr tex;
+  if (tex) return tex;
+  constexpr int S = 128;
+  Canvas cv(S, S);
+  Ctx2D g = cv.getContext2D();
+  g.fillStyle("#889099");
+  g.fillRect(0, 0, S, S);
+  uint32_t rng = 0x9a1fa012u;
+  for (int i = 0; i < 420; i++) {
+    const int sh = 112 + static_cast<int>(rand01(rng) * 58.0);
+    char css[64];
+    std::snprintf(css, sizeof css, "rgba(%d,%d,%d,0.38)", sh, sh + 3, sh + 7);
+    g.fillStyle(css);
+    g.fillRect(rand01(rng) * S, rand01(rng) * S, 4.0 + rand01(rng) * 14.0, 4.0 + rand01(rng) * 14.0);
+  }
+  tex = canvasTexture(cv);
+  tex->srgb = true;
+  tex->wrapS = tex->wrapT = Wrapping::Repeat;
+  tex->anisotropy = 4;
+  return tex;
+}
+
+/** Сигнальная полосатая окраска жёсткого столба Euro NCAP 254 мм с рисками высоты. */
+TexturePtr poleHazardStripeTexture() {
+  static TexturePtr tex;
+  if (tex) return tex;
+  constexpr int W = 128, H = 256;
+  Canvas cv(W, H);
+  Ctx2D g = cv.getContext2D();
+  const int bands = 8;
+  const double bh = static_cast<double>(H) / bands;
+  for (int i = 0; i < bands; i++) {
+    g.fillStyle((i % 2 == 0) ? "#d83024" : "#eef2f5");
+    g.fillRect(0, i * bh, W, bh);
+    g.fillStyle("#181b20");
+    g.fillRect(0, i * bh, W, 3.0);
+  }
+  // Вертикальные калибровочные метки для высокоскоростных камер
+  g.fillStyle("#14171c");
+  for (int i = 0; i < bands; i++) {
+    g.fillRect(W * 0.44, i * bh + bh * 0.42, W * 0.12, 4.0);
+  }
+  tex = canvasTexture(cv);
+  tex->srgb = true;
+  tex->anisotropy = 4;
+  return tex;
+}
+
+/** Обёртка 200-литровой ребристой стальной бочки с сигнальной полосой и маркировкой жидкости. */
+TexturePtr drumSteelTexture(int bodyHex, const char* label) {
+  static std::unordered_map<int, TexturePtr> cache;
+  auto it = cache.find(bodyHex);
+  if (it != cache.end()) return it->second;
+
+  constexpr int W = 256, H = 256;
+  Canvas cv(W, H);
+  Ctx2D g = cv.getContext2D();
+  char bodyCss[16];
+  std::snprintf(bodyCss, sizeof bodyCss, "#%06x", bodyHex & 0xffffff);
+  g.fillStyle(bodyCss);
+  g.fillRect(0, 0, W, H);
+
+  // Горизонтальные тени от рёбер жёсткости
+  g.fillStyle("rgba(10,14,20,0.34)");
+  g.fillRect(0, 74, W, 10);
+  g.fillRect(0, 172, W, 10);
+  g.fillStyle("rgba(255,255,255,0.18)");
+  g.fillRect(0, 70, W, 4);
+  g.fillRect(0, 168, W, 4);
+
+  // Центральная жёлто-чёрная полоса безопасности
+  g.fillStyle("#f2be1a");
+  g.fillRect(0, 92, W, 72);
+  g.fillStyle("#181b20");
+  g.fillRect(0, 92, W, 8);
+  g.fillRect(0, 156, W, 8);
+  g.font("700 22px system-ui, sans-serif");
+  g.textAlign("center");
+  g.textBaseline("middle");
+  g.fillText(label, W * 0.5, 128);
+
+  // Небольшие потёртости стали
+  uint32_t rng = static_cast<uint32_t>(bodyHex ^ 0x44ab12cdu);
+  for (int i = 0; i < 90; i++) {
+    g.fillStyle("rgba(230,236,242,0.16)");
+    g.fillRect(rand01(rng) * W, rand01(rng) * H, 4.0 + rand01(rng) * 14.0, 1.5);
+  }
+
+  auto tex = canvasTexture(cv);
+  tex->srgb = true;
+  tex->anisotropy = 4;
+  cache[bodyHex] = tex;
+  return tex;
+}
+
+/** Фотограмметрическая мишень Euro NCAP (чёрно-жёлтый диск с четырьмя секторами). */
+TexturePtr photogrammetryTargetTexture() {
+  static TexturePtr tex;
+  if (tex) return tex;
+  constexpr int S = 128;
+  Canvas cv(S, S);
+  Ctx2D g = cv.getContext2D();
+  g.clearRect(0, 0, S, S);
+  const double c = S * 0.5, r = S * 0.46;
+  for (int q = 0; q < 4; q++) {
+    g.beginPath();
+    g.moveTo(c, c);
+    g.arc(c, c, r, q * PI * 0.5, (q + 1) * PI * 0.5);
+    g.closePath();
+    g.fillStyle((q % 2 == 0) ? "#f2be1a" : "#15181d");
+    g.fill();
+  }
+  g.strokeStyle("#15181d");
+  g.lineWidth(4.0);
+  g.beginPath();
+  g.arc(c, c, r, 0, PI * 2.0);
+  g.stroke();
+  tex = canvasTexture(cv);
+  tex->srgb = true;
+  return tex;
+}
+
+/** Напольная калибровочная разметка полосы (`10m` / `20m` / `30m` / `IMPACT`) с перекрестиями для камер. */
+TexturePtr floorCalibrationMarkTexture(const std::string& label) {
+  static std::unordered_map<std::string, TexturePtr> cache;
+  auto it = cache.find(label);
+  if (it != cache.end()) return it->second;
+
+  constexpr int W = 512, H = 192;
+  Canvas cv(W, H);
+  Ctx2D g = cv.getContext2D();
+  g.clearRect(0, 0, W, H);
+
+  // Поперечная калибровочная линия
+  const bool isImpact = (label == "IMPACT");
+  g.fillStyle(isImpact ? "rgba(244, 190, 24, 0.94)" : "rgba(235, 240, 244, 0.88)");
+  g.fillRect(16, H * 0.5 - 6, W - 32, 12);
+
+  // Центральная подложка и крупный трафаретный текст дистанции
+  g.fillStyle("rgba(22, 26, 32, 0.86)");
+  g.fillRect(W * 0.5 - 92, H * 0.5 - 42, 184, 84);
+  g.strokeStyle(isImpact ? "#f4be18" : "#e8edf2");
+  g.lineWidth(4.0);
+  g.strokeRect(W * 0.5 - 92, H * 0.5 - 42, 184, 84);
+
+  g.fillStyle(isImpact ? "#f4be18" : "#f4f7fa");
+  g.font("700 48px system-ui, sans-serif");
+  g.textAlign("center");
+  g.textBaseline("middle");
+  g.fillText(label, W * 0.5, H * 0.5 + 2);
+
+  // Боковые фотограмметрические мишени по краям линии
+  for (const double cx : {58.0, W - 58.0}) {
+    const double cy = H * 0.5;
+    for (int q = 0; q < 4; q++) {
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.arc(cx, cy, 30.0, q * PI * 0.5, (q + 1) * PI * 0.5);
+      g.closePath();
+      g.fillStyle((q % 2 == 0) ? "#f4be18" : "#15181d");
+      g.fill();
+    }
+    g.strokeStyle("#eef2f6");
+    g.lineWidth(3.0);
+    g.beginPath();
+    g.arc(cx, cy, 30.0, 0, PI * 2.0);
+    g.stroke();
+  }
+
+  auto tex = canvasTexture(cv);
+  tex->srgb = true;
+  tex->anisotropy = 4;
+  cache[label] = tex;
+  return tex;
+}
+
+MaterialPtr makePbrMat(int hex, double roughness, double metallic, const TexturePtr& map = nullptr, Side side = Side::Front) {
+  MaterialParams mp;
+  mp.color = Color(hex);
+  mp.map = map;
+  mp.side = side;
+  return skinmat::make(mp, [roughness, metallic] {
+    skinmat::Maps m;
+    m.roughness = roughness;
+    m.metallic = metallic;
+    m.allowNoMap = true;
+    return m;
+  });
+}
+
+/** Добавить наклонную стальную балку между точками `a` и `b` толщиной `w × h`. */
+void addStrutBeam(Group& parent, const Vector3& a, const Vector3& b, double w, double h, const MaterialPtr& mat) {
+  Vector3 delta(b.x - a.x, b.y - a.y, b.z - a.z);
+  const double len = delta.length();
+  if (len < 1e-4) return;
+  auto beam = make<Mesh>(boxGeometry(w, h, len), mat);
+  beam->position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
+  beam->lookAt(b.x, b.y, b.z);
+  beam->castShadow = true;
+  parent.add(beam);
+}
+
+}  // namespace
 
 const std::vector<std::string>& crashTestObstacles() {
   static const auto* v = new std::vector<std::string>{
@@ -19,9 +419,18 @@ const std::vector<std::string>& crashTestObstacles() {
 
 CrashTestSession::CrashTestSession() { root->name = "crashtest:arena"; }
 
-CrashTestSession::~CrashTestSession() = default;
+CrashTestSession::~CrashTestSession() { stop(); }
+
+bool CrashTestSession::oncomingGlbActive() const {
+  return oncomingRig_ && oncomingRig_->active();
+}
 
 void CrashTestSession::setup(double originX, double originY, double originZ, double yaw, const CrashTestConfig& cfg) {
+  // Сначала безопасно отцепляем вторичную систему повреждений от предыдущего встречного авто
+  if (oncomingDamage_) oncomingDamage_->attachToGroup(nullptr, nullptr);
+  if (oncomingRig_) oncomingRig_->clear();
+  oncomingHealth_.repairAll();
+
   config = cfg;
   config.vehicleSpeedKmh = std::clamp(config.vehicleSpeedKmh, 10.0, 250.0);
   config.obstacleSpeedKmh = std::clamp(config.obstacleSpeedKmh, 0.0, 160.0);
@@ -34,116 +443,538 @@ void CrashTestSession::setup(double originX, double originY, double originZ, dou
   rx_ = std::cos(yaw);
   rz_ = -std::sin(yaw);
 
-  obsDist_ = (cfg.obstacle == "oncomingCar" || cfg.obstacle == "oncomingTruck") ? 68.0 : 44.0;
+  obsOncoming_ = (cfg.obstacle == "oncomingCar" || cfg.obstacle == "oncomingTruck");
+  obsDist_ = obsOncoming_ ? 68.0 : 44.0;
   obsLat_ = (cfg.obstacle == "offsetBarrier") ? -0.62 : (cfg.obstacle == "rampWall" ? -0.58 : 0.0);
   obsVel_ = 0.0;
   obsPole_ = (cfg.obstacle == "rigidPole");
   obsRamp_ = (cfg.obstacle == "rampWall");
   obsBarrels_ = (cfg.obstacle == "fluidBarrels");
+  oncomingWheelSpin_ = 0.0;
+  oncomingYawOffset_ = 0.0;
+  oncomingYawRate_ = 0.0;
+  elapsedTime_ = 0.0;
   hitHandled_ = false;
   launched = false;
   impacted = false;
   active = true;
+  setupCounter_++;
   buildObstacleVisuals();
+}
+
+void CrashTestSession::buildProvingGroundMarkings() {
+  auto lane = make<Group>();
+  lane->name = "crashtest:calibrationGrid";
+  lane->position.set(ox_, oy_, oz_);
+  lane->rotation.y = yaw_;
+
+  static MaterialPtr yellowPaint = lambert({.color = Color(0xf2bc1b), .polygonOffset = true, .polygonOffsetFactor = -2, .polygonOffsetUnits = -4});
+  static MaterialPtr darkPaint = lambert({.color = Color(0x181b20), .polygonOffset = true, .polygonOffsetFactor = -2, .polygonOffsetUnits = -4});
+  static MaterialPtr whitePaint = lambert({.color = Color(0xe8edf2), .polygonOffset = true, .polygonOffsetFactor = -2, .polygonOffsetUnits = -4});
+  static MaterialPtr railSlotMat = makePbrMat(0x3a4048, 0.45, 0.78, galvanizedSteelTexture());
+  static MaterialPtr targetMat = lambert({.color = Color(0xffffff), .map = photogrammetryTargetTexture(), .transparent = true, .side = Side::Double, .depthWrite = false});
+  static MaterialPtr poleSteel = makePbrMat(0x5a626c, 0.42, 0.80, galvanizedSteelTexture());
+
+  const double laneEnd = obsDist_ + 4.0;
+
+  // 1. Бетонный калибровочный коридор: внешние белые полосы, центральный направляющий рельс тележки и шахматные метки камер
+  const double edgeX = 2.55;
+  for (const double sx : {-edgeX, edgeX}) {
+    auto line = make<Mesh>(planeGeometry(0.14, laneEnd + 4.0), whitePaint);
+    line->rotation.x = -PI * 0.5;
+    line->position.set(sx, 0.015, -(laneEnd - 2.0) * 0.5);
+    lane->add(line);
+  }
+  // Центральный стальной направляющий жёлоб разгонного троса Euro NCAP
+  auto towRail = make<Mesh>(boxGeometry(0.12, 0.014, laneEnd + 2.0), railSlotMat);
+  towRail->position.set(0.0, 0.008, -(laneEnd - 2.0) * 0.5);
+  lane->add(towRail);
+
+  // Контрастные чёрно-жёлтые 2-метровые фотограмметрические полосы по обоим бортам полосы разгона
+  for (double d = -2.0; d < laneEnd; d += 2.0) {
+    const int idx = static_cast<int>(std::floor((d + 4.0) * 0.5));
+    const MaterialPtr& mat = (idx % 2 == 0) ? yellowPaint : darkPaint;
+    for (const double sx : {-2.26, 2.26}) {
+      auto seg = make<Mesh>(planeGeometry(0.32, 1.96), mat);
+      seg->rotation.x = -PI * 0.5;
+      seg->position.set(sx, 0.016, -(d + 1.0));
+      lane->add(seg);
+    }
+  }
+
+  // 2. Чёткая дистанционная калибровочная сетка на бетоне (`0m`, `10m`, `20m`, `30m`, и зона `IMPACT` перед барьером)
+  const auto addCalMark = [&](double distM, const std::string& label) {
+    MaterialPtr mat = lambert({.color = Color(0xffffff),
+                               .map = floorCalibrationMarkTexture(label),
+                               .transparent = true,
+                               .depthWrite = false,
+                               .polygonOffset = true,
+                               .polygonOffsetFactor = -3,
+                               .polygonOffsetUnits = -6});
+    auto mk = make<Mesh>(planeGeometry(4.2, 1.55), mat);
+    mk->rotation.x = -PI * 0.5;
+    mk->position.set(0.0, 0.019, -distM);
+    mk->renderOrder = 2;
+    lane->add(mk);
+  };
+  addCalMark(0.0, "0m");
+  addCalMark(10.0, "10m");
+  addCalMark(20.0, "20m");
+  addCalMark(30.0, "30m");
+  if (!obsOncoming_) {
+    addCalMark(std::max(34.0, obsDist_ - 3.2), "IMPACT");
+  }
+
+  // 3. Боковые штативы/стойки фотограмметрических мишеней у зоны удара (ориентиры для высокоскоростных камер)
+  const double zoneD = obsOncoming_ ? 34.0 : (obsDist_ - 2.0);
+  for (const double sx : {-3.65, 3.65}) {
+    auto stand = make<Mesh>(cylinderGeometry(0.045, 0.055, 1.75, 10), poleSteel);
+    stand->position.set(sx, 0.875, -zoneD);
+    stand->castShadow = true;
+    auto foot = make<Mesh>(boxGeometry(0.42, 0.08, 0.42), darkPaint);
+    foot->position.set(sx, 0.04, -zoneD);
+    auto disc = make<Mesh>(planeGeometry(0.42, 0.42), targetMat);
+    disc->position.set(sx, 1.52, -zoneD + 0.06);
+    lane->add(stand, foot, disc);
+  }
+
+  root->add(lane);
+}
+
+void CrashTestSession::buildOncomingFallback(bool isTruck) {
+  oncomingFallback_ = make<Group>();
+  oncomingFallback_->name = "crashtest:oncomingFallback";
+  oncomingFallbackWheels_.clear();
+
+  static MaterialPtr glassMat = makePbrMat(0x1f2a36, 0.12, 0.15);
+  static MaterialPtr darkTrim = lambert({.color = Color(0x1d2025)});
+  static MaterialPtr tyreMat = lambert({.color = Color(0x1b1d20)});
+  static MaterialPtr rimMat = makePbrMat(0xbcc4cc, 0.28, 0.85);
+  static MaterialPtr headLampOn = basic({.color = Color(0xfff5d4), .toneMapped = false});
+  static MaterialPtr tailRed = lambert({.color = Color(0x9a1814)});
+
+  const auto makeWheel = [&](double x, double y, double z, double r, double w) {
+    auto wg = make<Group>();
+    wg->position.set(x, y, z);
+    auto t = make<Mesh>(cylinderGeometry(r, r, w, 16)->rotateZ(PI / 2).shared_from_this(), tyreMat);
+    auto rm = make<Mesh>(cylinderGeometry(r * 0.62, r * 0.62, w * 1.04, 12)->rotateZ(PI / 2).shared_from_this(), rimMat);
+    t->castShadow = true;
+    wg->add(t, rm);
+    oncomingFallback_->add(wg);
+    oncomingFallbackWheels_.push_back(wg);
+  };
+
+  if (isTruck) {
+    MaterialPtr cabMat = makePbrMat(0xbe3428, 0.34, 0.28);
+    MaterialPtr boxMat = makePbrMat(0xe2e6ea, 0.55, 0.12);
+    auto cab = make<Mesh>(boxGeometry(2.44, 2.15, 2.05), cabMat);
+    cab->position.set(0, 1.56, -2.60);
+    cab->castShadow = true;
+    auto wind = make<Mesh>(boxGeometry(2.18, 0.88, 0.08), glassMat);
+    wind->position.set(0, 2.05, -3.60);
+    auto grille = make<Mesh>(boxGeometry(1.96, 0.62, 0.08), darkTrim);
+    grille->position.set(0, 1.15, -3.62);
+    auto bumper = make<Mesh>(boxGeometry(2.46, 0.36, 0.22), darkTrim);
+    bumper->position.set(0, 0.58, -3.64);
+    auto cargo = make<Mesh>(boxGeometry(2.50, 2.65, 5.45), boxMat);
+    cargo->position.set(0, 1.98, 1.15);
+    cargo->castShadow = true;
+    for (const double sx : {-0.92, 0.92}) {
+      auto hl = make<Mesh>(boxGeometry(0.32, 0.18, 0.06), headLampOn);
+      hl->position.set(sx, 0.82, -3.66);
+      oncomingFallback_->add(hl);
+    }
+    oncomingFallback_->add(cab, wind, grille, bumper, cargo);
+    makeWheel(-1.08, 0.48, -2.35, 0.48, 0.30);
+    makeWheel(1.08, 0.48, -2.35, 0.48, 0.30);
+    makeWheel(-1.08, 0.48, 2.05, 0.48, 0.38);
+    makeWheel(1.08, 0.48, 2.05, 0.48, 0.38);
+  } else {
+    MaterialPtr bodyMat = makePbrMat(oncomingPaint_ >= 0 ? oncomingPaint_ : 0x1e4d8c, 0.28, 0.35);
+    auto lower = make<Mesh>(boxGeometry(1.76, 0.62, 4.38), bodyMat);
+    lower->position.set(0, 0.58, 0);
+    lower->castShadow = true;
+    auto cabin = make<Mesh>(boxGeometry(1.48, 0.54, 2.02), bodyMat);
+    cabin->position.set(0, 1.14, 0.15);
+    cabin->castShadow = true;
+    auto wind = make<Mesh>(boxGeometry(1.38, 0.46, 0.08), glassMat);
+    wind->position.set(0, 1.12, -0.86);
+    wind->rotation.x = -0.58;
+    auto grille = make<Mesh>(boxGeometry(0.92, 0.20, 0.06), darkTrim);
+    grille->position.set(0, 0.62, -2.19);
+    auto bumper = make<Mesh>(boxGeometry(1.78, 0.26, 0.16), bodyMat);
+    bumper->position.set(0, 0.36, -2.18);
+    for (const double sx : {-0.64, 0.64}) {
+      auto hl = make<Mesh>(boxGeometry(0.32, 0.16, 0.06), headLampOn);
+      hl->position.set(sx, 0.64, -2.20);
+      auto tl = make<Mesh>(boxGeometry(0.30, 0.16, 0.06), tailRed);
+      tl->position.set(sx, 0.68, 2.20);
+      oncomingFallback_->add(hl, tl);
+    }
+    oncomingFallback_->add(lower, cabin, wind, grille, bumper);
+    makeWheel(-0.82, 0.32, -1.32, 0.32, 0.21);
+    makeWheel(0.82, 0.32, -1.32, 0.32, 0.21);
+    makeWheel(-0.82, 0.32, 1.32, 0.32, 0.21);
+    makeWheel(0.82, 0.32, 1.32, 0.32, 0.21);
+  }
+}
+
+void CrashTestSession::syncOncomingRig(double dt) {
+  if (!obsOncoming_ || !oncomingRig_) return;
+  const bool ok = oncomingRig_->sync(oncomingAssetId_, ModelLod::Full, oncomingPaint_, &oncomingTargetLWH_);
+  if (oncomingFallback_) oncomingFallback_->visible = !ok;
+
+  if (ok) {
+    // Синхронизируем габариты столкновения с реальными границами загруженного GLB
+    Vector3 bMin, bMax;
+    if (oncomingRig_->localBounds(bMin, bMax)) {
+      obsHalfW_ = std::clamp((bMax.x - bMin.x) * 0.5, 0.78, 1.35);
+      obsHalfL_ = std::clamp((bMax.z - bMin.z) * 0.5, 1.95, 4.30);
+    }
+    Vector3 wp;
+    double wRad = oncomingWheelRadius_;
+    if (oncomingRig_->wheelLocalPos(0, wp, wRad) && wRad > 0.20) {
+      oncomingWheelRadius_ = wRad;
+    }
+    // Вращение колёс и свет фар (ближний+дальний на сближении, стоп-сигналы и аварийка после удара!)
+    if (dt > 0.0 && std::abs(obsVel_) > 0.05) {
+      oncomingWheelSpin_ += (obsVel_ * dt) / std::max(0.20, oncomingWheelRadius_);
+    }
+    oncomingRig_->setWheels({0.0, 0.0}, {oncomingWheelSpin_, oncomingWheelSpin_, oncomingWheelSpin_, oncomingWheelSpin_});
+    const bool hazardBlink = impacted && (std::fmod(elapsedTime_ * 2.4, 1.0) < 0.52);
+    oncomingRig_->setLamps(true, !impacted, impacted, false, hazardBlink, hazardBlink);
+  } else if (dt > 0.0 && std::abs(obsVel_) > 0.05) {
+    oncomingWheelSpin_ += (obsVel_ * dt) / std::max(0.20, oncomingWheelRadius_);
+    for (const auto& wg : oncomingFallbackWheels_) {
+      if (wg) wg->rotation.x = -oncomingWheelSpin_;
+    }
+  }
 }
 
 void CrashTestSession::buildObstacleVisuals() {
   root->clear();
   barrels_.clear();
+  honeycombBlock_.reset();
+  oncomingVisualRoot_.reset();
+  oncomingFallback_.reset();
+  oncomingFallbackWheels_.clear();
 
-  // Checkered Euro NCAP crash-test calibration runway strip + distance markers
-  static MaterialPtr yellowStripe = lambert({.color = Color(0xf0b820)});
-  static MaterialPtr darkStripe = lambert({.color = Color(0x1f2226)});
-  for (int i = 0; i < 12; i++) {
-    const double d = 4.0 + i * 5.0;
-    auto mk = make<Mesh>(boxGeometry(3.8, 0.02, 0.35), (i % 2 == 0) ? yellowStripe : darkStripe);
-    mk->position.set(ox_ + fx_ * d, oy_ + 0.02, oz_ + fz_ * d);
-    mk->rotation.y = yaw_;
-    root->add(mk);
-  }
+  buildProvingGroundMarkings();
 
   obstacleObj_ = make<Group>();
   obstacleObj_->name = "crashtest:obstacle:" + config.obstacle;
   obstacleObj_->position.set(ox_ + fx_ * obsDist_ + rx_ * obsLat_, oy_, oz_ + fz_ * obsDist_ + rz_ * obsLat_);
   obstacleObj_->rotation.y = yaw_;
 
-  static MaterialPtr concrete = lambert({.color = Color(0x9ea4aa)});
-  static MaterialPtr hazardYellow = lambert({.color = Color(0xf2be22)});
-  static MaterialPtr hazardBlack = lambert({.color = Color(0x1b1e22)});
-  static MaterialPtr poleSteel = phong({.color = Color(0xd64028), .specular = Color(0xffffff), .shininess = 50});
-  static MaterialPtr oncomingCarMat = phong({.color = Color(0x285698), .specular = Color(0x6688aa), .shininess = 36});
-  static MaterialPtr oncomingTruckMat = lambert({.color = Color(0xbe3428)});
-  static MaterialPtr barrelMat = phong({.color = Color(0x2a88c8), .specular = Color(0x99ccff), .shininess = 45});
+  static MaterialPtr concreteMat = makePbrMat(0xd6dadf, 0.88, 0.02, weatheredConcreteTexture());
+  static MaterialPtr concreteDarkMat = makePbrMat(0xa6abb2, 0.90, 0.02, weatheredConcreteTexture());
+  static MaterialPtr chevronMat = makePbrMat(0xffffff, 0.44, 0.08, euroNcapChevronTexture());
+  static MaterialPtr loadCellMat = makePbrMat(0xdce2e8, 0.36, 0.78, loadCellGridTexture());
+  static MaterialPtr honeycombMat = makePbrMat(0xe0e6ec, 0.34, 0.80, aluminumHoneycombTexture());
+  static MaterialPtr galvSteelMat = makePbrMat(0xc8d0d8, 0.42, 0.82, galvanizedSteelTexture());
+  static MaterialPtr darkSteelMat = makePbrMat(0x2d3238, 0.48, 0.76);
+  static MaterialPtr boltSteelMat = makePbrMat(0xb6bec8, 0.28, 0.92);
+  static MaterialPtr poleStripeMat = makePbrMat(0xffffff, 0.32, 0.42, poleHazardStripeTexture());
+  static MaterialPtr targetMat = lambert({.color = Color(0xffffff), .map = photogrammetryTargetTexture(), .transparent = true, .side = Side::Double, .depthWrite = false});
+  static MaterialPtr rampDeckMat = makePbrMat(0x3a4048, 0.56, 0.65, galvanizedSteelTexture());
+  static MaterialPtr yellowTrimMat = makePbrMat(0xf0b81c, 0.42, 0.12);
 
   if (config.obstacle == "rigidPole") {
-    obsHalfW_ = 0.22;
-    obsHalfL_ = 0.22;
-    auto pole = make<Mesh>(cylinderGeometry(0.18, 0.18, 2.8, 18), poleSteel);
-    pole->position.set(0, 1.4, 0);
+    // 1. Жёсткий столб Euro NCAP диаметром 254 мм (R = 0.127 м) на анкерной стальной плите с болтами и косынками
+    obsHalfW_ = 0.20;
+    obsHalfL_ = 0.20;
+
+    // Бетонное фундаментное основание с сигнальной отбортовкой
+    auto plinth = make<Mesh>(boxGeometry(1.36, 0.16, 1.36), concreteDarkMat);
+    plinth->position.set(0, 0.08, 0);
+    plinth->receiveShadow = true;
+    auto curbF = make<Mesh>(boxGeometry(1.38, 0.10, 0.05), chevronMat);
+    curbF->position.set(0, 0.09, 0.69);
+
+    // Массивная оцинкованная опорная плита с 8 анкерными болтами
+    auto basePlate = make<Mesh>(boxGeometry(0.76, 0.06, 0.76), galvSteelMat);
+    basePlate->position.set(0, 0.19, 0);
+    basePlate->castShadow = true;
+    for (int b = 0; b < 8; b++) {
+      const double a = (static_cast<double>(b) / 8.0) * 2.0 * PI + PI / 8.0;
+      auto bolt = make<Mesh>(cylinderGeometry(0.028, 0.028, 0.055, 6), boltSteelMat);
+      bolt->position.set(std::cos(a) * 0.30, 0.235, std::sin(a) * 0.30);
+      obstacleObj_->add(bolt);
+    }
+    // 4 приварные треугольные косынки жёсткости у основания столба
+    for (int g = 0; g < 4; g++) {
+      const double a = g * PI * 0.5;
+      auto gusset = make<Mesh>(boxGeometry(0.04, 0.32, 0.22), darkSteelMat);
+      gusset->position.set(std::sin(a) * 0.18, 0.36, std::cos(a) * 0.18);
+      gusset->rotation.y = a;
+      gusset->castShadow = true;
+      obstacleObj_->add(gusset);
+    }
+    // Сам 254-миллиметровый стальной столб с полосатой маркировкой и верхним фланцем
+    auto pole = make<Mesh>(cylinderGeometry(0.127, 0.127, 2.86, 24), poleStripeMat);
+    pole->position.set(0, 1.62, 0);
     pole->castShadow = true;
-    auto base = make<Mesh>(boxGeometry(1.1, 0.22, 1.1), concrete);
-    base->position.set(0, 0.11, 0);
-    obstacleObj_->add(pole, base);
+    auto cap = make<Mesh>(cylinderGeometry(0.16, 0.16, 0.05, 18), darkSteelMat);
+    cap->position.set(0, 3.06, 0);
+    obstacleObj_->add(plinth, curbF, basePlate, pole, cap);
+
   } else if (config.obstacle == "offsetBarrier") {
+    // 2. Деформируемый барьер Euro NCAP 40% ODB: алюминиевые соты на тяжёлой стальной испытательной тележке
     obsHalfW_ = 0.88;
-    obsHalfL_ = 0.65;
-    auto block = make<Mesh>(boxGeometry(1.76, 1.45, 1.30), concrete);
-    block->position.set(0, 0.725, 0);
-    block->castShadow = true;
-    auto face = make<Mesh>(boxGeometry(1.78, 0.56, 0.14), hazardYellow);
-    face->position.set(0, 0.56, 0.68);
-    obstacleObj_->add(block, face);
-  } else if (config.obstacle == "oncomingCar") {
-    obsHalfW_ = 0.88;
-    obsHalfL_ = 2.25;
-    auto lower = make<Mesh>(boxGeometry(1.76, 0.72, 4.50), oncomingCarMat);
-    lower->position.set(0, 0.62, 0);
-    lower->castShadow = true;
-    auto cabin = make<Mesh>(boxGeometry(1.52, 0.56, 2.05), hazardBlack);
-    cabin->position.set(0, 1.18, -0.10);
-    obstacleObj_->add(lower, cabin);
-  } else if (config.obstacle == "oncomingTruck") {
-    obsHalfW_ = 1.24;
-    obsHalfL_ = 3.80;
-    auto cab = make<Mesh>(boxGeometry(2.44, 2.35, 2.15), oncomingTruckMat);
-    cab->position.set(0, 1.60, 2.65);
-    cab->castShadow = true;
-    auto boxBody = make<Mesh>(boxGeometry(2.48, 2.65, 5.40), concrete);
-    boxBody->position.set(0, 1.90, -1.15);
-    boxBody->castShadow = true;
-    obstacleObj_->add(cab, boxBody);
+    obsHalfL_ = 0.68;
+
+    // Стальное основание тележки с боковыми шевронами и прижимными башмаками
+    auto sledBase = make<Mesh>(boxGeometry(1.94, 0.22, 1.68), galvSteelMat);
+    sledBase->position.set(0, 0.11, -0.18);
+    sledBase->castShadow = true;
+    for (const double sx : {-0.98, 0.98}) {
+      auto sideWarn = make<Mesh>(boxGeometry(0.03, 0.18, 1.56), chevronMat);
+      sideWarn->position.set(sx, 0.12, -0.18);
+      obstacleObj_->add(sideWarn);
+    }
+    // Тяжёлая стальная опорная стенка + бетонный балластный блок + задние стальные укосы
+    auto backPlate = make<Mesh>(boxGeometry(1.86, 1.44, 0.16), darkSteelMat);
+    backPlate->position.set(0, 0.94, -0.10);
+    backPlate->castShadow = true;
+    auto ballast = make<Mesh>(boxGeometry(1.78, 1.12, 0.72), concreteMat);
+    ballast->position.set(0, 0.78, -0.58);
+    ballast->castShadow = true;
+    for (const double sx : {-0.76, 0.76}) {
+      addStrutBeam(*obstacleObj_, Vector3(sx, 1.50, -0.16), Vector3(sx, 0.22, -0.98), 0.10, 0.12, galvSteelMat);
+    }
+    // Деформируемый двухъярусный алюминиевый сотовый блок ODB (сминается при ударе!)
+    honeycombBlock_ = make<Group>();
+    honeycombBlock_->name = "crashtest:odbHoneycomb";
+    honeycombBlock_->position.set(0, 0, -0.02);
+    auto mainBlock = make<Mesh>(boxGeometry(1.66, 0.66, 0.46), honeycombMat);
+    mainBlock->position.set(0, 0.66, 0.23);
+    mainBlock->castShadow = true;
+    // Выступающий нижний бамперный сотовый элемент Euro NCAP ODB
+    auto bumperNose = make<Mesh>(boxGeometry(1.66, 0.32, 0.20), honeycombMat);
+    bumperNose->position.set(0, 0.44, 0.56);
+    bumperNose->castShadow = true;
+    // Окантовка крепёжной алюминиевой рамы и калибровочные маркеры
+    auto topTrim = make<Mesh>(boxGeometry(1.74, 0.06, 0.48), yellowTrimMat);
+    topTrim->position.set(0, 1.01, 0.24);
+    honeycombBlock_->add(mainBlock, bumperNose, topTrim);
+
+    // Верхняя табличка с шевронами и фотограмметрическими маркерами
+    auto topChevron = make<Mesh>(boxGeometry(1.86, 0.32, 0.05), chevronMat);
+    topChevron->position.set(0, 1.46, 0.01);
+    for (const double sx : {-0.72, 0.72}) {
+      auto t = make<Mesh>(planeGeometry(0.24, 0.24), targetMat);
+      t->position.set(sx, 1.46, 0.045);
+      obstacleObj_->add(t);
+    }
+    obstacleObj_->add(sledBase, backPlate, ballast, honeycombBlock_, topChevron);
+
+  } else if (config.obstacle == "oncomingCar" || config.obstacle == "oncomingTruck") {
+    // 3 & 4. Реальные Blender GLB встречные автомобили (`golf4` / `bora` и `box_truck_12t`) с живой `VehicleDamageRig`!
+    const bool isTruck = (config.obstacle == "oncomingTruck");
+    obsHalfW_ = isTruck ? 1.26 : 0.88;
+    obsHalfL_ = isTruck ? 3.85 : 2.22;
+
+    if (isTruck) {
+      oncomingAssetId_ = "box_truck_12t";
+      oncomingPaint_ = -1;  // заводская ливрея Mercedes-Benz Actros 12t
+      oncomingTargetLWH_ = {7.80, 2.50, 3.25};
+      oncomingWheelRadius_ = 0.48;
+    } else {
+      oncomingAssetId_ = (setupCounter_ % 2 == 1) ? "golf4" : "bora";
+      oncomingPaint_ = (setupCounter_ % 2 == 1) ? 0x1e4d8c : 0x9c2224;
+      oncomingTargetLWH_ = {4.42, 1.76, 1.46};
+      oncomingWheelRadius_ = 0.32;
+    }
+
+    oncomingVisualRoot_ = make<Group>();
+    oncomingVisualRoot_->name = "crashtest:oncomingVehicle:" + oncomingAssetId_;
+    // Разворачиваем на 180°, чтобы передок автомобиля (-Z) смотрел навстречу игроку (+Z в СК препятствия)
+    oncomingVisualRoot_->rotation.y = PI;
+
+    if (!oncomingRig_) oncomingRig_ = std::make_unique<ExpVehicleRig>();
+    oncomingRig_->clear();
+    oncomingVisualRoot_->add(oncomingRig_->holder);
+
+    buildOncomingFallback(isTruck);
+    oncomingVisualRoot_->add(oncomingFallback_);
+    obstacleObj_->add(oncomingVisualRoot_);
+
+    syncOncomingRig(0.0);
+
+    // Подключаем полноценную вторичную мягкотельную деформацию для встречного авто!
+    if (!oncomingDamage_) oncomingDamage_ = std::make_unique<VehicleDamageRig>();
+    oncomingDamage_->attachToGroup(oncomingVisualRoot_, oncomingRig_.get(),
+                                   oncomingTargetLWH_[0], oncomingTargetLWH_[1], oncomingTargetLWH_[2]);
+    root->add(oncomingDamage_->worldGroup);
+
   } else if (config.obstacle == "rampWall") {
-    obsHalfW_ = 0.78;
-    obsHalfL_ = 1.95;
-    auto ramp = make<Mesh>(boxGeometry(1.56, 0.16, 3.90), hazardYellow);
-    ramp->position.set(0, 0.56, 0);
-    ramp->rotation.x = 0.28;
-    ramp->castShadow = true;
-    obstacleObj_->add(ramp);
+    // 5. Трамплин для переворота на массивной оцинкованной стальной ферме + бетонный устой (никаких висящих досок!)
+    obsHalfW_ = 0.84;
+    obsHalfL_ = 1.98;
+
+    // Бетонный задний устой, удерживающий высокий край трамплина заподлицо с настилом
+    auto abutment = make<Mesh>(boxGeometry(1.78, 1.18, 0.92), concreteMat);
+    abutment->position.set(0, 0.59, -1.78);
+    abutment->castShadow = true;
+    abutment->receiveShadow = true;
+    auto abutCap = make<Mesh>(boxGeometry(1.82, 0.08, 0.96), concreteDarkMat);
+    abutCap->position.set(0, 1.20, -1.78);
+    obstacleObj_->add(abutment, abutCap);
+
+    // Наклонный стальной настил (передний край у земли y ≈ 0.05 на z = +1.92, задний край упирается в устой)
+    constexpr double slopeRad = 0.285;
+    auto deck = make<Mesh>(boxGeometry(1.62, 0.09, 3.72), rampDeckMat);
+    deck->position.set(0, 0.58, 0.10);
+    deck->rotation.x = slopeRad;
+    deck->castShadow = true;
+    deck->receiveShadow = true;
+    obstacleObj_->add(deck);
+
+    // Боковые отбойники-шевроны вдоль кромки настила и стальной клин въезда на земле
+    for (const double sx : {-0.79, 0.79}) {
+      auto kerb = make<Mesh>(boxGeometry(0.08, 0.14, 3.66), chevronMat);
+      kerb->position.set(sx, 0.61, 0.12);
+      kerb->rotation.x = slopeRad;
+      kerb->castShadow = true;
+      obstacleObj_->add(kerb);
+    }
+    auto lip = make<Mesh>(boxGeometry(1.64, 0.05, 0.26), yellowTrimMat);
+    lip->position.set(0, 0.025, 1.96);
+    obstacleObj_->add(lip);
+
+    // Оцинкованная стальная пространственная ферма под всем пролётом трамплина
+    const auto deckUndersideY = [&](double z) { return std::max(0.08, 0.54 - z * std::sin(slopeRad)); };
+    const double colZs[3] = {1.05, 0.12, -0.82};
+    for (const double sx : {-0.68, 0.68}) {
+      // Нижняя опорная стальная балка, лежащая на асфальте
+      auto sill = make<Mesh>(boxGeometry(0.11, 0.08, 3.30), galvSteelMat);
+      sill->position.set(sx, 0.04, 0.28);
+      sill->castShadow = true;
+      obstacleObj_->add(sill);
+
+      // Продольный наклонный стрингер под декой
+      addStrutBeam(*obstacleObj_, Vector3(sx, 0.08, 1.82), Vector3(sx, deckUndersideY(-1.28), -1.28), 0.09, 0.11, galvSteelMat);
+
+      // Вертикальные стойки и диагональные раскосы фермы Уоррена
+      for (int i = 0; i < 3; i++) {
+        const double zc = colZs[i];
+        const double topY = deckUndersideY(zc);
+        auto col = make<Mesh>(boxGeometry(0.09, topY - 0.06, 0.09), galvSteelMat);
+        col->position.set(sx, 0.06 + (topY - 0.06) * 0.5, zc);
+        col->castShadow = true;
+        obstacleObj_->add(col);
+      }
+      addStrutBeam(*obstacleObj_, Vector3(sx, 0.08, 1.05), Vector3(sx, deckUndersideY(0.12), 0.12), 0.065, 0.065, galvSteelMat);
+      addStrutBeam(*obstacleObj_, Vector3(sx, 0.08, 0.12), Vector3(sx, deckUndersideY(-0.82), -0.82), 0.065, 0.065, galvSteelMat);
+      addStrutBeam(*obstacleObj_, Vector3(sx, deckUndersideY(0.12), 0.12), Vector3(sx, 0.08, -0.82), 0.065, 0.065, galvSteelMat);
+      addStrutBeam(*obstacleObj_, Vector3(sx, 0.08, -0.82), Vector3(sx, deckUndersideY(-1.30), -1.30), 0.065, 0.065, galvSteelMat);
+    }
+    // Поперечные связи между левой и правой фермами
+    for (const double zc : colZs) {
+      addStrutBeam(*obstacleObj_, Vector3(-0.68, 0.08, zc), Vector3(0.68, 0.08, zc), 0.07, 0.07, darkSteelMat);
+      addStrutBeam(*obstacleObj_, Vector3(-0.68, deckUndersideY(zc) - 0.04, zc), Vector3(0.68, deckUndersideY(zc) - 0.04, zc), 0.07, 0.07, darkSteelMat);
+    }
+
   } else if (config.obstacle == "fluidBarrels") {
+    // 6. Ребристые промышленные 200-литровые стальные бочки (с рёбрами жёсткости, закаткой, крышкой и пробками)
     obsHalfW_ = 1.55;
     obsHalfL_ = 1.45;
+
+    MaterialPtr blueDrumMat = makePbrMat(0xffffff, 0.36, 0.54, drumSteelTexture(0x1b62a0, "WATER 200L"));
+    MaterialPtr tealDrumMat = makePbrMat(0xffffff, 0.36, 0.54, drumSteelTexture(0x167862, "COOLANT"));
+    static MaterialPtr lidMat = makePbrMat(0x28323c, 0.42, 0.72);
+    static MaterialPtr hoopMat = makePbrMat(0x232a32, 0.38, 0.78);
+    static MaterialPtr bungMat = makePbrMat(0xd6a622, 0.30, 0.85);
+
+    int barrelIdx = 0;
     for (int r = 0; r < 3; r++) {
       for (int c = -r; c <= r; c += 2) {
-        auto m = make<Mesh>(cylinderGeometry(0.30, 0.30, 0.96, 14), barrelMat);
-        m->position.set(c * 0.38, 0.48, (1 - r) * 0.68);
-        m->castShadow = true;
-        obstacleObj_->add(m);
-        barrels_.push_back(Barrel{m, Vector3(0, 0, 0), false});
+        const bool coolant = (barrelIdx % 2 == 1);
+        auto bg = make<Group>();
+        bg->name = "crashtest:barrel_" + std::to_string(barrelIdx);
+        bg->position.set(c * 0.40, 0.45, (1 - r) * 0.70);
+
+        auto shell = make<Mesh>(cylinderGeometry(0.285, 0.285, 0.88, 22, 1, true), coolant ? tealDrumMat : blueDrumMat);
+        shell->castShadow = true;
+        auto topLid = make<Mesh>(cylinderGeometry(0.278, 0.278, 0.02, 20), lidMat);
+        topLid->position.y = 0.43;
+        auto botLid = make<Mesh>(cylinderGeometry(0.278, 0.278, 0.02, 20), lidMat);
+        botLid->position.y = -0.43;
+        bg->add(shell, topLid, botLid);
+
+        // Два закатных обода по торцам + два гофрированных ребра качения на обечайке
+        for (const double ry : {-0.435, -0.155, 0.155, 0.435}) {
+          const double rad = (std::abs(ry) > 0.3) ? 0.288 : 0.296;
+          auto hoop = make<Mesh>(torusGeometry(rad, 0.015, 7, 22)->rotateX(PI * 0.5).shared_from_this(), hoopMat);
+          hoop->position.y = ry;
+          bg->add(hoop);
+        }
+        // Две горловины с пробками на верхней крышке (2" наливная и 3/4" воздушник)
+        auto bungBig = make<Mesh>(cylinderGeometry(0.036, 0.036, 0.032, 10), bungMat);
+        bungBig->position.set(0.12, 0.45, 0.06);
+        auto bungSmall = make<Mesh>(cylinderGeometry(0.020, 0.020, 0.028, 10), boltSteelMat);
+        bungSmall->position.set(-0.14, 0.448, -0.05);
+        bg->add(bungBig, bungSmall);
+
+        obstacleObj_->add(bg);
+        barrels_.push_back(Barrel{bg, Vector3(0, 0, 0), Vector3(0, 0, 0), coolant ? 0x1e6040 : 0x226898, false});
+        barrelIdx++;
       }
     }
+
+    // Подключаем контейнер эффектов для мгновенных всплесков и глянцевых луж при разрыве бочек
+    if (!oncomingDamage_) oncomingDamage_ = std::make_unique<VehicleDamageRig>();
+    oncomingDamage_->attachToGroup(nullptr, nullptr);
+    root->add(oncomingDamage_->worldGroup);
+
   } else {
-    // Full-width rigid reinforced concrete Euro NCAP wall
-    obsHalfW_ = 2.60;
-    obsHalfL_ = 0.90;
-    auto wall = make<Mesh>(boxGeometry(5.20, 2.20, 1.80), concrete);
-    wall->position.set(0, 1.10, 0);
+    // 7. Полноширинная жёсткая железобетонная стена Euro NCAP с динамометрической плитой, шевронами и стальными контрфорсами
+    obsHalfW_ = 2.70;
+    obsHalfL_ = 0.88;
+
+    // Массивный состаренный железобетонный монолит + нижний цоколь + верхняя плита перекрытия
+    auto wall = make<Mesh>(boxGeometry(5.40, 2.24, 1.66), concreteMat);
+    wall->position.set(0, 1.12, 0);
     wall->castShadow = true;
-    for (int i = -2; i <= 2; i++) {
-      auto st = make<Mesh>(boxGeometry(0.55, 0.42, 0.06), (i % 2 == 0) ? hazardYellow : hazardBlack);
-      st->position.set(i * 0.92, 0.62, 0.92);
-      obstacleObj_->add(st);
+    wall->receiveShadow = true;
+    auto plinth = make<Mesh>(boxGeometry(5.68, 0.16, 1.92), concreteDarkMat);
+    plinth->position.set(0, 0.08, 0);
+    auto topCap = make<Mesh>(boxGeometry(5.52, 0.10, 1.76), concreteDarkMat);
+    topCap->position.set(0, 2.28, 0);
+    obstacleObj_->add(wall, plinth, topCap);
+
+    // Передняя ударная грань (+Z): стальная динамометрическая плита Euro NCAP + контрастные чёрно-жёлтые шевроны
+    auto loadPlate = make<Mesh>(boxGeometry(4.60, 1.06, 0.06), loadCellMat);
+    loadPlate->position.set(0, 0.78, 0.85);
+    loadPlate->receiveShadow = true;
+    auto topChevron = make<Mesh>(boxGeometry(5.36, 0.42, 0.05), chevronMat);
+    topChevron->position.set(0, 1.62, 0.85);
+    for (const double sx : {-2.48, 2.48}) {
+      auto sideChevron = make<Mesh>(boxGeometry(0.40, 1.18, 0.06), chevronMat);
+      sideChevron->position.set(sx, 0.80, 0.85);
+      auto target = make<Mesh>(planeGeometry(0.34, 0.34), targetMat);
+      target->position.set(sx * 0.90, 2.04, 0.86);
+      obstacleObj_->add(sideChevron, target);
     }
+    obstacleObj_->add(loadPlate, topChevron);
+
+    // Задние стальные контрфорсы (3 мощные треугольные двутавровые опоры позади монолита на -Z)
+    for (const double sx : {-1.95, 0.0, 1.95}) {
+      auto vCol = make<Mesh>(boxGeometry(0.20, 2.08, 0.22), galvSteelMat);
+      vCol->position.set(sx, 1.08, -0.92);
+      vCol->castShadow = true;
+      auto pad = make<Mesh>(boxGeometry(0.56, 0.16, 0.64), concreteDarkMat);
+      pad->position.set(sx, 0.08, -2.18);
+      auto tie = make<Mesh>(boxGeometry(0.18, 0.14, 1.32), darkSteelMat);
+      tie->position.set(sx, 0.15, -1.52);
+      addStrutBeam(*obstacleObj_, Vector3(sx, 2.04, -0.92), Vector3(sx, 0.16, -2.18), 0.18, 0.22, galvSteelMat);
+      addStrutBeam(*obstacleObj_, Vector3(sx, 1.08, -0.92), Vector3(sx, 0.16, -1.56), 0.12, 0.14, darkSteelMat);
+      obstacleObj_->add(vCol, pad, tie);
+    }
+    auto rearCross = make<Mesh>(boxGeometry(4.20, 0.16, 0.16), darkSteelMat);
+    rearCross->position.set(0, 1.16, -1.50);
+    rearCross->castShadow = true;
+    obstacleObj_->add(rearCross);
   }
   root->add(obstacleObj_);
 }
@@ -155,7 +986,7 @@ void CrashTestSession::launch(Vehicle& v) {
   const double vms = config.vehicleSpeedKmh / 3.6;
   v.vel = {fx_ * vms, 0.0, fz_ * vms};
   v.speed = vms;
-  if (config.obstacle == "oncomingCar" || config.obstacle == "oncomingTruck") {
+  if (obsOncoming_) {
     obsVel_ = config.obstacleSpeedKmh / 3.6;
   } else {
     obsVel_ = 0.0;
@@ -170,30 +1001,68 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
   if (!active) return hits;
   const double h = std::clamp(dt, 0.0, 0.1);
   if (h <= 0.0) return hits;
+  elapsedTime_ += h;
 
-  // Advance moving oncoming obstacle toward the player
-  if (launched && !impacted && obsVel_ > 0.0) {
-    obsDist_ -= obsVel_ * h;
+  // Движение встречного автомобиля до и после столкновения (с реалистичным торможением и доворотом при смещённом ударе)
+  if (obsOncoming_) {
+    if (launched && !impacted && obsVel_ > 0.0) {
+      obsDist_ -= obsVel_ * h;
+    } else if (impacted) {
+      if (std::abs(obsVel_) > 0.05) {
+        obsDist_ -= obsVel_ * h;
+        const double decel = 14.0 * h;
+        if (obsVel_ > 0.0) obsVel_ = std::max(0.0, obsVel_ - decel);
+        else obsVel_ = std::min(0.0, obsVel_ + decel);
+      }
+      if (std::abs(oncomingYawRate_) > 0.01) {
+        oncomingYawOffset_ += oncomingYawRate_ * h;
+        oncomingYawRate_ *= std::max(0.0, 1.0 - 3.6 * h);
+      }
+    }
     if (obstacleObj_) {
       obstacleObj_->position.set(ox_ + fx_ * obsDist_ + rx_ * obsLat_, oy_, oz_ + fz_ * obsDist_ + rz_ * obsLat_);
+      obstacleObj_->rotation.y = yaw_ + oncomingYawOffset_;
+    }
+    syncOncomingRig(h);
+
+    // Шаг вторичной системы повреждений встречного авто (искры, кувыркающийся GLB-капот/колесо, пар, лужи)
+    if (oncomingDamage_ && obstacleObj_) {
+      const Vector3 obsPos = obstacleObj_->position;
+      Quaternion obsQuat;
+      obsQuat.setFromAxisAngle(Vector3(0, 1, 0), yaw_ + oncomingYawOffset_ + PI);
+      oncomingDamage_->step(oncomingHealth_, obsPos, obsQuat, h, elapsedTime_, [this](double, double) { return oy_; });
     }
   }
 
-  // Step flying fluid barrels once hit
+  // Физика разлетающихся помятых 200-литровых бочек + анимация брызг/луж
   if (obsBarrels_) {
     for (Barrel& b : barrels_) {
-      if (!b.hit) continue;
+      if (!b.hit || !b.group) continue;
       b.vel.y -= 9.81 * h;
-      b.mesh->position.x += b.vel.x * h;
-      b.mesh->position.y = std::max(0.30, b.mesh->position.y + b.vel.y * h);
-      b.mesh->position.z += b.vel.z * h;
-      b.mesh->rotation.x += 4.5 * h;
+      b.group->position.x += b.vel.x * h;
+      b.group->position.y += b.vel.y * h;
+      b.group->position.z += b.vel.z * h;
+      if (b.group->position.y < 0.30) {
+        b.group->position.y = 0.30;
+        if (b.vel.y < -0.5) b.vel.y = -b.vel.y * 0.35;
+        else b.vel.y = 0.0;
+        const double damp = std::max(0.0, 1.0 - 3.8 * h);
+        b.vel.x *= damp;
+        b.vel.z *= damp;
+        b.angVel.multiplyScalar(damp);
+      }
+      b.group->rotation.x += b.angVel.x * h;
+      b.group->rotation.y += b.angVel.y * h;
+      b.group->rotation.z += b.angVel.z * h;
+    }
+    if (oncomingDamage_ && obstacleObj_) {
+      oncomingDamage_->step(oncomingHealth_, obstacleObj_->position, Quaternion(), h, elapsedTime_, [this](double, double) { return oy_; });
     }
   }
 
   if (hitHandled_) return hits;
 
-  // Project vehicle onto crash-test lane coordinates
+  // Проецируем автомобиль игрока на координаты полосы краш-теста
   const double dx = v.pos[0] - ox_;
   const double dz = v.pos[2] - oz_;
   const double vDist = dx * fx_ + dz * fz_;
@@ -213,38 +1082,89 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
       const double localHitZ = -carHalfL + 0.12;
 
       if (obsRamp_) {
-        // Launch one side upward & induce strong roll velocity for authentic rollover / roof-crush testing!
+        // Подбрасываем один борт для реалистичного переворота и испытания крыши на сминание
         v.vel[1] += closing * 0.34;
         v.angVel[2] += (localHitX < 0 ? 4.8 : -4.8) * std::min(1.6, closing / 16.0);
         v.angVel[0] += 1.2;
-        hits.push_back(LocalImpact{.lx = localHitX, .ly = 0.35, .lz = localHitZ, .nx = 0, .ny = 0.45, .nz = 0.89, .speed = closing * 0.45, .impulse = v.spec.mass * closing * 0.3});
+        hits.push_back(LocalImpact{.lx = localHitX, .ly = 0.35, .lz = localHitZ, .nx = 0, .ny = 0.45, .nz = 0.89,
+                                   .speed = closing * 0.45, .impulse = v.spec.mass * closing * 0.3});
       } else if (obsBarrels_) {
-        // Burst liquid-filled attenuator barrels, spray fluid & moderate front crush!
+        // Смятие и разлёт 200-литровых бочек, мгновенный выброс брызг и глянцевые лужи охлаждайки/воды!
         const double slowFactor = 0.52;
         v.vel[0] *= slowFactor;
         v.vel[2] *= slowFactor;
         for (size_t i = 0; i < barrels_.size(); i++) {
           barrels_[i].hit = true;
-          const double spread = (static_cast<double>(i % 3) - 1.0) * 4.5;
-          barrels_[i].vel.set(spread, 4.2 + (i % 2) * 2.5, -closing * 0.85);
-          if (outSpillPts && obstacleObj_) {
-            Vector3 wp = barrels_[i].mesh->position.clone();
-            wp.applyAxisAngle(Vector3(0, 1, 0), yaw_).add(obstacleObj_->position);
-            outSpillPts->push_back(wp);
+          const double spread = (static_cast<double>(i % 3) - 1.0) * 4.8 + (i % 2 == 0 ? -0.8 : 0.8);
+          barrels_[i].vel.set(spread, 3.8 + (i % 2) * 2.4, -closing * 0.82);
+          barrels_[i].angVel.set(5.2 + (i % 3) * 1.8, (i % 2 == 0 ? 3.5 : -3.5), (i % 2 == 0 ? -4.2 : 4.2));
+          if (barrels_[i].group) {
+            // Визуальная вмятина обечайки бочки от удара бампером
+            barrels_[i].group->scale.set(0.86, 1.04, 0.72);
+            if (obstacleObj_) {
+              Vector3 wp = barrels_[i].group->position.clone();
+              wp.applyAxisAngle(Vector3(0, 1, 0), yaw_).add(obstacleObj_->position);
+              wp.y = oy_;
+              if (outSpillPts) outSpillPts->push_back(wp);
+              if (oncomingDamage_) oncomingDamage_->addFluidSpill(wp, barrels_[i].fluidHex, 0.62, oy_);
+            }
           }
         }
-        hits.push_back(LocalImpact{.lx = localHitX, .ly = 0.55, .lz = localHitZ, .nx = 0, .ny = 0, .nz = 1.0, .speed = closing * 0.58, .impulse = v.spec.mass * closing * 0.48});
+        hits.push_back(LocalImpact{.lx = localHitX, .ly = 0.55, .lz = localHitZ, .nx = 0, .ny = 0, .nz = 1.0,
+                                   .speed = closing * 0.58, .impulse = v.spec.mass * closing * 0.48});
       } else {
-        // Rigid / oncoming barrier impact: heavy momentum transfer + realistic rebound & yaw spin on offset hits!
+        // Лобовое / смещённое столкновение с жёстким барьером, ODB-сотами или встречным GLB-транспортом
         const double massRatio = (config.obstacle == "oncomingCar") ? 0.52 : (config.obstacle == "oncomingTruck" ? 0.86 : 1.0);
         const double dv = closing * massRatio;
         const double j = v.spec.mass * dv * 1.12;
         const double wx = v.pos[0] + fx_ * carHalfL + rx_ * localHitX;
         const double wz = v.pos[2] + fz_ * carHalfL + rz_ * localHitX;
         v.applyImpulse(wx, v.pos[1], wz, -fx_ * j, 0.0, -fz_ * j);
-        // Pitch nose down & induce yaw spin on asymmetric offset impacts
         if (std::abs(localHitX) > 0.25) v.angVel[1] += (localHitX < 0 ? -1.0 : 1.0) * std::min(4.2, dv * 0.14);
-        obsVel_ *= 0.18;
+
+        // Визуальное сжатие деформируемого сотового блока Euro NCAP 40% ODB при ударе
+        if (honeycombBlock_) {
+          const double crush = std::clamp(dv / 26.0, 0.22, 0.68);
+          honeycombBlock_->scale.z = 1.0 - crush;
+        }
+
+        // Лобовой удар по встречному GLB-автомобилю: физически сминаем ОБА автомобиля!
+        if (obsOncoming_ && oncomingDamage_ && obstacleObj_) {
+          const bool isTruck = (config.obstacle == "oncomingTruck");
+          const double obsMassRatio = isTruck ? 0.36 : 0.52;
+          const double obsDv = closing * obsMassRatio;
+          const double obsLocalX = std::clamp(-(vLat - obsLat_), -obsHalfW_ * 0.85, obsHalfW_ * 0.85);
+          LocalImpact obsImp;
+          obsImp.lx = obsLocalX;
+          obsImp.ly = isTruck ? 0.92 : 0.56;
+          obsImp.lz = -obsHalfL_ + 0.12;
+          obsImp.nx = 0.0;
+          obsImp.ny = 0.0;
+          obsImp.nz = 1.0;
+          obsImp.speed = obsDv;
+          obsImp.impulse = (isTruck ? 7500.0 : 1450.0) * obsDv;
+          obsImp.pole = false;
+          obsImp.roof = false;
+
+          oncomingHealth_.applyImpact(obsImp, oncomingTargetLWH_[0], oncomingTargetLWH_[1], oncomingTargetLWH_[2]);
+          if (oncomingHealth_.radiatorHealth < 0.72) oncomingHealth_.coolantTemp = 114.0;
+
+          const Vector3 obsPos = obstacleObj_->position;
+          Quaternion obsQuat;
+          obsQuat.setFromAxisAngle(Vector3(0, 1, 0), yaw_ + oncomingYawOffset_ + PI);
+          const Vector3 obsVelVec(-fx_ * obsVel_, 0.0, -fz_ * obsVel_);
+          oncomingDamage_->onImpact(obsImp, oncomingHealth_, obsPos, obsQuat, obsVelVec,
+                                    oncomingPaint_ >= 0 ? oncomingPaint_ : 0xc83228);
+
+          // Лёгкий отскок и разворот встречного авто при ударе
+          obsVel_ = isTruck ? (obsVel_ * 0.42) : (-dv * 0.22);
+          if (std::abs(obsLocalX) > 0.20) {
+            oncomingYawRate_ = (obsLocalX < 0 ? 1.0 : -1.0) * std::min(2.6, obsDv * 0.12);
+          }
+        } else {
+          obsVel_ *= 0.18;
+        }
+
         hits.push_back(LocalImpact{
             .lx = localHitX, .ly = 0.58, .lz = localHitZ,
             .nx = 0.0, .ny = 0.0, .nz = 1.0,
@@ -264,13 +1184,22 @@ double CrashTestSession::cycleSlowMo() {
 }
 
 void CrashTestSession::stop() {
+  if (oncomingDamage_) oncomingDamage_->attachToGroup(nullptr, nullptr);
+  if (oncomingRig_) oncomingRig_->clear();
+  oncomingHealth_.repairAll();
   active = false;
   launched = false;
   impacted = false;
   hitHandled_ = false;
+  obsOncoming_ = false;
   config.timeScale = 1.0;
   root->clear();
   barrels_.clear();
+  honeycombBlock_.reset();
+  oncomingVisualRoot_.reset();
+  oncomingFallback_.reset();
+  oncomingFallbackWheels_.clear();
+  obstacleObj_.reset();
 }
 
 std::string CrashTestSession::telemetryLine(const VehicleHealth& health) const {

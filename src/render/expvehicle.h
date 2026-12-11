@@ -43,6 +43,24 @@ struct ExpCranePose {
   double anemometer = 0;
 };
 
+/** Точные локальные координаты задних фонарей GLB в СК `holder` (масштабированы и прижаты к поверхности). */
+struct LampAnchors {
+  bool valid = false;
+  bool hasTailL = false;
+  bool hasTailR = false;
+  bool hasTurnL = false;
+  bool hasTurnR = false;
+  bool hasRevL = false;
+  bool hasRevR = false;
+  Vector3 tailL;
+  Vector3 tailR;
+  Vector3 turnL;
+  Vector3 turnR;
+  Vector3 revL;
+  Vector3 revR;
+  double zRear = 0.0;
+};
+
 class ExpVehicleRig {
  public:
   const std::shared_ptr<Group> holder = make<Group>();
@@ -173,6 +191,12 @@ class ExpVehicleRig {
   /** Lookup an arbitrary named node in the instantiated GLB (for tests & specialized hooks). */
   std::shared_ptr<Group> node(const std::string& name) const;
 
+  /** Точные локальные якоря задних фонарей GLB в СК `holder`. */
+  const LampAnchors& rearLampAnchors() const { return rearAnchors_; }
+
+  /** Поиск активного `ExpVehicleRig` по его группе `holder`. */
+  static const ExpVehicleRig* findByHolder(const Object3D* holder);
+
  private:
   void bindPivots();
   void applyPaint();
@@ -249,6 +273,7 @@ class ExpVehicleRig {
   MaterialPtr tailHaloMat_;
   MaterialPtr brakeOverlayMat_;
   MaterialPtr brakeHaloMat_;
+  LampAnchors rearAnchors_;
 
   // Cached pivot groups and their rest transforms
   struct Pivot {

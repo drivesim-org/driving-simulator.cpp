@@ -101,21 +101,45 @@ BeamFrameResult BeamPlay::frame(const BeamFrame& f) {
     streetLights_->update(f.streetLamps, refPos, dk, lampBudget);
   }
   if (f.camera) {
-    const bool blinkPhase = std::fmod(clock_, 0.85) < 0.42;
+    // Синхронизируем фазу мигания поворотников с TrafficRenderer / EmergencyFleet (floor(time * 3) % 2 == 0).
+    const double blinkTime = glow.hasSimTime() ? glow.simTime() : clock_;
+    const bool blinkPhase = std::fmod(std::floor(blinkTime * 3.0), 2.0) == 0.0;
     std::vector<GlowCar> glowCars;
     glowCars.reserve(cars.size());
     for (const TrafficCar* c : cars) {
-      glowCars.push_back(GlowCar{.id = int(c->id),
-                                 .x = c->x,
-                                 .y = c->y,
-                                 .z = c->z,
-                                 .yaw = c->yaw,
-                                 .length = c->length,
-                                 .width = c->width,
-                                 .braking = c->braking,
-                                 .blinker = c->blinker,
-                                 .blinkOn = blinkPhase,
-                                 .reverse = c->v < -0.2});
+      const double cx = c->drawn ? c->drawn->x : c->x;
+      const double cz = c->drawn ? c->drawn->z : c->z;
+      const double cyaw = c->drawn ? c->drawn->yaw : c->yaw;
+      GlowCar gc{.id = int(c->id),
+                 .x = cx,
+                 .y = c->y,
+                 .z = cz,
+                 .yaw = cyaw,
+                 .length = c->length,
+                 .width = c->width,
+                 .braking = c->braking,
+                 .blinker = c->blinker,
+                 .blinkOn = blinkPhase,
+                 .reverse = c->v < -0.2,
+                 .pitch = c->pitch};
+      if (const TrafficGlow::CarRigInfo* rig = glow.carRig(int(c->id))) {
+        gc.hasExpRig = rig->hasExpRig;
+        gc.hasRearAnchors = rig->hasRearAnchors;
+        gc.hasTailL = rig->hasTailL;
+        gc.hasTailR = rig->hasTailR;
+        gc.hasTurnL = rig->hasTurnL;
+        gc.hasTurnR = rig->hasTurnR;
+        gc.hasRevL = rig->hasRevL;
+        gc.hasRevR = rig->hasRevR;
+        gc.tailL = rig->tailL;
+        gc.tailR = rig->tailR;
+        gc.turnL = rig->turnL;
+        gc.turnR = rig->turnR;
+        gc.revL = rig->revL;
+        gc.revR = rig->revR;
+        gc.zRear = rig->zRear;
+      }
+      glowCars.push_back(gc);
     }
     glow.update(glowCars, dk, *f.camera, f.heightPx, [this](int id) { return traffic.high(id); }, traffic.glare, f.nightDetail, f.visibility);
   }

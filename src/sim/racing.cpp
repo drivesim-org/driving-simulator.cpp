@@ -261,7 +261,8 @@ void RacingSession::start(RaceKind mode, int laps, int botCount, double ox, doub
 
   static const char* NAMES[5] = {"K. Schmidt", "L. Weber", "M. Hoffmann", "S. Braun", "T. Richter"};
   static const int PAINTS[5] = {0xc82222, 0x1d4e89, 0xd99b18, 0x1f6e43, 0x7c3298};
-  static const char* MODELS[5] = {"passat_b5_gp", "golf4", "bora", "passat_b5", "polo3"};
+  // Реальные идентификаторы Blender GLB-моделей (VehicleStream::carAssetId / carModelDims)
+  static const char* MODELS[5] = {"passat3bg", "golf4", "bora", "e39", "a4"};
 
   const int nBots = (mode == RaceKind::Drift) ? std::min(botCount, 2) : std::clamp(botCount, 0, 5);
   for (int i = 0; i < nBots; i++) {
@@ -345,7 +346,9 @@ void RacingSession::stepBots(double dt, double playerX, double playerZ) {
     b.yaw = wrapAngle(b.yaw + std::clamp(yawErr, -3.5 * dt, 3.5 * dt));
     b.x = gx;
     b.z = gz;
-    b.y = st.y + std::sin(st.bankRad) * (b.targetLat + st.width * 0.22);
+    const double hw = st.width * 0.5;
+    const double bankedLat = std::clamp(b.targetLat, -hw, hw);
+    b.y = st.y + std::sin(st.bankRad) * (bankedLat + hw * 0.45);
     b.wheelSpin += (b.speed / 0.32) * dt;
   }
 }

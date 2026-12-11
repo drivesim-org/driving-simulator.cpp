@@ -339,8 +339,9 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   // (2.6, lane t: "skin:<asset>#s" – a picture on the ground's surfaces, `surface` below: a mesh "skin:<asset>" like the
   // buildings', beside theirs – the bake writes both into the tile's `skin_*`)
   const bool skin = layer.rfind("skin:", 0) == 0;
-  const bool onGround = skin && layer.size() > 7 && layer.compare(layer.size() - 2, 2, "#s") == 0;
-  const std::string skinId = skin ? layer.substr(5, layer.size() - 5 - (onGround ? 2 : 0)) : std::string();
+  const size_t hash = skin ? layer.find('#', 5) : std::string::npos;
+  const bool onGround = skin && hash != std::string::npos;
+  const std::string skinId = skin ? layer.substr(5, hash == std::string::npos ? std::string::npos : hash - 5) : std::string();
   const MaterialPtr mat = skin ? AssetModels::get().skin(skinId) : layer == "ground" ? groundMat_ : layer == "mark" || layer == "pmark" ? paintMat_ : layer == "struct" || layer == "rails" /* 2.4, lane t: tracks drawn anew */ ? structMat_ : layer == "bldg" ? (facades_ ? bldgMat_ : plainMat_) : layer == "fdet" ? detailMat_ : layer == "glow" /* 2.5.0, lane z: a tunnel's lamps */ ? glowMat_ : nullptr;
   if (!mat) return false;
   const TileHeader& h = tile.header;
@@ -421,7 +422,8 @@ bool TileManager::overlay(const std::string& key, const std::string& layer, cons
   m->name = onGround ? "skin:" + skinId : layer;
   if (layer == "ground" || onGround) m->receiveShadow = true;
   else if (layer == "mark" || layer == "pmark") {
-    m->renderOrder = 1;
+    // Разметка всегда рисуется поверх накладных дорожных текстурных патчей (renderOrder = 1).
+    m->renderOrder = 2;
     m->receiveShadow = true;
   } else m->castShadow = m->receiveShadow = true;
   // among the tile's own parts (behind them hangs what the listeners put there – retile takes that away)
@@ -508,7 +510,7 @@ struct SurfaceUv {
   }
 };
 
-/** (2.8.0) Exact surface elevation of a ground/road mesh at (x, z) inside a small draped patch (NaN if no ground triangle covers it). */
+/** Точное измерение высоты дорожного/грунтового меша в точке (x, z) для накладных патчей. */
 struct GroundPatchSampler {
   struct Tri {
     double x0, y0, z0, x1, y1, z1, x2, y2, z2;
@@ -534,8 +536,17 @@ struct GroundPatchSampler {
       tris.push_back(Tri{x0, y0, z0, x1, y1, z1, x2, y2, z2});
     }
   }
-  double sample(double x, double z, double fallback) const {
+  GroundPatchSampler subset(double bx0, double bz0, double bx1, double bz1) const {
+    GroundPatchSampler sub;
+    for (const Tri& t : tris) {
+      if (std::max({t.x0, t.x1, t.x2}) < bx0 || std::min({t.x0, t.x1, t.x2}) > bx1 || std::max({t.z0, t.z1, t.z2}) < bz0 || std::min({t.z0, t.z1, t.z2}) > bz1) continue;
+      sub.tris.push_back(t);
+    }
+    return sub;
+  }
+  double sample(double x, double z, double fallback, bool* hit = nullptr) const {
     double best = fallback;
+    bool found = false;
     for (const Tri& t : tris) {
       const double d00 = (t.x1 - t.x0) * (t.z2 - t.z0) - (t.z1 - t.z0) * (t.x2 - t.x0);
       if (std::abs(d00) < 1e-9) continue;
@@ -544,12 +555,37 @@ struct GroundPatchSampler {
       const double w0 = 1.0 - w1 - w2;
       if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) {
         const double y = w0 * t.y0 + w1 * t.y1 + w2 * t.y2;
-        if (!(best == best) || y > best) best = y;
+        if (!found || y > best) best = y;
+        found = true;
       }
     }
+    if (hit) *hit = found;
     return best;
   }
 };
+
+/** Евклидово расстояние от точки (x, z) до границы замкнутого контура `ring`. */
+double distToRing(double x, double z, const std::vector<double>& ring) {
+  const size_t n = ring.size() / 2;
+  if (n < 2) return 0.0;
+  double best2 = 1e30;
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    const double ax = ring[i * 2], az = ring[i * 2 + 1];
+    const double bx = ring[j * 2], bz = ring[j * 2 + 1];
+    const double abx = bx - ax, abz = bz - az;
+    const double len2 = abx * abx + abz * abz;
+    const double t = len2 > 1e-12 ? std::clamp(((x - ax) * abx + (z - az) * abz) / len2, 0.0, 1.0) : 0.0;
+    const double dx = x - (ax + abx * t), dz = z - (az + abz * t);
+    best2 = std::min(best2, dx * dx + dz * dz);
+  }
+  return std::sqrt(best2);
+}
+
+double smoothstep01(double edge, double x) {
+  const double t = edge > 1e-6 ? std::clamp(x / edge, 0.0, 1.0) : 1.0;
+  return t * t * (3.0 - 2.0 * t);
+}
 
 }  // namespace
 
@@ -598,7 +634,7 @@ void TileManager::unsurface(LoadedTile& tile) {
   }
   std::vector<std::string> mine;
   for (const auto& o : tile.overlays)
-    if (o.first.rfind("skin:", 0) == 0 && o.first.size() > 7 && o.first.compare(o.first.size() - 2, 2, "#s") == 0) mine.push_back(o.first);
+    if (o.first.rfind("skin:", 0) == 0 && o.first.find('#', 5) != std::string::npos) mine.push_back(o.first);
   static const std::vector<double> none;
   static const std::vector<uint32_t> noIdx;
   for (const std::string& layer : mine) overlay(tile.key, layer, none, noIdx, none);
@@ -612,9 +648,31 @@ void TileManager::surface(LoadedTile& tile) {
   for (const patch::SurfacePicture& s : surfaces_)
     if (!s.asset.empty() && (s.everywhere || (s.ring.size() >= 6 && !(s.x1 < tx0 || s.x0 > tx1 || s.z1 < tz0 || s.z0 > tz1)))) here.emplace_back(s, tx0, tz0);
   if (here.empty()) return;
+  // Поднимаем renderOrder запечённой разметки до 2, чтобы дорожная разметка всегда лежала поверх накладных патчей (renderOrder = 1).
+  if (std::shared_ptr<Mesh> ownMark = ownMesh(tile, "mark")) ownMark->renderOrder = 2;
   std::map<std::string, SkinOut> out;
   Surfaced state;
   std::shared_ptr<Mesh> own = ownMesh(tile, "ground");
+  // Собираем исходные треугольники дорог ДО вырезания take(own)/take(ov), чтобы накладные патчи
+  // всегда знали точную высоту дороги (даже поверх заменённых дорожных покрытий), а режим on=="both" не перекрывал асфальт.
+  GroundPatchSampler fullRoadSampler;
+  {
+    double rx0 = 1e30, rz0 = 1e30, rx1 = -1e30, rz1 = -1e30;
+    for (const SurfaceUv& p : here) {
+      const patch::SurfacePicture& s = p.s;
+      if (s.everywhere) continue;
+      if (!s.patch && !(s.terrain && s.mats != 0)) continue;
+      rx0 = std::min(rx0, std::max(tx0, s.x0));
+      rz0 = std::min(rz0, std::max(tz0, s.z0));
+      rx1 = std::max(rx1, std::min(tx1, s.x1));
+      rz1 = std::max(rz1, std::min(tz1, s.z1));
+    }
+    if (rx1 > rx0 && rz1 > rz0) {
+      fullRoadSampler.collect(tile, own, rx0 - 0.5, rz0 - 0.5, rx1 + 0.5, rz1 + 0.5);
+      for (const auto& ov : tile.overlays)
+        if (ov.first == "ground") fullRoadSampler.collect(tile, ov.second, rx0 - 0.5, rz0 - 0.5, rx1 + 0.5, rz1 + 0.5);
+    }
+  }
   // the ground's meshes: the tile's own and the one made anew – each triangle to the last picture that takes it
   const auto take = [&](const std::shared_ptr<Mesh>& mesh) {
     if (!mesh || !mesh->geometry || !mesh->geometry->index || !mesh->geometry->position()) return;
@@ -679,25 +737,20 @@ void TileManager::surface(LoadedTile& tile) {
   take(own);
   for (const auto& o : tile.overlays)
     if (o.first == "ground") take(o.second);
-  // the terrain inside an outline (and 2.8.0 draped texture patches): cut cleanly to the outline cell by cell
+  // 1) Не-патчевые покрытия рельефа (!s.patch && s.terrain): объединяются по ассету в обычные заменяющие слои #s.
   for (const SurfaceUv& p : here) {
     const patch::SurfacePicture& s = p.s;
-    if ((!s.terrain && !s.patch) || s.everywhere) continue;
+    if (s.patch || !s.terrain || s.everywhere) continue;
     const double x0 = std::max(tx0, s.x0), z0 = std::max(tz0, s.z0), x1 = std::min(tx1, s.x1), z1 = std::min(tz1, s.z1);
     if (!(x1 > x0) || !(z1 > z0)) continue;
-    double step = s.patch ? std::min(2.0, std::max(0.25, std::max(x1 - x0, z1 - z0))) : 2.0;
+    double step = 2.0;
     while ((x1 - x0) * (z1 - z0) / (step * step) > 20000) step *= 2;
-    GroundPatchSampler roadSampler;
-    if (s.patch) {
-      roadSampler.collect(tile, own, x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5);
-      for (const auto& ov : tile.overlays)
-        if (ov.first == "ground") roadSampler.collect(tile, ov.second, x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5);
-    }
-    const double lift = s.patch ? 0.024 : 0.04;
+    const bool avoidRoad = s.mats != 0 && !fullRoadSampler.tris.empty();
+    const GroundPatchSampler localRoad = avoidRoad ? fullRoadSampler.subset(x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5) : GroundPatchSampler{};
+    const double lift = 0.04;
     SkinOut& o = out[s.asset];
     for (double cz = std::floor(z0 / step) * step; cz < z1; cz += step)
       for (double cx = std::floor(x0 / step) * step; cx < x1; cx += step) {
-        // (a cell belongs to the tile its middle lies in: the neighbours' meshes meet without lying twice)
         const double ax = std::max(cx, tx0), bx = std::min(cx + step, tx1), az = std::max(cz, tz0), bz = std::min(cz + step, tz1);
         if (!(bx > ax) || !(bz > az)) continue;
         std::vector<double> poly = clipAxis(s.ring, true, ax, true);
@@ -706,19 +759,36 @@ void TileManager::surface(LoadedTile& tile) {
         poly = clipAxis(poly, false, bz, false);
         const size_t n = poly.size() / 2;
         if (n < 3) continue;
-        const uint32_t first = static_cast<uint32_t>(o.pos.size() / 3);
         bool whole = true;
         std::vector<double> ys(n);
+        size_t roadHits = 0;
+        double mx = 0.0, mz = 0.0;
         for (size_t i = 0; i < n && whole; i++) {
-          // (asked a hair inside the tile: a place on its rim is the neighbour's, which need not be here)
-          const double px = std::clamp(poly[i * 2], tx0 + 0.01, tx1 - 0.01);
-          const double pz = std::clamp(poly[i * 2 + 1], tz0 + 0.01, tz1 - 0.01);
+          const double vx = poly[i * 2], vz = poly[i * 2 + 1];
+          mx += vx;
+          mz += vz;
+          const double px = std::clamp(vx, tx0 + 0.01, tx1 - 0.01);
+          const double pz = std::clamp(vz, tz0 + 0.01, tz1 - 0.01);
           double y = heightAt(px, pz);
-          if (s.patch) y = roadSampler.sample(poly[i * 2], poly[i * 2 + 1], y);
+          if (avoidRoad && !localRoad.tris.empty()) {
+            bool hit = false;
+            const double ry = localRoad.sample(vx, vz, y, &hit);
+            if (hit) {
+              roadHits++;
+              // Прижимаем край рельефной ячейки на 2 см ниже асфальта, чтобы избежать двойного перекрытия.
+              y = std::min(y, ry - 0.02 - lift);
+            }
+          }
           ys[i] = y;
           whole = ys[i] == ys[i];
         }
         if (!whole) continue;
+        if (avoidRoad && !localRoad.tris.empty() && roadHits == n) {
+          bool centerHit = false;
+          localRoad.sample(mx / static_cast<double>(n), mz / static_cast<double>(n), 0.0, &centerHit);
+          if (centerHit) continue;
+        }
+        const uint32_t first = static_cast<uint32_t>(o.pos.size() / 3);
         for (size_t i = 0; i < n; i++) {
           o.pos.insert(o.pos.end(), {poly[i * 2], ys[i] + lift, poly[i * 2 + 1]});
           double u, w;
@@ -728,15 +798,151 @@ void TileManager::surface(LoadedTile& tile) {
         for (size_t i = 1; i + 1 < n; i++) {
           const double area2 = (poly[i * 2] - poly[0]) * (poly[(i + 1) * 2 + 1] - poly[1]) - (poly[(i + 1) * 2] - poly[0]) * (poly[i * 2 + 1] - poly[1]);
           if (std::abs(area2) < 1e-6) continue;
-          // (seen from above: the triangle's front is its upper side)
           const uint32_t b = first + static_cast<uint32_t>(area2 < 0 ? i : i + 1), c = first + static_cast<uint32_t>(area2 < 0 ? i + 1 : i);
           o.idx.insert(o.idx.end(), {first, b, c});
           state.triangles++;
         }
       }
   }
-  for (const auto& [asset, o] : out)
-    if (!o.idx.empty()) overlay(tile.key, "skin:" + asset + "#s", o.pos, o.idx, o.uv);
+  std::unordered_set<std::string> usedSimpleKey;
+  for (const auto& [asset, o] : out) {
+    if (!o.idx.empty()) {
+      overlay(tile.key, "skin:" + asset + "#s", o.pos, o.idx, o.uv);
+      usedSimpleKey.insert(asset);
+    }
+  }
+  // 2) Накладные дорожные патчи (s.patch): послойный вывод в детерминированном порядке `here` с float32-позициями,
+  // строгим послойным подъёмом (0.004..0.0136 м < PAINT_LIFT 0.018 м), мягким краем по вершинному альфа-каналу и прогрессивным polygonOffset.
+  int layerIdx = 0;
+  for (const SurfaceUv& p : here) {
+    const patch::SurfacePicture& s = p.s;
+    if (!s.patch || s.everywhere) continue;
+    const double x0 = std::max(tx0, s.x0), z0 = std::max(tz0, s.z0), x1 = std::min(tx1, s.x1), z1 = std::min(tz1, s.z1);
+    if (!(x1 > x0) || !(z1 > z0)) continue;
+    const MaterialPtr mat = AssetModels::get().skinPatch(s.asset, layerIdx);
+    if (!mat) continue;
+    double step = std::clamp(std::min(x1 - x0, z1 - z0) * 0.25, 0.20, 0.50);
+    while ((x1 - x0) * (z1 - z0) / (step * step) > 20000) step *= 2.0;
+    const double fullMinSide = std::min(s.x1 - s.x0, s.z1 - s.z0);
+    const double feather = std::clamp(fullMinSide * 0.14, 0.08, 0.35);
+    const double lift = 0.004 + static_cast<double>(std::min(layerIdx, 12)) * 0.0008;
+    const GroundPatchSampler roadSampler = fullRoadSampler.subset(x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5);
+    std::vector<float> pPos;
+    std::vector<float> pUv;
+    std::vector<float> pCol;
+    std::vector<uint32_t> pIdx;
+    const auto pushVert = [&](double vx, double vy, double vz, double alpha) {
+      pPos.push_back(static_cast<float>((vx - h.cx) / POS_XZ_SCALE));
+      pPos.push_back(static_cast<float>((vy + lift - h.yBase) / POS_Y_SCALE));
+      pPos.push_back(static_cast<float>((vz - h.cz) / POS_XZ_SCALE));
+      double u, w;
+      p.at(vx, vz, u, w);
+      pUv.push_back(static_cast<float>(u));
+      pUv.push_back(static_cast<float>(w));
+      pCol.push_back(1.0f);
+      pCol.push_back(1.0f);
+      pCol.push_back(1.0f);
+      pCol.push_back(static_cast<float>(alpha));
+    };
+    for (double cz = std::floor(z0 / step) * step; cz < z1; cz += step)
+      for (double cx = std::floor(x0 / step) * step; cx < x1; cx += step) {
+        const double ax = std::max(cx, tx0), bx = std::min(cx + step, tx1), az = std::max(cz, tz0), bz = std::min(cz + step, tz1);
+        if (!(bx > ax) || !(bz > az)) continue;
+        std::vector<double> poly = clipAxis(s.ring, true, ax, true);
+        poly = clipAxis(poly, true, bx, false);
+        poly = clipAxis(poly, false, az, true);
+        poly = clipAxis(poly, false, bz, false);
+        const size_t n = poly.size() / 2;
+        if (n < 3) continue;
+        bool whole = true;
+        std::vector<double> ys(n), alphas(n);
+        double maxAlpha = 0.0;
+        double mx = 0.0, mz = 0.0;
+        for (size_t i = 0; i < n && whole; i++) {
+          const double vx = poly[i * 2], vz = poly[i * 2 + 1];
+          mx += vx;
+          mz += vz;
+          const double px = std::clamp(vx, tx0 + 0.01, tx1 - 0.01);
+          const double pz = std::clamp(vz, tz0 + 0.01, tz1 - 0.01);
+          double y = heightAt(px, pz);
+          y = roadSampler.sample(vx, vz, y);
+          ys[i] = y;
+          whole = ys[i] == ys[i];
+          const double a = smoothstep01(feather, distToRing(vx, vz, s.ring));
+          alphas[i] = a;
+          maxAlpha = std::max(maxAlpha, a);
+        }
+        if (!whole) continue;
+        mx /= static_cast<double>(n);
+        mz /= static_cast<double>(n);
+        // Если все вершины ячейки оказались на границе контура (маленький патч внутри одной сетки), добавляем внутренний центр веером.
+        bool useCenter = false;
+        double my = 0.0, mAlpha = 0.0;
+        if (maxAlpha < 0.2 && pointInRing(mx, mz, s.ring)) {
+          const double cpx = std::clamp(mx, tx0 + 0.01, tx1 - 0.01);
+          const double cpz = std::clamp(mz, tz0 + 0.01, tz1 - 0.01);
+          my = roadSampler.sample(mx, mz, heightAt(cpx, cpz));
+          mAlpha = smoothstep01(feather, distToRing(mx, mz, s.ring));
+          useCenter = (my == my) && (mAlpha > maxAlpha + 0.02);
+        }
+        const uint32_t first = static_cast<uint32_t>(pPos.size() / 3);
+        for (size_t i = 0; i < n; i++) pushVert(poly[i * 2], ys[i], poly[i * 2 + 1], alphas[i]);
+        if (useCenter) {
+          const uint32_t centerIdx = first + static_cast<uint32_t>(n);
+          pushVert(mx, my, mz, mAlpha);
+          for (size_t i = 0; i < n; i++) {
+            const size_t j = (i + 1) % n;
+            const double area2 = (poly[i * 2] - mx) * (poly[j * 2 + 1] - mz) - (poly[j * 2] - mx) * (poly[i * 2 + 1] - mz);
+            if (std::abs(area2) < 1e-6) continue;
+            const uint32_t b = first + static_cast<uint32_t>(area2 < 0 ? i : j);
+            const uint32_t c = first + static_cast<uint32_t>(area2 < 0 ? j : i);
+            pIdx.insert(pIdx.end(), {centerIdx, b, c});
+            state.triangles++;
+          }
+        } else {
+          for (size_t i = 1; i + 1 < n; i++) {
+            const double area2 = (poly[i * 2] - poly[0]) * (poly[(i + 1) * 2 + 1] - poly[1]) - (poly[(i + 1) * 2] - poly[0]) * (poly[i * 2 + 1] - poly[1]);
+            if (std::abs(area2) < 1e-6) continue;
+            const uint32_t b = first + static_cast<uint32_t>(area2 < 0 ? i : i + 1), c = first + static_cast<uint32_t>(area2 < 0 ? i + 1 : i);
+            pIdx.insert(pIdx.end(), {first, b, c});
+            state.triangles++;
+          }
+        }
+      }
+    if (pIdx.empty()) continue;
+    auto g = make<BufferGeometry>();
+    g->setAttribute("position", std::make_shared<BufferAttribute>(std::move(pPos), 3));
+    g->setAttribute("uv", std::make_shared<BufferAttribute>(std::move(pUv), 2));
+    g->setAttribute("color", std::make_shared<BufferAttribute>(std::move(pCol), 4));
+    g->setIndex(std::make_shared<BufferAttribute>(std::move(pIdx), 1));
+    g->computeVertexNormals();
+    g->computeBoundingSphere();
+    auto m = make<Mesh>(g, mat);
+    m->position.set(h.cx, h.yBase, h.cz);
+    m->scale.set(POS_XZ_SCALE, POS_Y_SCALE, POS_XZ_SCALE);
+    m->updateMatrix();
+    m->matrixAutoUpdate = false;
+    m->name = "skin:" + s.asset;
+    m->receiveShadow = true;
+    m->renderOrder = 1;
+    // Первый накладной патч для ассета без заменяющего слоя сохраняет ключ "skin:<asset>#s" для совместимости тестов,
+    // а последующие слои получают уникальные ключи "skin:<asset>#p<layerIdx>#s" (суффикс #s защищает от удаления в building.cpp).
+    std::string ovKey;
+    if (!usedSimpleKey.count(s.asset)) {
+      ovKey = "skin:" + s.asset + "#s";
+      usedSimpleKey.insert(s.asset);
+    } else {
+      ovKey = "skin:" + s.asset + "#p" + std::to_string(layerIdx) + "#s";
+    }
+    tile.group->add(m);
+    if (tile.ownParts > 0 && tile.ownParts < tile.group->children.size()) {
+      std::vector<ObjectPtr>& c = tile.group->children;
+      std::rotate(c.begin() + static_cast<long>(tile.ownParts), c.end() - 1, c.end());
+      tile.ownParts++;
+    }
+    tile.overlays.emplace_back(std::move(ovKey), std::move(m));
+    layerIdx++;
+  }
   if (state.triangles > 0 || !state.before.empty()) surfaced_[tile.key] = std::move(state);
 }
 

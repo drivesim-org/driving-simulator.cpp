@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <unordered_map>
 
 #include "engine/geometries.h"
 #include "render/cabincrew.h"
@@ -100,6 +101,11 @@ const MaterialPtr& TARP() {
 }
 
 double at(const std::vector<double>& v, size_t i, double dflt) { return i < v.size() ? v[i] : dflt; }
+
+std::unordered_map<const void*, bool>& fleetDetailWanted() {
+  static auto* m = new std::unordered_map<const void*, bool>();
+  return *m;
+}
 
 }  // namespace
 
@@ -249,7 +255,7 @@ class Destination {
 };
 
 PlayerBus::PlayerBus() : PlayerBus(BUS) {}
-PlayerBus::~PlayerBus() = default;
+PlayerBus::~PlayerBus() { fleetDetailWanted().erase(this); }
 
 PlayerBus::PlayerBus(const VehicleSpec& spec) : VehicleModel(Vector3(-0.72, 2.02, -4.75)), shell_(BUS_PAINT()), spec_(spec) {
   const VehicleSpec& s = spec_;
@@ -466,8 +472,12 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
         ch->visible = !ok;
       }
       expHidden_ = ok;
+      const bool want = fleetDetailWanted().count(this) ? fleetDetailWanted()[this] : false;
+      if (detail_) detail_->show(want && !expHidden_);
+      else if (!expHidden_ && want) setDetail(true);
     }
     if (ok) {
+      if (detail_) detail_->show(false);
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
@@ -494,6 +504,9 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
     for (const ObjectPtr& ch : root->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
+    const bool want = fleetDetailWanted().count(this) ? fleetDetailWanted()[this] : false;
+    if (detail_) detail_->show(want);
+    else if (want) setDetail(true);
   }
   for (size_t i = 0; i < 4; i++) {
     Group& w = *wheels_[i];
@@ -504,12 +517,17 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
   steering_->rotation.z = -s.steerWheel;
   lamps_.update(s, root.get());
   panelTex_.update(s, now);
-  if (detail_) detail_->update();
+  if (detail_) {
+    if (expHidden_) detail_->show(false);
+    else detail_->update();
+  }
 }
 
 void PlayerBus::setDetail(bool on) {
-  if (on && !detail_ && busDetail) detail_ = busDetail(BusParts{root, &spec_, &wheels_});
-  if (detail_) detail_->show(on);
+  fleetDetailWanted()[this] = on;
+  const bool showNow = on && !expHidden_;
+  if (showNow && !detail_ && busDetail) detail_ = busDetail(BusParts{root, &spec_, &wheels_});
+  if (detail_) detail_->show(showNow);
 }
 
 // -------------------------------------------------------------------------------- the tractor
@@ -620,7 +638,7 @@ PlayerTractor::PlayerTractor() : VehicleModel(Vector3(0, 2.42, 0.62)), shell_(TR
   }
 }
 
-PlayerTractor::~PlayerTractor() = default;
+PlayerTractor::~PlayerTractor() { fleetDetailWanted().erase(this); }
 
 void PlayerTractor::setCabinOpacity(double opacity) {
   shell_.setOpacity(opacity);
@@ -646,8 +664,12 @@ void PlayerTractor::update(const CarVisualState& s, double dt, double now) {
         ch->visible = !ok;
       }
       expHidden_ = ok;
+      const bool want = fleetDetailWanted().count(this) ? fleetDetailWanted()[this] : false;
+      if (detail_) detail_->show(want && !expHidden_);
+      else if (!expHidden_ && want) setDetail(true);
     }
     if (ok) {
+      if (detail_) detail_->show(false);
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, TRACTOR.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
@@ -657,6 +679,9 @@ void PlayerTractor::update(const CarVisualState& s, double dt, double now) {
     for (const ObjectPtr& ch : root->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
+    const bool want = fleetDetailWanted().count(this) ? fleetDetailWanted()[this] : false;
+    if (detail_) detail_->show(want);
+    else if (want) setDetail(true);
   }
   for (size_t i = 0; i < 4; i++) {
     Group& w = *wheels_[i];
@@ -670,12 +695,17 @@ void PlayerTractor::update(const CarVisualState& s, double dt, double now) {
   steering_->rotation.z = -s.steerWheel;
   lamps_.update(s, root.get());
   panelTex_.update(s, now);
-  if (detail_) detail_->update();
+  if (detail_) {
+    if (expHidden_) detail_->show(false);
+    else detail_->update();
+  }
 }
 
 void PlayerTractor::setDetail(bool on) {
-  if (on && !detail_ && tractorDetail) detail_ = tractorDetail(TractorParts{root, &wheels_, radii_});
-  if (detail_) detail_->show(on);
+  fleetDetailWanted()[this] = on;
+  const bool showNow = on && !expHidden_;
+  if (showNow && !detail_ && tractorDetail) detail_ = tractorDetail(TractorParts{root, &wheels_, radii_});
+  if (detail_) detail_->show(showNow);
 }
 
 // ------------------------------------------------------------------------- the car's trailer

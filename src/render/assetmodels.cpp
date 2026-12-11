@@ -446,4 +446,36 @@ MaterialPtr AssetModels::skin(const std::string& id) {
   return m;
 }
 
+MaterialPtr AssetModels::skinPatch(const std::string& id, int layerIdx) {
+  const int layer = std::clamp(layerIdx, 0, 8);
+  const std::string key = id + "#" + std::to_string(layer);
+  const auto it = skinPatches_.find(key);
+  if (it != skinPatches_.end()) return it->second;
+  TexturePtr t = texture(id);
+  if (!t) return nullptr;
+  const patch::AssetMeta* meta = patch::Assets::get().meta(id);
+  const std::string nor = meta ? meta->nor : std::string(), arm = meta ? meta->arm : std::string();
+  // Прогрессивный polygonOffset и мягкое альфа-смешивание без записи глубины исключают z-fighting между перекрывающимися патчами.
+  const MaterialParams params{
+      .map = t,
+      .vertexColors = true,
+      .transparent = true,
+      .depthWrite = false,
+      .polygonOffset = true,
+      .polygonOffsetFactor = -1.0 - 0.15 * static_cast<double>(layer),
+      .polygonOffsetUnits = -2.0 - 0.5 * static_cast<double>(layer),
+  };
+  MaterialPtr m = nor.empty() && arm.empty() ? lambert(params) : skinmat::make(params, [this, nor, arm] {
+    skinmat::Maps maps;
+    maps.normal = nor.empty() ? nullptr : map(nor);
+    maps.arm = arm.empty() ? nullptr : map(arm);
+    maps.occlusion = true;
+    maps.metallic = arm.empty() ? 0.0 : 1.0;
+    return maps;
+  });
+  m->name = "skin:" + id;
+  skinPatches_[key] = m;
+  return m;
+}
+
 }  // namespace fs

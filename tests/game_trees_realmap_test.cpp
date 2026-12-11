@@ -160,6 +160,9 @@ int main() {
   plat::localStorage().removeItem(patch::STORE_LIST_KEY);
   plat::localStorage().removeItem(patch::ASSETS_KEY);
   plat::localStorage().removeItem("fahrsim2.editor.trees.recent");
+  // 3.0.0: high enables auto Poly Haven trees by default; opt out so this test verifies
+  // manual single-tree replacement (expecting exactly 1 model) and manual view replacement.
+  plat::localStorage().setItem("fahrsim-baunatal.settings.v2", R"({"polyhavenWorld":false})");
   plat::native::savedFiles.clear();
   phtrees::network();
 

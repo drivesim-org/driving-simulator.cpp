@@ -12,7 +12,9 @@
 #include "game/openplay.h"
 #include "i18n/index.h"
 #include "input/input.h"
+#include "render/actors.h"
 #include "render/car.h"
+#include "render/expvehicle.h"
 #include "render/fleet.h"
 #include "render/props.h"
 #include "render/skidmarks.h"
@@ -81,6 +83,84 @@ void Game::headlights(double dt, VehicleModel* model) {
   f.camera = app.camera.get();
   f.heightPx = app.canvas.num("height");
   f.heightAt = [this](double x, double z) { return app.tiles->heightAt(x, z); };
+  // Собираем точные якоря задних фонарей активных 3D ExpVehicleRig из сцены трафика и спецтранспорта.
+  std::unordered_map<int, TrafficGlow::CarRigInfo> carRigs;
+  if (night && actors && actors->group) {
+    struct PlacedRig {
+      Vector3 pos;
+      const ExpVehicleRig* rig = nullptr;
+    };
+    std::vector<PlacedRig> placedRigs;
+    const auto scanVehicleGroup = [&](const ObjectPtr& vg) {
+      if (!vg || !vg->visible) return;
+      const ExpVehicleRig* found = nullptr;
+      for (const ObjectPtr& ch : vg->children) {
+        if (!ch) continue;
+        if (ch->name == "exp_vehicle_rig") {
+          if (const ExpVehicleRig* r = ExpVehicleRig::findByHolder(ch.get()); r && r->active()) {
+            found = r;
+            break;
+          }
+        }
+        for (const ObjectPtr& gch : ch->children) {
+          if (gch && gch->name == "exp_vehicle_rig") {
+            if (const ExpVehicleRig* r = ExpVehicleRig::findByHolder(gch.get()); r && r->active()) {
+              found = r;
+              break;
+            }
+          }
+        }
+        if (found) break;
+      }
+      if (found) placedRigs.push_back({vg->position, found});
+    };
+    for (const ObjectPtr& ch : actors->group->children) {
+      if (!ch) continue;
+      if (ch->name == "emergency vehicles") {
+        for (const ObjectPtr& em : ch->children) scanVehicleGroup(em);
+      } else {
+        scanVehicleGroup(ch);
+      }
+    }
+    if (!placedRigs.empty()) {
+      for (const TrafficCar* tc : traffic->cars) {
+        const double dx = tc->drawn ? tc->drawn->x : tc->x;
+        const double dz = tc->drawn ? tc->drawn->z : tc->z;
+        const ExpVehicleRig* bestRig = nullptr;
+        double bestD2 = 1e-4;
+        for (const PlacedRig& pr : placedRigs) {
+          const double d2 = (pr.pos.x - dx) * (pr.pos.x - dx) + (pr.pos.y - tc->y) * (pr.pos.y - tc->y) + (pr.pos.z - dz) * (pr.pos.z - dz);
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestRig = pr.rig;
+          }
+        }
+        if (bestRig) {
+          const LampAnchors& a = bestRig->rearLampAnchors();
+          TrafficGlow::CarRigInfo info;
+          info.hasExpRig = true;
+          if (a.valid) {
+            info.hasRearAnchors = true;
+            info.hasTailL = a.hasTailL;
+            info.hasTailR = a.hasTailR;
+            info.hasTurnL = a.hasTurnL;
+            info.hasTurnR = a.hasTurnR;
+            info.hasRevL = a.hasRevL;
+            info.hasRevR = a.hasRevR;
+            info.tailL = a.tailL;
+            info.tailR = a.tailR;
+            info.turnL = a.turnL;
+            info.turnR = a.turnR;
+            info.revL = a.revL;
+            info.revR = a.revR;
+            info.zRear = a.zRear;
+          }
+          carRigs.emplace(int(tc->id), info);
+        }
+      }
+    }
+  }
+  beams->glow.setCarRigs(carRigs, time);
   const BeamFrameResult r = beams->frame(f);
   // --- 2.2.3 / 2.7.1: street lights at night (volumetric 3D cones + coronas + warm road pools) ---
   props->setNight(beams->dark(), settings.quality != "verylow", nightDetail, f.visibility);
@@ -107,25 +187,48 @@ void Game::headlights(double dt, VehicleModel* model) {
       }
       // the street lights: the nearest four
       for (const Vector3& h : props->lampsNear(cam.x, cam.z, 4, 160)) glints.push_back({h, lamp, 0.9 * props->lampsOn()});
-      // the traffic: the nearest cars' lamps that face the camera
+      // the traffic: the nearest cars' lamps that face the camera (по сглаженной позе и точным задним координатам без вылета +0.08)
       if (traffic) {
         std::vector<std::pair<double, const TrafficCar*>> near;
         for (const TrafficCar* c : traffic->cars) {
-          const double d = std::hypot(c->x - cam.x, c->z - cam.z);
+          const double cx = c->drawn ? c->drawn->x : c->x;
+          const double cz = c->drawn ? c->drawn->z : c->z;
+          const double d = std::hypot(cx - cam.x, cz - cam.z);
           if (d < 200) near.emplace_back(d, c);
         }
         std::sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
         for (const auto& [d, c] : near) {
           if (glints.size() + 2 > static_cast<size_t>(WeatherRenderer::GLINTS)) break;
-          const double fx = -std::sin(c->yaw), fz = -std::cos(c->yaw);
-          const double face = (fx * (cam.x - c->x) + fz * (cam.z - c->z)) / std::max(1.0, d);
+          const double cx = c->drawn ? c->drawn->x : c->x;
+          const double cz = c->drawn ? c->drawn->z : c->z;
+          const double cyaw = c->drawn ? c->drawn->yaw : c->yaw;
+          const double cp = std::cos(c->pitch), sp = std::sin(c->pitch);
+          const double cy = std::cos(cyaw), sy = std::sin(cyaw);
+          const auto toWorld = [&](double lx, double ly, double lz) {
+            const double y1 = ly * cp - lz * sp;
+            const double z1 = ly * sp + lz * cp;
+            return Vector3(cx + lx * cy + z1 * sy, c->y + y1, cz - lx * sy + z1 * cy);
+          };
+          const double fx = -sy, fz = -cy;
+          const double face = (fx * (cam.x - cx) + fz * (cam.z - cz)) / std::max(1.0, d);
           const double half = c->length / 2, sd = c->width / 2 - 0.28;
           const bool front = face > 0;
-          const double y = c->y + (front ? 0.66 : 0.88), k = std::abs(face) * dk * (front ? 1.0 : c->braking ? 0.8 : 0.4);
+          const double k = std::abs(face) * dk * (front ? 1.0 : c->braking ? 0.8 : 0.4);
           if (k < 0.02) continue;
-          for (const double sg : {-1.0, 1.0}) {
-            const double along = front ? half + 0.1 : -(half + 0.08);
-            glints.push_back({Vector3(c->x + fx * along - fz * sd * sg, y, c->z + fz * along + fx * sd * sg), front ? warm : red, k});
+          if (!front) {
+            const auto it = carRigs.find(int(c->id));
+            if (it != carRigs.end() && it->second.hasRearAnchors) {
+              if (it->second.hasTailL) glints.push_back({toWorld(it->second.tailL.x, it->second.tailL.y, it->second.tailL.z + 0.005), red, k});
+              if (it->second.hasTailR) glints.push_back({toWorld(it->second.tailR.x, it->second.tailR.y, it->second.tailR.z + 0.005), red, k});
+            } else {
+              for (const double sg : {-1.0, 1.0}) {
+                glints.push_back({toWorld(sd * sg, 0.88, half + 0.005), red, k});
+              }
+            }
+          } else {
+            for (const double sg : {-1.0, 1.0}) {
+              glints.push_back({toWorld(sd * sg, 0.66, -(half + 0.02)), warm, k});
+            }
           }
         }
       }

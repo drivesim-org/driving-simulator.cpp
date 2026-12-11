@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
 #include "core/js.h"
 #include "engine/geometries.h"
@@ -126,6 +127,21 @@ std::shared_ptr<Mesh> letterBox(Group& group, const std::string& text, double hw
   rear->name = "lettering rear";
   group.add(rear);
   return rear;
+}
+
+/** Состояние светотехники тягача для передачи на 3D-прицеп в setTrailer(). */
+struct TractorLampState {
+  bool low = false;
+  bool high = false;
+  bool brake = false;
+  bool reverse = false;
+  bool left = false;
+  bool right = false;
+};
+
+std::unordered_map<const PlayerTruck*, TractorLampState>& truckLampCache() {
+  static auto* m = new std::unordered_map<const PlayerTruck*, TractorLampState>();
+  return *m;
 }
 
 }  // namespace
@@ -328,7 +344,7 @@ PlayerTruck::PlayerTruck(const VehicleSpec& spec)
   letterBox(tg, BRAND, thw, 2.55, (tFront + tRear) / 2, tRear, tRear - tFront - 0.8)->name = "trailer rear plate";
 }
 
-PlayerTruck::~PlayerTruck() = default;
+PlayerTruck::~PlayerTruck() { truckLampCache().erase(this); }
 
 void PlayerTruck::setTrailerDoors(double open) {
   trailerDoors_ = open;
@@ -348,6 +364,9 @@ void PlayerTruck::setCabinOpacity(double opacity) {
 }
 
 void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
+  const bool blinkL = s.blinkOn && (s.hazard || s.indicator < 0);
+  const bool blinkR = s.blinkOn && (s.hazard || s.indicator > 0);
+  truckLampCache()[this] = TractorLampState{s.lowBeam, s.highBeam, s.braking, s.reversing, blinkL, blinkR};
   // 2.7.0 / 2.7.3: experimental 3D box truck (7.5 t C1 or 12 t CE) with authentic Actros driver eye position,
   // live instrument cluster, built-in clickable center-dash map screen, and door-mounted live side mirrors.
   const bool light = spec_.length.value_or(8.2) < 7.8;
@@ -479,6 +498,13 @@ void PlayerTruck::setTrailer(double x, double y, double z, double yaw, double pi
       expTrailerRig_->setWheels({}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin});
       expTrailerRig_->setLandingLegs(coupled ? 0.0 : 1.0);
       expTrailerRig_->setRearDoors(trailerDoors_);
+      const auto it = truckLampCache().find(this);
+      if (coupled && it != truckLampCache().end()) {
+        const TractorLampState& l = it->second;
+        expTrailerRig_->setLamps(l.low, l.high, l.brake, l.reverse, l.left, l.right);
+      } else {
+        expTrailerRig_->setLamps(false, false, false, false, false, false);
+      }
     }
   } else if (expTrailerHidden_) {
     if (expTrailerRig_) expTrailerRig_->clear();

@@ -196,6 +196,9 @@ int main() {
   dom::body().append(canvas, ui);
   dom::native::setRect(canvas, {0, 0, 800, 450});
   dom::native::setRect(ui, {0, 0, 800, 450});
+  // 3.0.0: medium/high enable Poly Haven world by default; explicitly opt out before boot
+  // so this test can verify the manual stock -> ed::setLookOn(true) -> ed::setLookOn(false) transitions.
+  plat::localStorage().setItem("fahrsim-baunatal.settings.v2", R"({"polyhavenWorld":false})");
   Game game(canvas, ui);
   plat::native::wait(game.boot(URLSearchParams("?start=free&vehicle=car")));
   game.looping = false;

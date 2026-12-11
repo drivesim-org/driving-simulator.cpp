@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "engine/engine.h"
@@ -104,6 +105,23 @@ struct GlowCar {
   int blinker = 0;
   bool blinkOn = false;
   bool reverse = false;
+  // Продольный тангаж кузова (рад), признак активного 3D ExpVehicleRig и точные якоря задних фонарей
+  double pitch = 0;
+  bool hasExpRig = false;
+  bool hasRearAnchors = false;
+  bool hasTailL = false;
+  bool hasTailR = false;
+  bool hasTurnL = false;
+  bool hasTurnR = false;
+  bool hasRevL = false;
+  bool hasRevR = false;
+  Vector3 tailL;
+  Vector3 tailR;
+  Vector3 turnL;
+  Vector3 turnR;
+  Vector3 revL;
+  Vector3 revR;
+  double zRear = 0;
 };
 
 /**
@@ -158,10 +176,38 @@ class TrafficGlow {
   void update(const std::vector<GlowCar>& cars, double dark, const Camera& camera, double heightPx,
               const std::function<bool(int id)>& high, double glare, int detail = 2, double visibility = 1e9);
 
+  /** Данные активного 3D ExpVehicleRig автомобиля трафика для точной привязки огней и гашения дубликатов. */
+  struct CarRigInfo {
+    bool hasExpRig = false;
+    bool hasRearAnchors = false;
+    bool hasTailL = false;
+    bool hasTailR = false;
+    bool hasTurnL = false;
+    bool hasTurnR = false;
+    bool hasRevL = false;
+    bool hasRevR = false;
+    Vector3 tailL;
+    Vector3 tailR;
+    Vector3 turnL;
+    Vector3 turnR;
+    Vector3 revL;
+    Vector3 revR;
+    double zRear = 0.0;
+  };
+
+  /** Передать актуальную карту 3D-ригов трафика и синхронизированное время симуляции (для фазы поворотников). */
+  void setCarRigs(std::unordered_map<int, CarRigInfo> rigs, double simTime);
+  const CarRigInfo* carRig(int id) const;
+  bool hasSimTime() const { return hasSimTime_; }
+  double simTime() const { return simTime_; }
+
   int activeSpotCount() const { return activeSpotCount_; }
   int activeBeamCars() const { return activeBeamCars_; }
 
  private:
+  std::unordered_map<int, CarRigInfo> carRigs_;
+  double simTime_ = 0.0;
+  bool hasSimTime_ = false;
   // (the arrays of the original are those of the attributes)
   const AttrPtr pos_;
   const AttrPtr col_;

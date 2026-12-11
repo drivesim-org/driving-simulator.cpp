@@ -77,6 +77,8 @@ TexturePtr noiseTexture() {
 /** Can this material get dirty (see above)?  (MeshStandardMaterial is drawn as Phong here.) */
 bool dirtyable(const Material& m) {
   if (!(m.type == MaterialType::Lambert || m.type == MaterialType::Phong)) return false;
+  // Pre-generated |dirt shaders only exist for unpatched lambert/phong (not fspbr/custom patches).
+  if (m.patch && !m.patch->key.empty()) return false;
   return !m.transparent && m.side != Side::Back && !m.map;
 }
 

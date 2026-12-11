@@ -117,6 +117,17 @@ std::shared_ptr<Mesh> overlayOf(const LoadedTile& t, const std::string& layer) {
   return nullptr;
 }
 std::shared_ptr<Mesh> pictureOf(const LoadedTile& t, const std::string& asset) { return overlayOf(t, "skin:" + asset + "#s"); }
+std::vector<Tri> pictureTrianglesOf(const LoadedTile& t, const std::string& asset) {
+  std::vector<Tri> out;
+  const std::string want = "skin:" + asset;
+  for (const auto& o : t.overlays) {
+    if (!o.second || o.second->name != want) continue;
+    if (o.first.rfind(want + "#", 0) != 0) continue;
+    auto tris = trianglesOf(t, o.second);
+    out.insert(out.end(), tris.begin(), tris.end());
+  }
+  return out;
+}
 
 bool carriageway(int mat) {
   uint32_t mats = 0;
@@ -457,11 +468,11 @@ void screen() {
   // a tap on the bare ground: a square of it
   surface->put(brick);
   surface->square = 8;
-  const size_t before = trianglesOf(p.west(), pictureOf(p.west(), brick)).size();
+  const size_t before = pictureTrianglesOf(p.west(), brick).size();
   CHECK(surface->tapped(150, 50, 120), "a tap on the bare ground");
   follow(p);
   double added = 0;
-  const std::vector<Tri> all = trianglesOf(p.west(), pictureOf(p.west(), brick));
+  const std::vector<Tri> all = pictureTrianglesOf(p.west(), brick);
   for (const Tri& t : all) added += t.mz() < 200 ? t.area() : 0;
   CHECK(all.size() > before && std::abs(added - 64) < 0.5 && ed.selected && ed.selected->kind == "area", "a square of 8 m of it (%.1f m²), an area that is selected", added);
   // a model is no picture: the tool does not take it

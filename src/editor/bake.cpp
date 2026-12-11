@@ -157,7 +157,12 @@ std::string fileLayer(const std::string& overlay) {
   // (lane B, 2.4.0: the buildings made anew are buildings of the tile)
   if (overlay == "ground" || overlay == "mark" || overlay == "struct" || overlay == "bldg") return overlay;
   // (N6: the details of the facades of buildings made anew are the tile's details; the pictures on them its skins)
-  if (overlay == "fdet" || overlay.rfind("skin:", 0) == 0) return overlay;
+  if (overlay == "fdet") return overlay;
+  if (overlay.rfind("skin:", 0) == 0) {
+    // Снимаем служебные суффиксы #s / #p<N> с накладных дорожных и грунтовых патчей для совместимости с запеканием.
+    const size_t hash = overlay.find('#', 5);
+    return hash == std::string::npos ? overlay : overlay.substr(0, hash);
+  }
   // (the paint of parking areas is paint: the tile's own layer)
   if (overlay == "pmark") return "mark";
   // (N6, rails: the tracks drawn anew are structures, as the map's build draws rails – objects.ts)
@@ -877,7 +882,9 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
       if (child->name.rfind("skin:", 0) != 0) continue;
       const bool overlay = isOverlay(tile, child.get());
       any = any || overlay;
-      if (const auto m = std::dynamic_pointer_cast<Mesh>(child); m && m->geometry && m->geometry->index) skins[child->name.substr(5)].push_back(m);
+      std::string id = child->name.substr(5);
+      if (const size_t hash = id.find('#'); hash != std::string::npos) id.resize(hash);
+      if (const auto m = std::dynamic_pointer_cast<Mesh>(child); m && m->geometry && m->geometry->index) skins[id].push_back(m);
     }
     for (const auto& f : tile.fullIndex) any = any || f.first.rfind("skin:", 0) == 0;
     if (any) {
@@ -889,12 +896,21 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
           const BufferGeometry& g = *m->geometry;
           const AttrPtr p = g.getAttribute("position"), t = g.getAttribute("uv");
           if (!p || !t) continue;
+          const bool customTransform =
+              std::abs(m->position.x - h.cx) > 1e-6 || std::abs(m->position.y - h.yBase) > 1e-6 || std::abs(m->position.z - h.cz) > 1e-6 ||
+              std::abs(m->scale.x - POS_XZ_SCALE) > 1e-9 || std::abs(m->scale.y - POS_Y_SCALE) > 1e-9 || std::abs(m->scale.z - POS_XZ_SCALE) > 1e-9;
           std::map<size_t, size_t> corner;
           for (size_t k = 0; k < g.index->length(); k++) {
             const size_t v = static_cast<size_t>(g.index->at(k));
             auto [it, fresh] = corner.emplace(v, pos.size() / 3);
             if (fresh) {
-              for (size_t c = 0; c < 3; c++) pos.push_back(p->at(v * 3 + c));
+              if (customTransform) {
+                pos.push_back(((m->position.x - h.cx) + p->at(v * 3 + 0) * m->scale.x) / POS_XZ_SCALE);
+                pos.push_back(((m->position.y - h.yBase) + p->at(v * 3 + 1) * m->scale.y) / POS_Y_SCALE);
+                pos.push_back(((m->position.z - h.cz) + p->at(v * 3 + 2) * m->scale.z) / POS_XZ_SCALE);
+              } else {
+                for (size_t c = 0; c < 3; c++) pos.push_back(p->at(v * 3 + c));
+              }
               for (size_t c = 0; c < 2; c++) uv.push_back(t->at(v * 2 + c));
             }
             idx.push_back(static_cast<double>(it->second));

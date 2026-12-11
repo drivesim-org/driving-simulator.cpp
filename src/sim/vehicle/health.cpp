@@ -118,7 +118,7 @@ void VehicleHealth::applyImpact(const LocalImpact& imp, double vehicleLength, do
       const double prox = 1.0 - d / 1.15;
       const double cSev = sev * (0.45 + 0.55 * prox);
       if (imp.speed > 5.0) suspBend[static_cast<size_t>(i)] = clamp01(suspBend[static_cast<size_t>(i)] + cSev * 0.85);
-      if (imp.speed > 11.5 && prox > 0.35) tyreBlown[static_cast<size_t>(i)] = true;
+      if (imp.speed > 16.5 && prox > 0.45) tyreBlown[static_cast<size_t>(i)] = true;
       if (imp.speed > 18.0 && suspBend[static_cast<size_t>(i)] > 0.72) wheelDetached[static_cast<size_t>(i)] = true;
     }
   }
@@ -188,22 +188,28 @@ void VehicleHealth::step(const Vehicle& v, double brakePedal, double throttlePed
     oilLevel = clamp01(oilLevel - leakRate * h);
   }
 
-  // Engine thermal generation (idle + load + RPM + extra friction when oil is low!)
+  // Engine thermal generation (idle + load + RPM + extra friction when oil is low).
+  // Calibrated to realistic coolant thermal inertia so a healthy cooling system
+  // holds ~89-96 C even under sustained full throttle, while a damaged fan / radiator
+  // or coolant leak steadily overheats into limp mode (>115 C) and stall (127 C).
   const double oilStarve = oilLevel < 0.30 ? (1.0 + (0.30 - oilLevel) * 6.0) : 1.0;
-  const double heatGen = v.engineRunning ? ((4.2 + 12.5 * v.engineLoad + 6.0 * rpmNorm) * oilStarve) : 0.0;
+  const double heatGen = v.engineRunning ? ((1.35 + 2.20 * v.engineLoad + 1.05 * rpmNorm) * oilStarve) : 0.0;
 
   // Cooling capacity:
-  //  - Airflow (ram air) scales with vehicle forward speed (strong on highway, ~0 at standstill/slow traffic)
-  //  - Electric radiator fan provides essential cooling when thermostat opens (> 90 °C) at low speed!
-  //  - If fanHealth is damaged on collision, standing or driving slowly causes steady overheating!
-  const double thermoOpen = clamp01((coolantTemp - 84.0) / 14.0);
-  const double ramAir = std::min(1.0, spd / 22.0);  // full ram air by ~80 km/h
-  const double fanActive = (coolantTemp > 92.0 && v.engineRunning) ? fanHealth : 0.0;
+  //  - Thermostat opens smoothly across 85..96 C
+  //  - Airflow (ram air) scales with forward speed (cools on open road even if fan died)
+  //  - Electric radiator fan ramps in smoothly above 90 C when healthy
+  //  - If fanHealth is damaged on collision, idling or slow driving causes steady overheating!
+  const double thermoOpen = clamp01((coolantTemp - 85.0) / 11.0);
+  const double ramAir = std::min(1.0, spd / 20.0);  // full ram air by ~72 km/h
+  const double fanDemand = clamp01((coolantTemp - 90.0) / 7.0);
+  const double fanActive = v.engineRunning ? (fanDemand * fanHealth) : 0.0;
   if (fanActive > 0.05) fanAngle += h * (28.0 * fanActive);
 
   // Total heat rejection scales with radiator integrity & remaining coolant volume
-  const double coolEff = (0.14 + 0.72 * thermoOpen * (ramAir * 0.78 + fanActive * 0.68)) * (0.20 + 0.80 * radiatorHealth) * (0.15 + 0.85 * coolantLevel);
-  const double heatReject = (coolantTemp - ambientC) * coolEff * 0.24;
+  const double coolEff =
+      (0.14 + 0.86 * thermoOpen * (0.10 + ramAir * 0.78 + fanActive * 0.90)) * (0.12 + 0.88 * radiatorHealth) * (0.10 + 0.90 * coolantLevel);
+  const double heatReject = (coolantTemp - ambientC) * coolEff * 0.068;
   coolantTemp = std::clamp(coolantTemp + (heatGen - heatReject) * h, ambientC, 142.0);
 
   // Oil temperature tracks coolant + high-RPM load + low-oil friction spike
@@ -236,8 +242,8 @@ VehicleHealthModifiers VehicleHealth::modifiers() const {
     double grip = 1.0 - tyreWear[idx] * 0.28;
     if (tyreTemp[idx] > 110.0) grip *= std::max(0.76, 1.0 - (tyreTemp[idx] - 110.0) * 0.005);
     if (tyreBlown[idx]) {
-      grip = 0.32;
-      m.tyreRollingMul[idx] = 5.5;
+      grip = 0.36;
+      m.tyreRollingMul[idx] = 2.8;
     }
     m.tyreGripMul[idx] = std::clamp(grip, 0.25, 1.05);
 

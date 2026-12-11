@@ -8,6 +8,9 @@
 #include "audio/profiles.h"
 #include "core/geom.h"
 #include "core/js.h"
+#include "engine/geometries.h"
+#include "render/cabincrew.h"
+#include "render/expvehicle.h"
 #include "game/game_openables.h"  // (2.6 lane g)
 #include "game/address.h"
 #include "game/arcadedrive.h"
@@ -1131,7 +1134,11 @@ void Game::stopSpecialModes() {
   if (crashTest && crashTest->active) crashTest->stop();
   if (offroad && offroad->active) {
     offroad->stop();
-    if (offroadView) offroadView->clear();
+    if (offroadView) {
+      if (offroadRigHost) offroadView->restoreCrewRoot(offroadRigHost->root, offroadRigHost->eye);
+      offroadView->detachRig();
+      offroadView->clear();
+    }
     if (offroadRigHost && offroadRigMesh) {
       offroadRigHost->root->remove(offroadRigMesh);
       for (const ObjectPtr& ch : offroadRigHost->root->children)
@@ -1162,12 +1169,13 @@ void Game::openOffroad() {
           offroadWorldAdded = true;
         }
         repairVehicle();
-        // Place the 192×192 m procedural Off-Road valley elevated cleanly above world terrain so zero road props intrude!
+        // Поднимаем таёжную долину 192×192 м над картой мира, чтобы дорожные объекты города не просвечивали
         const double ox = lastGood.x, oz = lastGood.z, oy = lastGood.y + 85.0;
         offroad->start(mapId, rigId, ox, oy, oz);
         offroadView->build(*offroad);
         const OffroadRigDef* rdef = findOffroadRig(rigId);
-        VehicleSpec ospec = rdef ? rdef->spec : offroadRigs()[0].spec;
+        const OffroadRigDef& rigDef = rdef ? *rdef : offroadRigs()[0];
+        VehicleSpec ospec = rigDef.spec;
         ospec.transmission = arcadeTransmission(settings.arcadeDrive, settings.transmission);
         auto v = std::make_unique<Vehicle>(ospec, driveGround());
         v->awdActive = true;
@@ -1178,11 +1186,25 @@ void Game::openOffroad() {
         vehicle = std::move(v);
         input->setSteering(ospec.wheelbase, ospec.maxWheelAngle, SteerSpec(ospec));
         input->c.handbrake = 0;
-        // Mount dedicated 3D 4×4 / 6×6 / 8×8 expedition rig visual onto current model root
+        // Подключаем реальный Blender GLB-внедорожник (offroad_4x4 / offroad_6x6 / offroad_8x8) через ExpVehicleRig
+        // и полностью убираем автошкольный CabinCrew (дубль-органы и инструктор выключены на время оффроада)
         VehicleModel& m = this->model();
+        if (!m.cabinCrew()) {
+          CabinCrewState offCrew{};
+          offCrew.showDriver = true;
+          offCrew.driverPresent = true;
+          m.updateCrew("offroad", offCrew, 0.0, time, false);
+        }
+        const std::shared_ptr<Group> crewRoot = m.cabinCrew() ? m.cabinCrew()->root : nullptr;
+        offroadView->stashCrewRoot(crewRoot, m.eye);
+        if (rigDef.id == "offroad_8x8") m.eye.set(-0.62, 2.42, -2.20);
+        else if (rigDef.id == "offroad_6x6") m.eye.set(-0.56, 2.38, -1.60);
+        else m.eye.set(-0.44, 1.62, -0.35);
+
         for (const ObjectPtr& ch : m.root->children)
           if (ch) ch->visible = false;
-        offroadRigMesh = OffroadRenderer::buildRigVisual(rdef ? *rdef : offroadRigs()[0]);
+        const bool allowGlb = !lowGraphics(settings.quality);
+        offroadRigMesh = offroadView->attachRig(rigDef, allowGlb);
         m.root->add(offroadRigMesh);
         offroadRigHost = &m;
         resume();
@@ -1666,12 +1688,26 @@ void Game::stepDrive(double dt) {
       localHits.push_back(LocalImpact{.lx = 0.0, .ly = 1.44, .lz = 0.05, .nx = 0.0, .ny = -1.0, .nz = 0.0, .speed = v.lastBodyImpact, .impulse = v.spec.mass * v.lastBodyImpact * 0.5, .pole = false, .roof = true});
       if (v.lastBodyImpact > impact) impact = v.lastBodyImpact;
     }
-    // Crash-Test barrier / oncoming car / ramp / fluid barrels physics
+    // Физика краш-теста: бетонная стена / встречная машина / трамплин / разрыв водяных бочек
     if (crashTest && crashTest->active) {
-      auto ctHits = crashTest->step(v, PHYS_DT);
+      std::vector<Vector3> spillPts;
+      auto ctHits = crashTest->step(v, PHYS_DT, &spillPts);
       for (LocalImpact& li : ctHits) {
         if (li.speed > impact) impact = li.speed;
         localHits.push_back(li);
+      }
+      // Spawn glossy organic fluid puddles & splash droplets when crash-test barrels rupture
+      if (!spillPts.empty()) {
+        for (size_t si = 0; si < spillPts.size(); si++) {
+          const Vector3& pt = spillPts[si];
+          const double gy = groundHeight(pt.x, pt.z);
+          const double py = std::isfinite(gy) ? gy : pt.y;
+          const double rad = 0.72 + static_cast<double>(si % 3) * 0.22;
+          const int fluidHex = (si % 2 == 0) ? 0x1c7cc0 : 0x1e8c58;
+          if (damageRig) {
+            damageRig->addFluidSpill(pt, fluidHex, rad, py);
+          }
+        }
       }
     }
     // 3.0.0 (Pillars 8 & 9): Off-Road deformable rut terrain / winch & Nürburgring racing / drift physics
@@ -1684,6 +1720,24 @@ void Game::stepDrive(double dt) {
     if (racing && racing->active) {
       racing->step(v, PHYS_DT, impact > 2.5);
       if (raceTrackView) raceTrackView->update(*racing, v, PHYS_DT, time);
+    }
+  }
+  // Синхронизируем живой Blender GLB-внедорожник (колёса 4x4/6x6/8x8, руль, оптика) и скрываем автошкольный CabinCrew
+  if (offroad && offroad->active && offroadView) {
+    const OffroadRigDef* rdef = findOffroadRig(offroad->rigId);
+    const OffroadRigDef& rigDef = rdef ? *rdef : offroadRigs()[0];
+    const bool allowGlb = !lowGraphics(settings.quality);
+    const bool blinkPhase = static_cast<long long>(std::floor(time * 3.0)) % 2 == 0;
+    const bool blinkL = blinkPhase && (c.indicator == -1 || c.hazard);
+    const bool blinkR = blinkPhase && (c.indicator == 1 || c.hazard);
+    offroadView->syncRig(rigDef, v, allowGlb, pedal > 0.03, v.gear == -1, c.lowBeam, c.highBeam, blinkL, blinkR);
+    if (offroadRigHost && offroadRigMesh) {
+      if (const CabinCrew* cc = offroadRigHost->cabinCrew(); cc && cc->root && cc->root->parent == offroadRigHost->root.get()) {
+        offroadView->stashCrewRoot(cc->root, offroadRigHost->eye);
+      }
+      for (const ObjectPtr& ch : offroadRigHost->root->children) {
+        if (ch && ch != offroadRigMesh) ch->visible = false;
+      }
     }
   }
   // Apply localized mechanical & visual soft-body destruction + step thermal/wear/debris sim

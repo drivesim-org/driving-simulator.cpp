@@ -47,6 +47,8 @@ class AssetModels {
   TexturePtr texture(const std::string& id);
   /** A material with that picture for walls and roofs (repeat; the uv are in pictures, not metres). */
   MaterialPtr skin(const std::string& id);
+  /** Материал накладного дорожного патча с альфа-смягчением краёв и прогрессивным polygonOffset по слоям. */
+  MaterialPtr skinPatch(const std::string& id, int layerIdx);
   /** 2.6 (lane t): a picture's normal or ARM map as a texture of plain numbers (null: no such picture is known). */
   TexturePtr map(const std::string& id);
   /** The model of `id` read (null: not here, or not a model) – for the editor's import sheet and tests. */
@@ -87,6 +89,7 @@ class AssetModels {
   std::unordered_map<std::string, int> texMaxSide_;
   uint64_t lruClock_ = 1;
   std::unordered_map<std::string, MaterialPtr> skins_;
+  std::unordered_map<std::string, MaterialPtr> skinPatches_;
   /** the model made from the bytes now here (false: none) */
   bool build(const std::string& id);
   void fill(Object3D& into, const std::string& id);
