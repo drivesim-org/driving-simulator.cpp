@@ -27,6 +27,7 @@ struct LandmarkRenderer::MaskHook {
     if (const std::shared_ptr<MaskState> s = state.lock()) {
       if (layer == "bldg") return s->contains(x, z);
       if (layer == "ground" || layer == "mark") return s->containsGround(x, z);
+      if (layer == "struct") return s->containsStruct(x, y, z);
     }
     return false;
   }
@@ -715,7 +716,7 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
       if (item.at("scale").isNumber() && std::isfinite(item.at("scale").number) && item.at("scale").number > 0.0)
         b.scale = std::clamp(item.at("scale").number, 0.01, 100.0);
       if (item.at("radius").isNumber() && std::isfinite(item.at("radius").number) && item.at("radius").number > 0.0)
-        b.radius = std::clamp(item.at("radius").number, 20.0, 1500.0);
+        b.radius = std::clamp(item.at("radius").number, 20.0, 5000.0);
       if (const Json& ga = item.at("groundAnchor"); ga.isArray() && ga.array.size() >= 2 &&
           ga.array[0].isNumber() && ga.array[1].isNumber() &&
           std::isfinite(ga.array[0].number) && std::isfinite(ga.array[1].number)) {
@@ -736,6 +737,17 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
           out.maxX = std::max(x0.number, x1.number);
           out.minZ = std::min(z0.number, z1.number);
           out.maxZ = std::max(z0.number, z1.number);
+          const Json& y0 = obj.at("minY");
+          const Json& y1 = obj.at("maxY");
+          if (y0.isNumber() && std::isfinite(y0.number)) {
+            out.hasY = true;
+            out.minY = y0.number;
+          }
+          if (y1.isNumber() && std::isfinite(y1.number)) {
+            out.hasY = true;
+            out.maxY = y1.number;
+          }
+          if (out.hasY && out.minY > out.maxY) std::swap(out.minY, out.maxY);
           return out.valid();
         }
         return false;
@@ -752,6 +764,14 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
         for (const Json& cbox : cs.array) {
           LandmarkMaskBox sb;
           if (parseBox(cbox, sb)) b.clearStops.push_back(sb);
+        }
+      }
+      for (const char* key : {"clearStruct", "clearBridgePiers"}) {
+        if (const Json& cstr = item.at(key); cstr.isArray()) {
+          for (const Json& cbox : cstr.array) {
+            LandmarkMaskBox sb;
+            if (parseBox(cbox, sb)) b.clearStruct.push_back(sb);
+          }
         }
       }
       parsedBuildings.push_back(std::move(b));
@@ -1115,6 +1135,7 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     maskState_->groundBoxes.clear();
     maskState_->treeBoxes.clear();
     maskState_->stopBoxes.clear();
+    maskState_->structBoxes.clear();
   }
 
   for (const auto& [key, ptr] : maskedTiles_) {
@@ -1123,6 +1144,7 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     tiles.remask(key, "bldg");
     tiles.remask(key, "ground");
     tiles.remask(key, "mark");
+    tiles.remask(key, "struct");
     LoadedTile& tile = *it->second;
     if (auto* dm = tile.detailGone.target<DetailMaskHook>(); dm && dm->state.lock() == maskState_) {
       auto prev = std::move(dm->prev);
@@ -1160,6 +1182,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   std::vector<LandmarkMaskBox> activeGroundBoxes;
   std::vector<LandmarkMaskBox> activeTreeBoxes;
   std::vector<LandmarkMaskBox> activeStopBoxes;
+  std::vector<LandmarkMaskBox> activeStructBoxes;
   if (active) {
     for (const BuildingSlot& slot : buildings_) {
       if (slot.loaded && slot.placed && slot.node && slot.node->visible) {
@@ -1171,13 +1194,18 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
         for (const LandmarkMaskBox& sb : slot.def.clearStops) {
           if (sb.valid()) activeStopBoxes.push_back(sb);
         }
+        for (const LandmarkMaskBox& sb : slot.def.clearStruct) {
+          if (sb.valid()) activeStructBoxes.push_back(sb);
+        }
       }
     }
   }
 
-  if (activeBoxes.empty() && activeGroundBoxes.empty() && activeTreeBoxes.empty() && activeStopBoxes.empty()) {
+  if (activeBoxes.empty() && activeGroundBoxes.empty() && activeTreeBoxes.empty() && activeStopBoxes.empty() &&
+      activeStructBoxes.empty()) {
     if (!maskedTiles_.empty() || !treeMaskedTiles_.empty() ||
-        !maskState_->boxes.empty() || !maskState_->groundBoxes.empty() || !maskState_->treeBoxes.empty() || !maskState_->stopBoxes.empty()) {
+        !maskState_->boxes.empty() || !maskState_->groundBoxes.empty() || !maskState_->treeBoxes.empty() ||
+        !maskState_->stopBoxes.empty() || !maskState_->structBoxes.empty()) {
       unmaskAll(tiles);
     } else {
       if (auto* hook = tiles.maskAlso.target<MaskHook>(); hook && hook->state.lock() == maskState_) {
@@ -1193,10 +1221,12 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   const bool groundChanged = (activeGroundBoxes != maskState_->groundBoxes);
   const bool treesChanged = (activeTreeBoxes != maskState_->treeBoxes);
   const bool stopsChanged = (activeStopBoxes != maskState_->stopBoxes);
+  const bool structChanged = (activeStructBoxes != maskState_->structBoxes);
   maskState_->boxes = std::move(activeBoxes);
   maskState_->groundBoxes = std::move(activeGroundBoxes);
   maskState_->treeBoxes = std::move(activeTreeBoxes);
   maskState_->stopBoxes = std::move(activeStopBoxes);
+  maskState_->structBoxes = std::move(activeStructBoxes);
 
   // Ensure our non-destructive MaskHook is chained onto TileManager::maskAlso
   // (preserving RailPicture's "struct" mask if active).
@@ -1223,6 +1253,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   // Find every currently loaded tile overlapping any active landmark building or ground mask AABB.
   std::unordered_set<std::string> wantTiles;
   std::unordered_set<std::string> wantGroundTiles;
+  std::unordered_set<std::string> wantStructTiles;
   std::unordered_set<std::string> wantTreeTiles;
   for (const auto& [key, tilePtr] : tiles.tiles) {
     if (!tilePtr) continue;
@@ -1240,6 +1271,13 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
       if (b.overlaps(tx0, tz0, tx1, tz1)) {
         wantTiles.insert(key);
         wantGroundTiles.insert(key);
+        break;
+      }
+    }
+    for (const LandmarkMaskBox& b : maskState_->structBoxes) {
+      if (b.overlaps(tx0, tz0, tx1, tz1)) {
+        wantTiles.insert(key);
+        wantStructTiles.insert(key);
         break;
       }
     }
@@ -1261,6 +1299,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
       tiles.remask(key, "bldg");
       tiles.remask(key, "ground");
       tiles.remask(key, "mark");
+      tiles.remask(key, "struct");
       LoadedTile& tile = *it->second;
       if (auto* dm = tile.detailGone.target<DetailMaskHook>(); dm && dm->state.lock() == maskState_) {
         auto prev = std::move(dm->prev);
@@ -1280,11 +1319,14 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     const auto* dm = tile.detailGone.target<DetailMaskHook>();
     const bool detailHookMissing = !(dm && dm->state.lock() == maskState_);
 
-    if (tileNewOrReloaded || boxesChanged || groundChanged || masksDirty_ || detailHookMissing) {
+    if (tileNewOrReloaded || boxesChanged || groundChanged || structChanged || masksDirty_ || detailHookMissing) {
       tiles.remask(key, "bldg");
       if (wantGroundTiles.count(key) || groundChanged || tileNewOrReloaded) {
         tiles.remask(key, "ground");
         tiles.remask(key, "mark");
+      }
+      if (wantStructTiles.count(key) || structChanged || tileNewOrReloaded) {
+        tiles.remask(key, "struct");
       }
       if (detailHookMissing) {
         auto prevDetail = tile.detailGone;
@@ -1451,7 +1493,18 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
                               slot.def.groundAnchorX >= tx0 && slot.def.groundAnchorX <= tx1 &&
                               slot.def.groundAnchorZ >= tz0 && slot.def.groundAnchorZ <= tz1;
     if (inTile || anchorInTile) tryPlaceBuilding(slot, tiles);
-    if (slot.placed && slot.def.mask.overlaps(tx0, tz0, tx1, tz1)) needMaskSync = true;
+    if (slot.placed) {
+      if (slot.def.mask.overlaps(tx0, tz0, tx1, tz1) || slot.def.groundMask.overlaps(tx0, tz0, tx1, tz1)) {
+        needMaskSync = true;
+      } else {
+        for (const LandmarkMaskBox& sb : slot.def.clearStruct) {
+          if (sb.overlaps(tx0, tz0, tx1, tz1)) {
+            needMaskSync = true;
+            break;
+          }
+        }
+      }
+    }
   }
   for (DecalSlot& slot : decals_) {
     if (slot.mesh && slot.def.x >= tx0 - 15.0 && slot.def.x <= tx1 + 15.0 && slot.def.z >= tz0 - 15.0 && slot.def.z <= tz1 + 15.0) {

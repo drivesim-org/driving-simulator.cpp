@@ -34,15 +34,21 @@ class TileManager;
 class PropRenderer;
 class TransitScene;
 
-/** World-space XZ axis-aligned bounding box used to mask stock LoD2 building geometry. */
+/** World-space XZ (and optional Y) axis-aligned bounding box used to mask stock tile geometry. */
 struct LandmarkMaskBox {
   double minX = 0.0;
   double maxX = 0.0;
   double minZ = 0.0;
   double maxZ = 0.0;
+  bool hasY = false;
+  double minY = -1.0e9;
+  double maxY = 1.0e9;
 
-  bool valid() const { return maxX > minX && maxZ > minZ; }
+  bool valid() const { return maxX > minX && maxZ > minZ && (!hasY || maxY > minY); }
   bool contains(double x, double z) const { return x >= minX && x <= maxX && z >= minZ && z <= maxZ; }
+  bool contains3D(double x, double y, double z) const {
+    return contains(x, z) && (!hasY || (y >= minY && y <= maxY));
+  }
   bool overlaps(double x0, double z0, double x1, double z1) const {
     return valid() && !(maxX < x0 || minX > x1 || maxZ < z0 || minZ > z1);
   }
@@ -69,6 +75,8 @@ struct LandmarkBuildingDef {
   std::vector<LandmarkMaskBox> clearTrees;
   /** Optional XZ boxes suppressing procedural TransitScene stop shelters, poles, and platforms inside custom transit hubs. */
   std::vector<LandmarkMaskBox> clearStops;
+  /** Optional 3D (XZ + optional minY/maxY) boxes suppressing stock `"struct"` geometry (e.g. procedural bridge piers under custom viaducts). */
+  std::vector<LandmarkMaskBox> clearStruct;
 };
 
 /** Manifest entry describing a crisp ground-conformed street decal (`zigzag299` or `tactileRamp`). */
@@ -170,6 +178,7 @@ class LandmarkRenderer {
     std::vector<LandmarkMaskBox> groundBoxes;
     std::vector<LandmarkMaskBox> treeBoxes;
     std::vector<LandmarkMaskBox> stopBoxes;
+    std::vector<LandmarkMaskBox> structBoxes;
     bool contains(double x, double z) const {
       for (const LandmarkMaskBox& b : boxes)
         if (b.contains(x, z)) return true;
@@ -188,6 +197,11 @@ class LandmarkRenderer {
     bool containsStop(double x, double z) const {
       for (const LandmarkMaskBox& b : stopBoxes)
         if (b.contains(x, z)) return true;
+      return false;
+    }
+    bool containsStruct(double x, double y, double z) const {
+      for (const LandmarkMaskBox& b : structBoxes)
+        if (b.contains3D(x, y, z)) return true;
       return false;
     }
   };
