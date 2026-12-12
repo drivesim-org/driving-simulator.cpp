@@ -223,6 +223,7 @@ void Navigator::rejoinWays(Lane& lane) {
   }
   // (no way back onto the tour, or no tour at all: the quickest way to where it ends)
   if (!next) next = quickestToEdge(*net, here, w.back() >> 1);
+  if (!next) next = quickestToEdgeOpt(*net, here, w.back() >> 1, RouteOptions{.allowPrivateAccess = true});
   if (!next) return;
   setWays(*next, lane, tour);
 }

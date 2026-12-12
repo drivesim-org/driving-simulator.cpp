@@ -391,10 +391,17 @@ void Game::driveHere(double x, double z) {
     startTrip({streetSpot("", x, z, 0)}, false, nullptr);
     return;
   }
+  wantNet();
   const std::optional<SpawnJson> road = roadSpot(x, z, "", 150);
   if (!road) {
-    tipText = tr("teleportNoRoad", lang);
+    const RouteFailReason why = (app.map->pieces && !netIndex && !app.map->ready(x, z, 210))
+                                    ? (netGaveUp ? RouteFailReason::NetFailed : RouteFailReason::NetLoading)
+                                    : RouteFailReason::DestNoRoad;
+    lastRouteFail = why;
+    const std::string detail = tr(routeFailKey(why), lang);
+    tipText = detail;
     tipUntil = time + 4;
+    hud->message(tr("teleportNoRoad", lang), detail);
     return;
   }
   startTrip({streetSpot("", road->x, road->z, road->yaw)}, false, nullptr);

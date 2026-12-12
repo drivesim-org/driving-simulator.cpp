@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Tuning radionica s tvorničkim motorom VW Passat W8 4.0L i Bi-Turbo, ECU fazama, spojlerom, difuzorom, širokim lukovima, 18-inčnim felgama i četverostrukim W8 ispuhom.",
   "news.3_0_0.offroad": "Terenska ekspedicija u blatu i snijegu s 4x4, 6x6 i 8x8 vozilima, živim kolotrazima, pucajućim ledom, blokadom diferencijala, reduktorom i čeličnim vitlom.",
   "news.3_0_0.racing": "Kružna utrka i drift na Nürburgringu s nagnutim betonskim Karussellom, 5 AI suparnika, startnim svjetlima, množiteljima drifta i online sinkronizacijom.",
-  "news.3_0_0.perf": "Duboke optimizacije renderera i shadera za glatke Full HD sličice s punim Poly Haven okruženjem na integriranoj grafici."
+  "news.3_0_0.perf": "Duboke optimizacije renderera i shadera za glatke Full HD sličice s punim Poly Haven okruženjem na integriranoj grafici.",
+  "routeWhy.offRoad": "Vozilo nije na provoznoj cesti – izađi na ulicu i pokušaj ponovno.",
+  "routeWhy.netLoading": "Cestovna mreža se još učitava – pričekaj trenutak i pokušaj ponovno.",
+  "routeWhy.netFailed": "Cestovnu mrežu nije bilo moguće učitati – provjeri vezu i pokušaj ponovno.",
+  "routeWhy.destNoRoad": "U blizini odabranog odredišta nema provozne ceste.",
+  "routeWhy.motorway": "Jedini put onamo vodi autocestom, što nije dopušteno za ovo vozilo ili postavku rute.",
+  "routeWhy.restricted": "Ceste na tom putu zatvorene su za ovu vrstu vozila.",
+  "routeWhy.closed": "Put onamo blokiran je radovima ili zatvaranjem ceste.",
+  "routeWhy.private": "Put vodi preko privatnih cesta, dvorišta ili poljskih puteva zatvorenih za prolazni promet.",
+  "routeWhy.oneWay": "Trenutačna traka vodi u slijepu ili jednosmjernu ulicu – okreni se i pokušaj ponovno.",
+  "routeWhy.disconnected": "Polazište i odredište nalaze se na nepovezanim dijelovima cestovne mreže."
 }

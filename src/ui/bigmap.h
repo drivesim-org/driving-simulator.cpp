@@ -131,6 +131,8 @@ struct BigMapHost {
   std::function<Task<std::optional<TourPreview>>(double metres, std::optional<SpawnJson> end, std::function<void(double share)> progress)> planTour;
   /** are the roads of the whole map known (for planning ways through it)? */
   std::function<bool()> roadsKnown;
+  /** ? i18n key (`routeWhy.*`) explaining why the last tour or route failed (empty: none) */
+  std::function<std::string()> routeFailReason = nullptr;
   /** what a tour is to lead along (kept in the settings) */
   std::function<TourPrefs()> tourPrefs;
   std::function<void(const TourPrefs& p)> setTourPrefs;

@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Punëtori tuningu me motor VW Passat W8 4.0L dhe Bi-Turbo, faza ECU, spojler e difuzor, karroceri e gjerë, disqe 18 inç dhe katër shkarkime W8.",
   "news.3_0_0.offroad": "Ekspeditë në baltë dhe borë me 4x4, 6x6 dhe 8x8, gjurmë të deformueshme drejtpërdrejt, akull që çahet, bllokim diferenciali, reduktor dhe vinç çeliku.",
   "news.3_0_0.racing": "Gara dhe drift në Nürburgring me Karussell betoni të pjerrët, 5 kundërshtarë AI, drita nisjeje, shumëzues drifti dhe sinkronizim online.",
-  "news.3_0_0.perf": "Optimizime të thella të renderimit dhe shaderëve për shpejtësi të qetë Full HD me botë të plotë Poly Haven në grafikë të integruar."
+  "news.3_0_0.perf": "Optimizime të thella të renderimit dhe shaderëve për shpejtësi të qetë Full HD me botë të plotë Poly Haven në grafikë të integruar.",
+  "routeWhy.offRoad": "Automjeti nuk ndodhet në një rrugë të kalueshme – dil në një rrugë dhe provo përsëri.",
+  "routeWhy.netLoading": "Rrjeti rrugor po ngarkohet ende – prit një çast dhe provo përsëri.",
+  "routeWhy.netFailed": "Rrjeti rrugor nuk u ngarkua dot – kontrollo lidhjen dhe provo përsëri.",
+  "routeWhy.destNoRoad": "Pranë destinacionit të zgjedhur nuk ka asnjë rrugë të kalueshme.",
+  "routeWhy.motorway": "E vetmja rrugë kalon nëpër autostradë, e cila nuk lejohet për këtë automjet ose cilësim itinerari.",
+  "routeWhy.restricted": "Rrugët gjatë këtij itinerari janë të mbyllura për këtë lloj automjeti.",
+  "routeWhy.closed": "Rruga është e bllokuar nga punimet ose nga një mbyllje rruge.",
+  "routeWhy.private": "Rruga kalon nëpër rrugë private, oborre ose rrugë bujqësore të mbyllura për kalim transit.",
+  "routeWhy.oneWay": "Korsia aktuale të çon në rrugë pa krye ose me një kalim – kthehu mbrapsht dhe provo përsëri.",
+  "routeWhy.disconnected": "Nisja dhe destinacioni ndodhen në pjesë të palidhura të rrjetit rrugor."
 }

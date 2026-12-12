@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Tuningműhely gyári VW Passat W8 4.0L és Bi-Turbo motorral, vezérlő-lépcsőkkel, szárnnyal, diffúzorral, szélesítéssel, 18 hüvelykes felnikkel és négyes W8 kipufogóval.",
   "news.3_0_0.offroad": "Sár- és hó-expedíció 4x4, 6x6 és 8x8 gépekkel, valós időben mélyülő keréknyomokkal, repedő jéggel, összkerékkel, diffizárral, felezővel és acélcsörlővel.",
   "news.3_0_0.racing": "Nürburgring pályaverseny és drift a döntött beton Karussell kanyarral, 5 AI ellenféllel, rajtlámpákkal, drift szorzókkal és online többjátékos szinkronnal.",
-  "news.3_0_0.perf": "Mély renderelő- és shader-optimalizálások a folyamatos Full HD képfrissítésért teljes Poly Haven grafikával integrált GPU-n."
+  "news.3_0_0.perf": "Mély renderelő- és shader-optimalizálások a folyamatos Full HD képfrissítésért teljes Poly Haven grafikával integrált GPU-n.",
+  "routeWhy.offRoad": "A jármű nem járható úton áll – hajts ki egy utcára, majd próbáld újra.",
+  "routeWhy.netLoading": "Az úthálózat még töltődik – várj egy pillanatot, majd próbáld újra.",
+  "routeWhy.netFailed": "Az úthálózatot nem sikerült betölteni – ellenőrizd a kapcsolatot, majd próbáld újra.",
+  "routeWhy.destNoRoad": "A választott cél közelében nincs járható út.",
+  "routeWhy.motorway": "Az egyetlen út oda autópályán vezet, amelyet ez a jármű vagy útvonal-beállítás nem enged.",
+  "routeWhy.restricted": "Az odavezető utak le vannak zárva az ilyen típusú járművek elől.",
+  "routeWhy.closed": "Az utat útmunkálatok vagy útlezárás zárja el.",
+  "routeWhy.private": "Az út átmenő forgalom elől elzárt magánutakon, udvarokon vagy dűlőutakon vezet keresztül.",
+  "routeWhy.oneWay": "A jelenlegi sáv zsákutcába vagy egyirányú utcába vezet – fordulj meg, és próbáld újra.",
+  "routeWhy.disconnected": "A kiindulópont és a cél az úthálózat egymással nem összekötött részein fekszik."
 }

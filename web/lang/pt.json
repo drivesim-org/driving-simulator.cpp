@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Oficina de tuning com motor VW Passat W8 4.0L e Bi-Turbo, reprogramações, alerón e difusor, carroçaria larga, jantes de 18 polegadas, quatro escapes W8 e suspensão.",
   "news.3_0_0.offroad": "Modo todo-o-terreno em lama e neve com 4x4, 6x6 e 8x8, sulcos deformáveis em direto, gelo quebradiço, tração integral, bloqueio, redutoras e guincho de aço.",
   "news.3_0_0.racing": "Corridas e drift no Nürburgring com o Karussell inclinado em betão, 5 adversários IA, semáforo de partida, multiplicadores de drift e sincronização online.",
-  "news.3_0_0.perf": "Otimizações profundas do motor de renderização e shaders para fluidez Full HD com cenário Poly Haven completo em gráficos integrados."
+  "news.3_0_0.perf": "Otimizações profundas do motor de renderização e shaders para fluidez Full HD com cenário Poly Haven completo em gráficos integrados.",
+  "routeWhy.offRoad": "O veículo não está numa estrada transitável – entra numa rua e tenta novamente.",
+  "routeWhy.netLoading": "A rede rodoviária ainda está a carregar – aguarda um momento e tenta novamente.",
+  "routeWhy.netFailed": "Não foi possível carregar a rede rodoviária – verifica a ligação e tenta novamente.",
+  "routeWhy.destNoRoad": "Não existe nenhuma estrada transitável perto do destino escolhido.",
+  "routeWhy.motorway": "O único caminho passa por uma autoestrada, não permitida para este veículo ou definição de rota.",
+  "routeWhy.restricted": "As estradas ao longo do percurso estão vedadas a este tipo de veículo.",
+  "routeWhy.closed": "O caminho está bloqueado por obras ou por um corte de estrada.",
+  "routeWhy.private": "O percurso atravessa vias privadas, pátios ou caminhos agrícolas fechados ao trânsito de passagem.",
+  "routeWhy.oneWay": "A via atual conduz a um beco sem saída ou rua de sentido único – dá meia-volta e tenta novamente.",
+  "routeWhy.disconnected": "A partida e o destino encontram-se em partes desligadas da rede rodoviária."
 }

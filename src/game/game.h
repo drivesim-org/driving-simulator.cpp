@@ -333,6 +333,8 @@ class Game {
     /** how often it was put on (the last minute), and when last */
     int rescues = 0;
     double rescuedAt = 0;
+    /** whether the autopilot already turned round into the opposite lane on a dead-end street for the current stop */
+    bool autoTurned = false;
     /** a tour: the ways to drive (world/routegraph.ts), the way they begin behind, and what it comes to */
     struct Tour {
       std::vector<int> ways;
@@ -572,6 +574,8 @@ class Game {
   int netTries = 0;
   double netRetryAt = 0;
   bool netGaveUp = false;
+  /** probable cause of the most recent failed route or tour search */
+  RouteFailReason lastRouteFail = RouteFailReason::None;
 
   // ---- game_map.cpp, game_trips.cpp (hub-b) ----
   void wantNet();
@@ -585,6 +589,7 @@ class Game {
   RouteGraph* routeGraphNow();
   std::optional<SpawnJson> roadSpot(double x, double z, const std::string& street, double maxDist);
   int edgeNear(double x, double z);
+  std::vector<int> edgesNear(double x, double z, size_t limit = 8);
   /** null: the map has no addresses (ui/hud.h and ui/bigmap.h ask for it as this) */
   Task<AddressIndex*> loadAddresses();
   std::optional<SpawnJson> spawnAt(const AddressHit& hit);
@@ -597,7 +602,7 @@ class Game {
   void startTrip(const std::vector<SpawnJson>& stops, bool self, const TourPreview* tour);
   void startPreset(const std::string& id);
   /** 'arrived' | 'taken' | 'lost' | 'ended' */
-  void endDemo(const std::string& why);
+  void endDemo(const std::string& why, const std::string& detailKey = "");
   void updateDemo(double dt, PlayerState& p);
   void closeMap();
   bool autopilotDriving();

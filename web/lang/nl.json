@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Tuningwerkplaats met fabrieks-VW Passat W8 4.0L en Bi-Turbo, ECU-trappen, spoiler en diffuser, widebody, 18-inch velgen, viervoudige W8-uitlaat en verlaging.",
   "news.3_0_0.offroad": "Offroad-expeditie door modder en sneeuw met 4x4, 6x6 en 8x8, live rijsporen, krakend rivierijs, vierwielaandrijving, sperdifferentieel, lage gearing en stalen lier.",
   "news.3_0_0.racing": "Nürburgring circuitrace en drift met het betonnen Karussell, 5 AI-tegenstanders, startlichten, driftvermenigvuldigers en online synchronisatie.",
-  "news.3_0_0.perf": "Diepgaande renderer- en shaderoptimalisaties voor vloeiende Full HD-prestaties met volledige Poly Haven-wereld op geïntegreerde graphics."
+  "news.3_0_0.perf": "Diepgaande renderer- en shaderoptimalisaties voor vloeiende Full HD-prestaties met volledige Poly Haven-wereld op geïntegreerde graphics.",
+  "routeWhy.offRoad": "Het voertuig staat niet op een berijdbare weg – rijd een straat op en probeer het opnieuw.",
+  "routeWhy.netLoading": "Het wegennet wordt nog geladen – wacht een moment en probeer het opnieuw.",
+  "routeWhy.netFailed": "Het wegennet kon niet worden geladen – controleer de verbinding en probeer het opnieuw.",
+  "routeWhy.destNoRoad": "Er ligt geen berijdbare weg in de buurt van de gekozen bestemming.",
+  "routeWhy.motorway": "De enige weg daarheen loopt over een snelweg, wat voor dit voertuig of deze route-instelling niet is toegestaan.",
+  "routeWhy.restricted": "De wegen op deze route zijn gesloten voor dit type voertuig.",
+  "routeWhy.closed": "De weg daarheen is geblokkeerd door wegwerkzaamheden of een wegafsluiting.",
+  "routeWhy.private": "De route loopt over privéwegen, erven of landweggetjes die gesloten zijn voor doorgaand verkeer.",
+  "routeWhy.oneWay": "De huidige rijstrook leidt naar een doodlopende weg of eenrichtingsstraat – keer om en probeer het opnieuw.",
+  "routeWhy.disconnected": "Vertrekpunt en bestemming liggen op niet-verbonden delen van het wegennet."
 }

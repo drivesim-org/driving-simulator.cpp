@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Tuningová dílna s továrním motorem VW Passat W8 4.0L a Bi-Turbo, mapami řídicí jednotky, spoilerem, difuzorem, širokými blatníky, 18palcovými koly a čtverným výfukem W8.",
   "news.3_0_0.offroad": "Off-road expedice v bahně a sněhu s vozy 4x4, 6x6 a 8x8, vyjížděním kolejí v reálném čase, praskajícím ledem, uzávěrkou, redukcí a ocelovým navijákem.",
   "news.3_0_0.racing": "Okruhové závody a drift na Nürburgringu s klopeným betonovým Karussellem, 5 AI soupeři, startovními světly, násobiteli driftu a online synchronizací.",
-  "news.3_0_0.perf": "Hluboké optimalizace vykreslování a shaderů pro plynulé Full HD snímkování s plnou grafikou Poly Haven na integrované grafice."
+  "news.3_0_0.perf": "Hluboké optimalizace vykreslování a shaderů pro plynulé Full HD snímkování s plnou grafikou Poly Haven na integrované grafice.",
+  "routeWhy.offRoad": "Vozidlo nestojí na sjízdné silnici – najeď na ulici a zkus to znovu.",
+  "routeWhy.netLoading": "Silniční síť se ještě načítá – chvíli počkej a zkus to znovu.",
+  "routeWhy.netFailed": "Silniční síť se nepodařilo načíst – zkontroluj připojení a zkus to znovu.",
+  "routeWhy.destNoRoad": "V blízkosti zvoleného cíle není žádná sjízdná silnice.",
+  "routeWhy.motorway": "Jediná cesta tam vede po dálnici, kterou toto vozidlo nebo nastavení trasy nedovoluje.",
+  "routeWhy.restricted": "Silnice po cestě jsou pro tento typ vozidla uzavřené.",
+  "routeWhy.closed": "Cestu tam blokuje uzavírka nebo práce na silnici.",
+  "routeWhy.private": "Cesta vede přes soukromé komunikace, dvory nebo polní cesty uzavřené pro průjezd.",
+  "routeWhy.oneWay": "Aktuální pruh vede do slepé nebo jednosměrné ulice – otoč se a zkus to znovu.",
+  "routeWhy.disconnected": "Start a cíl leží v nepropojených částech silniční sítě."
 }

@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Atelier tuning cu motor de fabrică VW Passat W8 4.0L și Bi-Turbo, trepte ECU, eleron și difuzor, caroserie lată, jante de 18 inci, patru evacuări W8 și suspensie reglabilă.",
   "news.3_0_0.offroad": "Mod expediție în noroi și zăpadă cu 4x4, 6x6 și 8x8, făgașe deformabile în timp real, gheață fragilă, tracțiune integrală, blocant, reductor și troliu din oțel.",
   "news.3_0_0.racing": "Curse și drift pe Nürburgring cu Karussell din beton înclinat, 5 adversari AI, semafor de start, multiplicatori de drift și sincronizare multiplayer online.",
-  "news.3_0_0.perf": "Optimizări avansate ale motorului de randare și shaderelor pentru rulare fluidă Full HD cu grafică Poly Haven completă pe plăci integrate."
+  "news.3_0_0.perf": "Optimizări avansate ale motorului de randare și shaderelor pentru rulare fluidă Full HD cu grafică Poly Haven completă pe plăci integrate.",
+  "routeWhy.offRoad": "Vehiculul nu se află pe un drum practicabil – intră pe o stradă și încearcă din nou.",
+  "routeWhy.netLoading": "Rețeaua de drumuri încă se încarcă – așteaptă un moment și încearcă din nou.",
+  "routeWhy.netFailed": "Rețeaua de drumuri nu a putut fi încărcată – verifică conexiunea și încearcă din nou.",
+  "routeWhy.destNoRoad": "Nu există niciun drum practicabil în apropierea destinației alese.",
+  "routeWhy.motorway": "Singurul drum trece pe autostradă, lucru nepermis pentru acest vehicul sau pentru setarea rutei.",
+  "routeWhy.restricted": "Drumurile de pe traseu sunt închise acestui tip de vehicul.",
+  "routeWhy.closed": "Drumul este blocat de lucrări sau de o închidere rutieră.",
+  "routeWhy.private": "Traseul trece prin drumuri private, curți sau drumuri agricole închise traficului de tranzit.",
+  "routeWhy.oneWay": "Banda actuală duce într-o fundătură sau stradă cu sens unic – întoarce și încearcă din nou.",
+  "routeWhy.disconnected": "Punctul de plecare și destinația se află pe părți neconectate ale rețelei rutiere."
 }

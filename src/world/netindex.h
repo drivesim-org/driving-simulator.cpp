@@ -97,6 +97,9 @@ class NetIndex {
   /** The point on a road nearest to (x, z), not further than `maxDist` – among the roads `usable` allows (none given: all). */
   std::optional<NetSpot> nearest(double x, double z, double maxDist, const std::function<bool(int e)>& usable = nullptr) const;
 
+  /** Up to `limit` distinct roads nearest to (x, z) within `maxDist`, sorted by distance – among those `usable` allows (none given: all). */
+  std::vector<NetSpot> nearestMany(double x, double z, double maxDist, size_t limit, const std::function<bool(int e)>& usable = nullptr) const;
+
  private:
   static constexpr double CELL = 1000;
   using Cells = std::unordered_map<int64_t, std::vector<int>>;

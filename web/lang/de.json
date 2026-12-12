@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Tuning-Werkstatt mit Werks-VW-Passat-W8-4.0L- und Bi-Turbo-Umbau, Leistungsstufen, Spoiler- und Diffusor-Abtrieb, Breitbau, 18-Zoll-Niederquerschnittfelgen, Vierfach-W8-Auspuff und Gewindefahrwerk.",
   "news.3_0_0.offroad": "Offroad-Schlamm- und Schnee-Expedition mit 4x4-, 6x6- und 8x8-Fahrzeugen, dynamischen Spurrillen, brechendem Flusseis, Allrad, Differenzialsperre, Untersetzung und funktionierender Stahlseilwinde.",
   "news.3_0_0.racing": "Nürburgring-Rundstreckenrennen und Drift-Modus mit dem überhöhten Beton-Karussell, 5 KI-Gegnern, Startampel, Drift-Multiplikatoren und Online-Mehrspieler-Synchronisation.",
-  "news.3_0_0.perf": "Tiefgreifende Renderer- und Shader-Optimierungen für flüssige Full-HD-Bildraten bei kompletter Poly-Haven-Szenerie auf integrierter Grafik."
+  "news.3_0_0.perf": "Tiefgreifende Renderer- und Shader-Optimierungen für flüssige Full-HD-Bildraten bei kompletter Poly-Haven-Szenerie auf integrierter Grafik.",
+  "routeWhy.offRoad": "Das Fahrzeug steht nicht auf einer befahrbaren Straße – fahr auf eine Straße und versuch es erneut.",
+  "routeWhy.netLoading": "Das Straßennetz wird noch geladen – warte einen Moment und versuch es erneut.",
+  "routeWhy.netFailed": "Das Straßennetz konnte nicht geladen werden – prüf die Verbindung und versuch es erneut.",
+  "routeWhy.destNoRoad": "In der Nähe des gewählten Ziels gibt es keine befahrbare Straße.",
+  "routeWhy.motorway": "Der einzige Weg dorthin führt über eine Autobahn, was für dieses Fahrzeug oder diese Einstellung nicht erlaubt ist.",
+  "routeWhy.restricted": "Die Straßen auf dem Weg dorthin sind für diese Fahrzeugart gesperrt.",
+  "routeWhy.closed": "Der Weg dorthin ist durch eine Baustelle oder Straßensperrung blockiert.",
+  "routeWhy.private": "Der Weg führt über Privatstraßen, Höfe oder Wirtschaftswege, die für den Durchgangsverkehr gesperrt sind.",
+  "routeWhy.oneWay": "Die aktuelle Spur führt in eine Sackgasse oder Einbahnstraße – wende und versuch es erneut.",
+  "routeWhy.disconnected": "Start und Ziel liegen in nicht miteinander verbundenen Teilen des Straßennetzes."
 }

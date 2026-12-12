@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Tuning workshop with factory VW Passat W8 4.0L and Bi-Turbo engine swaps, ECU stages, spoiler and diffuser downforce, widebody arches, 18-inch low-profile alloys, quad W8 exhausts, and coilovers.",
   "news.3_0_0.offroad": "Off-road mud and snow expedition mode featuring 4x4, 6x6, and 8x8 rigs, live deformable ruts, cracking river ice, AWD, differential lock, low-range gearing, and a working steel recovery winch.",
   "news.3_0_0.racing": "Nürburgring circuit racing and drift mode with the banked concrete Karussell, 5 AI race opponents, start lights, drift combo multipliers, and online multiplayer sync.",
-  "news.3_0_0.perf": "Deep renderer and shader optimizations for smooth Full HD frame rates with full Poly Haven scenery on integrated graphics."
+  "news.3_0_0.perf": "Deep renderer and shader optimizations for smooth Full HD frame rates with full Poly Haven scenery on integrated graphics.",
+  "routeWhy.offRoad": "The vehicle is not on a drivable road – move onto a street and try again.",
+  "routeWhy.netLoading": "The road network is still loading – wait a moment and try again.",
+  "routeWhy.netFailed": "The road network could not be loaded – check the connection and try again.",
+  "routeWhy.destNoRoad": "There is no drivable road near the chosen destination.",
+  "routeWhy.motorway": "The only way there uses a motorway, which this vehicle or route setting does not allow.",
+  "routeWhy.restricted": "The roads along the way are closed to this kind of vehicle.",
+  "routeWhy.closed": "The way there is blocked by roadworks or a road closure.",
+  "routeWhy.private": "The way leads through private roads, yards or farm tracks that are closed to through traffic.",
+  "routeWhy.oneWay": "The current lane leads into a dead end or one-way street – turn round and try again.",
+  "routeWhy.disconnected": "The start and destination lie on disconnected parts of the road network."
 }

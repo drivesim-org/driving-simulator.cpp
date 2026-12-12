@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Fabrika VW Passat W8 4.0L ve Bi-Turbo motor değişimi, ECU aşamaları, rüzgarlık ve difüzör, geniş gövde, 18 inç ince yanak jantlar, dörtlü W8 egzoz ve alçaltma.",
   "news.3_0_0.offroad": "4x4, 6x6 ve 8x8 araçlarla canlı tekerlek izleri, çatlayan nehir buzu, dört çeker, diferansiyel kilidi, takviye ve çalışan çelik vinçli çamur ve kar modu.",
   "news.3_0_0.racing": "Eğimli beton Karussell, 5 yapay zeka rakip, başlangıç ışıkları, drift çarpanları ve çevrimiçi çok oyunculu eşzamanlamalı Nürburgring yarış ve drift modu.",
-  "news.3_0_0.perf": "Dahili grafik kartlarında tam Poly Haven dünyasıyla akıcı Full HD kare hızı için derin motor ve gölgelendirici optimizasyonları."
+  "news.3_0_0.perf": "Dahili grafik kartlarında tam Poly Haven dünyasıyla akıcı Full HD kare hızı için derin motor ve gölgelendirici optimizasyonları.",
+  "routeWhy.offRoad": "Araç sürülebilir bir yolda değil – bir caddeye çıkıp tekrar dene.",
+  "routeWhy.netLoading": "Yol ağı hâlâ yükleniyor – biraz bekleyip tekrar dene.",
+  "routeWhy.netFailed": "Yol ağı yüklenemedi – bağlantıyı kontrol edip tekrar dene.",
+  "routeWhy.destNoRoad": "Seçilen hedefin yakınında sürülebilir bir yol yok.",
+  "routeWhy.motorway": "Oraya giden tek yol otoyoldan geçiyor ve bu araç ya da rota ayarı buna izin vermiyor.",
+  "routeWhy.restricted": "Bu güzergâhtaki yollar bu tür araçlara kapalı.",
+  "routeWhy.closed": "Güzergâh yol çalışması veya yol kapanması nedeniyle kapalı.",
+  "routeWhy.private": "Yol, transit geçişe kapalı özel yollardan, avlulardan veya tarla yollarından geçiyor.",
+  "routeWhy.oneWay": "Bulunduğun şerit çıkmaz sokağa veya tek yönlü yola gidiyor – geri dönüp tekrar dene.",
+  "routeWhy.disconnected": "Başlangıç ve hedef, yol ağının birbirine bağlı olmayan bölümlerinde bulunuyor."
 }

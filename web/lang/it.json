@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Officina tuning con motore VW Passat W8 4.0L e Bi-Turbo, mappe ECU, spoiler e diffusore, carreggiata larga, cerchi da 18 pollici ribassati, quattro scarichi W8 e assetto.",
   "news.3_0_0.offroad": "Spedizione fuoristrada su fango e neve con 4x4, 6x6 e 8x8, solchi deformabili in tempo reale, ghiaccio fragile, trazione integrale, blocco differenziale, ridotte e verricello in acciaio.",
   "news.3_0_0.racing": "Gare e drift al Nürburgring con il Karussell inclinato in cemento, 5 avversari IA, semaforo di partenza, moltiplicatori drift e sincronizzazione online.",
-  "news.3_0_0.perf": "Ottimizzazioni profonde del motore di rendering e degli shader per prestazioni Full HD fluide con scenari Poly Haven completi su grafica integrata."
+  "news.3_0_0.perf": "Ottimizzazioni profonde del motore di rendering e degli shader per prestazioni Full HD fluide con scenari Poly Haven completi su grafica integrata.",
+  "routeWhy.offRoad": "Il veicolo non si trova su una strada percorribile – portati su una via e riprova.",
+  "routeWhy.netLoading": "La rete stradale è ancora in caricamento – attendi un attimo e riprova.",
+  "routeWhy.netFailed": "Impossibile caricare la rete stradale – controlla la connessione e riprova.",
+  "routeWhy.destNoRoad": "Non c’è alcuna strada percorribile vicino alla destinazione scelta.",
+  "routeWhy.motorway": "L’unico percorso passa per un’autostrada, non consentita per questo veicolo o impostazione.",
+  "routeWhy.restricted": "Le strade lungo il percorso sono chiuse a questo tipo di veicolo.",
+  "routeWhy.closed": "Il percorso è bloccato da lavori in corso o da una strada chiusa.",
+  "routeWhy.private": "Il percorso attraversa strade private, cortili o piste agricole chiusi al traffico di transito.",
+  "routeWhy.oneWay": "La corsia attuale porta in un vicolo cieco o senso unico – fai inversione e riprova.",
+  "routeWhy.disconnected": "Partenza e destinazione si trovano in parti scollegate della rete stradale."
 }

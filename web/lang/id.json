@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Bengkel modifikasi dengan mesin pabrik VW Passat W8 4.0L dan Bi-Turbo, tahap ECU, spoiler dan diffuser, bodi lebar, velg 18 inci profil rendah, empat knalpot W8, dan suspensi.",
   "news.3_0_0.offroad": "Mode ekspedisi lumpur dan salju dengan 4x4, 6x6, dan 8x8, jejak roda dinamis, es sungai retak, penggerak semua roda, kunci diferensial, gigi rendah, dan derek baja.",
   "news.3_0_0.racing": "Balap sirkuit dan drift Nürburgring dengan Karussell beton miring, 5 lawan AI, lampu start, pengganda drift, dan sinkronisasi daring.",
-  "news.3_0_0.perf": "Optimasi mendalam pada perender dan shader untuk kecepatan bingkai Full HD mulus dengan dunia Poly Haven penuh pada grafis terintegrasi."
+  "news.3_0_0.perf": "Optimasi mendalam pada perender dan shader untuk kecepatan bingkai Full HD mulus dengan dunia Poly Haven penuh pada grafis terintegrasi.",
+  "routeWhy.offRoad": "Kendaraan tidak berada di jalan yang dapat dilalui – pindah ke jalan raya lalu coba lagi.",
+  "routeWhy.netLoading": "Jaringan jalan masih dimuat – tunggu sebentar lalu coba lagi.",
+  "routeWhy.netFailed": "Jaringan jalan gagal dimuat – periksa koneksi lalu coba lagi.",
+  "routeWhy.destNoRoad": "Tidak ada jalan yang dapat dilalui di dekat tujuan yang dipilih.",
+  "routeWhy.motorway": "Satu-satunya rute ke sana melewati jalan tol, yang tidak diizinkan bagi kendaraan atau pengaturan rute ini.",
+  "routeWhy.restricted": "Jalan di sepanjang rute tersebut ditutup untuk jenis kendaraan ini.",
+  "routeWhy.closed": "Jalan menuju ke sana terhalang perbaikan jalan atau penutupan jalan.",
+  "routeWhy.private": "Rute melewati jalan pribadi, halaman, atau jalan kebun yang tertutup untuk lalu lintas umum.",
+  "routeWhy.oneWay": "Lajur saat ini menuju jalan buntu atau jalan satu arah – putar balik lalu coba lagi.",
+  "routeWhy.disconnected": "Titik awal dan tujuan berada di bagian jaringan jalan yang tidak saling terhubung."
 }

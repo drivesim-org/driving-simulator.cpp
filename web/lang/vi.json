@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Xưởng độ với động cơ VW Passat W8 4.0L và Bi-Turbo, các cấp ECU, cánh gió và khuếch tán, thân rộng, mâm 18 inch lốp mỏng, bốn ống xả W8 và hạ gầm.",
   "news.3_0_0.offroad": "Chế độ địa hình bùn tuyết với xe 4x4, 6x6 và 8x8, vết lún biến dạng trực tiếp, băng sông nứt, dẫn động bốn bánh, khóa vi sai, cầu chậm và tời thép hoạt động.",
   "news.3_0_0.racing": "Đua trường và drift tại Nürburgring với khúc cua bê tông nghiêng Karussell, 5 đối thủ AI, đèn xuất phát, hệ số drift và đồng bộ trực tuyến.",
-  "news.3_0_0.perf": "Tối ưu sâu bộ kết xuất và shader để đạt tốc độ khung hình Full HD mượt mà với toàn bộ cảnh Poly Haven trên đồ họa tích hợp."
+  "news.3_0_0.perf": "Tối ưu sâu bộ kết xuất và shader để đạt tốc độ khung hình Full HD mượt mà với toàn bộ cảnh Poly Haven trên đồ họa tích hợp.",
+  "routeWhy.offRoad": "Xe hiện không nằm trên đường chạy được – hãy di chuyển ra đường rồi thử lại.",
+  "routeWhy.netLoading": "Mạng lưới đường đang tải – hãy đợi một chút rồi thử lại.",
+  "routeWhy.netFailed": "Không thể tải mạng lưới đường – hãy kiểm tra kết nối rồi thử lại.",
+  "routeWhy.destNoRoad": "Không có con đường chạy được nào gần điểm đến đã chọn.",
+  "routeWhy.motorway": "Lối duy nhất đi qua đường cao tốc, không được phép với loại xe hoặc cài đặt tuyến này.",
+  "routeWhy.restricted": "Các tuyến đường trên hành trình này cấm loại phương tiện hiện tại.",
+  "routeWhy.closed": "Đường đi đang bị chặn bởi công trình thi công hoặc lệnh cấm đường.",
+  "routeWhy.private": "Lộ trình đi qua đường nội bộ, sân riêng hoặc đường nông nghiệp cấm xe đi xuyên qua.",
+  "routeWhy.oneWay": "Làn hiện tại dẫn vào đường cụt hoặc đường một chiều – hãy quay đầu rồi thử lại.",
+  "routeWhy.disconnected": "Điểm xuất phát và điểm đến nằm trên hai phần mạng lưới đường không nối với nhau."
 }

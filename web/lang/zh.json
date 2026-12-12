@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "改装车间支持原厂 VW Passat W8 4.0L 与双涡轮移植、程序阶段、尾翼与扩散器下压力、宽体轮眉、18 英寸低扁平轮毂、四出 W8 排气及绞牙避震。",
   "news.3_0_0.offroad": "泥地与雪地越野模式，配备 4x4、6x6、8x8 车辆、实时压出车辙、开裂河冰、全驱、差速锁、低速挡与实用钢索绞盘。",
   "news.3_0_0.racing": "纽博格林赛道竞速与漂移模式，还原倾斜混凝土旋转木马弯、5 名 AI 对手、起步红灯、漂移倍率与在线多人同步。",
-  "news.3_0_0.perf": "深度渲染器与着色器优化，让集成显卡在完整 Poly Haven 场景下也能流畅运行 Full HD 画面。"
+  "news.3_0_0.perf": "深度渲染器与着色器优化，让集成显卡在完整 Poly Haven 场景下也能流畅运行 Full HD 画面。",
+  "routeWhy.offRoad": "车辆不在可行驶道路上——请开到街道后再试一次。",
+  "routeWhy.netLoading": "路网仍在加载中——请稍等片刻后再试一次。",
+  "routeWhy.netFailed": "路网加载失败——请检查连接后再试一次。",
+  "routeWhy.destNoRoad": "所选目的地附近没有可行驶道路。",
+  "routeWhy.motorway": "前往该处的唯一路线需经高速公路，当前车辆或路线设置不允许通行。",
+  "routeWhy.restricted": "沿途道路禁止此类车辆通行。",
+  "routeWhy.closed": "前往该处的道路因施工或封路而被阻断。",
+  "routeWhy.private": "路线需经过禁止穿行的私人道路、院落或农用通道。",
+  "routeWhy.oneWay": "当前车道通向死胡同或单行道——请掉头后再试一次。",
+  "routeWhy.disconnected": "起点和终点位于彼此未连通的路网区域。"
 }

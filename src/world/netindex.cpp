@@ -3,6 +3,8 @@
 /** The road network of the whole map made searchable by place (see netindex.h). */
 #include "world/netindex.h"
 
+#include <algorithm>
+
 #include "core/geom.h"
 #include "platform/plat.h"
 
@@ -95,6 +97,65 @@ std::optional<NetSpot> NetIndex::nearest(double x, double z, double maxDist, con
     }
   });
   return best;
+}
+
+std::vector<NetSpot> NetIndex::nearestMany(double x, double z, double maxDist, size_t limit, const std::function<bool(int e)>& usable) const {
+  std::vector<NetSpot> hits;
+  if (limit == 0 || maxDist <= 0) return hits;
+  const NetData& net = *this->net;
+  edgesInBox(x - maxDist, z - maxDist, x + maxDist, z + maxDist, [&](int e_) {
+    if (usable && !usable(e_)) return;
+    const size_t e = static_cast<size_t>(e_);
+    double ax = net.nodeX[net.edgeA[e]];
+    double az = net.nodeZ[net.edgeA[e]];
+    const uint32_t n = net.polyFirst[e + 1] - net.polyFirst[e];
+    double edgeBest = maxDist;
+    std::optional<NetSpot> edgeSpot;
+    for (uint32_t i = 0; i <= n; i++) {
+      double bx;
+      double bz;
+      if (i < n) {
+        const size_t k = static_cast<size_t>(net.polyFirst[e]) + i;
+        bx = ax + net.poly[k * 2] * POLY_UNIT;
+        bz = az + net.poly[k * 2 + 1] * POLY_UNIT;
+      } else {
+        bx = net.nodeX[net.edgeB[e]];
+        bz = net.nodeZ[net.edgeB[e]];
+      }
+      const double dx = bx - ax;
+      const double dz = bz - az;
+      const double l2 = dx * dx + dz * dz;
+      double t = l2 > 1e-9 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const double px = ax + dx * t;
+      const double pz = az + dz * t;
+      const double d = jsHypot(x - px, z - pz);
+      if (d < edgeBest) {
+        edgeBest = d;
+        NetSpot spot;
+        spot.edge = e_;
+        spot.x = px;
+        spot.z = pz;
+        spot.yaw = std::atan2(-dx, -dz);
+        spot.d = d;
+        edgeSpot = spot;
+      }
+      ax = bx;
+      az = bz;
+    }
+    if (edgeSpot) hits.push_back(*edgeSpot);
+  });
+  const auto cmp = [](const NetSpot& a, const NetSpot& b) {
+    if (a.d != b.d) return a.d < b.d;
+    return a.edge < b.edge;
+  };
+  if (hits.size() > limit) {
+    std::partial_sort(hits.begin(), hits.begin() + static_cast<ptrdiff_t>(limit), hits.end(), cmp);
+    hits.resize(limit);
+  } else {
+    std::sort(hits.begin(), hits.end(), cmp);
+  }
+  return hits;
 }
 
 }  // namespace fs

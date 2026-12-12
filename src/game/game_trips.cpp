@@ -224,25 +224,57 @@ std::optional<SpawnJson> Game::roadSpot(double x, double z, const std::string& s
   return streetSpot("", hit->x, hit->z, index->main[static_cast<size_t>(hit->edge) * 2] ? hit->yaw : hit->yaw + PI, true);
 }
 
-/** The road (its number in the map) nearest to a place, or -1. */
-int Game::edgeNear(double x, double z) {
-  // (from the roads of the whole map if they are known – and of these a road of the network one can
-  // drive around in, if there is one: beside it may lie a yard or a path no way leads to)
+/** Up to `limit` distinct candidate roads nearest to (x, z): public main roads first, then non-main within 150 m, plus any closer editor overlay road. */
+std::vector<int> Game::edgesNear(double x, double z, size_t limit) {
+  std::vector<int> out;
+  if (limit == 0) return out;
+  const auto addUnique = [&](int e) {
+    if (e < 0 || out.size() >= limit) return;
+    if (std::find(out.begin(), out.end(), e) == out.end()) out.push_back(e);
+  };
   const NetIndex* index = netIndex.get();
   if (index) {
-    std::optional<NetSpot> hit = index->nearest(x, z, 150, [index](int e) { return index->main[static_cast<size_t>(e) * 2] == 1 || index->main[static_cast<size_t>(e) * 2 + 1] == 1; });
-    if (!hit) hit = index->nearest(x, z, 150);
+    const auto mainHits = index->nearestMany(x, z, 150, limit, [index](int e) {
+      const size_t w = static_cast<size_t>(e) * 2;
+      return w + 1 < index->main.size() && (index->main[w] == 1 || index->main[w + 1] == 1);
+    });
+    std::vector<NetSpot> fallbackHits;
+    if (mainHits.size() < limit) fallbackHits = index->nearestMany(x, z, 150, limit);
+    const double firstNetDist = !mainHits.empty() ? mainHits[0].d : !fallbackHits.empty() ? fallbackHits[0].d : JS_INF;
     // (2.4, lane x – N1: a road the editor made or changed is in no index of the whole map – the loaded world's road
     // there, if it is one of those and nearer: the trip goes onto the new motorway, not to the street beside it)
+    int overlayEdge = -1;
     if (routeOverlay && app.world->nearestRoad(x, z, 60, 0, this->hit) && this->hit.edge && routeOverlay->has(this->hit.edge->id)) {
       PolyProjection p;
       projectOnPolyline(this->hit.edge->pl, x, z, p);
-      if (!hit || std::sqrt(p.d2) < hit->d) return this->hit.edge->id;
+      overlayEdge = this->hit.edge->id;
+      if (std::sqrt(p.d2) < firstNetDist) addUnique(overlayEdge);
     }
-    if (hit) return hit->edge;
+    for (const NetSpot& s : mainHits) addUnique(s.edge);
+    if (overlayEdge >= 0) addUnique(overlayEdge);
+    for (const NetSpot& s : fallbackHits) addUnique(s.edge);
+    if (!out.empty()) return out;
   }
-  if (app.map->ready(x, z, 120)) return app.world->nearestRoad(x, z, 60, 0, this->hit) && this->hit.edge ? this->hit.edge->id : -1;
-  return -1;
+  if (app.map->ready(x, z, 120)) {
+    if (app.world->nearestRoad(x, z, 60, 0, this->hit) && this->hit.edge) addUnique(this->hit.edge->id);
+    if (out.size() < limit) {
+      std::vector<std::pair<double, int>> local;
+      PolyProjection p;
+      app.world->edgesInBox(x - 60, z - 60, x + 60, z + 60, [&](Edge& e) {
+        projectOnPolyline(e.pl, x, z, p);
+        if (p.d2 < 60.0 * 60.0) local.emplace_back(p.d2, e.id);
+      });
+      std::sort(local.begin(), local.end());
+      for (const auto& [d2, id] : local) addUnique(id);
+    }
+  }
+  return out;
+}
+
+/** The road (its number in the map) nearest to a place, or -1. */
+int Game::edgeNear(double x, double z) {
+  const std::vector<int> list = edgesNear(x, z, 1);
+  return list.empty() ? -1 : list[0];
 }
 
 // --------------------------------------- drives to places, tours, demonstrations
@@ -275,22 +307,46 @@ Lane* Game::laneAt(double x, double z, double yaw) {
  */
 Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<SpawnJson> end, std::function<void(double share)> progress) {
   wantNet();
+  lastRouteFail = RouteFailReason::None;
   vehicle->getModelPosition(mpos.data());
   Lane* from = currentLane();
   if (!from) from = laneAt(mpos[0], mpos[2], vehicle->yaw);
-  if (!from) co_return std::nullopt;
+  if (!from) {
+    lastRouteFail = RouteFailReason::OffRoad;
+    co_return std::nullopt;
+  }
   const RouteGraph* gNow = routeGraphNow();
-  if (!gNow) co_return std::nullopt;
+  if (!gNow) {
+    lastRouteFail = netGaveUp ? RouteFailReason::NetFailed : RouteFailReason::NetLoading;
+    co_return std::nullopt;
+  }
   const RouteGraph& g = *gNow;
   const int start = wayOf(*from);
   // It ends on the road it is meant to end on – whichever way that road is then driven: back
   // into a car park with one way in and out, the tour arrives facing the other way.
-  const int endEdge = end ? edgeNear(end->x, end->z) : from->edge->id;
-  if (endEdge < 0) co_return std::nullopt;
-  const int last = end ? endEdge * 2 : start;
+  std::vector<int> endEdges;
   std::vector<int> ends;
-  // (a way the network does not have has no length: `g.len[w] > 0` is false for it)
-  for (const int w : {last, last ^ 1}) if (static_cast<size_t>(w) < g.len.size() && g.len[static_cast<size_t>(w)] > 0) ends.push_back(w);
+  if (end) {
+    endEdges = edgesNear(end->x, end->z, 8);
+    if (endEdges.empty()) {
+      lastRouteFail = RouteFailReason::DestNoRoad;
+      co_return std::nullopt;
+    }
+    for (size_t i = 0; i < endEdges.size() && i < 4; i++) {
+      const int base = endEdges[i] * 2;
+      for (const int w : {base, base ^ 1}) {
+        if (static_cast<size_t>(w) < g.len.size() && g.len[static_cast<size_t>(w)] > 0) ends.push_back(w);
+      }
+    }
+  } else {
+    for (const int w : {start, start ^ 1}) {
+      if (static_cast<size_t>(w) < g.len.size() && g.len[static_cast<size_t>(w)] > 0) ends.push_back(w);
+    }
+  }
+  if (ends.empty()) {
+    lastRouteFail = RouteFailReason::DestNoRoad;
+    co_return std::nullopt;
+  }
   const double seed = tourSeed++;
   std::optional<TourPlan> plan;
   // what the driver wishes: roads to leave out, the kind of street to look for
@@ -326,7 +382,37 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
       break;
     }
   }
-  if (!plan || plan->ways.empty()) co_return std::nullopt;
+  if (!plan || plan->ways.empty()) {
+    RouteFor tourRf = routeFor;
+    if (settings.tourPrefs.noMotorway) tourRf.noMotorway = true;
+    if (end) {
+      lastRouteFail = diagnoseNoRoute(g, start, endEdges, tourRf);
+    } else {
+      const auto loopPossible = [&](const RouteOptions& ro) -> bool {
+        for (uint32_t k = g.first[static_cast<size_t>(start)]; k < g.first[static_cast<size_t>(start) + 1]; k++) {
+          const int t = static_cast<int>(g.to[k]);
+          if (t == (start ^ 1)) continue;
+          if (!ro.allowPrivateAccess && (g.kind[static_cast<size_t>(t)] & RG_NO_ENTRY) != 0) continue;
+          if (!ro.ignoreMotorway && tourRf.noMotorway && g.cls[static_cast<size_t>(t)] <= MOTORWAY_LINK) continue;
+          if (!ro.ignoreNoUse && !g.no.empty() && (g.no[static_cast<size_t>(t)] & tourRf.noUse) != 0) continue;
+          if (!ro.ignoreWayCost && tourRf.wayCost && tourRf.wayCost(t) == JS_INF) continue;
+          if (quickestToEdgeOpt(g, t, start >> 1, ro, &tourRf)) return true;
+        }
+        return false;
+      };
+      if (tourRf.noMotorway && loopPossible(RouteOptions{.ignoreMotorway = true})) lastRouteFail = RouteFailReason::MotorwayBan;
+      else if (tourRf.noUse != 0 && loopPossible(RouteOptions{.ignoreNoUse = true})) lastRouteFail = RouteFailReason::VehicleRestricted;
+      else if (tourRf.wayCost && loopPossible(RouteOptions{.ignoreWayCost = true})) lastRouteFail = RouteFailReason::RoadClosed;
+      else if (loopPossible(RouteOptions{.allowPrivateAccess = true})) lastRouteFail = RouteFailReason::PrivateAccess;
+      else if ((start ^ 1) < g.n && g.len[static_cast<size_t>(start ^ 1)] > 0 &&
+               g.first[static_cast<size_t>(start ^ 1)] < g.first[static_cast<size_t>(start ^ 1) + 1]) {
+        lastRouteFail = RouteFailReason::OneWayDeadEnd;
+      } else {
+        lastRouteFail = RouteFailReason::Disconnected;
+      }
+    }
+    co_return std::nullopt;
+  }
   // its line on the map: from the car along the roads, each in the direction it is driven
   std::vector<double> line{mpos[0], mpos[2]};
   const Sparse<Edge>& edges = app.world->edges;
@@ -380,6 +466,8 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
  */
 void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const TourPreview* tour_) {
   if (lesson || (stops_.empty() && !tour_) || (state != "map" && state != "drive" && state != "pause")) return;
+  wantNet();
+  lastRouteFail = RouteFailReason::None;
   // (what was handed in may be the map's own, which closing the map clears: held here for as long as it is read)
   const std::vector<SpawnJson> stops = stops_;
   const std::optional<TourPreview> tour = tour_ ? std::optional<TourPreview>(*tour_) : std::nullopt;
@@ -487,6 +575,7 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
   demo->stuck = 0;
   demo->rescues = 0;
   demo->rescuedAt = -100;
+  demo->autoTurned = false;
   if (tour) demo->tour = Demo::Tour{.ways = tour->plan.ways, .from = tour->from, .metres = tour->plan.metres, .fresh = tour->plan.fresh, .odo = vehicle->odometer, .set = false, .line = tour->line};
   else demo->tour = std::nullopt;
   hud->clearNotices();
@@ -502,18 +591,68 @@ void Game::startPreset(const std::string& id) {
   const RoutePreset* preset = routePreset(id);
   const std::string lang = settings.lang;
   if (!preset || lesson) return;
+  lastRouteFail = RouteFailReason::None;
   Lane* lane = currentLane();
   const RouteGraph* g = routeGraphNow();
   if (!lane || !g) {
     // (not on a road – or the roads of the whole map are still being read)
     wantNet();
-    hud->message(tr(lane ? "realityLoading" : "routes.noRoad", lang));
+    lastRouteFail = !lane ? RouteFailReason::OffRoad : (netGaveUp ? RouteFailReason::NetFailed : RouteFailReason::NetLoading);
+    hud->message(tr(lane ? "realityLoading" : "routes.noRoad", lang), tr(routeFailKey(lastRouteFail), lang));
     return;
   }
   const int from = wayOf(*lane);
   const std::optional<PresetPlan> plan = netIndex ? planPreset(*g, from, *preset, netIndex->main) : planPreset(*g, from, *preset);
   if (!plan) {
-    hud->message(tr("routes.none", lang));
+    RouteFailReason reason = RouteFailReason::Disconnected;
+    if (preset->points.empty()) {
+      reason = RouteFailReason::DestNoRoad;
+    } else if (routeFor.noMotorway &&
+               std::any_of(preset->points.begin(), preset->points.end(), [](const RoutePoint& pt) { return pt.road == "motorway"; })) {
+      reason = RouteFailReason::MotorwayBan;
+    } else {
+      const std::vector<uint8_t> main = netIndex ? netIndex->main : mainWays(*g);
+      int curWay = from;
+      bool diagnosed = false;
+      for (size_t i = 0; i <= preset->points.size(); i++) {
+        const RoutePoint& pt = preset->points[i % preset->points.size()];
+        const std::vector<int> snapped = snapPoint(*g, pt, main);
+        std::vector<int> goalEdges;
+        for (int w : snapped) {
+          const int e = w >> 1;
+          if (std::find(goalEdges.begin(), goalEdges.end(), e) == goalEdges.end()) goalEdges.push_back(e);
+        }
+        if (goalEdges.empty()) goalEdges = edgesNear(pt.x, pt.z, 8);
+        if (goalEdges.empty()) {
+          reason = RouteFailReason::DestNoRoad;
+          diagnosed = true;
+          break;
+        }
+        std::optional<std::vector<int>> leg;
+        int nextWay = -1;
+        for (int e : goalEdges) {
+          if (e == (curWay >> 1)) {
+            leg = std::vector<int>{};
+            nextWay = curWay;
+            break;
+          }
+          if (auto r = quickestToEdge(*g, curWay, e)) {
+            nextWay = r->empty() ? curWay : r->back();
+            leg = std::move(r);
+            break;
+          }
+        }
+        if (!leg) {
+          reason = diagnoseNoRoute(*g, curWay, goalEdges, routeFor);
+          diagnosed = true;
+          break;
+        }
+        curWay = nextWay;
+      }
+      if (!diagnosed) reason = diagnoseNoRoute(*g, from, edgesNear(preset->points[0].x, preset->points[0].z, 8), routeFor);
+    }
+    lastRouteFail = reason;
+    hud->message(tr("routes.none", lang), tr(routeFailKey(reason), lang));
     return;
   }
   const NetData* net = netIndex ? netIndex->net.get() : nullptr;
@@ -536,7 +675,7 @@ void Game::startPreset(const std::string& id) {
 }
 
 /** The drive is over: the car has arrived, the player takes it over, or there is no way to go on. */
-void Game::endDemo(const std::string& why_) {
+void Game::endDemo(const std::string& why_, const std::string& detailKey) {
   if (!this->demo) return;
   // (`why` may be a text of the drive that ends here)
   const std::string why = why_;
@@ -575,7 +714,7 @@ void Game::endDemo(const std::string& why_) {
     else hud->message(tr("demoArrived", lang));
   } else if (why == "lost") {
     if (demo->active) c.handbrake = 1;
-    hud->message(tr("demoNoRoute", lang));
+    hud->message(tr("demoNoRoute", lang), detailKey.empty() ? std::string() : tr(detailKey, lang));
   } else if (why == "ended") {
     if (demo->active) c.handbrake = 1;
     hud->message(tr("tripEnded", lang));
@@ -620,25 +759,33 @@ void Game::updateDemo(double dt, PlayerState& p) {
       return;
     }
     if (!lane) {
-      endDemo("lost");
+      lastRouteFail = RouteFailReason::OffRoad;
+      endDemo("lost", routeFailKey(RouteFailReason::OffRoad));
       return;
     }
   }
   if (!lane) {
     // not on a road of the network (a yard, a field): there is no way from here
     demo.lost += dt;
-    if (demo.lost > 4 && !nav->busy()) endDemo("lost");
+    if (demo.lost > 4 && !nav->busy()) {
+      lastRouteFail = RouteFailReason::OffRoad;
+      endDemo("lost", routeFailKey(RouteFailReason::OffRoad));
+    }
     return;
   }
   const bool last = demo.index >= static_cast<int>(demo.stops.size()) - 1;
   const SpawnJson& stop = demo.stops[static_cast<size_t>(demo.index)];
   if (!nav->busy()) {
     bool found = false;
+    RouteFailReason failReason = RouteFailReason::Disconnected;
     std::optional<Demo::Tour>& tour = demo.tour;
     const RouteGraph* gNow = routeGraphNow();
     // (the roads of the whole map are still being read: a moment – 2.0: or never, when they could not be read)
     if (!gNow && !backbone) {
-      if (netGaveUp) endDemo("lost");
+      if (netGaveUp) {
+        lastRouteFail = RouteFailReason::NetFailed;
+        endDemo("lost", routeFailKey(RouteFailReason::NetFailed));
+      }
       return;
     }
     // (a search that finds no way runs through the roads of the whole map: not every picture, then)
@@ -646,22 +793,77 @@ void Game::updateDemo(double dt, PlayerState& p) {
     {
       const int here = wayOf(*lane);
       std::optional<std::vector<int>> ways;
-      const double goalDist = std::hypot(stop.x - p.x, stop.z - p.z);
-      if (gNow && (tour || goalDist <= MACRO_SIZE || !backbone)) {
+      std::vector<int> candidates;
+      if (gNow) {
         const RouteGraph& g = *gNow;
         nav->net = &g;
         if (tour) {
           // the tour was planned from a road: if the car is on another one by now, to that one first
           std::optional<std::vector<int>> lead = here == tour->from ? std::optional<std::vector<int>>(std::vector<int>()) : quickest(g, here, tour->from);
+          if (!lead && here != tour->from) {
+            if (auto priv = quickestTimedOpt(g, here, tour->from, RouteOptions{.allowPrivateAccess = true})) lead = std::move(priv->ways);
+          }
           if (lead) {
             lead->insert(lead->end(), tour->ways.begin(), tour->ways.end());
             ways = std::move(lead);
+          } else {
+            failReason = diagnoseNoRoute(g, here, {tour->from >> 1}, routeFor);
           }
         } else {
-          const int edge = edgeNear(stop.x, stop.z);
-          if (edge < 0) ways = std::nullopt;
-          else if (edge == lane->edge->id) ways = std::vector<int>();
-          else ways = quickestToEdge(g, here, edge);
+          // Always try local gNow first whenever it has candidate edges near stop (even > MACRO_SIZE),
+          // falling back to backbone only if gNow does not cover the destination or cannot reach it.
+          candidates = edgesNear(stop.x, stop.z, 8);
+          const auto tryPlan = [&](int startWay, const RouteOptions& opt) -> std::optional<std::vector<int>> {
+            for (int edge : candidates) {
+              if (edge == (startWay >> 1)) return std::vector<int>{};
+              if (auto r = quickestToEdgeOpt(g, startWay, edge, opt)) return r;
+            }
+            return std::nullopt;
+          };
+          if (!candidates.empty()) {
+            // 1. Strict search across up to 8 candidate destination edges
+            ways = tryPlan(here, RouteOptions{});
+            // 2. Fallback: allow exiting/entering multi-hop private yards (RG_NO_ENTRY) with steep +1800 s penalty
+            if (!ways) ways = tryPlan(here, RouteOptions{.allowPrivateAccess = true});
+            // 3. Recovery for dead-end / private-track barriers without TURN_UTURN: check opposite lane (here ^ 1)
+            if (!ways && demo.active && !demo.autoTurned && std::fabs(p.speed) < 5.0) {
+              const int opp = here ^ 1;
+              if (opp >= 0 && opp < g.n && g.len[static_cast<size_t>(opp)] > 0) {
+                std::optional<std::vector<int>> oppWays = tryPlan(opp, RouteOptions{});
+                if (!oppWays) oppWays = tryPlan(opp, RouteOptions{.allowPrivateAccess = true});
+                if (oppWays) {
+                  std::optional<Spot> turnSpot;
+                  if (const LaneGraph::EdgeLanes* el = lanes->edgeLanes[lane->edge->id]) {
+                    const std::vector<Lane*>& oppLanes = (opp & 1) == 0 ? el->fwd : el->back;
+                    if (!oppLanes.empty()) {
+                      const Lane& to = *oppLanes[0];
+                      projectOnPolyline(to.edge->pl, p.x, p.z, proj);
+                      const double rawS = to.dir > 0 ? proj.s - to.s0 : to.s0 - proj.s;
+                      const double margin = jsMin(3.0, to.len * 0.5);
+                      const double atS = jsMax(margin, jsMin(to.len - margin, rawS));
+                      lanePoint(to, atS, smp);
+                      const double oppYaw = jsAtan2(-smp.tx, -smp.tz);
+                      turnSpot = freeSpot(smp.x, smp.z, oppYaw, 0);
+                      if (!turnSpot) {
+                        const double y = app.world->surfaceAt(smp.x, smp.z, smp.y + 1.5, hit) ? hit.y : smp.y;
+                        turnSpot = Spot{.x = smp.x, .y = y, .z = smp.z, .yaw = oppYaw};
+                      }
+                    }
+                  }
+                  if (!turnSpot) turnSpot = freeSpot(p.x, p.z, p.yaw + PI, 0);
+                  if (turnSpot) {
+                    putOnRoad(*turnSpot);
+                    demo.autoTurned = true;
+                    demo.searchAt = 0;
+                    demo.lost = 0;
+                    camSnap = true;
+                    hud->message(tr("demoTurned", lang));
+                    return;
+                  }
+                }
+              }
+            }
+          }
         }
       }
       if (!ways && !tour && backbone) {
@@ -681,16 +883,22 @@ void Game::updateDemo(double dt, PlayerState& p) {
         if (tour) tour->set = true;
         found = true;
       }
+      if (!found) {
+        if (!gNow) failReason = netGaveUp ? RouteFailReason::NetFailed : RouteFailReason::NetLoading;
+        else if (!tour) failReason = diagnoseNoRoute(*gNow, here, candidates, routeFor);
+        lastRouteFail = failReason;
+      }
     }
     if (!found) {
       // no way there from here (yet): try again shortly – three times –, then give up
       nav->clear();
       demo.searchAt = time + 1;
       demo.lost += 1.2;
-      if (demo.lost > 3) endDemo("lost");
+      if (demo.lost > 3) endDemo("lost", routeFailKey(failReason));
       return;
     }
     demo.lost = 0;
+    lastRouteFail = RouteFailReason::None;
     hud->routeLanes = *nav->routeLanes;
     rules->allowed = allowedAlong(*nav->routeLanes);
   }
@@ -708,6 +916,7 @@ void Game::updateDemo(double dt, PlayerState& p) {
   }
   if (h.done && !last) {
     demo.index++;
+    demo.autoTurned = false;
     nav->clear();
     audio->click("chime");
     hud->message(tr("demoStop", lang, {{"n", demo.index}}));

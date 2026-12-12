@@ -874,7 +874,14 @@ Task<void> BigMap::planIt(dom::El km, dom::El planBtn, dom::El tourBox) {
   if (failed) std::rethrow_exception(failed);
   tour = std::move(planned);
   // (the roads of the whole map are read in the background after the start: until then, a moment's patience)
-  tourNote = tour ? "" : host.roadsKnown() ? t("tourNone") : t("realityLoading");
+  if (tour) {
+    tourNote = "";
+  } else {
+    const std::string whyKey = host.routeFailReason ? host.routeFailReason() : "";
+    if (whyKey == "routeWhy.netLoading") tourNote = t(whyKey);
+    else if (!whyKey.empty()) tourNote = t("tourNone") + " " + t(whyKey);
+    else tourNote = host.roadsKnown() ? t("tourNone") : t("realityLoading");
+  }
   if (tour) showAll(tour->line);
   fillPlan();
   redraw();

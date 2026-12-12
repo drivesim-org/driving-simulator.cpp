@@ -165,6 +165,47 @@ struct RouteFor {
 };
 extern RouteFor routeFor;
 
+/** Optional routing relaxations (used for private-yard access fallback and counterfactual failure diagnosis). */
+struct RouteOptions {
+  /** Allow traversing intermediate RG_NO_ENTRY ways with a steep +1800 s penalty (yard exit/entry only, never as a public shortcut). */
+  bool allowPrivateAccess = false;
+  /** Ignore RouteFor::noMotorway bans. */
+  bool ignoreMotorway = false;
+  /** Ignore RouteFor::noUse vehicle-class bans. */
+  bool ignoreNoUse = false;
+  /** Ignore RouteFor::wayCost closures and penalties. */
+  bool ignoreWayCost = false;
+};
+
+/** Parameterised variants of `quickestTimed` / `quickestToEdge`; when `rf` is null, uses global `routeFor`. */
+std::optional<TimedRoute> quickestTimedOpt(const RouteGraph& g, int start, int goal, const RouteOptions& opt, const RouteFor* rf = nullptr);
+std::optional<std::vector<int>> quickestToEdgeOpt(const RouteGraph& g, int start, int edge, const RouteOptions& opt, const RouteFor* rf = nullptr);
+
+/** Probable cause when no route can be found (for user-facing diagnostics). */
+enum class RouteFailReason {
+  None,
+  OffRoad,
+  NetLoading,
+  NetFailed,
+  DestNoRoad,
+  MotorwayBan,
+  VehicleRestricted,
+  RoadClosed,
+  PrivateAccess,
+  OneWayDeadEnd,
+  Disconnected,
+};
+
+/** i18n key (`routeWhy.*`) describing a RouteFailReason (empty string for RouteFailReason::None). */
+const char* routeFailKey(RouteFailReason r);
+
+/**
+ * Deterministic counterfactual diagnosis when routing from `startWay` to `goalEdges` fails:
+ * relaxes individual restrictions in priority order (MotorwayBan, VehicleRestricted, RoadClosed,
+ * PrivateAccess, OneWayDeadEnd, Disconnected).
+ */
+RouteFailReason diagnoseNoRoute(const RouteGraph& g, int startWay, const std::vector<int>& goalEdges, const RouteFor& rf);
+
 /**
  * The ways of the network one can drive around in: from each of them every
  * other can be reached and it from them, by public roads.  (A village joined

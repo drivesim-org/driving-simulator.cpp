@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Atelier de tuning avec swap VW Passat W8 4.0L et Bi-Turbo, cartographies, aileron et diffuseur, ailes élargies, jantes 18 pouces taille basse, quadruple échappement W8 et combinés filetés.",
   "news.3_0_0.offroad": "Mode expédition tout-terrain boue et neige avec 4x4, 6x6 et 8x8, ornières déformables en direct, glace qui craque, transmission intégrale, blocage de différentiel, boîte courte et treuil en acier.",
   "news.3_0_0.racing": "Course sur circuit et drift au Nürburgring avec le Karussell en béton incliné, 5 adversaires IA, feux de départ, multiplicateurs de drift et synchronisation en ligne.",
-  "news.3_0_0.perf": "Optimisations poussées du moteur de rendu et des shaders pour une fluidité Full HD avec l'univers Poly Haven complet sur puce graphique intégrée."
+  "news.3_0_0.perf": "Optimisations poussées du moteur de rendu et des shaders pour une fluidité Full HD avec l'univers Poly Haven complet sur puce graphique intégrée.",
+  "routeWhy.offRoad": "Le véhicule ne se trouve pas sur une route praticable – rejoins une rue et réessaie.",
+  "routeWhy.netLoading": "Le réseau routier est encore en cours de chargement – attends un instant et réessaie.",
+  "routeWhy.netFailed": "Impossible de charger le réseau routier – vérifie la connexion et réessaie.",
+  "routeWhy.destNoRoad": "Il n’y a aucune route praticable près de la destination choisie.",
+  "routeWhy.motorway": "Le seul itinéraire passe par une autoroute, interdite pour ce véhicule ou ce réglage de trajet.",
+  "routeWhy.restricted": "Les routes sur le trajet sont interdites à ce type de véhicule.",
+  "routeWhy.closed": "Le chemin est bloqué par des travaux ou une fermeture de route.",
+  "routeWhy.private": "Le trajet passe par des voies privées, des cours ou des chemins ruraux fermés au trafic de transit.",
+  "routeWhy.oneWay": "La voie actuelle mène à une impasse ou un sens unique – fais demi-tour et réessaie.",
+  "routeWhy.disconnected": "Le point de départ et la destination se trouvent sur des parties déconnectées du réseau routier."
 }

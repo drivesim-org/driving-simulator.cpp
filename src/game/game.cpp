@@ -812,6 +812,7 @@ Task<void> Game::boot(URLSearchParams q) {
       saveSettings(settings);
     };
     host.roadsKnown = [this] { return routeGraphNow() != nullptr; };
+    host.routeFailReason = [this] { return std::string(routeFailKey(lastRouteFail)); };
     host.tripActive = [this] { return demo != nullptr; };
     host.endTrip = [this] { endDemo("ended"); };
     host.latLon = [](double x, double z) { return worldToLatLon(x, z); };

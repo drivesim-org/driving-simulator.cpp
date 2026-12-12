@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Warsztat tuningu z fabrycznym silnikiem VW Passat W8 4.0L i Bi-Turbo, mapami ECU, spoilerem, dyfuzorem, poszerzeniami, 18-calowymi felgami i poczwórnym wydechem W8.",
   "news.3_0_0.offroad": "Ekspedycja off-road w błocie i śniegu z maszynami 4x4, 6x6 i 8x8, żywymi koleinami, pękającym lodem, napędem wszystkich kół, blokadą, reduktorem i stalową wyciągarką.",
   "news.3_0_0.racing": "Wyścigi i drift na Nürburgringu z pochyłą betonową Karussell, 5 rywalami AI, światłami startowymi, mnożnikami driftu i synchronizacją sieciową.",
-  "news.3_0_0.perf": "Głębokie optymalizacje renderera i shaderów dla płynnego obrazu Full HD z pełnym światem Poly Haven na zintegrowanej grafice."
+  "news.3_0_0.perf": "Głębokie optymalizacje renderera i shaderów dla płynnego obrazu Full HD z pełnym światem Poly Haven na zintegrowanej grafice.",
+  "routeWhy.offRoad": "Pojazd nie stoi na przejezdnej drodze – wjedź na ulicę i spróbuj ponownie.",
+  "routeWhy.netLoading": "Sieć dróg wciąż się ładuje – poczekaj chwilę i spróbuj ponownie.",
+  "routeWhy.netFailed": "Nie udało się wczytać sieci dróg – sprawdź połączenie i spróbuj ponownie.",
+  "routeWhy.destNoRoad": "W pobliżu wybranego celu nie ma przejezdnej drogi.",
+  "routeWhy.motorway": "Jedyna droga prowadzi autostradą, która jest niedozwolona dla tego pojazdu lub ustawień trasy.",
+  "routeWhy.restricted": "Drogi na tej trasie są zamknięte dla tego rodzaju pojazdu.",
+  "routeWhy.closed": "Droga jest zablokowana przez roboty drogowe lub zamknięcie ulicy.",
+  "routeWhy.private": "Trasa prowadzi przez drogi prywatne, podwórka lub drogi polne zamknięte dla ruchu przelotowego.",
+  "routeWhy.oneWay": "Obecny pas prowadzi w ślepą uliczkę lub ulicę jednokierunkową – zawróć i spróbuj ponownie.",
+  "routeWhy.disconnected": "Punkt startowy i cel leżą w niepołączonych częściach sieci drogowej."
 }

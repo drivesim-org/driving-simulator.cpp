@@ -129,9 +129,15 @@ std::optional<std::vector<int>> quickest(const RouteGraph& g, int start, int goa
 }
 
 std::optional<std::vector<int>> quickestToEdge(const RouteGraph& g, int start, int edge) {
+  return quickestToEdgeOpt(g, start, edge, RouteOptions{});
+}
+
+std::optional<std::vector<int>> quickestToEdgeOpt(const RouteGraph& g, int start, int edge, const RouteOptions& opt, const RouteFor* rf) {
+  if (edge < 0) return std::nullopt;
   const size_t w = static_cast<size_t>(edge) * 2;
-  std::optional<TimedRoute> a = g.len[w] > 0 ? quickestTimed(g, start, edge * 2) : std::nullopt;
-  std::optional<TimedRoute> b = g.len[w + 1] > 0 ? quickestTimed(g, start, edge * 2 + 1) : std::nullopt;
+  if (w + 1 >= g.len.size()) return std::nullopt;
+  std::optional<TimedRoute> a = g.len[w] > 0 ? quickestTimedOpt(g, start, edge * 2, opt, rf) : std::nullopt;
+  std::optional<TimedRoute> b = g.len[w + 1] > 0 ? quickestTimedOpt(g, start, edge * 2 + 1, opt, rf) : std::nullopt;
   if (a && b) return a->secs <= b->secs ? std::move(a->ways) : std::move(b->ways);
   if (a) return std::move(a->ways);
   if (b) return std::move(b->ways);
@@ -139,7 +145,13 @@ std::optional<std::vector<int>> quickestToEdge(const RouteGraph& g, int start, i
 }
 
 std::optional<TimedRoute> quickestTimed(const RouteGraph& g, int start, int goal) {
+  return quickestTimedOpt(g, start, goal, RouteOptions{});
+}
+
+std::optional<TimedRoute> quickestTimedOpt(const RouteGraph& g, int start, int goal, const RouteOptions& opt, const RouteFor* rf) {
+  if (start < 0 || start >= g.n || goal < 0 || goal >= g.n) return std::nullopt;
   if (start == goal) return TimedRoute{};
+  const RouteFor& curRf = rf ? *rf : routeFor;
   const size_t n = static_cast<size_t>(g.n);
   std::vector<double> dist(n, JS_INF);
   std::vector<int32_t> prev(n, -1);
@@ -164,13 +176,16 @@ std::optional<TimedRoute> quickestTimed(const RouteGraph& g, int start, int goal
     for (uint32_t k = g.first[w]; k < g.first[w + 1]; k++) {
       const uint32_t t = g.to[k];
       const bool isGoal = static_cast<int>(t) == goal;
-      if (!isGoal && (g.kind[t] & RG_NO_ENTRY) != 0) continue;
-      if (routeFor.noMotorway && !isGoal && g.cls[t] <= MOTORWAY_LINK) continue;
-      if (!isGoal && !g.no.empty() && (g.no[t] & routeFor.noUse) != 0) continue;
-      const double extra = routeFor.wayCost ? routeFor.wayCost(static_cast<int>(t)) : 0;
+      const bool isNoEntry = (g.kind[t] & RG_NO_ENTRY) != 0;
+      if (!isGoal && isNoEntry && !opt.allowPrivateAccess) continue;
+      if (!opt.ignoreMotorway && curRf.noMotorway && !isGoal && g.cls[t] <= MOTORWAY_LINK) continue;
+      if (!opt.ignoreNoUse && !isGoal && !g.no.empty() && (g.no[t] & curRf.noUse) != 0) continue;
+      const double extra = (!opt.ignoreWayCost && curRf.wayCost) ? curRf.wayCost(static_cast<int>(t)) : 0;
       if (extra == JS_INF && !isGoal) continue;
       const double through = !isGoal && (g.kind[t] & RG_ACCESS_ONLY) != 0 ? 240 : 0;
-      const double nd = d + static_cast<double>(g.across[k]) / 6 + static_cast<double>(g.secs[t]) + turnSeconds(g, static_cast<int>(w), k) + through + (extra == JS_INF ? 0 : extra);
+      // Private-access fallback carries a steep +1800 s penalty per RG_NO_ENTRY way so A* never uses private roads as through-shortcuts.
+      const double privPenalty = (!isGoal && isNoEntry) ? 1800.0 : 0.0;
+      const double nd = d + static_cast<double>(g.across[k]) / 6 + static_cast<double>(g.secs[t]) + turnSeconds(g, static_cast<int>(w), k) + through + privPenalty + (extra == JS_INF ? 0 : extra);
       if (nd < dist[t]) {
         dist[t] = nd;
         prev[t] = static_cast<int32_t>(w);
@@ -188,6 +203,115 @@ std::optional<TimedRoute> quickestTimed(const RouteGraph& g, int start, int goal
   route.ways = std::move(ways);
   route.secs = dist[static_cast<size_t>(goal)];
   return route;
+}
+
+const char* routeFailKey(RouteFailReason r) {
+  switch (r) {
+    case RouteFailReason::None: return "";
+    case RouteFailReason::OffRoad: return "routeWhy.offRoad";
+    case RouteFailReason::NetLoading: return "routeWhy.netLoading";
+    case RouteFailReason::NetFailed: return "routeWhy.netFailed";
+    case RouteFailReason::DestNoRoad: return "routeWhy.destNoRoad";
+    case RouteFailReason::MotorwayBan: return "routeWhy.motorway";
+    case RouteFailReason::VehicleRestricted: return "routeWhy.restricted";
+    case RouteFailReason::RoadClosed: return "routeWhy.closed";
+    case RouteFailReason::PrivateAccess: return "routeWhy.private";
+    case RouteFailReason::OneWayDeadEnd: return "routeWhy.oneWay";
+    case RouteFailReason::Disconnected: return "routeWhy.disconnected";
+  }
+  return "routeWhy.disconnected";
+}
+
+RouteFailReason diagnoseNoRoute(const RouteGraph& g, int startWay, const std::vector<int>& goalEdges, const RouteFor& rf) {
+  if (goalEdges.empty()) return RouteFailReason::DestNoRoad;
+  int targetEdge = -1;
+  for (int e : goalEdges) {
+    if (e >= 0 && static_cast<size_t>(e) * 2 + 1 < g.len.size() &&
+        (g.len[static_cast<size_t>(e) * 2] > 0 || g.len[static_cast<size_t>(e) * 2 + 1] > 0)) {
+      targetEdge = e;
+      break;
+    }
+  }
+  if (targetEdge < 0) return RouteFailReason::DestNoRoad;
+  if (startWay < 0 || startWay >= g.n) return RouteFailReason::OffRoad;
+
+  const auto reaches = [&](int fromWay, const RouteOptions& opt) -> bool {
+    return quickestToEdgeOpt(g, fromWay, targetEdge, opt, &rf).has_value();
+  };
+
+  // 1. Motorway restriction (e.g. tractor or tour preference)
+  if (rf.noMotorway && reaches(startWay, RouteOptions{.ignoreMotorway = true})) return RouteFailReason::MotorwayBan;
+  // 2. Vehicle-class restriction (NoUse bits)
+  if (rf.noUse != 0 && reaches(startWay, RouteOptions{.ignoreNoUse = true})) return RouteFailReason::VehicleRestricted;
+  // 3. Active road closure / roadworks (wayCost == Infinity)
+  if (rf.wayCost && reaches(startWay, RouteOptions{.ignoreWayCost = true})) return RouteFailReason::RoadClosed;
+  // 4. Private / farm / courtyard roads (RG_NO_ENTRY)
+  if (reaches(startWay, RouteOptions{.allowPrivateAccess = true})) return RouteFailReason::PrivateAccess;
+
+  // Combined relaxation when private yard access is also required alongside a ban or closure
+  if (rf.noMotorway && reaches(startWay, RouteOptions{.allowPrivateAccess = true, .ignoreMotorway = true})) return RouteFailReason::MotorwayBan;
+  if (rf.noUse != 0 && reaches(startWay, RouteOptions{.allowPrivateAccess = true, .ignoreNoUse = true})) return RouteFailReason::VehicleRestricted;
+  if (rf.wayCost && reaches(startWay, RouteOptions{.allowPrivateAccess = true, .ignoreWayCost = true})) return RouteFailReason::RoadClosed;
+
+  // 5. Wrong direction, cul-de-sac without turnaround, or one-way restriction
+  const int opp = startWay ^ 1;
+  if (opp >= 0 && opp < g.n && g.len[static_cast<size_t>(opp)] > 0) {
+    if (reaches(opp, RouteOptions{}) || reaches(opp, RouteOptions{.allowPrivateAccess = true})) {
+      return RouteFailReason::OneWayDeadEnd;
+    }
+  }
+  {
+    const size_t n = static_cast<size_t>(g.n);
+    const int goalA = targetEdge * 2;
+    const int goalB = targetEdge * 2 + 1;
+    const bool hasRev = g.firstIn.size() == n + 1 && g.from.size() == g.to.size();
+    std::vector<uint32_t> tmpFirstIn;
+    std::vector<uint32_t> tmpFrom;
+    if (!hasRev) {
+      tmpFirstIn.assign(n + 1, 0);
+      for (uint32_t t : g.to) {
+        if (t < n) tmpFirstIn[t + 1]++;
+      }
+      for (size_t w = 0; w < n; w++) tmpFirstIn[w + 1] += tmpFirstIn[w];
+      tmpFrom.assign(g.to.size(), 0);
+      std::vector<uint32_t> fill(tmpFirstIn.begin(), tmpFirstIn.begin() + static_cast<ptrdiff_t>(n));
+      for (size_t w = 0; w < n; w++) {
+        for (uint32_t k = g.first[w]; k < g.first[w + 1]; k++) {
+          if (g.to[k] < n) tmpFrom[fill[g.to[k]]++] = static_cast<uint32_t>(w);
+        }
+      }
+    }
+    const std::vector<uint32_t>& firstIn = hasRev ? g.firstIn : tmpFirstIn;
+    const std::vector<uint32_t>& from = hasRev ? g.from : tmpFrom;
+
+    std::vector<uint8_t> vis(n, 0);
+    std::vector<uint32_t> queue;
+    queue.reserve(256);
+    const auto push = [&](uint32_t v) {
+      if (v < n && !vis[v]) {
+        vis[v] = 1;
+        queue.push_back(v);
+      }
+    };
+    push(static_cast<uint32_t>(startWay));
+    for (size_t head = 0; head < queue.size(); head++) {
+      const uint32_t w = queue[head];
+      if (static_cast<int>(w) == goalA || static_cast<int>(w) == goalB) return RouteFailReason::OneWayDeadEnd;
+      const uint32_t wOpp = w ^ 1u;
+      if (wOpp < n && g.len[wOpp] > 0) push(wOpp);
+      for (uint32_t k = g.first[w]; k < g.first[w + 1]; k++) {
+        const uint32_t t = g.to[k];
+        if (t < n && g.len[t] > 0) push(t);
+      }
+      for (uint32_t p = firstIn[w]; p < firstIn[w + 1]; p++) {
+        const uint32_t u = from[p];
+        if (u < n && g.len[u] > 0) push(u);
+      }
+    }
+  }
+
+  // 6. Disconnected road network component
+  return RouteFailReason::Disconnected;
 }
 
 std::vector<uint8_t> mainWays(const RouteGraph& g) {

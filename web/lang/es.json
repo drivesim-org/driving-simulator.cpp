@@ -3040,5 +3040,15 @@
   "news.3_0_0.tuning": "Taller de tuning con cambio a motor VW Passat W8 4.0L y Bi-Turbo, fases de centralita, alerón y difusor aerodinámico, aletas anchas, llantas de 18 pulgadas, cuatro escapes W8 y suspensión roscada.",
   "news.3_0_0.offroad": "Modo expedición todoterreno con vehículos 4x4, 6x6 y 8x8, roderas deformables en tiempo real, hielo quebradizo, tracción total, bloqueo de diferencial, reductora y cabrestante funcional.",
   "news.3_0_0.racing": "Carreras y derrape en Nürburgring con el Karussell peraltado de hormigón, 5 rivales IA, semáforo de salida, multiplicadores de derrape y sincronización multijugador en línea.",
-  "news.3_0_0.perf": "Optimizaciones profundas del motor gráfico y shaders para mantener fluidez en Full HD con escenarios Poly Haven completos en gráficas integradas."
+  "news.3_0_0.perf": "Optimizaciones profundas del motor gráfico y shaders para mantener fluidez en Full HD con escenarios Poly Haven completos en gráficas integradas.",
+  "routeWhy.offRoad": "El vehículo no está en una vía transitable – sal a una calle e inténtalo de nuevo.",
+  "routeWhy.netLoading": "La red vial todavía se está cargando – espera un momento e inténtalo de nuevo.",
+  "routeWhy.netFailed": "No se pudo cargar la red vial – comprueba la conexión e inténtalo de nuevo.",
+  "routeWhy.destNoRoad": "No hay ninguna vía transitable cerca del destino elegido.",
+  "routeWhy.motorway": "El único camino pasa por una autopista, no permitida para este vehículo o ajuste de ruta.",
+  "routeWhy.restricted": "Las vías del recorrido están cerradas para este tipo de vehículo.",
+  "routeWhy.closed": "El camino está bloqueado por obras o un corte de carretera.",
+  "routeWhy.private": "El recorrido pasa por caminos privados, patios o pistas agrícolas cerrados al tráfico de paso.",
+  "routeWhy.oneWay": "El carril actual lleva a una calle sin salida o de sentido único – da la vuelta e inténtalo de nuevo.",
+  "routeWhy.disconnected": "El origen y el destino están en partes desconectadas de la red vial."
 }
