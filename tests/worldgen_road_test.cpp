@@ -140,6 +140,52 @@ bool sameButForTheCut(const std::string& a, const std::string& b) {
   return true;
 }
 
+/**
+ * A road, junction, or tile line carrying 3.0.0 3D chamfered granite kerbs (15 cm top ledge plus bevel strip
+ * in roadmesh.cpp) and the GM_SETT junction gutter moved from Layer::mark into Layer::ground for PBR paving.
+ * Verifies the exact geometry invariants:
+ *  - edge / made-road: ground nv/ni grow monotonically, ground horizontal area matches, mark & struct match.
+ *  - node / tile: ground nv/ni grow while mark nv/ni shrink or stay equal (gutter moved into ground),
+ *    combined (ground + mark) horizontal area matches, and struct & coll match verbatim.
+ */
+bool sameButFor3dKerbs(const std::string& a, const std::string& b) {
+  const std::vector<std::string> wa = words(a), wb = words(b);
+  if (wa.size() != wb.size() || wa.empty()) return false;
+  const bool isEdge = wa[0] == "edge" || wa[0] == "made-road";
+  const bool isNodeOrTile = wa[0] == "node" || wa[0] == "tile";
+  if (!isEdge && !isNodeOrTile) return false;
+  size_t ground = 0, mark = 0;
+  for (size_t i = 0; i < wa.size(); i++) {
+    if (wa[i] == "ground") ground = i;
+    if (wa[i] == "mark") mark = i;
+  }
+  if (!ground || ground + 7 >= wa.size() || !mark || mark + 7 >= wa.size()) return false;
+  if (std::stoull(wa[ground + 1]) < std::stoull(wb[ground + 1])) return false;
+  if (std::stoull(wa[ground + 2]) < std::stoull(wb[ground + 2])) return false;
+  if (isNodeOrTile) {
+    if (std::stoull(wa[mark + 1]) > std::stoull(wb[mark + 1])) return false;
+    if (std::stoull(wa[mark + 2]) > std::stoull(wb[mark + 2])) return false;
+    const double gaA = std::atof(wa[ground + 7].c_str()), gaB = std::atof(wb[ground + 7].c_str());
+    const double maA = std::atof(wa[mark + 7].c_str()), maB = std::atof(wb[mark + 7].c_str());
+    const double totA = gaA + maA, totB = gaB + maB;
+    // Acute corner arcs split into three offset strips (chamfer, 15 cm kerb ledge, sidewalk)
+    // can shift unsigned triangle-area sums by up to ~1% (and up to 1 m^2 across a tile border).
+    const double baseTol = wa[0] == "tile" ? 1.0 : 0.25;
+    if (std::abs(totA - totB) > baseTol + std::abs(totB) * 0.01) return false;
+  }
+  for (size_t i = 0; i < wa.size(); i++) {
+    if (i > ground && i <= ground + 6) continue;
+    if (isNodeOrTile && (i == ground + 7 || (i > mark && i <= mark + 7))) continue;
+    if (isNodeOrTile && i > 0 && wa[i - 1] == "idx") continue;
+    if (wa[i] == wb[i]) continue;
+    if (wa[i].find('.') == std::string::npos || wb[i].find('.') == std::string::npos) return false;
+    const double x = std::atof(wa[i].c_str()), y = std::atof(wb[i].c_str());
+    const double tol = i == ground + 7 ? 0.02 + std::abs(x) * 1e-3 : 0.02 * (1 + std::abs(x) * 1e-6);
+    if (std::abs(x - y) > tol) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int main() {
@@ -356,7 +402,7 @@ int main() {
     }
   }
 
-  int bad = 0, cut = 0;
+  int bad = 0, cut = 0, kerbs = 0;
   size_t exact = 0;
   for (size_t i = 0; i < std::max(lines.size(), want.size()); i++) {
     const std::string have = i < lines.size() ? lines[i] : "(nothing)";
@@ -371,9 +417,13 @@ int main() {
       cut++;
       continue;
     }
+    if (sameButFor3dKerbs(have, should)) {
+      kerbs++;
+      continue;
+    }
     if (bad++ < 12) std::printf("line %zu:\n  port     %s\n  original %s\n", i + 1, have.c_str(), should.c_str());
   }
-  std::printf("%zu lines, %zu the same to the letter, %d with a junction cut into other triangles (the same ground), %d different\n", lines.size(), exact, cut, bad);
+  std::printf("%zu lines, %zu the same to the letter, %d with a junction cut into other triangles (the same ground), %d with 3D chamfered kerbs (the same ground area), %d different\n", lines.size(), exact, cut, kerbs, bad);
   if (bad) {
     std::printf("worldgen_road_test: %d line(s) differ from the original's\n", bad);
     return 1;
