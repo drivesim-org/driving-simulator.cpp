@@ -69,6 +69,8 @@ struct LandmarkBuildingDef {
   double groundAnchorX = 0.0;
   double groundAnchorZ = 0.0;
   LandmarkMaskBox mask;
+  /** Optional array of surgical XZ boxes overriding single `mask` when a landmark spans spaced monuments without blanking intermediate stock buildings. */
+  std::vector<LandmarkMaskBox> masks;
   /** Optional XZ box masking stock OSM ground & mark meshes when this landmark supplies its own custom ground/plaza deck. */
   LandmarkMaskBox groundMask;
   /** Optional XZ boxes suppressing duplicate stock OSM trees inside custom plazas, turning islands, or forecourts. */

@@ -753,6 +753,12 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
         return false;
       };
       parseBox(item.at("mask"), b.mask);
+      if (const Json& ms = item.at("masks"); ms.isArray()) {
+        for (const Json& mbox : ms.array) {
+          LandmarkMaskBox mb;
+          if (parseBox(mbox, mb)) b.masks.push_back(mb);
+        }
+      }
       parseBox(item.at("groundMask"), b.groundMask);
       if (const Json& ct = item.at("clearTrees"); ct.isArray()) {
         for (const Json& cbox : ct.array) {
@@ -1186,7 +1192,13 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   if (active) {
     for (const BuildingSlot& slot : buildings_) {
       if (slot.loaded && slot.placed && slot.node && slot.node->visible) {
-        if (slot.def.mask.valid()) activeBoxes.push_back(slot.def.mask);
+        if (!slot.def.masks.empty()) {
+          for (const LandmarkMaskBox& mb : slot.def.masks) {
+            if (mb.valid()) activeBoxes.push_back(mb);
+          }
+        } else if (slot.def.mask.valid()) {
+          activeBoxes.push_back(slot.def.mask);
+        }
         if (slot.def.groundMask.valid()) activeGroundBoxes.push_back(slot.def.groundMask);
         for (const LandmarkMaskBox& tb : slot.def.clearTrees) {
           if (tb.valid()) activeTreeBoxes.push_back(tb);
