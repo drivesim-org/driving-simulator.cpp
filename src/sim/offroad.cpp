@@ -188,7 +188,7 @@ const std::vector<OffroadRigDef>& offroadRigs() {
           .axles = 2,
           .winchForceN = 28000.0,
           .snorkelHeight = 1.68,
-          .paintHex = 0x4b5c3e,
+          .paintHex = 0x5d7448,
           .spec = makeOffroadSpec("Euro 4x4 Scout", 2250, 2.85, 1.74, 0.44, 0.30, 0.72, 1.0, 2.45, 4.65, 1.94),
       },
       OffroadRigDef{
@@ -208,7 +208,7 @@ const std::vector<OffroadRigDef>& offroadRigs() {
           .axles = 4,
           .winchForceN = 82000.0,
           .snorkelHeight = 2.70,
-          .paintHex = 0x2c4b6e,
+          .paintHex = 0x3b6796,
           .spec = makeOffroadSpec("Arctic 8x8 Recovery", 10400, 4.85, 2.30, 0.64, 0.38, 1.22, 3.85, 2.85, 8.60, 2.56),
       },
   };
@@ -237,6 +237,34 @@ double OffroadTerrain::trailCenterX(double zl) const {
   if (mapId == "swamp_crossing") return std::sin(zl * 0.045) * 18.0 + std::cos(zl * 0.022) * 8.0;
   if (mapId == "frozen_river") return std::sin(zl * 0.032) * 22.0;
   return std::sin(zl * 0.052) * 15.0 + std::sin(zl * 0.018) * 10.0;
+}
+
+float OffroadTerrain::trailMudWeight(double wx, double wz) const {
+  if (mapId == "frozen_river") return 0.0f;
+  const double xl = wx - originX;
+  const double zl = wz - originZ;
+  const double dTrail = std::abs(xl - trailCenterX(zl));
+  const uint32_t seed = (mapId == "swamp_crossing") ? 2026u : 1011u;
+  // Multi-octave organic trail shoulder variation (eliminates straight geometric corridor seams!)
+  const double nA = smoothNoise(wx * 0.12 + 13.7, wz * 0.12 - 9.3, seed ^ 0x51f15e3u) - 0.5;
+  const double nB = smoothNoise(wx * 0.36 - 4.1, wz * 0.36 + 19.2, seed ^ 0xa24b31u) - 0.5;
+  const double edgeWarp = nA * 2.4 + nB * 0.95;
+
+  if (mapId == "swamp_crossing") {
+    const double bogSpan = (zl > -50.0 && zl < 46.0) ? 1.0 : 0.0;
+    const double coreW = (bogSpan > 0.5) ? 6.2 : 3.2;
+    const double outerW = (bogSpan > 0.5) ? 13.5 : 7.8;
+    const double dEff = dTrail + edgeWarp;
+    const double t = std::clamp((dEff - coreW) / std::max(0.5, outerW - coreW), 0.0, 1.0);
+    return static_cast<float>(1.0 - t * t * (3.0 - 2.0 * t));
+  }
+
+  // "mud_taiga": rich 5.6 m wide core muddy logging track tapering organically over 4.2 m into forest floor & grass
+  const double coreW = 2.8;
+  const double outerW = 7.4;
+  const double dEff = dTrail + edgeWarp;
+  const double t = std::clamp((dEff - coreW) / (outerW - coreW), 0.0, 1.0);
+  return static_cast<float>(1.0 - t * t * (3.0 - 2.0 * t));
 }
 
 void OffroadTerrain::markDirty(int gx, int gz) {
@@ -304,9 +332,14 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
       // Gentle hills outside the trail
       const double bankLift = std::clamp((dTrail - 5.5) * 0.24, 0.0, 5.5) * (0.65 + 0.7 * n1);
       double h = oy + bankLift + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.35;
+      auto smooth01 = [](double a, double b, double x) {
+        const double t = std::clamp((x - a) / std::max(1e-6, b - a), 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+      };
 
       if (map == "frozen_river") {
-        // Deep snow valley crossing a wide rushing frozen river between zl = -22 and zl = +18
+        // Deep snow valley crossing a wide rushing frozen river between zl = -22 and zl = +18 (smooth valley banks!)
+        const double riverBlend = smooth01(-28.0, -21.5, zl) * (1.0 - smooth01(17.5, 24.0, zl));
         const bool inRiver = (zl > -22.0 && zl < 18.0);
         if (inRiver) {
           const double edge = std::min(zl + 22.0, 18.0 - zl);
@@ -331,6 +364,8 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
         } else {
           c.surface = OffroadSurface::DeepSnow;
           if (dTrail < 5.0) h = oy + 0.30 + (n2 - 0.5) * 0.22;
+          // Smoothly slope tall snow hills down into the river gorge (zero cliff walls)
+          h = h * (1.0 - riverBlend * 0.85) + (oy + 0.22) * (riverBlend * 0.85);
         }
       } else if (map == "swamp_crossing") {
         // Low waterlogged peat bog with deep suction pits & short corduroy log bridge around zl = -5..+5
@@ -340,7 +375,9 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
           c.surface = OffroadSurface::LogBridge;
         } else if (zl > -48.0 && zl < 44.0 && dTrail < 14.0) {
           const double bogDip = 0.28 + 0.36 * n1;
-          h = oy - bogDip + (n2 - 0.5) * 0.20;
+          const double bogEdge = smooth01(6.5, 14.0, dTrail);
+          const double bogH = oy - bogDip + (n2 - 0.5) * 0.20;
+          h = bogH * (1.0 - bogEdge * 0.72) + h * (bogEdge * 0.72);
           c.waterY = static_cast<float>(oy - 0.42);
           c.surface = (dTrail < 7.5 || n1 > 0.48) ? OffroadSurface::DeepSwamp : OffroadSurface::Mud;
           c.rutDepth = static_cast<float>((dTrail < 4.0) ? 0.08 * n2 : 0.0);
@@ -348,7 +385,8 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
           c.surface = (dTrail < 6.5) ? OffroadSurface::Mud : OffroadSurface::Dirt;
         }
       } else {
-        // "mud_taiga": MudRunner classic! Deep mud pits, shallow creek crossing at zl = -14..-2, hill climbs
+        // "mud_taiga": MudRunner classic! Deep mud pits, shallow creek crossing at zl = -14..-2, rolling valley hills
+        const double creekGorge = smooth01(-22.0, -14.5, zl) * (1.0 - smooth01(-1.5, 6.0, zl));
         const bool inCreek = (zl > -15.0 && zl < -1.0);
         if (inCreek) {
           const double edge = std::min(zl + 15.0, -1.0 - zl);
@@ -356,28 +394,31 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
           c.waterY = static_cast<float>(oy - 0.22);
           c.flowX = 1.9f;
           c.surface = OffroadSurface::RiverBed;
-        } else if (dTrail < 6.2) {
-          // Smoothly blended deep mud pits, corduroy log bridge, and rolling forest logging tracks (zero abrupt step cliffs!)
-          auto smooth01 = [](double a, double b, double x) {
-            const double t = std::clamp((x - a) / std::max(1e-6, b - a), 0.0, 1.0);
-            return t * t * (3.0 - 2.0 * t);
-          };
+        } else {
+          // Smoothly slope valley hillsides down toward the creek gorge (zero vertical shear walls in background!)
           const double pitS = smooth01(12.0, 18.0, zl) * (1.0 - smooth01(38.0, 44.0, zl));
           const double pitN = smooth01(-54.0, -48.0, zl) * (1.0 - smooth01(-28.0, -22.0, zl));
           const double pitBlend = std::max(pitS, pitN);
+          const double trailSoft = 1.0 - smooth01(4.2, 8.2, dTrail);
           const bool corduroy = (zl > -20.0 && zl <= -15.0 && dTrail < 2.9);
           if (corduroy) {
             h = oy + 0.14;
             c.surface = OffroadSurface::LogBridge;
           } else {
-            const double hillY = oy + 0.30 + std::sin(zl * 0.06) * 1.05 + (n2 - 0.5) * 0.20;
-            const double pitY = oy + 0.10 + (n2 - 0.5) * 0.16;
-            h = hillY * (1.0 - pitBlend) + pitY * pitBlend;
+            const double hillY = oy + 0.30 + std::sin(zl * 0.06) * 0.85 + (n2 - 0.5) * 0.20;
+            const double pitY = oy + 0.10 + (n2 - 0.5) * 0.14;
+            const double trailY = hillY * (1.0 - pitBlend) + pitY * pitBlend;
+            h = h * (1.0 - trailSoft) + trailY * trailSoft;
+            // Taper outer bank elevation smoothly down to creek bank level near zl = -15..-1
+            h = h * (1.0 - creekGorge * 0.88) + (oy + 0.16) * (creekGorge * 0.88);
             c.waterY = static_cast<float>(oy - 10.0);
-            c.surface = (pitBlend > 0.5 && n1 > 0.62) ? OffroadSurface::DeepSwamp : OffroadSurface::Mud;
+            const double edgeNoise = (n1 - 0.5) * 2.0 + (n2 - 0.5) * 0.7;
+            if (dTrail + edgeNoise < 6.4) {
+              c.surface = (pitBlend > 0.65 && n1 > 0.72) ? OffroadSurface::DeepSwamp : OffroadSurface::Mud;
+            } else {
+              c.surface = OffroadSurface::Dirt;
+            }
           }
-        } else {
-          c.surface = OffroadSurface::Dirt;
         }
       }
       c.baseH = static_cast<float>(h);
@@ -783,31 +824,40 @@ double OffroadTerrain::sculptWheelPatch(double wx, double wz, double fwdX, doubl
           } else {
             col.compaction = std::min(1.0f, col.compaction + static_cast<float>(0.32 * dt * w));
           }
-          col.treadStamp = std::min(1.0f, col.treadStamp + static_cast<float>(0.90 * wu * wv));
+          col.treadStamp = std::min(1.0f, col.treadStamp + static_cast<float>(1.05 * wu * wv));
           col.treadAngle = treadHeading;
           localMaxRut = std::max(localMaxRut, static_cast<double>(col.rutDepth()));
         }
       } else if (candCount < static_cast<int>(cands.size())) {
-        // Subtle organic clumpy mud variation on extruded berms (0.82 .. 1.18)
-        const double clump = 0.84 + 0.32 * smoothNoise(cx * 2.1 + 7.0, cz * 2.1 - 3.0, 5113u);
+        // Stamp subtle lug shear impressions onto the wet lower inner/outer rut shoulder walls above the puddle waterline!
+        if (std::abs(u) <= cutHalfW + 0.24 && std::abs(v) <= cutHalfL) {
+          const double shW = 1.0 - std::clamp((std::abs(u) - cutHalfW) / 0.24, 0.0, 1.0);
+          col.treadStamp = std::min(1.0f, col.treadStamp + static_cast<float>(0.68 * shW));
+          col.treadAngle = treadHeading;
+          col.dirty = 1;
+          markVoxelDirty(lx, lz);
+        }
+        // Multi-octave organic clumpy clay variation on extruded berms (0.74 .. 1.28)
+        const double clump = 0.76 + 0.34 * smoothNoise(cx * 2.1 + 7.0, cz * 2.1 - 3.0, 5113u) +
+                             0.16 * smoothNoise(cx * 4.9 - 2.0, cz * 4.9 + 11.0, 8231u);
         double weight = 0.0;
         // Zone A: Outer sidewall extruded berm (broad soft shoulder)
         if (u > cutHalfW && u <= cutHalfW + 0.54 && std::abs(v) <= cutHalfL + 0.20) {
           const double tLat = std::sin(PI_V * std::clamp((u - cutHalfW) / 0.54, 0.0, 1.0));
           const double tLon = 1.0 - std::max(0.0, std::abs(v) - cutHalfL) / 0.20;
-          weight = 0.44 * (0.20 + 0.80 * tLat) * tLon * clump;
+          weight = 0.43 * (0.20 + 0.80 * tLat) * tLon * clump;
         }
         // Zone B: Inner sidewall / raised central crown ridge between left & right tracks
         else if (u < -cutHalfW && u >= -(cutHalfW + 0.62) && std::abs(v) <= cutHalfL + 0.20) {
           const double tLat = std::sin(PI_V * std::clamp((-u - cutHalfW) / 0.62, 0.0, 1.0));
           const double tLon = 1.0 - std::max(0.0, std::abs(v) - cutHalfL) / 0.20;
-          weight = 0.42 * (0.20 + 0.80 * tLat) * tLon * clump;
+          weight = 0.41 * (0.20 + 0.80 * tLat) * tLon * clump;
         }
         // Zone C: Forward bow wave pushed ahead of the rolling tire
         else if (v > cutHalfL && v <= cutHalfL + 0.45 && std::abs(u) <= cutHalfW + 0.20) {
           const double tLon = std::sin(PI_V * std::clamp((v - cutHalfL) / 0.45, 0.0, 1.0));
           const double tLat = 1.0 - std::max(0.0, std::abs(u) - cutHalfW) / 0.20;
-          weight = 0.14 * (0.25 + 0.75 * tLon) * tLat * clump;
+          weight = 0.16 * (0.25 + 0.75 * tLon) * tLat * clump;
         }
         if (weight > 1e-4) {
           cands[static_cast<size_t>(candCount++)] = BermCand{lx, lz, static_cast<float>(weight)};
@@ -823,7 +873,7 @@ double OffroadTerrain::sculptWheelPatch(double wx, double wz, double fwdX, doubl
       float wSum = 0.0f;
       for (int k = 0; k < candCount; k++) {
         const VoxelColumn& dst = voxelAt(cands[static_cast<size_t>(k)].lx, cands[static_cast<size_t>(k)].lz);
-        const float cap = dst.baseThickness + 0.20f;
+        const float cap = dst.baseThickness + 0.25f;
         if (dst.mudThickness < cap - 1e-5f) wSum += cands[static_cast<size_t>(k)].w;
       }
       if (wSum <= 1e-6f) break;
@@ -831,7 +881,7 @@ double OffroadTerrain::sculptWheelPatch(double wx, double wz, double fwdX, doubl
       for (int k = 0; k < candCount; k++) {
         const BermCand& c = cands[static_cast<size_t>(k)];
         VoxelColumn& dst = voxelAt(c.lx, c.lz);
-        const float cap = dst.baseThickness + 0.20f;
+        const float cap = dst.baseThickness + 0.25f;
         const float room = cap - dst.mudThickness;
         if (room <= 1e-5f) continue;
         const float dAdd = std::min(room, remaining * (c.w / wSum));
@@ -1506,32 +1556,35 @@ void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMa
         v.extForce[2] -= v.vel[2] * dragK * 0.25;
       }
 
-      // Tangential 3D volumetric mud/snow clods flung off spinning tires proportional to wheelOmega * sinkage
+      // Tangential mud flecks & fine spray ejected cleanly from the rear lower quadrant of each spinning tire
       const double flingIntensity = wheelSpd * (0.35 + localRut * 4.0);
       if (outSpray && wheelSpd > 1.3 && (slip > 0.35 || localRut > 0.05)) {
         const double rearX = -wFwdX;
         const double rearZ = -wFwdZ;
-        const double ejectSpd = std::clamp(wheelSpd * 0.62, 1.4, 9.5);
-        const double liftSpd = std::clamp(1.6 + flingIntensity * 0.55, 1.5, 5.2);
-        // Volumetric 3D clod chunk
+        const double ejectSpd = std::clamp(wheelSpd * 0.58, 1.4, 7.8);
+        const double liftSpd = std::clamp(1.15 + flingIntensity * 0.36, 1.1, 3.4);
+        const double spawnX = wh.hx + rearX * v.spec.wheelRadius * 0.76 + wSideOutX * 0.06;
+        const double spawnY = wh.hy - v.spec.wheelRadius * 0.42;
+        const double spawnZ = wh.hz + rearZ * v.spec.wheelRadius * 0.76 + wSideOutZ * 0.06;
+        // Compact angular mud/snow fleck burst
         outSpray->push_back(OffroadSprayEvent{
-            wh.hx + rearX * v.spec.wheelRadius * 0.55,
-            wh.hy - v.spec.wheelRadius * 0.18,
-            wh.hz + rearZ * v.spec.wheelRadius * 0.55,
-            rearX * ejectSpd + wSideOutX * 0.75,
+            spawnX,
+            spawnY,
+            spawnZ,
+            rearX * ejectSpd + wSideOutX * 0.32,
             liftSpd,
-            rearZ * ejectSpd + wSideOutZ * 0.75,
+            rearZ * ejectSpd + wSideOutZ * 0.32,
             c.surface,
             static_cast<float>(wh.omega),
             static_cast<float>(std::max(0.06, localRut)),
             true});
-        // Secondary fine spray mist when spinning hard
-        if (slip > 0.75) {
+        // Fine wet mud mist / snow plume droplets trailing off the spinning tire arc
+        if (slip > 0.55 || localRut > 0.08) {
           outSpray->push_back(OffroadSprayEvent{
-              wh.hx, wh.hy - v.spec.wheelRadius * 0.35, wh.hz,
-              -v.vel[0] * 0.25 + rearX * ejectSpd * 0.45,
-              1.4 + wheelSpd * 0.25,
-              -v.vel[2] * 0.25 + rearZ * ejectSpd * 0.45,
+              spawnX, spawnY + 0.06, spawnZ,
+              -v.vel[0] * 0.20 + rearX * ejectSpd * 0.55 + wSideOutX * 0.22,
+              0.95 + wheelSpd * 0.22,
+              -v.vel[2] * 0.20 + rearZ * ejectSpd * 0.55 + wSideOutZ * 0.22,
               c.surface,
               static_cast<float>(wh.omega),
               static_cast<float>(localRut),

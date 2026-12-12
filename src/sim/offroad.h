@@ -244,6 +244,10 @@ class OffroadTerrain : public Ground {
 
   double worldX(int gx) const { return originX + (static_cast<double>(gx) - GRID_N * 0.5) * CELL_M; }
   double worldZ(int gz) const { return originZ + (static_cast<double>(gz) - GRID_N * 0.5) * CELL_M; }
+  /** Trail centerline local X offset at local Z `zl` (for smooth continuous visual & prop placement). */
+  double trailCenterX(double zl) const;
+  /** Smooth continuous `[0, 1]` organic mud-track weight at world `(wx, wz)` (eliminates coarse grid seams). */
+  float trailMudWeight(double wx, double wz) const;
 
  private:
   void markDirty(int gx, int gz);
@@ -252,7 +256,6 @@ class OffroadTerrain : public Ground {
   void saveColumnToChunk(int ix, int iz, const VoxelColumn& col);
   void applyChunkOverlay(int ix, int iz, VoxelColumn& col);
   void evictOldChunks();
-  double trailCenterX(double zl) const;
   double seepageTableY(double wx, double wz, const VoxelColumn& col, double coarseWaterY) const;
   void applyBellyDrag(Vehicle& v, double dt);
 
