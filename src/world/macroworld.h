@@ -92,7 +92,7 @@ bool parseTileKey(std::string_view key, int& ix, int& iz);
 
 /**
  * Deterministic collision-free global ID encoding for macro-cell road elements
- * (nodes, edges, lanes, controllers), page-aligned to Sparse<T>::PAGE_SIZE (4096)
+ * (nodes, edges, lanes, controllers), page-aligned to Sparse<T>::kPageSize (4096)
  * so evicting a macro-cell reclaims 100% of its Sparse<T> pages.
  *
  * Primary pan-Eurasian frame: mx, mz in [-256 .. +255] (8,192 x 8,192 km),

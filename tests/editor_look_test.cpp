@@ -348,7 +348,7 @@ void look() {
     CHECK(fs.find("fsPhWallLight( vFsStyle.x, vFsUvd, fsGlass, diffuseColor.rgb );") != std::string::npos && fs.find("r = mix( r, 0.05, glass )") == std::string::npos && fs.find("fsPhRough = clamp( mix( r, 0.05, glass )") != std::string::npos && fs.find("ao = mix( 0.45, 1.0, smoothstep( 0.0, 1.8, above ) );") != std::string::npos,
           "look-1: glass smooth, the wall's foot and its eaves shaded");
     CHECK(samplers(fs) <= 14, "look-1: the buildings' shader takes at most 14 textures of the look (%zu)", samplers(fs));
-    CHECK(fs.find("vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );") != std::string::npos && fs.find("fsPhDetail( fsPhBrick") != std::string::npos && fs.find("fsPhDetail( fsPhRoofTiles") != std::string::npos && fs.find("style > 9.5") != std::string::npos, "walls and roofs take their kind's detail: brick, plaster, concrete; tiles, flat, metal");
+    CHECK(fs.find("vec3 c = fsPhWall( base + grain, style, uvd, wp, dist );") != std::string::npos && fs.find("fsPhWallTint( fsPhBrick") != std::string::npos && fs.find("fsPhWallTint( fsPhRoofTiles") != std::string::npos && fs.find("style > 9.5") != std::string::npos, "walls and roofs take their kind's detail: brick, plaster, concrete; tiles, flat, metal");
   }
   // the season gives the ground another shader: the look is put on that one
   {

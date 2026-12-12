@@ -42,7 +42,7 @@ namespace fs {
  * Owning sparse associative array indexed by non-negative 64-bit integer IDs (`int64_t`).
  *
  * Key decomposition:
- * - `PAGE_SHIFT = 12` -> `PAGE_SIZE = 4096` slots per page (`PAGE_MASK = 0xFFF`).
+ * - `kPageShift = 12` -> `kPageSize = 4096` slots per page (`kPageMask = 0xFFF`).
  * - Given `i >= 0`, `pi = uint64_t(i) >> 12` selects the page in `pages_`, and
  *   `si = uint64_t(i) & 0xFFF` indexes `Page::slots[si]`.
  *
@@ -58,14 +58,15 @@ namespace fs {
 template <class T>
 class Sparse {
  public:
-  /** Bit shift and dimensions of each fixed-size 4096-slot sparse directory page. */
-  static constexpr size_t PAGE_SHIFT = 12;
-  static constexpr size_t PAGE_SIZE = size_t{1} << PAGE_SHIFT;
-  static constexpr size_t PAGE_MASK = PAGE_SIZE - 1;
+  /** Bit shift and dimensions of each fixed-size 4096-slot sparse directory page.
+   *  Named kPage* (not PAGE_SIZE) to avoid musl/Emscripten <limits.h> macro collision. */
+  static constexpr size_t kPageShift = 12;
+  static constexpr size_t kPageSize = size_t{1} << kPageShift;
+  static constexpr size_t kPageMask = kPageSize - 1;
 
   /** One 4096-entry page; automatically reclaimed when `used` reaches 0. */
   struct Page {
-    std::array<std::unique_ptr<T>, PAGE_SIZE> slots{};
+    std::array<std::unique_ptr<T>, kPageSize> slots{};
     size_t used = 0;
   };
 
@@ -107,13 +108,13 @@ class Sparse {
   T* operator[](int64_t i) const {
     if (i < 0) return nullptr;
     const uint64_t k = static_cast<uint64_t>(i);
-    const uint64_t pi = k >> PAGE_SHIFT;
-    if (pi == lastPi_ && lastPage_) return lastPage_->slots[static_cast<size_t>(k & PAGE_MASK)].get();
+    const uint64_t pi = k >> kPageShift;
+    if (pi == lastPi_ && lastPage_) return lastPage_->slots[static_cast<size_t>(k & kPageMask)].get();
     const auto it = pages_.find(pi);
     if (it == pages_.end() || !it->second) return nullptr;
     lastPi_ = pi;
     lastPage_ = it->second.get();
-    return lastPage_->slots[static_cast<size_t>(k & PAGE_MASK)].get();
+    return lastPage_->slots[static_cast<size_t>(k & kPageMask)].get();
   }
 
   /** `a.length`: one more than the highest number that was ever used (64-bit safe on WASM32) */
@@ -141,8 +142,8 @@ class Sparse {
     if (i < 0) return nullptr;
     const uint64_t k = static_cast<uint64_t>(i);
     if (k + 1 > size_) size_ = k + 1;
-    const uint64_t pi = k >> PAGE_SHIFT;
-    const size_t si = static_cast<size_t>(k & PAGE_MASK);
+    const uint64_t pi = k >> kPageShift;
+    const size_t si = static_cast<size_t>(k & kPageMask);
     if (!object) {
       const auto it = pages_.find(pi);
       if (it != pages_.end() && it->second) {
@@ -196,11 +197,11 @@ class Sparse {
   std::unique_ptr<T> take(int64_t i) {
     if (i < 0) return nullptr;
     const uint64_t k = static_cast<uint64_t>(i);
-    const uint64_t pi = k >> PAGE_SHIFT;
+    const uint64_t pi = k >> kPageShift;
     const auto it = pages_.find(pi);
     if (it == pages_.end() || !it->second) return nullptr;
     Page* page = it->second.get();
-    const size_t si = static_cast<size_t>(k & PAGE_MASK);
+    const size_t si = static_cast<size_t>(k & kPageMask);
     auto& slot = page->slots[si];
     if (!slot) return nullptr;
     std::unique_ptr<T> out = std::move(slot);
@@ -258,7 +259,7 @@ class Sparse {
           curPage_ = (it != owner_->pages_.end()) ? it->second.get() : nullptr;
         }
         if (curPage_ && curPage_->used > 0) {
-          while (si_ < PAGE_SIZE) {
+          while (si_ < kPageSize) {
             if (curPage_->slots[si_]) return;
             ++si_;
           }
