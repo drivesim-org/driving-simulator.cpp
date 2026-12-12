@@ -573,6 +573,54 @@ void testHyperVelocityCatastrophicDestruction() {
     CHECK(dRoofAC.y < -0.14 && dRoofAC.z > 0.16 && cas.brokenBeams >= 4,
           "250 km/h wall: A-pillar/roof collapse (JB_ROOF_A_C dY=%.3f m, dZ=+%.3f m, brokenBeams=%d)",
           dRoofAC.y, dRoofAC.z, cas.brokenBeams);
+
+    // Verify longitudinal frame rails (Laengstraeger) physically buckle/fold upward & outward and NEVER spear ahead of the wall!
+    const Vector3 dRailL = dmg.jbeam().nodeDisplacement(JB_F_RAIL_L);
+    const Vector3 dRailR = dmg.jbeam().nodeDisplacement(JB_F_RAIL_R);
+    CHECK(dRailL.y > 0.10 && dRailR.y > 0.10 && dRailL.x < -0.05 && dRailR.x > 0.05,
+          "250 km/h wall: JBeam front longitudinal rails Euler-buckle upward & outward (L=[%.2f,+%.2f,+%.2f], R=[+%.2f,+%.2f,+%.2f])",
+          dRailL.x, dRailL.y, dRailL.z, dRailR.x, dRailR.y, dRailR.z);
+
+    // Inspect rendered 3D rail meshes ('damage:railL' / 'damage:railR') for real Z/V-fold geometry & zero forward protrusion!
+    {
+      auto findMesh = [&](const char* name) -> std::shared_ptr<Mesh> {
+        std::shared_ptr<Mesh> found;
+        std::function<void(const ObjectPtr&)> walk = [&](const ObjectPtr& o) {
+          if (!o || found) return;
+          if (o->type == ObjectType::Mesh && o->name == name) {
+            found = std::static_pointer_cast<Mesh>(o);
+            return;
+          }
+          for (const ObjectPtr& ch : o->children) walk(ch);
+        };
+        walk(car.root);
+        return found;
+      };
+      auto railL = findMesh("damage:railL");
+      auto railR = findMesh("damage:railR");
+      double railMinZ = 1e9, railYMin = 1e9, railYMax = -1e9, railXSpan = 0.0;
+      if (railL && railL->geometry) {
+        if (AttrPtr p = railL->geometry->getAttribute("position")) {
+          double xLo = 1e9, xHi = -1e9;
+          for (size_t i = 0; i < p->count(); i++) {
+            const double wx = railL->position.x + p->getX(i);
+            const double wy = railL->position.y + p->getY(i);
+            const double wz = railL->position.z + p->getZ(i);
+            railMinZ = std::min(railMinZ, wz);
+            railYMin = std::min(railYMin, wy);
+            railYMax = std::max(railYMax, wy);
+            xLo = std::min(xLo, wx);
+            xHi = std::max(xHi, wx);
+          }
+          railXSpan = xHi - xLo;
+        }
+      }
+      const double bumpLPosZ = dmg.jbeam().nodes()[JB_F_BUMP_CL].pos.z;
+      const double railYSpan = railYMax - railYMin;
+      CHECK(railL && railR && railYSpan > 0.24 && railXSpan > 0.16 && railMinZ >= bumpLPosZ - 0.02,
+            "250 km/h wall: 3D longitudinal rails fold/buckle (ySpan=%.2f m, xSpan=%.2f m) with ZERO forward nose protrusion (railMinZ=%.2f >= bumpZ=%.2f)",
+            railYSpan, railXSpan, railMinZ, bumpLPosZ);
+    }
     CHECK(dmg.activeDebrisCount() >= 4 && dmg.detachedWheelCount() >= 2 &&
               dmg.panelStage(PanelSlot::FrontBumper) == PanelStage::Detached &&
               dmg.panelStage(PanelSlot::Hood) == PanelStage::Detached && dmg.radiatorRuptured() &&
@@ -633,6 +681,34 @@ void testHyperVelocityCatastrophicDestruction() {
               dmg.activeDebrisCount() == 0 && dmg.detachedWheelCount() == 0 && dmg.activePuddleCount() == 0,
           "250 km/h KeyT repair restores exact 0.000 mm factory state (nodeErr=%.1e, vertErr=%.1e, norErr=%.1e)",
           maxNodeErr, maxVertErr, maxNorErr);
+
+    // Confirm folded 3D longitudinal rails also straighten back to exact factory box dimensions on KeyT repair!
+    {
+      std::shared_ptr<Mesh> railL;
+      std::function<void(const ObjectPtr&)> walk = [&](const ObjectPtr& o) {
+        if (!o || railL) return;
+        if (o->type == ObjectType::Mesh && o->name == "damage:railL") {
+          railL = std::static_pointer_cast<Mesh>(o);
+          return;
+        }
+        for (const ObjectPtr& ch : o->children) walk(ch);
+      };
+      walk(car.root);
+      double yLo = 1e9, yHi = -1e9, xLo = 1e9, xHi = -1e9;
+      if (railL && railL->geometry) {
+        if (AttrPtr p = railL->geometry->getAttribute("position")) {
+          for (size_t i = 0; i < p->count(); i++) {
+            xLo = std::min(xLo, p->getX(i));
+            xHi = std::max(xHi, p->getX(i));
+            yLo = std::min(yLo, p->getY(i));
+            yHi = std::max(yHi, p->getY(i));
+          }
+        }
+      }
+      CHECK(railL && std::abs((yHi - yLo) - 0.095) < 1e-5 && std::abs((xHi - xLo) - 0.080) < 1e-5,
+            "250 km/h KeyT repair restores straight factory 3D longitudinal rails (xSpan=%.4f, ySpan=%.4f)",
+            xHi - xLo, yHi - yLo);
+    }
   }
 
   // 220 km/h Rigid Pole catastrophic V-wrap & wheel shear
@@ -665,6 +741,389 @@ void testHyperVelocityCatastrophicDestruction() {
     CHECK(dmg.detachedWheelCount() >= 2 && dmg.activeDebrisCount() >= 4,
           "220 km/h rigidPole rips off front wheels (%zu) & scatters tumbling debris (%zu)",
           dmg.detachedWheelCount(), dmg.activeDebrisCount());
+
+    // Verify front aluminum crash crossbeam bends into a real V-shape around the penetrating steel pole!
+    {
+      std::shared_ptr<Mesh> fBeam;
+      std::function<void(const ObjectPtr&)> walk = [&](const ObjectPtr& o) {
+        if (!o || fBeam) return;
+        if (o->type == ObjectType::Mesh && o->name == "damage:frontBeam") {
+          fBeam = std::static_pointer_cast<Mesh>(o);
+          return;
+        }
+        for (const ObjectPtr& ch : o->children) walk(ch);
+      };
+      walk(car.root);
+      double centerZ = -1e9, outerZ = 1e9;
+      if (fBeam && fBeam->geometry) {
+        if (AttrPtr p = fBeam->geometry->getAttribute("position")) {
+          for (size_t i = 0; i < p->count(); i++) {
+            const double wx = fBeam->position.x + p->getX(i);
+            const double wz = fBeam->position.z + p->getZ(i);
+            if (std::abs(wx) < 0.15) centerZ = std::max(centerZ, wz);
+            if (std::abs(wx) > 0.35) outerZ = std::min(outerZ, wz);
+          }
+        }
+      }
+      CHECK(fBeam && (centerZ - outerZ) > 0.30,
+            "220 km/h rigidPole bends 3D front crash crossbeam into V-wrap (centerZ=%.2f m, outerZ=%.2f m, bend=%.2f m)",
+            centerZ, outerZ, centerZ - outerZ);
+    }
+  }
+}
+
+void testDestructionV4CockpitDebrisAndMultiVehicle() {
+  std::printf("\n7. Destruction v4: Cockpit SRS Airbag, Rolling Debris, Expanding Puddles & Multi-Vehicle Support\n");
+
+  // (a) Driver SRS steering-wheel airbag threshold (<35 km/h stays stowed; >35 km/h deploys + hood tent; KeyT stows)
+  {
+    PlayerCar car;
+    VehicleHealth h;
+    VehicleDamageRig dmg;
+    dmg.attachTo(&car, 4.70, 1.75, 1.46, 1520.0);
+
+    LocalImpact lowHit{.lx = 0.0, .ly = 0.50, .lz = -2.30, .nx = 0, .ny = 0, .nz = 1,
+                       .speed = 6.9, .impulse = 1520.0 * 6.9, .geometry = ImpactGeometry::FlatWall};  // 25 km/h
+    h.applyImpact(lowHit, 4.70, 1.75, 1.46);
+    dmg.onImpact(lowHit, h, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, -6.9), 0xf4f4f0);
+    double now = 0.0;
+    for (int i = 0; i < 40; i++) {
+      now += 0.005;
+      dmg.step(h, Vector3(0, 0, 0), Quaternion(), 0.005, now, [](double, double) { return 0.0; });
+    }
+    CHECK(!dmg.airbagDeployed() && !h.airbagDeployed,
+          "25 km/h bumper bump keeps SRS airbag stowed (rig=%d, health=%d)",
+          dmg.airbagDeployed() ? 1 : 0, h.airbagDeployed ? 1 : 0);
+
+    // 68 km/h frontal wall crash -> deploys airbag, cracks multi-ring windshield & folds hood into lower POV
+    LocalImpact hiHit{.lx = 0.0, .ly = 0.52, .lz = -2.30, .nx = 0, .ny = 0, .nz = 1,
+                      .speed = 18.9, .impulse = 1520.0 * 18.9, .geometry = ImpactGeometry::FlatWall};
+    h.applyImpact(hiHit, 4.70, 1.75, 1.46);
+    dmg.onImpact(hiHit, h, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, -18.9), 0xf4f4f0);
+    for (int i = 0; i < 80; i++) {
+      now += 0.005;
+      dmg.step(h, Vector3(0, 0, 0), Quaternion(), 0.005, now, [](double, double) { return 0.0; });
+    }
+    CHECK(dmg.airbagDeployed() && h.airbagDeployed && dmg.airbagInflation() > 0.85 &&
+              h.windscreenCrack > 0.40 && dmg.jbeam().cascade().hoodTentLift > 0.10,
+          "68 km/h crash deploys SRS airbag (inflate=%.2f), shatters windscreen (%.2f) & tents hood (+%.2f m)",
+          dmg.airbagInflation(), h.windscreenCrack, dmg.jbeam().cascade().hoodTentLift);
+
+    h.repairAll();
+    dmg.repair();
+    CHECK(!dmg.airbagDeployed() && !h.airbagDeployed && dmg.airbagInflation() == 0.0,
+          "KeyT repair stows SRS airbag cleanly");
+  }
+
+  // (b) Physics-driven rolling wheels & expanding glossy coolant/oil puddles at 165 km/h
+  {
+    PlayerCar car;
+    VehicleHealth h;
+    VehicleDamageRig dmg;
+    dmg.attachTo(&car, 4.70, 1.75, 1.46, 1520.0);
+
+    const double v165 = 165.0 / 3.6;
+    LocalImpact imp{.lx = 0.0, .ly = 0.52, .lz = -2.32, .nx = 0, .ny = 0, .nz = 1,
+                    .speed = v165, .impulse = 1520.0 * v165, .geometry = ImpactGeometry::FlatWall};
+    h.applyImpact(imp, 4.70, 1.75, 1.46);
+    dmg.onImpact(imp, h, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, 1.2), 0xf4f4f0);
+
+    double now = 0.0;
+    double puddleEarly = 0.0;
+    for (int i = 0; i < 240; i++) {
+      now += 0.005;
+      dmg.step(h, Vector3(0, 0, 0), Quaternion(), 0.005, now, [](double, double) { return 0.0; });
+      dmg.syncToHealth(h);
+      if (i == 18 && dmg.activePuddleCount() > 0) puddleEarly = dmg.maxPuddleScale();
+    }
+    const double puddleLate = dmg.maxPuddleScale();
+    const double rollDist = dmg.maxDebrisDistanceFrom(Vector3(0, 0, 0));
+    CHECK(rollDist > 2.5 && dmg.detachedWheelCount() >= 2,
+          "Rolling wheel & tumbling debris scatter realistically across asphalt (maxDist=%.2f m, wheels=%zu)",
+          rollDist, dmg.detachedWheelCount());
+    CHECK(puddleEarly > 0.30 && puddleLate > puddleEarly + 0.25 && puddleLate > 0.72,
+          "Glossy fluid puddles expand smoothly over time (early=%.2f -> late=%.2f)", puddleEarly, puddleLate);
+  }
+
+  // (c) Multi-vehicle JBeam mass/stiffness scaling (Polo III, Passat, Sprinter Kastenwagen, Actros Truck, Citaro Bus)
+  {
+    struct VehDef { const char* name; double L, W, H, mass; bool expectCabOver; };
+    const VehDef fleet[5] = {
+        {"VW Polo III", 3.74, 1.65, 1.42, 980.0, false},
+        {"VW Passat B5 GP", 4.70, 1.75, 1.46, 1520.0, false},
+        {"Sprinter Kastenwagen", 5.93, 2.02, 2.55, 2350.0, false},
+        {"MB Actros Truck", 7.80, 2.55, 3.45, 8200.0, true},
+        {"MB Citaro Bus", 12.00, 2.55, 3.12, 11800.0, true},
+    };
+    double prevStiff = 0.0;
+    bool allStable = true;
+    for (const VehDef& vd : fleet) {
+      JBeamChassis jb;
+      jb.initDimensions(vd.L, vd.W, vd.H, vd.mass);
+      if (jb.stiffnessScale() <= prevStiff || jb.cabOver() != vd.expectCabOver) allStable = false;
+      prevStiff = jb.stiffnessScale();
+      LocalImpact hit{.lx = 0.0, .ly = vd.H * 0.36, .lz = -vd.L * 0.48, .nx = 0, .ny = 0, .nz = 1,
+                      .speed = 22.0, .impulse = vd.mass * 22.0, .geometry = ImpactGeometry::FlatWall};
+      jb.injectImpact(hit);
+      for (int i = 0; i < 80; i++) jb.step(0.005, i * 0.005);
+      if (!(jb.cascade().maxCrushCm > 20.0 && jb.cascade().maxCrushCm < vd.L * 60.0)) allStable = false;
+      for (const JBeamNode& nd : jb.nodes()) {
+        if (!std::isfinite(nd.pos.x) || !std::isfinite(nd.pos.y) || !std::isfinite(nd.pos.z)) allStable = false;
+      }
+      jb.reset();
+      if (jb.cascade().maxCrushCm != 0.0) allStable = false;
+    }
+    CHECK(allStable, "All 5 vehicle classes (Polo/Passat/Kastenwagen/Actros/Citaro) scale JBeam stiffness/cabOver & reset cleanly");
+  }
+
+  // (d) CrashTestSession sideTBone AE-MDB moving trolley + real Sprinter Kastenwagen GLB Side T-Bone + exact KeyT restore!
+  {
+    FlatGround flat;
+    Vehicle v(COMPACT_CAR_AUTOCLUTCH, flat);
+    CrashTestSession ct;
+    CrashTestConfig cfg;
+    cfg.obstacle = "sideTBone";
+    cfg.obstacleSpeedKmh = 65.0;
+    ct.setup(0, 0, 0, 0, cfg);
+    ct.launch(v);
+    std::vector<LocalImpact> got;
+    for (int i = 0; i < 120 && got.empty(); i++) {
+      v.step(0.02, {});
+      got = ct.step(v, 0.02);
+    }
+    CHECK(!got.empty() && got[0].geometry == ImpactGeometry::SideTBone && got[0].speed > 15.0,
+          "CrashTestSession 'sideTBone' AE-MDB trolley impacts broadside cleanly (geom=%d, speed=%.1f m/s)",
+          got.empty() ? -1 : static_cast<int>(got[0].geometry), got.empty() ? 0.0 : got[0].speed);
+
+    const std::string assetDir = "/home/user/Documents/driving-simulator.blend/docs/game_assets";
+    if (std::filesystem::exists(assetDir + "/kastenwagen_lod0.glb")) {
+      expvehicle::setEnabled(true);
+      VehicleStream::setLodBias(0);
+      VehicleStream::get().setLocalDir(assetDir);
+      auto vanRoot = make<Group>();
+      ExpVehicleRig vanRig;
+      vanRoot->add(vanRig.holder);
+      const std::array<double, 3> target{5.93, 2.02, 2.55};
+      vanRig.sync("kastenwagen", ModelLod::Full, -1, &target);
+      for (int i = 0; i < 6; i++) plat::native::pump();
+      vanRig.sync("kastenwagen", ModelLod::Full, -1, &target);
+
+      VehicleHealth vh;
+      VehicleDamageRig vdmg;
+      vdmg.attachToGroup(vanRoot, &vanRig, 5.93, 2.02, 2.55, 2350.0);
+      LocalImpact tbone{.lx = -1.01, .ly = 0.95, .lz = 0.05, .nx = 1.0, .ny = 0.0, .nz = 0.0,
+                        .speed = 24.0, .impulse = 2350.0 * 16.0, .geometry = ImpactGeometry::SideTBone, .contactWidth = 1.55};
+      vh.applyImpact(tbone, 5.93, 2.02, 2.55);
+      vdmg.onImpact(tbone, vh, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, 0), 0xf4f4f0);
+      double t = 0.0;
+      for (int i = 0; i < 90; i++) {
+        t += 0.005;
+        vdmg.step(vh, Vector3(0, 0, 0), Quaternion(), 0.005, t, [](double, double) { return 0.0; });
+        vdmg.syncToHealth(vh);
+      }
+      const double intrudeX = vdmg.jbeam().nodeDisplacement(JB_MID_BELT_L).x;
+      const double roofDropL = -vdmg.jbeam().nodeDisplacement(JB_ROOF_B_L).y;
+      CHECK(vdmg.deformedMeshCount() > 0 && intrudeX > 0.35 && roofDropL > 0.03,
+            "Sprinter Kastenwagen GLB SideTBone crushes left wall (+%.2f m) & tilts roof (-%.2f m) across %zu meshes",
+            intrudeX, roofDropL, vdmg.deformedMeshCount());
+
+      vh.repairAll();
+      vdmg.repair();
+      double maxErr = 0.0;
+      for (const JBeamNode& nd : vdmg.jbeam().nodes()) maxErr = std::max(maxErr, nd.pos.distanceTo(nd.restPos));
+      CHECK(maxErr < 1e-12 && vdmg.totalVertexDisplacement() == 0.0 && vdmg.activeDebrisCount() == 0,
+            "Sprinter Kastenwagen KeyT repair restores exact 0.000 mm factory state (err=%.1e)", maxErr);
+    }
+  }
+
+  // (e) User visual audit invariants: zero pole ghosting, zero oval wheels on LOD2, zero hood windshield stab,
+  // immediate dead headlights on pole smash, and continuous post-impact rigid-body pole stop!
+  {
+    const std::string assetDir = "/home/user/Documents/driving-simulator.blend/docs/game_assets";
+    if (std::filesystem::exists(assetDir + "/passat3bg_lod0.glb")) {
+      expvehicle::setEnabled(true);
+      VehicleStream::setLodBias(0);
+      VehicleStream::get().setLocalDir(assetDir);
+
+      PlayerCar car;
+      car.exterior.syncExperimental("passat3bg", ModelLod::Full, -1);
+      for (int i = 0; i < 6; i++) plat::native::pump();
+      car.exterior.syncExperimental("passat3bg", ModelLod::Full, -1);
+
+      VehicleHealth h;
+      VehicleDamageRig dmg;
+      dmg.attachTo(&car, 4.70, 1.75, 1.46, 1520.0);
+
+      // Measure hood rear hinge Z before impact
+      car.root->updateMatrixWorld(true);
+      Matrix4 invRoot = car.root->matrixWorld.clone().invert();
+      double hoodHingeZ = -0.90;
+      std::shared_ptr<Mesh> hoodMesh;
+      {
+        std::function<void(const ObjectPtr&)> findHood = [&](const ObjectPtr& o) {
+          if (!o || hoodMesh) return;
+          if (o->type == ObjectType::Mesh && o->parent && o->parent->name == "Hood_Outer_Skin") {
+            hoodMesh = std::static_pointer_cast<Mesh>(o);
+            if (hoodMesh->geometry) {
+              if (AttrPtr p = hoodMesh->geometry->getAttribute("position")) {
+                Matrix4 m2r;
+                m2r.multiplyMatrices(invRoot, hoodMesh->matrixWorld);
+                double zHi = -1e9;
+                for (size_t i = 0; i < p->count(); i++) {
+                  Vector3 v(p->getX(i), p->getY(i), p->getZ(i));
+                  v.applyMatrix4(m2r);
+                  zHi = std::max(zHi, v.z);
+                }
+                hoodHingeZ = zHi;
+              }
+            }
+            return;
+          }
+          for (const ObjectPtr& ch : o->children) findHood(ch);
+        };
+        findHood(car.exterior.expRig()->holder);
+      }
+
+      const double v65 = 65.0 / 3.6;
+      LocalImpact pole65{.lx = 0.0, .ly = 0.54, .lz = -2.32, .nx = 0, .ny = 0, .nz = 1,
+                         .speed = v65, .impulse = 1520.0 * v65, .pole = true,
+                         .geometry = ImpactGeometry::RigidPole, .contactWidth = 0.145};
+      h.applyImpact(pole65, 4.70, 1.75, 1.46);
+      dmg.onImpact(pole65, h, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, -v65), 0xf4f4f0);
+      double t = 0.0;
+      for (int i = 0; i < 100; i++) {
+        t += 0.005;
+        dmg.step(h, Vector3(0, 0, 0), Quaternion(), 0.005, t, [](double, double) { return 0.0; });
+        dmg.syncToHealth(h);
+      }
+
+      const JBeamChassis::PoleEnvelope& pole = dmg.jbeam().poleEnvelope();
+      int poleViolations = 0;
+      double maxHoodZ = -1e9;
+      car.root->updateMatrixWorld(true);
+      invRoot = car.root->matrixWorld.clone().invert();
+      {
+        std::function<void(const ObjectPtr&)> audit = [&](const ObjectPtr& o) {
+          if (!o || !o->visible) return;
+          if (o->type == ObjectType::Mesh) {
+            auto m = std::static_pointer_cast<Mesh>(o);
+            if (m && m->geometry && m->parent) {
+              const std::string pName = m->parent->name;
+              const bool isFrontBody = (pName == "Merged_VW_Passat_B5_GP_Root" || pName == "Hood_Outer_Skin" ||
+                                        pName == "Merged_Front_License_Plate_Pivot" || pName == "Merged_Grille_VW_Emblem_Pivot");
+              if (isFrontBody) {
+                if (AttrPtr p = m->geometry->getAttribute("position")) {
+                  Matrix4 m2r;
+                  m2r.multiplyMatrices(invRoot, m->matrixWorld);
+                  for (size_t i = 0; i < p->count(); i++) {
+                    Vector3 v(p->getX(i), p->getY(i), p->getZ(i));
+                    v.applyMatrix4(m2r);
+                    if (pName == "Hood_Outer_Skin") maxHoodZ = std::max(maxHoodZ, v.z);
+                    if (v.z < pole.z + pole.radius + 0.10) {
+                      const double dxP = v.x - pole.x;
+                      if (std::abs(dxP) < pole.radius + 0.020) {
+                        const double zReq = pole.z + std::sqrt(std::max(0.0, (pole.radius + 0.025) * (pole.radius + 0.025) - dxP * dxP));
+                        if (v.z < zReq - 0.012) poleViolations++;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          for (const ObjectPtr& ch : o->children) audit(ch);
+        };
+        audit(car.exterior.expRig()->holder);
+      }
+      auto* rig = car.exterior.expRig();
+      CHECK(pole.active && poleViolations == 0,
+            "65 km/h rigidPole: ZERO bumper/grille/hood vertices penetrate or sit in front of pole (violations=%d, poleZ=%.2f)",
+            poleViolations, pole.z);
+      CHECK(maxHoodZ <= hoodHingeZ - 0.015,
+            "65 km/h rigidPole: hinge-pinned hood NEVER stabs windshield (maxHoodZ=%.3f <= hingeZ=%.3f)",
+            maxHoodZ, hoodHingeZ);
+      CHECK(rig && rig->cornerLampKilled(0) && rig->cornerLampKilled(1),
+            "65 km/h rigidPole: smashed front headlights immediately extinguished (FL=%d, FR=%d)",
+            rig && rig->cornerLampKilled(0) ? 1 : 0, rig && rig->cornerLampKilled(1) ? 1 : 0);
+    }
+
+    // Continuous post-impact rigid-body pole stop: even flooring full throttle after pole hit NEVER drives past the pole!
+    {
+      FlatGround flat;
+      Vehicle v(COMPACT_CAR_AUTOCLUTCH, flat);
+      CrashTestSession ct;
+      CrashTestConfig cfg;
+      cfg.obstacle = "rigidPole";
+      cfg.vehicleSpeedKmh = 68.0;
+      ct.setup(0, 0, 0, 0, cfg);
+      ct.launch(v);
+      double maxDist = 0.0;
+      for (int i = 0; i < 240; i++) {
+        v.step(0.02, {.throttle = 1.0, .gear = 3});
+        ct.step(v, 0.02);
+        maxDist = std::max(maxDist, -v.pos[2]);
+      }
+      // Obstacle sits at z=-44 m; car nose (halfL=2.35) must NEVER pass beyond ~44 + 0.70 m (COM <= 42.6 m)!
+      CHECK(ct.impacted && maxDist < 42.6,
+            "Continuous post-impact rigid-body pole stop prevents driving through pole (maxDist=%.2f m < 42.6 m)", maxDist);
+    }
+
+    // Zero squashed oval wheels even on merged LOD2_Silhouette (tire_rubber / alloy_silver skipped by material name!)
+    if (std::filesystem::exists(assetDir + "/passat3bg_lod2.glb")) {
+      expvehicle::setEnabled(true);
+      VehicleStream::setLodBias(2);
+      VehicleStream::get().setLocalDir(assetDir);
+      auto lod2Root = make<Group>();
+      ExpVehicleRig lod2Rig;
+      lod2Root->add(lod2Rig.holder);
+      lod2Rig.sync("passat3bg", ModelLod::Far, -1);
+      for (int i = 0; i < 6; i++) plat::native::pump();
+      lod2Rig.sync("passat3bg", ModelLod::Far, -1);
+
+      struct WheelSnap { std::weak_ptr<Mesh> m; std::vector<float> pos; };
+      std::vector<WheelSnap> wSnaps;
+      std::function<void(const ObjectPtr&)> grabWheels = [&](const ObjectPtr& o) {
+        if (!o) return;
+        if (o->type == ObjectType::Mesh) {
+          auto m = std::static_pointer_cast<Mesh>(o);
+          if (m && m->material && (m->material->name.find("tire") != std::string::npos || m->material->name.find("alloy") != std::string::npos)) {
+            if (AttrPtr p = m->geometry ? m->geometry->getAttribute("position") : nullptr) {
+              WheelSnap ws;
+              ws.m = m;
+              ws.pos.resize(p->length());
+              for (size_t k = 0; k < ws.pos.size(); k++) ws.pos[k] = static_cast<float>(p->at(k));
+              wSnaps.push_back(std::move(ws));
+            }
+          }
+        }
+        for (const ObjectPtr& ch : o->children) grabWheels(ch);
+      };
+      grabWheels(lod2Rig.holder);
+
+      VehicleHealth h2;
+      VehicleDamageRig d2;
+      d2.attachToGroup(lod2Root, &lod2Rig, 4.70, 1.75, 1.46, 1520.0);
+      LocalImpact wallImp{.lx = 0, .ly = 0.52, .lz = -2.32, .nx = 0, .ny = 0, .nz = 1,
+                          .speed = 24.0, .impulse = 1520.0 * 24.0, .geometry = ImpactGeometry::FlatWall};
+      h2.applyImpact(wallImp, 4.70, 1.75, 1.46);
+      d2.onImpact(wallImp, h2, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, -24.0), 0xf4f4f0);
+      for (int i = 0; i < 60; i++) d2.step(h2, Vector3(0, 0, 0), Quaternion(), 0.005, i * 0.005, [](double, double) { return 0.0; });
+
+      double maxWheelVertMove = 0.0;
+      for (const WheelSnap& ws : wSnaps) {
+        if (auto m = ws.m.lock(); m && m->geometry) {
+          if (AttrPtr p = m->geometry->getAttribute("position"); p && p->length() == ws.pos.size()) {
+            for (size_t k = 0; k < ws.pos.size(); k++) {
+              maxWheelVertMove = std::max(maxWheelVertMove, std::abs(p->at(k) - static_cast<double>(ws.pos[k])));
+            }
+          }
+        }
+      }
+      CHECK(!wSnaps.empty() && maxWheelVertMove == 0.0,
+            "LOD2_Silhouette tire/alloy wheel sub-meshes stay 100%% circular (wheels=%zu, maxVertMove=%.1e)",
+            wSnaps.size(), maxWheelVertMove);
+      VehicleStream::setLodBias(0);
+    }
   }
 }
 
@@ -678,6 +1137,7 @@ int main() {
   testExactRepairAndGlbPassatSkinning();
   testCrashTestSessionIntegration();
   testHyperVelocityCatastrophicDestruction();
+  testDestructionV4CockpitDebrisAndMultiVehicle();
 
   std::printf("\nSummary: %d passed, %d failed\n", gPass, gFail);
   return gFail == 0 ? 0 : 1;

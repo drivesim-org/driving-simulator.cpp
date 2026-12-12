@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/crane.ts @ v1.7.7
+/**
+ * @file src/sim/crane.cpp
+ * @brief Implementation of slewing crane convex-hull stability, 360-degree load
+ *        chart synthesis, outrigger/jack auto-levelling, LMI-gated drives, and
+ *        elastic-rope damped pendulum hook dynamics.
+ */
 #include "sim/crane.h"
 
 #include <algorithm>
@@ -62,10 +68,14 @@ const std::vector<double> LOADER_RADII = {1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6
 constexpr int DIRECTIONS = 72;
 
 /**
- * The mobile crane's chart for a setting: at each boom length and radius
- * the tipping load in the worst slewing direction, times the margin, at
- * most what the boom may carry at that length and radius.  Radii it cannot reach at a
- * length (too far, or closer in than its steepest) are 0.
+ * Synthesizes the 2D `[boomLength][radius]` rated load chart (t) for the 40 t
+ * mobile crane under outrigger setting `setting`.
+ *
+ * For each boom length and reachable radius (`cos(luffMax) <= (R - footA)/(L + head) <= 1`),
+ * sweeps `DIRECTIONS = 72` slewing angles (`5 deg` step) to find the minimum
+ * tipping load, multiplies by `MARGIN_OUTRIGGERS = 0.75` (or `0.667 * 0.5` on
+ * tyres), caps by structural boom capacity `strength[li]` and pin moment `moment / R`,
+ * and floors to `0.05 t` increments (`floor(x * 20) / 20`).
  */
 std::vector<std::vector<double>> mobileChart(const Setting& setting) {
   const MobileGeometry& g = MOBILE_GEOMETRY;
@@ -102,9 +112,10 @@ std::vector<std::vector<double>> mobileChart(const Setting& setting) {
 }
 
 /**
- * The loader crane's chart for a setting: its lifting moment (at most its
- * greatest load close in), and – in the worst slewing direction, the outer
- * boom out level at the radius – the tipping load times the margin.
+ * Synthesizes the 1D `[radius]` rated load chart (t) for the 14 t*m knuckle-boom
+ * loader crane by holding the outer boom horizontal (`inner = 20 deg`, `outer = -20 deg`),
+ * extending `ext` to reach radius `R`, sweeping 72 slewing angles for worst tipping
+ * load, and capping by `min(maxLoad, moment / R)` floored to `0.05 t`.
  */
 std::vector<std::vector<double>> loaderChart(const Setting& setting) {
   const LoaderGeometry& g = LOADER_GEOMETRY;
@@ -147,6 +158,10 @@ constexpr double DRAG = 0.72;
 
 // ------------------------------------------------------------------------------------ stability
 
+/**
+ * Builds the convex hull of planar `(x, z)` support points using Andrew's
+ * monotone chain (`O(n log n)`), omitting collinear interior points (`cross <= 1e-9`).
+ */
 std::vector<std::array<double, 2>> convexHull(const std::vector<std::array<double, 2>>& points) {
   std::vector<std::array<double, 2>> p = points;
   std::stable_sort(p.begin(), p.end(), [](const auto& a, const auto& b) { return a[0] != b[0] ? a[0] < b[0] : a[1] < b[1]; });
@@ -171,6 +186,14 @@ std::vector<std::array<double, 2>> convexHull(const std::vector<std::array<doubl
   return lower;
 }
 
+/**
+ * Computes overturning ratio `u`, critical hull edge index `edge`, and Centre
+ * of Pressure `(copX, copZ)` for arbitrary vertical weights (t) and elevated
+ * lateral forces (kN at height `y`).
+ *
+ * Units balance: `w.t * G` gives kN (`1 t * 9.81 m/s^2 = 9.81 kN`), so both
+ * gravity moments `w.t * G * arm` and lateral moments `f.y * (f . n)` are in kN*m.
+ */
 Stability stability(const std::vector<Weight>& weights, const std::vector<SideForce>& sides, const std::vector<std::array<double, 2>>& supports) {
   const auto hull = convexHull(supports);
   double W = 0;
@@ -215,6 +238,12 @@ Stability stability(const std::vector<Weight>& weights, const std::vector<SideFo
   return {u, edge, copX, copZ, hull};
 }
 
+/**
+ * Computes minimum tipping hook mass (t) at carrier point `(x, z)` across all
+ * outward tipping lines of `supports`: for each edge with positive outward lever
+ * `arm > 1e-6`, evaluates `-m_self / arm` (returning `0` immediately if self-weight
+ * already has `m_self >= 0`).
+ */
 double tippingLoad(const std::vector<Weight>& weights, double x, double z, const std::vector<std::array<double, 2>>& supports) {
   const auto hull = convexHull(supports);
   if (hull.size() < 3) return 0;
@@ -261,6 +290,13 @@ double outerLength(double ext) {
   return g.outer0 + clampC(ext, 0, 1) * (g.outer1 - g.outer0);
 }
 
+/**
+ * Computes the boom head / trolley sheave coordinates `{a (radius from slew axis), y (height)}` (m)
+ * in the slewing vertical plane:
+ *  - `tower`: `{q.trolley, sheave}`.
+ *  - `mobile`: `{footA + (L + head)*cos(luff), footY + (L + head)*sin(luff)}`.
+ *  - `loader`: 2-link planar forward kinematics with `outer_world = q.inner + q.outer`.
+ */
 HeadAt headOf(const CraneType& type, const Joints& q) {
   if (type == "tower") return {q.trolley, TOWER_GEOMETRY.sheave};
   if (type == "mobile") {
@@ -380,8 +416,16 @@ double capacity(const CraneType& type, const Setting& setting, double radius, do
 
 // ------------------------------------------------------------------------------------ wind
 
+/**
+ * Hellmann power-law atmospheric wind profile for open terrain:
+ *   `v(h) = max(0, wind10) * (max(2.0, h) / 10)^0.16` (m/s).
+ */
 double windAtHeight(double wind10, double height) { return std::max(0.0, wind10) * std::pow(std::max(2.0, height) / 10, 0.16); }
 
+/**
+ * Deterministic multi-harmonic wind gust multiplier in `[1.0, max(1.0, peak)]`
+ * formed from three incommensurate sinusoids (`0.37`, `1.13`, `2.9 rad/s`).
+ */
 double gust(double t, double peak) {
   const double g = 0.5 + 0.3 * std::sin(t * 0.37) + 0.15 * std::sin(t * 1.13 + 1) + 0.05 * std::sin(t * 2.9 + 2);
   return 1 + (std::max(1.0, peak) - 1) * std::max(0.0, std::min(1.0, g));
@@ -507,6 +551,18 @@ bool Crane::outriggersIn() const {
   return true;
 }
 
+/**
+ * Steps outrigger beam extension, two-stage hydraulic jack deployment, and
+ * carrier auto-levelling with safety interlocks:
+ *  - Beams move only while all jacks are retracted (`< 0.01 m`), and retract
+ *    only when the boom is `stowed()`.
+ *  - Extending jacks (`c.jacks > 0`) first brings every pad down to its local
+ *    ground `gap(i)`, then lifts all pads uniformly by `freeLift + 0.02 + levelOffset(i)`.
+ *  - Retracting jacks (`c.jacks < 0`) requires `stowed()` and resets `levelFix`
+ *    once pads unload onto the wheels.
+ *  - Auto-levelling (`c.level && padsDown`) slews `levelFix` at `0.006/s` (lateral
+ *    only on the 2-pad loader crane) and shifts individual jack strokes to match.
+ */
 void Crane::stepOutriggers(double dt, const CraneWorld& world) {
   if (!spec.outriggers) return;
   const OutriggerSpec& o = *spec.outriggers;
@@ -616,6 +672,10 @@ std::vector<Crane::Drive> Crane::drives() const {
   return out;
 }
 
+/**
+ * Estimates boom-head sensitivity `(da/dq, dy/dq)` via forward finite difference
+ * on joint `key`, used by `momentUp()` and floor/slack creep slowdowns.
+ */
 Crane::Rate Crane::headRate(const JointKey& key) {
   if (key == "rope") return {0, -1};
   if (key == "slew") return {0, 0};
@@ -638,6 +698,17 @@ bool Crane::momentUp(const JointKey& key, double dir) {
   return r.da * dir > 1e-4;
 }
 
+/**
+ * Advances all crane joint velocities `v` and positions `q` with trapezoidal
+ * acceleration limits, LMI safety cutoffs, and operational creep slowdowns:
+ *  - Scales speed by `0.22` in `fine` creep mode and derates hoist speed (`-50%`)
+ *    and acceleration (`-60%`) linearly between `hoistLight` and `hoistHeavy`.
+ *  - Halves moment-increasing speeds at `lmi.warn` (`>= 90%`) and cuts them
+ *    immediately (`v = 0`) at `lmi.stop` (`>= 100%`) or excessive carrier incline.
+ *  - Automatically creeps when lowering within `2.5 m` of the floor (`clearance`)
+ *    or hoisting a resting load as rope `slack` drops below `0.8 m` (anti-snatch).
+ *  - Enforces mobile-crane boom-rest slew/luff alignment interlock (`< 3..4 deg`).
+ */
 void Crane::stepDrives(double dt, const CraneWorld& world) {
   const CraneCommand& c = cmd;
   const Lmi& l = lmi;
@@ -735,6 +806,12 @@ std::optional<HookLoad> Crane::release() {
 
 // ---------------------------------------------------------------------------- a step
 
+/**
+ * Advances the entire crane state by `dt` seconds:
+ *  - If already `tipped`, accelerates terminal rollover (`rate += 1.8 * dt`) up to `1.35 rad`.
+ *  - Otherwise runs `stepOutriggers` -> `stepDrives` -> finite-difference head velocity ->
+ *    `stepHook` (pendulum/wind/collisions) -> `updateLmi` (load limiter & tipping check).
+ */
 void Crane::step(double dt, const CraneWorld& world) {
   time += dt;
   CraneEvents& ev = events;
@@ -761,6 +838,19 @@ void Crane::step(double dt, const CraneWorld& world) {
   updateLmi(dt, world);
 }
 
+/**
+ * Integrates 3D hook-block + slung-load pendulum dynamics on an elastic rope:
+ *  - **Unilateral Kelvin-Voigt rope**: stiffness `k = m * g / STRETCH` (`0.08 m`
+ *    static stretch), damping `c = 2 * ROPE_DAMPING * sqrt(k * m)` acting on
+ *    true elongation rate `(v_head - v_hook) . n - v.rope` (so winch payout does
+ *    not create artificial damping); `T = max(0, k * stretch + c * rate)` when taut.
+ *  - **Wind & air drag**: quadratic wind drag `DRAG * area * |w_rel| * w_rel`
+ *    at height-profiled gust speed plus linear swing damping `AIR * m * v`.
+ *  - **Ground/slab contact & obstacle AABBs**: clamps bottom `h.y - drop()` to
+ *    `world.floor(...)` (emitting `events.landed` / `events.liftedOff` and applying
+ *    resting horizontal friction `1 - 14 * dt`), then resolves overlaps with
+ *    `world.boxes()` along the shortest penetration axis (`-0.15` horizontal bounce).
+ */
 void Crane::stepHook(double dt, const CraneWorld& world) {
   Body& h = hook;
   const Body& hd = head;
@@ -861,6 +951,13 @@ void Crane::stepHook(double dt, const CraneWorld& world) {
 
 // ---------------------------------------------------------------------------- the limiter and the tipping check
 
+/**
+ * Assembles live carrier-frame loads for the tipping check: crane structural
+ * weights (`craneWeights`), vertical component of rope tension at the boom head
+ * (`vy / G` tonnes), horizontal off-plumb rope pull at height `hd.y + lift` (kN),
+ * and height-profiled gusting boom wind load (`0.61 * area * v^2 / 1000` kN at
+ * `0.6 * hd.y`), paired with active support coordinates (pads or tyres).
+ */
 Crane::Loads Crane::loads(const CraneWorld& world, const std::vector<Weight>& extraW) {
   std::vector<Weight> weights = craneWeights(spec, q, extraW);
   // the rope pulls on the head: down by what it holds, aside by how the load hangs off the plumb line
@@ -903,6 +1000,16 @@ std::array<double, 2> Crane::windInCarrier(double x, double z) const {
   return {x * c - z * s, x * s + z * c};
 }
 
+/**
+ * Updates Load Moment Indicator telemetry (`lmi`), LMI cutoff latching, and
+ * sustained tipping detection:
+ *  - Filters rope load with two exponential time constants: `0.3 s` (`measured_`,
+ *    display) and `0.02 s` (`quick_`, trips cutoff on a resting overload before
+ *    the load lifts off the ground).
+ *  - Latches `cutting_` at `>= 100%` rated capacity and releases below `98%`.
+ *  - Evaluates `stability(loads)` every step; if overturning ratio `u >= 1.0`
+ *    persists continuously for `> 0.25 s`, latches `tipped` about the worst hull edge.
+ */
 void Crane::updateLmi(double dt, const CraneWorld& world) {
   Lmi& l = lmi;
   // the measured load: the rope's pull, smoothed for the display – and taken quickly for the cut-off

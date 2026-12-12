@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/loader.ts @ v1.7.7
 /**
- * A map, and how it gets into memory.
+ * Asynchronous map loader (`MapLoader`) and file-system abstraction (`MapFiles`) bridging
+ * monolithic `world.json` maps and streamed 4 km chunk maps (`map.json` + `w/<cx>_<cz>.json.gz`).
  *
- * A map in one piece (world.json: small test maps, maps of older builds) is
- * read whole.  A map in pieces (map.json, written by tools/build-map.ts) is
- * a region too large for that: an index says what there is; the road
- * network comes in chunks of 4 km that are loaded around the place where
- * something happens and dropped again far behind; one small file holds every
- * road of the region in a few numbers, for planning routes and drawing the
- * whole map (netfile.h).
+ * Pipeline role & callers (30 source files + 20 tests):
+ * - Opened once per map session by `game/app.h`, `editor/editor.h`, `editor/bake.h`,
+ *   `patch/mapcut.cpp`, and CLI tools (`tools/dev/maptool.cpp`, `world_dump.cpp`).
+ * - Feeds live chunks into `World` (`world/world.h`) and broadcasts `MapListener` callbacks
+ *   (`added`/`removed`) so `LaneGraph`, `Signals`, `Traffic`, `Rules`, and `TileManager`
+ *   stay synchronized with the active road window.
+ * - Exposes cached single-flight async loaders (`Task<std::shared_ptr<const T>>`) for
+ *   region-wide assets: `net.bin.gz` (`NetData`), `rails.json.gz`, `stops.json.gz`,
+ *   `far.bin.gz`, `lines.json.gz`, `timetable.json.gz`, and `air.json.gz`.
  *
- * The same loader serves the game (files fetched from the server) and the
- * tools and tests (files read from disk): how a file is got is handed in.
- *
- * What the original hands out as a promise is a `Task` here.  The big things a
- * map has once (the network of the whole region, its tracks, its stops …) are
- * handed out behind a shared pointer – null where the original has null –, so
- * that nobody copies them; the task that brings them is the loader's own, read
- * as often as one likes: `auto net = co_await map.net();`.
+ * Streaming & frame-budget invariants:
+ * - Chunks within `loadRadius` (default 3.2 km) are fetched nearest-first (max 3 in-flight
+ *   concurrently) with exponential retry backoff (`1.5 s * 2^(n-1)`, max 4 attempts).
+ * - Incoming chunks are sliced into small work portions (`EDGE_BATCH = 40` edges, then
+ *   `NODE_BATCH = 12` nodes) and ingested within `budgetMs` (default 4 ms/frame) so arriving
+ *   4 km chunks never cause visible frame hitches.
+ * - Chunks beyond `keepRadius` (default 7.0 km) are evicted at most one per frame when the
+ *   ingestion queue is idle, preserving smooth frame pacing.
  */
 #pragma once
 
@@ -87,6 +90,13 @@ Task<std::optional<T>> readJson(std::shared_ptr<MapFiles> files, std::string pat
   co_return out;
 }
 
+/**
+ * Runtime map session coordinator owning `World` and streaming 4 km road-network chunks
+ * (`w/<cx>_<cz>.json.gz`) around the player or camera.
+ *
+ * Inherits `std::enable_shared_from_this` so detached async chunk fetches (`fetchChunk`) and
+ * cached asset tasks keep the loader alive until completion.
+ */
 class MapLoader : public std::enable_shared_from_this<MapLoader> {
  public:
   World& world;

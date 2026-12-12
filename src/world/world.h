@@ -1,19 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/world.ts @ v1.7.7
 /**
- * Runtime road network: linked nodes/edges/arms, junction geometry, spatial
- * index and the analytic road-surface function.
+ * Runtime road network (`World`): linked `Node` / `Edge` / `Arm` topology, junction
+ * polygon geometry, dual 40 m spatial indices (`SegGrid` + `Grid2<Node*>`), and the
+ * analytic multi-level road-surface function (`edgeY`, `planeY`, `surfaceAt`, `locate`,
+ * `nearestRoad`).
  *
- * The same code runs in the map pipeline (to build meshes and conform the
- * terrain) and in the game (physics ground, map matching, AI), which is what
- * keeps what you see and what the tyres feel identical.
+ * Pipeline role & callers (85 source files + 43 tests):
+ * - Single source of truth shared between offline map baking / editor regeneration
+ *   (`worldgen/roadmesh.h`, `worldgen/streetpaint.h`, `worldgen/median.h`, `worldgen/parking.h`,
+ *   `worldgen/roadside.h`, `worldgen/tunnel.h`, `editor/bake.cpp`) and runtime gameplay/physics
+ *   (`sim/ground.h`, `sim/traffic.h`, `sim/rules.h`, `sim/autodriver.h`, `sim/signals.h`,
+ *   `sim/pedestrians.h`, `sim/cyclists.h`, `game/nav.h`, `world/lanes.cpp`, `world/routegraph.cpp`).
+ *   Using the exact same `edgeY`/`planeY` and junction polygon math guarantees tyre contact
+ *   matches rendered asphalt to the millimetre.
  *
- * Who owns what: the `World` owns its junctions and roads (`nodes`, `edges`);
- * each keeps its address for as long as it is part of the world.  Everybody
- * else points to them (`Edge*`, `Node*`).  The two arms of a road belong to
- * the road and live as long as it does; a junction's `arms` point to them.
- * What `remove()` takes out of the world stays valid until the next call of
- * `remove()` – long enough for everybody to be told and to let go of it.
+ * Ownership & pointer-stability invariants:
+ * - `World` owns all live junctions (`Sparse<Node> nodes`) and roads (`Sparse<Edge> edges`);
+ *   each object keeps a fixed heap address for its entire lifetime in the world.
+ * - Both `Arm` endpoints are embedded inside `Edge::ends[2]` (`armA`, `armB`) and live as long
+ *   as their owning `Edge`; `Node::arms` holds non-owning pointers to them in CCW order.
+ * - Streaming eviction (`remove()`) and two-phase editor edits (`replaceBegin()`/`replaceEnd()`)
+ *   move evicted objects into `goneEdges_`/`goneNodes_` until the *next* removal call, keeping
+ *   pointers dereferenceable while downstream observers (`LaneGraph`, traffic, rules) detach.
  */
 #pragma once
 
@@ -37,6 +46,15 @@ namespace fs {
 struct Node;
 struct Edge;
 
+/**
+ * Half-edge attachment connecting one end of an `Edge` (`armA` if `out == true`, `armB` if false)
+ * to a `Node`. Owned inline inside `Edge::ends[2]` and referenced in CCW order by `Node::arms`.
+ *
+ * Carries junction-approach metadata (priority `role`, active signal group `sg` vs physical
+ * head `lamp`, per-turn arrow signals `turnSg[4]`/`turnLamp[4]`, `stopS`, `cut`) and cached
+ * outward geometry (`dx, dz, ang`, carriageway `half`-width, sidewalk widths `swL`/`swR`
+ * viewed looking away from `node`).
+ */
 struct Arm {
   Node* node = nullptr;
   Edge* edge = nullptr;
@@ -82,6 +100,17 @@ struct Arm {
 /** 2.4 (N5): an approach as its junction's record writes it (ArmJson: road, role, group, stop line, the groups of its arrow signals per turn) */
 ArmJson armRecord(const Arm& a);
 
+/**
+ * Live road edge spanning `a -> b` along a 3D centreline `Polyline3 pl`.
+ *
+ * Geometric invariants:
+ * - `cutA`/`cutB` trim the carriageway ribbon back from `a`/`b` so junction polygons
+ *   (`Node::shape`) replace the overlap zone; `blendA`/`blendB = min(14 m, 0.45 * usable)`
+ *   relax `edgeY()` smoothly from each tilted junction plane onto the edge polyline profile.
+ * - `xings` stores crossing records in-place for the edge's lifetime so `World::crossings`
+ *   raw pointers stay valid until `takeEdge()`/`remove()`.
+ * - Non-copyable because `armA`/`armB` point to embedded `ends[0]`/`ends[1]`.
+ */
 struct Edge {
   int id = 0;
   Node* a = nullptr;
@@ -189,6 +218,16 @@ struct JunctionShape {
   double maxZ = 0;
 };
 
+/**
+ * Live junction or road-endpoint vertex in the runtime road network.
+ *
+ * Lifecycle states:
+ * - **Stub (`stub == true`)**: created lazily when a loaded edge's far endpoint lies in an
+ *   unloaded 4 km chunk (or temporarily during `replaceBegin()`..`replaceEnd()`). Holds no
+ *   `JunctionShape` and does not route traffic across it.
+ * - **Complete (`stub == false`)**: populated from `NodeJson` by `completeNode()`, with CCW
+ *   `arms`, `JunctionShape` indexed in `nodeGrid_`, and optional dark-signal fallback (`dark`).
+ */
 struct Node {
   int id = 0;
   double x = 0;
@@ -346,17 +385,34 @@ class World {
   /** the same by their numbers */
   bool isBanned(int from, int via, int to) const;
 
-  /** Height of the junction plane of `node` at (x,z). */
+  /**
+   * Evaluate the tilted junction plane height (metres ASL) of `node` at `(x, z)`:
+   * `node.y + node.gx * (x - node.x) + node.gz * (z - node.z)`.
+   */
   double planeY(const Node& node, double x, double z) const { return node.y + node.gx * (x - node.x) + node.gz * (z - node.z); }
 
-  /** Road surface height on `edge` at station s for ground point (x,z). */
+  /**
+   * Analytic road surface elevation on `edge` at station `s` and ground position `(x, z)`.
+   *
+   * Evaluates `samplePolyline(edge.pl, s).y` and smoothly blends toward `planeY(*edge.a, x, z)`
+   * within `blendA` metres of `cutA` (and toward `planeY(*edge.b, x, z)` within `blendB` metres
+   * of `len - cutB`) via cubic `1 - smoothstep(0, blend, distFromCut)`. Shared identically by
+   * physics (`surfaceAt`) and `worldgen/roadmesh.cpp`.
+   */
   double edgeY(const Edge& edge, double s, double x, double z) const;
 
   /**
-   * Road surface under (x,z).  `yRef` picks the right deck where roads cross
-   * at different levels (surfaces more than 1.6 m above it are ignored).
-   * Returns false (out.zone = 2) when the point is not on any road or
-   * sidewalk — the caller then falls back to the terrain.
+   * Query the exact drivable or walkable road surface beneath `(x, z)` for physics and AI.
+   *
+   * Multi-level deck & tie-breaking rules:
+   * - Any surface higher than `ceiling = yRef + 1.6 m` is ignored so vehicles driving under
+   *   a bridge or inside a tunnel never snap up onto the overhead deck.
+   * - Evaluates three passes: (1) junction carriageway polygons (`nodeGrid_`, score `-50`),
+   *   (2) edge carriageways & sidewalks (`segGrid_` with inline AABB pre-filter, calm lift,
+   *   and lowered driveway kerb ramps), and (3) junction corner sidewalks (`pointNearKerb`,
+   *   score `3`, skipped if carriageway already hit).
+   * - Among candidates, `consider()` picks the higher deck when separated by `> 1.5 m`, or
+   *   the lowest lateral score on the same deck. Returns `false` (`out.zone = 2`) when off-road.
    */
   bool surfaceAt(double x, double z, double yRef, SurfaceHit& out);
 

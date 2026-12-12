@@ -34,6 +34,18 @@ addToLibrary({
       setTimeout(() => done(''));
     }
   },
+  fsx_screen_orientation: function () {
+    let a = 0;
+    try {
+      if (window.screen && screen.orientation && typeof screen.orientation.angle === 'number') {
+        a = screen.orientation.angle;
+      } else if (typeof window.orientation === 'number') {
+        a = window.orientation;
+      }
+    } catch (e) {}
+    if (!Number.isFinite(a)) return 0;
+    return ((Math.round(a / 90) * 90) % 360 + 360) % 360;
+  },
   /** the pads as lines: index \t id \t mapping \t axes (comma) \t buttons (pressed:value, comma) */
   fsx_gamepads__deps: ['$stringToNewUTF8'],
   fsx_gamepads: function () {

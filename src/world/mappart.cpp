@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/patchpart.ts, src/world/tileversions.ts, the net diff of src/game/app.ts @ v1.7.7
-/** A map's parts (see mappart.h). */
+/**
+ * Implementation of POSIX ustar packing/unpacking (`writeTar`/`readTar`), zlib level-9 gzip
+ * (`gzipBytes`), part selection (`parseParts`/`choosePart`), `MapPart` lazy codec decoding,
+ * `PartFiles` overlay with `NetDiff` patching, and `openMapPart()` path-safety checks.
+ */
 #include "world/mappart.h"
 
 #include <zlib.h>
@@ -56,6 +60,11 @@ std::string choiceStore;
 
 }  // namespace
 
+/**
+ * Serialize `files` into an uncompressed POSIX ustar archive (512-byte header blocks,
+ * ustar `prefix/name` split for paths > 99 chars, 512-byte payload padding, and two
+ * trailing zero EOF blocks).
+ */
 Bytes writeTar(const std::vector<TarFile>& files) {
   Bytes out;
   for (const TarFile& f : files) {
@@ -93,6 +102,11 @@ Bytes writeTar(const std::vector<TarFile>& files) {
   return out;
 }
 
+/**
+ * Scan an in-memory tar buffer into `TarEntry{path, offset, size}` descriptors without copying
+ * payloads. Supports V7/ustar `prefix/name` and GNU `'L'` long-name extensions; stops cleanly
+ * on the first all-zero block or any truncated entry running past `tar.size()`.
+ */
 std::vector<TarEntry> readTar(const Bytes& tar) {
   std::vector<TarEntry> out;
   std::string longName;
@@ -335,6 +349,12 @@ std::string tileKeyOfPath(const std::string& path0) {
   return path.substr(slash + 6, path.size() - slash - 6 - 4);
 }
 
+/**
+ * Overlay lookup for `PartFiles`: serves tiles and map files held by `part_`, delegating
+ * misses to `base_`. When `path == "net.bin.gz"` contains a `NetDiff`, fetches the base net,
+ * applies the diff after structural fingerprint verification, and returns the repacked `FSB1`
+ * net (falling back safely to base if the diff does not match).
+ */
 Task<std::optional<Bytes>> PartFiles::bytes(std::string path) {
   const std::string key = tileKeyOfPath(path);
   if (!key.empty() && part_->hasTile(key)) co_return part_->file(key);

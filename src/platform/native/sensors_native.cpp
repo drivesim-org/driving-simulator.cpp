@@ -17,8 +17,14 @@ struct Sensors {
   bool asks = false;
   std::string answer = "granted";
   int asked = 0;
+  int screenDeg = 0;
   std::vector<std::string> lines;
 };
+
+int normalizeOrientation(int deg) {
+  const int r = ((deg % 360) + 360) % 360;
+  return ((r + 45) / 90 * 90) % 360;
+}
 
 Sensors& sensors() {
   static Sensors s;
@@ -48,6 +54,8 @@ Task<std::string> requestDeviceOrientationPermission() {
   return r.task();
 }
 
+int screenOrientationDeg() { return sensors().screenDeg; }
+
 std::vector<GamepadState> getGamepads() { return sensors().pads; }
 
 namespace native {
@@ -75,6 +83,8 @@ void setDeviceOrientation(bool has, bool asks, const std::string& answer) {
 }
 
 int permissionAsked() { return sensors().asked; }
+
+void setScreenOrientationDeg(int deg) { sensors().screenDeg = normalizeOrientation(deg); }
 
 const std::vector<std::string>& debugLines() { return sensors().lines; }
 

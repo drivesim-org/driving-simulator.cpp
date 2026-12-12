@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The lines of the city buses (buslines.json.gz, made by
- * tools/build-buslines.ts from the route relations of OpenStreetMap): for
- * each direction of a line the roads it drives along and the stops it calls
- * at – what the buses of the traffic follow (src/sim/traffic.ts), with the
- * line and its destination on their fronts.
+ * Scheduled city bus and trolleybus route catalog (`BusLines`, `BusLine`, `BusLineStop`)
+ * loaded from `buslines.json.gz` (extracted from OSM route relations by `tools/build-buslines.ts`).
  *
- * The roads are named as the route planner names them (routegraph.ts): a
- * "way" is a road of the map driven in one direction, road * 2 + (0: from
- * its junction a to b, 1: from b to a).  A road keeps its number in every
- * piece of the network it comes with, so a lane knows at once whether a line
- * runs along it (`wayOf` in routegraph.ts) – wherever the network is loaded.
+ * Pipeline role & callers (9 source files + 7 tests):
+ * - Loaded via `loadBusLines()` / `loadBusLinesJson()` during startup (`game/game_transit.cpp`,
+ *   `game/game_busedit.cpp`, `game/game_frame.cpp`, `game/spectate.cpp`), edited via
+ *   `patch/busedit.cpp`, baked in `editor/bake.cpp`, displayed on `ui/transitmap.h`, and
+ *   queried by traffic/transit simulation (`sim/hooks.h`).
  *
- * Origin: src/world/buslines.ts @ v1.7.7
+ * Data layout & build-compatibility invariants:
+ * - Each `BusLine` stores a sequence of directed road ways (`way = edgeId * 2 + (0: a->b, 1: b->a)`),
+ *   delta-encoded on disk via `encodeWays()` (typically +/-2) and expanded in memory alongside
+ *   sorted `stops` `(placeId, wayIndex k, metres m)` and optional return-trip pointer `back`.
+ * - A CSR inverted index (`start_[w] .. start_[w+1] -> refLine_, refK_`) answers O(1) lookup
+ *   of every bus line passing along a given road way `w` (`forEachAt`, `at`, `has`).
+ * - `fits(generated, places)` rejects stale `buslines.json.gz` files whose `map` timestamp or
+ *   `places` count does not match the active map build, preventing misrouted buses on shifted IDs.
  */
 #pragma once
 

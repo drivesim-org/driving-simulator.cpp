@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/tilefmt.ts @ v1.7.7
-/** Binary container for map tiles (see tilefmt.h). */
+/**
+ * Implementation of the `FSB1` binary tile/section container (`packSections`, `unpackSections`,
+ * `packTile`, `unpackTile`) and lossless integer pre-filter codecs (`encodeSection`, `decodeSection`).
+ *
+ * Endianness invariant: relies on little-endian native memory layout (`static_assert` below)
+ * so `CODING_RAW` sections copy directly via `std::memcpy`.
+ */
 #include "world/tilefmt.h"
 
 #include <bit>
@@ -19,11 +25,17 @@ namespace {
 /** (the first tiles of this kind: x, y, z per tree in steps of 2 cm, section treeQ) */
 const double TREE_Q_SCALE = 0.02;
 
+/**
+ * Truncate signed residual `d` modulo element byte width `bytes` (1, 2, or 4) with
+ * two's-complement wraparound, matching JavaScript TypedArray wrap semantics.
+ */
 int32_t wrap(int64_t d, size_t bytes) { return bytes == 4 ? static_cast<int32_t>(d) : bytes == 2 ? static_cast<int16_t>(d) : static_cast<int8_t>(d); }
+/** Zigzag-encode signed delta `d` into unsigned `bytes`-wide integer (`0,-1,1,-2,2 -> 0,1,2,3,4`). */
 uint32_t zig(int32_t d, size_t bytes) {
   const uint32_t z = (static_cast<uint32_t>(d) << 1) ^ static_cast<uint32_t>(d >> 31);
   return z & (bytes == 4 ? 0xffffffffu : bytes == 2 ? 0xffffu : 0xffu);
 }
+/** Inverse of `zig()`: map zigzagged unsigned integer back to signed `int32_t`. */
 int32_t unzig(uint32_t u) { return static_cast<int32_t>((u >> 1) ^ (0u - (u & 1u))); }
 
 /** the numbers of a section as they are in the file */
@@ -34,8 +46,14 @@ void rawInto(const uint8_t* bytes, size_t n, std::vector<T>& out) {
 }
 
 /**
- * decodeSection for one type of number.  The bytes of the numbers lie apart (all the low
- * bytes of a group, then its higher ones); `T` wraps a sum the way the steps were wrapped.
+ * Typed byte-plane decoder for `CODING_PLANES`, `CODING_DELTA`, and `CODING_GRID`.
+ *
+ * Memory layout per component group `c` (`per = n / groups` elements, `B = sizeof(T)` bytes):
+ * `[plane 0 (all byte 0s)][plane 1 (all byte 1s)] ... [plane B-1]`.
+ * - `CODING_GRID`: single group (`groups = 1`), reconstructs `o[i] = unzig(r) + left + up - ul`
+ *   using row width `stride` (`left = 0` at col 0, `up = ul = 0` on row 0).
+ * - `CODING_DELTA`: per-component running sum `prev += unzig(r)` with native `T` modular wrap.
+ * - `CODING_PLANES`: direct de-transposition back into interleaved `o[i * stride + c]`.
  */
 template <class T>
 void decodeInto(const uint8_t* bytes, size_t n, int coding, size_t stride, std::vector<T>& out) {
@@ -311,6 +329,17 @@ std::vector<uint8_t> packTile(const TileHeader& header, const SectionList& secti
   return packSections(h, sections);
 }
 
+/**
+ * Serialize a generic `FSB1` binary container from a JSON header and named sections.
+ *
+ * Packing invariants:
+ * - Empty sections (`coded.n == 0`) are omitted from the header and payload.
+ * - Every section starts on a 4-byte boundary (`(off + 3) & ~3`) so typed array views in
+ *   JS/WASM (`Int16Array`/`Uint32Array`/`Float32Array`) never suffer unaligned accesses.
+ * - Duplicate section names overwrite the earlier entry in-place (preserving JS object key order).
+ * - The serialized JSON header is space-padded to a 4-byte multiple so payload `base = 8 + jsonLen`
+ *   is also 4-byte aligned.
+ */
 std::vector<uint8_t> packSections(const Json& header, const SectionList& sections) {
   SectionMap infos;
   std::vector<const CodedSection*> data;
@@ -375,6 +404,13 @@ std::vector<uint8_t> packSections(const Json& header, const SectionList& section
 // reading
 // ---------------------------------------------------------------------------
 
+/**
+ * Validate and index an `FSB1` byte buffer without eagerly decoding its payload sections.
+ *
+ * Checks the 4-byte `"FSB1"` magic, validates `8 + jsonLen <= buf.size()`, and scans only
+ * the `"sections"` dictionary from the JSON header; individual sections are decoded lazily
+ * and cached on first `UnpackedSections::get(name)` call (with bounds verification against `buf_.size()`).
+ */
 UnpackedSections unpackSections(std::vector<uint8_t> buf) {
   if (buf.size() < 8 || buf[0] != 0x46 || buf[1] != 0x53 || buf[2] != 0x42 || buf[3] != 0x31) {
     throw std::runtime_error("not a map tile (bad magic)");
@@ -432,6 +468,17 @@ UnpackedTile unpackTile(std::vector<uint8_t> buf) {
   return tile;
 }
 
+/**
+ * Look up a tile section by name, synthesizing derived/backward-compatible virtual sections
+ * on first access when not explicitly present in the `.fsb` file:
+ * - `"bldg_a16"`: unpacks per-vertex facade UV/atlas attributes from `bldg_pos`, `bldg_run`,
+ *   and optional `bldg_uvx` via `world/facade.h::unpackFaces()`.
+ * - `"trees"`:    expands quantized `treeXZ` (`0.1 m`, draped onto `tileGround(hgt)`) or
+ *   legacy `treeQ` (`0.02 m` 3D) + `treeHK` (`0.2 m` height + species ID) into flat `f32`
+ *   5-tuples `[x, y, z, height, kind]`.
+ * - `"collPts"`:  expands quantized `collQ` (`RING_SCALE = 0.02 m` relative to `cx, cz`) into
+ *   world-space `f32` `[x, z]` building collision polygon vertices.
+ */
 SectionArray* UnpackedTile::get(std::string_view name) {
   const TileHeader& h = header;
   // (what the faces of the buildings need for their facades follows from their corners: world/facade.h)

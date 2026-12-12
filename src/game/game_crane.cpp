@@ -29,6 +29,7 @@ std::unique_ptr<CraneWork> Game::makeCraneWork(const CraneType& type) {
   host.ground = ground.get();
   host.input = input.get();
   host.audio = audio.get();
+  host.soundscape = soundscape300.get();
   host.note = [this](const CraneFault& f, double x, double z) { rules->noteAt(f.id, f.severity, x, z, f.data, 0.5); };
   auto cw = std::make_unique<CraneWork>(type, std::move(host));
   cw->toggleRequested = [this] { craneToggle(); };

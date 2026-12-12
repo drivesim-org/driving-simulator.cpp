@@ -1,26 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/services.ts @ v1.7.7
 /**
- * The fuel stations and car washes of the map (services.json.gz, made by
- * tools/build-services.ts of the original from OpenStreetMap and the official
- * building models) – and how each is laid out in the game.
+ * Fuel stations and car washes (`services.json.gz`, `fs::svc`): schema, 3-tier fuel pricing
+ * (`priceAt`), 2D oriented bounding-box geometry (`convexHull`, `minRect`), procedural canopy
+ * island/pump/column layout (`planCanopy`), car-wash bay sizing (`planWash`), vehicle docking
+ * checks (`pumpBeside`, `inBay`), and 250 m spatial lookup (`ServiceIndex`).
  *
- * A fuel station of the file is a place with a name and a brand, the fuels
- * it sells, its area as drawn in OpenStreetMap, the roofs over its pumps
- * and the place of its price sign.  The roofs are those of the building
- * models where there are any: a canopy there is a solid block from the
- * ground to its roof, so the game takes that block away (the walls, the
- * roof, its outline in the collisions) and builds an open canopy of the same
- * outline and height in its place, with pump islands under it.  A car wash
- * has its hall (or none: then it stands in the open) with a gantry that
- * travels over the car.
+ * Pipeline role & callers (5 source files + 7 tests):
+ * - Shared geometry and pricing core consumed by `game/serviceworld.h`, `game/game_editor.cpp`,
+ *   3D canopy/pump/gantry renderer (`render/services.h`), and map tooltips (`ui/maphooks.h`).
+ * - Because LoD2 building models bake fuel canopies as solid ground-to-roof blocks, the
+ *   renderer masks those blocks out using `RoofJson::ring` and replaces them with open canopies,
+ *   pump islands, columns, and wash gantries laid out deterministically here.
  *
- * Everything here is plain geometry: the game, the renderer
- * (render/services.h) and the tests share it.  The frame is the world's
- * (x east, z south, metres); along a site's roof the long side is u and the
- * short side v.
- *
- * (In fs::svc: game/ce.h has a Pose and a Rect of its own in fs.)
+ * Layout & docking invariants:
+ * - `minRect()` runs Andrew's monotone-chain `convexHull()` then tests every hull edge to find
+ *   the minimum-area oriented bounding rectangle, always orienting `u` along the longer axis.
+ * - `planCanopy()` arranges pump islands along `u` (`ROW_PITCH = 7 m` across, `COLUMN_PITCH = 10 m`
+ *   along), pruning islands whose padded corners fall outside non-rectangular (e.g. L-shaped) roofs.
+ * - `pumpBeside()` accepts a vehicle aligned within `+/- 35 deg` of an island and within
+ *   `[-0.2, HOSE_REACH (2.6)] m` laterally; `inBay()` checks wash alignment within `+/- 14 deg`.
  */
 #pragma once
 

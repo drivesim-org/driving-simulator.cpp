@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/roadside.ts @ v1.7.7 (+17)
+/**
+ * @file roadside.cpp
+ * @brief Implementation of kerbed roadside beds, verge trees, and parking-strip tree bulbs.
+ *
+ * Uses `parkMix01` (`worldgen/parking.h`) seeded by `(e.osm, side, round(s), salt)` so generated
+ * tree heights are bit-identical between offline map builds and live editor regenerations.
+ */
 #include "worldgen/roadside.h"
 
 #include <algorithm>
@@ -17,6 +24,7 @@ namespace fs::gen {
 
 namespace {
 
+/** Samples a point at `(s, off)` along `e` at height `World::edgeY + lift` and appends `(x, y, z)` to `out`. */
 void at(World& world, const Edge& e, double s, double off, double lift, std::vector<double>& out) {
   PolySample tmp;
   samplePolyline(e.pl, s, tmp);
@@ -29,6 +37,10 @@ void at(World& world, const Edge& e, double s, double off, double lift, std::vec
 
 }  // namespace
 
+/**
+ * Subdivides `[s0, s1]` into `<= 3 m` steps to emit a curved kerbed bed (`GM_KERB` lane-facing
+ * wall, `top` surface deck, and `GM_KERB` front/back caps) into `Layer::ground`.
+ */
 void kerbedBox(World& world, TileSet& ts, const Edge& e, int side, double s0, double s1, double o0, double o1, double h, int top) {
   const int k = static_cast<int>(jsMax(1, std::ceil((s1 - s0) / 3)));
   std::vector<double> inner, innerTop, outerTop;
@@ -58,6 +70,11 @@ void kerbedBox(World& world, TileSet& ts, const Edge& e, int side, double s0, do
 }
 
 // --- 2.6 lane n ---
+/**
+ * Places young verge trees every `10 m` (starting `4 m` past `e.cutA + 1`, stopping `3 m` before
+ * `e.len - e.cutB - 1`), verifying each trunk against `World::surfaceAt` so trees never spawn in
+ * intersecting side roads or junction decks.
+ */
 int vergeTreesOf(World& world, TileSet& ts, const Edge& e) {
   int count = 0;
   const double s0 = e.cutA + 1;
@@ -86,6 +103,10 @@ int vergeTreesOf(World& world, TileSet& ts, const Edge& e) {
   return count;
 }
 
+/**
+ * Converts `Bay::tree` slots produced by `sideParking(e, side)` into kerbed `GM_VERGE` beds
+ * (clamped to `<= 4.5 m` length and skipped for `PARK_ON_KERB` strips) plus `8..13 m` street trees.
+ */
 int treeBulbsOf(World& world, TileSet& ts, const Edge& e) {
   int count = 0;
   for (const int side : {1, -1}) {

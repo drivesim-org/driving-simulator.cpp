@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/mapfiles.ts @ v1.7.7
+/**
+ * Native filesystem `MapFiles` backend (`DiskFiles`): reads relative paths under `dir`
+ * (leaving absolute paths untouched), transparently inflates gzip payloads detected by magic
+ * bytes `0x1f 0x8b`, and returns `std::nullopt` on missing or corrupt gzip files.
+ */
 #include "world/mapfiles.h"
 
 #ifndef __EMSCRIPTEN__

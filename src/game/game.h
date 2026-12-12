@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "core/geom.h"
+#include "audio/soundscape300.h"  // (3.0.0: enhanced procedural W8/crane/crash/off-road/traffic audio)
 #include "core/task.h"
 #include "engine/engine.h"
 #include "game/app.h"
@@ -111,6 +112,8 @@ class FarTerrain;
 class FaultLog;
 class FlyCam;
 class GrassRenderer;
+class HealthPanel;
+struct HealthTelemetry;
 class LandmarkRenderer;
 class GameAudio;
 struct LessonDef;
@@ -165,6 +168,8 @@ class CarExterior;
 class RoadworksRenderer;
 class LevelCrossings;
 class LevelCrossingRenderer;
+class BorderKppSystem;
+class BorderKppRenderer;
 class TransitScene;
 class YardTask;
 class Trailer;
@@ -694,6 +699,11 @@ class Game {
   int backPressed();
   void resetToRoad();
   void repairVehicle();
+  /** 3.0.0: Effective damage mode ('off' | 'wear' | 'realistic'); Crash-Test always forces 'realistic'. */
+  std::string effectiveDamageMode() const;
+  void openHealth();
+  void toggleHealthPanel();
+  HealthTelemetry buildHealthTelemetry() const;
   void openCrashTest();
   void openTuning();
   void applyPlayerTuning();
@@ -1030,7 +1040,48 @@ class Game {
   double footAlong = 0;
   /** the pole whose button is within reach */
   const PedPole* footPole = nullptr;
-  // (later: riding, footBoard, busService, busNav, busRide, footBus: riding a tram or a bus as a passenger – transit, game.ts:5422)
+  /** 3.0.0 SOTA pedestrian camera, surface footsteps & live KVG tram / city bus passenger state */
+  struct FootRide {
+    enum class Kind { None, Tram, Bus };
+    Kind kind = Kind::None;
+    int tramId = 0;
+    int tramCarIdx = 0;
+    int64_t busId = 0;
+    double lookYaw = 0;
+    double lookPitch = -0.05;
+    bool stopRequested = false;
+    double blend = 1.0;
+    Vector3 enterPos;
+    Quaternion enterQuat;
+    std::string lineRef;
+    std::string lineTo;
+    std::string nextStop;
+    double nextStopDist = -1;
+    double speed = 0;
+    bool canAlight = false;
+    int alightSide = 1;
+  };
+  FootRide footRide;
+  int footBoardTramId = 0;
+  int footBoardTramCar = 0;
+  int footBoardTramSide = 1;
+  int64_t footBoardBusId = 0;
+  std::string footBoardLine;
+  std::string footBoardTo;
+  double footArmDist = 3.3;
+  bool footStepLeft = false;
+  bool footEHeld = false;
+  AudioBuffer footNoiseBuf;
+  AudioContext footNoiseCtx;
+  bool footRiding() const { return footRide.kind != FootRide::Kind::None; }
+  bool footCamera(Camera& cam, double dt);
+  void footHud(HudState& hs, bool touch);
+  void footFigure();
+  void playFootstep(const OnFoot& w, bool landed);
+  void scanBoardableTransit(const OnFoot& w);
+  void stepFootRide(double dt);
+  bool boardNearbyTransit();
+  bool alightOrRequestStop(bool force = false);
   /** The vehicle as somebody on foot meets it: its parts in the plan, the driver's door, the coupling. */
   WalkVehicle walkVehicle();
   /** Out of the vehicle (it stands): after a look back, the vehicle left secured. */
@@ -1339,6 +1390,9 @@ class Game {
   std::unique_ptr<Emergencies> emergencies;
   /** the horns of the emergency vehicles (src/audio/siren) */
   std::unique_ptr<Sirens> sirens;
+  /** 3.0.0: enhanced procedural audio suite (W8/exhaust, crane hydraulics, crash foley, mud/ice, AI pass-by) */
+  std::unique_ptr<Soundscape300> soundscape300;
+  int lastIceCracks = 0;
   /** deer and wild boar crossing the country roads at dusk (sim/wildlife – `traffic.wild`), and how they are drawn */
   std::unique_ptr<Wildlife> wildlife;
   std::unique_ptr<WildView> wildView;
@@ -1493,6 +1547,9 @@ class Game {
   VehicleHealth vehicleHealth;
   VehicleHealthModifiers healthModCache;
   std::unique_ptr<VehicleDamageRig> damageRig;
+  std::unique_ptr<HealthPanel> healthPanel;
+  bool coolingRepairedSinceImpact = false;
+  bool tyresRepairedSinceImpact = false;
   VehicleModel* damageAttachedTo = nullptr;
   bool damageWorldAdded = false;
   std::unique_ptr<CrashTestSession> crashTest;
@@ -1509,6 +1566,15 @@ class Game {
   std::unique_ptr<RacingSession> racing;
   std::unique_ptr<RaceTrackRenderer> raceTrackView;
   bool racingWorldAdded = false;
+  // --- 3.0.0: multi-country traffic rules, signage & live border crossing ---
+  std::string activeCountryIso = "DE";
+  bool countryAnnounced = false;
+  void syncCountryAt(double x, double z, bool announce);
+  // --- 3.0.0: international border checkpoints (KPP / Customs) ---
+  std::unique_ptr<BorderKppSystem> borderKpp;
+  std::unique_ptr<BorderKppRenderer> borderKppView;
+  bool borderKppDemoPending = false;
+  std::string borderKppDemoId;
 };
 
 }  // namespace fs

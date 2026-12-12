@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/netindex.ts @ v1.7.7
 /**
- * The road network of the whole map (netfile.h) made searchable by place:
- * which roads come into a rectangle – for drawing the map of a region whose
- * roads are mostly not loaded –, and which road is nearest to a point – for
- * putting the car somewhere far away, or driving there.
+ * Dual-tier 1 km spatial hash index (`NetIndex`) over region-wide `NetData` (`world/netfile.h`),
+ * pairing spatial road lookup (`edgesInBox`, `nearest`, `nearestMany`, `trace`) with the
+ * derived `RouteGraph` and public strongly connected core (`mainWays`).
+ *
+ * Pipeline role & callers (13 source files + 5 tests):
+ * - Built asynchronously via `NetIndex::build()` during game startup (`game/game.cpp`,
+ *   `game/game_trips.cpp`, `game/game_drive.cpp`, `game/game_transit.cpp`, `game/transitsource.cpp`)
+ *   and queried by BigMap rendering (`ui/bigmap.h`, `ui/pathdraw.h`), editor baking
+ *   (`editor/bake.cpp`), and spawn/destination road snapping (`nearest`, `nearestMany`).
+ *
+ * Spatial grid & indexing invariants:
+ * - Uniform `CELL = 1000 m` grid with packed 64-bit cell key `(ix + 4096) * 8192 + iz + 4096`
+ *   (covers `+/-4,096 km` around origin without key collision).
+ * - Maintains two parallel maps: `cells_` (all road classes) for close zoom and point snapping,
+ *   and `bigCells_` (`edgeCls <= 9`, motorway through tertiary_link) for fast zoomed-out regional
+ *   rendering without scanning residential streets.
+ * - `edgesInBox()` skips `unordered_set` deduplication when the query fits inside a single cell.
  */
 #pragma once
 

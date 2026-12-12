@@ -40,6 +40,16 @@ TransitScene::TransitScene(World& world_, std::function<double(double, double, d
 TransitScene::~TransitScene() {
   for (auto& [id, v] : places) dropPlace(v);
   for (auto& [i, t] : tracks) dropTrack(t);
+  if (mergedWire_) {
+    group->remove(mergedWire_);
+    if (mergedWire_->geometry) mergedWire_->geometry->dispose();
+    mergedWire_.reset();
+  }
+  if (mergedMasts_) {
+    group->remove(mergedMasts_);
+    mergedMasts_->dispose();
+    mergedMasts_.reset();
+  }
 }
 
 void TransitScene::setStops(const Stops* s) {
@@ -50,6 +60,8 @@ void TransitScene::setStops(const Stops* s) {
 void TransitScene::rebuildStops() {
   for (auto& [id, v] : places) dropPlace(v);
   places.clear();
+  placeIds_.clear();
+  scanDirty_ = true;
 }
 
 void TransitScene::setTimetable(const Timetable* tt) {
@@ -57,6 +69,8 @@ void TransitScene::setTimetable(const Timetable* tt) {
   timetable = tt;
   for (auto& [id, v] : places) dropPlace(v);
   places.clear();
+  placeIds_.clear();
+  scanDirty_ = true;
 }
 
 void TransitScene::setRail(const RailTraffic* r) {
@@ -80,24 +94,37 @@ void TransitScene::setRail(const RailTraffic* r) {
     }
   for (auto& [i, t] : tracks) dropTrack(t);
   tracks.clear();
+  trackIds_.clear();
+  tracksDirty_ = true;
+  scanDirty_ = true;
 }
 
 void TransitScene::update(double x, double z, double time, double dt, const SignalSystem& signals, const std::vector<const TrafficCar*>& buses) {
   if (!group->visible) return;
+  // Pass viewer position to stop passengers so distant stops (>58 m) never spawn full 3D articulated human rigs.
+  people.setViewPos(x, z);
   int budget = 1;
   // the departure displays: those near enough to be read awake, counting down
   updateBoards(x, z, time);
+  const double sdx = x - lastScanX_;
+  const double sdz = z - lastScanZ_;
+  const bool rescan = scanDirty_ || (sdx * sdx + sdz * sdz > 64.0);
+  bool stillPending = false;
   // ---- the stops
-  if (stops) {
+  if (stops && rescan) {
     std::unordered_set<int> want;
     for (const StopPlace* p : stops->near(x, z, radius, near)) {
       if (std::hypot(p->x - x, p->z - z) > radius) continue;
       want.insert(p->id);
-      // (built once the ground under it is there: the tile loaded)
-      const bool have = std::any_of(places.begin(), places.end(), [&](const auto& e) { return e.first == p->id; });
-      if (!have && budget > 0 && std::isfinite(ground(p->x, p->z, 400))) {
-        places.emplace_back(p->id, buildPlace(*p, time));
-        budget--;
+      if (!placeIds_.contains(p->id)) {
+        // (built once the ground under it is there: the tile loaded)
+        if (budget > 0 && std::isfinite(ground(p->x, p->z, 400))) {
+          places.emplace_back(p->id, buildPlace(*p, time));
+          placeIds_.insert(p->id);
+          budget--;
+        } else {
+          stillPending = true;
+        }
       }
     }
     for (auto it = places.begin(); it != places.end();) {
@@ -105,37 +132,51 @@ void TransitScene::update(double x, double z, double time, double dt, const Sign
         ++it;
         continue;
       }
+      placeIds_.erase(it->first);
       dropPlace(it->second);
       it = places.erase(it);
     }
   }
   // ---- the tracks: the overhead line and its masts, the tram signals
   if (rail && !rail->net.paths.empty()) {
-    std::unordered_set<int> want;
-    const std::vector<RailPath>& list = rail->net.paths;
-    for (size_t i = 0; i < list.size(); i++) {
-      const RailPath& p = list[i];
-      if (p.kind == RAIL_TRAIN) continue;
-      // (near: its rectangle within reach)
-      if (i >= boxes.size()) continue;
-      const std::array<double, 4>& b = boxes[i];
-      if (x < b[0] - trackRadius || x > b[2] + trackRadius || z < b[1] - trackRadius || z > b[3] + trackRadius) continue;
-      const int id = static_cast<int>(i);
-      want.insert(id);
-      const bool have = std::any_of(tracks.begin(), tracks.end(), [&](const auto& e) { return e.first == id; });
-      if (!have && budget > 0) {
-        tracks.emplace_back(id, buildTrack(id));
-        budget--;
+    bool tracksPending = false;
+    if (rescan) {
+      int trackBudget = 16;
+      std::unordered_set<int> want;
+      const std::vector<RailPath>& list = rail->net.paths;
+      for (size_t i = 0; i < list.size(); i++) {
+        const RailPath& p = list[i];
+        if (p.kind == RAIL_TRAIN) continue;
+        // (near: its rectangle within reach)
+        if (i >= boxes.size()) continue;
+        const std::array<double, 4>& b = boxes[i];
+        if (x < b[0] - trackRadius || x > b[2] + trackRadius || z < b[1] - trackRadius || z > b[3] + trackRadius) continue;
+        const int id = static_cast<int>(i);
+        want.insert(id);
+        if (!trackIds_.contains(id)) {
+          if (trackBudget > 0) {
+            tracks.emplace_back(id, buildTrack(id));
+            trackIds_.insert(id);
+            tracksDirty_ = true;
+            trackBudget--;
+          } else {
+            tracksPending = true;
+            stillPending = true;
+          }
+        }
+      }
+      for (auto it = tracks.begin(); it != tracks.end();) {
+        if (want.contains(it->first)) {
+          ++it;
+          continue;
+        }
+        trackIds_.erase(it->first);
+        dropTrack(it->second);
+        it = tracks.erase(it);
+        tracksDirty_ = true;
       }
     }
-    for (auto it = tracks.begin(); it != tracks.end();) {
-      if (want.contains(it->first)) {
-        ++it;
-        continue;
-      }
-      dropTrack(it->second);
-      it = tracks.erase(it);
-    }
+    if (tracksDirty_ && (!tracksPending || ++tracksDirtyFrames_ >= 8)) rebuildMergedTracks(x, z);
     // the tram signals: what the light of the trams' approach shows
     for (auto& [ti, t] : tracks) {
       for (const TrackView::Signal& s : t.signals) {
@@ -166,6 +207,13 @@ void TransitScene::update(double x, double z, double time, double dt, const Sign
         if (w.head->aspect() != a) w.head->set(a);
       }
     }
+  } else if (tracksDirty_) {
+    rebuildMergedTracks(x, z);
+  }
+  if (rescan) {
+    lastScanX_ = x;
+    lastScanZ_ = z;
+    scanDirty_ = stillPending;
   }
   // ---- the people
   movePeople(time, dt, buses);
@@ -178,6 +226,8 @@ void TransitScene::setPrimitive(bool on) {
   trackRadius = on ? 220.0 : 420.0;
   for (auto& [id, p] : places) dropPlace(p);
   places.clear();
+  placeIds_.clear();
+  scanDirty_ = true;
 }
 
 TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double time) {
@@ -288,13 +338,20 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
       // the departure display: a board where the map has one, at a shelter and at the trams' stops, a small one at a simple pole (stopboards.ts) – asleep until the camera comes near
       const DisplaySize display = displayAt(pole.flags, place.kind, served);
       if (!display.empty()) {
-        auto b = std::make_unique<DepartureBoard>(true, display == "board" ? BoardSize::Board : BoardSize::Small, false);
-        const auto [px, pz] = at(-0.9, 0.6);
-        b->group->position.set(px, groundOr(px, pz, y + 2, y), pz);
-        b->group->rotation.y = yaw;
-        view.root->add(b->group);
-        view.placed.emplace_back(b->group->name, std::array<double, 3>{b->group->position.x, b->group->position.y, b->group->position.z});
-        view.boards.push_back(std::move(b));
+        // Set back 1.15 m from the kerb (clear of bus mirrors, aligned with shelter/bench) and orient screens
+        // along the pavement (yaw + pi/2) like German KVG/NVV DFI masts so approaching passengers read them head-on.
+        const auto [px, pz] = at(-0.9, 1.15);
+        const bool skipBoard = skipStopFurniture && skipStopFurniture(px, pz);
+        const bool dupBoard = std::any_of(view.boards.begin(), view.boards.end(),
+                                          [&](const std::unique_ptr<DepartureBoard>& eb) { return std::hypot(eb->group->position.x - px, eb->group->position.z - pz) < 12.0; });
+        if (!skipBoard && !dupBoard) {
+          auto b = std::make_unique<DepartureBoard>(true, display == "board" ? BoardSize::Board : BoardSize::Small, false);
+          b->group->position.set(px, groundOr(px, pz, y + 2, y), pz);
+          b->group->rotation.y = yaw + PI_ * 0.5;
+          view.root->add(b->group);
+          view.placed.emplace_back(b->group->name, std::array<double, 3>{b->group->position.x, b->group->position.y, b->group->position.z});
+          view.boards.push_back(std::move(b));
+        }
       }
     }
     for (int k = -2; k <= 2; k++) {
@@ -418,10 +475,17 @@ void TransitScene::addTramBoard(PlaceView& view, int path, double mark, int dir,
   rail->net.sample(path, std::max(0.0, std::min(p.len, mark - 14 * dir)), smp);
   const double rx = -smp.tz * dir * side;
   const double rz = smp.tx * dir * side;
-  for (const double off : {3.0, 4.8}) {
+  // Place near the rear edge of the tram platform (3.55 m) instead of blocking the middle of the 2.5 m walkway,
+  // suppress inside custom hubs at the actual board position, and skip if a pole board already covers this platform.
+  for (const double off : {3.55, 4.8}) {
     const double x = smp.x + rx * off;
     const double z = smp.z + rz * off;
+    if (skipStopFurniture && skipStopFurniture(x, z)) return;
     if (world.surfaceAt(x, z, smp.y + 2, hit) && hit.zone == 0) continue;
+    if (inTheWay(world, x, z, smp.y + 2)) continue;
+    const bool dupBoard = std::any_of(view.boards.begin(), view.boards.end(),
+                                      [&](const std::unique_ptr<DepartureBoard>& eb) { return std::hypot(eb->group->position.x - x, eb->group->position.z - z) < 22.0; });
+    if (dupBoard) return;
     auto b = std::make_unique<DepartureBoard>(true, BoardSize::Board, false);
     b->group->position.set(x, groundOr(x, z, smp.y + 2, smp.y - 0.1), z);
     b->group->rotation.y = std::atan2(smp.tx * dir, smp.tz * dir);
@@ -522,31 +586,27 @@ TransitScene::TrackView TransitScene::buildTrack(int i) {
   view.root->name = "track " + std::to_string(i);
   const size_t n = p.pts.size() / 3;
   // a wire where the map says so – and on the tracks of the trams where it does not say (they all have one)
+  // Batched across all active tracks into one merged LineSegments + one merged catenary-mast mesh.
   const bool wired = p.wire == 1 || (p.wire == -1 && p.kind == RAIL_TRAM);
   if (wired && n >= 2) {
-    std::vector<float> pts(n * 3);
+    view.wired = true;
+    view.wireMessenger = n < 60;
+    view.wirePts.resize(n * 3);
     for (size_t k = 0; k < n; k++) {
-      pts[k * 3] = static_cast<float>(p.pts[k * 3]);
-      pts[k * 3 + 1] = static_cast<float>(p.pts[k * 3 + 1] + CONTACT_WIRE_HEIGHT);
-      pts[k * 3 + 2] = static_cast<float>(p.pts[k * 3 + 2]);
+      view.wirePts[k * 3] = static_cast<float>(p.pts[k * 3]);
+      view.wirePts[k * 3 + 1] = static_cast<float>(p.pts[k * 3 + 1] + CONTACT_WIRE_HEIGHT);
+      view.wirePts[k * 3 + 2] = static_cast<float>(p.pts[k * 3 + 2]);
     }
-    view.root->add(contactWire(pts, n < 60));
     // masts every 35 m on the right of the piece's direction – not in the road (there the wire hangs from span wires)
-    const std::shared_ptr<Group> masts = make<Group>();
     RailSample smp;
     for (double s = 12 + (i % 7) * 3; s < p.len - 6; s += 35) {
       rail->net.sample(i, s, smp);
       const double mx = smp.x - smp.tz * 2.6;
       const double mz = smp.z + smp.tx * 2.6;
       if (world.surfaceAt(mx, mz, smp.y + 2, hit) && hit.zone == 0) continue;
-      const std::shared_ptr<Group> m = catenaryMast(2.6);
       // (where the tile beside the track is not loaded yet: at the track's height)
-      m->position.set(mx, groundOr(mx, mz, smp.y + 2, smp.y), mz);
-      // (the arm – the mast's +x – reaches over the track, to the left of the piece's direction)
-      m->rotation.y = std::atan2(smp.tx, smp.tz);
-      masts->add(m);
+      view.masts.push_back(TrackView::MastSpot{mx, groundOr(mx, mz, smp.y + 2, smp.y), mz, std::atan2(smp.tx, smp.tz)});
     }
-    if (!masts->children.empty()) view.root->add(mergeStatic(*masts));
   }
   // the switch signals (W 1–W 3): a few metres before a switch at an end of the piece, on the right
   RailSample end;
@@ -624,6 +684,75 @@ TransitScene::TrackView TransitScene::buildTrack(int i) {
 }
 
 void TransitScene::dropTrack(TrackView& t) { group->remove(t.root); }
+
+void TransitScene::rebuildMergedTracks(double x, double z) {
+  tracksDirty_ = false;
+  tracksDirtyFrames_ = 0;
+  if (mergedWire_) {
+    group->remove(mergedWire_);
+    if (mergedWire_->geometry) mergedWire_->geometry->dispose();
+    mergedWire_.reset();
+  }
+  if (mergedMasts_) {
+    group->remove(mergedMasts_);
+    mergedMasts_->dispose();
+    mergedMasts_.reset();
+  }
+  if (tracks.empty()) return;
+  const double ox = std::isfinite(x) ? std::round(x / 500.0) * 500.0 : 0.0;
+  const double oz = std::isfinite(z) ? std::round(z / 500.0) * 500.0 : 0.0;
+  std::vector<float> segs;
+  std::vector<TrackView::MastSpot> allMasts;
+  for (const auto& [ti, t] : tracks) {
+    if (t.wired && t.wirePts.size() >= 6) {
+      appendContactWireSegments(t.wirePts, t.wireMessenger, ox, 0.0, oz, segs);
+    }
+    allMasts.insert(allMasts.end(), t.masts.begin(), t.masts.end());
+  }
+  if (!segs.empty()) {
+    const GeometryPtr g = make<BufferGeometry>();
+    g->setAttribute("position", attr(std::move(segs), 3));
+    g->computeBoundingSphere();
+    mergedWire_ = make<LineSegments>(g, contactWireMaterial());
+    mergedWire_->position.set(ox, 0.0, oz);
+    mergedWire_->castShadow = false;
+    mergedWire_->name = "overhead line";
+    group->add(mergedWire_);
+  }
+  if (!allMasts.empty()) {
+    const std::shared_ptr<Group> proto = catenaryMast(2.6);
+    GeometryPtr mastGeo;
+    MaterialPtr mastMat;
+    if (proto && !proto->children.empty() && proto->children[0]->type == ObjectType::Mesh) {
+      const auto& pm = static_cast<const Mesh&>(*proto->children[0]);
+      mastGeo = pm.geometry;
+      mastMat = pm.material;
+    }
+    if (mastGeo && mastMat) {
+      const int cnt = static_cast<int>(allMasts.size());
+      mergedMasts_ = make<InstancedMesh>(mastGeo, mastMat, cnt);
+      mergedMasts_->position.set(ox, 0.0, oz);
+      mergedMasts_->castShadow = false;
+      mergedMasts_->receiveShadow = true;
+      mergedMasts_->frustumCulled = true;
+      mergedMasts_->name = "overhead line masts";
+      Matrix4 m4;
+      Quaternion q;
+      const Vector3 up(0, 1, 0);
+      const Vector3 one(1, 1, 1);
+      for (int i = 0; i < cnt; i++) {
+        const TrackView::MastSpot& ms = allMasts[static_cast<size_t>(i)];
+        q.setFromAxisAngle(up, ms.yaw);
+        m4.compose(Vector3(ms.x - ox, ms.y, ms.z - oz), q, one);
+        mergedMasts_->setMatrixAt(i, m4);
+      }
+      mergedMasts_->count = cnt;
+      mergedMasts_->instanceMatrix->needsUpdate();
+      mergedMasts_->computeBoundingSphere();
+      group->add(mergedMasts_);
+    }
+  }
+}
 
 bool TransitScene::join(double x, double y, double z, int look) {
   PlaceView* v = nullptr;
@@ -777,8 +906,28 @@ std::vector<std::array<double, 2>> TransitScene::tramDoors(const RailVehicle& rv
 
 void TransitScene::movePeople(double time, double dt, const std::vector<const TrafficCar*>& buses) {
   poses.clear();
+  // Fast pre-check: skip per-stop door queries & vector allocations when no tram or bus has open doors.
+  bool anyOpenDoor = false;
+  if (rail) {
+    for (const std::unique_ptr<RailVehicle>& rv : rail->vehicles) {
+      if (rv->doors >= 0.9 && std::abs(rv->speed) <= 0.05) {
+        anyOpenDoor = true;
+        break;
+      }
+    }
+  }
+  if (!anyOpenDoor) {
+    for (const TrafficCar* b : buses) {
+      if (b->bus && b->bus->doors) {
+        anyOpenDoor = true;
+        break;
+      }
+    }
+  }
+  static const std::vector<Door> noDoors;
   for (auto& [id, v] : places) {
-    const std::vector<Door> doors = openDoors(v, buses);
+    const std::vector<Door> foundDoors = anyOpenDoor ? openDoors(v, buses) : noDoors;
+    const std::vector<Door>& doors = anyOpenDoor ? foundDoors : noDoors;
     if (!doors.empty()) {
       // the doors are open: those waiting go to the nearest one, and a few get off
       for (const Door& d : doors) {
@@ -894,7 +1043,7 @@ std::vector<TransitScene::BuiltStop> TransitScene::built() const {
 int TransitScene::wiresBuilt() const {
   int n = 0;
   for (const auto& [i, t] : tracks)
-    if (!t.root->children.empty()) n++;
+    if (t.wired) n++;
   return n;
 }
 

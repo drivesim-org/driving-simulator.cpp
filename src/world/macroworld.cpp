@@ -399,6 +399,88 @@ Task<std::optional<Bytes>> MacroWorldManager::fetchBackboneBytes() {
   co_return std::move(res.body);
 }
 
+void MacroWorldManager::touchCell(CellState& st) {
+  st.lastTouch = ++lruClock_;
+}
+
+size_t MacroWorldManager::cellIndexBytes() const {
+  size_t total = 0;
+  for (const auto& [k, c] : cells_) {
+    total += sizeof(CellState) + k.capacity() + c.index.records.capacity() * sizeof(MacroTileRecord);
+  }
+  return total;
+}
+
+void MacroWorldManager::pruneCache() {
+  const size_t idxBytes = cellIndexBytes();
+  const size_t tileBudget = maxCacheBytes > idxBytes ? (maxCacheBytes - idxBytes) : 0u;
+  while (cachedTileBytes_ > tileBudget && !tileCacheLru_.empty()) {
+    const auto& victim = tileCacheLru_.back();
+    cachedTileBytes_ -= victim.data.size();
+    tileCacheMap_.erase(victim.key);
+    tileCacheLru_.pop_back();
+    evictedTiles++;
+  }
+}
+
+void MacroWorldManager::clearCache() {
+  tileCacheMap_.clear();
+  tileCacheLru_.clear();
+  cachedTileBytes_ = 0;
+}
+
+void MacroWorldManager::cacheTileInsert(const std::string& tileKey, const Bytes& data) {
+  if (maxCacheBytes == 0 || data.empty()) return;
+  auto existing = tileCacheMap_.find(tileKey);
+  if (existing != tileCacheMap_.end()) {
+    cachedTileBytes_ -= existing->second->data.size();
+    tileCacheLru_.erase(existing->second);
+    tileCacheMap_.erase(existing);
+  }
+  const size_t idxBytes = cellIndexBytes();
+  if (data.size() + idxBytes > maxCacheBytes) {
+    pruneCache();
+    return;
+  }
+  tileCacheLru_.push_front(CachedTile{tileKey, data});
+  tileCacheMap_[tileKey] = tileCacheLru_.begin();
+  cachedTileBytes_ += data.size();
+  pruneCache();
+}
+
+void MacroWorldManager::enforceCellCap(int protectMx, int protectMz, bool hasProtect) {
+  const size_t minWindow = static_cast<size_t>((2 * std::max(0, loadRadius) + 1) * (2 * std::max(0, loadRadius) + 1));
+  const size_t cap = std::max(maxActiveCells, minWindow);
+  while (cells_.size() > cap) {
+    auto victim = cells_.end();
+    uint64_t oldestTouch = std::numeric_limits<uint64_t>::max();
+    for (auto it = cells_.begin(); it != cells_.end(); ++it) {
+      if (hasProtect) {
+        const int d = std::max(std::abs(it->second.mx - protectMx), std::abs(it->second.mz - protectMz));
+        if (d <= loadRadius) continue;
+      }
+      if (it->second.lastTouch < oldestTouch) {
+        oldestTouch = it->second.lastTouch;
+        victim = it;
+      }
+    }
+    if (victim == cells_.end()) break;
+    cells_.erase(victim);
+    evictedCells++;
+  }
+  pruneCache();
+}
+
+void MacroWorldManager::clearOfflineFailures() {
+  for (auto it = cells_.begin(); it != cells_.end();) {
+    if (it->second.status == CellState::Status::Offline) {
+      it = cells_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
 Task<bool> MacroWorldManager::loadCellIndex(int mx, int mz, std::string key) {
   const std::shared_ptr<bool> alive = alive_;
   plat::Request req;
@@ -413,13 +495,21 @@ Task<bool> MacroWorldManager::loadCellIndex(int mx, int mz, std::string key) {
     altReq.url = cellPrefix(mx, mz) + alt;
     plat::Response altRes = co_await doFetch(std::move(altReq));
     if (!*alive) co_return false;
-    if (altRes.ok()) res = std::move(altRes);
+    if (altRes.ok() || altRes.status != 404) res = std::move(altRes);
   }
   auto it = cells_.find(key);
   if (it == cells_.end()) co_return false;  // cell was evicted while in flight
   if (it->second.status == CellState::Status::Ready) co_return true;
   if (!res.ok()) {
-    it->second.status = CellState::Status::Missing;
+    if (res.status == 404 || res.status == 410) {
+      it->second.status = CellState::Status::Missing;
+    } else {
+      // Transient offline / network / 5xx error: keep recoverable with exponential backoff.
+      it->second.status = CellState::Status::Offline;
+      it->second.failCount++;
+      const double backoff = std::min(offlineRetryMaxMs, offlineRetryBaseMs * std::pow(2.0, std::min(6, it->second.failCount - 1)));
+      it->second.retryAfterMs = plat::nowMs() + backoff;
+    }
     co_return false;
   }
   bytesFetched += static_cast<double>(res.body.size());
@@ -431,37 +521,88 @@ Task<bool> MacroWorldManager::loadCellIndex(int mx, int mz, std::string key) {
   }
   it->second.index = std::move(*decoded);
   it->second.status = CellState::Status::Ready;
+  it->second.failCount = 0;
+  it->second.retryAfterMs = 0.0;
+  touchCell(it->second);
+  pruneCache();
   co_return true;
 }
 
 void MacroWorldManager::update(double camX, double camZ) {
+  update(camX, camZ, 0.0, 0.0);
+}
+
+void MacroWorldManager::update(double camX, double camZ, double velX, double velZ) {
   const int camMx = macroIndex(camX);
   const int camMz = macroIndex(camZ);
   if (camMx == std::numeric_limits<int>::min() || camMz == std::numeric_limits<int>::min()) return;
 
+  // Compute velocity lookahead target cell when driving fast (>= 25 m/s = 90 km/h, e.g. 200 km/h Autobahn).
+  const double speed = std::isfinite(velX) && std::isfinite(velZ) ? std::hypot(velX, velZ) : 0.0;
+  int leadMx = camMx;
+  int leadMz = camMz;
+  bool hasLead = false;
+  if (speed >= 25.0) {
+    // Project up to 360 s ahead (~20 km at 200 km/h), clamped to <= 2 macro-cells from camera.
+    const double leadDist = std::min(MACRO_SIZE * 1.5, speed * 360.0);
+    const double ux = velX / speed;
+    const double uz = velZ / speed;
+    leadMx = std::clamp(macroIndex(camX + ux * leadDist), camMx - 2, camMx + 2);
+    leadMz = std::clamp(macroIndex(camZ + uz * leadDist), camMz - 2, camMz + 2);
+    hasLead = (leadMx != camMx || leadMz != camMz);
+  }
+
   const int evict = std::max(loadRadius, evictRadius);
   for (auto it = cells_.begin(); it != cells_.end();) {
-    const int d = std::max(std::abs(it->second.mx - camMx), std::abs(it->second.mz - camMz));
-    if (d > evict) it = cells_.erase(it);
-    else ++it;
+    const int dCam = std::max(std::abs(it->second.mx - camMx), std::abs(it->second.mz - camMz));
+    const int dLead = hasLead ? std::max(std::abs(it->second.mx - leadMx), std::abs(it->second.mz - leadMz)) : dCam;
+    if (dCam > evict && dLead > loadRadius) {
+      it = cells_.erase(it);
+      evictedCells++;
+    } else {
+      ++it;
+    }
   }
+
+  const double nowMs = plat::nowMs();
+  const auto requestCell = [&](int mx, int mz) {
+    if (!manifest_.cells.has(mx, mz)) return;
+    const std::string key = macroCellKey(mx, mz);
+    auto it = cells_.find(key);
+    if (it != cells_.end()) {
+      touchCell(it->second);
+      if (it->second.status == CellState::Status::Offline && nowMs >= it->second.retryAfterMs) {
+        it->second.status = CellState::Status::Loading;
+        it->second.loadTask = loadCellIndex(mx, mz, key);
+        it->second.loadTask.detach();
+      }
+      return;
+    }
+    CellState st;
+    st.mx = mx;
+    st.mz = mz;
+    st.status = CellState::Status::Loading;
+    touchCell(st);
+    auto [inserted, ok] = cells_.emplace(key, std::move(st));
+    inserted->second.loadTask = loadCellIndex(mx, mz, key);
+    inserted->second.loadTask.detach();
+  };
 
   for (int dz = -loadRadius; dz <= loadRadius; dz++) {
     for (int dx = -loadRadius; dx <= loadRadius; dx++) {
-      const int mx = camMx + dx;
-      const int mz = camMz + dz;
-      if (!manifest_.cells.has(mx, mz)) continue;
-      const std::string key = macroCellKey(mx, mz);
-      if (cells_.count(key)) continue;
-      CellState st;
-      st.mx = mx;
-      st.mz = mz;
-      st.status = CellState::Status::Loading;
-      auto [inserted, ok] = cells_.emplace(key, std::move(st));
-      inserted->second.loadTask = loadCellIndex(mx, mz, key);
-      inserted->second.loadTask.detach();
+      requestCell(camMx + dx, camMz + dz);
     }
   }
+  if (hasLead) {
+    // Prefetch 1-cell corridor around velocity lookahead point so border crossings never stall.
+    for (int dz = -1; dz <= 1; dz++) {
+      for (int dx = -1; dx <= 1; dx++) {
+        requestCell(leadMx + dx, leadMz + dz);
+      }
+    }
+  }
+
+  enforceCellCap(camMx, camMz, true);
 }
 
 Task<bool> MacroWorldManager::ensureCell(int mx, int mz) {
@@ -469,9 +610,13 @@ Task<bool> MacroWorldManager::ensureCell(int mx, int mz) {
   const std::string key = macroCellKey(mx, mz);
   auto it = cells_.find(key);
   if (it != cells_.end()) {
+    touchCell(it->second);
     if (it->second.status == CellState::Status::Ready) co_return true;
     if (it->second.status == CellState::Status::Missing) co_return false;
-    if (it->second.loadTask.valid()) {
+    if (it->second.status == CellState::Status::Offline) {
+      if (plat::nowMs() < it->second.retryAfterMs) co_return false;
+      it->second.status = CellState::Status::Loading;
+    } else if (it->second.loadTask.valid()) {
       const Task<bool> inflight = it->second.loadTask;
       co_return co_await inflight;
     }
@@ -480,8 +625,12 @@ Task<bool> MacroWorldManager::ensureCell(int mx, int mz) {
     st.mx = mx;
     st.mz = mz;
     st.status = CellState::Status::Loading;
+    touchCell(st);
     auto [inserted, ok] = cells_.emplace(key, std::move(st));
     it = inserted;
+    enforceCellCap(mx, mz, true);
+    it = cells_.find(key);
+    if (it == cells_.end()) co_return false;
   }
   it->second.loadTask = loadCellIndex(mx, mz, key);
   const Task<bool> task = it->second.loadTask;
@@ -500,6 +649,11 @@ bool MacroWorldManager::isCellReady(int mx, int mz) const {
 bool MacroWorldManager::isCellMissing(int mx, int mz) const {
   auto it = cells_.find(macroCellKey(mx, mz));
   return it != cells_.end() && it->second.status == CellState::Status::Missing;
+}
+
+bool MacroWorldManager::isCellOffline(int mx, int mz) const {
+  auto it = cells_.find(macroCellKey(mx, mz));
+  return it != cells_.end() && it->second.status == CellState::Status::Offline;
 }
 
 size_t MacroWorldManager::readyCellCount() const {
@@ -542,6 +696,24 @@ std::optional<MacroWorldManager::TileLocation> MacroWorldManager::locateTile(std
   return locateTile(ix, iz);
 }
 
+Task<plat::Response> MacroWorldManager::fetchOfflineOrError(std::string tileKey, int errStatus) {
+  const std::shared_ptr<bool> alive = alive_;
+  if (offlineFallback) {
+    std::optional<Bytes> local = co_await offlineFallback(tileKey);
+    if (*alive && local && !local->empty()) {
+      offlineFallbacks++;
+      cacheTileInsert(tileKey, *local);
+      plat::Response fb;
+      fb.status = 200;
+      fb.body = std::move(*local);
+      co_return fb;
+    }
+  }
+  plat::Response fail;
+  fail.status = errStatus;
+  co_return fail;
+}
+
 Task<plat::Response> MacroWorldManager::fetchTile(std::string tileKey) {
   int ix = 0, iz = 0;
   if (!parseTileKey(tileKey, ix, iz)) {
@@ -549,15 +721,39 @@ Task<plat::Response> MacroWorldManager::fetchTile(std::string tileKey) {
     bad.status = 404;
     co_return bad;
   }
+
+  // 1. O(1) LRU tile cache hit (instant zero-RTT, works seamlessly even while offline).
+  if (auto hit = tileCacheMap_.find(tileKey); hit != tileCacheMap_.end()) {
+    tileCacheLru_.splice(tileCacheLru_.begin(), tileCacheLru_, hit->second);
+    cacheHits++;
+    plat::Response cached;
+    cached.status = 200;
+    cached.body = hit->second->data;
+    co_return cached;
+  }
+  cacheMisses++;
+
+  const std::shared_ptr<bool> alive = alive_;
   const auto [mx, mz] = macroOfTile(ix, iz);
-  if (!isCellReady(mx, mz)) {
-    const bool ok = co_await ensureCell(mx, mz);
-    if (!ok) {
-      plat::Response none;
-      none.status = 404;
-      co_return none;
+  bool cellOk = isCellReady(mx, mz);
+  if (!cellOk) {
+    cellOk = co_await ensureCell(mx, mz);
+    if (!*alive) {
+      plat::Response gone;
+      gone.status = 0;
+      co_return gone;
     }
   }
+
+  if (!cellOk) {
+    if (isCellOffline(mx, mz)) {
+      co_return co_await fetchOfflineOrError(std::move(tileKey), 503);
+    }
+    plat::Response none;
+    none.status = 404;
+    co_return none;
+  }
+
   const std::optional<TileLocation> loc = locateTile(ix, iz);
   if (!loc) {
     plat::Response none;
@@ -569,6 +765,11 @@ Task<plat::Response> MacroWorldManager::fetchTile(std::string tileKey) {
   req.url = loc->tarUrl;
   req.headers.emplace_back("Range", loc->rangeHeader);
   plat::Response res = co_await doFetch(std::move(req));
+  if (!*alive) {
+    plat::Response gone;
+    gone.status = 0;
+    co_return gone;
+  }
   if (res.status == 206) {
     res.status = 200;
   } else if (res.status == 200 && res.body.size() > loc->size) {
@@ -581,7 +782,14 @@ Task<plat::Response> MacroWorldManager::fetchTile(std::string tileKey) {
       res.status = 0;
     }
   }
-  if (res.ok()) bytesFetched += static_cast<double>(res.body.size());
+  if (res.ok()) {
+    bytesFetched += static_cast<double>(res.body.size());
+    cacheTileInsert(tileKey, res.body);
+    co_return res;
+  }
+  if (res.status == 0 || res.status >= 500) {
+    co_return co_await fetchOfflineOrError(std::move(tileKey), res.status);
+  }
   co_return res;
 }
 

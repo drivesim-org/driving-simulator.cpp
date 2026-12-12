@@ -26,8 +26,9 @@ using tree::Node;
 struct Page {
   std::vector<std::unique_ptr<Node>> nodes;   // by handle (0: none)
   int win = 0, doc = 0, body = 0, html = 0;
-  int focused = 0, fullscreen = 0;
+  int focused = 0, fullscreen = 0, pointerLock = 0;
   std::map<int, int> capture;   // pointer → the element that has it
+  native::PointerLockHook pointerLockHook;
 };
 
 Page& page();
@@ -747,6 +748,13 @@ void call(int h, const char* method) {
     Event e;
     e.type = "fullscreenchange";
     fire(p.doc, e, false);
+  } else if (m == "requestPointerLock") {
+    if (!h || !connected(h) || p.pointerLock == h) return;
+    if (p.pointerLockHook && !p.pointerLockHook(true)) return;
+    p.pointerLock = h;
+    Event e;
+    e.type = "pointerlockchange";
+    fire(p.doc, e, false);
   }
 }
 void pointerCapture(int h, int pointerId, bool on) {
@@ -762,6 +770,7 @@ int documentElementOf(const char* which) {
   if (w == "fullscreenElement") return page().fullscreen;
   // (an element taken out of the page has lost the focus, as in a browser: the body has it then)
   if (w == "activeElement") return page().focused && connected(page().focused) ? page().focused : page().body;
+  if (w == "pointerLockElement") return page().pointerLock && connected(page().pointerLock) ? page().pointerLock : 0;
   return 0;
 }
 void exitFullscreen() {
@@ -770,6 +779,15 @@ void exitFullscreen() {
   p.fullscreen = 0;
   Event e;
   e.type = "fullscreenchange";
+  fire(p.doc, e, false);
+}
+void exitPointerLock() {
+  Page& p = page();
+  if (!p.pointerLock) return;
+  p.pointerLock = 0;
+  if (p.pointerLockHook) p.pointerLockHook(false);
+  Event e;
+  e.type = "pointerlockchange";
   fire(p.doc, e, false);
 }
 
@@ -842,7 +860,8 @@ void reset() {
   node(p.html)->classes.clear();
   node(p.html)->attrs.clear();
   node(p.html)->props.clear();
-  p.focused = p.fullscreen = 0;
+  if (p.pointerLock && p.pointerLockHook) p.pointerLockHook(false);
+  p.focused = p.fullscreen = p.pointerLock = 0;
   p.capture.clear();
 }
 
@@ -918,6 +937,8 @@ El find(const El& within, const std::string& textPart, const std::string& select
     }
   return El();
 }
+
+void setPointerLockHook(PointerLockHook hook) { page().pointerLockHook = std::move(hook); }
 
 }  // namespace native
 

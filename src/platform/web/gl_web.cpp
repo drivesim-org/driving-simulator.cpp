@@ -9,7 +9,8 @@
 #include "platform/glhost.h"
 
 extern "C" {
-int fsg_tex_image(int fromCanvas, int source, int flipY, int srgb, int* sizeOut);
+int fsg_tex_image(int texId, int fromCanvas, int source, int flipY, int srgb, int canSub, int* sizeOut);
+void fsg_set_unpack_flip_y(int flipY);
 char* fsg_renderer_name();
 }
 
@@ -67,21 +68,23 @@ void resizeDrawingBuffer(int width, int height) {
 
 uint32_t screenFramebuffer() { return 0; }
 
-bool texImageCanvas(int canvasElement, bool flipY, bool srgb, int& width, int& height) {
+bool texImageCanvas(int canvasElement, bool flipY, bool srgb, int& width, int& height, uint32_t texId, bool canSubImage) {
   int size[2] = {0, 0};
-  if (!fsg_tex_image(1, canvasElement, flipY ? 1 : 0, srgb ? 1 : 0, size)) return false;
+  if (!fsg_tex_image(static_cast<int>(texId), 1, canvasElement, flipY ? 1 : 0, srgb ? 1 : 0, canSubImage ? 1 : 0, size)) return false;
   width = size[0];
   height = size[1];
   return true;
 }
 
-bool texImageImage(int image, bool flipY, bool srgb, int& width, int& height) {
+bool texImageImage(int image, bool flipY, bool srgb, int& width, int& height, uint32_t texId, bool canSubImage) {
   int size[2] = {0, 0};
-  if (!fsg_tex_image(0, image, flipY ? 1 : 0, srgb ? 1 : 0, size)) return false;
+  if (!fsg_tex_image(static_cast<int>(texId), 0, image, flipY ? 1 : 0, srgb ? 1 : 0, canSubImage ? 1 : 0, size)) return false;
   width = size[0];
   height = size[1];
   return true;
 }
+
+void setUnpackFlipY(bool flipY) { fsg_set_unpack_flip_y(flipY ? 1 : 0); }
 
 bool savePng(const std::string&, int, int, int) { return false; }
 

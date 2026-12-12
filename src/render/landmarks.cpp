@@ -2,9 +2,11 @@
 #include "render/landmarks.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <numeric>
 #include <unordered_set>
 
 #include "engine/gltf.h"
@@ -112,11 +114,678 @@ TexturePtr getOrMakeSharedTex(const std::shared_ptr<SharedTexMap>& cache, const 
   return t;
 }
 
+/** Smoothstep helper matching GLSL smoothstep(edge0, edge1, x) including descending edges. */
+double smoothstepRange(double e0, double e1, double x) {
+  if (std::abs(e1 - e0) < 1e-9) return x >= e1 ? 1.0 : 0.0;
+  const double t = std::clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+std::string lowerMatAscii(const std::string& s) {
+  std::string out;
+  out.reserve(s.size());
+  for (unsigned char c : s) out.push_back(static_cast<char>(std::tolower(c)));
+  return out;
+}
+
+bool containsAny(const std::string& hay, std::initializer_list<const char*> needles) {
+  for (const char* n : needles) {
+    if (hay.find(n) != std::string::npos) return true;
+  }
+  return false;
+}
+
+struct AtlasPaneRect {
+  double u0, v0, u1, v1;
+  int kind;  // 1=residential, 2=bath, 3=stairwell, 4=entranceDoor
+};
+
+// Pixel-verified glTF top-left UV glass pane bounds inside baunatal_window_atlas.png (1344x756).
+// Excludes outer frames, mullions, sills, Rollladen slats, stairwell lower Bruestung spandrel,
+// entrance door frames/handles/intercoms, and 100% of door_garage.
+constexpr AtlasPaneRect WINDOW_ATLAS_PANES[] = {
+    {0.060, 0.132, 0.113, 0.359, 1},  // win_2pane left
+    {0.136, 0.132, 0.189, 0.359, 1},  // win_2pane right
+    {0.291, 0.145, 0.332, 0.344, 1},  // win_3pane left
+    {0.354, 0.145, 0.396, 0.344, 1},  // win_3pane mid
+    {0.418, 0.145, 0.459, 0.344, 1},  // win_3pane right
+    {0.560, 0.283, 0.613, 0.366, 1},  // win_rollladen lower-left glass only
+    {0.636, 0.283, 0.689, 0.366, 1},  // win_rollladen lower-right glass only
+    {0.841, 0.149, 0.908, 0.378, 2},  // win_bath frosted glass only
+    {0.077, 0.591, 0.172, 0.767, 3},  // win_stairwell upper glass ONLY (lower spandrel excluded)
+    {0.314, 0.586, 0.362, 0.905, 1},  // win_balcony left door pane
+    {0.386, 0.586, 0.435, 0.905, 1},  // win_balcony right door pane
+    {0.570, 0.600, 0.636, 0.901, 4},  // door_entrance frosted main leaf inset
+    {0.662, 0.600, 0.686, 0.901, 4},  // door_entrance frosted narrow sidelight
+};
+
+bool landmarkNightNeedsWinInfo(LandmarkNightKind k) {
+  return k == LandmarkNightKind::WindowAtlasDE || k == LandmarkNightKind::WindowAtlas4x2DE ||
+         k == LandmarkNightKind::EntranceDoorDE || k == LandmarkNightKind::ShopfrontsAtlasDE ||
+         k == LandmarkNightKind::EntranceDetailsDE || k == LandmarkNightKind::ArchWindowGlass ||
+         k == LandmarkNightKind::SubtleDarkGlass;
+}
+
+const char* landmarkNightKey(LandmarkNightKind k) {
+  switch (k) {
+    case LandmarkNightKind::WindowAtlasDE: return "winatlas";
+    case LandmarkNightKind::WindowAtlas4x2DE: return "winatlas4x2";
+    case LandmarkNightKind::EntranceDoorDE: return "entdoor";
+    case LandmarkNightKind::ShopfrontsAtlasDE: return "shopatlas";
+    case LandmarkNightKind::EntranceDetailsDE: return "entdet";
+    case LandmarkNightKind::ArchWindowGlass: return "archglass";
+    case LandmarkNightKind::SubtleDarkGlass: return "darkglass";
+    case LandmarkNightKind::StaticEmissive: return "statem";
+    case LandmarkNightKind::None: default: return "";
+  }
+}
+
+/** Vertex attributes & varyings shared by all architectural landmark night-window shaders. */
+const char* const LM_NIGHT_VERT_PARS = R"GLSL(
+attribute vec4 aLmWinInfo;
+varying vec3 vLmLocalPos;
+varying vec3 vLmWorldN;
+varying vec4 vLmWinInfo;
+)GLSL";
+
+const char* const LM_NIGHT_VERT_BODY = R"GLSL(
+vLmLocalPos = position;
+vLmWorldN = normalize( mat3( modelMatrix ) * objectNormal );
+vLmWinInfo = aLmWinInfo;
+)GLSL";
+
+/** Common fragment helpers: deterministic room hash, Kelvin light diversity, interior depth, curtains & blinds. */
+const char* const LM_NIGHT_FRAG_COMMON = R"GLSL(
+uniform float fsLmNight;
+uniform float fsLmSeed;
+uniform vec3 fsLmSkyZenith;
+uniform vec3 fsLmSkyHorizon;
+varying vec3 vLmLocalPos;
+varying vec3 vLmWorldN;
+varying vec4 vLmWinInfo;
+
+float fsLmHash13( vec3 p ) {
+	p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
+	p += dot( p, p.yxz + 33.33 );
+	return fract( ( p.x + p.y ) * p.z );
+}
+
+vec4 fsLmRoomHash( vec3 localPos, vec4 winInfo, float seed, out vec2 bayUv ) {
+	vec3 key;
+	if ( winInfo.w > 0.5 ) {
+		key = floor( winInfo.xyz * 8.0 + 0.5 ) * 0.125;
+		bayUv = fract( vec2( ( localPos.x + localPos.z ) * 0.38, localPos.y * 0.36 ) );
+	} else {
+		float along = abs( vLmWorldN.x ) > abs( vLmWorldN.z ) ? localPos.z : localPos.x;
+		vec2 bay = vec2( along / 2.65, ( localPos.y - 0.15 ) / 2.85 );
+		key = vec3( floor( bay.x ), floor( bay.y ), floor( ( abs( vLmWorldN.x ) > abs( vLmWorldN.z ) ? localPos.x : localPos.z ) * 0.35 ) );
+		bayUv = fract( bay );
+	}
+	vec3 s = vec3( seed * 17.31, seed * 31.17, seed * 11.53 );
+	float h1 = fsLmHash13( key + s );
+	float h2 = fsLmHash13( key * 1.37 + s + vec3( 19.7, 7.3, 13.1 ) );
+	float h3 = fsLmHash13( key * 2.13 + s + vec3( 5.1, 29.3, 41.9 ) );
+	float h4 = fsLmHash13( key * 0.79 + s + vec3( 47.3, 11.9, 3.7 ) );
+	return vec4( h1, h2, h3, h4 );
+}
+
+float fsLmPaneRect( vec2 uv, vec4 r, out vec2 puv ) {
+	vec2 eps = vec2( 0.0018, 0.0022 );
+	float mx = smoothstep( r.x, r.x + eps.x, uv.x ) * ( 1.0 - smoothstep( r.z - eps.x, r.z, uv.x ) );
+	float my = smoothstep( r.y, r.y + eps.y, uv.y ) * ( 1.0 - smoothstep( r.w - eps.y, r.w, uv.y ) );
+	puv = clamp( ( uv - r.xy ) / max( r.zw - r.xy, vec2( 1e-4 ) ), 0.0, 1.0 );
+	return mx * my;
+}
+
+vec3 fsLmEvalRoomGlow( vec2 puv, float cellKind, vec4 rh, float texLum ) {
+	float h1 = rh.x, h2 = rh.y, h3 = rh.z, h4 = rh.w;
+	// Subtle brick-reveal / mullion shadow around every glass pane edge
+	float sideReveal = smoothstep( 0.0, 0.11, puv.x ) * smoothstep( 0.0, 0.11, 1.0 - puv.x );
+	float topReveal = smoothstep( 0.0, 0.14, puv.y );
+	float botReveal = smoothstep( 0.0, 0.07, 1.0 - puv.y );
+	float frameShade = ( 0.62 + 0.38 * sideReveal ) * ( 0.68 + 0.32 * topReveal ) * ( 0.78 + 0.22 * botReveal );
+
+	// Preserve photographed interior silhouettes (potted plants, sheer curtains, frosted grain)
+	float texDetail = mix( 0.64, 1.06, smoothstep( 0.02, 0.24, texLum ) );
+
+	if ( cellKind > 3.5 ) {
+		// Frosted entrance door glass inset / sidelight: gentle overhead warm vestibule lamp, never a solid neon slab
+		vec2 d = ( puv - vec2( 0.5, 0.26 ) ) * vec2( 1.05, 1.35 );
+		float bulb = mix( 0.26, 1.0, exp( - dot( d, d ) * 1.45 ) );
+		float frostVar = 0.88 + 0.12 * smoothstep( 0.03, 0.20, texLum );
+		vec3 hallCol = mix( vec3( 1.0, 0.60, 0.20 ), vec3( 1.0, 0.72, 0.34 ), h2 );
+		return hallCol * ( 0.30 * bulb * frameShade * frostVar );
+	}
+	if ( cellKind > 2.5 ) {
+		// Stairwell upper glazed pane ONLY (Bruestung spandrel is strictly 0.0 outside this path)
+		if ( h1 < 0.34 ) return vec3( 0.0 );
+		float stairGrad = mix( 1.06, 0.44, smoothstep( 0.14, 0.96, puv.y ) );
+		vec3 stairCol = mix( vec3( 1.0, 0.66, 0.26 ), vec3( 1.0, 0.78, 0.44 ), h2 );
+		float stairBri = mix( 0.30, 0.48, h4 );
+		return stairCol * ( stairBri * stairGrad * frameShade * texDetail );
+	}
+	if ( cellKind > 1.5 ) {
+		// Frosted bathroom window: lower occupancy, crisp neutral-warm diffused glow
+		if ( h1 < 0.66 ) return vec3( 0.0 );
+		vec2 d = ( puv - vec2( 0.5, 0.40 ) ) * vec2( 1.15, 1.15 );
+		float frost = mix( 0.50, 1.0, exp( - dot( d, d ) * 1.15 ) );
+		vec3 bathCol = mix( vec3( 1.0, 0.76, 0.42 ), vec3( 0.86, 0.90, 0.96 ), h2 );
+		return bathCol * ( mix( 0.34, 0.52, h4 ) * frost * frameShade );
+	}
+	// Standard residential room (~46% occupied at dusk/night, ~54% dark reflective night glass)
+	if ( h1 < 0.54 ) return vec3( 0.0 );
+
+	// True linear-space Kelvin palette (2500K-6000K) so ACES + sRGB output reads warmly golden, never washed-out grey!
+	vec3 lampCol;
+	float briScale = 1.0;
+	if ( h2 < 0.46 ) {
+		// Cozy warm incandescent / warm-LED living room (2600K-2900K linear RGB)
+		lampCol = mix( vec3( 1.0, 0.48, 0.12 ), vec3( 1.0, 0.60, 0.21 ), h2 / 0.46 );
+	} else if ( h2 < 0.76 ) {
+		// Warm-white kitchen / dining / study (3100K-3500K linear RGB)
+		lampCol = mix( vec3( 1.0, 0.65, 0.26 ), vec3( 1.0, 0.76, 0.42 ), ( h2 - 0.46 ) / 0.30 );
+	} else if ( h2 < 0.91 ) {
+		// Crisp neutral-white interior LED (4000K linear RGB)
+		lampCol = vec3( 0.96, 0.86, 0.64 );
+		briScale = 0.88;
+	} else {
+		// Occasional dim cool-blue TV / screen lit room (6200K linear RGB)
+		lampCol = vec3( 0.32, 0.56, 1.0 );
+		briScale = 0.48;
+	}
+
+	// Vertical interior lighting depth: overhead ceiling pendant vs occasional dim lower bedside/table lamp
+	float bedside = step( 0.84, h4 );
+	float ceilGrad = mix( 1.10, 0.50, smoothstep( 0.16, 0.95, puv.y ) );
+	float tableGrad = mix( 0.40, 0.98, smoothstep( 0.15, 0.85, puv.y ) ) * 0.66;
+	float vertDepth = mix( ceilGrad, tableGrad, bedside );
+
+	// Realistic side drapery silhouettes on ~42% of lit rooms
+	float hasDrape = step( 0.58, h3 );
+	float edgeDist = min( puv.x, 1.0 - puv.x );
+	float drapeFold = 0.86 + 0.14 * sin( puv.x * 32.0 + h2 * 9.0 );
+	float drapeMask = hasDrape * ( 1.0 - smoothstep( 0.06, 0.24, edgeDist ) ) * drapeFold;
+	float drapeAtten = 1.0 - 0.56 * drapeMask;
+
+	// Subtle interior half-lowered venetian blind on ~20% of lit rooms
+	float hasBlind = step( h3, 0.20 );
+	float blindDrop = mix( 0.26, 0.56, fract( h4 * 5.7 ) );
+	float inBlind = hasBlind * ( 1.0 - smoothstep( blindDrop - 0.02, blindDrop + 0.02, puv.y ) );
+	float slats = 0.24 + 0.18 * smoothstep( 0.2, 0.8, fract( puv.y * 14.0 ) );
+	float blindAtten = mix( 1.0, slats, inBlind );
+
+	// Gentle horizontal depth modulation (interior wall / bookshelf shadow)
+	float roomVar = 0.86 + 0.14 * sin( puv.x * 5.2 + h3 * 6.283 );
+	float roomBri = mix( 0.40, 0.78, fract( h4 * 3.17 ) ) * briScale;
+	return lampCol * ( roomBri * vertDepth * frameShade * drapeAtten * blindAtten * roomVar * texDetail );
+}
+)GLSL";
+
+/** WindowAtlasDE pixel-exact glass-only mask (ZERO spandrel, ZERO Rollladen slats, ZERO frames, ZERO garage doors). */
+const char* const LM_NIGHT_FRAG_WINATLAS = R"GLSL(
+#ifdef USE_MAP
+if ( fsLmNight > 0.001 ) {
+	vec2 uv = fract( vMapUv );
+	float paneMask = 0.0;
+	vec2 paneUv = vec2( 0.5 );
+	float cellKind = 0.0;
+	vec2 tmpUv;
+	float m;
+	// Top row: win_2pane (2 panes), win_3pane (3 panes), win_rollladen (2 lower glass panes only), win_bath (1 frosted pane)
+	if ( uv.y < 0.48 ) {
+		if ( uv.x < 0.24 ) {
+			m = fsLmPaneRect( uv, vec4( 0.060, 0.132, 0.113, 0.359 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.136, 0.132, 0.189, 0.359 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else if ( uv.x < 0.50 ) {
+			m = fsLmPaneRect( uv, vec4( 0.291, 0.145, 0.332, 0.344 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.354, 0.145, 0.396, 0.344 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.418, 0.145, 0.459, 0.344 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else if ( uv.x < 0.76 ) {
+			// win_rollladen: ONLY the 2 small lower panes beneath the opaque grey shutter!
+			m = fsLmPaneRect( uv, vec4( 0.560, 0.283, 0.613, 0.366 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.636, 0.283, 0.689, 0.366 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else {
+			m = fsLmPaneRect( uv, vec4( 0.841, 0.149, 0.908, 0.378 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 2.0; }
+		}
+	} else {
+		// Bottom row: win_stairwell (UPPER glass only; lower Bruestung spandrel = 0.0!),
+		// win_balcony (2 panes), door_entrance (frosted glass only), door_garage (STRICTLY 0.0!)
+		if ( uv.x < 0.24 ) {
+			m = fsLmPaneRect( uv, vec4( 0.077, 0.591, 0.172, 0.767 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 3.0; }
+		} else if ( uv.x < 0.50 ) {
+			m = fsLmPaneRect( uv, vec4( 0.314, 0.586, 0.362, 0.905 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.386, 0.586, 0.435, 0.905 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else if ( uv.x < 0.74 ) {
+			m = fsLmPaneRect( uv, vec4( 0.570, 0.600, 0.636, 0.901 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 4.0; }
+			m = fsLmPaneRect( uv, vec4( 0.662, 0.600, 0.686, 0.901 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 4.0; }
+		}
+		// uv.x >= 0.74 is door_garage -> paneMask remains strictly 0.0!
+	}
+	float texLum = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+	// Guard against white PVC frame mipmap bleed at far distances
+	paneMask *= smoothstep( 0.88, 0.62, texLum );
+	if ( paneMask > 0.001 ) {
+		// Suppress daytime sky reflection baked into atlas glass so unlit night windows read as deep dark glass
+		diffuseColor.rgb *= mix( 1.0, 0.20, paneMask * fsLmNight );
+		vec2 bayUv;
+		vec4 rh = fsLmRoomHash( vLmLocalPos, vLmWinInfo, fsLmSeed, bayUv );
+		vec3 glow = fsLmEvalRoomGlow( paneUv, cellKind, rh, texLum );
+		totalEmissiveRadiance += glow * ( paneMask * fsLmNight );
+	}
+}
+#endif
+)GLSL";
+
+/** Zero-margin 4x2 THA7WindowAtlasDE pixel-exact glass-only mask (ZERO PVC frames, sills, mullions, or Rollladen slats). */
+const char* const LM_NIGHT_FRAG_WINATLAS4X2 = R"GLSL(
+#ifdef USE_MAP
+if ( fsLmNight > 0.001 ) {
+	vec2 uv = fract( vMapUv );
+	float paneMask = 0.0;
+	vec2 paneUv = vec2( 0.5 );
+	float cellKind = 0.0;
+	float blindMod = 1.0;
+	vec2 tmpUv;
+	float m;
+	if ( uv.y < 0.50 ) {
+		if ( uv.x < 0.25 ) {
+			m = fsLmPaneRect( uv, vec4( 0.0246, 0.0507, 0.1056, 0.4447 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.1444, 0.0507, 0.2254, 0.4447 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else if ( uv.x < 0.50 ) {
+			m = fsLmPaneRect( uv, vec4( 0.2673, 0.0457, 0.3183, 0.4462 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.3490, 0.0457, 0.4010, 0.4462 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.4317, 0.0457, 0.4827, 0.4462 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else if ( uv.x < 0.75 ) {
+			// Half-Rollladen: strictly lower 2 glass panes beneath the grey shutter
+			m = fsLmPaneRect( uv, vec4( 0.5273, 0.3190, 0.6057, 0.4504 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.6432, 0.3190, 0.7216, 0.4504 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else {
+			m = fsLmPaneRect( uv, vec4( 0.8003, 0.1133, 0.9497, 0.4492 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 2.0; }
+		}
+	} else {
+		if ( uv.x < 0.25 ) {
+			m = fsLmPaneRect( uv, vec4( 0.0246, 0.5507, 0.1056, 0.9447 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.1444, 0.5507, 0.2254, 0.9447 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else if ( uv.x < 0.50 ) {
+			m = fsLmPaneRect( uv, vec4( 0.2740, 0.5382, 0.3535, 0.9727 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.3965, 0.5382, 0.4760, 0.9727 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else if ( uv.x < 0.75 ) {
+			m = fsLmPaneRect( uv, vec4( 0.5173, 0.5457, 0.5683, 0.9462 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.5990, 0.5457, 0.6510, 0.9462 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.6817, 0.5457, 0.7327, 0.9462 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+		} else {
+			m = fsLmPaneRect( uv, vec4( 0.7746, 0.5507, 0.8556, 0.9447 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			m = fsLmPaneRect( uv, vec4( 0.8944, 0.5507, 0.9754, 0.9447 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; cellKind = 1.0; }
+			if ( paneMask > 0.001 && uv.y < 0.863 ) {
+				float slat = 0.16 + 0.30 * ( 1.0 - smoothstep( 0.0, 0.25, fract( ( uv.y - 0.50 ) * 78.0 ) ) );
+				blindMod = slat;
+			}
+		}
+	}
+	float texLum = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+	paneMask *= smoothstep( 0.90, 0.66, texLum ) * blindMod;
+	if ( paneMask > 0.001 ) {
+		diffuseColor.rgb *= mix( 1.0, 0.20, paneMask * fsLmNight );
+		vec2 bayUv;
+		vec4 rh = fsLmRoomHash( vLmLocalPos, vLmWinInfo, fsLmSeed, bayUv );
+		vec3 glow = fsLmEvalRoomGlow( paneUv, cellKind, rh, texLum );
+		totalEmissiveRadiance += glow * ( paneMask * fsLmNight );
+	}
+}
+#endif
+)GLSL";
+
+/** Separated EntranceDoorAtlasDE: strictly frosted leaf inset & narrow sidelight glow dimly; wood frame/handle/intercom = 0. */
+const char* const LM_NIGHT_FRAG_ENTDOOR = R"GLSL(
+#ifdef USE_MAP
+if ( fsLmNight > 0.001 ) {
+	vec2 uv = fract( vMapUv );
+	float paneMask = 0.0;
+	vec2 paneUv = vec2( 0.5 );
+	vec2 tmpUv;
+	float m = fsLmPaneRect( uv, vec4( 0.570, 0.600, 0.636, 0.901 ), tmpUv );
+	if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; }
+	m = fsLmPaneRect( uv, vec4( 0.662, 0.600, 0.686, 0.901 ), tmpUv );
+	if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; }
+	if ( paneMask > 0.001 ) {
+		float texLum = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+		diffuseColor.rgb *= mix( 1.0, 0.26, paneMask * fsLmNight );
+		vec2 bayUv;
+		vec4 rh = fsLmRoomHash( vLmLocalPos, vLmWinInfo, fsLmSeed, bayUv );
+		totalEmissiveRadiance += fsLmEvalRoomGlow( paneUv, 4.0, rh, texLum ) * ( paneMask * fsLmNight );
+	}
+}
+#endif
+)GLSL";
+
+/** ShopfrontsAtlasDE: glazed display bays glow warmly while preserving photographed bakery/pharmacy interiors; stone/fascia = 0. */
+const char* const LM_NIGHT_FRAG_SHOPATLAS = R"GLSL(
+#ifdef USE_MAP
+if ( fsLmNight > 0.001 ) {
+	vec2 uv = fract( vMapUv );
+	float paneMask = 0.0;
+	vec2 paneUv = vec2( 0.5 );
+	float shopWeight = 1.0;
+	vec2 tmpUv;
+	float m;
+	if ( uv.y < 0.50 ) {
+		if ( uv.x < 0.50 ) {
+			// Baeckerei display bays
+			m = fsLmPaneRect( uv, vec4( 0.074, 0.207, 0.250, 0.398 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.88; }
+			m = fsLmPaneRect( uv, vec4( 0.266, 0.207, 0.332, 0.418 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.76; }
+			m = fsLmPaneRect( uv, vec4( 0.369, 0.207, 0.441, 0.398 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.82; }
+		} else {
+			// Apotheke display bays
+			m = fsLmPaneRect( uv, vec4( 0.548, 0.196, 0.661, 0.420 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.95; }
+			m = fsLmPaneRect( uv, vec4( 0.678, 0.196, 0.806, 0.420 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.88; }
+			m = fsLmPaneRect( uv, vec4( 0.824, 0.196, 0.936, 0.420 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.95; }
+		}
+	} else {
+		if ( uv.x < 0.50 ) {
+			// Retail shopfront display & door
+			m = fsLmPaneRect( uv, vec4( 0.100, 0.667, 0.324, 0.864 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.74; }
+			m = fsLmPaneRect( uv, vec4( 0.349, 0.678, 0.405, 0.886 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.68; }
+		} else {
+			// Praxis (dim closed medical reception night security light)
+			m = fsLmPaneRect( uv, vec4( 0.587, 0.664, 0.738, 0.906 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.24; }
+			m = fsLmPaneRect( uv, vec4( 0.802, 0.664, 0.939, 0.906 ), tmpUv );
+			if ( m > paneMask ) { paneMask = m; paneUv = tmpUv; shopWeight = 0.22; }
+		}
+	}
+	if ( paneMask > 0.001 ) {
+		vec2 bayUv;
+		vec4 rh = fsLmRoomHash( vLmLocalPos, vLmWinInfo, fsLmSeed, bayUv );
+		float openShop = step( 0.22, rh.x );
+		float vertGrad = mix( 1.05, 0.58, smoothstep( 0.10, 0.94, paneUv.y ) );
+		vec3 tint = ( uv.y < 0.50 && uv.x >= 0.50 ) ? vec3( 0.96, 0.92, 0.80 ) : vec3( 1.0, 0.68, 0.28 );
+		vec3 interiorTex = clamp( diffuseColor.rgb * 1.95 + vec3( 0.08, 0.07, 0.05 ), vec3( 0.05 ), vec3( 1.1 ) );
+		totalEmissiveRadiance += interiorTex * tint * ( 0.56 * shopWeight * openShop * vertGrad * paneMask * fsLmNight );
+	}
+}
+#endif
+)GLSL";
+
+/** TH7 EntranceDetailsAtlas: strictly door_no5 frosted upper/lower glass panes glow softly; plaques 7/5, steps & mailboxes = 0. */
+const char* const LM_NIGHT_FRAG_ENTDETAILS = R"GLSL(
+#ifdef USE_MAP
+if ( fsLmNight > 0.001 ) {
+	vec2 uv = fract( vMapUv );
+	vec2 tmpUv;
+	float mTop = fsLmPaneRect( uv, vec4( 0.530, 0.060, 0.720, 0.614 ), tmpUv );
+	float mBot = fsLmPaneRect( uv, vec4( 0.530, 0.738, 0.720, 0.944 ), tmpUv );
+	float paneMask = max( mTop, mBot );
+	if ( paneMask > 0.001 ) {
+		float texLum = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+		diffuseColor.rgb *= mix( 1.0, 0.30, paneMask * fsLmNight );
+		float vert = mTop > mBot ? mix( 1.0, 0.48, tmpUv.y ) : mix( 0.40, 0.18, tmpUv.y );
+		float grain = 0.85 + 0.15 * smoothstep( 0.02, 0.18, texLum );
+		totalEmissiveRadiance += vec3( 1.0, 0.62, 0.22 ) * ( 0.30 * vert * grain * paneMask * fsLmNight );
+	}
+}
+#endif
+)GLSL";
+
+/** Solid architectural facade window glass (ReflectiveGlass11, BN_Glass_Win, W*_Glass, KW_Glass, etc.): vertical panes only. */
+const char* const LM_NIGHT_FRAG_ARCHGLASS = R"GLSL(
+if ( fsLmNight > 0.001 ) {
+	float vertMask = 1.0 - smoothstep( 0.35, 0.55, abs( normalize( vLmWorldN ).y ) );
+	if ( vertMask > 0.001 ) {
+		vec2 bayUv;
+		vec4 rh = fsLmRoomHash( vLmLocalPos, vLmWinInfo, fsLmSeed, bayUv );
+		// On large ribbon/curtain walls (w <= 0.5), carve clean dark architectural mullions between room bays
+		float mullionMask = 1.0;
+		if ( vLmWinInfo.w <= 0.5 ) {
+			vec2 edge = min( bayUv, 1.0 - bayUv );
+			mullionMask = smoothstep( 0.03, 0.065, edge.x ) * smoothstep( 0.05, 0.10, edge.y );
+		}
+		vec2 puv = vec2( bayUv.x, 1.0 - bayUv.y );
+		diffuseColor.rgb *= mix( 1.0, 0.30, vertMask * mullionMask * fsLmNight );
+		vec3 glow = fsLmEvalRoomGlow( puv, 1.0, rh, 0.18 );
+		totalEmissiveRadiance += glow * ( 0.90 * vertMask * mullionMask * fsLmNight );
+	}
+}
+)GLSL";
+
+/** Tinted dark glass (DarkGlassSkylight): strictly vertical upper-story ribbon glass (y > 1.7m); cellars & roof skylights = 0! */
+const char* const LM_NIGHT_FRAG_DARKGLASS = R"GLSL(
+if ( fsLmNight > 0.001 ) {
+	float vertMask = 1.0 - smoothstep( 0.30, 0.50, abs( normalize( vLmWorldN ).y ) );
+	float aboveCellar = smoothstep( 1.60, 2.15, vLmLocalPos.y );
+	float mask = vertMask * aboveCellar;
+	if ( mask > 0.001 ) {
+		vec2 bayUv;
+		vec4 rh = fsLmRoomHash( vLmLocalPos, vLmWinInfo, fsLmSeed, bayUv );
+		// Low commercial/hall occupancy (~24%) so dark architectural glass stays sleek and restrained
+		if ( rh.x > 0.76 ) {
+			vec2 edge = min( bayUv, 1.0 - bayUv );
+			float mullion = smoothstep( 0.03, 0.07, edge.x ) * smoothstep( 0.06, 0.12, edge.y );
+			float vertGrad = mix( 1.0, 0.45, 1.0 - bayUv.y );
+			vec3 col = mix( vec3( 1.0, 0.66, 0.26 ), vec3( 0.84, 0.88, 0.96 ), rh.y );
+			totalEmissiveRadiance += col * ( mix( 0.26, 0.46, rh.w ) * vertGrad * mullion * mask * fsLmNight );
+		}
+	}
+}
+)GLSL";
+
+/** Static pre-baked GLB emissive lamps / LEDs / foyers: softly dimmed in daylight, full warm radiance at dusk & night. */
+const char* const LM_NIGHT_FRAG_STATIC_PARS = R"GLSL(
+uniform float fsLmNight;
+)GLSL";
+
+const char* const LM_NIGHT_FRAG_STATIC_BODY = R"GLSL(
+totalEmissiveRadiance *= mix( 0.10, 1.0, fsLmNight );
+)GLSL";
+
+/** Attach the night-lighting shader patch onto a landmark material while preserving skinmat PBR shading intact. */
+void applyLandmarkNightPatch(Material& m, LandmarkNightKind kind, const UniformPtr& uNight,
+                             const UniformPtr& uSkyZenith, const UniformPtr& uSkyHorizon, double buildingSeed) {
+  if (kind == LandmarkNightKind::None) return;
+  auto patch = m.patch ? std::make_shared<ShaderPatch>(*m.patch) : std::make_shared<ShaderPatch>();
+  patch->key += std::string("|lmnight:") + landmarkNightKey(kind);
+  patch->uniform("fsLmNight", uNight);
+  if (kind == LandmarkNightKind::StaticEmissive) {
+    patch->after(ShaderPatch::Fragment, "emissivemap_pars_fragment", LM_NIGHT_FRAG_STATIC_PARS);
+    patch->after(ShaderPatch::Fragment, "emissivemap_fragment", LM_NIGHT_FRAG_STATIC_BODY);
+    m.patch = std::move(patch);
+    m.needsUpdate();
+    return;
+  }
+
+  patch->after(ShaderPatch::Vertex, "common", LM_NIGHT_VERT_PARS);
+  patch->after(ShaderPatch::Vertex, "begin_vertex", LM_NIGHT_VERT_BODY);
+  patch->after(ShaderPatch::Fragment, "emissivemap_pars_fragment", LM_NIGHT_FRAG_COMMON);
+  patch->uniform("fsLmSeed", uniform(buildingSeed));
+  patch->uniform("fsLmSkyZenith", uSkyZenith);
+  patch->uniform("fsLmSkyHorizon", uSkyHorizon);
+
+  const char* body = nullptr;
+  switch (kind) {
+    case LandmarkNightKind::WindowAtlasDE: body = LM_NIGHT_FRAG_WINATLAS; break;
+    case LandmarkNightKind::WindowAtlas4x2DE: body = LM_NIGHT_FRAG_WINATLAS4X2; break;
+    case LandmarkNightKind::EntranceDoorDE: body = LM_NIGHT_FRAG_ENTDOOR; break;
+    case LandmarkNightKind::ShopfrontsAtlasDE: body = LM_NIGHT_FRAG_SHOPATLAS; break;
+    case LandmarkNightKind::EntranceDetailsDE: body = LM_NIGHT_FRAG_ENTDETAILS; break;
+    case LandmarkNightKind::ArchWindowGlass: body = LM_NIGHT_FRAG_ARCHGLASS; break;
+    case LandmarkNightKind::SubtleDarkGlass: body = LM_NIGHT_FRAG_DARKGLASS; break;
+    default: break;
+  }
+  if (body) patch->after(ShaderPatch::Fragment, "emissivemap_fragment", body);
+  m.patch = std::move(patch);
+  m.needsUpdate();
+}
+
+/**
+ * Compute per-window connected-component centroids (`aLmWinInfo = vec4(cx, cy, cz, isDiscrete)`)
+ * so every pane of a discrete 2-pane/3-pane/balcony/stairwell window shares one coherent room hash
+ * with zero mid-window seam splits regardless of building rotation or floating-origin shifts.
+ */
+void populateLandmarkWindowInfo(BufferGeometry& geo) {
+  const AttrPtr pos = geo.position();
+  if (!pos || pos->count() == 0 || pos->itemSize < 3 || pos->type != AttrType::F32) return;
+  const size_t n = pos->count();
+  std::vector<uint32_t> parent(n);
+  std::iota(parent.begin(), parent.end(), 0u);
+  auto findRoot = [&](uint32_t x) -> uint32_t {
+    while (parent[x] != x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+  auto unite = [&](uint32_t a, uint32_t b) {
+    a = findRoot(a);
+    b = findRoot(b);
+    if (a != b) parent[a] = b;
+  };
+
+  // Unite vertices sharing triangle connectivity.
+  if (geo.index && geo.index->count() >= 3) {
+    const size_t ic = geo.index->count();
+    auto idxAt = [&](size_t i) -> uint32_t {
+      if (geo.index->type == AttrType::U32) return geo.index->u32[i];
+      if (geo.index->type == AttrType::U16) return geo.index->u16[i];
+      return 0u;
+    };
+    for (size_t i = 0; i + 2 < ic; i += 3) {
+      const uint32_t a = idxAt(i), b = idxAt(i + 1), c = idxAt(i + 2);
+      if (a < n && b < n && c < n) {
+        unite(a, b);
+        unite(b, c);
+      }
+    }
+  } else {
+    for (size_t i = 0; i + 2 < n; i += 3) {
+      unite(static_cast<uint32_t>(i), static_cast<uint32_t>(i + 1));
+      unite(static_cast<uint32_t>(i + 1), static_cast<uint32_t>(i + 2));
+    }
+  }
+
+  // Also merge coincident positions quantized to 2 mm so split-normal quads unite cleanly.
+  struct QuantKey {
+    int32_t x, y, z;
+    bool operator==(const QuantKey& o) const = default;
+  };
+  struct QuantHash {
+    size_t operator()(const QuantKey& k) const noexcept {
+      size_t h = static_cast<size_t>(k.x) * 73856093u;
+      h ^= static_cast<size_t>(k.y) * 19349663u;
+      h ^= static_cast<size_t>(k.z) * 83492791u;
+      return h;
+    }
+  };
+  std::unordered_map<QuantKey, uint32_t, QuantHash> posMap;
+  posMap.reserve(n);
+  const float* pData = pos->f32.data();
+  for (size_t i = 0; i < n; i++) {
+    const QuantKey k{
+        static_cast<int32_t>(std::lround(pData[i * 3 + 0] * 500.0f)),
+        static_cast<int32_t>(std::lround(pData[i * 3 + 1] * 500.0f)),
+        static_cast<int32_t>(std::lround(pData[i * 3 + 2] * 500.0f)),
+    };
+    auto [it, ins] = posMap.emplace(k, static_cast<uint32_t>(i));
+    if (!ins) unite(static_cast<uint32_t>(i), it->second);
+  }
+
+  struct CompBounds {
+    float minX = 1e9f, maxX = -1e9f;
+    float minY = 1e9f, maxY = -1e9f;
+    float minZ = 1e9f, maxZ = -1e9f;
+  };
+  std::unordered_map<uint32_t, CompBounds> bounds;
+  bounds.reserve(std::min<size_t>(n, 256));
+  for (size_t i = 0; i < n; i++) {
+    const uint32_t r = findRoot(static_cast<uint32_t>(i));
+    CompBounds& b = bounds[r];
+    const float x = pData[i * 3 + 0];
+    const float y = pData[i * 3 + 1];
+    const float z = pData[i * 3 + 2];
+    b.minX = std::min(b.minX, x);
+    b.maxX = std::max(b.maxX, x);
+    b.minY = std::min(b.minY, y);
+    b.maxY = std::max(b.maxY, y);
+    b.minZ = std::min(b.minZ, z);
+    b.maxZ = std::max(b.maxZ, z);
+  }
+
+  std::vector<float> winInfo(n * 4u, 0.0f);
+  for (size_t i = 0; i < n; i++) {
+    const CompBounds& b = bounds[findRoot(static_cast<uint32_t>(i))];
+    const float spanH = std::max(b.maxX - b.minX, b.maxZ - b.minZ);
+    const float spanY = b.maxY - b.minY;
+    if (spanH <= 3.4f && spanY <= 3.6f) {
+      winInfo[i * 4u + 0] = 0.5f * (b.minX + b.maxX);
+      winInfo[i * 4u + 1] = 0.5f * (b.minY + b.maxY);
+      winInfo[i * 4u + 2] = 0.5f * (b.minZ + b.maxZ);
+      winInfo[i * 4u + 3] = 1.0f;
+    }
+  }
+  geo.setAttribute("aLmWinInfo", attr(std::move(winInfo), 4));
+}
+
+double hashBuildingSeed(const LandmarkBuildingDef& d) {
+  uint64_t h = 14695981039346656037ull;
+  for (unsigned char c : d.id) {
+    h ^= static_cast<uint64_t>(c);
+    h *= 1099511628211ull;
+  }
+  const int64_t qx = static_cast<int64_t>(std::llround(d.x * 10.0));
+  const int64_t qz = static_cast<int64_t>(std::llround(d.z * 10.0));
+  h ^= static_cast<uint64_t>(qx) * 0x9e3779b97f4a7c15ull;
+  h ^= static_cast<uint64_t>(qz) * 0xbf58476d1ce4e5b9ull;
+  h ^= (h >> 33);
+  return static_cast<double>(h & 0xffffu) / 65535.0;
+}
+
 /** Clean PBR material builder matching AssetModels / VehicleStream sRGB, linear and roughness discipline. */
 gltf::MaterialMaker makeLandmarkMaterialMaker(const std::shared_ptr<const gltf::Model>& kept,
                                               const std::shared_ptr<std::vector<TexturePtr>>& maps,
-                                              const std::shared_ptr<SharedTexMap>& sharedTex) {
-  return [maps, kept, sharedTex](const MaterialParams& plain, const gltf::Material& of) -> MaterialPtr {
+                                              const std::shared_ptr<SharedTexMap>& sharedTex,
+                                              const UniformPtr& uNight,
+                                              const UniformPtr& uSkyZenith,
+                                              const UniformPtr& uSkyHorizon,
+                                              double buildingSeed,
+                                              const std::shared_ptr<std::unordered_set<const Material*>>& winInfoMats) {
+  return [maps, kept, sharedTex, uNight, uSkyZenith, uSkyHorizon, buildingSeed, winInfoMats](
+             const MaterialParams& plain, const gltf::Material& of) -> MaterialPtr {
     // Deduplicate baseColor and emissive textures across landmarks before uploading to GL.
     MaterialParams dedup = plain;
     if (dedup.map && of.baseTex >= 0 && static_cast<size_t>(of.baseTex) < kept->images.size()) {
@@ -137,39 +806,46 @@ gltf::MaterialMaker makeLandmarkMaterialMaker(const std::shared_ptr<const gltf::
     const bool isBlend = of.alphaMode == "BLEND";
     const bool hasEmissive = of.emissive[0] > 0.25 || of.emissive[1] > 0.25 || of.emissive[2] > 0.25 || of.emissiveTex >= 0;
     const bool wantPbr = !isBlend && !hasEmissive && (of.normalTex >= 0 || of.roughTex >= 0 || of.roughness <= 0.96 || of.metallic > 0.05);
-    if (!wantPbr) {
-      MaterialPtr m = lambert(dedup);
-      if (m && m->name.empty()) m->name = of.name;
-      return m;
-    }
-
-    const int normal = of.normalTex;
-    const int rough = of.roughTex;
-    const bool occlusion = of.occlusionTex >= 0 && of.occlusionTex == of.roughTex;
     const double roughness = std::clamp(of.roughness, 0.04, 1.0);
     // Match AssetModels / Blender convention: omit metallicFactor=1 fallback when no metallicRoughness texture exists.
     const double metallic = of.roughTex >= 0 ? std::clamp(of.metallic, 0.0, 1.0)
                                              : (of.metallic < 0.999 ? std::clamp(of.metallic, 0.0, 1.0) : 0.0);
+    const LandmarkNightKind nightKind =
+        classifyLandmarkNightMaterial(of.name, dedup.map != nullptr, hasEmissive, isBlend, roughness, metallic);
 
-    MaterialPtr m = skinmat::make(dedup, [maps, kept, sharedTex, normal, rough, occlusion, roughness, metallic] {
-      const auto tex = [&](int i) -> TexturePtr {
-        if (i < 0 || static_cast<size_t>(i) >= kept->images.size()) return nullptr;
-        if (!(*maps)[static_cast<size_t>(i)]) {
-          (*maps)[static_cast<size_t>(i)] = getOrMakeSharedTex(sharedTex, kept->images[static_cast<size_t>(i)], false);
-        }
-        return (*maps)[static_cast<size_t>(i)];
-      };
-      skinmat::Maps out;
-      out.normal = tex(normal);
-      out.arm = tex(rough);
-      out.occlusion = occlusion;
-      out.gltf = true;
-      out.roughness = roughness;
-      out.metallic = metallic;
-      out.allowNoMap = true;
-      return out;
-    });
-    if (m && m->name.empty()) m->name = of.name;
+    MaterialPtr m;
+    if (!wantPbr) {
+      m = lambert(dedup);
+    } else {
+      const int normal = of.normalTex;
+      const int rough = of.roughTex;
+      const bool occlusion = of.occlusionTex >= 0 && of.occlusionTex == of.roughTex;
+      m = skinmat::make(dedup, [maps, kept, sharedTex, normal, rough, occlusion, roughness, metallic] {
+        const auto tex = [&](int i) -> TexturePtr {
+          if (i < 0 || static_cast<size_t>(i) >= kept->images.size()) return nullptr;
+          if (!(*maps)[static_cast<size_t>(i)]) {
+            (*maps)[static_cast<size_t>(i)] = getOrMakeSharedTex(sharedTex, kept->images[static_cast<size_t>(i)], false);
+          }
+          return (*maps)[static_cast<size_t>(i)];
+        };
+        skinmat::Maps out;
+        out.normal = tex(normal);
+        out.arm = tex(rough);
+        out.occlusion = occlusion;
+        out.gltf = true;
+        out.roughness = roughness;
+        out.metallic = metallic;
+        out.allowNoMap = true;
+        return out;
+      });
+    }
+    if (m) {
+      if (m->name.empty()) m->name = of.name;
+      if (nightKind != LandmarkNightKind::None) {
+        applyLandmarkNightPatch(*m, nightKind, uNight, uSkyZenith, uSkyHorizon, buildingSeed);
+        if (winInfoMats && landmarkNightNeedsWinInfo(nightKind)) winInfoMats->insert(m.get());
+      }
+    }
     return m;
   };
 }
@@ -647,6 +1323,69 @@ std::shared_ptr<Mesh> buildTactileRampMesh(const LandmarkDecalDef& d, TileManage
 
 }  // namespace
 
+LandmarkNightKind classifyLandmarkNightMaterial(const std::string& name, bool hasBaseTex, bool hasEmissive,
+                                                bool isBlend, double roughness, double metallic) {
+  const std::string low = lowerMatAscii(name);
+  // 1. Pre-baked GLB emissive lamps / LEDs / foyers: keep traffic signals always-on, dusk-gate architectural lights.
+  if (hasEmissive) {
+    if (containsAny(low, {"signal", "beacon", "traffic"})) return LandmarkNightKind::None;
+    return LandmarkNightKind::StaticEmissive;
+  }
+
+  // 2. Hard deny-list: garage doors, spandrels (Bruestungen), frames, shutters, opaque walls/roofs, canopies NEVER glow!
+  if (containsAny(low, {"garage", "spandrel", "brust", "bruest", "shutter", "rollladen", "frame", "mullion",
+                        "sill", "plinth", "brick", "plaster", "stucco", "roof", "concrete", "balcony",
+                        "asphalt", "paving", "grass", "lawn", "soil", "bark", "leaf", "foliage", "tree",
+                        "wood", "steel", "galv", "iron", "rail", "fence", "sign", "plaque", "canopy",
+                        "wheel", "ballast", "sleeper", "track", "trim", "paint", "mirror", "car", "bus"})) {
+    return LandmarkNightKind::None;
+  }
+
+  // 3. Dedicated Baunatal textured atlases with pixel-exact glass-only UV masks.
+  if (low.find("tha7windowatlas") != std::string::npos || low.find("windowatlas4x2") != std::string::npos) {
+    return LandmarkNightKind::WindowAtlas4x2DE;
+  }
+  if (low.find("windowatlas") != std::string::npos) return LandmarkNightKind::WindowAtlasDE;
+  if (low.find("entrancedooratlas") != std::string::npos) return LandmarkNightKind::EntranceDoorDE;
+  if (low.find("shopfrontsatlas") != std::string::npos) return LandmarkNightKind::ShopfrontsAtlasDE;
+  if (low.find("entrancedetailsatlas") != std::string::npos) return LandmarkNightKind::EntranceDetailsDE;
+
+  // 4. Reject remaining generic doors, solid matte materials, metals, and blended transparent canopies.
+  if (low.find("door") != std::string::npos) return LandmarkNightKind::None;
+  if (isBlend || hasBaseTex || roughness > 0.32 || metallic > 0.45) return LandmarkNightKind::None;
+
+  // 5. Tinted/dark architectural glass & skylights: vertical upper-story panes only (cellars & roof skylights strictly 0).
+  if (containsAny(low, {"darkglass", "skylight", "glass_dark", "glassdark"})) return LandmarkNightKind::SubtleDarkGlass;
+
+  // 6. Solid glazed architectural facade window materials (ReflectiveGlass*, BN_Glass_Win, W*_Glass, KW_Glass, etc.).
+  if (containsAny(low, {"glass", "window", "glaz", "fenster", "vitrin"})) return LandmarkNightKind::ArchWindowGlass;
+  return LandmarkNightKind::None;
+}
+
+double landmarkNightFactor(double sunElevationDeg) {
+  return smoothstepRange(4.0, -3.5, sunElevationDeg);
+}
+
+double windowAtlasGlassMask(double u, double v, int* cellKindOut) {
+  const double fu = u - std::floor(u);
+  const double fv = v - std::floor(v);
+  constexpr double epsU = 0.0018;
+  constexpr double epsV = 0.0022;
+  double best = 0.0;
+  int bestKind = 0;
+  for (const AtlasPaneRect& r : WINDOW_ATLAS_PANES) {
+    const double mx = smoothstepRange(r.u0, r.u0 + epsU, fu) * (1.0 - smoothstepRange(r.u1 - epsU, r.u1, fu));
+    const double my = smoothstepRange(r.v0, r.v0 + epsV, fv) * (1.0 - smoothstepRange(r.v1 - epsV, r.v1, fv));
+    const double m = mx * my;
+    if (m > best) {
+      best = m;
+      bestKind = r.kind;
+    }
+  }
+  if (cellKindOut) *cellKindOut = best > 0.001 ? bestKind : 0;
+  return best;
+}
+
 LandmarkRenderer::LandmarkRenderer() {
   group->name = "landmarks";
   group->visible = false;
@@ -664,6 +1403,14 @@ LandmarkRenderer::~LandmarkRenderer() {
 void LandmarkRenderer::setLayerVisible(bool on) {
   layerVisible_ = on;
   group->visible = lastActive_ && layerVisible_;
+}
+
+void LandmarkRenderer::setNight(double nightFactor, const Vector3& sunDir, const Color& zenith, const Color& horizon) {
+  (void)sunDir;
+  nightFactor_ = std::clamp(nightFactor, 0.0, 1.0);
+  uNight_->value = nightFactor_;
+  std::get<Color>(uSkyZenith_->value).copy(zenith);
+  std::get<Color>(uSkyHorizon_->value).copy(horizon);
 }
 
 bool LandmarkRenderer::setManifestJson(const std::string& json, const std::string& baseUrl) {
@@ -902,18 +1649,24 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
   if (!gltf::parseGlb(bytes, *model)) return false;
 
   auto maps = std::make_shared<std::vector<TexturePtr>>(model->images.size());
-  ObjectPtr built = gltf::buildObject(*model, makeLandmarkMaterialMaker(model, maps, sharedTextures_));
+  auto winInfoMats = std::make_shared<std::unordered_set<const Material*>>();
+  const double buildingSeed = hashBuildingSeed(slot.def);
+  ObjectPtr built = gltf::buildObject(
+      *model, makeLandmarkMaterialMaker(model, maps, sharedTextures_, uNight_, uSkyZenith_, uSkyHorizon_, buildingSeed, winInfoMats));
   if (!built) return false;
 
   auto root = make<Group>();
   root->name = "landmark:" + slot.def.id;
   root->visible = false;
-  built->traverse([](Object3D& o) {
+  built->traverse([&winInfoMats](Object3D& o) {
     if (o.type != ObjectType::Mesh) return;
     auto& mesh = static_cast<Mesh&>(o);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = true;
+    if (mesh.material && mesh.geometry && winInfoMats->count(mesh.material.get())) {
+      populateLandmarkWindowInfo(*mesh.geometry);
+    }
     if (mesh.material) {
       for (const TexturePtr& t : {mesh.material->map, mesh.material->emissiveMap, mesh.material->alphaMap}) {
         if (t) {
@@ -982,7 +1735,6 @@ Task<void> LandmarkRenderer::fetchBuildingAsync(size_t index, std::string url, s
     slot.failed = true;
     co_return;
   }
-  masksDirty_ = true;
 }
 
 bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) {
@@ -1062,6 +1814,7 @@ void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
   for (TexturePtr& t : texs) {
     if (t && t.use_count() == 1) t->dispose();
   }
+  if (slot.estimatedBytes > 0) slot.lastEstimatedBytes = slot.estimatedBytes;
   slot.estimatedBytes = 0;
   slot.loaded = false;
   if (slot.placed) masksDirty_ = true;
@@ -1379,7 +2132,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
       LoadedTile& tile = *it->second;
       const auto prev = treeMaskedTiles_.find(key);
       const bool tileNew = (prev == treeMaskedTiles_.end() || prev->second != &tile);
-      if (tileNew || treesChanged || masksDirty_) {
+      if (tileNew || treesChanged) {
         props_->remove(tile);
         props_->add(tile);
         treeMaskedTiles_[key] = &tile;
@@ -1388,7 +2141,8 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   }
 
   // 4. Synchronize TransitScene stop-furniture suppression inside active custom transit hubs.
-  if (transit_ && (stopsChanged || masksDirty_)) {
+  const bool needTransitAttach = transit_ && !maskState_->stopBoxes.empty() && !static_cast<bool>(transit_->skipStopFurniture);
+  if (transit_ && (stopsChanged || needTransitAttach)) {
     const std::weak_ptr<MaskState> wState = maskState_;
     if (maskState_->stopBoxes.empty()) {
       const bool hadSkip = static_cast<bool>(transit_->skipStopFurniture);
@@ -1460,16 +2214,47 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
     }
   }
 
-  // Stream nearest landmarks first within concurrent fetch cap (max 2).
+  // Stream nearest landmarks first within concurrent fetch cap and LRU memory/count budget
+  // (skip distant candidates that would immediately be evicted by evictExcess to prevent load/evict thrash).
   if (!toLoad.empty() && inflightFetches_ < MAX_CONCURRENT_FETCHES) {
     std::sort(toLoad.begin(), toLoad.end(), [](const Candidate& a, const Candidate& b) { return a.dist < b.dist; });
+    auto countLoaded = [&]() -> std::pair<size_t, size_t> {
+      size_t cnt = 0, bytes = 0;
+      for (const BuildingSlot& s : buildings_) {
+        if (s.loaded) {
+          cnt++;
+          bytes += s.estimatedBytes;
+        }
+      }
+      return {cnt, bytes};
+    };
+    auto [loadedCount, loadedBytes] = countLoaded();
     for (const Candidate& c : toLoad) {
       if (inflightFetches_ >= MAX_CONCURRENT_FETCHES) break;
       BuildingSlot& slot = buildings_[c.index];
+      size_t evictableFarCount = 0;
+      size_t evictableFarBytes = 0;
+      for (const BuildingSlot& s : buildings_) {
+        if (!s.loaded) continue;
+        const double sd = std::hypot(s.def.x - camX, s.def.z - camZ);
+        if (sd > c.dist + 20.0) {
+          evictableFarCount++;
+          evictableFarBytes += s.estimatedBytes;
+        }
+      }
+      if (loadedCount >= maxActive_ && evictableFarCount == 0) continue;
+      const size_t minResidentBytes = loadedBytes > evictableFarBytes ? (loadedBytes - evictableFarBytes) : 0;
+      if (slot.lastEstimatedBytes > 0) {
+        if (minResidentBytes + slot.lastEstimatedBytes > maxBytes_ && loadedCount > 0) continue;
+      } else if (loadedBytes >= maxBytes_ && evictableFarCount == 0) {
+        continue;
+      }
       slot.loading = true;
       inflightFetches_++;
       const std::string url = joinUrl(baseUrl_, slot.def.glb);
       fetchBuildingAsync(c.index, url, slot.def.glb, manifestGen_).detach();
+      // Re-sample totals in case native local fetch completed synchronously.
+      std::tie(loadedCount, loadedBytes) = countLoaded();
     }
   }
 

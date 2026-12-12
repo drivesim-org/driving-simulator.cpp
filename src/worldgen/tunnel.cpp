@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Implementation of tunnel/cutting geometry generation (`tunnelOf`, `belowGround`, `wallOffset`)
+ * and terrain-mesh opening query (`terrainOpen`, `worldgen/tunnel.h`).
+ */
 #include "worldgen/tunnel.h"
 
 #include <algorithm>
@@ -82,6 +86,11 @@ bool belowGround(const Edge& e, const std::function<double(double x, double z)>&
   return false;
 }
 
+/**
+ * Generate retaining walls, tunnel ceiling slabs, collision wall segments (`collSeg`),
+ * unlit ceiling lamps (`glow` every `TUNNEL_LAMP_EVERY = 12 m`), and concrete portal headwalls
+ * at `covered` overburden transitions (`min(gm, gl, gr) - y >= TUNNEL_CLEAR + TUNNEL_COVER`).
+ */
 void tunnelOf(const Edge& e, TileSet& ts, const std::function<double(double x, double z)>& ground, TunnelStats& stats) {
   if (e.pl.pts.size() < 6 || (e.flags & EF_BRIDGE)) return;
   const std::vector<Across> st = stations(e, ground);
@@ -163,6 +172,11 @@ void tunnelOf(const Edge& e, TileSet& ts, const std::function<double(double x, d
   }
 }
 
+/**
+ * Test whether a terrain triangle centroid `(x, y, z)` lies inside the surface cutout required
+ * by `e`: returns true for open cuttings (`gm > roadY + 0.35 m`) and shallow tunnel entries
+ * where terrain overburden across centre and walls is `< TUNNEL_CLEAR + TUNNEL_COVER (6.4 m)`.
+ */
 bool terrainOpen(const Edge& e, double x, double y, double z, const std::function<double(double x, double z)>& ground) {
   if (e.flags & EF_BRIDGE) return false;
   const double w = wallOffset(e) + 1.0;

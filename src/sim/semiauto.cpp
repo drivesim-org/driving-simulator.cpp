@@ -179,9 +179,10 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   state_.hasAdjRight = hasAdjRight;
 
   // 2.7.3: Optional carriageway-center allowance on quiet, narrow two-way non-motorway roads
-  // (smoothly tucks back into own right lane whenever oncoming traffic approaches within 70 m!)
+  // (smoothly tucks back into own right lane whenever oncoming traffic approaches within 70 m or road is slippery!)
+  const double preGrip = clamp(opts.grip, 0.35, 1.0);
   double targetCenterBias = 0.0;
-  if (allowCenter && !indicating && !hasAdjLeft && lane->edge) {
+  if (allowCenter && preGrip >= 0.75 && !indicating && !hasAdjLeft && lane->edge) {
     const Edge& e = *lane->edge;
     const bool isTwoWay = e.lanesF > 0 && e.lanesB > 0;
     const bool isFastOrDivided = (e.cls == MOTORWAY || e.cls == MOTORWAY_LINK || e.cls == TRUNK || (e.flags & EF_DUAL) != 0);
@@ -515,10 +516,13 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   const bool isMotorwayContext = mergingToFast || (std::isfinite(lane->limit) && lane->limit >= 28.5) || (!std::isfinite(lane->limit) && !edgeUrban);
   const bool isTownContext = !isMotorwayContext && (edgeUrban || (std::isfinite(lane->limit) && lane->limit <= 16.7));
 
-  // Effective speed-limit rule (`limit` | `city50` | `free`)
+  // Effective speed-limit rule (`limit` | `city50` | `free`), honoring dynamic RuleMonitor country/wet/time limits
   double effectiveRuleLimit = 1e9;
   if (!freeSpeed) {
     if (std::isfinite(lane->limit) && lane->limit > 2.0) effectiveRuleLimit = lane->limit;
+    if (rules_.context.onRoad && rules_.context.limit > 5.0) {
+      effectiveRuleLimit = std::min(effectiveRuleLimit, rules_.context.limit / 3.6);
+    }
     if (city50Rule && isTownContext) {
       effectiveRuleLimit = std::min(effectiveRuleLimit, 50.0 / 3.6);
     }
@@ -595,7 +599,28 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
     }
   }
 
-  // Forward traffic / obstacle check with calm, safe speed-dependent headway (1.15 s + 5.0 m).
+  // 3.0.0: Red-light, amber-dilemma, and STOP-sign protection from live RuleMonitor junction context.
+  if (rules_.context.junction) {
+    const RuleContext::Junction& j = *rules_.context.junction;
+    if (j.dist > 0.3 && j.dist < reach) {
+      const double stopDist = std::max(1.2, j.dist - 1.8);
+      const bool redPhase = !j.dark && (j.signal == SIG_RED || j.signal == SIG_RED_AMBER);
+      const bool greenRightArrow = j.arrow == SIG_GREEN && indicator > 0;
+      if (redPhase && !greenRightArrow && lvl >= 1) {
+        considerCap(0.0, stopDist, "signal");
+      } else if (!j.dark && j.signal == SIG_AMBER && lvl >= 2) {
+        // Dilemma zone: brake calmly only if comfortable deceleration suffices; never slam brakes right at the stop line.
+        const double amberReq = (speed * speed) / (2.0 * stopDist);
+        if (amberReq <= aBrakeMax * 0.55) {
+          considerCap(0.0, stopDist, "signal");
+        }
+      } else if (!freeSpeed && lvl >= 2 && j.role == ROLE_STOP && (j.dark || j.signal < 0) && j.dist < 50.0 && speed > 0.6) {
+        considerCap(0.0, std::max(1.2, j.dist - 1.5), "signal");
+      }
+    }
+  }
+
+  // Forward traffic / obstacle check with grip-scaled safe headway (1.10 s + 5.0 m dry, widening on rain/snow/ice).
   if (traffic_) {
     me_.x = mpos[0];
     me_.z = mpos[2];
@@ -610,7 +635,8 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
     if (std::isfinite(ahead.gap) && ahead.gap < 150.0) {
       state_.leadGap = ahead.gap;
       const double leadV = std::max(0.0, ahead.v);
-      const double margin = 5.0 + speed * 1.10;
+      const double gripInv = 1.0 / std::sqrt(grip);
+      const double margin = 5.0 * gripInv + speed * (1.10 * gripInv);
       const double stopDist = std::max(1.2, ahead.gap - margin);
       if (speed > leadV + 0.4) {
         const double req = (speed * speed - leadV * leadV) / (2.0 * stopDist);
@@ -652,7 +678,8 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
     //  - In town: calm, civil partial throttle (never floors/redlines in town!)
     //  - Rural road: moderate proportional throttle
     //  - Motorway / Autobahn acceleration slip road: strong progressive throttle to merge cleanly
-    const double maxCtxThr = isMotorwayContext ? 0.86 : (isTownContext ? 0.36 : 0.58);
+    const double gripThrCap = clamp(0.55 + 0.45 * grip, 0.70, 1.0);
+    const double maxCtxThr = (isMotorwayContext ? 0.86 : (isTownContext ? 0.36 : 0.58)) * gripThrCap;
     const double speedDeficit = cruiseTarget - speed;
 
     if (thrSmooth) {
@@ -714,8 +741,9 @@ const SemiAutoState& SemiAutopilot::step(double dt, const Vehicle& v, const doub
   double targetAutoBrake = 0.0;
   double brakeCoeff = 1.0;
 
-  const double autoBrakeMin = kAutoBrakeMin[lvl];
-  const double taperMin = std::max(0.45, autoBrakeMin - 0.40);
+  const double gripBrakeScale = clamp(0.45 + 0.55 * grip, 0.60, 1.0);
+  const double autoBrakeMin = kAutoBrakeMin[lvl] * gripBrakeScale;
+  const double taperMin = std::max(0.35, autoBrakeMin - 0.40 * gripBrakeScale);
 
   if (userBrake > 0.02 && worstReqDecel > 0.65) {
     // User is actively braking for an upcoming bend/hazard: scale braking proportionally to what is actually needed!

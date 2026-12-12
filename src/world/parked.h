@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/parked.ts @ v1.7.7
 /**
- * Cars parked along the streets: where they stand, as the map build places
- * them (tools/mapgen/parking.ts) and the tiles carry them (sections
- * `parked` and `parkedK`), for the game to draw (render/parked.ts).  They do
- * not move; their outlines are in the tile's collision walls.
+ * Static roadside parked cars (`ParkedCar`, `packParked`/`unpackParked`, `parkedOutline`,
+ * `carWalls`, `patchCarWalls`) serialized in `.fsb` tile sections `parked` and `parkedK`.
+ *
+ * Pipeline role & callers (10 source files + 3 tests):
+ * - Generated along road parking strips by `worldgen/parking.h`, decoded lazily by
+ *   `UnpackedTile::parkedCars()` (`world/tilefmt.h`), rendered as instanced meshes by
+ *   `render/parked.cpp`, and modified by editor parking/collision/patch tools
+ *   (`editor/tools/parking.cpp`, `collision.cpp`, `place3d.cpp`, `editor/bake.cpp`, `patch/parking.h`).
+ *
+ * Binary wire layout & collision-wall invariants:
+ * - `parked` (`i16[4*N]`): `[dx / 0.02, dz / 0.02, dy / 0.01, wrap(yaw) / 1e-4]` relative
+ *   to tile `(cx, cz, yBase)` (`POS_XZ_SCALE`, `POS_Y_SCALE`, `YAW_SCALE = 1e-4 rad`).
+ * - `parkedK` (`u8[N]`): `(model << 4) | (colour & 0x0F)` indexing `PARKED_MODELS[4]` and
+ *   `PARKED_COLOURS[12]`.
+ * - `carWalls()` emits 4 vertical collision wall segments (`[x1, z1, x2, z2, y]`) inset by
+ *   5 cm from the car footprint; `patchCarWalls()` diffs edited cars against base cars using
+ *   a 12 cm endpoint tolerance to surgically strip removed/moved cars from tile wall buffers.
  */
 #pragma once
 

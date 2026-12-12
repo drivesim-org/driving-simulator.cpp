@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Implementation of `cutsAnew()` (`world/cutsanew.h`): temporarily substitutes proposed
+ * `RoadWidths` onto `node.arms`, delegates to `computeJunctionCuts()`, records centimetre-
+ * rounded cuts and fillet radii, and restores the original `Arm` structs and `node.fr`.
+ */
 #include "world/cutsanew.h"
 
 #include "core/js.h"

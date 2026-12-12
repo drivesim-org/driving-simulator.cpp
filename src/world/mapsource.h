@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Unified map asset source bridging regional tar parts (RegionTiles) and the
- * seamless all-Germany 16 x 16 km macro-cell streamer (MacroWorldManager) +
- * Tier-1 highway backbone (BackboneGraph).
+ * Unified map asset source (`MapSource`) bridging regional tar-part streaming (`RegionTiles`)
+ * and seamless continental 16 x 16 km macro-cell streaming (`MacroWorldManager`) + Tier-1
+ * highway backbone (`BackboneGraph`, `world/backbone.h`).
+ *
+ * Pipeline role & callers:
+ * - Owned by `game/app.h` to abstract over regional vs. seamless continental maps.
+ * - Exposes a `TileManager::fetch` adapter (`tileFetcher()`), a 500 m `TileGrid` (`tileGrid()`),
+ *   a `MapFiles` adapter (`mapFiles()`) that synthesizes `map.json` from a `MacroWorldManifest`
+ *   and routes `w/<cx>_<cz>.json.gz` into `m/<mx>_<mz>/w/<cx>_<cz>.json.gz`, lazy single-flight
+ *   loading of `backbone.bbn` (`loadBackbone()`), active `WorldProjection` (`geo/proj.h`), and
+ *   border-crossing country lookup (`countryAt()`).
+ *
+ * Lifetime invariant:
+ * - Holds a heap-allocated `alive_` boolean sentinel cleared in `~MapSource()`, captured by
+ *   `MacroMapFiles`, `tileFetcher()`, `tileGrid()`, and `loadBackbone()` so asynchronous
+ *   coroutines and closures return safely (`404` / `nullopt`) if `MapSource` is destroyed.
  */
 #pragma once
 

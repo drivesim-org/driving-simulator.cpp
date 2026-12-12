@@ -52,6 +52,7 @@
 namespace fs {
 
 struct SemiAutoState;
+struct VehicleHealth;
 class Input;
 class MiniMap;
 /** ui/carousel.ts: the vehicle chosen in the menu of rows and where it would start */
@@ -146,6 +147,8 @@ struct HudState {
   bool rail = false;
   /** the vehicle may be turned round now (F3, game.ts canTurnAround) – else "Turn around" is greyed out */
   bool turnable = true;
+  /** 3.0.0: live component wear & health state for instrument-cluster warning lamps (null when N/A, e.g. tram/plane/on-foot) */
+  const VehicleHealth* health = nullptr;
 };
 
 /** An end of a runway an aeroplane may take off from. */
@@ -234,6 +237,7 @@ class Hud {
   std::function<void()> onTuning = nullptr;
   std::function<void()> onOffroad = nullptr;
   std::function<void()> onRacing = nullptr;
+  std::function<void()> onHealth = nullptr;
   std::function<void()> onRepair = nullptr;
   /** after the vehicle went up in flames: the button for a new one */
   std::function<void()> onNewVehicle = [] {};
@@ -575,6 +579,14 @@ class Hud {
   dom::El lampWipers;
   /** the fuel gauge of the dashboard strip (ui/fuelgauge.ts) */
   std::unique_ptr<FuelGauge> fuelGauge;
+  /** 3.0.0: instrument-cluster vehicle health warning lamps (clickable -> opens HealthPanel) */
+  dom::El hlampsBox;
+  dom::El hlampCoolant;
+  dom::El hlampOil;
+  dom::El hlampBrake;
+  dom::El hlampEngine;
+  dom::El hlampTyre;
+  dom::El hlampAirbag;
   dom::El dashG;
   dom::El dashRpm;
   dom::El indL;
@@ -700,6 +712,8 @@ class Hud {
   const Canvas& cornerMap() const { return mapCanvas; }
   /** the HUD is shown (setHudVisible) */
   bool hudShown() const { return hud && hud.style("display") != "none"; }
+  /** root `.hud` container (used to mount live HUD sub-widgets such as HealthPanel's Mini-HUD) */
+  dom::El hudRoot() const { return hud; }
   /** the driver's input the on-screen controls feed (attachInput; null before) */
   Input* inputNow() const { return input; }
   /** the touch controls' opacity (settings.touchOpacity) */

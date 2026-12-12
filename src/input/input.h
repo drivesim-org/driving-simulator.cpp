@@ -142,9 +142,22 @@ class Input {
   double zoomMax = 18;
 
   Input(dom::El canvas, const Settings& settings);
+  ~Input();
   // (the page's listeners name this object: it stays where it is)
   Input(const Input&) = delete;
   Input& operator=(const Input&) = delete;
+
+  /**
+   * Enable or disable Free Mouse-Look mode and whether active gameplay capture is allowed
+   * (`active` must be false whenever any menu, overlay, editor, map, or modal panel is open).
+   */
+  void setFreeMouseLook(bool on, bool active = true);
+  /** True while Free Mouse-Look is actively capturing camera movement (setting ON, active, enabled, Alt not held). */
+  bool freeMouseLookActive() const;
+  /** True while AltLeft or AltRight is held to temporarily release the OS cursor. */
+  bool altCursorHeld() const { return altHeld_; }
+  /** True while pointer lock / SDL relative mouse mode is currently engaged on the canvas. */
+  bool pointerLocked() const { return pointerLocked_; }
 
   /**
    * On foot: forwards (-1 … 1), turning (+ = to the left) and running, from
@@ -158,6 +171,11 @@ class Input {
     double turn = 0;
     double side = 0;
     bool run = false;
+    bool jump = false;
+    bool crouch = false;
+    bool slow = false;
+    bool focusZoom = false;
+    double paceDelta = 0;
   };
   /** `mode`: 'classic' | 'tank' | 'tap' */
   Walk walkInput(const std::string& mode = "tank");
@@ -312,6 +330,31 @@ class Input {
   SteerFeel feel = steerFeel();
   /** when O went down (ms, performance.now) */
   double oDownAt = 0;
+
+  // --- Free Mouse-Look + Hold-Alt cursor release & pedestrian input state ---
+  dom::El canvas_;
+  int winKeyDownId_ = 0;
+  int winKeyUpId_ = 0;
+  int winBlurId_ = 0;
+  int winFocusId_ = 0;
+  int winPointerUpId_ = 0;
+  int winPointerCancelId_ = 0;
+  int docPointerLockId_ = 0;
+  bool freeMouseLook_ = false;
+  bool freeMouseLookAllowed_ = true;
+  bool altHeld_ = false;
+  bool windowBlurred_ = false;
+  bool escReleased_ = false;
+  bool pointerLocked_ = false;
+  bool wantLockPrev_ = false;
+  bool hadPriorLock_ = false;
+  bool discardNextDelta_ = false;
+  bool rmbDown_ = false;
+  double walkPaceWheel_ = 0;
+
+  bool shouldCapturePointer() const;
+  void syncPointerLock(bool userGesture = false);
+  void releasePointerLock();
 
   Finger* finger(int pointerId);
   double fingerSpread() const;

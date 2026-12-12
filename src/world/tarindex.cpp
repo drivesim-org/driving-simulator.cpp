@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/tarindex.ts @ v1.7.7
+/**
+ * Streaming TAR parser implementation (`TarIndexer`) and path normalizer (`mapPath`).
+ *
+ * Header field offsets (standard 512-byte POSIX/ustar layout):
+ * - `[0..99]`:   filename (NUL-terminated C string)
+ * - `[124..135]`: file size (12-byte ASCII octal or GNU base-256 with bit 7 set)
+ * - `[148..155]`: unsigned byte-sum checksum (with bytes 148..155 counted as ASCII space `0x20`)
+ * - `[156]`:      typeflag (`'\0'`/`'0'`/`'7'` regular, `'L'` GNU longname, `'x'` pax header)
+ * - `[257..261]`: ustar magic `"ustar"`
+ * - `[345..499]`: ustar path prefix (prepended with `'/'` when magic matches)
+ */
 #include "world/tarindex.h"
 
 #include <algorithm>
@@ -16,13 +27,23 @@ constexpr size_t BLOCK = 512;
 /** the most a long name or a pax header may take (they are kept whole) */
 constexpr double META_MAX = 1 << 20;
 
+/**
+ * Read a fixed-width NUL-terminated ASCII slice `b[from .. min(from + len, limit))`.
+ * Stops at the first zero byte without reading past `limit`.
+ */
 std::string cString(const uint8_t* b, size_t from, size_t len, size_t limit) {
   size_t end = from;
   while (end < from + len && end < limit && b[end] != 0) end++;
   return std::string(reinterpret_cast<const char*>(b) + std::min(from, limit), reinterpret_cast<const char*>(b) + end);
 }
 
-/** A number of a header: octal digits – or, for big ones, base 256 (the first byte's top bit set). */
+/**
+ * Parse a numeric tar header field (`size` or `checksum`).
+ * - If byte 0 has bit `0x80` set, decodes GNU base-256 big-endian integer (required for
+ *   entries >= 8 GiB that overflow 11 octal digits).
+ * - Otherwise trims whitespace/NULs and parses base-8 ASCII digits; throws `TarError` on
+ *   any non-octal character so non-tar garbage fails fast.
+ */
 double headerNumber(const uint8_t* b, size_t from, size_t len) {
   if (b[from] & 0x80) {
     double n = b[from] & 0x7f;
@@ -37,7 +58,11 @@ double headerNumber(const uint8_t* b, size_t from, size_t len) {
   return n;
 }
 
-/** pax records: "<length> <key>=<value>\n" */
+/**
+ * Parse POSIX pax extended header records of the form `"<length> <key>=<value>\n"`.
+ * Extracts `path` and `size` overrides that apply strictly to the immediately following
+ * regular file entry (cleared afterwards in `readHeader()`).
+ */
 std::map<std::string, std::string> paxRecords(const std::vector<uint8_t>& b) {
   std::map<std::string, std::string> out;
   const std::string text(b.begin(), b.end());
@@ -76,6 +101,13 @@ std::string mapPath(const std::string& name) {
 
 TarIndexer::TarIndexer(std::function<void(const TarIndexEntry&)> onEntry, double base) : pos(base), onEntry_(std::move(onEntry)) {}
 
+/**
+ * Advance the streaming state machine over `[chunk, chunk + length)`:
+ * - While `skip_ > 0`, skips payload + 512-byte alignment padding, copying into `meta_`
+ *   when buffering a `'L'` or `'x'` metadata entry and invoking `endMeta()` on completion.
+ * - Otherwise fills the 512-byte `header_` buffer and dispatches `readHeader()` once full.
+ * - After an all-zero EOF block (`ended == true`), simply advances `pos` across trailing zeros.
+ */
 void TarIndexer::push(const uint8_t* chunk, size_t length) {
   size_t i = 0;
   while (i < length && !ended) {
@@ -112,6 +144,14 @@ void TarIndexer::finish() {
   // (no end blocks: tolerated – some writers leave them out)
 }
 
+/**
+ * Validate and decode one complete 512-byte tar header block:
+ * - Detects EOF on an all-zero block.
+ * - Verifies the unsigned header byte-sum checksum against bytes `[148..155]`.
+ * - Buffers `'L'`/`'x'` metadata payloads (capped at `META_MAX = 1 MiB`) to apply to the
+ *   next regular entry, or emits `TarIndexEntry{path, pos, size}` for regular files (`'0'`/`'7'`),
+ *   precedence: pax `path` > GNU `longName` > ustar `prefix/name` > raw `name`.
+ */
 void TarIndexer::readHeader() {
   const uint8_t* h = header_.data();
   if (std::all_of(header_.begin(), header_.end(), [](uint8_t v) { return v == 0; })) {

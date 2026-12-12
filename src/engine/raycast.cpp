@@ -1,5 +1,55 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Origin: three.js r187 src/core/Raycaster.js, and the raycast() of src/objects/{Mesh,InstancedMesh,LOD}.js
+/**
+ * @file raycast.cpp
+ * @brief World-space ray casting and hierarchical mesh/instanced/LOD picking.
+ *
+ * Implements `Raycaster` (`engine/engine.h`) and per-object intersection routines
+ * mirroring three.js r187 `src/core/Raycaster.js` and `src/objects/{Mesh,InstancedMesh,LOD}.js`.
+ *
+ * ### Intersection Pipeline
+ *
+ *     Screen NDC (x, y) + Camera ──► Raycaster::setFromCamera() ──► World Ray(origin, dir)
+ *                                                                         │
+ *                                     ┌───────────────────────────────────┘
+ *                                     ▼
+ *                       intersect() [layer 0 mask, optional child recursion]
+ *                                     │
+ *            ┌────────────────────────┼────────────────────────┐
+ *            ▼                        ▼                        ▼
+ *           LOD                 InstancedMesh                 Mesh
+ *      Pick active level       World union-sphere      1. World boundingSphere reject
+ *      by distance from        coarse reject, then        (recast to near, bounded by far-near)
+ *      ray.origin (with        per-instance matrix     2. Transform ray -> local space via M^-1
+ *      hysteresis)             * mesh.matrixWorld      3. Optional local boundingBox slab reject
+ *                                     │                4. Per-triangle watertight test honoring
+ *                                     └──────────────►    drawRange, groups, and Material::side
+ *                                                      5. Transform hit -> world, filter [near, far]
+ *                                     │
+ *                                     ▼
+ *                       ascSort() [std::stable_sort by ascending world distance]
+ *
+ * ### Consumers Across the Codebase
+ * - **Interactive UI picking (`src/ui/`)**: `screentap.cpp` (in-cab navigation display taps),
+ *   `worldtap.cpp` (tapping world geometry in drive/walk modes), `mapreport.cpp` (map-issue
+ *   picking and line-of-sight occlusion rays).
+ * - **World Editor (`src/ui/editor/`, `src/game/`)**: `shell.cpp`, `building.cpp`, `library.cpp`,
+ *   `game_editor.cpp` (object selection, building-face picking, and ground placement).
+ * - **Gameplay (`src/game/`)**: `spawncar.cpp` (road/surface picking for spawning cars),
+ *   `takeover.cpp` (clicking AI traffic or parked vehicles to take over control).
+ *
+ * ### Key Invariants & Subtle Behaviors
+ * - **Layer filtering**: Only objects with layer 0 enabled (`(object.layers & 1u) != 0`) are
+ *   tested, matching three.js's default `Raycaster.layers`.
+ * - **Visibility**: Following three.js r187, `intersect()` does NOT skip `visible == false`
+ *   objects; callers pass explicit targets or filter invisible branches themselves.
+ * - **`drawRange` vs `renderCount`**: `raycastMesh()` respects `geometry.drawRange` and
+ *   `geometry.groups` but intentionally ignores `geometry.renderCount` (a render-only draw cap),
+ *   so raycasts always see the full geometric mesh.
+ * - **World-space distances**: Triangle intersection runs in mesh-local space, then transforms
+ *   hits back into world space before testing `[near, far]` and sorting, preventing non-uniform
+ *   world scales from distorting hit distances.
+ * - **Unsupported primitives**: `Sprite`, `Points`, `Line`, and `LineSegments` are skipped.
+ */
 #include "engine/engine.h"
 #include "engine/internal.h"
 
@@ -7,7 +57,24 @@ namespace fs {
 
 namespace {
 
-/** checkIntersection + checkGeometryIntersection of Mesh.js: the triangle a, b, c of a mesh against the ray */
+/**
+ * @brief Tests a single local-space triangle `(a, b, c)` against the local-space ray and records a world-space hit.
+ *
+ * Mirrors `checkIntersection` + `checkGeometryIntersection` from three.js `Mesh.js`:
+ * - Uses Woop/Benthin/Wald's watertight `Ray::intersectTriangle()` (`engine/math/shapes.h`).
+ * - Honors `material.side`:
+ *   - `Side::Front`: tests `(vA, vB, vC)` with `backfaceCulling = true`.
+ *   - `Side::Back`: swaps winding to `(vC, vB, vA)` with `backfaceCulling = true` so only
+ *     back-facing triangles register hits.
+ *   - `Side::Double`: tests `(vA, vB, vC)` with `backfaceCulling = false`.
+ * - Transforms the local hit point into world space via `matrixWorld` so `distance` is
+ *   measured in world metres from `raycaster.ray.origin` and filtered strictly against
+ *   `[raycaster.near, raycaster.far]`.
+ * - Populates `intersection.normal` with the unit geometric face normal of `(vA, vB, vC)` in
+ *   the mesh's **local** coordinate frame (matching three.js `face.normal`).
+ *
+ * @return True if the triangle was hit within `[near, far]` and `intersection` was written.
+ */
 bool checkGeometryIntersection(Object3D& object, const Matrix4& matrixWorld, const Material& material, const Raycaster& raycaster, const Ray& ray,
                                const BufferAttribute& position, size_t a, size_t b, size_t c, Intersection& intersection) {
   Vector3 vA, vB, vC, point;
@@ -38,8 +105,24 @@ bool checkGeometryIntersection(Object3D& object, const Matrix4& matrixWorld, con
 }
 
 /**
- * Mesh.raycast: `object` is what a hit names; the geometry and the material(s) are the mesh's, the world
- * matrix the mesh's own – or, of an InstancedMesh, the one of an instance.
+ * @brief Intersects a single `Mesh` (or one instance of an `InstancedMesh`) against `raycaster`.
+ *
+ * Performs a 3-stage hierarchical reject before per-triangle testing:
+ * 1. **World bounding sphere**: Lazily computes `geometry.boundingSphere`, transforms it by
+ *    `matrixWorld` (scaling radius by `matrixWorld.getMaxScaleOnAxis()`), recasts a copy of
+ *    the ray forward by `raycaster.near`, and rejects early if the ray neither starts inside
+ *    the sphere nor enters it within `range = far - near`.
+ * 2. **Local-space transform + optional local AABB**: Inverts `matrixWorld` once and transforms
+ *    `raycaster.ray` into mesh-local space; if `geometry.boundingBox` is already populated,
+ *    rejects immediately via `ray.intersectsBox()`.
+ * 3. **Triangle scan**: Iterates indexed or non-indexed vertices over `[drawRange.start, drawEnd)`
+ *    (intersected with each `BufferGeometry::Group` when `mesh.materials` is a multi-material
+ *    array), resolving out-of-range indices safely through `enginedetail::vertexAt()`.
+ *
+ * @param object      Object pointer recorded in `Intersection::object` (the owning `Mesh` or `InstancedMesh`).
+ * @param mesh        Mesh providing `geometry` and `material`/`materials`.
+ * @param matrixWorld Effective world matrix (`mesh.matrixWorld` for plain meshes, or
+ *                    `mesh.matrixWorld * instanceLocalMatrix` for an instance).
  */
 void raycastMesh(Object3D& object, Mesh& mesh, const Matrix4& matrixWorld, const Raycaster& raycaster, std::vector<Intersection>& intersects) {
   if (!mesh.geometry) return;
@@ -110,7 +193,16 @@ void raycastMesh(Object3D& object, Mesh& mesh, const Matrix4& matrixWorld, const
   }
 }
 
-/** InstancedMesh.raycast */
+/**
+ * @brief Intersects all active instances `[0, mesh.count)` of an `InstancedMesh`.
+ *
+ * Lazily computes `mesh.boundingSphere` (the union of all instance bounding spheres in
+ * object space) and performs a coarse world-space ray-sphere reject first. For surviving
+ * meshes, loops over every active `instanceId < mesh.count`, composes
+ * `instanceWorldMatrix = mesh.matrixWorld * instanceLocalMatrix`, delegates triangle tests
+ * to `raycastMesh()`, and stamps `intersect.instanceId` and `intersect.object = &mesh` on
+ * each emitted hit.
+ */
 void raycastInstancedMesh(InstancedMesh& mesh, const Raycaster& raycaster, std::vector<Intersection>& intersects) {
   const Matrix4& matrixWorld = mesh.matrixWorld;
   const int raycastTimes = mesh.count;
@@ -143,10 +235,19 @@ void raycastInstancedMesh(InstancedMesh& mesh, const Raycaster& raycaster, std::
   }
 }
 
-/** object.raycast(raycaster, intersects), by what the object is (a sprite, points and lines are not asked) */
+/** @brief Dispatches a single object to its type-specific raycast routine (`Mesh`, `InstancedMesh`, `LOD`). */
 void raycastObject(Object3D& object, const Raycaster& raycaster, std::vector<Intersection>& intersects);
 
-/** LOD.getObjectForDistance */
+/**
+ * @brief Selects the active `LOD` child object for `distance`, matching three.js `LOD.getObjectForDistance()`.
+ *
+ * Assumes `lod.levels` is sorted in ascending order of `distance` (enforced by `LOD::addLevel()`).
+ * Mirrors the hysteresis rule in `LOD::update()`: if level `i` is currently visible, its
+ * switch-in threshold is reduced by `levelDistance * hysteresis` so picking stays consistent
+ * with whichever detail level is currently displayed on screen.
+ *
+ * @return Non-owning pointer to the selected level's `Object3D`, or `nullptr` if `levels` is empty.
+ */
 Object3D* objectForDistance(const LOD& lod, double distance) {
   const std::vector<LOD::Level>& levels = lod.levels;
   if (levels.size() > 0) {
@@ -161,6 +262,14 @@ Object3D* objectForDistance(const LOD& lod, double distance) {
   return nullptr;
 }
 
+/**
+ * @brief Type-switched raycast entry point for a single scene-graph node.
+ *
+ * Handles `ObjectType::Mesh`, `ObjectType::InstancedMesh`, and `ObjectType::LOD` (which
+ * measures Euclidean distance from `raycaster.ray.origin` to the LOD node's world position
+ * and raycasts only the selected detail level). Non-mesh types (`Group`, `Scene`, `Camera`,
+ * `Light`, `Sprite`, `Points`, `Line`, `LineSegments`) produce no direct hits.
+ */
 void raycastObject(Object3D& object, const Raycaster& raycaster, std::vector<Intersection>& intersects) {
   switch (object.type) {
     case ObjectType::Mesh: {
@@ -187,7 +296,12 @@ void raycastObject(Object3D& object, const Raycaster& raycaster, std::vector<Int
   }
 }
 
-/** intersect() of Raycaster.js (the raycaster's layers are three.js's default: layer 0) */
+/**
+ * @brief Tests `object` (if layer 0 is set) and optionally recurses depth-first over all `object.children`.
+ *
+ * Note that recursion descends into children regardless of the parent's layer bit (so a
+ * `Group` or `Scene` does not block child traversal), matching three.js `Raycaster.intersectObject()`.
+ */
 void intersect(Object3D& object, const Raycaster& raycaster, std::vector<Intersection>& intersects, bool recursive) {
   if ((object.layers & 1u) != 0) raycastObject(object, raycaster, intersects);
   if (recursive == true) {
@@ -195,12 +309,28 @@ void intersect(Object3D& object, const Raycaster& raycaster, std::vector<Interse
   }
 }
 
+/** @brief Sorts collected intersections in ascending order of world-space `distance`, preserving tie order. */
 void ascSort(std::vector<Intersection>& intersects) {
   std::stable_sort(intersects.begin(), intersects.end(), [](const Intersection& a, const Intersection& b) { return a.distance < b.distance; });
 }
 
 }  // namespace
 
+/**
+ * @brief Initializes `ray` in world space from 2D Normalized Device Coordinates `coords` in `[-1, +1]^2`.
+ *
+ * - **Perspective camera**: Sets `ray.origin` to the camera's world position, unprojects
+ *   `(coords.x, coords.y, 0.5)` (an arbitrary mid-frustum depth in WebGL NDC `[-1, +1]`)
+ *   back into world space, and normalizes `(unprojected - origin)` as `ray.direction`.
+ * - **Orthographic camera**: Unprojects `(coords.x, coords.y, projectionMatrix.elements[14])`
+ *   to obtain `ray.origin` directly on the camera's local `z = 0` plane! This works because
+ *   in `Matrix4::makeOrthographic()`, `z_ndc = e[10] * z_cam + e[14]`, so plugging in
+ *   `z_ndc = e[14]` solves to `z_cam = 0`. Sets `ray.direction` to the camera's world forward
+ *   axis `(0, 0, -1)` transformed by `camera.matrixWorld`.
+ *
+ * @pre `camera.matrixWorld`, `camera.projectionMatrix`, and `camera.projectionMatrixInverse`
+ *      must be up to date before calling.
+ */
 void Raycaster::setFromCamera(const Vector2& coords, const Camera& camera) {
   if (camera.isPerspective) {
     ray.origin.setFromMatrixPosition(camera.matrixWorld);
@@ -211,6 +341,11 @@ void Raycaster::setFromCamera(const Vector2& coords, const Camera& camera) {
   }
 }
 
+/**
+ * @brief Collects all intersections between `ray` and `object` (plus descendants when `recursive`), sorted nearest-first.
+ *
+ * @pre Scene-graph `matrixWorld` transforms on `object` (and descendants) must be up to date.
+ */
 std::vector<Intersection> Raycaster::intersectObject(Object3D& object, bool recursive) const {
   std::vector<Intersection> intersects;
   intersect(object, *this, intersects, recursive);
@@ -218,6 +353,9 @@ std::vector<Intersection> Raycaster::intersectObject(Object3D& object, bool recu
   return intersects;
 }
 
+/**
+ * @brief Collects all intersections across a list of root `objects` (skipping nulls), merged and sorted nearest-first.
+ */
 std::vector<Intersection> Raycaster::intersectObjects(const std::vector<ObjectPtr>& objects, bool recursive) const {
   std::vector<Intersection> intersects;
   for (const ObjectPtr& object : objects)

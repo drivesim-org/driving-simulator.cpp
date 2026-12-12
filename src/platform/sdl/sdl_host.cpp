@@ -60,6 +60,8 @@ struct Host {
   std::map<SDL_FingerID, bool> overlayFingers;
   bool overlayMouse = false;
   int overlayButton = 0;   // (2.5, lane d) which button the overlay holds
+  /** true while SDL_SetWindowRelativeMouseMode is active for Free Mouse-Look */
+  bool relativeMouse = false;
   /** the app is in the background (Android): no pictures until it comes back */
   bool background = false;
 };
@@ -383,7 +385,10 @@ void event(const SDL_Event& ev) {
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: sized(true); break;
-    case SDL_EVENT_WINDOW_FOCUS_LOST: dom::native::dispatch(dom::window(), "blur"); break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+      if (h.relativeMouse) dom::exitPointerLock();
+      dom::native::dispatch(dom::window(), "blur");
+      break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: dom::native::dispatch(dom::window(), "focus"); break;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
@@ -405,7 +410,7 @@ void event(const SDL_Event& ev) {
     case SDL_EVENT_MOUSE_MOTION: {
       if (ev.motion.which == SDL_TOUCH_MOUSEID) break;   // (a finger: its own events)
       const double x = ev.motion.x / h.cssScale, y = ev.motion.y / h.cssScale;
-      if (h.overlayMouse) {
+      if (!h.relativeMouse && h.overlayMouse) {
         toOverlay("move", -1, x, y);
         break;
       }
@@ -419,8 +424,8 @@ void event(const SDL_Event& ev) {
       const int button = buttonOf(ev.button.button);
       const double x = ev.button.x / h.cssScale, y = ev.button.y / h.cssScale;
       // (a button on the overlay's controls is theirs until it is let go – 2.5, lane d: the right and the middle one
-      //  too, the world editor's layer moves the view with them)
-      if (button <= 2 && down && !h.overlayMouse && toOverlay("down", -1, x, y, button)) {
+      //  too, the world editor's layer moves the view with them; bypassed while relative mouse mode is engaged)
+      if (!h.relativeMouse && button <= 2 && down && !h.overlayMouse && toOverlay("down", -1, x, y, button)) {
         h.overlayMouse = true;
         h.overlayButton = button;
         break;
@@ -430,7 +435,7 @@ void event(const SDL_Event& ev) {
         toOverlay("up", -1, x, y, button);
         break;
       }
-      if (h.overlayMouse) break;
+      if (!h.relativeMouse && h.overlayMouse) break;
       pointer(down ? "pointerdown" : "pointerup", x, y, 1, "mouse", true, button, buttonsOf(SDL_GetMouseState(nullptr, nullptr)), 0, 0, SDL_GetModState());
       if (!down && button == 2) pointer("contextmenu", x, y, 1, "mouse", true, button, 0);
       if (!down && button == 0) pointer("click", x, y, 1, "mouse", true, button, 0);
@@ -461,6 +466,7 @@ void event(const SDL_Event& ev) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND:
       // (Android: the window goes away – what is kept is written now, the pictures stop until it is back)
       h.background = true;
+      if (h.relativeMouse) dom::exitPointerLock();
       plat::native::flushLocalStorage();
       if (h.audio) SDL_PauseAudioStreamDevice(h.audio);
       dom::native::dispatch(dom::window(), "blur");
@@ -744,6 +750,16 @@ bool open(const Options& options, std::string* why) {
     else std::fprintf(stderr, "fahrsim-sdl: no sound (%s)\n", SDL_GetError());
   }
   sized(false);
+  dom::native::setPointerLockHook([](bool locked) -> bool {
+    Host& cur = host();
+    if (!cur.window) return false;
+    const bool ok = SDL_SetWindowRelativeMouseMode(cur.window, locked);
+    if (ok) {
+      cur.relativeMouse = locked;
+      if (locked) cur.overlayMouse = false;
+    }
+    return ok;
+  });
   return true;
 }
 
@@ -828,6 +844,9 @@ void setTitle(const std::string& title) {
 
 void close() {
   Host& h = host();
+  if (h.window && h.relativeMouse) SDL_SetWindowRelativeMouseMode(h.window, false);
+  h.relativeMouse = false;
+  dom::native::setPointerLockHook(nullptr);
   plat::native::flushLocalStorage();
   for (const Pad& p : h.pads) SDL_CloseGamepad(p.pad);
   h.pads.clear();

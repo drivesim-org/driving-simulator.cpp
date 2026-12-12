@@ -1,18 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/tilefmt.ts @ v1.7.7
 /**
- * Binary container for map tiles (public/map/tiles/<ix>_<iz>.fsb).
+ * Binary container format (`FSB1`) for 500 m map tiles (`tiles/<ix>_<iz>.fsb`) and generic
+ * section containers (e.g., `net.bin.gz` via `world/netfile.cpp`, asset packs via `world/assets.h`).
  *
- *   "FSB1" | u32 jsonLength | JSON header (space padded to 4 bytes) | sections …
+ * Pipeline role & callers (64 source files + 44 tests):
+ * - Written by offline tile builders (`tools/dev/fs_bake.cpp`, `tools/dev/maptool.cpp`) and
+ *   editor/patch rebuilders (`editor/bake.cpp`, `editor/tools/`, `patch/`, `worldgen/`).
+ * - Streamed and decoded at runtime by `render/tiles.h`, `render/signs.h`, `render/garages.h`,
+ *   `render/landmarks.cpp`, `render/facadedetail.h`, `world/mapsource.cpp`, `sim/clearlanes.h`,
+ *   `sim/levelcrossing.h`, and `game/openables.h`.
  *
- * The header lists typed-array sections by name with byte offsets relative to
- * the start of the payload.  Everything is little-endian (all supported
- * platforms are).
+ * Exact `FSB1` binary wire layout (little-endian throughout):
+ * ```
+ *   Offset 0..3:              ASCII magic "FSB1" (0x46 0x53 0x42 0x31)
+ *   Offset 4..7:              u32 jsonLength (always a multiple of 4)
+ *   Offset 8..8+jsonLength-1: UTF-8 JSON header (space-padded ' ' to 4-byte boundary);
+ *                             contains `sections: { name -> { off, n, t, c?, s? } }`
+ *   Offset 8+jsonLength..EOF: Binary section payloads; each section begins at
+ *                             `base + info.off` (4-byte aligned) and spans
+ *                             `info.n * sectionBytes(info.t)` bytes.
+ * ```
  *
- * A section is a typed array, as in the original: a `SectionArray` holds the
- * numbers in a vector of their own type (16-bit positions stay 16 bits wide),
- * so that the renderer can hand the vector to the graphics card as it is –
- * and move it out of the tile rather than copy it.
+ * Quantization & zero-copy design:
+ * - Each `SectionArray` preserves native typed storage (`u8/i8/u16/i16/u32/i32/f32`) so the
+ *   renderer can upload 16-bit vertex buffers directly to WebGL/GLES without float expansion.
+ * - Positions are quantized relative to `(header.cx, header.yBase, header.cz)` using
+ *   `POS_XZ_SCALE = 0.02 m` (2 cm) and `POS_Y_SCALE = 0.01 m` (1 cm), allowing a 500 m tile
+ *   (+/-250 m) to fit comfortably in signed `i16` (`+/-655.34 m`).
  */
 #pragma once
 
@@ -86,19 +101,21 @@ struct SectionInfo {
 };
 
 /**
- * How a section of whole numbers is stored.  Vertices, indices and heights
- * change little from one to the next: stored as the steps between them, with
- * the low and the high bytes apart, they take half the room once deflated.
- * Which way is smallest depends on the data – the map build tries them.
+ * Section compression pre-filter coding (`SectionInfo::c`) applied prior to outer gzip/deflate.
+ *
+ * Mesh vertices, index buffers, and terrain heightfields vary smoothly across adjacent entries;
+ * storing zigzagged deltas or 2D planar residuals with byte-plane transposition (all LSBs
+ * grouped, then MSBs) cuts deflated `.fsb` size roughly in half. The map builder evaluates
+ * candidate codings per section and picks the smallest deflated result.
  */
 enum Coding : int {
-  /** as they are */
+  /** Raw interleaved little-endian typed-array bytes (no pre-filter). */
   CODING_RAW = 0,
-  /** component by component (all x, then all y, …), low bytes before high bytes */
+  /** De-interleaved by `stride` components (`all x, then all y, ...`), byte-plane transposed LSB->MSB. */
   CODING_PLANES = 1,
-  /** the same, of the step from the number of the same component before */
+  /** Per-component running delta (`v - prev`, wrapped to element width), zigzagged and byte-plane transposed. */
   CODING_DELTA = 2,
-  /** a grid with rows of `s` numbers: what the neighbours to the left and above do not foretell */
+  /** 2D planar grid predictor (`v - (left + up - ul)`) over row width `stride`, zigzagged and byte-plane transposed. */
   CODING_GRID = 3,
 };
 
@@ -117,7 +134,12 @@ CodedSection encodeSection(const SectionArray& a, int coding, int stride);
 /** What the bytes of a section stored in a coding decode to. */
 SectionArray decodeSection(const uint8_t* bytes, const SectionInfo& info);
 
-/** Quantisation of mesh positions inside a tile. */
+/**
+ * Quantization scales for tile-local `i16` mesh attributes inside `.fsb` sections:
+ * - `POS_XZ_SCALE = 0.02 m` (2 cm step relative to `header.cx`, `header.cz`; covers +/-655 m).
+ * - `POS_Y_SCALE  = 0.01 m` (1 cm step relative to `header.yBase`; covers +/-327.67 m).
+ * - `UV_SCALE     = 0.02`   (texture coordinate step in `i16` UV buffers).
+ */
 constexpr double POS_XZ_SCALE = 0.02;  // metres per unit, relative to the tile centre
 constexpr double POS_Y_SCALE = 0.01;   // metres per unit, relative to header.yBase
 constexpr double UV_SCALE = 0.02;
@@ -397,12 +419,20 @@ constexpr double TREE_HEIGHT_SCALE = 0.2;
 constexpr double RING_SCALE = 0.02;
 
 /**
- * The height of a tile's ground at a place in it, from its grid of heights
- * (section hgt) – the surface the game draws: two triangles per cell, split
- * along the diagonal from its second to its third corner.
+ * Evaluate exact terrain elevation (metres ASL) at world `(x, z)` from a tile's `hgt` heightfield.
  *
- * `h`: anything with cx, cz, size, terrainN, terrainMin, terrainScale (a TileHeader);
- * `hgt`: anything read with [] (the u16 vector of the section, a list of numbers).
+ * Surface topology & physics-render parity invariant:
+ * - The `terrainN x terrainN` samples span `[cx - size/2, cx + size/2] x [cz - size/2, cz + size/2]`
+ *   with uniform cell spacing `step = size / (terrainN - 1)`.
+ * - Each grid cell `(i, j)` is triangulated along the anti-diagonal `tx + tz = 1` connecting
+ *   corners `(1, 0)` and `(0, 1)` (NOT bilinear interpolation), matching the exact triangle
+ *   split emitted by the terrain mesh renderer (`render/tiles.cpp`) so tyre ground contact
+ *   never floats or clips across diagonal creases.
+ * - Fractional coordinates are clamped to `[0, n - 1.0001]` so `i + 1 < n` and `j + 1 < n`
+ *   always remain in bounds; NaN coordinates return `JS_NAN` via the `!(j * n + i >= 0)` guard.
+ *
+ * `h`:   any header providing `cx, cz, size, terrainN, terrainMin, terrainScale` (`TileHeader`).
+ * `hgt`: any indexable height array (`u16` section values scaled by `terrainMin + v * terrainScale`).
  */
 template <class Header, class Heights>
 double tileGround(const Header& h, const Heights& hgt, double x, double z) {

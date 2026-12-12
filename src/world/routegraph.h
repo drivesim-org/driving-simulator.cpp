@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/routegraph.ts @ v1.7.7
 /**
- * The road network as a route planner sees it: every road in each direction
- * it can be driven in is a "way", and from the end of each way lead the turns
- * the junction allows.  No lanes, no geometry – a few numbers per way, held
- * in plain arrays, so that the network of a whole region fits into memory
- * and can be searched quickly.
+ * Compact CSR (Compressed Sparse Row) directed road-routing graph (`RouteGraph`), A*
+ * shortest-time search (`quickest`, `quickestTimedOpt`, `quickestToEdgeOpt`), counterfactual
+ * no-route diagnostics (`diagnoseNoRoute`), and strongly connected public-road core finder
+ * (`mainWays`).
  *
- * It is derived from the lane network (`routeGraphOf`); the routes found on
- * it are lists of ways, which the navigation turns back into lanes and the
- * paths through the junctions (`connectorsAlong` in game/nav.ts).
+ * Pipeline role & callers (20 source files + 17 tests):
+ * - Built offline from `LaneGraph` via `routeGraphOf()`, persisted in `net.bin.gz` via
+ *   `world/netfile.h`, indexed spatially by `world/netindex.h`, patched live by editor edits
+ *   via `world/routeoverlay.h`, and shared as the wire/in-memory representation of Tier-1
+ *   continental corridors in `world/backbone.h`.
+ * - Queried by navigation (`game/nav.h`, `game/game_trips.cpp`, `game/tour.h`, `game/routepresets.h`),
+ *   UI route rendering (`ui/pathdraw.h`), traffic/events (`sim/traffic.cpp`, `sim/roadevents.cpp`),
+ *   and bus-line editor (`patch/busedit.h`).
  *
- * (The arrays of 32-bit floats keep their numbers as floats, as the original's
- * Float32Arrays do: calculate with them as doubles – `double(g.len[w])`.)
+ * Graph topology & memory layout:
+ * - Vertices are directed "ways": `way = edgeId * 2 + (0: a -> b, 1: b -> a)` (`len[w] == 0`
+ *   marks an undrivable direction on one-way edges).
+ * - Forward turn adjacency lives in CSR arrays `first[0..n]`, `to`, `turn`, `across`; reverse
+ *   adjacency lives in `firstIn[0..n]`, `from`, `inTurn` (used by `mainWays()` and undirected
+ *   component checks in `diagnoseNoRoute()`).
+ * - Per-way geometry stays in `float` (matching the original `Float32Array` footprint so a
+ *   whole regional network fits in a few MB), while pathfinding arithmetic promotes to `double`.
  */
 #pragma once
 
@@ -76,6 +86,14 @@ struct RouteGraph {
 /** The way a lane belongs to. */
 int wayOf(const Lane& lane);
 
+/**
+ * Build a dense `RouteGraph` from a completely loaded `LaneGraph` (throws `std::runtime_error`
+ * if `World::edges` contains unloaded ID gaps).
+ *
+ * Collapses multi-lane edge directions into one way (`edge.id * 2 + d`) and deduplicates
+ * multi-lane junction connectors into one turn per target way, preferring `TURN_STRAIGHT`
+ * when any lane on the approach continues straight into that target way.
+ */
 RouteGraph routeGraphOf(const LaneGraph& lanes);
 
 /** A binary heap of (id, key) pairs, smallest key first. */

@@ -165,6 +165,10 @@ void Hud::attachInput(Input& inputRef) {
   // (the autopilot's stop: here in the sheet, while the autopilot drives – hidden again once it does not)
   autoStopItem = viewItem(t("autoStop"), [this] { run(onStopAutopilot); });
   autoStopItem.hidden(true);
+  if (onHealth) {
+    El hb = viewItem(t("health.title"), [this] { run(onHealth); });
+    notForRail.push_back(hb);
+  }
   El menu = el("button", "mb", t("tbMenu"));
   menu.onclick([this, more] {
     more.hidden(true);

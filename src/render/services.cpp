@@ -42,6 +42,7 @@ struct ServiceMaterials {
   const MaterialPtr red = basic({.color = 0xff2a1a});
   const MaterialPtr green = basic({.color = 0x23e05a});
   const MaterialPtr off = lam(0x2b2f33);
+  const MaterialPtr vertexLambert = lambert({.vertexColors = true});
   std::map<uint32_t, MaterialPtr> brand;
   std::map<uint32_t, MaterialPtr> colour;
   MaterialPtr idleDisplay;
@@ -200,7 +201,62 @@ GeometryPtr hoseGeometry(const Vector3& a, const Vector3& b, double sag) {
   q1.y -= sag * 0.25;
   Vector3 q2 = b.clone().lerp(mid, 0.55);
   q2.y -= sag * 0.25;
-  return tubeGeometry(CatmullRomCurve3({a, q1, mid, q2, b}), 16, 0.017, 5, false);
+  return tubeGeometry(CatmullRomCurve3({a, q1, mid, q2, b}), 8, 0.017, 4, false);
+}
+
+/** Convert a geometry to non-indexed position+normal+vertex-color form for single-draw static batching. */
+GeometryPtr colorizeStatic(const GeometryPtr& src, const Color& col) {
+  GeometryPtr g = src->index ? src->toNonIndexed() : src;
+  std::vector<std::string> drop;
+  for (const auto& [name, a] : g->attributes)
+    if (name != "position" && name != "normal") drop.push_back(name);
+  for (const std::string& name : drop) g->deleteAttribute(name);
+  if (!g->normal()) g->computeVertexNormals();
+  const size_t vc = g->position() ? g->position()->count() : 0;
+  std::vector<float> cols(vc * 3);
+  const float cr = static_cast<float>(col.r), cg = static_cast<float>(col.g), cb = static_cast<float>(col.b);
+  for (size_t i = 0; i < vc; i++) {
+    cols[i * 3] = cr;
+    cols[i * 3 + 1] = cg;
+    cols[i * 3 + 2] = cb;
+  }
+  g->setAttribute("color", attr(std::move(cols), 3));
+  return g;
+}
+
+/** Convert a multi-group geometry (e.g. extruded canopy slab) into a single vertex-colored geometry. */
+GeometryPtr colorizeGroups(const GeometryPtr& src, const std::vector<Color>& groupColors) {
+  GeometryPtr g = src->index ? src->toNonIndexed() : src;
+  const auto groups = g->groups;
+  g->groups.clear();
+  std::vector<std::string> drop;
+  for (const auto& [name, a] : g->attributes)
+    if (name != "position" && name != "normal") drop.push_back(name);
+  for (const std::string& name : drop) g->deleteAttribute(name);
+  if (!g->normal()) g->computeVertexNormals();
+  const size_t vc = g->position() ? g->position()->count() : 0;
+  std::vector<float> cols(vc * 3, 1.0f);
+  if (!groups.empty() && !groupColors.empty()) {
+    for (const BufferGeometry::Group& grp : groups) {
+      const Color& c = groupColors[std::min<size_t>(static_cast<size_t>(std::max(0, grp.materialIndex)), groupColors.size() - 1)];
+      const size_t s = static_cast<size_t>(std::max(0, grp.start));
+      const size_t e = std::min(vc, s + static_cast<size_t>(std::max(0, grp.count)));
+      for (size_t i = s; i < e; i++) {
+        cols[i * 3] = static_cast<float>(c.r);
+        cols[i * 3 + 1] = static_cast<float>(c.g);
+        cols[i * 3 + 2] = static_cast<float>(c.b);
+      }
+    }
+  } else if (!groupColors.empty()) {
+    const Color& c = groupColors[0];
+    for (size_t i = 0; i < vc; i++) {
+      cols[i * 3] = static_cast<float>(c.r);
+      cols[i * 3 + 1] = static_cast<float>(c.g);
+      cols[i * 3 + 2] = static_cast<float>(c.b);
+    }
+  }
+  g->setAttribute("color", attr(std::move(cols), 3));
+  return g;
 }
 
 /** A plain material of a colour, made once. */
@@ -248,10 +304,14 @@ constexpr double OUTLET_Y = 1.98;
 
 // ------------------------------------------------------------------ building geometry
 
-/** Collects pieces of geometry per material, to be merged into one mesh each. */
+/** Collects static geometry into vertex-colored shadow/non-shadow batches plus unlit lights. */
 class SiteView::Parts {
  public:
-  void add(const MaterialPtr& material, GeometryPtr g) {
+  void add(const MaterialPtr& material, GeometryPtr g, bool castShadow = true) {
+    if (material && material->type == MaterialType::Lambert && !material->map && !material->transparent) {
+      (castShadow ? lamShadow_ : lamNoShadow_).push_back(colorizeStatic(g, material->color));
+      return;
+    }
     for (auto& [m, list] : lists_)
       if (m == material) {
         list.push_back(std::move(g));
@@ -260,17 +320,35 @@ class SiteView::Parts {
     lists_.push_back({material, {std::move(g)}});
   }
 
+  void addVertexColored(GeometryPtr g, bool castShadow = true) {
+    (castShadow ? lamShadow_ : lamNoShadow_).push_back(std::move(g));
+  }
+
   /** A box of w × h × d with its foot's middle at (x, y, z), turned by yaw. */
-  void box(const MaterialPtr& material, double w, double h, double d, double x, double y, double z, double yaw = 0) {
+  void box(const MaterialPtr& material, double w, double h, double d, double x, double y, double z, double yaw = 0, bool castShadow = true) {
     GeometryPtr g = boxGeometry(w, h, d);
     g->translate(0, h / 2, 0);
     if (yaw) g->rotateY(yaw);
     g->translate(x, y, z);
-    add(material, g);
+    add(material, g, castShadow);
   }
 
-  /** Merge into meshes, added to `group`. */
+  /** Merge into minimal meshes, added to `group`. */
   void into(Group& group, bool shadows) {
+    const auto emitVc = [&](std::vector<GeometryPtr>& geos, bool castShad) {
+      if (geos.empty()) return;
+      GeometryPtr merged = mergeGeometries(geos, false);
+      if (!merged) return;
+      merged->computeBoundingSphere();
+      auto mesh = make<Mesh>(merged, M().vertexLambert);
+      mesh->castShadow = shadows && castShad;
+      mesh->receiveShadow = true;
+      group.add(mesh);
+    };
+    emitVc(lamShadow_, true);
+    emitVc(lamNoShadow_, false);
+    lamShadow_.clear();
+    lamNoShadow_.clear();
     for (auto& [material, list] : lists_) {
       std::vector<GeometryPtr> geos;
       for (const GeometryPtr& g : list) geos.push_back(g->index ? g->toNonIndexed() : g);
@@ -283,15 +361,18 @@ class SiteView::Parts {
       }
       GeometryPtr merged = mergeGeometries(geos, false);
       if (!merged) continue;
+      merged->computeBoundingSphere();
       auto mesh = make<Mesh>(merged, material);
-      mesh->castShadow = shadows;
-      mesh->receiveShadow = true;
+      mesh->castShadow = false;
+      mesh->receiveShadow = false;
       group.add(mesh);
     }
     lists_.clear();
   }
 
  private:
+  std::vector<GeometryPtr> lamShadow_;
+  std::vector<GeometryPtr> lamNoShadow_;
   std::vector<std::pair<MaterialPtr, std::vector<GeometryPtr>>> lists_;
 };
 
@@ -305,7 +386,7 @@ SiteView::SiteView(const ServiceSite& siteIn, const std::function<double(double,
   for (const CanopyPlan& c : site.canopies) canopy(parts, c, ground);
   // --- 2.6.x lane editor: the price sign where a patch moved it (world/fixedprices.h signAt) ---
   if (site.k == "fuel")
-    if (const std::optional<std::array<double, 3>> sign = svc::signAt(site.osm, site.x, site.z, site.sign)) pylon(*sign, ground);
+    if (const std::optional<std::array<double, 3>> sign = svc::signAt(site.osm, site.x, site.z, site.sign)) pylon(parts, *sign, ground);
   // --- 2.6.x lane editor: end ---
   if (site.wash) wash(parts, *site.wash, ground);
   parts.into(*group, shadows);
@@ -332,10 +413,7 @@ void SiteView::canopy(Parts& parts, const CanopyPlan& c, const std::function<dou
   GeometryPtr slab = extrudeGeometry(shape, {.depth = thick, .bevelEnabled = false});
   slab->rotateX(-PI / 2);
   slab->translate(0, under, 0);
-  auto slabMesh = make<Mesh>(slab, std::vector<MaterialPtr>{M().underside, brand});
-  slabMesh->castShadow = true;
-  slabMesh->receiveShadow = true;
-  group->add(slabMesh);
+  parts.addVertexColored(colorizeGroups(slab, {M().underside->color, brand->color}), true);
   // lights in the underside, every 4 m
   const int nu = static_cast<int>(std::max(1.0, std::floor(r.len / 4)));
   const int nv = static_cast<int>(std::max(1.0, std::floor(r.wid / 4)));
@@ -343,10 +421,10 @@ void SiteView::canopy(Parts& parts, const CanopyPlan& c, const std::function<dou
     for (int j = 0; j < nv; j++) {
       const auto [x, z] = svc::fromRect(r, (i + 0.5 - nu / 2.0) * (r.len / nu), (j + 0.5 - nv / 2.0) * (r.wid / nv));
       if (!svc::inRing(x, z, c.ring)) continue;
-      parts.box(M().light, 0.7, 0.04, 0.7, lx(x), under - 0.04, lz(z));
+      parts.box(M().light, 0.7, 0.04, 0.7, lx(x), under - 0.04, lz(z), 0, false);
     }
   }
-  // the name on the edge, on both long sides
+  // the name on the edge, on both long sides (merged into one mesh)
   if (!site.brand.empty() || !site.name.empty()) {
     const std::string label = toUpperAscii(!site.brand.empty() ? site.brand : site.name);
     const uint32_t col = colour;
@@ -367,15 +445,25 @@ void SiteView::canopy(Parts& parts, const CanopyPlan& c, const std::function<dou
     });
     MaterialPtr mat = basic({.map = tex});
     const double w = std::min(r.len * 0.5, 8.0);
+    std::vector<GeometryPtr> panelGeos;
     for (double side : {-1.0, 1.0}) {
       const double vx = -r.uz * side;
       const double vz = r.ux * side;
       const double d = rayOut(c.ring, r.cx, r.cz, vx, vz);
       if (!std::isfinite(d)) continue;
-      auto panel = make<Mesh>(planeGeometry(w, w / 8), mat);
-      panel->position.set(lx(r.cx + vx * (d + 0.03)), under + thick / 2, lz(r.cz + vz * (d + 0.03)));
-      panel->rotation.y = yawOf(-vx, -vz);
-      group->add(panel);
+      GeometryPtr pg = planeGeometry(w, w / 8);
+      pg->rotateY(yawOf(-vx, -vz));
+      pg->translate(lx(r.cx + vx * (d + 0.03)), under + thick / 2, lz(r.cz + vz * (d + 0.03)));
+      panelGeos.push_back(pg->index ? pg->toNonIndexed() : pg);
+    }
+    if (!panelGeos.empty()) {
+      GeometryPtr mergedPanel = mergeGeometries(panelGeos, false);
+      if (mergedPanel) {
+        mergedPanel->computeBoundingSphere();
+        auto panel = make<Mesh>(mergedPanel, mat);
+        panel->castShadow = false;
+        group->add(panel);
+      }
     }
   }
   // the islands with their kerbs and posts, and the columns standing on them
@@ -383,11 +471,11 @@ void SiteView::canopy(Parts& parts, const CanopyPlan& c, const std::function<dou
     const double y = ground(isl.x, isl.z);
     const double yaw = yawOf(isl.ux, isl.uz);
     // (the box's length along its local z, turned onto the island's axis)
-    parts.box(M().concrete, isl.wid, 0.16, isl.len, lx(isl.x), y - 0.05, lz(isl.z), yaw);
+    parts.box(M().concrete, isl.wid, 0.16, isl.len, lx(isl.x), y - 0.05, lz(isl.z), yaw, false);
     for (double e : {-1.0, 1.0}) {
       const double px = isl.x + isl.ux * e * (isl.len / 2 - 0.12);
       const double pz = isl.z + isl.uz * e * (isl.len / 2 - 0.12);
-      parts.box(M().yellow, 0.16, 1.0, 0.16, lx(px), y + 0.1, lz(pz), yaw);
+      parts.box(M().yellow, 0.16, 1.0, 0.16, lx(px), y + 0.1, lz(pz), yaw, false);
     }
     const svc::Rect isRect{isl.x, isl.z, isl.ux, isl.uz, isl.len, isl.wid};
     rings.push_back(svc::rectRing(isRect, 0.05));
@@ -397,7 +485,7 @@ void SiteView::canopy(Parts& parts, const CanopyPlan& c, const std::function<dou
     const double x = c.columns[k];
     const double z = c.columns[k + 1];
     const double y = ground(x, z);
-    parts.box(brand, 0.42, under - y + 0.05, 0.42, lx(x), y, lz(z));
+    parts.box(brand, 0.42, under - y + 0.05, 0.42, lx(x), y, lz(z), 0, true);
     discs.insert(discs.end(), {x, y, z, 0.28});
   }
 }
@@ -423,15 +511,16 @@ void SiteView::pump(Parts& parts, double x, double y, double z, double ux, doubl
     const double fz = z + vz * side * (PUMP.depth / 2 + 0.006);
     d->position.set(lx(fx), y + 1.5, lz(fz));
     d->rotation.y = yawOf(-vx * side, -vz * side);
+    d->castShadow = false;
     group->add(d);
     view.displays.push_back(d);
-    // two nozzles in their holsters, their hoses from the top of the pump
+    // two nozzles in their holsters, their hoses from the top of the pump (tiny details skip shadow pass)
     for (size_t k = 0; k < HOLSTER.along.size(); k++) {
       const double along = HOLSTER.along[k];
       const std::string& fuel = fuels[(k + (side > 0 ? 0 : 1)) % fuels.size()];
       const double hx = x + ux * along + vx * side * (PUMP.depth / 2 + 0.07);
       const double hz = z + uz * along + vz * side * (PUMP.depth / 2 + 0.07);
-      parts.box(M().dark, 0.1, 0.16, 0.14, lx(hx - vx * side * 0.04), y + HOLSTER.y - 0.12, lz(hz - vz * side * 0.04), yaw);
+      parts.box(M().dark, 0.1, 0.16, 0.14, lx(hx - vx * side * 0.04), y + HOLSTER.y - 0.12, lz(hz - vz * side * 0.04), yaw, false);
       // (hanging, the spout down into the holster, towards the pump)
       Quaternion q;
       q.setFromEuler(Euler(-1.2, yawOf(-vx * side, -vz * side), 0, Euler::YXZ));
@@ -439,18 +528,18 @@ void SiteView::pump(Parts& parts, double x, double y, double z, double ux, doubl
       at.compose(Vector3(lx(hx), y + HOLSTER.y, lz(hz)), q, Vector3(1, 1, 1));
       for (auto& [geo, mat] : nozzlePieces(nozzleColour(fuel, 0x1b1c1e))) {
         geo->applyMatrix4(at);
-        parts.add(mat, geo);
+        parts.add(mat, geo, false);
       }
       const Vector3 top(lx(x + ux * along + vx * side * (PUMP.depth / 2 - 0.05)), y + OUTLET_Y, lz(z + uz * along + vz * side * (PUMP.depth / 2 - 0.05)));
       const Vector3 end(lx(hx + vx * side * 0.05), y + HOLSTER.y + 0.1, lz(hz + vz * side * 0.05));
-      parts.add(M().rubber, hoseGeometry(top, end, 0.55));
+      parts.add(M().rubber, hoseGeometry(top, end, 0.55), false);
     }
   }
   pumps.push_back(std::move(view));
 }
 
 // ---------------------------------------------------------------- the price sign
-void SiteView::pylon(const std::array<double, 3>& sign, const std::function<double(double, double)>& ground) {
+void SiteView::pylon(Parts& parts, const std::array<double, 3>& sign, const std::function<double(double, double)>& ground) {
   const auto [x, z, yaw] = sign;
   const double y = ground(x, z);
   const ServiceSite& s = site;
@@ -500,14 +589,21 @@ void SiteView::pylon(const std::array<double, 3>& sign, const std::function<doub
   });
   MaterialPtr face = lambert({.map = tex});
   const MaterialPtr& edge = brandMaterial(colour);
-  auto board = make<Mesh>(boxGeometry(1.6, 5.4, 0.34), std::vector<MaterialPtr>{edge, edge, edge, edge, face, face});
+  // Batch pylon body & base into vertex-colored static parts; keep textured front/back faces as 1 mesh positioned at the sign.
+  parts.box(edge, 1.6, 5.4, 0.34, lx(x), y + 0.6, lz(z), yaw, true);
+  parts.box(M().concrete, 1.9, 0.6, 0.55, lx(x), y - 0.05, lz(z), yaw, false);
+  GeometryPtr frontFace = planeGeometry(1.6, 5.4);
+  frontFace->translate(0, 0, 0.172);
+  GeometryPtr backFace = planeGeometry(1.6, 5.4);
+  backFace->rotateY(PI);
+  backFace->translate(0, 0, -0.172);
+  GeometryPtr facesGeo = mergeGeometries({frontFace->toNonIndexed(), backFace->toNonIndexed()}, false);
+  if (facesGeo) facesGeo->computeBoundingSphere();
+  auto board = make<Mesh>(facesGeo, face);
   board->position.set(lx(x), y + 0.6 + 2.7, lz(z));
   board->rotation.y = yaw;
-  board->castShadow = true;
-  auto base = make<Mesh>(boxGeometry(1.9, 0.6, 0.55), M().concrete);
-  base->position.set(lx(x), y + 0.3 - 0.05, lz(z));
-  base->rotation.y = yaw;
-  group->add(board, base);
+  board->castShadow = false;
+  group->add(board);
   discs.insert(discs.end(), {x, y, z, 0.95});
 }
 
@@ -518,12 +614,12 @@ void SiteView::wash(Parts& parts, const WashPlan& w, const std::function<double(
   const double top = std::isfinite(w.y1) ? std::max(w.y1, y + 3.4) : y + 3.8;
   const double yaw = yawOf(r.ux, r.uz);
   const double halfW = r.wid / 2;
-  // the floor of the bay and the gantry's rails
-  parts.box(M().concrete, r.wid, 0.06, r.len, lx(r.cx), y - 0.03, lz(r.cz), yaw);
+  // the floor of the bay and the gantry's rails (flat/low parts skip shadow casting)
+  parts.box(M().concrete, r.wid, 0.06, r.len, lx(r.cx), y - 0.03, lz(r.cz), yaw, false);
   const double railV = std::min(halfW - 0.25, GANTRY.width / 2 + 0.75);
   for (double side : {-1.0, 1.0}) {
     const auto [x, z] = svc::fromRect(r, 0, side * railV);
-    parts.box(M().rail, 0.12, 0.1, r.len - 0.4, lx(x), y, lz(z), yaw);
+    parts.box(M().rail, 0.12, 0.1, r.len - 0.4, lx(x), y, lz(z), yaw, false);
   }
   const svc::RoofJson* roof = site.roofs.empty() ? nullptr : &site.roofs[0];
   if (w.hall && !(roof && roof->open)) {
@@ -576,7 +672,7 @@ void SiteView::wash(Parts& parts, const WashPlan& w, const std::function<double(
   lampRed->rotation.y = PI;
   lampGreen->rotation.y = PI;
   g->add(lampRed, lampGreen);
-  for (const ObjectPtr& o : g->children) o->castShadow = true;
+  for (const ObjectPtr& o : g->children) o->castShadow = (o != lampRed && o != lampGreen);
   group->add(g);
   // (over the car round the mark: in a long hall it does not travel the whole length)
   gantry = GantryView{g, brushL, brushR, brushTop, lampRed, lampGreen, r, y, std::max(0.5, std::min(3.6, r.len / 2 - 1.2)), postV};

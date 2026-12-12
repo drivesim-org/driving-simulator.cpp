@@ -23,6 +23,25 @@ const double HOLD_DY = 1.5;
 
 RuleMonitor::RuleMonitor(World& world_, LaneGraph& graph_, SignalSystem& signals_, Traffic& traffic_) : world(world_), graph(graph_), signals(signals_), traffic(traffic_) {}
 
+bool RuleMonitor::setCountry(std::string_view iso) {
+  const CountryRules& next = countryRulesFor(iso);
+  const bool changed = (countryIso_ != next.iso);
+  country_ = &next;
+  countryIso_ = next.iso;
+  context.countryIso = next.iso;
+  context.trafficCode = next.trafficCode;
+  context.useMph = next.useMph;
+  context.leftHandTraffic = next.leftHandTraffic;
+  context.daytimeLightsMandatory = next.daytimeLightsMandatory;
+  if (changed) {
+    hold = std::nullopt;
+    speedOver = 0;
+    speedWarnOver = 0;
+    daytimeLightsT = 0;
+  }
+  return changed;
+}
+
 void RuleMonitor::setVehicle(const std::optional<Caps>& caps_, const std::string& capFault_, bool heavy_, bool noMotorway_) {
   caps = caps_;
   capFault = capFault_;
@@ -57,7 +76,7 @@ void RuleMonitor::reset() {
   lastEdge = nullptr;
   hold = std::nullopt;
   time = 0;
-  speedOver = wrongSide = wrongWayT = sidewalkT = offRoadT = tailgateT = 0;
+  speedOver = speedWarnOver = daytimeLightsT = wrongSide = wrongWayT = sidewalkT = offRoadT = tailgateT = 0;
   inDisabledBay = onPassingLane = 0;  // (2.6.x lane editor)
 }
 
@@ -114,7 +133,7 @@ void RuleMonitor::note(const std::string& id, const Severity& severity, const Vi
   const double until = it == cooldown.end() ? -1 : it->second;
   if (time < until) return;
   cooldown[id] = time + cooldown_;
-  log.push_back(Violation{id, severity, time, lastX, lastZ, data});
+  log.push_back(Violation{id, severity, time, lastX, lastZ, data, country_->trafficCode});
   if (onViolation) onViolation(log.back());
 }
 
@@ -124,7 +143,7 @@ void RuleMonitor::report(const std::string& id, Severity severity, const PlayerS
   if (time < until) return;
   cooldown[id] = time + cooldown_;
   if (strict && severity == "hint") severity = "minor";
-  log.push_back(Violation{id, severity, time, p.x, p.z, data});
+  log.push_back(Violation{id, severity, time, p.x, p.z, data, country_->trafficCode});
   if (onViolation) onViolation(log.back());
 }
 
@@ -152,6 +171,13 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
   lastZ = p.z;
   RuleContext& ctx = context;
   ctx.limitWhen = "";
+  ctx.countryIso = country_->iso;
+  ctx.trafficCode = country_->trafficCode;
+  ctx.useMph = country_->useMph;
+  ctx.leftHandTraffic = country_->leftHandTraffic;
+  ctx.daytimeLightsMandatory = country_->daytimeLightsMandatory;
+  ctx.wetLimitActive = false;
+  ctx.nightLimitActive = false;
   if (yard || site) {
     ctx.limit = -1;
     ctx.zone = 0;
@@ -261,11 +287,23 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
     const int srcDir = held ? held->dir : dir;
     // a sign with a time on it ("22–6 h") counts only then, in place of the road's own limit (world/extrasigns)
     const std::optional<TimedRules::Limit> timed_ = timed ? timed->limit(src.id, srcDir, heavy) : std::nullopt;
-    const double limit = timed_ ? timed_->v : srcDir > 0 ? src.maxF : src.maxB;
+    const double rawLimit = timed_ ? timed_->v : (srcDir > 0 ? src.maxF : src.maxB);
     // car parks, driveways and tracks have no signed limit: nothing to show
     const bool unsigned_ = src.cls >= SERVICE && src.zone == 0 && !timed_;
-    ctx.limit = src.zone == 7 ? 7 : unsigned_ ? -1 : limit;
-    if (timed_ && src.zone != 7) ctx.limitWhen = timed_->when;
+    bool wetApplied = false;
+    bool nightApplied = false;
+    if (unsigned_) {
+      ctx.limit = -1;
+    } else if (timed_ && src.zone != 7) {
+      ctx.limit = timed_->v;
+      ctx.limitWhen = timed_->when;
+    } else {
+      ctx.limit = country_->effectiveSpeedLimitKmh(
+          static_cast<RoadClass>(src.cls), (src.flags & EF_URBAN) != 0, rawLimit, src.zone,
+          p.isWet, p.localHour, &wetApplied, &nightApplied);
+    }
+    ctx.wetLimitActive = wetApplied;
+    ctx.nightLimitActive = nightApplied;
     // what the signs allow, but never more than this vehicle may drive there
     bool capped = false;
     if (caps && src.zone != 7 && !unsigned_) {
@@ -308,8 +346,9 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
         !(works && works->passing(*edge, hit.s, dir)) && !(traffic.narrowings && traffic.narrowings->passing(*edge, hit.s, dir))) {
       const double myOff = hit.off * dir;  // + = left of our direction
       const double centre = (dir > 0 ? -edge->width / 2 + edge->marginR + edge->lanesF * edge->laneW : edge->width / 2 - edge->marginL - edge->lanesB * edge->laneW) * dir;
-      // car centre beyond the middle of the road
-      if (myOff > centre + 0.45) {
+      // car centre beyond the middle of the road (keep right in RHT, keep left in LHT countries like GB)
+      const bool wrongSideNow = country_->leftHandTraffic ? (myOff < centre - 0.45) : (myOff > centre + 0.45);
+      if (wrongSideNow) {
         wrongSide += dt;
         if (wrongSide > 3.5) report("keepRight", (edge->flags & EF_MARKED) != 0 ? "major" : "minor", p, {}, 25);
       } else {
@@ -343,19 +382,35 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
     }
     // --- 2.6.x lane editor: end ---
 
-    // --- speed ---
+    // --- speed (country-specific tolerances & RU/BY/UA advisory buffer) ---
     const double lim = unsigned_ ? 35 : ctx.limit;
     if (lim > 0) {
-      const double tolerance = lim <= 10 ? 5 : 6;
+      const double tolerance = lim <= 10.0 ? std::min(5.0, country_->speedToleranceKmh) : country_->speedToleranceKmh;
       const double over = kmh - lim;
       if (over > tolerance) {
         speedOver += dt;
+        speedWarnOver = 0;
         if (speedOver > 1.6) {
-          const Severity sev = over > 25 ? "fail" : over > 14 ? "major" : "minor";
-          report(src.zone == 7 ? "speedWalk" : capped ? capFault : "speed", sev, p, {{"limit", lim}, {"speed", jsRound(kmh)}}, sev == "minor" ? 18 : 10);
+          const double pastTol = over - tolerance;
+          const Severity sev = (over > 25.0 && pastTol > 15.0) ? "fail"
+                             : (tolerance >= 15.0 || over > 14.0) ? "major"
+                                                                  : "minor";
+          const bool walkZone = (src.zone == 7 || src.cls == LIVING_STREET);
+          report(walkZone ? "speedWalk" : capped ? capFault : "speed", sev, p,
+                 {{"limit", lim}, {"speed", jsRound(kmh)}, {"code", std::string(country_->trafficCode)}},
+                 sev == "minor" ? 18 : 10);
+        }
+      } else if (country_->speedWarningKmh > 0.0 && over > country_->speedWarningKmh) {
+        speedOver = jsMax(0, speedOver - dt * 2);
+        speedWarnOver += dt;
+        if (speedWarnOver > 1.6) {
+          report("speedBuffer", "hint", p,
+                 {{"limit", lim}, {"speed", jsRound(kmh)}, {"buffer", country_->speedToleranceKmh}, {"code", std::string(country_->trafficCode)}},
+                 25);
         }
       } else {
         speedOver = jsMax(0, speedOver - dt * 2);
+        speedWarnOver = jsMax(0, speedWarnOver - dt * 2);
       }
     }
 
@@ -481,6 +536,17 @@ void RuleMonitor::update(double dt, const PlayerSnapshot& p, const std::vector<T
     indicatorOnT = 0;
   }
 
+  // --- national 24/7 daytime low-beam headlights (PL, CZ, SK, CH, DK, LT, LV, EE, RU, BY) ---
+  if (country_->daytimeLightsMandatory && moving && kmh > 10.0 && !p.lowBeam) {
+    daytimeLightsT += dt;
+    if (daytimeLightsT > 4.0) {
+      report("daytimeLights", "minor", p,
+             {{"country", std::string(country_->name)}, {"code", std::string(country_->trafficCode)}}, 60);
+    }
+  } else {
+    daytimeLightsT = jsMax(0, daytimeLightsT - dt * 2);
+  }
+
   // --- following distance ---
   if (kmh > 30) {
     double gap = JS_INF;
@@ -572,7 +638,13 @@ void RuleMonitor::trackLane(Lane& lane_, double s, double dt, const PlayerSnapsh
     j.dist = jsMax(0, dist);
     j.role = arm.role;
     j.ctrl = node.ctrl;
-    j.signal = arm.sg >= 0 && node.sc >= 0 ? signals.get(node.sc, driverGroup(lane_, arm, p)) : -1;
+    const int grp = driverGroup(lane_, arm, p);
+    int sigSt = arm.sg >= 0 && node.sc >= 0 ? signals.get(node.sc, grp) : -1;
+    if (sigSt == SIG_GREEN_FLASH) {
+      // Alternate SIG_GREEN (lit) and SIG_GREEN_FLASH (unlit in HUD SVG) so the HUD blinks green cleanly.
+      sigSt = signals.greenFlashLit(node.sc, grp) ? SIG_GREEN : SIG_GREEN_FLASH;
+    }
+    j.signal = sigSt;
     j.arrow = signals.arrows.has(&arm) ? signals.arrow(&arm) : -2;
     j.dark = node.dark;
     ctx.junction = j;
@@ -774,10 +846,10 @@ void RuleMonitor::judgePriority(const TrafficCar& car, const PlayerSnapshot& p, 
     if (opposite || myArm->role == ROLE_PRIORITY) {
       if (!theyTurnLeft) oncoming = Oncoming{const_cast<Node*>(node), time};
     } else {
-      // is the other one coming from our right?
+      // is the other one coming from our right? (continental Europe / CIS priority-to-the-right)
       const double rx = myArm->dz;
       const double rz = -myArm->dx;
-      if (carArm->dx * rx + carArm->dz * rz > 0.25) report("rightBeforeLeft", "fail", p, {}, 10);
+      if (country_->priorityToRight && carArm->dx * rx + carArm->dz * rz > 0.25) report("rightBeforeLeft", "fail", p, {}, 10);
     }
   }
 }

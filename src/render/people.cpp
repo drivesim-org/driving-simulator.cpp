@@ -815,6 +815,22 @@ struct PeopleRenderer::ExpHuman {
     }
     root->add(inst.root);
     root->visible = true;
+    // Skip shadow casting on tiny human extremities/accessories (shoes, hands, hair, bags) to cut shadow draw calls.
+    inst.root->traverse([](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      auto& mesh = static_cast<Mesh&>(o);
+      const std::string lo = toLowerStr(o.name);
+      const bool tinyPart = lo.find("foot") != std::string::npos || lo.find("shoe") != std::string::npos ||
+                            lo.find("hand") != std::string::npos || lo.find("finger") != std::string::npos ||
+                            lo.find("hair") != std::string::npos || lo.find("glass") != std::string::npos ||
+                            lo.find("bag") != std::string::npos || lo.find("acc") != std::string::npos;
+      if (tinyPart) {
+        mesh.castShadow = false;
+      } else if (mesh.geometry) {
+        if (!mesh.geometry->boundingSphere) mesh.geometry->computeBoundingSphere();
+        if (mesh.geometry->boundingSphere && mesh.geometry->boundingSphere->radius < 0.22) mesh.castShadow = false;
+      }
+    });
 
     pelvis = grab("Pelvis");
     torso = grab("Torso");

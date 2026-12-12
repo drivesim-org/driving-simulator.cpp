@@ -1,29 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/patchpart.ts, src/world/tileversions.ts, the net diff of src/game/app.ts @ v1.7.7
 /**
- * 2.3 (T1, docs/EDITOR.md 2.6, 3.5, 3.6): a map's **parts** – tars of rebuilt tiles and map files that
- * take the place of those the map was built with, as the original's map-assets parts do.
+ * Versioned map-part tar overlay system (`MapPart`, `PartFiles`, `partTileFetch`, `openMapPart`)
+ * plus in-memory POSIX ustar codec (`writeTar`/`readTar`) and level-9 gzip helper (`gzipBytes`).
  *
- * A part is a tar: one entry per tile (`<ix>_<iz>`, the tile's .fsb, gzipped or not), the map files it
- * replaces under their path in the map (`w/50_49.json.gz`; `net.bin.gz` is a **diff** over the map's
- * own net – world/netdiff.h), and `manifest.json`:
+ * Pipeline role & callers (12 source files + 15 tests):
+ * - Produced by `editor/bake.h` and `tools/dev/fs_bake.cpp`; consumed during map loading by
+ *   `world/loader.cpp`, developer-mode `world/partcache.h`, `world/sharedparts.cpp`,
+ *   `game/app.cpp`, `game/game_editor.cpp`, `game/game_transit.cpp`, and `patch/mapcut.cpp`.
  *
- *   { "type": "modified", "tiles": { "412_398": "gzip" }, "maps": { "w/50_49.json.gz": "gzip", "net.bin.gz": "identity" },
- *     "bake": { … } }                        // what fs_bake adds (BakeInfo) – 1.7.7 ignores it
- *
- * A map lists its parts in its index (`map.json`), as map-assets/index.json lists them:
- *
- *   "parts": [ { "n": 1, "file": "parts/1.tar", "type": "modified", "tiles": [...], "maps": [...] } ]
- *
- * When the map is opened the loader takes **one** part – by default the newest of type `modified`, the one
- * 1.7.7 loads by default ("modified-latest-stable"); `?part=base` none, `?part=N` that one (`setPartChoice`) –
- * and every file it holds is read from it instead of from the map (`PartFiles`): its chunks before any patch
- * of the editor is applied to them, its tiles before `TileManager::patchTile`, its net diff over the map's
- * net.  A part made by fs_bake holds everything of the part it was baked over, so the newest alone is the
- * whole state (docs/BAKE.md).
- *
- * (The port's tiles of map-assets' regions come by byte range out of the original's parts – world/regiontiles.h;
- * those parts are of type `base`.  A region's map.json may list parts of its own in the same way.)
+ * Archive structure & overlay semantics:
+ * - A part is a `.tar` holding:
+ *   - Rebuilt tile entries keyed directly as `<ix>_<iz>` (raw or gzip-compressed `.fsb`),
+ *   - Replaced map files under map-relative paths (`w/50_49.json.gz`, `net.bin.gz` as a
+ *     structural-fingerprint `NetDiff`, `stops.json.gz`, etc.),
+ *   - `manifest.json`: `{ "type": "modified"|"base"|"unstable", "tiles": {key: codec},
+ *     "maps": {path: codec}, "bake": BakeInfo }`.
+ * - `MapLoader::open()` selects one active part (`choosePart`: default newest `"modified"`,
+ *   `?part=base` = none, `?part=unstable` = newest unstable, `?part=N` = exact part `N`)
+ *   and wraps `MapFiles` in `PartFiles`, transparently applying `NetDiff` over the base
+ *   `net.bin.gz` (falling back to base with a warning on fingerprint mismatch).
  */
 #pragma once
 

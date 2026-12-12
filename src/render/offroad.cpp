@@ -379,21 +379,46 @@ const TreeSpeciesTemplate& loadTreeSpecies(const std::string& id, bool lod1, boo
           .alphaTest = (gm && gm->alphaMode == "MASK") ? std::clamp(gm->alphaCutoff, 0.25, 0.65) : 0.0,
       });
 
-      // Soft canopy wrap lighting + backlit subsurface translucency + winter snow dusting on frozen_river
+      // Soft canopy wrap lighting + backlit subsurface translucency + organic broken winter hoarfrost on frozen_river
       if (isFoliage) {
+        const bool isShrub = (id == "shrub_european");
         auto patch = std::make_shared<ShaderPatch>();
-        patch->key = snowy ? "offroad-cc0-foliage-snow-v2" : "offroad-cc0-foliage-green-v2";
-        patch->after(ShaderPatch::Vertex, "common", "varying float vTreeUpY;\n");
-        patch->after(ShaderPatch::Vertex, "project_vertex", "vTreeUpY = clamp(normal.y, -1.0, 1.0);\n");
-        patch->after(ShaderPatch::Fragment, "common", "varying float vTreeUpY;\n");
+        patch->key = snowy ? (isShrub ? "offroad-cc0-shrub-snow-v4" : "offroad-cc0-foliage-snow-v4") : "offroad-cc0-foliage-green-v2";
+        patch->after(ShaderPatch::Vertex, "common", "varying float vTreeUpY;\nvarying vec3 vTreeWPos;\n");
+        patch->after(ShaderPatch::Vertex, "project_vertex", R"GLSL(
+vTreeUpY = clamp(normal.y, -1.0, 1.0);
+#ifdef USE_INSTANCING
+vTreeWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+#else
+vTreeWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif
+)GLSL");
+        patch->after(ShaderPatch::Fragment, "common", "varying float vTreeUpY;\nvarying vec3 vTreeWPos;\n");
         if (snowy) {
-          patch->after(ShaderPatch::Fragment, "color_fragment", R"GLSL(
+          if (isShrub) {
+            // Dormant winter spruce/juniper scrub with crisp dappled hoarfrost edges (NEVER a smooth white snowball!)
+            patch->after(ShaderPatch::Fragment, "color_fragment", R"GLSL(
 {
-  float snowCap = smoothstep(-0.25, 0.80, vTreeUpY) * 0.62 + 0.12;
-  vec3 winterTint = mix(diffuseColor.rgb * vec3(0.68, 0.78, 0.82), vec3(0.84, 0.90, 0.96), snowCap);
+  float leafLum = dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11));
+  float nA = fract(sin(dot(floor(vTreeWPos.xz * 7.5 + vTreeWPos.y * 5.0), vec2(127.1, 311.7))) * 43758.5453);
+  float nB = 0.5 + 0.5 * sin(vTreeWPos.x * 11.3 + vTreeWPos.y * 14.7 - vTreeWPos.z * 9.8);
+  float frostPatch = smoothstep(0.38, 0.88, vTreeUpY) * smoothstep(0.22, 0.72, nB * 0.65 + nA * 0.35) * smoothstep(0.06, 0.28, leafLum);
+  vec3 winterLeaf = diffuseColor.rgb * vec3(0.56, 0.64, 0.58);
+  diffuseColor.rgb = mix(winterLeaf, vec3(0.84, 0.89, 0.94), frostPatch * 0.44);
+}
+)GLSL");
+          } else {
+            // Crisp broken snow tufts along individual conifer boughs & frosty birch twigs (preserves deep pine needles!)
+            patch->after(ShaderPatch::Fragment, "color_fragment", R"GLSL(
+{
+  float leafLum = dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11));
+  float boughN = 0.5 + 0.5 * sin(vTreeWPos.x * 6.4 + vTreeWPos.y * 8.9 + vTreeWPos.z * 5.7) * cos(vTreeWPos.z * 7.1 - vTreeWPos.y * 6.2);
+  float snowCap = smoothstep(0.08, 0.84, vTreeUpY) * (0.38 + 0.62 * boughN) * smoothstep(0.04, 0.24, leafLum) * 0.62;
+  vec3 winterTint = mix(diffuseColor.rgb * vec3(0.64, 0.75, 0.78), vec3(0.86, 0.91, 0.96), snowCap);
   diffuseColor.rgb = winterTint;
 }
 )GLSL");
+          }
         }
         patch->after(ShaderPatch::Fragment, "lights_lambert_pars_fragment", R"GLSL(
 void RE_Direct_OrFoliage(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
@@ -423,49 +448,50 @@ void RE_Direct_OrFoliage(const in IncidentLight directLight, const in vec3 geome
 
 const GeometryPtr& sculptedBoulderGeometry() {
   static const auto* geo = new GeometryPtr([] {
-    GeometryPtr g = icosahedronGeometry(1.0, 2);
+    GeometryPtr g = icosahedronGeometry(1.0, 3);
     const AttrPtr pos = g->position();
     const size_t n = pos->count();
     std::vector<float> uvs(n * 2, 0.0f);
     std::vector<float> cols(n * 3, 1.0f);
 
-    const std::array<Vector3, 6> planes = {{
+    const std::array<Vector3, 7> planes = {{
         Vector3(0.75, 0.55, 0.36).normalize(),
         Vector3(-0.68, 0.42, 0.60).normalize(),
         Vector3(0.22, 0.64, -0.74).normalize(),
         Vector3(-0.45, 0.30, -0.84).normalize(),
         Vector3(0.86, -0.15, -0.49).normalize(),
         Vector3(-0.82, 0.25, -0.51).normalize(),
+        Vector3(0.10, 0.92, 0.38).normalize(),
     }};
 
     for (size_t i = 0; i < n; i++) {
       Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
       const Vector3 dir = p.clone().normalize();
-      double r = 0.92;
+      double r = 0.94;
       for (const Vector3& pl : planes) {
         const double d = dir.dot(pl);
-        if (d > 0.58) r -= (d - 0.58) * 0.55;
+        if (d > 0.60) r -= (d - 0.60) * 0.44;
       }
-      const double n1 = std::sin(dir.x * 4.7 + dir.z * 3.1) * std::cos(dir.y * 5.2 - dir.x * 2.3);
-      const double n2 = std::sin(dir.x * 9.3 - dir.y * 7.8 + dir.z * 8.1);
-      r += n1 * 0.11 + n2 * 0.045;
+      const double n1 = std::sin(dir.x * 4.3 + dir.z * 3.1) * std::cos(dir.y * 4.8 - dir.x * 2.5);
+      const double n2 = std::sin(dir.x * 8.9 - dir.y * 7.4 + dir.z * 7.8);
+      const double n3 = std::sin(dir.x * 16.5 + dir.y * 13.2 - dir.z * 14.7);
+      r += n1 * 0.095 + n2 * 0.042 + n3 * 0.016;
       p.copy(dir).multiplyScalar(r);
-      p.x *= 1.18;
+      p.x *= 1.20;
       p.z *= 0.96;
-      if (p.y < -0.25) p.y = -0.25 + (p.y + 0.25) * 0.35;
-      p.y += 0.36;
+      if (p.y < -0.22) p.y = -0.22 + (p.y + 0.22) * 0.28;
+      p.y += 0.32;
       pos->setXYZ(i, p.x, p.y, p.z);
 
       const double u = std::atan2(dir.z, dir.x) / (2.0 * PI) + 0.5;
       const double v = dir.y * 0.5 + 0.5;
-      uvs[i * 2 + 0] = static_cast<float>(u * 2.0);
-      uvs[i * 2 + 1] = static_cast<float>(v * 2.0);
+      uvs[i * 2 + 0] = static_cast<float>(u * 2.2);
+      uvs[i * 2 + 1] = static_cast<float>(v * 2.2);
 
-      const double moss = std::clamp((dir.y - 0.38) * 1.65, 0.0, 0.55);
-      const double ao = std::clamp(0.58 + (p.y / 1.2) * 0.52, 0.45, 1.05);
-      cols[i * 3 + 0] = static_cast<float>(ao * (1.0 - moss * 0.38));
-      cols[i * 3 + 1] = static_cast<float>(ao * (1.0 - moss * 0.08));
-      cols[i * 3 + 2] = static_cast<float>(ao * (1.0 - moss * 0.46));
+      const double ao = std::clamp(0.62 + (p.y / 1.15) * 0.44, 0.48, 1.02);
+      cols[i * 3 + 0] = static_cast<float>(ao);
+      cols[i * 3 + 1] = static_cast<float>(ao);
+      cols[i * 3 + 2] = static_cast<float>(ao);
     }
     g->setAttribute("uv", attr(std::move(uvs), 2));
     g->setAttribute("color", attr(std::move(cols), 3));
@@ -679,54 +705,195 @@ const GeometryPtr& barkLogGeometry() {
   return *geo;
 }
 
-// Ambient floating ice floes along outer unfractured river channel
+// Ambient beveled crystalline floating ice floes along outer unfractured river channel (UV-mapped for PBR frost/ice!)
 const GeometryPtr& iceFloeGeometry() {
   static const auto* geo = new GeometryPtr([] {
     constexpr int SIDES = 7;
-    std::vector<float> pos, nor, col;
+    std::vector<float> pos, nor, uv, col;
     std::vector<uint32_t> idx;
     const std::array<double, SIDES> rad = {1.05, 0.86, 1.12, 0.78, 0.98, 1.08, 0.84};
-    const double hTop = 0.09, hBot = -0.09;
+    const double hTop = 0.095, hBev = 0.068, hBot = -0.095;
 
+    // Top frosted cap (inset 0.90)
     pos.insert(pos.end(), {0.0f, static_cast<float>(hTop), 0.0f});
     nor.insert(nor.end(), {0.0f, 1.0f, 0.0f});
-    col.insert(col.end(), {0.88f, 0.94f, 0.99f});
+    uv.insert(uv.end(), {0.5f, 0.5f});
+    col.insert(col.end(), {0.92f, 0.96f, 1.00f});
     for (int i = 0; i < SIDES; i++) {
       const double a = 2.0 * PI * i / SIDES;
-      pos.insert(pos.end(), {static_cast<float>(std::cos(a) * rad[i]), static_cast<float>(hTop), static_cast<float>(std::sin(a) * rad[i])});
+      const double x = std::cos(a) * rad[i] * 0.90;
+      const double z = std::sin(a) * rad[i] * 0.90;
+      pos.insert(pos.end(), {static_cast<float>(x), static_cast<float>(hTop), static_cast<float>(z)});
       nor.insert(nor.end(), {0.0f, 1.0f, 0.0f});
-      col.insert(col.end(), {0.78f, 0.90f, 0.98f});
+      uv.insert(uv.end(), {static_cast<float>(x * 0.45 + 0.5), static_cast<float>(z * 0.45 + 0.5)});
+      col.insert(col.end(), {0.82f, 0.91f, 0.98f});
     }
     for (int i = 0; i < SIDES; i++) {
       idx.insert(idx.end(), {0u, static_cast<uint32_t>(1 + (i + 1) % SIDES), static_cast<uint32_t>(1 + i)});
     }
+    // Chipped 45-deg crystalline bevel + vertical fracture edge
     const uint32_t sb = static_cast<uint32_t>(pos.size() / 3);
     for (int i = 0; i < SIDES; i++) {
       const double a = 2.0 * PI * i / SIDES;
       const double ca = std::cos(a), sa = std::sin(a);
-      pos.insert(pos.end(), {static_cast<float>(ca * rad[i]), static_cast<float>(hTop), static_cast<float>(sa * rad[i])});
-      nor.insert(nor.end(), {static_cast<float>(ca), 0.15f, static_cast<float>(sa)});
-      col.insert(col.end(), {0.62f, 0.86f, 0.97f});
+      const float uEdge = static_cast<float>(i) * 0.65f;
+      pos.insert(pos.end(), {static_cast<float>(ca * rad[i] * 0.90), static_cast<float>(hTop), static_cast<float>(sa * rad[i] * 0.90)});
+      nor.insert(nor.end(), {static_cast<float>(ca * 0.65), 0.76f, static_cast<float>(sa * 0.65)});
+      uv.insert(uv.end(), {uEdge, 0.0f});
+      col.insert(col.end(), {0.78f, 0.92f, 0.99f});
+
+      pos.insert(pos.end(), {static_cast<float>(ca * rad[i]), static_cast<float>(hBev), static_cast<float>(sa * rad[i])});
+      nor.insert(nor.end(), {static_cast<float>(ca * 0.95), 0.30f, static_cast<float>(sa * 0.95)});
+      uv.insert(uv.end(), {uEdge, 0.25f});
+      col.insert(col.end(), {0.56f, 0.80f, 0.92f});
+
       pos.insert(pos.end(), {static_cast<float>(ca * rad[i] * 1.04), static_cast<float>(hBot), static_cast<float>(sa * rad[i] * 1.04)});
-      nor.insert(nor.end(), {static_cast<float>(ca), -0.15f, static_cast<float>(sa)});
-      col.insert(col.end(), {0.30f, 0.64f, 0.84f});
+      nor.insert(nor.end(), {static_cast<float>(ca), -0.10f, static_cast<float>(sa)});
+      uv.insert(uv.end(), {uEdge, 1.0f});
+      col.insert(col.end(), {0.16f, 0.42f, 0.60f});
     }
     for (int i = 0; i < SIDES; i++) {
-      const uint32_t a0 = sb + static_cast<uint32_t>(i * 2);
-      const uint32_t a1 = a0 + 1;
-      const uint32_t b0 = sb + static_cast<uint32_t>(((i + 1) % SIDES) * 2);
-      const uint32_t b1 = b0 + 1;
-      idx.insert(idx.end(), {a0, b0, a1, b0, b1, a1});
+      const uint32_t a0 = sb + static_cast<uint32_t>(i * 3);
+      const uint32_t a1 = a0 + 1, a2 = a0 + 2;
+      const uint32_t b0 = sb + static_cast<uint32_t>(((i + 1) % SIDES) * 3);
+      const uint32_t b1 = b0 + 1, b2 = b0 + 2;
+      idx.insert(idx.end(), {a0, b0, a1, b0, b1, a1, a1, b1, a2, b1, b2, a2});
     }
     auto g = make<BufferGeometry>();
     g->setAttribute("position", attr(std::move(pos), 3));
     g->setAttribute("normal", attr(std::move(nor), 3));
+    g->setAttribute("uv", attr(std::move(uv), 2));
     g->setAttribute("color", attr(std::move(col), 3));
     g->setIndex(idx);
     g->computeBoundingSphere();
     return g;
   }());
   return *geo;
+}
+
+// Craggy dark soil + tangled woody root ball exposed when a young sapling is uprooted by winch overload
+const GeometryPtr& saplingRootBallGeometry() {
+  static const auto* geo = new GeometryPtr([] {
+    GeometryPtr g = icosahedronGeometry(0.38, 2);
+    const AttrPtr pos = g->position();
+    const size_t n = pos->count();
+    std::vector<float> uvs(n * 2, 0.0f);
+    std::vector<float> cols(n * 3, 1.0f);
+    for (size_t i = 0; i < n; i++) {
+      Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
+      const Vector3 d = p.clone().normalize();
+      const double n1 = std::sin(d.x * 5.2 + d.z * 4.7) * std::cos(d.y * 4.9 - d.x * 3.1);
+      const double n2 = std::sin(d.x * 11.3 - d.y * 9.7 + d.z * 8.4);
+      const double rad = 0.34 + n1 * 0.085 + n2 * 0.032;
+      p.copy(d).multiplyScalar(rad);
+      p.y = p.y * 0.64 - 0.08;
+      pos->setXYZ(i, p.x, p.y, p.z);
+      uvs[i * 2 + 0] = static_cast<float>(std::atan2(d.z, d.x) / (2.0 * PI) + 0.5);
+      uvs[i * 2 + 1] = static_cast<float>(d.y * 0.5 + 0.5);
+      // Dark wet peat soil core with organic pale-tan torn woody root fibers
+      const float rootTip = static_cast<float>(std::clamp((n1 + n2 * 0.45 - 0.18) * 1.35, 0.0, 1.0));
+      cols[i * 3 + 0] = 0.21f + rootTip * 0.28f;
+      cols[i * 3 + 1] = 0.14f + rootTip * 0.20f;
+      cols[i * 3 + 2] = 0.08f + rootTip * 0.11f;
+    }
+    g->setAttribute("uv", attr(std::move(uvs), 2));
+    g->setAttribute("color", attr(std::move(cols), 3));
+    g->computeVertexNormals();
+    g->computeBoundingSphere();
+    return g;
+  }());
+  return *geo;
+}
+
+// Live 2D water wading wake waves & muddy/icy bow foam shader (concentric tire ripples + V-wake bow foam!)
+MaterialPtr makeWaterWakeMaterial(bool snowy, const UniformPtr& uTime) {
+  const Color foamTint = snowy ? Color(0xdff2ff) : Color(0xb59c78);
+  const Color deepTint = snowy ? Color(0x6eb6dc) : Color(0x5a432a);
+
+  const char* const VS = R"GLSL(
+attribute vec2 aWakeUv;
+attribute float aWakeAlpha;
+attribute float aWakeKind;
+varying vec2 vWakeUv;
+varying float vWakeAlpha;
+varying float vWakeKind;
+#include <fog_pars_vertex>
+void main() {
+  vWakeUv = aWakeUv;
+  vWakeAlpha = aWakeAlpha;
+  vWakeKind = aWakeKind;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}
+)GLSL";
+
+  const char* const FS = R"GLSL(
+uniform float uTime;
+uniform vec3 uFoamCol;
+uniform vec3 uDeepCol;
+varying vec2 vWakeUv;
+varying float vWakeAlpha;
+varying float vWakeKind;
+#include <fog_pars_fragment>
+
+float wHash(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+float wNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), u.x),
+             mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+void main() {
+  if (vWakeAlpha <= 0.004) discard;
+  vec2 d = vWakeUv * 2.0 - 1.0;  // [-1, +1]^2; +y = forward travel direction
+  float r = length(d);
+  if (r > 1.0) discard;
+
+  float n1 = wNoise(d * 5.2 + vec2(uTime * 0.85, -uTime * 0.65));
+  float n2 = wNoise(d * 11.5 - vec2(uTime * 1.1, uTime * 0.9));
+  float froth = 0.60 * n1 + 0.40 * n2;
+
+  float mask = 0.0;
+  float foamFactor = 0.0;
+  if (vWakeKind < 0.5) {
+    // Concentric expanding tire ripple rings with turbulent outer crest
+    float outerRing = exp(-pow((r - 0.78) * 7.2, 2.0));
+    float midRing = exp(-pow((r - 0.46) * 8.0, 2.0)) * 0.62;
+    float innerSplash = exp(-r * r * 6.5) * 0.45 * smoothstep(0.28, 0.78, froth);
+    mask = clamp((outerRing + midRing) * (0.55 + 0.65 * froth) + innerSplash, 0.0, 1.0);
+    foamFactor = clamp(outerRing * 0.90 + innerSplash * 0.85, 0.0, 1.0);
+  } else {
+    // Directional V-wake bow wave & muddy/icy churning foam chevron behind moving hull/axles
+    float fwdT = clamp((d.y + 0.85) / 1.70, 0.0, 1.0);
+    float armLat = 0.14 + (1.0 - fwdT) * 0.72;
+    float distToArm = abs(abs(d.x) - armLat);
+    float vArm = exp(-pow(distToArm * 6.8, 2.0)) * smoothstep(0.0, 0.25, fwdT) * smoothstep(1.0, 0.82, fwdT);
+    float bowCrest = exp(-pow(length(vec2(d.x * 1.6, d.y - 0.55)) * 3.8, 2.0)) * 0.85;
+    float trailChurn = (1.0 - smoothstep(0.0, armLat * 0.95, abs(d.x))) * (1.0 - fwdT) * 0.40 * froth;
+    mask = clamp((vArm * (0.65 + 0.55 * froth) + bowCrest * (0.75 + 0.35 * froth) + trailChurn) * (1.0 - smoothstep(0.82, 1.0, r)), 0.0, 1.0);
+    foamFactor = clamp(vArm * 0.88 + bowCrest, 0.0, 1.0);
+  }
+
+  float a = vWakeAlpha * mask;
+  if (a < 0.012) discard;
+  vec3 col = mix(uDeepCol, uFoamCol, clamp(foamFactor * (0.72 + 0.38 * froth), 0.0, 1.0));
+  gl_FragColor = vec4(col, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}
+)GLSL";
+
+  return shaderMaterial(VS, FS,
+                        {{"uTime", uTime}, {"uFoamCol", uniform(foamTint)}, {"uDeepCol", uniform(deepTint)}},
+                        {.transparent = true, .side = Side::Double, .depthWrite = false, .fog = true});
 }
 
 // ----------------------------------------------------------------------------- Real Poly Haven PBR Materials
@@ -912,13 +1079,23 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
     snowAlb += vec3(0.78, 0.90, 1.0) * sp;
     pbrAlb = mix(pbrAlb * biomeTint * 2.25, snowAlb, smoothstep(0.05, 0.55, fsOrSnow));
   } else if (fsOrIce > 0.05) {
-    float iceGrain = dot(gravelTex, vec3(0.333));
-    vec2 ip = vOrWorldPos.xz * 0.55;
-    float f1 = abs(fract(ip.x + sin(ip.y * 2.3) * 0.32) - 0.5);
-    float f2 = abs(fract(ip.y * 1.15 - cos(ip.x * 1.9) * 0.28) - 0.5);
-    float crackLine = 1.0 - smoothstep(0.008, 0.036, min(f1, f2));
-    vec3 iceAlb = biomeTint * (0.86 + 0.22 * iceGrain);
-    iceAlb = mix(iceAlb, vec3(0.90, 0.96, 1.0), crackLine * 0.52);
+    // Non-repeating photorealistic frozen river ice: deep dark-navy sub-ice depth + frosted snow_02 drifts + organic pressure fissures (ZERO tiled swirls!)
+    vec2 wp = vOrWorldPos.xz;
+    float fbm1 = fsOrNoise(wp * 0.12 + vec2(3.1, -5.7));
+    float fbm2 = fsOrNoise(wp * 0.34 + vec2(-8.4, 2.9));
+    float fbm3 = fsOrNoise(wp * 1.15 + vec2(11.3, 6.2));
+    float driftPatch = smoothstep(0.35, 0.74, fbm1 * 0.56 + fbm2 * 0.32 + fbm3 * 0.12);
+    // Domain-warped organic hairline pressure fractures (thin irregular natural cracks, zero periodic loops!)
+    vec2 warp = wp * 0.22 + vec2(fbm1 * 3.1 - 1.55, fbm2 * 3.1 - 1.55);
+    float ridgeA = 1.0 - abs(fsOrNoise(warp) * 2.0 - 1.0);
+    float ridgeB = 1.0 - abs(fsOrNoise(warp * 1.85 + vec2(7.3, -4.1)) * 2.0 - 1.0);
+    float hairCrack = pow(clamp(max(ridgeA, ridgeB * 0.90), 0.0, 1.0), 26.0) * smoothstep(0.55, 0.20, driftPatch);
+
+    vec3 deepRiverIce = vec3(0.08, 0.19, 0.29) * (0.82 + 0.34 * dot(gravelTex, vec3(0.333)));
+    vec3 glazeIce = mix(deepRiverIce, vec3(0.46, 0.62, 0.74) * (0.86 + 0.26 * dot(shoulderTex, vec3(0.333))), 0.58 + 0.28 * fbm2);
+    vec3 snowDrift = shoulderTex * vec3(0.90, 0.94, 0.99) * 1.08;
+    vec3 iceAlb = mix(glazeIce, snowDrift, driftPatch * 0.80);
+    iceAlb = mix(iceAlb, vec3(0.76, 0.88, 0.96), hairCrack * 0.45);
     pbrAlb = mix(pbrAlb * biomeTint * 2.25, iceAlb, fsOrIce);
   } else {
     // Pure mud gets slightly higher albedo lift before wet darkening so brown_mud_02 grain & chevron ribs pop cleanly
@@ -984,9 +1161,10 @@ mat3 fsOrTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   vec3 mapN = mix(nShoulder, nMud, fsOrPureMudW);
   mapN = mix(mapN, nGrass, fsOrGrassW);
   mapN = mix(mapN, nGravel, fsOrGravelW);
-  if (fsOrSnow > 0.05) {
-    // Real Poly Haven snow_02 wind-drifted granular normal map
-    mapN = mix(mapN, nShoulder, smoothstep(0.05, 0.55, fsOrSnow));
+  if (fsOrSnow > 0.05 || fsOrIce > 0.05) {
+    // Real Poly Haven snow_02 wind-drifted granular normal map + crystalline frozen river glaze
+    vec3 nSnowIce = mix(nShoulder, nGravel * 0.48, fsOrIce * 0.46);
+    mapN = mix(mapN, nSnowIce, smoothstep(0.05, 0.55, max(fsOrSnow, fsOrIce)));
   }
   float smoothK = clamp(fsOrWet * 0.44 + fsOrIce * 0.78 + fsOrSnow * 0.18, 0.0, 0.85);
   mapN.xy *= mix(1.38, 0.36, smoothK);
@@ -1122,29 +1300,189 @@ void main() {
                         {.transparent = true, .side = Side::Double, .depthWrite = false, .fog = true});
 }
 
-  // Crystalline 3D extruded Voronoi fractured river ice material (pale blue-white frosted top + glowing turquoise sidewalls)
-MaterialPtr makeFracturedIceMaterial() {
+// Photorealistic crystalline 3D fractured river ice material (Poly Haven snow_02 frosted top + coast_land_rocks_01 fractured edge normals + wet waterline translucency!)
+MaterialPtr makeFracturedIceMaterial(const UniformPtr& uWaterY) {
+  const OffroadPbrBank& pbr = offroadPbrBank();
   MaterialPtr mat = phong({
       .color = Color(0xffffff),
+      .map = pbr.snow.diff,
       .vertexColors = true,
       .side = Side::Double,
-      .specular = Color(0xe4f7ff),
+      .specular = Color(0xd8f0ff),
       .shininess = 135.0,
   });
   auto patch = std::make_shared<ShaderPatch>();
-  patch->key = "offroad-voronoi-ice-slab-v2";
-  patch->after(ShaderPatch::Vertex, "common", "varying float vIceSideMask;\n");
-  patch->after(ShaderPatch::Vertex, "project_vertex", "vIceSideMask = 1.0 - smoothstep(0.35, 0.82, abs(normal.y));\n");
-  patch->after(ShaderPatch::Fragment, "common", "varying float vIceSideMask;\n");
+  patch->key = "offroad-voronoi-ice-slab-v4";
+  patch->uniform("uIceSnowNorm", uniform(pbr.snow.norm));
+  patch->uniform("uIceRockNorm", uniform(pbr.rock.norm));
+  patch->uniform("uIceWaterY", uWaterY ? uWaterY : uniform(-0.18));
+  patch->after(ShaderPatch::Vertex, "common", R"GLSL(
+varying float vIceSideMask;
+varying float vIceBevelMask;
+varying vec3 vIceWorldPos;
+)GLSL");
+  patch->after(ShaderPatch::Vertex, "project_vertex", R"GLSL(
+vIceSideMask = 1.0 - smoothstep(0.28, 0.78, abs(normal.y));
+vIceBevelMask = smoothstep(0.22, 0.58, normal.y) * (1.0 - smoothstep(0.72, 0.94, normal.y));
+#ifdef USE_INSTANCING
+vIceWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+#else
+vIceWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif
+)GLSL");
+  patch->after(ShaderPatch::Fragment, "common", R"GLSL(
+uniform sampler2D uIceSnowNorm;
+uniform sampler2D uIceRockNorm;
+uniform float uIceWaterY;
+varying float vIceSideMask;
+varying float vIceBevelMask;
+varying vec3 vIceWorldPos;
+
+mat3 fsIceTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
+  vec3 q0 = dFdx(eyePos);
+  vec3 q1 = dFdy(eyePos);
+  vec2 st0 = dFdx(tUv);
+  vec2 st1 = dFdy(tUv);
+  vec3 N = surfNorm;
+  vec3 q1perp = cross(q1, N);
+  vec3 q0perp = cross(N, q0);
+  vec3 T = q1perp * st0.x + q0perp * st1.x;
+  vec3 B = q1perp * st0.y + q0perp * st1.y;
+  float det = max(dot(T, T), dot(B, B));
+  float sc = (det == 0.0) ? 0.0 : inversesqrt(det);
+  return mat3(T * sc, B * sc, N);
+}
+)GLSL");
+  patch->after(ShaderPatch::Fragment, "color_fragment", R"GLSL(
+{
+  vec2 wUv = vIceWorldPos.xz * 0.38;
+  vec3 frostTex = texture2D(map, wUv).rgb;
+  float hAbove = vIceWorldPos.y - uIceWaterY;
+  // Water-soaked translucent dark teal-indigo rim wherever the fractured slab dips near or below river waterline
+  float wetRim = 1.0 - smoothstep(-0.04, 0.065, hAbove);
+  vec3 wetIceCol = vec3(0.14, 0.34, 0.46);
+  vec3 snowTopCol = mix(vec3(0.74, 0.84, 0.92), frostTex * vec3(0.95, 0.98, 1.02) * 1.12, 0.72);
+  // Broken fracture vertical wall: bright frosted lip -> translucent crystalline glacial teal -> dark submerged base
+  float edgeDepth = clamp((0.08 - hAbove) / 0.22, 0.0, 1.0);
+  vec3 fractureWall = mix(vec3(0.56, 0.78, 0.88), vec3(0.10, 0.26, 0.40), edgeDepth);
+  fractureWall *= (0.82 + 0.34 * dot(texture2D(map, vMapUv * 1.4).rgb, vec3(0.333)));
+
+  vec3 col = mix(snowTopCol, wetIceCol, wetRim * 0.72);
+  col = mix(col, vec3(0.72, 0.88, 0.96), vIceBevelMask * (1.0 - wetRim * 0.5) * 0.55);
+  col = mix(col, fractureWall, vIceSideMask);
+  diffuseColor.rgb = col * mix(vec3(1.0), vColor.rgb, 0.38);
+}
+)GLSL");
+  patch->after(ShaderPatch::Fragment, "normal_fragment_maps", R"GLSL(
+{
+  vec3 nSnow = texture2D(uIceSnowNorm, vIceWorldPos.xz * 0.42).xyz * 2.0 - 1.0;
+  vec3 nFrac = texture2D(uIceRockNorm, vMapUv * 1.85).xyz * 2.0 - 1.0;
+  vec3 mapN = mix(nSnow * vec3(0.70, 0.70, 1.0), nFrac * vec3(1.35, 1.35, 1.0), clamp(vIceSideMask + vIceBevelMask * 0.75, 0.0, 1.0));
+  mapN = normalize(mapN);
+  mat3 tbn = fsIceTangentFrame(-vViewPosition, normal, mix(vIceWorldPos.xz * 0.42, vMapUv * 1.85, vIceSideMask));
+  normal = normalize(tbn * mapN);
+}
+)GLSL");
+  patch->after(ShaderPatch::Fragment, "lights_phong_fragment", R"GLSL(
+{
+  float wetMask = clamp(vIceSideMask * 0.90 + vIceBevelMask * 0.80 + (1.0 - smoothstep(-0.02, 0.07, vIceWorldPos.y - uIceWaterY)) * 0.85, 0.0, 1.0);
+  material.specularColor = mix(vec3(0.22, 0.26, 0.30), vec3(0.76, 0.90, 1.0), wetMask);
+  material.specularShininess = mix(24.0, 148.0, wetMask);
+  material.specularStrength = mix(0.22, 0.94, wetMask);
+}
+)GLSL");
   patch->before(ShaderPatch::Fragment, "opaque_fragment", R"GLSL(
 {
   vec3 V = normalize(vViewPosition);
-  float ndotv = clamp(dot(normal, V), 0.0, 1.0);
-  float fres = pow(1.0 - ndotv, 3.2);
-  // Glacial sky reflection + crystalline translucent cyan fracture-edge glow
-  vec3 glacialSky = mix(vec3(0.52, 0.78, 0.94), vec3(0.84, 0.95, 1.0), fres);
-  outgoingLight += glacialSky * (0.08 + 0.34 * fres);
-  outgoingLight += vec3(0.18, 0.44, 0.56) * vIceSideMask * (0.38 + 0.35 * (1.0 - ndotv));
+  float ndotv = clamp(dot(normal, V), 0.12, 1.0);
+  float fres = pow(1.0 - ndotv, 3.6);
+  float wetMask = clamp(vIceSideMask * 0.92 + vIceBevelMask * 0.75 + (1.0 - smoothstep(-0.02, 0.07, vIceWorldPos.y - uIceWaterY)) * 0.80, 0.0, 1.0);
+  vec3 glacialSky = mix(vec3(0.24, 0.42, 0.56), vec3(0.76, 0.88, 0.98), fres);
+  outgoingLight += glacialSky * (0.04 + 0.30 * fres) * (0.35 + 0.65 * wetMask);
+  // Subtle internal cyan-teal edge scattering along crystalline chipped fracture seams (never flat glowing plastic!)
+  outgoingLight += vec3(0.08, 0.24, 0.32) * (vIceSideMask * 0.52 + vIceBevelMask * 0.35) * (0.28 + 0.45 * (1.0 - ndotv));
+}
+)GLSL");
+  mat->patch = patch;
+  return mat;
+}
+
+// Photorealistic sculpted granite boulder material (`coast_land_rocks_01` PBR + world-space `dot(N, up)` snow_02 cap on winter maps!)
+MaterialPtr makeBoulderPbrMaterial(bool snowy) {
+  const OffroadPbrBank& pbr = offroadPbrBank();
+  MaterialPtr mat = phong({
+      .color = Color(0xffffff),
+      .map = pbr.rock.diff,
+      .vertexColors = true,
+      .specular = Color(0x30363c),
+      .shininess = 22.0,
+  });
+  auto patch = std::make_shared<ShaderPatch>();
+  patch->key = snowy ? "offroad-boulder-snowcap-v4" : "offroad-boulder-moss-v4";
+  patch->uniform("uRkNorm", uniform(pbr.rock.norm));
+  patch->uniform("uRkSnowDiff", uniform(pbr.snow.diff));
+  patch->uniform("uRkSnowNorm", uniform(pbr.snow.norm));
+  patch->after(ShaderPatch::Vertex, "common", "varying vec3 vRkWorldPos;\nvarying vec3 vRkWorldN;\n");
+  patch->after(ShaderPatch::Vertex, "project_vertex", R"GLSL(
+#ifdef USE_INSTANCING
+mat4 rkM = modelMatrix * instanceMatrix;
+#else
+mat4 rkM = modelMatrix;
+#endif
+vRkWorldPos = (rkM * vec4(transformed, 1.0)).xyz;
+vRkWorldN = normalize(mat3(rkM) * normal);
+)GLSL");
+  patch->after(ShaderPatch::Fragment, "common", R"GLSL(
+uniform sampler2D uRkNorm;
+uniform sampler2D uRkSnowDiff;
+uniform sampler2D uRkSnowNorm;
+varying vec3 vRkWorldPos;
+varying vec3 vRkWorldN;
+float fsRkSnowMask = 0.0;
+
+mat3 fsRkTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
+  vec3 q0 = dFdx(eyePos);
+  vec3 q1 = dFdy(eyePos);
+  vec2 st0 = dFdx(tUv);
+  vec2 st1 = dFdy(tUv);
+  vec3 N = surfNorm;
+  vec3 q1perp = cross(q1, N);
+  vec3 q0perp = cross(N, q0);
+  vec3 T = q1perp * st0.x + q0perp * st1.x;
+  vec3 B = q1perp * st0.y + q0perp * st1.y;
+  float det = max(dot(T, T), dot(B, B));
+  float sc = (det == 0.0) ? 0.0 : inversesqrt(det);
+  return mat3(T * sc, B * sc, N);
+}
+)GLSL");
+  if (snowy) {
+    patch->after(ShaderPatch::Fragment, "color_fragment", R"GLSL(
+{
+  // Cold dark wet alpine slate-granite sides + thick organic Poly Haven snow_02 cap on upward-facing ledges!
+  float nVar = 0.5 + 0.5 * sin(vRkWorldPos.x * 3.7 + vRkWorldPos.z * 4.3) * cos(vRkWorldPos.z * 5.1 - vRkWorldPos.y * 6.2);
+  float rockLum = dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11));
+  vec3 coldGranite = mix(vec3(rockLum), diffuseColor.rgb, 0.28) * vec3(0.72, 0.78, 0.85);
+  fsRkSnowMask = smoothstep(0.32 + nVar * 0.18, 0.64 + nVar * 0.14, vRkWorldN.y);
+  vec3 snowTex = texture2D(uRkSnowDiff, vRkWorldPos.xz * 0.45).rgb * vec3(0.92, 0.95, 1.00) * 1.12;
+  diffuseColor.rgb = mix(coldGranite, snowTex, fsRkSnowMask);
+}
+)GLSL");
+  } else {
+    patch->after(ShaderPatch::Fragment, "color_fragment", R"GLSL(
+{
+  float nVar = 0.5 + 0.5 * sin(vRkWorldPos.x * 3.1 + vRkWorldPos.z * 3.9);
+  float mossMask = smoothstep(0.46 + nVar * 0.16, 0.82, vRkWorldN.y) * 0.42;
+  diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.92, 0.94, 0.90), vec3(0.24, 0.32, 0.16), mossMask);
+}
+)GLSL");
+  }
+  patch->after(ShaderPatch::Fragment, "normal_fragment_maps", R"GLSL(
+{
+  vec3 nRock = texture2D(uRkNorm, vMapUv).xyz * 2.0 - 1.0;
+  vec3 nSnow = texture2D(uRkSnowNorm, vRkWorldPos.xz * 0.45).xyz * 2.0 - 1.0;
+  vec3 mapN = normalize(mix(nRock * vec3(1.25, 1.25, 1.0), nSnow * vec3(0.65, 0.65, 1.0), fsRkSnowMask));
+  mat3 tbn = fsRkTangentFrame(-vViewPosition, normal, vMapUv);
+  normal = normalize(tbn * mapN);
 }
 )GLSL");
   mat->patch = patch;
@@ -1417,15 +1755,33 @@ void OffroadRenderer::clear() {
   waterMesh_.reset();
   uWaterTime_.reset();
   uWaterFlow_.reset();
+  uIceWaterY_.reset();
   fracturedIceGeo_.reset();
   fracturedIceMesh_.reset();
   iceFloesMesh_.reset();
   iceFloeBase_.clear();
   iceFloePhase_.clear();
   propsGroup_.reset();
+  saplingGroup_.reset();
+  saplings_.clear();
+  stationGroup_.reset();
+  deliveryPropCount_ = 0;
   cpGroup_.reset();
+  winchCableGeo_.reset();
   winchCable_.reset();
   winchRing_.reset();
+  winchRingMat_.reset();
+  winchPreviewRing_.reset();
+  winchHookMarker_.reset();
+  wakePool_.clear();
+  wakeLive_ = 0;
+  wakeNext_ = 0;
+  wakeSpawnAccum_ = 0.0;
+  wakeGeo_.reset();
+  wakeMesh_.reset();
+  uWakeTime_.reset();
+  lastChassisTwistRad_ = 0.0;
+  lastTireSquish_ = 0.0;
   clodPool_.clear();
   clodLive_ = 0;
   clodNext_ = 0;
@@ -1510,42 +1866,99 @@ void OffroadRenderer::build(OffroadSession& session) {
   // Outer valley skirt to the horizon (Poly Haven PBR textured)
   buildHorizonSkirt(t);
 
-  // Animated river/bog water + dynamic 3D extruded Voronoi fractured ice slabs
+  // Animated river/bog water + dynamic 3D extruded crystalline Voronoi fractured ice slabs
+  const double mapWaterY = (t.mapId == "swamp_crossing") ? (t.originY - 0.34)
+                           : (t.mapId == "frozen_river" ? (t.originY - 0.18) : (t.originY - 0.22));
   buildWater(t);
-  buildFracturedIce();
+  buildFracturedIce(mapWaterY);
   syncFracturedIce(t);
 
-  // Real CC0 3D European forest (conifer, birch, broadleaf, shrubs), Poly Haven mossy granite boulders, fallen logs
+  // Real CC0 3D European forest (conifer, birch, broadleaf, shrubs), live bending/uprooting saplings, boulders & logs
   buildForestAndRocks(t);
 
-  // Real 3D corduroy log bridge textured with Poly Haven moss_wood PBR
+  // Authentic MudRunner Timber Loading Bay & Sawmill / Outpost Delivery Zone props (stacked log bunks, gantry, drums, signs)
+  buildDeliveryStations(t);
+
+  // Real 3D corduroy log bridge textured with Poly Haven bark_brown_02 PBR
   buildLogBridges(t);
 
-  // Glowing route checkpoint rings
+  // Authentic forestry / alpine wooden trail marker gate stakes with red-orange & white reflector bands (ZERO arcade yellow rings!)
   cpGroup_ = make<Group>();
   cpGroup_->name = "offroad:checkpoints";
-  static MaterialPtr cpMat = basic({.color = Color(0xf5a623), .transparent = true, .opacity = 0.65, .depthWrite = false});
+  const OffroadPbrBank& cpPbr = offroadPbrBank();
+  MaterialPtr stakeWoodMat = skinmat::make(
+      {.color = Color(0xa89278), .map = cpPbr.wood.diff},
+      [&cpPbr] {
+        skinmat::Maps m;
+        m.normal = cpPbr.wood.norm;
+        m.arm = cpPbr.wood.rough;
+        m.roughness = 0.88;
+        m.metallic = 0.0;
+        return m;
+      });
+  static MaterialPtr stakeReflRed = phong({.color = Color(0xd83218), .specular = Color(0xff9880), .shininess = 85.0});
+  static MaterialPtr stakeReflWhite = phong({.color = Color(0xf0f4f8), .specular = Color(0xffffff), .shininess = 110.0});
+  static MaterialPtr stakeCapDark = phong({.color = Color(0x282b2e), .specular = Color(0x555a60), .shininess = 40.0});
+  static GeometryPtr stakePostGeo = cylinderGeometry(0.044, 0.056, 1.85, 8);
+  static GeometryPtr stakeBandGeo = cylinderGeometry(0.049, 0.049, 0.14, 8);
+  static GeometryPtr stakeCapGeo = cylinderGeometry(0.048, 0.048, 0.05, 8);
+
   for (size_t i = 0; i < t.checkpoints.size(); i++) {
-    auto ring = make<Mesh>(torusGeometry(3.2, 0.14, 8, 24)->rotateX(PI * 0.5).shared_from_this(), cpMat);
-    ring->position.set(t.checkpoints[i][0], t.checkpoints[i][1] + 0.35, t.checkpoints[i][2]);
-    cpGroup_->add(ring);
+    const double cx = t.checkpoints[i][0];
+    const double cz = t.checkpoints[i][2];
+    const double zl = cz - t.originZ;
+    const double tx0 = t.trailCenterX(zl);
+    const double tx1 = t.trailCenterX(zl - 4.0);
+    const double trailYaw = std::atan2(-(tx1 - tx0), 4.0);
+    const double rX = std::cos(trailYaw), rZ = -std::sin(trailYaw);
+
+    auto gate = make<Group>();
+    gate->name = "offroad:trailGate:" + std::to_string(i);
+    for (const double side : {-1.0, 1.0}) {
+      const double sx = cx + rX * side * 3.15;
+      const double sz = cz + rZ * side * 3.15;
+      const double sy = t.coarseSurfaceY(sx, sz);
+      auto post = make<Group>();
+      post->position.set(sx, sy - 0.08, sz);
+      post->rotation.set((side > 0 ? 0.03 : -0.02), trailYaw, (side > 0 ? -0.025 : 0.025), Euler::YXZ);
+
+      auto shaft = make<Mesh>(stakePostGeo, stakeWoodMat);
+      shaft->position.set(0.0, 0.92, 0.0);
+      shaft->castShadow = true;
+      shaft->receiveShadow = true;
+
+      auto bandHi = make<Mesh>(stakeBandGeo, stakeReflRed);
+      bandHi->position.set(0.0, 1.66, 0.0);
+      auto bandMid = make<Mesh>(stakeBandGeo, stakeReflWhite);
+      bandMid->position.set(0.0, 1.50, 0.0);
+      auto bandLo = make<Mesh>(stakeBandGeo, stakeReflRed);
+      bandLo->position.set(0.0, 1.34, 0.0);
+      auto cap = make<Mesh>(stakeCapGeo, stakeCapDark);
+      cap->position.set(0.0, 1.86, 0.0);
+      post->add(shaft, bandHi, bandMid, bandLo, cap);
+      gate->add(post);
+    }
+    cpGroup_->add(gate);
   }
   root->add(cpGroup_);
 
-  // Steel winch cable and anchor tie-off ring
-  static MaterialPtr cableMat = phong({.color = Color(0xd0d6dc), .specular = Color(0xffffff), .shininess = 90});
-  winchCable_ = make<Mesh>(cylinderGeometry(0.024, 0.024, 1.0, 6)->rotateX(PI * 0.5).shared_from_this(), cableMat);
-  winchCable_->name = "offroad:winchCable";
-  winchCable_->visible = false;
-  static MaterialPtr ringMat = basic({.color = Color(0xff9900)});
-  winchRing_ = make<Mesh>(torusGeometry(0.55, 0.06, 8, 16)->rotateX(PI * 0.5).shared_from_this(), ringMat);
-  winchRing_->name = "offroad:winchRing";
-  winchRing_->visible = false;
-  root->add(winchCable_, winchRing_);
+  // Multi-segment 3D catenary steel winch cable, active choker ring, vehicle hook collar & reachable anchor highlight
+  buildWinchVisuals();
+
+  // Dynamic 2D water wading V-wake bow waves & concentric tire ripple rings (1 draw call)
+  buildWakePool(t.mapId == "frozen_river");
 
   // 3D volumetric flung mud/snow clod chunk pool (InstancedMesh, 1 draw call) + fine spray mist pool
   buildClodPool(t.mapId == "frozen_river");
   buildSprayPool();
+}
+
+int OffroadRenderer::uprootedSaplingVisuals() const {
+  int cnt = 0;
+  for (const SaplingVisual& sv : saplings_) {
+    if (sv.rootBall && sv.rootBall->visible) cnt++;
+  }
+  return cnt;
 }
 
 // ----------------------------------------------------------------------------- Near-Field 15 cm Clipmap & Rut Puddle Layer
@@ -2046,7 +2459,8 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
       if (mats.size() >= 84) break;
     }
     if (!mats.empty()) {
-      MaterialPtr iceMat = makeFracturedIceMaterial();
+      uIceWaterY_ = uniform(waterY);
+      MaterialPtr iceMat = makeFracturedIceMaterial(uIceWaterY_);
       iceFloesMesh_ = make<InstancedMesh>(iceFloeGeometry(), iceMat, static_cast<int>(mats.size()));
       iceFloesMesh_->name = "offroad:iceFloes";
       iceFloesMesh_->receiveShadow = true;
@@ -2060,22 +2474,27 @@ void OffroadRenderer::buildWater(const OffroadTerrain& t) {
   }
 }
 
-void OffroadRenderer::buildFracturedIce() {
-  constexpr size_t MAX_VERTS = OffroadTerrain::MAX_ICE_SLABS * 96;
+void OffroadRenderer::buildFracturedIce(double waterY) {
+  if (!uIceWaterY_) uIceWaterY_ = uniform(waterY);
+  else uIceWaterY_->value = waterY;
+  constexpr size_t MAX_VERTS = OffroadTerrain::MAX_ICE_SLABS * 192;
   auto pos = attr(std::vector<float>(MAX_VERTS * 3, 0.0f), 3);
   auto nor = attr(std::vector<float>(MAX_VERTS * 3, 0.0f), 3);
-  auto col = attr(std::vector<float>(MAX_VERTS * 3, 0.8f), 3);
+  auto uv = attr(std::vector<float>(MAX_VERTS * 2, 0.0f), 2);
+  auto col = attr(std::vector<float>(MAX_VERTS * 3, 0.85f), 3);
   pos->setDynamic();
   nor->setDynamic();
+  uv->setDynamic();
   col->setDynamic();
 
   fracturedIceGeo_ = make<BufferGeometry>();
   fracturedIceGeo_->setAttribute("position", pos);
   fracturedIceGeo_->setAttribute("normal", nor);
+  fracturedIceGeo_->setAttribute("uv", uv);
   fracturedIceGeo_->setAttribute("color", col);
   fracturedIceGeo_->setDrawRange(0, 0);
 
-  fracturedIceMesh_ = make<Mesh>(fracturedIceGeo_, makeFracturedIceMaterial());
+  fracturedIceMesh_ = make<Mesh>(fracturedIceGeo_, makeFracturedIceMaterial(uIceWaterY_));
   fracturedIceMesh_->name = "offroad:fracturedIceSlabs";
   fracturedIceMesh_->castShadow = true;
   fracturedIceMesh_->receiveShadow = true;
@@ -2097,11 +2516,12 @@ void OffroadRenderer::syncFracturedIce(OffroadTerrain& t) {
 
   AttrPtr pos = fracturedIceGeo_->getAttribute("position");
   AttrPtr nor = fracturedIceGeo_->getAttribute("normal");
+  AttrPtr uv = fracturedIceGeo_->getAttribute("uv");
   AttrPtr col = fracturedIceGeo_->getAttribute("color");
   const size_t maxV = pos->count();
   size_t vIdx = 0;
 
-  auto pushVert = [&](const Vector3& p, const Vector3& n, float r, float g, float b) {
+  auto pushVert = [&](const Vector3& p, const Vector3& n, float uVal, float vVal, float r, float g, float b) {
     if (vIdx >= maxV) return;
     pos->f32[vIdx * 3 + 0] = static_cast<float>(p.x);
     pos->f32[vIdx * 3 + 1] = static_cast<float>(p.y);
@@ -2109,6 +2529,8 @@ void OffroadRenderer::syncFracturedIce(OffroadTerrain& t) {
     nor->f32[vIdx * 3 + 0] = static_cast<float>(n.x);
     nor->f32[vIdx * 3 + 1] = static_cast<float>(n.y);
     nor->f32[vIdx * 3 + 2] = static_cast<float>(n.z);
+    uv->f32[vIdx * 2 + 0] = uVal;
+    uv->f32[vIdx * 2 + 1] = vVal;
     col->f32[vIdx * 3 + 0] = r;
     col->f32[vIdx * 3 + 1] = g;
     col->f32[vIdx * 3 + 2] = b;
@@ -2116,7 +2538,8 @@ void OffroadRenderer::syncFracturedIce(OffroadTerrain& t) {
   };
 
   for (const FracturedIceSlab& s : t.iceSlabs) {
-    if (s.polyCount < 3 || vIdx + 96 > maxV) continue;
+    if (s.polyCount < 3 || vIdx + static_cast<size_t>(s.polyCount) * 18 > maxV) continue;
+    if (uIceWaterY_) uIceWaterY_->value = s.waterY;
     Quaternion q;
     q.setFromEuler(Euler(s.pitch, s.yaw, s.roll, Euler::YXZ));
     Matrix4 m;
@@ -2125,6 +2548,7 @@ void OffroadRenderer::syncFracturedIce(OffroadTerrain& t) {
     nMat.getNormalMatrix(m);
 
     const double hTop = s.thickness * 0.5;
+    const double hBev = hTop - std::min(0.032, s.thickness * 0.22);
     const double hBot = -s.thickness * 0.5;
 
     auto xfPos = [&](double x, double y, double z) {
@@ -2141,10 +2565,10 @@ void OffroadRenderer::syncFracturedIce(OffroadTerrain& t) {
     const Vector3 nUp = xfNor(0.0, 1.0, 0.0);
     const Vector3 nDn = xfNor(0.0, -1.0, 0.0);
 
-    // Subtle frosted snow-white top tint with cool cyan rim
     const float subDim = s.submerged ? 0.72f : 1.0f;
-    const float trC = 0.88f * subDim, tgC = 0.94f * subDim, tbC = 0.99f * subDim;
-    const float trE = 0.74f * subDim, tgE = 0.88f * subDim, tbE = 0.98f * subDim;
+    const float trC = 0.94f * subDim, tgC = 0.97f * subDim, tbC = 1.00f * subDim;
+    const float trE = 0.80f * subDim, tgE = 0.90f * subDim, tbE = 0.98f * subDim;
+    double edgeAcc = 0.0;
 
     for (int k = 0; k < s.polyCount; k++) {
       const int kn = (k + 1) % s.polyCount;
@@ -2152,41 +2576,57 @@ void OffroadRenderer::syncFracturedIce(OffroadTerrain& t) {
       const double az = s.poly[static_cast<size_t>(k)][1];
       const double bx = s.poly[static_cast<size_t>(kn)][0];
       const double bz = s.poly[static_cast<size_t>(kn)][1];
+      const double chipA = 0.90 + 0.035 * std::sin(k * 3.7 + s.cx * 2.1);
+      const double chipB = 0.90 + 0.035 * std::sin(kn * 3.7 + s.cx * 2.1);
 
-      const Vector3 tA = xfPos(ax, hTop, az);
-      const Vector3 tB = xfPos(bx, hTop, bz);
-      const Vector3 bA = xfPos(ax * 1.03, hBot, az * 1.03);
-      const Vector3 bB = xfPos(bx * 1.03, hBot, bz * 1.03);
+      const Vector3 tInA = xfPos(ax * chipA, hTop, az * chipA);
+      const Vector3 tInB = xfPos(bx * chipB, hTop, bz * chipB);
+      const Vector3 tOutA = xfPos(ax, hBev, az);
+      const Vector3 tOutB = xfPos(bx, hBev, bz);
+      const Vector3 bOutA = xfPos(ax * 1.04, hBot, az * 1.04);
+      const Vector3 bOutB = xfPos(bx * 1.04, hBot, bz * 1.04);
 
-      // Top cap triangle (CCW viewed from +Y: cross(tA-C, tB-C) = +Y!)
-      pushVert(topCenter, nUp, trC, tgC, tbC);
-      pushVert(tA, nUp, trE, tgE, tbE);
-      pushVert(tB, nUp, trE, tgE, tbE);
-
-      // Crystalline 12-22 cm fractured vertical side wall (CCW viewed from outside: cross(bA-tA, tB-tA) = outward!)
       const double ex = bx - ax, ez = bz - az;
       const double eLen = std::max(1e-5, std::hypot(ex, ez));
-      const Vector3 sideN = xfNor(-ez / eLen, 0.10, ex / eLen);
-      const float srT = 0.66f, sgT = 0.90f, sbT = 1.00f;
-      const float srB = 0.24f, sgB = 0.64f, sbB = 0.86f;
+      const double u0 = edgeAcc * 1.4;
+      const double u1 = (edgeAcc + eLen) * 1.4;
+      edgeAcc += eLen;
 
-      pushVert(tA, sideN, srT, sgT, sbT);
-      pushVert(bA, sideN, srB, sgB, sbB);
-      pushVert(tB, sideN, srT, sgT, sbT);
+      // Frosted snow-crusted top cap triangle (CCW from +Y)
+      pushVert(topCenter, nUp, 0.0f, 0.0f, trC, tgC, tbC);
+      pushVert(tInA, nUp, static_cast<float>(ax * 0.45), static_cast<float>(az * 0.45), trE, tgE, tbE);
+      pushVert(tInB, nUp, static_cast<float>(bx * 0.45), static_cast<float>(bz * 0.45), trE, tgE, tbE);
 
-      pushVert(tB, sideN, srT, sgT, sbT);
-      pushVert(bA, sideN, srB, sgB, sbB);
-      pushVert(bB, sideN, srB, sgB, sbB);
+      // Chipped 45-degree crystalline bevel lip catching winter sun along broken seams
+      const Vector3 bevN = xfNor(-ez / eLen * 0.72, 0.69, ex / eLen * 0.72);
+      pushVert(tInA, bevN, static_cast<float>(u0), 0.0f, 0.84f, 0.93f, 0.99f);
+      pushVert(tOutA, bevN, static_cast<float>(u0), 0.25f, 0.64f, 0.84f, 0.94f);
+      pushVert(tInB, bevN, static_cast<float>(u1), 0.0f, 0.84f, 0.93f, 0.99f);
 
-      // Bottom cap triangle (CCW viewed from -Y)
-      pushVert(botCenter, nDn, 0.20f, 0.50f, 0.72f);
-      pushVert(bB, nDn, 0.24f, 0.56f, 0.78f);
-      pushVert(bA, nDn, 0.24f, 0.56f, 0.78f);
+      pushVert(tInB, bevN, static_cast<float>(u1), 0.0f, 0.84f, 0.93f, 0.99f);
+      pushVert(tOutA, bevN, static_cast<float>(u0), 0.25f, 0.64f, 0.84f, 0.94f);
+      pushVert(tOutB, bevN, static_cast<float>(u1), 0.25f, 0.64f, 0.84f, 0.94f);
+
+      // Jagged crystalline vertical fractured wall (UV-mapped for coast_land_rocks_01 normal facets!)
+      const Vector3 sideN = xfNor(-ez / eLen, 0.05, ex / eLen);
+      pushVert(tOutA, sideN, static_cast<float>(u0), 0.25f, 0.56f, 0.80f, 0.92f);
+      pushVert(bOutA, sideN, static_cast<float>(u0), 1.0f, 0.16f, 0.44f, 0.62f);
+      pushVert(tOutB, sideN, static_cast<float>(u1), 0.25f, 0.56f, 0.80f, 0.92f);
+
+      pushVert(tOutB, sideN, static_cast<float>(u1), 0.25f, 0.56f, 0.80f, 0.92f);
+      pushVert(bOutA, sideN, static_cast<float>(u0), 1.0f, 0.16f, 0.44f, 0.62f);
+      pushVert(bOutB, sideN, static_cast<float>(u1), 1.0f, 0.16f, 0.44f, 0.62f);
+
+      // Submerged bottom cap
+      pushVert(botCenter, nDn, 0.0f, 0.0f, 0.14f, 0.36f, 0.54f);
+      pushVert(bOutB, nDn, static_cast<float>(bx * 0.45), static_cast<float>(bz * 0.45), 0.18f, 0.42f, 0.60f);
+      pushVert(bOutA, nDn, static_cast<float>(ax * 0.45), static_cast<float>(az * 0.45), 0.18f, 0.42f, 0.60f);
     }
   }
 
   pos->needsUpdate();
   nor->needsUpdate();
+  uv->needsUpdate();
   col->needsUpdate();
   fracturedIceGeo_->setDrawRange(0, static_cast<int>(vIdx));
   fracturedIceMesh_->visible = (vIdx > 0);
@@ -2225,23 +2665,83 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     return (roll < 0.60) ? 0 : (roll < 0.84 ? 1 : 2);  // Classic European mixed taiga forest
   };
 
-  // 1. All winch anchor trees & boulders (placed strictly at WinchAnchor coordinates!)
-  for (const WinchAnchor& a : t.anchors) {
+  // 1. Visually differentiated winch anchors: mossy boulders, sturdy mature anchor pines/birches, and live bending/uprooting young saplings!
+  saplingGroup_ = make<Group>();
+  saplingGroup_->name = "offroad:saplings";
+  saplings_.clear();
+  const OffroadPbrBank& pbrRef = offroadPbrBank();
+  MaterialPtr rootBallMat = phong({
+      .color = Color(0xffffff),
+      .map = pbrRef.mud.diff,
+      .vertexColors = true,
+      .specular = Color(0x3a2e22),
+      .shininess = 24.0,
+  });
+
+  for (size_t ai = 0; ai < t.anchors.size(); ai++) {
+    const WinchAnchor& a = t.anchors[ai];
     if (a.kind == "boulder") {
-      const double sc = 0.85 + rand01(rng) * 0.45;
-      rocks.push_back({a.x, a.y - 0.14, a.z, sc * 1.15, sc * 0.78, sc * 1.0,
+      const double sc = 0.88 + rand01(rng) * 0.48;
+      rocks.push_back({a.x, a.y - 0.14, a.z, sc * 1.18, sc * 0.80, sc * 1.02,
                        rand01(rng) * 2.0 * PI, (rand01(rng) - 0.5) * 0.25, (rand01(rng) - 0.5) * 0.25,
                        snowy ? Color(0xd0dce4) : Color(0xc8ccc6)});
+    } else if (a.isSapling) {
+      // Live animatable slender young roadside sapling (visibly shorter & thinner than mature anchor pines, bends & uproots!)
+      const bool birchSap = (!snowy && rand01(rng) < 0.65);
+      const TreeSpeciesTemplate& tpl = loadTreeSpecies(birchSap ? "tree_birch" : "tree_conifer", false, snowy);
+      const double sapH = 3.8 + rand01(rng) * 1.25;
+      const double yaw = rand01(rng) * 2.0 * PI;
+      auto piv = make<Group>();
+      piv->name = "offroad:sapling:" + std::to_string(ai);
+      piv->position.set(a.x, a.y - 0.04, a.z);
+      piv->rotation.set(0.0, yaw, 0.0, Euler::YXZ);
+
+      auto trunkHolder = make<Group>();
+      if (tpl.loaded) {
+        const double scY = sapH / std::max(0.8, tpl.nativeHeight);
+        const double scW = scY * 0.58;  // noticeably slender young sapling trunk!
+        trunkHolder->scale.set(scW, scY, scW);
+        for (const TreePartTemplate& pt : tpl.parts) {
+          auto m = make<Mesh>(pt.geo, pt.mat);
+          m->castShadow = true;
+          m->receiveShadow = true;
+          trunkHolder->add(m);
+        }
+      } else {
+        // Fallback slender trunk + crown when GLBs are absent (e.g. headless unit tests)
+        static MaterialPtr sapBark = lambert({.color = Color(0x6e5a46)});
+        static MaterialPtr sapLeaf = lambert({.color = Color(0x4b6e34)});
+        auto st = make<Mesh>(cylinderGeometry(0.04, 0.075, sapH * 0.72, 7), sapBark);
+        st->position.set(0.0, sapH * 0.36, 0.0);
+        auto cr = make<Mesh>(coneGeometry(0.75, sapH * 0.55, 8), sapLeaf);
+        cr->position.set(0.0, sapH * 0.72, 0.0);
+        trunkHolder->add(st, cr);
+      }
+      piv->add(trunkHolder);
+
+      // Dark muddy exposed root ball with tangled root prongs (revealed once uprooted!)
+      auto rb = make<Mesh>(saplingRootBallGeometry(), rootBallMat);
+      rb->name = "offroad:saplingRootBall";
+      rb->position.set(0.0, -0.02, 0.0);
+      rb->visible = a.uprooted;
+      rb->castShadow = true;
+      rb->receiveShadow = true;
+      piv->add(rb);
+
+      saplingGroup_->add(piv);
+      saplings_.push_back(SaplingVisual{ai, piv, rb, a.x, a.y - 0.04, a.z, yaw, sapH, 0.0, 1.0, a.uprooted ? 1.0 : 0.0});
     } else {
+      // Sturdy mature anchor pine/birch (thick tall 11-15.5 m trunk clearly safe for full 52-82 kN winch pulls)
       const int sp = pickSpecies(rand01(rng));
-      const double h = 9.5 + rand01(rng) * 4.8;
+      const double h = 10.8 + rand01(rng) * 4.8;
       const double vTint = 0.86 + rand01(rng) * 0.24;
       Color c;
       c.setRGB(vTint * (snowy ? 0.96 : 0.94), vTint * (snowy ? 1.0 : 1.0), vTint * (snowy ? 1.04 : 0.92));
       trees.push_back({a.x, a.y - 0.12, a.z, h, rand01(rng) * 2.0 * PI,
-                       (rand01(rng) - 0.5) * 0.05, (rand01(rng) - 0.5) * 0.05, sp, true, c});
+                       (rand01(rng) - 0.5) * 0.04, (rand01(rng) - 0.5) * 0.04, sp, true, c});
     }
   }
+  root->add(saplingGroup_);
 
   // 2. Dense European spruce/birch/broadleaf forest across valley slopes (215+ trees)
   const int N = OffroadTerrain::GRID_N;
@@ -2347,6 +2847,14 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
     const OffroadTerrain::Cell& c = t.cellAt(gx, gz);
     if (c.surface != OffroadSurface::Dirt) continue;
     if (std::hypot(wx - t.spawnX, wz - t.spawnZ) < 12.0) continue;
+    bool nearStation = false;
+    for (const OffroadStage& st : t.stages) {
+      if (std::hypot(wx - st.pos[0], wz - st.pos[2]) < 16.0) nearStation = true;
+    }
+    for (const auto& cp : t.checkpoints) {
+      if (std::hypot(wx - cp[0], wz - cp[2]) < 14.0) nearStation = true;
+    }
+    if (nearStation) continue;
     const double wy = t.cellSurfaceY(gx, gz);
     if (wy < c.waterY + 0.4) continue;
     fallenLogs.push_back({wx, wy + 0.10, wz, 3.2 + rand01(rng) * 3.8, 0.14 + rand01(rng) * 0.10,
@@ -2400,19 +2908,10 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
   for (const TreeInst& sh : shrubs) shrubPtrs.push_back(&sh);
   addSpeciesBatch("shrub_european", false, shrubPtrs, false);
 
-  // Poly Haven PBR split granite boulders (`coast_land_rocks_01`, 1 draw call)
+  // Poly Haven PBR split granite boulders (`coast_land_rocks_01` + `dot(N, up)` snow_02 cap on winter maps, 1 draw call!)
   const OffroadPbrBank& pbr = offroadPbrBank();
   if (!rocks.empty()) {
-    MaterialPtr rockMat = skinmat::make(
-        {.color = Color(0xffffff), .map = pbr.rock.diff, .vertexColors = true},
-        [&pbr] {
-          skinmat::Maps m;
-          m.normal = pbr.rock.norm;
-          m.arm = pbr.rock.rough;
-          m.roughness = 0.86;
-          m.metallic = 0.0;
-          return m;
-        });
+    MaterialPtr rockMat = makeBoulderPbrMaterial(snowy);
     auto rockInst = make<InstancedMesh>(sculptedBoulderGeometry(), rockMat, static_cast<int>(rocks.size()));
     rockInst->name = "offroad:boulders";
     rockInst->castShadow = true;
@@ -2539,6 +3038,660 @@ void OffroadRenderer::buildForestAndRocks(const OffroadTerrain& t) {
   root->add(propsGroup_);
 }
 
+// ----------------------------------------------------------------------------- Authentic Timber Loading Bay & Sawmill Delivery Stations
+
+void OffroadRenderer::buildDeliveryStations(const OffroadTerrain& t) {
+  stationGroup_ = make<Group>();
+  stationGroup_->name = "offroad:deliveryStations";
+  deliveryPropCount_ = 0;
+  if (t.stages.empty()) return;
+
+  const bool snowy = (t.mapId == "frozen_river");
+  const OffroadPbrBank& pbr = offroadPbrBank();
+
+  std::vector<Matrix4> stackLogMats;
+  std::vector<Color> stackLogCols;
+  std::vector<Matrix4> drumMats;
+  std::vector<Color> drumCols;
+  std::vector<Matrix4> crateMats;
+  std::vector<Color> crateCols;
+  std::vector<Matrix4> stanchionMats;
+
+  uint32_t rng = 0x5a311101u;
+
+  auto groundYAt = [&](double wx, double wz) -> double {
+    return t.coarseSurfaceY(wx, wz);
+  };
+
+  auto addTimberBunk = [&](double cx, double cz, double yaw) {
+    const double ca = std::cos(yaw), sa = std::sin(yaw);
+    // Anchor bottom log tier safely to lowest terrain contact under bunk so neither end floats on hillside slopes
+    const double cy = std::min({groundYAt(cx, cz), groundYAt(cx + ca * 2.2, cz + sa * 2.2),
+                                groundYAt(cx - ca * 2.2, cz - sa * 2.2)}) + 0.02;
+    // 3-2-1 pyramid stack of 6 fresh-cut spruce logs (`bark_brown_02` + pale heartwood end-cap rings!)
+    const double logLen = 5.4;
+    const double logRad = 0.24;
+    const std::array<std::array<double, 2>, 6> offsets = {{
+        {-0.52, 0.24}, {0.0, 0.24}, {0.52, 0.24},
+        {-0.26, 0.66}, {0.26, 0.66},
+        {0.0, 1.08},
+    }};
+    for (const auto& off : offsets) {
+      const double lx = cx + (-sa) * off[0];
+      const double lz = cz + (ca) * off[0];
+      Matrix4 m;
+      Quaternion q;
+      q.setFromEuler(Euler(0.0, yaw + (rand01(rng) - 0.5) * 0.025, 0.0, Euler::YXZ));
+      m.compose(Vector3(lx, cy + off[1], lz), q, Vector3(logLen + (rand01(rng) - 0.5) * 0.25, logRad, logRad));
+      stackLogMats.push_back(m);
+      const double sh = 0.86 + rand01(rng) * 0.22;
+      Color lc;
+      lc.setRGB(sh, sh * 0.96, sh * 0.90);
+      stackLogCols.push_back(lc);
+      deliveryPropCount_++;
+    }
+    // 4 vertical red-painted steel log-bunk stanchions cradling the stacked logs
+    for (const double along : {-1.85, 1.85}) {
+      for (const double side : {-0.88, 0.88}) {
+        const double sx = cx + ca * along - sa * side;
+        const double sz = cz + sa * along + ca * side;
+        Matrix4 m;
+        Quaternion q;
+        q.setFromEuler(Euler(0.0, yaw, 0.0, Euler::YXZ));
+        m.compose(Vector3(sx, cy + 0.72, sz), q, Vector3(0.11, 1.55, 0.11));
+        stanchionMats.push_back(m);
+        deliveryPropCount_++;
+      }
+    }
+  };
+
+  auto addFuelDepot = [&](double cx, double cz, double yaw) {
+    const std::array<std::array<double, 3>, 5> drumOff = {{
+        {-0.70, 0.0, 0.0}, {-0.05, 0.0, 0.35}, {0.62, 0.0, -0.15},
+        {-0.38, 0.0, -0.68}, {0.35, 0.0, 0.78},
+    }};
+    for (size_t i = 0; i < drumOff.size(); i++) {
+      const double wx = cx + drumOff[i][0];
+      const double wz = cz + drumOff[i][2];
+      const double wy = groundYAt(wx, wz);
+      Matrix4 m;
+      Quaternion q;
+      q.setFromEuler(Euler((rand01(rng) - 0.5) * 0.06, yaw + i * 0.8, (rand01(rng) - 0.5) * 0.06, Euler::YXZ));
+      m.compose(Vector3(wx, wy + 0.44, wz), q, Vector3(0.30, 0.90, 0.30));
+      drumMats.push_back(m);
+      drumCols.push_back((i % 3 == 0) ? Color(0xa82820) : ((i % 3 == 1) ? Color(0x3b4d32) : Color(0x28547a)));
+      deliveryPropCount_++;
+    }
+    // Weathered timber supply crates stacked beside fuel drums
+    for (int c = 0; c < 3; c++) {
+      const double wx = cx + 1.55 + (c == 2 ? -0.25 : c * 0.95);
+      const double wz = cz - 0.30 + (c == 2 ? 0.15 : 0.0);
+      const double wy = groundYAt(wx, wz) + (c == 2 ? 1.15 : 0.41);
+      Matrix4 m;
+      Quaternion q;
+      q.setFromEuler(Euler(0.0, yaw + (c == 2 ? 0.25 : 0.05 * c), 0.0, Euler::YXZ));
+      m.compose(Vector3(wx, wy, wz), q, Vector3(0.95, 0.82, 0.85));
+      crateMats.push_back(m);
+      crateCols.push_back((c == 2) ? Color(0xc8b290) : Color(0xb29a78));
+      deliveryPropCount_++;
+    }
+  };
+
+  auto addSignpost = [&](double wx, double wz, double yaw, bool isSawmill) {
+    const double wy = groundYAt(wx, wz);
+    static MaterialPtr postWood = lambert({.color = Color(0x523c28)});
+    static MaterialPtr signYellow = phong({.color = Color(0xe0a522), .specular = Color(0x403828), .shininess = 24});
+    static MaterialPtr signStripe = lambert({.color = Color(0x1e1d1b)});
+    auto grp = make<Group>();
+    grp->position.set(wx, wy, wz);
+    grp->rotation.set(0.0, yaw, 0.0, Euler::YXZ);
+
+    auto post = make<Mesh>(cylinderGeometry(0.075, 0.09, 2.55, 8), postWood);
+    post->position.set(0.0, 1.25, 0.0);
+    post->castShadow = true;
+    auto board = make<Mesh>(boxGeometry(1.45, 0.46, 0.08), signYellow);
+    board->position.set(0.0, 2.18, 0.06);
+    board->castShadow = true;
+    auto trimTop = make<Mesh>(boxGeometry(1.48, 0.07, 0.095), signStripe);
+    trimTop->position.set(0.0, 2.39, 0.06);
+    auto trimBot = make<Mesh>(boxGeometry(1.48, 0.07, 0.095), signStripe);
+    trimBot->position.set(0.0, 1.97, 0.06);
+    grp->add(post, board, trimTop, trimBot);
+    if (isSawmill) {
+      auto arrow = make<Mesh>(boxGeometry(1.05, 0.28, 0.07), postWood);
+      arrow->position.set(0.22, 1.66, 0.06);
+      grp->add(arrow);
+    }
+    stationGroup_->add(grp);
+    deliveryPropCount_++;
+  };
+
+  auto addSawmillGantry = [&](double cx, double cz, double yaw) {
+    const double cy = groundYAt(cx, cz);
+    MaterialPtr timberMat = skinmat::make(
+        {.color = Color(0xcabca6), .map = pbr.wood.diff},
+        [&pbr] {
+          skinmat::Maps m;
+          m.normal = pbr.wood.norm;
+          m.arm = pbr.wood.rough;
+          m.roughness = 0.86;
+          m.metallic = 0.0;
+          return m;
+        });
+    static MaterialPtr steelYellow = phong({.color = Color(0xc88a1e), .specular = Color(0x665838), .shininess = 42});
+    static MaterialPtr steelDark = phong({.color = Color(0x2e3136), .specular = Color(0x666a70), .shininess = 56});
+
+    auto gantry = make<Group>();
+    gantry->position.set(cx, cy, cz);
+    gantry->rotation.set(0.0, yaw, 0.0, Euler::YXZ);
+
+    // 4 heavy timber A-frame support pillars + sloped side braces
+    for (const double sx : {-2.6, 2.6}) {
+      for (const double sz : {-1.45, 1.45}) {
+        auto leg = make<Mesh>(cylinderGeometry(0.16, 0.20, 5.2, 8), timberMat);
+        leg->position.set(sx, 2.50, sz);
+        leg->rotation.set(sz > 0 ? -0.14 : 0.14, 0.0, 0.0, Euler::YXZ);
+        leg->castShadow = true;
+        leg->receiveShadow = true;
+        gantry->add(leg);
+      }
+      auto tie = make<Mesh>(boxGeometry(0.24, 0.24, 2.75), timberMat);
+      tie->position.set(sx, 4.72, 0.0);
+      tie->castShadow = true;
+      gantry->add(tie);
+    }
+    // Overhead yellow steel gantry I-beam, trolley & hanging timber hoist block
+    auto beam = make<Mesh>(boxGeometry(6.8, 0.44, 0.34), steelYellow);
+    beam->position.set(0.0, 5.05, 0.0);
+    beam->castShadow = true;
+    auto trolley = make<Mesh>(boxGeometry(0.75, 0.32, 0.62), steelDark);
+    trolley->position.set(0.6, 4.74, 0.0);
+    auto chain = make<Mesh>(cylinderGeometry(0.032, 0.032, 1.9, 6), steelDark);
+    chain->position.set(0.6, 3.72, 0.0);
+    auto hookBlock = make<Mesh>(boxGeometry(0.38, 0.42, 0.24), steelYellow);
+    hookBlock->position.set(0.6, 2.72, 0.0);
+    // Rustic corrugated roof shelter canopy over log sorting deck
+    auto roof = make<Mesh>(boxGeometry(7.2, 0.12, 3.6), steelDark);
+    roof->position.set(0.0, 5.55, 0.0);
+    roof->rotation.set(0.14, 0.0, 0.0, Euler::YXZ);
+    roof->castShadow = true;
+    roof->receiveShadow = true;
+    gantry->add(beam, trolley, chain, hookBlock, roof);
+    stationGroup_->add(gantry);
+    deliveryPropCount_ += 6;
+  };
+
+  for (const OffroadStage& st : t.stages) {
+    const double cx = st.pos[0];
+    const double cz = st.pos[2];
+    // Local trail tangent yaw
+    const double zl = cz - t.originZ;
+    const double tx0 = t.trailCenterX(zl);
+    const double tx1 = t.trailCenterX(zl - 4.0);
+    const double trailYaw = std::atan2(-(tx1 - tx0), 4.0);
+    const double rX = std::cos(trailYaw), rZ = -std::sin(trailYaw);
+    const double fX = -std::sin(trailYaw), fZ = -std::cos(trailYaw);
+
+    if (st.id == "loading") {
+      // Stage 0: Timber Loading Bay / Staging Depot flanking the trailhead turnaround apron
+      addTimberBunk(cx + rX * 6.8 + fX * 1.2, cz + rZ * 6.8 + fZ * 1.2, trailYaw + PI * 0.5);
+      addFuelDepot(cx - rX * 6.5 - fX * 0.8, cz - rZ * 6.5 - fZ * 0.8, trailYaw);
+      addSignpost(cx + rX * 5.2 - fX * 3.6, cz + rZ * 5.2 - fZ * 3.6, trailYaw + 0.25, false);
+    } else if (st.id == "crossing") {
+      // Hazard Crossing warning signpost beside the ford / log bridge / ice channel
+      addSignpost(cx + rX * 5.8 + fX * 4.5, cz + rZ * 5.8 + fZ * 4.5, trailYaw - 0.18, false);
+    } else if (st.id == "delivery") {
+      // Final Stage: Authentic Taiga Sawmill / Outpost Delivery Zone (gantry crane + twin log decks + fuel depot!)
+      addSawmillGantry(cx + rX * 7.2, cz + rZ * 7.2, trailYaw + PI * 0.5);
+      addTimberBunk(cx + rX * 7.2, cz + rZ * 7.2, trailYaw + PI * 0.5);
+      addTimberBunk(cx - rX * 7.2 + fX * 2.2, cz - rZ * 7.2 + fZ * 2.2, trailYaw + PI * 0.48);
+      addFuelDepot(cx - rX * 6.6 - fX * 3.2, cz - rZ * 6.6 - fZ * 3.2, trailYaw);
+      addSignpost(cx + rX * 5.5 - fX * 5.0, cz + rZ * 5.5 - fZ * 5.0, trailYaw + 0.15, true);
+    }
+  }
+
+  if (!stackLogMats.empty()) {
+    MaterialPtr logMat = skinmat::make(
+        {.color = Color(0xffffff), .map = pbr.wood.diff, .vertexColors = true},
+        [&pbr] {
+          skinmat::Maps m;
+          m.normal = pbr.wood.norm;
+          m.arm = pbr.wood.rough;
+          m.roughness = 0.84;
+          m.metallic = 0.0;
+          return m;
+        });
+    auto inst = make<InstancedMesh>(barkLogGeometry(), logMat, static_cast<int>(stackLogMats.size()));
+    inst->name = "offroad:stationLogs";
+    inst->castShadow = true;
+    inst->receiveShadow = true;
+    for (size_t i = 0; i < stackLogMats.size(); i++) {
+      inst->setMatrixAt(static_cast<int>(i), stackLogMats[i]);
+      inst->setColorAt(static_cast<int>(i), stackLogCols[i]);
+    }
+    inst->instanceMatrix->needsUpdate();
+    if (inst->instanceColor) inst->instanceColor->needsUpdate();
+    inst->computeBoundingSphere();
+    stationGroup_->add(inst);
+  }
+  if (!drumMats.empty()) {
+    static GeometryPtr drumGeo = cylinderGeometry(1.0, 1.0, 1.0, 12);
+    MaterialPtr drumMat = phong({.color = Color(0xffffff), .specular = Color(0x666a70), .shininess = snowy ? 55.0 : 38.0});
+    auto inst = make<InstancedMesh>(drumGeo, drumMat, static_cast<int>(drumMats.size()));
+    inst->name = "offroad:stationDrums";
+    inst->castShadow = true;
+    inst->receiveShadow = true;
+    for (size_t i = 0; i < drumMats.size(); i++) {
+      inst->setMatrixAt(static_cast<int>(i), drumMats[i]);
+      inst->setColorAt(static_cast<int>(i), drumCols[i]);
+    }
+    inst->instanceMatrix->needsUpdate();
+    if (inst->instanceColor) inst->instanceColor->needsUpdate();
+    inst->computeBoundingSphere();
+    stationGroup_->add(inst);
+  }
+  if (!crateMats.empty()) {
+    static GeometryPtr crateGeo = boxGeometry(1.0, 1.0, 1.0);
+    MaterialPtr crateMat = skinmat::make(
+        {.color = Color(0xffffff), .map = pbr.wood.diff},
+        [&pbr] {
+          skinmat::Maps m;
+          m.normal = pbr.wood.norm;
+          m.arm = pbr.wood.rough;
+          m.roughness = 0.88;
+          m.metallic = 0.0;
+          return m;
+        });
+    auto inst = make<InstancedMesh>(crateGeo, crateMat, static_cast<int>(crateMats.size()));
+    inst->name = "offroad:stationCrates";
+    inst->castShadow = true;
+    inst->receiveShadow = true;
+    for (size_t i = 0; i < crateMats.size(); i++) {
+      inst->setMatrixAt(static_cast<int>(i), crateMats[i]);
+      inst->setColorAt(static_cast<int>(i), crateCols[i]);
+    }
+    inst->instanceMatrix->needsUpdate();
+    if (inst->instanceColor) inst->instanceColor->needsUpdate();
+    inst->computeBoundingSphere();
+    stationGroup_->add(inst);
+  }
+  if (!stanchionMats.empty()) {
+    static GeometryPtr postGeo = boxGeometry(1.0, 1.0, 1.0);
+    static MaterialPtr stanchionMat = phong({.color = Color(0x94281e), .specular = Color(0x644a46), .shininess = 46.0});
+    auto inst = make<InstancedMesh>(postGeo, stanchionMat, static_cast<int>(stanchionMats.size()));
+    inst->name = "offroad:stationStanchions";
+    inst->castShadow = true;
+    inst->receiveShadow = true;
+    for (size_t i = 0; i < stanchionMats.size(); i++) {
+      inst->setMatrixAt(static_cast<int>(i), stanchionMats[i]);
+    }
+    inst->instanceMatrix->needsUpdate();
+    inst->computeBoundingSphere();
+    stationGroup_->add(inst);
+  }
+
+  root->add(stationGroup_);
+}
+
+// ----------------------------------------------------------------------------- Multi-Segment Catenary Steel Winch & Live Saplings
+
+void OffroadRenderer::buildWinchVisuals() {
+  constexpr size_t RINGS = static_cast<size_t>(WINCH_SEGS + 1);
+  constexpr size_t VCOUNT = RINGS * static_cast<size_t>(WINCH_SIDES);
+  auto pos = attr(std::vector<float>(VCOUNT * 3, 0.0f), 3);
+  auto nor = attr(std::vector<float>(VCOUNT * 3, 0.0f), 3);
+  pos->setDynamic();
+  nor->setDynamic();
+
+  std::vector<uint32_t> idx;
+  idx.reserve(static_cast<size_t>(WINCH_SEGS) * static_cast<size_t>(WINCH_SIDES) * 6);
+  for (int s = 0; s < WINCH_SEGS; s++) {
+    const uint32_t r0 = static_cast<uint32_t>(s * WINCH_SIDES);
+    const uint32_t r1 = static_cast<uint32_t>((s + 1) * WINCH_SIDES);
+    for (int k = 0; k < WINCH_SIDES; k++) {
+      const uint32_t kn = static_cast<uint32_t>((k + 1) % WINCH_SIDES);
+      idx.insert(idx.end(), {r0 + k, r1 + k, r0 + kn, r0 + kn, r1 + k, r1 + kn});
+    }
+  }
+
+  winchCableGeo_ = make<BufferGeometry>();
+  winchCableGeo_->setAttribute("position", pos);
+  winchCableGeo_->setAttribute("normal", nor);
+  winchCableGeo_->setIndex(idx);
+
+  static MaterialPtr cableMat = phong({.color = Color(0x6e767e), .specular = Color(0xc4ced8), .shininess = 90.0});
+  winchCable_ = make<Mesh>(winchCableGeo_, cableMat);
+  winchCable_->name = "offroad:winchCatenaryCable";
+  winchCable_->frustumCulled = false;
+  winchCable_->castShadow = true;
+  winchCable_->visible = false;
+
+  winchRingMat_ = basic({.color = Color(0xff9412)});
+  winchRing_ = make<Mesh>(torusGeometry(0.38, 0.052, 8, 18)->rotateX(PI * 0.5).shared_from_this(), winchRingMat_);
+  winchRing_->name = "offroad:winchRing";
+  winchRing_->visible = false;
+
+  static MaterialPtr previewMat = basic({.color = Color(0xffb428), .transparent = true, .opacity = 0.58, .depthWrite = false});
+  winchPreviewRing_ = make<Mesh>(torusGeometry(0.62, 0.050, 8, 20)->rotateX(PI * 0.5).shared_from_this(), previewMat);
+  winchPreviewRing_->name = "offroad:winchPreviewRing";
+  winchPreviewRing_->visible = false;
+
+  static MaterialPtr hookMat = phong({.color = Color(0x464e56), .specular = Color(0xb0b8c0), .shininess = 85.0});
+  winchHookMarker_ = make<Mesh>(sphereGeometry(0.048, 10, 8), hookMat);
+  winchHookMarker_->name = "offroad:winchHookMarker";
+  winchHookMarker_->visible = false;
+
+  root->add(winchCable_, winchRing_, winchPreviewRing_, winchHookMarker_);
+}
+
+void OffroadRenderer::updateSaplings(const OffroadSession& session, const Vehicle& v, double dt, double now) {
+  const double h = std::clamp(dt, 0.0, 0.08);
+  const auto& anchors = session.terrain.anchors;
+  for (SaplingVisual& sv : saplings_) {
+    if (sv.anchorIndex >= anchors.size() || !sv.pivot) continue;
+    const WinchAnchor& a = anchors[sv.anchorIndex];
+
+    // Track pull direction toward the winch socket while actively winched (or toward vehicle if already uprooted)
+    if (session.winch.attached && session.winch.anchorIndex == static_cast<int>(sv.anchorIndex)) {
+      const double dx = session.winch.attachWorld[0] - sv.baseX;
+      const double dz = session.winch.attachWorld[2] - sv.baseZ;
+      const double len = std::hypot(dx, dz);
+      if (len > 0.1) {
+        sv.pullDirX = dx / len;
+        sv.pullDirZ = dz / len;
+      }
+    } else if (a.uprooted && sv.fallProgress < 0.05) {
+      const double dx = v.pos[0] - sv.baseX;
+      const double dz = v.pos[2] - sv.baseZ;
+      const double len = std::hypot(dx, dz);
+      if (len > 0.1) {
+        sv.pullDirX = dx / len;
+        sv.pullDirZ = dz / len;
+      }
+    }
+
+    double tiltAngle = 0.0;
+    double liftY = 0.0;
+    if (a.uprooted) {
+      sv.fallProgress = std::min(1.0, sv.fallProgress + h * 1.45);
+      const double ease = 1.0 - (1.0 - sv.fallProgress) * (1.0 - sv.fallProgress);
+      // Tip sapling onto the mud (~87 deg) and lift torn root stump cleanly out of ground!
+      tiltAngle = 0.58 + ease * 0.94;
+      liftY = 0.18 * ease;
+      if (sv.rootBall) sv.rootBall->visible = true;
+    } else {
+      const double jitter = (a.bendFrac > 0.20) ? (std::sin(now * 28.0 + sv.anchorIndex * 3.1) * 0.025 * a.bendFrac) : 0.0;
+      tiltAngle = std::clamp(a.bendFrac * 0.58 + jitter, 0.0, 0.68);
+      liftY = a.bendFrac * 0.03;
+      if (sv.rootBall) sv.rootBall->visible = false;
+    }
+
+    // Rotate around horizontal axis perpendicular to pullDir so trunk leans directly toward the truck!
+    Vector3 tiltAxis(sv.pullDirZ, 0.0, -sv.pullDirX);
+    if (tiltAxis.lengthSq() < 1e-6) tiltAxis.set(1.0, 0.0, 0.0);
+    else tiltAxis.normalize();
+    Quaternion qTilt, qYaw;
+    qTilt.setFromAxisAngle(tiltAxis, tiltAngle);
+    qYaw.setFromAxisAngle(Vector3(0.0, 1.0, 0.0), sv.baseYaw);
+    sv.pivot->quaternion.copy(qTilt).multiply(qYaw);
+    sv.pivot->position.set(sv.baseX, sv.baseY + liftY, sv.baseZ);
+  }
+}
+
+void OffroadRenderer::updateWinchVisuals(const OffroadSession& session, const Vehicle& v, double now) {
+  if (!winchCable_ || !winchCableGeo_ || !winchRing_) return;
+
+  if (session.winch.attached) {
+    if (winchPreviewRing_) winchPreviewRing_->visible = false;
+
+    const auto sock = winchSocketWorldPos(v, session.winch.socket);
+    const Vector3 a(sock[0], sock[1], sock[2]);
+
+    // Compute exact live anchor choker point (tracks bending sapling trunk cleanly!)
+    Vector3 b(session.winch.anchor.x, session.winch.anchor.y + 0.85, session.winch.anchor.z);
+    double liveBend = session.winch.anchor.bendFrac;
+    if (session.winch.anchor.isSapling && session.winch.anchorIndex >= 0) {
+      for (const SaplingVisual& sv : saplings_) {
+        if (static_cast<int>(sv.anchorIndex) == session.winch.anchorIndex) {
+          const double tilt = std::clamp(liveBend * 0.58, 0.0, 0.68);
+          const double attachH = 0.88;
+          b.set(sv.baseX + sv.pullDirX * std::sin(tilt) * attachH,
+                sv.baseY + std::cos(tilt) * attachH,
+                sv.baseZ + sv.pullDirZ * std::sin(tilt) * attachH);
+          break;
+        }
+      }
+    }
+
+    const Vector3 span = b - a;
+    const double dist = span.length();
+    if (dist > 0.15) {
+      const double tensionFrac = std::clamp(session.winch.currentTensionN / std::max(1.0, session.winch.maxForceN), 0.0, 1.0);
+      const double slack = std::max(0.0, session.winch.cableLength - dist);
+      // Graceful catenary droop when slack -> razor-taut straight steel line under heavy pull!
+      const double sag = std::clamp(slack * 0.42 + 0.30 * (1.0 - tensionFrac) * std::min(1.0, dist / 10.0), 0.015, 1.35);
+
+      Vector3 dir = span * (1.0 / dist);
+      Vector3 refUp = (std::abs(dir.y) < 0.94) ? Vector3(0.0, 1.0, 0.0) : Vector3(1.0, 0.0, 0.0);
+      Vector3 side = dir.clone().cross(refUp).normalize();
+      Vector3 upN = side.clone().cross(dir).normalize();
+
+      AttrPtr pAttr = winchCableGeo_->getAttribute("position");
+      AttrPtr nAttr = winchCableGeo_->getAttribute("normal");
+      const double rad = 0.025 + 0.004 * tensionFrac;
+      const double vib = (tensionFrac > 0.72) ? (std::sin(now * 52.0) * 0.008 * tensionFrac) : 0.0;
+
+      for (int s = 0; s <= WINCH_SEGS; s++) {
+        const double t = static_cast<double>(s) / static_cast<double>(WINCH_SEGS);
+        const double droop = 4.0 * t * (1.0 - t) * sag;
+        const Vector3 center(a.x + span.x * t, a.y + span.y * t - droop + vib * std::sin(t * PI), a.z + span.z * t);
+        for (int k = 0; k < WINCH_SIDES; k++) {
+          const double ang = 2.0 * PI * k / static_cast<double>(WINCH_SIDES);
+          const double ca = std::cos(ang), sa = std::sin(ang);
+          const Vector3 nVec = side * ca + upN * sa;
+          const size_t vi = static_cast<size_t>(s * WINCH_SIDES + k);
+          pAttr->f32[vi * 3 + 0] = static_cast<float>(center.x + nVec.x * rad);
+          pAttr->f32[vi * 3 + 1] = static_cast<float>(center.y + nVec.y * rad);
+          pAttr->f32[vi * 3 + 2] = static_cast<float>(center.z + nVec.z * rad);
+          nAttr->f32[vi * 3 + 0] = static_cast<float>(nVec.x);
+          nAttr->f32[vi * 3 + 1] = static_cast<float>(nVec.y);
+          nAttr->f32[vi * 3 + 2] = static_cast<float>(nVec.z);
+        }
+      }
+      pAttr->needsUpdate();
+      nAttr->needsUpdate();
+      winchCable_->visible = true;
+    } else {
+      winchCable_->visible = false;
+    }
+
+    winchRing_->visible = true;
+    winchRing_->position.copy(b);
+    if (winchRingMat_) {
+      if (session.winch.anchor.isSapling && liveBend > 0.25) {
+        // Urgent warning pulse crimson-red as overloaded sapling approaches root-snap!
+        const double w = std::clamp((liveBend - 0.25) / 0.75, 0.0, 1.0);
+        winchRingMat_->color.setRGB(1.0, 0.58 * (1.0 - w) + 0.10 * w, 0.07 * (1.0 - w));
+      } else {
+        winchRingMat_->color.setHex(0xff9412);
+      }
+    }
+    if (winchHookMarker_) {
+      winchHookMarker_->visible = true;
+      winchHookMarker_->position.copy(a);
+    }
+  } else {
+    winchCable_->visible = false;
+    winchRing_->visible = false;
+    if (winchHookMarker_) winchHookMarker_->visible = false;
+
+    // Show subtle pulsing amber/orange target ring around best reachable anchor BEFORE attaching!
+    if (winchPreviewRing_) {
+      const int bestIdx = session.bestReachableAnchor(v);
+      if (bestIdx >= 0 && static_cast<size_t>(bestIdx) < session.terrain.anchors.size()) {
+        const WinchAnchor& a = session.terrain.anchors[static_cast<size_t>(bestIdx)];
+        const double pulse = 0.94 + 0.10 * std::sin(now * 4.8);
+        winchPreviewRing_->visible = true;
+        winchPreviewRing_->position.set(a.x, a.y + (a.kind == "boulder" ? 0.55 : 0.85), a.z);
+        winchPreviewRing_->scale.set(pulse, 1.0, pulse);
+      } else {
+        winchPreviewRing_->visible = false;
+      }
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------- Live 2D Water Wading Wake Waves & Bow Foam
+
+void OffroadRenderer::buildWakePool(bool snowy) {
+  wakePool_.assign(MAX_WAKES, WakeSlot{});
+  wakeLive_ = 0;
+  wakeNext_ = 0;
+  wakeSpawnAccum_ = 0.0;
+
+  constexpr size_t VCOUNT = static_cast<size_t>(MAX_WAKES) * 4;
+  auto pos = attr(std::vector<float>(VCOUNT * 3, 0.0f), 3);
+  auto uv = attr(std::vector<float>(VCOUNT * 2, 0.0f), 2);
+  auto alpha = attr(std::vector<float>(VCOUNT, 0.0f), 1);
+  auto kind = attr(std::vector<float>(VCOUNT, 0.0f), 1);
+  pos->setDynamic();
+  alpha->setDynamic();
+  kind->setDynamic();
+
+  std::vector<uint32_t> idx;
+  idx.reserve(static_cast<size_t>(MAX_WAKES) * 6);
+  for (int i = 0; i < MAX_WAKES; i++) {
+    const uint32_t b = static_cast<uint32_t>(i * 4);
+    uv->f32[(b + 0) * 2 + 0] = 0.0f; uv->f32[(b + 0) * 2 + 1] = 0.0f;
+    uv->f32[(b + 1) * 2 + 0] = 1.0f; uv->f32[(b + 1) * 2 + 1] = 0.0f;
+    uv->f32[(b + 2) * 2 + 0] = 1.0f; uv->f32[(b + 2) * 2 + 1] = 1.0f;
+    uv->f32[(b + 3) * 2 + 0] = 0.0f; uv->f32[(b + 3) * 2 + 1] = 1.0f;
+    idx.insert(idx.end(), {b, b + 1, b + 2, b, b + 2, b + 3});
+  }
+
+  wakeGeo_ = make<BufferGeometry>();
+  wakeGeo_->setAttribute("position", pos);
+  wakeGeo_->setAttribute("aWakeUv", uv);
+  wakeGeo_->setAttribute("aWakeAlpha", alpha);
+  wakeGeo_->setAttribute("aWakeKind", kind);
+  wakeGeo_->setIndex(idx);
+  wakeGeo_->setDrawRange(0, 0);
+
+  uWakeTime_ = uniform(0.0);
+  wakeMesh_ = make<Mesh>(wakeGeo_, makeWaterWakeMaterial(snowy, uWakeTime_));
+  wakeMesh_->name = "offroad:waterWakes";
+  wakeMesh_->frustumCulled = false;
+  wakeMesh_->renderOrder = 3;
+  wakeMesh_->visible = false;
+  root->add(wakeMesh_);
+}
+
+void OffroadRenderer::updateWakePool(const OffroadSession& session, const Vehicle& v, double dt, double now) {
+  if (!wakeGeo_ || !wakeMesh_) return;
+  const double h = std::clamp(dt, 0.0, 0.08);
+  if (uWakeTime_) uWakeTime_->value = now;
+
+  auto spawnWake = [&](double wx, double wy, double wz, double dx, double dz, double r0, double r1, double life, float k, float inten) {
+    WakeSlot* slot = nullptr;
+    if (wakeLive_ < MAX_WAKES) slot = &wakePool_[static_cast<size_t>(wakeLive_++)];
+    else {
+      slot = &wakePool_[static_cast<size_t>(wakeNext_)];
+      wakeNext_ = (wakeNext_ + 1) % MAX_WAKES;
+    }
+    const double dl = std::hypot(dx, dz);
+    slot->x = wx;
+    slot->y = wy;
+    slot->z = wz;
+    slot->dirX = (dl > 1e-4) ? (dx / dl) : 0.0;
+    slot->dirZ = (dl > 1e-4) ? (dz / dl) : -1.0;
+    slot->age = 0.0;
+    slot->life = life;
+    slot->r0 = r0;
+    slot->r1 = r1;
+    slot->kind = k;
+    slot->intensity = inten;
+  };
+
+  // Spawn concentric tire ripples & directional V-wake bow foam whenever wading through river/creek/swamp (>8 cm)
+  const double waterY = (session.terrain.lastWaterSurfaceY > session.terrain.originY - 5.0)
+                            ? session.terrain.lastWaterSurfaceY
+                            : ((session.terrain.mapId == "swamp_crossing") ? (session.terrain.originY - 0.34)
+                               : (session.terrain.mapId == "frozen_river" ? (session.terrain.originY - 0.18)
+                                                                          : (session.terrain.originY - 0.22)));
+  const double fwdX = -std::sin(v.yaw), fwdZ = -std::cos(v.yaw);
+  const double spd = std::hypot(v.vel[0], v.vel[2]);
+  double maxWheelSpd = 0.0;
+  for (int i = 0; i < 4; i++) maxWheelSpd = std::max(maxWheelSpd, std::abs(v.wheels[static_cast<size_t>(i)].omega) * v.spec.wheelRadius);
+
+  if (session.currentWaterDepth > 0.08 && (spd > 0.25 || maxWheelSpd > 0.35)) {
+    wakeSpawnAccum_ += h * (2.6 + std::min(5.0, spd * 1.1 + maxWheelSpd * 0.45));
+    if (wakeSpawnAccum_ >= 1.0) {
+      wakeSpawnAccum_ -= 1.0;
+      const double wySurf = waterY + 0.028;
+      const float inten = static_cast<float>(std::clamp(0.42 + session.currentWaterDepth * 0.75 + spd * 0.14, 0.38, 0.96));
+      // Concentric ripple rings around every submerged wheel
+      for (int i = 0; i < 4; i++) {
+        const WheelState& wh = v.wheels[static_cast<size_t>(i)];
+        const double whSub = waterY - (wh.hy - v.spec.wheelRadius);
+        if (whSub <= 0.06) continue;
+        spawnWake(wh.hx, wySurf, wh.hz, fwdX, fwdZ,
+                  0.52 + v.spec.wheelRadius * 0.40, 2.35 + std::min(1.1, spd * 0.28),
+                  1.35 + rand01(rng_) * 0.35, 0.0f, inten);
+      }
+      // Directional V-wake bow wave ahead of the front axle / bumper!
+      const double halfL = v.spec.length.value_or(4.8) * 0.44;
+      const double bowX = v.pos[0] + fwdX * halfL;
+      const double bowZ = v.pos[2] + fwdZ * halfL;
+      spawnWake(bowX, wySurf + 0.004, bowZ, fwdX, fwdZ,
+                1.35 + v.spec.track * 0.35, 3.40 + std::min(1.6, spd * 0.40),
+                1.55, 1.0f, std::min(1.0f, inten * 1.08f));
+    }
+  }
+
+  int n = 0;
+  for (int i = 0; i < wakeLive_; i++) {
+    WakeSlot& w = wakePool_[static_cast<size_t>(i)];
+    w.age += h;
+    if (w.age >= w.life) continue;
+    // Gentle downstream drift on river crossings
+    w.x += w.dirX * (w.kind > 0.5f ? -0.18 : 0.04) * h;
+    w.z += w.dirZ * (w.kind > 0.5f ? -0.18 : 0.04) * h;
+    if (n != i) std::swap(wakePool_[static_cast<size_t>(i)], wakePool_[static_cast<size_t>(n)]);
+    n++;
+  }
+  wakeLive_ = n;
+  if (wakeNext_ >= n) wakeNext_ = 0;
+
+  AttrPtr pAttr = wakeGeo_->getAttribute("position");
+  AttrPtr aAttr = wakeGeo_->getAttribute("aWakeAlpha");
+  AttrPtr kAttr = wakeGeo_->getAttribute("aWakeKind");
+
+  for (int i = 0; i < n; i++) {
+    const WakeSlot& w = wakePool_[static_cast<size_t>(i)];
+    const double t = std::clamp(w.age / std::max(0.05, w.life), 0.0, 1.0);
+    const double rad = w.r0 + (w.r1 - w.r0) * std::pow(t, 0.78);
+    const float alpha = static_cast<float>(w.intensity * std::min(1.0, t * 6.5) * std::pow(1.0 - t, 1.35));
+    const double fx = w.dirX, fz = w.dirZ;
+    const double rx = -fz, rz = fx;
+    const size_t base = static_cast<size_t>(i) * 4;
+    const std::array<std::array<double, 2>, 4> corners = {{{-1.0, -1.0}, {1.0, -1.0}, {1.0, 1.0}, {-1.0, 1.0}}};
+    for (size_t c = 0; c < 4; c++) {
+      const double cx = w.x + (rx * corners[c][0] + fx * corners[c][1]) * rad;
+      const double cz = w.z + (rz * corners[c][0] + fz * corners[c][1]) * rad;
+      pAttr->f32[(base + c) * 3 + 0] = static_cast<float>(cx);
+      pAttr->f32[(base + c) * 3 + 1] = static_cast<float>(w.y);
+      pAttr->f32[(base + c) * 3 + 2] = static_cast<float>(cz);
+      aAttr->f32[base + c] = alpha;
+      kAttr->f32[base + c] = w.kind;
+    }
+  }
+  pAttr->needsUpdate();
+  aAttr->needsUpdate();
+  kAttr->needsUpdate();
+  wakeGeo_->setDrawRange(0, n * 6);
+  wakeMesh_->visible = (n > 0);
+}
+
 void OffroadRenderer::buildLogBridges(const OffroadTerrain& t) {
   const int N = OffroadTerrain::GRID_N;
   struct RowSpan {
@@ -2652,7 +3805,12 @@ void OffroadRenderer::updateClodPool(const OffroadTerrain& terrain, const std::v
 
   for (const OffroadSprayEvent& ev : events) {
     if (!ev.isClod) continue;
-    // Spawn compact angular mud/snow flecks & small torn chunks strictly along rear wheel spin vector
+    // Never spawn solid faceted white polyhedron balls on snow/ice/water — snow & slush use soft feathered spray mist billboards!
+    if (ev.surface == OffroadSurface::DeepSnow || ev.surface == OffroadSurface::ThinIce ||
+        ev.surface == OffroadSurface::ThickIce || ev.surface == OffroadSurface::RiverBed) {
+      continue;
+    }
+    // Spawn compact angular wet mud flecks & small torn chunks strictly along rear wheel spin vector
     const int burst = (std::abs(ev.wheelOmega) > 6.0f || ev.sinkage > 0.14f) ? 4 : 2;
     for (int k = 0; k < burst; k++) {
       ClodSlot* slot = nullptr;
@@ -2815,7 +3973,11 @@ void main() {
     float edge = 0.78 + 0.16 * sin(ang * 3.0 + 1.2) + 0.08 * cos(ang * 5.0 - 0.7);
     mask = 1.0 - smoothstep(edge * 0.55, edge, r);
   } else if (vKind < 1.5) {
-    mask = pow(max(0.0, 1.0 - r * r), 1.85);
+    // Soft feathered billowing snow powder & frosty slush mist cloud (ZERO hard polygonal snowballs!)
+    float ang = atan(d.y, d.x);
+    float wisp = 0.84 + 0.16 * sin(ang * 3.0 + vAlpha * 9.0) * cos(ang * 2.0 - 1.1);
+    float rn = r / max(0.35, wisp);
+    mask = pow(max(0.0, 1.0 - rn * rn), 2.35);
   } else {
     float ring = exp(-pow((r - 0.55) * 4.5, 2.0)) * 0.45;
     mask = clamp(pow(max(0.0, 1.0 - r), 1.4) + ring, 0.0, 1.0);
@@ -2845,8 +4007,10 @@ void main() {
 void OffroadRenderer::updateSprayPool(const std::vector<OffroadSprayEvent>& events, double dt) {
   if (!sprayGeo_ || !sprayPoints_) return;
   for (const OffroadSprayEvent& ev : events) {
-    // Emit fine wet mud spray droplets / mist alongside 3D angular flecks along the tangential spin arc!
-    const int subCount = (ev.isClod && ev.surface != OffroadSurface::DeepSnow) ? 3 : 2;
+    // Soft layered snow-powder/slush mist plumes on snow/ice, fine wet mud spray mist alongside dark mud flecks on mud!
+    const bool isSnowLike = (ev.surface == OffroadSurface::DeepSnow || ev.surface == OffroadSurface::ThinIce ||
+                             ev.surface == OffroadSurface::ThickIce);
+    const int subCount = isSnowLike ? 5 : ((ev.isClod) ? 3 : 2);
     for (int sub = 0; sub < subCount; sub++) {
       SpraySlot* slot = nullptr;
       if (sprayLive_ < MAX_SPRAY) slot = &sprayPool_[static_cast<size_t>(sprayLive_++)];
@@ -2854,20 +4018,21 @@ void OffroadRenderer::updateSprayPool(const std::vector<OffroadSprayEvent>& even
         slot = &sprayPool_[static_cast<size_t>(sprayNext_)];
         sprayNext_ = (sprayNext_ + 1) % MAX_SPRAY;
       }
-      slot->x = ev.x + (rand01(rng_) - 0.5) * 0.16;
-      slot->y = ev.y + (rand01(rng_) - 0.2) * 0.12;
-      slot->z = ev.z + (rand01(rng_) - 0.5) * 0.16;
-      slot->vx = ev.vx * (0.65 + rand01(rng_) * 0.45) + (rand01(rng_) - 0.5) * 1.1;
-      slot->vy = ev.vy * (0.65 + rand01(rng_) * 0.45) + rand01(rng_) * 0.7;
-      slot->vz = ev.vz * (0.65 + rand01(rng_) * 0.45) + (rand01(rng_) - 0.5) * 1.1;
+      slot->x = ev.x + (rand01(rng_) - 0.5) * (isSnowLike ? 0.28 : 0.16);
+      slot->y = ev.y + (rand01(rng_) - 0.2) * (isSnowLike ? 0.22 : 0.12);
+      slot->z = ev.z + (rand01(rng_) - 0.5) * (isSnowLike ? 0.28 : 0.16);
+      slot->vx = ev.vx * (0.52 + rand01(rng_) * 0.55) + (rand01(rng_) - 0.5) * (isSnowLike ? 1.45 : 1.1);
+      slot->vy = ev.vy * (0.50 + rand01(rng_) * 0.55) + rand01(rng_) * (isSnowLike ? 0.85 : 0.7);
+      slot->vz = ev.vz * (0.52 + rand01(rng_) * 0.55) + (rand01(rng_) - 0.5) * (isSnowLike ? 1.45 : 1.1);
       slot->age = 0.0;
-      if (ev.surface == OffroadSurface::DeepSnow) {
-        slot->life = 0.60 + rand01(rng_) * 0.50;
-        slot->size0 = 0.24;
-        slot->size1 = 0.88;
-        slot->r = 0.90f;
-        slot->g = 0.94f;
-        slot->b = 0.98f;
+      if (isSnowLike) {
+        slot->life = 0.52 + rand01(rng_) * 0.58;
+        slot->size0 = 0.22 + rand01(rng_) * 0.18;
+        slot->size1 = 0.78 + rand01(rng_) * 0.55;
+        const float frost = static_cast<float>(0.88 + rand01(rng_) * 0.12);
+        slot->r = 0.89f * frost;
+        slot->g = 0.94f * frost;
+        slot->b = 0.99f * frost;
         slot->kind = 1.0f;
       } else if (ev.surface == OffroadSurface::RiverBed) {
         slot->life = 0.55 + rand01(rng_) * 0.45;
@@ -3001,46 +4166,35 @@ void OffroadRenderer::update(OffroadSession& session, const Vehicle& v, const st
     iceFloesMesh_->instanceMatrix->needsUpdate();
   }
 
-  // Route checkpoint rings
+  // Wooden trail marker gate stakes remain naturally planted along route stages (no pulsing arcade distortion)
   if (cpGroup_) {
     for (size_t i = 0; i < cpGroup_->children.size(); i++) {
-      cpGroup_->children[i]->visible = (i >= session.nextCheckpoint);
-      if (i == session.nextCheckpoint) {
-        const double pulse = 1.0 + 0.08 * std::sin(now * 4.5);
-        cpGroup_->children[i]->scale.set(pulse, 1.0, pulse);
-      }
+      cpGroup_->children[i]->visible = true;
     }
   }
 
-  // Winch cable from front bumper to active anchor
-  if (winchCable_ && winchRing_) {
-    if (session.winch.attached) {
-      const double halfL = v.spec.length.value_or(4.6) * 0.48;
-      const Vector3 a(v.pos[0] - std::sin(v.yaw) * halfL, v.pos[1] + 0.1, v.pos[2] - std::cos(v.yaw) * halfL);
-      const Vector3 b(session.winch.anchor.x, session.winch.anchor.y + 0.85, session.winch.anchor.z);
-      const double len = a.distanceTo(b);
-      winchCable_->visible = len > 0.2;
-      winchCable_->position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
-      winchCable_->scale.set(1.0, 1.0, std::max(0.1, len));
-      winchCable_->lookAt(b);
-      winchRing_->visible = true;
-      winchRing_->position.copy(b);
-    } else {
-      winchCable_->visible = false;
-      winchRing_->visible = false;
-    }
-  }
+  // Live bending & root-snapping roadside saplings (lean toward truck & tip onto mud with exposed root ball!)
+  updateSaplings(session, v, dt, now);
+
+  // Multi-segment 3D catenary steel winch cable + active choker ring + reachable anchor highlight ring
+  updateWinchVisuals(session, v, now);
+
+  // Live 2D water wading V-wake bow waves & concentric tire ripple rings
+  updateWakePool(session, v, dt, now);
 
   // 3D volumetric flung mud/snow clods + fine spray/splash mist
   updateClodPool(session.terrain, spray, dt);
   updateSprayPool(spray, dt);
 
-  // Track progressive wheel & lower-body mud/snow coating for syncRig()
+  // Track progressive wheel & lower-body mud/snow coating, ladder-frame twist & CTIS tire air-down squish for syncRig()
   const float avgWheelCoat = 0.25f * (session.wheelCoating[0] + session.wheelCoating[1] +
                                       session.wheelCoating[2] + session.wheelCoating[3]);
   lastWheelCoat_ = avgWheelCoat;
   lastBodyCoat_ = session.bodyCoating;
   lastCoatSnowy_ = (session.terrain.mapId == "frozen_river");
+  lastChassisTwistRad_ = session.chassisTwistRad;
+  const double targetSquish = session.lowTirePressure ? 1.0 : 0.0;
+  lastTireSquish_ += (targetSquish - lastTireSquish_) * std::min(1.0, std::clamp(dt, 0.0, 0.1) * 7.5);
   updateRigCoating(lastWheelCoat_, lastBodyCoat_, lastCoatSnowy_);
 }
 
@@ -3163,6 +4317,7 @@ void OffroadRenderer::syncRig(const OffroadRigDef& rig, const Vehicle& v, bool a
       const std::vector<double> wsp = {v.wheels[0].spin, v.wheels[1].spin, v.wheels[2].spin, v.wheels[3].spin};
       const std::vector<double> wy = {wyArr[0], wyArr[1], wyArr[2], wyArr[3]};
       rigExp_->setWheels(ws, wsp, wy, rig.spec.wheelRadius);
+      rigExp_->setOffroadFlex(lastChassisTwistRad_, lastTireSquish_);
       rigExp_->setSteeringWheel(v.steerWheelAngle);
       rigExp_->setLamps(lowBeam, highBeam, braking, reverse, blinkL, blinkR);
       updateRigCoating(lastWheelCoat_, lastBodyCoat_, lastCoatSnowy_);

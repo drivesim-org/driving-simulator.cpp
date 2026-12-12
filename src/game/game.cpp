@@ -66,6 +66,7 @@
 #include "render/plane.h"
 #include "render/props.h"
 #include "render/levelcrossings.h"
+#include "render/borderkpp.h"
 #include "render/roadworks.h"
 #include "render/airfield.h"
 #include "render/trams.h"
@@ -91,6 +92,7 @@
 #include "sim/emergency.h"
 #include "sim/follow.h"
 #include "sim/levelcrossing.h"
+#include "sim/borderkpp.h"
 #include "sim/narrowings.h"
 #include "sim/roadevents.h"
 #include "sim/ground.h"
@@ -107,6 +109,7 @@
 #include "ui/bigmap.h"
 #include "game/takeover.h"
 #include "ui/geoip.h"
+#include "ui/healthpanel.h"
 #include "ui/hud.h"
 #include "ui/pathdraw.h"
 #include "ui/screentap.h"
@@ -403,6 +406,7 @@ Task<void> Game::boot(URLSearchParams q) {
     traffic->emergency = emergencies.get();
   }
   sirens = std::make_unique<Sirens>();
+  soundscape300 = std::make_unique<Soundscape300>();
   wildView = std::make_unique<WildView>();
   rules = std::make_unique<RuleMonitor>(world, *lanes, *signals, *traffic);
   nav = std::make_unique<Navigator>(*lanes);
@@ -562,6 +566,14 @@ Task<void> Game::boot(URLSearchParams q) {
   app.scene->add(crossingView->group);
   roadworks = std::make_unique<RoadworksRenderer>(audio.get());
   app.scene->add(roadworks->group);
+  borderKpp = std::make_unique<BorderKppSystem>();
+  borderKppView = std::make_unique<BorderKppRenderer>();
+  app.scene->add(borderKppView->group);
+  if (q.has("kpp-demo") || q.has("kppDemo")) {
+    borderKppDemoPending = true;
+    borderKppDemoId = q.get("kpp-demo").value_or(q.get("kppDemo").value_or(""));
+    if (borderKppDemoId == "1" || borderKppDemoId == "true") borderKppDemoId.clear();
+  }
   if (app.map->pieces) {
     // … then the roads of the whole map (some megabytes: on a connection that asks to save data only
     // once they are needed) and the railway tracks are read while the menu is up
@@ -597,6 +609,7 @@ Task<void> Game::boot(URLSearchParams q) {
   }
   // (later: signalTimers – game.ts:781)
   input = std::make_unique<Input>(app.canvas, settings);
+  input->setFreeMouseLook(settings.freeMouseLook, false);
   input->onAction([this](const Action& a) { onAction(a); });
   hud->onStart = [this](const StartRequest& req) {
     begin(req.mode, req.spawn, false, req.address ? &*req.address : nullptr, req.stop ? &*req.stop : nullptr, req.runway ? &*req.runway : nullptr);
@@ -690,9 +703,58 @@ Task<void> Game::boot(URLSearchParams q) {
   hud->onTuning = [this] { openTuning(); };
   hud->onOffroad = [this] { openOffroad(); };
   hud->onRacing = [this] { openRacing(); };
+  hud->onHealth = [this] { openHealth(); };
   hud->onRepair = [this] {
     repairVehicle();
     resume();
+    hud->message(tr("vehicleRepaired", settings.lang));
+  };
+  healthPanel = std::make_unique<HealthPanel>(ui, hud->hudRoot(), [this] { return settings.lang; });
+  healthPanel->actions.repairTyres = [this] {
+    vehicleHealth.repairTyres();
+    tyresRepairedSinceImpact = true;
+    healthModCache = vehicleHealth.modifiers();
+    if (audio) audio->click("tick");
+    healthPanel->forceRefresh(buildHealthTelemetry());
+    hud->message(tr("health.repaired", settings.lang, {{"part", tr("health.repairTyres", settings.lang)}}));
+  };
+  healthPanel->actions.repairBrakes = [this] {
+    vehicleHealth.repairBrakes();
+    healthModCache = vehicleHealth.modifiers();
+    if (audio) audio->click("tick");
+    healthPanel->forceRefresh(buildHealthTelemetry());
+    hud->message(tr("health.repaired", settings.lang, {{"part", tr("health.repairBrakes", settings.lang)}}));
+  };
+  healthPanel->actions.repairClutch = [this] {
+    vehicleHealth.repairClutch();
+    healthModCache = vehicleHealth.modifiers();
+    if (audio) audio->click("tick");
+    healthPanel->forceRefresh(buildHealthTelemetry());
+    hud->message(tr("health.repaired", settings.lang, {{"part", tr("health.repairClutch", settings.lang)}}));
+  };
+  healthPanel->actions.repairCoolingAndOil = [this] {
+    vehicleHealth.repairCoolingAndOil();
+    coolingRepairedSinceImpact = true;
+    healthModCache = vehicleHealth.modifiers();
+    if (vehicle && !vehicle->engineRunning) vehicle->resetDrivetrain(true);
+    if (audio) audio->click("tick");
+    healthPanel->forceRefresh(buildHealthTelemetry());
+    hud->message(tr("health.repaired", settings.lang, {{"part", tr("health.repairCoolingOil", settings.lang)}}));
+  };
+  healthPanel->actions.repairBodyAndSuspension = [this] {
+    vehicleHealth.repairBodyAndSuspension();
+    coolingRepairedSinceImpact = false;
+    tyresRepairedSinceImpact = false;
+    if (damageRig) damageRig->repair();
+    healthModCache = vehicleHealth.modifiers();
+    if (audio) audio->click("tick");
+    healthPanel->forceRefresh(buildHealthTelemetry());
+    hud->message(tr("health.repaired", settings.lang, {{"part", tr("health.repairBodySusp", settings.lang)}}));
+  };
+  healthPanel->actions.repairAll = [this] {
+    repairVehicle();
+    if (audio) audio->click("tick");
+    healthPanel->forceRefresh(buildHealthTelemetry());
     hud->message(tr("vehicleRepaired", settings.lang));
   };
   hud->onGetOut = [this] {
@@ -1308,6 +1370,24 @@ void Game::applySettings() {
   applyDevMap();  // 2.4 (lane p): the developer mode's map parts (game_devmap.cpp)
   // (issue #4 item 3: the full-screen button beside the ⋯ button follows its setting at once)
   hud->refreshFsButton();
+  if (input) {
+    const bool uiOpen = state != "drive" || (hud && (hud->menuOpen() || hud->layout.arranging())) ||
+                        (healthPanel && healthPanel->isOpen()) || (bigMap && bigMap->isOpen());
+    input->setFreeMouseLook(s.freeMouseLook, !uiOpen);
+  }
+  // 3.0.0: Live damageMode enforcement – immediately clean up JBeam / health when leaving realistic or entering off
+  const std::string dmgMode = effectiveDamageMode();
+  if (dmgMode != "realistic") {
+    if (damageRig) damageRig->repair();
+  }
+  if (dmgMode == "off") {
+    vehicleHealth.reset();
+    coolingRepairedSinceImpact = false;
+    tyresRepairedSinceImpact = false;
+    healthModCache = vehicleHealth.modifiers();
+    if (vehicle) vehicle->healthMod = nullptr;
+  }
+  if (healthPanel) healthPanel->forceRefresh(buildHealthTelemetry());
 }
 
 /**
@@ -1437,7 +1517,9 @@ void Game::toMenu() {
     truck->trailer->visible = false;
   }
   input->enabled = false;
+  if (healthPanel) healthPanel->setOpen(false);
   hud->setHudVisible(false);
+  if (soundscape300) soundscape300->silence();
   audio->suspend();
   hud->showMenu(app.world->json.spawns);
   // once after an update: what is new (to whoever played an earlier version)

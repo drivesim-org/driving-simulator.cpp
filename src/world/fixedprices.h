@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 2.2 (not in 1.7.7; the world editor, docs/EDITOR.md 5.8 "Petrol prices"): a station's price of a
- * fuel as a patch sets it.  Whoever knows the patches sets `fixedPriceHook`; svc::priceAt asks it
- * before today's prices and the typical ones – so the price sign, the pump and the map all say it.
+ * Decoupled editor/patch hook accessors (`fixedPriceHook`, `priceOffsetHook`,
+ * `stationSellsHook`, `stationSignHook`) allowing world-editor patches to override fuel
+ * station prices, cent offsets, available fuel lists, and price-sign poses without making
+ * `world/services.h` depend on `patch/`.
  *
- * (In a header of its own: world/services.h is read by nearly everything of the game.)
+ * Pipeline role & callers (5 source files + 4 tests):
+ * - Hooks are bound by `game/game.cpp`, `game/game_editor.cpp`, and `game/serviceworld.cpp`,
+ *   and consulted by `world/services.cpp::priceAt()` and `render/services.cpp` so price totems,
+ *   pump displays, and map tooltips always reflect identical editor overrides.
  */
 #pragma once
 

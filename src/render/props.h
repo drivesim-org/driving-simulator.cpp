@@ -196,6 +196,12 @@ class PropRenderer {
   double lookTreeRadius_ = 90;
   size_t lookTreesActive_ = 0;
   bool lookTreesDirty_ = false;
+  uint64_t propTileRev_ = 0;
+  uint64_t stockLodRev_ = ~0ull;
+  double stockLodX_ = 1e18;
+  double stockLodZ_ = 1e18;
+  double stockLodDensity_ = -1.0;
+  bool stockLodPrimitive_ = false;
   void syncTileLookTrees(const std::string& key, TileProps& p);
   void syncAllLookTrees();
   // --- 2.8.0: end ---

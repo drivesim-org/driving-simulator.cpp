@@ -412,7 +412,7 @@ void addStrutBeam(Group& parent, const Vector3& a, const Vector3& b, double w, d
 
 const std::vector<std::string>& crashTestObstacles() {
   static const auto* v = new std::vector<std::string>{
-      "concreteWall", "offsetBarrier", "rigidPole", "oncomingCar", "oncomingTruck", "rampWall", "fluidBarrels",
+      "concreteWall", "offsetBarrier", "rigidPole", "sideTBone", "oncomingCar", "oncomingTruck", "rampWall", "fluidBarrels",
   };
   return *v;
 }
@@ -444,15 +444,18 @@ void CrashTestSession::setup(double originX, double originY, double originZ, dou
   rz_ = -std::sin(yaw);
 
   obsOncoming_ = (cfg.obstacle == "oncomingCar" || cfg.obstacle == "oncomingTruck");
+  obsSideTBone_ = (cfg.obstacle == "sideTBone");
   // Scale proving-ground runway smoothly for 120..300 km/h hyper-velocity approaches (keeps <=120 km/h exact!)
-  const double baseDist = obsOncoming_ ? 68.0 : 44.0;
-  const double highSpeedExtra = std::max(0.0, (config.vehicleSpeedKmh - 120.0) / 180.0) * 46.0;
+  const double baseDist = obsOncoming_ ? 68.0 : (obsSideTBone_ ? 0.0 : 44.0);
+  const double highSpeedExtra = obsSideTBone_ ? 0.0 : std::max(0.0, (config.vehicleSpeedKmh - 120.0) / 180.0) * 46.0;
   obsDist_ = baseDist + highSpeedExtra;
-  obsLat_ = (cfg.obstacle == "offsetBarrier") ? -0.62 : (cfg.obstacle == "rampWall" ? -0.58 : 0.0);
+  obsLat_ = (cfg.obstacle == "offsetBarrier") ? -0.62 : (cfg.obstacle == "rampWall" ? -0.58 : (obsSideTBone_ ? -14.0 : 0.0));
   obsVel_ = 0.0;
   obsPole_ = (cfg.obstacle == "rigidPole");
   obsRamp_ = (cfg.obstacle == "rampWall");
   obsBarrels_ = (cfg.obstacle == "fluidBarrels");
+  sideTrolleyX_ = -14.0;
+  sideTrolleyVel_ = 0.0;
   oncomingWheelSpin_ = 0.0;
   oncomingYawOffset_ = 0.0;
   oncomingYawRate_ = 0.0;
@@ -692,43 +695,41 @@ void CrashTestSession::buildObstacleVisuals() {
   static MaterialPtr yellowTrimMat = makePbrMat(0xf0b81c, 0.42, 0.12);
 
   if (config.obstacle == "rigidPole") {
-    // 1. Euro NCAP 254 mm diameter rigid pole (R = 0.127 m) on an anchored steel base plate with bolts and gussets
-    obsHalfW_ = 0.20;
-    obsHalfL_ = 0.20;
+    // 1. Euro NCAP 254 mm diameter rigid pole (R = 0.127 m) seated into a flush recessed asphalt foundation socket
+    obsHalfW_ = 0.16;
+    obsHalfL_ = 0.127;
 
-    // Concrete footing foundation with safety curb trim
-    auto plinth = make<Mesh>(boxGeometry(1.36, 0.16, 1.36), concreteDarkMat);
-    plinth->position.set(0, 0.08, 0);
-    plinth->receiveShadow = true;
-    auto curbF = make<Mesh>(boxGeometry(1.38, 0.10, 0.05), chevronMat);
-    curbF->position.set(0, 0.09, 0.69);
+    // Flush circular concrete foundation ring embedded cleanly into the asphalt (zero raised box slab clipping tires!)
+    auto flushRing = make<Mesh>(cylinderGeometry(0.42, 0.44, 0.014, 28), concreteDarkMat);
+    flushRing->position.set(0, 0.007, 0);
+    flushRing->receiveShadow = true;
 
-    // Heavy galvanized base plate with 8 anchor bolts
-    auto basePlate = make<Mesh>(boxGeometry(0.76, 0.06, 0.76), galvSteelMat);
-    basePlate->position.set(0, 0.19, 0);
-    basePlate->castShadow = true;
+    // Low-profile galvanized steel anchor flange collar with 8 recessed hex bolts
+    auto collar = make<Mesh>(cylinderGeometry(0.24, 0.25, 0.018, 24), galvSteelMat);
+    collar->position.set(0, 0.017, 0);
+    collar->receiveShadow = true;
     for (int b = 0; b < 8; b++) {
       const double a = (static_cast<double>(b) / 8.0) * 2.0 * PI + PI / 8.0;
-      auto bolt = make<Mesh>(cylinderGeometry(0.028, 0.028, 0.055, 6), boltSteelMat);
-      bolt->position.set(std::cos(a) * 0.30, 0.235, std::sin(a) * 0.30);
+      auto bolt = make<Mesh>(cylinderGeometry(0.016, 0.016, 0.018, 6), boltSteelMat);
+      bolt->position.set(std::cos(a) * 0.195, 0.028, std::sin(a) * 0.195);
       obstacleObj_->add(bolt);
     }
-    // 4 welded triangular stiffening gussets at the pole base
+    // 4 compact flush weld-tabs seated tightly around the 254 mm shaft base
     for (int g = 0; g < 4; g++) {
       const double a = g * PI * 0.5;
-      auto gusset = make<Mesh>(boxGeometry(0.04, 0.32, 0.22), darkSteelMat);
-      gusset->position.set(std::sin(a) * 0.18, 0.36, std::cos(a) * 0.18);
+      auto gusset = make<Mesh>(boxGeometry(0.024, 0.09, 0.075), darkSteelMat);
+      gusset->position.set(std::sin(a) * 0.155, 0.062, std::cos(a) * 0.155);
       gusset->rotation.y = a;
       gusset->castShadow = true;
       obstacleObj_->add(gusset);
     }
-    // The 254 mm steel pole itself with striped markings and top flange
-    auto pole = make<Mesh>(cylinderGeometry(0.127, 0.127, 2.86, 24), poleStripeMat);
-    pole->position.set(0, 1.62, 0);
+    // The 254 mm steel pole extending directly out of the flush socket with striped calibration markings and top cap
+    auto pole = make<Mesh>(cylinderGeometry(0.127, 0.127, 2.94, 24), poleStripeMat);
+    pole->position.set(0, 1.49, 0);
     pole->castShadow = true;
-    auto cap = make<Mesh>(cylinderGeometry(0.16, 0.16, 0.05, 18), darkSteelMat);
-    cap->position.set(0, 3.06, 0);
-    obstacleObj_->add(plinth, curbF, basePlate, pole, cap);
+    auto cap = make<Mesh>(cylinderGeometry(0.155, 0.155, 0.045, 18), darkSteelMat);
+    cap->position.set(0, 2.98, 0);
+    obstacleObj_->add(flushRing, collar, pole, cap);
 
   } else if (config.obstacle == "offsetBarrier") {
     // 2. Euro NCAP 40% ODB deformable barrier: aluminum honeycomb mounted on a heavy steel test trolley
@@ -779,6 +780,39 @@ void CrashTestSession::buildObstacleVisuals() {
       obstacleObj_->add(t);
     }
     obstacleObj_->add(sledBase, backPlate, ballast, honeycombBlock_, topChevron);
+
+  } else if (config.obstacle == "sideTBone") {
+    // Euro NCAP AE-MDB Moving Side-Impact Deformable Barrier Trolley approaching perpendicular from left flank (-X -> +X)!
+    obsHalfW_ = 0.85;
+    obsHalfL_ = 0.90;
+    auto sled = make<Mesh>(boxGeometry(2.25, 0.24, 1.72), galvSteelMat);
+    sled->position.set(-0.22, 0.34, 0.0);
+    sled->castShadow = true;
+    auto ballast = make<Mesh>(boxGeometry(1.30, 0.72, 1.56), darkSteelMat);
+    ballast->position.set(-0.62, 0.82, 0.0);
+    ballast->castShadow = true;
+    auto chevronSide = make<Mesh>(boxGeometry(2.15, 0.22, 1.76), chevronMat);
+    chevronSide->position.set(-0.22, 0.35, 0.0);
+    // 4 rubber trolley wheels
+    for (const double wx : {-0.98, 0.48}) {
+      for (const double wz : {-0.76, 0.76}) {
+        auto wh = make<Mesh>(cylinderGeometry(0.24, 0.24, 0.18, 16)->rotateX(PI * 0.5).shared_from_this(), darkSteelMat);
+        wh->position.set(wx, 0.24, wz);
+        wh->castShadow = true;
+        obstacleObj_->add(wh);
+      }
+    }
+    // Deformable AE-MDB aluminum honeycomb bumper block on the +X impact face (faces vehicle's left B-pillar!)
+    honeycombBlock_ = make<Group>();
+    honeycombBlock_->name = "crashtest:sideAemdbHoneycomb";
+    honeycombBlock_->position.set(0.88, 0.0, 0.0);
+    auto face = make<Mesh>(boxGeometry(0.50, 0.62, 1.68), honeycombMat);
+    face->position.set(0.25, 0.64, 0.0);
+    face->castShadow = true;
+    auto lowerLip = make<Mesh>(boxGeometry(0.18, 0.26, 1.68), yellowTrimMat);
+    lowerLip->position.set(0.54, 0.44, 0.0);
+    honeycombBlock_->add(face, lowerLip);
+    obstacleObj_->add(sled, ballast, chevronSide, honeycombBlock_);
 
   } else if (config.obstacle == "oncomingCar" || config.obstacle == "oncomingTruck") {
     // 3 & 4. Real Blender GLB oncoming vehicles (`golf4` / `bora` and `box_truck_12t`) with live `VehicleDamageRig`!
@@ -995,17 +1029,29 @@ void CrashTestSession::launch(Vehicle& v) {
   if (!active) return;
   v.teleport(ox_, oy_ + 0.06, oz_, yaw_);
   v.resetDrivetrain(true);
-  const double vms = config.vehicleSpeedKmh / 3.6;
-  v.vel = {fx_ * vms, 0.0, fz_ * vms};
-  v.speed = vms;
-  if (obsOncoming_) {
-    obsVel_ = config.obstacleSpeedKmh / 3.6;
-  } else {
+  if (obsSideTBone_) {
+    // Target vehicle sits stationary at impact zone while AE-MDB side barrier trolley charges broadside from left!
+    v.vel = {0.0, 0.0, 0.0};
+    v.speed = 0.0;
+    const double spdKmh = (config.obstacleSpeedKmh > 1.0) ? config.obstacleSpeedKmh : config.vehicleSpeedKmh;
+    sideTrolleyX_ = -14.0;
+    sideTrolleyVel_ = std::clamp(spdKmh, 15.0, 160.0) / 3.6;
+    obsLat_ = sideTrolleyX_;
     obsVel_ = 0.0;
+  } else {
+    const double vms = config.vehicleSpeedKmh / 3.6;
+    v.vel = {fx_ * vms, 0.0, fz_ * vms};
+    v.speed = vms;
+    if (obsOncoming_) {
+      obsVel_ = config.obstacleSpeedKmh / 3.6;
+    } else {
+      obsVel_ = 0.0;
+    }
   }
   launched = true;
   impacted = false;
   hitHandled_ = false;
+  impactStopPen_ = 0.0;
   prevVDist_ = 0.0;
   prevVLat_ = 0.0;
   prevObsDist_ = obsDist_;
@@ -1079,7 +1125,56 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
     }
   }
 
-  if (hitHandled_) return hits;
+  // Side T-Bone AE-MDB trolley rolling perpendicular from left flank (-X -> +X)
+  if (obsSideTBone_) {
+    if (launched && !impacted && sideTrolleyVel_ > 0.0) {
+      sideTrolleyX_ += sideTrolleyVel_ * h;
+      obsLat_ = sideTrolleyX_;
+    } else if (impacted && std::abs(sideTrolleyVel_) > 0.05) {
+      sideTrolleyX_ += sideTrolleyVel_ * h;
+      obsLat_ = sideTrolleyX_;
+      const double decel = 18.0 * h;
+      sideTrolleyVel_ = (sideTrolleyVel_ > 0.0) ? std::max(0.0, sideTrolleyVel_ - decel)
+                                                : std::min(0.0, sideTrolleyVel_ + decel);
+    }
+    if (obstacleObj_) {
+      obstacleObj_->position.set(ox_ + fx_ * obsDist_ + rx_ * obsLat_, oy_, oz_ + fz_ * obsDist_ + rz_ * obsLat_);
+    }
+    if (!hitHandled_) {
+      const double dx = v.pos[0] - ox_;
+      const double dz = v.pos[2] - oz_;
+      const double vLat = dx * rx_ + dz * rz_;
+      const double carHalfW = v.spec.width.value_or(1.76) * 0.5;
+      const double carH = std::clamp(v.spec.cgHeight * 2.55, 1.35, 3.60);
+      const double trolleyFrontX = sideTrolleyX_ + 1.48;  // leading honeycomb face
+      const double targetLeftX = vLat - carHalfW;
+      if (trolleyFrontX >= targetLeftX - 0.04 && sideTrolleyVel_ > 1.5) {
+        impacted = true;
+        hitHandled_ = true;
+        const double closing = sideTrolleyVel_;
+        const double trolleyMass = 1400.0;
+        const double vehMass = std::max(700.0, v.spec.mass);
+        const double massRatio = trolleyMass / (vehMass + trolleyMass);
+        const double dv = closing * massRatio;
+        const double j = vehMass * dv * 1.15;
+        const double wx = v.pos[0] - rx_ * carHalfW;
+        const double wz = v.pos[2] - rz_ * carHalfW;
+        v.applyImpulse(wx, v.pos[1] + carH * 0.42, wz, rx_ * j, 0.0, rz_ * j);
+        v.angVel[2] -= std::min(3.2, dv * 0.22);
+        sideTrolleyVel_ *= 0.22;
+        if (honeycombBlock_) {
+          honeycombBlock_->scale.x = std::clamp(1.0 - closing / 32.0, 0.35, 0.85);
+        }
+        hits.push_back(LocalImpact{
+            .lx = -carHalfW, .ly = std::min(1.05, carH * 0.46), .lz = 0.05,
+            .nx = 1.0, .ny = 0.0, .nz = 0.0,
+            .speed = closing, .impulse = j, .pole = false, .roof = false,
+            .geometry = ImpactGeometry::SideTBone, .contactWidth = 1.55,
+        });
+      }
+    }
+    return hits;
+  }
 
   // Project the player vehicle onto crash-test lane coordinates (swept-segment anti-tunneling for 200-300 km/h!)
   const double dx = v.pos[0] - ox_;
@@ -1088,6 +1183,26 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
   const double vLat = dx * rx_ + dz * rz_;
   const double carHalfL = v.spec.length.value_or(4.6) * 0.5;
   const double carHalfW = v.spec.width.value_or(1.76) * 0.5;
+
+  // Continuous post-impact hard non-penetration stop against fixed barriers/poles:
+  // prevents the vehicle COM from ever sliding past the rigid pole or clipping into the concrete wall after impact!
+  if (hitHandled_) {
+    if (!obsRamp_ && !obsBarrels_ && !obsOncoming_ && !obsSideTBone_) {
+      const bool stillOverlapping = std::abs(vLat - obsLat_) < (carHalfW + obsHalfW_);
+      const double maxNoseDist = (obsDist_ - obsHalfL_) + impactStopPen_;
+      const double pen = (vDist + carHalfL) - maxNoseDist;
+      if (stillOverlapping && pen > 0.0) {
+        v.pos[0] -= fx_ * pen;
+        v.pos[2] -= fz_ * pen;
+        const double vFwd = v.vel[0] * fx_ + v.vel[2] * fz_;
+        if (vFwd > 0.0) {
+          v.vel[0] -= fx_ * vFwd;
+          v.vel[2] -= fz_ * vFwd;
+        }
+      }
+    }
+    return hits;
+  }
 
   const double prevGapZ = hasPrevDist_ ? ((stepStartObsDist - obsHalfL_) - (prevVDist_ + carHalfL)) : 1e9;
   const double gapZ = (obsDist_ - obsHalfL_) - (vDist + carHalfL);
@@ -1109,8 +1224,33 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
     if (closing > 1.5) {
       impacted = true;
       hitHandled_ = true;
-      // Prevent hyper-velocity (200-300 km/h) tunneling past rigid barriers during a single physics tick
-      if (gapZ < -0.04 && !obsRamp_ && !obsBarrels_) {
+      // Prevent hyper-velocity (200-300 km/h) tunneling past rigid barriers during a single physics tick,
+      // and calibrate post-impact rigid-body crush allowance so the pole/wall sits cleanly against the crumpled pocket!
+      if (!obsRamp_ && !obsBarrels_ && !obsOncoming_) {
+        const double normV = std::min(1.45, closing / 19.0);
+        const double hyperT = (closing > 28.0) ? std::clamp((closing - 28.0) / 55.3, 0.0, 1.0) : 0.0;
+        const double lenScale = std::clamp((carHalfL * 2.0) / 4.68, 0.72, 1.55);
+        if (obsPole_) {
+          // Match rigid-body nose embed to the JBeam pole pocket depth so the pole always hugs the bent V-bumper!
+          const double estPoleDepth =
+              (hyperT > 0.0) ? ((0.96 + 1.54 * std::pow(hyperT, 0.78)) * lenScale) : (0.64 * std::pow(normV, 1.15) * lenScale);
+          impactStopPen_ = std::clamp(estPoleDepth * 0.82, 0.06, carHalfL * 0.66);
+        } else {
+          const double estWallDepth =
+              (hyperT > 0.0) ? ((0.80 + 1.62 * std::pow(hyperT, 0.80)) * lenScale) : (0.50 * std::pow(normV, 1.20) * lenScale);
+          impactStopPen_ = std::clamp(estWallDepth * 0.55, 0.04, carHalfL * 0.55);
+        }
+        const double maxNoseDist = (obsDist_ - obsHalfL_) + impactStopPen_;
+        const double overPen = (vDist + carHalfL) - maxNoseDist;
+        if (overPen > 0.0) {
+          v.pos[0] -= fx_ * overPen;
+          v.pos[2] -= fz_ * overPen;
+        } else if (gapZ < -0.04) {
+          const double pushBack = -gapZ - 0.02;
+          v.pos[0] -= fx_ * pushBack;
+          v.pos[2] -= fz_ * pushBack;
+        }
+      } else if (gapZ < -0.04 && !obsRamp_ && !obsBarrels_) {
         const double pushBack = -gapZ - 0.02;
         v.pos[0] -= fx_ * pushBack;
         v.pos[2] -= fz_ * pushBack;
@@ -1151,7 +1291,14 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
                                    .speed = closing * 0.58, .impulse = v.spec.mass * closing * 0.48});
       } else {
         // Head-on / offset collision with rigid barrier, ODB honeycomb, or oncoming GLB traffic
-        const double massRatio = (config.obstacle == "oncomingCar") ? 0.52 : (config.obstacle == "oncomingTruck" ? 0.86 : 1.0);
+        // Multi-vehicle momentum scaling (supports Polo III, Passat, Kastenwagen, Citaro Bus, Actros Truck!)
+        const double vehMass = std::max(700.0, v.spec.mass);
+        double massRatio = 1.0;
+        if (config.obstacle == "oncomingCar") {
+          massRatio = 1480.0 / (vehMass + 1480.0);
+        } else if (config.obstacle == "oncomingTruck") {
+          massRatio = 11800.0 / (vehMass + 11800.0);
+        }
         const double dv = closing * massRatio;
         const double j = v.spec.mass * dv * 1.12;
         const double wx = v.pos[0] + fx_ * carHalfL + rx_ * localHitX;
@@ -1254,6 +1401,7 @@ void CrashTestSession::stop() {
   impacted = false;
   hitHandled_ = false;
   obsOncoming_ = false;
+  obsSideTBone_ = false;
   config.timeScale = 1.0;
   root->clear();
   barrels_.clear();

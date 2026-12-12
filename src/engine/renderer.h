@@ -137,6 +137,31 @@ class Renderer {
       shadowDrawn = false;
     }
   } info;
+  /** Lightweight GL state, layout-cache, buffer, texture, and uniform deduplication counters. */
+  struct PerfStats {
+    uint64_t layoutHits = 0;
+    uint64_t layoutRecomputes = 0;
+    uint64_t bufferAllocations = 0;
+    uint64_t bufferSubDataUploads = 0;
+    uint64_t texAllocations = 0;
+    uint64_t texSubImageUploads = 0;
+    uint64_t programBinds = 0;
+    uint64_t programSkips = 0;
+    uint64_t vaoBinds = 0;
+    uint64_t vaoSkips = 0;
+    uint64_t textureBinds = 0;
+    uint64_t textureSkips = 0;
+    uint64_t activeTextureCalls = 0;
+    uint64_t frameUniformPasses = 0;
+    uint64_t frameUniformSkips = 0;
+    uint64_t materialUniformPasses = 0;
+    uint64_t materialUniformSkips = 0;
+    uint64_t uniformCalls = 0;
+    uint64_t uniformSkips = 0;
+    uint64_t stateCalls = 0;
+    uint64_t stateSkips = 0;
+    void reset() { *this = PerfStats{}; }
+  } perfStats;
   // --- 2.6 lane perf ---
   /**
    * opaque draws in the order front to back within each program (true), so that the depth test throws away what a

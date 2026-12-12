@@ -1,11 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/meshacc.ts @ v1.7.7 (+17: the map pipeline of the original's working tree)
 /**
- * Geometry accumulation per map tile – the generators' side (docs/EDITOR.md 6.1 `worldgen`: the
- * original's map mesher brought into the game, so that a road changed in the editor can be made anew).
+ * Per-tile indexed geometry accumulator (`MeshAcc`, `TileData`, `TileSet`), thread-local
+ * Tile v3 triangle-ownership scoping (`OwnerScope`), and tile-sorted primitive builders
+ * (`addBand`, `addQuad`, `addTriangles`) in `namespace fs::gen`.
  *
- * The names are the original's; everything of `worldgen` lives in fs::gen, since several of the
- * generators' names meet names the game has.
+ * Pipeline role & callers (10 source files + 9 tests):
+ * - Shared geometry backend for every procedural generator in `src/worldgen/` (`roadmesh`,
+ *   `streetpaint`, `median`, `parking`, `roadside`, `tunnel`, `buildings`, `facadedetail`)
+ *   and live editor tile regeneration (`editor/tools/roadregen.h`, `streetthings.cpp`).
+ *
+ * Winding, tiling & ownership invariants:
+ * - `MeshAcc::tri()` computes the cross-product face normal, silently drops degenerate
+ *   triangles (`|cross|^2 < 1e-12`), and automatically swaps `(b, c)` if `cross · (nx, ny, nz) < 0`
+ *   so outward/upward winding is guaranteed regardless of input ribbon orientation.
+ * - Each emitted triangle appends `currentOwner()` (set via RAII `OwnerScope` using `world/tileown.h`
+ *   parity-encoded road/junction IDs or 64-bit OSM building IDs) to `MeshAcc::own`.
+ * - `addBand()` / `addQuad()` / `addTriangles()` assign each primitive to the tile containing
+ *   its XZ centroid (`TileSet::at`), sharing vertices along a ribbon inside a tile and breaking
+ *   cleanly across 500 m tile boundaries.
  */
 #pragma once
 

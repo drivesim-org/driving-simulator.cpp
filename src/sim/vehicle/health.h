@@ -17,6 +17,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -101,6 +102,7 @@ struct VehicleHealth {
   std::array<bool, 4> lampKilled{false, false, false, false};  // 0=FL, 1=FR, 2=RL, 3=RR broken corner lamp
   double wheelWobblePhase = 0.0;                     // rad wheel-rotation phase driving bent-wheel steer wobble
   double windscreenCrack = 0.0;                      // 0..1
+  bool airbagDeployed = false;                       // deployed driver steering-wheel SRS airbag (>35 km/h frontal)
   bool fluidLeakCoolant = false;
   bool fluidLeakOil = false;
 
@@ -115,6 +117,18 @@ struct VehicleHealth {
 
   /** Restore every component, temperature, fluid level, suspension corner, and body zone to factory new. */
   void repairAll();
+  /** Alias for `repairAll()` used when switching `damageMode` to `"off"`. */
+  void reset() { repairAll(); }
+
+  /** Subsystem workshop repairs (3.0.0 Vehicle Health & Diagnostics GUI). */
+  void repairTyres();
+  void repairBrakes();
+  void repairClutch();
+  void repairCoolingAndOil();
+  void repairBodyAndSuspension();
+
+  /** Recompute aggregate damage and warning flags after partial repairs or state mutations. */
+  void recomputeSummary();
 
   /** Apply a localized impact (from scenery, traffic, oncoming obstacle, or rollover) and update damage/broken parts. */
   void applyImpact(const LocalImpact& imp, double vehicleLength = 4.6, double vehicleWidth = 1.78, double vehicleHeight = 1.46);

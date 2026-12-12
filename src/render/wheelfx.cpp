@@ -7,10 +7,22 @@
 
 #include "engine/renderer.h"
 
+/**
+ * @file wheelfx.cpp
+ * Implementation of `WheelFx` (point-sprite shaders, emission rate laws,
+ * deterministic mulberry32 spawning, kinematic drag/gravity, and active-prefix
+ * GPU buffer compaction).
+ */
 namespace fs {
 
 namespace {
 
+/**
+ * Perspective point-sprite vertex shader for wheel smoke, dust, and road spray.
+ * Scales world diameter `aSize` into pixels via `projectionMatrix[1][1] * 0.5 * uViewH
+ * / max(-mvPosition.z, 0.1)`, clamped to `160 px` (larger than `WaterSpray`'s 96 px
+ * cap so billowing tyre smoke and dust clouds stay volumetrically soft up close).
+ */
 const char* const FX_VERT = R"GLSL(
 attribute float aSize;
 attribute vec4 aTint;
@@ -25,6 +37,12 @@ void main() {
   #include <fog_vertex>
 })GLSL";
 
+/**
+ * Soft-cloud fragment shader for wheel plumes.
+ * Discards outside the unit disc (`r = dot(d, d) > 1`), applies quartic radial
+ * falloff `(1 - r)^2` for smooth billowing puff edges without a sprite texture,
+ * tints RGB by ambient `uLight`, and applies tone mapping, sRGB encoding, and fog.
+ */
 const char* const FX_FRAG = R"GLSL(
 uniform float uLight;
 varying vec4 vTint;
@@ -46,6 +64,13 @@ constexpr double THICK[3] = {0.34, 0.3, 0.2};
 
 }  // namespace
 
+/**
+ * Allocate dynamic GPU buffers (`position`, `aSize`, `aTint`) and configure the
+ * transparent, depth-test-only (`depthWrite = false`), fogged `Points` mesh at
+ * `renderOrder = 3` (drawn after `SkidMarks` and `WaterSpray` at order `2`, before
+ * vehicle glass at `5` and rain at `10`). An `onBeforeRender` callback keeps
+ * `uViewH` aligned with the active render-target height on every pass.
+ */
 WheelFx::WheelFx(int capacityIn) : capacity(capacityIn) {
   pool_.resize(static_cast<size_t>(capacity));
   pos_ = attr(std::vector<float>(static_cast<size_t>(capacity) * 3, 0.0f), 3);
@@ -69,6 +94,7 @@ WheelFx::WheelFx(int capacityIn) : capacity(capacityIn) {
   points->onBeforeRender = [viewH](Renderer& renderer, Scene&, Camera&) { viewH->value = static_cast<double>(renderer.bufferHeight()); };
 }
 
+/** Advance private mulberry32 PRNG and return a deterministic value in `[0, 1)`. */
 double WheelFx::draw() {
   // (mulberry32)
   seed_ += 0x6D2B79F5u;
@@ -108,6 +134,24 @@ void WheelFx::emit(const Particle& p) {
   *slot = p;
 }
 
+/**
+ * Step wheel particle emission, advection, active-prefix compaction, and partial
+ * GPU buffer uploads for one frame (`h = clamp(dt, 0, 0.1) s`).
+ *
+ * Emission kinematics (vehicle forward direction is `(-sin yaw, -cos yaw)`):
+ *  - Each puff inherits a kind-specific fraction `keep` of vehicle velocity
+ *    (`0.45` road spray, `0.20` dust, `0.12` tyre smoke) plus lateral turbulence `side`.
+ *  - `kind = 0` (smoke): buoyant upward drift (`vy 0.5..1.4`), long life (`1.3..2.4 s`),
+ *    expands from `0.3..0.45 m` to `1.7..2.9 m`, slows gently in air (`drag = exp(-2.2*h)`,
+ *    vertical damping `exp(-0.9*h)`).
+ *  - `kind = 1` (dust): speed-scaled rise and widest expansion (`size1` up to `4.9 m`
+ *    at 40 m/s), lingers (`1.5..2.9 s`) with the same air suspension as smoke.
+ *  - `kind = 2` (spray mist): short-lived (`0.5..1.0 s`), finer puffs (`0.2..0.9+ m`),
+ *    lighter drag (`exp(-1.6*h)`) and downward settling gravity (`-4.5 m/s^2`).
+ *
+ * Alpha envelope: fast fade-in `min(1, t * 6)` multiplied by linear fade-out `(1 - t)`.
+ * Fast-path: returns immediately without touching GPU buffers when `live_ == 0`.
+ */
 void WheelFx::update(double dt, const Input* in) {
   const double h = std::isfinite(dt) && dt > 0 ? std::min(dt, 0.1) : 0;
   if (in && h > 0) {
@@ -217,6 +261,7 @@ void WheelFx::update(double dt, const Input* in) {
   points->visible = n > 0;
 }
 
+/** Reset particle pool, deterministic PRNG seed (`0x2600c`), emission carries, and hide `points`. */
 void WheelFx::clear() {
   live_ = 0;
   next_ = 0;

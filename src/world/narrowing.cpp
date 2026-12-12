@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/narrowing.ts @ v1.7.7
+/**
+ * Implementation of OSM traffic-calming build-out extraction (`buildOutEntries`).
+ *
+ * Converts `bump` features tagged `traffic_calming=choker|chicane` into stride-5 `EdgeJson::bo`
+ * records: default length 5 m (clamped to `[1.5, 20]` m), chicanes staggered at `s +/- 0.8*len`
+ * on opposite kerbs, symmetric chokers paired (`BO_PAIRED`) at station `s`, with optional
+ * beacon (`BO_BEACON`), bare (`BO_BARE`), and no-tree (`BO_NO_TREE`) flags.
+ */
 #include "world/narrowing.h"
 
 #include <utility>

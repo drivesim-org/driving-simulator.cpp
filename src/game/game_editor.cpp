@@ -1917,10 +1917,14 @@ void Game::editorFrame() {
     const bool phFull = phTier >= PolyHavenTier::Simplified;
     const bool phNormals = skinmat::detailed() && phTier == PolyHavenTier::Full;
     const double effRadius = effectivePolyHavenRadius(settings);
-    // Deterministic per-map seed for consistent Poly Haven material & tree assignment
+    // Deterministic per-map seed for consistent Poly Haven material & tree assignment (with optional user worldSeed override)
     uint32_t mapSeed = 2166136261u;
     for (unsigned char ch : settings.region) {
       mapSeed ^= ch;
+      mapSeed *= 16777619u;
+    }
+    if (settings.worldSeed != 0) {
+      mapSeed ^= static_cast<uint32_t>(settings.worldSeed) * 2654435761u;
       mapSeed *= 16777619u;
     }
     static const Game* phLastGame = nullptr;
@@ -1986,14 +1990,18 @@ void Game::editorFrame() {
     const bool simplifyTex = phone || phTier == PolyHavenTier::Simplified || phTier == PolyHavenTier::Selective;
     ed::phWorldMaintain(wantLook, effRadius, simplifyTex, nowSec, radiusMoved);
     // --- 2.8.0 / 3.0.0: end ---
+    const bool wantWinAtlas = phFull || (wantLook && (settings.quality == "high" || settings.quality == "ultra" || settings.quality == "nomercy"));
+    TexturePtr winAtlasTex, winMaskTex;
+    const bool haveWinAtlas = wantWinAtlas && TileManager::sharedWindowAtlas(winAtlasTex, winMaskTex);
     const uint64_t now = ed::lookVersion() * 1000003ull + patch::Assets::get().version * 4 + ed::phWorldVersion() * 1009ull +
                          static_cast<uint64_t>(phTier) * 17ull + (lookNormals ? 1ull : 0ull) + (wantLook ? 3ull : 0ull) +
+                         (haveWinAtlas ? 7ull : 0ull) + TileManager::sharedWindowAtlasVersion() * 31ull +
                          static_cast<uint64_t>(mapSeed % 97u) * 257ull;
     if (app.tiles->lookOf != now) {
       app.tiles->lookOf = now;
       const ed::LookSpec spec = wantLook ? ed::lookSpec(lookNormals) : ed::LookSpec{};
       const std::string had = app.tiles->look() ? app.tiles->look()->key : std::string();
-      if (spec.empty()) {
+      if (spec.empty() && !haveWinAtlas) {
         if (!had.empty()) app.tiles->setLook(nullptr);
       } else {
         auto look = std::make_shared<TileLook>();
@@ -2001,6 +2009,11 @@ void Game::editorFrame() {
         look->seed = static_cast<double>((mapSeed % 997u) + 1u);
         look->selectiveCourtyard = (phTier == PolyHavenTier::Selective);
         look->courtyardRadius = 26.0;
+        if (haveWinAtlas) {
+          look->winAtlas = winAtlasTex;
+          look->winMask = winMaskTex;
+          look->key += "|win4x2";
+        }
         const auto slot = [](const ed::LookSpec::Use& u, TileLook::Slot& into) {
           into.colour = AssetModels::get().texture(u.asset);
           into.metres = u.metres;

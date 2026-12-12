@@ -48,6 +48,7 @@ struct GoneRoads;
 
 class Traffic;
 struct TrafficCar;
+struct SelfDriving;
 struct PlayerSnapshot;
 
 /** The kinds of emergency vehicle (EM.POLICE …). */
@@ -129,12 +130,34 @@ class Emergencies {
   const double every;
   /** the share of the traffic's new cars that are police cars on patrol */
   double patrolShare = 0.015;
-  /** whether the player's driving is judged (not on a demonstration drive: the automatic driver does not make way) */
+  /** whether the player's driving is judged (off during demonstration drives) */
   bool judging = true;
 
   struct Lead {
     double gap = JS_INF;
     double v = 0;
+  };
+
+  /**
+   * Side-effect-free yield advisory for an external driver (e.g. AutoDriver)
+   * reacting to active emergency vehicles with blue lights and siren.
+   */
+  struct WayAdvice {
+    bool active = false;
+    /** speed ceiling while yielding (m/s; JS_INF = unchanged) */
+    double cap = JS_INF;
+    /** true when the vehicle should pull aside and come to a halt */
+    bool wantsStop = false;
+    /** true when the vehicle must wait before the upcoming junction stop line */
+    bool junctionHold = false;
+    /** distance ahead of the front bumper to the stop line when junctionHold is true (m) */
+    double stopDist = JS_INF;
+    /** target lateral offset across the current lane (m, + = left, - = right) */
+    double side = 0;
+    /** true when forming a multi-lane emergency corridor (Rettungsgasse, § 11 Abs. 2 StVO) */
+    bool corridor = false;
+    /** true when an emergency vehicle is held up directly behind and cannot squeeze past */
+    bool blockedBehind = false;
   };
 
   /** `every`: a call every so many seconds (for trying it out: ?emergency=<seconds>), 0 for every few minutes. */
@@ -144,6 +167,15 @@ class Emergencies {
 
   /** Called by the traffic at the start of its step: calls begin and end, and everybody works out how to make way. */
   void update(double dt, const PlayerState& player);
+
+  /**
+   * Compute yield / Rettungsgasse / junction-hold advice for a vehicle (such as
+   * the autopilot) without mutating traffic state. `currentSide` is its current
+   * lateral offset across its lane (m, + = left); `stuckT` is how long an
+   * emergency vehicle has been blocked directly behind it (s); `maxBrake` is
+   * the maximum safe emergency deceleration available on the current surface (m/s²).
+   */
+  WayAdvice adviceFor(const SelfDriving& car, double currentSide, double stuckT = 0, double maxBrake = 4.5);
 
   /**
    * The speed a car wants (m/s), given what it would want otherwise (`v0`)

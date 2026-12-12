@@ -452,6 +452,698 @@ void arrow(G g, double cx, double cy, double len, double angle, const char* colo
 // ---- 2.2 (the world editor): shields and boards whose words the map – or the player – gives
 
 const char* const GREEN = "#1f7a3d";
+const char* const NEON_GOST = "#d4ff00";
+const char* const POLISH_YELLOW = "#ffd000";
+
+void board(G g, double x, double y, double w, double h, const char* edge, const char* fill);
+void panelWords(G g, const std::vector<std::string>& lines, double x, double y, double w, double h, const char* color);
+std::vector<std::string> guideLines(const std::string& arg);
+
+/** Draw a warning plate: either equilateral triangle (Vienna Convention) or 45-deg diamond (US MUTCD). */
+void styledWarningPlate(G g, double x, double y, double w, double h, const CountrySignStyle& style, bool withNeonFrame) {
+  double px = x, py = y, pw = w, ph = h;
+  if (withNeonFrame) {
+    const double rad = jsMin(w, h) * 0.08;
+    g.fillStyle(BLACK);
+    rrect(g, x, y, w, h, rad);
+    g.fill();
+    const double rim = jsMax(1.5, jsMin(w, h) * 0.028);
+    g.fillStyle(NEON_GOST);
+    rrect(g, x + rim, y + rim, w - 2 * rim, h - 2 * rim, jsMax(1.0, rad - rim));
+    g.fill();
+    // Inset warning triangle nicely inside the neon yellow-green GOST backing plate
+    const double padX = w * 0.10;
+    const double padY = h * 0.11;
+    px = x + padX;
+    py = y + padY;
+    pw = w - 2 * padX;
+    ph = h - 2 * padY;
+  }
+  if (style.warningDiamond) {
+    const double cx = px + pw / 2;
+    const double cy = py + ph / 2;
+    const double rx = pw * 0.48;
+    const double ry = ph * 0.48;
+    g.fillStyle(style.warningFill);
+    poly(g, {cx, cy - ry, cx + rx, cy, cx, cy + ry, cx - rx, cy});
+    g.strokeStyle(style.warningBorder);
+    g.lineWidth(jsMax(2.0, jsMin(pw, ph) * 0.045));
+    g.beginPath();
+    g.moveTo(cx, cy - ry * 0.87);
+    g.lineTo(cx + rx * 0.87, cy);
+    g.lineTo(cx, cy + ry * 0.87);
+    g.lineTo(cx - rx * 0.87, cy);
+    g.closePath();
+    g.stroke();
+    return;
+  }
+  g.fillStyle(style.warningBorder);
+  g.beginPath();
+  g.moveTo(px + pw / 2, py);
+  g.lineTo(px + pw, py + ph);
+  g.lineTo(px, py + ph);
+  g.closePath();
+  g.fill();
+  const double k = 0.175;
+  g.fillStyle(style.warningFill);
+  g.beginPath();
+  g.moveTo(px + pw / 2, py + ph * k * 1.28);
+  g.lineTo(px + pw * (1 - k * 0.92), py + ph * (1 - k * 0.54));
+  g.lineTo(px + pw * k * 0.92, py + ph * (1 - k * 0.54));
+  g.closePath();
+  g.fill();
+}
+
+/** Crisp architectural town skyline silhouette (for Polish D-42, Czech IS 12a, Baltic built-up signs). */
+void drawTownSkyline(G g, double x, double y, double w, double h, const char* color) {
+  g.fillStyle(color);
+  // Ground baseline
+  g.fillRect(x + w * 0.04, y + h * 0.86, w * 0.92, h * 0.12);
+  // Left house with pitched roof
+  g.fillRect(x + w * 0.08, y + h * 0.48, w * 0.16, h * 0.40);
+  poly(g, {x + w * 0.06, y + h * 0.49, x + w * 0.16, y + h * 0.24, x + w * 0.26, y + h * 0.49});
+  // Mid-left tall apartment block
+  g.fillRect(x + w * 0.27, y + h * 0.26, w * 0.15, h * 0.62);
+  // Center church tower & spire
+  g.fillRect(x + w * 0.46, y + h * 0.34, w * 0.09, h * 0.54);
+  poly(g, {x + w * 0.45, y + h * 0.35, x + w * 0.505, y + h * 0.06, x + w * 0.56, y + h * 0.35});
+  // Mid-right house with pitched roof
+  g.fillRect(x + w * 0.58, y + h * 0.44, w * 0.16, h * 0.44);
+  poly(g, {x + w * 0.56, y + h * 0.45, x + w * 0.66, y + h * 0.22, x + w * 0.76, y + h * 0.45});
+  // Right factory / hall + chimney
+  g.fillRect(x + w * 0.77, y + h * 0.46, w * 0.15, h * 0.42);
+  g.fillRect(x + w * 0.86, y + h * 0.16, w * 0.04, h * 0.32);
+}
+
+/** Crisp motorway overpass pictogram (Zeichen 330.1 / GOST 5.1 / CH 4.01 / PL D-9 / FR C207). */
+void drawMotorwayIcon(G g, double x, double y, double w, double h, const char* bg, const char* ink, bool endSlash) {
+  board(g, x, y, w, h, ink, bg);
+  const double cx = x + w / 2;
+  g.fillStyle(ink);
+  // Left carriageway perspective trapezoid
+  poly(g, {x + w * 0.17, y + h * 0.86, x + w * 0.43, y + h * 0.86, x + w * 0.46, y + h * 0.16, x + w * 0.35, y + h * 0.16});
+  // Right carriageway perspective trapezoid
+  poly(g, {x + w * 0.57, y + h * 0.86, x + w * 0.83, y + h * 0.86, x + w * 0.65, y + h * 0.16, x + w * 0.54, y + h * 0.16});
+  // Overpass bridge cutout & white deck
+  g.fillStyle(bg);
+  g.fillRect(x + w * 0.12, y + h * 0.38, w * 0.76, h * 0.16);
+  g.fillStyle(ink);
+  g.fillRect(x + w * 0.13, y + h * 0.41, w * 0.74, h * 0.10);
+  // Bridge abutment pillars
+  g.fillRect(x + w * 0.15, y + h * 0.49, w * 0.08, h * 0.12);
+  g.fillRect(x + w * 0.77, y + h * 0.49, w * 0.08, h * 0.12);
+  (void)cx;
+  if (endSlash) {
+    g.strokeStyle(RED);
+    line(g, jsMin(w, h) * 0.11, {x + w * 0.12, y + h * 0.88, x + w * 0.88, y + h * 0.12});
+  }
+}
+
+/** Crisp pedestrian crossing sign (Zeichen 350 / PL D-6 / GOST 5.19.1 with neon yellow-green border / US W11-2). */
+void drawCrosswalkSign(G g, double x, double y, double w, double h, const CountrySignStyle& style, bool mirror) {
+  if (style.warningDiamond) {
+    // US MUTCD yellow-green/yellow pedestrian crossing diamond
+    CountrySignStyle pedStyle = style;
+    pedStyle.warningFill = "#d8e800";
+    styledWarningPlate(g, x, y, w, h, pedStyle, false);
+    glyphIn(g, person, x + w * 0.28, y + h * 0.24, w * 0.44, h * 0.52, BLACK, mirror);
+    return;
+  }
+  double ix = x, iy = y, iw = w, ih = h;
+  if (style.neonCrosswalkBorder) {
+    // GOST R 52290: unmistakable fluorescent yellow-green outer plate around blue 5.19.1 sign
+    const double rad = jsMin(w, h) * 0.07;
+    g.fillStyle(BLACK);
+    rrect(g, x, y, w, h, rad);
+    g.fill();
+    const double rim = jsMax(1.5, jsMin(w, h) * 0.025);
+    g.fillStyle(NEON_GOST);
+    rrect(g, x + rim, y + rim, w - 2 * rim, h - 2 * rim, jsMax(1.0, rad - rim));
+    g.fill();
+    const double pad = jsMin(w, h) * 0.135;
+    ix = x + pad;
+    iy = y + pad;
+    iw = w - 2 * pad;
+    ih = h - 2 * pad;
+  }
+  // Blue square with crisp white rim
+  board(g, ix, iy, iw, ih, WHITE, style.crosswalkBg);
+  // White equilateral triangle inside
+  g.fillStyle(WHITE);
+  poly(g, {ix + iw * 0.50, iy + ih * 0.13, ix + iw * 0.88, iy + ih * 0.86, ix + iw * 0.12, iy + ih * 0.86});
+  // Black zebra bars along the base of the triangle
+  g.fillStyle(BLACK);
+  for (int i = 0; i < 5; i++) {
+    const double bx = ix + iw * (0.24 + i * 0.115);
+    const double bw = iw * 0.07;
+    g.fillRect(bx, iy + ih * 0.72, bw, ih * 0.10);
+  }
+  // Striding pedestrian above the zebra stripes
+  glyphIn(g, person, ix + iw * 0.34, iy + ih * 0.33, iw * 0.32, ih * 0.40, BLACK, mirror);
+}
+
+/** Crisp living-street / residential-yard sign (DE 325.1 / PL D-40 / RU GOST 5.21). */
+void drawLivingStreetSign(G g, double x, double y, double w, double h, bool endSlash) {
+  board(g, x, y, w, h, WHITE, BLUE);
+  g.fillStyle(WHITE);
+  // House on left
+  g.fillRect(x + w * 0.10, y + h * 0.36, w * 0.24, h * 0.46);
+  poly(g, {x + w * 0.07, y + h * 0.38, x + w * 0.22, y + h * 0.16, x + w * 0.37, y + h * 0.38});
+  // Adult + child playing ball in center
+  glyphIn(g, person, x + w * 0.38, y + h * 0.30, w * 0.20, h * 0.52, WHITE);
+  glyphIn(g, person, x + w * 0.54, y + h * 0.48, w * 0.14, h * 0.34, WHITE);
+  // Car on right
+  glyphIn(g, car, x + w * 0.68, y + h * 0.44, w * 0.24, h * 0.38, WHITE);
+  if (endSlash) {
+    g.strokeStyle(RED);
+    line(g, jsMin(w, h) * 0.11, {x + w * 0.10, y + h * 0.88, x + w * 0.90, y + h * 0.12});
+  }
+}
+
+/** Crisp town-entry / town-exit sign (DE 310, PL E-17a+D-42, RU 5.23.1, CH, FR EB10, AT, NL, GB, US). */
+void drawTownSign(G g, const std::string& base, const std::string& arg, double x, double y, double w, double h, const CountrySignStyle& style) {
+  const std::vector<std::string> parts = split(arg, "|");
+  const std::string l1 = !parts.empty() && !parts[0].empty() ? parts[0] : std::string(style.plateCode);
+  const std::string l2 = parts.size() > 1 ? parts[1] : "";
+  const bool isExit = (base == "311");
+  const double cx = x + w / 2;
+  const double cy = y + h / 2;
+
+  if (style.family == CountrySignFamily::Polish) {
+    // Poland: iconic green E-17a plate (upper 64%) + white D-42 built-up skyline plate (lower 36%)
+    const double hTop = h * 0.63;
+    const double hBot = h - hTop;
+    board(g, x, y, w, hTop, WHITE, style.townEntryBg);
+    text(g, l1, cx, y + hTop * 0.52, w * 0.86, hTop * 0.46, style.townEntryInk);
+    panel(g, x, y + hTop, w, hBot);
+    drawTownSkyline(g, x + w * 0.08, y + hTop + hBot * 0.10, w * 0.84, hBot * 0.80, BLACK);
+    if (isExit) {
+      g.strokeStyle(RED);
+      line(g, h * 0.09, {x + w * 0.06, y + h * 0.92, x + w * 0.94, y + h * 0.08});
+    }
+    return;
+  }
+
+  // Outer border & background plate
+  const double rad = jsMin(w, h) * 0.07;
+  g.fillStyle(style.townEntryBorder);
+  rrect(g, x, y, w, h, rad);
+  g.fill();
+  const double b = jsMax(3.0, jsMin(w, h) * (style.family == CountrySignFamily::French ? 0.085 : 0.055));
+  g.fillStyle(style.townEntryBg);
+  rrect(g, x + b, y + b, w - 2 * b, h - 2 * b, jsMax(1.0, rad - b));
+  g.fill();
+
+  if (style.family == CountrySignFamily::GostCis) {
+    // GOST 5.23.1: crisp white inner plate with thin black secondary hairline & crisp town name
+    g.strokeStyle(BLACK);
+    g.lineWidth(jsMax(1.2, h * 0.02));
+    rrect(g, x + b * 1.45, y + b * 1.45, w - 2.9 * b, h - 2.9 * b, jsMax(1.0, rad - b));
+    g.stroke();
+    text(g, l1, cx, cy, w * 0.84, h * 0.38, style.townEntryInk);
+  } else if (style.townHasSkyline) {
+    // CZ / SK / BE / DK / Baltics: town name above crisp built-up skyline
+    text(g, l1, cx, y + h * 0.34, w * 0.84, h * 0.32, style.townEntryInk);
+    drawTownSkyline(g, x + w * 0.14, y + h * 0.56, w * 0.72, h * 0.34, style.townEntryInk);
+  } else if (style.family == CountrySignFamily::German) {
+    if (!isExit) {
+      text(g, l1, cx, !l2.empty() ? y + h * 0.38 : cy, w * 0.86, h * 0.33, style.townEntryInk);
+      if (!l2.empty()) text(g, l2, cx, y + h * 0.72, w * 0.84, h * 0.17, style.townEntryInk);
+    } else {
+      g.fillStyle(BLACK);
+      g.fillRect(x + b, cy - 1.5, w - 2 * b, 3.0);
+      text(g, l1, cx, y + h * 0.72, w * 0.86, h * 0.28, style.townEntryInk);
+    }
+  } else {
+    text(g, l1, cx, !l2.empty() ? y + h * 0.40 : cy, w * 0.84, h * 0.35, style.townEntryInk);
+    if (!l2.empty()) text(g, l2, cx, y + h * 0.73, w * 0.80, h * 0.16, style.townEntryInk);
+  }
+
+  if (isExit) {
+    g.strokeStyle(RED);
+    line(g, h * 0.085, {x + w * 0.08, y + h * 0.90, x + w * 0.92, y + h * 0.10});
+  }
+}
+
+/** Crisp border-crossing country welcome plaque ("border:<ISO>"). */
+void drawBorderWelcomeSign(G g, const std::string& iso, double x, double y, double w, double h) {
+  const CountryRules& cr = countryRulesFor(iso);
+  const double cx = x + w / 2;
+  const std::string up = cr.iso;
+  const bool euMember = oneOf(up, {"DE", "PL", "CZ", "SK", "AT", "FR", "NL", "BE", "DK", "LT", "LV", "EE"});
+  if (euMember) {
+    board(g, x, y, w, h, WHITE, BLUE);
+    // 12 golden EU stars arranged in a ring around the country name
+    const double rx = w * 0.34;
+    const double ry = h * 0.35;
+    const double cy = y + h * 0.50;
+    const double sr = jsMin(w, h) * 0.042;
+    g.fillStyle("#ffd500");
+    for (int i = 0; i < 12; i++) {
+      const double a = (i * PI * 2.0) / 12.0 - PI / 2.0;
+      wheel(g, cx + std::cos(a) * rx, cy + std::sin(a) * ry, sr);
+    }
+    text(g, cr.name, cx, cy, w * 0.54, h * 0.24, WHITE);
+  } else if (up == "CH") {
+    board(g, x, y, w, h, WHITE, RED);
+    // Swiss cross on left + country label
+    const double sx = x + w * 0.22;
+    const double sy = y + h * 0.50;
+    const double arm = jsMin(w, h) * 0.14;
+    g.fillStyle(WHITE);
+    g.fillRect(sx - arm * 0.36, sy - arm, arm * 0.72, arm * 2.0);
+    g.fillRect(sx - arm, sy - arm * 0.36, arm * 2.0, arm * 0.72);
+    text(g, "SCHWEIZ", x + w * 0.63, y + h * 0.42, w * 0.56, h * 0.24, WHITE);
+    text(g, "SUISSE", x + w * 0.63, y + h * 0.68, w * 0.50, h * 0.18, WHITE);
+  } else if (up == "RU") {
+    board(g, x, y, w, h, BLACK, WHITE);
+    const double b = jsMax(2.0, jsMin(w, h) * 0.06);
+    const double iw = w - 2 * b;
+    const double band = h * 0.11;
+    g.fillStyle(WHITE);
+    g.fillRect(x + b, y + b, iw, band);
+    g.fillStyle(BLUE);
+    g.fillRect(x + b, y + b + band, iw, band);
+    g.fillStyle(RED);
+    g.fillRect(x + b, y + b + 2 * band, iw, band);
+    text(g, "RUSSIA", cx, y + h * 0.62, w * 0.80, h * 0.26, BLACK);
+    text(g, "60 / 90 / 110", cx, y + h * 0.84, w * 0.76, h * 0.14, BLUE);
+  } else if (up == "GB") {
+    board(g, x, y, w, h, WHITE, BLUE);
+    text(g, "UNITED KINGDOM", cx, y + h * 0.44, w * 0.84, h * 0.21, WHITE);
+    text(g, "30 / 60 / 70 mph", cx, y + h * 0.74, w * 0.76, h * 0.16, "#ffd500");
+  } else {
+    board(g, x, y, w, h, WHITE, cr.signStyle.motorwayBg);
+    text(g, cr.name, cx, y + h * 0.46, w * 0.84, h * 0.24, WHITE);
+    text(g, cr.trafficCode, cx, y + h * 0.76, w * 0.76, h * 0.15, WHITE);
+  }
+}
+
+/** True if `base` is one of the primary warning codes rendered with country warning styling. */
+bool isCountryWarningCode(const std::string& base) {
+  if (oneOf(base, {"101", "102", "103-10", "103-20", "105-10", "105-20", "112", "114", "120", "121-10", "121-20",
+                   "123", "124", "125", "131", "133-10", "133-20", "136-10", "136-20", "138-10", "138-20",
+                   "140-10", "140-20", "142-10", "142-20", "144-10", "144-20", "151", "301"}))
+    return true;
+  if (numbered(base, "108-") || numbered(base, "110-") || base == "117-10" || base == "117-20") return true;
+  return false;
+}
+
+/** Draw warning pictogram inside the active warning box (bx, by, bw, bh). */
+void drawWarningSymbol(G g, const std::string& base, double bx, double by, double bw, double bh) {
+  const double cx = bx + bw / 2;
+  const double cy = by + bh / 2;
+  if (base == "101") {
+    g.fillStyle(BLACK);
+    g.fillRect(cx - bw * 0.06, by + bh * 0.12, bw * 0.12, bh * 0.50);
+    wheel(g, cx, by + bh * 0.78, bw * 0.08);
+  } else if (base == "102") {
+    g.strokeStyle(BLACK);
+    line(g, bw * 0.11, {bx + bw * 0.20, by + bh * 0.20, bx + bw * 0.80, by + bh * 0.80});
+    line(g, bw * 0.11, {bx + bw * 0.80, by + bh * 0.20, bx + bw * 0.20, by + bh * 0.80});
+  } else if (base == "103-10" || base == "103-20") {
+    const bool right = (base == "103-20");
+    g.save();
+    if (!right) {
+      g.translate(2 * cx, 0);
+      g.scale(-1, 1);
+    }
+    g.strokeStyle(BLACK);
+    line(g, bw * 0.13, {bx + bw * 0.34, by + bh * 0.85, bx + bw * 0.34, by + bh * 0.45, bx + bw * 0.66, by + bh * 0.22});
+    g.fillStyle(BLACK);
+    poly(g, {bx + bw * 0.78, by + bh * 0.14, bx + bw * 0.52, by + bh * 0.16, bx + bw * 0.68, by + bh * 0.36});
+    g.restore();
+  } else if (base == "105-10" || base == "105-20") {
+    const bool right = (base == "105-20");
+    g.save();
+    if (!right) {
+      g.translate(2 * cx, 0);
+      g.scale(-1, 1);
+    }
+    g.strokeStyle(BLACK);
+    line(g, bw * 0.11, {bx + bw * 0.30, by + bh * 0.85, bx + bw * 0.64, by + bh * 0.58, bx + bw * 0.34, by + bh * 0.38, bx + bw * 0.62, by + bh * 0.18});
+    g.restore();
+  } else if (base == "112") {
+    g.fillStyle(BLACK);
+    g.fillRect(bx + bw * 0.12, by + bh * 0.68, bw * 0.76, bh * 0.10);
+    wheel(g, bx + bw * 0.34, by + bh * 0.68, bw * 0.14);
+    wheel(g, bx + bw * 0.66, by + bh * 0.68, bw * 0.14);
+  } else if (base == "114") {
+    glyphIn(g, car, bx + bw * 0.22, by + bh * 0.08, bw * 0.56, bh * 0.44);
+    g.strokeStyle(BLACK);
+    line(g, bw * 0.06, {bx + bw * 0.32, by + bh * 0.52, bx + bw * 0.24, by + bh * 0.68, bx + bw * 0.38, by + bh * 0.86});
+    line(g, bw * 0.06, {bx + bw * 0.64, by + bh * 0.52, bx + bw * 0.56, by + bh * 0.68, bx + bw * 0.70, by + bh * 0.86});
+  } else if (base == "120" || base == "121-10" || base == "121-20") {
+    g.strokeStyle(BLACK);
+    const double lTop = (base == "121-10") ? 0.30 : 0.38;
+    const double rTop = (base == "121-20") ? 0.70 : 0.62;
+    line(g, bw * 0.09, {bx + bw * 0.22, by + bh * 0.86, bx + bw * 0.22, by + bh * 0.54, bx + bw * lTop, by + bh * 0.34, bx + bw * lTop, by + bh * 0.14});
+    line(g, bw * 0.09, {bx + bw * 0.78, by + bh * 0.86, bx + bw * 0.78, by + bh * 0.54, bx + bw * rTop, by + bh * 0.34, bx + bw * rTop, by + bh * 0.14});
+  } else if (base == "123") {
+    // Roadworks worker + dirt pile
+    glyphIn(g, person, bx + bw * 0.36, by + bh * 0.12, bw * 0.42, bh * 0.64);
+    g.fillStyle(BLACK);
+    poly(g, {bx + bw * 0.14, by + bh * 0.82, bx + bw * 0.30, by + bh * 0.58, bx + bw * 0.48, by + bh * 0.82});
+  } else if (base == "131") {
+    // Traffic light ahead (red / amber / green dots in black box)
+    g.fillStyle(BLACK);
+    rrect(g, cx - bw * 0.17, by + bh * 0.10, bw * 0.34, bh * 0.76, bw * 0.06);
+    g.fill();
+    g.fillStyle(RED);
+    wheel(g, cx, by + bh * 0.25, bw * 0.10);
+    g.fillStyle("#f6c817");
+    wheel(g, cx, by + bh * 0.48, bw * 0.10);
+    g.fillStyle(GREEN);
+    wheel(g, cx, by + bh * 0.71, bw * 0.10);
+  } else if (base == "133-10" || base == "133-20") {
+    glyphIn(g, person, bx + bw * 0.22, by + bh * 0.10, bw * 0.56, bh * 0.68, BLACK, base == "133-20");
+    g.fillStyle(BLACK);
+    for (int i = 0; i < 4; i++) g.fillRect(bx + bw * (0.18 + i * 0.18), by + bh * 0.80, bw * 0.10, bh * 0.08);
+  } else if (base == "136-10" || base == "136-20") {
+    glyphIn(g, children, bx + bw * 0.10, by + bh * 0.12, bw * 0.80, bh * 0.74, BLACK, base == "136-20");
+  } else if (base == "138-10" || base == "138-20") {
+    glyphIn(g, bike, bx + bw * 0.14, by + bh * 0.18, bw * 0.72, bh * 0.66, BLACK, base == "138-20");
+  } else if (base == "140-10" || base == "140-20") {
+    glyphIn(g, cow, bx + bw * 0.14, by + bh * 0.18, bw * 0.72, bh * 0.66, BLACK, base == "140-20");
+  } else if (base == "142-10" || base == "142-20") {
+    glyphIn(g, deer, bx + bw * 0.14, by + bh * 0.14, bw * 0.72, bh * 0.70, BLACK, base == "142-20");
+  } else if (base == "144-10" || base == "144-20") {
+    glyphIn(g, plane, bx + bw * 0.14, by + bh * 0.16, bw * 0.72, bh * 0.66, BLACK, base == "144-20");
+  } else if (base == "151") {
+    glyphIn(g, tram, bx + bw * 0.16, by + bh * 0.18, bw * 0.68, bh * 0.64);
+  } else if (base == "301") {
+    // Priority at next intersection: thick vertical rocket arrow crossed by thin horizontal side road
+    g.fillStyle(BLACK);
+    g.fillRect(cx - bw * 0.08, by + bh * 0.30, bw * 0.16, bh * 0.56);
+    poly(g, {cx, by + bh * 0.10, cx + bw * 0.22, by + bh * 0.34, cx - bw * 0.22, by + bh * 0.34});
+    g.fillRect(bx + bw * 0.22, by + bh * 0.54, bw * 0.56, bh * 0.09);
+  } else if (numbered(base, "108-") || numbered(base, "110-")) {
+    const bool up = startsWith(base, "110-");
+    g.fillStyle(BLACK);
+    poly(g, {bx + bw * 0.14, by + bh * 0.80, bx + bw * 0.86, by + bh * 0.80, up ? bx + bw * 0.86 : bx + bw * 0.14, by + bh * 0.44});
+    text(g, base.substr(4) + " %", cx + (up ? -bw * 0.12 : bw * 0.12), by + bh * 0.36, bw * 0.44, bh * 0.24);
+  } else {
+    text(g, "!", cx, cy + bh * 0.08, bw * 0.6, bh * 0.7);
+  }
+}
+
+/** Draw national styled sign (`true` if handled by country-specific renderer). */
+bool drawStyled(G g, const std::string& base, const std::string& arg, double x, double y, double w, double h, const CountrySignStyle& style) {
+  const double cx = x + w / 2;
+  const double cy = y + h / 2;
+  const double r = jsMin(w, h) / 2;
+
+  // ---- border-crossing country welcome plaque ("border:<ISO>")
+  if (base == "border") {
+    drawBorderWelcomeSign(g, arg.empty() ? "DE" : arg, x, y, w, h);
+    return true;
+  }
+
+  // ---- town entry / exit (310, 311)
+  if (base == "310" || base == "311") {
+    drawTownSign(g, base, arg, x, y, w, h, style);
+    return true;
+  }
+
+  // ---- pedestrian crossing (350, 350-10, 350-20)
+  if (base == "350" || base == "350-10" || base == "350-20") {
+    drawCrosswalkSign(g, x, y, w, h, style, base == "350-20");
+    return true;
+  }
+
+  // ---- living street / residential yard (325.1, 325.2)
+  if (base == "325.1" || base == "325.2") {
+    drawLivingStreetSign(g, x, y, w, h, base == "325.2");
+    return true;
+  }
+
+  // ---- motorway start / end (330.1, 330.2) — BLUE in DE/PL/FR/GB/NL/AT vs GREEN in CH/CZ/SK/RU/BY/UA/DK/US
+  if (base == "330.1" || base == "330.2") {
+    drawMotorwayIcon(g, x, y, w, h, style.motorwayBg, style.motorwayInk, base == "330.2");
+    return true;
+  }
+
+  // ---- expressway start / end (331.1, 331.2)
+  if (base == "331.1" || base == "331.2") {
+    const char* bg = (style.family == CountrySignFamily::AlpineGreen) ? GREEN : BLUE;
+    board(g, x, y, w, h, WHITE, bg);
+    glyphIn(g, car, x + w * 0.16, y + h * 0.20, w * 0.68, h * 0.62, WHITE);
+    if (base == "331.2") {
+      g.strokeStyle(RED);
+      line(g, jsMin(w, h) * 0.11, {x + w * 0.12, y + h * 0.88, x + w * 0.88, y + h * 0.12});
+    }
+    return true;
+  }
+
+  // ---- warning signs (yellow in PL, neon yellow-green border in RU/BY/UA for children/peds, diamond in US)
+  if (isCountryWarningCode(base)) {
+    const bool neon = style.neonChildrenBorder && (startsWith(base, "133-") || startsWith(base, "136-"));
+    styledWarningPlate(g, x, y, w, h, style, neon);
+    if (style.warningDiamond) {
+      drawWarningSymbol(g, base, x + w * 0.24, y + h * 0.24, w * 0.52, h * 0.52);
+    } else if (neon) {
+      drawWarningSymbol(g, base, x + w * 0.30, y + h * 0.36, w * 0.40, h * 0.44);
+    } else {
+      drawWarningSymbol(g, base, x + w * 0.26, y + h * 0.34, w * 0.48, h * 0.52);
+    }
+    return true;
+  }
+
+  // ---- yield (205): Polish yellow A-7, French CEDEZ LE PASSAGE subplate, UK GIVE WAY, US YIELD
+  if (base == "205") {
+    const bool hasSubPlate = (style.yieldText[0] != '\0' && !style.yieldTextInside);
+    const double triH = hasSubPlate ? h * 0.72 : h;
+    const double triW = hasSubPlate ? jsMin(w, triH * 1.14) : w;
+    const double tx = x + (w - triW) / 2;
+    const char* fill = (style.family == CountrySignFamily::Polish) ? POLISH_YELLOW : WHITE;
+    g.fillStyle(RED);
+    poly(g, {tx, y, tx + triW, y, tx + triW / 2, y + triH});
+    g.fillStyle(fill);
+    poly(g, {tx + triW * 0.17, y + triH * 0.11, tx + triW * 0.83, y + triH * 0.11, tx + triW * 0.50, y + triH * 0.78});
+    if (style.yieldText[0] != '\0') {
+      if (style.yieldTextInside) {
+        const std::string yt(style.yieldText);
+        const char* ink = (style.family == CountrySignFamily::American) ? RED : BLACK;
+        const size_t sp = yt.find(' ');
+        if (sp != std::string::npos) {
+          text(g, yt.substr(0, sp), tx + triW / 2, y + triH * 0.27, triW * 0.48, triH * 0.17, ink);
+          text(g, yt.substr(sp + 1), tx + triW / 2, y + triH * 0.45, triW * 0.34, triH * 0.17, ink);
+        } else {
+          text(g, yt, tx + triW / 2, y + triH * 0.32, triW * 0.48, triH * 0.19, ink);
+        }
+      } else {
+        // French M9c white plate underneath: "CEDEZ LE PASSAGE"
+        const double py = y + triH + h * 0.03;
+        const double ph = h - (py - y);
+        panel(g, x + w * 0.04, py, w * 0.92, ph);
+        text(g, style.yieldText, cx, py + ph * 0.52, w * 0.82, ph * 0.48, BLACK);
+      }
+    }
+    return true;
+  }
+
+  // ---- stop (206)
+  if (base == "206") {
+    const double s = jsMin(w, h);
+    const double sx = cx - s / 2;
+    const double sy = cy - s / 2;
+    const double o = 0.293;
+    const double in = 0.035;
+    g.fillStyle(WHITE);
+    poly(g, {sx + o * s, sy, sx + (1 - o) * s, sy, sx + s, sy + o * s, sx + s, sy + (1 - o) * s,
+             sx + (1 - o) * s, sy + s, sx + o * s, sy + s, sx, sy + (1 - o) * s, sx, sy + o * s});
+    g.fillStyle(RED);
+    poly(g, {sx + (o + in * 0.4) * s, sy + in * s, sx + (1 - o - in * 0.4) * s, sy + in * s,
+             sx + (1 - in) * s, sy + (o + in * 0.4) * s, sx + (1 - in) * s, sy + (1 - o - in * 0.4) * s,
+             sx + (1 - o - in * 0.4) * s, sy + (1 - in) * s, sx + (o + in * 0.4) * s, sy + (1 - in) * s,
+             sx + in * s, sy + (1 - o - in * 0.4) * s, sx + in * s, sy + (o + in * 0.4) * s});
+    text(g, "STOP", cx, cy + s * 0.02, s * 0.78, s * 0.34, WHITE);
+    return true;
+  }
+
+  // ---- priority road diamond (306 / 307: DE 306, PL D-1, RU GOST 2.1, CH 3.03, FR AB6)
+  if (base == "306" || base == "307") {
+    const double s = jsMin(w, h);
+    const double sx = cx - s / 2;
+    const double sy = cy - s / 2;
+    g.fillStyle(BLACK);
+    poly(g, {cx, sy, sx + s, cy, cx, sy + s, sx, cy});
+    const double rim = s * 0.03;
+    g.fillStyle(WHITE);
+    poly(g, {cx, sy + rim, sx + s - rim, cy, cx, sy + s - rim, sx + rim, cy});
+    const double k = s * 0.16;
+    g.fillStyle("#f6c817");
+    poly(g, {cx, sy + k, sx + s - k, cy, cx, sy + s - k, sx + k, cy});
+    if (base == "307") {
+      g.strokeStyle(BLACK);
+      for (int i = -1; i <= 1; i++) {
+        const double off = i * s * 0.06;
+        line(g, s * 0.03, {sx + s * 0.24 + off, sy + s * 0.76 + off, sx + s * 0.76 + off, sy + s * 0.24 + off});
+      }
+    }
+    return true;
+  }
+
+  // ---- speed limits (274-*, 274.1, 274.2, 278-*, 282)
+  if (startsWith(base, "274-")) {
+    const std::string rawVal = base.substr(4);
+    const double numKmh = jsNumber(rawVal, false);
+    const std::string disp = (style.speedInMph && numKmh > 0.0) ? std::to_string(kmhToPostedMph(numKmh)) : rawVal;
+    if (style.speedRectangular) {
+      // US MUTCD white rectangular SPEED LIMIT plate
+      panel(g, x, y, w, h);
+      text(g, "SPEED", cx, y + h * 0.22, w * 0.80, h * 0.16, BLACK);
+      text(g, "LIMIT", cx, y + h * 0.39, w * 0.80, h * 0.16, BLACK);
+      text(g, disp, cx, y + h * 0.72, w * 0.82, h * 0.42, BLACK);
+      return true;
+    }
+    const bool showRappel = style.speedShowRappel && (arg == "rappel" || numKmh >= 70.0);
+    if (showRappel) {
+      // French circular speed limit + crisp white "RAPPEL" reminder sub-plate underneath
+      const double cr = jsMin(w * 0.48, h * 0.36);
+      const double ccy = y + cr + h * 0.02;
+      round(g, cx, ccy, cr, Ring::Ban);
+      text(g, disp, cx, ccy + cr * 0.03, cr * 1.4, cr * (disp.size() >= 3 ? 0.78 : 0.96), BLACK);
+      const double py = y + cr * 2 + h * 0.06;
+      const double ph = h - (py - y);
+      panel(g, x + w * 0.08, py, w * 0.84, ph);
+      text(g, "RAPPEL", cx, py + ph * 0.53, w * 0.74, ph * 0.54, BLACK);
+      return true;
+    }
+    round(g, cx, cy, r - 1, Ring::Ban);
+    text(g, disp, cx, cy + r * 0.04, r * 1.4, r * (disp.size() >= 3 ? 0.78 : 0.96), BLACK);
+    return true;
+  }
+
+  if (startsWith(base, "274.") || startsWith(base, "290")) {
+    panel(g, x, y, w, h);
+    const bool ends = startsWith(base, "274.2") || base == "290.2";
+    const double numKmh = endsWith(base, "-20") ? 20.0 : 30.0;
+    const std::string disp = style.speedInMph ? std::to_string(kmhToPostedMph(numKmh)) : (endsWith(base, "-20") ? "20" : "30");
+    const double rr = jsMin(w, h) * 0.30;
+    g.beginPath();
+    g.arc(cx, y + h * 0.38, rr, 0, PI * 2);
+    g.fillStyle(ends ? "#777" : RED);
+    g.fill();
+    g.beginPath();
+    g.arc(cx, y + h * 0.38, rr * 0.76, 0, PI * 2);
+    g.fillStyle(WHITE);
+    g.fill();
+    text(g, disp, cx, y + h * 0.39, rr * 1.3, rr * 0.85, ends ? "#777" : BLACK);
+    const char* zoneWord = (style.family == CountrySignFamily::Polish) ? "STREFA"
+                         : (style.family == CountrySignFamily::GostCis) ? "ZONA"
+                                                                        : "ZONE";
+    text(g, zoneWord, cx, y + h * 0.82, w * 0.78, h * 0.17, ends ? "#777" : BLACK);
+    if (ends) {
+      g.strokeStyle("#333");
+      line(g, w * 0.05, {x + w * 0.10, y + h * 0.92, x + w * 0.90, y + h * 0.08});
+    }
+    return true;
+  }
+
+  // ---- national highway & route shields (401 federal/primary, 405 motorway, 448/449 exit boards, 415/418/430 directional arrows)
+  if (base == "401") {
+    const std::string num = orElse(arg, "7");
+    if (style.family == CountrySignFamily::German) {
+      yellowBoard(g, x, y, w, h);
+      text(g, num, cx, cy, w * 0.80, h * 0.62, BLACK);
+    } else if (style.family == CountrySignFamily::British) {
+      board(g, x, y, w, h, WHITE, style.primaryRoadBg);
+      text(g, num, cx, cy, w * 0.82, h * 0.60, "#ffd500");
+    } else {
+      board(g, x, y, w, h, WHITE, style.primaryRoadBg);
+      text(g, num, cx, cy, w * 0.82, h * 0.60, style.primaryRoadInk);
+    }
+    return true;
+  }
+
+  if (base == "405") {
+    const std::string num = orElse(arg, "1");
+    if (style.family == CountrySignFamily::German) {
+      g.fillStyle(WHITE);
+      poly(g, {x + w * 0.2, y, x + w * 0.8, y, x + w, cy, x + w * 0.8, y + h, x + w * 0.2, y + h, x, cy});
+      g.fillStyle(BLUE);
+      const double b = h * 0.06;
+      poly(g, {x + w * 0.22, y + b, x + w * 0.78, y + b, x + w - b * 1.2, cy, x + w * 0.78, y + h - b, x + w * 0.22, y + h - b, x + b * 1.2, cy});
+      text(g, num, cx, cy, w * 0.62, h * 0.58, WHITE);
+    } else if (style.family == CountrySignFamily::American) {
+      // US Interstate shield: red crown, blue lower body, white rim
+      board(g, x, y, w, h, WHITE, BLUE);
+      const double b = jsMax(2.0, jsMin(w, h) * 0.06);
+      g.fillStyle(RED);
+      g.fillRect(x + b, y + b, w - 2 * b, h * 0.26);
+      text(g, "INTERSTATE", cx, y + b + h * 0.13, w * 0.76, h * 0.14, WHITE);
+      text(g, num, cx, y + h * 0.66, w * 0.72, h * 0.44, WHITE);
+    } else if (style.family == CountrySignFamily::Polish || style.family == CountrySignFamily::French || style.family == CountrySignFamily::AlpineGreen) {
+      // PL (A2), FR (A6), CH/CZ/SK (A1/D1): crisp red motorway shield with white border
+      board(g, x, y, w, h, WHITE, RED);
+      text(g, num, cx, cy, w * 0.80, h * 0.58, WHITE);
+    } else {
+      // RU/BY/UA green motorway shield (M-11) or GB blue motorway shield (M1)
+      board(g, x, y, w, h, WHITE, style.motorwayBg);
+      text(g, num, cx, cy, w * 0.80, h * 0.58, style.motorwayInk);
+    }
+    return true;
+  }
+
+  if (base == "448" || base == "449") {
+    const std::vector<std::string> lines = guideLines(arg);
+    board(g, x, y, w, h, WHITE, style.motorwayBg);
+    panelWords(g, lines.empty() ? std::vector<std::string>{"Exit"} : lines, x, y, w, h, style.motorwayInk);
+    return true;
+  }
+
+  if (startsWith(base, "415-") || startsWith(base, "418-") || startsWith(base, "419-") || startsWith(base, "430-") || startsWith(base, "432-")) {
+    const std::vector<std::string> lines = guideLines(arg);
+    const std::string first = lines.empty() ? std::string() : lines[0];
+    const std::string family = base.substr(0, 3);
+    const bool left = base.size() >= 5 && base[4] == '1';
+    const bool toMotorway = (family == "430");
+    const bool localWhite = (family == "432" || family == "419");
+    const char* back = toMotorway ? style.motorwayBg : localWhite ? WHITE : style.primaryRoadBg;
+    const char* ink = toMotorway ? style.motorwayInk : localWhite ? BLACK : style.primaryRoadInk;
+    const char* rim = (toMotorway || (!localWhite && std::string_view(style.primaryRoadInk) == "#ffffff")) ? WHITE : BLACK;
+    const double tip = h * 0.5;
+    const auto shape = [&](double in) {
+      if (left) poly(g, {x + in * 1.6, cy, x + tip, y + in, x + w - in, y + in, x + w - in, y + h - in, x + tip, y + h - in});
+      else poly(g, {x + in, y + in, x + w - tip, y + in, x + w - in * 1.6, cy, x + w - tip, y + h - in, x + in, y + h - in});
+    };
+    g.fillStyle(rim);
+    shape(0);
+    g.fillStyle(back);
+    shape(h * 0.07);
+    const double tx = left ? x + tip + (w - tip) / 2 : x + (w - tip) / 2;
+    if (lines.size() > 1) {
+      text(g, lines[0], tx, y + h * 0.34, (w - tip) * 0.86, h * 0.36, ink);
+      text(g, lines[1], tx, y + h * 0.70, (w - tip) * 0.86, h * 0.24, ink, "normal");
+    } else {
+      text(g, orElse(first, "City"), tx, cy, (w - tip) * 0.86, h * 0.50, ink);
+    }
+    return true;
+  }
+
+  // ---- no entry (267) and parking (314)
+  if (base == "267") {
+    g.beginPath();
+    g.arc(cx, cy, r - 1, 0, PI * 2);
+    g.fillStyle(WHITE);
+    g.fill();
+    g.beginPath();
+    g.arc(cx, cy, r * 0.94, 0, PI * 2);
+    g.fillStyle(RED);
+    g.fill();
+    g.fillStyle(WHITE);
+    g.fillRect(cx - r * 0.66, cy - r * 0.14, r * 1.32, r * 0.28);
+    return true;
+  }
+  if (base == "314") {
+    blueSquare(g, x, y, w, h);
+    text(g, "P", cx, cy + h * 0.03, w * 0.60, h * 0.66, WHITE);
+    return true;
+  }
+
+  return false;
+}
 
 /** A board of one colour with an edge of another, round-cornered. */
 void board(G g, double x, double y, double w, double h, const char* edge, const char* fill) {
@@ -1176,6 +1868,67 @@ bool drawSignArt(const Ctx2D& g, const std::string& code, double x, double y, do
   }
   g.restore();
   return known;
+}
+
+bool hasCountrySignArt(const std::string& code, const CountrySignStyle& style) {
+  const auto [base, arg] = splitCode(code);
+  if (base == "border") return true;
+  if (base == "310" || base == "311") return true;
+  if (base == "350" || base == "350-10" || base == "350-20") return true;
+  if (base == "325.1" || base == "325.2") return true;
+  if (base == "330.1" || base == "330.2" || base == "331.1" || base == "331.2") return true;
+  if (isCountryWarningCode(base)) return true;
+  if (base == "205" || base == "206" || base == "306" || base == "307" || base == "267" || base == "314") return true;
+  if (startsWith(base, "274-") || startsWith(base, "274.") || startsWith(base, "290")) return true;
+  if (base == "401" || base == "405" || base == "448" || base == "449") return true;
+  if (startsWith(base, "415-") || startsWith(base, "418-") || startsWith(base, "419-") || startsWith(base, "430-") || startsWith(base, "432-")) return true;
+  (void)arg;
+  (void)style;
+  return false;
+}
+
+std::optional<double> artAspectForCountry(const std::string& code, const CountrySignStyle& style) {
+  const auto [base, arg] = splitCode(code);
+  if (base == "border") return 1.55;
+  if (base == "310" || base == "311") return style.family == CountrySignFamily::Polish ? 1.35 : 1.5;
+  if (base == "350" || base == "350-10" || base == "350-20") return 1.0;
+  if (base == "325.1" || base == "325.2") return 1.45;
+  if (base == "330.1" || base == "330.2" || base == "331.1" || base == "331.2") return 1.0;
+  if (isCountryWarningCode(base)) {
+    if (style.warningDiamond) return 1.0;
+    if (style.neonChildrenBorder && (startsWith(base, "133-") || startsWith(base, "136-"))) return 1.0;
+    return 847.0 / 744.0;
+  }
+  if (base == "205") {
+    return (style.yieldText[0] != '\0' && !style.yieldTextInside) ? 0.90 : 1.14;
+  }
+  if (base == "206" || base == "306" || base == "307" || base == "267" || base == "314") return 1.0;
+  if (startsWith(base, "274-")) {
+    if (style.speedRectangular) return 0.78;
+    const double numKmh = jsNumber(base.substr(4), false);
+    if (style.speedShowRappel && (arg == "rappel" || numKmh >= 70.0)) return 0.78;
+    return 1.0;
+  }
+  if (startsWith(base, "274.") || startsWith(base, "290")) return 0.85;
+  return artAspect(code);
+}
+
+bool drawSignArtForCountry(const Ctx2D& g, const std::string& code, double x, double y, double w, double h, const CountrySignStyle& style) {
+  const auto [base, arg] = splitCode(code);
+  bool known = false;
+  g.save();
+  try {
+    known = drawStyled(g, base, arg, x, y, w, h, style);
+    if (!known) known = draw(g, base, arg, x, y, w, h);
+  } catch (...) {
+    known = false;
+  }
+  g.restore();
+  return known;
+}
+
+bool drawSignArtForCountry(const Ctx2D& g, const std::string& code, double x, double y, double w, double h, std::string_view countryIso) {
+  return drawSignArtForCountry(g, code, x, y, w, h, countryRulesFor(countryIso).signStyle);
 }
 
 }  // namespace fs

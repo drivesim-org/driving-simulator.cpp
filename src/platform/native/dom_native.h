@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "platform/dom.h"
@@ -30,5 +31,12 @@ void choose(const El& select, const std::string& value);
 bool key(const std::string& code, const std::string& keyText = "", bool down = true);
 /** the innermost element under `within` that matches `selector` and whose text contains `textPart` (empty: none) */
 El find(const El& within, const std::string& textPart, const std::string& selector = "*");
+/**
+ * Optional host hook invoked whenever requestPointerLock() or exitPointerLock() transitions
+ * lock state (used by SDL3 host to toggle SDL_SetWindowRelativeMouseMode and by tests).
+ * Returning false rejects a lock request.
+ */
+using PointerLockHook = std::function<bool(bool locked)>;
+void setPointerLockHook(PointerLockHook hook);
 
 }  // namespace fs::dom::native

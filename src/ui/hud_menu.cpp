@@ -95,9 +95,22 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   const std::function<void()> again = [this, spawns] { showMenu(*spawns); };
   El o = el("div", "overlay");
   El p = el("div", "panel");
-  // the language first: whoever cannot read the page must be able to find it
-  p.append(languagePicker(again));
-  p.append(hudParts::title(lang()), el("p", "", t("subtitle")));
+  // the top header: game title alongside the 1-click menu style switcher and language picker
+  El classicTop = el("div", "classic-top");
+  El classicTools = el("div", "classic-top-tools");
+  classicTools.append(
+      menuStyleSwitcher(
+          tFn(), settings.menuStyle,
+          [this, again](const std::string& v) {
+            if (settings.menuStyle == v) return;
+            settings.menuStyle = v;
+            saveSettings(settings);
+            again();
+          },
+          "classic-menupicker"),
+      languagePicker(again));
+  classicTop.append(hudParts::title(lang()), classicTools);
+  p.append(classicTop, el("p", "", t("subtitle")));
   // where the last drive began – also after the page was closed
   Settings::LastStart& last = settings.lastStart;
   const auto st = std::make_shared<MenuState>();
@@ -462,6 +475,12 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   El bl = el("button", "btn ghost", t("logTitle"));
   bl.onclick([this, again] { showLog(again); });
   b.append(bs, bc, bl, bn, ba);
+  if (onHealth) {
+    El bh = el("button", "btn ghost", t("health.title"));
+    const std::function<void()> go = onHealth;
+    bh.onclick(go);
+    b.append(bh);
+  }
   p.append(b);
   p.append(el("p", "version", t("newsVersion", {{"v", VERSION}})));
   o.append(p);
@@ -717,6 +736,10 @@ void Hud::showPause() {
   if (onRacing) {
     const std::function<void()> go = onRacing;
     tile("🏎️", t("racingTitle"), go);
+  }
+  if (onHealth) {
+    const std::function<void()> go = onHealth;
+    tile("\xF0\x9F\xA9\xBA", t("health.title"), go);
   }
   if (onRepair) {
     const std::function<void()> go = onRepair;

@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/pedlights.ts @ v1.7.7
 /**
- * The pedestrian lights of the signalised crossings: on each kerb a pole
- * with a head that faces the other kerb (one looks across the road at the
- * light one walks towards) and a box with the button and the lamp "Signal
- * kommt", where the people wait.
+ * Pedestrian traffic-light poles and push-button boxes (`PedPole`, `pedPoles`, `poleInReach`)
+ * derived analytically from signalized road crossings (`XING_SIGNAL`) in `World::crossings`.
  *
- * At a crossing of its own the poles are those of the vehicles' lights
- * (render/actors.ts puts them a little beyond the stripes, on the right of
- * each direction); at a junction they stand at the crossing.
+ * Pipeline role & callers (6 source files):
+ * - Recomputed on chunk load/edit and queried by pedestrian interaction (`game/game_foot.cpp`,
+ *   `game/game_drive.cpp`, `game/game_frame.cpp`, `game/game.cpp`) and rendered with animated
+ *   walk/don't-walk heads and "Signal kommt" indicator boxes by `render/pedlights.h`.
+ *
+ * Placement & orientation geometry:
+ * - Emits two poles per signalized crossing (left kerb `side = +1`, right kerb `side = -1`),
+ *   offset longitudinally `c->w / 2 + 0.8 m` outside the zebra/stripe width and laterally
+ *   `edge.width / 2 + (sw > 0 ? 0.55 : 0.9) m`.
+ * - Each pole's signal head (`yaw`) faces across the carriageway toward waiting pedestrians on
+ *   the opposite kerb, while its call-button box (`boxYaw`) faces back along the kerb toward the stripes.
  */
 #pragma once
 

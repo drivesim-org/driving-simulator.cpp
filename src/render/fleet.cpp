@@ -196,7 +196,8 @@ void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState
       lastInstEye_.copy(instEye);
       hasInstMirrorAim_ = true;
       const Vector3 pos = CabinCrew::instructorMirrorPos();
-      im->setCustomBase(pos, 0.155, 0.046, mirrorNormal(pos, instEye, Vector3(0.0, -0.03, 1.0)));
+      im->setCustomBase(pos, CabinCrew::instructorMirrorGlassW(), CabinCrew::instructorMirrorGlassH(),
+                        mirrorNormal(pos, instEye, Vector3(0.0, -0.03, 1.0)));
     }
     if (im->enabled && im->target) instMirrorTex = im->target->texture;
   }

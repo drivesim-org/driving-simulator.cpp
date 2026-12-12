@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/levelxing.ts @ v1.7.7
 /**
- * What a level crossing (Bahnübergang) is equipped with: barriers (half or
- * full), lights (the yellow and red "Lichtzeichen", or the older red
- * flashing "Blinklicht"), a bell – or nothing but the St Andrew's cross
- * (Zeichen 201), where the trains have the right of way and the road
- * traffic looks out for them (§ 19 Abs. 1, 2 StVO).
+ * Railway & tramway level-crossing equipment resolver (`taggedAt`, `equipmentFor`) following
+ * German EBO and StVO section 19 right-of-way conventions.
  *
- * The map knows where a road crosses a track (CrossingJson of kind
- * XING.RAIL or XING.TRAM), not how the crossing is secured; that comes from
- * the tags of OpenStreetMap kept in levelcrossings.data.h (written by
- * tools/build-levelcrossings.ts) and matched by position.  Where the map
- * does not say, it is guessed from the road: barriers and lights on the
- * main roads, lights on the smaller ones, only the cross on tracks and
- * service roads – and a crossing of the trams has nothing of its own
- * (unless the map says so): the junction's lights, or the tram's right of
- * way, rule it.
+ * Pipeline role & callers:
+ * - Queried by `sim/levelcrossing.h` whenever a `CrossingJson` of kind `XING_RAIL` or
+ *   `XING_TRAM` is instantiated to decide whether barriers (`none`/`half`/`full`), signals
+ *   (`none`/`yellowRed` Lichtzeichen / `blink` legacy Blinklicht), and bells are rendered
+ *   and animated, or whether only a St Andrew's cross (Zeichen 201) governs the crossing.
+ *
+ * Matching & fallback heuristics:
+ * - Matches `(x, z)` against `LEVEL_CROSSING_DATA` via a 100 m spatial hash within `reach = 8 m`.
+ * - Signalized tram crossings (`control == 's' && !rail`) defer entirely to the junction's
+ *   road traffic lights (`none`/`none`/no bell).
+ * - When untagged, railway crossings on roads with `tier >= 3` (tertiary+) default to half
+ *   barriers + `yellowRed` + bell; `tier >= 2` (residential/unclassified) default to `blink` +
+ *   bell; minor tracks/service roads and tram crossings default to St Andrew's cross only.
  */
 #pragma once
 

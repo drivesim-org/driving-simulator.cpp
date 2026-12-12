@@ -116,14 +116,14 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> words) {
 bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numbers.begin(), numbers.end(), v) != numbers.end(); }
 
 /** every setting by its name (and the two that are settings no more, or not always there) */
-const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "polyhavenWorld", "polyhavenRadius", "trailerTarp", "showDriver", "tuning", "arcadeDrive",      "evenRoads",      "fuelSim",
+const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "polyhavenWorld", "polyhavenRadius", "trailerTarp", "showDriver", "tuning", "damageMode", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
                              "musicVolume",  "runSpeed",       "steerSensitivity", "speedGentle", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
                              "lastStart",    "quality",        "graphics",     "uiScale",      "pixelCap",     "render3d",        "mirrors",          "hudRules",
                              "signalTimers", "queueLabels",    "hudGear",      "voice",        "volume",       "traffic",         "drawDistance",     "wheel",
-                             "invertLookY",  "reality",        "touchControls", "touchOpacity", "tiltSteer",   "keyHints",        "showFps",          "fullscreenButton", "confirmBack", "edgePrompt", "startOutside",
-                             "startHere",    "placeExact",     "mapOnScreen",  "mapPack",      "region",       "screenTap",       "zoomRelease",      "insideMirror",
+                             "invertLookY",  "freeMouseLook",  "reality",        "touchControls", "touchOpacity", "tiltSteer",   "keyHints",        "showFps",          "fullscreenButton", "confirmBack", "edgePrompt", "startOutside",
+                             "startHere",    "placeExact",     "mapOnScreen",  "mapPack",      "region",       "worldSeed",       "screenTap",       "zoomRelease",      "insideMirror",
                              "lessonPlace",  "lessonPlaceAsked", "regionAsked", "lessonArea", "lessonWatch",  "wasm",         "server",          "version",          "speech",
                              "power",        "antialias"};
 
@@ -157,6 +157,8 @@ Settings merge(const Json& parsed) {
   }
   take(parsed, "showDriver", s.showDriver);
   take(parsed, "tuning", s.tuning);
+  take(parsed, "damageMode", s.damageMode);
+  if (!oneOf(s.damageMode, {"off", "wear", "realistic"})) s.damageMode = d.damageMode;
   take(parsed, "arcadeDrive", s.arcadeDrive);
   take(parsed, "evenRoads", s.evenRoads);
   take(parsed, "fuelSim", s.fuelSim);   // 2.1.3
@@ -208,6 +210,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "traffic", s.traffic);
   take(parsed, "drawDistance", s.drawDistance);
   take(parsed, "invertLookY", s.invertLookY);
+  take(parsed, "freeMouseLook", s.freeMouseLook);
   take(parsed, "touchControls", s.touchControls);
   take(parsed, "touchOpacity", s.touchOpacity);
   take(parsed, "tiltSteer", s.tiltSteer);
@@ -222,6 +225,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "mapOnScreen", s.mapOnScreen);
   take(parsed, "mapPack", s.mapPack);
   take(parsed, "region", s.region);
+  take(parsed, "worldSeed", s.worldSeed);
   take(parsed, "regionAsked", s.regionAsked);   // 2.0
   take(parsed, "screenTap", s.screenTap);
   take(parsed, "zoomRelease", s.zoomRelease);
@@ -462,6 +466,8 @@ std::string textOf(const Settings& s) {
   if (s.trailerTarp != 0) num("trailerTarp", s.trailerTarp);
   if (!s.showDriver) flag("showDriver", s.showDriver);
   if (!s.tuning.empty()) str("tuning", s.tuning);
+  // (3.0.0: written only when changed from default "wear" so 1.7.7 default JSON stays byte-compatible)
+  if (s.damageMode != "wear") str("damageMode", s.damageMode);
   flag("arcadeDrive", s.arcadeDrive);
   flag("evenRoads", s.evenRoads);
   // (2.1.3: only when it is on – the settings of 1.7.7 and 2.1.2 are written as they were, and read back as off)
@@ -559,6 +565,8 @@ std::string textOf(const Settings& s) {
   o.endArray();
   o.endObject();
   flag("invertLookY", s.invertLookY);
+  // (3.0.0: written only when on so 1.7.7 default JSON stays byte-compatible)
+  if (s.freeMouseLook) flag("freeMouseLook", s.freeMouseLook);
   o.key("reality");
   o.beginObject();
   flag("panoramax", s.reality.panoramax);
@@ -581,6 +589,7 @@ std::string textOf(const Settings& s) {
   flag("mapOnScreen", s.mapOnScreen);
   str("mapPack", s.mapPack);
   str("region", s.region);
+  if (s.worldSeed != 0) num("worldSeed", s.worldSeed);
   if (s.regionAsked) flag("regionAsked", s.regionAsked);   // 2.0 (only when set: settings stored before stay as they were)
   str("screenTap", s.screenTap);
   str("zoomRelease", s.zoomRelease);

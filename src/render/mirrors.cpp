@@ -5,10 +5,27 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 
+/**
+ * @file mirrors.cpp
+ * Implementation of planar off-axis mirror rendering (`Mirror` and `mirrorNormal`).
+ *
+ * Key optical and rendering details:
+ *  - Render targets use `PixelType::HalfFloat` without mipmaps or MSAA so the
+ *    off-screen reflection retains linear HDR intensities; tone mapping and sRGB
+ *    conversion run once when the cockpit quad (or external GLB glass) is drawn
+ *    during the main pass with fog disabled (`fog = false`).
+ *  - Because the virtual camera stands behind the mirror looking out along `+n`,
+ *    its horizontal right vector is `-localRight_` (mirror-inverted relative to
+ *    the cabin viewer). Reversing the quad's U coordinate (`1 -> 0` left-to-right)
+ *    maps the rendered image onto the pane with true left/right mirror parity.
+ *  - Module-local scratch vectors/matrices keep `aim()` and `applyTransform()`
+ *    allocation-free on the hot per-frame render path (single-threaded render loop).
+ */
 namespace fs {
 
 namespace {
 
+/** Scratch math temporaries reused across `aim()`, `place()`, and `applyTransform()` to avoid per-frame allocations. */
 Vector3 _n;
 Vector3 _up;
 Vector3 _right;
@@ -24,6 +41,19 @@ Matrix4 _s;
 
 }  // namespace
 
+/**
+ * Construct the mirror's off-screen render target, local tangent basis,
+ * textured glass quad, and manual-matrix virtual camera.
+ *
+ * Orthonormal glass frame derivation (parent-local coordinates):
+ *   n          = normalize(spec.normal)
+ *   localUp_   = normalize((0, 1, 0) - n.y * n)   // world +Y projected onto plane
+ *   localRight_= normalize(localUp_ x n)          // viewer's right when facing glass
+ *
+ * Quad vertices are baked directly at `spec.centre +/- hw*localRight_ +/- hh*localUp_`
+ * so `mesh` starts at the identity transform; subsequent `place()` / `setCustomBase()`
+ * calls apply a delta matrix relative to `initialBase_`.
+ */
 Mirror::Mirror(const MirrorSpec& spec_) : spec(spec_) {
   target = make<RenderTarget>(spec.resolution[0], spec.resolution[1], true);
   target->texture->generateMipmaps = false;
@@ -64,6 +94,23 @@ Mirror::Mirror(const MirrorSpec& spec_) : spec(spec_) {
   initialBase_ = Base{spec.centre.clone(), n.clone(), localRight_.clone(), localUp_.clone(), spec.width, spec.height, spec.convex};
 }
 
+/**
+ * Compute and apply the affine transform mapping the glass geometry baked in
+ * `initialBase_` onto the current `spec` pose (and optional `physicalNormal_`).
+ *
+ * Matrix composition order (column-vector convention, applied right-to-left):
+ *   M = T(+spec.centre) * B_new * S(sx, sy, sz) * B_init^{-1} * T(-init.centre)
+ * where:
+ *   - `T(-init.centre)` brings baked vertices to the initial pane origin;
+ *   - `B_init^{-1}` rotates from parent-local space into initial pane `(right, up, normal)` space;
+ *   - `S(sx, sy, sz)` scales width (`sx`), height (`sy`), and housing thickness
+ *     (`sz = sqrt(max(0.01, sx * sy))`, geometric mean so housing depth scales cleanly);
+ *   - `B_new` rotates into the target pane basis (using `physicalNormal_` if set);
+ *   - `T(+spec.centre)` translates to the final mirror centre.
+ *
+ * The resulting matrix is decomposed into TRS components on both `mesh` and every
+ * `attached` housing object so scene-graph hierarchy traversal stays standard.
+ */
 void Mirror::applyTransform() {
   if (!initialBase_) return;
   const Base& init = *initialBase_;
@@ -95,6 +142,13 @@ void Mirror::applyTransform() {
   for (const ObjectPtr& o : attached) move(*o);
 }
 
+/**
+ * Re-anchor the mirror's rest pose (`base_`) to an externally measured housing
+ * (typically a loaded GLB vehicle mirror) and reposition the procedural quad.
+ *
+ * Clearing `placed_` guarantees the next `place()` call from `HudMirror` does not
+ * skip updating after a vehicle/model swap.
+ */
 void Mirror::setCustomBase(const Vector3& centre, double width, double height, const Vector3& normal, const Vector3* physicalNormal) {
   spec.centre.copy(centre);
   spec.width = width;
@@ -113,6 +167,10 @@ void Mirror::setCustomBase(const Vector3& centre, double width, double height, c
   applyTransform();
 }
 
+/**
+ * Reset optical parameters, tangent frame, and scene-graph TRS transforms back
+ * to `initialBase_` (the identity-transform procedural construction state).
+ */
 void Mirror::restoreInitialBase() {
   if (!initialBase_) return;
   const Base& b = *initialBase_;
@@ -139,6 +197,11 @@ void Mirror::restoreInitialBase() {
   }
 }
 
+/**
+ * Build a rectangular housing box (`width + 2*border`, `height + 2*border`, `depth`)
+ * oriented to the mirror's `(localRight_, localUp_, normal)` basis and offset
+ * behind the reflective surface by `depth/2 + 2 mm` to prevent coplanar z-fighting.
+ */
 std::shared_ptr<Mesh> Mirror::makeHousing(double depth, const MaterialPtr& material, double border) {
   const MirrorSpec& s = spec;
   GeometryPtr g = boxGeometry(s.width + border * 2, s.height + border * 2, depth);
@@ -151,6 +214,11 @@ std::shared_ptr<Mesh> Mirror::makeHousing(double depth, const MaterialPtr& mater
   return make<Mesh>(g, material);
 }
 
+/**
+ * Toggle live mirror rendering. Disabling unbinds `target->texture` and tints the
+ * material to dark neutral grey (`0x1c2228`) so disabled mirrors never display a
+ * frozen frame from an earlier location.
+ */
 void Mirror::setEnabled(bool on) {
   enabled = on;
   Material& mat = *mesh->material;
@@ -159,6 +227,20 @@ void Mirror::setEnabled(bool on) {
   mat.needsUpdate();
 }
 
+/**
+ * Render the reflected world into `target` if this mirror is active and visible.
+ *
+ * Pass invariants:
+ *  - Skips rendering when `enabled` is false, or when both the procedural `mesh`
+ *    is hidden (e.g. interior mirror moved into the HUD) and `externalGlass` is
+ *    false (no GLB glass mesh sampling `target->texture`).
+ *  - Temporarily hides `mesh` and all `attached` housing objects (restoring their
+ *    exact prior visibility flags afterward) so the virtual camera sitting behind
+ *    the plane cannot be occluded by the mirror's own back-face or casing.
+ *  - Invokes `beforeRender(true)` before `renderer.render(...)` and `beforeRender(false)`
+ *    immediately after restoring the previous render target, allowing vehicle
+ *    models to toggle GLB mirror bezels/headliners around the pass.
+ */
 void Mirror::render(Renderer& renderer, Scene& scene, const Matrix4& carMatrix, const Vector3& eyeWorld, double far) {
   // (a glass not shown – the inside mirror taken off into the HUD – needs no picture;
   //  externalGlass stays active even while the fallback procedural quad `mesh` is hidden)
@@ -185,6 +267,33 @@ void Mirror::render(Renderer& renderer, Scene& scene, const Matrix4& carMatrix, 
   mesh->visible = prevVisible;
 }
 
+/**
+ * Position and orient the reflected virtual camera and build its asymmetric
+ * off-axis perspective projection matrix.
+ *
+ * Derivation in world space:
+ *  1. Transform glass centre `C`, unit normal `N`, `up`, and `right` by `carMatrix`.
+ *  2. Signed eye-to-plane distance `d = (E - C) . N`. If `d < 0.02` m, the viewer
+ *     is behind or too close to the mirror plane to form a valid frustum.
+ *  3. Virtual eye `V = E - 2 * d * N` is the exact mirror reflection of `E`
+ *     across the glass plane; its perpendicular distance to the plane is also `d`.
+ *  4. Camera orientation basis `(camRight, up, back) = (-right, up, -N)`:
+ *     OpenGL/Three.js cameras look down `-Z`, so setting `+Z = back = -N` aims
+ *     straight through the glass along `+N`. Because `right = up x N`, reversing
+ *     both `right` and `N` preserves right-handedness:
+ *       `camRight x up = (-right) x up = -(right x up) = -N = back` (det = +1).
+ *     Keeping a proper right-handed basis avoids inverted triangle winding and
+ *     back-face culling flips during the GPU reflection pass; the horizontal
+ *     mirror flip is instead performed once by the reversed UVs on the glass quad.
+ *  5. Off-axis frustum at `near = d`:
+ *     Let `rel = C - V` (whose component along `+N` is `d`). Projecting `rel`
+ *     onto `(camRight, up)` gives the glass centre `(cx, cy)` on the near plane.
+ *     Half-extents `(hw, hh) = (width/2, height/2) * convex / zoom`, optionally
+ *     widened to match `aspect` (without cropping) and enlarged uniformly if
+ *     `hh < minTan * d` (ensuring a minimum vertical half-FOV for distant mirrors).
+ *     Passing `(cx - hw, cx + hw, cy + hh, cy - hh, d, far)` to `makePerspective`
+ *     pins the frustum's near rectangle tightly to the physical glass boundary.
+ */
 bool Mirror::aim(const Matrix4& carMatrix, const Vector3& eyeWorld, double far, double zoom, double aspect, double minTan) {
   const MirrorSpec& s = spec;
   _c.copy(s.centre).applyMatrix4(carMatrix);
@@ -226,6 +335,17 @@ bool Mirror::aim(const Matrix4& carMatrix, const Vector3& eyeWorld, double far, 
   return true;
 }
 
+/**
+ * Slide the mirror laterally by `shift` metres along vehicle `+X` and scale its
+ * dimensions by `scale`, relative to `base_`, optionally pivoting the glass so
+ * it keeps looking in the exact same rearward direction from `eye`.
+ *
+ * Re-aiming law when `eye` is provided:
+ *   1. Compute unit vector from rest centre to eye: `toEye0 = normalize(eye - b.centre)`.
+ *   2. Reflect `toEye0` across rest normal `b.normal` to recover the original
+ *      reflected sightline: `look = 2 * (b.normal . toEye0) * b.normal - toEye0`.
+ *   3. Solve for the new normal at shifted `s.centre` via `mirrorNormal(s.centre, eye, look)`.
+ */
 void Mirror::place(double shift, double scale, const Vector3* eye) {
   const std::string key = jsStr(shift) + "," + jsStr(scale) + "," + (eye ? jsStr(eye->x) + "," + jsStr(eye->y) + "," + jsStr(eye->z) : std::string());
   if (key == placed_) return;
@@ -256,6 +376,13 @@ void Mirror::dispose() {
   mesh->geometry->dispose();
 }
 
+/**
+ * Compute the unit mirror normal that reflects the sightline from `eye` striking
+ * `centre` out along `look` (all vectors in the same coordinate frame).
+ *
+ * Since incidence angle equals reflection angle, the normal is the normalized
+ * half-vector `normalize(normalize(eye - centre) + normalize(look))`.
+ */
 Vector3 mirrorNormal(const Vector3& centre, const Vector3& eye, const Vector3& look) {
   Vector3 toEye = eye.clone().sub(centre).normalize();
   return toEye.add(look.clone().normalize()).normalize();

@@ -160,7 +160,7 @@ VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t) {
     s.relaxLong *= 0.85;
   }
 
-  // 5. Coilover suspension (lowered CG + stiffer springs & dampers)
+  // 5. Coilover suspension (lowered CG + stiffer springs & dampers, preserving safe bump-stop clearance)
   const double dropM = -std::clamp(t.rideHeightMm, -50.0, 30.0) * 0.001;
   if (std::abs(dropM) > 1e-4) {
     s.cgHeight = std::max(0.32, s.cgHeight - dropM * 0.9);
@@ -171,12 +171,26 @@ VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t) {
     s.damperBump[1] *= std::sqrt(stiff);
     s.damperRebound[0] *= std::sqrt(stiff);
     s.damperRebound[1] *= std::sqrt(stiff);
+    if (dropM > 0.0) {
+      // Shortened coilover strut stroke prevents arch rub while maintaining progressive bump damping
+      s.travel = std::max(0.14, s.travel - dropM * 0.45);
+    }
   }
 
-  // 6. Big sport brakes
+  // 6. Big sport brakes (drilled oversized rotors + 6-piston calipers)
   if (t.sportBrakes) {
     s.brakeTorque *= 1.32;
     s.handbrakeTorque *= 1.20;
+    s.brakeBiasFront = std::clamp(s.brakeBiasFront + 0.02, 0.55, 0.72);
+  }
+
+  // 7. Free-flow sport / W8 quad exhaust high-RPM breathing bonus
+  if (t.exhaust == "big_single" || t.exhaust == "dual_sport" || t.exhaust == "quad_w8") {
+    const double exhGain = (t.exhaust == "quad_w8") ? 1.032 : (t.exhaust == "dual_sport" ? 1.025 : 1.018);
+    for (auto& pt : s.torqueCurve) {
+      if (pt[0] >= 3000.0) pt[1] *= exhGain;
+    }
+    if (t.exhaust == "big_single") s.mass = std::max(650.0, s.mass - 8.0);
   }
 
   return s;

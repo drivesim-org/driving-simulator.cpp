@@ -64,12 +64,18 @@ void Sky::setSun(double elevationDeg, double azimuthDeg) {
   sun->position.copy(dir).multiplyScalar(400);
   const double day = MathUtils::smoothstep(elevationDeg, -4, 18);
   const double warm = 1 - MathUtils::smoothstep(elevationDeg, 2, 30);
+  const double twilight = MathUtils::smoothstep(elevationDeg, -6.0, -1.0) * (1.0 - MathUtils::smoothstep(elevationDeg, 1.5, 11.0));
   sun->color.setRGB(1, 0.96 - 0.3 * warm, 0.88 - 0.5 * warm);
   sun->intensity = 3.2 * day;
-  hemi->intensity = 0.25 + 0.95 * day;
-  Color zenith = Color(0x0a1020).lerp(Color(0x3a74c6), day);
-  Color horizon = Color(0x1a2030).lerp(Color(0xc2d3e4), day);
+  hemi->intensity = 0.24 + 0.96 * day;
+  // Cool moonlit night sky + subtle warm urban ground bounce at night; standard bright daylight palette by day.
+  hemi->color.copy(Color(0x6482bc).lerp(Color(0xbfd6ff), day));
+  hemi->groundColor.copy(Color(0x3a3738).lerp(Color(0x6b6a55), day));
+  Color zenith = Color(0x060b18).lerp(Color(0x3a74c6), day);
+  zenith.lerp(Color(0x13203d), twilight * 0.55);
+  Color horizon = Color(0x141d30).lerp(Color(0xc2d3e4), day);
   horizon.lerp(Color(0xf0b890), warm * day * 0.45);
+  horizon.lerp(Color(0x6c4c60), twilight * 0.38);
   std::get<Color>(uZenith->value).copy(zenith);
   std::get<Color>(uHorizon->value).copy(horizon);
   fog->color.copy(horizon);
@@ -155,6 +161,12 @@ void Sky::setLook(bool on, bool cheap) {
           // haze lit by the sun: towards it the sky is lighter (as the fog is – render/tiles_patch.cpp LOOK_FOG)
           col += uSunColor * (pow(s, 4.0) * 0.06 + pow(s, 24.0) * 0.22);
           col += uSunColor * pow(s, 8.0) * 0.12 * smoothstep(0.0, 0.1, h) * (1.0 - h);
+          // Subtle evening twilight sunset ribbon on the sunward horizon during civil dusk
+          float duskArc = smoothstep(0.14, -0.02, uSunDir.y) * smoothstep(-0.14, -0.02, uSunDir.y);
+          vec3 horizDir = normalize(vec3(d.x, 0.0, d.z) + vec3(1e-5, 0.0, 0.0));
+          vec3 sunHoriz = normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + vec3(1e-5, 0.0, 0.0));
+          float sunAzMatch = max(dot(horizDir, sunHoriz), 0.0);
+          col += vec3(0.42, 0.20, 0.12) * duskArc * pow(sunAzMatch, 3.0) * exp(-h * 8.5) * 0.55;
           // fair-weather clouds on a plane above: lit from the sun's side, greyer below, gone into the haze far off
           vec2 cp = d.xz / max(d.y, 0.035) * 0.55;
           float c = skyClouds(cp + vec2(3.1, 7.7));
@@ -162,6 +174,22 @@ void Sky::setLook(bool on, bool cheap) {
           vec3 cloud = mix(uZenith, uHorizon, 0.8) * (1.05 + 0.35 * smoothstep(0.5, 0.9, c));
           cloud += uSunColor * (0.08 + 0.3 * pow(s, 3.0)) * dot(uHorizon, vec3(0.3333));
           col = mix(col, cloud, cover * 0.85);
+          // Delicate sub-pixel circular pinpoint stars near zenith on clear nights (fade away completely above twilight)
+          float nightSky = smoothstep(-0.02, -0.08, uSunDir.y) * smoothstep(0.14, 0.48, h) * (1.0 - cover * 0.85);
+          if (nightSky > 0.01) {
+            vec2 sp = (d.xz / (h + 0.42)) * 280.0;
+            vec2 cell = floor(sp);
+            vec2 f = fract(sp);
+            float sh = skyHash(cell);
+            if (sh > 0.986) {
+              vec2 jitter = vec2(0.22 + 0.56 * skyHash(cell + vec2(17.1, 3.7)),
+                                 0.22 + 0.56 * skyHash(cell + vec2(5.3, 29.4)));
+              float dist = length(f - jitter);
+              float rad = mix(0.055, 0.115, (sh - 0.986) / 0.014);
+              float star = smoothstep(rad, rad * 0.18, dist) * (0.35 + 0.65 * skyHash(cell + vec2(11.3, 5.7)));
+              col += mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.90, 0.74), skyHash(cell + vec2(3.1, 19.4))) * (star * nightSky * 0.65);
+            }
+          }
           col += uSunColor * pow(s, 900.0) * 6.0 * (1.0 - cover);
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>

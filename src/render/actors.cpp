@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <unordered_set>
 
 #include "core/geom.h"
@@ -121,6 +122,8 @@ void TrafficRenderer::forgetCars() {
   for (auto& [id, m] : cars_.list) group->remove(m->group);
   cars_.list.clear();
   cars_.at.clear();
+  carAssetCache_.clear();
+  carShadowCache_.clear();
   pool_.clear();   // (2.6 lane cars: by their bodies)
 }
 // --- lane perf: end ---
@@ -194,21 +197,39 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
     m->group->position.set(d.x, c->y, d.z);
     m->group->rotation.set(c->pitch, d.yaw, 0, Euler::YXZ);
     m->setPrimitive(primitive);
+    const double dist = view ? std::hypot(d.x - view->position.x, d.z - view->position.z) : 35.0;
     // 2.7.0 / 3.0.0: experimental 3D street traffic with progressive distance LOD (never on primitive/low)
     if (!primitive && expvehicle::enabled()) {
-      const auto& allModels = carModels();
-      const int modIdx = carModelOfStyle(c->style);
-      const std::string assetId = modIdx >= 0 && static_cast<size_t>(modIdx) < allModels.size()
-                                      ? VehicleStream::carAssetId(allModels[static_cast<size_t>(modIdx)].id)
-                                      : (!allModels.empty() ? VehicleStream::carAssetId(allModels[static_cast<size_t>(std::llabs(c->id)) % allModels.size()].id) : std::string("passat3bg"));
-      const double dist = view ? std::hypot(d.x - view->position.x, d.z - view->position.z) : 35.0;
-      m->syncExperimental(assetId, VehicleStream::pickLod(dist, false), c->color);
+      auto ait = carAssetCache_.find(c->id);
+      if (ait == carAssetCache_.end()) {
+        const auto& allModels = carModels();
+        const int modIdx = carModelOfStyle(c->style);
+        const std::string resolved = modIdx >= 0 && static_cast<size_t>(modIdx) < allModels.size()
+                                         ? VehicleStream::carAssetId(allModels[static_cast<size_t>(modIdx)].id)
+                                         : (!allModels.empty() ? VehicleStream::carAssetId(allModels[static_cast<size_t>(std::llabs(c->id)) % allModels.size()].id) : std::string("passat3bg"));
+        ait = carAssetCache_.emplace(c->id, resolved).first;
+      }
+      m->syncExperimental(ait->second, VehicleStream::pickLod(dist, false), c->color);
     } else if (m->experimentalActive()) {
       m->syncExperimental("", ModelLod::Far);
     }
-    const double r = m->dims.wheelRadius;
-    const double steer = steerOf(*c);
-    m->setWheels({steer, steer, 0, 0}, {c->wheelSpin, c->wheelSpin, c->wheelSpin, c->wheelSpin}, {r, r, r, r});
+    // Skip shadow casting on distant traffic cars (>70 m) to cut shadow-map draw calls in dense cities.
+    if (view) {
+      const bool wantShadow = dist <= 70.0;
+      auto sit = carShadowCache_.find(c->id);
+      if (sit == carShadowCache_.end() || sit->second != wantShadow) {
+        carShadowCache_[c->id] = wantShadow;
+        m->group->traverse([wantShadow](Object3D& o) {
+          if (o.type == ObjectType::Mesh || o.type == ObjectType::InstancedMesh) o.castShadow = wantShadow;
+        });
+      }
+    }
+    // Skip wheel spin/steer updates on far cars (>85 m) where wheel rotation is sub-pixel.
+    if (dist <= 85.0) {
+      const double r = m->dims.wheelRadius;
+      const double steer = steerOf(*c);
+      m->setWheels({steer, steer, 0, 0}, {c->wheelSpin, c->wheelSpin, c->wheelSpin, c->wheelSpin}, {r, r, r, r});
+    }
     m->setLamps({.low = true, .high = highOf ? highOf(c->id) : false, .brake = c->braking, .reverse = false, .left = blinkOn && c->blinker < 0, .right = blinkOn && c->blinker > 0});
   }
   for (auto it = cars_.list.begin(); it != cars_.list.end();) {
@@ -220,6 +241,8 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
     group->remove(m.group);
     pool_[&m.dims].push_back(std::move(it->second));   // (2.6 lane cars: kept for the next car of its body)
     cars_.at.erase(it->first);
+    carAssetCache_.erase(it->first);
+    carShadowCache_.erase(it->first);
     it = cars_.list.erase(it);
   }
   for (auto it = buses_.list.begin(); it != buses_.list.end();) {
@@ -291,7 +314,7 @@ void TrafficRenderer::drawPeople(const std::vector<Pedestrian*>& peds, double ti
       const double dx = p->x - cx;
       const double dz = p->z - cz;
       const double d2 = dx * dx + dz * dz;
-      if (d2 > 220 * 220 || (d2 > 45 * 45 && dx * fx + dz * fz < -0.2 * std::sqrt(d2))) continue;
+      if (d2 > 170 * 170 || (d2 > 45 * 45 && dx * fx + dz * fz < -0.2 * std::sqrt(d2))) continue;
     }
     PersonPose q;
     q.x = p->x;
@@ -340,6 +363,15 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
     m->material->dispose();
     m->dispose();
   }
+  for (const std::shared_ptr<InstancedMesh>& m : bucketMeshes_) {
+    if (!m) continue;
+    group->remove(m);
+    m->dispose();
+  }
+  bucketMeshes_.clear();
+  buckets_.clear();
+  housing_ = nullptr;
+  lamps_ = nullptr;
   arrowHousing_ = nullptr;
   arrowLamps_ = nullptr;
   turnHousing_ = nullptr;
@@ -426,7 +458,10 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   }
   const double anchorX = n > 0 ? std::round((sumX / n) / 500.0) * 500.0 : 0.0;
   const double anchorZ = n > 0 ? std::round((sumZ / n) / 500.0) * 500.0 : 0.0;
-  const GeometryPtr pole = cylinderGeometry(0.055, 0.065, 3.5, 8, 1, true);
+  // For dense city networks (n > 64, e.g. Kassel with 1,500+ heads), use compact geometry and
+  // 600 m distance- and frustum-culled spatial buckets while preserving the exact 2-mesh layout on small tests.
+  const bool dense = n > 64;
+  const GeometryPtr pole = cylinderGeometry(0.055, 0.065, 3.5, dense ? 6 : 8, 1, true);
   pole->translate(0, 1.75, 0);
   const GeometryPtr box = boxGeometry(0.3, 0.92, 0.22);
   box->translate(0, 3.0, 0.02);
@@ -440,43 +475,109 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   }
   const GeometryPtr merged = mergeGeometries(parts, false);
   merged->computeVertexNormals();
-  const std::shared_ptr<InstancedMesh> housing = make<InstancedMesh>(merged, lambert({.color = Color(0x1d2022)}), std::max(1, n));
-  const GeometryPtr lampGeo = circleGeometry(0.095, 14);
-  lamps_ = make<InstancedMesh>(lampGeo, basic({.color = Color(0xffffff), .fog = true}), std::max(1, n * 3));
-  housing->position.set(anchorX, 0.0, anchorZ);
-  housing->updateMatrix();
-  lamps_->position.set(anchorX, 0.0, anchorZ);
-  lamps_->updateMatrix();
+  const GeometryPtr lampGeo = circleGeometry(0.095, dense ? 8 : 14);
+  const MaterialPtr housingMat = lambert({.color = Color(0x1d2022)});
+  const MaterialPtr lampMat = basic({.color = Color(0xffffff), .fog = true});
   Matrix4 m4;
   Quaternion q;
   const Vector3 up(0, 1, 0);
   Vector3 off;
   const Color dark(0x111111);
-  for (int i = 0; i < n; i++) {
-    const HeadSpot& p = placements[static_cast<size_t>(i)];
-    // the head faces along its local -Z (same convention as sign plates)
-    q.setFromAxisAngle(up, p.yaw);
-    m4.compose(Vector3(p.x - anchorX, p.y - 0.25, p.z - anchorZ), q, Vector3(1, 1, 1));
-    housing->setMatrixAt(i, m4);
-    for (int k = 0; k < 3; k++) {
-      off.set(0, 3.0 + 0.29 - k * 0.29 - 0.25, -0.095).applyQuaternion(q);
-      // CircleGeometry faces +Z: turn it round to face -Z
-      const Quaternion ql = q.clone().multiply(Quaternion().setFromAxisAngle(up, PI));
-      m4.compose(Vector3(p.x - anchorX + off.x, p.y + off.y, p.z - anchorZ + off.z), ql, Vector3(1, 1, 1));
-      lamps_->setMatrixAt(i * 3 + k, m4);
-      lamps_->setColorAt(i * 3 + k, dark);
+  if (!dense) {
+    const std::shared_ptr<InstancedMesh> housing = make<InstancedMesh>(merged, housingMat, std::max(1, n));
+    lamps_ = make<InstancedMesh>(lampGeo, lampMat, std::max(1, n * 3));
+    housing->position.set(anchorX, 0.0, anchorZ);
+    housing->updateMatrix();
+    lamps_->position.set(anchorX, 0.0, anchorZ);
+    lamps_->updateMatrix();
+    for (int i = 0; i < n; i++) {
+      const HeadSpot& p = placements[static_cast<size_t>(i)];
+      // the head faces along its local -Z (same convention as sign plates)
+      q.setFromAxisAngle(up, p.yaw);
+      m4.compose(Vector3(p.x - anchorX, p.y - 0.25, p.z - anchorZ), q, Vector3(1, 1, 1));
+      housing->setMatrixAt(i, m4);
+      for (int k = 0; k < 3; k++) {
+        off.set(0, 3.0 + 0.29 - k * 0.29 - 0.25, -0.095).applyQuaternion(q);
+        // CircleGeometry faces +Z: turn it round to face -Z
+        const Quaternion ql = q.clone().multiply(Quaternion().setFromAxisAngle(up, PI));
+        m4.compose(Vector3(p.x - anchorX + off.x, p.y + off.y, p.z - anchorZ + off.z), ql, Vector3(1, 1, 1));
+        lamps_->setMatrixAt(i * 3 + k, m4);
+        lamps_->setColorAt(i * 3 + k, dark);
+      }
+      heads_.push_back({p.controller, p.group, i * 3, -1, lamps_.get(), -1});
+      poles.insert(poles.end(), {p.x, p.y, p.z, 0.08});
     }
-    heads_.push_back({p.controller, p.group, i * 3, -1});
-    poles.insert(poles.end(), {p.x, p.y, p.z, 0.08});
+    housing->count = n;
+    lamps_->count = n * 3;
+    housing->instanceMatrix->needsUpdate();
+    lamps_->instanceMatrix->needsUpdate();
+    housing->frustumCulled = false;
+    lamps_->frustumCulled = false;
+    housing_ = housing;
+    group->add(housing, lamps_);
+  } else {
+    constexpr double CELL = 600.0;
+    std::map<std::pair<int, int>, std::vector<size_t>> cells;
+    for (size_t i = 0; i < placements.size(); i++) {
+      const int gx = static_cast<int>(std::floor(placements[i].x / CELL));
+      const int gz = static_cast<int>(std::floor(placements[i].z / CELL));
+      cells[{gx, gz}].push_back(i);
+    }
+    for (const auto& [cell, indices] : cells) {
+      const int cnt = static_cast<int>(indices.size());
+      double cx = 0.0, cz = 0.0;
+      for (size_t idx : indices) {
+        cx += placements[idx].x;
+        cz += placements[idx].z;
+      }
+      cx /= cnt;
+      cz /= cnt;
+      double rMax = 6.0;
+      for (size_t idx : indices) {
+        const double d = std::hypot(placements[idx].x - cx, placements[idx].z - cz) + 6.0;
+        if (d > rMax) rMax = d;
+      }
+      const double ax = std::round(cx / 500.0) * 500.0;
+      const double az = std::round(cz / 500.0) * 500.0;
+      const auto hMesh = make<InstancedMesh>(merged, housingMat, cnt);
+      const auto lMesh = make<InstancedMesh>(lampGeo, lampMat, cnt * 3);
+      hMesh->position.set(ax, 0.0, az);
+      hMesh->updateMatrix();
+      lMesh->position.set(ax, 0.0, az);
+      lMesh->updateMatrix();
+      const int bucketId = static_cast<int>(buckets_.size());
+      std::vector<size_t> headIndices;
+      headIndices.reserve(static_cast<size_t>(cnt));
+      for (int i = 0; i < cnt; i++) {
+        const HeadSpot& p = placements[indices[static_cast<size_t>(i)]];
+        q.setFromAxisAngle(up, p.yaw);
+        m4.compose(Vector3(p.x - ax, p.y - 0.25, p.z - az), q, Vector3(1, 1, 1));
+        hMesh->setMatrixAt(i, m4);
+        for (int k = 0; k < 3; k++) {
+          off.set(0, 3.0 + 0.29 - k * 0.29 - 0.25, -0.095).applyQuaternion(q);
+          const Quaternion ql = q.clone().multiply(Quaternion().setFromAxisAngle(up, PI));
+          m4.compose(Vector3(p.x - ax + off.x, p.y + off.y, p.z - az + off.z), ql, Vector3(1, 1, 1));
+          lMesh->setMatrixAt(i * 3 + k, m4);
+          lMesh->setColorAt(i * 3 + k, dark);
+        }
+        headIndices.push_back(heads_.size());
+        heads_.push_back({p.controller, p.group, i * 3, -1, lMesh.get(), bucketId});
+        poles.insert(poles.end(), {p.x, p.y, p.z, 0.08});
+      }
+      hMesh->count = cnt;
+      lMesh->count = cnt * 3;
+      hMesh->instanceMatrix->needsUpdate();
+      lMesh->instanceMatrix->needsUpdate();
+      hMesh->frustumCulled = true;
+      lMesh->frustumCulled = true;
+      hMesh->computeBoundingSphere();
+      lMesh->computeBoundingSphere();
+      bucketMeshes_.push_back(hMesh);
+      bucketMeshes_.push_back(lMesh);
+      buckets_.push_back(Bucket{cx, cz, rMax, hMesh, lMesh, std::move(headIndices), true});
+      group->add(hMesh, lMesh);
+    }
   }
-  housing->count = n;
-  lamps_->count = n * 3;
-  housing->instanceMatrix->needsUpdate();
-  lamps_->instanceMatrix->needsUpdate();
-  housing->frustumCulled = false;
-  lamps_->frustumCulled = false;
-  housing_ = housing;
-  group->add(housing, lamps_);
 
   // ---- 2.4 (N5): the heads of arrow signals per turn – the main head's box without a pole, three arrow lamps ----
   if (!turnSpots.empty()) {
@@ -569,7 +670,24 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   group->add(arrowHousing, arrowLamps);
 }
 
-void SignalRenderer::update(const SignalSystem& signals) {
+void SignalRenderer::update(const SignalSystem& signals, double camX, double camZ) {
+  if (!buckets_.empty() && std::isfinite(camX) && std::isfinite(camZ)) {
+    constexpr double MAX_DIST = 650.0;
+    for (Bucket& b : buckets_) {
+      const double dx = b.cx - camX;
+      const double dz = b.cz - camZ;
+      const double lim = MAX_DIST + b.radius;
+      const bool vis = (dx * dx + dz * dz) <= lim * lim;
+      if (vis != b.visible) {
+        b.visible = vis;
+        if (b.housing) b.housing->visible = vis;
+        if (b.lamps) b.lamps->visible = vis;
+        if (vis) {
+          for (size_t hi : b.headIndices) heads_[hi].state = -99;
+        }
+      }
+    }
+  }
   const Color red(0xff2a1a);
   const Color amber(0xffb000);
   const Color green(0x1aff6a);
@@ -577,23 +695,34 @@ void SignalRenderer::update(const SignalSystem& signals) {
   bool changed = false;
   // (out of order: the amber lamp flashes, once a second)
   const bool flash = std::fmod(signals.time, 1) < 0.5;
+  dirtyLamps_.clear();
   for (Head& h : heads_) {
+    if (h.bucket >= 0 && !buckets_[static_cast<size_t>(h.bucket)].visible) continue;
     int st = signals.get(h.controller, h.group);
     if (st == SIG_FLASH && !flash) st = -1;
+    if (st == SIG_GREEN_FLASH) st = signals.greenFlashLit(h.controller, h.group) ? SIG_GREEN : -1;
     if (st == h.state) continue;
     h.state = st;
-    changed = true;
-    lamps_->setColorAt(h.lamp, st == SIG_RED || st == SIG_RED_AMBER ? red : dark);
-    lamps_->setColorAt(h.lamp + 1, st == SIG_AMBER || st == SIG_RED_AMBER || st == SIG_FLASH ? amber : dark);
-    lamps_->setColorAt(h.lamp + 2, st == SIG_GREEN ? green : dark);
+    InstancedMesh* lm = h.mesh ? h.mesh : lamps_.get();
+    if (!lm) continue;
+    lm->setColorAt(h.lamp, st == SIG_RED || st == SIG_RED_AMBER ? red : dark);
+    lm->setColorAt(h.lamp + 1, st == SIG_AMBER || st == SIG_RED_AMBER || st == SIG_FLASH ? amber : dark);
+    lm->setColorAt(h.lamp + 2, st == SIG_GREEN ? green : dark);
+    dirtyLamps_.push_back(lm);
   }
-  if (changed && lamps_->instanceColor) lamps_->instanceColor->needsUpdate();
+  if (!dirtyLamps_.empty()) {
+    std::sort(dirtyLamps_.begin(), dirtyLamps_.end());
+    dirtyLamps_.erase(std::unique(dirtyLamps_.begin(), dirtyLamps_.end()), dirtyLamps_.end());
+    for (InstancedMesh* lm : dirtyLamps_)
+      if (lm && lm->instanceColor) lm->instanceColor->needsUpdate();
+  }
   // (2.4, N5: the arrow signals per turn, as the main heads)
   if (turnLamps_) {
     changed = false;
     for (Head& h : turnHeads_) {
       int st = signals.get(h.controller, h.group);
       if (st == SIG_FLASH && !flash) st = -1;
+      if (st == SIG_GREEN_FLASH) st = signals.greenFlashLit(h.controller, h.group) ? SIG_GREEN : -1;
       if (st == h.state) continue;
       h.state = st;
       changed = true;

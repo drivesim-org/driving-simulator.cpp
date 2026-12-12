@@ -48,6 +48,11 @@ bool deviceOrientationAsks();
  * with an exception (or answers ''): both are taken as refused.
  */
 Task<std::string> requestDeviceOrientationPermission();
+/**
+ * Current screen orientation angle in degrees, normalized to 0, 90, 180, or 270
+ * (`screen.orientation.angle`, falling back to legacy `window.orientation`).
+ */
+int screenOrientationDeg();
 
 // --- gamepads ----------------------------------------------------------------
 

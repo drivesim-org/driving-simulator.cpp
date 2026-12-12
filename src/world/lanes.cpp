@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/lanes.ts @ v1.7.7
 /**
- * Lane-level network derived from the road graph: driving lanes on every
- * edge, connectors through every junction, who has to give way to whom, and
- * shortest-path routing (see lanes.h).
+ * Implementation of `LaneGraph` (`world/lanes.h`): lane lateral layout (`addEdge`),
+ * OSM `turn:lanes` parsing (`parseTurns`), cubic-Bezier junction connectors (`completeNode`,
+ * `addConnector`), lazy StVO right-of-way conflict detection (`resolveNode`, `yields`),
+ * multi-level lane-clearance queries (`nearestPath`, `wallInLane`, `besideLanes`), and
+ * lane-level Dijkstra routing (`route`).
  */
 #include "world/lanes.h"
 #include "world/gonecheck.h"
@@ -26,6 +28,12 @@ PathFoot postFoot;
 const std::vector<Lane*> NO_LANES;
 const std::vector<Connector*> NO_PATHS;
 
+/**
+ * Parse an OSM `turn:lanes` string (e.g., `"left|through|through;right"`) into per-lane
+ * turn bitmasks ordered right-to-left (matching `Lane::idx = 0 .. lanes-1`).
+ * Bitmask layout: `1` = straight (`through`/`merge`), `2` = left (`left`/`reverse`), `4` = right.
+ * Returns `std::nullopt` if empty or if pipe-delimited lane count disagrees with `lanes`.
+ */
 std::optional<std::vector<int>> parseTurns(const std::string& spec, int lanes) {
   if (spec.empty()) return std::nullopt;
   const std::vector<std::string> parts = split(spec, "|");
@@ -224,6 +232,11 @@ LaneGraph::LaneGraph(World& world_) : world(world_) {
     if (!node->stub) completeNode(*node);
 }
 
+/**
+ * Build all forward (`dir = +1`) and backward (`dir = -1`) `Lane`s for `e` between
+ * stations `cutA` and `len - cutB`, respecting cross-section inner margins (`marginL`/`marginR`),
+ * speed limits (`km/h -> m/s`, `0 -> +inf`), and kerbside bus-lane flags (`busLaneOf`).
+ */
 void LaneGraph::addEdge(Edge& e) {
   if (edgeLanes[e.id]) return;
   auto el = std::make_unique<EdgeLanes>();
@@ -389,6 +402,20 @@ const std::vector<Lane*>& LaneGraph::lanesOutOf(const Arm& arm) const {
   return arm.out ? el->fwd : el->back;
 }
 
+/**
+ * Generate all legal `Connector`s across a newly completed junction `node` and update
+ * arrival `Lane::stopAt` distances.
+ *
+ * Turn classification & bus-lane invariants:
+ * - Turn type from approach `a` to exit `b` is classified by signed heading delta `d`:
+ *   `|d| <= 0.62 rad` (~35 deg) -> `TURN_STRAIGHT`, `|d| > 2.8 rad` (~160 deg) -> `TURN_UTURN`,
+ *   `d > 0` -> `TURN_LEFT`, else `TURN_RIGHT`. At forks lacking a straight arm, the gentlest
+ *   branch `< 1.05 rad` (~60 deg) is promoted to `TURN_STRAIGHT`.
+ * - Non-bus lanes beside a kerbside bus lane (`ins[0]->bus`) are allowed to turn right from
+ *   lane 1 across `BUS_LANE_OPEN`; non-bus lanes entering a road with a bus lane route into
+ *   `outs[1]` instead (while time-limited bus lanes also add a straight connector gated at runtime).
+ * - Fallback pass `connect(true)` guarantees no incoming lane is ever left stranded with 0 exits.
+ */
 void LaneGraph::completeNode(Node& node) {
   if (pathsAt_.count(node.id)) return;
   pathsAt_[node.id] = {};
@@ -483,6 +510,14 @@ void LaneGraph::completeNode(Node& node) {
   }
 }
 
+/**
+ * Construct one cubic-Bezier `Connector` from the end of lane `from` to the start of lane `to`,
+ * draped vertically onto `world.planeY(node, x, z)`.
+ *
+ * Handle length `k = clamp(dist * 0.42, 0.5, 22)` (or `clamp(dist * 0.9, 3, 9)` for U-turns)
+ * along endpoint tangents, tessellated into `clamp(ceil(dist / 1.6), 2, 16)` segments (or a
+ * direct 2-point chord if `dist < 0.3 m`).
+ */
 void LaneGraph::addConnector(Node& node, Lane& from, Lane& to, int turn) {
   lanePoint(from, from.len, tmpA);
   lanePoint(to, 0, tmpB);
@@ -551,6 +586,16 @@ void LaneGraph::unresolve(int nodeId) {
   }
 }
 
+/**
+ * Determine under German StVO priority rules whether connector `c1` must yield to `c2`:
+ * 1. Same approach arm merging into one lane: outer/ending lane (`idx > other.idx`) yields.
+ * 2. Signalized junction (`CTRL_SIGNALS`): conflicts only exist when both movements share a
+ *    signal group or have arrow groups lit simultaneously (`greenTogether()`).
+ * 3. Unsignalized rank (`PRIORITY=3 > RBL=2 > YIELD/STOP=1 > MINOR/NONE=0`): lower rank yields.
+ * 4. Equal rank & opposite approaches (`dot < -0.64`) or priority road: StVO section 9(3) —
+ *    left/U-turner yields to straight/right oncoming traffic (mutual left-turners pass in front).
+ * 5. Equal rank crossing roads: StVO section 8 right-before-left (`a2 · right(a1) > 0.25` yields).
+ */
 bool LaneGraph::yields(const Connector& c1, const Connector& c2, bool merge) const {
   const Arm& a1 = *c1.from->armTo;
   const Arm& a2 = *c2.from->armTo;
@@ -598,6 +643,13 @@ void LaneGraph::resolveAll() {
   for (int id : ids) resolveNode(id);
 }
 
+/**
+ * Lazily compute all pairwise `Conflict` and `Sibling` records for junction `nodeId`:
+ * - Same source lane (`c1->from == c2->from`): records `Sibling` overlap until `divergence() > 2.4 m`.
+ * - Same target lane (`c1->to == c2->to`): records merge `Conflict` at `convergence(..., 2.4 m)`.
+ * - Distinct arms/targets: checks exact 2D segment crossing (`firstCrossing()`) first, falling
+ *   back to side-by-side squeeze proximity `< 1.9 m` (`convergence(..., 1.9 m)`).
+ */
 void LaneGraph::resolveNode(int nodeId) {
   if (resolved_.count(nodeId)) return;
   resolved_.insert(nodeId);
@@ -799,6 +851,17 @@ bool LaneGraph::drivable(const Edge& e, bool forTraffic) {
   return true;
 }
 
+/**
+ * Lane-level Dijkstra shortest-time path search from the end of `start` to any lane on `goal`
+ * (optionally constrained to `goalDir` `+1`/`-1`).
+ *
+ * Cost model (seconds):
+ * - Junction crossing `c->len / 6.0` + lane traversal `next->len / max(min(limit, 36 m/s), 2 m/s)`.
+ * - Turn penalties: `+6 s` left, `+3 s` right, `+150 s` U-turn (`+900 s` at `CTRL_MAP_END`),
+ *   hairpin (`> 115 deg`, `R < 7 m`): `+400 s` (`longVehicle`) / `+120 s` (standard),
+ *   median double-left (`lane->len < 15 m`): `+150 s`, through-shortcut on `ACCESS_DESTINATION` /
+ *   `EF_MINOR_SERVICE`: `+240 s`, plus dynamic `wayCost` closure/workzone penalties.
+ */
 std::vector<Connector*> LaneGraph::route(const Lane& start, const Edge& goal, bool forTraffic, int goalDir) {
   std::unordered_map<int, double> dist;
   std::unordered_map<int, Connector*> prev;

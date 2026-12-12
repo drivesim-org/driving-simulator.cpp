@@ -101,6 +101,10 @@ class ParkedCarRenderer {
   uint64_t builtStreamVer_ = 0;
   double builtX_ = 1e18;
   double builtZ_ = 1e18;
+  double procX_ = 1e18;
+  double procZ_ = 1e18;
+  uint64_t procTileRev_ = ~0ull;
+  bool procDetail_ = false;
   bool expWasEnabled_ = false;
   size_t expShownCount_ = 0;
 };

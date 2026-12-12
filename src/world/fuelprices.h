@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/fuelprices.ts @ v1.7.7
 /**
- * Today's fuel prices at the real stations – where the player has a key of
- * Tankerkönig (https://creativecommons.tankerkoenig.de – the data of the
- * German Markttransparenzstelle für Kraftstoffe, CC BY 4.0; a key is free,
- * one asks for it there).  Without a key the game shows typical prices
- * (world/services.h FUELS).  The browser asks the service directly; it
- * learns the IP address, the key and the area (25 km round the player).
+ * Optional live German fuel-price feed (`FuelPrices`, `fuelPrices()`) backed by the
+ * Tankerkonig / MTS-K public API (CC BY 4.0) when the player supplies an API key in settings.
+ *
+ * Pipeline role & callers (4 source files + 1 test):
+ * - Refreshed periodically from `game/game.cpp` / `game/game_frame.cpp`, and queried by
+ *   `world/services.cpp::priceAt()` as tier 2 of fuel pricing (between editor fixed-price
+ *   overrides and deterministic fallback prices).
+ *
+ * Rate-limiting & spatial matching invariants:
+ * - Requests a 25 km radius around `(x, z)` via `worldToLatLon`, throttled to at most once
+ *   every 10 minutes (or sooner if the vehicle moved > 10 km, still respecting a 60 s hard floor).
+ * - Matches queried map stations to live MTS-K coordinates within 150 m (`priceAt`), filtering
+ *   out implausible prices outside `(0.30, 5.00)` EUR/L and mapping `"diesel"` to `"hgv"` too.
  */
 #pragma once
 

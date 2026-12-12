@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/fuelprices.ts @ v1.7.7
+/**
+ * Implementation of `FuelPrices` (`world/fuelprices.h`): Tankerkonig JSON price extraction
+ * (`pricesOf`), distance/time-throttled async fetching (`refresh`, `ask` guarded by weak `life_`),
+ * and 150 m nearest-station matching (`priceAt`).
+ */
 #include "world/fuelprices.h"
 
 #include <cmath>

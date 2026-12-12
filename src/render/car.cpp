@@ -1360,7 +1360,7 @@ PlayerCar::PlayerCar(const CarDims* dims)
         .height = 0.105,
         .normal = mirrorNormal(c, eye, Vector3(side * 0.16, -0.06, 1)),
         .convex = side < 0 ? 1.25 : 1.6,
-        .resolution = {320, 200},
+        .resolution = {448, 260},
     }));
   }
   // Housings: a rounded shell behind each glass.  They stay solid when the
@@ -1390,6 +1390,14 @@ PlayerCar::PlayerCar(const CarDims* dims)
     m.attached.push_back(housing);
     const int which = i == 0 ? 0 : (s.name == "left" ? -1 : 1);
     m.beforeRender = [this, which](bool hide) {
+      if (which == 0) {
+        if (hide) {
+          insidePrevCrewVis_ = crew_ && crew_->root ? crew_->root->visible : false;
+          if (crew_ && crew_->root) crew_->root->visible = false;
+        } else {
+          if (crew_ && crew_->root) crew_->root->visible = insidePrevCrewVis_;
+        }
+      }
       if (ExpVehicleRig* rig = exterior.expRig()) rig->setMirrorRenderHidden(which, hide);
     };
     cockpit->add(m.mesh, housing);
@@ -1445,11 +1453,11 @@ PlayerCar::PlayerCar(const CarDims* dims)
   instructorMirror_ = std::make_unique<Mirror>(MirrorSpec{
       .name = "instructor",
       .centre = instCentre,
-      .width = 0.155,
-      .height = 0.046,
+      .width = CabinCrew::instructorMirrorGlassW(),
+      .height = CabinCrew::instructorMirrorGlassH(),
       .normal = mirrorNormal(instCentre, instEye, Vector3(0.0, -0.03, 1.0)),
       .convex = 1.5,
-      .resolution = {320, 112},
+      .resolution = {400, 128},
   });
   instructorMirror_->externalGlass = true;
   instructorMirror_->mesh->visible = false;
@@ -1457,24 +1465,24 @@ PlayerCar::PlayerCar(const CarDims* dims)
     if (hide) {
       const bool expActive = exterior.experimentalActive();
       instPrevCrewVis_ = crew_ && crew_->root ? crew_->root->visible : false;
+      instPrevCockpitVis_ = cockpit ? cockpit->visible : false;
       instHidProc_ = !expActive;
       if (crew_ && crew_->root) crew_->root->visible = false;
+      if (cockpit) cockpit->visible = false;
       if (expActive) {
         if (ExpVehicleRig* rig = exterior.expRig()) rig->setMirrorRenderHidden(0, true);
       } else {
         instPrevExtVis_ = exterior.group ? exterior.group->visible : false;
-        instPrevCockpitVis_ = cockpit ? cockpit->visible : false;
         if (exterior.group) exterior.group->visible = false;
-        if (cockpit) cockpit->visible = false;
       }
     } else {
       if (instHidProc_) {
         if (exterior.group) exterior.group->visible = instPrevExtVis_;
-        if (cockpit) cockpit->visible = instPrevCockpitVis_;
         instHidProc_ = false;
       } else {
         if (ExpVehicleRig* rig = exterior.expRig()) rig->setMirrorRenderHidden(0, false);
       }
+      if (cockpit) cockpit->visible = instPrevCockpitVis_;
       if (crew_ && crew_->root) crew_->root->visible = instPrevCrewVis_;
     }
   };

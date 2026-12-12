@@ -29,6 +29,8 @@ void setTrusted(bool on);
 void setDeviceOrientation(bool has, bool asks = false, const std::string& answer = "granted");
 /** how often requestDeviceOrientationPermission() was called */
 int permissionAsked();
+/** what screenOrientationDeg() answers (normalized to 0, 90, 180, or 270; default 0) */
+void setScreenOrientationDeg(int deg);
 /** the lines written with plat::debug (they are kept, not printed) */
 const std::vector<std::string>& debugLines();
 

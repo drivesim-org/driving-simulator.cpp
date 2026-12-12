@@ -195,7 +195,7 @@ void Emergencies::clearWay(Run& run, double dt) {
     if (seen_.along < -reach - 2 || seen_.piece > near) return;
     // (in a junction it does not swerve round anybody: it only keeps clear of whoever it is beside already)
     if (seen_.same) {
-      if (g < (lane ? 60 : 1)) need = std::max(need, seen_.lat + width / 2 + 0.3 + half);
+      if (g < (lane ? 60 : 1)) need = std::max(need, seen_.lat + width / 2 + (other ? 0.3 : 0.52) + half);
     } else if (g < 70) room = std::min(room, seen_.lat - width / 2 - 0.3 - half);
   };
   for (TrafficCar* o : traffic.cars) {
@@ -409,6 +409,106 @@ double Emergencies::desired(TrafficCar& car, double v0, double limit) {
 double Emergencies::stopFor(TrafficCar& car) {
   const auto it = ways.find(&car);
   return it != ways.end() ? it->second.stop : JS_INF;
+}
+
+Emergencies::WayAdvice Emergencies::adviceFor(const SelfDriving& car, double currentSide, double stuckT, double maxBrake) {
+  WayAdvice out;
+  if (runs.empty() || (!car.lane && !car.conn)) return out;
+  const double brakeCap = std::max(1.5, maxBrake);
+  const auto safeAside = [&](const Lane& lane, bool right) {
+    TrafficCar probe;
+    probe.width = car.width;
+    double s = aside(lane, probe, right);
+    const Edge& e = *lane.edge;
+    // Keep vehicle center strictly inside the carriageway (avoid triggering sidewalk or oncoming faults).
+    const double lat = latOf(lane);
+    const double minSide = (-e.width / 2 + 0.35) - lat;
+    const double maxSide = (e.width / 2 - 0.35) - lat;
+    if (minSide <= maxSide) s = clamp(s, minSide, maxSide);
+    return s;
+  };
+
+  Seen seenLocal;
+  for (const Run& run : runs) {
+    const TrafficCar& e = *run.car;
+    const EmergencyCar& em = *e.em;
+    WayAdvice cur;
+
+    const auto checkHold = [&]() -> bool {
+      Lane* lane = car.lane;
+      if (!lane) return false;
+      for (const RunNode& n : run.nodes) {
+        if (n.node != lane->to) continue;
+        if (n.eta > HOLD_T || n.d > 160 || n.node->ctrl == CTRL_MERGE || n.node->ctrl == CTRL_ROUNDABOUT || lane->len < 25 || (lane->edge->flags & EF_ROUNDABOUT)) return false;
+        const double d = lane->stopAt - car.s - car.length / 2;
+        if (d < -1 || d < (car.v * car.v) / (2 * brakeCap) - 1) return false;
+        cur.active = true;
+        cur.junctionHold = true;
+        cur.stopDist = std::max(0.0, d);
+        cur.side = 0;
+        return true;
+      }
+      return false;
+    };
+
+    if (see(run, car.lane, car.conn, car.s, currentSide, seenLocal)) {
+      const double reach = (e.length + car.length) / 2;
+      const double g = seenLocal.along - reach;
+      Lane& lane = car.lane ? *car.lane : *car.conn->to;
+      const double limit = std::isfinite(lane.limit) ? lane.limit : 36;
+      if (seenLocal.same) {
+        if (seenLocal.along >= -reach - 10 && g <= REACH) {
+          cur.active = true;
+          const bool multi = carriageway(lane).size() >= 2;
+          cur.corridor = multi;
+          cur.side = car.conn ? currentSide : safeAside(lane, false);
+          if (seenLocal.along > 0 && g < 22 && e.v < 3.0) {
+            const double clearNow = std::abs(seenLocal.lat - em.target) - e.width / 2 - car.width / 2;
+            if (clearNow < 0.25) cur.blockedBehind = true;
+          }
+          const bool inJunction = car.conn != nullptr || lane.len < 25 || (lane.edge->flags & EF_ROUNDABOUT) != 0;
+          if (!inJunction) {
+            if ((stuckT > 2.5 || (em.stuckOn >= 0 && em.stuckT > 2.5)) && seenLocal.along > 0 && g < 120) {
+              // Narrow street where emergency vehicle cannot squeeze past: clear the way slowly.
+              cur.cap = std::max(6.0, limit * 0.6);
+            } else if (lane.edge->cls <= TRUNK_LINK && car.v > 12) {
+              cur.cap = limit * 0.7;
+            } else if (g < 70 || seenLocal.along <= 0 || car.v < 5) {
+              cur.wantsStop = true;
+            } else {
+              cur.cap = std::max(5.0, limit * 0.5);
+            }
+          }
+        }
+      } else if (seenLocal.along >= -reach && g <= 180) {
+        if (!checkHold()) {
+          cur.active = true;
+          cur.side = car.conn ? currentSide : safeAside(lane, true);
+          const bool narrow = carriageway(lane).size() == 1 && lane.edge->width < 7.6;
+          cur.cap = narrow && g < 50 ? 2.5 : std::max(5.0, limit * 0.5);
+        }
+      }
+    } else {
+      checkHold();
+    }
+
+    if (!cur.active) continue;
+    if (!out.active) {
+      out = cur;
+    } else {
+      out.cap = std::min(out.cap, cur.cap);
+      out.wantsStop = out.wantsStop || cur.wantsStop;
+      if (cur.junctionHold) {
+        out.junctionHold = true;
+        out.stopDist = std::min(out.stopDist, cur.stopDist);
+      }
+      out.corridor = out.corridor || cur.corridor;
+      out.blockedBehind = out.blockedBehind || cur.blockedBehind;
+      if (std::abs(cur.side) > std::abs(out.side)) out.side = cur.side;
+    }
+  }
+  if (out.junctionHold && !out.wantsStop && !out.corridor) out.side = 0;
+  return out;
 }
 
 Emergencies::Lead Emergencies::lead(TrafficCar& car) {

@@ -113,6 +113,7 @@ VehicleSpec makeOffroadSpec(const std::string& name, double mass, double wb, dou
   };
   s.idleRpm = 680;
   s.limiterRpm = 4600;
+  s.autoClutch = true;  // Heavy-duty off-road torque-converter / auto-clutch launch in mud & crawls
   s.stallRpm = 420;
   s.gearRatios = {4.35, 2.55, 1.62, 1.12, 0.82};
   s.reverseRatio = 4.10;
@@ -188,6 +189,7 @@ const std::vector<OffroadRigDef>& offroadRigs() {
           .axles = 2,
           .winchForceN = 28000.0,
           .snorkelHeight = 1.68,
+          .fuelCapacityL = 110.0,
           .paintHex = 0x5d7448,
           .spec = makeOffroadSpec("Euro 4x4 Scout", 2250, 2.85, 1.74, 0.44, 0.30, 0.72, 1.0, 2.45, 4.65, 1.94),
       },
@@ -198,6 +200,7 @@ const std::vector<OffroadRigDef>& offroadRigs() {
           .axles = 3,
           .winchForceN = 52000.0,
           .snorkelHeight = 2.35,
+          .fuelCapacityL = 240.0,
           .paintHex = 0xb85e24,
           .spec = makeOffroadSpec("Taiga 6x6 Timber", 6800, 4.10, 2.12, 0.56, 0.34, 1.08, 2.55, 2.65, 7.20, 2.42),
       },
@@ -208,6 +211,7 @@ const std::vector<OffroadRigDef>& offroadRigs() {
           .axles = 4,
           .winchForceN = 82000.0,
           .snorkelHeight = 2.70,
+          .fuelCapacityL = 360.0,
           .paintHex = 0x3b6796,
           .spec = makeOffroadSpec("Arctic 8x8 Recovery", 10400, 4.85, 2.30, 0.64, 0.38, 1.22, 3.85, 2.85, 8.60, 2.56),
       },
@@ -298,7 +302,9 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
   originZ = oz;
   anchors.clear();
   checkpoints.clear();
+  stages.clear();
   voxelChunks.clear();
+  lowTirePressureActive = false;
   iceSlabs.clear();
   iceSlabsDirty = true;
   chunkClock_ = 1;
@@ -425,22 +431,42 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
     }
   }
 
-  // Place roadside trees & boulders as real winch anchor points every ~9.5 m
+  // Place roadside trees, root-snapping young saplings & heavy boulders as real winch anchor points every ~9.5 m
   for (double zl = 68.0; zl >= -68.0; zl -= 9.5) {
     const double tx = trailCenterX(zl);
     for (const double side : {-1.0, 1.0}) {
-      const double ax = ox + tx + side * (7.2 + hash2(static_cast<int>(zl), side > 0 ? 1 : 2, seed) * 5.0);
+      const double hVal = hash2(static_cast<int>(zl), side > 0 ? 1 : 2, seed);
+      const double ax = ox + tx + side * (7.2 + hVal * 5.0);
       const double az = oz + zl;
       int gx = 0, gz = 0;
       if (inGrid(ax, az, gx, gz)) {
         const Cell& c = cellAt(gx, gz);
         if (c.surface == OffroadSurface::RiverBed || c.surface == OffroadSurface::ThinIce) continue;
-        anchors.push_back(WinchAnchor{ax, cellSurfaceY(gx, gz), az, (std::abs(static_cast<int>(zl)) % 3 == 0) ? "boulder" : "tree"});
+        const int idx = std::abs(static_cast<int>(zl));
+        WinchAnchor a;
+        a.x = ax;
+        a.y = cellSurfaceY(gx, gz);
+        a.z = az;
+        if (idx % 3 == 0) {
+          a.kind = "boulder";
+          a.maxStrengthN = 65000.0;
+          a.isSapling = false;
+        } else if (hVal < 0.34) {
+          // Young roadside sapling: bends under heavy pull and uproots if overloaded (>16 kN)!
+          a.kind = "sapling";
+          a.maxStrengthN = 16000.0;
+          a.isSapling = true;
+        } else {
+          a.kind = "tree";
+          a.maxStrengthN = 45000.0;
+          a.isSapling = false;
+        }
+        anchors.push_back(std::move(a));
       }
     }
   }
 
-  // Spawn at southern trailhead facing north (-Z); 3 sequential trail checkpoints
+  // Spawn at southern trailhead facing north (-Z); 3 authentic MudRunner timber/supply delivery stages
   const double startZ = 66.0;
   spawnX = ox + trailCenterX(startZ);
   spawnZ = oz + startZ;
@@ -449,12 +475,61 @@ void OffroadTerrain::generate(const std::string& map, double ox, double oy, doub
   spawnY = cellSurfaceY(sgx, sgz);
   spawnYaw = 0.0;
 
-  for (const double cz : {24.0, -14.0, -58.0}) {
-    const double cx = ox + trailCenterX(cz);
-    const double wz = oz + cz;
+  struct StageDef {
+    const char* id;
+    const char* label;
+    double cz;
+    bool refuel;
+  };
+  std::array<StageDef, 3> sDefs{};
+  if (map == "swamp_crossing") {
+    sDefs = {{
+        {"loading", "Swamp Staging Depot", 54.0, true},
+        {"crossing", "Corduroy Log Bridge", 2.0, false},
+        {"delivery", "Bog Outpost Delivery", -56.0, true},
+    }};
+  } else if (map == "frozen_river") {
+    sDefs = {{
+        {"loading", "Arctic Camp Depot", 54.0, true},
+        {"crossing", "Frozen River Crossing", 4.0, false},
+        {"delivery", "North Logging Outpost", -56.0, true},
+    }};
+  } else {
+    sDefs = {{
+        {"loading", "Timber Loading Bay", 56.0, true},
+        {"crossing", "Mud Creek Ford", 18.0, false},
+        {"delivery", "Taiga Sawmill Delivery", -58.0, true},
+    }};
+  }
+
+  for (const StageDef& sd : sDefs) {
+    const double cx = ox + trailCenterX(sd.cz);
+    const double wz = oz + sd.cz;
     int cgx = 0, cgz = 0;
     const double cy = inGrid(cx, wz, cgx, cgz) ? cellSurfaceY(cgx, cgz) : oy;
     checkpoints.push_back({cx, cy, wz});
+    stages.push_back(OffroadStage{sd.id, sd.label, {cx, cy, wz}, sd.refuel});
+
+    // Gently level a mud-splashed turnaround apron at Loading Bay & Sawmill / Outpost zones
+    if (sd.refuel) {
+      for (int gz = 0; gz < GRID_N; gz++) {
+        const double gwz = worldZ(gz);
+        const double dz = gwz - wz;
+        if (std::abs(dz) > 10.5) continue;
+        for (int gx = 0; gx < GRID_N; gx++) {
+          const double gwx = worldX(gx);
+          const double d = std::hypot(gwx - cx, dz);
+          if (d > 10.5) continue;
+          const double t = std::clamp((d - 5.0) / 5.5, 0.0, 1.0);
+          const double w = 1.0 - t * t * (3.0 - 2.0 * t);
+          Cell& ac = cellAt(gx, gz);
+          if (ac.surface != OffroadSurface::RiverBed && ac.surface != OffroadSurface::ThinIce &&
+              ac.surface != OffroadSurface::ThickIce && ac.surface != OffroadSurface::LogBridge) {
+            ac.baseH = static_cast<float>(ac.baseH * (1.0 - w * 0.72) + cy * (w * 0.72));
+          }
+        }
+      }
+    }
   }
 
   // Initialize high-resolution 15 cm sliding voxel grid centered on spawn
@@ -1310,22 +1385,24 @@ void OffroadTerrain::sample(double x, double z, double yRef, GroundSample& out) 
       const float wetPenalty = std::min(0.10f, c00.waterFill * 0.45f);
       switch (c00.surface) {
         case OffroadSurface::LogBridge:
-          out.grip = 0.78; out.rolling = 1.4; break;
+          out.grip = 0.78;
+          out.rolling = lowTirePressureActive ? 1.95 : 1.4;
+          break;
         case OffroadSurface::Dirt:
           out.grip = std::max(0.45, 0.74 - rut * 0.25 + comp * 0.05);
-          out.rolling = 1.8 + rut * 3.0;
+          out.rolling = (1.8 + rut * 3.0) * (lowTirePressureActive ? 1.38 : 1.0);
           break;
         case OffroadSurface::Mud:
-          out.grip = std::max(0.22, 0.48 - rut * 0.36 - wetPenalty + comp * 0.08);
-          out.rolling = 3.2 + rut * 7.2 + c00.waterFill * 3.0;
+          out.grip = std::max(0.22, 0.48 - rut * 0.36 - wetPenalty + comp * 0.08) * (lowTirePressureActive ? 1.22 : 1.0);
+          out.rolling = (3.2 + rut * 7.2 + c00.waterFill * 3.0) * (lowTirePressureActive ? 0.88 : 1.0);
           break;
         case OffroadSurface::DeepSwamp:
-          out.grip = std::max(0.16, 0.34 - rut * 0.32 - wetPenalty + comp * 0.06);
-          out.rolling = 5.2 + rut * 10.5 + c00.waterFill * 4.5;
+          out.grip = std::max(0.16, 0.34 - rut * 0.32 - wetPenalty + comp * 0.06) * (lowTirePressureActive ? 1.22 : 1.0);
+          out.rolling = (5.2 + rut * 10.5 + c00.waterFill * 4.5) * (lowTirePressureActive ? 0.86 : 1.0);
           break;
         case OffroadSurface::DeepSnow:
-          out.grip = std::max(0.22, 0.44 - rut * 0.26 + comp * 0.09);
-          out.rolling = 3.6 + rut * 6.5;
+          out.grip = std::max(0.22, 0.44 - rut * 0.26 + comp * 0.09) * (lowTirePressureActive ? 1.22 : 1.0);
+          out.rolling = (3.6 + rut * 6.5) * (lowTirePressureActive ? 0.88 : 1.0);
           break;
         case OffroadSurface::RiverBed:
           out.grip = 0.46; out.rolling = 4.2; break;
@@ -1463,16 +1540,20 @@ void OffroadTerrain::applyBellyDrag(Vehicle& v, double dt) {
 }
 
 void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMaxRut, double& outWaterDepth, OffroadSurface& outDominantSurf, int& outIceCracks,
-                                            std::vector<OffroadSprayEvent>* outSpray) {
+                                            std::vector<OffroadSprayEvent>* outSpray, int axles, bool lowTirePressure) {
   const double h = std::clamp(dt, 0.0, 0.08);
   if (h <= 0.0) return;
 
+  lowTirePressureActive = lowTirePressure;
   // Keep the 256x256 (38.4 x 38.4 m) active high-res voxel window centered on the vehicle
   recenterVoxelWindow(v.pos[0], v.pos[2], false);
 
   outMaxRut = 0.0;
   outWaterDepth = 0.0;
   outDominantSurf = OffroadSurface::Dirt;
+  lastMiddleAxleThrustN = 0.0;
+  lastRutSteerResistN = 0.0;
+  lastWaterSurfaceY = -10.0;
   int surfScore = -1;
 
   // Vehicle horizontal basis: forward is (-sin(yaw), -cos(yaw)), right is (cos(yaw), -sin(yaw))
@@ -1480,8 +1561,13 @@ void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMa
   const double vehFwdZ = -std::cos(v.yaw);
   const double vehRightX = std::cos(v.yaw);
   const double vehRightZ = -std::sin(v.yaw);
-  const double tireHalfW = std::clamp(v.spec.wheelRadius * 0.44, 0.18, 0.30);
-  const double tireHalfL = std::clamp(v.spec.wheelRadius * 0.72, 0.28, 0.44);
+  // MudRunner CTIS Tire Pressure Air-Down (0.9 bar): widens contact patch (+25% W, +20% L) & cuts soft sinkage ~28%!
+  const double patchWMul = lowTirePressure ? 1.25 : 1.0;
+  const double patchLMul = lowTirePressure ? 1.20 : 1.0;
+  const double digPressMul = lowTirePressure ? 0.72 : 1.0;
+  const double tractionPressMul = lowTirePressure ? 1.22 : 1.0;
+  const double tireHalfW = std::clamp(v.spec.wheelRadius * 0.44, 0.18, 0.30) * patchWMul;
+  const double tireHalfL = std::clamp(v.spec.wheelRadius * 0.72, 0.28, 0.44) * patchLMul;
 
   for (int i = 0; i < 4; i++) {
     const WheelState& wh = v.wheels[static_cast<size_t>(i)];
@@ -1518,8 +1604,8 @@ void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMa
 
     if (wh.contact && soft) {
       const double visc = surfaceViscosity(c.surface);
-      // Heavy off-roaders carve immediate tactile tracks even in low-range, while wheelspin aggressively digs deep bogs
-      const double digRate = (0.095 + slip * 0.115) * loadNorm * visc;
+      // Heavy off-roaders carve immediate tactile tracks even in low-range, while aired-down tires cut mud sinkage ~28%
+      const double digRate = (0.095 + slip * 0.115) * loadNorm * visc * digPressMul;
       double localRut = 0.0;
       sculptWheelPatch(wh.hx, wh.hz, wFwdX, wFwdZ, wSideOutX, wSideOutZ,
                        tireHalfW, tireHalfL, digRate * h, slip, h,
@@ -1549,11 +1635,41 @@ void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMa
         lastBodyMudCoat = std::min(1.0f, lastBodyMudCoat + coatRate * 0.25f);
       }
 
-      // Viscous bog suction drag opposing velocity when deeply sunk
+      // Viscous bog suction drag opposing velocity when deeply sunk (reduced ~18% when aired down to 0.9 bar)
       if (localRut > 0.14) {
-        const double dragK = (localRut - 0.12) * v.spec.mass * (c.surface == OffroadSurface::DeepSwamp ? 3.8 : 2.1);
+        const double dragK = (localRut - 0.12) * v.spec.mass * (c.surface == OffroadSurface::DeepSwamp ? 3.8 : 2.1) *
+                             (lowTirePressure ? 0.82 : 1.0);
         v.extForce[0] -= v.vel[0] * dragK * 0.25;
         v.extForce[2] -= v.vel[2] * dragK * 0.25;
+      }
+
+      // Aired-down soft-ground traction bonus (+22% extra flotation/bite) vs firm-ground high-speed sidewall drag
+      if (lowTirePressure) {
+        if ((c.surface == OffroadSurface::Mud || c.surface == OffroadSurface::DeepSwamp || c.surface == OffroadSurface::DeepSnow) &&
+            v.engineRunning && v.gear != 0 && v.engineLoad > 0.08 && std::abs(v.speed) < 9.0) {
+          const double driveSign = (v.gear < 0) ? -1.0 : 1.0;
+          const double biteN = v.spec.mass * 0.42 * std::clamp(v.engineLoad, 0.0, 1.0) * 0.25;
+          v.extForce[0] += vehFwdX * driveSign * biteN;
+          v.extForce[2] += vehFwdZ * driveSign * biteN;
+        } else if (c.surface == OffroadSurface::Dirt && std::abs(v.speed) > 7.5) {
+          const double over = std::abs(v.speed) - 7.5;
+          const double hystDrag = v.spec.mass * over * 0.35 * 0.25;
+          v.extForce[0] -= (v.vel[0] / std::max(0.1, std::abs(v.speed))) * hystDrag;
+          v.extForce[2] -= (v.vel[2] / std::max(0.1, std::abs(v.speed))) * hystDrag;
+        }
+      }
+
+      // MudRunner deep-rut steering wall resistance on front steered wheels (i = 0, 1):
+      // when front tires sit buried >12 cm in clay ruts, rut sidewalls resist lateral climb-out
+      if (i < 2 && localRut > 0.12 && std::abs(wh.steer) > 0.08) {
+        const double wallPen = std::clamp((localRut - 0.12) / 0.28, 0.0, 1.0);
+        const double latVel = v.vel[0] * vehRightX + v.vel[2] * vehRightZ;
+        const double wallForce = wallPen * v.spec.mass * visc * (1.25 * std::abs(latVel) + 0.55 * std::abs(wh.steer));
+        const double resistSign = (wh.steer > 0.0) ? -1.0 : 1.0;
+        const double latClamp = std::min(wallForce, v.spec.mass * 3.2);
+        v.extForce[0] += vehRightX * resistSign * latClamp * 0.18;
+        v.extForce[2] += vehRightZ * resistSign * latClamp * 0.18;
+        lastRutSteerResistN += latClamp;
       }
 
       // Tangential mud flecks & fine spray ejected cleanly from the rear lower quadrant of each spinning tire
@@ -1612,6 +1728,7 @@ void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMa
     if (waterDepth > 0.05 && !(c.surface == OffroadSurface::ThickIce && c.iceIntegrity > 0.25f) &&
         !(c.surface == OffroadSurface::ThinIce && c.iceIntegrity > 0.25f)) {
       outWaterDepth = std::max(outWaterDepth, waterDepth);
+      lastWaterSurfaceY = std::max(lastWaterSurfaceY, static_cast<double>(c.waterY));
       const double sub = std::clamp(waterDepth / 1.4, 0.0, 1.0);
       v.extForce[1] += v.spec.mass * 2.2 * sub * 0.25;
       v.extForce[0] += (static_cast<double>(c.flowX) - v.vel[0]) * v.spec.mass * 0.55 * sub * 0.25;
@@ -1630,27 +1747,67 @@ void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMa
     }
   }
 
-  // For multi-axle 6x6 / 8x8 rigs (wheelbase >= 3.8 m), sculpt continuous middle-axle contact tracks too
-  if (v.spec.wheelbase >= 3.8) {
-    for (int side = 0; side < 2; side++) {
-      const WheelState& wf = v.wheels[static_cast<size_t>(side)];
-      const WheelState& wr = v.wheels[static_cast<size_t>(2 + side)];
-      if (!wf.contact && !wr.contact) continue;
-      const double mx = 0.5 * (wf.hx + wr.hx);
-      const double mz = 0.5 * (wf.hz + wr.hz);
-      const double sideSign = (side == 1) ? 1.0 : -1.0;
-      const double omega = 0.5 * (std::abs(wf.omega) + std::abs(wr.omega));
-      const double wheelSpd = omega * v.spec.wheelRadius;
-      const double slip = std::abs(wheelSpd - std::abs(v.speed)) + 0.5 * (std::abs(wf.slipRatio) + std::abs(wr.slipRatio)) * 2.0;
-      VoxelColumn vc;
-      if (sampleVoxelAt(mx, mz, vc) && isSoftSurface(vc.surface)) {
-        const double digRate = (0.042 + slip * 0.075) * surfaceViscosity(vc.surface);
-        sculptWheelPatch(mx, mz, vehFwdX, vehFwdZ, vehRightX * sideSign, vehRightZ * sideSign,
-                         tireHalfW, tireHalfL * 0.85, digRate * h, slip, h,
-                         vc.surface != OffroadSurface::DeepSnow, &outMaxRut);
+  // True multi-axle 6x6 / 8x8 bogie physics: sample each middle axle's exact voxel columns,
+  // carve continuous middle tracks, provide independent bogie vertical support & real driven traction!
+  const int effAxles = std::max(axles, v.spec.wheelbase >= 5.0 ? 4 : (v.spec.wheelbase >= 3.8 ? 3 : 2));
+  if (effAxles >= 3) {
+    std::vector<double> midFracs;
+    if (effAxles == 3) midFracs = {0.54};
+    else midFracs = {0.34, 0.67};
+
+    const double driveSign = (v.gear < 0) ? -1.0 : 1.0;
+    const double throttleDrive = (v.engineRunning && v.gear != 0) ? std::clamp(v.engineLoad, 0.0, 1.0) : 0.0;
+    const double diffBonus = v.diffLock ? 1.42 : 1.0;
+    const double lowBonus = v.lowRange ? 1.38 : 1.0;
+    const double awdMul = v.awdActive ? 1.0 : 0.55;
+
+    for (const double frac : midFracs) {
+      for (int side = 0; side < 2; side++) {
+        const WheelState& wf = v.wheels[static_cast<size_t>(side)];
+        const WheelState& wr = v.wheels[static_cast<size_t>(2 + side)];
+        if (!wf.contact && !wr.contact) continue;
+        const double mx = wf.hx + (wr.hx - wf.hx) * frac;
+        const double mz = wf.hz + (wr.hz - wf.hz) * frac;
+        const double sideSign = (side == 1) ? 1.0 : -1.0;
+        const double omega = (1.0 - frac) * std::abs(wf.omega) + frac * std::abs(wr.omega);
+        const double wheelSpd = omega * v.spec.wheelRadius;
+        const double slip = std::abs(wheelSpd - std::abs(v.speed)) + 0.5 * (std::abs(wf.slipRatio) + std::abs(wr.slipRatio)) * 2.0;
+
+        VoxelColumn vc;
+        if (sampleVoxelAt(mx, mz, vc)) {
+          if (isSoftSurface(vc.surface)) {
+            const double digRate = (0.042 + slip * 0.075) * surfaceViscosity(vc.surface) * digPressMul;
+            sculptWheelPatch(mx, mz, vehFwdX, vehFwdZ, vehRightX * sideSign, vehRightZ * sideSign,
+                             tireHalfW, tireHalfL * 0.85, digRate * h, slip, h,
+                             vc.surface != OffroadSurface::DeepSnow, &outMaxRut);
+          }
+          // Independent bogie vertical support + real driven middle-axle clawing thrust!
+          const double surfGrip = (vc.surface == OffroadSurface::DeepSwamp) ? 0.42
+                                  : (vc.surface == OffroadSurface::Mud) ? 0.62
+                                  : (vc.surface == OffroadSurface::DeepSnow) ? 0.58
+                                  : (vc.surface == OffroadSurface::ThinIce || vc.surface == OffroadSurface::ThickIce) ? 0.34
+                                  : 0.88;
+          const double bogieWeight = (v.spec.mass * 9.81) / static_cast<double>(effAxles * 2);
+          const double compBoost = 1.0 + 0.28 * static_cast<double>(vc.compaction);
+          const double softMul = (vc.surface == OffroadSurface::Mud || vc.surface == OffroadSurface::DeepSwamp || vc.surface == OffroadSurface::DeepSnow)
+                                     ? tractionPressMul
+                                     : 1.0;
+          if (throttleDrive > 0.04 && std::abs(v.speed) < 12.0) {
+            const double wheelThrust = bogieWeight * surfGrip * compBoost * throttleDrive * diffBonus * lowBonus * awdMul * softMul * 0.34;
+            v.extForce[0] += vehFwdX * driveSign * wheelThrust;
+            v.extForce[2] += vehFwdZ * driveSign * wheelThrust;
+            lastMiddleAxleThrustN += wheelThrust;
+          }
+        }
       }
     }
   }
+
+  // Compute live cross-axle chassis frame-flex twist angle from diagonal wheel heights (MudRunner flexible ladder frame!)
+  const double frontRoll = (v.wheels[0].hy - v.wheels[1].hy) / std::max(1.2, v.spec.track);
+  const double rearRoll = (v.wheels[2].hy - v.wheels[3].hy) / std::max(1.2, v.spec.track);
+  const double targetTwist = std::clamp((frontRoll - rearRoll) * 0.48, -0.15, 0.15);
+  lastChassisTwistRad += (targetTwist - lastChassisTwistRad) * std::min(1.0, h * 9.0);
 
   // 4. Chassis belly-drag & high-centering physics against the sculpted central crown ridge
   applyBellyDrag(v, h);
@@ -1659,11 +1816,46 @@ void OffroadTerrain::stepVehicleInteraction(Vehicle& v, double dt, double& outMa
   stepIceSlabs(v, h, outSpray);
 }
 
-// ----------------------------------------------------------------------------- OffroadSession
+// ----------------------------------------------------------------------------- OffroadSession & Multi-Point Winch
+
+const char* winchSocketName(WinchSocket socket) {
+  switch (socket) {
+    case WinchSocket::Front: return "FRONT";
+    case WinchSocket::Rear: return "REAR";
+    case WinchSocket::Left: return "LEFT";
+    case WinchSocket::Right: return "RIGHT";
+  }
+  return "FRONT";
+}
+
+std::array<double, 3> winchSocketWorldPos(const Vehicle& v, WinchSocket socket) {
+  const double halfL = v.spec.length.value_or(4.6) * 0.48;
+  const double halfW = v.spec.width.value_or(2.1) * 0.50;
+  double lx = 0.0, ly = 0.12, lz = 0.0;
+  switch (socket) {
+    case WinchSocket::Front: lz = -halfL; ly = 0.05; break;
+    case WinchSocket::Rear:  lz = +halfL; ly = 0.08; break;
+    case WinchSocket::Left:  lx = -halfW; ly = 0.65; break;
+    case WinchSocket::Right: lx = +halfW; ly = 0.65; break;
+  }
+  double wx = 0.0, wy = 0.0, wz = 0.0;
+  rotateByQuat(v.quat, lx, ly, lz, wx, wy, wz);
+  return {v.pos[0] + wx, v.pos[1] + wy, v.pos[2] + wz};
+}
 
 void OffroadSession::start(const std::string& mapId, const std::string& rig, double ox, double oy, double oz) {
   rigId = rig;
   const OffroadRigDef* r = findOffroadRig(rig);
+  rigAxles = r ? r->axles : 2;
+  snorkelHeight = r ? r->snorkelHeight : 1.68;
+  fuelCapacityL = r ? r->fuelCapacityL : 110.0;
+  fuelLiters = fuelCapacityL;
+  fuelBurnLph = 0.0;
+  lowTirePressure = false;
+  tirePressureBar = 2.4;
+  cargoLoaded = false;
+  onRefuelPad = false;
+  lastStageMessage.clear();
   terrain.generate(mapId, ox, oy, oz);
   winch = WinchState{};
   winch.maxForceN = r ? r->winchForceN : 30000.0;
@@ -1673,8 +1865,14 @@ void OffroadSession::start(const std::string& mapId, const std::string& rig, dou
   currentWaterDepth = 0.0;
   dominantSurface = OffroadSurface::Dirt;
   iceCracksTotal = 0;
+  saplingsUprootedTotal = 0;
   bellyDragN = 0.0;
   highCentered = false;
+  intakeWaterRatio = 0.0;
+  waterDamage = 0.0;
+  hydroLocked = false;
+  chassisTwistRad = 0.0;
+  middleAxleThrustN = 0.0;
   wheelCoating = {0.0f, 0.0f, 0.0f, 0.0f};
   bodyCoating = 0.0f;
   active = true;
@@ -1683,96 +1881,328 @@ void OffroadSession::start(const std::string& mapId, const std::string& rig, dou
 void OffroadSession::stop() {
   active = false;
   winch.attached = false;
+  winch.anchorIndex = -1;
+}
+
+void OffroadSession::drainEngineWater() {
+  waterDamage = 0.0;
+  intakeWaterRatio = 0.0;
+  hydroLocked = false;
+  if (fuelLiters < fuelCapacityL * 0.25) {
+    fuelLiters = fuelCapacityL * 0.50;
+  }
+}
+
+bool OffroadSession::toggleTirePressure() {
+  setTirePressure(!lowTirePressure);
+  return lowTirePressure;
+}
+
+void OffroadSession::setTirePressure(bool low) {
+  lowTirePressure = low;
+  tirePressureBar = low ? 0.9 : 2.4;
+  terrain.lowTirePressureActive = low;
+}
+
+const OffroadStage* OffroadSession::currentStage() const {
+  if (nextCheckpoint < terrain.stages.size()) return &terrain.stages[nextCheckpoint];
+  return nullptr;
+}
+
+int OffroadSession::bestReachableAnchor(const Vehicle& v, WinchSocket* outSocket) const {
+  if (!active) return -1;
+  std::array<WinchSocket, 4> order = {WinchSocket::Front, WinchSocket::Rear, WinchSocket::Left, WinchSocket::Right};
+  if (v.upright < 0.72) {
+    const auto pL = winchSocketWorldPos(v, WinchSocket::Left);
+    const auto pR = winchSocketWorldPos(v, WinchSocket::Right);
+    const WinchSocket upper = (pL[1] >= pR[1]) ? WinchSocket::Left : WinchSocket::Right;
+    const WinchSocket lower = (upper == WinchSocket::Left) ? WinchSocket::Right : WinchSocket::Left;
+    order = {upper, lower, WinchSocket::Front, WinchSocket::Rear};
+  } else if (v.gear == -1) {
+    order = {WinchSocket::Rear, WinchSocket::Front, WinchSocket::Left, WinchSocket::Right};
+  }
+  for (const WinchSocket socket : order) {
+    const std::array<double, 3> sockPos = winchSocketWorldPos(v, socket);
+    double dirX = -std::sin(v.yaw), dirZ = -std::cos(v.yaw);
+    if (socket == WinchSocket::Rear) { dirX = -dirX; dirZ = -dirZ; }
+    else if (socket == WinchSocket::Left) { dirX = -std::cos(v.yaw); dirZ = std::sin(v.yaw); }
+    else if (socket == WinchSocket::Right) { dirX = std::cos(v.yaw); dirZ = -std::sin(v.yaw); }
+    int bestIdx = -1;
+    double bestScore = -1e9;
+    for (size_t i = 0; i < terrain.anchors.size(); i++) {
+      const WinchAnchor& a = terrain.anchors[i];
+      if (a.uprooted) continue;
+      const double dx = a.x - sockPos[0];
+      const double dz = a.z - sockPos[2];
+      const double d = std::hypot(dx, dz);
+      if (d < 2.0 || d > winch.maxRange) continue;
+      const double align = (dx * dirX + dz * dirZ) / d;
+      if (align < -0.15) continue;
+      const double strengthBonus = a.isSapling ? -2.0 : 2.5;
+      const double score = align * 18.0 - std::abs(d - 13.0) * 0.55 + strengthBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = static_cast<int>(i);
+      }
+    }
+    if (bestIdx >= 0) {
+      if (outSocket) *outSocket = socket;
+      return bestIdx;
+    }
+  }
+  return -1;
+}
+
+bool OffroadSession::attachWinchSocket(const Vehicle& v, WinchSocket socket) {
+  if (!active) return false;
+  const std::array<double, 3> sockPos = winchSocketWorldPos(v, socket);
+  // Desired pull direction unit vector in XZ for this socket
+  double dirX = -std::sin(v.yaw), dirZ = -std::cos(v.yaw);
+  if (socket == WinchSocket::Rear) { dirX = -dirX; dirZ = -dirZ; }
+  else if (socket == WinchSocket::Left) { dirX = -std::cos(v.yaw); dirZ = std::sin(v.yaw); }
+  else if (socket == WinchSocket::Right) { dirX = std::cos(v.yaw); dirZ = -std::sin(v.yaw); }
+
+  int bestIdx = -1;
+  double bestScore = -1e9;
+  for (size_t i = 0; i < terrain.anchors.size(); i++) {
+    const WinchAnchor& a = terrain.anchors[i];
+    if (a.uprooted) continue;
+    const double dx = a.x - sockPos[0];
+    const double dz = a.z - sockPos[2];
+    const double d = std::hypot(dx, dz);
+    if (d < 2.0 || d > winch.maxRange) continue;
+    const double align = (dx * dirX + dz * dirZ) / d;
+    if (align < -0.15) continue;
+    // Prefer sturdy mature trees/boulders slightly over weak saplings
+    const double strengthBonus = a.isSapling ? -2.0 : 2.5;
+    const double score = align * 18.0 - std::abs(d - 13.0) * 0.55 + strengthBonus;
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = static_cast<int>(i);
+    }
+  }
+  if (bestIdx < 0) return false;
+  winch.attached = true;
+  winch.socket = socket;
+  winch.anchorIndex = bestIdx;
+  winch.anchor = terrain.anchors[static_cast<size_t>(bestIdx)];
+  winch.attachWorld = sockPos;
+  winch.cableLength = std::hypot(winch.anchor.x - sockPos[0], winch.anchor.z - sockPos[2]);
+  winch.lastSnapUprooted = false;
+  return true;
 }
 
 bool OffroadSession::toggleWinch(const Vehicle& v) {
   if (!active) return false;
   if (winch.attached) {
     winch.attached = false;
+    winch.anchorIndex = -1;
     winch.currentTensionN = 0.0;
     return false;
   }
-  // Find best forward winch anchor within maxRange (prefer trees ahead of the vehicle)
-  const double fx = -std::sin(v.yaw);
-  const double fz = -std::cos(v.yaw);
-  const WinchAnchor* best = nullptr;
-  double bestScore = -1e9;
-  for (const WinchAnchor& a : terrain.anchors) {
-    const double dx = a.x - v.pos[0];
-    const double dz = a.z - v.pos[2];
-    const double d = std::hypot(dx, dz);
-    if (d < 2.2 || d > winch.maxRange) continue;
-    const double fwdDot = (dx * fx + dz * fz) / d;
-    if (fwdDot < -0.25) continue;
-    const double score = fwdDot * 18.0 - std::abs(d - 14.0) * 0.6;
-    if (score > bestScore) {
-      bestScore = score;
-      best = &a;
-    }
+  // Smart MudRunner socket order:
+  // 1) Overturned / severely rolled (upright < 0.72): attach upper side rail to winch back upright!
+  // 2) Reverse gear: prioritize rear bumper recovery
+  // 3) Normal driving: front bumper first, with automatic fallback to rear / left / right!
+  std::array<WinchSocket, 4> order = {WinchSocket::Front, WinchSocket::Rear, WinchSocket::Left, WinchSocket::Right};
+  if (v.upright < 0.72) {
+    // Check which side rail is higher in world Y so pulling rolls the rig back onto its wheels
+    const auto pL = winchSocketWorldPos(v, WinchSocket::Left);
+    const auto pR = winchSocketWorldPos(v, WinchSocket::Right);
+    const WinchSocket upper = (pL[1] >= pR[1]) ? WinchSocket::Left : WinchSocket::Right;
+    const WinchSocket lower = (upper == WinchSocket::Left) ? WinchSocket::Right : WinchSocket::Left;
+    order = {upper, lower, WinchSocket::Front, WinchSocket::Rear};
+  } else if (v.gear == -1) {
+    order = {WinchSocket::Rear, WinchSocket::Front, WinchSocket::Left, WinchSocket::Right};
   }
-  if (!best) return false;
-  winch.attached = true;
-  winch.anchor = *best;
-  winch.cableLength = std::hypot(best->x - v.pos[0], best->z - v.pos[2]);
-  return true;
+  for (const WinchSocket sock : order) {
+    if (attachWinchSocket(v, sock)) return true;
+  }
+  return false;
+}
+
+bool OffroadSession::cycleWinchAnchor(const Vehicle& v) {
+  if (!active) return false;
+  const int startSock = winch.attached ? ((static_cast<int>(winch.socket) + 1) % 4) : 0;
+  for (int k = 0; k < 4; k++) {
+    const WinchSocket sock = static_cast<WinchSocket>((startSock + k) % 4);
+    if (attachWinchSocket(v, sock)) return true;
+  }
+  return false;
 }
 
 void OffroadSession::step(Vehicle& v, bool winchPull, double dt, std::vector<OffroadSprayEvent>* outSpray) {
   if (!active) return;
-  terrain.stepVehicleInteraction(v, dt, maxRutDepth, currentWaterDepth, dominantSurface, iceCracksTotal, outSpray);
+  const double safeDt = std::clamp(dt, 0.0, 0.08);
+  winch.lastSnapUprooted = false;
+  lastStageMessage.clear();
+
+  terrain.stepVehicleInteraction(v, safeDt, maxRutDepth, currentWaterDepth, dominantSurface, iceCracksTotal, outSpray, rigAxles, lowTirePressure);
   bellyDragN = terrain.lastBellyDragN;
   highCentered = terrain.lastHighCentered;
+  chassisTwistRad = terrain.lastChassisTwistRad;
+  middleAxleThrustN = terrain.lastMiddleAxleThrustN;
   wheelCoating = terrain.lastWheelMudCoat;
   bodyCoating = terrain.lastBodyMudCoat;
 
-  // Interactive Winch physics: pulls taut cable steadily toward anchor point
+  // --- Authentic Snorkel Water Ingress & Hydro-Lock Physics ---
+  const double tiltDrop = std::max(0.0, 1.0 - std::clamp(v.upright, 0.0, 1.0)) * 0.85;
+  const double effectiveSnorkel = std::max(0.55, snorkelHeight - tiltDrop);
+  intakeWaterRatio = (currentWaterDepth > 0.05) ? (currentWaterDepth / effectiveSnorkel) : 0.0;
+  if (intakeWaterRatio >= 1.0) {
+    // Water above snorkel intake: rapid hydro-lock water ingress!
+    const double overM = currentWaterDepth - effectiveSnorkel;
+    waterDamage = std::min(1.0, waterDamage + (0.48 + 0.65 * overM) * safeDt);
+    if (waterDamage >= 1.0) {
+      hydroLocked = true;
+      v.engineRunning = false;
+      v.rpm = 0.0;
+    }
+  } else if (intakeWaterRatio < 0.72 && !hydroLocked && waterDamage > 0.0) {
+    // Minor splash moisture clears slowly once out of deep water
+    waterDamage = std::max(0.0, waterDamage - 0.12 * safeDt);
+  }
+  if (hydroLocked) {
+    // Engine stays hydro-locked until drained/repaired (cannot run underwater!)
+    v.engineRunning = false;
+  }
+
+  // --- Multi-Point Interactive Winch Physics (Off-Center Torque + Root-Snapping Saplings!) ---
   if (winch.attached) {
-    const double dx = winch.anchor.x - v.pos[0];
-    const double dy = (winch.anchor.y + 0.6) - v.pos[1];
-    const double dz = winch.anchor.z - v.pos[2];
+    winch.attachWorld = winchSocketWorldPos(v, winch.socket);
+    const double dx = winch.anchor.x - winch.attachWorld[0];
+    const double dy = (winch.anchor.y + 0.75) - winch.attachWorld[1];
+    const double dz = winch.anchor.z - winch.attachWorld[2];
     const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (dist > winch.maxRange * 1.15 || dist < 1.8) {
+    if (dist > winch.maxRange * 1.18 || dist < 1.6) {
       winch.attached = false;
+      winch.anchorIndex = -1;
       winch.currentTensionN = 0.0;
     } else {
-      if (winchPull) winch.cableLength = std::max(2.0, std::min(winch.cableLength, dist) - 2.2 * dt);
+      if (winchPull) winch.cableLength = std::max(1.8, std::min(winch.cableLength, dist) - 2.3 * safeDt);
       const double stretch = dist - winch.cableLength;
       double pull = 0.0;
       if (winchPull) pull = winch.maxForceN;
       else if (stretch > 0.02) pull = std::min(winch.maxForceN, stretch * winch.maxForceN * 1.8);
       winch.currentTensionN = pull;
-      if (pull > 1.0 && dist > 1e-4) {
+
+      // Sapling overload check: young saplings bend & SNAP OUT BY THE ROOTS if pulled past maxStrengthN!
+      bool snapped = false;
+      if (winch.anchorIndex >= 0 && static_cast<size_t>(winch.anchorIndex) < terrain.anchors.size()) {
+        WinchAnchor& liveAnchor = terrain.anchors[static_cast<size_t>(winch.anchorIndex)];
+        if (liveAnchor.isSapling && pull > liveAnchor.maxStrengthN) {
+          const double overload = (pull - liveAnchor.maxStrengthN) / std::max(4000.0, liveAnchor.maxStrengthN);
+          liveAnchor.bendFrac = std::min(1.0, liveAnchor.bendFrac + (1.15 + 1.4 * overload) * safeDt);
+          winch.anchor.bendFrac = liveAnchor.bendFrac;
+          if (liveAnchor.bendFrac >= 1.0) {
+            liveAnchor.uprooted = true;
+            winch.anchor.uprooted = true;
+            winch.attached = false;
+            winch.anchorIndex = -1;
+            winch.currentTensionN = 0.0;
+            winch.lastSnapUprooted = true;
+            saplingsUprootedTotal++;
+            snapped = true;
+          }
+        } else if (liveAnchor.bendFrac > 0.0) {
+          liveAnchor.bendFrac = std::max(0.0, liveAnchor.bendFrac - 1.5 * safeDt);
+          winch.anchor.bendFrac = liveAnchor.bendFrac;
+        }
+      }
+
+      if (!snapped && pull > 1.0 && dist > 1e-4 && safeDt > 0.0) {
         const double ux = dx / dist, uy = dy / dist, uz = dz / dist;
-        v.extForce[0] += ux * pull;
-        v.extForce[1] += std::max(0.0, uy * pull * 0.4);
-        v.extForce[2] += uz * pull;
+        // Apply genuine off-center impulse (force + r x F torque!) so front bumper steers nose & side rail rights rolled trucks!
+        const double jx = ux * pull * safeDt;
+        const double jy = std::max(-0.25, uy) * pull * 0.55 * safeDt;
+        const double jz = uz * pull * safeDt;
+        v.applyImpulse(winch.attachWorld[0], winch.attachWorld[1], winch.attachWorld[2], jx, jy, jz);
       }
     }
   } else {
     winch.currentTensionN = 0.0;
   }
 
-  // Advance delivery / trail checkpoints
+  // --- Authentic Off-Road Fuel Load & Refuel Pads (scales with AWD, LOW, Diff-Lock & Deep-Mud Load!) ---
+  onRefuelPad = false;
+  for (const OffroadStage& st : terrain.stages) {
+    if (st.refuelPad && std::hypot(v.pos[0] - st.pos[0], v.pos[2] - st.pos[2]) < 9.5) {
+      onRefuelPad = true;
+      break;
+    }
+  }
+  if (onRefuelPad) {
+    fuelLiters = std::min(fuelCapacityL, fuelLiters + 18.0 * safeDt);
+  }
+  if (v.engineRunning && !hydroLocked) {
+    const double idleLph = 2.4 + static_cast<double>(std::max(0, rigAxles - 2)) * 1.1;
+    // Account for sustained high-RPM load smoothly even across single-tick rev-limiter cuts
+    const double rpmFrac = std::clamp((v.rpm - v.spec.idleRpm) / std::max(1000.0, v.spec.limiterRpm - v.spec.idleRpm), 0.0, 1.0);
+    const double effLoad = std::max(std::clamp(v.engineLoad, 0.0, 1.0), rpmFrac * 0.65);
+    const double loadLph = effLoad * (14.0 + static_cast<double>(rigAxles) * 6.5);
+    const double awdMul = v.awdActive ? 1.18 : 1.0;
+    const double lowMul = v.lowRange ? 1.16 : 1.0;
+    const double diffMul = v.diffLock ? 1.08 : 1.0;
+    const double mudMul = 1.0 + std::min(0.65, maxRutDepth * 1.55) + (bellyDragN > 500.0 ? 0.22 : 0.0) +
+                          (winch.currentTensionN > 1000.0 ? 0.14 : 0.0);
+    const double instBurn = (idleLph + loadLph) * awdMul * lowMul * diffMul * mudMul;
+    fuelBurnLph = (fuelBurnLph <= 0.1) ? instBurn : (fuelBurnLph + (instBurn - fuelBurnLph) * std::min(1.0, safeDt * 8.0));
+    // Gameplay-paced burn (6x expedition rate) so long heavy mud hauls reward careful route & fuel management
+    fuelLiters = std::max(0.0, fuelLiters - fuelBurnLph * (safeDt / 3600.0) * 6.0);
+    if (fuelLiters <= 1e-6) {
+      fuelLiters = 0.0;
+      v.engineRunning = false;
+      v.rpm = 0.0;
+    }
+  } else {
+    fuelBurnLph = 0.0;
+  }
+
+  // Advance authentic timber / supply delivery stages
   if (nextCheckpoint < terrain.checkpoints.size()) {
     const auto& cp = terrain.checkpoints[nextCheckpoint];
-    if (std::hypot(v.pos[0] - cp[0], v.pos[2] - cp[2]) < 7.5) {
+    if (std::hypot(v.pos[0] - cp[0], v.pos[2] - cp[2]) < 8.0) {
+      const std::string doneId = nextCheckpoint < terrain.stages.size() ? terrain.stages[nextCheckpoint].id : "";
+      const std::string doneLabel = nextCheckpoint < terrain.stages.size() ? terrain.stages[nextCheckpoint].label : "Stage";
       nextCheckpoint++;
-      if (nextCheckpoint >= terrain.checkpoints.size()) missionComplete = true;
+      if (doneId == "loading") {
+        cargoLoaded = true;
+        const std::string nextLbl = (nextCheckpoint < terrain.stages.size()) ? terrain.stages[nextCheckpoint].label : "Delivery";
+        lastStageMessage = "Cargo LOADED at " + doneLabel + " -> " + nextLbl;
+      } else if (nextCheckpoint >= terrain.checkpoints.size()) {
+        missionComplete = true;
+        lastStageMessage = "DELIVERY COMPLETE! " + doneLabel;
+      } else {
+        const std::string nextLbl = (nextCheckpoint < terrain.stages.size()) ? terrain.stages[nextCheckpoint].label : "Delivery";
+        lastStageMessage = doneLabel + " cleared -> " + nextLbl;
+      }
     }
   }
 }
 
 std::string OffroadSession::statusLine(const Vehicle& v) const {
-  char buf[260];
-  std::snprintf(buf, sizeof buf, "OFF-ROAD · %s%s%s%s%s · %s (rut %.0f cm, H2O %.1f m) · CP %zu/%zu",
+  char winchTag[40] = "";
+  if (winch.attached) {
+    std::snprintf(winchTag, sizeof winchTag, "[WINCH:%s] ", winchSocketName(winch.socket));
+  }
+  const char* waterTag = hydroLocked ? "[HYDRO-LOCK!] " : (intakeWaterRatio > 0.72 ? "[SNORKEL!] " : "");
+  const char* stageLbl = currentStage() ? currentStage()->label.c_str() : "Delivered";
+  char buf[340];
+  std::snprintf(buf, sizeof buf,
+                "OFF-ROAD %dx%d · %s%s%s[%.1fb] %s%s%s· %s (rut %.0fcm) · %.0fL (%.0fL/h) · %s (%zu/%zu)",
+                rigAxles * 2, rigAxles * 2,
                 v.awdActive ? "[AWD] " : "[2WD] ",
                 v.diffLock ? "[DIFF] " : "",
                 v.lowRange ? "[LOW] " : "[HI] ",
-                winch.attached ? "[WINCH] " : "",
+                tirePressureBar,
+                winchTag,
                 highCentered ? "[BELLY] " : "",
+                waterTag,
                 surfaceName(dominantSurface),
                 maxRutDepth * 100.0,
-                currentWaterDepth,
+                fuelLiters,
+                fuelBurnLph,
+                stageLbl,
                 std::min(nextCheckpoint, terrain.checkpoints.size()),
                 terrain.checkpoints.size());
   return buf;

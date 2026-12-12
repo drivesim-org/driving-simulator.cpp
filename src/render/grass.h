@@ -88,6 +88,11 @@ class GrassRenderer {
   /** whether it is drawn at all */
   bool enabled_ = false;
   double time_ = 0;
+  double lastX_ = 1e18;
+  double lastZ_ = 1e18;
+  double lastDensity_ = -1.0;
+  uint64_t tileRev_ = 0;
+  uint64_t lastTileRev_ = ~0ull;
 };
 
 }  // namespace fs

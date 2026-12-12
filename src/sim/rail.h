@@ -1,13 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Trams and trains: vehicles that follow the tracks of the map (see
- * tools/mapgen/rails.ts), wherever the player is near tracks.
+ * @file src/sim/rail.h
+ * @brief Track network topology (`RailNetwork`), articulated multi-car consist
+ *        kinematics (`Trail`, `Consist`, `RailVehicle`), switch/diamond and
+ *        single-track interlocking, timetable pacing, and AI rail traffic (`RailTraffic`).
  *
- * They run in the direction the track was drawn, take the straight way at
- * switches most of the time, slow down for curves, call at the stops, and –
- * being unable to swerve – brake for whatever stands on their track.  At
- * the end of a line they wait and go back.  For the cars of the traffic and
- * for the player they are obstacles like any other vehicle.
+ * Physical & Algorithmic Architecture:
+ *  - **Track Graph & Curvature Speed Caps (`RailNetwork`)**: converts `RailJson`
+ *    polylines into cumulative arc-length paths with local curvature speed caps
+ *    (`v_cap = sqrt(1.1 * R)`, capping lateral acceleration to `1.1 m/s^2`),
+ *    automatic right-hand double-track direction assignment (`way = +1/-1/0`),
+ *    200 m spatial buckets, and automatic switch + level diamond crossing
+ *    detection with angle-dependent clearance radii (`crossingRoom`).
+ *  - **Articulated Bogie-Chord Trail Kinematics (`Trail`, `advance`, `place`)**:
+ *    each rail vehicle advances its front end along connected track pieces,
+ *    recording `(x, y, z, path, s, dir)` every `TRAIL_STEP = 0.5 m` into a ring
+ *    buffer. Every car body's midpoint, yaw, and pitch are reconstructed from
+ *    two bogie pivots at `14%` and `86%` along its body length.
+ *  - **Interlocking & Anti-Deadlock (`RailTraffic`)**: exclusive reservation of
+ *    track crossings (`holders_`, with upstream cascade release so trams never
+ *    straddle a junction), bidirectional single-track corridor locking
+ *    (`singlesAhead`), half-gap head-on braking, and 30 s nose-to-nose deadlock
+ *    recovery via `changeEnds()`.
+ *  - **Road/Pedestrian Coupling**: exposes 2D SAT collision checks (`touching`,
+ *    `boxOverlap`), road-traffic obstacle circles (`circles`), waiting-target
+ *    exports (`waitsFor`), and level-crossing hold hooks (`hold`).
+ *
+ * Call Graph:
+ *  - Owned by `Game` (`src/game/game.h`); stepped in `Game::driveStep()` and
+ *    synchronized with `Timetable` (`src/sim/timetable.h`) via `RailSchedule`.
+ *  - Shared directly with player control in `TramDriver` (`src/sim/tramdrive.h`).
+ *  - Rendered by `src/render/trams.cpp` and `src/render/transit.cpp`.
+ *  - Verified by `tests/rail_test.cpp`, `tests/railcollide_test.cpp`,
+ *    `tests/railparallel_test.cpp`, `tests/railcross_realmap_test.cpp`, and
+ *    `tests/railsoak_realmap_test.cpp`.
  *
  * Origin: src/sim/rail.ts @ v1.7.7
  */
@@ -320,6 +346,10 @@ struct RailSample {
   double cap = 0;
 };
 
+/**
+ * Immutable track topology, curvature speed profiles, spatial lookup grid, and
+ * switch/diamond crossing table derived from map `RailJson` polylines.
+ */
 class RailNetwork {
  public:
   explicit RailNetwork(const std::vector<RailJson>& rails);
@@ -378,6 +408,15 @@ struct LineSpot {
   int k = 0;
 };
 
+/**
+ * Stateful manager of all active AI and player rail vehicles on a `RailNetwork`.
+ *
+ * Handles timetable-driven or stochastic ring spawning around the player,
+ * Dijkstra line routing (`wayTo`), crossing and single-track reservation,
+ * kinematic stopping-distance braking (`v = sqrt(2 * b * (d - margin))`),
+ * articulated bogie-chord car placement, cab reversal (`changeEnds`), and 2D
+ * OBB collision queries against the player's road vehicle (`touching`).
+ */
 class RailTraffic {
  public:
   explicit RailTraffic(const std::vector<RailJson>& rails, std::function<double()> random = nullptr);

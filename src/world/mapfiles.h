@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/mapfiles.ts @ v1.7.7
-/** The files of a map folder on disk, for the map loader (src/world/loader.h) in tools and tests. */
+/**
+ * Local filesystem implementation of `MapFiles` (`diskFiles`, native builds only) for offline
+ * tools (`tools/dev/fs_bake.cpp`, `maptool.cpp`, `world_dump.cpp`, `world_jsonbench.cpp`)
+ * and unit/integration tests.
+ *
+ * Asynchronous delivery invariant: resolves every `bytes()` call via `plat::soon()` on the
+ * next host event-loop turn (matching browser Promise microtask timing) so callers that set
+ * up listeners or state right after calling `bytes()` observe identical ordering on native and web.
+ */
 #pragma once
 
 #include <memory>

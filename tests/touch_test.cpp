@@ -8,6 +8,7 @@
  * listeners and its permission, the stick on the screen, a tap on the vehicle's
  * screen and a tap on the world.
  */
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -111,6 +112,21 @@ void tilt(double gamma, double beta) {
   dom::native::dispatch(dom::window(), e, false);
 }
 
+/** send an orientationchange event to window */
+void fireOrientationChange() {
+  dom::Event e;
+  e.type = "orientationchange";
+  dom::native::dispatch(dom::window(), e, false);
+}
+
+/** feed 5 steady 60 Hz samples so multi-sample calibration locks cleanly */
+void calibrateAt(double gamma, double beta) {
+  for (int i = 0; i < 5; i++) {
+    if (i > 0) plat::native::advance(16.67);
+    tilt(gamma, beta);
+  }
+}
+
 /** a finger down and up again at the same place, `ms` later */
 void tapAt(const dom::El& canvas, double x, double y, double ms = 80, int id = 1) {
   send(canvas, pointer("pointerdown", "touch", id, x, y));
@@ -118,7 +134,107 @@ void tapAt(const dom::El& canvas, double x, double y, double ms = 80, int id = 1
   send(canvas, pointer("pointerup", "touch", id, x, y));
 }
 
-// --- ui/tiltsteer: the listeners -------------------------------------------------------
+// --- ui/tiltsteer: 3D gravity projection & response curve ------------------------------
+
+void tiltMathAndCurve() {
+  test("tiltAngleDeg: all 4 screen orientations, signs, and angle normalization");
+  // Portrait 0 deg: gamma +30 -> +30 deg right turn; gamma -30 -> -30 deg left turn
+  assert(near(tiltAngleDeg(0, 30, 0), 30.0, 1e-6));
+  assert(near(tiltAngleDeg(0, -30, 0), -30.0, 1e-6));
+  assert(near(tiltAngleDeg(0, 30, 360), 30.0, 1e-6));
+  // Portrait 0 deg pitched at beta=45, gamma=+30 -> positive right turn, continuous
+  assert(tiltAngleDeg(45, 30, 0) > 15.0 && tiltAngleDeg(45, 30, 0) < 25.0);
+  // Portrait inverted 180 deg: opposite gamma sign for right turn
+  assert(near(tiltAngleDeg(0, -30, 180), 30.0, 1e-6));
+  assert(near(tiltAngleDeg(0, 30, 180), -30.0, 1e-6));
+  // Landscape 90 deg: beta +20 -> +20 deg right turn; beta -20 -> -20 deg left turn
+  assert(near(tiltAngleDeg(20, -60, 90), 20.0, 1e-6));
+  assert(near(tiltAngleDeg(-20, -60, 90), -20.0, 1e-6));
+  // Landscape 270 deg (and -90 deg alias): opposite beta sign for right turn
+  assert(near(tiltAngleDeg(-20, 60, 270), 20.0, 1e-6));
+  assert(near(tiltAngleDeg(-20, 60, -90), 20.0, 1e-6));
+  assert(near(tiltAngleDeg(20, 60, 270), -20.0, 1e-6));
+  // Non-finite inputs return 0
+  assert(tiltAngleDeg(JS_NAN, 10, 0) == 0.0);
+  assert(tiltAngleDeg(10, JS_NAN, 90) == 0.0);
+
+  test("tiltAngleDeg: gimbal-lock crossover has < 0.5 deg discontinuity");
+  // Landscape 90 deg crossing vertical: (gamma=-89, beta=20) -> (gamma=+89, beta=160)
+  const double pre90 = tiltAngleDeg(20, -89, 90);
+  const double at90 = tiltAngleDeg(20, -90, 90);
+  const double post90 = tiltAngleDeg(160, 89, 90);
+  const double deep90 = tiltAngleDeg(160, 85, 90);
+  assert(near(pre90, 20.0, 1e-6) && near(at90, 20.0, 1e-6));
+  assert(std::abs(post90 - pre90) < 0.5 && near(post90, 20.0, 1e-6));
+  assert(std::abs(deep90 - pre90) < 0.5 && near(deep90, 20.0, 1e-6));
+  // Landscape 270 deg crossing vertical: (gamma=+89, beta=-20) -> (gamma=-89, beta=-160)
+  const double pre270 = tiltAngleDeg(-20, 89, 270);
+  const double post270 = tiltAngleDeg(-160, -89, 270);
+  assert(std::abs(post270 - pre270) < 0.5 && near(post270, 20.0, 1e-6));
+
+  test("tiltAngleDeg: pitch invariance from 25 deg to 85 deg (< 0.1 deg drift)");
+  // Landscape 90 deg: sweeping viewing pitch (gamma) from -25 to -85 at fixed roll beta=+18
+  const double refLand90 = tiltAngleDeg(18, -25, 90);
+  for (double g = -25; g >= -85; g -= 5) {
+    assert(std::abs(tiltAngleDeg(18, g, 90) - refLand90) < 0.1);
+  }
+  // Landscape 270 deg: sweeping viewing pitch (gamma) from +25 to +85 at fixed roll beta=-15
+  const double refLand270 = tiltAngleDeg(-15, 25, 270);
+  for (double g = 25; g <= 85; g += 5) {
+    assert(std::abs(tiltAngleDeg(-15, g, 270) - refLand270) < 0.1);
+  }
+  // Portrait 0 deg: physical 20 deg steering roll while viewing pitch sweeps 25..85 deg
+  constexpr double kRad = std::numbers::pi / 180.0;
+  constexpr double kDeg = 180.0 / std::numbers::pi;
+  const double rollRad = 20.0 * kRad;
+  for (double pitchDeg = 25; pitchDeg <= 85; pitchDeg += 5) {
+    const double pitchRad = pitchDeg * kRad;
+    // World-UP for pure pitch phi followed by screen roll theta: ux=-sin(theta), uy=cos(theta)*sin(phi), uz=cos(theta)*cos(phi)
+    const double betaDeg = std::asin(std::cos(rollRad) * std::sin(pitchRad)) * kDeg;
+    const double gammaDeg = std::atan2(std::sin(rollRad), std::cos(rollRad) * std::cos(pitchRad)) * kDeg;
+    assert(std::abs(tiltAngleDeg(betaDeg, gammaDeg, 0) - 20.0) < 0.1);
+  }
+
+  test("shapeTiltSteer: deadzone, continuous ramp, expo concavity, full lock, invert");
+  TiltConfig cfg;   // default: maxDeg=35, deadzoneDeg=2.2, expo=1.45, invert=false
+  // Strictly zero inside and on the edge of the deadzone
+  assert(shapeTiltSteer(0.0, cfg) == 0.0);
+  assert(shapeTiltSteer(1.5, cfg) == 0.0);
+  assert(shapeTiltSteer(-1.5, cfg) == 0.0);
+  assert(shapeTiltSteer(cfg.deadzoneDeg, cfg) == 0.0);
+  assert(shapeTiltSteer(-cfg.deadzoneDeg, cfg) == 0.0);
+  // Smooth continuous ramp right outside the deadzone (zero step jump)
+  const double justOut = shapeTiltSteer(cfg.deadzoneDeg + 0.01, cfg);
+  assert(justOut > 0.0 && justOut < 1e-3);
+  // Expo concavity: midpoint past deadzone is softer than linear 0.5
+  const double midDeg = 0.5 * (cfg.deadzoneDeg + cfg.maxDeg);
+  const double midSteer = shapeTiltSteer(midDeg, cfg);
+  assert(near(midSteer, std::pow(0.5, cfg.expo), 1e-9) && midSteer < 0.5);
+  // Linear when expo = 1.0
+  TiltConfig linear = cfg;
+  linear.expo = 1.0;
+  assert(near(shapeTiltSteer(midDeg, linear), 0.5, 1e-9));
+  // Full lock at maxDeg and clipped beyond
+  assert(near(shapeTiltSteer(cfg.maxDeg, cfg), 1.0, 1e-9));
+  assert(near(shapeTiltSteer(-cfg.maxDeg, cfg), -1.0, 1e-9));
+  assert(near(shapeTiltSteer(cfg.maxDeg * 2.0, cfg), 1.0, 1e-9));
+  assert(near(shapeTiltSteer(-cfg.maxDeg * 2.0, cfg), -1.0, 1e-9));
+  // Invert flag reverses sign cleanly
+  TiltConfig inv = cfg;
+  inv.invert = true;
+  assert(near(shapeTiltSteer(midDeg, inv), -midSteer, 1e-9));
+  assert(near(shapeTiltSteer(-cfg.maxDeg, inv), 1.0, 1e-9));
+  // Non-finite delta and extreme config values are clamped safely
+  assert(shapeTiltSteer(JS_NAN, cfg) == 0.0);
+  TiltConfig bad;
+  bad.maxDeg = 2.0;        // clamped to 20
+  bad.deadzoneDeg = 99.0;  // clamped to 8
+  bad.expo = 0.2;          // clamped to 1.0
+  assert(near(shapeTiltSteer(20.0, bad), 1.0, 1e-9));
+  assert(shapeTiltSteer(8.0, bad) == 0.0);
+}
+
+// --- ui/tiltsteer: listeners, filtering, calibration, orientation, iOS -----------------
 
 void tiltSteer() {
   test("tilt steering: no sensor, no steering");
@@ -127,21 +243,32 @@ void tiltSteer() {
   {
     TiltSteer t([&out](double steer) { out.push_back(steer); });
     assert(plat::native::wait(t.start()) == false);
-    assert(!t.steer());
+    assert(!t.steer() && !t.calibrated());
     tilt(20, 40);
     assert(out.empty() && !t.steer());
     t.stop();
     assert(out.empty());
   }
 
-  test("tilt steering: the first reading is straight ahead, the tilt from there steers");
+  test("tilt steering: screenOrientationDeg native mock normalizes and resets");
+  page();
+  assert(plat::screenOrientationDeg() == 0);
+  plat::native::setScreenOrientationDeg(-90);
+  assert(plat::screenOrientationDeg() == 270);
+  plat::native::setScreenOrientationDeg(450);
+  assert(plat::screenOrientationDeg() == 90);
+  plat::native::resetSensors();
+  assert(plat::screenOrientationDeg() == 0);
+
+  test("tilt steering: calibration, steering, debug log throttling, stop/restart");
   page();
   plat::native::setDeviceOrientation(true);
+  out.clear();
   {
     TiltSteer t([&out](double steer) { out.push_back(steer); });
     assert(plat::native::wait(t.start()) == true);
     assert(plat::native::wait(t.start()) == true);   // (once is enough)
-    assert(!t.steer() && out.empty());
+    assert(!t.steer() && !t.calibrated() && out.empty());
     {
       // (an event without readings: a device that reports nothing)
       dom::Event e;
@@ -149,40 +276,166 @@ void tiltSteer() {
       dom::native::dispatch(dom::window(), e, false);
       assert(!t.steer() && out.empty());
     }
-    tilt(12, 40);
-    assert(t.steer() == 0.0 && out.size() == 1 && out[0] == 0);
-    tilt(27, 41);
-    assert(near(*t.steer(), 0.5) && out.size() == 2 && near(out[1], 0.5));   // (the events arrive once: one listener)
-    tilt(-48, 40);
-    assert(*t.steer() == -1);
-    // held another way – flat, or in a mount – the turn moves beta: whichever strays further is the turn
-    tilt(15, 60);
-    assert(near(*t.steer(), 20.0 / 30));
-    tilt(15, 46);
-    assert(near(*t.steer(), 3.0 / 30));   // (beta strays 6°, gamma 3°: not 4° more – gamma it is)
-    // a line in the console now and then (once a second at most)
+    // Multi-sample calibration with initial tap-jolt outlier (13 deg) followed by steady 10 deg
+    tilt(13.0, 0.0);
+    assert(t.steer() == 0.0 && !t.calibrated());
+    plat::native::advance(16.67);
+    tilt(10.0, 0.0);
+    plat::native::advance(16.67);
+    tilt(10.1, 0.0);
+    plat::native::advance(16.67);
+    tilt(9.9, 0.0);
+    plat::native::advance(16.67);
+    tilt(10.0, 0.0);
+    assert(t.calibrated() && t.steer() == 0.0 && near(t.angleDeg(), 0.0, 1e-6));
+
+    // Tilt right by +20 deg from calibrated 10 deg neutral (steady for a few frames)
+    for (int i = 0; i < 10; i++) {
+      plat::native::advance(16.67);
+      tilt(30.0, 0.0);
+    }
+    assert(near(t.angleDeg(), 20.0, 0.5));
+    assert(near(*t.steer(), shapeTiltSteer(20.0, t.config()), 0.03));
+
+    // Tilt hard left beyond -maxDeg -> full lock -1
+    for (int i = 0; i < 12; i++) {
+      plat::native::advance(16.67);
+      tilt(-45.0, 0.0);
+    }
+    assert(*t.steer() == -1.0);
+
+    // Console debug lines are rate-limited to at most once per second
     const std::vector<std::string>& lines = plat::native::debugLines();
     assert(lines.size() == 2 && lines[0] == "[tilt] listening for deviceorientation");
-    assert(lines[1] == "[tilt] gamma 12.0° (Δ0.0) beta 40.0° (Δ0.0) → steer 0.00");
     plat::native::advance(1001);
-    tilt(-3, 40);
-    assert(lines.size() == 3 && lines[2] == "[tilt] gamma -3.0° (Δ-15.0) beta 40.0° (Δ0.0) → steer -0.50");
-    // switched off: the steer is centred, nothing is listened for
+    tilt(-45.0, 0.0);
+    assert(lines.size() == 3);
+
+    // Stop centres steer and detaches listeners
     const size_t n = out.size();
     t.stop();
-    assert(!t.steer() && out.size() == n + 1 && out.back() == 0);
-    tilt(30, 40);
+    assert(!t.steer() && !t.calibrated() && out.size() == n + 1 && out.back() == 0.0);
+    tilt(30.0, 0.0);
     assert(!t.steer() && out.size() == n + 1);
-    // switched on again: calibrated anew
+
+    // Restart recalibrates anew
     assert(plat::native::wait(t.start()) == true);
-    tilt(30, 40);
-    assert(t.steer() == 0.0);
-    tilt(45, 40);
-    assert(near(*t.steer(), 0.5));
+    calibrateAt(15.0, 0.0);
+    assert(t.calibrated() && t.steer() == 0.0);
     t.stop();
   }
 
-  test("tilt steering: where the browser asks (iOS), it is asked at the first touch or key – once");
+  test("tilt steering: 1-Euro filter damps +-1.2 deg jitter while tracking sharp 25 deg swerve");
+  page();
+  plat::native::setDeviceOrientation(true);
+  out.clear();
+  {
+    TiltSteer t([&out](double steer) { out.push_back(steer); });
+    assert(plat::native::wait(t.start()) == true);
+    calibrateAt(0.0, 0.0);
+    assert(t.calibrated());
+
+    // 1) High-frequency +-1.2 deg jitter around neutral stays strictly zero steer and strongly damped
+    double maxNeutralNoiseDeg = 0.0;
+    for (int i = 0; i < 40; i++) {
+      plat::native::advance(16.67);
+      const double raw = (i % 2 == 0) ? 1.2 : -1.2;
+      tilt(raw, 0.0);
+      assert(*t.steer() == 0.0);
+      maxNeutralNoiseDeg = std::max(maxNeutralNoiseDeg, std::abs(t.angleDeg()));
+    }
+    assert(maxNeutralNoiseDeg < 0.35);   // (>3.4x damping vs 1.2 deg peak input)
+
+    // 2) Same +-1.2 deg jitter around a steady +15 deg turn: peak-to-peak damped dramatically
+    for (int i = 0; i < 20; i++) {
+      plat::native::advance(16.67);
+      tilt(15.0, 0.0);
+    }
+    double lo = 1e9, hi = -1e9;
+    for (int i = 0; i < 40; i++) {
+      plat::native::advance(16.67);
+      tilt(15.0 + ((i % 2 == 0) ? 1.2 : -1.2), 0.0);
+      if (i >= 10) {
+        lo = std::min(lo, t.angleDeg());
+        hi = std::max(hi, t.angleDeg());
+      }
+    }
+    assert((hi - lo) < 0.55);   // (raw peak-to-peak is 2.4 deg -> >4x attenuation)
+
+    // 3) Reset to neutral then execute a sharp +25 deg swerve: rapid low-lag tracking with no overshoot
+    for (int i = 0; i < 30; i++) {
+      plat::native::advance(16.67);
+      tilt(0.0, 0.0);
+    }
+    assert(std::abs(t.angleDeg()) < 0.2);
+    double after5Frames = 0.0;
+    double after8Frames = 0.0;
+    double peakSwerve = 0.0;
+    for (int i = 1; i <= 10; i++) {
+      plat::native::advance(16.67);
+      tilt(25.0, 0.0);
+      peakSwerve = std::max(peakSwerve, t.angleDeg());
+      if (i == 5) after5Frames = t.angleDeg();
+      if (i == 8) after8Frames = t.angleDeg();
+    }
+    assert(after5Frames > 22.0);   // (>88% of 25 deg within ~83 ms)
+    assert(after8Frames > 24.5);   // (>98% of 25 deg within ~133 ms)
+    assert(peakSwerve <= 25.05);   // (zero overshoot)
+    t.stop();
+  }
+
+  test("tilt steering: startup clamp vs explicit recenter() and orientationchange auto-recalibration");
+  page();
+  plat::native::setDeviceOrientation(true);
+  out.clear();
+  {
+    TiltSteer t([&out](double steer) { out.push_back(steer); });
+    assert(plat::native::wait(t.start()) == true);
+    // Starting with phone sideways at +45 deg clamps auto-neutral to +25 deg
+    calibrateAt(45.0, 0.0);
+    assert(t.calibrated());
+    plat::native::advance(16.67);
+    tilt(45.0, 0.0);
+    assert(near(t.angleDeg(), 20.0, 0.2) && *t.steer() > 0.3);
+
+    // Explicit recenter() allows up to +-35 deg: recentering at 30 deg sets new zero at 30 deg
+    t.recenter();
+    assert(!t.calibrated() && t.steer() == 0.0 && out.back() == 0.0);
+    calibrateAt(30.0, 0.0);
+    assert(t.calibrated() && t.steer() == 0.0 && near(t.angleDeg(), 0.0, 1e-6));
+    for (int i = 0; i < 10; i++) {
+      plat::native::advance(16.67);
+      tilt(45.0, 0.0);
+    }
+    assert(near(t.angleDeg(), 15.0, 0.5) && *t.steer() > 0.2);
+
+    // Rotate screen to landscape 90 deg + orientationchange -> auto-recalibrates in landscape
+    plat::native::setScreenOrientationDeg(90);
+    fireOrientationChange();
+    assert(!t.calibrated() && t.steer() == 0.0 && out.back() == 0.0);
+    calibrateAt(-60.0, 5.0);   // (steady in landscape 90: gamma=-60, beta=+5 -> neutral=+5)
+    assert(t.calibrated() && t.steer() == 0.0);
+    for (int i = 0; i < 10; i++) {
+      plat::native::advance(16.67);
+      tilt(-60.0, 25.0);       // (+20 deg right turn in landscape 90)
+    }
+    assert(near(t.angleDeg(), 20.0, 0.5) && *t.steer() > 0.35);
+
+    // Rotate to landscape 270 deg + orientationchange -> opposite beta sign steers right
+    plat::native::setScreenOrientationDeg(270);
+    fireOrientationChange();
+    assert(!t.calibrated() && t.steer() == 0.0);
+    calibrateAt(60.0, 0.0);
+    assert(t.calibrated());
+    for (int i = 0; i < 10; i++) {
+      plat::native::advance(16.67);
+      tilt(60.0, -20.0);       // (beta=-20 in landscape 270 = +20 deg right turn)
+    }
+    assert(near(t.angleDeg(), 20.0, 0.5) && *t.steer() > 0.35);
+    t.stop();
+  }
+
+  test("tilt steering: iOS deferred permission on boot (fromUserGesture=false)");
   for (const std::string answer : {"granted", "denied", "throw"}) {
     page();
     plat::native::setDeviceOrientation(true, true, answer);
@@ -190,7 +443,7 @@ void tiltSteer() {
     TiltSteer t([&out](double steer) { out.push_back(steer); });
     assert(plat::native::wait(t.start()) == true);
     assert(plat::native::permissionAsked() == 0);
-    tilt(10, 40);   // (before the asking: the listener is there already)
+    tilt(10, 0);   // (before the asking: the listener is there already)
     assert(t.steer() == 0.0);
     if (answer == "throw") dom::native::key("KeyW");
     else send(dom::body(), pointer("pointerdown", "touch", 1, 100, 100));
@@ -200,9 +453,38 @@ void tiltSteer() {
     assert(plat::native::permissionAsked() == 1);
     assert(t.steer().has_value());   // (the answer has not come yet)
     plat::native::drain();
-    tilt(25, 40);
-    if (answer == "granted") assert(near(*t.steer(), 0.5));
-    else assert(!t.steer() && out.back() == 0);   // (refused: switched off, the steer centred)
+    for (int i = 0; i < 8; i++) {
+      plat::native::advance(16.67);
+      tilt(30, 0);
+    }
+    if (answer == "granted") assert(t.steer().has_value() && *t.steer() > 0.3);
+    else assert(!t.steer() && out.back() == 0.0);   // (refused: switched off, the steer centred)
+    t.stop();
+  }
+
+  test("tilt steering: iOS immediate permission on Settings toggle gesture (fromUserGesture=true)");
+  for (const std::string answer : {"granted", "denied", "throw"}) {
+    page();
+    plat::native::setDeviceOrientation(true, true, answer);
+    out.clear();
+    TiltSteer t([&out](double steer) { out.push_back(steer); });
+    const bool ok = plat::native::wait(t.start(true));
+    // Asked immediately inside start(true) with zero extra pointerdown/keydown gesture
+    assert(plat::native::permissionAsked() == 1);
+    if (answer == "granted") {
+      assert(ok);
+      calibrateAt(0.0, 0.0);
+      for (int i = 0; i < 8; i++) {
+        plat::native::advance(16.67);
+        tilt(20.0, 0.0);
+      }
+      assert(t.steer().has_value() && *t.steer() > 0.3);
+    } else {
+      assert(!ok);
+      assert(!t.steer() && out.empty());
+      tilt(20.0, 0.0);
+      assert(!t.steer() && out.empty());
+    }
     t.stop();
   }
 }
@@ -614,6 +896,7 @@ void worldTap() {
 
 int main() {
   tiltArithmetic();
+  tiltMathAndCurve();
   tiltSteer();
   touchStick();
   screenTap();

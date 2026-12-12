@@ -1,19 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/trailer.ts @ v1.7.7
 /**
- * The trailer of the truck: a centre-axle trailer with a tandem axle on a
- * rigid drawbar ("Starrdeichselanhänger"), as it is used for training and
- * testing class CE.
+ * @file src/sim/trailer.h
+ * @brief Non-holonomic rigid-drawbar centre-axle trailer physics (`fs::Trailer`)
+ *        and trailer fleet specifications (BE, C1E, CE, D1E, DE classes).
  *
- * It has one joint – the coupling – and its wheels roll but do not slip
- * sideways: the axle group follows the coupling the way a real trailer does,
- * cutting corners when pulled and breaking out to one side when pushed.
- * That is the whole difficulty of reversing with it, and it comes out of two
- * lines of geometry (see step()).
+ * Physical Model:
+ *  - Single horizontal articulation joint at the tow-vehicle hitch point
+ *    (`TruckHitch`) with a rigid drawbar of length `spec.hitchToAxle` (m) to the
+ *    centre of the tandem axle group.
+ *  - Zero-lateral-slip axle kinematics: on every step the axle group moves
+ *    purely along the line connecting its prior position to the new hitch
+ *    position, naturally reproducing corner-cutting in forward motion and
+ *    divergent jackknifing while reversing.
+ *  - Bidirectional longitudinal coupling: trailer inertia (low-pass smoothed),
+ *    gravity slope force, rolling resistance, and service/handbrake braking
+ *    produce an axial impulse applied back onto the towing `Vehicle` at the
+ *    world hitch point via `Vehicle::applyImpulse()`. Lateral hitch forces are
+ *    intentionally omitted.
  *
- * Its mass acts on the truck through the coupling: it has to be accelerated
- * and braked, it pulls downhill and its own brakes help.  The side force on
- * the coupling is left out (the truck does not feel the trailer in bends).
+ * Inheritance & Call Graph:
+ *  - Subclassed by `SemiTrailer` (`src/sim/semitrailer.h`) for fifth-wheel
+ *    articulated semi-trailers (which adds kingpin load transfer and cab
+ *    jackknife detection).
+ *  - Stepped at `PHYS_DT = 1/240 s` right after `Vehicle::step()` in
+ *    `Game::driveStep()` (`src/game/game_drive.cpp`).
+ *  - Pose (`x, y, z, yaw, pitch, wheelSpin, coupled`) is consumed by
+ *    `Game::frame()` (`src/game/game_frame.cpp`) -> `src/render/truck.cpp` and
+ *    `CarTrailerModel`, and by `YardTask` (`src/game/yardtask.cpp`) for coupling
+ *    and reversing exams.
  */
 #pragma once
 
@@ -24,24 +39,34 @@
 
 namespace fs {
 
+/**
+ * Static geometric, inertial, braking, and coupling specification for a rigid-
+ * drawbar trailer. Units: SI (`kg`, `m`, `m/s^2`).
+ */
 struct TrailerSpec {
-  /** mass as driven (kg) */
+  /** Total laden mass as driven (kg). */
   double mass = 0;
-  /** from the coupling eye to the middle of the tandem axle (m) */
+  /** Rigid drawbar lever length from the coupling eye to the tandem axle midpoint (m). */
   double hitchToAxle = 0;
-  /** from the coupling eye to the front wall of the body, and to the rear end (m) */
+  /** Longitudinal distance from the coupling eye rearward to the front body bulkhead (m). */
   double bodyFront = 0;
+  /** Overall length from the coupling eye to the rearmost bumper (m). */
   double length = 0;
+  /** Overall exterior body width (m). */
   double width = 0;
+  /** Overall roof height above ground (m). */
   double height = 0;
-  /** distance between the two axles (m) */
+  /** Longitudinal spacing between the front and rear axles of the tandem bogie (m). */
   double axleSpread = 0;
+  /** Lateral wheel track width (m). */
   double track = 0;
+  /** Tyre rolling radius used for visual wheel rotation `wheelSpin` (m). */
   double wheelRadius = 0;
-  /** deceleration its brakes give at full pedal (m/s²) */
+  /** Maximum trailer braking deceleration at full service-brake pedal (m/s^2). */
   double brake = 0;
+  /** Baseline tyre rolling-resistance coefficient on dry asphalt (dimensionless). */
   double rollingResistance = 0;
-  /** where the coupling sits on the towing vehicle: metres behind its rear axle, and above the ground (default: the truck's) */
+  /** Coupling mounting point on the tow vehicle; defaults to `TRUCK_HITCH` (1.70 m behind rear axle, 0.85 m high). */
   std::optional<TruckHitch> hitch = std::nullopt;
 };
 
@@ -101,89 +126,119 @@ inline const TrailerSpec MINIBUS_TRAILER = [] {
   return t;
 }();
 
-/** The outline of a trailer in the plan, from the middle of its axle group: ahead to its front, behind to its rear, half its width, ahead to the coupling. */
+/**
+ * Plan-view footprint extents measured relative to the tandem axle midpoint (m).
+ * Used by collision checks, yard-task bay evaluators, and renderer bounds.
+ */
 struct TrailerOutline {
+  /** Distance forward from axle midpoint to front body wall (`hitchToAxle - bodyFront`, m). */
   double front;
+  /** Distance rearward from axle midpoint to rear bumper (`length - hitchToAxle`, m). */
   double rear;
+  /** Half exterior body width (`width / 2`, m). */
   double hw;
+  /** Distance forward from axle midpoint to coupling eye (`hitchToAxle`, m). */
   double hitch;
 };
+/** Computes plan-view footprint dimensions from a `TrailerSpec`. */
 TrailerOutline trailerOutline(const TrailerSpec& t);
 
+/**
+ * Stateful single-joint rigid-drawbar trailer coupled to a `Vehicle`.
+ *
+ * Coordinate conventions match `Vehicle`: world `+X` East, `+Y` Up, `+Z` South,
+ * `yaw = 0` facing North (`-Z`), positive `yaw` turning LEFT.
+ */
 class Trailer {
  public:
+  /** Immutable geometric and dynamic specification. */
   const TrailerSpec spec;
-  /** the middle of the axle group on the ground */
+  /** World-space position of the ground point beneath the tandem axle midpoint (m). */
   double x = 0;
   double y = 0;
   double z = 0;
-  /** heading (0 = north, positive = to the left) and slope (nose up positive) */
+  /** Trailer heading about `+Y` (rad, `0` = North, `+` = left) and drawbar slope pitch (rad, `+` = nose up). */
   double yaw = 0;
   double pitch = 0;
-  /** the coupling eye at the tip of the drawbar */
+  /** World-space coordinates of the coupling eye at the drawbar tip (m). */
   double hitchX = 0;
   double hitchY = 0;
   double hitchZ = 0;
-  /** speed along its own axis (m/s, forwards positive) */
+  /** Signed speed of the axle group along the trailer's longitudinal axis (m/s, `+` forward). */
   double speed = 0;
-  /** angle between truck and trailer (rad; 0 = in line, positive = the truck is turned to the left of the trailer) */
+  /**
+   * Articulation angle between tow vehicle and trailer: `wrap_pi(truck.yaw - yaw)` (rad).
+   * `0` = straight in line; positive = tow vehicle angled left relative to trailer.
+   */
   double articulation = 0;
+  /** True while mechanically latched to the tow vehicle's coupling. */
   bool coupled = false;
-  /** its own parking brake (spring brake): holds it when it stands alone */
+  /** True when the trailer's spring parking brake is applied (always set when uncoupled). */
   bool parked = true;
-  /** how far the wheels have turned (rad), for the picture */
+  /** Accumulated visual tyre rotation angle `integral(ds / wheelRadius)` (rad). */
   double wheelSpin = 0;
 
   Trailer(const TrailerSpec& spec, Ground& ground);
   virtual ~Trailer() = default;
 
-  /** how high the coupling is above the ground */
+  /** Returns the nominal coupling elevation above ground (m) from `spec.hitch` or `TRUCK_HITCH`. */
   double hitchHeight() const;
 
-  /** Where the coupling of the towing vehicle is right now (world). */
+  /** Computes the tow vehicle's current world-space coupling coordinates into `out[0..2]` (m). */
   void hitchPoint(const Vehicle& v, double* out) const;
 
-  /** Where the coupling of the truck is right now (world). */
+  /** Static helper returning the default 12 t truck coupling point (`TRUCK_HITCH`) in world space `out[0..2]` (m). */
   static void truckHitch(const Vehicle& truck, double* out);
 
-  /** Stand the trailer somewhere by itself: axle group at (x, z), facing `yaw`. */
+  /** Places the trailer standalone (uncoupled, parked) with its axle midpoint at `(x, z)` (m) and heading `yaw` (rad). */
   virtual void place(double x, double z, double yaw);
 
-  /** Hang it on the truck, in line behind it. */
+  /** Teleports the trailer straight behind `truck` (`articulation = 0`) and couples it immediately. */
   virtual void coupleBehind(const Vehicle& truck);
 
-  /** Couple where it stands (the truck has backed up to it). */
+  /** Latches the trailer to the tow vehicle in place (used after manually backing up to the drawbar eye). */
   void couple();
 
+  /** Detaches the trailer, engages its spring parking brake, zeroes speed, and rests the drawbar on its support leg. */
   void uncouple();
 
   /**
-   * How far the truck's coupling is from the trailer's eye (m, on the
-   * ground) and how far out of line the two stand (rad) – for backing up to
-   * a trailer that stands alone.
+   * Alignment error between the tow vehicle's coupling jaw and the trailer's drawbar eye,
+   * evaluated by `YardTask::couple()` during backing/coupling exercises.
    */
   struct Offset {
+    /** Horizontal planar distance between truck hitch and trailer eye (m). */
     double dist;
+    /** Wrapped heading difference `wrap_pi(truck.yaw - yaw)` (rad). */
     double angle;
   };
+  /** Computes current planar distance and angular alignment between `truck`'s hitch and this trailer's eye. */
   Offset offsetFrom(const Vehicle& truck);
 
   /**
-   * One step, after the truck has moved.  `input` is what the driver does
-   * with the truck: the trailer brakes with the truck's brake pedal and
-   * parking brake.
+   * Advances trailer kinematics and applies axial coupling reaction impulse to `truck`.
+   *
+   * Must be invoked after `truck.step(dt, input)` inside the same fixed physics tick
+   * (`PHYS_DT = 1/240 s`). No-op when `coupled == false`.
    */
   virtual void step(double dt, Vehicle& truck, const DriverInput& input);
 
  protected:
+  /** Scratch buffer holding the current tow-vehicle world hitch position `[hx, hy, hz]` (m). */
   std::array<double, 3> hit{0, 0, 0};
 
-  /** heights and the place of the coupling eye from where the axle group stands */
+  /**
+   * Projects axle height onto terrain via `ground.sample()`, recomputes drawbar
+   * eye world coordinates, and solves trailer `pitch = atan2(hitchY - hitchHeight - y, L)`.
+   * When `hitchY` is omitted (uncoupled), samples terrain under the drawbar support leg.
+   */
   void settle(std::optional<double> hitchY = std::nullopt);
 
  private:
   Ground& ground;
+  /** Exponentially smoothed axial acceleration (`alpha = 0.25`, clamped `+-30 m/s^2`) preventing coupling lag chatter (m/s^2). */
   double accel = 0;
+  /** Reusable scratch buffer for `Ground::sample()` (keeps `step()` allocation-free). */
   GroundSample sample{};
 };
 

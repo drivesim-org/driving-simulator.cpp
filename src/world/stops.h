@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The stops of the map (stops.json.gz, made by tools/build-stops.ts from
- * OpenStreetMap): every tram and bus stop under its name, in its town, with
- * the poles people wait at and the platforms drawn on the map – what the
- * game draws, offers as start points for the tram, and drives the bus to.
+ * Regional transit stop database and 250 m spatial index (`Stops`, `StopPlace`, `StopPole`,
+ * `StopPlatform`) loaded from `stops.json.gz` (`tools/build-stops.ts`).
  *
- * Origin: src/world/stops.ts @ v1.7.7
+ * Pipeline role & callers (7 source files + 4 tests):
+ * - Queried by transit runtime and boarding logic (`game/game_transit.cpp`, `game/game_foot.cpp`,
+ *   `game/game_frame.cpp`, `sim/hooks.h`), 3D stop shelter/platform rendering (`render/transit.cpp`),
+ *   and transit map overlays (`ui/transitmap.h`).
+ *
+ * Ownership & spatial indexing invariants:
+ * - Stores `StopPlace` records in a `std::deque<StopPlace>` so raw `StopPlace*` back-pointers
+ *   inside `StopPole::place` and `StopPlatform::place` remain stable across insertion.
+ * - Indexes every stop into every 250 m grid cell touched by its center, any waiting pole, or
+ *   any platform polyline/area vertex; `near()` deduplicates by `StopPlace::id`.
  */
 #pragma once
 

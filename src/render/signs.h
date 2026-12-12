@@ -22,6 +22,7 @@
 #include "core/task.h"
 #include "engine/engine.h"
 #include "platform/canvas.h"
+#include "sim/country_rules.h"
 #include "world/tilefmt.h"
 
 namespace fs {
@@ -47,6 +48,10 @@ class SignRenderer {
   SignRenderer& operator=(const SignRenderer&) = delete;
 
   Task<void> init();
+  /** Switch active country sign styling ("DE", "PL", "RU", "CH", "FR", "GB", "US", ...) and re-rasterise active atlas slots. */
+  bool setCountry(std::string_view iso);
+  const std::string& countryIso() const { return countryIso_; }
+  const CountrySignStyle& signStyle() const { return country_->signStyle; }
   /** Call once per frame: uploads the atlas after new signs were drawn. */
   void flush();
   void add(LoadedTile& tile);
@@ -123,6 +128,9 @@ class SignRenderer {
   std::unordered_map<const Object3D*, std::vector<std::string>> groupCodes_;
   std::unordered_map<std::string, std::shared_ptr<Group>> perTile_;
   bool dirty_ = false;
+  /** active national road-sign styling (default DE) */
+  const CountryRules* country_ = &countryRulesFor("DE");
+  std::string countryIso_ = "DE";
   /** (what `this` is still alive for, when a graphic is decoded late) */
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 

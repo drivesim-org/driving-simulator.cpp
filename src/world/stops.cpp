@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/stops.ts @ v1.7.7
+/**
+ * Implementation of `Stops` (`world/stops.h`): links towns, poles, and platforms to their
+ * owning `StopPlace`, populates the 250 m spatial hash (`CELL = 250`, packed key
+ * `(ix + 32768) * 65536 + (iz + 32768)`), and provides deduplicated radius queries (`near`),
+ * tram-start listing (`tramPlaces`), and nearest-by-name lookup (`named`).
+ */
 #include "world/stops.h"
 
 #include <cmath>

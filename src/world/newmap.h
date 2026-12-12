@@ -1,28 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 2.5 (lane nm – docs/EDITOR.md 7.3 G2, 5.8 "New map"; not in 1.7.7): a map made from nothing in the editor.
+ * Procedural blank-canvas / rolling-hills editor maps (`NewMapSpec`, `newMapFiles`,
+ * `newMapTile`, `newMapFar`, localStorage catalog).
  *
- * A real place still comes from the map's pipeline (OpenStreetMap, terrain models, gigabytes and hours of build –
- * not a phone's job).  A new map is the other thing: a square of open land – 1, 2 or 4 km across, flat or gently
- * rolling, under meadow, fields or lawn – on which the player builds everything with the editor's tools: roads and
- * junctions, the ground, trees, houses, rails, stops, lessons.
+ * Pipeline role & callers (9 source files + 4 tests):
+ * - Created and managed from the New Map UI (`ui/newmap.cpp`, `ui/editor/newmap.h`), shared
+ *   via `editor/mapshare.h`, and booted by `game/app.cpp` / `game/game_map.cpp` / `game/game_editor.cpp`
+ *   through the exact same `MapLoader` + `TileManager` pipeline as real OpenStreetMap regions.
  *
- * The map itself has no files.  What there is of it is said in a few numbers (`NewMapSpec`: its name, size, ground,
- * cover, the seed of its hills, where a drive starts) and the rest is made when it is asked for, by the same readers
- * that read a real map:
- *
- *   map.json            `"base": "empty"`, the tiles and chunks of the square, no roads (`newMapIndex`)
- *   tiles/<ix>_<iz>.fsb  the ground: heights (flat, or hills by the seed – the same in every game) and the cover
- *   w/<cx>_<cz>.json.gz  a chunk of the road network – empty; the editor's patches put the roads in
- *   net.bin.gz          the network of the whole map – no roads; the planner learns new ones from the route overlay
- *
- * Everything that is built is the editor's patches, kept on the device like any player's patches, under the map's
- * own "region" `new:<id>` (patch/store.h) – and applied always on this map, whatever the setting "use my edits" says.
- * The device keeps the maps' list and which one is played (localStorage); choosing one reloads the game on it.
- *
- * Sharing (editor/mapshare.h): the map's patches as one patch file whose document carries the map (`"map": {…}`) – a
- * file to download or to send to the server like any patch; opened by another player, it is the same map.  Baked
- * (`fs_bake --new-map FILE --map DIR`): a map folder of the ordinary kind, with the patch in a part.
+ * Virtual file synthesis & terrain invariants:
+ * - Synthesizes `map.json` (`"base": "empty"`, `nodes: 0, edges: 0`), empty 4 km road chunks,
+ *   empty `net.bin.gz`, 500 m `FSB1` tiles (`101 x 101` heights at 5 m spacing, `250 x 250`
+ *   landcover at 2 m spacing), and an extended `far.bin.gz` horizon mesh (`NEW_MAP_FAR = 8 km`
+ *   ring with procedural distant hills up to `NEW_MAP_FAR_HILLS = 90 m`).
+ * - Tile-seam continuity invariant: `newMapGround()` evaluates deterministic 3-octave smooth
+ *   value noise (`520 m`, `190 m`, `70 m` wavelengths, +/- `NEW_MAP_HILLS = 18 m` around
+ *   `NEW_MAP_GROUND = 120 m`) and `newMapTile()` quantizes heights onto a global 4 cm lattice
+ *   from sea level (`floor(lo / 0.04)`) so adjacent tiles share bit-exact edge vertices.
+ * - Editor patches for a new map are scoped under virtual region key `"new:<id>"`.
  */
 #pragma once
 

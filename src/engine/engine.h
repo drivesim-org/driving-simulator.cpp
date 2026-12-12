@@ -70,7 +70,7 @@ class BufferAttribute {
   struct UpdateRange {
     int start = 0, count = 0;
   };
-  std::vector<UpdateRange> updateRanges;
+  mutable std::vector<UpdateRange> updateRanges;
   void addUpdateRange(int start, int count) { updateRanges.push_back({start, count}); }
   void clearUpdateRanges() { updateRanges.clear(); }
 
@@ -148,6 +148,12 @@ class BufferAttribute {
   /** the renderer's handle of the uploaded array (0: not uploaded) */
   mutable uint32_t gpu = 0;
   mutable uint32_t gpuVersion = 0;
+  /** allocated GPU byte capacity of `gpu` (0: not allocated yet) */
+  mutable size_t gpuAllocatedBytes = 0;
+  /** true when `gpu` was allocated with GL_DYNAMIC_DRAW */
+  mutable bool gpuAllocatedDynamic = false;
+  /** monotonic generation assigned on glGenBuffers (distinguishes reused GL buffer IDs) */
+  mutable uint32_t gpuGen = 0;
   /** the OpenGL context `gpu` is of (gpu::contextGeneration) */
   mutable uint32_t gpuContext = 0;
 
@@ -219,6 +225,12 @@ class BufferGeometry : public std::enable_shared_from_this<BufferGeometry> {
   AttrPtr uv() const { return getAttribute("uv"); }
   AttrPtr color() const { return getAttribute("color"); }
 
+  /** Fast non-owning accessors for common attributes (kept in sync by setAttribute/deleteAttribute/copy). */
+  const BufferAttribute* positionRaw() const { return cachedPosition_; }
+  const BufferAttribute* normalRaw() const { return cachedNormal_; }
+  const BufferAttribute* uvRaw() const { return cachedUv_; }
+  const BufferAttribute* colorRaw() const { return cachedColor_; }
+
   BufferGeometry& applyMatrix4(const Matrix4& m);
   BufferGeometry& applyQuaternion(const Quaternion& q);
   BufferGeometry& rotateX(double angle);
@@ -242,8 +254,25 @@ class BufferGeometry : public std::enable_shared_from_this<BufferGeometry> {
   /** the renderer's vertex array for it (0: none yet), and what it was built from */
   mutable uint32_t gpuVao = 0;
   mutable uint64_t gpuLayout = 0;
+  /** custom attribute layout key (`Program::attribKey`) this VAO was configured for */
+  mutable uint64_t gpuAttribKey = 0;
   /** the OpenGL context `gpuVao` is of (gpu::contextGeneration) */
   mutable uint32_t gpuContext = 0;
+  /** cached layout hash for Renderer::Impl::layoutOf (invalidated on attribute/index changes) */
+  mutable uint64_t cachedLayoutKey_ = 0;
+  mutable bool layoutDirty_ = true;
+  mutable const BufferAttribute* cachedLayoutIndex_ = nullptr;
+  mutable size_t cachedLayoutAttrCount_ = 0;
+  void invalidateLayout() {
+    layoutDirty_ = true;
+    cachedLayoutKey_ = 0;
+  }
+
+ private:
+  BufferAttribute* cachedPosition_ = nullptr;
+  BufferAttribute* cachedNormal_ = nullptr;
+  BufferAttribute* cachedUv_ = nullptr;
+  BufferAttribute* cachedColor_ = nullptr;
 };
 
 using GeometryPtr = std::shared_ptr<BufferGeometry>;
@@ -297,6 +326,12 @@ class Texture {
 
   mutable uint32_t gpu = 0;
   mutable uint32_t gpuVersion = 0xffffffffu;
+  /** allocated GPU texture dimensions and internal format (0: not allocated yet) */
+  mutable int gpuW = 0, gpuH = 0;
+  mutable uint32_t gpuInternalFormat = 0;
+  /** cached hash of applied glTexParameter state */
+  mutable bool gpuParamsSet = false;
+  mutable uint32_t gpuParamsHash = 0;
   /** the OpenGL context `gpu` is of (gpu::contextGeneration) */
   mutable uint32_t gpuContext = 0;
   /** set by a render target: the renderer owns the pixels */
@@ -724,6 +759,11 @@ class InstancedMesh : public Mesh {
   /** the vertex array of this mesh: its geometry's arrays with its own instance arrays (the renderer's) */
   mutable uint32_t gpuVao = 0;
   mutable uint64_t gpuLayout = 0;
+  mutable uint64_t gpuAttribKey = 0;
+  mutable uint32_t gpuInstMatBuf = 0;
+  mutable uint32_t gpuInstMatGen = 0;
+  mutable uint32_t gpuInstColBuf = 0;
+  mutable uint32_t gpuInstColGen = 0;
   /** the OpenGL context `gpuVao` is of (gpu::contextGeneration) */
   mutable uint32_t gpuContext = 0;
 

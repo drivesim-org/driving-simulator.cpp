@@ -31,14 +31,15 @@ JBeamChassis::JBeamChassis() {
   initDimensions(4.68, 1.76, 1.46);
 }
 
-void JBeamChassis::initDimensions(double length, double width, double height) {
-  const double len = std::clamp(length, 2.6, 12.0);
+void JBeamChassis::initDimensions(double length, double width, double height, double massKg) {
+  const double len = std::clamp(length, 2.6, 13.5);
   const double wid = std::clamp(width, 1.25, 2.75);
-  const double hgt = std::clamp(height, 1.05, 3.80);
-  initBounds(-wid * 0.5, wid * 0.5, 0.0, hgt, -len * 0.5, len * 0.5);
+  const double hgt = std::clamp(height, 1.05, 4.10);
+  initBounds(-wid * 0.5, wid * 0.5, 0.0, hgt, -len * 0.5, len * 0.5, massKg);
 }
 
-void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax, double zFront, double zRear) {
+void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax, double zFront, double zRear,
+                              double massKg) {
   xMin_ = std::min(xMin, xMax - 1.1);
   xMax_ = std::max(xMax, xMin + 1.1);
   yMin_ = std::max(0.0, yMin);
@@ -46,11 +47,17 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
   zFront_ = std::min(zFront, zRear - 2.2);
   zRear_ = std::max(zRear, zFront + 2.2);
 
+  vehicleMassKg_ = std::clamp(massKg, 650.0, 26000.0);
+  massScale_ = std::clamp(vehicleMassKg_ / 1520.0, 0.55, 10.0);
+  // Structural stiffness scales sub-linearly with vehicle mass so Polo/Passat/Sprinter/Citaro/Actros stay rock-stable!
+  stiffScale_ = (std::abs(vehicleMassKg_ - 1520.0) < 1e-3) ? 1.0 : std::clamp(std::pow(massScale_, 0.56), 0.72, 3.6);
+
   const double cx = 0.5 * (xMin_ + xMax_);
   const double hw = 0.5 * (xMax_ - xMin_);
   const double y0 = yMin_;
   const double H = yMax_ - yMin_;
   const double len = zRear_ - zFront_;
+  cabOver_ = (H > 2.35 && len > 6.1);
   const auto zAt = [&](double u) { return zFront_ + u * len; };
   const auto yAt = [&](double v) { return y0 + v * H; };
 
@@ -61,12 +68,18 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
     nd.pos.copy(nd.restPos);
     nd.vel.set(0, 0, 0);
     nd.force.set(0, 0, 0);
-    nd.mass = mass;
-    nd.invMass = 1.0 / std::max(1.0, mass);
-    nd.anchorK = anchorK;
+    nd.mass = mass * massScale_;
+    nd.invMass = 1.0 / std::max(1.0, nd.mass);
+    nd.anchorK = anchorK * stiffScale_;
     nd.strain = 0.0;
     nd.zone = zone;
   };
+
+  // Cab-over buses/trucks (Citaro/Actros) have steeper flat front stations; sedans/vans keep classic crumple nose
+  const double uCore = cabOver_ ? 0.045 : 0.085;
+  const double uRail = cabOver_ ? 0.105 : 0.205;
+  const double uFw = cabOver_ ? 0.185 : 0.34;
+  const double uRoofA = cabOver_ ? 0.11 : 0.44;
 
   // Station 0: Front bumper & crash boxes (Pralldaempfer)
   setN(JB_F_BUMP_L, cx - hw * 0.86, yAt(0.26), zAt(0.035), 14.0, JBeamZone::FrontBumper);
@@ -76,25 +89,25 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
   setN(JB_F_BUMP_R, cx + hw * 0.86, yAt(0.26), zAt(0.035), 14.0, JBeamZone::FrontBumper);
 
   // Station 1: Front core support / radiator crossmember & upper nose
-  setN(JB_F_CORE_L, cx - hw * 0.80, yAt(0.47), zAt(0.085), 18.0, JBeamZone::FrontStructure);
-  setN(JB_F_CORE_C, cx, yAt(0.47), zAt(0.075), 22.0, JBeamZone::FrontStructure);
-  setN(JB_F_CORE_R, cx + hw * 0.80, yAt(0.47), zAt(0.085), 18.0, JBeamZone::FrontStructure);
+  setN(JB_F_CORE_L, cx - hw * 0.80, yAt(0.47), zAt(uCore), 18.0, JBeamZone::FrontStructure);
+  setN(JB_F_CORE_C, cx, yAt(0.47), zAt(uCore - 0.01), 22.0, JBeamZone::FrontStructure);
+  setN(JB_F_CORE_R, cx + hw * 0.80, yAt(0.47), zAt(uCore), 18.0, JBeamZone::FrontStructure);
 
   // Station 2: Front longitudinal frame rails (Laengstraeger), engine cradle, shock towers, hood mid rib
-  setN(JB_F_RAIL_L, cx - hw * 0.46, yAt(0.22), zAt(0.205), 32.0, JBeamZone::FrontStructure);
-  setN(JB_F_ENG_C, cx, yAt(0.32), zAt(0.195), 135.0, JBeamZone::FrontStructure);
-  setN(JB_F_RAIL_R, cx + hw * 0.46, yAt(0.22), zAt(0.205), 32.0, JBeamZone::FrontStructure);
-  setN(JB_F_STRUT_L, cx - hw * 0.78, yAt(0.54), zAt(0.215), 28.0, JBeamZone::FrontStructure);
-  setN(JB_HOOD_MID, cx, yAt(0.58), zAt(0.185), 12.0, JBeamZone::Hood);
-  setN(JB_F_STRUT_R, cx + hw * 0.78, yAt(0.54), zAt(0.215), 28.0, JBeamZone::FrontStructure);
+  setN(JB_F_RAIL_L, cx - hw * 0.46, yAt(0.22), zAt(uRail), 32.0, JBeamZone::FrontStructure);
+  setN(JB_F_ENG_C, cx, yAt(0.32), zAt(uRail - 0.01), 135.0, JBeamZone::FrontStructure);
+  setN(JB_F_RAIL_R, cx + hw * 0.46, yAt(0.22), zAt(uRail), 32.0, JBeamZone::FrontStructure);
+  setN(JB_F_STRUT_L, cx - hw * 0.78, yAt(0.54), zAt(uRail + 0.01), 28.0, JBeamZone::FrontStructure);
+  setN(JB_HOOD_MID, cx, yAt(0.58), zAt(uRail - 0.02), 12.0, JBeamZone::Hood);
+  setN(JB_F_STRUT_R, cx + hw * 0.78, yAt(0.54), zAt(uRail + 0.01), 28.0, JBeamZone::FrontStructure);
 
   // Station 3: Firewall bulkhead, A-pillar cowls, front floorpan sills
-  setN(JB_FW_SILL_L, cx - hw * 0.84, yAt(0.18), zAt(0.34), 38.0, JBeamZone::Cabin, 3200.0);
-  setN(JB_FW_TUNNEL, cx, yAt(0.24), zAt(0.34), 95.0, JBeamZone::Cabin, 58000.0);
-  setN(JB_FW_SILL_R, cx + hw * 0.84, yAt(0.18), zAt(0.34), 38.0, JBeamZone::Cabin, 3200.0);
-  setN(JB_COWL_L, cx - hw * 0.84, yAt(0.62), zAt(0.34), 26.0, JBeamZone::Cabin, 0.0);
-  setN(JB_COWL_C, cx, yAt(0.64), zAt(0.33), 32.0, JBeamZone::Cabin, 16000.0);
-  setN(JB_COWL_R, cx + hw * 0.84, yAt(0.62), zAt(0.34), 26.0, JBeamZone::Cabin, 0.0);
+  setN(JB_FW_SILL_L, cx - hw * 0.84, yAt(0.18), zAt(uFw), 38.0, JBeamZone::Cabin, 3200.0);
+  setN(JB_FW_TUNNEL, cx, yAt(0.24), zAt(uFw), 95.0, JBeamZone::Cabin, 58000.0);
+  setN(JB_FW_SILL_R, cx + hw * 0.84, yAt(0.18), zAt(uFw), 38.0, JBeamZone::Cabin, 3200.0);
+  setN(JB_COWL_L, cx - hw * 0.84, yAt(0.62), zAt(uFw), 26.0, JBeamZone::Cabin, 0.0);
+  setN(JB_COWL_C, cx, yAt(0.64), zAt(uFw - 0.01), 32.0, JBeamZone::Cabin, 16000.0);
+  setN(JB_COWL_R, cx + hw * 0.84, yAt(0.62), zAt(uFw), 26.0, JBeamZone::Cabin, 0.0);
 
   // Station 4: B-pillar / mid-cabin floorpan sills & beltline
   setN(JB_MID_SILL_L, cx - hw * 0.86, yAt(0.17), zAt(0.54), 36.0, JBeamZone::Cabin, 3500.0);
@@ -120,13 +133,13 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
   setN(JB_TRUNK_R, cx + hw * 0.78, yAt(0.57), zAt(0.95), 16.0, JBeamZone::RearStructure);
 
   // Roof structure: A/B/C pillars, cant rails & cross-bows
-  setN(JB_ROOF_A_L, cx - hw * 0.66, yAt(0.95), zAt(0.44), 18.0, JBeamZone::Roof);
-  setN(JB_ROOF_A_C, cx, yAt(0.97), zAt(0.43), 16.0, JBeamZone::Roof);
-  setN(JB_ROOF_A_R, cx + hw * 0.66, yAt(0.95), zAt(0.44), 18.0, JBeamZone::Roof);
-  setN(JB_ROOF_B_L, cx - hw * 0.66, yAt(0.99), zAt(0.58), 18.0, JBeamZone::Roof);
-  setN(JB_ROOF_B_R, cx + hw * 0.66, yAt(0.99), zAt(0.58), 18.0, JBeamZone::Roof);
-  setN(JB_ROOF_C_L, cx - hw * 0.66, yAt(0.93), zAt(0.72), 18.0, JBeamZone::Roof);
-  setN(JB_ROOF_C_R, cx + hw * 0.66, yAt(0.93), zAt(0.72), 18.0, JBeamZone::Roof);
+  setN(JB_ROOF_A_L, cx - hw * (cabOver_ ? 0.82 : 0.66), yAt(0.95), zAt(uRoofA), 18.0, JBeamZone::Roof);
+  setN(JB_ROOF_A_C, cx, yAt(0.97), zAt(uRoofA - 0.01), 16.0, JBeamZone::Roof);
+  setN(JB_ROOF_A_R, cx + hw * (cabOver_ ? 0.82 : 0.66), yAt(0.95), zAt(uRoofA), 18.0, JBeamZone::Roof);
+  setN(JB_ROOF_B_L, cx - hw * (cabOver_ ? 0.82 : 0.66), yAt(0.99), zAt(0.58), 18.0, JBeamZone::Roof);
+  setN(JB_ROOF_B_R, cx + hw * (cabOver_ ? 0.82 : 0.66), yAt(0.99), zAt(0.58), 18.0, JBeamZone::Roof);
+  setN(JB_ROOF_C_L, cx - hw * (cabOver_ ? 0.82 : 0.66), yAt(0.93), zAt(cabOver_ ? 0.88 : 0.72), 18.0, JBeamZone::Roof);
+  setN(JB_ROOF_C_R, cx + hw * (cabOver_ ? 0.82 : 0.66), yAt(0.93), zAt(cabOver_ ? 0.88 : 0.72), 18.0, JBeamZone::Roof);
 
   // Build ~152 structural beams connecting every load path in 3D
   beams_.clear();
@@ -329,18 +342,19 @@ void JBeamChassis::addBeam(int a, int b, double stiffness, double yieldStrain, d
   const double d = na.restPos.distanceTo(nb.restPos);
   if (d < 1e-4) return;
 
+  const double kScaled = stiffness * stiffScale_;
   const double mEff = (na.mass * nb.mass) / std::max(1.0, na.mass + nb.mass);
-  const double cCrit = 2.0 * std::sqrt(stiffness * mEff);
+  const double cCrit = 2.0 * std::sqrt(kScaled * mEff);
 
   JBeamBeam bm;
   bm.a = a;
   bm.b = b;
   bm.restLen = d;
   bm.curRestLen = d;
-  bm.stiffness = stiffness;
+  bm.stiffness = kScaled;
   bm.damping = cCrit * 0.44;
-  bm.yieldForce = stiffness * d * yieldStrain;
-  bm.buckleForce = stiffness * d * buckleStrain;
+  bm.yieldForce = kScaled * d * yieldStrain;
+  bm.buckleForce = kScaled * d * buckleStrain;
   bm.minRestRatio = minRestRatio;
   bm.maxRestRatio = 1.28;
   bm.fractureStrain = fractureStrain;
@@ -439,14 +453,17 @@ void JBeamChassis::injectImpact(const LocalImpact& imp) {
     case ImpactGeometry::RigidPole:
       w.inwardDir.set(0, 0, 1);
       w.maxDepth = scaleHyperDepth(std::clamp((0.16 + 0.76 * std::pow(normV, 1.04)) * lenScale, 0.12, 0.96 * lenScale),
-                                   2.50 * lenScale);
+                                   2.56 * lenScale);
       w.contactHalfW = (imp.contactWidth > 0.05) ? std::clamp(imp.contactWidth, 0.10, 0.24) : 0.145;
       break;
-    case ImpactGeometry::SideTBone:
+    case ImpactGeometry::SideTBone: {
       w.inwardDir.set(imp.lx <= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
-      w.maxDepth = scaleHyperDepth(std::clamp(0.10 + 0.42 * normV, 0.07, 0.54), 1.15);
-      w.contactHalfW = (imp.contactWidth > 0.2) ? imp.contactWidth : 0.85;
+      const double widScale = std::clamp(width() / 1.76, 0.85, 1.45);
+      w.maxDepth = scaleHyperDepth(std::clamp((0.10 + 0.42 * normV) * widScale, 0.07, 0.56 * widScale),
+                                   1.15 * widScale);
+      w.contactHalfW = (imp.contactWidth > 0.2) ? imp.contactWidth : std::max(0.85, length() * 0.24);
       break;
+    }
     case ImpactGeometry::RearEnd:
       w.inwardDir.set(0, 0, -1);
       w.maxDepth = scaleHyperDepth(std::clamp((0.11 + 0.50 * std::pow(normV, 1.04)) * lenScale, 0.07, 0.70 * lenScale),
@@ -506,7 +523,7 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
     // Full-width flat rigid barrier advancing from zFront_ along +Z
     const double zWall = zFront_ + prog * w.maxDepth;
     const double posGain = 0.62 + 0.12 * w.hyperLevel;
-    const double forceGain = 62000.0 + 18000.0 * w.hyperLevel;
+    const double forceGain = (62000.0 + 18000.0 * w.hyperLevel) * stiffScale_;
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
       if (isProtectedSpine(i, false)) continue;
@@ -532,7 +549,7 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
   } else if (w.geometry == ImpactGeometry::OffsetBarrier) {
     // 40% small-overlap / ODB barrier on struck side (w.sideSign = -1 left, +1 right)
     const double posGain = 0.64 + 0.10 * w.hyperLevel;
-    const double forceGain = 64000.0 + 18000.0 * w.hyperLevel;
+    const double forceGain = (64000.0 + 18000.0 * w.hyperLevel) * stiffScale_;
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
       if (isProtectedSpine(i, false)) continue;
@@ -579,7 +596,7 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
     const double maxPoleReach = zFront_ + std::max(len * 0.42, w.maxDepth + 0.45);
     const double wrapZLim = zFront_ + len * (0.25 + 0.22 * w.hyperLevel);
     const double posGain = 0.68 + 0.10 * w.hyperLevel;
-    const double forceGain = 68000.0 + 20000.0 * w.hyperLevel;
+    const double forceGain = (68000.0 + 20000.0 * w.hyperLevel) * stiffScale_;
 
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
@@ -588,18 +605,18 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
 
       const double dx = nd.pos.x - xPole;
       const double absDx = std::abs(dx);
-      const double contactR = rPole * (2.1 + 0.55 * w.hyperLevel);
+      const double contactR = std::max(rPole * (2.45 + 0.55 * w.hyperLevel), hw * 0.52);
       if (absDx < contactR) {
         const double t = absDx / contactR;
         const double profile = std::cos(t * 1.57079632679);
-        const double localZ = zFront_ + prog * w.maxDepth * (0.20 + 0.80 * profile);
+        const double localZ = zFront_ + prog * w.maxDepth * (0.24 + 0.76 * profile);
         if (nd.pos.z < localZ) {
           const double pen = localZ - nd.pos.z;
           nd.pos.z += pen * posGain;
           if (nd.vel.z < vSurface * profile) nd.vel.z += (vSurface * profile - nd.vel.z) * 0.62;
           else if (w.hyperLevel > 0.0 && nd.vel.z > vSurface * profile * 1.12) nd.vel.z = vSurface * profile * 1.12;
           nd.force.z += std::min(pen, 0.35) * forceGain;
-          if (absDx > 0.04 && absDx < rPole * 1.35) {
+          if (absDx > 0.04 && absDx < rPole * 1.45) {
             nd.force.x += (dx > 0 ? 1.0 : -1.0) * pen * (9000.0 + 7000.0 * w.hyperLevel);
           }
           nd.strain = std::max(nd.strain, clamp01(pen * 2.8 + prog * (0.65 + 0.35 * w.hyperLevel) * profile));
@@ -638,10 +655,10 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
       if (pen > 0.0) {
         const double push = pen * (0.72 + 0.08 * w.hyperLevel) * zEnv;
         nd.pos.x += (w.sideSign < 0.0 ? 1.0 : -1.0) * push;
-        nd.force.x += (w.sideSign < 0.0 ? 1.0 : -1.0) * pen * (76000.0 + 44000.0 * w.hyperLevel) * zEnv;
-        // Hyper-velocity T-bone tilts the struck roof cant rail inward and downward!
-        if (w.hyperLevel > 0.10 && nd.zone == JBeamZone::Roof) {
-          nd.force.y -= pen * 28000.0 * w.hyperLevel * zEnv;
+        nd.force.x += (w.sideSign < 0.0 ? 1.0 : -1.0) * pen * (76000.0 + 44000.0 * w.hyperLevel) * stiffScale_ * zEnv;
+        // Struck roof cant rail tilts inward and downward on heavy broadside intrusion (especially visible on tall vans!)
+        if (nd.zone == JBeamZone::Roof && (w.hyperLevel > 0.10 || w.maxDepth > 0.34)) {
+          nd.force.y -= pen * (16000.0 + 24000.0 * w.hyperLevel) * stiffScale_ * zEnv;
         }
         nd.strain = std::max(nd.strain, clamp01((pen * 2.8 + prog * (0.55 + 0.40 * w.hyperLevel)) * zEnv));
       }
@@ -650,7 +667,7 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
     // Rear impact plane moving forward (-Z) from zRear_
     const double zWall = zRear_ - prog * w.maxDepth;
     const double posGain = 0.62 + 0.14 * w.hyperLevel;
-    const double forceGain = 58000.0 + 44000.0 * w.hyperLevel;
+    const double forceGain = (58000.0 + 44000.0 * w.hyperLevel) * stiffScale_;
     for (int i = 0; i < JB_NODE_COUNT; i++) {
       JBeamNode& nd = nodes_[static_cast<size_t>(i)];
       if (isProtectedSpine(i, true)) continue;
@@ -873,8 +890,116 @@ bool JBeamChassis::step(double dt, double nowSec) {
       }
     }
 
+    // 2c. Broadside B-pillar bowing pulls the struck roof cant-rail inward & downward
+    // (prevents diagonal B-pillar compression from popping the roof upward during SideTBone!).
+    {
+      auto pullSideRoofRail = [&](int beltIdx, int roofBIdx, int roofAIdx, int roofCIdx, double inSign) {
+        const double beltIntrude = (nodes_[static_cast<size_t>(beltIdx)].pos.x -
+                                    nodes_[static_cast<size_t>(beltIdx)].restPos.x) *
+                                   inSign;
+        if (beltIntrude <= 0.16) return;
+        const double exc = beltIntrude - 0.16;
+        const double minRoofY = yMin_ + height() * 0.72;
+        auto pullNode = [&](int idx, double weight) {
+          JBeamNode& rn = nodes_[static_cast<size_t>(idx)];
+          const double targetY = std::max(minRoofY, rn.restPos.y - std::min(height() * 0.14, exc * 0.36 * weight));
+          const double targetX = rn.restPos.x + inSign * std::min(width() * 0.22, exc * 0.48 * weight);
+          if (rn.pos.y > targetY) {
+            const double dy = rn.pos.y - targetY;
+            rn.pos.y -= dy * 0.20;
+            rn.force.y -= dy * 28000.0 * stiffScale_;
+          }
+          const double dx = (targetX - rn.pos.x) * inSign;
+          if (dx > 0.0) {
+            rn.pos.x += inSign * dx * 0.18;
+            rn.force.x += inSign * dx * 22000.0 * stiffScale_;
+          }
+          rn.strain = std::max(rn.strain, clamp01(exc * 1.1 * weight));
+        };
+        pullNode(roofBIdx, 1.0);
+        pullNode(roofAIdx, 0.42);
+        pullNode(roofCIdx, 0.42);
+      };
+      pullSideRoofRail(JB_MID_BELT_L, JB_ROOF_B_L, JB_ROOF_A_L, JB_ROOF_C_L, +1.0);
+      pullSideRoofRail(JB_MID_BELT_R, JB_ROOF_B_R, JB_ROOF_A_R, JB_ROOF_C_R, -1.0);
+    }
+
+    // 2d. Longitudinal frame rail (Laengstraeger) Euler knee-buckling under heavy axial compression!
+    // Real hollow steel rails fold upward (+Y) and outward (+/-X) into a plastic Z/V-knee once crushed past yield.
+    {
+      auto buckleFrontRail = [&](int bumpIdx, int railIdx, int fwIdx, double outSign) {
+        const JBeamNode& bn = nodes_[static_cast<size_t>(bumpIdx)];
+        JBeamNode& rn = nodes_[static_cast<size_t>(railIdx)];
+        JBeamNode& fn = nodes_[static_cast<size_t>(fwIdx)];
+        const double restSpan = std::max(0.20, fn.restPos.z - rn.restPos.z);
+        const double curSpan = std::max(0.05, fn.pos.z - rn.pos.z);
+        const double railComp = clamp01(1.0 - curSpan / restSpan);
+        const double frontPush = std::max(0.0, (bn.pos.z - bn.restPos.z) / std::max(0.40, length() * 0.42));
+        const double fold = clamp01((railComp - 0.14) / 0.58 + std::max(0.0, frontPush - 0.35) * 0.45 * peakHyperLevel_);
+        if (fold <= 1e-4) return;
+
+        const double maxLift = height() * (0.14 + 0.08 * peakHyperLevel_);
+        const double targetY = std::min(yMin_ + height() * 0.48, rn.restPos.y + maxLift * fold);
+        const double outAmp = width() * (0.045 + 0.055 * peakHyperLevel_) * fold;
+        double targetX = rn.restPos.x + outSign * outAmp;
+        if (poleEnv_.active) {
+          // On narrow rigid-pole hits, rails bend cleanly outside the pole shaft without flaring too wide.
+          const double poleDir = (rn.restPos.x >= poleEnv_.x) ? 1.0 : -1.0;
+          targetX = rn.restPos.x + poleDir * std::min(outAmp * 0.55, 0.08);
+        }
+        targetX = std::clamp(targetX, xMin_ + 0.14, xMax_ - 0.14);
+
+        if (rn.pos.y < targetY) {
+          const double dy = targetY - rn.pos.y;
+          rn.pos.y += dy * 0.16;
+          rn.force.y += dy * 26000.0 * stiffScale_;
+        }
+        const double dx = targetX - rn.pos.x;
+        rn.pos.x += dx * 0.12;
+        rn.force.x += dx * 18000.0 * stiffScale_;
+        rn.strain = std::max(rn.strain, clamp01(fold * 1.15));
+
+        // Under hyper-velocity firewall intrusion (>150 km/h), firewall sill joint kinks downward into an S-bend.
+        if (peakHyperLevel_ > 0.18 && fold > 0.45) {
+          const double fwExc = (fold - 0.45) / 0.55;
+          const double fwTargetY =
+              std::max(yMin_ + 0.10, fn.restPos.y - std::min(0.075, height() * 0.05 * fwExc * peakHyperLevel_));
+          if (fn.pos.y > fwTargetY) {
+            const double dyFw = fn.pos.y - fwTargetY;
+            fn.pos.y -= dyFw * 0.10;
+            fn.force.y -= dyFw * 14000.0 * stiffScale_;
+          }
+        }
+      };
+      buckleFrontRail(JB_F_BUMP_CL, JB_F_RAIL_L, JB_FW_SILL_L, -1.0);
+      buckleFrontRail(JB_F_BUMP_CR, JB_F_RAIL_R, JB_FW_SILL_R, +1.0);
+
+      // Rear longitudinal rails buckle upward (+Y) and outward on severe rear-end impacts.
+      auto buckleRearRail = [&](int bumpIdx, int railIdx, double outSign) {
+        const JBeamNode& bn = nodes_[static_cast<size_t>(bumpIdx)];
+        JBeamNode& rn = nodes_[static_cast<size_t>(railIdx)];
+        const double restSpan = std::max(0.20, bn.restPos.z - rn.restPos.z);
+        const double curSpan = std::max(0.05, bn.pos.z - rn.pos.z);
+        const double comp = clamp01(1.0 - curSpan / restSpan);
+        const double fold = clamp01((comp - 0.16) / 0.55);
+        if (fold <= 1e-4) return;
+        const double targetY =
+            std::min(yMin_ + height() * 0.44, rn.restPos.y + height() * (0.11 + 0.06 * peakHyperLevel_) * fold);
+        if (rn.pos.y < targetY) {
+          const double dy = targetY - rn.pos.y;
+          rn.pos.y += dy * 0.15;
+          rn.force.y += dy * 22000.0 * stiffScale_;
+        }
+        const double targetX = std::clamp(rn.restPos.x + outSign * width() * 0.05 * fold, xMin_ + 0.14, xMax_ - 0.14);
+        rn.pos.x += (targetX - rn.pos.x) * 0.10;
+        rn.strain = std::max(rn.strain, clamp01(fold * 1.1));
+      };
+      buckleRearRail(JB_R_BUMP_L, JB_R_RAIL_L, -1.0);
+      buckleRearRail(JB_R_BUMP_R, JB_R_RAIL_R, +1.0);
+    }
+
     // 3. Evaluate all ~141 elastoplastic buckling structural beams
-    const double forceClamp = 85000.0 + 145000.0 * peakHyperLevel_;
+    const double forceClamp = (85000.0 + 145000.0 * peakHyperLevel_) * stiffScale_;
     for (JBeamBeam& bm : beams_) {
       if (bm.broken) continue;
       JBeamNode& na = nodes_[static_cast<size_t>(bm.a)];
@@ -893,8 +1018,11 @@ bool JBeamChassis::step(double dt, double nowSec) {
       const double stretch = dist - bm.curRestLen;
       const double totalStrain = (dist - bm.restLen) / std::max(1e-4, bm.restLen);
 
-      // Under hyper-velocity energy, front crash boxes/rails compact down to 0.18 and overloaded mounts/braces fracture cleanly!
-      const bool isFrontBeam = (bm.a <= JB_F_STRUT_R && bm.b <= JB_F_STRUT_R);
+      // Under hyper-velocity energy, front crash boxes & longitudinal rails compact down to 0.18 and overloaded mounts fracture cleanly!
+      const bool isFrontRail =
+          (bm.a == JB_F_RAIL_L && (bm.b == JB_FW_SILL_L || bm.b == JB_FW_TUNNEL)) ||
+          (bm.a == JB_F_RAIL_R && (bm.b == JB_FW_SILL_R || bm.b == JB_FW_TUNNEL));
+      const bool isFrontBeam = (bm.a <= JB_F_STRUT_R && bm.b <= JB_F_STRUT_R) || isFrontRail;
       const bool isFloorSpine = (bm.a == JB_MID_FLOOR_C || bm.b == JB_MID_FLOOR_C ||
                                  bm.a == JB_R_FLOOR_C || bm.b == JB_R_FLOOR_C);
       const double effMinRatio =
@@ -906,9 +1034,10 @@ bool JBeamChassis::step(double dt, double nowSec) {
       const double effFracture =
           (peakHyperLevel_ > 0.05) ? bm.fractureStrain * (1.0 - 0.30 * peakHyperLevel_) : bm.fractureStrain;
 
-      // Tensile fracture limit (plus compressive/shear fracture on extreme hyper-velocity impacts)
+      // Tensile fracture limit (plus compressive/shear fracture on extreme hyper-velocity impacts;
+      // longitudinal rails remain in plastic Euler buckling instead of disappearing mid-fold)
       const bool hyperShearBreak =
-          (peakHyperLevel_ > 0.22 && !isFloorSpine &&
+          (peakHyperLevel_ > 0.22 && !isFloorSpine && !isFrontRail &&
            (bm.a <= JB_COWL_R || bm.b <= JB_COWL_R || bm.a >= JB_ROOF_A_L || bm.b >= JB_ROOF_A_L) &&
            bm.buckled && bm.plasticStrain > (0.58 - 0.22 * peakHyperLevel_) &&
            dist < bm.restLen * std::max(0.24, effMinRatio * 1.18));
@@ -1209,21 +1338,32 @@ void JBeamChassis::updateCascade(double nowSec) {
   // 0=FL headlight/turn, 1=FR headlight/turn, 2=RL taillight/turn, 3=RR taillight/turn
   const int lampPrimary[4] = {JB_F_CORE_L, JB_F_CORE_R, JB_TRUNK_L, JB_TRUNK_R};
   const int lampSecondary[4] = {JB_F_BUMP_L, JB_F_BUMP_R, JB_R_BUMP_L, JB_R_BUMP_R};
+  const int lampInner[4] = {JB_F_BUMP_CL, JB_F_BUMP_CR, JB_R_BUMP_C, JB_R_BUMP_C};
+  const double frontCenterCrush = std::max(0.0, nodeDisplacement(JB_F_BUMP_C).z);
   for (int i = 0; i < 4; i++) {
     const Vector3 v1 = nodeDisplacement(lampPrimary[i]);
     const Vector3 v2 = nodeDisplacement(lampSecondary[i]);
+    const Vector3 v3 = nodeDisplacement(lampInner[i]);
     const double sideSign = (i % 2 == 0) ? -1.0 : 1.0;
     const double zInSign = (i < 2) ? 1.0 : -1.0;
-    // Measure direct inward crush into this corner's lamp housing (ignores benign tensile tug from opposite corner!)
-    const double c1 = std::max(0.0, v1.z * zInSign) + std::max(0.0, -v1.x * sideSign) * 0.45 + std::abs(v1.y) * 0.25;
-    const double c2 = std::max(0.0, v2.z * zInSign) + std::max(0.0, -v2.x * sideSign) * 0.45 + std::abs(v2.y) * 0.25;
-    const double localCrush = std::max(c1, c2);
-    const double lDmg = clamp01(c1 * 1.95 + c2 * 1.55);
+    // Measure direct inward crush into this corner's lamp housing (ignores benign tensile tug on intact offset corner!)
+    const double c1 = std::max(0.0, v1.z * zInSign) + std::max(0.0, -v1.x * sideSign) * 0.55 + std::abs(v1.y) * 0.25;
+    const double c2 = std::max(0.0, v2.z * zInSign) + std::max(0.0, -v2.x * sideSign) * 0.55 + std::abs(v2.y) * 0.25;
+    const double outerCorner = std::max(c1, c2);
+    // Only propagate inner bumper crush into a corner headlamp on center pole/wall hits or when that corner itself deforms
+    // (preserves an intact opposite-side headlamp on 40% small-overlap offset impacts!).
+    const double c3 = (i < 2 && (poleEnv_.active || outerCorner >= 0.07))
+                          ? (std::max(0.0, v3.z) * 0.65 + std::max(0.0, -v3.x * sideSign) * 0.35)
+                          : 0.0;
+    const double localCrush = std::max({c1, c2, c3});
+    // Heavy center pole/wall smash shatters adjacent front headlamp housings & wiring harness when corner pulls/crushes
+    const double poleWrapBonus = (i < 2 && poleEnv_.active && frontCenterCrush > 0.32 && localCrush > 0.055) ? 0.38 : 0.0;
+    const double lDmg = clamp01(c1 * 2.15 + c2 * 1.65 + c3 * 0.85 + poleWrapBonus);
     c.lampDamage[static_cast<size_t>(i)] = lDmg;
-    if (lDmg >= 0.46 && localCrush >= 0.14) {
+    if ((lDmg >= 0.46 && localCrush >= 0.14) || (poleWrapBonus > 0.0 && lDmg >= 0.42)) {
       c.lampState[static_cast<size_t>(i)] = LampDamageState::Killed;
       c.lampIntensity[static_cast<size_t>(i)] = 0.0;
-    } else if (lDmg >= 0.22 && localCrush >= 0.06) {
+    } else if (lDmg >= 0.20 && localCrush >= 0.055) {
       c.lampState[static_cast<size_t>(i)] = LampDamageState::Flickering;
       c.lampIntensity[static_cast<size_t>(i)] = electricalFlicker(nowSec, i, lDmg);
     } else {

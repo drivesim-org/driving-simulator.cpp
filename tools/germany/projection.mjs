@@ -40,8 +40,13 @@ export const LCC_EURASIA_PHI2_DEG = 60.0;
 export const LCC_EURASIA_PHI0_DEG = 51.2535;
 export const LCC_EURASIA_LAM0_DEG = 9.4000;
 
-/** Strict eastern longitude cutoff: west of Novosibirsk city (82.93 deg E). */
+/** Strict pan-Eurasian corridor longitude bounds: Western Germany (5.0 deg E) through west of Novosibirsk (<= 82.5 deg E, excluding Novosibirsk city at 82.93 deg E). */
+export const EURASIA_WEST_LIMIT_LON = 5.0;
 export const EURASIA_EAST_LIMIT_LON = 82.5;
+
+export function isWithinEurasiaBounds(latDeg, lonDeg, maxLon = EURASIA_EAST_LIMIT_LON) {
+  return latDeg >= 35.0 && latDeg <= 72.0 && lonDeg >= -12.0 && lonDeg <= maxLon;
+}
 
 const LCC = (() => {
   const e = Math.sqrt(WGS84_E2);
@@ -203,6 +208,12 @@ export const EURASIA_SHARDS = [
     description: 'Czechia & Slovakia',
   },
   {
+    id: 'world-baltics',
+    country: 'LT',
+    baseUrl: 'https://huggingface.co/datasets/drivesim/world-baltics/resolve/main/',
+    description: 'Baltics (Lithuania, Latvia, Estonia: Via Baltica E67 corridor)',
+  },
+  {
     id: 'world-by-ua',
     country: 'BY',
     baseUrl: 'https://huggingface.co/datasets/drivesim/world-by-ua/resolve/main/',
@@ -212,7 +223,7 @@ export const EURASIA_SHARDS = [
     id: 'world-ru-west',
     country: 'RU',
     baseUrl: 'https://huggingface.co/datasets/drivesim/world-ru-west/resolve/main/',
-    description: 'European Russia (M1 Smolensk-Moscow, M7/M12 Nizhny Novgorod-Kazan-Ufa)',
+    description: 'European Russia (M1 Smolensk-Moscow, M10/M11 Saint Petersburg, M7/M12 Nizhny Novgorod-Kazan-Ufa)',
   },
   {
     id: 'world-ru-ural-siberia',
@@ -226,6 +237,7 @@ export function shardIdForPoint(country, lonDeg) {
   if (country === 'DE') return 'world-de';
   if (country === 'PL') return 'world-pl';
   if (country === 'CZ' || country === 'SK') return 'world-cz-sk';
+  if (country === 'LT' || country === 'LV' || country === 'EE') return 'world-baltics';
   if (country === 'BY' || country === 'UA') return 'world-by-ua';
   if (country === 'RU') return lonDeg < 55.0 ? 'world-ru-west' : 'world-ru-ural-siberia';
   return 'world-de';
@@ -269,16 +281,34 @@ export const EURASIA_CORRIDOR_WAYPOINTS = [
   { name: 'Kochenevo Approach', lat: 55.0200, lon: 82.2000, country: 'RU' },
 ];
 
+/** Northern Baltic corridor branch (Via Baltica E67 -> Saint Petersburg -> Moscow). */
+export const EURASIA_BALTIC_CORRIDOR_WAYPOINTS = [
+  { name: 'Warsaw', lat: 52.2297, lon: 21.0122, country: 'PL' },
+  { name: 'Bialystok', lat: 53.1325, lon: 23.1688, country: 'PL' },
+  { name: 'Kaunas', lat: 54.8985, lon: 23.9036, country: 'LT' },
+  { name: 'Vilnius', lat: 54.6872, lon: 25.2797, country: 'LT' },
+  { name: 'Riga', lat: 56.9496, lon: 24.1052, country: 'LV' },
+  { name: 'Tallinn', lat: 59.4370, lon: 24.7536, country: 'EE' },
+  { name: 'Narva', lat: 59.3772, lon: 28.1903, country: 'EE' },
+  { name: 'Saint Petersburg', lat: 59.9311, lon: 30.3609, country: 'RU' },
+  { name: 'Tver', lat: 56.8587, lon: 35.9176, country: 'RU' },
+  { name: 'Moscow', lat: 55.7558, lon: 37.6173, country: 'RU' },
+];
+
 /**
- * Sample the Trans-Eurasian highway spine every ~6 km and collect the covering
+ * Sample corridor polyline waypoints every ~6 km and collect the covering
  * 16 x 16 km macro-cells (expanded by `padCells` in each direction), strictly
  * clamping to `lon <= maxLon` so Novosibirsk (82.93 deg E) is never included.
  */
-export function buildCorridorCells({ padCells = 0, maxLon = EURASIA_EAST_LIMIT_LON } = {}) {
+export function buildCorridorCells({
+  padCells = 0,
+  maxLon = EURASIA_EAST_LIMIT_LON,
+  waypoints = EURASIA_CORRIDOR_WAYPOINTS,
+} = {}) {
   const map = new Map();
-  for (let i = 0; i + 1 < EURASIA_CORRIDOR_WAYPOINTS.length; i++) {
-    const a = EURASIA_CORRIDOR_WAYPOINTS[i];
-    const b = EURASIA_CORRIDOR_WAYPOINTS[i + 1];
+  for (let i = 0; i + 1 < waypoints.length; i++) {
+    const a = waypoints[i];
+    const b = waypoints[i + 1];
     const pa = lccEurasiaLatLonToWorld(a.lat, a.lon);
     const pb = lccEurasiaLatLonToWorld(b.lat, b.lon);
     const dist = Math.hypot(pb.x - pa.x, pb.z - pa.z);
@@ -312,12 +342,18 @@ export function buildCorridorCells({ padCells = 0, maxLon = EURASIA_EAST_LIMIT_L
 
 export const PARITY_CITIES = [
   { name: 'Lisbon', lat: 38.7223, lon: -9.1393 },
+  { name: 'WestDE_5E', lat: 51.0000, lon: 5.0000 },
+  { name: 'Aachen', lat: 50.7753, lon: 6.0839 },
   { name: 'Baunatal', lat: 51.2535, lon: 9.4000 },
   { name: 'Berlin', lat: 52.5200, lon: 13.4050 },
   { name: 'Munich', lat: 48.1351, lon: 11.5820 },
   { name: 'Warsaw', lat: 52.2297, lon: 21.0122 },
+  { name: 'Vilnius', lat: 54.6872, lon: 25.2797 },
+  { name: 'Riga', lat: 56.9496, lon: 24.1052 },
+  { name: 'Tallinn', lat: 59.4370, lon: 24.7536 },
   { name: 'Minsk', lat: 53.9006, lon: 27.5590 },
   { name: 'Kyiv', lat: 50.4501, lon: 30.5234 },
+  { name: 'SaintPetersburg', lat: 59.9311, lon: 30.3609 },
   { name: 'Moscow', lat: 55.7558, lon: 37.6173 },
   { name: 'Kazan', lat: 55.7961, lon: 49.1064 },
   { name: 'Yekaterinburg', lat: 56.8389, lon: 60.6057 },

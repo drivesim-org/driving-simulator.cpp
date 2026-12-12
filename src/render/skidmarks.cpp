@@ -5,23 +5,41 @@
 #include <algorithm>
 #include <cmath>
 
+/**
+ * @file skidmarks.cpp
+ * Ring-buffer ribbon geometry extrusion, depth-offset material setup, and
+ * 2 Hz alpha aging for `SkidMarks`.
+ */
 namespace fs {
 
 namespace {
 
-/** the marks lie this much above the road (m) – with the polygon offset, clear of its surface */
+/** Vertical clearance (m) above tyre ground contact, combined with `polygonOffset` to prevent road z-fighting. */
 constexpr double LIFT = 0.025;
-/** a new piece once the tyre has rolled this far (m) */
+/** Minimum horizontal travel distance (m) between successive vertices of a tyre ribbon (balances curve smoothness vs. ring span). */
 constexpr double STEP = 0.35;
-/** a jump farther than this (m) starts a new mark: the vehicle was put elsewhere */
+/** Distance discontinuity threshold (m) breaking the trail on teleports, respawns, or replay seeks. */
 constexpr double JUMP = 3;
-/** from this much rubber on a tyre leaves a mark */
+/** Minimum `strength()` required to start or continue depositing visible rubber. */
 constexpr double THRESHOLD = 0.12;
-/** worn rubber: nearly black */
+/** Base albedo for worn asphalt rubber (near-black, modulated by vertex alpha and scene lighting/shadows). */
 constexpr uint32_t RUBBER = 0x141414;
 
 }  // namespace
 
+/**
+ * Allocate the fixed-size ring-buffer mesh (`CAPACITY` quads, static `+Y` normals
+ * and 16-bit triangle indices, dynamic `position` and RGBA `color` buffers).
+ *
+ * Depth/layering setup:
+ *  - `polygonOffsetFactor = -3`, `polygonOffsetUnits = -6` pulls fragments toward
+ *    the camera in depth-buffer space so decals never z-fight with crowned asphalt
+ *    even at shallow forward viewing angles;
+ *  - `depthWrite = false` prevents semi-transparent overlapping skid marks from
+ *    occluding each other or later particles;
+ *  - `renderOrder = 2` orders skid marks cleanly above road surfaces (`0`) and
+ *    lane markings (`1`), and beneath wheel smoke/spray (`3`) and rain (`10`).
+ */
 SkidMarks::SkidMarks() : born_(CAPACITY, -1e9), alpha_(static_cast<size_t>(CAPACITY) * 4, 0) {
   const size_t verts = static_cast<size_t>(CAPACITY) * 4;
   pos_ = attr(std::vector<float>(verts * 3), 3);
@@ -62,6 +80,12 @@ SkidMarks::SkidMarks() : born_(CAPACITY, -1e9), alpha_(static_cast<size_t>(CAPAC
   mesh->visible = false;
 }
 
+/**
+ * Evaluate rubber-deposition intensity `[0, 1]` from wheel contact state.
+ * Combines `wh.skid` (lateral drift or throttle wheelspin) with longitudinal
+ * braking lockup once negative `slipRatio` exceeds 90% of `slipRatioPeak` at
+ * speeds above `2 m/s`, ramping linearly up to `0.7`.
+ */
 double SkidMarks::strength(const WheelState& wh, double slipRatioPeak, double speed) {
   if (!wh.contact) return 0;
   // sliding sideways or spinning (the tyre beyond its grip) – or braking hard, the wheel past its peak slip
@@ -70,6 +94,11 @@ double SkidMarks::strength(const WheelState& wh, double slipRatioPeak, double sp
   return std::max(wh.skid, braking);
 }
 
+/**
+ * Poll all four wheels, maintain per-wheel continuity anchors in `trail_`, emit
+ * ribbon quads on paved surfaces whenever travel >= `STEP`, and trigger `refade()`
+ * every `0.5 s` while any quads are active.
+ */
 void SkidMarks::update(double time, const Wheels& w, const std::function<bool(double x, double y, double z)>& paved) {
   if (w.wheels) {
     for (int i = 0; i < 4; i++) {
@@ -94,6 +123,18 @@ void SkidMarks::update(double time, const Wheels& w, const std::function<bool(do
   if (used_ > 0 && time - fadedAt_ >= 0.5) refade(time);
 }
 
+/**
+ * Extrude one quad segment between the previous wheel contact `trail_[wheel]`
+ * and the current contact `(x, y, z)` into ring slot `next_`.
+ *
+ * Cross-section & shading:
+ *  - Computes the horizontal left-hand perpendicular `(-dz/l, dx/l) * width / 2`
+ *    to lay two vertices at the previous anchor (`v, v+1`) and two at the new
+ *    contact (`v+2, v+3`), raised vertically by `LIFT`.
+ *  - Maps slide strength `s` to opacity `0.25 + 0.6 * clamp(s, 0, 1)` (max 0.85
+ *    so rubber stays translucent like burnt rubber rather than opaque black paint),
+ *    interpolating smoothly between `t.a` (start edge) and `a` (end edge).
+ */
 void SkidMarks::lay(int wheel, double x, double y, double z, double a, double width, double time) {
   Trail& t = trail_[static_cast<size_t>(wheel)];
   const double dx = x - t.x, dz = z - t.z;
@@ -132,6 +173,11 @@ void SkidMarks::lay(int wheel, double x, double y, double z, double a, double wi
   mesh->visible = true;
 }
 
+/**
+ * Age all `used_` quads against `time`: holds initial vertex alpha for `hold`
+ * seconds, then decays linearly over `fade` seconds. Marks `col_` dirty only if
+ * at least one alpha value changed, and calls `clear()` once zero quads remain alive.
+ */
 void SkidMarks::refade(double time) {
   fadedAt_ = time;
   std::vector<float>& c = col_->f32;
@@ -159,6 +205,7 @@ void SkidMarks::refade(double time) {
   if (alive == 0) clear();
 }
 
+/** Clear all segments, reset ring pointers and trail continuity, and hide the mesh. */
 void SkidMarks::clear() {
   used_ = 0;
   next_ = 0;
@@ -168,6 +215,7 @@ void SkidMarks::clear() {
   mesh->visible = false;
 }
 
+/** Count quads whose start or end edge still has non-zero alpha (checking vertex 0 and vertex 2 alpha). */
 int SkidMarks::count() const {
   int n = 0;
   for (int q = 0; q < used_; q++)

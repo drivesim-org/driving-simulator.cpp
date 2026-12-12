@@ -561,9 +561,10 @@ const PbrPair& eifelMeadowTex() {
   return *pair;
 }
 
-// Apply tangent-space normal map + micro-roughness to a track/terrain Phong material (supports both real Poly Haven maps and packed fallback)
+// Apply tangent-space normal map + micro-roughness + anti-tiling macro detail to track/terrain Phong material
 MaterialPtr makeNormalMappedPhong(const PbrPair& pbr, const std::string& patchKey,
-                                  const Color& specCol, double shininess, bool vertexColors = true) {
+                                  const Color& specCol, double shininess, bool vertexColors = true,
+                                  bool karussellJoints = false) {
   MaterialPtr mat = phong({
       .color = Color(0xffffff),
       .map = pbr.albedo,
@@ -573,7 +574,10 @@ MaterialPtr makeNormalMappedPhong(const PbrPair& pbr, const std::string& patchKe
   });
   const bool hasSepRough = static_cast<bool>(pbr.roughMap);
   auto patch = std::make_shared<ShaderPatch>();
-  patch->key = hasSepRough ? (patchKey + "-sep") : patchKey;
+  std::string key = patchKey;
+  if (hasSepRough) key += "-sep";
+  if (karussellJoints) key += "-kjoints";
+  patch->key = key;
   patch->uniform("uRtNormRough", uniform(pbr.normRough));
   if (hasSepRough) patch->uniform("uRtRough", uniform(pbr.roughMap));
   patch->after(ShaderPatch::Fragment, "common", hasSepRough ? R"GLSL(
@@ -610,6 +614,37 @@ mat3 fsRtTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   return mat3(T * sc, B * sc, N);
 }
 )GLSL");
+  if (karussellJoints) {
+    // Authentic Caracciola-Karussell weathered concrete expansion slab seams & trough tire wear over real PolyHaven concrete
+    patch->after(ShaderPatch::Fragment, "map_fragment", R"GLSL(
+{
+  vec2 uvMacro = vMapUv * 0.27 + vec2(0.41, 0.19);
+  vec3 macroCol = texture2D(map, uvMacro).rgb;
+  diffuseColor.rgb = mix(diffuseColor.rgb, macroCol, 0.24);
+  // Crisp transverse slab expansion joints every ~3.2 m (v) and 2 longitudinal panel rows across the banked trough (u)
+  float fV = fract(vMapUv.y * 1.55);
+  float fU = fract(vMapUv.x * 2.0);
+  float dV = min(fV, 1.0 - fV);
+  float dU = min(fU, 1.0 - fU);
+  float seamV = smoothstep(0.018, 0.048, dV);
+  float seamU = smoothstep(0.012, 0.036, dU);
+  float jointMask = min(seamV, 0.25 + 0.75 * seamU);
+  // Subtle panel-to-panel tonal weathering variation between concrete slabs
+  float slabId = floor(vMapUv.y * 1.55) * 13.0 + floor(vMapUv.x * 2.0) * 7.0;
+  float slabTone = 0.90 + 0.18 * fract(sin(slabId * 91.37) * 43758.5453);
+  diffuseColor.rgb *= slabTone * (0.28 + 0.72 * jointMask);
+}
+)GLSL");
+  } else {
+    // Subtle dual-scale anti-tiling macro variation so large PolyHaven asphalt/gravel/meadow spans never look repetitive
+    patch->after(ShaderPatch::Fragment, "map_fragment", R"GLSL(
+{
+  vec2 uvMacro = vMapUv * 0.21 + vec2(0.37, 0.71);
+  vec3 macroCol = texture2D(map, uvMacro).rgb;
+  diffuseColor.rgb = mix(diffuseColor.rgb, macroCol, 0.22);
+}
+)GLSL");
+  }
   patch->after(ShaderPatch::Fragment, "normal_fragment_maps", R"GLSL(
 {
   vec4 nr = texture2D(uRtNormRough, vMapUv);
@@ -621,12 +656,12 @@ mat3 fsRtTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   patch->after(ShaderPatch::Fragment, "lights_phong_fragment", hasSepRough ? R"GLSL(
 {
   float rgh = texture2D(uRtRough, vMapUv).g;
-  material.specularStrength *= clamp(1.35 - rgh, 0.25, 1.25);
+  material.specularStrength *= clamp(1.40 - rgh, 0.22, 1.30);
 }
 )GLSL" : R"GLSL(
 {
   float rgh = texture2D(uRtNormRough, vMapUv).a;
-  material.specularStrength *= clamp(1.35 - rgh, 0.25, 1.25);
+  material.specularStrength *= clamp(1.40 - rgh, 0.22, 1.30);
 }
 )GLSL");
   mat->patch = patch;
@@ -1089,26 +1124,27 @@ const TexturePtr& pitBaySignTex(int bayNum) {
 
 const TexturePtr& brakingBoardTex(int meters) {
   auto makeBoard = [](int m) {
-    Canvas cv(192, 128);
+    Canvas cv(256, 160);
     Ctx2D g = cv.getContext2D();
-    g.fillStyle("#f4f4ef");
-    g.fillRect(0, 0, 192, 128);
-    g.strokeStyle("#1b1f24");
-    g.lineWidth(8);
-    g.strokeRect(4, 4, 184, 120);
-    // Diagonal black FIA stripes (3 for 150 m, 2 for 100 m, 1 for 50 m)
+    g.fillStyle("#f6f6f0");
+    g.fillRect(0, 0, 256, 160);
+    g.strokeStyle("#181c22");
+    g.lineWidth(10);
+    g.strokeRect(5, 5, 246, 150);
+    // Crisp vertical FIA braking bars (3 for 150 m, 2 for 100 m, 1 for 50 m)
     const int bars = (m >= 150) ? 3 : (m >= 100 ? 2 : 1);
-    g.fillStyle("#181c20");
+    g.fillStyle("#15181d");
     for (int i = 0; i < bars; i++) {
-      g.fillRect(14 + i * 20, 16, 11, 96);
+      g.fillRect(18 + i * 24, 20, 14, 120);
     }
-    g.font("700 66px system-ui, -apple-system, sans-serif");
+    g.font("700 84px system-ui, -apple-system, sans-serif");
     g.textAlign("center");
     g.textBaseline("middle");
-    g.fillStyle("#15181c");
-    g.fillText(std::to_string(m), 128, 68);
+    g.fillStyle("#14171c");
+    g.fillText(std::to_string(m), 174, 84);
     TexturePtr t = canvasTexture(cv);
     t->srgb = true;
+    t->anisotropy = 4;
     return t;
   };
   static const auto* b150 = new TexturePtr(makeBoard(150));
@@ -1117,7 +1153,67 @@ const TexturePtr& brakingBoardTex(int meters) {
   return (meters >= 150) ? *b150 : (meters >= 100 ? *b100 : *b50);
 }
 
-// Soft multi-lobe cloud texture for tire drift smoke (128x128 RGBA)
+// Radial glowing LED halo sprite for live F1/GT starting lights
+const TexturePtr& ledGlowHaloTex() {
+  static const auto* tex = new TexturePtr([] {
+    constexpr int S = 64;
+    std::vector<uint8_t> px(static_cast<size_t>(S) * S * 4, 255);
+    for (int y = 0; y < S; y++) {
+      const double v = (y + 0.5) / S * 2.0 - 1.0;
+      for (int x = 0; x < S; x++) {
+        const double u = (x + 0.5) / S * 2.0 - 1.0;
+        const double r = std::hypot(u, v);
+        const double core = std::exp(-r * r * 9.0);
+        const double bloom = std::pow(std::max(0.0, 1.0 - r), 2.2) * 0.82;
+        const double a = std::clamp(core + bloom, 0.0, 1.0);
+        const size_t i = (static_cast<size_t>(y) * S + static_cast<size_t>(x)) * 4;
+        px[i + 0] = 255;
+        px[i + 1] = 255;
+        px[i + 2] = 255;
+        px[i + 3] = toByte(a);
+      }
+    }
+    TexturePtr t = dataTexture(std::move(px), S, S);
+    t->minFilter = Filter::Linear;
+    t->magFilter = Filter::Linear;
+    t->srgb = true;
+    t->needsUpdate();
+    return t;
+  }());
+  return *tex;
+}
+
+// Trackside Nürburgring Marshal Post (Streckenposten) numbered sign texture
+TexturePtr makeMarshalSignTex(int postNum, const char* sectionName) {
+  Canvas cv(256, 96);
+  Ctx2D g = cv.getContext2D();
+  g.fillStyle("#f2f3ee");
+  g.fillRect(0, 0, 256, 96);
+  g.fillStyle("#e45a16");
+  g.fillRect(0, 0, 256, 22);
+  g.strokeStyle("#1a1e24");
+  g.lineWidth(6);
+  g.strokeRect(3, 3, 250, 90);
+  g.textAlign("center");
+  g.textBaseline("middle");
+  g.font("700 15px system-ui, -apple-system, sans-serif");
+  g.fillStyle("#ffffff");
+  g.fillText("STRECKENPOSTEN", 128, 12);
+  g.font("700 34px system-ui, -apple-system, sans-serif");
+  g.fillStyle("#15181c");
+  char label[32];
+  std::snprintf(label, sizeof label, "MP %d", postNum);
+  g.fillText(label, 128, 48);
+  g.font("700 16px system-ui, -apple-system, sans-serif");
+  g.fillStyle("#c41e24");
+  g.fillText(sectionName, 128, 78);
+  TexturePtr t = canvasTexture(cv);
+  t->srgb = true;
+  t->anisotropy = 4;
+  return t;
+}
+
+// Soft multi-lobe volumetric cloud texture for tire drift smoke (128x128 RGBA)
 const TexturePtr& driftSmokeTex() {
   static const auto* tex = new TexturePtr([] {
     constexpr int S = 128;
@@ -1127,14 +1223,18 @@ const TexturePtr& driftSmokeTex() {
       for (int x = 0; x < S; x++) {
         const double u = (x + 0.5) / S * 2.0 - 1.0;
         const double r = std::hypot(u, v);
-        const double n = tileFbm((u + 1.0) * 0.5, (v + 1.0) * 0.5, 4, 3, 7711u);
-        const double radial = std::max(0.0, 1.0 - r * (0.95 + (0.5 - n) * 0.42));
-        const double alpha = std::pow(radial, 1.75) * (0.72 + 0.35 * n);
-        const double lit = 0.84 + 0.16 * (1.0 - v * 0.5) + (n - 0.5) * 0.10;
+        // Overlapping billowing cloud lobes for authentic volumetric tire-smoke tufts
+        const double n1 = tileFbm((u + 1.0) * 0.5, (v + 1.0) * 0.5, 4, 4, 7711u);
+        const double n2 = tileFbm((u + 1.3) * 0.5, (v + 0.7) * 0.5, 8, 3, 9137u);
+        const double billow = 0.62 * n1 + 0.38 * n2;
+        const double radial = std::max(0.0, 1.0 - r * (0.90 + (0.5 - billow) * 0.48));
+        const double alpha = std::pow(radial, 1.45) * (0.76 + 0.36 * billow);
+        // Top-lit white-grey rim shading + soft cool grey turbulent underside
+        const double topLit = 0.76 + 0.24 * std::clamp(0.5 - v * 0.55 + (billow - 0.5) * 0.35, 0.0, 1.0);
         const size_t i = (static_cast<size_t>(y) * S + static_cast<size_t>(x)) * 4;
-        px[i + 0] = toByte(std::clamp(lit * 0.96, 0.5, 1.0));
-        px[i + 1] = toByte(std::clamp(lit * 0.97, 0.5, 1.0));
-        px[i + 2] = toByte(std::clamp(lit * 1.00, 0.5, 1.0));
+        px[i + 0] = toByte(std::clamp(topLit * 0.95, 0.48, 1.0));
+        px[i + 1] = toByte(std::clamp(topLit * 0.96, 0.49, 1.0));
+        px[i + 2] = toByte(std::clamp(topLit * 0.99, 0.52, 1.0));
         px[i + 3] = toByte(std::clamp(alpha, 0.0, 1.0));
       }
     }
@@ -1191,9 +1291,7 @@ struct StripBuf {
 };
 
 Vector3 trackPointAt(const TrackSample& s, double lat, double yOff = 0.0) {
-  const double hw = s.width * 0.5;
-  const double bLat = std::clamp(lat, -hw, hw);
-  const double y = s.y + std::sin(s.bankRad) * (bLat + hw * 0.45) + yOff;
+  const double y = NuerburgringTrack::surfaceY(s, lat) + yOff;
   return Vector3(s.x + s.rx * lat, y, s.z + s.rz * lat);
 }
 
@@ -1210,6 +1308,11 @@ void RaceTrackRenderer::setPolyHavenDir(const std::string& dir) { rtPbrDirStorag
 void RaceTrackRenderer::clear() {
   root->clear();
   startLightMats_.clear();
+  startLightHaloMats_.clear();
+  timingBoardCanvas_.reset();
+  timingBoardTex_.reset();
+  lastTimingText_.clear();
+  lastTimingUpdate_ = -10.0;
   botCars_.clear();
   smokePool_.clear();
   smokeLive_ = 0;
@@ -1219,28 +1322,41 @@ void RaceTrackRenderer::clear() {
   smokeSize_.reset();
   smokeAlpha_.reset();
   smokeRot_.reset();
+  smokeShade_.reset();
   smokeViewH_.reset();
   smokePoints_.reset();
   smokeAccum_ = 0.0;
+  skidGeo_.reset();
+  skidPos_.reset();
+  skidCol_.reset();
+  skidMesh_.reset();
+  skidQuads_ = 0;
+  skidHead_ = 0;
+  skidPrev_ = {};
 }
 
 void RaceTrackRenderer::build(const RacingSession& session) {
   clear();
   if (session.track.samples.size() < 4) return;
 
-  // 1. Separate UV-mapped PBR track layers (asphalt + rubbered racing line, Karussell concrete, gravel, 3D kerbs)
+  // 1. Separate UV-mapped PolyHaven PBR track layers (asphalt + rubbered racing line, Karussell banked concrete slabs,
+  //    outer green FIA astroturf runoffs, gravel traps, and 2.2 m beveled red-and-white kerbs)
   buildTrackLayers(session.track);
 
-  // 2. Corrugated steel ARMCO barriers + posts every 4 m + tire walls + 150/100/50 m braking boards
+  // 2. Triple-wave corrugated steel ARMCO barriers + I-beam posts + 2-row red/white tire walls + 150/100/50 m boards
   buildBarriersAndMarkers(session.track);
 
-  // 3. Continuous Eifel mountain terrain to the horizon + dense instanced forest (380+ conifer and broadleaf 3D trees)
+  // 3. Trackside Nürburgring Streckenposten (marshal shelters + numbered signs + digital flag panels)
+  buildMarshalPosts(session.track);
+
+  // 4. Continuous Eifel mountain terrain to the horizon + dense instanced 3D GLB conifer & broadleaf forest
   buildEifelTerrainAndForest(session.track);
 
-  // 4. Architectural start complex (NÜRBURGRING truss gantry, 5 hooded light pods, grandstand, pit building, control tower)
+  // 5. Architectural start complex (NÜRBURGRING gantry, 5 glowing LED start light pods, overhead timing board,
+  //    grandstand, concrete pit wall with team canopies, 8-bay pit building, and Race Control Tower)
   buildStartComplex(session.track);
 
-  // 5. AI rivals sized to actual carModelDims(b.modelId) (ready for Blender GLBs passat3bg/golf4/bora/e39/a4)
+  // 6. AI rivals sized to actual carModelDims(b.modelId) (Blender GLBs passat3bg/golf4/bora/e39/a4)
   for (const RaceBot& b : session.bots) {
     CarExteriorOptions opts;
     opts.dims = carModelDims(b.modelId);
@@ -1253,7 +1369,8 @@ void RaceTrackRenderer::build(const RacingSession& session) {
     botCars_.push_back(std::move(car));
   }
 
-  // 6. Unified pool of soft textured tire drift smoke (1 draw call)
+  // 7. Dynamic live rubber drift skid-mark ribbon + volumetric white-grey tire smoke pool
+  buildSkidMarkPool();
   buildSmokePool();
 }
 
@@ -1261,22 +1378,25 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
   const auto& samples = track.samples;
   const size_t M = samples.size();
 
-  StripBuf asphalt, karussell, gravel, curbs, lines;
+  StripBuf asphalt, karussell, gravel, runoffGreen, curbs, lines;
 
-  // 6-strip transverse asphalt profile to blend the rubbered-in racing line and braking zones smoothly
-  constexpr int ASPH_STRIPS = 6;
+  // 10-strip transverse asphalt profile for crisp rubbered-in racing line & heavy dual-track braking zones
+  constexpr int ASPH_STRIPS = 10;
   auto racingLineShade = [&](const TrackSample& st, const TrackSample& nextSt, double lat) -> std::array<float, 3> {
+    const double lineLat = st.racingLineLat;
+    const double dLine = std::abs(lat - lineLat);
+    // Dark rubbered-in racing groove (~2.3 m wide) + dual left/right tire tracks (+/- 0.78 m)
+    const double rubber = std::exp(-std::pow(dLine / 1.40, 2.0)) * 0.20 +
+                          std::exp(-std::pow((dLine - 0.78) / 0.34, 2.0)) * 0.14;
+    // Heavy twin-track braking skid streaks approaching sharp corners
+    const double curvJump = std::clamp((std::abs(nextSt.curvature) - std::abs(st.curvature)) * 55.0, 0.0, 1.0);
+    const double brakeWeight = st.brakeZone ? std::max(0.65, curvJump) : curvJump;
+    const double brakeSkids = std::exp(-std::pow((dLine - 0.80) / 0.28, 2.0)) * brakeWeight * 0.26;
+    // Subtle apex rubber buildup right next to inside kerbs
     const double hw = st.width * 0.5;
-    // Shift the racing line toward the inside apex in corners
-    const double apexLat = std::clamp(-st.curvature * 190.0, -hw * 0.58, hw * 0.58);
-    const double dLine = std::abs(lat - apexLat);
-    // Dark rubbered-in groove ~2.4 m wide
-    const double rubber = std::exp(-std::pow(dLine / 1.45, 2.0)) * 0.24;
-    // Heavier braking rubber marks ahead of sharp corners
-    const double brakeZone = std::clamp((std::abs(nextSt.curvature) - std::abs(st.curvature)) * 45.0, 0.0, 1.0);
-    const double wheelTrack = std::exp(-std::pow((std::abs(lat - apexLat) - 0.85) / 0.42, 2.0)) * brakeZone * 0.20;
-    const float k = static_cast<float>(std::clamp(0.96 - rubber - wheelTrack, 0.52, 1.02));
-    return {k, k, static_cast<float>(k * 1.01f)};
+    const double edgeDark = (st.curbLeft && lat < -hw + 2.2) ? 0.08 : ((st.curbRight && lat > hw - 2.2) ? 0.08 : 0.0);
+    const float k = static_cast<float>(std::clamp(0.95 - rubber - brakeSkids - edgeDark, 0.44, 1.00));
+    return {k, k, static_cast<float>(k * 1.015f)};
   };
 
   for (size_t i = 0; i < M; i++) {
@@ -1286,31 +1406,79 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
     const TrackSample& sAhead1 = samples[(i + 5) % M];
     const double hw0 = s0.width * 0.5;
     const double hw1 = s1.width * 0.5;
-    const float v0 = static_cast<float>(s0.s / 5.5);
+    const float v0 = static_cast<float>(s0.s / 5.2);
     const double s1Eff = (i + 1 == M) ? track.totalLength : s1.s;
-    const float v1 = static_cast<float>(s1Eff / 5.5);
+    const float v1 = static_cast<float>(s1Eff / 5.2);
 
-    // 1. Gravel traps on both sides of the track (gently sloped away from the edge)
-    gravel.quadFlat(trackPointAt(s0, -hw0 - 8.2, -0.09), trackPointAt(s0, -hw0 - 1.05, -0.02),
-                    trackPointAt(s1, -hw1 - 8.2, -0.09), trackPointAt(s1, -hw1 - 1.05, -0.02),
+    // 1. FIA outer green astroturf / concrete runoffs behind apex kerbs + gravel traps beyond
+    const bool hasGreenL = s0.curbLeft || s0.clipZone || s0.concreteInner;
+    const bool hasGreenR = s0.curbRight || s0.clipZone;
+    const double grvStartL0 = hasGreenL ? (hw0 + 3.45) : (hw0 + 1.05);
+    const double grvStartL1 = hasGreenL ? (hw1 + 3.45) : (hw1 + 1.05);
+    const double grvStartR0 = hasGreenR ? (hw0 + 3.45) : (hw0 + 1.05);
+    const double grvStartR1 = hasGreenR ? (hw1 + 3.45) : (hw1 + 1.05);
+
+    if (hasGreenL) {
+      runoffGreen.quadFlat(trackPointAt(s0, -hw0 - 3.55, -0.025), trackPointAt(s0, -hw0 - 1.05, -0.010),
+                           trackPointAt(s1, -hw1 - 3.55, -0.025), trackPointAt(s1, -hw1 - 1.05, -0.010),
+                           0.0f, v0 * 0.9f, 0.9f, v1 * 0.9f, 0.30f, 0.62f, 0.28f);
+    }
+    if (hasGreenR) {
+      runoffGreen.quadFlat(trackPointAt(s0, hw0 + 1.05, -0.010), trackPointAt(s0, hw0 + 3.55, -0.025),
+                           trackPointAt(s1, hw1 + 1.05, -0.010), trackPointAt(s1, hw1 + 3.55, -0.025),
+                           0.0f, v0 * 0.9f, 0.9f, v1 * 0.9f, 0.30f, 0.62f, 0.28f);
+    }
+
+    gravel.quadFlat(trackPointAt(s0, -hw0 - 8.4, -0.095), trackPointAt(s0, -grvStartL0, -0.025),
+                    trackPointAt(s1, -hw1 - 8.4, -0.095), trackPointAt(s1, -grvStartL1, -0.025),
                     0.0f, v0 * 0.85f, 1.8f, v1 * 0.85f, 0.96f, 0.94f, 0.90f);
-    gravel.quadFlat(trackPointAt(s0, hw0 + 1.05, -0.02), trackPointAt(s0, hw0 + 8.2, -0.09),
-                    trackPointAt(s1, hw1 + 1.05, -0.02), trackPointAt(s1, hw1 + 8.2, -0.09),
+    gravel.quadFlat(trackPointAt(s0, grvStartR0, -0.025), trackPointAt(s0, hw0 + 8.4, -0.095),
+                    trackPointAt(s1, grvStartR1, -0.025), trackPointAt(s1, hw1 + 8.4, -0.095),
                     0.0f, v0 * 0.85f, 1.8f, v1 * 0.85f, 0.96f, 0.94f, 0.90f);
 
-    // 2. Caracciola-Karussell banked concrete slabs + main racing asphalt
-    if (s0.concreteInner) {
-      const float kv0 = static_cast<float>(s0.s / 5.6);
-      const float kv1 = static_cast<float>(s1Eff / 5.6);
-      karussell.quadFlat(trackPointAt(s0, -hw0, 0.015), trackPointAt(s0, -1.1, 0.015),
-                         trackPointAt(s1, -hw1, 0.015), trackPointAt(s1, -1.1, 0.015),
-                         0.0f, kv0, 1.0f, kv1, 1.0f, 0.99f, 0.97f);
-      // Upper asphalt bypass around the Karussell
-      asphalt.quad(trackPointAt(s0, -1.1, 0.012), trackPointAt(s0, hw0, 0.012),
-                   trackPointAt(s1, -1.1, 0.012), trackPointAt(s1, hw1, 0.012),
-                   0.8f, v0, 2.2f, v1,
-                   racingLineShade(s0, sAhead0, -1.1), racingLineShade(s0, sAhead0, hw0),
-                   racingLineShade(s1, sAhead1, -1.1), racingLineShade(s1, sAhead1, hw1));
+    // 2. Caracciola-Karussell 16° banked concrete slab apron [-hw, +0.4] + upper outer asphalt ring [+0.4, +hw]
+    if (s0.concreteInner || s1.concreteInner) {
+      constexpr int K_STRIPS = 4;
+      constexpr double SPLIT = 0.4;
+      const float kv0 = static_cast<float>(s0.s / 5.0);
+      const float kv1 = static_cast<float>(s1Eff / 5.0);
+      for (int ks = 0; ks < K_STRIPS; ks++) {
+        const double uA = static_cast<double>(ks) / K_STRIPS;
+        const double uB = static_cast<double>(ks + 1) / K_STRIPS;
+        const double l0a = -hw0 + uA * (SPLIT + hw0);
+        const double l0b = -hw0 + uB * (SPLIT + hw0);
+        const double l1a = -hw1 + uA * (SPLIT + hw1);
+        const double l1b = -hw1 + uB * (SPLIT + hw1);
+        // Darkened tire trough along center of concrete slabs, bright weathered upper concrete edge
+        auto kShade = [](double u) -> std::array<float, 3> {
+          const double troughWear = std::exp(-std::pow((u - 0.44) * 3.4, 2.0)) * 0.22;
+          const float v = static_cast<float>(std::clamp(1.06 - troughWear, 0.72, 1.08));
+          return {v * 1.02f, v * 1.00f, v * 0.95f};
+        };
+        karussell.quad(trackPointAt(s0, l0a, 0.016), trackPointAt(s0, l0b, 0.016),
+                       trackPointAt(s1, l1a, 0.016), trackPointAt(s1, l1b, 0.016),
+                       static_cast<float>(uA), kv0, static_cast<float>(uB), kv1,
+                       kShade(uA), kShade(uB), kShade(uA), kShade(uB));
+      }
+      // Iconic stepped white concrete rim lip separating the banked trough from the outer asphalt bypass
+      lines.quadFlat(trackPointAt(s0, SPLIT - 0.16, 0.036), trackPointAt(s0, SPLIT + 0.16, 0.036),
+                     trackPointAt(s1, SPLIT - 0.16, 0.036), trackPointAt(s1, SPLIT + 0.16, 0.036),
+                     0.0f, 0.0f, 1.0f, 1.0f, 0.92f, 0.91f, 0.86f);
+      // Outer upper asphalt bypass ring around the Karussell [+0.4, +hw]
+      constexpr int OUT_STRIPS = 4;
+      for (int os = 0; os < OUT_STRIPS; os++) {
+        const double tA = static_cast<double>(os) / OUT_STRIPS;
+        const double tB = static_cast<double>(os + 1) / OUT_STRIPS;
+        const double l0a = SPLIT + tA * (hw0 - SPLIT);
+        const double l0b = SPLIT + tB * (hw0 - SPLIT);
+        const double l1a = SPLIT + tA * (hw1 - SPLIT);
+        const double l1b = SPLIT + tB * (hw1 - SPLIT);
+        asphalt.quad(trackPointAt(s0, l0a, 0.012), trackPointAt(s0, l0b, 0.012),
+                     trackPointAt(s1, l1a, 0.012), trackPointAt(s1, l1b, 0.012),
+                     static_cast<float>(0.9 + tA * 1.3), v0, static_cast<float>(0.9 + tB * 1.3), v1,
+                     racingLineShade(s0, sAhead0, l0a), racingLineShade(s0, sAhead0, l0b),
+                     racingLineShade(s1, sAhead1, l1a), racingLineShade(s1, sAhead1, l1b));
+      }
     } else {
       for (int k = 0; k < ASPH_STRIPS; k++) {
         const double tA = static_cast<double>(k) / ASPH_STRIPS;
@@ -1321,65 +1489,77 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
         const double l1b = -hw1 + tB * s1.width;
         asphalt.quad(trackPointAt(s0, l0a, 0.012), trackPointAt(s0, l0b, 0.012),
                      trackPointAt(s1, l1a, 0.012), trackPointAt(s1, l1b, 0.012),
-                     static_cast<float>(tA * 2.4), v0, static_cast<float>(tB * 2.4), v1,
+                     static_cast<float>(tA * 2.6), v0, static_cast<float>(tB * 2.6), v1,
                      racingLineShade(s0, sAhead0, l0a), racingLineShade(s0, sAhead0, l0b),
                      racingLineShade(s1, sAhead1, l1a), racingLineShade(s1, sAhead1, l1b));
       }
     }
 
-    // 3. Crisp white track-limit edge lines
-    lines.quadFlat(trackPointAt(s0, -hw0 + 0.04, 0.028), trackPointAt(s0, -hw0 + 0.24, 0.028),
-                   trackPointAt(s1, -hw1 + 0.04, 0.028), trackPointAt(s1, -hw1 + 0.24, 0.028),
+    // 3. Crisp white FIA track-limit edge lines
+    lines.quadFlat(trackPointAt(s0, -hw0 + 0.04, 0.028), trackPointAt(s0, -hw0 + 0.22, 0.028),
+                   trackPointAt(s1, -hw1 + 0.04, 0.028), trackPointAt(s1, -hw1 + 0.22, 0.028),
                    0.0f, 0.0f, 1.0f, 1.0f, 0.94f, 0.94f, 0.92f);
-    lines.quadFlat(trackPointAt(s0, hw0 - 0.24, 0.028), trackPointAt(s0, hw0 - 0.04, 0.028),
-                   trackPointAt(s1, hw1 - 0.24, 0.028), trackPointAt(s1, hw1 - 0.04, 0.028),
+    lines.quadFlat(trackPointAt(s0, hw0 - 0.22, 0.028), trackPointAt(s0, hw0 - 0.04, 0.028),
+                   trackPointAt(s1, hw1 - 0.22, 0.028), trackPointAt(s1, hw1 - 0.04, 0.028),
                    0.0f, 0.0f, 1.0f, 1.0f, 0.94f, 0.94f, 0.92f);
 
-    // 4. 3D beveled red-and-white kerbs at apexes and clipping zones (sloped entry + crest + outer drop)
-    const bool red = (i % 2 == 0);
-    const float cr = red ? 0.86f : 0.95f;
-    const float cg = red ? 0.14f : 0.95f;
-    const float cb = red ? 0.14f : 0.93f;
-    const float cv0 = static_cast<float>(s0.s / 2.2);
-    const float cv1 = static_cast<float>(s1Eff / 2.2);
+    // 4. High-detail FIA red-and-white chamfered apex kerbs (subdivided into authentic ~2.2 m blocks!)
+    const bool wantL = s0.curbLeft || s0.clipZone;
+    const bool wantR = s0.curbRight || s0.clipZone;
+    if (wantL || wantR) {
+      const double segLen = std::max(1.0, s1Eff - s0.s);
+      const int subBlocks = std::max(2, static_cast<int>(std::round(segLen / 2.25)));
+      for (int sb = 0; sb < subBlocks; sb++) {
+        const double sa = s0.s + segLen * (static_cast<double>(sb) / subBlocks);
+        const double sbArc = s0.s + segLen * (static_cast<double>(sb + 1) / subBlocks);
+        const TrackSample ka = track.atArc(sa);
+        const TrackSample kb = track.atArc(sbArc);
+        const double hwa = ka.width * 0.5;
+        const double hwb = kb.width * 0.5;
+        const bool red = (static_cast<int>(std::floor(sa / 2.25)) % 2 == 0);
+        const float cr = red ? 0.88f : 0.96f;
+        const float cg = red ? 0.13f : 0.95f;
+        const float cb = red ? 0.14f : 0.91f;
+        const float cv0 = static_cast<float>(sa / 2.25);
+        const float cv1 = static_cast<float>(sbArc / 2.25);
 
-    if (s0.curbLeft || s0.clipZone) {
-      // Outer drop -> top crest (+8.5 cm) -> inner beveled ramp down to asphalt
-      curbs.quadFlat(trackPointAt(s0, -hw0 - 1.12, -0.02), trackPointAt(s0, -hw0 - 0.95, 0.085),
-                     trackPointAt(s1, -hw1 - 1.12, -0.02), trackPointAt(s1, -hw1 - 0.95, 0.085),
-                     0.0f, cv0, 0.2f, cv1, cr * 0.72f, cg * 0.72f, cb * 0.72f);
-      curbs.quadFlat(trackPointAt(s0, -hw0 - 0.95, 0.085), trackPointAt(s0, -hw0 - 0.24, 0.085),
-                     trackPointAt(s1, -hw1 - 0.95, 0.085), trackPointAt(s1, -hw1 - 0.24, 0.085),
-                     0.2f, cv0, 0.8f, cv1, cr, cg, cb);
-      curbs.quadFlat(trackPointAt(s0, -hw0 - 0.24, 0.085), trackPointAt(s0, -hw0, 0.015),
-                     trackPointAt(s1, -hw1 - 0.24, 0.085), trackPointAt(s1, -hw1, 0.015),
-                     0.8f, cv0, 1.0f, cv1, cr * 0.88f, cg * 0.88f, cb * 0.88f);
-    }
-    if (s0.curbRight || s0.clipZone) {
-      curbs.quadFlat(trackPointAt(s0, hw0, 0.015), trackPointAt(s0, hw0 + 0.24, 0.085),
-                     trackPointAt(s1, hw1, 0.015), trackPointAt(s1, hw1 + 0.24, 0.085),
-                     0.0f, cv0, 0.2f, cv1, cr * 0.88f, cg * 0.88f, cb * 0.88f);
-      curbs.quadFlat(trackPointAt(s0, hw0 + 0.24, 0.085), trackPointAt(s0, hw0 + 0.95, 0.085),
-                     trackPointAt(s1, hw1 + 0.24, 0.085), trackPointAt(s1, hw1 + 0.95, 0.085),
-                     0.2f, cv0, 0.8f, cv1, cr, cg, cb);
-      curbs.quadFlat(trackPointAt(s0, hw0 + 0.95, 0.085), trackPointAt(s0, hw0 + 1.12, -0.02),
-                     trackPointAt(s1, hw1 + 0.95, 0.085), trackPointAt(s1, hw1 + 1.12, -0.02),
-                     0.8f, cv0, 1.0f, cv1, cr * 0.72f, cg * 0.72f, cb * 0.72f);
+        if (wantL) {
+          // Outer bevel drop -> flat chamfered crest (+9 cm) -> sloped rumble entry onto asphalt
+          curbs.quadFlat(trackPointAt(ka, -hwa - 1.16, -0.015), trackPointAt(ka, -hwa - 0.94, 0.090),
+                         trackPointAt(kb, -hwb - 1.16, -0.015), trackPointAt(kb, -hwb - 0.94, 0.090),
+                         0.0f, cv0, 0.22f, cv1, cr * 0.70f, cg * 0.70f, cb * 0.70f);
+          curbs.quadFlat(trackPointAt(ka, -hwa - 0.94, 0.090), trackPointAt(ka, -hwa - 0.26, 0.090),
+                         trackPointAt(kb, -hwb - 0.94, 0.090), trackPointAt(kb, -hwb - 0.26, 0.090),
+                         0.22f, cv0, 0.78f, cv1, cr, cg, cb);
+          curbs.quadFlat(trackPointAt(ka, -hwa - 0.26, 0.090), trackPointAt(ka, -hwa, 0.016),
+                         trackPointAt(kb, -hwb - 0.26, 0.090), trackPointAt(kb, -hwb, 0.016),
+                         0.78f, cv0, 1.0f, cv1, cr * 0.86f, cg * 0.86f, cb * 0.86f);
+        }
+        if (wantR) {
+          curbs.quadFlat(trackPointAt(ka, hwa, 0.016), trackPointAt(ka, hwa + 0.26, 0.090),
+                         trackPointAt(kb, hwb, 0.016), trackPointAt(kb, hwb + 0.26, 0.090),
+                         0.0f, cv0, 0.22f, cv1, cr * 0.86f, cg * 0.86f, cb * 0.86f);
+          curbs.quadFlat(trackPointAt(ka, hwa + 0.26, 0.090), trackPointAt(ka, hwa + 0.94, 0.090),
+                         trackPointAt(kb, hwb + 0.26, 0.090), trackPointAt(kb, hwb + 0.94, 0.090),
+                         0.22f, cv0, 0.78f, cv1, cr, cg, cb);
+          curbs.quadFlat(trackPointAt(ka, hwa + 0.94, 0.090), trackPointAt(ka, hwa + 1.16, -0.015),
+                         trackPointAt(kb, hwb + 0.94, 0.090), trackPointAt(kb, hwb + 1.16, -0.015),
+                         0.78f, cv0, 1.0f, cv1, cr * 0.70f, cg * 0.70f, cb * 0.70f);
+        }
+      }
     }
   }
 
-  // White starting grid boxes (6 positions behind the start/finish line)
+  // White starting grid boxes (6 staggered 2x2 positions behind the start/finish line)
   for (int slot = 0; slot < 6; slot++) {
     const double sBack = track.totalLength - 18.0 - slot * 8.5;
     const TrackSample sf = track.atArc(sBack + 2.3);
     const TrackSample sb = track.atArc(sBack - 0.5);
     const double lat = (slot % 2 == 0) ? -2.6 : 2.6;
     const double bw = 1.25;
-    // Front bar of the starting grid box
     lines.quadFlat(trackPointAt(sf, lat - bw, 0.030), trackPointAt(sf, lat + bw, 0.030),
                    trackPointAt(track.atArc(sBack + 2.6), lat - bw, 0.030), trackPointAt(track.atArc(sBack + 2.6), lat + bw, 0.030),
                    0, 0, 1, 1, 0.95f, 0.95f, 0.92f);
-    // Short side ticks
     for (const double sd : {-1.0, 1.0}) {
       lines.quadFlat(trackPointAt(sb, lat + sd * bw - 0.08, 0.030), trackPointAt(sb, lat + sd * bw + 0.08, 0.030),
                      trackPointAt(sf, lat + sd * bw - 0.08, 0.030), trackPointAt(sf, lat + sd * bw + 0.08, 0.030),
@@ -1397,11 +1577,15 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
 
   const PbrPair phAsphalt = loadRtPolyHavenPbr({"clean_asphalt", "asphalt_04"}, racingAsphaltTex());
   const PbrPair phConcrete = loadRtPolyHavenPbr({"concrete_floor_02", "concrete_pavement"}, karussellConcreteTex());
+  const PbrPair phCurb = loadRtPolyHavenPbr({"concrete_floor_02", "concrete_pavement"},
+                                            PbrPair{curbPaintTex(), karussellConcreteTex().normRough, nullptr, false});
   const PbrPair phGravel = loadRtPolyHavenPbr({"gravel_road", "rocky_trail"}, gravelTrapTex());
-  addLayer(asphalt, makeNormalMappedPhong(phAsphalt, "rt-asphalt-pbr", Color(0x4a505a), 32.0, true), "racing:asphalt");
-  addLayer(karussell, makeNormalMappedPhong(phConcrete, "rt-karussell-pbr", Color(0x3a3e42), 20.0, true), "racing:karussellConcrete");
-  addLayer(gravel, makeNormalMappedPhong(phGravel, "rt-gravel-pbr", Color(0x1c1c18), 10.0, true), "racing:gravel");
-  addLayer(curbs, phong({.color = Color(0xffffff), .map = curbPaintTex(), .vertexColors = true, .specular = Color(0x303030), .shininess = 22}), "racing:curbs");
+  const PbrPair phTurf = loadRtPolyHavenPbr({"grass_ground", "sparse_grass"}, eifelMeadowTex());
+  addLayer(asphalt, makeNormalMappedPhong(phAsphalt, "rt-asphalt-pbr", Color(0x525864), 34.0, true, false), "racing:asphalt");
+  addLayer(karussell, makeNormalMappedPhong(phConcrete, "rt-karussell-pbr", Color(0x404448), 22.0, true, true), "racing:karussellConcrete");
+  addLayer(gravel, makeNormalMappedPhong(phGravel, "rt-gravel-pbr", Color(0x1c1c18), 10.0, true, false), "racing:gravel");
+  addLayer(runoffGreen, makeNormalMappedPhong(phTurf, "rt-runoff-green", Color(0x1e281c), 12.0, true, false), "racing:runoffGreen");
+  addLayer(curbs, makeNormalMappedPhong(phCurb, "rt-curbs-pbr", Color(0x383838), 24.0, true, false), "racing:curbs");
   addLayer(lines, lambert({.color = Color(0xffffff), .vertexColors = true, .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -2}), "racing:lines");
 }
 
@@ -1409,21 +1593,24 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
   const auto& samples = track.samples;
   const size_t M = samples.size();
 
-  // 1. Authentic 3D W-beam corrugated steel ARMCO guardrail along both sides of the track
+  // 1. Authentic 3D Triple-Wave (Thrie-Beam) galvanized corrugated steel ARMCO guardrail along both sides
   StripBuf armco;
   struct ProfilePt {
     double dOut;
     double y;
     float v;
   };
-  // 5-segment W-beam wave profile (height 0.36..0.86 m)
-  const std::array<ProfilePt, 6> prof = {{
-      {0.08, 0.36, 0.00f},
-      {0.00, 0.46, 0.22f},
-      {0.09, 0.59, 0.48f},
-      {0.00, 0.72, 0.76f},
-      {0.08, 0.84, 0.96f},
-      {0.16, 0.84, 1.00f},
+  // 8-segment triple-wave Nordschleife galvanized steel Armco profile (height 0.24..1.04 m)
+  const std::array<ProfilePt, 9> prof = {{
+      {0.08, 0.24, 0.00f},
+      {0.00, 0.34, 0.14f},
+      {0.09, 0.46, 0.30f},
+      {0.00, 0.58, 0.46f},
+      {0.09, 0.70, 0.62f},
+      {0.00, 0.82, 0.78f},
+      {0.09, 0.94, 0.92f},
+      {0.04, 1.03, 0.97f},
+      {0.17, 1.03, 1.00f},
   }};
 
   for (size_t i = 0; i < M; i++) {
@@ -1432,37 +1619,37 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     const double hw0 = s0.width * 0.5;
     const double hw1 = s1.width * 0.5;
     const double s1Eff = (i + 1 == M) ? track.totalLength : s1.s;
-    const float u0 = static_cast<float>(s0.s / 4.0);
-    const float u1 = static_cast<float>(s1Eff / 4.0);
+    const float u0 = static_cast<float>(s0.s / 3.8);
+    const float u1 = static_cast<float>(s1Eff / 3.8);
 
-    // Leave a gap in the right-hand barrier across from the pit-lane exit near start/finish (s near 0)
-    const bool pitOpening = (s0.s < 32.0 || s0.s > track.totalLength - 38.0);
+    // Leave a gap in the right-hand barrier across from the pit lane along the entire start/finish grid!
+    const bool pitOpening = (s0.s < 36.0 || s0.s > track.totalLength - 66.0);
     for (const double side : {-1.0, 1.0}) {
       if (side > 0.0 && pitOpening) continue;
-      const double baseLat0 = side * (hw0 + 7.95);
-      const double baseLat1 = side * (hw1 + 7.95);
+      const double baseLat0 = side * (hw0 + 8.05);
+      const double baseLat1 = side * (hw1 + 8.05);
       for (size_t p = 0; p + 1 < prof.size(); p++) {
         const Vector3 a = trackPointAt(s0, baseLat0 + side * prof[p].dOut, prof[p].y);
         const Vector3 b = trackPointAt(s0, baseLat0 + side * prof[p + 1].dOut, prof[p + 1].y);
         const Vector3 c = trackPointAt(s1, baseLat1 + side * prof[p].dOut, prof[p].y);
         const Vector3 d = trackPointAt(s1, baseLat1 + side * prof[p + 1].dOut, prof[p + 1].y);
-        const float shade = (p == 1 || p == 3) ? 0.78f : 0.98f;
+        const float shade = (p % 2 == 1) ? 0.76f : 0.99f;
         if (side < 0.0) {
-          armco.quadFlat(a, b, c, d, u0, prof[p].v, u1, prof[p + 1].v, shade, shade, shade * 1.02f);
+          armco.quadFlat(a, b, c, d, u0, prof[p].v, u1, prof[p + 1].v, shade, shade, shade * 1.03f);
         } else {
-          armco.quadFlat(b, a, d, c, u0, prof[p + 1].v, u1, prof[p].v, shade, shade, shade * 1.02f);
+          armco.quadFlat(b, a, d, c, u0, prof[p + 1].v, u1, prof[p].v, shade, shade, shade * 1.03f);
         }
       }
     }
   }
   if (!armco.idx.empty()) {
     static MaterialPtr armcoMat = phong({
-        .color = Color(0xd6dde4),
+        .color = Color(0xdce3eb),
         .map = armcoSteelTex(),
         .vertexColors = true,
         .side = Side::Double,
-        .specular = Color(0x9aa6b4),
-        .shininess = 75.0,
+        .specular = Color(0xb2becb),
+        .shininess = 85.0,
     });
     auto armcoMesh = make<Mesh>(armco.buildGeo(), armcoMat);
     armcoMesh->name = "racing:armco";
@@ -1471,26 +1658,34 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     root->add(armcoMesh);
   }
 
-  // 2. Galvanized ARMCO barrier posts every 4 m around the entire circuit (1 GPU InstancedMesh!)
+  // 2. Galvanized I-beam ARMCO posts every 3.5 m + tall FIA catch-fence posts at corners & Karussell
   std::vector<Matrix4> postMats;
-  for (double s = 0.0; s < track.totalLength; s += 4.0) {
+  std::vector<Matrix4> fencePostMats;
+  for (double s = 0.0; s < track.totalLength; s += 3.5) {
     const TrackSample st = track.atArc(s);
     const double hw = st.width * 0.5;
     const double yaw = std::atan2(-st.tx, -st.tz);
-    const bool pitOpening = (s < 32.0 || s > track.totalLength - 38.0);
+    const bool pitOpening = (s < 36.0 || s > track.totalLength - 66.0);
+    const bool highRisk = st.concreteInner || std::abs(st.curvature) > 0.0065 || s < 140.0 || s > track.totalLength - 90.0;
     for (const double side : {-1.0, 1.0}) {
       if (side > 0.0 && pitOpening) continue;
-      const Vector3 pt = trackPointAt(st, side * (hw + 8.15), 0.42);
+      const Vector3 pt = trackPointAt(st, side * (hw + 8.26), 0.50);
       Matrix4 m;
       Quaternion q;
-      q.setFromEuler(Euler(0.0, yaw, st.bankRad, Euler::YXZ));
+      q.setFromEuler(Euler(0.0, yaw, NuerburgringTrack::surfaceBankAt(st, side * hw), Euler::YXZ));
       m.compose(pt, q, Vector3(1.0, 1.0, 1.0));
       postMats.push_back(m);
+      if (highRisk && static_cast<int>(s / 3.5) % 2 == 0) {
+        const Vector3 fpt = trackPointAt(st, side * (hw + 8.55), 1.75);
+        Matrix4 fm;
+        fm.compose(fpt, q, Vector3(1.0, 1.0, 1.0));
+        fencePostMats.push_back(fm);
+      }
     }
   }
   if (!postMats.empty()) {
-    static GeometryPtr postGeo = boxGeometry(0.11, 0.96, 0.14);
-    static MaterialPtr postMat = phong({.color = Color(0x88929c), .specular = Color(0xc8d2dc), .shininess = 55});
+    static GeometryPtr postGeo = boxGeometry(0.11, 1.16, 0.14);
+    static MaterialPtr postMat = phong({.color = Color(0x8a95a0), .specular = Color(0xd0dae4), .shininess = 62});
     auto postInst = make<InstancedMesh>(postGeo, postMat, static_cast<int>(postMats.size()));
     postInst->name = "racing:armcoPosts";
     postInst->castShadow = true;
@@ -1499,27 +1694,40 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     postInst->computeBoundingSphere();
     root->add(postInst);
   }
+  if (!fencePostMats.empty()) {
+    static GeometryPtr fPostGeo = boxGeometry(0.07, 3.5, 0.07);
+    static MaterialPtr fPostMat = phong({.color = Color(0x7c8690), .specular = Color(0xb8c2cc), .shininess = 50});
+    auto fInst = make<InstancedMesh>(fPostGeo, fPostMat, static_cast<int>(fencePostMats.size()));
+    fInst->name = "racing:catchFencePosts";
+    for (size_t i = 0; i < fencePostMats.size(); i++) fInst->setMatrixAt(static_cast<int>(i), fencePostMats[i]);
+    fInst->instanceMatrix->needsUpdate();
+    fInst->computeBoundingSphere();
+    root->add(fInst);
+  }
 
-  // 3. Red-and-white tire walls on the outer radius of key corners (2 InstancedMesh: red and white)
+  // 3. Dense 2-row x 3-high FIA red-and-white stacked tire barriers at high-speed braking zones & outer Karussell wall
   std::vector<Matrix4> redTires, whiteTires;
-  for (double s = 0.0; s < track.totalLength; s += 1.45) {
+  for (double s = 0.0; s < track.totalLength; s += 1.05) {
     const TrackSample st = track.atArc(s);
-    if (std::abs(st.curvature) < 0.0052) continue;
-    // Place tire stacks on the outer (impact) side of the corner
-    const double outerSide = (st.curvature > 0.0) ? 1.0 : -1.0;
+    if (std::abs(st.curvature) < 0.0050 && !st.concreteInner) continue;
+    // Place tire stacks on the outer impact radius of corners (and outer asphalt wall of Karussell)
+    const double outerSide = (st.curvature >= 0.0) ? 1.0 : -1.0;
     const double hw = st.width * 0.5;
-    const bool isRed = (static_cast<int>(s / 2.9) % 2 == 0);
+    const bool isRed = (static_cast<int>(s / 3.15) % 2 == 0);
     auto& target = isRed ? redTires : whiteTires;
-    for (int stack = 0; stack < 3; stack++) {
-      const Vector3 pt = trackPointAt(st, outerSide * (hw + 7.25), 0.16 + stack * 0.29);
-      Matrix4 m;
-      m.makeTranslation(pt.x, pt.y, pt.z);
-      target.push_back(m);
+    for (int row = 0; row < 2; row++) {
+      const double latOff = outerSide * (hw + 6.45 + row * 0.88);
+      for (int stack = 0; stack < 3; stack++) {
+        const Vector3 pt = trackPointAt(st, latOff, 0.16 + stack * 0.29);
+        Matrix4 m;
+        m.makeTranslation(pt.x, pt.y, pt.z);
+        target.push_back(m);
+      }
     }
   }
   static GeometryPtr tireRingGeo = torusGeometry(0.32, 0.135, 8, 16)->rotateX(PI * 0.5).shared_from_this();
   if (!redTires.empty()) {
-    static MaterialPtr redTireMat = lambert({.color = Color(0xc42222)});
+    static MaterialPtr redTireMat = phong({.color = Color(0xc82022), .specular = Color(0x301818), .shininess = 18});
     auto inst = make<InstancedMesh>(tireRingGeo, redTireMat, static_cast<int>(redTires.size()));
     inst->name = "racing:tireBarriersRed";
     inst->castShadow = true;
@@ -1529,7 +1737,7 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     root->add(inst);
   }
   if (!whiteTires.empty()) {
-    static MaterialPtr whiteTireMat = lambert({.color = Color(0xecece6)});
+    static MaterialPtr whiteTireMat = phong({.color = Color(0xeeeee8), .specular = Color(0x383834), .shininess = 16});
     auto inst = make<InstancedMesh>(tireRingGeo, whiteTireMat, static_cast<int>(whiteTires.size()));
     inst->name = "racing:tireBarriersWhite";
     inst->castShadow = true;
@@ -1539,45 +1747,149 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     root->add(inst);
   }
 
-  // 4. 150 m / 100 m / 50 m braking boards ahead of major braking zones (including T1 after start/finish!)
+  // 4. Numbered 150 m / 100 m / 50 m FIA braking distance boards ahead of major braking zones (including T1 & Karussell!)
   auto boardsGroup = make<Group>();
   boardsGroup->name = "racing:brakingBoards";
-  static MaterialPtr legMat = lambert({.color = Color(0xd8dde2)});
+  static MaterialPtr legMat = phong({.color = Color(0x9aa4ae), .specular = Color(0xd8e2ec), .shininess = 55});
+  static MaterialPtr frameMat = lambert({.color = Color(0x20242a)});
   std::vector<double> cornerStarts;
   for (size_t i = 0; i < M; i++) {
     const double cPrev = std::abs(samples[(i + M - 1) % M].curvature);
     const double cCur = std::abs(samples[i].curvature);
-    if (cCur >= 0.0085 && cPrev < 0.0085) {
-      if (cornerStarts.empty() || std::abs(samples[i].s - cornerStarts.back()) > 190.0) {
+    if ((cCur >= 0.0085 && cPrev < 0.0085) || (samples[i].concreteInner && !samples[(i + M - 1) % M].concreteInner)) {
+      if (cornerStarts.empty() || std::abs(samples[i].s - cornerStarts.back()) > 175.0) {
         cornerStarts.push_back(samples[i].s);
       }
     }
   }
   // Guarantee braking boards on the main straight toward T1 (visible from the grid!)
   if (cornerStarts.empty() || cornerStarts.front() > 260.0) {
-    cornerStarts.insert(cornerStarts.begin(), 215.0);
+    cornerStarts.insert(cornerStarts.begin(), 210.0);
   }
   for (const double sCorner : cornerStarts) {
+    const TrackSample sc = track.atArc(sCorner + 12.0);
+    // Place on the outside/driver sightline side before turn-in (left for right-hander, right for left-hander)
+    const double boardSide = (sc.curvature > 0.003) ? 1.0 : -1.0;
     for (const int distM : {150, 100, 50}) {
       const TrackSample st = track.atArc(sCorner - static_cast<double>(distM));
+      // Never place a braking board inside the banked Karussell concrete bowl or right over the pit opening
+      if (st.concreteInner || std::abs(st.bankRad) > 0.08) continue;
       const double hw = st.width * 0.5;
       const double yaw = std::atan2(-st.tx, -st.tz);
-      // Place on the left edge of the track before turn-in
-      const Vector3 basePt = trackPointAt(st, -hw - 2.35, 0.0);
+      const Vector3 basePt = trackPointAt(st, boardSide * (hw + 2.55), 0.0);
       auto bGrp = make<Group>();
       bGrp->position.copy(basePt);
       bGrp->rotation.y = yaw;
-      auto face = make<Mesh>(planeGeometry(1.35, 0.88), lambert({.color = Color(0xffffff), .map = brakingBoardTex(distM), .side = Side::Double}));
-      face->position.set(0, 1.15, 0);
-      auto l1 = make<Mesh>(boxGeometry(0.06, 1.45, 0.06), legMat);
-      l1->position.set(-0.48, 0.72, -0.04);
-      auto l2 = make<Mesh>(boxGeometry(0.06, 1.45, 0.06), legMat);
-      l2->position.set(0.48, 0.72, -0.04);
-      bGrp->add(face, l1, l2);
+      auto backing = make<Mesh>(boxGeometry(1.48, 0.96, 0.05), frameMat);
+      backing->position.set(0, 1.20, -0.028);
+      auto face = make<Mesh>(planeGeometry(1.42, 0.90), lambert({.color = Color(0xffffff), .map = brakingBoardTex(distM), .side = Side::Double}));
+      face->position.set(0, 1.20, 0.004);
+      auto l1 = make<Mesh>(boxGeometry(0.06, 1.50, 0.06), legMat);
+      l1->position.set(-0.52, 0.75, -0.05);
+      auto l2 = make<Mesh>(boxGeometry(0.06, 1.50, 0.06), legMat);
+      l2->position.set(0.52, 0.75, -0.05);
+      bGrp->add(backing, face, l1, l2);
       boardsGroup->add(bGrp);
     }
   }
   root->add(boardsGroup);
+}
+
+void RaceTrackRenderer::buildMarshalPosts(const NuerburgringTrack& track) {
+  if (track.samples.empty()) return;
+  auto grp = make<Group>();
+  grp->name = "racing:marshalPosts";
+
+  static MaterialPtr steelPostMat = phong({.color = Color(0xa6b0ba), .specular = Color(0xe0e8f0), .shininess = 60});
+  static MaterialPtr orangeMat = lambert({.color = Color(0xe85a14)});
+  static MaterialPtr whiteMat = lambert({.color = Color(0xf4f4ee)});
+  static MaterialPtr darkFrame = lambert({.color = Color(0x1c2026)});
+  static MaterialPtr ledGreenMat = basic({.color = Color(0x28f058)});
+  static MaterialPtr flagYellowMat = lambert({.color = Color(0xf2cf1d), .side = Side::Double});
+  static MaterialPtr flagGreenMat = lambert({.color = Color(0x20b848), .side = Side::Double});
+
+  // Find Karussell entry & apex arc positions so MP 14 / MP 15 sit authentically at Caracciola-Karussell!
+  double sKarStart = track.totalLength * 0.52;
+  double sKarMid = track.totalLength * 0.56;
+  for (size_t i = 0; i < track.samples.size(); i++) {
+    if (track.samples[i].concreteInner) {
+      sKarStart = track.samples[i].s;
+      size_t j = i;
+      while (j + 1 < track.samples.size() && track.samples[j + 1].concreteInner) j++;
+      sKarMid = 0.5 * (track.samples[i].s + track.samples[j].s);
+      break;
+    }
+  }
+
+  struct PostSpec {
+    double s;
+    double side;
+    int num;
+    const char* name;
+    bool yellowFlag;
+  };
+  const std::array<PostSpec, 8> posts = {{
+      {58.0, -1.0, 1, "START-ZIEL", false},
+      {track.totalLength * 0.12, 1.0, 3, "HATZENBACH", false},
+      {track.totalLength * 0.25, -1.0, 6, "FLUGPLATZ", true},
+      {track.totalLength * 0.36, 1.0, 9, "SCHWEDENKREUZ", false},
+      {sKarStart - 16.0, 1.0, 14, "KARUSSELL", true},
+      {sKarMid, -1.0, 15, "KARUSSELL APEX", true},
+      {track.totalLength * 0.72, -1.0, 18, "BRUENNCHEN", false},
+      {track.totalLength * 0.88, -1.0, 21, "DOETTINGER", false},
+  }};
+
+  for (const PostSpec& ps : posts) {
+    const TrackSample st = track.atArc(ps.s);
+    const double hw = st.width * 0.5;
+    const double yaw = std::atan2(-st.tx, -st.tz);
+    const Vector3 pt = trackPointAt(st, ps.side * (hw + 9.45), 0.0);
+
+    auto post = make<Group>();
+    post->position.copy(pt);
+    // Face cleanly toward the track centerline
+    post->rotation.y = yaw + (ps.side < 0.0 ? -PI * 0.5 : PI * 0.5);
+
+    // Concrete base platform + steel shelter posts + FIA orange/white angled canopy roof
+    auto pad = make<Mesh>(boxGeometry(2.6, 0.36, 1.8), darkFrame);
+    pad->position.set(0, 0.18, 0);
+    auto rearWall = make<Mesh>(boxGeometry(2.4, 2.35, 0.14), whiteMat);
+    rearWall->position.set(0, 1.48, -0.78);
+    auto orangeBand = make<Mesh>(boxGeometry(2.44, 0.42, 0.18), orangeMat);
+    orangeBand->position.set(0, 1.15, -0.78);
+    auto safetyRail = make<Mesh>(boxGeometry(2.45, 0.92, 0.10), orangeMat);
+    safetyRail->position.set(0, 0.82, 0.76);
+    auto roof = make<Mesh>(boxGeometry(2.85, 0.14, 2.15), orangeMat);
+    roof->position.set(0, 2.74, 0.05);
+    roof->rotation.x = 0.08;
+    roof->castShadow = true;
+    for (const double px : {-1.12, 1.12}) {
+      auto col = make<Mesh>(boxGeometry(0.10, 2.55, 0.10), steelPostMat);
+      col->position.set(px, 1.48, 0.74);
+      post->add(col);
+    }
+
+    // Numbered STRECKENPOSTEN placard mounted high on the fascia facing oncoming traffic
+    auto placard = make<Mesh>(planeGeometry(2.10, 0.76),
+                              lambert({.color = Color(0xffffff), .map = makeMarshalSignTex(ps.num, ps.name), .side = Side::Double}));
+    placard->position.set(0, 2.74, 1.14);
+    post->add(pad, rearWall, orangeBand, safetyRail, roof, placard);
+
+    // Digital LED FIA flag light panel + waving marshal flag pole
+    auto ledBox = make<Mesh>(boxGeometry(0.66, 0.56, 0.14), darkFrame);
+    ledBox->position.set(1.58, 2.15, 0.45);
+    auto ledFace = make<Mesh>(planeGeometry(0.56, 0.44), ps.yellowFlag ? basic({.color = Color(0xffd020)}) : ledGreenMat);
+    ledFace->position.set(1.58, 2.15, 0.53);
+    auto pole = make<Mesh>(cylinderGeometry(0.025, 0.03, 2.9, 8), steelPostMat);
+    pole->position.set(-1.38, 2.05, 0.65);
+    auto flag = make<Mesh>(planeGeometry(0.86, 0.56), ps.yellowFlag ? flagYellowMat : flagGreenMat);
+    flag->position.set(-1.38, 3.16, 1.05);
+    flag->rotation.y = PI * 0.42;
+    post->add(ledBox, ledFace, pole, flag);
+
+    grp->add(post);
+  }
+  root->add(grp);
 }
 
 void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& track) {
@@ -1628,8 +1940,7 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     outTrackDist = std::hypot(lat, std::max(0.0, std::abs(along) - 5.0));
 
     const double hw = st.width * 0.5;
-    const double bLat = std::clamp(lat, -hw, hw);
-    outTrackY = st.y + std::sin(st.bankRad) * (bLat + hw * 0.45);
+    outTrackY = NuerburgringTrack::surfaceY(st, lat);
 
     // Rolling forested Eifel hills and distant ridges
     const double lx = (wx - track.originX) * 0.0055;
@@ -1642,14 +1953,14 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     const double mountainRing = std::pow(outerDist / 260.0, 1.38) * 62.0 * (0.68 + 0.32 * std::sin(std::atan2(wz - cz, wx - cx) * 5.0 + 0.8));
     const double naturalY = track.originY + 2.0 + rolling + mountainRing;
 
-    // Seamless blend: strictly below track and gravel (never pokes through asphalt!), smooth transition to hills
-    if (outTrackDist <= hw + 9.0) {
-      const double underDip = (outTrackDist < hw + 1.5) ? 0.38 : 0.14;
+    // Seamless blend: strictly below track and gravel (never pokes through Karussell dish!), smooth rise to Eifel hills
+    if (outTrackDist <= hw + 9.4) {
+      const double underDip = (outTrackDist < hw + 1.8) ? 0.52 : 0.18;
       return outTrackY - underDip;
     }
-    const double blend = std::clamp((outTrackDist - (hw + 9.0)) / 52.0, 0.0, 1.0);
+    const double blend = std::clamp((outTrackDist - (hw + 9.4)) / 50.0, 0.0, 1.0);
     const double smooth = blend * blend * (3.0 - 2.0 * blend);
-    return (outTrackY - 0.12) * (1.0 - smooth) + naturalY * smooth;
+    return (outTrackY - 0.16) * (1.0 - smooth) + naturalY * smooth;
   };
 
   // 1. 128x128 Eifel mountain terrain mesh
@@ -1722,8 +2033,8 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     const double dz = wz - sf.z;
     const double along = dx * sf.tx + dz * sf.tz;
     const double lat = dx * sf.rx + dz * sf.rz;
-    // Keep a clear footprint for the main grandstand (left) and pit complex (right)
-    return (along > -48.0 && along < 52.0 && std::abs(lat) < 36.0);
+    // Keep a clear footprint for the main grandstand (left) and pit complex (right) along the entire grid
+    return (along > -76.0 && along < 54.0 && std::abs(lat) < 38.0);
   };
 
   // A) Dense trackside groves around the whole Nürburgring (bringing the "Green Hell" into frame!)
@@ -1773,23 +2084,49 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
       broadleafs.push_back({wx, wy - 0.30, wz, h * 0.92, rand01(rng) * 2.0 * PI, c});
     }
   }
-  // C) Targeted dense tree canopy on visible hills framing the main straight, grandstand, and control tower
-  for (int k = 0; k < 150; k++) {
-    const double wx = sf.x - 160.0 + rand01(rng) * 340.0;
-    const double wz = sf.z - 280.0 + rand01(rng) * 340.0;
+  // C) Targeted dense Eifel conifer & broadleaf groves framing BOTH Start/Finish and Caracciola-Karussell ("Grüne Hölle"!)
+  for (int k = 0; k < 170; k++) {
+    const double wx = sf.x - 170.0 + rand01(rng) * 350.0;
+    const double wz = sf.z - 290.0 + rand01(rng) * 350.0;
     if (inStartComplex(wx, wz)) continue;
     double dTrack = 0.0, ty = 0.0;
     const double wy = sampleEifel(wx, wz, dTrack, ty);
     if (dTrack < 18.0) continue;
-    const double h = 10.5 + rand01(rng) * 11.5;
+    const double h = 11.0 + rand01(rng) * 12.0;
     const double v = 0.78 + rand01(rng) * 0.34;
     Color c;
-    if (rand01(rng) < 0.66) {
-      c.setRGB(v * 0.86, v * 1.00, v * 0.84);
+    if (rand01(rng) < 0.68) {
+      c.setRGB(v * 0.85, v * 1.00, v * 0.84);
       spruces.push_back({wx, wy - 0.30, wz, h, rand01(rng) * 2.0 * PI, c});
     } else {
       c.setRGB(v * 0.98, v * 1.05, v * 0.80);
       broadleafs.push_back({wx, wy - 0.25, wz, h * 0.92, rand01(rng) * 2.0 * PI, c});
+    }
+  }
+  // D) Lush tall Eifel spruce wall hugging the Caracciola-Karussell inner & outer hillsides
+  for (size_t i = 0; i < samples.size(); i++) {
+    if (!samples[i].concreteInner) continue;
+    const TrackSample& st = samples[i];
+    const double hw = st.width * 0.5;
+    for (const double side : {-1.0, 1.0}) {
+      for (int layer = 0; layer < 3; layer++) {
+        const double offset = hw + 13.0 + layer * 10.5 + rand01(rng) * 7.5;
+        const double wx = st.x + st.rx * side * offset + (rand01(rng) - 0.5) * 7.0;
+        const double wz = st.z + st.rz * side * offset + (rand01(rng) - 0.5) * 7.0;
+        double dTrack = 0.0, ty = 0.0;
+        const double wy = sampleEifel(wx, wz, dTrack, ty);
+        if (dTrack < hw + 11.5) continue;
+        const double h = 12.5 + rand01(rng) * 10.5;
+        const double v = 0.74 + rand01(rng) * 0.34;
+        Color c;
+        if (rand01(rng) < 0.76) {
+          c.setRGB(v * 0.82, v * 0.98, v * 0.82);
+          spruces.push_back({wx, wy - 0.35, wz, h, rand01(rng) * 2.0 * PI, c});
+        } else {
+          c.setRGB(v * 0.96, v * 1.04, v * 0.78);
+          broadleafs.push_back({wx, wy - 0.30, wz, h * 0.90, rand01(rng) * 2.0 * PI, c});
+        }
+      }
     }
   }
 
@@ -1847,22 +2184,25 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
     root->add(trk, crn);
   };
 
-  // Prefer real CC0 3D European forest GLBs (tree_conifer / tree_broadleaf / tree_oak); fall back only if unavailable.
+  // Prefer real CC0 3D European forest GLBs (tree_conifer / tree_broadleaf / tree_oak / tree_birch); fall back only if unavailable.
   if (!emitGlbForest(spruces, loadRtTreeSpecies("tree_conifer"), "eifelSpruce")) {
     static MaterialPtr spruceMat = makeFoliageMat(eifelSpruceBoughTex(), "rt-eifel-spruce");
     emitForestInst(spruces, eifelSpruceGeo(), spruceMat, "eifelSpruce");
   }
   const RtTreeSpecies& mapleTpl = loadRtTreeSpecies("tree_broadleaf");
   const RtTreeSpecies& oakTpl = loadRtTreeSpecies("tree_oak");
-  if (mapleTpl.loaded && oakTpl.loaded && broadleafs.size() >= 2) {
-    std::vector<ForestTree> maples, oaks;
-    maples.reserve(broadleafs.size() / 2 + 1);
-    oaks.reserve(broadleafs.size() / 2 + 1);
+  const RtTreeSpecies& birchTpl = loadRtTreeSpecies("tree_birch");
+  if (mapleTpl.loaded && oakTpl.loaded && broadleafs.size() >= 3) {
+    std::vector<ForestTree> maples, oaks, birches;
     for (size_t i = 0; i < broadleafs.size(); i++) {
-      ((i & 1u) == 0 ? maples : oaks).push_back(broadleafs[i]);
+      const size_t bucket = birchTpl.loaded ? (i % 3u) : (i & 1u);
+      if (bucket == 0) maples.push_back(broadleafs[i]);
+      else if (bucket == 1) oaks.push_back(broadleafs[i]);
+      else birches.push_back(broadleafs[i]);
     }
     emitGlbForest(maples, mapleTpl, "eifelMaple");
     emitGlbForest(oaks, oakTpl, "eifelOak");
+    if (!birches.empty() && birchTpl.loaded) emitGlbForest(birches, birchTpl, "eifelBirch");
   } else if (!emitGlbForest(broadleafs, mapleTpl, "eifelBroadleaf")) {
     static MaterialPtr leafMat = makeFoliageMat(eifelLeafClusterTex(), "rt-eifel-broadleaf");
     emitForestInst(broadleafs, eifelBroadleafGeo(), leafMat, "eifelBroadleaf");
@@ -1877,12 +2217,17 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   complex->position.set(sf.x, sf.y, sf.z);
   complex->rotation.y = sfYaw;
 
-  static MaterialPtr steelDark = phong({.color = Color(0x282d34), .specular = Color(0x606872), .shininess = 45});
-  static MaterialPtr steelLight = phong({.color = Color(0xbcc4cc), .specular = Color(0xffffff), .shininess = 60});
-  static MaterialPtr concreteMat = lambert({.color = Color(0xb6bac0)});
-  static MaterialPtr concreteDark = lambert({.color = Color(0x525860)});
-  static MaterialPtr redAccent = lambert({.color = Color(0xc21e24)});
-  static MaterialPtr whiteMat = lambert({.color = Color(0xf4f4ef)});
+  const PbrPair phConcrete = loadRtPolyHavenPbr({"concrete_floor_02", "concrete_pavement"}, karussellConcreteTex());
+  const PbrPair phPitAsph = loadRtPolyHavenPbr({"asphalt_04", "clean_asphalt"}, racingAsphaltTex());
+
+  static MaterialPtr steelDark = phong({.color = Color(0x242a32), .specular = Color(0x707884), .shininess = 52});
+  static MaterialPtr steelLight = phong({.color = Color(0xc2cad2), .specular = Color(0xffffff), .shininess = 68});
+  // Architectural concrete with crisp micro-grain for walls/grandstand (avoid stretched muddy noise on tall vertical faces)
+  MaterialPtr concreteMat = phong({.color = Color(0xd0d4da), .map = phConcrete.albedo, .specular = Color(0x282c30), .shininess = 16.0});
+  MaterialPtr concreteDark = makeNormalMappedPhong(phPitAsph, "rt-pit-apron", Color(0x363b42), 20.0, false, false);
+  static MaterialPtr archWallMat = phong({.color = Color(0xdce0e5), .specular = Color(0x30343a), .shininess = 22.0});
+  static MaterialPtr redAccent = phong({.color = Color(0xc81e24), .specular = Color(0x552222), .shininess = 32});
+  static MaterialPtr whiteMat = phong({.color = Color(0xf2f2ec), .specular = Color(0x40403c), .shininess = 26});
   static MaterialPtr glassMat = phong({.color = Color(0x1f3c58), .transparent = true, .opacity = 0.78, .specular = Color(0xd8ecff), .shininess = 120});
   static MaterialPtr garageDark = lambert({.color = Color(0x181c22)});
   static MaterialPtr bayGlow = basic({.color = Color(0xfff6dc)});
@@ -1899,12 +2244,13 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     }
   }
 
-  // --- B. NÜRBURGRING steel truss gantry with 5 hooded F1 start light pods ---
+  // --- B. NÜRBURGRING steel truss gantry + Overhead Digital Lap/Sector Board + 5 Glowing LED Start Light Pods ---
   for (const double sx : {-span * 0.5, span * 0.5}) {
-    // Concrete plinth
-    auto plinth = make<Mesh>(boxGeometry(1.15, 0.75, 1.45), concreteMat);
-    plinth->position.set(sx, 0.375, 0.0);
-    complex->add(plinth);
+    auto plinth = make<Mesh>(boxGeometry(1.18, 0.78, 1.48), concreteMat);
+    plinth->position.set(sx, 0.39, 0.0);
+    auto plinthTrim = make<Mesh>(boxGeometry(1.22, 0.14, 1.52), redAccent);
+    plinthTrim->position.set(sx, 0.76, 0.0);
+    complex->add(plinth, plinthTrim);
     // 4 vertical space-truss columns + diagonal bracing
     for (const double dx : {-0.32, 0.32}) {
       for (const double dz : {-0.42, 0.42}) {
@@ -1940,39 +2286,72 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   bannerBack->rotation.y = PI;
   complex->add(topChord, botChord, bannerCore, bannerFront, bannerBack);
 
-  // 5 hooded F1/GT start light pods beneath the gantry (2 LED lenses each)
-  auto lightRail = make<Mesh>(boxGeometry(5.8, 0.14, 0.18), steelDark);
+  // Overhead Digital Lap / Sector LED Matrix Board mounted atop the Start/Finish gantry!
+  timingBoardCanvas_ = std::make_unique<Canvas>(768, 128);
+  timingBoardTex_ = canvasTexture(*timingBoardCanvas_);
+  timingBoardTex_->srgb = true;
+  timingBoardTex_->anisotropy = 4;
+  auto boardHousing = make<Mesh>(boxGeometry(7.6, 1.28, 0.38), steelDark);
+  boardHousing->position.set(0, 8.05, 0.12);
+  boardHousing->castShadow = true;
+  auto boardRedTrim = make<Mesh>(boxGeometry(7.66, 0.08, 0.42), redAccent);
+  boardRedTrim->position.set(0, 8.68, 0.12);
+  MaterialPtr boardScreenMat = basic({.color = Color(0xffffff), .map = timingBoardTex_});
+  auto boardFront = make<Mesh>(planeGeometry(7.32, 1.12), boardScreenMat);
+  boardFront->position.set(0, 8.05, 0.325);
+  auto boardBack = make<Mesh>(planeGeometry(7.32, 1.12), boardScreenMat);
+  boardBack->position.set(0, 8.05, -0.085);
+  boardBack->rotation.y = PI;
+  complex->add(boardHousing, boardRedTrim, boardFront, boardBack);
+
+  // 5 hooded F1/GT starting-light pods beneath the gantry (2 bright LED lenses + additive radial glow halos each!)
+  auto lightRail = make<Mesh>(boxGeometry(6.2, 0.16, 0.22), steelDark);
   lightRail->position.set(0, 5.36, 0.48);
   complex->add(lightRail);
   startLightMats_.clear();
+  startLightHaloMats_.clear();
   for (int l = 0; l < 5; l++) {
-    const double px = (l - 2) * 1.12;
-    auto pod = make<Mesh>(boxGeometry(0.42, 0.78, 0.34), steelDark);
-    pod->position.set(px, 4.92, 0.48);
-    // Top and side glare hoods for the light pod
-    auto visorTop = make<Mesh>(boxGeometry(0.46, 0.05, 0.28), steelDark);
-    visorTop->position.set(px, 5.30, 0.66);
-    auto visorMid = make<Mesh>(boxGeometry(0.44, 0.04, 0.22), steelDark);
-    visorMid->position.set(px, 4.92, 0.64);
+    const double px = (l - 2) * 1.18;
+    auto pod = make<Mesh>(boxGeometry(0.46, 0.84, 0.36), steelDark);
+    pod->position.set(px, 4.90, 0.48);
+    auto visorTop = make<Mesh>(boxGeometry(0.50, 0.05, 0.30), steelDark);
+    visorTop->position.set(px, 5.32, 0.67);
+    auto visorMid = make<Mesh>(boxGeometry(0.48, 0.04, 0.24), steelDark);
+    visorMid->position.set(px, 4.90, 0.65);
     complex->add(pod, visorTop, visorMid);
 
     std::vector<MaterialPtr> podMats;
-    for (const double ly : {5.10, 4.74}) {
+    std::vector<MaterialPtr> podHaloMats;
+    for (const double ly : {5.10, 4.70}) {
       MaterialPtr lMat = basic({.color = Color(0x281212)});
-      auto lens = make<Mesh>(cylinderGeometry(0.125, 0.125, 0.05, 14)->rotateX(PI * 0.5).shared_from_this(), lMat);
-      lens->position.set(px, ly, 0.65);
-      complex->add(lens);
+      auto lens = make<Mesh>(cylinderGeometry(0.135, 0.135, 0.05, 16)->rotateX(PI * 0.5).shared_from_this(), lMat);
+      lens->position.set(px, ly, 0.665);
+      // Additive luminous LED bloom halo right in front of each starting light lens
+      MaterialPtr hMat = basic({
+          .color = Color(0x000000),
+          .map = ledGlowHaloTex(),
+          .transparent = true,
+          .opacity = 0.0,
+          .depthWrite = false,
+          .blending = Blending::Additive,
+      });
+      auto halo = make<Mesh>(planeGeometry(0.68, 0.68), hMat);
+      halo->position.set(px, ly, 0.705);
+      halo->renderOrder = 4;
+      complex->add(lens, halo);
       podMats.push_back(lMat);
+      podHaloMats.push_back(hMat);
     }
     startLightMats_.push_back(std::move(podMats));
+    startLightHaloMats_.push_back(std::move(podHaloMats));
   }
 
-  // --- C. Tiered covered main grandstand (left of start/finish) ---
+  // --- C. Tiered covered main grandstand (left of start/finish & full starting grid) ---
   auto grand = make<Group>();
   grand->name = "racing:grandstand";
   const double gx = -hw - 12.2;
-  const double gLen = 68.0;
-  const double gzCenter = 8.0;
+  const double gLen = 86.0;
+  const double gzCenter = 24.0;
   grand->position.set(gx, 0.0, gzCenter);
 
   // Lower concrete concourse wall + signature red safety stripe
@@ -2012,15 +2391,45 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
     }
   }
 
-  // Rear wall, end gables, and cantilevered roof steel columns
-  auto backWall = make<Mesh>(boxGeometry(0.6, 11.2, gLen), concreteMat);
+  // Rear wall, architectural ribbed end gables with tinted VIP glass fascia band, and cantilevered roof steel columns
+  auto backWall = make<Mesh>(boxGeometry(0.6, 11.2, gLen), archWallMat);
   backWall->position.set(-5.2, 5.6, 0);
   backWall->castShadow = true;
   grand->add(backWall);
   for (const double ez : {-gLen * 0.5, gLen * 0.5}) {
-    auto sideWall = make<Mesh>(boxGeometry(10.6, 8.8, 0.45), concreteMat);
-    sideWall->position.set(-0.2, 4.4, ez);
-    grand->add(sideWall);
+    const double outSign = (ez > 0.0) ? 1.0 : -1.0;
+    // Lower structural wall up to VIP lounge sill (6.6 m) + upper spandrel beam (8.4..9.4 m)
+    auto sideLower = make<Mesh>(boxGeometry(10.6, 6.6, 0.42), archWallMat);
+    sideLower->position.set(-0.2, 3.3, ez);
+    auto sideUpper = make<Mesh>(boxGeometry(10.6, 1.05, 0.44), archWallMat);
+    sideUpper->position.set(-0.2, 8.75, ez);
+    auto sideRed = make<Mesh>(boxGeometry(10.72, 0.38, 0.48), redAccent);
+    sideRed->position.set(-0.2, 6.45, ez);
+    auto sideRedTop = make<Mesh>(boxGeometry(10.72, 0.28, 0.48), redAccent);
+    sideRedTop->position.set(-0.2, 9.20, ez);
+    // Narrow tinted panoramic VIP glass fascia band near the top (6.6..8.25 m) with recessed dark interior backing
+    auto vipBacking = make<Mesh>(boxGeometry(10.1, 1.62, 0.16), garageDark);
+    vipBacking->position.set(-0.2, 7.42, ez - outSign * 0.12);
+    auto vipGlass = make<Mesh>(boxGeometry(10.2, 1.56, 0.08), glassMat);
+    vipGlass->position.set(-0.2, 7.42, ez + outSign * 0.14);
+    auto vipGlow = make<Mesh>(boxGeometry(9.6, 0.14, 0.12), bayGlow);
+    vipGlow->position.set(-0.2, 8.05, ez - outSign * 0.02);
+    grand->add(sideLower, sideUpper, sideRed, sideRedTop, vipBacking, vipGlass, vipGlow);
+
+    // 6 crisp vertical structural concrete ribs/columns breaking up the side gable wall + glass mullions!
+    for (int r = 0; r < 6; r++) {
+      const double rx = -5.1 + r * (9.8 / 5.0);
+      auto rib = make<Mesh>(boxGeometry(0.36, 9.35, 0.64), concreteMat);
+      rib->position.set(rx, 4.68, ez);
+      rib->castShadow = true;
+      auto mullion = make<Mesh>(boxGeometry(0.10, 1.62, 0.14), steelDark);
+      mullion->position.set(rx, 7.42, ez + outSign * 0.20);
+      grand->add(rib, mullion);
+    }
+    // Mid-height architectural concrete shadow reveal molding
+    auto midLedge = make<Mesh>(boxGeometry(10.70, 0.22, 0.56), concreteMat);
+    midLedge->position.set(-0.2, 3.45, ez);
+    grand->add(midLedge);
   }
   // 9 steel support columns and cantilevered roof trusses
   for (int p = 0; p < 9; p++) {
@@ -2050,8 +2459,8 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   pit->name = "racing:pitBuilding";
   const double pitWallX = hw + 2.1;
   const double pitBldgX = hw + 15.2;
-  const double pitLen = 64.0;
-  pit->position.set(0.0, 0.0, 6.0);
+  const double pitLen = 76.0;
+  pit->position.set(0.0, 0.0, 20.0);
 
   // Concrete pit-lane apron slab (covers gravel and grass cleanly with zero gaps!)
   auto apron = make<Mesh>(boxGeometry(16.5, 0.12, pitLen + 18.0), concreteDark);
@@ -2061,17 +2470,42 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   static MaterialPtr pitLineMat = lambert({.color = Color(0xe8be2e)});
   auto pitLaneLine = make<Mesh>(boxGeometry(0.18, 0.02, pitLen + 12.0), pitLineMat);
   pitLaneLine->position.set(hw + 6.4, 0.09, 0.0);
-  // Concrete pit wall with red cap stripe and catch-fence posts
-  auto pitWall = make<Mesh>(boxGeometry(0.55, 1.08, pitLen + 4.0), concreteMat);
-  pitWall->position.set(pitWallX, 0.54, 0.0);
+  // Concrete pit wall with red/white safety cap + catch-fence posts + 3 team telemetry pit-wall canopies
+  auto pitWall = make<Mesh>(boxGeometry(0.58, 1.10, pitLen + 4.0), concreteMat);
+  pitWall->position.set(pitWallX, 0.55, 0.0);
   pitWall->castShadow = true;
-  auto pitWallCap = make<Mesh>(boxGeometry(0.60, 0.14, pitLen + 4.0), redAccent);
-  pitWallCap->position.set(pitWallX, 1.12, 0.0);
+  auto pitWallCap = make<Mesh>(boxGeometry(0.62, 0.14, pitLen + 4.0), redAccent);
+  pitWallCap->position.set(pitWallX, 1.14, 0.0);
   pit->add(apron, pitLaneLine, pitWall, pitWallCap);
   for (int fp = -6; fp <= 6; fp++) {
-    auto post = make<Mesh>(boxGeometry(0.08, 2.8, 0.08), steelLight);
-    post->position.set(pitWallX + 0.18, 2.4, fp * 5.0);
+    auto post = make<Mesh>(boxGeometry(0.08, 2.9, 0.08), steelLight);
+    post->position.set(pitWallX + 0.18, 2.45, fp * 5.0);
     pit->add(post);
+  }
+  // Horizontal catch-fence tension cables along the pit wall
+  for (const double cy : {1.75, 2.45, 3.15, 3.75}) {
+    auto cable = make<Mesh>(boxGeometry(0.025, 0.025, pitLen + 2.0), steelLight);
+    cable->position.set(pitWallX + 0.18, cy, 0.0);
+    pit->add(cable);
+  }
+  // 3 race-engineer pit-wall timing stands with glowing telemetry monitors
+  static MaterialPtr monitorGlow = basic({.color = Color(0x40d4ff)});
+  for (const double standZ : {-16.0, 2.0, 20.0}) {
+    auto desk = make<Mesh>(boxGeometry(1.15, 1.12, 3.6), steelDark);
+    desk->position.set(pitWallX + 1.05, 0.56, standZ);
+    auto canopy = make<Mesh>(boxGeometry(1.65, 0.12, 4.1), redAccent);
+    canopy->position.set(pitWallX + 1.15, 2.45, standZ);
+    for (const double dz : {-1.8, 1.8}) {
+      auto leg = make<Mesh>(boxGeometry(0.08, 2.4, 0.08), steelLight);
+      leg->position.set(pitWallX + 1.75, 1.20, standZ + dz);
+      pit->add(leg);
+    }
+    for (int m = -1; m <= 1; m++) {
+      auto mon = make<Mesh>(boxGeometry(0.06, 0.34, 0.54), monitorGlow);
+      mon->position.set(pitWallX + 0.85, 1.38, standZ + m * 0.95);
+      pit->add(mon);
+    }
+    pit->add(desk, canopy);
   }
 
   // Main pit-building structure: ground floor with 8 recessed garage bays
@@ -2128,9 +2562,22 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   auto tower = make<Group>();
   tower->name = "racing:controlTower";
   tower->position.set(pitBldgX - 3.2, 0.0, -pitLen * 0.5 - 5.2);
-  auto towerCore = make<Mesh>(boxGeometry(4.8, 12.8, 5.2), concreteMat);
+  auto towerCore = make<Mesh>(boxGeometry(4.8, 12.8, 5.2), archWallMat);
   towerCore->position.set(0.6, 6.4, 0.0);
   towerCore->castShadow = true;
+  // Architectural vertical corner pilasters + horizontal tinted ribbon windows on Race Control Tower shaft
+  for (const double cx : {-1.85, 3.05}) {
+    for (const double cz : {-2.65, 2.65}) {
+      auto pil = make<Mesh>(boxGeometry(0.38, 12.6, 0.38), concreteMat);
+      pil->position.set(cx, 6.3, cz);
+      tower->add(pil);
+    }
+  }
+  for (const double wy : {4.2, 6.8}) {
+    auto tWin = make<Mesh>(boxGeometry(4.92, 1.15, 4.4), glassMat);
+    tWin->position.set(0.6, wy, 0.0);
+    tower->add(tWin);
+  }
   auto deckGlass = make<Mesh>(boxGeometry(6.2, 3.1, 6.4), glassMat);
   deckGlass->position.set(0.0, 11.2, 0.0);
   auto deckFloor = make<Mesh>(boxGeometry(6.6, 0.40, 6.8), concreteDark);
@@ -2148,6 +2595,158 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   root->add(complex);
 }
 
+void RaceTrackRenderer::buildSkidMarkPool() {
+  skidQuads_ = 0;
+  skidHead_ = 0;
+  skidPrev_ = {};
+  skidPos_ = attr(std::vector<float>(MAX_SKID_QUADS * 4 * 3, 0.0f), 3);
+  skidCol_ = attr(std::vector<float>(MAX_SKID_QUADS * 4 * 4, 0.0f), 4);
+  skidPos_->setDynamic();
+  skidCol_->setDynamic();
+
+  std::vector<uint32_t> idx;
+  idx.reserve(MAX_SKID_QUADS * 6);
+  for (int q = 0; q < MAX_SKID_QUADS; q++) {
+    const uint32_t b = static_cast<uint32_t>(q * 4);
+    idx.insert(idx.end(), {b, b + 1, b + 2, b + 1, b + 3, b + 2});
+  }
+
+  skidGeo_ = make<BufferGeometry>();
+  skidGeo_->setAttribute("position", skidPos_);
+  skidGeo_->setAttribute("aCol", skidCol_);
+  skidGeo_->setIndex(idx);
+  skidGeo_->setDrawRange(0, 0);
+
+  const char* const VS = R"GLSL(
+attribute vec4 aCol;
+varying vec4 vCol;
+#include <fog_pars_vertex>
+void main() {
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  vCol = aCol;
+  #include <fog_vertex>
+}
+)GLSL";
+  const char* const FS = R"GLSL(
+varying vec4 vCol;
+#include <fog_pars_fragment>
+void main() {
+  if (vCol.a <= 0.01) discard;
+  gl_FragColor = vCol;
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}
+)GLSL";
+
+  MaterialPtr mat = shaderMaterial(VS, FS, {}, {
+      .transparent = true,
+      .side = Side::Double,
+      .depthWrite = false,
+      .fog = true,
+      .polygonOffset = true,
+      .polygonOffsetFactor = -2,
+      .polygonOffsetUnits = -4,
+  });
+  skidMesh_ = make<Mesh>(skidGeo_, mat);
+  skidMesh_->name = "racing:skidMarks";
+  skidMesh_->frustumCulled = false;
+  skidMesh_->renderOrder = 2;
+  skidMesh_->visible = false;
+  root->add(skidMesh_);
+}
+
+void RaceTrackRenderer::updateSkidMarks(const RacingSession& session, const Vehicle& v) {
+  if (!skidGeo_ || !skidMesh_) return;
+  const double rightX = std::cos(v.yaw);
+  const double rightZ = -std::sin(v.yaw);
+  const double fwdX = -std::sin(v.yaw);
+  const double fwdZ = -std::cos(v.yaw);
+  const double halfT = v.spec.track * 0.5;
+  const double halfWb = v.spec.wheelbase * 0.5;
+  const double stripHalfW = 0.168;
+  bool dirty = false;
+
+  for (int i = 0; i < 4; i++) {
+    const size_t wi = static_cast<size_t>(i);
+    const WheelState& wh = v.wheels[wi];
+    const double wheelIntensity = std::max(
+        (i >= 2 ? session.drift.skidIntensity : session.drift.skidIntensity * 0.42),
+        (wh.skid > 0.25 && v.speed > 3.0) ? std::clamp((wh.skid - 0.20) * 1.25, 0.0, 1.0) : 0.0);
+
+    if (wheelIntensity < 0.14 || (!wh.contact && session.drift.skidIntensity < 0.20)) {
+      skidPrev_[wi].active = false;
+      continue;
+    }
+
+    // Compute world tire contact patch (prefer WheelState::hx/hz if populated, otherwise derive from vehicle pose)
+    double wx = wh.hx;
+    double wz = wh.hz;
+    if (std::hypot(wx - v.pos[0], wz - v.pos[2]) > 4.5 || (wx == 0.0 && wz == 0.0)) {
+      const double sx = (i % 2 == 0) ? -halfT : halfT;
+      const double sz = (i < 2) ? halfWb : -halfWb;
+      wx = v.pos[0] + rightX * sx + fwdX * sz;
+      wz = v.pos[2] + rightZ * sx + fwdZ * sz;
+    }
+    const TrackProjection proj = session.track.project(wx, wz, session.playerHint);
+    const double wy = proj.y + 0.028;
+    const double alpha = std::clamp(wheelIntensity * 0.92, 0.22, 0.92);
+
+    WheelSkidPrev& prev = skidPrev_[wi];
+    if (!prev.active) {
+      prev = {true, wx, wy, wz, rightX, rightZ, alpha};
+      continue;
+    }
+    const double segDist = std::hypot(wx - prev.x, wz - prev.z);
+    if (segDist < 0.22) continue;
+    if (segDist > 4.5) {
+      prev = {true, wx, wy, wz, rightX, rightZ, alpha};
+      continue;
+    }
+
+    // Perpendicular to tire travel direction for crisp ribbon edges
+    const double dirX = (wx - prev.x) / segDist;
+    const double dirZ = (wz - prev.z) / segDist;
+    const double pRx = -dirZ;
+    const double pRz = dirX;
+
+    const int q = skidHead_;
+    skidHead_ = (skidHead_ + 1) % MAX_SKID_QUADS;
+    skidQuads_ = std::min(MAX_SKID_QUADS, skidQuads_ + 1);
+
+    const size_t vBase = static_cast<size_t>(q) * 4;
+    const std::array<std::array<double, 3>, 4> pts = {{
+        {prev.x - prev.rx * stripHalfW, prev.y, prev.z - prev.rz * stripHalfW},
+        {prev.x + prev.rx * stripHalfW, prev.y, prev.z + prev.rz * stripHalfW},
+        {wx - pRx * stripHalfW, wy, wz - pRz * stripHalfW},
+        {wx + pRx * stripHalfW, wy, wz + pRz * stripHalfW},
+    }};
+    const std::array<double, 4> alphas = {prev.alpha, prev.alpha, alpha, alpha};
+    for (size_t k = 0; k < 4; k++) {
+      const size_t pi = (vBase + k) * 3;
+      const size_t ci = (vBase + k) * 4;
+      skidPos_->f32[pi + 0] = static_cast<float>(pts[k][0]);
+      skidPos_->f32[pi + 1] = static_cast<float>(pts[k][1]);
+      skidPos_->f32[pi + 2] = static_cast<float>(pts[k][2]);
+      skidCol_->f32[ci + 0] = 0.035f;
+      skidCol_->f32[ci + 1] = 0.035f;
+      skidCol_->f32[ci + 2] = 0.040f;
+      skidCol_->f32[ci + 3] = static_cast<float>(alphas[k]);
+    }
+
+    prev = {true, wx, wy, wz, pRx, pRz, alpha};
+    dirty = true;
+  }
+
+  if (dirty) {
+    skidGeo_->setDrawRange(0, skidQuads_ * 6);
+    skidPos_->needsUpdate();
+    skidCol_->needsUpdate();
+    skidMesh_->visible = skidQuads_ > 0;
+  }
+}
+
 void RaceTrackRenderer::buildSmokePool() {
   smokePool_.assign(MAX_SMOKE, SmokeSlot{});
   smokeLive_ = 0;
@@ -2157,16 +2756,19 @@ void RaceTrackRenderer::buildSmokePool() {
   smokeSize_ = attr(std::vector<float>(MAX_SMOKE, 0.0f), 1);
   smokeAlpha_ = attr(std::vector<float>(MAX_SMOKE, 0.0f), 1);
   smokeRot_ = attr(std::vector<float>(MAX_SMOKE, 0.0f), 1);
+  smokeShade_ = attr(std::vector<float>(MAX_SMOKE, 0.92f), 1);
   smokePos_->setDynamic();
   smokeSize_->setDynamic();
   smokeAlpha_->setDynamic();
   smokeRot_->setDynamic();
+  smokeShade_->setDynamic();
 
   smokeGeo_ = make<BufferGeometry>();
   smokeGeo_->setAttribute("position", smokePos_);
   smokeGeo_->setAttribute("aSize", smokeSize_);
   smokeGeo_->setAttribute("aAlpha", smokeAlpha_);
   smokeGeo_->setAttribute("aRot", smokeRot_);
+  smokeGeo_->setAttribute("aShade", smokeShade_);
   smokeGeo_->setDrawRange(0, 0);
 
   smokeViewH_ = uniform(720.0);
@@ -2174,16 +2776,19 @@ void RaceTrackRenderer::buildSmokePool() {
 attribute float aSize;
 attribute float aAlpha;
 attribute float aRot;
+attribute float aShade;
 uniform float uViewH;
 varying float vAlpha;
 varying float vRot;
+varying float vShade;
 #include <fog_pars_vertex>
 void main() {
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
-  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * 0.5 * uViewH / max(-mvPosition.z, 0.2), 0.0, 192.0);
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * 0.5 * uViewH / max(-mvPosition.z, 0.2), 0.0, 540.0);
   vAlpha = aAlpha;
   vRot = aRot;
+  vShade = aShade;
   #include <fog_vertex>
 }
 )GLSL";
@@ -2192,6 +2797,7 @@ void main() {
 uniform sampler2D uSmokeTex;
 varying float vAlpha;
 varying float vRot;
+varying float vShade;
 #include <fog_pars_fragment>
 void main() {
   if (vAlpha <= 0.005) discard;
@@ -2202,7 +2808,8 @@ void main() {
   vec4 texel = texture2D(uSmokeTex, ruv);
   float a = texel.a * vAlpha;
   if (a < 0.01) discard;
-  gl_FragColor = vec4(texel.rgb * vec3(0.94, 0.96, 0.99), a);
+  vec3 tint = mix(vec3(0.84, 0.86, 0.90), vec3(0.99, 0.99, 1.00), vShade);
+  gl_FragColor = vec4(texel.rgb * tint, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -2226,31 +2833,54 @@ void main() {
 void RaceTrackRenderer::updateSmokePool(const RacingSession& session, const Vehicle& v, double dt) {
   if (!smokeGeo_ || !smokePoints_) return;
   const double h = std::clamp(dt, 0.0, 0.1);
-  if (session.drift.smokeIntensity > 0.12) {
-    smokeAccum_ += h * (22.0 * session.drift.smokeIntensity);
+  const double rightX = std::cos(v.yaw);
+  const double rightZ = -std::sin(v.yaw);
+  const double fwdX = -std::sin(v.yaw);
+  const double fwdZ = -std::cos(v.yaw);
+  const double halfT = v.spec.track * 0.5;
+  const double halfWb = v.spec.wheelbase * 0.5;
+
+  if (session.drift.smokeIntensity > 0.10) {
+    smokeAccum_ += h * (56.0 * session.drift.smokeIntensity);
     while (smokeAccum_ >= 1.0) {
       smokeAccum_ -= 1.0;
-      for (const int wi : {2, 3}) {
+      for (const int wi : {2, 3, 0, 1}) {
+        const double wSmoke = session.drift.wheelSmoke[static_cast<size_t>(wi)];
+        if (wi < 2 && wSmoke < 0.25) continue;
+        if (wi >= 2 && wSmoke < 0.10) continue;
         const WheelState& wh = v.wheels[static_cast<size_t>(wi)];
-        if (!wh.contact) continue;
-        SmokeSlot* sl = nullptr;
-        if (smokeLive_ < MAX_SMOKE) sl = &smokePool_[static_cast<size_t>(smokeLive_++)];
-        else {
-          sl = &smokePool_[static_cast<size_t>(smokeNext_)];
-          smokeNext_ = (smokeNext_ + 1) % MAX_SMOKE;
+        double wx = wh.hx, wy = wh.hy - v.spec.wheelRadius + 0.20, wz = wh.hz;
+        if (std::hypot(wx - v.pos[0], wz - v.pos[2]) > 4.5 || (wx == 0.0 && wz == 0.0)) {
+          const double sx = (wi % 2 == 0) ? -halfT : halfT;
+          const double sz = (wi < 2) ? halfWb : -halfWb;
+          wx = v.pos[0] + rightX * sx + fwdX * sz;
+          wz = v.pos[2] + rightZ * sx + fwdZ * sz;
+          wy = session.track.project(wx, wz, session.playerHint).y + 0.20;
         }
-        sl->x = wh.hx + (rand01(rng_) - 0.5) * 0.22;
-        sl->y = wh.hy - v.spec.wheelRadius + 0.16;
-        sl->z = wh.hz + (rand01(rng_) - 0.5) * 0.22;
-        sl->vx = (rand01(rng_) - 0.5) * 1.8 - v.vel[0] * 0.08;
-        sl->vy = 0.85 + rand01(rng_) * 0.95;
-        sl->vz = (rand01(rng_) - 0.5) * 1.8 - v.vel[2] * 0.08;
-        sl->age = 0.0;
-        sl->life = 1.25 + rand01(rng_) * 0.85;
-        sl->size0 = 0.55 + 0.25 * session.drift.smokeIntensity;
-        sl->size1 = 2.45 + 1.25 * session.drift.smokeIntensity;
-        sl->rot = rand01(rng_) * 2.0 * PI;
-        sl->rotVel = (rand01(rng_) - 0.5) * 1.4;
+        // Spawn 2 layered volumetric puffs per rear tire (dense bright tire-arch core + billowing trailing plume!)
+        const int layers = (wi >= 2) ? 2 : 1;
+        for (int ly = 0; ly < layers; ly++) {
+          SmokeSlot* sl = nullptr;
+          if (smokeLive_ < MAX_SMOKE) sl = &smokePool_[static_cast<size_t>(smokeLive_++)];
+          else {
+            sl = &smokePool_[static_cast<size_t>(smokeNext_)];
+            smokeNext_ = (smokeNext_ + 1) % MAX_SMOKE;
+          }
+          const bool plume = (ly == 1);
+          sl->x = wx + (rand01(rng_) - 0.5) * (plume ? 0.52 : 0.22);
+          sl->y = wy + (plume ? (0.14 + rand01(rng_) * 0.26) : (0.04 + rand01(rng_) * 0.12));
+          sl->z = wz + (rand01(rng_) - 0.5) * (plume ? 0.52 : 0.22);
+          sl->vx = (rand01(rng_) - 0.5) * 1.6 - v.vel[0] * (plume ? 0.04 : 0.01);
+          sl->vy = (plume ? 0.95 : 0.45) + rand01(rng_) * 0.85;
+          sl->vz = (rand01(rng_) - 0.5) * 1.6 - v.vel[2] * (plume ? 0.04 : 0.01);
+          sl->age = 0.0;
+          sl->life = (plume ? 1.55 : 0.95) + rand01(rng_) * 0.75;
+          sl->size0 = (plume ? 0.92 : 0.62) + 0.38 * wSmoke;
+          sl->size1 = (plume ? 4.30 : 2.35) + 1.55 * wSmoke;
+          sl->rot = rand01(rng_) * 2.0 * PI;
+          sl->rotVel = (rand01(rng_) - 0.5) * 1.1;
+          sl->shade = 0.65 + rand01(rng_) * 0.35;
+        }
       }
     }
   }
@@ -2260,10 +2890,10 @@ void RaceTrackRenderer::updateSmokePool(const RacingSession& session, const Vehi
     SmokeSlot& p = smokePool_[static_cast<size_t>(i)];
     p.age += h;
     if (p.age >= p.life) continue;
-    const double drag = std::exp(-h * 1.35);
+    const double drag = std::exp(-h * 1.25);
     p.vx *= drag;
     p.vz *= drag;
-    p.vy = p.vy * std::exp(-h * 0.65) + 0.18 * h;
+    p.vy = p.vy * std::exp(-h * 0.60) + 0.24 * h;
     p.x += p.vx * h;
     p.y += p.vy * h;
     p.z += p.vz * h;
@@ -2281,28 +2911,81 @@ void RaceTrackRenderer::updateSmokePool(const RacingSession& session, const Vehi
     smokePos_->f32[ui * 3 + 0] = static_cast<float>(p.x);
     smokePos_->f32[ui * 3 + 1] = static_cast<float>(p.y);
     smokePos_->f32[ui * 3 + 2] = static_cast<float>(p.z);
-    smokeSize_->f32[ui] = static_cast<float>(p.size0 + (p.size1 - p.size0) * std::sqrt(t));
-    smokeAlpha_->f32[ui] = static_cast<float>(0.58 * std::min(1.0, t * 6.0) * std::pow(1.0 - t, 1.35));
+    smokeSize_->f32[ui] = static_cast<float>(p.size0 + (p.size1 - p.size0) * std::pow(t, 0.55));
+    smokeAlpha_->f32[ui] = static_cast<float>(0.84 * std::min(1.0, t * 9.0) * std::pow(1.0 - t, 1.15));
     smokeRot_->f32[ui] = static_cast<float>(p.rot);
+    smokeShade_->f32[ui] = static_cast<float>(p.shade);
   }
   smokeGeo_->setDrawRange(0, n);
-  for (const AttrPtr& a : {smokePos_, smokeSize_, smokeAlpha_, smokeRot_}) a->needsUpdate();
+  for (const AttrPtr& a : {smokePos_, smokeSize_, smokeAlpha_, smokeRot_, smokeShade_}) a->needsUpdate();
   smokePoints_->visible = n > 0;
 }
 
+void RaceTrackRenderer::updateTimingBoard(const RacingSession& session, double now) {
+  if (!timingBoardCanvas_ || !timingBoardTex_) return;
+  if (now - lastTimingUpdate_ < 0.22 && !lastTimingText_.empty()) return;
+
+  char topLine[96];
+  char botLine[96];
+  if (session.countdown > 0.0) {
+    std::snprintf(topLine, sizeof topLine, "START SEQUENCE  ·  LIGHTS %d/5", std::clamp(session.startLightsLit, 0, 5));
+    std::snprintf(botLine, sizeof botLine, "LAP 1/%d   S1 --.--   S2 --.--   S3 --.--", session.totalLaps);
+  } else if (session.kind == RaceKind::Drift) {
+    std::snprintf(topLine, sizeof topLine, "DRIFT MODE  ·  %.0f PTS  ·  x%.1f", session.drift.totalScore, session.drift.multiplier);
+    std::snprintf(botLine, sizeof botLine, "ANGLE %.0f DEG   BEST %.0f   NORDSCHLEIFE", session.drift.angleDeg, session.drift.bestChain);
+  } else {
+    const int mins = static_cast<int>(session.raceTime) / 60;
+    const double rem = session.raceTime - mins * 60.0;
+    std::snprintf(topLine, sizeof topLine, "P%d   LAP %d/%d   TIME %d:%05.2f",
+                  session.playerPosition, std::min(session.playerLap, session.totalLaps), session.totalLaps, mins, rem);
+    std::snprintf(botLine, sizeof botLine, "SECTOR S%d   S1 %.1f   S2 %.1f   S3 %.1f",
+                  session.currentSector + 1, session.sectorTimes[0], session.sectorTimes[1], session.sectorTimes[2]);
+  }
+  const std::string combined = std::string(topLine) + "|" + botLine;
+  if (combined == lastTimingText_) return;
+  lastTimingText_ = combined;
+  lastTimingUpdate_ = now;
+
+  Ctx2D g = timingBoardCanvas_->getContext2D();
+  g.fillStyle("#090c10");
+  g.fillRect(0, 0, 768, 128);
+  g.strokeStyle("#c41e24");
+  g.lineWidth(5);
+  g.strokeRect(4, 4, 760, 120);
+  g.textAlign("center");
+  g.textBaseline("middle");
+  g.font("700 38px monospace");
+  g.fillStyle(session.countdown > 0.0 ? "#ff3028" : "#ffbe28");
+  g.fillText(topLine, 384, 44);
+  g.font("700 26px monospace");
+  g.fillStyle("#36f06a");
+  g.fillText(botLine, 384, 92);
+  timingBoardTex_->needsUpdate();
+}
+
 void RaceTrackRenderer::update(const RacingSession& session, const Vehicle& v, double dt, double now) {
-  (void)now;
   if (!session.active) return;
 
-  // 1. Update 5 F1/GT start light pods (1..5 red lights -> green GO!)
+  // 1. Update 5 F1/GT start light pods + glowing additive halos (1..5 blazing red lights -> lights out / green GO!)
   for (size_t i = 0; i < startLightMats_.size(); i++) {
-    const int hex = (session.startLightsLit < 0)
-                        ? 0x22f04c
-                        : (static_cast<int>(i) < session.startLightsLit ? 0xff1c1c : 0x281212);
+    const bool isGreen = (session.startLightsLit < 0);
+    const bool isRed = (!isGreen && static_cast<int>(i) < session.startLightsLit);
+    const int hex = isGreen ? 0x26f552 : (isRed ? 0xff1e16 : 0x261010);
+    const int haloHex = isGreen ? 0x22ff55 : (isRed ? 0xff2818 : 0x000000);
+    const double haloOp = isGreen ? 0.85 : (isRed ? 0.95 : 0.0);
     for (const MaterialPtr& m : startLightMats_[i]) {
       if (m) m->color.setHex(hex);
     }
+    if (i < startLightHaloMats_.size()) {
+      for (const MaterialPtr& hm : startLightHaloMats_[i]) {
+        if (hm) {
+          hm->color.setHex(haloHex);
+          hm->opacity = haloOp;
+        }
+      }
+    }
   }
+  updateTimingBoard(session, now);
 
   // 2. Synchronize 3D AI rivals (dynamic LOD, real GLBs via VehicleStream::carAssetId,
   //    full 3D orientation with Karussell banking roll and longitudinal grade pitch!)
@@ -2318,8 +3001,9 @@ void RaceTrackRenderer::update(const RacingSession& session, const Vehicle& v, d
     const double slopePitch = std::atan2(stNext.y - stPrev.y, dsHoriz);
     const double trackYaw = std::atan2(-st.tx, -st.tz);
     const double dy = wrapAngle(b.yaw - trackYaw);
-    const double pitch = slopePitch * std::cos(dy) - st.bankRad * std::sin(dy);
-    const double roll = st.bankRad * std::cos(dy) + slopePitch * std::sin(dy);
+    const double localBank = NuerburgringTrack::surfaceBankAt(st, b.targetLat);
+    const double pitch = slopePitch * std::cos(dy) - localBank * std::sin(dy);
+    const double roll = localBank * std::cos(dy) + slopePitch * std::sin(dy);
 
     c.group->position.set(b.x, b.y, b.z);
     c.group->rotation.set(pitch, b.yaw, roll, Euler::YXZ);
@@ -2345,7 +3029,8 @@ void RaceTrackRenderer::update(const RacingSession& session, const Vehicle& v, d
     }
   }
 
-  // 3. Soft textured tire drift smoke (1 draw call)
+  // 3. Dynamic dark rubber drift skid marks + volumetric white-grey tire smoke plumes
+  updateSkidMarks(session, v);
   updateSmokePool(session, v, dt);
 }
 

@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/rail.ts @ v1.7.7
+/**
+ * @file src/sim/rail.cpp
+ * @brief Implementation of rail track graph geometry, curvature limits, switch/diamond
+ *        interlocking, Dijkstra line routing, articulated trail kinematics, AI
+ *        braking/dwell control, and 2D SAT car-vs-rail collision detection.
+ */
 #include "sim/rail.h"
 
 #include <algorithm>
@@ -44,6 +50,11 @@ std::string key(int path, int dir) { return std::to_string(path) + ":" + std::to
 // consists
 // ---------------------------------------------------------------------------
 
+/**
+ * Returns the baseline `Consist` table keyed by rail kind (`RAIL_TRAM`,
+ * `RAIL_LIGHT`, `RAIL_TRAIN`). Units: lengths/widths/heights in `m`, `vmax` in
+ * `m/s`, `accel`/`brake` in `m/s^2`.
+ */
 const std::map<int, Consist>& CONSISTS() {
   static auto* t = new std::map<int, Consist>{
       // a low-floor city tram of three sections
@@ -56,6 +67,11 @@ const std::map<int, Consist>& CONSISTS() {
   return *t;
 }
 
+/**
+ * Builds and caches the ordered `CarRole` array (front-to-back) for consist `c`,
+ * accounting for multi-unit double traction (`units`) with inter-unit couplings
+ * (`couple`, default `1.3 m`) and optional unpowered rear `trailer` bodies.
+ */
 const std::vector<CarRole>& carLayout(const Consist& c) {
   static auto* layouts = new std::unordered_map<const Consist*, std::vector<CarRole>>();
   auto it = layouts->find(&c);
@@ -122,6 +138,11 @@ const Consist* consistOf(int kind, const TramSet& set) {
   return &v->second;
 }
 
+/**
+ * Computes relative total mass and motorized (driven) mass in units of one
+ * single powered consist (`trailer` contributes `0.8 * trailerLen / unitLen`
+ * unpowered mass). Used by `TramDriver::step()` to scale tractive acceleration.
+ */
 ConsistMass consistMass(const Consist& c) {
   const int units = std::max(1, c.units.value_or(1));
   const double unitLen = c.cars * c.carLen;
@@ -158,6 +179,17 @@ void Trail::push(double px, double py, double pz, int pathIn, double sIn, int di
 // RailNetwork
 // ---------------------------------------------------------------------------
 
+/**
+ * Constructs the track graph from map `RailJson` polylines:
+ *  1. Computes cumulative planar arc lengths `cum` (m) and local curve speed
+ *     limits `cap[i] = sqrt(1.1 * ((la + lb) / 2) / turn)` over `+-2` vertex
+ *     spans (limiting lateral acceleration to `1.1 m/s^2` where `turn > 0.01 rad`).
+ *  2. Indexes every 4th vertex into 200 m spatial hash buckets (`cells_`).
+ *  3. Detects parallel double-track pairs (`2..8 m` apart, `|dot| >= 0.9`) at
+ *     each piece's midpoint and sets `p.way` (`+1` or `-1`) for right-hand
+ *     running; isolated single tracks stay `way = 0` (bidirectional).
+ *  4. Discovers all switches and level diamond crossings via `findCrossings()`.
+ */
 RailNetwork::RailNetwork(const std::vector<RailJson>& rails) {
   for (const RailJson& r : rails) {
     const size_t n = r.p.size() / 3;
@@ -259,8 +291,11 @@ RailNetwork::RailNetwork(const std::vector<RailJson>& rails) {
 namespace {
 
 /**
- * How far before the point where two tracks cross at the angle `theta` (rad) a rail vehicle must stand to leave room
- * for one on the other track: half the widest vehicle and a little air across, more the flatter they cross.
+ * Computes the stand-off clearance radius (m) ahead of a track crossing or
+ * switch converging at angle `theta` (rad):
+ *   `r = clamp((H + 0.4) / sin(theta) + H * |cos(theta)| / sin(theta), 3.5, 30.0)`,
+ * where `H = 1.6 m` covers half the widest rail vehicle plus margin and `sin(theta)`
+ * is floored at `sin(5 deg)` so shallow turnouts remain bounded at `30 m`.
  */
 double crossingRoom(double theta) {
   const double H = 1.6;
@@ -271,6 +306,14 @@ double crossingRoom(double theta) {
 
 }  // namespace
 
+/**
+ * Populates `crossings` and per-path lookup `crossingsOn`:
+ *  1. **Junctions / switches**: every track endpoint where `>= 3` pieces meet;
+ *     clearance radius uses the shallowest divergence angle among outgoing arms.
+ *  2. **Level diamond crossings**: hashes all segments into 25 m grid cells and
+ *     finds interior 2D segment intersections (`sp, sq` at least `1 m` from ends)
+ *     within `2 m` elevation (`|yp - yq| <= 2 m`, excluding grade-separated bridges).
+ */
 void RailNetwork::findCrossings() {
   crossings.clear();
   crossingsOn.assign(paths.size(), {});
@@ -385,6 +428,11 @@ const std::vector<double>& RailNetwork::near(double x, double z) const {
   return it != cells_.end() ? it->second : *none;
 }
 
+/**
+ * Evaluates position `(x, y, z)`, unit horizontal track tangent `(tx, tz)`,
+ * and conservative segment curve speed limit `min(cap[lo], cap[hi])` (m/s)
+ * at arc-length `s` (m) via binary search over `RailPath::cum`.
+ */
 void RailNetwork::sample(int path, double s, RailSample& out) const {
   const RailPath& p = paths[static_cast<size_t>(path)];
   const int n = static_cast<int>(p.cum.size());
@@ -435,6 +483,11 @@ int RailNetwork::stopDoorSide(int path, double mark, int dir, double tol) const 
   return 1;
 }
 
+/**
+ * Returns valid outgoing track continuations from the exit end of `(path, dir)`
+ * whose kind is in `tracks` and whose turn cosine satisfies `straight >= MAX_TURN_COS`
+ * (`cos 42 deg ≈ 0.74`, rejecting acute reverse/crossing branches), sorted straightest first.
+ */
 std::vector<RailNetwork::Way> RailNetwork::waysOn(int path, int dir, const std::vector<int>& tracks) const {
   const RailPath& p = paths[static_cast<size_t>(path)];
   const size_t n = p.cum.size();
@@ -650,6 +703,13 @@ void RailTraffic::steer(RailVehicle& v, RailSchedule& sch) {
   if (v.route) v.plan.clear();
 }
 
+/**
+ * Shortest-path Dijkstra over directed track states `(path, dir)` from `(path, dir)`
+ * to any arrival direction on piece `to` within cost budget `reach` (capped at 40,000
+ * heap pops). When `line` is supplied, on-line pieces cost `1 * len` while off-line
+ * pieces cost `LINE_GAP_COST * len` (`50x`), bridging small map-topology gaps up to
+ * `LINE_GAP_REACH` (`300 m`) without ever shortcutting across the line.
+ */
 std::optional<std::vector<PathDir>> RailTraffic::wayTo(int path, int dir, int to, const std::vector<int>& tracks, double reach,
                                                        const std::vector<PathDir>* line) const {
   const int start = path * 2 + (dir > 0 ? 1 : 0);
@@ -785,6 +845,12 @@ void RailTraffic::followLine(RailVehicle& v) {
   assignLine(v);
 }
 
+/**
+ * Spawns a rail vehicle with its front end at `(path, s, dir)` by walking
+ * backward along connected track pieces in `TRAIL_STEP = 0.5 m` increments to
+ * seed its full consist trail (`length + 6 m`), placing all car bodies via
+ * `place()`. Returns `nullptr` if the track behind terminates before fitting.
+ */
 RailVehicle* RailTraffic::spawnAt(int path, double s, int dir, double speed, const TramSet& set) {
   if (path < 0 || path >= static_cast<int>(net.paths.size())) return nullptr;
   const RailPath& p = net.paths[static_cast<size_t>(path)];
@@ -892,6 +958,11 @@ void RailTraffic::trackPoints(const RailVehicle* skip, std::vector<RailObstacle>
   }
 }
 
+/**
+ * Traces ahead along `v`'s route up to `reach` (m) to locate the next contiguous
+ * stretch of bidirectional single track (`way == 0`), recording entry distance
+ * (`0` if already on it), ordered pieces, and whether it terminates at a buffer (`deadEnd`).
+ */
 RailTraffic::SingleStretch RailTraffic::singleAhead(const RailVehicle& v, double reach) const {
   SingleStretch out;
   const auto single = [&](int path) { return path >= 0 && path < static_cast<int>(net.paths.size()) && net.paths[static_cast<size_t>(path)].way == 0; };
@@ -961,6 +1032,20 @@ bool RailTraffic::singleTaken(const RailVehicle& v, const SingleStretch& st) con
   return false;
 }
 
+/**
+ * Per-frame rail traffic manager tick (`dt` in seconds):
+ *  1. Despawns out-of-range (`> far`) or retired (`> RETIRE_NEAR`) AI vehicles.
+ *  2. Spawns timetable-active trips (`schedule->due`, resynchronizing misplaced
+ *     vehicles > `300 m` off-schedule out of sight) or stochastic ring traffic.
+ *  3. Releases stale crossing reservations (`holders_`) and lets player trams
+ *     pre-claim free crossings ahead (`claimAhead`).
+ *  4. Builds per-vehicle obstacle lists (2 player-car circles, nearby road
+ *     traffic `others`, `people`, and other rail vehicles' `trackPoints`) and
+ *     advances each AI vehicle via `step()`.
+ *  5. Resolves prolonged nose-to-nose deadlocks (`headOnT > HEAD_ON_GIVE = 30 s`,
+ *     one vehicle per tick) by reversing ends (`changeEnds` + `15 s` dwell) or
+ *     quietly removing an out-of-sight trapped vehicle.
+ */
 void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<RailObstacle>& others) {
   // come and go with the player
   for (size_t i = vehicles.size(); i-- > 0;) {
@@ -1135,6 +1220,22 @@ bool RailTraffic::wired(int path) const {
   return p.wire == 1 || (p.wire == -1 && p.kind != RAIL_TRAIN);
 }
 
+/**
+ * Advances one AI rail vehicle over `dt` (s):
+ *  1. Animates doors (`DOOR_TIME = 1.6 s`) and hybrid pantograph (`3 s` up / `1.5 s` down),
+ *     and ticks stop/turnaround `dwell` countdown (clearing `crossingsAhead` while stopped).
+ *  2. Scans ahead over stopping distance `(v^2 / (2 * brake)) + 25 m` in `2.5 m` steps,
+ *     updating timetable pacing (`v.pace`), curve braking envelopes (`0.7 * brake`),
+ *     first obstacle (`blockIn` / `blockedKind`), crossings (`xs`), stops, and track ends.
+ *  3. Acquires/yields single-track corridor reservations (`singlesAhead`) and
+ *     track-crossing locks (`holders_`, releasing upstream crossings when the gap
+ *     between consecutive crossings cannot clear `consistLength + r + 2 m`).
+ *  4. Computes target speed from the tightest kinematic stopping curve
+ *     `sqrt(2 * b * max(0, d - margin))` (halving gap for head-on rail vehicles
+ *     at `1.9 * brake`), ramps `v.speed` by `accel` or `brake` (`2 * brake` when
+ *     blocked), triggers stop dwells / terminal `reverse()`, advances trail, and
+ *     places all car bodies.
+ */
 void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle>& obstacles) {
   const Consist& c = *v.consist;
   // the doors: open while it stands at a stop – from a moment after it stops until a little before it leaves
@@ -1574,6 +1675,12 @@ double RailTraffic::clearAhead(const RailVehicle& v, double reach) const {
   return INF;
 }
 
+/**
+ * Advances `v`'s front end by `move` metres along `v.path` and `v.plan`,
+ * pushing a new `Trail` sample every `TRAIL_STEP = 0.5 m` and updating
+ * line progression (`followLine`) on piece transitions. Returns `false` and
+ * zeroes speed if `v.plan` runs out at a track boundary.
+ */
 bool RailTraffic::advance(RailVehicle& v, double move) {
   while (move > 0) {
     const RailPath& p = net.paths[static_cast<size_t>(v.path)];
@@ -1603,6 +1710,11 @@ bool RailTraffic::advance(RailVehicle& v, double move) {
   return true;
 }
 
+/**
+ * Reverses `v` in place by inverting the `Trail` buffer over `consistLength`:
+ * the old tail entry becomes the new front `(path, s, -dir)`, leaving every
+ * car body in its exact world pose, and re-binds the opposing line direction.
+ */
 void RailTraffic::reverse(RailVehicle& v) {
   Trail& t = v.trail;
   const double length = consistLength(*v.consist);
@@ -1676,6 +1788,11 @@ bool RailTraffic::changeEnds(RailVehicle& v) {
   return true;
 }
 
+/**
+ * Reconstructs every car body's world pose `(x, y, z, yaw, pitch)` by
+ * interpolating two bogie pivot points at `14%` and `86%` of each car's length
+ * along the recorded `Trail` ring buffer behind the front end.
+ */
 void RailTraffic::place(RailVehicle& v) const {
   const Consist& c = *v.consist;
   const Trail& t = v.trail;
@@ -1717,6 +1834,12 @@ void RailTraffic::place(RailVehicle& v) const {
   }
 }
 
+/**
+ * Tests the player's road vehicle rectangle against every active rail car body
+ * within `4 m` vertically via `boxOverlap()` (2D 4-axis SAT), returning the
+ * deepest penetration separation normal `(nx, nz)`, `depth` (m), and rail car
+ * velocity `(vx, vz)` (m/s) for collision impulse response in `game_drive.cpp`.
+ */
 std::optional<RailTraffic::Touch> RailTraffic::touching(const RailPlayer& player) const {
   std::optional<Touch> best;
   for (const auto& vp : vehicles) {
@@ -1738,6 +1861,11 @@ std::optional<RailTraffic::Touch> RailTraffic::touching(const RailPlayer& player
   return best;
 }
 
+/**
+ * 2D Oriented Bounding Box (OBB) overlap test using the 4-axis Separating Axis
+ * Theorem. On overlap, writes the minimum-translation separation unit normal
+ * `(nxOut, nzOut)` pushing box A away from box B and penetration `depthOut` (m).
+ */
 bool boxOverlap(double ax, double az, double ayaw, double ahl, double ahw, double bx, double bz, double byaw, double bhl, double bhw, double& nxOut, double& nzOut, double& depthOut) {
   // forward and right of each rectangle
   const std::array<std::array<double, 2>, 4> axes = {{

@@ -1,5 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/roadmesh.ts @ v1.7.7 (+17)
+/**
+ * @file roadmesh.cpp
+ * @brief Implementation of procedural road, junction, bridge, and RMS lane-marking generation.
+ *
+ * ### Coordinate & Normal Conventions
+ * - Edge station `s` increases from node `a` toward node `b` along `Edge::pl`.
+ * - Lateral offset `off` is positive to the left of the forward tangent `(tx, tz)`, using the
+ *   right-handed world-XZ left normal `(nx, nz) = (tz, -tx)`.
+ * - At interior polyline vertices and zero-cut 2-arm joints, adjacent segment tangents are
+ *   averaged and the mitre scale `min(2.2, 1 / max(dot, 0.2))` keeps ribbon half-widths exact
+ *   without pinching or blowing up on hairpin turns.
+ *
+ * ### Layering & Material Strategy
+ * - `Layer::ground`: carriageway halves (split at centreline so crests do not twist),
+ *   `GM_PAVING` street-side bays, `GM_SETT` drainage gutters, 3D chamfered granite kerbs
+ *   (`0.15 m` shelf, `0.02 m` chamfer), side cross-section strips from `sideLayout`, terrain
+ *   skirts dropping `-0.5 m` into surrounding ground, and earcut-triangulated junction decks.
+ * - `Layer::struct_`: bridge decks (`DECK = 1.1 m`), solid parapets (`PARAPET = 0.95 m`) or
+ *   open walkway railings, and terrain-anchored rectangular concrete piers.
+ * - `Layer::mark`: all painted markings lifted by `PAINT_LIFT = 0.018 m` above the road
+ *   surface (plus `calmLift` over tables/humps) to eliminate Z-fighting at grazing angles.
+ */
 #include "worldgen/roadmesh.h"
 
 #include <algorithm>
@@ -18,18 +40,23 @@ namespace fs::gen {
 
 namespace {
 
+/** Vertical offset (m) lifting painted road markings and corner gutters above road asphalt to prevent Z-fighting. */
 const double PAINT_LIFT = 0.018;
+/** Concrete vertex RGB for bridge parapets, fascias, and walkway edge curbs. */
 const std::vector<double> CONCRETE = {168, 166, 160};
-/** the metal of bridge railings */
+/** Metallic grey vertex RGB for open bridge walkway railings and posts. */
 const std::vector<double> RAIL_GREY = {196, 200, 202};
 
+/** Mapping from compact `SURF_*` surface enum (`0..6`) to ground-layer material IDs (`GM_*`). */
 const int SURF_TO_GM[7] = {GM_ASPHALT, GM_CONCRETE, GM_PAVING, GM_SETT, GM_GRAVEL, GM_DIRT, GM_GRASS};
 int surfMat(int surf) { return surf >= 0 && surf < 7 ? SURF_TO_GM[surf] : GM_ASPHALT; }
-/** surfaces that get a paved gutter along their kerbs (on setts and paving it would not show) */
+/** Returns true for smooth carriageways where a contrasting cobblestone (`GM_SETT`) drainage gutter is visible along kerbs. */
 bool guttered(int mat) { return mat == GM_ASPHALT || mat == GM_CONCRETE || mat == GM_ASPHALT_OLD; }
 
+/** Wraps a single ground/mark material ID into the 1-element attribute vector expected by `addBand` / `addQuad`. */
 std::vector<double> m1(int mat) { return {static_cast<double>(mat)}; }
 
+/** Computes the unit XZ direction vector `(dx, dz)` of polyline segment `seg` on `e`, clamped to valid segment indices. */
 void segDir(const Edge& e, long seg, double& dx, double& dz) {
   const std::vector<double>& p = e.pl.pts;
   const long n = static_cast<long>(e.pl.cum.size());
@@ -107,6 +134,17 @@ bool hasWord(const std::string& s, const char* w) { return s.find(w) != std::str
 
 }  // namespace
 
+/**
+ * Samples mitred cross-section stations along `e` on `[s0, s1]`.
+ *
+ * Emits:
+ * - Start station `s0` (mitred if aligned with a polyline vertex or a zero-cut 2-arm partner).
+ * - Intermediate subdivisions at spacing `<= maxStep`, merged in sorted order with `extra`
+ *   break stations (calming ramp inflection points and driveway drop-kerb transitions).
+ * - Every polyline vertex strictly inside `(s0, s1)` with bisected tangent and clamped mitre
+ *   scale `min(2.2, 1 / max(dot, 0.2))`.
+ * - End station `s1` (similarly mitred if aligned with a polyline vertex).
+ */
 std::vector<Station> stationsOf(const Edge& e, double s0, double s1, double maxStep, const std::vector<double>* extra) {
   std::vector<Station> out;
   const std::vector<double>& cum = e.pl.cum;
@@ -208,6 +246,13 @@ std::vector<Station> stationsOf(const Edge& e, double s0, double s1, double maxS
 
 RoadMesher::RoadMesher(World& world_, TileSet& ts_, RoadMeshOptions opt_) : world(world_), ts(ts_), opt(std::move(opt_)) {}
 
+/**
+ * Executes the complete multi-stage road-generation pass over `world`.
+ *
+ * Wraps every edge (`1 + 2*edgeId`) and node (`2 + 2*nodeId`) in an `OwnerScope` so Tile v3
+ * serialization records exact triangle ownership for incremental editor patching. Crossings
+ * similarly bind their edge owner; `addStreetDetail` runs last for secondary surface features.
+ */
 void RoadMesher::build() {
   // (in the order of the roads' and junctions' numbers, as the original goes through its arrays)
   const int64_t ne = static_cast<int64_t>(world.edges.size());
@@ -247,6 +292,20 @@ std::vector<double> RoadMesher::line(const Edge& e, const std::vector<Station>& 
 }
 
 // -------------------------------------------------------------------------
+/**
+ * Meshes a single road edge between its junction cutoffs `[e.cutA, e.len - e.cutB]`.
+ *
+ * For each side (`+1` left, `-1` right):
+ * 1. Carriageway half from centreline to kerb edge, optionally splitting out a `GM_PAVING`
+ *    street-side parking bay (`PARK_STREET_SIDE`) or a `GM_SETT` drainage gutter (`guttered`).
+ * 2. When `sw > 0`, emits either a 3-band chamfered granite kerb (`KERB_TOP_W = 0.15 m`,
+ *    `KERB_CHAMFER = 0.02 m`, height modulated by `drivewayFactor` across `dw` spans) or a
+ *    single vertical kerb riser when narrow/flush.
+ * 3. Outward cross-section strips from `sideLayout` (on-pavement parking, verge, cycle track,
+ *    and remaining sidewalk width) in their per-side materials.
+ * 4. For non-bridges, a `-0.5 m` sloped verge skirt sealing the ribbon edge into the terrain
+ *    mesh; for bridges (`EF_BRIDGE`), delegates to `bridge()` for parapets/railings/soffit/piers.
+ */
 void RoadMesher::edge(const Edge& e) {
   const double s0 = e.cutA;
   const double s1 = e.len - e.cutB;
@@ -424,6 +483,19 @@ void RoadMesher::railing(const Edge& e, const std::vector<Station>& st, int side
   }
 }
 
+/**
+ * Emits bridge superstructure and substructure for an `EF_BRIDGE` edge.
+ *
+ * - Deck overhang extends `0.3 m` beyond carriageway + sidewalks; soffit lies `DECK = 1.1 m`
+ *   below carriageway elevation and faces straight down `(0, -1, 0)`.
+ * - Parapet runs (`PARAPET = 0.95 m`) or open walkway railings (`railing()` whenever a side
+ *   has a sidewalk `sw > 0`) are broken into contiguous spans excluding segments where
+ *   `opt.inLane` reports overlap with an adjacent/crossing carriageway (e.g. twin parallel bridges).
+ * - Each active parapet/railing span appends horizontal barrier segments to `TileData::collSeg`.
+ * - For spans `>= 34 m`, places rectangular concrete piers every ~28 m anchored `1 m` below
+ *   natural terrain `opt.ground(x, z)`, skipping any pier whose clearance is `< 1.8 m` or where
+ *   `World::surfaceAt` detects an underlying road deck below `deckY - 1.5 m`.
+ */
 void RoadMesher::bridge(const Edge& e, const std::vector<Station>& st, const std::vector<double>& centre) {
   stats.bridges++;
   const double half = e.width / 2;
@@ -512,6 +584,19 @@ void RoadMesher::bridge(const Edge& e, const std::vector<Station>& st, const std
 }
 
 // -------------------------------------------------------------------------
+/**
+ * Meshes a junction node's paved deck, cul-de-sac skirt, corner gutters, kerbs, and pavements.
+ *
+ * - Triangulates `Node::shape->ring` using `earcut(ring, 2)` draped onto `World::planeY`, using
+ *   the surface material of the highest-tier incident arm.
+ * - For 1-arm cul-de-sacs, wraps the entire turning-circle perimeter with a `-0.5 m` verge skirt.
+ * - For multi-arm junctions, iterates `JunctionShape::corners`: computes the shared narrowest
+ *   gutter width across arms (`nodeGutter`), sweeps the corner fillet using radial outward normals
+ *   on `[arc0, arc1]` (clamping pavement width to `r - 0.25 m` to avoid self-intersection inside
+ *   tight fillets), emits the cobblestone gutter in `Layer::ground` lifted by `PAINT_LIFT`,
+ *   constructs either a 3D chamfered granite kerb or simple riser + sidewalk strip, and appends
+ *   a `-0.5 m` verge skirt unless any incident arm is a bridge.
+ */
 void RoadMesher::junction(const Node& n) {
   if (!n.shape) return;
   const JunctionShape& sh = *n.shape;
@@ -729,6 +814,22 @@ void RoadMesher::bar(const Edge& e, double s, double o0, double o1, double len, 
   stats.paintQuads++;
 }
 
+/**
+ * Emits all painted lane, boundary, control, merge, turn-arrow, and side markings for `e`.
+ *
+ * Follows German RMS (Richtlinien fuer die Markierung von Strassen) conventions:
+ * - Bus-lane boundaries (`25 cm` solid transitioning to `3 m / 3 m` dashes over `BUS_LANE_OPEN`
+ *   ahead of intersections so right-turning traffic may cross), emitted even on unmarked roads.
+ * - Centerlines: double `12 cm` solid lines on 4+ lane roads and `EF_PASSING` 2+1 corridors,
+ *   single solid when `EF_SOLID_CENTER`, or dashed (`3 m / 6 m` urban, `6 m / 12 m` rural/motorway)
+ *   with `24 m` solid lead-ins ahead of signalized stop lines (`arm.sg >= 0`).
+ * - Lane dividers per direction (solid under `EF_SOLID_LANES`, else dashed with `24 m` solid approach).
+ * - Outer edge lines (`30 cm` right / `15 cm` left on motorways, `12 cm` elsewhere) governed by
+ *   `EF_EDGE_LINES` and per-side `edgeLineOn` overrides.
+ * - Solid `0.5 m` stop lines for signals/stop signs and `0.5 m / 0.25 m` dashed give-way lines.
+ * - Zeichen 297.1 `mergeArrow` warnings at `30 m`, `80 m`, and `130 m` before 2+1 passing-lane ends.
+ * - OSM `turn:lanes` directional arrows (`arrows()`) and cycle/parking markings (`sideMarkings()`).
+ */
 void RoadMesher::markings(const Edge& e) {
   const bool marked = (e.flags & EF_MARKED) != 0;
   const int F = e.lanesF;
@@ -924,6 +1025,17 @@ void RoadMesher::bicycle(const Edge& e, double s, double off, int dir) {
   ln(0.5, -0.32, 0.5, -0.1);     // saddle
 }
 
+/**
+ * Emits cycle-lane markings and marked parking-bay ticks on both sides of `e`.
+ *
+ * - Cycle lanes (`CYCLE_LANE`): optional red `GM_CYCLE` undercoat, `1 m / 1 m` dashed `12 cm`
+ *   `Schutzstreifen` (`ca`) or solid `25 cm` `Radfahrstreifen`, outer boundary when parking abuts
+ *   the lane, and directional bicycle pictograms starting `6 m` past `s0` every `50 m`.
+ * - Marked parking bays (`pm && p != PARK_ON_KERB`): queries `sideParking()` with mapped bus-stop
+ *   features and strip trees, draws continuous inner border stripes (omitted on `PARK_STREET_SIDE`
+ *   where paving contrast already delineates the bay), and draws perpendicular or `DIAGONAL_ANGLE`
+ *   bay dividers deduplicated at `1 cm` station precision.
+ */
 void RoadMesher::sideMarkings(const Edge& e, double s0, double s1) {
   if (s1 - s0 < 1) return;
   const double half = e.width / 2;
@@ -1060,6 +1172,10 @@ void RoadMesher::mergeArrow(const Edge& e, double s, double off, int dir, double
   poly({-0.45, 3.75, -1.3, 4.4, -1.05, 3.05});
 }
 
+/**
+ * Emits pedestrian crossing markings (`XING_ZEBRA` solid 50 cm stripes on 1 m pitch; `XING_SIGNAL`
+ * dual flanking dashed lines 12 cm wide on 0.7 m pitch) for a single edge.
+ */
 void RoadMesher::crossingsOf(const Edge& e) {
   for (const CrossingJson& c : e.xings) {
     if (c.s < e.cutA + 0.3 || c.s > e.len - e.cutB - 0.3) continue;
@@ -1074,6 +1190,10 @@ void RoadMesher::crossingsOf(const Edge& e) {
   }
 }
 
+/**
+ * Emits pedestrian crossings across the whole `world.crossings` list (filtered by `opt.only`),
+ * binding each crossing's edge `OwnerScope` for Tile v3 attribution.
+ */
 void RoadMesher::crossings() {
   // (the original goes through world.crossings – all of them, in the order of the roads they came with)
   for (const CrossingJson* c : world.crossings) {

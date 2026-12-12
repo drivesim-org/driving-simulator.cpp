@@ -12,15 +12,28 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <map>
 #include <numbers>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "game/game.h"
 #include "game/settings.h"
 #include "game/vehicles.h"
+#include "i18n/index.h"
+#include "platform/canvas.h"
+#include "platform/dom.h"
+#include "platform/glhost.h"
+#include "platform/native/canvas_native.h"
+#include "platform/native/dom_native.h"
+#include "platform/native/native.h"
+#include "platform/native/pageview.h"
 #include "platform/plat.h"
+#include "sim/vehicle/carmodels.h"
+#include "ui/carousel.h"
+#include "ui/hud.h"
 #include "ui/stage.h"
 
 using namespace fs;
@@ -34,7 +47,7 @@ static std::vector<std::string> ids(const VehicleKind& k, bool yard = true) {
 }
 static bool has(const std::vector<std::string>& v, const std::string& x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 
-int main() {
+int main(int argc, char** argv) {
   const std::vector<StageGroup> groups = stageGroups();
 
   // the kinds of vehicle: every vehicle in one of them, in the order of the licence classes
@@ -324,6 +337,402 @@ int main() {
     store("fahrsim-baunatal.settings.v1", R"({"menuStyle":"classic"})");
     assert(loadSettings().menuStyle == "classic");
     store(nullptr, "");
+  }
+
+  // 3.0.0: cycleCarModel wraps cleanly through "" (driving-school car) + every entry of carModels()
+  {
+    const std::vector<CarModel>& models = carModels();
+    assert(!models.empty());
+    const size_t total = 1 + models.size();
+    assert(cycleCarModel("", 1) == models.front().id);
+    assert(cycleCarModel("", -1) == models.back().id);
+    assert(cycleCarModel(models.back().id, 1).empty());
+    assert(cycleCarModel(models.front().id, -1).empty());
+    assert(cycleCarModel("no-such-car", 0).empty());
+    assert(cycleCarModel("no-such-car", 1) == models.front().id);
+    assert(cycleCarModel("no-such-car", -1) == models.back().id);
+    std::set<std::string> visited;
+    std::string cur;
+    for (size_t i = 0; i < total; i++) {
+      visited.insert(cur);
+      cur = cycleCarModel(cur, 1);
+    }
+    assert(cur.empty());
+    assert(visited.size() == total);
+    for (const char* expected : {"passat3bg", "golf4", "bora", "e39", "e38", "w210", "w140", "astrag", "a4"})
+      assert(visited.count(expected) == 1);
+    // reverse full walk
+    cur = "";
+    for (size_t i = 0; i < total; i++) cur = cycleCarModel(cur, -1);
+    assert(cur.empty());
+  }
+
+  // 3.0.0: cycleInCategory stays strictly within the active category and wraps cleanly
+  {
+    const auto findGroup = [&groups](const std::string& id) -> const StageGroup& {
+      for (const StageGroup& g : groups)
+        if (g.id == id) return g;
+      assert(false && "group not found");
+      return groups[0];
+    };
+    const StageGroup& bus = findGroup("bus");
+    assert(cycleInCategory(bus, "minibus", 1) == "minibusTrailer");
+    assert(cycleInCategory(bus, "busTrailer", 1) == "minibus");
+    assert(cycleInCategory(bus, "minibus", -1) == "busTrailer");
+    const StageGroup& moto = findGroup("moto");
+    assert(cycleInCategory(moto, "motorcycle", 1) == "moped");
+    assert(cycleInCategory(moto, "moped", -1) == "motorcycle");
+    const StageGroup& truck = findGroup("truck");
+    assert(cycleInCategory(truck, "semi", 1) == "lightTruck");
+    assert(cycleInCategory(truck, "lightTruck", -1) == "semi");
+    const StageGroup& crane = findGroup("crane");
+    assert(cycleInCategory(crane, "towerCrane", 1) == "mobileCrane");
+    assert(cycleInCategory(crane, "mobileCrane", -1) == "towerCrane");
+    const StageGroup& plane = findGroup("plane");
+    assert(cycleInCategory(plane, "plane", 1) == "plane");
+    const StageGroup empty{.id = "empty", .kinds = {}};
+    assert(cycleInCategory(empty, "car", 1) == "car");
+  }
+
+  // 3.0.0: cycleTramSet wraps through single / double / trailer
+  {
+    assert(cycleTramSet("single", 1) == "double");
+    assert(cycleTramSet("double", 1) == "trailer");
+    assert(cycleTramSet("trailer", 1) == "single");
+    assert(cycleTramSet("single", -1) == "trailer");
+    assert(cycleTramSet("unknown", 1) == "double");
+  }
+
+  // 3.0.0: DOM tests for 1-click menu style switcher (Stage / Carousel / Classic) and separate Stage model arrows + keyboard shortcuts
+  {
+    dom::native::reset();
+    Settings settings = DEFAULT_SETTINGS();
+    settings.lang = "en";
+    settings.menuStyle = "stage";
+    settings.vehicle = "car";
+    settings.carModel = "";
+    const auto tFn = [](const std::string& key, const TrParams& vars) { return tr(key, "en", vars); };
+    int redraws = 0;
+    int previews = 0;
+    const auto buildStage = [&](dom::El& host) {
+      host.replaceChildren();
+      StageContext ctx;
+      ctx.lang = "en";
+      ctx.t = tFn;
+      ctx.settings = &settings;
+      ctx.spawns = spawns;
+      ctx.tramStops = &stops;
+      ctx.runways = &runways;
+      ctx.hasYard = true;
+      ctx.language = dom::el("select");
+      ctx.address = [](std::function<void(const AddressHit&)>) { return dom::el("div"); };
+      ctx.version = "Version 3.0.0";
+      ctx.start = [](const StartRequest&) {};
+      ctx.preview = [&previews](const MenuPreview* p) {
+        if (p) previews++;
+      };
+      ctx.redraw = [&redraws] { redraws++; };
+      dom::El menu = stageMenu(ctx);
+      host.append(menu);
+      return menu;
+    };
+
+    dom::El host = dom::el("div");
+    dom::body().append(host);
+
+    // 1. Top-bar 1-click Menu Style Switcher in Stage menu
+    dom::El menu = buildStage(host);
+    dom::El picker = menu.querySelector(".st-top .st-tools .st-menupicker");
+    assert(static_cast<bool>(picker));
+    assert(picker.querySelectorAll(".st-mp-btn").size() == 3);
+    assert(picker.querySelector("[data-k=\"menustyle-stage\"]").hasClass("on"));
+    dom::El toClassic = picker.querySelector("[data-k=\"menustyle-classic\"]");
+    assert(static_cast<bool>(toClassic));
+    toClassic.click();
+    assert(settings.menuStyle == "classic");
+    assert(redraws == 1);
+
+    // 2. Classic switcher switches right back to Stage in 1 click
+    int classicRedraws = 0;
+    dom::El classicPicker = menuStyleSwitcher(
+        tFn, settings.menuStyle,
+        [&](const std::string& v) {
+          settings.menuStyle = v;
+          classicRedraws++;
+        },
+        "classic-menupicker");
+    assert(classicPicker.querySelector("[data-k=\"menustyle-classic\"]").hasClass("on"));
+    classicPicker.querySelector("[data-k=\"menustyle-stage\"]").click();
+    assert(settings.menuStyle == "stage");
+    assert(classicRedraws == 1);
+
+    // 3. Carousel menu top bar has 1-click switcher straight back to Stage
+    settings.menuStyle = "carousel";
+    int cmRedraws = 0;
+    CarouselContext cc;
+    cc.lang = "en";
+    cc.t = tFn;
+    cc.settings = &settings;
+    cc.spawns = spawns;
+    cc.tramStops = &stops;
+    cc.runways = &runways;
+    cc.hasYard = true;
+    cc.language = dom::el("select");
+    cc.address = [](std::function<void(const AddressHit&)>) { return dom::el("div"); };
+    cc.version = "Version 3.0.0";
+    cc.start = [](const StartRequest&) {};
+    cc.preview = [](const MenuPreview&) {};
+    cc.redraw = [&cmRedraws] { cmRedraws++; };
+    dom::El cm = carouselMenu(cc);
+    dom::El cmPicker = cm.querySelector(".cm-top .cm-tools .st-menupicker");
+    assert(static_cast<bool>(cmPicker));
+    assert(cmPicker.querySelector("[data-k=\"menustyle-carousel\"]").hasClass("on"));
+    cmPicker.querySelector("[data-k=\"menustyle-stage\"]").click();
+    assert(settings.menuStyle == "stage");
+    assert(cmRedraws == 1);
+
+    // 4. Separate in-category Model Switcher bar in Stage for Class B Cars
+    settings.menuStyle = "stage";
+    settings.vehicle = "car";
+    settings.carModel = "";
+    redraws = 0;
+    previews = 0;
+    menu = buildStage(host);
+    // outer edge arrows remain intact and separate from modelbar arrows
+    assert(static_cast<bool>(menu.querySelector(".st-prev")));
+    assert(static_cast<bool>(menu.querySelector(".st-next")));
+    assert(menu.querySelector(".st-foot").hasClass("has-model"));
+    dom::El modelBar = menu.querySelector(".st-modelbar");
+    assert(static_cast<bool>(modelBar));
+    assert(modelBar.querySelector(".st-mb-label").textContent() == tr("carModelSchool", "en"));
+    assert(modelBar.querySelector(".st-mb-count").textContent() == "1/" + std::to_string(1 + carModels().size()));
+    modelBar.querySelector(".st-mb-next").click();
+    assert(settings.carModel == carModels().front().id);
+    assert(redraws == 1);
+    menu = buildStage(host);
+    assert(menu.querySelector(".st-mb-label").textContent().find(carModels().front().name) != std::string::npos);
+    assert(menu.querySelector(".st-mb-count").textContent() == "2/" + std::to_string(1 + carModels().size()));
+    assert(previews >= 2);
+    // step backward to "" then wrap to last model (Passat B5 GP)
+    menu.querySelector(".st-mb-prev").click();
+    assert(settings.carModel.empty());
+    menu = buildStage(host);
+    menu.querySelector(".st-mb-prev").click();
+    assert(settings.carModel == carModels().back().id);
+
+    // 5. Keyboard shortcuts [ and ] step the active category model when no input is focused
+    menu = buildStage(host);
+    {
+      dom::Event ev;
+      ev.type = "keydown";
+      ev.code = "BracketRight";
+      dom::native::dispatch(dom::window(), ev);
+      assert(settings.carModel.empty());
+      menu = buildStage(host);
+      dom::Event ev2;
+      ev2.type = "keydown";
+      ev2.code = "BracketLeft";
+      dom::native::dispatch(dom::window(), ev2);
+      assert(settings.carModel == carModels().back().id);
+    }
+    // when focused on an <input>, BracketRight must be ignored
+    {
+      menu = buildStage(host);
+      dom::El input = dom::el("input");
+      host.append(input);
+      const std::string before = settings.carModel;
+      dom::Event ev;
+      ev.type = "keydown";
+      ev.code = "BracketRight";
+      dom::native::dispatch(input, ev);
+      assert(settings.carModel == before);
+    }
+
+    // 6. Multi-vehicle category (bus): modelbar cycles strictly inside bus group
+    settings.vehicle = "busTrailer";
+    menu = buildStage(host);
+    assert(static_cast<bool>(menu.querySelector(".st-modelbar")));
+    assert(menu.querySelector(".st-mb-count").textContent() == "4/4");
+    menu.querySelector(".st-mb-next").click();
+    assert(settings.vehicle == "minibus");
+
+    // 7. Tram: modelbar cycles settings.tramSet (single / double / trailer)
+    settings.vehicle = "tram";
+    settings.tramSet = "single";
+    menu = buildStage(host);
+    assert(static_cast<bool>(menu.querySelector(".st-modelbar")));
+    assert(menu.querySelector(".st-mb-count").textContent() == "1/3");
+    menu.querySelector(".st-mb-next").click();
+    assert(settings.tramSet == "double");
+    menu = buildStage(host);
+    assert(menu.querySelector(".st-mb-count").textContent() == "2/3");
+    menu.querySelector(".st-mb-next").click();
+    assert(settings.tramSet == "trailer");
+
+    // 8. Single-vehicle categories without sub-models omit .st-modelbar cleanly
+    for (const char* single : {"plane", "pedestrian", "forklift"}) {
+      settings.vehicle = single;
+      menu = buildStage(host);
+      assert(!menu.querySelector(".st-modelbar"));
+      assert(!menu.querySelector(".st-foot").hasClass("has-model"));
+    }
+
+    dom::native::reset();
+  }
+
+  // Optional visual preview capture when an output directory is passed as argv[1]
+  if (argc > 1 && argv[1][0] != '\0') {
+    const std::string outDir = argv[1];
+    std::filesystem::create_directories(outDir);
+    const auto compositeAndSave = [&](const std::string& bgPngPath, const pageview::Picture& uiPic, const std::string& outPath) {
+      const int w = uiPic.width;
+      const int h = uiPic.height;
+      const Canvas c(w, h);
+      const Ctx2D g = c.getContext2D();
+      bool drewBg = false;
+      if (!bgPngPath.empty() && std::filesystem::exists(bgPngPath)) {
+        const std::string rel = std::filesystem::path(bgPngPath).filename().string();
+        Image bg = plat::native::wait(loadImage(plat::locationBase() + "shot_tmp/" + rel));
+        if (bg) {
+          g.drawImage(bg, 0, 0, w, h);
+          freeImage(bg);
+          drewBg = true;
+        }
+      }
+      if (!drewBg) {
+        g.fillStyle("#1a2533");
+        g.fillRect(0, 0, w, h);
+      }
+      ImageData dst = g.getImageData(0, 0, w, h);
+      const uint8_t* src = uiPic.rgba;
+      for (size_t i = 0; i < dst.data.size(); i += 4) {
+        const int a = src[i + 3];
+        if (a == 0) continue;
+        const int inv = 255 - a;
+        dst.data[i + 0] = static_cast<uint8_t>(std::min(255, static_cast<int>(src[i + 0]) + (static_cast<int>(dst.data[i + 0]) * inv + 127) / 255));
+        dst.data[i + 1] = static_cast<uint8_t>(std::min(255, static_cast<int>(src[i + 1]) + (static_cast<int>(dst.data[i + 1]) * inv + 127) / 255));
+        dst.data[i + 2] = static_cast<uint8_t>(std::min(255, static_cast<int>(src[i + 2]) + (static_cast<int>(dst.data[i + 2]) * inv + 127) / 255));
+        dst.data[i + 3] = 255;
+      }
+      g.putImageData(dst, 0, 0);
+      assert(canvasNative::savePng(c, outPath));
+      std::printf("  saved %s\n", outPath.c_str());
+    };
+
+    dom::native::reset();
+    plat::localStorage().removeItem(KEY);
+    plat::native::mount(plat::locationBase(), "web/");
+    plat::native::mount(plat::locationBase() + "lang/", "web/lang/");
+    plat::native::mount(plat::locationBase() + "shot_tmp/", outDir + "/");
+    const std::string mapDir = "/home/user/driving-simulator/public/map/";
+    const bool hasMap = std::filesystem::exists(mapDir + "map.json");
+    if (hasMap) plat::native::mount(plat::locationBase() + "map/", mapDir);
+
+    const int W = 1280, H = 720;
+    plat::native::setViewport(W, H, 1);
+    plat::native::setLanguages({"en"});
+    dom::El view = dom::el("canvas");
+    view.id("view");
+    dom::El ui = dom::el("div");
+    ui.id("ui");
+    dom::body().append(view, ui);
+    pageview::install(view, plat::locationBase());
+
+    const bool hasGl = hasMap && plat::gl::createContext("view", W, H);
+    if (hasGl) {
+      Game game(view, ui);
+      plat::native::wait(game.boot(URLSearchParams("")));
+      game.looping = false;
+      game.settings.menuStyle = "stage";
+      game.settings.vehicle = "car";
+      game.settings.carModel = "passat3bg";
+      saveSettings(game.settings);
+      game.hud->redrawMenu();
+      double now = plat::nowMs();
+      const auto pumpFrames = [&](int minFrames, bool waitPreview) {
+        for (int i = 0; i < (waitPreview ? 3000 : minFrames); i++) {
+          plat::native::pump();
+          now += 1000.0 / 60.0;
+          game.frame(now);
+          if (waitPreview && game.previewCentre.has_value() && i >= minFrames) break;
+        }
+      };
+      const auto snap = [&](int w, int h, const std::string& name, bool with3d) {
+        plat::native::setViewport(w, h, 1);
+        plat::gl::resizeDrawingBuffer(w, h);
+        game.app.resize();
+        pumpFrames(20, with3d);
+        std::string bg;
+        if (with3d) {
+          bg = outDir + "/_tmp3d_" + name;
+          plat::gl::savePng(bg, w, h);
+        }
+        pageview::layoutNow(w, h);
+        const pageview::Picture pic = pageview::paint(w, h, 1);
+        compositeAndSave(bg, pic, outDir + "/" + name);
+        if (!bg.empty()) std::filesystem::remove(bg);
+      };
+
+      // 1. New 3D Stage menu with Passat B5 GP
+      snap(W, H, "01_stage_passat.png", true);
+      assert(game.previewKey.find("|passat3bg") != std::string::npos);
+
+      // 2. Click separate next model arrow twice: passat3bg -> "" (school) -> golf4 -> ... jump to kastenwagen for unmistakable 3D swap
+      ui.querySelector(".st-mb-next").click();
+      assert(game.settings.carModel.empty());
+      ui.querySelector(".st-mb-next").click();
+      assert(game.settings.carModel == "golf4");
+      snap(W, H, "02_stage_golf4.png", true);
+      assert(game.previewKey.find("|golf4") != std::string::npos);
+
+      // Step to Kastenwagen 3.5t (tall panel van) via the model arrow
+      for (int i = 0; i < 6; i++) ui.querySelector(".st-mb-next").click();
+      assert(game.settings.carModel == "kastenwagen");
+      snap(W, H, "03_stage_kastenwagen.png", true);
+
+      // 3. Multi-vehicle category (Bus): verify separate in-category model bar
+      game.settings.vehicle = "bus";
+      game.hud->redrawMenu();
+      snap(W, H, "04_stage_bus.png", true);
+
+      // 4. 1-Click switch straight to Classic menu from top bar
+      ui.querySelector("[data-k=\"menustyle-classic\"]").click();
+      assert(game.settings.menuStyle == "classic");
+      assert(static_cast<bool>(ui.querySelector(".classic-top .st-menupicker")));
+      snap(W, H, "05_classic_menu.png", false);
+
+      // 5. 1-Click switch to Carousel menu from Classic top bar
+      ui.querySelector("[data-k=\"menustyle-carousel\"]").click();
+      assert(game.settings.menuStyle == "carousel");
+      assert(static_cast<bool>(ui.querySelector(".cm-top .st-menupicker")));
+      snap(W, H, "06_carousel_menu.png", true);
+
+      // 6. 1-Click switch RIGHT BACK to 3D Stage menu from Carousel top bar
+      ui.querySelector("[data-k=\"menustyle-stage\"]").click();
+      assert(game.settings.menuStyle == "stage");
+      game.settings.vehicle = "car";
+      game.settings.carModel = "passat3bg";
+      // Russian language Stage menu preview
+      assert(plat::native::wait(loadLang("ru")));
+      game.settings.lang = "ru";
+      game.hud->redrawMenu();
+      snap(W, H, "07_stage_ru.png", true);
+
+      // Portrait mobile (390x844) in EN
+      game.settings.lang = "en";
+      game.hud->redrawMenu();
+      snap(390, 844, "08_stage_mobile_portrait.png", true);
+
+      // Arabic RTL (1280x720)
+      assert(plat::native::wait(loadLang("ar")));
+      game.settings.lang = "ar";
+      ui.setAttribute("dir", "rtl");
+      game.hud->redrawMenu();
+      snap(W, H, "09_stage_rtl_ar.png", true);
+      ui.removeAttribute("dir");
+    }
+    pageview::uninstall();
+    dom::native::reset();
   }
 
   std::printf("ui_stage_test: ok\n");

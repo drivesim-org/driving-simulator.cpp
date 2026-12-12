@@ -68,8 +68,8 @@ void Game::headlights(double dt, VehicleModel* model) {
                         : (settings.graphics.weatherFx ? 5 : settings.graphics.vehicleDetail ? 4 : settings.graphics.shadows == "off" ? 1 : 3);
   f.nightDetail = nightDetail;
   if (beams->dark() > 0.05 && nightDetail >= 3 && app.camera) {
-    const int wantLamps = nightDetail >= 5 ? 6 : nightDetail == 4 ? 4 : 3;
-    f.streetLamps = props->lampsNear(app.camera->position.x, app.camera->position.z, static_cast<size_t>(wantLamps), 65.0);
+    const int wantLamps = nightDetail >= 5 ? 6 : nightDetail == 4 ? 5 : 4;
+    f.streetLamps = props->lampsNear(app.camera->position.x, app.camera->position.z, static_cast<size_t>(wantLamps), 68.0);
   }
   static const std::vector<TrafficCar*> none;
   f.cars = night ? &traffic->cars : &none;

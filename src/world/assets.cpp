@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Implementation of the content-addressed asset registry (`Assets`), SPDX license validation
+ * (`licenceProblem`), persistent `ImportLimits` presets and power-of-two steppers, GPU VRAM
+ * estimators (`pictureMemory`, `modelMemory`, `memoryBudget`), `SurfacePicture` material
+ * bitmask mapping (`surfacePart`), and stock-tree model tag helpers (`world/assets.h`).
+ */
 #include "world/assets.h"
 
 #include <algorithm>
@@ -156,6 +162,12 @@ std::shared_ptr<const Bytes> Assets::bytes(const std::string& id) const {
   return e ? e->bytes : nullptr;
 }
 
+/**
+ * Register or update an asset entry in the global `Assets` singleton.
+ * Enforces ID syntax (`"a-" + 24 lower-hex`) and full SHA-256 verification when `bytes` is
+ * non-null; fires all `arrived` renderer callbacks on the transition from metadata-only to
+ * bytes-present so GPU textures/meshes upload immediately.
+ */
 bool Assets::put(const AssetMeta& meta, std::shared_ptr<const Bytes> bytes, bool mine) {
   if (!validAssetId(meta.id)) return false;
   if (bytes && (bytes->size() != meta.bytes || sha256Hex(bytes->data(), bytes->size()) != meta.sha256)) return false;
@@ -470,6 +482,11 @@ const std::vector<std::string>& surfaceParts() {
   return *parts;
 }
 
+/**
+ * Map a symbolic surface target (`"road"`, `"walk"`, `"kerb"`, `"verge"`, `"all"`, `"ground"`,
+ * `"both"`) onto a `GroundMat` bitmask (`mats`) and terrain overlay flag (`terrain`) used by
+ * `TileManager::setSurfaces()` to selectively re-skin ground triangles inside a `SurfacePicture`.
+ */
 bool surfacePart(const std::string& on, uint32_t& mats, bool& terrain) {
   const auto bits = [](std::initializer_list<int> ids) {
     uint32_t b = 0;

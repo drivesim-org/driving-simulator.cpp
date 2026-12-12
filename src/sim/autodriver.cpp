@@ -6,6 +6,7 @@
 #include <cmath>
 #include <functional>
 
+#include "sim/emergency.h"
 #include "sim/jsmath.h"
 #include "world/goneroads.h"
 #include "world/types.h"
@@ -51,12 +52,12 @@ AutoDriver::AutoDriver(World& world_, SignalSystem& signals_, RuleMonitor& rules
   me.width = opts_.spec.width.value_or(1.79);
 }
 
-double AutoDriver::bendCap(Lane* lane, double from, Connector* next, const std::vector<Connector*>& route, double speed) {
+double AutoDriver::bendCap(Lane* lane, double from, Connector* next, const std::vector<Connector*>& route, double speed, double gripScale) {
   const double STEP = 6;
   /** the turn is measured over 2 × SPAN steps: a kink in the line of a road is a gentle bend, a hairpin is not */
   const int SPAN = 2;
-  const double pull = opts.truck ? 1.5 : 2.2;
-  const double ease = opts.truck ? 1.1 : 1.7;
+  const double pull = (opts.truck ? 1.5 : 2.2) * (0.20 + 0.80 * gripScale);
+  const double ease = (opts.truck ? 1.1 : 1.7) * (0.25 + 0.75 * gripScale);
   const double reach = jsMin(240, (speed * speed) / (2 * ease) + 45);
   const int n = static_cast<int>(jsMin(48, std::ceil(reach / STEP) + 2 * SPAN + 1));
   std::array<float, 2 * 48>& dir = bendDir;
@@ -112,6 +113,11 @@ void AutoDriver::reset() {
   yieldWait = 0;
   changeT = 0;
   netWait = 0;
+  gripEst = 1.0;
+  gripInit = false;
+  lastBendGrip = 1.0;
+  emSide = 0;
+  emBlockedT = 0;
   lastTurn = 0;
   lastNext = nullptr;
   haltLane = nullptr;
@@ -131,8 +137,38 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
   const bool TRUCK = opts.truck;
   const bool obey = opts.obey;
   const std::optional<RuleMonitor::Caps>& caps = *opts.caps;
-  const double TURN_SPEED = turnSpeed;
-  const double DECEL = decel;
+  // Live surface/tyre grip from wheels currently on the ground (rain, snow, black ice, gravel, worn tyres).
+  {
+    double gSum = 0;
+    int gCount = 0;
+    for (const WheelState& wh : v.wheels) {
+      if (wh.contact && std::isfinite(wh.grip) && wh.grip > 0) {
+        gSum += wh.grip;
+        gCount++;
+      }
+    }
+    if (gCount > 0) {
+      const double gRaw = clamp(gSum / gCount, 0.25, 1.0);
+      if (!gripInit) {
+        gripEst = gRaw;
+        gripInit = true;
+      } else {
+        const double tau = gRaw < gripEst ? 0.25 : 1.5;
+        const double alpha = 1.0 - std::exp(-jsMax(0.0, dt) / tau);
+        gripEst += (gRaw - gripEst) * alpha;
+      }
+    }
+  }
+  // Keep dry asphalt (>= 0.95) at exact 1.0 so dry driving stays unchanged.
+  const double gripScale = gripEst >= 0.95 ? 1.0 : clamp(gripEst, 0.25, 1.0);
+  const double TURN_SPEED = turnSpeed * (0.55 + 0.45 * gripScale);
+  const double DECEL = decel * (0.25 + 0.75 * gripScale);
+  const double PULL = (TRUCK ? 1.5 : 2.2) * (0.20 + 0.80 * gripScale);
+  const double AMBER_BRAKE = 3.0 * (0.35 + 0.65 * gripScale);
+  const double HEADWAY = 1.9 / std::sqrt(gripScale);
+  const double MIN_GAP = 3.0 + (1.0 - gripScale) * 2.5;
+  const double STOP_MARGIN = (TRUCK ? 1.8 : 1.2) + (1.0 - gripScale) * 1.2;
+  const double GRIP_MAX_V = gripScale < 0.60 ? (10.0 + ((gripScale - 0.25) / 0.35) * 14.0) : JS_INF;
   Lane* const lane = rules.laneNow();
   const double laneS = rules.laneFront();
   AutoRemark remark = "";
@@ -143,6 +179,8 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
   bool laneBlocked = false;
   /** moving over to another lane of the carriageway: -1 to the left, 1 to the right */
   int change = 0;
+  /** how many lanes across the carriageway the route's lane lies from the current one */
+  int laneHops = 0;
   // the lane to follow: the one the monitor has us in – or its neighbour, if the route goes on from that one
   Lane* path = lane;
   if (lane) {
@@ -157,11 +195,23 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       }
       if (rc) {
         next = rc;
-        path = rc->from;  // get in lane
+        // Move one lane at a time on 3+ lane roads so middle-lane traffic is always checked before crossing.
+        Lane* stepLane = rc->from;
+        const int diff = rc->from->idx - lane->idx;
+        laneHops = std::abs(diff);
+        if (laneHops > 1) {
+          const LaneGraph::EdgeLanes* el = rules.graph.edgeLanes[lane->edge->id];
+          if (el) {
+            const std::vector<Lane*>& list = lane->dir > 0 ? el->fwd : el->back;
+            const int stepIdx = lane->idx + (diff > 0 ? 1 : -1);
+            if (stepIdx >= 0 && static_cast<size_t>(stepIdx) < list.size() && list[static_cast<size_t>(stepIdx)]) stepLane = list[static_cast<size_t>(stepIdx)];
+          }
+        }
+        path = stepLane;  // get in lane
         // to which side: indicated, and looked over the shoulder, before the car moves over
-        change = (rc->from->off - lane->off) * lane->dir > 0 ? -1 : 1;
+        change = (stepLane->off - lane->off) * lane->dir > 0 ? -1 : 1;
         // … and only where there is room: nobody beside, nobody coming up from behind
-        if (traffic && !traffic->roomOn(*rc->from, laneS - FRONT, jsMax(0, v.speed), me.length)) {
+        if (traffic && !traffic->roomOn(*stepLane, laneS - FRONT, jsMax(0, v.speed), me.length)) {
           path = lane;
           laneBlocked = true;
         } else if (traffic && changeT < 1) {
@@ -213,6 +263,8 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
   const double la = tight ? jsMin(2.6 + speed * 0.45, 1.5 + next->len * 0.22) : 5 + speed * 0.9;
   double tx = mpos[0] - jsSin(v.yaw) * 5;
   double tz = mpos[2] - jsCos(v.yaw) * 5;
+  double aimTx = -jsSin(v.yaw);
+  double aimTz = -jsCos(v.yaw);
   double distToLine = JS_INF;
   bool mustStop = false;
   int turn = 0;
@@ -237,6 +289,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
     if (caps) a = jsMin(a, l.edge->cls <= MOTORWAY_LINK ? caps->motorway / 3.6 : (l.edge->flags & EF_URBAN) != 0 ? a : caps->rural / 3.6);
     if (l.edge->zone == 7) a = 1.7;
     if (l.edge->cls >= 13) a = jsMin(a, 6);
+    if (GRIP_MAX_V < a) a = GRIP_MAX_V;
     return a;
   };
   /** a stop on the way ahead (a light, a stop sign) is what holds the speed down: braked for firmly */
@@ -251,7 +304,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       // a lower limit on the road ahead (a sign, a zone, a car park) is reached at that speed,
       // not braked down to behind it – whoever follows would have to brake hard, too
       const double v2 = allowed(*l2);
-      if (v2 < out) out = jsMin(out, std::sqrt(v2 * v2 + 2 * (TRUCK ? 1.0 : 1.4) * jsMax(0, d + c->len - 2)));
+      if (v2 < out) out = jsMin(out, std::sqrt(v2 * v2 + 2 * ((TRUCK ? 1.0 : 1.4) * (0.25 + 0.75 * gripScale)) * jsMax(0, d + c->len - 2)));
       // a red light or a stop sign at the end of the lane behind it
       const Arm* a2 = l2->armTo;
       const double dStop = d + c->len + l2->stopAt;
@@ -259,14 +312,14 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       // (the green arrow beside it lets the car go on if it turns right there)
       const Connector* on2 = routeFrom(route, l2);
       const int sg2 = a2->sg < 0 || l2->to->sc < 0 || (on2 && on2->turn == TURN_RIGHT && signals.arrow(a2) == SIG_GREEN) ? static_cast<int>(SIG_GREEN) : signals.get(l2->to->sc, on2 ? a2->groupFor(on2->turn) : a2->sg);
-      const bool red = sg2 == SIG_RED || sg2 == SIG_RED_AMBER || (sg2 == SIG_AMBER && (speed * speed) / (2 * jsMax(dStop - 2.5, 0.5)) < 3);
+      const bool red = sg2 == SIG_RED || sg2 == SIG_RED_AMBER || (sg2 == SIG_AMBER && (speed * speed) / (2 * jsMax(dStop - 2.5, 0.5)) < AMBER_BRAKE);
       // (a line the front of the car has only just reached still counts: the car is not in the junction yet)
       if (obey && dStop > -0.6 && l2->to->arms.size() > 2 && (red || a2->role == ROLE_STOP)) {
         const double room = dStop - 2.5;
         // (A light right behind a junction: wait before it, do not creep up to the line – by the
         // time the car counts as being on that short lane, its front is at the line or past it.
         // A stop sign there is crept up to: the car has to get to its line to stop at it.)
-        const double cap2 = red && room < 0.3 ? 0 : std::sqrt(2 * (DECEL - 0.2) * jsMax(room, 0.3));
+        const double cap2 = red && room < 0.3 ? 0 : std::sqrt(2 * jsMax(0.35, DECEL - 0.2) * jsMax(room, 0.3));
         if (cap2 < out) {
           out = cap2;
           stopAhead = true;
@@ -299,7 +352,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
         const Connector* via = routeFrom(route, &l);
         if (via && l.to && l.armTo && *c.sc == l.to->sc && grp == l.armTo->lamp) grp = l.armTo->groupFor(via->turn);
         const int st = signals.get(*c.sc, grp);
-        stop = st == SIG_RED || st == SIG_RED_AMBER || (st == SIG_AMBER && (speed * speed) / (2 * jsMax(d, 0.5)) < 3);
+        stop = st == SIG_RED || st == SIG_RED_AMBER || (st == SIG_AMBER && (speed * speed) / (2 * jsMax(d, 0.5)) < AMBER_BRAKE);
         if (stop) remark = "red";
       }
       // people: whoever is on a crossing is let across, whatever the light says by now – and at
@@ -384,7 +437,9 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
     });
     tx = smp.x;
     tz = smp.z;
-    limit = next->turn == TURN_STRAIGHT ? jsMin(std::isfinite(next->to->limit) ? next->to->limit : 36, 14) : TURN_SPEED;
+    aimTx = smp.tx;
+    aimTz = smp.tz;
+    limit = next->turn == TURN_STRAIGHT ? jsMin(jsMin(std::isfinite(next->to->limit) ? next->to->limit : 36, 14), GRIP_MAX_V) : TURN_SPEED;
     // (measured as for the car, whose front is 2.14 m ahead of its middle)
     limit = preview(next, -proj.s - (FRONT - 2.14), limit);
     turn = lastTurn;
@@ -419,6 +474,8 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
     if (centre + la <= lane->len || next) {
       tx = smp.x;
       tz = smp.z;
+      aimTx = smp.tx;
+      aimTz = smp.tz;
     }
     limit = preview(next, jsMax(0, lane->len - laneS), limit);
     // roadworks and closures (src/sim/roadevents): their limit; the site light, the oncoming traffic at a narrowing, the end of a closed lane, a closed road
@@ -455,7 +512,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       if (obey && arm.sg >= 0 && node.sc >= 0) {
         const int st = signals.get(node.sc, arm.sg);
         if (st == SIG_RED || st == SIG_RED_AMBER) mustStop = true;
-        if (st == SIG_AMBER && (speed * speed) / (2 * jsMax(distToLine, 0.5)) < 3) mustStop = distToLine > 0;
+        if (st == SIG_AMBER && (speed * speed) / (2 * jsMax(distToLine, 0.5)) < AMBER_BRAKE) mustStop = distToLine > 0;
         if (mustStop) remark = "red";
       } else if (obey && arm.role == ROLE_STOP && stoppedFor < 1) {
         mustStop = true;
@@ -483,7 +540,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
           if (st != SIG_GREEN && distToLine < 40) remark = "arrow";
         } else {
           if (st == SIG_RED || st == SIG_RED_AMBER) mustStop = true;
-          if ((st == SIG_AMBER || arrow == SIG_AMBER) && (speed * speed) / (2 * jsMax(distToLine, 0.5)) < 3) mustStop = distToLine > 0;
+          if ((st == SIG_AMBER || arrow == SIG_AMBER) && (speed * speed) / (2 * jsMax(distToLine, 0.5)) < AMBER_BRAKE) mustStop = distToLine > 0;
           else if (arrow == SIG_AMBER) mustStop = false;
           if (mustStop) remark = "red";
         }
@@ -565,10 +622,14 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
     // the lane to get into is taken: hold back, and wait before the junction rather than push in
     if (laneBlocked) {
       limit = jsMin(limit, jsMax(3, speed - 1));
+      if (distToLine > 6) limit = jsMin(limit, std::sqrt(2 * DECEL * jsMax(0.0, distToLine - 6)));
       if (distToLine < 14) {
         mustStop = true;
         remark = "yield";
       }
+    } else if (laneHops >= 2 && distToLine < 65 && distToLine > 0) {
+      // Crossing several lanes before a junction: ease speed so each step has time for a shoulder check.
+      limit = jsMin(limit, jsMax(5.5, distToLine * 0.25));
     }
     // --- the place to halt at: on this lane, or passed already ---
     if (halt) {
@@ -634,12 +695,54 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       }
     }
   }
+  // --- emergency vehicles with blue lights and siren: pull over, Rettungsgasse, wait at junctions (§ 38, § 11 Abs. 2 StVO) ---
+  double curSide = 0;
+  if (lane) {
+    curSmp = lanePoint(*lane, clamp(laneS - FRONT, 0.0, lane->len), curSmp);
+    curSide = (mpos[0] - curSmp.x) * curSmp.tz - (mpos[2] - curSmp.z) * curSmp.tx;
+  }
+  Emergencies::WayAdvice emAdvice;
+  if (traffic && traffic->emergency && obey && (me.lane || me.conn)) {
+    emAdvice = traffic->emergency->adviceFor(me, curSide, emBlockedT, jsMax(1.8, DECEL * 2.0));
+  }
+  if (emAdvice.blockedBehind) emBlockedT += dt;
+  else emBlockedT = jsMax(0.0, emBlockedT - dt);
+  bool emStop = false;
+  if (emAdvice.active) {
+    if (emAdvice.cap < limit) limit = emAdvice.cap;
+    if (emAdvice.junctionHold) {
+      mustStop = true;
+      emStop = true;
+    } else if (emAdvice.wantsStop) {
+      emStop = true;
+      const bool pulledAside = std::abs(emAdvice.side) < 0.2 || std::abs(curSide - emAdvice.side) < 0.22 ||
+                               (curSide * emAdvice.side > 0 && std::abs(curSide) >= std::abs(emAdvice.side) * 0.72);
+      if (distToLine < 18 && distToLine > -1) {
+        limit = jsMin(limit, std::sqrt(2 * DECEL * jsMax(0.0, distToLine - 1.5)));
+      }
+      if (!pulledAside && !mustStop && !crossStop && distToLine > 5.0) {
+        // Real Ackermann steering needs forward motion to pull over to the kerb / Rettungsgasse before halting.
+        limit = jsMin(limit, 3.6);
+      } else {
+        limit = 0;
+        if (speed <= 1.2 || distToLine < 3.0) crossStop = true;
+      }
+    }
+    if (remark != "zebra" && remark != "halt" && remark != "closed") remark = emAdvice.corridor ? "corridor" : "emergency";
+  }
+  {
+    const double targetSide = emAdvice.active ? emAdvice.side : 0.0;
+    const double sideRate = emAdvice.active ? 2.5 : 0.9;
+    emSide += clamp(targetSide - emSide, -sideRate * dt, sideRate * dt);
+    if (!emAdvice.active && std::abs(emSide) < 0.01) emSide = 0;
+  }
+
   // --- whoever is ahead on the way: two seconds behind, and never faster than could be stopped ---
   /** it stands for a reason of the road (a line, a light, a crossing, the place to halt at) – not for what is in its way */
-  const bool held = mustStop || crossStop || halting;
+  const bool held = mustStop || crossStop || halting || emAdvice.active;
   double gap = JS_INF;
   if (traffic && (me.lane || me.conn)) {
-    Traffic::Ahead lead = traffic->aheadOf(me, jsMin(110, 18 + speed * 4));
+    Traffic::Ahead lead = traffic->aheadOf(me, jsMin(130, 18 + speed * (HEADWAY * 2.1)));
     // somebody standing half in the way who does not move either (he waits for us, we for him):
     // after a while, past him at a crawl
     if (lead.loose && lead.v < 0.3 && speed < 0.3 && lead.gap < 6) netWait += dt;
@@ -651,8 +754,8 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
     }
     gap = lead.gap;
     if (lead.gap < JS_INF) {
-      const double room = lead.gap - 3;
-      const double follow = lead.v + 0.45 * (room - 1.9 * speed);
+      const double room = lead.gap - MIN_GAP;
+      const double follow = lead.v + 0.45 * (room - HEADWAY * speed);
       const double stoppable = std::sqrt(lead.v * lead.v + 2 * (DECEL * 0.85) * jsMax(room, 0));
       const double cap = jsMax(0, jsMin(follow, stoppable));
       if (cap < limit) {
@@ -662,12 +765,19 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       if (lead.gap < 2.2) crossStop = true;
     }
   }
+  // If we wanted to roll forward gently to pull over for an emergency vehicle, halt instead if someone stands close ahead.
+  if (emAdvice.active && emAdvice.wantsStop && !emAdvice.junctionHold && gap < 5.0) {
+    limit = 0;
+    if (speed <= 1.2) crossStop = true;
+  }
   // --- something standing in the way that does not move: after a while round it, as the traffic does (src/sim/pastblock) ---
+  bool pastActive = false;
   if (traffic && obey && (me.lane || me.conn)) {
     traffic->passBy(me, dt, gap, held);
     past = me.past;
     const PastState* p = past.get();
     if (p && p->phase != "wait") {
+      pastActive = true;
       limit = jsMin(limit, p->cap);
       // (the point steered at: as far off the middle of the lane as the car will be there)
       const double o = offsetAt(*p, la);
@@ -678,15 +788,24 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
   } else {
     past = nullptr;
   }
+  if (emSide != 0 && !pastActive) {
+    // Offset aim point perpendicular to lane tangent (+ left, - right) to pull over or form a Rettungsgasse.
+    tx += aimTz * emSide;
+    tz -= aimTx * emSide;
+  }
   // changing lanes is announced like a turn: indicator on, a look over the shoulder, then over
   changeT = change != 0 ? changeT + dt : 0;
   double look = turn != 0 && jsMin(distToLine, ahead) < 25 ? (turn < 0 ? 1.6 : -1.6) : 0;
+  if (emAdvice.active && !emAdvice.junctionHold && std::abs(emAdvice.side) > 0.25 && std::abs(curSide - emAdvice.side) > 0.25 && speed > 0.4 && turn == 0) {
+    turn = emAdvice.side > 0 ? -1 : 1;
+  }
   if (turn != 0 && remark == "") remark = "turn";
   if (traffic && change != 0 && turn == 0) {
     turn = change;
     if (changeT < 1.6) look = change < 0 ? 1.6 : -1.6;
     if (remark == "") remark = "lane";
   }
+  if ((remark == "" || (remark == "red" && distToLine > 85)) && gripScale < 0.65 && speed > 1.0) remark = "slippery";
   // --- controls ---
   const double fx = -jsSin(v.yaw);
   const double fz = -jsCos(v.yaw);
@@ -697,14 +816,17 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
   const double curv = (2 * lat) / jsMax(dx * dx + dz * dz, 1);
   const double steer = jsMax(-1, jsMin(1, (jsAtan(spec.wheelbase * curv) / spec.maxWheelAngle) * (fwd > 0 ? 1 : 3)));
   // keep the lateral acceleration comfortable
-  const double vCurve = std::sqrt((TRUCK ? 1.5 : 2.2) / jsMax(std::abs(curv), 0.002));
+  const double vCurve = std::sqrt(PULL / jsMax(std::abs(curv), 0.002));
   // … and the bends further ahead are come up to at the speed they can be driven at (looked at a few times a second)
-  if (bendTick++ % 6 == 0) bendLimit = lane || next ? bendCap(lane, lane ? laneS - FRONT : connS, next, route, speed) : JS_INF;
+  if (bendTick++ % 6 == 0 || std::abs(gripScale - lastBendGrip) > 0.05) {
+    lastBendGrip = gripScale;
+    bendLimit = lane || next ? bendCap(lane, lane ? laneS - FRONT : connS, next, route, speed, gripScale) : JS_INF;
+  }
   const double vBend = bendLimit;
   double target = jsMin(jsMin(limit * 0.94, vCurve), vBend);
   double brake = 0;
   if (mustStop && distToLine > -1) {
-    const double d = jsMax(0, distToLine - (TRUCK ? 1.8 : 1.2));
+    const double d = jsMax(0, distToLine - STOP_MARGIN);
     target = jsMin(target, std::sqrt(2 * DECEL * d));
     if (d < 0.6) {
       target = 0;
@@ -720,14 +842,15 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
   double throttle = 0;
   const double err = target - v.speed;
   if (err > 0) {
-    throttle = jsMin(TRUCK ? 0.85 : 0.6, err * 0.35);
+    const double maxThr = (TRUCK ? 0.85 : 0.6) * (0.45 + 0.55 * gripScale);
+    throttle = jsMin(maxThr, err * 0.35);
   } else {
     // Braking for a line, for somebody in the way or at the destination is as firm as it takes;
     // easing off for a limit, a bend or a junction ahead stays gentle – whoever follows is not
     // made to brake hard, and a learner sees how early one lifts off.
     // (A bend that asks for less speed than the car has is braked for as firmly as it takes, too:
     // the way off a motorway does not wait.)
-    const bool firm = mustStop || crossStop || halting || stopAhead || gap < 40 || vCurve < limit * 0.94 || vBend < v.speed - 3 || err < -4;
+    const bool firm = mustStop || crossStop || halting || stopAhead || emStop || gap < 40 || vCurve < limit * 0.94 || vBend < v.speed - 3 || err < -4;
     const double most = firm ? 0.8 : (TRUCK ? 1.6 : 2.1) / (TRUCK ? 6.5 : 9.5);
     brake = jsMax(brake, jsMin(most, -err * 0.3));
   }
@@ -742,7 +865,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
   cmd.indicator = turn;
   cmd.look = look;
   cmd.remark = remark;
-  cmd.waiting = mustStop || crossStop || (gap < 12 && target < 0.3);
+  cmd.waiting = mustStop || crossStop || emStop || (gap < 12 && target < 0.3);
   cmd.arrived = atHalt && std::abs(v.speed) < 0.1;
   cmd.turnRound = turnRound && std::abs(v.speed) < 0.1 ? turnRound : nullptr;
   seen.next = next;

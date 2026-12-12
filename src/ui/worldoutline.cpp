@@ -273,6 +273,98 @@ const OutlineCountry* countryAt(const WorldOutline& outline, double x, double z)
   return nullptr;
 }
 
+const OutlineCountry* countryAtLatLon(const WorldOutline& outline, double latDeg, double lonDeg,
+                                      const WorldProjection& proj) {
+  const auto [x, z] = proj.latLonToWorld(latDeg, lonDeg);
+  return countryAt(outline, x, z);
+}
+
+WorldOutline reprojectWorldOutline(const WorldOutline& outline, const WorldProjection& fromProj,
+                                   const WorldProjection& toProj) {
+  if (outline.empty() || fromProj.kind == toProj.kind) return outline;
+  WorldOutline out;
+  out.tolerance = outline.tolerance;
+  out.farTolerance = outline.farTolerance;
+  auto mapVec = [&](const std::vector<double>& src) {
+    std::vector<double> dst;
+    dst.reserve(src.size());
+    for (size_t i = 0; i + 1 < src.size(); i += 2) {
+      const auto [lat, lon] = fromProj.worldToLatLon(src[i], src[i + 1]);
+      const auto [nx, nz] = toProj.latLonToWorld(lat, lon);
+      dst.push_back(nx);
+      dst.push_back(nz);
+    }
+    return dst;
+  };
+  bool haveOutBox = false;
+  auto expandBox = [&](std::array<double, 4>& acc, bool& init, const std::array<double, 4>& b) {
+    if (!init) {
+      acc = b;
+      init = true;
+    } else {
+      acc[0] = std::min(acc[0], b[0]);
+      acc[1] = std::min(acc[1], b[1]);
+      acc[2] = std::max(acc[2], b[2]);
+      acc[3] = std::max(acc[3], b[3]);
+    }
+  };
+  auto mapRing = [&](const OutlineRing& r) {
+    OutlineRing nr;
+    nr.hole = r.hole;
+    nr.xz = mapVec(r.xz);
+    nr.far = mapVec(r.far);
+    if (nr.xz.size() >= 2) nr.box = boxOf(nr.xz);
+    return nr;
+  };
+
+  out.countries.reserve(outline.countries.size());
+  for (const OutlineCountry& c : outline.countries) {
+    OutlineCountry nc;
+    nc.iso = c.iso;
+    nc.nameEn = c.nameEn;
+    nc.nameDe = c.nameDe;
+    const auto [llat, llon] = fromProj.worldToLatLon(c.labelX, c.labelZ);
+    const auto [lx, lz] = toProj.latLonToWorld(llat, llon);
+    nc.labelX = lx;
+    nc.labelZ = lz;
+    bool cInit = false;
+    nc.rings.reserve(c.rings.size());
+    for (const OutlineRing& r : c.rings) {
+      OutlineRing nr = mapRing(r);
+      if (!nr.xz.empty()) expandBox(nc.box, cInit, nr.box);
+      nc.rings.push_back(std::move(nr));
+    }
+    if (cInit) expandBox(out.box, haveOutBox, nc.box);
+    out.countries.push_back(std::move(nc));
+  }
+  out.lakes.reserve(outline.lakes.size());
+  for (const OutlineLake& l : outline.lakes) {
+    OutlineLake nl;
+    bool lInit = false;
+    nl.rings.reserve(l.rings.size());
+    for (const OutlineRing& r : l.rings) {
+      OutlineRing nr = mapRing(r);
+      if (!nr.xz.empty()) expandBox(nl.box, lInit, nr.box);
+      nl.rings.push_back(std::move(nr));
+    }
+    if (lInit) expandBox(out.box, haveOutBox, nl.box);
+    out.lakes.push_back(std::move(nl));
+  }
+  out.lines.reserve(outline.lines.size());
+  for (const OutlineLine& ln : outline.lines) {
+    OutlineLine nl;
+    nl.kind = ln.kind;
+    nl.xz = mapVec(ln.xz);
+    nl.far = mapVec(ln.far);
+    if (nl.xz.size() >= 2) {
+      nl.box = boxOf(nl.xz);
+      expandBox(out.box, haveOutBox, nl.box);
+    }
+    out.lines.push_back(std::move(nl));
+  }
+  return out;
+}
+
 const OutlineCountry* countryOfBox(const WorldOutline& outline, const std::array<double, 4>& box) {
   const auto at = [&](double u, double v) { return countryAt(outline, box[0] + u * (box[2] - box[0]), box[1] + v * (box[3] - box[1])); };
   // a region is a town and what lies around it: where its middle is, it belongs

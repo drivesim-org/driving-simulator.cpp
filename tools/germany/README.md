@@ -18,9 +18,16 @@ seamless 16 x 16 km macro-cell layout streamed by `MacroWorldManager` (`src/worl
   safe on both 64-bit native and 32-bit WebAssembly).
 - **Multi-Repo Hugging Face Shards**: `world.json` supports an optional `"shards"` array routing each
   macro-cell cleanly to regional HF Dataset repositories (`drivesim/map-assets`, `drivesim/world-pl`,
-  `drivesim/world-cz-sk`, `drivesim/world-by-ua`, `drivesim/world-ru-west`, `drivesim/world-ru-ural-siberia`),
-  plus per-cell ISO-2 `"countries"` tags (`DE`, `PL`, `CZ`, `BY`, `UA`, `RU`, ...) queried via
-  `MapSource::countryAt(x, z)`.
+  `drivesim/world-cz-sk`, `drivesim/world-baltics`, `drivesim/world-by-ua`, `drivesim/world-ru-west`,
+  `drivesim/world-ru-ural-siberia`), plus per-cell ISO-2 `"countries"` tags (`DE`, `PL`, `CZ`, `LT`, `LV`,
+  `EE`, `BY`, `UA`, `RU`, ...) queried via `MapSource::countryAt(x, z)`.
+- **Bounded Streaming & Offline Resilience**: `MacroWorldManager` and `RegionTiles` enforce an O(1) LRU tile
+  cache budget (`DEFAULT_STREAMING_CACHE_BYTES = 256 MiB`, strictly `<= 300 MB`), velocity-aware ahead
+  prefetching at `200 km/h` across country/shard borders, exponential-backoff offline recovery, and optional
+  local tile fallback hooks.
+- **Strict Eastern Cutoff (`5 deg E .. 82.5 deg E`)**: `pack-macro-cell.mjs`, `build-backbone.mjs`, and
+  `upload-hf.py` enforce `lon <= 82.5 deg E` by default in `lcc_eurasia` mode, covering Germany through
+  Western Siberia (Omsk, Barabinsk, Kochenevo western approach) while strictly excluding Novosibirsk city.
 
 ## Asset Layout (Hugging Face Datasets)
 
@@ -71,17 +78,20 @@ node tools/germany/build-backbone.mjs \
   --out /tmp/germany-out/backbone.bbn
 ```
 
-Accepts `net.bin(.gz)` (FSB1 `kind:"net"`) and `routes.json(.gz)`, filters to
-`CLS <= 7` (`motorway` through `secondary_link`), deduplicates overlapping regional ways,
-and stitches cross-region boundary portals cleanly.
+Accepts `net.bin(.gz)` (FSB1 `kind:"net"`), `routes.json(.gz)`, and geographic pan-Eurasian corridor JSON
+(`{ corridors: [{ name, cls, speed, points: [{ lat, lon }] }] }`) with `--projection lcc_eurasia --max-lon 82.5`,
+filters to `CLS <= 7` (`motorway` through `secondary_link`), deduplicates overlapping regional ways, and
+stitches cross-region boundary portals cleanly.
 
 ### 3. Verify integrity and upload to Hugging Face Datasets
 
-Dry-run verification (default safe preview, checks `world.json`, every `MTI1` record,
-every `tiles.tar` POSIX ustar header + Range byte slice, and `BBN1` header/CSR bounds):
+Dry-run verification (default safe preview, checks `world.json`, disjoint shard ownership, `<= 82.5 deg E`
+pan-Eurasian bounds, every `MTI1` record, every `tiles.tar` POSIX ustar header + Range byte slice, and `BBN1`
+header/CSR bounds):
 
 ```bash
 python3 tools/germany/upload-hf.py --dir /tmp/germany-out --dry-run
+python3 tools/germany/upload-hf.py --dir /tmp/germany-out --shard world-pl --dry-run
 ```
 
 Push validated assets to Hugging Face (requires `HF_TOKEN` and `huggingface_hub`):

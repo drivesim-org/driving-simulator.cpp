@@ -51,17 +51,38 @@ struct OffroadRigDef {
   int axles = 2;
   double winchForceN = 28000.0;
   double snorkelHeight = 1.65;
+  double fuelCapacityL = 110.0;
   int paintHex = 0x4b5c3e;
   VehicleSpec spec;
+};
+
+/** Named MudRunner timber / supply delivery stage along an off-road route. */
+struct OffroadStage {
+  std::string id;       // "loading" | "crossing" | "delivery"
+  std::string label;    // e.g. "Timber Loading Bay" | "Mud Creek Ford" | "Taiga Sawmill Delivery"
+  std::array<double, 3> pos{0.0, 0.0, 0.0};
+  bool refuelPad = false;
 };
 
 const std::vector<OffroadRigDef>& offroadRigs();
 const OffroadRigDef* findOffroadRig(const std::string& id);
 const std::vector<std::string>& offroadMaps();
 
+/** Vehicle-side winch attachment socket (MudRunner multi-point recovery: bumpers + side roll-rails). */
+enum class WinchSocket : uint8_t {
+  Front = 0,
+  Rear = 1,
+  Left = 2,
+  Right = 3,
+};
+
 struct WinchAnchor {
   double x = 0, y = 0, z = 0;
-  std::string kind = "tree";  // 'tree' | 'boulder' | 'post' | 'wreck'
+  std::string kind = "tree";  // 'tree' | 'sapling' | 'boulder' | 'post' | 'wreck'
+  double maxStrengthN = 45000.0;  // boulders ~65 kN, mature trees ~44 kN, young saplings ~16 kN
+  bool isSapling = false;         // true: bends under heavy winch pull and snaps/uproots if overloaded
+  bool uprooted = false;          // true once pulled out by the roots (cannot be re-attached)
+  double bendFrac = 0.0;          // 0..1 elastic bend buildup prior to uprooting
 };
 
 struct OffroadSprayEvent {
@@ -168,7 +189,9 @@ class OffroadTerrain : public Ground {
   std::vector<Cell> cells;
   std::vector<WinchAnchor> anchors;
   std::vector<std::array<double, 3>> checkpoints;
+  std::vector<OffroadStage> stages;
   double spawnX = 0.0, spawnY = 0.0, spawnZ = 0.0, spawnYaw = 0.0;
+  bool lowTirePressureActive = false;
 
   // Coarse terrain dirty rectangle
   bool meshDirty = true;
@@ -189,10 +212,14 @@ class OffroadTerrain : public Ground {
   std::vector<FracturedIceSlab> iceSlabs;
   bool iceSlabsDirty = false;
 
-  // Live belly-drag & high-centering telemetry from last step
+  // Live belly-drag, high-centering, multi-axle bogie & chassis twist telemetry from last step
   double lastBellyPenetration = 0.0;
   double lastBellyDragN = 0.0;
   bool lastHighCentered = false;
+  double lastMiddleAxleThrustN = 0.0;
+  double lastChassisTwistRad = 0.0;
+  double lastRutSteerResistN = 0.0;
+  double lastWaterSurfaceY = -10.0;
   std::array<float, 4> lastWheelSinkage{0.0f, 0.0f, 0.0f, 0.0f};
   std::array<float, 4> lastWheelMudCoat{0.0f, 0.0f, 0.0f, 0.0f};
   float lastBodyMudCoat = 0.0f;
@@ -238,9 +265,9 @@ class OffroadTerrain : public Ground {
   /** Step rigid-body buoyancy, tilt, water damping, and vehicle interaction for all fractured ice slabs. */
   void stepIceSlabs(Vehicle& v, double dt, std::vector<OffroadSprayEvent>* outSpray = nullptr);
 
-  /** Carve 15 cm voxel ruts, evaluate belly-drag, crack/simulate river ice, apply bog suction & buoyancy. */
+  /** Carve 15 cm voxel ruts, evaluate belly-drag, middle-axle bogie traction, tire air-down, crack/simulate river ice, apply bog suction & buoyancy. */
   void stepVehicleInteraction(Vehicle& v, double dt, double& outMaxRut, double& outWaterDepth, OffroadSurface& outDominantSurf, int& outIceCracks,
-                              std::vector<OffroadSprayEvent>* outSpray = nullptr);
+                              std::vector<OffroadSprayEvent>* outSpray = nullptr, int axles = 2, bool lowTirePressure = false);
 
   double worldX(int gx) const { return originX + (static_cast<double>(gx) - GRID_N * 0.5) * CELL_M; }
   double worldZ(int gz) const { return originZ + (static_cast<double>(gz) - GRID_N * 0.5) * CELL_M; }
@@ -267,17 +294,29 @@ class OffroadTerrain : public Ground {
 struct WinchState {
   bool attached = false;
   WinchAnchor anchor;
+  int anchorIndex = -1;
+  WinchSocket socket = WinchSocket::Front;
+  std::array<double, 3> attachWorld{0.0, 0.0, 0.0};
   double cableLength = 0.0;
   double maxRange = 26.0;
   double maxForceN = 32000.0;
   double currentTensionN = 0.0;
+  bool lastSnapUprooted = false;
 };
 
-/** Complete playable Off-Road session controller (terrain + winch + checkpoints + telemetry). */
+/** Compute world-space winch hook socket position on the vehicle chassis (`Front`/`Rear`/`Left`/`Right`). */
+std::array<double, 3> winchSocketWorldPos(const Vehicle& v, WinchSocket socket);
+
+/** Human-readable name for a winch socket ('FRONT' | 'REAR' | 'LEFT' | 'RIGHT'). */
+const char* winchSocketName(WinchSocket socket);
+
+/** Complete playable Off-Road session controller (terrain + multi-point winch + snorkel + multi-axle bogie + checkpoints). */
 class OffroadSession {
  public:
   bool active = false;
   std::string rigId = "offroad_4x4";
+  int rigAxles = 2;
+  double snorkelHeight = 1.68;
   OffroadTerrain terrain;
   WinchState winch;
   size_t nextCheckpoint = 0;
@@ -286,21 +325,54 @@ class OffroadSession {
   double currentWaterDepth = 0.0;
   OffroadSurface dominantSurface = OffroadSurface::Dirt;
   int iceCracksTotal = 0;
+  int saplingsUprootedTotal = 0;
   double bellyDragN = 0.0;
   bool highCentered = false;
+  double intakeWaterRatio = 0.0;   // 0 = dry, >0.70 = warning, >=1.0 = snorkel submerged!
+  double waterDamage = 0.0;        // 0..1 cumulative engine water ingress
+  bool hydroLocked = false;        // true once snorkel submerges long enough to stall engine
+  double chassisTwistRad = 0.0;    // live cross-axle frame flex angle (rad)
+  double middleAxleThrustN = 0.0;  // live driven bogie thrust for 6x6 / 8x8 rigs
+  bool lowTirePressure = false;    // CTIS air-down toggle: false = 2.4 bar (trail), true = 0.9 bar (mud)
+  double tirePressureBar = 2.4;    // live tire pressure readout (bar)
+  double fuelLiters = 220.0;       // current diesel tank level (L)
+  double fuelCapacityL = 220.0;    // tank capacity (L)
+  double fuelBurnLph = 0.0;        // live off-road fuel consumption rate (L/h)
+  bool cargoLoaded = false;        // true once timber / supplies loaded at Stage 0 bay
+  bool onRefuelPad = false;        // true when parked inside Loading Bay / Outpost refuel pad
+  std::string lastStageMessage;    // one-shot stage transition message for HUD toast
   std::array<float, 4> wheelCoating{0.0f, 0.0f, 0.0f, 0.0f};
   float bodyCoating = 0.0f;
 
   void start(const std::string& mapId, const std::string& rig, double ox, double oy, double oz);
   void stop();
 
-  /** Attach winch to the best forward anchor point within range (or detach if attached). Returns true if now attached. */
+  /** Attach winch using smart MudRunner socket selection (overturned -> side rail, reverse -> rear, normal -> front) or detach if attached. */
   bool toggleWinch(const Vehicle& v);
 
-  /** Step deformable voxel terrain, buoyant ice slabs, winch pull force, and checkpoint progression. */
+  /** Cycle to the next valid nearby anchor or explicit socket (`Front`/`Rear`/`Left`/`Right`) without detaching. */
+  bool cycleWinchAnchor(const Vehicle& v);
+
+  /** Attach winch explicitly from a chosen socket (`Front`/`Rear`/`Left`/`Right`) to the best anchor in that hemisphere. */
+  bool attachWinchSocket(const Vehicle& v, WinchSocket socket);
+
+  /** Find index of the best reachable anchor before attaching (for subtle target highlight ring), or -1 if none in range. */
+  int bestReachableAnchor(const Vehicle& v, WinchSocket* outSocket = nullptr) const;
+
+  /** Toggle MudRunner CTIS tire pressure air-down (HIGH 2.4 bar <-> LOW 0.9 bar). Returns new lowTirePressure state. */
+  bool toggleTirePressure();
+  void setTirePressure(bool low);
+
+  /** Active delivery stage metadata (or nullptr once all stages delivered). */
+  const OffroadStage* currentStage() const;
+
+  /** Clear hydro-lock water damage (e.g. on vehicle repair hotkey T or recovery) and top up emergency fuel. */
+  void drainEngineWater();
+
+  /** Step deformable voxel terrain, multi-axle bogies, buoyant ice slabs, off-center winch torque, sapling uprooting, snorkel hydro-lock, fuel & stages. */
   void step(Vehicle& v, bool winchPull, double dt, std::vector<OffroadSprayEvent>* outSpray = nullptr);
 
-  /** Live MudRunner-style HUD status line (`AWD · DIFF · LOW · WINCH · Mud · CP 1/3`). */
+  /** Live MudRunner-style HUD status line (`AWD · DIFF · LOW · 0.9bar · WINCH[FRONT] · Fuel · Stage 1/3`). */
   std::string statusLine(const Vehicle& v) const;
 };
 

@@ -205,6 +205,8 @@ struct Settings {
   bool showDriver = true;
   /** 3.0.0: compact vehicle tuning string (engine swap e.g. w8_40, spoiler, widebody, lowProfile, diffuser, exhaust, rideHeight, paint) */
   std::string tuning;
+  /** 3.0.0: damage & destruction mode ('off' | 'wear' | 'realistic'); default 'wear' (JBeam soft-body crush opt-in; Crash-Test always forces 'realistic') */
+  std::string damageMode = "wear";
   /** arcade driving (game/arcadedrive.h): the automatic gearbox, D and R by the pedals, no handbrake, the engine always running – none of it judged */
   bool arcadeDrive = false;
   /** the road physics off (sim/ground.h WorldGround.even): every road and land, in any weather, grips as dry asphalt */
@@ -330,6 +332,8 @@ struct Settings {
   double drawDistance = 1300;
   WheelMapping wheel;
   bool invertLookY = false;
+  /** 3.0.0: Free Mouse-Look – mouse movement rotates camera without holding LMB; hold Alt to show OS cursor for HUD/menus */
+  bool freeMouseLook = false;
   /**
    * Reality view: which street-level imagery services may be asked for
    * pictures of the place the car is at.  All off until the player says so –
@@ -393,6 +397,8 @@ struct Settings {
   std::string mapPack;
   /** the region: '' the site's own map, else the id of a region in map-assets (world/regions.ts) – loaded instead of the site's map */
   std::string region;
+  /** 3.0.0: optional user world seed override for Poly Haven building/tree distribution (0 = automatic deterministic seed from region) */
+  int worldSeed = 0;
   /** 2.0: the region has been chosen once – by the player, or by the first start's guess from the IP address (firstRegionByIp):
    *  an empty `region` is then the site's own map, chosen, and the guess is not made again */
   bool regionAsked = false;
@@ -493,6 +499,17 @@ inline double effectivePixelCap(const Settings& s) {
 inline bool effectiveWebglAntialias(const Settings& s) {
   if (!s.antialias) return false;
   return s.quality == "ultra" || s.quality == "nomercy" || s.quality == "custom";
+}
+
+/** 3.0.0: Sanitize damageMode ('off' | 'wear' | 'realistic', unknown -> 'wear'). */
+inline std::string sanitizeDamageMode(const std::string& mode) {
+  return (mode == "off" || mode == "wear" || mode == "realistic") ? mode : std::string("wear");
+}
+
+/** 3.0.0: Effective damage & destruction mode (Crash-Test always uses 'realistic' JBeam destruction). */
+inline std::string effectiveDamageMode(const Settings& s, bool crashTestActive) {
+  if (crashTestActive) return "realistic";
+  return sanitizeDamageMode(s.damageMode);
 }
 
 /**

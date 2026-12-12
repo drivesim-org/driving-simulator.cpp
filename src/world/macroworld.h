@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -38,6 +39,17 @@ inline constexpr double MACRO_SIZE = 16000.0;
 inline constexpr int MACRO_TILES = 32;
 /** Number of 4 km road chunks along each side of a macro-cell (4 x 4 = 16). */
 inline constexpr int MACRO_CHUNKS = 4;
+/** Pan-Eurasian seamless streaming domain: Western Europe (5 deg E) through Western Siberia (<= 82.5 deg E, excluding Novosibirsk). */
+inline constexpr double EURASIA_WEST_LIMIT_LON = 5.0;
+inline constexpr double EURASIA_EAST_LIMIT_LON = 82.5;
+/** Default streaming RAM budget for MacroWorldManager / RegionTiles LRU tile caches (256 MiB <= 300 MB). */
+inline constexpr size_t DEFAULT_STREAMING_CACHE_BYTES = 256u * 1024u * 1024u;
+inline constexpr size_t MAX_STREAMING_CACHE_BYTES = 300u * 1024u * 1024u;
+
+/** Whether WGS84 (latDeg, lonDeg) lies inside the supported pan-Eurasian corridor west of Novosibirsk (<= 82.5 deg E). */
+inline bool isInsideEurasiaDomain(double latDeg, double lonDeg) {
+  return latDeg >= 35.0 && latDeg <= 72.0 && lonDeg >= -12.0 && lonDeg <= EURASIA_EAST_LIMIT_LON;
+}
 
 /** Signed floor division (always rounds towards -infinity so remainder is in [0, d)). */
 inline int macroFloorDiv(int v, int d) {
@@ -194,6 +206,7 @@ class MacroWorldManager {
   };
 
   using FetchFn = std::function<Task<plat::Response>(plat::Request)>;
+  using OfflineFallbackFn = std::function<Task<std::optional<Bytes>>(std::string tileKey)>;
 
   explicit MacroWorldManager(MacroWorldManifest manifest);
   ~MacroWorldManager();
@@ -204,10 +217,26 @@ class MacroWorldManager {
   int loadRadius = 1;
   /** Eviction radius in macro-cells (default 2 -> evict beyond 2 cells / > 24 km). */
   int evictRadius = 2;
+  /** Hard LRU cap on tracked macro-cell index states (prevents leaks across teleports). */
+  size_t maxActiveCells = 25u;
+  /** Strict streaming RAM budget for LRU tile cache + active cell indexes (default 256 MiB <= 300 MB). */
+  size_t maxCacheBytes = DEFAULT_STREAMING_CACHE_BYTES;
+  /** Base retry cooldown (ms) after a transient offline / network error before retrying a macro-cell. */
+  double offlineRetryBaseMs = 2000.0;
+  /** Maximum retry cooldown (ms) for offline backoff. */
+  double offlineRetryMaxMs = 30000.0;
   /** Custom HTTP transport hook (defaults to plat::fetch when unset). */
   FetchFn fetch;
-  /** Total payload bytes fetched via tiles.idx and Range tile requests. */
+  /** Optional offline tile fallback hook invoked when HTTP fetch fails (status 0 or 5xx) and LRU misses. */
+  OfflineFallbackFn offlineFallback;
+  /** Total payload bytes fetched via tiles.mti/idx and Range tile requests. */
   double bytesFetched = 0.0;
+  /** LRU cache & resilience telemetry counters. */
+  size_t cacheHits = 0;
+  size_t cacheMisses = 0;
+  size_t evictedTiles = 0;
+  size_t evictedCells = 0;
+  size_t offlineFallbacks = 0;
 
   const MacroWorldManifest& manifest() const { return manifest_; }
   const std::string& baseUrl() const { return manifest_.baseUrl; }
@@ -235,21 +264,41 @@ class MacroWorldManager {
 
   /**
    * Update the active macro-cell window around world position (camX, camZ):
-   * evicts cells beyond `evictRadius` and starts lazy tiles.idx fetches ONLY
-   * for cells inside the `(2*loadRadius+1) x (2*loadRadius+1)` window.
+   * evicts cells beyond `evictRadius`, enforces the `maxActiveCells` LRU cap, and
+   * starts lazy tiles.mti/idx fetches ONLY for cells inside the `(2*loadRadius+1)^2` window.
    */
   void update(double camX, double camZ);
 
-  /** Lazily fetch and decode `m/<mx>_<mz>/tiles.idx` if not already loaded. */
+  /**
+   * Velocity-aware high-speed streaming update (e.g. crossing country/shard borders at 200 km/h):
+   * prefetches 1-2 cells ahead along (velX, velZ) when speed >= 25 m/s (90 km/h) so border
+   * crossings never stall while keeping memory strictly bounded by `maxCacheBytes` and `maxActiveCells`.
+   */
+  void update(double camX, double camZ, double velX, double velZ);
+
+  /** Lazily fetch and decode `m/<mx>_<mz>/tiles.mti` (or `tiles.idx`) if not already loaded. */
   Task<bool> ensureCell(int mx, int mz);
 
   /** Inspect currently tracked/loaded cells (for diagnostics and tests). */
   bool isCellActive(int mx, int mz) const;
   bool isCellReady(int mx, int mz) const;
   bool isCellMissing(int mx, int mz) const;
+  bool isCellOffline(int mx, int mz) const;
   size_t activeCellCount() const { return cells_.size(); }
   size_t readyCellCount() const;
   std::vector<std::pair<int, int>> activeCells() const;
+
+  /** Clear offline retry cooldowns immediately (e.g. when network connectivity is restored). */
+  void clearOfflineFailures();
+
+  /** Bounded LRU tile cache inspection and management (always enforces <= maxCacheBytes). */
+  size_t cachedTileCount() const { return tileCacheMap_.size(); }
+  size_t cachedTileBytes() const { return cachedTileBytes_; }
+  size_t cellIndexBytes() const;
+  size_t totalMemoryBytes() const { return cachedTileBytes_ + cellIndexBytes(); }
+  bool hasCachedTile(const std::string& tileKey) const { return tileCacheMap_.count(tileKey) > 0; }
+  void pruneCache();
+  void clearCache();
 
   /** Fetch the raw bytes of the Tier-1 backbone file declared in the manifest (`backboneUrl()`). */
   Task<std::optional<Bytes>> fetchBackboneBytes();
@@ -268,19 +317,35 @@ class MacroWorldManager {
 
  private:
   struct CellState {
-    enum class Status { Loading, Ready, Missing };
+    enum class Status { Loading, Ready, Missing, Offline };
     int mx = 0;
     int mz = 0;
     Status status = Status::Loading;
     MacroTileIndex index;
     Task<bool> loadTask;
+    uint64_t lastTouch = 0;
+    int failCount = 0;
+    double retryAfterMs = 0.0;
+  };
+
+  struct CachedTile {
+    std::string key;
+    Bytes data;
   };
 
   Task<plat::Response> doFetch(plat::Request req);
+  Task<plat::Response> fetchOfflineOrError(std::string tileKey, int errStatus);
   Task<bool> loadCellIndex(int mx, int mz, std::string key);
+  void touchCell(CellState& st);
+  void enforceCellCap(int protectMx, int protectMz, bool hasProtect);
+  void cacheTileInsert(const std::string& tileKey, const Bytes& data);
 
   MacroWorldManifest manifest_;
   std::unordered_map<std::string, CellState> cells_;
+  uint64_t lruClock_ = 0;
+  std::list<CachedTile> tileCacheLru_;
+  std::unordered_map<std::string, std::list<CachedTile>::iterator> tileCacheMap_;
+  size_t cachedTileBytes_ = 0;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

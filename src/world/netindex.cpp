@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/netindex.ts @ v1.7.7
-/** The road network of the whole map made searchable by place (see netindex.h). */
+/**
+ * Implementation of `NetIndex` (`world/netindex.h`): cooperative async build yielding between
+ * `routeGraphOfNet()` and `mainWays()` (`plat::sleep(0)`), 1 km AABB grid population (`fill()`),
+ * and quarter-metre polyline projection for nearest-road queries (`nearest`, `nearestMany`).
+ */
 #include "world/netindex.h"
 
 #include <algorithm>
@@ -25,6 +29,11 @@ NetIndex::NetIndex(std::shared_ptr<const NetData> net_, RouteGraph graph_) : net
 
 NetIndex::NetIndex(std::shared_ptr<const NetData> net_, RouteGraph graph_, std::vector<uint8_t> main_) : net(std::move(net_)), graph(std::move(graph_)), main(std::move(main_)) { fill(); }
 
+/**
+ * Walk every edge's decoded `POLY_UNIT` (0.25 m) polyline to compute its XZ bounding box and
+ * insert the edge ID into every overlapped 1 km cell of `cells_` (and `bigCells_` when
+ * `edgeCls[e] <= 9`, i.e., motorway through tertiary_link).
+ */
 void NetIndex::fill() {
   const NetData& net = *this->net;
   const size_t E = net.edgeA.size();

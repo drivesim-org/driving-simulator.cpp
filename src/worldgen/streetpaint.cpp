@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/streetpaint.ts @ v1.7.7 (+17)
+/**
+ * @file streetpaint.cpp
+ * @brief Implementation of traffic-calming paint, kerb build-outs, flush mouths, road text, and cycle crossings.
+ *
+ * All surface paint runs in each edge's curvilinear `(station, offset)` frame via `Painter` and
+ * is lifted by `LIFT = 0.018 m` above `World::edgeY` (+ `calmLift` on carriageways) or
+ * `World::planeY`. Red bus-lane undercoats sit slightly lower (`LIFT * 0.6`) so white `"BUS"`
+ * letters and boundary lines render cleanly on top without Z-fighting; dashed cycle-crossing
+ * borders similarly sit `0.004 m` above the red crossing fill.
+ */
 #include "worldgen/streetpaint.h"
 
 #include <algorithm>
@@ -23,13 +33,15 @@ namespace fs::gen {
 
 namespace {
 
+/** Standard vertical paint lift (m) matching `RoadMesher::PAINT_LIFT`. */
 const double LIFT = 0.018;
 using P3 = std::array<double, 3>;
+/** Vertex RGB for red beacon bands, white beacon bands, and build-out shrub volumes. */
 const std::vector<double> RED = {196, 36, 32};
 const std::vector<double> WHITE = {236, 236, 230};
 const std::vector<double> SHRUB = {62, 96, 46};
 
-/** A point on a road's surface at station s and offset (+ left of a→b), with the lift of tables on the carriageway. */
+/** Evaluates a 3D road-surface point at `(s, off)` (+ = left of a->b) lifted by `lift` plus `calmLift` when on the carriageway. */
 P3 onRoad(World& world, const Edge& e, double s, double off, double lift = LIFT) {
   PolySample tmp;
   samplePolyline(e.pl, s, tmp);
@@ -41,7 +53,11 @@ P3 onRoad(World& world, const Edge& e, double s, double off, double lift = LIFT)
 
 void push(std::vector<double>& out, const P3& p) { out.insert(out.end(), p.begin(), p.end()); }
 
-/** Paint in a road's own frame of station and offset. */
+/**
+ * Helper emitting `Layer::mark` quads and convex polygons in an edge's `(station, offset)` frame.
+ * Lines are automatically subdivided every `0.5 m` on traffic-calmed edges and `2.5 m` elsewhere
+ * so strokes follow road curvature and vertical calming ramps closely.
+ */
 class Painter {
  public:
   int quads = 0;
@@ -91,6 +107,10 @@ class Painter {
 using Glyph = std::vector<std::vector<std::array<double, 2>>>;
 const std::vector<std::array<double, 2>> BOX = {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0, 0}};
 
+/**
+ * Returns the static single-stroke uppercase block-letter font (`0-9`, `A-Z`) defined on the
+ * unit cell `[0, 1] x [0, 1]` for road-surface markings (`texts()` and `busLanePaint()`).
+ */
 const std::unordered_map<char, Glyph>& glyphs() {
   static const auto* g = new std::unordered_map<char, Glyph>{
       {'0', {BOX}},
@@ -199,7 +219,10 @@ double laneMiddle(const Edge& e, int side) {
   return e.width / 2 - margin - e.laneW / 2;
 }
 
-/** A number in [0, 1) from two integers. */
+/**
+ * Deterministic 32-bit hash in `[0, 1)` matching JS `Math.imul` wraparound semantics, used to
+ * vary planted build-out tree/shrub heights consistently across rebuilds.
+ */
 double mix(int32_t a, int32_t b) {
   // (b + 0x632be5ab wraps as the original's number does when Math.imul takes it)
   const int32_t bb = static_cast<int32_t>(static_cast<uint32_t>(static_cast<int64_t>(b) + 0x632be5abLL));
@@ -234,7 +257,17 @@ void beacon(TileSet& ts, double x, double y, double z) {
   for (int k = 0; k < 4; k++) box(ts, foot, k * 0.25, (k + 1) * 0.25, k % 2 == 0 ? RED : WHITE);
 }
 
-/** Kerbed, planted build-outs of chokers and chicanes, with a small tree and their beacons. */
+/**
+ * Emits 3D kerbed build-out beds (`Edge::narrow`) for chokers and chicanes.
+ *
+ * Each build-out creates:
+ * - A kerbed `GM_VERGE` prism via `kerbedBox` extending `nb.depth` inward from the kerb.
+ * - A low `0.55 m` shrub volume when wide/long enough (`depth >= 0.9 m`, length `>= 2.5 m`) and
+ *   not flagged `BO_BARE`.
+ * - A tree or bush record appended to `TileData::trees` (demoted to a shrub unless trunk offset
+ *   clears the outer lane center by `POST_CLEAR + 0.1 m` to prevent lane intrusion).
+ * - A 1 m red-and-white striped beacon post on the nose when `BO_BEACON` is set.
+ */
 int buildOuts(World& world, TileSet& ts, const Edge& e) {
   int n = 0;
   if (!e.narrow) return 0;
@@ -279,7 +312,13 @@ int buildOuts(World& world, TileSet& ts, const Edge& e) {
   return n;
 }
 
-/** The pavement running on across the mouth of a road that meets a junction over a lowered kerb. */
+/**
+ * Emits continuous-pavement crossings across side-road arms flagged `flushMouth(arm)`.
+ *
+ * Runs the neighbouring main road's sidewalk material across the side-road entrance at a lowered
+ * `LOW = 0.03 m` kerb height over depth `d = min(4, max(prev.swL, next.swR))`, followed by a
+ * `0.4 m` ramp descending back to the minor carriageway (`+0.005 m`).
+ */
 int mouthBands(World& world, TileSet& ts, const Node& n) {
   int count = 0;
   const std::vector<Arm*>& arms = n.arms;
@@ -338,6 +377,10 @@ void zigzag(Painter& p, const Edge& e, double a, double b, int side) {
   p.line(e, start + (n - 1) * step, side * ((n - 2) % 2 ? inner : outer), start + n * step + 0.06, side * outer, 0.12);
 }
 
+/**
+ * Emits German Zeichen 299 no-stopping/no-parking zigzag runs along full edges (`Edge::zigzag`)
+ * and explicit `[s0, s1, sideMask]` intervals (`Edge::zigzagRuns`) where bit 1 = left, bit 2 = right.
+ */
 int zigzags(Painter& p, const Edge& e) {
   if (!e.zigzag && e.zigzagRuns.empty()) return 0;
   const double s0 = e.cutA + 0.5;
@@ -357,7 +400,11 @@ int zigzags(Painter& p, const Edge& e) {
   return n;
 }
 
-/** Text painted in the lanes of a road. */
+/**
+ * Emits painted block-letter lane texts (`Edge::roadTexts`), automatically compressing letter
+ * cell/gap widths to fit within the directional lane width (clamped to `3.6 m - 0.5 m` margin)
+ * and orienting characters to read upright for traffic traveling in `dir`.
+ */
 int texts(Painter& p, const Edge& e) {
   if (e.roadTexts.empty()) return 0;
   const LaneOffsets lo = lanesOf(e);
@@ -449,7 +496,14 @@ P3 armSidePoint(World& world, const Arm& arm, double off) {
   return {x, world.planeY(*arm.node, x, z) + LIFT, z};
 }
 
-/** Cycle crossings over the mouths between the two arms of a road whose cycle lanes go on through a junction. */
+/**
+ * Emits cycle crossings (`Radfahrerfurt`) across multi-arm junctions.
+ *
+ * Scans pairs of opposite arms (`|wrap2Pi(q.ang - p.ang) - pi| <= 0.5 rad`) separated on `p`'s
+ * left by at least one genuine side road (ignoring `mouth` and `EF_MINOR_SERVICE` driveways).
+ * When both arms carry `CYCLE_LANE`, spans a `2..40 m` crossing quad (red `GM_CYCLE` when either
+ * arm is colored red) flanked by `0.5 m / 0.2 m` dashed white borders lifted `+0.004 m` above it.
+ */
 int cycleCrossings(World& world, TileSet& ts, const Node& n) {
   const std::vector<Arm*>& arms = n.arms;
   if (arms.size() < 3) return 0;

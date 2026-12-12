@@ -277,6 +277,38 @@ int main() {
     assert(r.vehicle == d.vehicle && r.volume == d.volume && r.graphics == d.graphics && r.quality == d.quality && !r.reality.panoramax && r.reality.aerial && !r.speech);
   }
 
+  // --- 3.0.0: damageMode ('off' | 'wear' | 'realistic'), default 'wear', sanitization & Crash-Test override ---
+  {
+    assert(DEFAULT_SETTINGS().damageMode == "wear");
+    for (const std::string& mode : {std::string("off"), std::string("wear"), std::string("realistic")}) {
+      Settings s = DEFAULT_SETTINGS();
+      s.damageMode = mode;
+      storage();
+      assert(saveSettings(s));
+      if (mode == "wear") {
+        assert(!stored().has("damageMode"));
+      } else {
+        assert(stored().has("damageMode") && stored().at("damageMode").str == mode);
+      }
+      const Settings back = loadSettings();
+      assert(back.damageMode == mode);
+      assert(effectiveDamageMode(back, false) == mode);
+      assert(effectiveDamageMode(back, true) == "realistic");
+    }
+    // Invalid values sanitize to default "wear"
+    for (const char* bad : {R"({"version":3,"damageMode":"invalid"})", R"({"version":3,"damageMode":""})", R"({"version":3,"damageMode":42})"}) {
+      storage(KEY, bad);
+      assert(loadSettings().damageMode == "wear");
+    }
+    assert(sanitizeDamageMode("off") == "off");
+    assert(sanitizeDamageMode("wear") == "wear");
+    assert(sanitizeDamageMode("realistic") == "realistic");
+    assert(sanitizeDamageMode("bogus") == "wear");
+    Settings custom = DEFAULT_SETTINGS();
+    custom.damageMode = "realistic";
+    assert(resetSettings(custom).damageMode == "wear");
+  }
+
   storage();
   std::printf("game_settings_test: ok\n");
   return 0;

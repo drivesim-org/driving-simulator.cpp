@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/vehicle/spec.ts @ v1.7.7
+/**
+ * @file src/sim/vehicle/spec.h
+ * @brief Baseline road-vehicle physics specifications (`COMPACT_CAR`, `TRUCK`)
+ *        and engine power-scaling utilities.
+ *
+ * Serves as the foundation for all other road-vehicle presets:
+ *  - `sim/vehicle/fleet.h` derives `BUS`, `LIGHT_TRUCK`, `MINIBUS`, `TRACTOR`,
+ *    and `MOTORCYCLE` from `TRUCK` and `COMPACT_CAR`.
+ *  - `sim/vehicle/carmodels.cpp` scales `COMPACT_CAR` suspension, brake, and
+ *    inertia baselines to 1990s European passenger car data sheets.
+ *  - `src/game/vehicles.cpp` invokes `withPower()`, `atPower()`, and
+ *    `peakPowerPs()` when constructing player vehicle specs from user settings.
+ */
 #pragma once
 
 #include "sim/vehicle/types.h"
@@ -98,28 +111,47 @@ inline const VehicleSpec COMPACT_CAR_AUTOMATIC = [] {
   return s;
 }();
 
-/** Rated power of the base engine in PS (110 kW). */
+/**
+ * Rated peak power of the baseline `COMPACT_CAR` engine in metric horsepower
+ * (PS; `150 PS ≈ 110.3 kW`, `1 PS = 735.5 W`).
+ */
 inline constexpr double BASE_POWER_PS = 150;
 
 /**
- * The same car with a weaker or stronger engine: the torque curve is scaled
- * to the rated power.  Small engines keep most of their torque just above
- * idle (as small turbo engines do), so that pulling away with the clutch
- * stays as easy as before.
+ * Scales a `COMPACT_CAR`-derived specification to a target engine power (`ps`).
+ *
+ * Uses `k = ps / BASE_POWER_PS` relative to the 150 PS baseline. Below 1900 rpm,
+ * downsized engines retain a minimum low-end torque floor
+ * (`low = max(k, min(1, 0.45 + 0.55 * k))`) blended linearly across
+ * `1000..1900 rpm` to mimic small-turbo off-idle drivability during clutch
+ * launch. Upsizes `clutchTorque` to at least `1.1 * k * base` so stronger
+ * tunes do not slip the clutch.
+ *
+ * Callers: `src/game/vehicles.cpp` (class-B compact car).
  */
 VehicleSpec withPower(const VehicleSpec& spec, double ps);
 
-/** The highest power of an engine along its torque curve (PS). */
+/**
+ * Computes the peak mechanical power along `spec.torqueCurve` in metric
+ * horsepower (PS): `max_i (T_i * rpm_i * pi / 30) / 735.5`.
+ *
+ * Callers: `atPower()`, `src/game/vehicles.cpp`, `src/game/game_drive.cpp`.
+ */
 double peakPowerPs(const VehicleSpec& spec);
 
 /**
- * Any vehicle with another engine of its kind: the whole torque curve scaled
- * to the power asked for (PS) and the clutch made to hold it.  With an
- * automatic gearbox a weaker engine gets a converter that takes its torque at
- * the same engine speed as before (or it would be held down and stall); a
- * stronger one keeps the converter – it then slips up to a higher speed, but
- * at idle it pulls no harder than before, so that the brake still holds the
- * vehicle at a red light.
+ * Scales any `VehicleSpec`'s engine curve to a requested rated power (`ps`),
+ * normalized against its own `peakPowerPs(spec)`.
+ *
+ * - For stronger engines (`k > 1`), torque stays unchanged at idle (`<= 1.3 * idleRpm`)
+ *   and ramps to `k` by `2.0 * idleRpm`, keeping automatic idle creep bounded so
+ *   service brakes still hold the vehicle cleanly at traffic lights.
+ * - Upsizes `clutchTorque` to `max(base, base * k * 1.1)`.
+ * - For automatic gearboxes, scales the hydrodynamic converter capacity factor
+ *   down by `min(1.0, k)` so downsized engines are not bogged down and stalled
+ *   at idle, while keeping the original converter for higher-power engines.
+ *
+ * Callers: `carModelSpec()`, `src/game/vehicles.cpp` (trucks, buses, tractors).
  */
 VehicleSpec atPower(const VehicleSpec& spec, double ps);
 
@@ -214,11 +246,21 @@ inline const VehicleSpec TRUCK = {
     .auto_ = VehicleSpec::Auto{.up = {1250, 2000}, .down = {850, 1250}, .kickdownRpm = 1750, .lockOmega = 85, .converter = 0.05},
 };
 
-/** Where the trailer coupling of the truck is: metres behind the rear axle, and above the ground. */
+/**
+ * Geometry of a tow vehicle's trailer drawbar coupling point relative to the
+ * rear axle and ground plane (m).
+ *
+ * Consumed by `Trailer::hitchWorld()` (`src/sim/trailer.cpp`) to place the
+ * drawbar joint in world space and by `src/render/truck.cpp` to position the
+ * physical coupling jaw and trailer drawbar beam.
+ */
 struct TruckHitch {
+  /** Longitudinal overhang rearward from the rear axle centreline (m, +Z body). */
   double behindRearAxle;
+  /** Vertical elevation of the coupling pin above the rest ground plane (m, +Y). */
   double height;
 };
+/** Standard Class-CE 12 t distribution truck hitch geometry (1.70 m aft, 0.85 m high). */
 inline constexpr TruckHitch TRUCK_HITCH = {.behindRearAxle = 1.7, .height = 0.85};
 
 }  // namespace fs

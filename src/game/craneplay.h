@@ -38,6 +38,7 @@
 namespace fs {
 
 class GameAudio;
+class Soundscape300;
 class Input;
 struct Controls;
 class CraneModel;
@@ -67,6 +68,7 @@ struct CraneHost {
   WorldGround* ground = nullptr;
   Input* input = nullptr;
   GameAudio* audio = nullptr;
+  Soundscape300* soundscape = nullptr;
   /** the rail traffic system */
   RailTraffic* rail = nullptr;
   /** the road traffic system */

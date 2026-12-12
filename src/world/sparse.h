@@ -1,15 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Two things the original leans on that C++ does not bring along:
+ * Sparse 64-bit-indexed ownership container (`Sparse<T>`) and insertion-ordered pointer
+ * set (`OrderedSet<T>`), providing the core data-structure semantics relied upon by the
+ * runtime road network and signal system.
  *
- *  - an array of objects by their number, with gaps – `world.edges[id]` is undefined where
- *    the map is not loaded, and beyond the end of the array: `Sparse<T>`.  It owns its
- *    objects; each keeps its address for as long as it lives.
- *    Backed by a hash-paged 4096-slot directory (`unordered_map` + ordered `livePages_`
- *    index + 1-entry hot-page cache) so pan-Eurasian macro-cell global IDs up to 2^53 use
- *    < 100 KB directory overhead while preserving O(1) lookups and exact ascending iteration.
- *  - a Set that is gone through in the order things were put into it: `OrderedSet<T>`
- *    (the lanes of a network get their numbers in that order).
+ * Pipeline role & callers:
+ * - `world/world.h` stores `World::nodes` (`Sparse<Node>`) and `World::edges` (`Sparse<Edge>`).
+ * - `world/lanes.h` stores `LaneGraph::lanes` (`Sparse<Lane>`) and uses `OrderedSet<Node>` /
+ *   `OrderedSet<Edge>` when deterministically assigning lane IDs during incremental chunk updates.
+ * - `sim/signals.h` stores `SignalController` entries in `Sparse<SignalController>`.
+ *
+ * Why hash-paged 4096-slot pages (instead of a flat `std::vector`):
+ * - In pan-Eurasian macro-world streaming, global node/edge IDs pack a macro-cell index in
+ *   high bits (up to 2^53), creating vast empty ID ranges between loaded regions.
+ * - `Sparse<T>` splits the 64-bit key `k` into page index `pi = k >> 12` and in-page slot
+ *   `si = k & 0xFFF` (4,096 `std::unique_ptr<T>` slots per `Page`).
+ * - A 1-entry hot-page cache (`lastPi_`, `lastPage_`) keeps sequential and local-chunk lookups
+ *   O(1) without hashing; `livePages_` (`std::set<uint64_t>`) preserves strict ascending ID
+ *   iteration order while skipping empty pages; pages are freed automatically as soon as
+ *   `page->used` drops back to zero.
+ * - Pointer stability invariant: each element is heap-allocated behind `std::unique_ptr<T>`,
+ *   so raw `Node*` / `Edge*` / `Lane*` pointers held across `sim/`, `render/`, and `editor/`
+ *   remain valid for the full lifetime of the object, regardless of insertions elsewhere.
  */
 #pragma once
 
@@ -26,13 +38,32 @@
 
 namespace fs {
 
+/**
+ * Owning sparse associative array indexed by non-negative 64-bit integer IDs (`int64_t`).
+ *
+ * Key decomposition:
+ * - `PAGE_SHIFT = 12` -> `PAGE_SIZE = 4096` slots per page (`PAGE_MASK = 0xFFF`).
+ * - Given `i >= 0`, `pi = uint64_t(i) >> 12` selects the page in `pages_`, and
+ *   `si = uint64_t(i) & 0xFFF` indexes `Page::slots[si]`.
+ *
+ * Performance & memory invariants:
+ * - Lookup (`operator[]`): O(1) fast path when `pi == lastPi_` (mutable 1-entry cache),
+ *   else single hash probe in `pages_`. Returns `nullptr` for negative or absent IDs.
+ * - Memory reclamation: both `set(i, nullptr)` and `take(i)` decrement `page->used` and
+ *   immediately erase the `Page` from `pages_` and `livePages_` (and invalidate the hot-page
+ *   cache) when `page->used == 0`, preventing page leaks during long continental drives.
+ * - Move semantics: transfers ownership cleanly and resets `other.lastPi_` to `UINT64_MAX`
+ *   so moved-from instances never dereference stale page pointers.
+ */
 template <class T>
 class Sparse {
  public:
+  /** Bit shift and dimensions of each fixed-size 4096-slot sparse directory page. */
   static constexpr size_t PAGE_SHIFT = 12;
   static constexpr size_t PAGE_SIZE = size_t{1} << PAGE_SHIFT;
   static constexpr size_t PAGE_MASK = PAGE_SIZE - 1;
 
+  /** One 4096-entry page; automatically reclaimed when `used` reaches 0. */
   struct Page {
     std::array<std::unique_ptr<T>, PAGE_SIZE> slots{};
     size_t used = 0;
@@ -69,7 +100,10 @@ class Sparse {
     return *this;
   }
 
-  /** `a[i]`: the object, or null where there is none (also beyond the end) */
+  /**
+   * Look up element at 64-bit index `i`, returning `nullptr` if `i < 0`, page unallocated,
+   * or slot empty. Updates the mutable 1-entry hot-page cache on hash hits.
+   */
   T* operator[](int64_t i) const {
     if (i < 0) return nullptr;
     const uint64_t k = static_cast<uint64_t>(i);
@@ -94,7 +128,15 @@ class Sparse {
     return dirBytes + pages_.size() * sizeof(Page);
   }
 
-  /** `a[i] = object`; returns it (allocates a page only for non-null entries, frees page when empty) */
+  /**
+   * Insert or replace the owned object at index `i` (or erase it when `object == nullptr`).
+   *
+   * - Updates the monotonic high-water mark `size_ = max(size_, i + 1)` even for null writes,
+   *   mirroring JS sparse array `length` semantics on 64-bit IDs.
+   * - Allocates a new 4096-slot `Page` only on non-null insertion; frees the page immediately
+   *   if a null write empties its last live slot.
+   * - Returns the raw stable pointer to the stored object, or `nullptr` if `i < 0` or cleared.
+   */
   T* set(int64_t i, std::unique_ptr<T> object) {
     if (i < 0) return nullptr;
     const uint64_t k = static_cast<uint64_t>(i);
@@ -143,7 +185,14 @@ class Sparse {
     return slot.get();
   }
 
-  /** `delete a[i]`: the place is empty again; whoever still looks at the object keeps it alive with what is handed back */
+  /**
+   * Detach and return ownership of the object at index `i` (`delete a[i]`), reclaiming the
+   * enclosing page if it becomes empty.
+   *
+   * Used by `World::remove()` to transfer removed `Node`/`Edge` instances into a deferred
+   * graveyard (`removed_`) so subscribers notified of chunk eviction can still read their
+   * fields safely until the next `remove()` call.
+   */
   std::unique_ptr<T> take(int64_t i) {
     if (i < 0) return nullptr;
     const uint64_t k = static_cast<uint64_t>(i);
@@ -167,7 +216,12 @@ class Sparse {
     return out;
   }
 
-  /** `for (const x of a)`: every live object in ascending index order, skipping unallocated pages and empty slots */
+  /**
+   * Forward iterator traversing every non-null `T*` in strict ascending index order.
+   *
+   * Walks `livePages_` (`std::set<uint64_t>`) in sorted page-number order and scans
+   * `slots[0..4095]` within each live page, skipping unallocated ID gaps in O(live pages).
+   */
   class iterator {
    public:
     using iterator_category = std::forward_iterator_tag;
@@ -232,7 +286,13 @@ class Sparse {
   mutable Page* lastPage_ = nullptr;
 };
 
-/** A `Set` of objects (by their address), gone through in the order they were added. */
+/**
+ * Insertion-ordered pointer set mirroring JavaScript's `Set<T>` iteration semantics.
+ *
+ * Combines a `std::list<T*>` (preserving deterministic first-insertion order for lane
+ * numbering and chunk-update passes) with an `unordered_map<T*, list::iterator>` for
+ * O(1) membership checks (`has`), insertion (`add`), and removal (`erase`).
+ */
 template <class T>
 class OrderedSet {
  public:

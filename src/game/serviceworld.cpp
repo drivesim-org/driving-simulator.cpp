@@ -658,8 +658,9 @@ int ServiceWorld::pumpIndex(const ServiceSite& site, int canopy, int pump) const
 }
 
 void ServiceWorld::buildNext(double px, double pz) {
+  constexpr double BUILD_RADIUS = 500.0;
   const ServiceSite* best = nullptr;
-  double bestD = JS_INF;
+  double bestD = BUILD_RADIUS;
   for (const ServiceSite* s : queue_) {
     const double d = std::hypot(s->x - px, s->z - pz);
     if (d < bestD) {

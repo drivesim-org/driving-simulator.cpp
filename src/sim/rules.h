@@ -11,12 +11,14 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "sim/country_rules.h"
 #include "sim/hooks.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
@@ -43,6 +45,8 @@ struct Violation {
   double z = 0;
   /** values for the message, e.g. { limit: 30, speed: 47 } */
   ViolationData data;
+  /** active national traffic-code citation when recorded (e.g. "StVO", "PoRD", "PDD RF", "Code de la route") */
+  std::string codeRef;
 };
 
 struct PlayerSnapshot {
@@ -68,6 +72,12 @@ struct PlayerSnapshot {
    * wheelbase, which is not the middle of its length.
    */
   std::optional<double> front = std::nullopt;
+  /** dipped low-beam headlights on (checked for 24/7 daytime-lights countries: PL, CZ, SK, CH, DK, LT, LV, EE, RU, BY) */
+  bool lowBeam = false;
+  /** true when road surface is wet / raining (e.g. FR motorway 110 km/h override) */
+  bool isWet = false;
+  /** local clock hour 0..24 (e.g. NL 100 km/h daytime vs 130 km/h 19:00-06:00 motorway override) */
+  double localHour = 12.0;
 };
 
 /** What the driver should know right now – shown by the optional HUD assistance. */
@@ -95,6 +105,20 @@ struct RuleContext {
   std::optional<Junction> junction = std::nullopt;
   bool onRoad = false;
   bool wrongWay = false;
+  /** active ISO-2 country code ("DE", "PL", "RU", ...) */
+  std::string countryIso = "DE";
+  /** active national traffic code citation ("StVO", "PoRD", "PDD RF", ...) */
+  std::string trafficCode = "StVO";
+  /** imperial mph units active (GB, US) */
+  bool useMph = false;
+  /** left-hand traffic active (GB) */
+  bool leftHandTraffic = false;
+  /** 24/7 daytime low-beam headlights mandatory in active country */
+  bool daytimeLightsMandatory = false;
+  /** country wet/rain speed reduction active (e.g. FR motorway 110 km/h) */
+  bool wetLimitActive = false;
+  /** country night motorway speed limit active (e.g. NL 130 km/h 19:00-06:00) */
+  bool nightLimitActive = false;
 };
 
 /** hint 0, minor 1, major 3, fail 10 */
@@ -168,6 +192,11 @@ class RuleMonitor {
   bool site = false;
 
   RuleMonitor(World& world, LaneGraph& graph, SignalSystem& signals, Traffic& traffic);
+
+  /** Switch active national traffic rules by ISO-2 code ("DE", "PL", "RU", ...). Returns true if country changed. */
+  bool setCountry(std::string_view iso);
+  const CountryRules& country() const { return *country_; }
+  const std::string& countryIso() const { return countryIso_; }
 
   /**
    * What the vehicle may do beyond what the signs say: at most `caps` km/h
@@ -283,6 +312,10 @@ class RuleMonitor {
   double lookL = 0;
   double lookR = 0;
   double speedOver = 0;
+  double speedWarnOver = 0;
+  double daytimeLightsT = 0;
+  const CountryRules* country_ = &countryRulesFor("DE");
+  std::string countryIso_ = "DE";
   double wrongSide = 0;
   double wrongWayT = 0;
   double sidewalkT = 0;

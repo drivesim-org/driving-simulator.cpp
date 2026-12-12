@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/partcache.ts, src/world/tileversions.ts (the index and the versions of a tile) @ v1.7.7
 /**
- * The parts a developer picks tiles from (map-assets/N.tar) held in memory,
- * so a tile from a part can be shown without downloading it every time
- * (developer mode, settings: devMap).
+ * Developer-mode in-memory LRU cache (`PartCache`) and tile-version index (`PartIndex`,
+ * `versionsOfTile`) for inspecting and hot-swapping `map-assets/N.tar` parts at runtime.
  *
- * A part is downloaded whole (20–100 MB), unpacked lazily tile by tile
- * (world/mappart.h MapPart) and kept – for as long as the budget allows.  It is
- * "not so important": when the parts together pass the budget, the one not
- * used for the longest goes first (and its decoded tiles with it).  Nothing
- * here is persisted: the parts come back on the next load, from the network.
+ * Pipeline role & callers:
+ * - Owned by `game/game.h` when developer map mode (`devMap`) is enabled in settings.
+ * - Reads `map-assets/index.json` (TTL-cached, default 60 s) and downloads whole 20-100 MB
+ *   part tars via pluggable `PartSource` strategies: `siteSource` (same-origin `map-assets/`),
+ *   `repoSource` (`raw.githubusercontent.com`), or `pack` (`mapFetch` from local `MapPack`).
  *
- * Where the bytes come from is a choice the developer makes in the settings
- * (fetch): the site's own files, a part of the repository, or a stored map
- * pack.  Each is one small strategy behind `PartSource`; the cache asks the
- * chosen one for a part's bytes and does the rest the same way.
- *
- * The index of map-assets (map-assets/index.json: `latest` and the `files`) is read as the
- * entries of a map's `parts` are (world/mappart.h PartEntry); the versions of a tile – base,
- * the modified ones, the unstable ones, then "modified-latest-stable" and "unstable-latest" –
- * are 1.7.7's tileversions.ts.
+ * Caching, deduplication & LRU eviction invariants:
+ * - Single-flight deduplication (`loading_`): concurrent `part(n)` callers await the same
+ *   shared `Task`, guaranteeing at most one HTTP download per part.
+ * - Logical LRU clock (`clock_++`): avoids millisecond wall-clock ties when multiple tiles
+ *   resolve within the same tick.
+ * - Budget eviction (`keep()`): when `bytes_ > budgetMb * 1 MiB` and `held_.size() > 1`,
+ *   evicts the least-recently-used part (never evicting the part just inserted).
+ * - Uses `alive_` sentinel to guard async coroutines across destruction.
  */
 #pragma once
 

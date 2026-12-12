@@ -61,6 +61,7 @@ void fsd_pointer_capture(int h, int id, int on);
 int fsd_has_pointer_capture(int h, int id);
 int fsd_document_element(const char* which);
 void fsd_exit_fullscreen();
+void fsd_exit_pointer_lock();
 int fsd_handle_limit();
 void fsd_connected_map(uint8_t* out, int n);
 void fsd_tree_map(int* out, int n);
@@ -177,6 +178,7 @@ int documentElementOf(const char* which) {
   return fsd_document_element(which);
 }
 void exitFullscreen() { fsd_exit_fullscreen(); }
+void exitPointerLock() { fsd_exit_pointer_lock(); }
 
 int handleLimit() { return fsd_handle_limit(); }
 int refCount(int h) {

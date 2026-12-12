@@ -7,10 +7,27 @@
 #include "engine/geometries.h"
 #include "render/vehiclestream.h"
 
+/**
+ * @file drivetrainview.cpp
+ * Implementation of the 3D engine & transmission cutaway PiP (`DrivetrainView`):
+ * inline-4 slider-crank geometry, manual clutch/synchronizer and automatic
+ * torque-converter/planetary kinematics, async GLB hot-swapping, and scissor-
+ * clipped corner viewport rendering.
+ */
 namespace fs {
 
 namespace {
 
+/**
+ * Inline-4 engine geometry constants (shared by procedural build and GLB kinematics):
+ *  - `CRANK_R = 48 mm` throw radius (`96 mm` stroke), `ROD_L = 145 mm` connecting-rod
+ *    center-to-center length (`R/L = 0.331`, realistic passenger-car rod ratio);
+ *  - `CYL_Z`: longitudinal spacing (`130 mm` bore pitch) along `-Z` (front) to `+Z` (gearbox);
+ *  - `CRANK_PHASE`: flat-plane 180-deg inline-4 crank throws (outer pair 1 & 4 at 0,
+ *    inner pair 2 & 3 at `PI`) for primary vertical force balance;
+ *  - `FIRE_PHASE`: `1-3-4-2` four-stroke firing order spaced evenly every `PI` rad
+ *    across one complete `4*PI` (720-deg) crankshaft cycle.
+ */
 constexpr double CRANK_R = 0.048;
 constexpr double ROD_L = 0.145;
 constexpr double CYL_Z[4] = {-0.62, -0.49, -0.36, -0.23};
@@ -18,10 +35,16 @@ constexpr double CRANK_PHASE[4] = {0.0, PI, PI, 0.0};
 // 1-3-4-2 four-stroke firing order over 4*PI crank radians
 constexpr double FIRE_PHASE[4] = {0.0, 3.0 * PI, PI, 2.0 * PI};
 
+/** Build a Phong metallic material with cool-steel specular highlight for cutaway machinery. */
 MaterialPtr metalMat(int hex, double shine = 70) {
   return phong({.color = hex, .specular = 0xaab4c0, .shininess = shine});
 }
 
+/**
+ * Build a procedural spur-gear wheel in the XY plane (rotating about Z):
+ * cylindrical hub disc rotated onto Z plus `teeth` radially placed rectangular
+ * gear teeth around `radius * 1.07`.
+ */
 std::shared_ptr<Group> makeGearWheel(double radius, double thickness, int teeth, const MaterialPtr& mat) {
   auto g = make<Group>();
   auto disc = make<Mesh>(cylinderGeometry(radius, radius, thickness, std::max(12, teeth), 1)->rotateX(PI / 2).shared_from_this(), mat);
@@ -44,6 +67,12 @@ std::shared_ptr<Group> findNode(const gltf::BuiltHierarchy& h, const std::string
 
 }  // namespace
 
+/**
+ * Initialize the private studio-lit cutaway scene (dark `#0e141e` background,
+ * hemisphere fill, warm front-right key light, cool rear-left rim light) and
+ * position `cam_` on the open `+X` cutaway side looking slightly downward at
+ * the engine-to-gearbox junction.
+ */
 DrivetrainView::DrivetrainView() {
   scene_->background = Color(0x0e141e);
   auto hemi = hemisphereLight(0xd8e6ff, 0x263244, 1.35);
@@ -59,6 +88,15 @@ DrivetrainView::DrivetrainView() {
 
 DrivetrainView::~DrivetrainView() = default;
 
+/**
+ * Ensure the active transmission cutaway (`"cutaway_auto"` or `"cutaway_manual"`)
+ * is populated, asynchronously upgrading from the built-in procedural model to
+ * the sculpted Blender GLB once `VehicleStream` finishes streaming it.
+ *
+ * Passing `VehicleStream::isDrivetrainHighlightMaterial` prevents the asset cache
+ * from deduplicating emissive combustion/clutch/synchro/band/fluid materials so
+ * live per-frame emissive highlights mutate safely in place.
+ */
 void DrivetrainView::ensureModel(bool automatic) {
   const std::string assetId = automatic ? "cutaway_auto" : "cutaway_manual";
   VehicleStream& stream = VehicleStream::get();
@@ -91,6 +129,12 @@ void DrivetrainView::ensureModel(bool automatic) {
   }
 }
 
+/**
+ * Bind named kinematic pivot nodes and mutable highlight materials from a
+ * streamed GLB `BuiltHierarchy`, snapshotting axial Z rest offsets (`clutchDiscBaseZ_`,
+ * `pressureBaseZ_`, `bearingBaseZ_`, `synchroBaseZ_`) so `poseManual()` slides
+ * components relative to the sculpted model's authored positions.
+ */
 void DrivetrainView::bindNodes(const gltf::BuiltHierarchy& h, bool automatic) {
   crankshaft_ = findNode(h, "Crankshaft");
   camshaft_ = findNode(h, "Camshaft");
@@ -146,6 +190,22 @@ void DrivetrainView::bindNodes(const gltf::BuiltHierarchy& h, bool automatic) {
   (void)automatic;
 }
 
+/**
+ * Synthesize the built-in procedural 3D cutaway fallback when the GLB asset is
+ * still loading or unavailable.
+ *
+ * Cutaway layout along Z (`-Z` front engine -> `0` bellhousing -> `+Z` gearbox rear):
+ *  - Engine block shell, cylinder head, half-cylinder liners (`theta = PI..2*PI`),
+ *    and bellhousing are sectioned away on the `+X` side (camera side) and bordered
+ *    by red cutaway trim (`0xc83e2b`) so pistons, rods, clutch/converter, and gears
+ *    remain completely unobstructed.
+ *  - Manual branch (`!automatic`): flywheel, sprung clutch disc, diaphragm-finger
+ *    pressure plate, throwout bearing/fork, coaxial input & output shafts, lower
+ *    counter-rotating layshaft (`y = -0.128`), and four sliding synchronizer sleeves.
+ *  - Automatic branch (`automatic`): cutaway torque converter (impeller, translucent
+ *    fluid-glow stator torus, turbine), planetary gearset (sun, 3-planet carrier,
+ *    cutaway ring gear), and three circumferential friction clutch bands.
+ */
 void DrivetrainView::buildProcedural(bool automatic) {
   for (const ObjectPtr& ch : std::vector<ObjectPtr>(modelHolder_->children)) modelHolder_->remove(ch);
 
@@ -445,6 +505,23 @@ void DrivetrainView::buildProcedural(bool automatic) {
   }
 }
 
+/**
+ * Step visibility state machine, stroboscopic crankshaft/camshaft rotation,
+ * exact inline-4 slider-crank piston/rod motion, 1-3-4-2 combustion glow,
+ * active transmission kinematics, and gentle camera sway.
+ *
+ * Stroboscopic rate mapping:
+ *  Real engine speeds (800..6000 RPM = 13..100 rev/s) alias severely at 60 FPS,
+ *  making shafts appear frozen or backward. Mapping `crankOmega = clamp(rpm * 0.0042 + 1.8,
+ *  0, 22.0)` rad/s preserves clear visual speed response while keeping every stroke
+ *  and firing pulse legible.
+ *
+ * Exact slider-crank equations for cylinder `i` at crank angle `th = crankAngle_ + CRANK_PHASE[i]`:
+ *   `pinX    = CRANK_R * sin(th)`
+ *   `pinY    = CRANK_R * cos(th)`
+ *   `pistonY = pinY + sqrt(ROD_L^2 - pinX^2)`
+ *   `rodTilt = asin(pinX / ROD_L)` (positive tilt swings the rod's big end toward `(pinX, pinY)`).
+ */
 void DrivetrainView::update(const DrivetrainState& s, double dt, const std::string& mode, bool enabled) {
   dt = std::clamp(dt, 0.0, 0.1);
   time_ += dt;
@@ -517,6 +594,21 @@ void DrivetrainView::update(const DrivetrainState& s, double dt, const std::stri
   cam_->lookAt(0.0, 0.07, 0.08);
 }
 
+/**
+ * Synchronize manual transmission kinematics and visual torque-path highlights.
+ *
+ * Mechanical coupling:
+ *  - `flywheel_` and `pressurePlate_` rotate rigidly with `-crankAngle_`.
+ *  - `inputShaft_` and `clutchDisc_` smoothly blend between engine speed (`engOmega`,
+ *    clutch engaged) and wheel-reflected speed (`+/- outOmega * ratio`, clutch open)
+ *    as `clutchSmooth_` varies in `[0, 1]`; `layShaft_` counter-rotates at `-0.68 * inOmega`.
+ *  - Disengaging the clutch separates `clutchDisc_` (`+42 mm`) and `pressurePlate_`
+ *    (`+68 mm`) away from the flywheel while advancing `throwoutBearing_` (`-22 mm`)
+ *    into the diaphragm fingers and illuminating `clutchGlowMat_` in cyan/amber.
+ *  - Synchronizer sleeves (`1-2`, `3-4`, `5-6`, `R`) slide `+/- 44 mm` along `outputShaft_`
+ *    toward the engaged gear (`-1` odd / `+1` even), glowing amber (`0xffaa1a`) while
+ *    in transit and emerald (`0x18e090`) once seated.
+ */
 void DrivetrainView::poseManual(const DrivetrainState& s, double dt) {
   const double effRpm = s.engineRunning ? std::max(0.0, s.rpm) : 0.0;
   const double engOmega = effRpm > 5.0 ? std::clamp(effRpm * 0.0042 + 1.8, 0.0, 22.0) : 0.0;
@@ -593,6 +685,25 @@ void DrivetrainView::poseManual(const DrivetrainState& s, double dt) {
   }
 }
 
+/**
+ * Synchronize automatic transmission torque-converter slip, planetary gearset
+ * speed regimes, and clamping friction-band highlights.
+ *
+ * Mechanical regimes:
+ *  - Torque converter: `impeller_` tracks engine `-crankAngle_`; `turbine_` stalls
+ *    in Park, locks 1:1 to `engOmega` when `converterLocked`, or slips between
+ *    `0.32 * engOmega` and `0.68 * roadTurbine`. `fluidMat_` glows bright cyan
+ *    proportional to converter `slip` and switches to calm emerald on lockup.
+ *  - Planetary gearset (`sunGear_`, `carrier_`, `ringGear_`):
+ *      - Park: all elements halted, all 3 bands lit red (`0xff4433`);
+ *      - Neutral: unloaded freewheel with bands dark;
+ *      - Reverse: carrier held (`carW = 0`) so ring counter-rotates (`-0.45 * sunW`);
+ *      - Underdrive (D1-D2): ring held (`ringW = 0`), carrier turns slower (`0.34x / 0.52x`);
+ *      - Direct (D3-D4): carrier and ring approach 1:1 lockup with sun;
+ *      - Overdrive (D5-D6): sun slowed (`0.25x`), carrier and ring overdrive input (`1.18x / 1.38x`).
+ *  - Active clamping bands pulse amber (`0xffaa18`) during the first `0.65 s` of a
+ *    gear/selector transition (`shiftTimer_ > 1.0`) and settle to emerald (`0x22d88a`).
+ */
 void DrivetrainView::poseAuto(const DrivetrainState& s, double dt) {
   const double effRpm = s.engineRunning ? std::max(0.0, s.rpm) : 0.0;
   const double engOmega = effRpm > 5.0 ? std::clamp(effRpm * 0.0042 + 1.8, 0.0, 22.0) : 0.0;
@@ -670,6 +781,18 @@ void DrivetrainView::poseAuto(const DrivetrainState& s, double dt) {
   }
 }
 
+/**
+ * Render the cutaway `scene_` directly into a scissor-clipped PiP rectangle
+ * `(x, y, w, h)` on the main screen framebuffer (`setRenderTarget(nullptr)`).
+ *
+ * State isolation invariants:
+ *  - Enabling `scissorTest` together with `autoClear = true` clears colour and
+ *    depth exclusively inside `(x, y, w, h)`, leaving the main 3D world intact.
+ *  - Setting `renderer.info.autoReset = false` prevents this secondary PiP draw
+ *    from zeroing out the main scene's draw-call and triangle profiling counters.
+ *  - All mutated renderer state (`scissorTest`, full-screen viewport, `autoClear`,
+ *    `info.autoReset`) is unconditionally restored before returning.
+ */
 void DrivetrainView::render(Renderer& renderer, int screenW, int screenH, int x, int y, int w, int h) {
   if (!visible() || w < 16 || h < 16 || screenW <= 0 || screenH <= 0) return;
 

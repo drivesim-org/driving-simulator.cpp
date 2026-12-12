@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Implementation of `BackboneGraph` (`BBN1` binary encode/decode, 4 km Chebyshev-ring spatial
+ * portal lookup), `BackboneRouter` (generation-stamped zero-allocation A* and two-tier
+ * on-ramp/off-ramp stitcher), and `planSeamlessRoute` (3-tier local/stitched/backbone planner).
+ */
 #include "world/backbone.h"
 
 #include <algorithm>
@@ -119,6 +124,15 @@ void BackboneGraph::buildSpatialIndex() {
   }
 }
 
+/**
+ * Find up to `maxCount` closest drivable backbone ways within `maxRadius` metres of `(x, z)`
+ * using an expanding Chebyshev-ring search over the 4 km `startGrid_`/`endGrid_` hash tables.
+ *
+ * Exact early-exit invariant: once `maxCount` candidates are collected, partial selection
+ * (`std::nth_element`) tracks the `maxCount`-th distance `worstFound`, terminating as soon as
+ * the minimum possible distance to ring `r`, `(r - 1) * PORTAL_CELL`, exceeds `worstFound`.
+ * Falls back to a linear scan if `buildSpatialIndex()` has not yet been called.
+ */
 std::vector<PortalHit> BackboneGraph::nearestPortals(double x, double z, size_t maxCount, double maxRadius,
                                                      bool allowMotorway, bool byStart) const {
   std::vector<PortalHit> hits;
@@ -225,6 +239,14 @@ Bytes encodeBackbone(const BackboneGraph& bb) {
   return out;
 }
 
+/**
+ * Decode and validate a `"BBN1"` binary buffer into a `BackboneGraph`.
+ *
+ * Structural validation before returning: verifies 20-byte header + exact byte length
+ * `20 + n*(30 + 4*hasGlobal) + 4 + m*9`, checks CSR monotonicity (`first[0] == 0`,
+ * `first[n] == m`, `first[i] <= first[i+1]`), checks all `to[k] < n`, then rebuilds
+ * reverse CSR arrays (`rebuildReverseTurns()`) and 4 km portal grids (`buildSpatialIndex()`).
+ */
 std::optional<BackboneGraph> decodeBackbone(const Bytes& bytes) {
   if (bytes.size() < 20) return std::nullopt;
   if (bytes[0] != 'B' || bytes[1] != 'B' || bytes[2] != 'N' || bytes[3] != '1') return std::nullopt;
@@ -299,6 +321,13 @@ void BackboneRouter::prepare(size_t wayCount) {
   }
 }
 
+/**
+ * Zero-allocation generation-stamped A* over `BackboneGraph::graph` (`startWay -> goalWay`).
+ *
+ * Uses `HIGHWAY_SPEED_MPS = 130/3.6` (~36.11 m/s) for an admissible Euclidean heuristic;
+ * incrementing `gen_` invalidates previous `stamp_[]` entries in O(1) (clearing `stamp_`
+ * only on `uint32_t` wraparound). Cost function matches `routegraph.cpp::quickestTimedOpt`.
+ */
 std::optional<TimedRoute> BackboneRouter::route(const BackboneGraph& bb, int startWay, int goalWay, const RouteFor* opts) {
   lastExpanded_ = 0;
   const RouteGraph& g = bb.graph;
@@ -395,6 +424,13 @@ std::optional<TimedRoute> BackboneRouter::routeCoords(const BackboneGraph& bb, d
   return best;
 }
 
+/**
+ * Two-tier hierarchical route stitcher (`localStart -> backbone -> localGoal`):
+ * 1. For same-graph trips under 8 km, evaluates a direct local `quickestTimed()` baseline.
+ * 2. Selects up to 6 nearest backbone entry portals near start and 6 exit portals near goal,
+ *    routing local approach legs (`startWay -> onRampLocalWay`) and local egress legs
+ *    (`offRampLocalWay -> goalWay`), then minimizes total travel time across all `(on, off)` pairs.
+ */
 std::optional<BackboneRouter::TwoTierRoute> BackboneRouter::routeTwoTier(const RouteGraph& startLocalGraph, int startWay,
                                                                          const RouteGraph& goalLocalGraph, int goalWay,
                                                                          const BackboneGraph& backbone,
@@ -540,6 +576,16 @@ int nearestWayEndpoint(const RouteGraph& g, double x, double z, bool allowMotorw
 
 }  // namespace
 
+/**
+ * High-level 3-tier seamless route planner producing HUD/minimap/GPS `SeamlessRoute` output:
+ * - Tier 1: Direct local `RouteGraph` search when `directDist <= localMaxDist` (default 16 km)
+ *   and both endpoints lie on the same loaded local graph.
+ * - Tier 2a: Full two-tier stitching via `routeTwoTier()` when both start and goal local graphs exist.
+ * - Tier 2b: One-sided stitching (`localStart -> on-ramp -> backbone -> nearest exit portal`)
+ *   when the destination sits in an unloaded distant macro-cell (scoring tail access at 50 km/h).
+ * - Tier 2c: Pure Tier-1 backbone coordinate routing when no local start way is available.
+ * Deduplicates consecutive waypoints closer than 0.5 m via `pushWaypoint()`.
+ */
 std::optional<SeamlessRoute> planSeamlessRoute(const RouteGraph* localGraph, int startLocalWay, double startX,
                                                double startZ, const RouteGraph* goalLocalGraph, int goalLocalWay,
                                                double goalX, double goalZ, const BackboneGraph* backbone,

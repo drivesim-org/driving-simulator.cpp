@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/cover.ts @ v1.7.7
-/** Ground-cover classes of the terrain raster (shared by pipeline and renderer): COVER.MEADOW is COVER_MEADOW. */
+/**
+ * Terrain landcover raster taxonomy (`Cover`, `COVER_COLORS[18]`, `COVER_NAMES[18]`) stored
+ * per-cell in `.fsb` tile `cov` sections (`250 x 250` u8 @ 2 m) and `far.bin.gz` coarse cover grids.
+ *
+ * Pipeline role & callers (13 source files + 22 tests):
+ * - Drives off-road tyre physics and mud/water detection (`sim/ground.cpp`, `game/wading.cpp`),
+ *   wildlife spawning (`sim/wildlife.cpp`), procedural grass/seasonal foliage tinting and tile/far
+ *   terrain shading (`render/grass.cpp`, `render/season.cpp`, `render/tiles.cpp`, `render/tiles_patch.cpp`,
+ *   `render/far.cpp`), editor landcover rules (`patch/apply.cpp`, `patch/worldrules.cpp`), and
+ *   blank canvas map generation (`world/newmap.cpp`).
+ */
 #pragma once
 
 #include <cstdint>

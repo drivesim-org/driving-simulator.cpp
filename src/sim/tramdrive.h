@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Driving a tram: the player's tram runs on the tracks of the map (sim/rail.ts)
- * like the others, but by the player's hand –
+ * @file src/sim/tramdrive.h
+ * @brief Player-controlled tram traction/braking physics, pantograph/door
+ *        interlocks, switch routing, autonomous demo/goal driver, and BOStrab /
+ *        StVO driving-instructor checks (`fs::TramDriver`).
  *
- *  - one controller for power and brake (the pedals: forwards = power,
- *    backwards = brake), the emergency brake with the magnetic track brake
- *    (the handbrake), the bell (the horn);
- *  - at a switch the way is asked for with the indicator (left, right, or
- *    none: straight on), as on real trams; the switch is set some metres
- *    before it and then stays;
- *  - at a stop the doors are opened (the door key), the passengers get off
- *    and on, the doors are closed, and only then the tram moves;
- *  - the power comes from the overhead wire: the pantograph is raised before
- *    the tram can pull (it takes a few seconds), and lowered – not while the
- *    motors draw current – before the wire ends, where a regional tram runs
- *    on its engine; a second unit coupled on pulls with it, a trailer car is
- *    only weight.
+ * Physical Model:
+ *  - **1D Longitudinal Rail Traction & Braking**: operates directly on a
+ *    `RailVehicle` owned by `RailTraffic` (`src/sim/rail.h`). Constant-force
+ *    electric acceleration (`1.2 m/s^2`) transitions to a constant-power
+ *    hyperbola above `powerFrom = 12.5 m/s` (45 km/h) up to `vmax = 70 km/h`,
+ *    scaled by the consist's driven-to-total mass ratio (`consistMass`).
+ *  - **Resistances & Grade**: subtracts track gradient `-g * clamp(slope, -0.1, 0.1)`
+ *    measured across a 10 m chord along `RailVehicle::trail` plus quadratic
+ *    Davis resistance `roll + air * v^2`.
+ *  - **Braking & Interlocks**: service brake (`-1.6 m/s^2`), magnetic track
+ *    emergency brake (`-2.8 m/s^2`), open-door traction interlock, pantograph
+ *    raise/lower dynamics (`3.0 s` / `1.5 s`) with hybrid (`RAIL_LIGHT`)
+ *    off-wire engine fallback, and hard ahead-obstacle stop via `clearAhead()`.
  *
- * What the instructor looks at (BOStrab, StVO where the track runs in the
- * street): the speed the curves and the road allow, stopping at every stop
- * at its mark, doors only open while standing at a stop – and closed only
- * when everybody is in –, red lights where the track crosses a junction.
+ * Call Graph:
+ *  - Created in `Game::startDrive()` (`src/game/game_drive.cpp`) and
+ *    `Game::teleportTram()` (`src/game/game_map.cpp`).
+ *  - Stepped in `src/game/game_transit.cpp` (calling `drive()` in demo/goal
+ *    mode, then `step()`), feeding `TramDriver::ahead` and controller state
+ *    into the cab desk renderer (`src/render/tramdesk.h`) and HUD.
+ *  - Verified by `tests/tram_test.cpp`, `tests/tramturn_test.cpp`,
+ *    `tests/tramgoto_test.cpp`, `tests/railcollide_test.cpp`, and `tests/game_tram_test.cpp`.
  *
  * Origin: src/sim/tramdrive.ts @ v1.7.7
  */
@@ -40,36 +46,48 @@ namespace fs {
 
 class SignalSystem;
 
-/** a low-floor tram of 30 m: how it pulls and brakes */
+/**
+ * Longitudinal traction, braking, and resistance specification for a 30 m
+ * low-floor city/regional tram. Units: SI (`m/s`, `m/s^2`, `1/m`).
+ */
 struct TramSpec {
-  /** full power: up to this, then what the motors' power gives (m/s², and m/s at which power takes over) */
+  /** Maximum constant-force tractive acceleration below `powerFrom` (m/s^2). */
   double accel = 1.2;
+  /** Knee speed where traction transitions from constant force to constant power `a = accel * powerFrom / v` (m/s; `12.5 m/s = 45 km/h`). */
   double powerFrom = 12.5;
+  /** Governed top speed on dedicated right-of-way (`70 / 3.6 ≈ 19.44 m/s`). */
   double vmax = 70 / 3.6;
-  /** service brake at full lever, emergency brake with the track brake (m/s²) */
+  /** Maximum service braking deceleration at `lever = -1` (m/s^2). */
   double brake = 1.6;
+  /** Magnetic track-brake + friction emergency deceleration (m/s^2). */
   double emergency = 2.8;
-  /** driving resistance: constant and with the square of the speed (m/s²) */
+  /** Constant rolling-resistance deceleration (`roll`, m/s^2) and aerodynamic drag coefficient (`air`, 1/m, multiplied by `v^2`). */
   double roll = 0.02;
   double air = 0.0005;
 };
+/** Default low-floor tram performance constants. */
 inline constexpr TramSpec TRAM{};
 
-/** how long the pantograph takes to rise to the wire, and to come down (s) */
+/** Pantograph vertical slew durations from stowed (`0`) to wire contact (`1`) and back (s). */
 inline constexpr double PANTO_UP_TIME = 3;
 inline constexpr double PANTO_DOWN_TIME = 1.5;
 
-/** 'speed' | 'tramCurve' | 'redLight' | 'tramStopMissed' | 'tramStopPlace' | 'tramDoorsMoving' | 'tramDoorsEarly' | 'tramPantoLoad' | 'tramPantoWireEnd' */
+/** Fault identifier emitted by `TramDriver` rules checks (`"speed"`, `"tramCurve"`, `"redLight"`, `"tramStopMissed"`, `"tramStopPlace"`, `"tramDoorsMoving"`, `"tramDoorsEarly"`, `"tramPantoLoad"`, `"tramPantoWireEnd"`, `"crash"`). */
 using TramFault = std::string;
 
+/** One BOStrab/StVO instructor or collision event produced during a `TramDriver` action or `step()`. */
 struct TramEvent {
   TramFault fault;
-  /** 'hint' | 'minor' | 'major' | 'fail' */
+  /** Severity level consumed by scoring/HUD (`"hint"`, `"minor"`, `"major"`, `"fail"`). */
   std::string severity;
-  /** (the original's data: numbers by name) */
+  /** Numeric formatting parameters for localized fault descriptions (e.g. `"speed"`, `"limit"`, `"n"`). */
   std::map<std::string, double> data;
 };
 
+/**
+ * Stateful player tram controller, 300 m track lookahead scanner, autonomous
+ * demo/goal driver, and BOStrab/StVO fault evaluator bound to one `RailVehicle`.
+ */
 class TramDriver {
  public:
   TramDriver(RailTraffic& rail, RailVehicle& v, World& world, SignalSystem& signals, std::function<double()> random = nullptr);
@@ -172,8 +190,10 @@ class TramDriver {
    */
   void drive(std::vector<TramEvent>& events);
   /**
-   * One step: the controller moves the tram along its way; what happened
-   * that the instructor has to say is added to `events`.
+   * Advances tram traction, braking, grade/drag resistance, pantograph and door
+   * kinematics, switch locking (`8 m` before point), ahead-obstacle stopping,
+   * passenger boarding/alighting timers, and 300 m forward lookahead (`look()`).
+   * Appends any triggered BOStrab/StVO/collision faults into `events`.
    */
   void step(double dt, std::vector<TramEvent>& events);
 

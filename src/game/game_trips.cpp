@@ -743,7 +743,7 @@ void Game::updateDemo(double dt, PlayerState& p) {
   // lane a little further on.  (Waiting for others who do not move either: after a long while, too.)
   if (!cmd || demo.held || std::fabs(p.speed) > 0.3) demo.stuck = 0;
   else if (!nav->busy()) demo.stuck = 0;
-  else if (cmd->waiting && lane) demo.stuck += cmd->remark == "red" ? 0 : dt * 0.45;
+  else if (cmd->waiting && lane) demo.stuck += (cmd->remark == "red" || cmd->remark == "emergency" || cmd->remark == "corridor") ? 0 : dt * 0.45;
   else demo.stuck += dt;
   if (demo.stuck > 7) {
     demo.stuck = 0;

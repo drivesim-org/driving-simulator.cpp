@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/lanes.ts @ v1.7.7
 /**
- * Lane-level network derived from the road graph: driving lanes on every
- * edge, connectors through every junction, who has to give way to whom, and
- * shortest-path routing.  Used by the traffic simulation, the rule monitor
- * and the navigation hints.
+ * Lane-level directed navigation and conflict graph (`LaneGraph`) derived from `World`
+ * (`world/world.h`), providing individual driving lanes, cubic-Bezier junction connectors,
+ * lazy StVO right-of-way conflict/sibling analysis, clearance queries, and lane-level routing.
  *
- * Who owns what: the `LaneGraph` owns its lanes and the paths through the
- * junctions (connectors); each keeps its address for as long as it is part of
- * the graph.  What is taken out again (`removeEdge`, `removeNode`) stays valid
- * until the next piece of the map is taken out of the world.
+ * Pipeline role & callers (47 source files + 53 tests):
+ * - Consumed by traffic AI (`sim/traffic.h`, `sim/autodriver.h`, `sim/emergency.h`,
+ *   `sim/follow.h`, `sim/queues.h`), rule enforcement (`sim/rules.h`, `sim/arrows.h`,
+ *   `sim/narrowings.h`, `sim/clearlanes.h`), player navigation (`game/nav.h`, `game/tour.cpp`,
+ *   `ui/pathdraw.cpp`), transit (`game/timedtransit.cpp`), and compressed route-graph export
+ *   (`world/routegraph.cpp`, `world/routeoverlay.cpp`, `world/backbone.cpp`).
+ *
+ * Ownership & lifetime invariants:
+ * - Owns all `Lane` objects in `Sparse<Lane> lanes`, per-edge lane tables in `Sparse<EdgeLanes>`,
+ *   and `Connector` objects in `paths_`. Addresses remain stable until evicted.
+ * - Deferred graveyard (`goneLanes_`, `gonePaths_`, `goneEdgeLanes_`) tracks `world.removals`
+ *   so evicted lanes/connectors stay readable until the *next* `World::remove()` / `replaceBegin()`,
+ *   giving simulation agents a full tick to release pointers (poisoned in tests via `goneUnusable`).
  */
 #pragma once
 
@@ -37,6 +45,17 @@ struct Connector;
 /** TURN */
 enum Turn : int { TURN_STRAIGHT = 0, TURN_LEFT = 1, TURN_RIGHT = 2, TURN_UTURN = 3 };
 
+/**
+ * One directed driving lane running along an `Edge` between its junction cut stations
+ * (`s0` -> `s1`, length `len = max(0, edge.len - cutA - cutB)`).
+ *
+ * Indexing & lateral convention:
+ * - `dir = +1` travels `a -> b`; `dir = -1` travels `b -> a`.
+ * - `idx = 0` is always the right-most lane in the direction of travel (kerbside lane,
+ *   which is also where `bus = true` bus lanes live when `count >= 2`).
+ * - `off` is measured perpendicular to the `a -> b` centreline (`+` = left of `a -> b`),
+ *   inset from the carriageway edge by `marginR` (forward) or `marginL` (backward).
+ */
 struct Lane {
   int id = 0;
   Edge* edge = nullptr;
@@ -68,6 +87,12 @@ struct Lane {
   bool bus = false;
 };
 
+/**
+ * Directed conflict record between two `Connector`s sharing a junction (`c1` vs `other`).
+ * - `sSelf`, `sOther`: arc-length stations along each connector where they first cross
+ *   (`firstCrossing()`) or converge closer than a car width (`2.4 m` for merges, `1.9 m` for squeezes).
+ * - `yield`: true if StVO priority rules (`LaneGraph::yields`) require this connector to give way.
+ */
 struct Conflict {
   Connector* other = nullptr;
   /** distance along this connector / the other one to the conflict point */
@@ -78,6 +103,11 @@ struct Conflict {
   bool yield = false;
 };
 
+/**
+ * Overlap record for two `Connector`s diverging from the exact same incoming `Lane`.
+ * `until` / `untilOther` mark the arc-length stations up to which their centrelines stay
+ * within `2.4 m` (`divergence()`), preventing following cars from overlapping inside the split.
+ */
 struct Sibling {
   Connector* other = nullptr;
   double until = 0;
@@ -159,6 +189,16 @@ bool greenTogether(const SignalControllerJson* c, int g1, int g2);
 /** Position on a lane at distance d from its start. */
 PolySample& lanePoint(const Lane& lane, double d, PolySample& out);
 
+/**
+ * Lane-level graph synchronized incrementally with `World` (`addEdge`, `removeEdge`,
+ * `completeNode`, `removeNode`).
+ *
+ * Lazy conflict resolution:
+ * - `completeNode()` creates cubic-Bezier `Connector`s across the junction and sets `Lane::stopAt`,
+ *   but does NOT compute O(m^2) pairwise conflicts immediately.
+ * - First access to `Connector::conflicts` or `Connector::siblings` triggers `resolveNode(nodeId)`,
+ *   caching results in `resolved_` until the node is removed or invalidated via `unresolve()`.
+ */
 class LaneGraph {
  public:
   /** the lanes of each edge: [forward lanes right→left, backward lanes right→left] */

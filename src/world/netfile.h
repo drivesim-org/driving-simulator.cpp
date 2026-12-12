@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/netfile.ts @ v1.7.7
 /**
- * The road network of the whole map as one small file (map/net.bin.gz): what
- * a route planner needs of every road – where it is, how long, how fast,
- * what may be turned into at its ends – and its course in a few points, for
- * drawing the map.  The roads themselves, with their lanes and junctions,
- * come in chunks around the car (world.h); this file is what lets a route
- * or a tour be planned through parts of the map that are not loaded.
+ * Region-wide compact binary road-network file (`net.bin.gz`: `NetData`, `packNet`,
+ * `unpackNet`, `routeGraphOfNet`, `netPolyline`).
  *
- * Written by the map build (tools/build-graph.ts), read by the game.
+ * Pipeline role & callers (13 source files + 9 tests):
+ * - Built offline (`tools/build-graph.ts` / `editor/bake.cpp` / `patch/mapcut.cpp`), loaded
+ *   lazily by `MapLoader::net()` (and patched via `world/netdiff.h` in `world/mappart.cpp`),
+ *   indexed spatially by `world/netindex.h`, and rendered by `ui/mapoverview.h` / `ui/pathdraw.cpp`.
+ * - Enables global A* routing and overview map rendering across an entire region while only
+ *   the nearby 4 km detailed `WorldChunkJson` chunks are loaded into `World`.
+ *
+ * Binary wire layout (stored inside an `FSB1` section container, `world/tilefmt.h`):
+ * - JSON header: `{ "v": 1, "kind": "net", "nodes": N, "edges": E, "sections": { ... } }`.
+ * - 14 typed-array sections (omitted when empty, e.g., blank `NewMapSpec` maps):
+ *   - Nodes: `nodeX` (f32), `nodeZ` (f32)
+ *   - Edges: `edgeA` (u32), `edgeB` (u32), `edgeLen` (f32), `edgeCls` (u8)
+ *   - Ways (`2*E`): `wayKind` (u8, `RG` bits), `waySpeed` (u8, km/h; `0` = undrivable)
+ *   - Turns (CSR): `first` (u32 `[2E+1]`), `to` (u32), `turn` (u8), `across` (u16, decimetres = m * 10)
+ *   - Polylines (CSR): `polyFirst` (u32 `[E+1]`), `poly` (i16 delta pairs in `POLY_UNIT = 0.25 m` steps)
  */
 #pragma once
 

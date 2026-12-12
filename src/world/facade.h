@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/facade.ts @ v1.7.7
 /**
- * What the faces of a building need for their facades.
+ * Parametric building-facade attribute compression (`packFaces`, `unpackFaces`, `deriveFace`)
+ * eliminating most per-vertex `bldg_a16` (`i16[4]` `[u, v, wallLen, wallHeight]`) payload bytes
+ * from urban `.fsb` map tiles.
  *
- * Every corner of a face carries four numbers for the shader: where on the
- * face it lies (u along it, v up it) and, for walls, how long and how high
- * the wall is (L, H) – rows and columns of windows are fitted to these.
- * They follow from where the corners of the face are, so a tile does not
- * store them: it says for each face which rule gives them (FACE), and the
- * game works them out when it loads the tile.  Only the faces for which the
- * rule does not give what the map build wanted (to a few centimetres) keep
- * their numbers.  That saves about an eighth of a tile in town.
+ * Pipeline role & callers (3 source files + 1 test):
+ * - Invoked during building mesh generation (`worldgen/buildings.cpp`) to replace dense
+ *   `bldg_a16` sections with compact `bldg_run` (`u16`) + sparse fallback `bldg_uvx` (`i16`).
+ * - Invoked lazily on tile load by `UnpackedTile::get("bldg_a16")` (`world/tilefmt.cpp`) to
+ *   reconstruct the 4-component shader attribute array directly from quantized `bldg_pos`.
  *
- * A face is a run of corners that follow each other in the list of
- * vertices, in the order of its outline.
+ * Wire encoding & geometric invariants:
+ * - Each `bldg_run` entry packs `(vertexCount << 3) | FaceRule` into one `u16` (`MAX_RUN = 8191`).
+ * - Rule derivation computes polygon normal via Newell's method on dequantized `bldg_pos`
+ *   (`POS_XZ_SCALE = 0.02 m`, `POS_Y_SCALE = 0.01 m`): flat roof (`FACE_ROOF_FLAT`), sloped roof
+ *   (`FACE_ROOF_SLOPED`), wall (`FACE_WALL`), or ground-sunk wall (`FACE_WALL_SUNK`, adding
+ *   `SINK = 1.6 m` back to base vertices before finding eave height `H`).
+ * - `packFaces` groups connected triangles via Union-Find and accepts a rule only if every
+ *   reconstructed attribute matches the target within `TOLERANCE = 2` quantized units (4 cm),
+ *   otherwise falling back to `FACE_EXPLICIT` stored verbatim in `bldg_uvx`.
  */
 #pragma once
 

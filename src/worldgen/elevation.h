@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/elevation.ts @ v1.7.7 (+17)
 /**
- * Road elevation from the 1 m terrain model.
+ * Coupled road-network vertical profile solver (`solveElevation`) and regularized junction-
+ * plane slope fitter (`fitJunctionPlane`).
  *
- * Every centreline vertex gets the terrain height, then the whole network is
- * relaxed at once: each sample is pulled towards the terrain (data term) and
- * towards the mean of its neighbours along the road (smoothness term), with
- * junction nodes shared between all incident roads.  Bridge and tunnel
- * samples have no data term, so decks become straight spans between their
- * abutments instead of following the valley floor.
+ * Pipeline role & callers (2 source files + 1 test):
+ * - Runs both in the offline map pipeline and in the live world editor (`editor/tools/roadnet_edit.cpp`)
+ *   whenever players draw/edit roads, with optional boundary constraints (`ElevationPins`) pinning
+ *   junctions/edges where edited subgraphs meet the surrounding baked map.
  *
- * (The port, 2.4 – docs/EDITOR.md N1: the map's build runs it on the whole network; the world editor runs it on
- * the roads a player draws, with the heights of the map's roads they meet given (`ElevationPins`).  The graph is
- * the original's `RoadGraph` as far as this stage reads it; the terrain model's `heightAvg` a function.  The roads
- * of the map that a new deck crosses are given, so they cannot dip under it: `dipBelow` false raises the deck by
- * the whole deficit instead.)
+ * Mathematical model & clearance invariants:
+ * - **DEM sampling & coupled smoothing**: samples terrain heights (`heightAvg`, r = 1.5 m,
+ *   fallback 6 m) sorted by 1 km tiles for cache locality, then solves a global sparse linear
+ *   system balancing DEM fidelity `lambda = 1 / (1 + 2*(L/spacing)^2)` (`L = 22/13/9 m` by road
+ *   class) against along-road Laplacian smoothness via over-relaxed Gauss-Seidel (SOR).
+ * - **Bridge/tunnel spanning**: structural edges (`EF_BRIDGE | EF_TUNNEL`) and abutment nodes
+ *   set `lambda = 0`, while non-structural approaches fade `lambda` smoothly to 0 over `[8..26 m]`
+ *   before abutments so spans bridge cleanly between embankments instead of dipping into valleys.
+ * - **Grade-separation clearance**: detects 2D crossings between bridges and lower-layer roads
+ *   (`f.ly < e.ly`) in a 60 m spatial grid and enforces vertical headroom (`5.4 m` for `tier >= 2`
+ *   roads including deck thickness, `3.6 m` for minor roads/tracks) over 2 pin-and-resolve rounds
+ *   (dipping the lower road up to `1.6 m` when `dipBelow == true`, lifting the deck for the rest).
+ * - **Junction plane eigen-fit (`fitJunctionPlane`)**: clamps cross-road tilt to `0` (`l2/l1 < 0.12`)
+ *   or `4%` (`l2/l1 < 0.6`) and total gradient magnitude to `14%`, preventing spurious roll steps
+ *   on gently curving junctions.
  */
 #pragma once
 

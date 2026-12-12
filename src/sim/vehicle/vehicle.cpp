@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/vehicle/vehicle.ts @ v1.7.7
+/**
+ * @file src/sim/vehicle/vehicle.cpp
+ * @brief Implementation of the 6-DOF vehicle rigid-body, suspension, bristle
+ *        tyre, engine, clutch/torque-converter, and braking physics solver.
+ *
+ * All transcendental calls go through `sim/jsmath.h` (`jsSin`, `jsCos`, `jsAtan`,
+ * `jsAtan2`, `jsTan`, `jsExp`, `jsTanh`, `jsHypot`) for cross-platform
+ * determinism matching the original TypeScript simulation.
+ */
 #include "sim/vehicle/vehicle.h"
 #include "sim/vehicle/health.h"
 
@@ -13,19 +22,28 @@ namespace fs {
 
 namespace {
 
+/** Gravitational acceleration magnitude (m/s^2). */
 const double G = 9.81;
+/** Sea-level air density rho used for quadratic drag and aerodynamic downforce (kg/m^3). */
 const double AIR_DENSITY = 1.2;
+/** Conversion factor from angular velocity (rad/s) to revolutions per minute (`30 / pi`). */
 const double RPM = 30 / PI;
-/** suspension length at full droop (attachment to wheel centre) */
+/** Unloaded strut length from upper attachment point to wheel hub centre at full droop (m). */
 const double L_MAX = 0.36;
-/** Pacejka shape: peak at normalised slip 1, sliding level ≈ 0.71 of the peak */
+/**
+ * Normalized Pacejka Magic Formula shape coefficients (`B`, `C`, `E`):
+ *   f(rho) = sin(C * atan(B * rho - E * (B * rho - atan(B * rho))))
+ * Tuned so peak grip occurs at normalized combined slip `rho ≈ 1.0` and
+ * deep-sliding grip asymptotes to `~0.71` of peak.
+ */
 const double PAC_B = 1.9;
 const double PAC_C = 1.5;
 const double PAC_E = 0.2;
 
 /**
- * Corners of the body shell relative to the point on the ground below the
- * middle of the wheelbase (x right, y up, z back): bumpers/sills and roof.
+ * Default compact-car body-shell probe corners `[x, y, z]` (m) relative to
+ * the model origin (`+X` right, `+Y` up, `+Z` rear): lower sills/bumpers,
+ * beltline, and roof rails. Used when `VehicleSpec::bodyPoints` is unset.
  */
 const std::vector<std::array<double, 3>> BODY_POINTS = {
     {-0.8, 0.32, -2.02},
@@ -41,23 +59,48 @@ const std::vector<std::array<double, 3>> BODY_POINTS = {
     {-0.58, 1.42, 1.2},
     {0.58, 1.42, 1.2},
 };
+/** Baseline body-shell penalty contact stiffness per corner for a 1375 kg car (N/m). */
 const double BODY_STIFFNESS = 160000;  // N/m per corner
+/** Baseline body-shell penalty normal damping per corner for a 1375 kg car (N*s/m). */
 const double BODY_DAMPING = 9000;      // N·s/m
+/** Sheet-metal-on-ground Coulomb sliding friction coefficient (dimensionless). */
 const double BODY_FRICTION = 0.55;
 
+/**
+ * Evaluates the normalized Magic Formula curve `f(rho)` for combined slip radius `rho >= 0`.
+ * Peaks near `f(1) ≈ 1.0` and decays toward `~0.71` in deep sliding (`rho = 3.5`).
+ */
 double pacejka(double rho) {
   const double u = PAC_B * rho;
   return jsSin(PAC_C * jsAtan(u - PAC_E * (u - jsAtan(u))));
 }
 
-/** Torque a longitudinal tyre force exerts against the wheel's rotation. */
+/**
+ * Reaction torque exerted by longitudinal tyre contact force `fx` (N) about
+ * the wheel spin axis (`fx * radius`, N*m). Positive `fx` accelerates the
+ * vehicle forward and opposes positive wheel spin.
+ */
 double rollTorque(double fx, double radius) { return fx * radius; }
 
-/** `x || 1` */
+/** Safe divisor helper matching JavaScript `x || 1`: returns `1.0` for `0` or `NaN`. */
 inline double orOne(double x) { return (x == 0 || x != x) ? 1.0 : x; }
 
 }  // namespace
 
+/**
+ * Initializes strut geometry so the vehicle sits cleanly at static ride height
+ * (`cgHeight` above ground) under curb weight `spec.mass * G`:
+ *
+ *  - Rear lever arm `b = wheelbase - cgToFront`.
+ *  - Static single-wheel loads:
+ *      `loadF = (m * g * b) / (2 * L)`,  `loadR = (m * g * a) / (2 * L)`.
+ *  - Static spring compressions `staticComp = {loadF / k_F, loadR / k_R}`.
+ *  - Upper strut mount heights `yF`, `yR` satisfy
+ *      `y_attach - (L_MAX - staticComp) = -(cgHeight - wheelRadius)`,
+ *    placing the unloaded tyre bottom exactly on `y = -cgHeight` at rest.
+ *  - `modelOrigin = {0, -cgHeight, cgToFront - wheelbase / 2}` locates the
+ *    ground point beneath the wheelbase midpoint in body coordinates.
+ */
 Vehicle::Vehicle(const VehicleSpec& spec_, Ground& ground_) : spec(spec_), ground(ground_) {
   susLen.fill(L_MAX);
   const double b = spec.wheelbase - spec.cgToFront;
@@ -78,6 +121,12 @@ Vehicle::Vehicle(const VehicleSpec& spec_, Ground& ground_) : spec(spec_), groun
   teleport(0, 0, 0, 0);
 }
 
+/**
+ * Places the vehicle level at yaw `yaw_` (rad, `+` = left) with its model origin
+ * on `(x, y, z)` (m). Solves `pos = modelPos - R * modelOrigin`, zeroes linear
+ * and angular velocities, resets suspension struts to `staticComp`, clears tyre
+ * bristle deflections and ABS state, and refreshes derived telemetry.
+ */
 void Vehicle::teleport(double x, double y, double z, double yaw_) {
   const double s = jsSin(yaw_ / 2);
   const double c = jsCos(yaw_ / 2);
@@ -110,6 +159,10 @@ void Vehicle::teleport(double x, double y, double z, double yaw_) {
   derive(0);
 }
 
+/**
+ * Resets engine speed, idle PI integrator (`0.12` warm seed when running),
+ * starter cranking timer, shift lockout, rev-limiter latch, and stall grace.
+ */
 void Vehicle::resetDrivetrain(bool engineRunning_) {
   engineRunning = engineRunning_;
   engineOmega = engineRunning_ ? idleOmega : 0;
@@ -121,6 +174,10 @@ void Vehicle::resetDrivetrain(bool engineRunning_) {
   rpm = engineOmega * RPM;
 }
 
+/**
+ * Applies a world-space impulse `(jx, jy, jz)` (N*s) at world point `(px, py, pz)` (m):
+ *   dv = J / m,   d(omega) = R * I^-1 * R^T * ((p - pos) x J).
+ */
 void Vehicle::applyImpulse(double px, double py, double pz, double jx, double jy, double jz) {
   const double m = spec.mass;
   vel[0] += jx / m;
@@ -132,6 +189,7 @@ void Vehicle::applyImpulse(double px, double py, double pz, double jx, double jy
   addAngular(ry * jz - rz * jy, rz * jx - rx * jz, rx * jy - ry * jx, 1);
 }
 
+/** Directly translates the world CoM position by `(dx, dy, dz)` (m). */
 void Vehicle::translate(double dx, double dy, double dz) {
   pos[0] += dx;
   pos[1] += dy;
@@ -157,6 +215,11 @@ void Vehicle::toWorld(double bx, double by, double bz, double* out) const {
   out[2] = pos[2] + r[6] * bx + r[7] * by + r[8] * bz;
 }
 
+/**
+ * Advances the simulation by `dt` seconds across `substeps` equal `substep(h)`
+ * slices, clearing one-step event pulses (`stalledEvent`, `gearGrind`) before
+ * stepping and computing derived telemetry afterward via `derive(dt)`.
+ */
 void Vehicle::step(double dt, const DriverInput& input) {
   stalledEvent = false;
   gearGrind = false;
@@ -167,6 +230,11 @@ void Vehicle::step(double dt, const DriverInput& input) {
 }
 
 // ---------------------------------------------------------------------------
+/**
+ * Converts unit body-to-world quaternion `quat = [x, y, z, w]` into the
+ * row-major 3x3 rotation matrix `rot` (columns are body `+X` right, `+Y` up,
+ * `+Z` rear expressed in world space).
+ */
 void Vehicle::updateRot() {
   const auto& q = quat;
   const double x = q[0];
@@ -185,6 +253,14 @@ void Vehicle::updateRot() {
   r[8] = 1 - 2 * (x * x + y * y);
 }
 
+/**
+ * Integrates world-space torque `(tx, ty, tz)` (N*m) over `h` (s) using the
+ * principal body inertia tensor `I = diag(Ix, Iy, Iz)`:
+ *   omega_body_inc = I^-1 * (R^T * T_world),
+ *   angVel        += (R * omega_body_inc) * h.
+ * (Neglects the small gyroscopic `omega x (I * omega)` coupling term, which is
+ * insignificant for ground vehicles at typical yaw/pitch/roll rates.)
+ */
 void Vehicle::addAngular(double tx, double ty, double tz, double h) {
   const auto& r = rot;
   const auto& I = spec.inertia;
@@ -196,6 +272,11 @@ void Vehicle::addAngular(double tx, double ty, double tz, double h) {
   angVel[2] += (r[6] * bx + r[7] * by + r[8] * bz) * h;
 }
 
+/**
+ * Evaluates full-throttle engine torque (N*m) by piecewise-linear interpolation
+ * over `spec.torqueCurve`. Clamps flat below the first RPM knot and returns `0`
+ * beyond the final knot.
+ */
 double Vehicle::torqueAt(double rpm_) const {
   const auto& c = spec.torqueCurve;
   if (rpm_ <= c[0][0]) return c[0][1];
@@ -208,6 +289,12 @@ double Vehicle::torqueAt(double rpm_) const {
   return 0;
 }
 
+/**
+ * Returns the overall driveline gear reduction ratio `gearRatio * finalDrive`
+ * (dimensionless, excluding `lowRangeRatio`): `0` for Neutral/Park (`0`, `-2`),
+ * `-reverseRatio * finalDrive` for Reverse (`< 0`), and `gearRatios[g-1] * finalDrive`
+ * for forward gears.
+ */
 double Vehicle::ratio(int gear_) const {
   const VehicleSpec& s = spec;
   if (gear_ == 0 || gear_ == -2) return 0;
@@ -215,6 +302,46 @@ double Vehicle::ratio(int gear_) const {
   return s.gearRatios[std::min(gear_, static_cast<int>(s.gearRatios.size())) - 1] * s.finalDrive;
 }
 
+/**
+ * Executes one semi-implicit physics substep of step size `h` (s).
+ *
+ * Pipeline stages:
+ *  1. **Ackermann steering**: computes inner/outer front road-wheel angles
+ *     around instantaneous turn radius `R = wheelbase / tan(|delta|)` (with
+ *     optional `healthMod->steerPull` alignment bias).
+ *  2. **Gearbox & clutch engagement**: handles automatic P/R/N/D shift schedule
+ *     (throttle-interpolated upshift/downshift RPM + full-throttle kickdown +
+ *     `0.38 s` shift timer) or manual sync/clutch gate + `autoClutch` launch
+ *     curve and bite-point power law `engagement = clamp((0.75 - pedal)/0.45, 0, 1)^1.6`.
+ *  3. **Suspension, 5-point kerb envelope & bristle/Pacejka tyres**:
+ *     - Samples ground height at centre and `+-0.45R`, `+-0.75R` along wheel
+ *       heading with circular tyre chord offsets `(0.893 - 1)R`, `(0.6614 - 1)R`
+ *       so kerbs are climbed smoothly without step impulses.
+ *     - Solves ray-plane strut length (active only when `dn < -0.25` so upside-down
+ *       wheels never adhere to surfaces), clamping compression to `travel + 0.06 m`
+ *       and damper speed `vc` to `[-3, +3] m/s`.
+ *     - Evaluates normal force `N = k*c + c_damp*vc + k_arb*(c - c_opp) + F_bumpStop >= 0`.
+ *     - Integrates bristle deflections `dz/dt = v_slip - (|vLong|/L) * z` via exact
+ *       exponential integration (`|vLong| > 1e-3 m/s`) or Euler near standstill,
+ *       with low-speed damping `tau = 0.035 / (1 + vLong^2 / 2.25)` and anti-windup
+ *       radius cap `rho <= 3.5`.
+ *     - Applies load-sensitive Magic Formula friction circle, records implicit
+ *       wheel damping factor `wheelImp[i]`, adds rolling resistance, and updates ABS.
+ *  4. **Body-shell ground contact**: when `upY < 0.9` or a wheel is detached,
+ *     applies mass-scaled penalty spring-damper + Coulomb sliding friction at
+ *     body corners (penetration capped `0.4 m`, force capped `90 kN * shell`).
+ *  5. **Engine**: PI idle anti-stall governor, hysteretic fuel-cut rev limiter,
+ *     friction drag, starter motor cranking + `0.5 s` fire / `0.9 s` stall grace,
+ *     and dead-engine Stribeck compression resistance.
+ *  6. **Constraint-based clutch/converter, wheel spin, diff-lock & brakes**:
+ *     solves exact locking clutch torque `Tc` clamped to `[-capacity, +capacity]`
+ *     using implicitly damped wheel inertias `Iw * wheelImp[i]` and directional
+ *     driveline efficiency, integrates engine & wheel angular velocities, and
+ *     enforces Coulomb braking/park-pawl constraints without zero-crossing chatter.
+ *  7. **Aerodynamic drag & 6-DOF integration**: adds quadratic air drag,
+ *     integrates `vel`, `angVel` (damped `0.05/s`, clamped `<= 25 rad/s`), `pos`,
+ *     unit `quat`, and `odometer`.
+ */
 void Vehicle::substep(double h, const DriverInput& inp) {
   const VehicleSpec& s = spec;
   auto& w = wheels;
@@ -781,6 +908,17 @@ void Vehicle::substep(double h, const DriverInput& inp) {
   odometer += std::abs(vForward) * h;
 }
 
+/**
+ * Refreshes public derived telemetry after `step()` or `teleport()`:
+ *  - Rebuilds `rot` from `quat`.
+ *  - Projects world velocity onto body forward `-Z` (`speed`, m/s), extracts
+ *    heading `yaw = atan2(-fwdX, -fwdZ)` (rad), upright cosine `rot[4]`, and `rpm`.
+ *  - Updates first-order low-pass-filtered (`k = min(1, 12 * dt)`) body
+ *    longitudinal and lateral accelerations (`accLong`, `accLat`, m/s^2).
+ *  - Maps mean normalized front-axle lateral force utilization into `steerTorque`
+ *    (`clamp(-frontLat * 1.4, -1, 1)`), providing self-aligning feel that naturally
+ *    goes light as front tyres saturate in understeer.
+ */
 void Vehicle::derive(double dt) {
   updateRot();
   const auto& r = rot;

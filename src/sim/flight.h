@@ -1,49 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/flight.ts @ v1.7.7
 /**
- * Flight dynamics of the light aeroplane (sim/flightspec.ts): a 6-DOF rigid
- * body under aerodynamic, propeller, gravity and landing-gear forces.
+ * @file src/sim/flight.h
+ * @brief 6-DOF rigid-body flight dynamics for light high-wing trainer aircraft (`fs::Aircraft`).
  *
- *  - Aerodynamics: whole-aircraft coefficients in the classic stability-
- *    derivative form (lift, drag and side force; pitching, rolling and yawing
- *    moments), of the size published for two-seat high-wing trainers.  The
- *    lift curve rounds off below the critical angle and falls gently past it
- *    towards that of a flat plate, so the aeroplane is defined at any angle
- *    of attack and sideslip – tumbling, flying backwards – not only in normal
- *    flight.  Near the ground the induced drag drops (ground effect).
- *  - Atmosphere: ISA density with height; an optional wind.
- *  - Engine and fixed-pitch propeller: the rpm follows the balance of engine
- *    torque and propeller load, thrust falls with airspeed (thrust and power
- *    coefficients over the advance ratio); with the engine off the propeller
- *    windmills, or stops when the air is too slow to turn it.
- *  - Landing gear: three sprung and damped legs.  The tyres are bristle models
- *    as in the car (vehicle/vehicle.ts) – real static friction, so the parked
- *    aeroplane neither creeps nor trembles – with brakes on the main wheels
- *    and a nose wheel steered by the rudder pedals.
- *  - Crashes: too hard a touchdown, a wing tip or the propeller on the
- *    ground, the nose wheel folding, the airframe overstressed.
+ * Physical Models:
+ *  - **Aerodynamics**: Whole-aircraft stability-derivative model (`CL`, `CD`,
+ *    `CY`, `Cm`, `Cl`, `Cn`) extended smoothly past positive/negative stall
+ *    angles into flat-plate separated flow (`sin 2*alpha`, `sin^2 alpha`) so
+ *    post-stall spins, tumbling, and backwards motion stay well-defined.
+ *    Includes McCormick ground effect (`phi`), slipstream-augmented tail
+ *    dynamic pressure (`qTail`), swirl/P-factor yaw, and stall roll-damping
+ *    reversal (autorotation).
+ *  - **Atmosphere & Wind**: ISA troposphere air density (`airDensity`, `-1000..11000 m`)
+ *    plus uniform or position-sampled 3D `windField`.
+ *  - **Propulsion**: Piston engine + fixed-pitch propeller defined by advance-ratio
+ *    curves `CT(J)`, `CP(J)` (covering static, cruise, and windmilling regimes),
+ *    coupled with crankshaft inertia (`PROP.inertia`), starter/dead-engine
+ *    Stribeck compression brake, fuel burn, and propeller gyroscopic angular
+ *    momentum in Euler's rotational equations.
+ *  - **Landing Gear & Airframe Contact**: 3 sprung/damped tricycle oleo legs with
+ *    relaxation-length bristle tyres (true static friction at rest), differential
+ *    main-wheel toe brakes, speed-fading rudder-linked nose steering, plus 12
+ *    hull probe points and lowest-propeller-tip ground strike detection.
  *
- * Integrated in substeps of at most 1/240 s, allocation-free in step(), and
- * without three.js like the rest of the simulation.
+ * Coordinate Frames & Sign Conventions:
+ *  - World frame (m, right-handed): `+X` East, `+Y` Up, `+Z` South (`-Z` North).
+ *  - Body frame (m, origin at CoM): `+X` Right, `+Y` Up, `+Z` Backward (`-Z` Nose).
+ *    Quaternion `q = [x, y, z, w]` maps body vectors to world space.
+ *  - Body angular rates `omega` (rad/s): `x` pitch (`+` nose up), `y` yaw
+ *    (`+` nose left), `z` roll (`+` left wing down).
+ *  - Textbook stability axes (`x` fwd, `y` right, `z` down; `p` roll right, `q`
+ *    pitch up, `r` yaw right) are converted to game body frame inside `substep()`:
+ *    `Fx = +Y_aero`, `Tx = +M`, `Ty = -N`, `Tz = -L`.
  *
- * Frames as everywhere in the game: world x east, y up, z south; body x to
- * the right, y up, z to the back (the nose looks towards -z), origin at the
- * centre of mass.  The aerodynamic coefficients are the textbook ones
- * (stability axes: x forward, y right, z down; p roll right, q pitch up,
- * r yaw right); `substep` turns them into the body frame of the game.
- *
- * Port notes:
- *  - The TS getters of Aircraft are methods here: ias(), tas(), groundSpeed(),
- *    altitude(), agl(), verticalSpeed(), heading(), yaw(), pitch(), bank(),
- *    slip(), aoa(), sideslip(), turnRate(), rpm(), engineRunning(),
- *    enginePower(), propThrust(), fuelFlow(), onGround(), stallWarning(),
- *    stalled(), loadFactor(), propAngle(), flapsDeg(), surfaces().
- *  - `crashed: null | CrashKind` is `std::optional<CrashKind>` (an enum class);
- *    crashKindName() gives the TS string ('impact', 'wing', 'noseOver',
- *    'overspeed'), e.g. for the text key `planeCrash.<kind>`.
- *  - levelFlight's default arguments (the flaps as they are, the present
- *    altitude) are overloads.
- *  - placeInAir's optional ground is a pointer (nullptr: none).
+ * Call Graph & Integration:
+ *  - Stepped in `Game::stepFlight()` (`src/game/game_plane.cpp`) using internal
+ *    substeps of at most `H_MAX = 1/240 s`, allocation-free inside `step()`.
+ *  - Driven by player controls or `FlightAutopilot` (`src/sim/autopilot.cpp`).
+ *  - Telemetry mapped to `PlaneVisualState` by `Game::planeVisual()` for
+ *    `src/render/plane.cpp`, HUD instruments, and replays (`src/game/game_replay.cpp`).
+ *  - Verified by `tests/flight_test.cpp` and `tests/flight_autopilot_test.cpp`.
  */
 #pragma once
 
@@ -59,45 +56,53 @@
 
 namespace fs {
 
+/**
+ * Pilot / autopilot control inputs consumed by `Aircraft::step()`.
+ * All numeric inputs are defensively clamped and NaN-sanitized inside `readControls()`.
+ */
 struct FlightControls {
-  /** 0…1 */
+  /** Engine throttle lever in `[0, 1]` (`0` = idle stop `ENGINE.idleOpen`, `1` = full power). */
   double throttle = 0;
-  /** -1…1, + = pull (nose up) */
+  /** Pitch stick/yoke input in `[-1, +1]` (`+1` = pull back / trailing edge up / nose up). */
   double elevator = 0;
-  /** -1…1, + = roll right */
+  /** Roll stick/yoke input in `[-1, +1]` (`+1` = roll RIGHT). */
   double aileron = 0;
-  /** -1…1, + = yaw right (also steers the nose wheel) */
+  /** Yaw pedal input in `[-1, +1]` (`+1` = yaw RIGHT; also commands nose-wheel steering on ground). */
   double rudder = 0;
-  /** 0…1 of TRAINER.flapsMax; the flaps follow at about 5°/s */
+  /** Target flap selector fraction in `[0, 1]` of `AircraftGeometry::flapsMax`; slews at `AERO.flapRate` (5 deg/s). */
   double flaps = 0;
-  /** -1…1 elevator trim, + = nose up */
+  /** Elevator trim wheel in `[-1, +1]` (`+1` = nose-up trim). */
   double trim = 0;
-  /** 0…1, both main wheels */
+  /** Symmetric main-wheel toe brake input in `[0, 1]`. */
   double brake = 0;
-  /** optional, added to `brake` on that side */
+  /** Optional differential left/right toe brake `[0, 1]`, summed with `brake` and clamped to `1`. */
   std::optional<double> brakeLeft = std::nullopt;
   std::optional<double> brakeRight = std::nullopt;
+  /** Engages main-wheel parking brake (`GEAR.parking` N per 1000 kg). */
   bool parkingBrake = false;
-  /** (true as the game's controls begin, game.ts:435) */
+  /** Master ignition / starter switch; turning false kills combustion, turning true engages starter until `catchRpm`. */
   bool engineOn = true;
 };
 
+/** Structural / ground-strike crash classification reported by `Aircraft::crashed`. */
 enum class CrashKind { impact, wing, noseOver, overspeed };
 
-/** The TS name of a crash: "impact", "wing", "noseOver", "overspeed". */
+/** Maps a `CrashKind` enum to its canonical i18n suffix (`"impact"`, `"wing"`, `"noseOver"`, `"overspeed"`). */
 const char* crashKindName(CrashKind k);
 
+/** Per-wheel kinematic state read by `render/plane.cpp` for strut travel, tyre spin, and nose steering. */
 struct WheelView {
-  /** strut compression (m) */
+  /** Oleo strut compression clamped to `[0, travel]` (m). */
   double compression = 0;
-  /** accumulated rotation (rad) */
+  /** Accumulated visual tyre rotation angle (rad). */
   double spin = 0;
+  /** True while the tyre exerts positive ground normal force (`N > 0`). */
   bool contact = false;
-  /** steering angle (rad, + = right) */
+  /** Steering angle about vertical axis (rad, `+` = right; non-zero only on nose leg). */
   double steer = 0;
 };
 
-/** x, y, z (world or body, as the field says) */
+/** Lightweight 3-component vector `(x, y, z)` in world or body coordinates as documented on each field. */
 struct FlightVec {
   double x = 0;
   double y = 0;
@@ -315,6 +320,14 @@ struct FlightSurfaces {
   double rudder = 0;
 };
 
+/**
+ * Stateful 6-DOF rigid-body aircraft simulator.
+ *
+ * Maintains position (`pos`, world m), velocity (`vel`, world m/s), body-to-world
+ * orientation quaternion (`q = [x, y, z, w]`), body angular rates (`omega`, rad/s),
+ * crankshaft/propeller dynamics, control surface actuator lag, bristle-tyre landing
+ * gear states, and cockpit instrument telemetry.
+ */
 class Aircraft {
  public:
   const AircraftGeometry spec;
@@ -373,6 +386,12 @@ class Aircraft {
 
   // simulation
 
+  /**
+   * Advances aircraft aerodynamics, propulsion, landing gear, hull contact, and
+   * rigid-body integration by `dt` seconds (clamped to `<= 0.1 s`), splitting into
+   * `ceil(dt / H_MAX)` equal substeps (`H_MAX = 1/240 s`). Restores pre-step pose
+   * and triggers `CrashKind::impact` if any state becomes non-finite.
+   */
   void step(double dt, const FlightControls& c, Ground& ground);
 
   // what the game reads

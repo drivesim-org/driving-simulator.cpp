@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Implementation of Tile v3 (`TILE_V3`) RLE triangle-ownership encoding, decoding,
+ * validation, and mask compaction (`world/tileown.h`).
+ *
+ * Integrity invariant: `ownerRuns()` verifies both `own->size() % step == 0` and
+ * `sum(run.count) * 3 == idx->size()` before accepting an `<layer>_own` section;
+ * malformed or stale runs are discarded cleanly so callers fall back to v2 behavior.
+ */
 #include "world/tileown.h"
 
 namespace fs {
@@ -7,6 +15,7 @@ std::string ownSection(std::string_view layer) { return std::string(layer) + "_o
 
 bool ownWide(std::string_view layer) { return layer == "bldg" || layer == "fdet"; }
 
+/** Compress a per-triangle owner vector into RLE runs, splitting if a run would overflow `UINT32_MAX`. */
 std::vector<OwnerRun> runsOf(const std::vector<uint64_t>& per) {
   std::vector<OwnerRun> out;
   for (const uint64_t o : per) {
@@ -22,6 +31,7 @@ std::vector<uint64_t> perTriangle(const std::vector<OwnerRun>& runs) {
   return out;
 }
 
+/** Serialize RLE runs into a flat `U32` `SectionArray` (2 u32s/run narrow, 3 u32s/run wide). */
 SectionArray ownerSection(const std::vector<OwnerRun>& runs, bool wide) {
   std::vector<uint32_t> v;
   v.reserve(runs.size() * (wide ? 3 : 2));
@@ -33,6 +43,11 @@ SectionArray ownerSection(const std::vector<OwnerRun>& runs, bool wide) {
   return SectionArray(std::move(v));
 }
 
+/**
+ * Decode and validate `<layer>_own` against `<layer>_idx` from an `UnpackedTile`.
+ * Returns an empty vector if either section is missing, misaligned, or its triangle sum
+ * does not match `idx->size() / 3`.
+ */
 std::vector<OwnerRun> ownerRuns(UnpackedTile& tile, std::string_view layer) {
   const SectionArray* own = tile.get(ownSection(layer));
   const SectionArray* idx = tile.get(std::string(layer) + "_idx");

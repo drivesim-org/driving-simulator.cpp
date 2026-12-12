@@ -48,7 +48,7 @@ struct AutoDriverOptions {
   std::optional<std::optional<RuleMonitor::Caps>> caps = std::nullopt;
 };
 
-/** Why the driver does what it is doing – for telling a learner who watches: '' | 'red' | 'stop' | 'yield' | 'zebra' | 'follow' | 'turn' | 'lane' | 'rbl' | 'roundabout' | 'ringExit' | 'halt' | 'deadEnd' | 'cyclist' | 'arrow' | 'lightsOut' | 'closed' */
+/** Why the driver does what it is doing – for telling a learner who watches: '' | 'red' | 'stop' | 'yield' | 'zebra' | 'follow' | 'turn' | 'lane' | 'rbl' | 'roundabout' | 'ringExit' | 'halt' | 'deadEnd' | 'cyclist' | 'arrow' | 'lightsOut' | 'closed' | 'emergency' | 'corridor' | 'slippery' */
 using AutoRemark = std::string;
 
 struct AutoCommand {
@@ -125,6 +125,11 @@ class AutoDriver {
   double yieldWait = 0;
   double changeT = 0;
   double netWait = 0;
+  double gripEst = 1.0;
+  bool gripInit = false;
+  double lastBendGrip = 1.0;
+  double emSide = 0;
+  double emBlockedT = 0;
   int lastTurn = 0;
   Connector* lastNext = nullptr;
   Lane* haltLane = nullptr;
@@ -139,6 +144,7 @@ class AutoDriver {
   SurfaceHit hit = newSurfaceHit();
   SelfDriving me;
   PolySample smp = newPolySample();
+  PolySample curSmp = newPolySample();
   double haltS = 0;
 
   /**
@@ -147,9 +153,10 @@ class AutoDriver {
    * by braking gently from here.  The steering alone sees a bend a second
    * ahead – enough in town, far too late for a hairpin behind a straight on a
    * country road.  `from`: how far along the lane (or, in a junction, along
-   * the path through it) the car is.
+   * the path through it) the car is.  `gripScale` scales lateral pull and
+   * easing deceleration on wet/snowy/icy surfaces (1.0 on dry asphalt).
    */
-  double bendCap(Lane* lane, double from, Connector* next, const std::vector<Connector*>& route, double speed);
+  double bendCap(Lane* lane, double from, Connector* next, const std::vector<Connector*>& route, double speed, double gripScale = 1.0);
 };
 
 }  // namespace fs

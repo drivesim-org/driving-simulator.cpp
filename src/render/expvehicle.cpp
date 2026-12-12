@@ -393,6 +393,11 @@ void ExpVehicleRig::clear() {
   tailMats_.clear();
   tailLMats_.clear();
   tailRMats_.clear();
+  tailUpperLMats_.clear();
+  tailLowerLMats_.clear();
+  tailUpperRMats_.clear();
+  tailLowerRMats_.clear();
+  chmslMats_.clear();
   reverseMats_.clear();
   blinkLMats_.clear();
   blinkRMats_.clear();
@@ -432,6 +437,8 @@ void ExpVehicleRig::clear() {
   tailObjs_.clear();
   tailLObjs_.clear();
   tailRObjs_.clear();
+  tailLowerLObjs_.clear();
+  tailLowerRObjs_.clear();
   brakeObjs_.clear();
   brakeLObjs_.clear();
   brakeRObjs_.clear();
@@ -638,7 +645,9 @@ void ExpVehicleRig::bindPivots() {
     if (containsAny(lo, {"headlight", "headlamp", "lamp_front", "mat_headlight", "projector_lens", "headlight_bulb", "headlight_lens"}) &&
         !containsAny(lo, {"dark_chrome", "housing", "bezel", "seal", "shroud", "dustcap", "glass_headlight", "amber_bar"}))
       headMats_.push_back(m);
-    if ((lo == "taillight" ||
+    if (containsAny(lo, {"chmsl", "third_brake", "thirdbrake", "high_brake"})) {
+      chmslMats_.push_back(m);
+    } else if ((lo == "taillight" ||
          containsAny(lo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp", "brakelight", "brake_light", "mat_tail",
                           "mat_brake", "celis_led_red"})) &&
         !containsAny(lo, {"rotor", "disc", "caliper", "pad", "drum", "fluid", "housing", "bezel", "seal"}))
@@ -841,7 +850,8 @@ void ExpVehicleRig::bindPivots() {
       }
 
       // Per-vertex, per-corner lamp scanning across ALL 63 GLB material naming conventions
-      const bool isChmslNode = containsAny(nodeLo, {"third_brake", "thirdbrake", "chmsl", "high_brake"});
+      const bool isChmslNode = containsAny(nodeLo, {"third_brake", "thirdbrake", "chmsl", "high_brake"}) ||
+                               containsAny(matLo, {"chmsl", "third_brake", "thirdbrake", "high_brake"});
       const bool isBlinkL = containsAny(matLo, {"blinker_l", "indicator_l", "turn_l"});
       const bool isBlinkR = containsAny(matLo, {"blinker_r", "indicator_r", "turn_r"});
       const bool isSideRepeaterMat = containsAny(matLo, {"amber_repeater", "side_repeater_amber", "mirror_turn_clear"}) ||
@@ -861,8 +871,9 @@ void ExpVehicleRig::bindPivots() {
       const bool isRevFallback = !isRevPrimary && !isAmberTurn &&
                                  (matLo == "taillight_smoked" ||
                                   containsAny(matLo, {"taillight_smoked_mopf", "taillight_smoked_blende", "taillight_center_strip"}));
-      const bool isHeadMat = containsAny(matLo, {"projector_lens", "glass_headlight", "headlight_bulb", "headlight_lens"}) &&
-                             !containsAny(matLo, {"dark_chrome", "housing", "bezel", "seal", "amber"});
+      const bool isHeadMat = containsAny(matLo, {"projector_lens", "glass_headlight", "headlight_bulb", "headlight_lens",
+                                                 "headlight_crystal", "headlight_round", "headlamp"}) &&
+                             !containsAny(matLo, {"dark_chrome", "housing", "bezel", "seal", "amber", "led_bar"});
 
       if (isChmslNode || isSideRepeaterMat || isAmberTurn || isBrakeMat || isTailMat || isRevPrimary || isRevFallback || isHeadMat) {
         const AttrPtr pos = mesh.geometry->position();
@@ -951,21 +962,62 @@ void ExpVehicleRig::bindPivots() {
 
       // Collect symmetric front headlight & rear taillight meshes for independent Left/Right corner lamp kill
       if (o.parent && mesh.geometry && mesh.geometry->index) {
-        const bool isHeadEmitMat = containsAny(matLo, {"projector_lens", "headlight_bulb", "headlight_lens", "mat_headlight", "lamp_front"}) &&
-                                   !containsAny(matLo, {"dark_chrome", "housing", "bezel", "seal", "shroud", "dustcap", "glass_headlight", "amber"});
+        const bool isHeadEmitMat = containsAny(matLo, {"projector_lens", "headlight_bulb", "headlight_lens",
+                                                       "headlight_crystal", "headlight_round", "mat_headlight", "lamp_front"}) &&
+                                   !containsAny(matLo, {"dark_chrome", "housing", "bezel", "seal", "shroud", "dustcap", "glass_headlight", "amber", "led_bar"});
         const bool isHeadGlassMat = (matLo == "glass_headlight");
         const bool isTailEmitMat = (matLo == "taillight" ||
                                     containsAny(matLo, {"taillight_red", "taillight_reflector_red", "taillight_ruby", "taillamp",
                                                         "brakelight", "brake_light", "mat_tail", "mat_brake", "celis_led_red"})) &&
-                                   !containsAny(matLo, {"rotor", "disc", "caliper", "pad", "drum", "fluid", "housing", "bezel", "seal"});
+                                   !containsAny(matLo, {"rotor", "disc", "caliper", "pad", "drum", "fluid", "housing", "bezel", "seal", "chmsl"});
+        const bool isSymAmberMat = !isNamedTurnNode &&
+                                   !containsAny(matLo, {"blinker_l", "indicator_l", "turn_l", "blinker_r", "indicator_r", "turn_r"}) &&
+                                   containsAny(matLo, {"amber_bulb", "taillight_amber", "taillight_reflector_amber",
+                                                       "taillight_smoked_turn", "taillight_smoked_3b", "indicator_amber", "turn_amber"});
         if (isHeadEmitMat) lampSplitCands.push_back({o.parent, &mesh, 0});
         else if (isHeadGlassMat) lampSplitCands.push_back({o.parent, &mesh, 1});
         else if (isTailEmitMat) lampSplitCands.push_back({o.parent, &mesh, 2});
+        else if (isSymAmberMat) lampSplitCands.push_back({o.parent, &mesh, 3});
       }
     });
 
-    // Split symmetric headlight/taillight meshes along X=0 into independent Left and Right submeshes
-    // so an offset crash kills ONLY the struck corner lamp while the intact opposite lamp keeps shining!
+    // Pre-detect clear reverse / amber middle lens Y coordinate so multi-chamber vertical taillights
+    // (e.g. VW Passat B5.5 3BG: upper red brake/tail eye, middle clear reverse + amber turn, lower red tail eye)
+    // split cleanly into independent Upper (brake+tail) and Lower (running tail) 3D submeshes!
+    const bool isBusPre = containsAny(lowerStr(assetId_), {"bus_", "coach"});
+    const double minYPre = localBox_[1];
+    RearLampFit preRevL = fitRearCluster(rearRevLPts, minYPre, halfWAll, false, false);
+    RearLampFit preRevR = fitRearCluster(rearRevRPts, minYPre, halfWAll, false, false);
+    if (!preRevL.valid && !preRevR.valid) {
+      preRevL = fitRearCluster(rearRevFbLPts, minYPre, halfWAll, false, false);
+      preRevR = fitRearCluster(rearRevFbRPts, minYPre, halfWAll, false, false);
+    }
+    const RearLampFit preTurnL = fitRearCluster(rearTurnLPts, minYPre, halfWAll, isBusPre, false);
+    const RearLampFit preTurnR = fitRearCluster(rearTurnRPts, minYPre, halfWAll, isBusPre, false);
+    const auto detectSplitY = [](const std::vector<Vector3>& tailPts, const RearLampFit& revFit, const RearLampFit& altRevFit,
+                                 const RearLampFit& turnFit, double& outSplitY) -> bool {
+      double midY = 0.0;
+      if (revFit.valid) midY = revFit.cy;
+      else if (altRevFit.valid) midY = altRevFit.cy;
+      else if (turnFit.valid) midY = turnFit.cy;
+      else return false;
+      int nAbove = 0, nBelow = 0;
+      for (const Vector3& p : tailPts) {
+        if (p.y > midY + 0.035) nAbove++;
+        else if (p.y < midY - 0.035) nBelow++;
+      }
+      if (nAbove >= 6 && nBelow >= 6) {
+        outSplitY = midY;
+        return true;
+      }
+      return false;
+    };
+    double multiSplitYL = 0.0, multiSplitYR = 0.0;
+    const bool hasMultiChamberL = detectSplitY(rearTailLPts, preRevL, preRevR, preTurnL, multiSplitYL);
+    const bool hasMultiChamberR = detectSplitY(rearTailRPts, preRevR, preRevL, preTurnR, multiSplitYR);
+
+    // Split symmetric headlight/taillight/amber-turn meshes along X=0 (and Y=splitY for multi-chamber taillights)
+    // so an offset crash kills ONLY the struck corner lamp and brake lights energize ONLY the upper brake chamber!
     for (const LampSplitCandidate& cand : lampSplitCands) {
       if (!cand.parent || !cand.mesh || !cand.mesh->geometry || !cand.mesh->material) continue;
       const AttrPtr pos = cand.mesh->geometry->position();
@@ -985,9 +1037,11 @@ void ExpVehicleRig::bindPivots() {
       Matrix4 rel;
       rel.multiplyMatrices(invRoot, origSp->matrixWorld);
       std::vector<uint32_t> idxL, idxR, idxRest;
+      std::vector<uint32_t> idxUL, idxLL, idxUR, idxLR;
       idxL.reserve(idx->count() / 2);
       idxR.reserve(idx->count() / 2);
 
+      const bool doMultiTail = (cand.kind == 2) && (hasMultiChamberL || hasMultiChamberR);
       const double frontHeadZCut = frontCutZ + (localBox_[5] - localBox_[2]) * 0.08;
       for (size_t t = 0; t + 2 < idx->count(); t += 3) {
         const uint32_t i0 = static_cast<uint32_t>(idx->at(t));
@@ -1000,12 +1054,29 @@ void ExpVehicleRig::bindPivots() {
         v1.applyMatrix4(rel);
         v2.applyMatrix4(rel);
         const double cx = (v0.x + v1.x + v2.x) / 3.0;
+        const double cy = (v0.y + v1.y + v2.y) / 3.0;
         const double cz = (v0.z + v1.z + v2.z) / 3.0;
         if (cand.kind == 1 && cz > frontHeadZCut) {
           // Keep non-headlight glass (e.g., side repeaters / license plate lenses) untouched in idxRest
           idxRest.push_back(i0);
           idxRest.push_back(i1);
           idxRest.push_back(i2);
+          continue;
+        }
+        if (doMultiTail) {
+          if (cx < 0.0) {
+            if (!hasMultiChamberL || cy > multiSplitYL) {
+              idxUL.push_back(i0); idxUL.push_back(i1); idxUL.push_back(i2);
+            } else {
+              idxLL.push_back(i0); idxLL.push_back(i1); idxLL.push_back(i2);
+            }
+          } else {
+            if (!hasMultiChamberR || cy > multiSplitYR) {
+              idxUR.push_back(i0); idxUR.push_back(i1); idxUR.push_back(i2);
+            } else {
+              idxLR.push_back(i0); idxLR.push_back(i1); idxLR.push_back(i2);
+            }
+          }
           continue;
         }
         if (cx < 0.0) {
@@ -1018,7 +1089,6 @@ void ExpVehicleRig::bindPivots() {
           idxR.push_back(i2);
         }
       }
-      if (idxL.empty() || idxR.empty()) continue;
 
       const auto makeHalf = [&](const std::vector<uint32_t>& subIdx, const std::string& suffix, const MaterialPtr& mat) {
         GeometryPtr g = origSp->geometry->clone();
@@ -1034,6 +1104,28 @@ void ExpVehicleRig::bindPivots() {
         nm->renderOrder = origSp->renderOrder;
         return nm;
       };
+
+      if (doMultiTail) {
+        const bool haveL = !idxUL.empty() || !idxLL.empty();
+        const bool haveR = !idxUR.empty() || !idxLR.empty();
+        if (!haveL || !haveR) continue;
+        cand.parent->remove(origSp);
+        auto addChamber = [&](const std::vector<uint32_t>& sub, const char* suf, std::vector<MaterialPtr>& dstMats) {
+          if (sub.empty()) return;
+          MaterialPtr m = origSp->material->clone();
+          m->patch = origSp->material->patch;
+          lampOrigColors_.push_back({m, m->color.getHex()});
+          cand.parent->add(makeHalf(sub, suf, m));
+          dstMats.push_back(m);
+        };
+        addChamber(idxUL, "_UL", tailUpperLMats_);
+        addChamber(idxLL, "_LL", tailLowerLMats_);
+        addChamber(idxUR, "_UR", tailUpperRMats_);
+        addChamber(idxLR, "_LR", tailLowerRMats_);
+        continue;
+      }
+
+      if (idxL.empty() || idxR.empty()) continue;
 
       MaterialPtr matL = origSp->material->clone();
       matL->patch = origSp->material->patch;
@@ -1059,6 +1151,9 @@ void ExpVehicleRig::bindPivots() {
       } else if (cand.kind == 2) {
         tailLMats_.push_back(matL);
         tailRMats_.push_back(matR);
+      } else if (cand.kind == 3) {
+        blinkLMats_.push_back(matL);
+        blinkRMats_.push_back(matR);
       }
     }
   }
@@ -1275,6 +1370,24 @@ void ExpVehicleRig::bindPivots() {
     };
 
     // Rear turn signals (when amber_bulb is absent on LOD2, snap to the actual zSurf of the taillight block).
+    // When real 3D amber turn meshes are present, use a tight additive bloom halo instead of an opaque ball!
+    const bool hasRealTailMesh = !tailUpperLMats_.empty() || !tailUpperRMats_.empty() ||
+                                 !tailLMats_.empty() || !tailRMats_.empty() || !tailMats_.empty();
+    const bool hasRealRevMesh = !reverseMats_.empty();
+    const bool hasRealTurnMesh = !blinkLMats_.empty() || !blinkRMats_.empty();
+    const bool hasRealChmslMesh = !chmslMats_.empty();
+
+    const auto addBloomHalo = [&](std::vector<ObjectPtr>& list, const MaterialPtr& haloMat,
+                                  double x, double y, double z, double haloW, double haloH, double zOff = 0.006) {
+      auto halo = make<Sprite>(haloMat);
+      halo->position.set(x, y, z + zOff);
+      halo->scale.set(haloW, haloH, 1.0);
+      halo->renderOrder = 5;
+      halo->visible = false;
+      lampOverlayGroup_->add(halo);
+      list.push_back(halo);
+    };
+
     const double rTurnLX = turnFitL.valid ? turnFitL.cx : (tFitL.valid ? tFitL.box.x0 + std::min(0.06, tFitL.w * 0.25) : -halfW * 0.72);
     const double rTurnLY = turnFitL.valid ? turnFitL.cy : (tFitL.valid ? tFitL.cy : defRearY);
     const double rTurnLZ = turnFitL.valid ? snapToOuterLens(turnFitL.zSurf(rTurnLX, rTurnLY), rTurnLX, rTurnLY, tFitL)
@@ -1283,10 +1396,16 @@ void ExpVehicleRig::bindPivots() {
     const double rTurnRY = turnFitR.valid ? turnFitR.cy : (tFitR.valid ? tFitR.cy : defRearY);
     const double rTurnRZ = turnFitR.valid ? snapToOuterLens(turnFitR.zSurf(rTurnRX, rTurnRY), rTurnRX, rTurnRY, tFitR)
                                           : (tFitR.valid ? tFitR.zSurf(rTurnRX, rTurnRY) : defRearZ);
-    const auto [rtwL, rthL] = boxCoreSize(turnFitL.box, 0.15, 0.11);
-    const auto [rtwR, rthR] = boxCoreSize(turnFitR.box, 0.15, 0.11);
-    addLampPair(blinkRLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8800, 0.38);
-    addLampPair(blinkRRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8800, 0.38);
+    if (hasRealTurnMesh && turnFitL.valid && turnFitR.valid) {
+      MaterialPtr rearTurnHalo = makeGlowMat(0xff9c00, 0.56, true);
+      addBloomHalo(blinkRLObjs_, rearTurnHalo, rTurnLX, rTurnLY, rTurnLZ, 0.16, 0.14);
+      addBloomHalo(blinkRRObjs_, rearTurnHalo, rTurnRX, rTurnRY, rTurnRZ, 0.16, 0.14);
+    } else {
+      const auto [rtwL, rthL] = boxCoreSize(turnFitL.box, 0.15, 0.11);
+      const auto [rtwR, rthR] = boxCoreSize(turnFitR.box, 0.15, 0.11);
+      addLampPair(blinkRLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8800, 0.30);
+      addLampPair(blinkRRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8800, 0.30);
+    }
 
     // Reverse lamps: do NOT synthesize a fake left lamp if the model only has a right one (like the European bus_citaro).
     const bool anyRevDetected = revFitL.valid || revFitR.valid;
@@ -1294,28 +1413,46 @@ void ExpVehicleRig::bindPivots() {
     const bool mountRevR = anyRevDetected ? revFitR.valid : true;
     double revLX = 0.0, revLY = 0.0, revLZ = 0.0;
     double revRX = 0.0, revRY = 0.0, revRZ = 0.0;
+    MaterialPtr revHaloMat = hasRealRevMesh ? makeGlowMat(0xeef6ff, 0.52, true) : nullptr;
     if (mountRevL) {
       revLX = revFitL.valid ? revFitL.cx : (tFitL.valid ? tFitL.box.x1 - std::min(0.06, tFitL.w * 0.25) : -halfW * 0.58);
       revLY = revFitL.valid ? revFitL.cy : (tFitL.valid ? tFitL.cy : rTurnLY);
       revLZ = revFitL.valid ? snapToOuterLens(revFitL.zSurf(revLX, revLY), revLX, revLY, tFitL)
                             : (tFitL.valid ? tFitL.zSurf(revLX, revLY) : defRearZ);
-      const auto [rwL, rhL] = boxCoreSize(revFitL.box, 0.14, 0.10);
-      addLampPair(revLObjs_, revLX, revLY, revLZ, rwL, rhL, 0.0, 0xffffff, 0xeef6ff, 0.38);
+      if (hasRealRevMesh && revFitL.valid) {
+        const double rw = std::clamp(revFitL.w * 1.15, 0.11, 0.18);
+        const double rh = std::clamp(revFitL.h * 1.35, 0.09, 0.14);
+        addBloomHalo(revLObjs_, revHaloMat, revLX, revLY, revLZ, rw, rh);
+      } else {
+        const auto [rwL, rhL] = boxCoreSize(revFitL.box, 0.14, 0.10);
+        addLampPair(revLObjs_, revLX, revLY, revLZ, rwL, rhL, 0.0, 0xffffff, 0xeef6ff, 0.28);
+      }
     }
     if (mountRevR) {
       revRX = revFitR.valid ? revFitR.cx : (tFitR.valid ? tFitR.box.x0 + std::min(0.06, tFitR.w * 0.25) : halfW * 0.58);
       revRY = revFitR.valid ? revFitR.cy : (tFitR.valid ? tFitR.cy : rTurnRY);
       revRZ = revFitR.valid ? snapToOuterLens(revFitR.zSurf(revRX, revRY), revRX, revRY, tFitR)
                             : (tFitR.valid ? tFitR.zSurf(revRX, revRY) : defRearZ);
-      const auto [rwR, rhR] = boxCoreSize(revFitR.box, 0.14, 0.10);
-      addLampPair(revRObjs_, revRX, revRY, revRZ, rwR, rhR, 0.0, 0xffffff, 0xeef6ff, 0.38);
+      if (hasRealRevMesh && revFitR.valid) {
+        const double rw = std::clamp(revFitR.w * 1.15, 0.11, 0.18);
+        const double rh = std::clamp(revFitR.h * 1.35, 0.09, 0.14);
+        addBloomHalo(revRObjs_, revHaloMat, revRX, revRY, revRZ, rw, rh);
+      } else {
+        const auto [rwR, rhR] = boxCoreSize(revFitR.box, 0.14, 0.10);
+        addLampPair(revRObjs_, revRX, revRY, revRZ, rwR, rhR, 0.0, 0xffffff, 0xeef6ff, 0.28);
+      }
     }
 
-    // Rear tail running lamps & intense brake lamps (separate exact boxes when vehicle has distinct BrakeLight & TailLight chambers!)
+    // Rear tail running lamps & intense brake lamps:
+    // - On real 3D GLB taillights (`hasRealTailMesh`), NEVER paint an opaque Normal-blended circular sprite
+    //   that hides the 3D optics or overlaps the middle white reverse lens! Let the 3D reflectors & lenses glow
+    //   via PBR emissive, accented ONLY by subtle tight Additive bloom halos centered strictly on the lit red chamber(s).
+    // - On multi-chamber vertical clusters (e.g. VW Passat B5.5 3BG), split vertices cleanly around the center
+    //   clear/amber band (`revMidY`) into Upper (Brake + Tail) and Lower (Running Tail) anchors!
     tailOverlayMat_ = makeGlowMat(0xd41414, 0.78, false);
-    tailHaloMat_ = makeGlowMat(0xff1e14, 0.52, true);
+    tailHaloMat_ = makeGlowMat(0xff2014, hasRealTailMesh ? 0.24 : 0.48, true);
     brakeOverlayMat_ = makeGlowMat(0xff2014, 0.96, false);
-    brakeHaloMat_ = makeGlowMat(0xff2818, 0.90, true);
+    brakeHaloMat_ = makeGlowMat(0xff2a18, hasRealTailMesh ? 0.46 : 0.85, true);
     const auto addRedPair = [&](std::vector<ObjectPtr>& list, const MaterialPtr& coreMat, const MaterialPtr& haloMat,
                                 double x, double y, double z, double cw, double ch, double haloSz) {
       auto core = make<Sprite>(coreMat);
@@ -1334,39 +1471,115 @@ void ExpVehicleRig::bindPivots() {
       lampOverlayGroup_->add(halo);
       list.push_back(halo);
     };
-    const double tLX = tFitL.valid ? tFitL.cx : -halfW * 0.68;
-    const double tLY = tFitL.valid ? tFitL.cy : defRearY;
-    const double tLZ = tFitL.valid ? tFitL.zSurf(tLX, tLY) : defRearZ;
-    const double tRX = tFitR.valid ? tFitR.cx : halfW * 0.68;
-    const double tRY = tFitR.valid ? tFitR.cy : defRearY;
-    const double tRZ = tFitR.valid ? tFitR.zSurf(tRX, tRY) : defRearZ;
-    const auto [twL, thL] = boxCoreSize(tFitL.box, 0.16, 0.11);
-    const auto [twR, thR] = boxCoreSize(tFitR.box, 0.16, 0.11);
-    addRedPair(tailLObjs_, tailOverlayMat_, tailHaloMat_, tLX, tLY, tLZ, twL, thL, 0.32);
-    addRedPair(tailRObjs_, tailOverlayMat_, tailHaloMat_, tRX, tRY, tRZ, twR, thR, 0.32);
 
-    const double bLX = bFitL.valid ? bFitL.cx : -halfW * 0.68;
-    const double bLY = bFitL.valid ? (brakeFitL.valid ? bFitL.cy : (bFitL.box.y0 * 0.4 + bFitL.box.y1 * 0.6)) : defRearY;
-    const double bLZ = bFitL.valid ? bFitL.zSurf(bLX, bLY) : defRearZ;
-    const double bRX = bFitR.valid ? bFitR.cx : halfW * 0.68;
-    const double bRY = bFitR.valid ? (brakeFitR.valid ? bFitR.cy : (bFitR.box.y0 * 0.4 + bFitR.box.y1 * 0.6)) : defRearY;
-    const double bRZ = bFitR.valid ? bFitR.zSurf(bRX, bRY) : defRearZ;
-    const auto [bwL, bhL] = boxCoreSize(bFitL.box, 0.19, 0.13);
-    const auto [bwR, bhR] = boxCoreSize(bFitR.box, 0.19, 0.13);
-    addRedPair(brakeLObjs_, brakeOverlayMat_, brakeHaloMat_, bLX, bLY, bLZ, bwL, bhL, 0.44);
-    addRedPair(brakeRObjs_, brakeOverlayMat_, brakeHaloMat_, bRX, bRY, bRZ, bwR, bhR, 0.44);
+    // Fit upper & lower red sub-chambers when a clear reverse / amber band sits vertically between red chambers.
+    const auto splitRedChamberPts = [&](const std::vector<Vector3>& src, const RearLampFit& revFit, const RearLampFit& altRevFit,
+                                        const RearLampFit& turnFit, RearLampFit& outUpper, RearLampFit& outLower) -> bool {
+      double splitY = 0.0;
+      if (revFit.valid) splitY = revFit.cy;
+      else if (altRevFit.valid) splitY = altRevFit.cy;
+      else if (turnFit.valid) splitY = turnFit.cy;
+      else return false;
+      std::vector<Vector3> upperPts, lowerPts;
+      upperPts.reserve(src.size() / 2);
+      lowerPts.reserve(src.size() / 2);
+      for (const Vector3& p : src) {
+        if (p.y > splitY + 0.025) upperPts.push_back(p);
+        else if (p.y < splitY - 0.025) lowerPts.push_back(p);
+      }
+      if (upperPts.size() < 6 || lowerPts.size() < 6) return false;
+      outUpper = fitRearCluster(upperPts, minY, halfWAll, isBus, true);
+      outLower = fitRearCluster(lowerPts, minY, halfWAll, isBus, true);
+      return outUpper.valid && outLower.valid;
+    };
+    RearLampFit upperFitL, lowerFitL, upperFitR, lowerFitR;
+    const bool multiFitL = !brakeFitL.valid && splitRedChamberPts(rearTailLPts, revFitL, revFitR, turnFitL, upperFitL, lowerFitL);
+    const bool multiFitR = !brakeFitR.valid && splitRedChamberPts(rearTailRPts, revFitR, revFitL, turnFitR, upperFitR, lowerFitR);
 
-    // Center high-mounted stop lamp (CHMSL): mount only from a genuinely found mesh, never a hardcoded zRear * 0.64 inside the cabin.
+    double tLX = tFitL.valid ? tFitL.cx : -halfW * 0.68;
+    double tLY = tFitL.valid ? tFitL.cy : defRearY;
+    double tLZ = tFitL.valid ? tFitL.zSurf(tLX, tLY) : defRearZ;
+    double tRX = tFitR.valid ? tFitR.cx : halfW * 0.68;
+    double tRY = tFitR.valid ? tFitR.cy : defRearY;
+    double tRZ = tFitR.valid ? tFitR.zSurf(tRX, tRY) : defRearZ;
+
+    if (hasRealTailMesh) {
+      // Left side: tight additive bloom strictly on lit red chamber(s), ZERO opaque phantom ball!
+      if (multiFitL) {
+        const double uX = upperFitL.cx, uY = upperFitL.cy, uZ = upperFitL.zSurf(uX, uY);
+        const double lX = lowerFitL.cx, lY = lowerFitL.cy, lZ = lowerFitL.zSurf(lX, lY);
+        const double uSz = std::clamp(std::max(upperFitL.w, upperFitL.h) * 1.25, 0.13, 0.18);
+        const double lSz = std::clamp(std::max(lowerFitL.w, lowerFitL.h) * 1.25, 0.13, 0.18);
+        const double bSz = std::clamp(std::max(upperFitL.w, upperFitL.h) * 1.55, 0.16, 0.22);
+        addBloomHalo(tailLObjs_, tailHaloMat_, uX, uY, uZ, uSz, uSz);
+        addBloomHalo(tailLowerLObjs_, tailHaloMat_, lX, lY, lZ, lSz, lSz);
+        addBloomHalo(brakeLObjs_, brakeHaloMat_, uX, uY, uZ, bSz, bSz);
+        tLX = uX; tLY = uY; tLZ = uZ;
+      } else {
+        const double tSz = std::clamp(std::max(tFitL.w, tFitL.h) * 1.15, 0.14, 0.21);
+        addBloomHalo(tailLObjs_, tailHaloMat_, tLX, tLY, tLZ, tSz, tSz);
+        const double bLX = bFitL.valid ? bFitL.cx : -halfW * 0.68;
+        const double bLY = bFitL.valid ? (brakeFitL.valid ? bFitL.cy : (bFitL.box.y0 * 0.4 + bFitL.box.y1 * 0.6)) : defRearY;
+        const double bLZ = bFitL.valid ? bFitL.zSurf(bLX, bLY) : defRearZ;
+        const double bSz = std::clamp(std::max(bFitL.w, bFitL.h) * 1.35, 0.17, 0.24);
+        addBloomHalo(brakeLObjs_, brakeHaloMat_, bLX, bLY, bLZ, bSz, bSz);
+      }
+      // Right side: tight additive bloom strictly on lit red chamber(s), ZERO opaque phantom ball!
+      if (multiFitR) {
+        const double uX = upperFitR.cx, uY = upperFitR.cy, uZ = upperFitR.zSurf(uX, uY);
+        const double lX = lowerFitR.cx, lY = lowerFitR.cy, lZ = lowerFitR.zSurf(lX, lY);
+        const double uSz = std::clamp(std::max(upperFitR.w, upperFitR.h) * 1.25, 0.13, 0.18);
+        const double lSz = std::clamp(std::max(lowerFitR.w, lowerFitR.h) * 1.25, 0.13, 0.18);
+        const double bSz = std::clamp(std::max(upperFitR.w, upperFitR.h) * 1.55, 0.16, 0.22);
+        addBloomHalo(tailRObjs_, tailHaloMat_, uX, uY, uZ, uSz, uSz);
+        addBloomHalo(tailLowerRObjs_, tailHaloMat_, lX, lY, lZ, lSz, lSz);
+        addBloomHalo(brakeRObjs_, brakeHaloMat_, uX, uY, uZ, bSz, bSz);
+        tRX = uX; tRY = uY; tRZ = uZ;
+      } else {
+        const double tSz = std::clamp(std::max(tFitR.w, tFitR.h) * 1.15, 0.14, 0.21);
+        addBloomHalo(tailRObjs_, tailHaloMat_, tRX, tRY, tRZ, tSz, tSz);
+        const double bRX = bFitR.valid ? bFitR.cx : halfW * 0.68;
+        const double bRY = bFitR.valid ? (brakeFitR.valid ? bFitR.cy : (bFitR.box.y0 * 0.4 + bFitR.box.y1 * 0.6)) : defRearY;
+        const double bRZ = bFitR.valid ? bFitR.zSurf(bRX, bRY) : defRearZ;
+        const double bSz = std::clamp(std::max(bFitR.w, bFitR.h) * 1.35, 0.17, 0.24);
+        addBloomHalo(brakeRObjs_, brakeHaloMat_, bRX, bRY, bRZ, bSz, bSz);
+      }
+    } else {
+      // Legacy / distant LOD2 vehicles lacking dedicated 3D taillight meshes: keep fallback core+halo sprites.
+      const auto [twL, thL] = boxCoreSize(tFitL.box, 0.16, 0.11);
+      const auto [twR, thR] = boxCoreSize(tFitR.box, 0.16, 0.11);
+      addRedPair(tailLObjs_, tailOverlayMat_, tailHaloMat_, tLX, tLY, tLZ, twL, thL, 0.30);
+      addRedPair(tailRObjs_, tailOverlayMat_, tailHaloMat_, tRX, tRY, tRZ, twR, thR, 0.30);
+
+      const double bLX = bFitL.valid ? bFitL.cx : -halfW * 0.68;
+      const double bLY = bFitL.valid ? (brakeFitL.valid ? bFitL.cy : (bFitL.box.y0 * 0.4 + bFitL.box.y1 * 0.6)) : defRearY;
+      const double bLZ = bFitL.valid ? bFitL.zSurf(bLX, bLY) : defRearZ;
+      const double bRX = bFitR.valid ? bFitR.cx : halfW * 0.68;
+      const double bRY = bFitR.valid ? (brakeFitR.valid ? bFitR.cy : (bFitR.box.y0 * 0.4 + bFitR.box.y1 * 0.6)) : defRearY;
+      const double bRZ = bFitR.valid ? bFitR.zSurf(bRX, bRY) : defRearZ;
+      const auto [bwL, bhL] = boxCoreSize(bFitL.box, 0.19, 0.13);
+      const auto [bwR, bhR] = boxCoreSize(bFitR.box, 0.19, 0.13);
+      addRedPair(brakeLObjs_, brakeOverlayMat_, brakeHaloMat_, bLX, bLY, bLZ, bwL, bhL, 0.38);
+      addRedPair(brakeRObjs_, brakeOverlayMat_, brakeHaloMat_, bRX, bRY, bRZ, bwR, bhR, 0.38);
+    }
+
+    // Center high-mounted stop lamp (CHMSL): crisp wide rectangular emissive strip glow (never a circular ball!).
     if (!chmslPts.empty()) {
       const RearLampFit chFit = fitRearCluster(chmslPts, minY, halfWAll, false, false);
       if (chFit.valid) {
-        auto chmsl = make<Sprite>(brakeOverlayMat_);
-        chmsl->position.set(chFit.cx, chFit.cy, chFit.cz + 0.003);
-        chmsl->scale.set(std::clamp(chFit.w * 1.05, 0.18, 0.36), std::clamp(chFit.h * 1.15, 0.032, 0.065), 1.0);
-        chmsl->renderOrder = 4;
-        chmsl->visible = false;
-        lampOverlayGroup_->add(chmsl);
-        chmslObjs_.push_back(chmsl);
+        const double cw = std::clamp(chFit.w * 1.12, 0.20, 0.38);
+        const double ch = std::clamp(chFit.h * 1.65, 0.036, 0.060);
+        if (hasRealChmslMesh) {
+          addBloomHalo(chmslObjs_, makeGlowMat(0xff2818, 0.42, true), chFit.cx, chFit.cy, chFit.cz, cw, ch, 0.005);
+        } else {
+          auto chmsl = make<Sprite>(brakeOverlayMat_);
+          chmsl->position.set(chFit.cx, chFit.cy, chFit.cz + 0.003);
+          chmsl->scale.set(cw, ch, 1.0);
+          chmsl->renderOrder = 4;
+          chmsl->visible = false;
+          lampOverlayGroup_->add(chmsl);
+          chmslObjs_.push_back(chmsl);
+        }
       }
     }
 
@@ -1400,10 +1613,12 @@ void ExpVehicleRig::bindPivots() {
     recCorner(1, headRObjs_);
     recCorner(1, blinkFRObjs_);
     recCorner(2, tailLObjs_);
+    recCorner(2, tailLowerLObjs_);
     recCorner(2, brakeLObjs_);
     recCorner(2, blinkRLObjs_);
     recCorner(2, revLObjs_);
     recCorner(3, tailRObjs_);
+    recCorner(3, tailLowerRObjs_);
     recCorner(3, brakeRObjs_);
     recCorner(3, blinkRRObjs_);
     recCorner(3, revRObjs_);
@@ -2005,6 +2220,35 @@ void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vecto
   }
 }
 
+void ExpVehicleRig::setOffroadFlex(double twistRad, double tireSquish) {
+  if (!active()) return;
+  const double tw = std::clamp(twistRad, -0.16, 0.16);
+  const double sq = std::clamp(tireSquish, 0.0, 1.0);
+  const double invScale = 1.0 / std::max(0.1, rootScale_);
+
+  // Ladder-frame torsional flex on body + slight air-down ride squat
+  if (inst_.root) {
+    Quaternion qTwist;
+    qTwist.setFromAxisAngle(Vector3(0, 0, 1), tw * 0.50);
+    inst_.root->quaternion.copy(qTwist);
+    inst_.root->position.y = rootOffsetY_ + bodyRideOffsetY_ - sq * 0.042;
+  }
+
+  // Counter-articulate front vs rear bogie wheel hubs for diagonal-rut flex + widen aired-down tires along spin axis (X)
+  for (size_t i = 0; i < 8; i++) {
+    if (!hubWheels_[i].ok()) continue;
+    const double sideSign = (i % 2 == 1) ? 1.0 : -1.0;  // odd = right (+X), even = left (-X)
+    const bool isFront = (i < 2);
+    const bool isMid = (i == 4 || i == 5);
+    const double axleFlexMul = isFront ? 0.34 : (isMid ? -0.18 : -0.52);
+    const double flexDy = sideSign * tw * axleFlexMul * 1.05 * invScale;
+    const double squatCompY = sq * 0.036 * invScale;
+    hubWheels_[i].g->position.y += flexDy + squatCompY;
+    // Widen tire carcass along spin axis (X) when aired down to 0.9 bar — visibly wider mud footprint, zero spin wobble!
+    hubWheels_[i].g->scale.set(1.0 + sq * 0.16, 1.0, 1.0);
+  }
+}
+
 void ExpVehicleRig::setSteeringWheel(double angleRad) {
   if (!active() || !steeringWheel_.ok()) return;
   Quaternion q;
@@ -2119,43 +2363,50 @@ void ExpVehicleRig::applyLampsInternal() {
   for (const ObjectPtr& o : headGlassLObjs_) o->visible = !lampKilled_[0];
   for (const ObjectPtr& o : headGlassRObjs_) o->visible = !lampKilled_[1];
 
-  const double tailBase = brake ? 2.4 : (low || high ? 0.85 : 0.0);
+  const double tailRunInt = (low || high) ? 1.30 : 0.0;
+  const double tailBrakeInt = brake ? 3.2 : tailRunInt;
   const double tailAvg = 0.5 * (mRL + mRR);
   for (const MaterialPtr& m : tailMats_) {
-    m->emissive.setHex(brake ? 0xff2416 : 0xb8100c);
-    m->emissiveIntensity = tailBase * tailAvg;
+    m->emissive.setHex(brake ? 0xff2414 : 0xc8100c);
+    m->emissiveIntensity = tailBrakeInt * tailAvg;
   }
-  for (const MaterialPtr& m : tailLMats_) {
-    if (lampKilled_[2]) {
+  const auto driveRedMat = [](const MaterialPtr& m, bool killed, double mult, bool isBrake, double intensity) {
+    if (killed) {
       m->color.setHex(0x221012);
       m->emissive.setHex(0x000000);
       m->emissiveIntensity = 0.0;
+    } else if (intensity > 1e-4) {
+      m->emissive.setHex(isBrake ? 0xff2414 : 0xc8100c);
+      m->emissiveIntensity = intensity * mult;
     } else {
-      m->emissive.setHex(brake ? 0xff2416 : 0xb8100c);
-      m->emissiveIntensity = tailBase * mRL;
-    }
-  }
-  for (const MaterialPtr& m : tailRMats_) {
-    if (lampKilled_[3]) {
-      m->color.setHex(0x221012);
       m->emissive.setHex(0x000000);
       m->emissiveIntensity = 0.0;
-    } else {
-      m->emissive.setHex(brake ? 0xff2416 : 0xb8100c);
-      m->emissiveIntensity = tailBase * mRR;
     }
+  };
+  for (const MaterialPtr& m : tailLMats_) driveRedMat(m, lampKilled_[2], mRL, brake, tailBrakeInt);
+  for (const MaterialPtr& m : tailRMats_) driveRedMat(m, lampKilled_[3], mRR, brake, tailBrakeInt);
+  // Multi-chamber taillights (e.g. VW Passat B5.5 3BG):
+  //   - Upper chamber glows ruby-red for running tail and surges intense crimson for brake!
+  //   - Lower chamber glows steady ruby-red for running tail (stays off during daytime braking without lights).
+  for (const MaterialPtr& m : tailUpperLMats_) driveRedMat(m, lampKilled_[2], mRL, brake, tailBrakeInt);
+  for (const MaterialPtr& m : tailUpperRMats_) driveRedMat(m, lampKilled_[3], mRR, brake, tailBrakeInt);
+  for (const MaterialPtr& m : tailLowerLMats_) driveRedMat(m, lampKilled_[2], mRL, false, tailRunInt);
+  for (const MaterialPtr& m : tailLowerRMats_) driveRedMat(m, lampKilled_[3], mRR, false, tailRunInt);
+  for (const MaterialPtr& m : chmslMats_) {
+    m->emissive.setHex(brake ? 0xff2414 : 0x000000);
+    m->emissiveIntensity = brake ? 3.2 : 0.0;
   }
   for (const MaterialPtr& m : reverseMats_) {
-    m->emissive.setHex(0xffffff);
-    m->emissiveIntensity = reverse ? (2.2 * tailAvg) : 0.0;
+    m->emissive.setHex(reverse ? 0xf4f8ff : 0x000000);
+    m->emissiveIntensity = reverse ? (3.2 * tailAvg) : 0.0;
   }
   for (const MaterialPtr& m : blinkLMats_) {
-    m->emissive.setHex(0xff9800);
-    m->emissiveIntensity = left ? (2.6 * std::max(mFL, mRL)) : 0.0;
+    m->emissive.setHex(left ? 0xff9800 : 0x000000);
+    m->emissiveIntensity = left ? (2.8 * std::max(mFL, mRL)) : 0.0;
   }
   for (const MaterialPtr& m : blinkRMats_) {
-    m->emissive.setHex(0xff9800);
-    m->emissiveIntensity = right ? (2.6 * std::max(mFR, mRR)) : 0.0;
+    m->emissive.setHex(right ? 0xff9800 : 0x000000);
+    m->emissiveIntensity = right ? (2.8 * std::max(mFR, mRR)) : 0.0;
   }
 
   // Per-corner 3D glow lenses & halos: dead/flickering corners drop out individually!
@@ -2178,6 +2429,9 @@ void ExpVehicleRig::applyLampsInternal() {
   for (const ObjectPtr& o : tailObjs_) o->visible = (low || high) && !brake && tailAvg > 0.20;
   for (const ObjectPtr& o : tailLObjs_) o->visible = (low || high) && !brake && mRL > 0.20;
   for (const ObjectPtr& o : tailRObjs_) o->visible = (low || high) && !brake && mRR > 0.20;
+  // Lower tail chamber halo remains lit with running lights even while the upper chamber flares for brake
+  for (const ObjectPtr& o : tailLowerLObjs_) o->visible = (low || high) && mRL > 0.20;
+  for (const ObjectPtr& o : tailLowerRObjs_) o->visible = (low || high) && mRR > 0.20;
 
   for (const ObjectPtr& o : brakeObjs_) o->visible = brake && tailAvg > 0.20;
   for (const ObjectPtr& o : brakeLObjs_) o->visible = brake && mRL > 0.20;

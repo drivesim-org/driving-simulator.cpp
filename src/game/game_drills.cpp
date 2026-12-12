@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/game/game.ts @ v1.7.7 (class B: the basic tasks on the practice yard – drillBegin, drillPlace, updateDrill, game.ts:2076–2131)
 #include "audio/audio.h"
+#include "audio/speech.h"
 #include "game/drillplay.h"
 #include "game/drills.h"
 #include "game/game.h"
@@ -10,11 +11,25 @@
 #include "render/drillyard.h"
 #include "render/yard.h"
 #include "sim/ground.h"
+#include "sim/instructor.h"
 #include "sim/rules.h"
 #include "sim/vehicle/vehicle.h"
 #include "ui/hud.h"
 
 namespace fs {
+
+namespace {
+
+/** Map a class-B drill id to its spoken practical-exam briefing topic, if any. */
+std::optional<InstructorTopic> drillIntroTopic(const DrillId& id) {
+  if (id == "parallel") return InstructorTopic::ManeuverParallelPark;
+  if (id == "backCorner") return InstructorTopic::ManeuverReverseCorner;
+  if (id == "turn") return InstructorTopic::ManeuverThreePointTurn;
+  if (id == "brake") return InstructorTopic::ManeuverEmergencyStopPrep;
+  return std::nullopt;
+}
+
+}  // namespace
 
 void Game::drillBegin(const std::vector<std::string>& ids) {
   const auto& o = def->outline;
@@ -38,6 +53,21 @@ void Game::drillBegin(const std::vector<std::string>& ids) {
   ground->raise = [d](double x, double z) { return d->raise(x, z); };
   lessonLine = drill->line();
   taskSub = drill->sub();
+  if (settings.voice && speech.supported() && !list.empty()) {
+    if (const std::optional<InstructorTopic> intro = drillIntroTopic(list[0])) {
+      InstructorConfig cfg;
+      cfg.mode = (lesson && lesson->kind == "exam") ? InstructorMode::Exam : InstructorMode::Lesson;
+      cfg.tone = cfg.mode == InstructorMode::Exam ? InstructorTone::Strict : InstructorTone::Calm;
+      cfg.lang = settings.lang;
+      cfg.recordMovie = false;
+      InstructorDirector dir(cfg);
+      InstructorContext ictx;
+      ictx.timeSec = time;
+      if (const auto utt = dir.triggerTopic(*intro, ictx, {}, std::nullopt, std::nullopt, true)) {
+        speakUtterance(speech, *utt, speechSettingsOf(settings), settings.lang);
+      }
+    }
+  }
 }
 
 void Game::drillPlace() {
@@ -62,14 +92,29 @@ void Game::updateDrill(double dt) {
     v.angVel = {0, 0, 0};
     audio->click("bump");
   }
+  const bool isExam = lesson && lesson->kind == "exam";
+  const InstructorRole speakerRole = isExam ? InstructorRole::Pruefer : InstructorRole::Fahrlehrer;
+  const InstructorTone speakerTone = isExam ? InstructorTone::Strict : InstructorTone::Calm;
   if (ev.signal) {
     // the instructor's signal for the emergency stop
     audio->click("beep");
     hud->message(tr("drill.signal", lang), tr("drill.signalSub", lang));
+    if (settings.voice && speech.supported()) {
+      InstructorUtterance sigUtt;
+      sigUtt.role = speakerRole;
+      sigUtt.tone = speakerTone;
+      sigUtt.priority = UtterancePriority::Urgent;
+      sigUtt.text = tr("inst.man.brakeNow", lang);
+      speakUtterance(speech, sigUtt, speechSettingsOf(settings), lang);
+    }
   }
   if (!ev.remark.empty()) {
     tipText = ev.remark;
     tipUntil = time + 6;
+    if (settings.voice && speech.supported() && !ev.signal) {
+      const SpeechSettings tuned = modulatedSpeechSettings(speechSettingsOf(settings), lang, speakerRole, speakerTone);
+      speech.say(ev.remark, lang, tuned, true);
+    }
   }
   lessonLine = d.line();
   taskSub = d.sub();

@@ -1,34 +1,41 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/forklift.ts @ v1.7.7
 /**
- * A counterbalance forklift (Gabelstapler) of 2.5 t – what it does, without
- * the drawing (render/forklift.ts) or the game round it (game/forkliftplay.ts):
+ * @file src/sim/forklift.h
+ * @brief Kinematic drive, 3-axis hydraulic mast, pallet-slot engagement, and
+ *        2-axis load-moment tipping physics for a 2.5 t counterbalance forklift.
  *
- *  - it is driven on its front wheels and steered with its rear wheels: it
- *    turns about a point on the line of its front axle, very tightly (78° of
- *    lock), and its rear swings out.  About 20 km/h at the most, a little
- *    less with a load; in tight turns the speed is held down, as modern
- *    forklifts do (curve speed control).  The model is kinematic – no tyre
- *    slip –, stopped dead by whatever it runs into;
- *  - the mast: the forks lifted (0 … 3.3 m), the mast tilted forwards (6°)
- *    or back (10°), the forks shifted sideways (± 10 cm);
- *  - the pallets: the forks slide into a pallet's openings when they are
- *    square to it, central and at the height of its openings; lifted, it
- *    goes up on them; lowered, it is set down on what is under it – the
- *    ground, the beams of a rack, the floor of a truck;
- *  - the load moment: the forklift stands on its front axle like a see-saw,
- *    the counterweight behind against the load ahead.  Too heavy, too far
- *    out, or braked hard with the load high – the rear wheels lift and it
- *    tips forwards.  Sideways it stands on three points (the front wheels
- *    and the pivot of the rear axle): turned hard, with the load high above,
- *    it tips onto its side.  Both are worked out as rotations about the
- *    tipping line, from the moments of the masses about it, so a short
- *    excess lifts a wheel and lets it fall back, a long one throws it over.
+ * Physical Architecture:
+ *  - **Rear-wheel-steered kinematics**: front axle driven/non-steered, rear
+ *    axle steered up to `78 deg` (`maxSteer`) so the chassis pivots tightly
+ *    about a point on the front-axle line with wide rear tail swing. Includes
+ *    hydrostatic coasting deceleration and automatic curve-speed limiting
+ *    (`v_curve = sqrt(curveLateral * wheelbase / |tan(steer)|)`).
+ *  - **3-DOF Hydraulic Mast**: fork carriage lift (`0.045..3.3 m`, slowed up to
+ *    30% under rated load, relief-valve blocked above `1.6 * capacity`), mast
+ *    tilt (`-6 deg` forward to `+10 deg` back around `MAST_PIVOT = 0.35 m`),
+ *    and lateral side-shift (`+-0.10 m`).
+ *  - **Speculative Collision Rollback & Pallet Handling**: checks 3 chassis
+ *    circles, 6 tine probe points, and SAT OBB overlap for carried pallets
+ *    against obstacles and unengaged pallets, rolling back penetrating mast or
+ *    chassis moves cleanly.
+ *  - **2-Axis Dynamic Tipping**: integrates angular rotations about the front
+ *    axle (forward pitch) and the 3-point stability triangle edge (lateral
+ *    roll from outer front wheel to oscillating rear-axle pivot + stop width).
+ *    Momentary excesses lift a wheel and settle back; sustained overload or
+ *    high-speed cornering crosses `tipForward` / `tipSide`, dropping the load.
  *
- * World frame as everywhere: x east, y up, z south; yaw 0 faces north,
- * positive turns left; forward = (−sin yaw, −cos yaw).  The forklift's point
- * of reference is the ground below the middle of its wheelbase (as for every
- * vehicle of the game).  A pallet's long side runs along its own z.
+ * Call Graph:
+ *  - Stepped by `ForkliftWork::step()` (`src/game/forkliftplay.cpp`) from
+ *    `Game::stepForklift()` (`src/game/game_forklift.cpp`); `FORKLIFT_SPEC` is
+ *    only a proxy `VehicleSpec` for camera/audio/input scaffolding.
+ *  - Rendered by `ForkliftModel::pose()` (`src/render/forklift.cpp`).
+ *  - Tested by `tests/forklift_test.cpp`, `tests/forklift_play_test.cpp`,
+ *    and `tests/forkliftmodes_test.cpp`.
+ *
+ * Coordinate Frame: world `+X` East, `+Y` Up, `+Z` South; `yaw = 0` faces North
+ * (`-Z`), positive turns LEFT; forward = `(-sin yaw, -cos yaw)`. Reference
+ * origin `(x, y, z)` lies on the ground directly beneath the wheelbase midpoint.
  */
 #pragma once
 
@@ -43,32 +50,38 @@
 
 namespace fs {
 
+/** Gravitational acceleration used in forklift tipping moments (m/s^2). */
 inline constexpr double FORK_G = 9.81;
 
-/** The forklift's measures and masses (a generic diesel or electric counterbalance forklift of 2.5 t). */
+/**
+ * Complete geometric, kinematic, hydraulic, and stability-triangle specification
+ * for a 2.5 t counterbalance forklift. Units: SI (`kg`, `m`, `rad`, `s`).
+ */
 struct ForkliftSpec {
-  /** its own mass with the operator (kg) */
+  /** Unladen curb mass including operator and rear counterweight (kg). */
   double mass = 3900;
+  /** Front-to-rear axle spacing (m). */
   double wheelbase = 1.65;
-  /** half the front track (to the middle of the tyres) */
+  /** Half front track width to tyre centrelines (m); forms the base of the stability triangle. */
   double halfTrack = 0.49;
-  /** its centre of mass: behind the front axle, above the ground */
+  /** Unladen CoM distance aft of the front axle (m) and height above ground (m). */
   double cgBehind = 0.95;
   double cgHeight = 0.8;
-  /** what it may lift (kg) at the rated load centre (m from the forks' heel) */
+  /** Rated lifting capacity (kg) at `ratedCentre` (m forward of the fork heel). */
   double capacity = 2500;
   double ratedCentre = 0.5;
-  /** the forks' heel (the face of the carriage) ahead of the front axle, the mast upright */
+  /** Horizontal offset of vertical fork carriage face (heel) ahead of front axle at zero tilt (m). */
   double heelAhead = 0.47;
+  /** Usable horizontal fork tine blade length ahead of the heel (m). */
   double forkLength = 1.15;
-  /** the tines: half the distance between their middles, their width and thickness */
+  /** Fork tine geometry: half centre-to-centre spacing, tine width, and blade thickness (m). */
   double forkHalfGap = 0.3;
   double forkWidth = 0.12;
   double forkThick = 0.045;
-  /** the forks' top above the ground: lowered onto it, and at the most */
+  /** Vertical range of the fork top face above ground: lowered rest (`0.045 m`) to full mast lift (`3.30 m`). */
   double liftMin = 0.045;
   double liftMax = 3.3;
-  /** lifting and lowering (m/s), tilting (rad/s), the side-shift (m/s, and its stroke) */
+  /** Hydraulic speeds: unloaded lift (m/s), lower (m/s), tilt limits/rate (rad, rad/s), side-shift stroke/rate (m, m/s). */
   double liftSpeed = 0.5;
   double lowerSpeed = 0.55;
   double tiltForward = 6 * (3.141592653589793 / 180);
@@ -76,34 +89,39 @@ struct ForkliftSpec {
   double tiltRate = 4 * (3.141592653589793 / 180);
   double sideMax = 0.1;
   double sideRate = 0.12;
-  /** top speed empty and with a load (m/s), backwards */
+  /** Speed caps: unladen forward (`5.6 m/s ≈ 20 km/h`), laden forward (`5.0 m/s`), reverse (`5.0 m/s`). */
   double vmax = 5.6;
   double vmaxLaden = 5.0;
   double vReverse = 5.0;
-  /** drive, service brake, rolling off with the pedal up (hydrostatic braking), m/s² */
+  /** Longitudinal accelerations: drive (`1.6`), service brake (`2.0`), hydrostatic coasting (`0.9`, m/s^2). */
   double accel = 1.6;
   double brake = 2.0;
   double coast = 0.9;
-  /** the rear wheels' lock (rad) and how fast it is wound on (rad/s) */
+  /** Maximum rear-axle steering lock (`78 deg` in rad) and steering slew rate (rad/s). */
   double maxSteer = 78 * (3.141592653589793 / 180);
   double steerRate = 1.4;
-  /** the curve speed control: the lateral acceleration it holds the speed to in turns (m/s²) */
+  /** Curve speed control lateral acceleration ceiling (`v_curve = sqrt(curveLateral * L / |tan steer|)`, m/s^2). */
   double curveLateral = 3.0;
-  /** the relief valve: the hydraulics lift no more than this many times the capacity */
+  /** Hydraulic relief-valve overload threshold as a multiple of `capacity` (`1.6 * 2500 = 4000 kg`). */
   double relief = 1.6;
-  /** the rear axle swings on its pivot until its stops: how much wider that makes the base sideways (m) */
+  /** Additional lateral stability-triangle lever arm gained once the oscillating rear axle contacts its stops (m). */
   double axleStops = 0.1;
-  /** the body against walls and posts: circles along its axis (z, + = back) and their radius; its height */
+  /** Chassis collision proxy: 3 horizontal circles along local Z (`+` = aft of wheelbase midpoint, m), circle radius (m), canopy height (m). */
   std::array<double, 3> circles = {-0.7, 0.02, 0.7};
   double radius = 0.58;
   double height = 2.2;
-  /** pitch and roll at which it is past saving (rad) */
+  /** Irrecoverable rollover pitch/roll angle thresholds beyond which the forklift tips over and sheds its load (rad). */
   double tipForward = 0.6;
   double tipSide = 0.5;
 };
+/** Default 2.5 t counterbalance forklift specification. */
 inline const ForkliftSpec FORKLIFT{};
 
-/** Its vehicle spec for the rest of the game (the sound, the steering keys' lock, its measures) – it is not driven by sim/vehicle. */
+/**
+ * Shadow `VehicleSpec` exported for game-shell systems (audio, input steering
+ * scaling, HUD dimensions); the forklift itself is simulated by `fs::Forklift`,
+ * not by `fs::Vehicle`.
+ */
 extern const VehicleSpec FORKLIFT_SPEC;
 
 // ---------------------------------------------------------------------------- the world
@@ -244,10 +262,19 @@ struct Engagement {
 /** The forks against a pallet (standing on something, not on the forks). */
 Engagement engagement(const ForkFrame& f, const Pallet& p, const ForkliftSpec& spec = FORKLIFT);
 
-/** The load chart: what may be lifted with its middle this far from the heel (kg). */
+/**
+ * Evaluates the statutory load-chart capacity (kg) for a load whose centre of
+ * gravity sits `centre` metres ahead of the fork heel:
+ *   `C(centre) = capacity * (heelAhead + ratedCentre) / (heelAhead + max(ratedCentre, centre))`.
+ * Reflects constant maximum load moment about the front axle fulcrum.
+ */
 double capacityAt(double centre, const ForkliftSpec& spec = FORKLIFT);
 
-/** What tips the forklift: the load's mass, its middle ahead of the front axle and its height (m), the deceleration (m/s², + = slowing down when going forwards) and the lateral acceleration (+ = outwards to the right). */
+/**
+ * Instantaneous static and inertial loading inputs for forklift stability checks.
+ * Units: `mass` (kg), `ahead` / `height` (m relative to front axle & ground),
+ * `decel` (`-aLong`, m/s^2, `+` when braking forward), `lateral` (`aLat`, m/s^2, `+` outward right).
+ */
 struct Loading {
   double mass = 0;
   double ahead = 0;
@@ -256,94 +283,116 @@ struct Loading {
   double lateral = 0;
 };
 
-/** (`{ forward, side }` in the original – fs::Stability is another's) */
+/**
+ * Dimensionless overturning-to-stabilizing moment ratios (`> 1.0` lifts wheels).
+ * (Named `ForkStability` to avoid colliding with `fs::Stability` in `sim/crane.h`.)
+ */
 struct ForkStability {
+  /** Forward overturning ratio about the front axle (`M_over / M_hold` at `pitch = 0`). */
   double forward = 0;
+  /** Lateral overturning ratio about the 3-point stability triangle edge (`M_over / M_hold` at `roll = 0`). */
   double side = 0;
 };
 
 /**
- * How near it is to tipping, standing level: forwards (the moment about the
- * front axle that lifts the rear against the one that holds it down) and
- * sideways (over the line from a front wheel to the rear axle's pivot).
- * 1: the wheels lift.
+ * Evaluates level-ground (`pitch = 0`, `roll = 0`) overturning-to-restoring
+ * moment ratios for loading state `l`. A value `>= 1.0` indicates wheel lift-off.
  */
 ForkStability stability(const Loading& l, const ForkliftSpec& spec = FORKLIFT);
 
 // ---------------------------------------------------------------------------- the forklift
 
+/**
+ * Stateful counterbalance forklift simulator: chassis motion, hydraulic mast,
+ * pallet pickup/placement, collision rollback, and 2-axis tipping dynamics.
+ */
 class Forklift {
  public:
+  /** Immutable machine specification. */
   const ForkliftSpec spec;
-  /** the ground below the middle of the wheelbase, the heading */
+  /** World coordinates of the ground point beneath the wheelbase midpoint (m) and heading `yaw` (rad, `+` left). */
   double x = 0;
   double y = 0;
   double z = 0;
   double yaw = 0;
-  /** speed (m/s, + forwards), the rear wheels' angle (rad, + = turning right) */
+  /** Signed forward drive speed at the front axle (m/s, `+` forward) and rear-wheel steer angle (rad, `+` right turn). */
   double v = 0;
   double steer = 0;
-  /** the forks' top above the ground, the mast's tilt (+ back), the side-shift (+ right) */
+  /** Mast state: fork top elevation above ground `lift` (m), mast tilt `tilt` (rad, `+` tilted back), side-shift `side` (m, `+` right). */
   double lift;
   double tilt = 0;
   double side = 0;
-  /** tipping: forwards (rad, the rear up) and sideways (rad, to the side `rollSide`: 1 right, −1 left) */
+  /**
+   * Tipping rotation states (rad, rad/s):
+   *  - `pitch` (`>= 0`): forward tip lifting rear wheels about the front axle.
+   *  - `roll` (`>= 0`): lateral tip about the stability triangle edge toward `rollSide` (`+1` right, `-1` left).
+   */
   double pitch = 0;
   double pitchV = 0;
   double roll = 0;
   double rollV = 0;
   double rollSide = 1;
-  /** "forward", "side" or "" (not tipped) */
+  /** Terminal tip state: `""` upright, `"forward"`, or `"side"`. */
   std::string tipped;
-  /** the accelerations of the last step: along (m/s²) and outwards (+ right) */
+  /** Instantaneous step accelerations: longitudinal `aLong` (m/s^2, `+` forward) and outward lateral `aLat = omega * v` (m/s^2, `+` right). */
   double aLong = 0;
   double aLat = 0;
-  /** the yaw rate (rad/s) */
+  /** Yaw angular rate `(-v * tan(steer)) / wheelbase` (rad/s, `+` turning left). */
   double omega = 0;
-  /** the pallet on the forks */
+  /** Non-owning pointer to the pallet currently carried on the forks (`nullptr` when unladen). */
   Pallet* load = nullptr;
-  /** how far the wheels have rolled (m: front, rear) */
+  /** Cumulative wheel rolling arc distances `[front, rear]` (m) for visual wheel spin in `render/forklift.cpp`. */
   std::array<double, 2> rolled = {0, 0};
+  /** Event flags generated during the most recent `step()` call. */
   ForkEvents ev;
 
   explicit Forklift(const ForkliftSpec& spec = FORKLIFT);
 
+  /** Places the forklift stationary at `(x, y, z)` (m) facing `yaw` (rad). */
   void place(double x, double y, double z, double yaw);
 
-  /** The forks' frame now. */
+  /** Computes the current world-space fork carriage frame `ForkFrame`. */
   ForkFrame forks() const { return forksAt(x, z, yaw, lift, tilt, side); }
-  /** The forks' frame for another pose. */
+  /** Computes the fork carriage frame for an arbitrary candidate pose `(x, z, yaw, lift, tilt, side)`. */
   ForkFrame forksAt(double x, double z, double yaw, double lift, double tilt, double side) const;
 
-  /** The load: its mass, its middle ahead of the front axle and above the ground. */
+  /** Builds the current `Loading` struct (load mass, dynamic CoM lever arms with mast tilt, and step accelerations). */
   Loading loading() const;
-  /** The load's middle ahead of the heel (the load centre of the load chart); 0 without a load. */
+  /** Distance from fork heel to carried pallet centre (m), matching the statutory load-chart abscissa (`0` unladen). */
   double loadCentre() const { return load && load->fork ? load->fork->d : 0; }
-  /** How near to tipping it is now (1: the wheels lift). */
+  /** Evaluates instantaneous static+inertial overturning ratios via `fs::stability(loading(), spec)`. */
   ForkStability stability() const { return fs::stability(loading(), spec); }
 
   /**
-   * Everything the forklift touches now, by name: its body (circles), its
-   * forks (points along the tines, not in the openings of a pallet they fit)
-   * and the load on them – against the world's solids and the pallets.
+   * Returns the set of obstacle keys (`"o<idx>"`) and pallet IDs currently
+   * overlapping the chassis circles, fork tine probes, or carried load OBB.
+   * Excludes any pallet whose fork slots satisfy `engagement().fits`.
    */
   std::set<std::string> touching(const ForkWorld& w) const;
 
+  /** Supporting surface returned by `supportOf()` when lowering a pallet. */
   struct Support {
+    /** Surface top elevation (m). */
     double y;
+    /** Surface identifier (`"ground"` or `Shelf::id`). */
     std::string on;
   };
-  /** What a pallet would be set down on where it is now: the highest top under its middle not above its bottom. */
+  /** Finds the highest shelf or terrain surface beneath pallet `p`'s centre not above `p.y + 0.005 m`. */
   Support supportOf(const Pallet& p, const ForkWorld& w) const;
 
+  /**
+   * Advances forklift mast hydraulics, pallet placement/pickup, rear-steered
+   * driving with curve speed control and collision rollback, and 2-axis tipping
+   * dynamics by `dt` seconds. Returns a reference to `ev`.
+   */
   const ForkEvents& step(double dt, const ForkCommand& cmd, const ForkWorld& w);
 
  private:
-  /** Where the pallet on the forks is with the forks so. */
+  /** Updates carried pallet world `(x, y, z, yaw)` from its `PalletFork` offset and frame `f`. */
   void carry(Pallet& p, const ForkFrame& f) const;
-  /** Something touched now that was not before. */
+  /** Returns true if `touching(w)` contains any contact identifier absent from `before`. */
   bool newContact(const ForkWorld& w, const std::set<std::string>& before) const;
-  /** The rotations about the tipping lines: forwards about the front axle, sideways about the stability triangle's side. */
+  /** Integrates forward-pitch and lateral-roll tipping equations and detects terminal rollover. */
   void tip(double dt, ForkEvents& ev);
 };
 

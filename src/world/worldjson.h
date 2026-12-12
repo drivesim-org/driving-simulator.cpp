@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The files of a map as their records (world/types.h), read from JSON and written to it:
- * what `JSON.parse` and `JSON.stringify` are for these in the original.  The records are
- * read straight from the text (platform/json.h: JsonReader) – a chunk of the road network
- * is megabytes of numbers and arrives while the game runs.
+ * Direct streaming JSON codecs (`fromJson` / `toJson`) for every serialized map schema
+ * struct declared in `world/types.h` and `world/xsection.h`.
  *
- *   WorldChunkJson chunk;
- *   if (!jsonParse(text, chunk)) …        // not JSON
- *   std::string text = jsonText(chunk);
+ * Pipeline role & callers (23 source files + 27 tests):
+ * - Powers `MapLoader::readJson` (`world/loader.h`), `MapSource::buildSyntheticMapJson`
+ *   (`world/mapsource.cpp`), bus-line loading (`world/buslines.cpp`), editor baking and road/
+ *   signal tools (`editor/bake.cpp`, `editor/tools/`), patch appliers (`patch/`), and CLI
+ *   tools (`tools/dev/maptool.cpp`, `patchtool.cpp`, `world_dump.cpp`, `world_jsonbench.cpp`).
  *
- * Origin: the shapes of src/world/types.ts and src/world/xsection.ts @ v1.7.7, and
- * `readJson` of src/world/loader.ts.
+ * Performance invariant:
+ * - Parses straight from UTF-8 `std::string_view` into C++ structs via `JsonReader`
+ *   (`platform/json.h`) without allocating an intermediate generic DOM tree, critical because
+ *   4 km `w/<cx>_<cz>.json.gz` chunks are megabytes of numbers decoded during live gameplay.
  */
 #pragma once
 

@@ -3,11 +3,26 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Official multilingual DriveSim Wiki — complete 61-vehicle & fleet encyclopedia, driving-school licences, mechanical wear & crash physics, Passat W8 tuning, off-road, Nürburgring, map editor, graphics presets, and controls." />
+    <meta name="description" content="Official multilingual DriveSim 3.0.0 Wiki — 508+ handcrafted 3D landmarks, Pan-Eurasian streaming, interactive in-game UI map &amp; navigation, 61-vehicle encyclopedia, StVO rules &amp; exams, weather/fuel/audio, CE/crane/forklift/transit/aviation manuals, live public transit watching &amp; line riding, JBeam crash physics, voxel mud off-road, Passat W8 tuning, Nürburgring, map editor, URL flags, technology stack, C++26 engine &amp; searchable FAQ." />
     <meta name="theme-color" content="#0b0f17" />
+    <script>
+      (function () {
+        try {
+          var param = new URLSearchParams(window.location.search).get('theme');
+          var saved = localStorage.getItem('drivesim-wiki-theme');
+          var sysLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+          var theme = (param === 'light' || param === 'dark')
+            ? param
+            : ((saved === 'light' || saved === 'dark') ? saved : (sysLight ? 'light' : 'dark'));
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'light' ? '#f8fafc' : '#0b0f17');
+        } catch (e) {}
+      })();
+    </script>
     <title>DriveSim Wiki — Vehicles, Mechanics, Modes &amp; Guides</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 4l46 46-46 46L4 50z' fill='%23fff' stroke='%23222' stroke-width='3'/%3E%3Cpath d='M50 21l29 29-29 29-29-29z' fill='%23f6c817'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="wiki.css" />
+    <link rel="stylesheet" href="wiki.css?v=3.0.0" />
   </head>
   <body>
     <header class="site-header" id="top">
@@ -36,12 +51,16 @@
             <span class="lang-sep" aria-hidden="true">·</span>
             <button type="button" class="lang-btn" data-lang="de">Deutsch</button>
             <span class="lang-sep" aria-hidden="true">·</span>
-            <button type="button" class="lang-btn" data-lang="ru">Русский</button>
+            <button type="button" class="lang-btn" data-lang="ru">&#x0420;&#x0443;&#x0441;&#x0441;&#x043A;&#x0438;&#x0439;</button>
             <span class="lang-sep" aria-hidden="true">·</span>
             <button type="button" class="lang-btn" data-lang="es">Español</button>
             <span class="lang-sep" aria-hidden="true">·</span>
             <button type="button" class="lang-btn" data-lang="fr">Français</button>
           </nav>
+          <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" aria-label="Switch theme: Light" title="Switch theme: Light" aria-pressed="false">
+            <span class="theme-toggle-icon" id="theme-toggle-icon" aria-hidden="true">☀️</span>
+            <span class="theme-toggle-label" id="theme-toggle-label">Light</span>
+          </button>
           <div class="header-actions">
             <a class="btn btn-primary btn-sm" id="btn-play" href="../">Launch DriveSim</a>
             <a class="btn btn-sm hide-sm" id="btn-blend" href="https://drivesim-org.github.io/driving-simulator.blend/" target="_blank" rel="noopener">3D Fleet Showcase</a>
@@ -66,7 +85,7 @@
 
       <main class="wiki-main" id="wiki-main">
         <section class="hero" id="hero">
-          <div class="hero-eyebrow" id="hero-eyebrow">DriveSim: Your Streets · Official Knowledge Base</div>
+          <div class="hero-eyebrow" id="hero-eyebrow">DriveSim 3.0.0: Your Streets · Official Knowledge Base</div>
           <h1 id="hero-title">The Complete DriveSim Wiki &amp; Fleet Encyclopedia</h1>
           <p class="hero-lead" id="hero-lead"></p>
           <div class="hero-stats" id="hero-stats"></div>
@@ -112,12 +131,22 @@
       </div>
     </div>
 
+    <div class="lightbox-backdrop" id="wiki-lightbox" hidden role="dialog" aria-modal="true" aria-label="Image preview">
+      <button type="button" class="lightbox-btn lightbox-close" id="lightbox-close" aria-label="Close">✕</button>
+      <button type="button" class="lightbox-btn lightbox-prev" id="lightbox-prev" aria-label="Previous">‹</button>
+      <figure class="lightbox-figure">
+        <img id="lightbox-img" src="" alt="" />
+        <figcaption class="lightbox-cap" id="lightbox-cap"></figcaption>
+      </figure>
+      <button type="button" class="lightbox-btn lightbox-next" id="lightbox-next" aria-label="Next">›</button>
+    </div>
+
     <noscript>
       <div class="noscript-box">
         DriveSim Wiki requires JavaScript to render the interactive multilingual articles and searchable 61-vehicle encyclopedia.
       </div>
     </noscript>
 
-    <script src="wiki.js"></script>
+    <script src="wiki.js?v=3.0.0"></script>
   </body>
 </html>

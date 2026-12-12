@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Implementation of `MapSource` (`world/mapsource.h`) and its internal `MacroMapFiles`
+ * `MapFiles` adapter.
+ *
+ * Key transformations:
+ * - `buildSyntheticMapJson()` synthesizes a standard `MapIndexJson` from a `MacroWorldManifest`,
+ *   expanding each available 16 km macro-cell bit into its `MACRO_CHUNKS x MACRO_CHUNKS` (4x4)
+ *   4 km chunk bits so `MapLoader` streams continental road networks with zero special cases.
+ * - `openSeamlessWorld()` resolves relative manifest and shard `baseUrl`s against `worldJsonUrl`'s
+ *   directory and guards against SPA/CDN HTML error fallbacks (`contentType.find("text/html")`).
+ */
 #include "world/mapsource.h"
 
 #include <algorithm>
@@ -39,6 +50,12 @@ std::string directoryOfUrl(const std::string& url) {
   return clean.substr(0, slash + 1);
 }
 
+/**
+ * Synthesize a virtual `map.json` (`MapIndexJson`) for `MapLoader` from a seamless
+ * `MacroWorldManifest`: derives world bounds from `manifest.cells` if absent, seeds a fallback
+ * spawn from `majorPlaces[0]` or map center, and expands each 16 km macro-cell bit into a
+ * 4 x 4 block of 4 km road-network chunk bits (`MACRO_CHUNKS = 4`).
+ */
 Bytes buildSyntheticMapJson(const MacroWorldManifest& manifest) {
   MapIndexJson idx;
   idx.version = std::max(2, manifest.version);
@@ -98,6 +115,12 @@ Bytes buildSyntheticMapJson(const MacroWorldManifest& manifest) {
   return Bytes(text.begin(), text.end());
 }
 
+/**
+ * `MapFiles` implementation backed by `MacroWorldManager`:
+ * - `"map.json"` -> synthesized `MapIndexJson` via `buildSyntheticMapJson()`.
+ * - `"w/<cx>_<cz>.json.gz"` -> routed to the enclosing macro-cell via `mgr->chunkUrl(cx, cz)`.
+ * - Any other relative asset -> fetched at `mgr->baseUrl() + path` and auto-gunzipped.
+ */
 class MacroMapFiles : public MapFiles {
  public:
   MacroMapFiles(MapSource* owner, std::shared_ptr<bool> alive) : owner_(owner), alive_(std::move(alive)) {}

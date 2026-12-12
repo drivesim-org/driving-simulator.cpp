@@ -483,7 +483,7 @@ StreetLightPool::StreetLightPool(const ObjectPtr& scene) : scene_(scene) {
   group_->name = "streetlights:3d";
   lights_.reserve(MAX_LIGHTS);
   for (int i = 0; i < MAX_LIGHTS; i++) {
-    auto l = pointLight(Color(0xffd79a), 0.0, 32.0, 1.45);
+    auto l = pointLight(Color(0xffcf8a), 0.0, 34.0, 1.50);
     l->castShadow = false;
     lights_.push_back(l);
   }
@@ -515,9 +515,9 @@ void StreetLightPool::update(const std::vector<Vector3>& heads, const Vector3& r
       // Smooth distance envelope prevents any visual pop when entering/leaving range
       const double fade = std::clamp((62.0 - dist) / 18.0, 0.0, 1.0);
       l.position.set(h.x, h.y - 0.36, h.z);
-      l.distance = 28.0;
-      l.decay = 1.62;
-      l.intensity = 44.0 * on * fade;
+      l.distance = 34.0;
+      l.decay = 1.50;
+      l.intensity = 38.0 * on * fade;
       if (l.intensity > 0.5) activeCount_++;
     } else {
       l.intensity = 0.0;

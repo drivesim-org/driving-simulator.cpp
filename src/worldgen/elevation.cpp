@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/elevation.ts @ v1.7.7 (+17)
+/**
+ * Implementation of coupled SOR road-elevation smoothing, 2-round bridge/underpass vertical
+ * clearance enforcement (`solveElevation`), and eigendecomposed junction-plane slope fitting
+ * (`fitJunctionPlane`, `worldgen/elevation.h`).
+ */
 #include "worldgen/elevation.h"
 
 #include <algorithm>
@@ -20,6 +25,18 @@ bool structural(int f) { return (f & (EF_BRIDGE | EF_TUNNEL)) != 0; }
 double r2(double v) { return jsRound(v * 100) / 100; }
 }  // namespace
 
+/**
+ * Solve 3D elevations (`edge.p[i*3 + 1]`, `node.y`) and junction plane gradients (`node.gx`,
+ * `node.gz`) across `graph`:
+ * 1. Tile-sorted DEM sampling (`1 km` bucket order) with `1.5 m -> 6 m` radius fallback.
+ * 2. Linear system assembly (`H[i] = c0[i] + sum w * H[nbr]`), structural zero-data masking,
+ *    8..26 m embankment approach fading, and optional `ElevationPins` hard Dirichlet constraints.
+ * 3. Initial SOR solve: 1500 sweeps (`omega = 1.8`) on free structural nodes/samples, 70
+ *    alternating-direction full sweeps (`omega = 1.5`), and 12 Gauss-Seidel settling sweeps (`1.0`).
+ * 4. Two rounds of 60 m-grid crossing detection enforcing `5.4 m` / `3.6 m` deck clearance
+ *    via pin constraints (`dip <= 1.6 m` when `dipBelow`, else full deck lift) + re-solve.
+ * 5. Write back centimetre-rounded elevations and fit each junction's regularized plane slope.
+ */
 ElevationReport solveElevation(ElevGraph& graph, const HeightAvg& heightAvg, const ElevationPins* pin, bool dipBelow) {
   std::vector<ElevNode>& nodes = graph.nodes;
   std::vector<ElevEdge>& edges = graph.edges;
@@ -450,6 +467,14 @@ constexpr double PLANE_MAX = 0.14;
 constexpr double TILT_MAX = 0.04;
 }  // namespace
 
+/**
+ * Regularized weighted least-squares fit of junction plane gradient `(gx, gz)` from incident
+ * arm directions/slopes (`arms`, weighted by `tier + 1`).
+ *
+ * Diagonalizes the 2x2 normal matrix `A + 1e-3*I` into eigenvalues `l1 >= l2` along principal
+ * axis `v`: zeros cross-slope when `l2/l1 < 0.12` (collinear/T-like arms), clamps cross-slope
+ * to `+/- TILT_MAX (4%)` when `l2/l1 < 0.6`, and caps total slope magnitude at `PLANE_MAX (14%)`.
+ */
 std::array<double, 2> fitJunctionPlane(const std::vector<PlaneArm>& arms) {
   double a11 = 1e-3;
   double a12 = 0;

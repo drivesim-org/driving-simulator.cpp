@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-/** The changes of an editor's patch in the route planner's graph (see routeoverlay.h). */
+/**
+ * Implementation of `RouteOverlay` (`world/routeoverlay.h`): dynamic way-array growth (`grow`),
+ * snapshot-backed updates (`put`/`restore`/`closeEdge`/`appendEdge`), batch CSR forward+reverse
+ * adjacency reconstruction (`flush`), and live synchronization from `LaneGraph` (`follow`).
+ */
 #include "world/routeoverlay.h"
 
 #include <cmath>
@@ -117,6 +121,11 @@ int RouteOverlay::appendEdge() {
   return edge;
 }
 
+/**
+ * Rebuild both forward CSR (`first`, `to`, `turn`, `across`) and reverse CSR (`firstIn`,
+ * `from`, `inTurn`) across the entire `RouteGraph` if any way had turn modifications queued
+ * in `turns_`. Drops any stale turn pointing past `g_.n`. Returns `true` if a rebuild occurred.
+ */
 bool RouteOverlay::flush() {
   if (turns_.empty()) return false;
   const size_t n = static_cast<size_t>(g_.n);
@@ -170,6 +179,11 @@ bool RouteOverlay::flush() {
   return true;
 }
 
+/**
+ * Synchronize both directed ways of loaded edge `e` from `LaneGraph` into `RouteOverlay`,
+ * then refresh the outgoing turns of every neighboring way terminating at `e.a` or `e.b`
+ * (when those junctions are non-stub) so newly opened or removed turns take effect on `flush()`.
+ */
 void RouteOverlay::follow(const LaneGraph& lanes, const Edge& e) {
   // a way of a loaded road as its lanes say (what routeGraphOf works out for it)
   const auto wayOfRoad = [&](const Edge& road, int d, bool withTurns) {

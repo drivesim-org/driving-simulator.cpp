@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/far.ts @ v1.7.7
+/**
+ * Implementation of `"FAR1"` / `"FAR2"` parsing/packing (`parseFar`, `packFar`), 3x3
+ * neighborhood urban-density classification (`farBuilt`), and bilinear elevation sampling
+ * (`farHeight`, returning `JS_NAN` outside grid bounds or when any cell corner is `FAR_NONE`).
+ */
 #include "world/far.h"
 
 #include <cmath>
@@ -71,6 +76,11 @@ std::vector<uint8_t> packFar(const FarGround& f) {
   return b;
 }
 
+/**
+ * Classify local built-up intensity in `[0..3]` from the 3x3 grid neighborhood around `(x, z)`:
+ * requires at least 2 non-zero cells (to ignore isolated structures / account for road gaps),
+ * then buckets mean height into `1` (`< 5.5 m`), `2` (`< 9.0 m`), or `3` (`>= 9.0 m`).
+ */
 int farBuilt(const FarGround& f, double x, double z) {
   if (!f.buildings) return -1;
   const std::vector<uint8_t>& buildings = *f.buildings;

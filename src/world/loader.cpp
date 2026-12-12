@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/loader.ts @ v1.7.7
-/** A map, and how it gets into memory (see loader.h). */
+/**
+ * Implementation of `MapLoader` (`world/loader.h`): `map.json` / `world.json` bootstrap,
+ * optional `MapPart` overlay wrapping (`PartFiles`), nearest-first chunk scheduling (`around`),
+ * exponential-backoff chunk fetching (`fetchChunk`), frame-budgeted edge/node ingestion
+ * (`addWork`), far-chunk eviction (`update`), and cached single-flight region asset loaders.
+ */
 #include "world/loader.h"
 
 #include <algorithm>
@@ -55,6 +60,15 @@ MapLoader::MapLoader(std::shared_ptr<MapFiles> files, std::unique_ptr<World> wor
       files_(std::move(files)),
       chunks_(std::move(chunks)) {}
 
+/**
+ * Open a map from `files`: probes `map.json` (chunked regional/new map) first, wrapping
+ * `files` in `PartFiles` if `"parts"` is declared and a part is selected; falls back to
+ * monolithic `world.json` otherwise.
+ *
+ * ID-allocation invariant: sets `mapNodes`/`mapEdges` from `map.json` (adding
+ * `PATCHED_MAP_MARGIN = 4096` if `meta.patched` is non-empty, and taking `max()` with
+ * `part->bake`) so editor-created roads never collide with post-build patched IDs.
+ */
 Task<std::shared_ptr<MapLoader>> MapLoader::open(std::shared_ptr<MapFiles> files, WorldOptions opts) {
   // --- 2.3 (T1): the index read once – as a record, and as JSON where it lists parts (world/mappart.h) ---
   std::optional<MapIndexJson> index;
@@ -132,6 +146,11 @@ bool MapLoader::isLoaded(const std::string& key) const {
   return false;
 }
 
+/**
+ * List existing 4 km chunk keys overlapping the circle of `radius` metres around `(x, z)`,
+ * sorted nearest-first by distance from `(x, z)` to each chunk's closest boundary point so
+ * the chunk directly under the camera or vehicle always loads before corner chunks.
+ */
 std::vector<std::string> MapLoader::around(double x, double z, double radius) const {
   std::vector<std::pair<double, std::string>> ranked;
   if (!chunks_) return {};
@@ -181,6 +200,12 @@ bool MapLoader::mayFetch(const std::string& key) const {
   return f == failed_.end() || (f->second.n < TRIES && plat::nowMs() - f->second.at > 1500 * std::pow(2, f->second.n - 1));
 }
 
+/**
+ * Fetch and parse one 4 km chunk `w/<key>.json.gz`, run optional `patchChunk` editor hook,
+ * and split its contents into `work_` batches: all edges first (40/batch, attaching signals
+ * to batch 0) followed by all nodes (12/batch) so every junction's incident edges exist in
+ * `World` before `completeNode()` builds its `JunctionShape`.
+ */
 Task<void> MapLoader::fetchChunk(std::string key) {
   // (the loader lives on while a chunk is on its way)
   std::shared_ptr<MapLoader> self = shared_from_this();
@@ -276,6 +301,13 @@ WorldChange MapLoader::edit(const WorldChunkJson& put, const std::vector<int>& d
   return came;
 }
 
+/**
+ * Per-frame streaming tick:
+ * 1. Launches up to 3 concurrent `fetchChunk()` tasks for missing chunks within `loadRadius`.
+ * 2. If parsed batches await in `work_`, ingests them via `addWork(budgetMs)`.
+ * 3. Otherwise scans `loaded_` oldest-first and evicts at most one non-pending chunk whose
+ *    closest point exceeds `keepRadius`, notifying listeners via `l.removed(change)`.
+ */
 void MapLoader::update(double x, double z, double budgetMs) {
   if (!chunks_) return;
   for (const std::string& key : around(x, z, loadRadius)) {

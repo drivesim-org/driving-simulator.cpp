@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/vehicle/fleet.ts @ v1.7.7
 /**
- * The vehicles of the other licence classes: a city bus (D), a tractor (T)
- * and a motorcycle (A) – generic vehicles of their kind, no real model is
- * reproduced.  (Car B and truck C/CE: spec.h; the trailers: trailer.h.)
+ * @file src/sim/vehicle/fleet.h
+ * @brief Physics specifications for German driving-licence vehicle classes
+ *        beyond class B/C: city bus (D), minibus (D1), light truck (C1),
+ *        agricultural tractors (L / T), and motorcycles/mopeds (AM / A1 / A2 / A).
  *
- * The motorcycle runs on the same four-wheel model as everything else: two
- * narrow pairs of wheels, its weight low, so that it neither tips over nor
- * needs balancing.  That it leans into a bend is drawn (render/fleet),
- * not simulated.
+ * All fleet classes share the 4-wheel rigid-body integrator (`fs::Vehicle`).
+ * Motorcycles use two narrow wheel pairs (`track = 0.90 m`) and a low static
+ * CoM (`cgHeight = 0.25 m`) so lateral tyre friction saturates before rollover
+ * without requiring an active balance controller; visual banking into corners
+ * is computed from speed and yaw rate via `bikeLean()` and applied in
+ * `src/game/game_frame.cpp` (`PlayerBike::setLean()`).
+ *
+ * Callers: `src/game/vehicles.cpp` (vehicle registry), `src/sim/crane.h` /
+ * `src/sim/forklift.cpp` (`fleet_detail::corners`), `src/game/game_frame.cpp`
+ * (`bikeLean`), and `tests/fleet_test.cpp` / `tests/bikeride_test.cpp`.
  */
 #pragma once
 
@@ -22,7 +29,20 @@ namespace fs {
 
 namespace fleet_detail {
 
-/** a box for the body's contact points: from y0 to y1, front to rear (z), half the width */
+/**
+ * Generates an 8-corner axis-aligned bounding box of body-shell contact probe
+ * points in model-origin coordinates (`+X` right, `+Y` up, `+Z` rear, metres).
+ *
+ * Used by `Vehicle::substep()` when rolled (`upY < 0.9`) or missing a wheel to
+ * prevent the hull from sinking into terrain. Reused by `fleet.h`,
+ * `carmodels.cpp`, `forklift.cpp`, and `crane.h`.
+ *
+ * @param hw     Half-width along X (m).
+ * @param y0     Lower body sill elevation above ground plane (m).
+ * @param y1     Roof / upper canopy elevation above ground plane (m).
+ * @param front  Frontmost Z coordinate (negative, forward of wheelbase midpoint, m).
+ * @param rear   Rearmost Z coordinate (positive, aft of wheelbase midpoint, m).
+ */
 inline std::vector<std::array<double, 3>> corners(double hw, double y0, double y1, double front, double rear) {
   std::vector<std::array<double, 3>> out;
   for (double y : {y0, y1})
@@ -31,7 +51,10 @@ inline std::vector<std::array<double, 3>> corners(double hw, double y0, double y
   return out;
 }
 
-/** a torque curve with every torque passed through `f` (the original's `torqueCurve.map`) */
+/**
+ * Transforms every `[rpm, torque (N*m)]` point in an engine torque curve via
+ * `f(rpm, torque)` while preserving the RPM sample grid.
+ */
 template <typename F>
 inline std::vector<std::array<double, 2>> mapCurve(const std::vector<std::array<double, 2>>& curve, F f) {
   std::vector<std::array<double, 2>> out;
@@ -258,16 +281,21 @@ inline const VehicleSpec TRACTOR_FAST = [] {
 }();
 
 /**
- * … each with a manual gearbox and an automatic one whose coupling is sized for its engine: a small engine's
- * slips up to a higher speed – as a scooter's belt drive keeps its engine near its power while it pulls away –,
- * and a stronger engine than the big one's keeps the big one's, so that it creeps no harder at a red light.
- * (The original's fields are `manual` and `auto`.)
+ * Manual and automatic transmission variants of a downsized two-wheeler
+ * (moped / light motorcycle / A2 bike).
+ *
+ * In the automatic variant, torque-converter capacity scales as `k^2` for
+ * `k < 1` so smaller engines slip up toward their power band on launch (like
+ * a CVT scooter) without stalling at idle.
+ * (Named `auto_` because `auto` is a C++ keyword.)
  */
 struct Variants {
   VehicleSpec manual;
   VehicleSpec auto_;
 };
+/** Builds manual + automatic motorcycle specs scaled by engine factor `k` and `finalDrive` (`size = k`). */
 Variants variants(const std::string& name, double k, double finalDrive);
+/** Builds manual + automatic motorcycle specs with independent mass scale `size` in `[0, 1]`. */
 Variants variants(const std::string& name, double k, double finalDrive, double size);
 // (geared for its 45 km/h: at the rev limit in top gear it runs 46)
 inline const Variants MOPED = variants("Moped 50 cm³, 45 km/h", 0.12, 24);
@@ -275,10 +303,17 @@ inline const Variants MOTORCYCLE_125 = variants("Leichtkraftrad 125 cm³, 11 kW"
 inline const Variants MOTORCYCLE_35KW = variants("Motorrad 35 kW", 0.75, 5.8);
 
 /**
- * How far a motorcycle leans into a bend (rad, + = to the right): as far as its speed (m/s) and the turn of
- * its heading (rad/s, + = to the left) ask – tan(lean) = v·ω / g, at most 39°.  From the heading rather than
- * from the measured sideways acceleration, which on a bumpy or sloping road takes in the up and down of the
- * suspension too and threw the drawn machine from side to side like a spring.
+ * Computes visual motorcycle roll/lean angle into a turn (rad, positive = lean RIGHT).
+ *
+ * Steady-state equilibrium balances gravity and centripetal acceleration:
+ *   a_lat = -speed * yawRate  (m/s^2; +yawRate turns left => negative lean left),
+ *   phi   = atan(clamp(a_lat, -8.0, +8.0) / 9.81),
+ * capping maximum banking at `atan(8 / 9.81) ≈ 0.684 rad (39.2 deg)`.
+ * Derived from horizontal speed and heading yaw rate rather than chassis
+ * accelerometer readings so suspension heave on bumps never induces roll wobble.
+ * Returns `0` for non-finite inputs.
+ *
+ * Callers: `src/game/game_frame.cpp` (`PlayerBike::setLean`), `tests/bikeride_test.cpp`.
  */
 double bikeLean(double speed, double yawRate);
 

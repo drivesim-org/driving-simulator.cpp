@@ -12,14 +12,24 @@
 #include "render/signs.h"
 #include "sim/levelcrossing.h"
 
+/**
+ * @file levelcrossings.cpp
+ * Implementation of `LevelCrossingRenderer` (streaming lifecycle, procedural
+ * red/white barrier stripe texture, German signal-head & boom assembly, lamp
+ * flashing duty cycles, and nearest-crossing bell audio tracking).
+ */
 namespace fs {
 
 namespace {
 
-/** installations are drawn within this distance of the camera (m) */
+/** Camera radius (metres) within which crossing installations are instantiated and animated. */
 constexpr double REACH = 700;
 
-/** red and white stripes, half a metre each: the boom of a barrier */
+/**
+ * Synthesize a repeating `64 x 8` sRGB canvas texture with one half red
+ * (`#c4161c`) and one half off-white (`#f2f2ee`). In `side()`, scaling boom UV
+ * `x` by boom length `len` (m) makes each red/white stripe exactly `0.5 m` wide.
+ */
 TexturePtr stripeTexture() {
   const Canvas c(64, 8);
   const Ctx2D g = c.getContext2D();
@@ -37,6 +47,19 @@ PolySample smp;
 
 }  // namespace
 
+/**
+ * Initialize shared crossing materials and base geometries.
+ *
+ * Material lighting split:
+ *  - Structural parts (`mastMat`, `housingMat`, `plateMat`, `driveMat`, `boomMat`)
+ *    and unlit bulbs (`offRed`, `offYellow`) use `lambert` so they respond to
+ *    sunlight and night darkness.
+ *  - Lit aspects (`onRed`, `onYellow`) use `basic` (unlit emissive-like shading)
+ *    so active warning lamps remain vivid and legible at dusk, night, and in fog
+ *    without spawning per-crossing dynamic lights.
+ *  - `mastGeo` is shifted `+0.5` along `+Y` so scaling Y stretches cleanly upward
+ *    from its ground-anchored base.
+ */
 LevelCrossingRenderer::LevelCrossingRenderer(AudioOut* audio)
     : bell(audio ? std::make_unique<CrossingBell>(*audio) : nullptr),
       mastMat(lambert({.color = Color(0x9aa0a4)})),
@@ -57,6 +80,14 @@ LevelCrossingRenderer::LevelCrossingRenderer(AudioOut* audio)
 
 LevelCrossingRenderer::~LevelCrossingRenderer() = default;
 
+/**
+ * Stream crossing installations within `REACH` (700 m) of the camera, animate
+ * active sites, prune out-of-range entries, and drive `CrossingBell`.
+ *
+ * Rebuild guard: comparing `it->second.c != &c` catches rail-editor reloads
+ * (`LevelCrossings::refresh()`) where a crossing keeps the same numeric `id`
+ * but gets a newly allocated `LevelCrossing` instance or updated geometry.
+ */
 void LevelCrossingRenderer::update(LevelCrossings& lx, SignRenderer* signs, double camX, double camZ, double time) {
   std::set<int> near;
   double bellDist = JS_INF;
@@ -85,12 +116,26 @@ void LevelCrossingRenderer::update(LevelCrossings& lx, SignRenderer* signs, doub
   if (bell) bell->update(bellDist);
 }
 
+/** Remove a site's meshes from the scene and return its delegated sign group to `SignRenderer`. */
 void LevelCrossingRenderer::drop(Site& site) {
   group->remove(site.group);
   for (Side& s : site.sides) s = Side{};
   if (site.signs && site.signsBy) site.signsBy->release(*site.signs);
 }
 
+/**
+ * Synchronize lamp materials and boom angle for one crossing site at `time` (s).
+ *
+ * Signal timing & kinematics:
+ *  - `yellowRed` head: steady yellow while `c.phase == "yellow"` (3 s), steady
+ *    red while `redOn(c)` (red / lowering / closed / raising).
+ *  - `blink` head (`Blinklicht`): 1 Hz flashing red with 55% duty cycle
+ *    (`fmod(time, 1) < 0.55`) while `redOn(c)`.
+ *  - Barrier boom: rotates smoothly around local Z from `1.48 rad` (~84.8 deg,
+ *    nearly vertical raised at `c.lower = 0`) down to `0 rad` (horizontal closed
+ *    at `c.lower = 1`). Boom marker lamps flash at 1 Hz / 60% duty cycle whenever
+ *    the arm has moved off vertical (`c.lower > 0.02`).
+ */
 void LevelCrossingRenderer::pose(Site& site, double time) {
   const LevelCrossing& c = *site.c;
   const bool red = redOn(c) && (c.eq.light != "blink" || std::fmod(time, 1) < 0.55);
@@ -105,6 +150,15 @@ void LevelCrossingRenderer::pose(Site& site, double time) {
   }
 }
 
+/**
+ * Build a crossing `Site` anchored at its midpoint `(c.x, y0, c.z)` to preserve
+ * local float32 vertex precision, instantiating one `Side` per drivable approach
+ * direction (`lanesF > 0` for `+1`, `lanesB > 0` for `-1`) on active crossings,
+ * plus any St Andrew's crosses and 240/160/80 m approach beacons via `SignRenderer`.
+ *
+ * Because `signs->build()` emits sign geometry in world coordinates, the returned
+ * group is offset by `(-c.x, -y0, -c.z)` inside the local-origin site group.
+ */
 LevelCrossingRenderer::Site LevelCrossingRenderer::build(LevelCrossings& lx, const LevelCrossing& c, SignRenderer* signs) {
   const Edge& e = *c.edge;
   const World& world = lx.world;
@@ -135,6 +189,24 @@ LevelCrossingRenderer::Site LevelCrossingRenderer::build(LevelCrossings& lx, con
   return site;
 }
 
+/**
+ * Construct the mast, signal light head, and optional barrier assembly for one
+ * traffic approach (`dir = +1` or `-1`) in site-local coordinates relative to `(c.x, y0, c.z)`.
+ *
+ * Geometry & orientation details:
+ *  - Mast & head: placed at `lx.postAt()` (right roadside at `entryOf(c, dir)`),
+ *    mast embedded `0.2 m` below `oy` to stay grounded on sloped verges. The light
+ *    head sits `0.09 m` forward along `(-sin yaw, -cos yaw)`; because `circleGeometry`
+ *    faces `+Z` while oncoming traffic approaches from `-Z` in head-local space,
+ *    every lamp disc is rotated by `PI` around Y.
+ *  - Barrier drive & boom: placed `0.9 m` past the mast along road tangent `(tx, tz)`.
+ *    The cross-road direction toward the centerline is `(bx, bz) = (tz, -tx)` (90 deg
+ *    left of travel), aligned with pivot local `+X` via `rotation.y = atan2(-bz, bx)`.
+ *    `half` barriers span `outward - 0.15 m` (incoming half of carriageway); `full`
+ *    barriers span `2 * outward - 0.8 m` (entire carriageway width). Boom UVs scale
+ *    by `len` so the repeating stripe texture renders exact `0.5 m` red/white bands,
+ *    and three marker lamps sit at `35%`, `65%`, and `95%` of boom length.
+ */
 LevelCrossingRenderer::Side LevelCrossingRenderer::side(LevelCrossings& lx, const LevelCrossing& c, int dir, Group& group, double y0) {
   const Edge& e = *c.edge;
   const double entry = entryOf(c, dir);

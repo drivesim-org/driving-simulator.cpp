@@ -1600,16 +1600,16 @@ std::shared_ptr<Group> catenaryMast(double arm) {
   const double a = jsRound(std::max(0.0, arm) * 20) / 20;
   const std::shared_ptr<Group> g = make<Group>();
   g->name = "overhead line mast";
-  g->add(meshOf(sharedGeometry("mast:" + jsStr(a), [a] { return mastShape(a); }), PAINT()));
+  // Thin catenary masts skip shadow casting to avoid hundreds of sub-texel shadow draws.
+  g->add(meshOf(sharedGeometry("mast:" + jsStr(a), [a] { return mastShape(a); }), PAINT(), false, true));
   return g;
 }
 
-ObjectPtr contactWire(const std::vector<float>& points, bool messenger) {
+MaterialPtr contactWireMaterial() { return WIRE(); }
+
+void appendContactWireSegments(const std::vector<float>& points, bool messenger, double ox, double oy, double oz, std::vector<float>& seg) {
   const size_t n = points.size() / 3;
-  const double ox = n > 0 ? points[0] : 0;
-  const double oy = n > 0 ? points[1] : 0;
-  const double oz = n > 0 ? points[2] : 0;
-  std::vector<float> seg;
+  if (n < 2) return;
   const auto push = [&seg](double x0, double y0, double z0, double x1, double y1, double z1) {
     for (const double v : {x0, y0, z0, x1, y1, z1}) seg.push_back(static_cast<float>(v));
   };
@@ -1634,6 +1634,15 @@ ObjectPtr contactWire(const std::vector<float>& points, bool messenger) {
     }
     next -= len;
   }
+}
+
+ObjectPtr contactWire(const std::vector<float>& points, bool messenger) {
+  const size_t n = points.size() / 3;
+  const double ox = n > 0 ? points[0] : 0;
+  const double oy = n > 0 ? points[1] : 0;
+  const double oz = n > 0 ? points[2] : 0;
+  std::vector<float> seg;
+  appendContactWireSegments(points, messenger, ox, oy, oz, seg);
   const GeometryPtr g = make<BufferGeometry>();
   g->setAttribute("position", attr(std::move(seg), 3));
   const std::shared_ptr<LineSegments> lines = make<LineSegments>(g, WIRE());
@@ -1658,7 +1667,6 @@ std::shared_ptr<Group> shelter(double width) {
 TramSignal::TramSignal(bool pole) {
   group->name = "tram signal";
   group->userData["dynamic"] = 1;
-  head->add(meshOf(sharedGeometry("tram-head", tramHead), PAINT()));
   const double z = -TRAM_DEPTH - 0.012;
   bar = glowMesh(0, 0.4, 0, TRAM_LAMP_Y, z);
   triangle = glowMesh(2, 0.36, 0, TRAM_LAMP_Y, z);
@@ -1666,8 +1674,17 @@ TramSignal::TramSignal(bool pole) {
   request = glowMesh(3, 0.17, 0, TRAM_A_Y, z);
   head->add(bar, triangle, point, request);
   if (pole) {
-    group->add(meshOf(sharedGeometry("tram-pole", [] { return Kit().cyl(0, 0, 0, TRAM_POLE, 0.06, 0.05, 0x4a4f54).cyl(0, 0, 0, 0.04, 0.12, 0.12, 0x4a4f54).geometry(); }), PAINT()));
+    // Combine pole and static head into one shared mesh (no shadow casting on thin 6 cm post).
+    group->add(meshOf(sharedGeometry("tram-head-poled", [] {
+                        GeometryPtr h = tramHead();
+                        h->translate(0, TRAM_POLE - TRAM_BACK_H / 2, -0.06);
+                        GeometryPtr p = Kit().cyl(0, 0, 0, TRAM_POLE, 0.06, 0.05, 0x4a4f54).cyl(0, 0, 0, 0.04, 0.12, 0.12, 0x4a4f54).geometry();
+                        return mergeGeometries({h->index ? h->toNonIndexed() : h, p->index ? p->toNonIndexed() : p}, false);
+                      }),
+                      PAINT(), false, true));
     head->position.set(0, TRAM_POLE - TRAM_BACK_H / 2, -0.06);
+  } else {
+    head->add(meshOf(sharedGeometry("tram-head", tramHead), PAINT(), false, true));
   }
   group->add(head);
 }
@@ -1686,13 +1703,21 @@ void TramSignal::setRequest(bool on) { request->visible = on; }
 SwitchSignal::SwitchSignal(bool pole) {
   group->name = "points signal";
   group->userData["dynamic"] = 1;
-  head->add(meshOf(sharedGeometry("switch-head", switchHead), PAINT()));
   angle = glowMesh(4, 0.24, 0, 0.025, -SWITCH_DEPTH - 0.012);
   bar = glowMesh(5, 0.24, 0, -0.085, -SWITCH_DEPTH - 0.012);
   head->add(angle, bar);
   if (pole) {
-    group->add(meshOf(sharedGeometry("switch-post", [] { return Kit().cyl(0, 0, 0, SWITCH_Y, 0.04, 0.04, GALVANISED).geometry(); }), PAINT()));
+    // Combine thin 4 cm post and static head into one shared mesh to halve points-signal draw calls.
+    group->add(meshOf(sharedGeometry("switch-head-poled", [] {
+                        GeometryPtr h = switchHead();
+                        h->translate(0, SWITCH_Y, -0.045);
+                        GeometryPtr p = Kit().cyl(0, 0, 0, SWITCH_Y, 0.04, 0.04, GALVANISED).geometry();
+                        return mergeGeometries({h->index ? h->toNonIndexed() : h, p->index ? p->toNonIndexed() : p}, false);
+                      }),
+                      PAINT(), false, true));
     head->position.set(0, SWITCH_Y, -0.045);
+  } else {
+    head->add(meshOf(sharedGeometry("switch-head", switchHead), PAINT(), false, true));
   }
   group->add(head);
 }

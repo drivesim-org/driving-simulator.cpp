@@ -91,6 +91,9 @@ class ExpVehicleRig {
   /** Animate road wheels: `steer` (rad, + right), `spin` (rad), `y` (hub height), `restWheelY` (static wheel radius). */
   void setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y = {}, double restWheelY = 0.0);
 
+  /** 3.0.0: Apply live MudRunner cross-axle ladder-frame twist (`twistRad`) & CTIS tire air-down squish (`0..1`). */
+  void setOffroadFlex(double twistRad, double tireSquish);
+
   /** Animate cockpit steering wheel (+ clockwise/right). */
   void setSteeringWheel(double angleRad);
 
@@ -343,6 +346,11 @@ class ExpVehicleRig {
   std::vector<MaterialPtr> tailMats_;
   std::vector<MaterialPtr> tailLMats_;
   std::vector<MaterialPtr> tailRMats_;
+  std::vector<MaterialPtr> tailUpperLMats_;
+  std::vector<MaterialPtr> tailLowerLMats_;
+  std::vector<MaterialPtr> tailUpperRMats_;
+  std::vector<MaterialPtr> tailLowerRMats_;
+  std::vector<MaterialPtr> chmslMats_;
   std::vector<MaterialPtr> reverseMats_;
   std::vector<MaterialPtr> blinkLMats_;
   std::vector<MaterialPtr> blinkRMats_;
@@ -377,6 +385,8 @@ class ExpVehicleRig {
   std::vector<ObjectPtr> tailObjs_;
   std::vector<ObjectPtr> tailLObjs_;
   std::vector<ObjectPtr> tailRObjs_;
+  std::vector<ObjectPtr> tailLowerLObjs_;
+  std::vector<ObjectPtr> tailLowerRObjs_;
   std::vector<ObjectPtr> brakeObjs_;
   std::vector<ObjectPtr> brakeLObjs_;
   std::vector<ObjectPtr> brakeRObjs_;

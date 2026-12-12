@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/partcache.ts, src/world/tileversions.ts @ v1.7.7
+/**
+ * Implementation of `PartIndex` tile-version queries (`versionsOfTile`), pluggable `PartSource`
+ * fetchers (`siteSource`, `repoSource`, `sourceFor`), and `PartCache` single-flight downloading
+ * and memory-budget LRU eviction (`keep()`).
+ */
 #include "world/partcache.h"
 
 #include <algorithm>
@@ -210,6 +215,10 @@ std::vector<int> PartCache::heldParts() const {
   return out;
 }
 
+/**
+ * Insert `part` into `held_` stamped with `++clock_` and evict the least-recently-used cached
+ * parts (strictly excluding `n` itself) until `bytes_ <= budgetMb * 1 MiB` or only `n` remains.
+ */
 void PartCache::keep(int n, std::shared_ptr<MapPart> part) {
   if (held_.count(n)) return;
   bytes_ += static_cast<double>(part->byteLength());

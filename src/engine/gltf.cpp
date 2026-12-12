@@ -1,4 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * @file gltf.cpp
+ * @brief Implementation of glTF 2.0 / GLB 2.0 binary parsing, repacking, decimation, and scene building.
+ *
+ * ### GLB 2.0 Binary Container Layout
+ *
+ *     +------------------------+------------------------------------+
+ *     | 12-byte Header         | magic="glTF" | version=2 | length  |
+ *     +------------------------+------------------------------------+
+ *     | Chunk 0 (JSON)         | chunkLen | 0x4E4F534A | UTF-8 JSON |  (4-byte padded with 0x20)
+ *     +------------------------+------------------------------------+
+ *     | Chunk 1 (BIN, optional)| chunkLen | 0x004E4942 | raw bytes  |  (4-byte padded with 0x00)
+ *     +------------------------+------------------------------------+
+ *
+ * ### Architectural Highlights
+ * - **Unified `Reader`**: Both `parseGlb()` / `parseGltf()` (flattened static meshes with
+ *   baked transforms) and `parseGlbHierarchy()` (preserved named node trees) share
+ *   `Reader::floats()`, `Reader::readResources()`, and `Reader::sceneRoots()`.
+ * - **Non-blocking VRAM-conscious textures**: `decodeInto()` is a detached coroutine that
+ *   awaits `decodeImage()`, sets `ownsImage = true` and `releaseSourceAfterUpload = true`
+ *   (so `Renderer::Impl::useTexture()` frees the CPU `ImageBitmap`/pixel buffer right after
+ *   `glTexImage2D`), and bumps `Texture::version` via `needsUpdate()`.
+ * - **Zero-decode image header inspection**: `imageMime()` and `imageSize()` parse PNG,
+ *   JPEG, and WebP headers directly for VRAM estimation (`picturePixels()`) and texture
+ *   rebuilding (`rebuildGlb()`).
+ * - **Dual-mode mesh decimation**: `decimateGlb()` separates alpha-tested/blended foliage
+ *   (quad-preserving thinning + centroid scaling) from heavy opaque geometry (adaptive 3D
+ *   vertex-grid clustering) and writes a clean single-node GLB 2.0 output.
+ */
 #include "engine/gltf.h"
 
 #include <algorithm>
@@ -15,20 +44,35 @@ namespace fs::gltf {
 
 namespace {
 
-/** a number of the document (a member that is not there – or not a number – is `none`, never NaN: NaN made a size is undefined) */
+/**
+ * @brief Extracts a finite numeric value from a `Json` node, returning `none` if absent, non-numeric, or NaN.
+ *
+ * Guarding against NaN (`j.number == j.number`) prevents undefined behavior when results
+ * are cast to unsigned offsets or container sizes.
+ */
 double num(const Json& j, double none = 0) { return j.isNumber() && j.number == j.number ? j.number : none; }
 
+/** @brief Reads an unaligned 32-bit little-endian unsigned integer from `p[0..3]`. */
 uint32_t le32(const uint8_t* p) { return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24); }
+
+/** @brief Appends a 32-bit unsigned integer in little-endian byte order to `b`. */
 void put32(Bytes& b, uint32_t v) {
   for (int i = 0; i < 4; i++) b.push_back(static_cast<uint8_t>(v >> (8 * i)));
 }
 
+/** @brief Records an English error message into `*why` (if non-null) and returns `false`. */
 bool fail(std::string* why, const std::string& text) {
   if (why) *why = text;
   return false;
 }
 
-/** the bytes of a `data:` address (base64 only – the format writes no other); none: not one */
+/**
+ * @brief Decodes a base64 `data:` URI (RFC 2397) into raw bytes.
+ *
+ * Accepts both standard (`+`/`/`) and URL-safe (`-`/`_`) base64 alphabets while ignoring
+ * padding (`=`) and embedded whitespace. Returns `std::nullopt` if `uri` does not start
+ * with `"data:"` or lacks a `";base64"` parameter before the payload comma.
+ */
 std::optional<Bytes> dataUri(const std::string& uri) {
   if (uri.rfind("data:", 0) != 0) return std::nullopt;
   const size_t comma = uri.find(',');
@@ -57,7 +101,11 @@ std::optional<Bytes> dataUri(const std::string& uri) {
   return out;
 }
 
-/** %20 and the like in a relative uri */
+/**
+ * @brief Decodes percent-encoded byte sequences (`%XX`, e.g., `%20` -> space) in relative glTF URIs.
+ *
+ * Malformed `%` escapes without two valid hexadecimal digits are copied verbatim.
+ */
 std::string unescape(const std::string& s) {
   std::string out;
   for (size_t i = 0; i < s.size(); i++) {
@@ -76,9 +124,11 @@ std::string unescape(const std::string& s) {
   return out;
 }
 
+/** @brief Column-major 4x4 affine transform (`m[col * 4 + row]`), matching glTF 2.0 and OpenGL storage. */
 using Mat = std::array<double, 16>;
 const Mat IDENTITY{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
+/** @brief Multiplies two column-major 4x4 matrices (`r = a * b`). */
 Mat mul(const Mat& a, const Mat& b) {
   Mat r{};
   for (int c = 0; c < 4; c++)
@@ -90,7 +140,13 @@ Mat mul(const Mat& a, const Mat& b) {
   return r;
 }
 
-/** a node's own matrix (column-major): `matrix`, or translation · rotation · scale */
+/**
+ * @brief Computes a glTF node's local column-major 4x4 transform matrix.
+ *
+ * Per glTF 2.0 §5.22, if `matrix` (16 floats) is present it is used directly; otherwise
+ * the local matrix is composed as `M = T * R * S` from optional `translation` `[0,0,0]`,
+ * unit quaternion `rotation` `[0,0,0,1]` (`x, y, z, w`), and `scale` `[1,1,1]`.
+ */
 Mat nodeMatrix(const Json& n) {
   if (n.at("matrix").isArray() && n.at("matrix").array.size() == 16) {
     Mat m{};
@@ -111,13 +167,34 @@ Mat nodeMatrix(const Json& n) {
              (xz + wy) * s[2], (yz - wx) * s[2], (1 - (xx + yy)) * s[2], 0, t[0], t[1], t[2], 1};
 }
 
-/** the reader of one document: its JSON and its buffers' bytes */
+/**
+ * @brief Stateful glTF 2.0 document parser owning the parsed JSON tree and loaded raw buffers.
+ *
+ * Shared by both static flattened loading (`read()`) and articulated hierarchical loading
+ * (`readHierarchy()`). All accessor, image, texture, and material validation flows through
+ * this struct so error reporting and security bounds checks remain identical across modes.
+ */
 struct Reader {
   Json doc;
   std::vector<Bytes> buffers;
   std::string* why = nullptr;
 
-  /** the numbers of an accessor, as floats (normalised integers to 0 … 1), `comps` per element; false: not readable */
+  /**
+   * @brief Decodes a glTF accessor into tightly packed 32-bit floats.
+   *
+   * Supports all standard glTF 2.0 accessor types (`SCALAR`=1, `VEC2`=2, `VEC3`=3, `VEC4`=4,
+   * `MAT4`=16) and GL component types (`5126`=FLOAT, `5125`=UINT32, `5123`=UINT16,
+   * `5122`=INT16, `5121`=UINT8, `5120`=INT8), including interleaved `bufferView.byteStride`
+   * layouts and `normalized` integer dequantization per glTF 2.0 §3.11 (clamping signed
+   * normalized values to `>= -1.0` so `-128 / 127` and `-32768 / 32767` stay in `[-1, 1]`).
+   *
+   * Edge cases & guards:
+   * - Rejects `sparse` accessors with a clear error message.
+   * - An accessor omitting `bufferView` returns zero-filled data of size `count * comps`
+   *   as mandated by glTF 2.0 §3.6.2.2.
+   * - Validates `start + stride * (count - 1) + elem <= buf.size()` before any pointer
+   *   arithmetic to prevent out-of-bounds reads on truncated or malformed assets.
+   */
   bool floats(int index, std::vector<float>& out, int& comps) {
     const Json& a = doc.at("accessors").isArray() && index >= 0 && static_cast<size_t>(index) < doc.at("accessors").array.size() ? doc.at("accessors").array[index] : Json();
     if (!a.isObject()) return fail(why, "an accessor that is not there");
@@ -167,6 +244,17 @@ struct Reader {
     return true;
   }
 
+  /**
+   * @brief Validates glTF 2.0 header/extensions and extracts all images, textures, and PBR materials.
+   *
+   * Checks `extensionsRequired` (permitting only `KHR_materials_unlit` and
+   * `KHR_texture_transform`; rejecting Draco/meshopt/etc.) and `asset.version` starting
+   * with `"2"`. Resolves images from embedded `bufferView` slices, inline `data:` URIs,
+   * or external companion files via `file`, sniffing MIME types from magic bytes with
+   * fallback to `images[i].mimeType`. Maps `textures[]` (with `EXT_texture_webp` fallback)
+   * directly onto image indices and populates `materials` with baseColor, metallic-roughness,
+   * normal, occlusion, emissive, alphaMode/alphaCutoff, and doubleSided fields.
+   */
   bool readResources(const std::function<const Bytes*(const std::string&)>& file, std::vector<Image>& images, std::vector<Material>& materials,
                      std::string& generator, std::vector<std::string>* ignored = nullptr) {
     if (doc.at("extensionsRequired").isArray())
@@ -242,6 +330,13 @@ struct Reader {
     return true;
   }
 
+  /**
+   * @brief Resolves the root node indices of the default scene.
+   *
+   * Reads `scenes[doc.scene].nodes` (defaulting `scene` to 0). If the document omits
+   * `scenes`, falls back to discovering all top-level nodes that are not listed in any
+   * other node's `children` array.
+   */
   std::vector<int> sceneRoots() const {
     const Json& nodes = doc.at("nodes");
     std::vector<int> roots;
@@ -260,6 +355,24 @@ struct Reader {
     return roots;
   }
 
+  /**
+   * @brief Traverses the scene graph and bakes all triangle meshes into flattened `Model::prims`.
+   *
+   * Accumulates each node's world transform (`world = parent * nodeMatrix(n)`) recursively
+   * up to a maximum nesting depth of 64 (guarding against cyclic node references). For each
+   * triangle primitive (`mode == 4`):
+   * - Reads `POSITION`, optional `NORMAL`, optional `TEXCOORD_0`, and optional `indices`
+   *   (synthesizing sequential `0..nv-1` indices when unindexed, truncating trailing vertices
+   *   to a multiple of 3).
+   * - Computes the exact 3x3 cofactor matrix `(c00..c22)` of `world`'s linear upper-left 3x3
+   *   and its determinant `det`. Multiplying normals by `cofactor(M) * sign(det)` equals
+   *   `det(M) * (M^-1)^T * sign(det) = |det(M)| * (M^-1)^T`, which after re-normalization
+   *   produces the exact inverse-transpose normal transform for arbitrary non-uniform scale
+   *   and mirrored transforms (`det < 0`) without dividing by `det`!
+   * - When `det < 0` (odd negative scale / reflection), flips triangle index winding
+   *   `(i+1 <-> i+2)` so front-face orientation stays outward-facing after baking.
+   * - Updates `m.box`, `m.triangles`, and `m.vertices`; fails if the model yields zero triangles.
+   */
   bool read(const std::function<const Bytes*(const std::string&)>& file, Model& m) {
     if (!readResources(file, m.images, m.materials, m.generator, &m.ignored)) return false;
     // the meshes, through the nodes of the scene (or every root node when there is no scene)
@@ -368,6 +481,18 @@ struct Reader {
     return true;
   }
 
+  /**
+   * @brief Parses meshes, nodes, and scene roots into a transform-preserving `HierarchyModel`.
+   *
+   * Unlike `read()`, mesh primitives keep their raw mesh-local vertex coordinates and normals
+   * so multiple nodes can instantiate the same mesh and runtime controllers (`ExpVehicleRig`,
+   * `PeopleRenderer`, `DrivetrainView`) can articulate doors, wheels, cranes, and limbs by
+   * mutating the corresponding `Group` transforms.
+   *
+   * After extracting all `meshes[]` and `nodes[]`, performs a validation and bounds pass
+   * (`walkBounds`, guarded to depth <= 64 against rings) to compute rest-pose world AABB
+   * `m.box`, `m.triangles`, and `m.vertices`.
+   */
   bool readHierarchy(const std::function<const Bytes*(const std::string&)>& file, HierarchyModel& m) {
     if (!readResources(file, m.images, m.materials, m.generator, nullptr)) return false;
     const Json& meshes = doc.at("meshes");
@@ -485,7 +610,16 @@ struct Reader {
   }
 };
 
-/** the buffers of a .gltf: data: addresses, the files beside it, or (index 0 of a .glb) the binary chunk */
+/**
+ * @brief Populates `r.buffers` from the document's `buffers[]` entries.
+ *
+ * Resolution order per buffer `i`:
+ * 1. No `uri` property: binds `glbChunk` for buffer index 0 (GLB BIN chunk); fails for `i > 0`
+ *    or when no BIN chunk is present.
+ * 2. `data:` base64 URI: decoded inline via `dataUri()`.
+ * 3. External relative URI: percent-unescaped and fetched through `file(uri)`; fails with a
+ *    user-facing message if the `.bin` file is missing.
+ */
 bool loadBuffers(Reader& r, const std::function<const Bytes*(const std::string&)>& file, const Bytes* glbChunk) {
   if (!r.doc.at("buffers").isArray()) return true;
   for (size_t i = 0; i < r.doc.at("buffers").array.size(); i++) {
@@ -508,7 +642,15 @@ bool loadBuffers(Reader& r, const std::function<const Bytes*(const std::string&)
   return true;
 }
 
-/** the JSON chunk and the binary chunk of a .glb */
+/**
+ * @brief Demultiplexes a GLB 2.0 byte stream into its JSON chunk view and optional BIN chunk copy.
+ *
+ * Validates the 12-byte GLB header via `isGlb()`, clamps `total` to `min(headerLength, bytes.size())`,
+ * and iterates 4-byte-aligned chunks (`at += 8 + ((len + 3) & ~3u)`), capturing the first
+ * JSON chunk (`type == 0x4E4F534A`, `"JSON"`) as a zero-copy `std::string_view` and the
+ * first binary chunk (`type == 0x004E4942`, `"BIN\0"`) into `bin`. Rejects truncated chunks
+ * extending beyond `total` and containers missing a JSON chunk.
+ */
 bool splitGlb(const Bytes& bytes, std::string_view& json, Bytes& bin, std::string* why) {
   if (!isGlb(bytes)) return fail(why, "not a glTF binary (.glb)");
   const size_t total = std::min<size_t>(le32(bytes.data() + 8), bytes.size());
@@ -528,6 +670,16 @@ bool splitGlb(const Bytes& bytes, std::string_view& json, Bytes& bin, std::strin
   return haveJson ? true : fail(why, "a .glb without its JSON");
 }
 
+/**
+ * @brief Detached coroutine decoding compressed image bytes into an existing engine `Texture`.
+ *
+ * Awaits `decodeImage()` on the platform host (Web `createImageBitmap` / native libpng+stb),
+ * swaps the decoded handle into `t`, frees any previous owned handle to prevent leaks, sets
+ * `ownsImage = true` and `releaseSourceAfterUpload = true` (instructing
+ * `Renderer::Impl::useTexture()` to release the CPU image handle immediately after GPU upload,
+ * halving browser RAM/VRAM residency), updates `(width, height)`, and increments `t->version`
+ * via `t->needsUpdate()` so the next render frame uploads the newly decoded texture.
+ */
 Task<void> decodeInto(TexturePtr t, Bytes bytes, std::string mime) {
   fs::Image img = co_await decodeImage(std::move(bytes), mime.empty() ? "image/png" : mime);
   if (!img) co_return;
@@ -546,8 +698,14 @@ Task<void> decodeInto(TexturePtr t, Bytes bytes, std::string mime) {
 
 }  // namespace
 
+/** @brief Returns true if `b` is at least 20 bytes and starts with `"glTF"` + little-endian version `2`. */
 bool isGlb(const Bytes& b) { return b.size() >= 20 && b[0] == 'g' && b[1] == 'l' && b[2] == 'T' && b[3] == 'F' && le32(b.data() + 4) == 2; }
 
+/**
+ * @brief Detects PNG (`89 50 4E 47`), JPEG (`FF D8 FF`), or WebP (`RIFF....WEBP`) from magic bytes.
+ *
+ * Returns `""` if the buffer is too short or matches none of the three supported formats.
+ */
 std::string imageMime(const Bytes& b) {
   if (b.size() >= 8 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
   if (b.size() >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return "image/jpeg";
@@ -555,6 +713,7 @@ std::string imageMime(const Bytes& b) {
   return "";
 }
 
+/** @brief Splits a GLB container, parses its JSON and BIN chunk, and flattens geometry into `out`. */
 bool parseGlb(const Bytes& bytes, Model& out, std::string* why) {
   std::string_view json;
   Bytes bin;
@@ -567,6 +726,7 @@ bool parseGlb(const Bytes& bytes, Model& out, std::string* why) {
   return r.read(nullptr, out);
 }
 
+/** @brief Parses standalone `.gltf` JSON text, resolves external buffers/images via `file`, and flattens into `out`. */
 bool parseGltf(std::string_view json, const std::function<const Bytes*(const std::string&)>& file, Model& out, std::string* why) {
   Reader r;
   r.why = why;
@@ -576,6 +736,21 @@ bool parseGltf(std::string_view json, const std::function<const Bytes*(const std
   return r.read(file, out);
 }
 
+/**
+ * @brief Consolidates a `.gltf` JSON document and all referenced buffers/images into a single GLB 2.0 file.
+ *
+ * Algorithm:
+ * 1. Loads all referenced buffers via `loadBuffers()` and concatenates them into one
+ *    contiguous `bin` vector, padding each buffer start to a 4-byte boundary (`0x00`).
+ * 2. Rebases every existing `bufferView` onto `buffer: 0` with `byteOffset += base[oldBuf]`.
+ * 3. For each `images[]` entry carrying a `uri`, decodes inline `data:` bytes or loads the
+ *    external file (subject to optional `keep(uri)`). Missing or filtered-out images receive
+ *    a zero-length `bufferView` placeholder so existing `textures[].source` indices remain
+ *    valid; kept images are appended at a 4-byte boundary with sniffed `mimeType`.
+ * 4. Replaces `buffers` with a single `{ byteLength }` entry, stringifies the rewritten JSON
+ *    (space-padded to a 4-byte boundary per GLB 2.0 §4.4.1), and emits the 12-byte GLB header,
+ *    JSON chunk (`0x4E4F534A`), and BIN chunk (`0x004E4942`).
+ */
 Bytes packGlb(std::string_view json, const std::function<const Bytes*(const std::string&)>& file, std::string* why, const std::function<bool(const std::string&)>& keep) {
   Reader r;
   r.why = why;
@@ -656,8 +831,27 @@ Bytes packGlb(std::string_view json, const std::function<const Bytes*(const std:
   return out;
 }
 
+/** @brief Builds an engine `Group` from `model` using default Lambert materials (no custom `MaterialMaker`). */
 ObjectPtr buildObject(const Model& model) { return buildObject(model, nullptr); }
 
+/**
+ * @brief Converts a flattened `Model` into an engine `Group("model")` of `Mesh` children.
+ *
+ * - **Textures**: Lazily creates one `Texture` per referenced `model.images[i]` with
+ *   `srgb = true`, `flipY = false` (glTF top-left UV origin), and `Wrapping::Repeat`,
+ *   immediately detaching `decodeInto()` so meshes render immediately (with a 1x1 white
+ *   fallback pixel inside `Renderer::Impl::useTexture()`) and swap in the decoded image
+ *   asynchronously.
+ * - **Materials**: Deduplicates per `model.materials` index (plus one fallback slot for
+ *   `pr.material < 0`, defaulting to linear gray `(0.8, 0.8, 0.8)`). Maps glTF `alphaMode`
+ *   `"BLEND"` -> `transparent=true, depthWrite=false, opacity=base[3]`, `"MASK"` ->
+ *   `alphaTest=alphaCutoff`, and `doubleSided` -> `Side::Double`. Invokes `maker(plain, m)`
+ *   when provided (e.g., `skinmat::make` in `render/assetmodels.cpp` and `landmarks.cpp`),
+ *   falling back to `lambert(plain)`.
+ * - **Geometry**: Builds one `BufferGeometry` per `Primitive`, computing smooth vertex
+ *   normals if `pr.normal` is empty, precomputing `boundingSphere` for frustum culling,
+ *   and marking `mesh->castShadow = true`.
+ */
 // --- 2.6 lane t: each material through a maker (the detailed materials: render/skinmat.h) ---
 ObjectPtr buildObject(const Model& model, const MaterialMaker& maker) {
   auto group = make<Group>();
@@ -722,6 +916,14 @@ ObjectPtr buildObject(const Model& model, const MaterialMaker& maker) {
 }
 
 
+/**
+ * @brief Creates a linear-space (`srgb = false`, `flipY = false`, `Wrapping::Repeat`) data texture.
+ *
+ * Used by PBR material makers (`render/vehiclestream.cpp`, `render/assetmodels.cpp`,
+ * `render/landmarks.cpp`, `render/racetrack.cpp`, `render/offroad.cpp`) for tangent-space
+ * normal maps, metallic-roughness maps, and ambient occlusion maps where sRGB gamma
+ * decoding would corrupt numeric channel values.
+ */
 TexturePtr mapTexture(const Image& image) {
   if (image.bytes.empty()) return nullptr;
   auto t = std::make_shared<Texture>();
@@ -732,6 +934,20 @@ TexturePtr mapTexture(const Image& image) {
   return t;
 }
 
+/**
+ * @brief Extracts pixel `(w, h)` from PNG, JPEG, or WebP headers without decompressing image data.
+ *
+ * Format layouts parsed:
+ * - **PNG** (`>= 24` bytes): big-endian 32-bit width/height at offsets `16..19` and `20..23`
+ *   inside the mandatory leading `IHDR` chunk.
+ * - **JPEG** (`FF D8`): walks marker segments skipping `0xFF` fill bytes and standalone
+ *   markers (`SOI`/`RST0..7`/`TEM`), returning big-endian height/width at `at + 5`/`at + 7`
+ *   on the first Start-Of-Frame marker (`0xC0..0xCF` excluding `0xC4` DHT, `0xC8` JPG, `0xCC` DAC).
+ * - **WebP** (`RIFF....WEBP`, `>= 30` bytes):
+ *   - `VP8X` extended header: 24-bit little-endian `(width - 1)` at `24..26`, `(height - 1)` at `27..29`.
+ *   - `VP8 ` lossy keyframe: 14-bit little-endian width/height at `26..27` and `28..29`.
+ *   - `VP8L` lossless stream: 14-bit `(width - 1)` in bits `0..13` and `(height - 1)` in bits `14..27` at offset `21`.
+ */
 bool imageSize(const Bytes& b, int& w, int& h) {
   const auto be16 = [&](size_t i) { return (static_cast<int>(b[i]) << 8) | b[i + 1]; };
   if (b.size() >= 24 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
@@ -783,6 +999,12 @@ bool imageSize(const Bytes& b, int& w, int& h) {
   return false;
 }
 
+/**
+ * @brief Sums estimated decoded texel counts (`width * height`) across all non-empty model images.
+ *
+ * Any non-empty image whose header `imageSize()` cannot parse conservatively counts as
+ * `1024 * 1024` pixels so VRAM budgeting never underestimates unknown formats.
+ */
 double picturePixels(const Model& model) {
   double n = 0;
   for (const Image& im : model.images) {
@@ -793,6 +1015,15 @@ double picturePixels(const Model& model) {
   return n;
 }
 
+/**
+ * @brief Repacks an existing single-buffer GLB 2.0 file with replacement bytes for selected images.
+ *
+ * Requires `buffers.size() == 1` with no external `uri` (all data embedded in the BIN chunk).
+ * Builds an inverse table `imageOf[bufferViewIndex]` mapping image buffer views back to their
+ * `images[]` index, streams every `bufferView` into a new 4-byte-aligned BIN payload (copying
+ * untouched geometry views verbatim and splicing replacement image bytes from `with(imgIdx)`
+ * while updating `byteOffset`, `byteLength`, and `mimeType`), and emits a freshly framed GLB.
+ */
 Bytes rebuildGlb(const Bytes& glb, const std::function<const Bytes*(size_t)>& with, std::string* why) {
   std::string_view json;
   Bytes bin;
@@ -851,6 +1082,34 @@ Bytes rebuildGlb(const Bytes& glb, const std::function<const Bytes*(size_t)>& wi
   return file;
 }
 
+/**
+ * @brief Decimates a GLB 2.0 model to fit within `maxTriangles` and writes a clean GLB 2.0 file.
+ *
+ * Invoked by `editor/tools/phworld.cpp` and `editor/tools/asset_import.cpp` when imported
+ * assets exceed triangle budgets.
+ *
+ * ### Algorithm Breakdown
+ * 1. **Budget partitioning**: Classifies primitives with `alphaMode != "OPAQUE"` as foliage.
+ *    Small opaque primitives (`<= 35%` of `maxTriangles` or `< 12%` of total triangles, such as
+ *    tree trunks or small hardware parts) are preserved untouched; the remaining budget
+ *    determines a shared retention ratio `keep` clamped to `[0.03, 0.98]`.
+ * 2. **Foliage thinning (`decimateFoliage`)**: Detects consecutive triangle pairs sharing at
+ *    least 2 vertex positions within `1e-6` squared distance (standard two-triangle leaf cards).
+ *    Deterministically keeps or drops each quad/triangle via a 32-bit avalanche hash
+ *    (`hash01Local`) and scales surviving vertices outward from their quad/triangle centroid
+ *    by `f = min(2.2, 1 / sqrt(keep))` so total projected leaf area stays approximately
+ *    constant (`keep * f^2 ~= 1`) without thinning the tree crown into bare branches.
+ * 3. **Opaque clustering (`decimateOpaque`)**: Applies Rossignac-Borrel spatial vertex-grid
+ *    clustering over the primitive's bounding box (`span`), quantizing each vertex into a
+ *    20-bit-per-axis 60-bit cell key `(gx << 40) | (gy << 20) | gz`. Runs up to 3 adaptive
+ *    resolution steps (`res` in `[3, 512]`) using `sqrt(want / kept)` feedback until the
+ *    non-degenerate triangle count lands within `[0.7, 1.4] * want`. Merged vertices average
+ *    positions and UVs and re-normalize summed normals (falling back to `(0, 1, 0)` on zero
+ *    length). Falls back to `src` if clustering collapses all triangles.
+ * 4. **Fresh GLB serialization**: Packs all original images, materials, and reduced primitives
+ *    (emitting `UINT16` indices when `nVerts <= 65535`, `UINT32` otherwise, plus mandatory
+ *    `POSITION` `min`/`max` bounds per glTF 2.0 §3.7.2.1) into a single-node GLB 2.0 binary.
+ */
 Bytes decimateGlb(const Bytes& glb, size_t maxTriangles, std::string* why) {
   if (maxTriangles == 0) return {};
   Model m;
@@ -1240,6 +1499,7 @@ Bytes decimateGlb(const Bytes& glb, size_t maxTriangles, std::string* why) {
 
 // --- 2.7.0: hierarchical glTF 2.0 loading ---
 
+/** @brief Splits a GLB container, loads its JSON and BIN chunk, and populates `HierarchyModel` without baking node transforms. */
 bool parseGlbHierarchy(const Bytes& bytes, HierarchyModel& out, std::string* why) {
   std::string_view json;
   Bytes bin;
@@ -1252,6 +1512,23 @@ bool parseGlbHierarchy(const Bytes& bytes, HierarchyModel& out, std::string* why
   return r.readHierarchy(nullptr, out);
 }
 
+/**
+ * @brief Instantiates a parsed `HierarchyModel` into engine `Group`/`Mesh` objects and O(1) lookup tables.
+ *
+ * Key behaviors:
+ * - **Geometry sharing**: Builds one `BufferGeometry` per `(mesh, primitive)` pair upfront so
+ *   repeated node references to the same glTF mesh share a single VBO/VAO on the GPU.
+ * - **Textures**: Configures sRGB color/emissive textures with `flipY = false`, `Repeat`,
+ *   `anisotropy = 4` (sharper oblique decals/wheels/interiors), and detached `decodeInto()`.
+ * - **Node transforms**: Matrix nodes (`hasMatrix == true`) are decomposed into
+ *   `(position, quaternion, scale)` via `Matrix4::decompose()` so runtime animation scripts
+ *   can directly adjust `group->rotation` or `group->position` on named pivots.
+ * - **Shadow flags**: Transparent meshes (`BLEND`) disable both `castShadow` and
+ *   `receiveShadow`; double-sided meshes disable `receiveShadow` to eliminate curved-panel
+ *   and interior self-shadowing artifacts.
+ * - **Node registry**: Records the first `Group` encountered for each non-empty `nd.name`
+ *   in `out.nodes[nd.name]` for O(1) lookup by vehicle/character/drivetrain rigs.
+ */
 BuiltHierarchy buildHierarchy(const HierarchyModel& model, const MaterialMaker& maker) {
   BuiltHierarchy out;
   out.root = make<Group>();
@@ -1357,6 +1634,22 @@ BuiltHierarchy buildHierarchy(const HierarchyModel& model, const MaterialMaker& 
   return out;
 }
 
+/**
+ * @brief Shallow-clones a `BuiltHierarchy` template so many instances share GPU geometries and textures.
+ *
+ * Called by `VehicleStream::instantiate()` (`render/vehiclestream.cpp`) when spawning traffic,
+ * parked vehicles, AI race rivals, and pedestrians from cached LOD templates.
+ *
+ * Material cloning rules:
+ * - Only materials for which `cloneMaterial(mat->name)` returns true are cloned via
+ *   `Material::clone()`, deduplicated per unique source `Material*` in `matMap` so multiple
+ *   meshes sharing e.g. `"Paint"` on one car still share a single cloned material instance.
+ * - Explicitly copies `c->patch = m->patch` after `m->clone()` because `Material::clone()`
+ *   intentionally omits `patch` (matching three.js `onBeforeCompile` semantics), whereas
+ *   recolored glTF vehicles/characters must retain their `skinmat` GGX PBR shader patch.
+ * - Copies all mesh transform/visibility/shadow/renderOrder flags and rebuilds `dst.nodes`
+ *   (excluding the synthetic `"model"` root) and `dst.materials` in matching order.
+ */
 BuiltHierarchy cloneHierarchy(const BuiltHierarchy& src, const std::function<bool(const std::string& matName)>& cloneMaterial) {
   BuiltHierarchy dst;
   if (!src.root) return dst;

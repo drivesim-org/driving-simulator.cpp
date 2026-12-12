@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/parked.ts @ v1.7.7
+/**
+ * Implementation of parked-car quantization (`packParked`, `unpackParked`), oriented
+ * footprint corners (`parkedOutline`), 5 cm inset collision wall generation (`carWalls`),
+ * and surgical editor collision-wall diffing (`patchCarWalls`, `world/parked.h`).
+ */
 #include "world/parked.h"
 
 #include <algorithm>

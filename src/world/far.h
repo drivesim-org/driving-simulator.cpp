@@ -1,9 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/far.ts @ v1.7.7
 /**
- * The far view of the region (far.bin.gz, made by tools/build-far.ts): its
- * ground on a coarse grid – a point every 100 m with its height and what
- * covers it – for what lies beyond the tiles around the camera.
+ * Coarse 100 m horizon terrain and urban-density grid (`FarGround`, `"FAR1"` / `"FAR2"`
+ * binary container `far.bin.gz`).
+ *
+ * Pipeline role & callers (11 source files + 7 tests):
+ * - Generated offline (`tools/build-far.ts`), synthesized for blank editor maps (`world/newmap.h`),
+ *   re-baked or cropped by `editor/bake.h` and `patch/mapcut.cpp`, and rendered beyond the
+ *   loaded 500 m tile window by `render/far.h` and airplane/trip camera systems (`game/farfollow.h`,
+ *   `game/game_plane.cpp`, `game/game_trips.cpp`).
+ *
+ * Exact `"FAR1"` / `"FAR2"` binary wire layout (little-endian, uncompressed inside `.gz`):
+ * ```
+ *   Header (32 bytes):
+ *     [0..3]   ASCII magic "FAR1" (no buildings) or "FAR2" (with building height layer)
+ *     [4..23]  5 x i32: minX, minZ, cell (typically 100 m), w, h
+ *     [24..31] 2 x f32: base (metres ASL), step (metres per u16 tick)
+ *   Payload (N = w * h samples, row-major in Z then X):
+ *     heights[N]    (u16 LE, 2*N bytes): height = base + v * step, or FAR_NONE (65535) if absent
+ *     cover[N]      (u8,     N bytes):   Cover enum class (world/cover.h)
+ *     buildings[N]  (u8,     N bytes, FAR2 only): mean building height in half-metres (0 = none)
+ * ```
  */
 #pragma once
 

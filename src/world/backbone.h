@@ -1,15 +1,38 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Two-tier hierarchical backbone router for seamless all-Germany navigation.
+ * Two-tier hierarchical highway backbone router (`BackboneGraph`, `BackboneRouter`,
+ * `planSeamlessRoute`) and `BBN1` binary codec for seamless cross-country / continental routing.
  *
- * Tier 1 ("BBN1" compact binary format) holds the nationwide motorway, trunk,
- * primary, and secondary highway network as a RouteGraph-compatible directed
- * graph with a spatial portal index mapping world (x, z) coordinates to the
- * nearest backbone entry/exit ways.
+ * Pipeline role & callers (3 source files + 3 tests):
+ * - Loaded by `world/mapsource.h` (from `backbone.bbn` / `backbone.bbn.gz` built by
+ *   `tools/germany/build-backbone.mjs`) and held by `game/game.h` for long-distance navigation
+ *   spanning unloaded macro-cells.
+ * - Bridges Tier-2 local 4 km chunk `RouteGraph`s with the Tier-1 nationwide/continental
+ *   highway corridor (motorway, trunk, primary, secondary), emitting unified GPS/HUD/BigMap
+ *   `SeamlessRoute` waypoints and polylines.
  *
- * BackboneRouter keeps reusable A* scratch buffers (dist_, prev_, stamp_
- * generation counter, MinHeap) so cross-country queries (~900 km) perform
- * zero per-query heap allocations and complete in milliseconds.
+ * Exact `BBN1` binary wire layout (little-endian):
+ * ```
+ *   Header (20 bytes):
+ *     [0..3]   ASCII magic "BBN1"
+ *     [4..7]   u32 flags       (bit 0 = 1 if optional globalEdgeId[n] array is present)
+ *     [8..11]  u32 n           (number of directed ways)
+ *     [12..15] u32 m           (number of directed turns)
+ *     [16..19] u32 reserved    (0)
+ *   Way SoA payload (n * (30 + 4*hasGlobal) + 4 bytes):
+ *     len[n] (f32), secs[n] (f32), kind[n] (u8), cls[n] (u8),
+ *     x0[n] (f32), z0[n] (f32), x1[n] (f32), z1[n] (f32),
+ *     first[n+1] (u32), [optional globalEdgeId[n] (i32)]
+ *   Turn SoA payload (m * 9 bytes):
+ *     to[m] (u32), turn[m] (u8), across[m] (f32)
+ * ```
+ * Reverse CSR (`firstIn/from/inTurn`) and the 4 km spatial portal hash grids (`startGrid_`,
+ * `endGrid_`) are reconstructed deterministically on decode by `decodeBackbone()`.
+ *
+ * Performance invariant:
+ * - `BackboneRouter` maintains reusable A* scratch arrays (`dist_`, `prev_`, `stamp_`) indexed
+ *   by a monotonic 32-bit generation counter `gen_` plus a persistent `MinHeap`, enabling
+ *   900+ km queries with O(1) state reset and zero per-query heap allocations once `prepare()`d.
  */
 #pragma once
 

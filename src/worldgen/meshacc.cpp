@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/meshacc.ts @ v1.7.7 (+17)
+/**
+ * Implementation of `MeshAcc`, thread-local `OwnerScope`, `TileSet` lazy tile bucketing,
+ * and centroid-sorted ribbon/quad/triangle emission (`addBand`, `addQuad`, `addTriangles`,
+ * `worldgen/meshacc.h`).
+ */
 #include "worldgen/meshacc.h"
 
 #include <algorithm>

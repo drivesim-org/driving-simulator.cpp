@@ -24,14 +24,17 @@ struct TrackSample {
   double x = 0, y = 0, z = 0;
   double tx = 0, tz = -1;       // unit forward tangent in XZ
   double rx = 1, rz = 0;        // unit right vector in XZ
-  double width = 11.5;          // asphalt width (m)
+  double width = 12.0;          // asphalt width (m)
   double bankRad = 0.0;         // inner banking angle (rad, e.g. Karussell 16 deg!)
-  double curvature = 0.0;       // signed 1/R
+  double curvature = 0.0;       // signed 1/R (+ left turn, - right turn)
   double s = 0.0;               // arc length from start/finish (m)
-  bool concreteInner = false;   // Karussell concrete inner dish
+  double racingLineLat = 0.0;   // smoothed out-in-out apex racing line offset (m)
+  bool concreteInner = false;   // Karussell banked concrete inner dish
   bool curbLeft = false;
   bool curbRight = false;
   bool clipZone = false;        // Drift clipping zone apex
+  bool brakeZone = false;       // Heavy braking zone approaching sharp corner
+  int sector = 0;               // 0, 1, 2 (Nürburgring S1/S2/S3)
 };
 
 struct TrackProjection {
@@ -43,8 +46,10 @@ struct TrackProjection {
   double bank = 0.0;
   double curvature = 0.0;
   bool onAsphalt = false;
+  bool onConcrete = false;
   bool onCurb = false;
   bool onGravel = false;
+  double apexDist = 99.0;  // lateral distance to nearest active apex kerb (m)
 };
 
 /**
@@ -63,6 +68,16 @@ class NuerburgringTrack : public Ground {
   TrackProjection project(double x, double z, size_t hintIdx = 0) const;
   TrackSample atArc(double s) const;
 
+  /** Exact shared track surface height at lateral offset `lat` (matches Karussell inner dish + outer asphalt ring). */
+  static double surfaceY(const TrackSample& st, double lat);
+  /** Local transverse banking angle at lateral offset `lat` (rad). */
+  static double surfaceBankAt(const TrackSample& st, double lat);
+
+  /** Smooth out-in-out ideal racing line lateral offset (m) at arc length `s`. */
+  double idealLineLat(double s) const;
+  /** Sector index (0..2) at arc length `s`. */
+  int sectorAt(double s) const;
+
   void sample(double x, double z, double yRef, GroundSample& out) override;
 
   /** Compute starting grid pose for grid slot `slot` (0 = pole position, staggered 2×2). */
@@ -76,10 +91,17 @@ struct RaceBot {
   double x = 0, y = 0, z = 0, yaw = 0;
   double speed = 0, steer = 0, wheelSpin = 0;
   bool braking = false;
+  bool drafting = false;
+  double draftFactor = 0.0;       // 0..1 aerodynamic slipstream strength
+  double overtakeOffset = 0.0;    // smooth passing lane offset (m)
+  double overtakeTimer = 0.0;
+  double brakeTempC = 65.0;       // brake rotor temperature (C)
+  double brakeGlow = 0.0;         // 0..1 cherry-red thermal glow
   double s = 0.0;
   double targetLat = 0.0;
   double skill = 1.0;        // 0.88 .. 1.04
   int lap = 1;
+  int currentSector = 0;
   bool finished = false;
   double finishTime = 0.0;
   size_t hintIdx = 0;
@@ -94,7 +116,16 @@ struct DriftTelemetry {
   double totalScore = 0.0;
   double bestChain = 0.0;
   double smokeIntensity = 0.0;  // 0..1 for 3D tire smoke plumes
+  double skidIntensity = 0.0;   // 0..1 for dynamic dark asphalt rubber skid streaks
   bool inClipZone = false;
+  double apexProximity = 0.0;   // 0..1 closeness to active apex kerb
+  bool apexKiss = false;        // ultra-close apex drift bonus
+  double transitionTimer = 0.0; // grace window chaining left<->right drift transitions
+  int driftDir = 0;             // -1 left slide, +1 right slide, 0 straight
+  int transitionCount = 0;      // chained transitions in current combo
+  std::array<double, 4> wheelSmoke{0, 0, 0, 0};
+  std::array<double, 4> brakeTempC{55, 55, 55, 55};
+  std::array<double, 4> brakeGlow{0, 0, 0, 0};
 };
 
 struct RemoteRacer {
@@ -129,10 +160,15 @@ class RacingSession {
   int startLightsLit = 0;    // 0..5 red lights on gantry; -1 = GREEN GO!
   double raceTime = 0.0;
   int playerLap = 1;
+  int currentSector = 0;
   double playerS = 0.0;
   double lapStartTime = 0.0;
+  double sectorStartTime = 0.0;
   double bestLapTime = 0.0;
   double lastLapTime = 0.0;
+  std::array<double, 3> sectorTimes{0.0, 0.0, 0.0};
+  std::array<double, 3> bestSectorTimes{0.0, 0.0, 0.0};
+  double gapToLeaderSec = 0.0;
   int playerPosition = 1;
   bool playerFinished = false;
   size_t playerHint = 0;

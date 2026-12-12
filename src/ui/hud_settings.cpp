@@ -190,6 +190,11 @@ void Hud::showSettings(std::function<void()> back) {
   // 2.1.3: the fuel simulation – opt-in (also in the arcade panel)
   check(t("fuelSim"), s.fuelSim, [sp](bool v) { sp->fuelSim = v; });
   target.append(el("p", "note", t("fuelSimNote")));
+  // 3.0.0: 3-mode Damage & Destruction setting ('off' | 'wear' | 'realistic'); Crash-Test always forces 'realistic'
+  select(t("damageMode"), sanitizeDamageMode(s.damageMode),
+         {{"off", t("damageMode.off")}, {"wear", t("damageMode.wear")}, {"realistic", t("damageMode.realistic")}},
+         [sp](const std::string& v) { sp->damageMode = sanitizeDamageMode(v); });
+  target.append(el("p", "note", t("damageMode.hint")));
   // (the ground flattened: a field rides as flat as a road – its bumps and camber gone)
   check(t("evenTerrain"), s.evenTerrain, [sp](bool v) { sp->evenTerrain = v; });
   // the light: the game's fair afternoon, or the sun as it stands at the time (the arcade mode's chosen time always has its own)
@@ -198,6 +203,10 @@ void Hud::showSettings(std::function<void()> back) {
   range(t("steerSensitivity"), (s.steerSensitivity - 0.5) / 1.5, [sp](double v) { sp->steerSensitivity = jsRound((0.5 + v * 1.5) * 100) / 100; });
   // the speed-gentling: less lock at speed, switchable off (issue #4 items 8, 9)
   check(t("speedGentle"), s.speedGentle, [sp](bool v) { sp->speedGentle = v; });
+  // 3.0.0: Free Mouse-Look – camera follows mouse without holding LMB; hold Alt for visible cursor
+  check(t("freeMouseLook"), s.freeMouseLook, [sp](bool v) { sp->freeMouseLook = v; });
+  if (El row = target.lastElementChild()) row.title(t("freeMouseLookHint"));
+  target.append(el("p", "note", t("freeMouseLookHint")));
   // --- display ---
   goTab("display");
   // the picture
@@ -399,6 +408,7 @@ void Hud::showSettings(std::function<void()> back) {
   }
   // --- display (the on-screen controls, the hints, the picture's aids) ---
   goTab("display");
+  select(t("menuStyle"), s.menuStyle, {{"stage", t("menuStage")}, {"carousel", t("menuCarousel")}, {"classic", t("menuClassic")}}, [sp](const std::string& v) { sp->menuStyle = v; });
   select(t("touchControls"), s.touchControls, {{"auto", t("tcAuto")}, {"on", t("tcOn")}, {"off", t("tcOff")}}, [sp](const std::string& v) { sp->touchControls = v; });
   range(t("touchOpacity"), s.touchOpacity, [sp](double v) { sp->touchOpacity = std::max(0.15, v); });
   // steer by tilting the phone: the toggle's change is the gesture iOS asks its permission on
@@ -564,6 +574,7 @@ void Hud::showControls(std::function<void()> back) {
            {k({"KeyV"}), "ctl.camera"},
            {k({"KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE"}), "ctl.freeCam"},
            {k({"KeyT"}), "ctl.reset"},
+           {k({"KeyU"}), "health.ctlOpen"},
            {k({"KeyM"}), "ctl.map"},
            {k({"Escape"}), "ctl.pause"},
            {k({"F1"}), "ctl.help"},

@@ -50,13 +50,47 @@ bool wheelName(const std::string& id) {
 
 }  // namespace
 
-Input::Input(dom::El canvas, const Settings& settings_) : mode(plat::matchMedia("(pointer: coarse)") ? "touch" : "keys"), settings(settings_) {
-  dom::window().on("keydown", [this](dom::Event& e) { onKey(e, true, plat::isTrusted(e)); });
-  dom::window().on("keyup", [this](dom::Event& e) { onKey(e, false, plat::isTrusted(e)); });
-  dom::window().on("blur", [this] { keys.clear(); });
+Input::Input(dom::El canvas, const Settings& settings_)
+    : mode(plat::matchMedia("(pointer: coarse)") ? "touch" : "keys"), settings(settings_), canvas_(canvas), freeMouseLook_(settings_.freeMouseLook) {
+  winKeyDownId_ = dom::window().on("keydown", [this](dom::Event& e) { onKey(e, true, plat::isTrusted(e)); });
+  winKeyUpId_ = dom::window().on("keyup", [this](dom::Event& e) { onKey(e, false, plat::isTrusted(e)); });
+  winBlurId_ = dom::window().on("blur", [this] {
+    keys.clear();
+    altHeld_ = false;
+    dragging = false;
+    rmbDown_ = false;
+    walkPaceWheel_ = 0;
+    windowBlurred_ = true;
+    syncPointerLock();
+  });
+  winFocusId_ = dom::window().on("focus", [this] {
+    windowBlurred_ = false;
+    syncPointerLock();
+  });
+  docPointerLockId_ = dom::document().on("pointerlockchange", [this] {
+    const bool nowLocked = canvas_ && dom::pointerLockElement() == canvas_;
+    if (nowLocked && !pointerLocked_ && hadPriorLock_) {
+      // Discard the first mouse move after re-locking so cursor recentering never snaps the camera.
+      discardNextDelta_ = true;
+    }
+    if (!nowLocked && pointerLocked_) hadPriorLock_ = true;
+    pointerLocked_ = nowLocked;
+  });
   canvas.on("pointerdown", [this, canvas](dom::Event& e) {
     if (e.pointerType == "mouse") {
+      windowBlurred_ = false;
+      const bool alt = altHeld_ || e.altKey || key({"AltLeft", "AltRight"});
+      if (freeMouseLook_) {
+        if (alt || !enabled || !freeMouseLookAllowed_) return;
+        escReleased_ = false;
+        syncPointerLock(true);
+        if (e.button == 2) rmbDown_ = true;
+        if (e.button == 0) dragging = true;
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
       if (e.button == 0) dragging = true;
+      if (e.button == 2) rmbDown_ = true;
       // (a drag goes on when the pointer passes over a part of the HUD)
       // (the pointer may be gone already: the host lets that pass)
       canvas.setPointerCapture(e.pointerId);
@@ -78,7 +112,8 @@ Input::Input(dom::El canvas, const Settings& settings_) : mode(plat::matchMedia(
   });
   const auto release = [this](dom::Event& e) {
     if (e.pointerType == "mouse") {
-      dragging = false;
+      if (e.button == 0 || (e.buttons & 1) == 0) dragging = false;
+      if (e.button == 2 || (e.buttons & 2) == 0) rmbDown_ = false;
       return;
     }
     for (size_t i = 0; i < fingers.size(); i++)
@@ -99,11 +134,29 @@ Input::Input(dom::El canvas, const Settings& settings_) : mode(plat::matchMedia(
       }
     }
   };
-  dom::window().on("pointerup", release);
-  dom::window().on("pointercancel", release);
+  winPointerUpId_ = dom::window().on("pointerup", release);
+  winPointerCancelId_ = dom::window().on("pointercancel", release);
   canvas.on("pointermove", [this](dom::Event& e) {
     const double inv = settings.invertLookY ? -1 : 1;
     if (e.pointerType == "mouse") {
+      if (freeMouseLook_) {
+        const bool alt = altHeld_ || e.altKey || key({"AltLeft", "AltRight"});
+        // Hold Alt, pause/overlay/editor, window blur, or Escape release: cursor is free and camera stays frozen.
+        if (alt || !shouldCapturePointer()) return;
+        if (discardNextDelta_) {
+          if (e.movementX != 0 || e.movementY != 0) discardNextDelta_ = false;
+          return;
+        }
+        if (freeCam && (e.buttons & 4) != 0) {
+          const double k = 1 / jsMax(240, plat::innerHeight());
+          cam.right -= e.movementX * k;
+          cam.fwd += e.movementY * k;
+        } else {
+          lookIdle = 0;
+          turnLook(-e.movementX * 0.005, -e.movementY * 0.004 * inv);
+        }
+        return;
+      }
       // the left button held – or Alt, with no button at all – turns the view;
       // the right or the middle button moves the free camera
       const bool turn = dragging || (e.altKey && e.buttons == 0);
@@ -159,6 +212,10 @@ Input::Input(dom::El canvas, const Settings& settings_) : mode(plat::matchMedia(
           cam.speed -= clamp(e.deltaY, -120, 120) / 100;
           return;
         }
+        // Track wheel pace delta for pedestrian walking mode (scroll up = faster +, scroll down = slower -).
+        if (enabled && !(altHeld_ || e.altKey || key({"AltLeft", "AltRight"}))) {
+          walkPaceWheel_ -= clamp(e.deltaY, -120, 120) / 100.0;
+        }
         // (on foot and in the driver's seat the wheel zooms the view)
         if (viewZoom && enabled) {
           e.preventDefault();
@@ -175,10 +232,67 @@ Input::Input(dom::El canvas, const Settings& settings_) : mode(plat::matchMedia(
   // (the right button moves the free camera: no menu of the browser over the view)
   canvas.on("contextmenu", [](dom::Event& e) { e.preventDefault(); });
   canvas.on("dblclick", [this] {
+    if (freeMouseLook_ && (altHeld_ || !shouldCapturePointer())) return;
     mouseLookYaw = orbit ? orbitRest : 0;
     mouseLookPitch = 0;
     cam.reset = true;
   });
+}
+
+Input::~Input() {
+  releasePointerLock();
+  if (winKeyDownId_) dom::window().off("keydown", winKeyDownId_);
+  if (winKeyUpId_) dom::window().off("keyup", winKeyUpId_);
+  if (winBlurId_) dom::window().off("blur", winBlurId_);
+  if (winFocusId_) dom::window().off("focus", winFocusId_);
+  if (winPointerUpId_) dom::window().off("pointerup", winPointerUpId_);
+  if (winPointerCancelId_) dom::window().off("pointercancel", winPointerCancelId_);
+  if (docPointerLockId_) dom::document().off("pointerlockchange", docPointerLockId_);
+}
+
+bool Input::shouldCapturePointer() const {
+  return freeMouseLook_ && enabled && freeMouseLookAllowed_ && !altHeld_ && !windowBlurred_ && !escReleased_ && !touch.active;
+}
+
+bool Input::freeMouseLookActive() const { return shouldCapturePointer(); }
+
+void Input::releasePointerLock() {
+  if (pointerLocked_ || (canvas_ && dom::pointerLockElement() == canvas_)) dom::exitPointerLock();
+  pointerLocked_ = canvas_ && dom::pointerLockElement() == canvas_;
+}
+
+void Input::syncPointerLock(bool userGesture) {
+  const bool want = shouldCapturePointer();
+  if (!want) {
+    if (wantLockPrev_ || pointerLocked_) hadPriorLock_ = true;
+    wantLockPrev_ = false;
+    releasePointerLock();
+    return;
+  }
+  const bool entering = !wantLockPrev_;
+  wantLockPrev_ = true;
+  if (entering && hadPriorLock_) discardNextDelta_ = true;
+  if ((entering || userGesture) && !pointerLocked_ && canvas_) {
+    canvas_.requestPointerLock();
+    pointerLocked_ = dom::pointerLockElement() == canvas_;
+  }
+}
+
+void Input::setFreeMouseLook(bool on, bool active) {
+  const bool wasOn = freeMouseLook_;
+  const bool wasAllowed = freeMouseLookAllowed_;
+  freeMouseLook_ = on;
+  freeMouseLookAllowed_ = active;
+  if (!on) {
+    escReleased_ = false;
+    hadPriorLock_ = false;
+    discardNextDelta_ = false;
+    syncPointerLock();
+    return;
+  }
+  // Returning from a menu/overlay/editor or freshly turning Free Mouse-Look on re-arms capture.
+  if ((!wasOn && active) || (!wasAllowed && active)) escReleased_ = false;
+  syncPointerLock();
 }
 
 Input::Finger* Input::finger(int pointerId) {
@@ -197,11 +311,19 @@ double Input::fingerSpread() const {
 Input::Walk Input::walkInput(const std::string& mode_) {
   // (classic, and tap to walk: A D a step to the side, the arrows ← → turn – game/walkmodes.ts)
   const bool classic = mode_ != "tank";
+  const bool altHeld = altHeld_ || key({"AltLeft", "AltRight"});
   double fwd = (key({"KeyW", "ArrowUp"}) ? 1 : 0) - (key({"KeyS", "ArrowDown"}) ? 1 : 0);
   double turn = classic ? (key({"ArrowLeft"}) ? 1 : 0) - (key({"ArrowRight"}) ? 1 : 0) : (key({"KeyA", "ArrowLeft"}) ? 1 : 0) - (key({"KeyD", "ArrowRight"}) ? 1 : 0);
   double side = classic ? (key({"KeyD"}) ? 1 : 0) - (key({"KeyA"}) ? 1 : 0) : 0;
   bool run = key({"ShiftLeft", "ShiftRight"}) || runToggle;
-  if (key({"AltLeft", "AltRight"})) fwd = turn = side = 0;
+  bool jump = key({"Space"});
+  bool crouch = key({"KeyC", "ControlLeft"});
+  bool slow = key({"KeyZ"});
+  bool focusZoom = rmbDown_ && !altHeld;
+  if (altHeld) {
+    fwd = turn = side = 0;
+    jump = crouch = slow = false;
+  }
   // the stick on the screen (shown for the classic way and tap to walk)
   fwd += stick.y;
   side += stick.x;
@@ -221,8 +343,15 @@ Input::Walk Input::walkInput(const std::string& mode_) {
       if (std::abs(pad->lookX) > 0.15) turn -= pad->lookX;
     } else if (std::abs(pad->steer) > 0.12) turn -= pad->steer;
     run = run || pad->throttle > 0.95;
+    if (pad->kind == "standard") {
+      jump = jump || at(pad->buttons, 0);
+      crouch = crouch || at(pad->buttons, 1);
+      focusZoom = focusZoom || at(pad->buttons, 6) || pad->brake > 0.2;
+    }
   }
-  return Walk{clamp(fwd, -1, 1), clamp(turn, -1, 1), clamp(side, -1, 1), run};
+  const double paceDelta = walkPaceWheel_;
+  walkPaceWheel_ = 0;
+  return Walk{clamp(fwd, -1, 1), clamp(turn, -1, 1), clamp(side, -1, 1), run, jump, crouch, slow, focusZoom, paceDelta};
 }
 
 Input::Fork Input::forkInput() {
@@ -320,6 +449,7 @@ void Input::resetLook(bool orbit_, bool freeCam_, double rest) {
   c.lookYaw = orbitRest;
   c.lookPitch = 0;
   glance = false;
+  walkPaceWheel_ = 0;
 }
 
 void Input::setSteering(double wheelbase, double maxWheelAngle, const SteerSpec* spec) {
@@ -383,7 +513,7 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
   const std::string& code = e.code;
   if (down) {
     if (e.repeat) {
-      if (startsWith(code, "Arrow") || code == "Space") e.preventDefault();
+      if (startsWith(code, "Arrow") || code == "Space" || code == "AltLeft" || code == "AltRight") e.preventDefault();
       return;
     }
     // a real key (the on-screen buttons send untrusted ones): the driver is on the keyboard now
@@ -394,8 +524,20 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     }
     keys.insert(code);
     // (Alt alone must not put the browser's menu in charge of the keyboard)
-    if (code == "AltLeft" || code == "AltRight") e.preventDefault();
-    if (code == "Escape") fire("pause");
+    if (code == "AltLeft" || code == "AltRight") {
+      e.preventDefault();
+      altHeld_ = true;
+      dragging = false;
+      rmbDown_ = false;
+      syncPointerLock();
+    }
+    if (code == "Escape") {
+      escReleased_ = true;
+      dragging = false;
+      rmbDown_ = false;
+      syncPointerLock();
+      fire("pause");
+    }
     // the back button – the phone's (SDL_SCANCODE_AC_BACK) or the browser's – asks before it leaves (issue #4 item 2)
     if (code == "BrowserBack" || code == "GoBack") {
       e.preventDefault();
@@ -431,11 +573,14 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     }
     // "Foto": what does this place really look like? (also from the pause menu)
     if (code == "KeyF" && !e.ctrlKey && !e.metaKey && !e.altKey) fire("reality");
+    // 3.0.0: Vehicle Health & Diagnostics panel toggle (KeyU)
+    if (code == "KeyU" && !e.ctrlKey && !e.metaKey && !e.altKey) fire("health");
     if (!enabled) return;
     // (on foot: Caps Lock switches running on or off)
     if (code == "CapsLock") runToggle = !runToggle;
     // Alt held with the free camera – or the flying camera: the keys fly the camera, they do not drive
-    if ((freeCam && e.altKey) || (flyCam && FLY_KEYS.count(code))) {
+    // (when Free Mouse-Look is on, Alt is reserved for releasing the cursor instead)
+    if ((!freeMouseLook_ && freeCam && e.altKey) || (flyCam && FLY_KEYS.count(code))) {
       e.preventDefault();
       return;
     }
@@ -489,13 +634,16 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
       e.preventDefault();
       fire("slowMo");
     } else if (code == "F9") {
-      // 3.0.0: Off-Road interactive winch attach / detach
+      // 3.0.0: Off-Road interactive winch attach/detach (F9) or cycle socket/anchor (Shift+F9)
       e.preventDefault();
-      fire("winchToggle");
+      fire(e.shiftKey ? "winchCycle" : "winchToggle");
     } else if (code == "F10") {
-      // 3.0.0: Off-Road differential lock toggle
+      // 3.0.0: Off-Road differential lock toggle (F10) or CTIS tire pressure air-down (Shift+F10)
       e.preventDefault();
-      fire("diffLock");
+      fire(e.shiftKey ? "tirePressure" : "diffLock");
+    } else if (code == "Semicolon") {
+      // 3.0.0: Off-Road CTIS tire pressure air-down toggle (HIGH 2.4 bar <-> LOW 0.9 bar)
+      fire("tirePressure");
     } else if (code == "BracketLeft") {
       // 3.0.0: Off-Road AWD toggle
       fire("awdToggle");
@@ -521,7 +669,11 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     // the main beam on or off: O tapped, not held as the flasher
     if (code == "KeyO" && keys.count("KeyO") && enabled && plat::nowMs() - oDownAt < FLASH_HOLD_MS) c.highBeam = !c.highBeam && c.lowBeam;
     keys.erase(code);
-    if (code == "AltLeft" || code == "AltRight") e.preventDefault();
+    if (code == "AltLeft" || code == "AltRight") {
+      e.preventDefault();
+      altHeld_ = key({"AltLeft", "AltRight"});
+      syncPointerLock(!altHeld_);
+    }
   }
 }
 
@@ -536,6 +688,7 @@ bool Input::key(std::initializer_list<const char*> codes) const {
 }
 
 Controls& Input::update(double dt, double speed, double selfAlign) {
+  syncPointerLock();
   if (!enabled) {
     c.throttle = 0;
     c.starter = false;
@@ -549,7 +702,7 @@ Controls& Input::update(double dt, double speed, double selfAlign) {
   feel.sens = settings.steerSensitivity;
   feel.speedGentle = settings.speedGentle;
   // the free camera, flown with the keys while Alt is held (the car rolls on by itself meanwhile)
-  const bool fly = (freeCam && key({"AltLeft", "AltRight"})) || flyCam;
+  const bool fly = (!freeMouseLook_ && freeCam && key({"AltLeft", "AltRight"})) || flyCam;
   if (fly) {
     cam.keyFwd += ((key({"KeyW", "ArrowUp"}) ? 1 : 0) - (key({"KeyS", "ArrowDown"}) ? 1 : 0)) * dt;
     cam.keyRight += ((key({"KeyD", "ArrowRight"}) ? 1 : 0) - (key({"KeyA", "ArrowLeft"}) ? 1 : 0)) * dt;

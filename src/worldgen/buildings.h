@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/buildings.ts @ v1.7.7 (+17: the map pipeline of the original's working tree)
 /**
- * Buildings – the map build's mesher brought into the game (docs/EDITOR.md B1), so that a building
- * changed in the editor can be made anew the way the map's build makes it.
+ * @file buildings.h
+ * @brief LoD2 architectural building mesher, OSM/aerial footprint extruder, and color palettes.
  *
- * Two ways a building is made, as in the original:
- *  - from a **model** (the official LoD2 models: every wall and roof polygon) – `addLod2Buildings`:
- *    walls with their facade numbers (u along the wall, v up it, the wall's length and its height to
- *    the eaves – the shader fits the rows and columns of windows to these), roof planes with their
- *    own axes, the footprints as collision rings, the measured details of walls (worldgen/facadedetail.h);
- *  - from a **footprint** raised to a height (OpenStreetMap outlines, buildings seen on the aerial
- *    pictures) – `extrude`: walls, and a gable or hip roof on a rectangle, else a flat lid.
+ * Shared building geometry generator used both by offline map generation and by the in-game
+ * world editor (`editor/tools/building*.h`, `ui/editor/building.cpp`, `ui/editor/facade.cpp`)
+ * whenever a building's paint, roof, footprint, or facade details are modified.
  *
- * Translated: emit, styleFor, addLod2Buildings (with what was seen on site: colours, styles, roofs
- * made flat, models left out, measured walls), steepestRoofNy, flattenRoof, fallbackHeights, extrude,
- * ccw, probes, FootIndex, addOsmBuildings (with the buildings added from the aerial pictures), the
- * palettes.  Not translated: `lod2Units` (the reader of the pipeline's model files, which no game
- * has) and the readers of the observed lists (mapgen/observed.ts – here the lists are arguments).
+ * ### Two Meshing Pipelines
+ * 1. **Official LoD2 CityGML/ALKIS models (`addLod2Buildings`)**: emits every wall, roof, and
+ *    closure polygon with per-vertex facade shader attributes `(u, v, wallLength, wallHeight)`
+ *    for procedural window grids, records footprint polygons as 2D collision rings, applies
+ *    on-site overrides (`Observed`, `flattenRoof`), classifies low-pitch roofs (`< 15 deg`),
+ *    and attaches measured wall geometry (`worldgen/facadedetail.h`) while recording suppressed
+ *    wall vertex ranges in `BldgTile::bldgObs`.
+ * 2. **2D Footprint extrusion (`extrude`, `addOsmBuildings`)**: raises counter-clockwise XZ
+ *    outlines (OSM fallback buildings outside LoD2 coverage and aerial-photo additions
+ *    `ObservedAdd`) into wall quads anchored `-1.6 m` into terrain, rectangular gable or hip
+ *    roofs (or earcut flat lids for arbitrary polygons), and footprint collision rings.
  *
- * The names are the original's; everything lives in fs::gen.
+ * All tile buckets use `BldgTileSet` with deterministic insertion ordering matching the offline
+ * TypeScript pipeline.
  */
 #pragma once
 
@@ -36,25 +39,31 @@
 
 namespace fs::gen {
 
-/** What a tile gets of the buildings (the original's TileData: bldg, fdet, bldgObs, collPts, collCnt). */
+/**
+ * Per-tile accumulator holding all building meshes, explicit facade-detail geometry, procedural
+ * window-suppression spans, and 2D building footprint collision rings for grid cell `(ix, iz)`.
+ */
 class BldgTile {
  public:
   const int ix;
   const int iz;
-  /** buildings: style, r, g, b + (u, v, wallLength, wallHeight) */
+  /** Primary building mesh: 4 integer attrs `(style, r, g, b)` + 4 float facade attrs `(u, v, wallLength, wallHeight)`. */
   MeshAcc bldg{4, 4};
-  /** the measured details of walls: r, g, b */
+  /** Measured facade-detail geometry (`worldgen/facadedetail.h`): 3 integer attrs `(r, g, b)`. */
   MeshAcc fdet{3};
-  /** the walls in `bldg` that have them: first corner, how many corners */
+  /** Pairs `[firstVertex, vertexCount]` in `bldg` denoting measured walls where the facade shader suppresses procedural windows. */
   std::vector<uint32_t> bldgObs;
-  /** collision rings: flat x,z with per-ring vertex counts */
+  /** Flattened 2D collision footprint rings `[x0, z0, x1, z1, ...]` with per-ring vertex counts in `collCnt`. */
   std::vector<double> collPts;
   std::vector<uint32_t> collCnt;
 
   BldgTile(int ix_, int iz_) : ix(ix_), iz(iz_) {}
 };
 
-/** (the original's TileSet, for the buildings' part of a tile) */
+/**
+ * Spatial tile grid partitioning generated buildings by centroid `(cx, cz)`.
+ * Preserves first-touch insertion order in `tiles` to mirror the TypeScript `Map` iteration order.
+ */
 class BldgTileSet {
  public:
   const double minX;
@@ -62,25 +71,34 @@ class BldgTileSet {
   const double size;
   const int nx;
   const int nz;
-  /** in the order they were first asked for – as the original's Map */
+  /** Owned tile buckets in deterministic first-insertion order. */
   std::vector<std::unique_ptr<BldgTile>> tiles;
 
+  /** Constructs a tile grid covering `[minX, maxX] x [minZ, maxZ]` at tile pitch `size` (m). */
   BldgTileSet(double minX, double minZ, double maxX, double maxZ, double size);
+  /** Returns (lazily allocating) the `BldgTile` containing world XZ coordinate `(x, z)`, clamped to grid bounds. */
   BldgTile& at(double x, double z);
+  /** Looks up an existing tile by grid indices `(ix, iz)`, returning `nullptr` if untouched. */
   BldgTile* find(int ix, int iz);
 
  private:
   std::map<std::pair<int, int>, BldgTile*> byKey_;
 };
 
+/**
+ * Raw LoD2 CityGML/ALKIS building unit fed into `addLod2Buildings`.
+ */
 struct Lod2Unit {
   std::string id;
+  /** ALKIS building function code (e.g. `"31001_1000"` residential, `"53001_*"` bridge, `"51009_*"` outbuilding). */
   std::string fn;
+  /** ALKIS roof type code (`"1000"` = flat roof). */
   std::string roof;
-  /** each: kind (0 wall, 1 roof, 2 footprint, 3 closure), then x, y, z of every corner */
+  /** Surface polygons: `poly[0]` = kind (`0` wall, `1` roof, `2` footprint, `3` closure), followed by flat `(x, y, z)` vertex triples. */
   std::vector<std::vector<double>> polys;
 };
 
+/** Aggregate counts accumulated across `addLod2Buildings`, `extrude`, and `addOsmBuildings`. */
 struct BuildingStats {
   int lod2Units = 0;
   int osmFallback = 0;
@@ -88,134 +106,142 @@ struct BuildingStats {
   int footprints = 0;
 };
 
-/** what was seen on site of a model (mapgen/observed.ts Observed) */
+/** On-site visual overrides for a single LoD2 building model (from `observed-buildings.json` or editor patches). */
 struct Observed {
   std::optional<RGB> wall;
   std::optional<RGB> roof;
-  /** the walls' face style instead of the one the building's use gives (BS) */
+  /** Explicit wall facade style (`BS_WALL_*`) overriding ALKIS `styleFor()`. */
   std::optional<int> style;
-  /** the roof is flat (the model's sloped roof is cut off at its eaves) */
+  /** When true, truncates the model's pitched roof into a flat roof via `flattenRoof()`. */
   bool flat = false;
-  /** where the flat roof lies between the model's eaves (0, the default) and its ridge (1) */
+  /** Normalized truncation height between model eaves (`0`, default) and ridge (`1`) when `flat` is true. */
   std::optional<double> flatAt;
-  /** the roof's face style (BS) */
+  /** Explicit roof style (`BS_ROOF_*`) overriding automatic flat/metal/tile inference. */
   std::optional<int> roofStyle;
 };
 
+/** Roof geometry shape supported by `extrude()` (gable and hip apply to 4-vertex rectangles; arbitrary polygons get flat lids). */
 enum class RoofShape { flat, gable, hip };
 
-/** a building seen on the aerial photographs that the models lack: its outline (world x, z), height and look */
+/** Aerial-surveyed or editor-placed building outline supplementing missing LoD2/OSM footprints. */
 struct ObservedAdd {
   std::string id;
   std::vector<XZ> pts;
-  /** to the eaves (m) */
+  /** Wall height from ground base to eaves (m). */
   double height = 0;
   RoofShape roof = RoofShape::flat;
-  /** the ridge above the eaves (m; gable and hip roofs – without: by the building's width) */
+  /** Ridge rise above eaves (m) for gable/hip roofs; defaults to `3.5 m` (clamped by roof span) when omitted. */
   std::optional<double> ridge;
   std::optional<RGB> wall;
   std::optional<RGB> roofColour;
   std::optional<int> roofStyle;
 };
 
+/** Combined additions and removals (`"w<osmId>"` or LoD2 IDs) applied during building generation. */
 struct ObservedEdits {
   std::vector<ObservedAdd> add;
   std::set<std::string> remove;
 };
 
-/** A building model's footprints and box (addLod2Buildings): where an OpenStreetMap footprint is not needed. */
+/** Bounding box and 2D footprint rings of an emitted LoD2 model, used by `addOsmBuildings` to suppress overlapping OSM footprints. */
 struct Lod2Foot {
   double minX = 0, maxX = 0, minZ = 0, maxZ = 0;
   std::vector<std::vector<double>> rings;
 };
 
-/** (the original's arguments after `stats`, each with its default: nothing seen, nothing left out, everything fresh) */
+/** Optional overrides, measured facade maps, demolition sets, and freshness predicates passed to `addLod2Buildings`. */
 struct Lod2Options {
-  /** the measured details of walls: building id → its walls */
+  /** Map from LoD2 building ID to measured wall details emitted via `emitWallDetail()`. */
   const std::map<std::string, std::vector<ObservedWall>>* facades = nullptr;
-  /** the models that are no longer there */
+  /** Set of demolished LoD2 building IDs skipped wherever `freshAt` returns true. */
   const std::set<std::string>* remove = nullptr;
-  /** is the model at (x, z) built as the map build does it now, or as the published map had it? */
+  /** Spatial predicate selecting whether `(x, z)` uses current (`observed`) or baseline (`published`) overrides; defaults to always true. */
   std::function<bool(double x, double z)> freshAt;
-  /** what was seen on site (observed-buildings.json), and the list the published map was built with */
+  /** Current on-site override map (`freshAt == true`) and baseline published map (`freshAt == false`). */
   const std::map<std::string, Observed>* observed = nullptr;
   const std::map<std::string, Observed>* published = nullptr;
 };
 
-/** (the models' polygons may be changed: a roof seen flat is cut off at the eaves) */
+/**
+ * Meshes all non-bridge LoD2 building units inside `ts` and returns footprint records for every
+ * unit read (including boundary neighbors) so `addOsmBuildings` can deduplicate OSM overlays.
+ * Note: `units` is mutable because `Seen::flat` invokes `flattenRoof()` in place.
+ */
 std::vector<Lod2Foot> addLod2Buildings(std::vector<Lod2Unit>& units, BldgTileSet& ts, BuildingStats& stats, const Lod2Options& options = {});
 
 /**
- * Make a model's roof flat: every point from its eaves (the lowest point of
- * its roof planes) up is put at one height – `at` of the way from the eaves
- * (0) to the ridge (1).  The roof planes become one flat roof, the walls end
- * there (gables shrink to nothing).
+ * Truncates a LoD2 model's sloped roof onto a horizontal plane at fraction `at` between its
+ * lowest roof eave (`0`) and highest ridge (`1`), clamping all non-footprint vertices at or above
+ * `eave - 0.05 m` so gable triangles collapse cleanly into the flat roof level.
  */
 void flattenRoof(std::vector<std::vector<double>>& polys, double at = 0);
 
-/** How a footprint is raised (extrude). */
+/** Extrusion parameters controlling wall height, roof profile, facade style, palette seed, and optional ridge orientation. */
 struct Extrusion {
+  /** Base terrain elevation (m); wall bottoms sink `-1.6 m` below `base` to stay grounded on slopes. */
   double base = 0;
-  /** to the eaves (m) */
+  /** Wall height from `base` to eaves (m). */
   double wall = 0;
-  /** ridge above the eaves (m; 0: flat) */
+  /** Ridge height above eaves (m; `0` produces a flat roof). */
   double ridge = 0;
   RoofShape roof = RoofShape::flat;
   int style = 0;
   RGB wallCol{0, 0, 0};
-  /** the roof's colour and face style (none: by the roof and the style) */
+  /** Optional roof color and `BS_ROOF_*` style; inferred from roof shape and wall style when omitted. */
   std::optional<RGB> roofCol;
   std::optional<int> roofStyle;
   double seed = 0;
-  /** (the game's editor, not the original's: the ridge along the ring's first side (0) or its second (1); none: along the longer, as the original) */
+  /** Editor-only ridge axis override (`0` = parallel to edge 0-1, `1` = parallel to edge 1-2); defaults to the longer rectangle side. */
   std::optional<int> ridgeAxis;
 };
 
 /**
- * Raise a footprint (counter-clockwise seen from above, flat [x,z,…]) to a
- * building: walls, and a gable or hip roof on a rectangle, else a flat lid;
- * its footprint as a collision ring.
+ * Extrudes a counter-clockwise 2D XZ ring into `ts`, generating grounded walls, a gable/hip roof
+ * (for 4-vertex rectangles) or earcut flat roof lid, and a 2D collision footprint ring.
  */
 void extrude(BldgTileSet& ts, const std::vector<double>& ring, const Extrusion& o, BuildingStats& stats);
 
-/** A footprint turned counter-clockwise (seen from above); its area (m², ≥ 0). */
+/** Ensures `ring` (`[x0, z0, ...]`) is counter-clockwise (north-up XZ) in place and returns its unsigned area (`m^2`). */
 double ccw(std::vector<double>& ring);
 
-/** the seed of the building whose middle is (cx, cz): which of a palette's colours it gets */
+/** Computes a deterministic integer-hashed color palette seed from building centroid `(cx, cz)`. */
 double buildingSeed(double cx, double cz);
-/** the colour of a palette that `seed` picks: 'house' | 'commercial' | 'garage' | 'public' walls; 'tile' | 'flat' | 'metal' | 'low' roofs (seed + 7, as the build does it) */
+/** Selects a deterministic wall RGB color from the palette for `style` and `seed` (`osm` selects the OSM fallback palette mapping). */
 RGB paletteWall(int style, double seed, bool osm = false);
+/** Selects a deterministic roof RGB color (`"tile"`, `"metal"`, `"low"`, or `"flat"`) using `seed + 7`. */
 RGB paletteRoof(const char* which, double seed);
-/** (the game's editor: the colours to choose from) a palette whole – 'house' | 'commercial' | 'garage' | 'public' walls, 'tile' | 'flat' | 'metal' | 'low' roofs */
+/** Returns the full RGB palette vector by name (`"house"`, `"commercial"`, `"garage"`, `"public"`, `"tile"`, `"metal"`, `"low"`, `"flat"`) for editor pickers. */
 const std::vector<RGB>& palette(const std::string& which);
 
-/** what the footprint of an OpenStreetMap way with a `building` tag gives: to the eaves, the ridge above, the walls' style */
+/** Default eave height, ridge rise, and `BS_WALL_*` style derived from OSM `building=*` tags and footprint area. */
 struct FallbackHeights {
   double wall = 0, ridge = 0;
   int style = 0;
 };
+/** Infers `FallbackHeights` from OSM tags (`building`, `building:levels`, `height`, `roof:shape`) and footprint area (`m^2`). */
 FallbackHeights fallbackHeights(const std::map<std::string, std::string>& tags, double area);
 
-/** a way of OpenStreetMap as the mesher needs it (osm.ts OWay + wayCoords + isClosedWay) */
+/** Minimal OSM closed-way representation consumed by `addOsmBuildings`. */
 struct OsmBuildingWay {
   int64_t id = 0;
   std::map<std::string, std::string> tags;
-  /** flat x, z – the last corner is the first again where the way is closed */
+  /** Flat `[x0, z0, ...]` world coordinates (repeating the opening vertex at the end when `closed == true`). */
   std::vector<double> coords;
   bool closed = true;
 };
 
+/** Filtering, LoD2 deduplication, and aerial-edit inputs for `addOsmBuildings`. */
 struct OsmOptions {
-  /** the footprints of the models (from addLod2Buildings; null: there are none – inside the municipality nothing is made) */
+  /** LoD2 footprints from `addLod2Buildings`; when null, all OSM footprints inside `municipality` are suppressed. */
   const std::vector<Lod2Foot>* lod2 = nullptr;
   ObservedEdits edits;
-  /** only the footprints and added buildings whose middle this says yes to */
+  /** Optional spatial keep filter applied to building centroids. */
   std::function<bool(double x, double z)> keep;
 };
 
 /**
- * OpenStreetMap footprints where there is no building model, then the buildings seen on the aerial
- * photographs that neither has ("add"); "remove" leaves out footprints ("w<OSM id>").
+ * Extrudes OSM building footprints not covered by LoD2 models or `edits.add` (excluding
+ * `"w<id>"` removals and underground/tiny structures), followed by every `ObservedAdd` outline.
  */
 void addOsmBuildings(const std::vector<OsmBuildingWay>& ways, BldgTileSet& ts, const std::function<double(double x, double z)>& terrain, const std::function<bool(double x, double z)>& inWorld,
                      const std::vector<std::vector<double>>& municipality, BuildingStats& stats, const OsmOptions& options = {});

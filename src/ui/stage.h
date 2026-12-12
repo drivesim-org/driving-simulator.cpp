@@ -84,6 +84,15 @@ VehicleKind cycleVehicle(const std::vector<StageGroup>& groups, const VehicleKin
 /** The vehicle of the next (or the previous) kind: the one last chosen of that kind, else its first. */
 VehicleKind cycleGroup(const std::vector<StageGroup>& groups, const VehicleKind& current, int step, const std::map<std::string, VehicleKind>& last = {});
 
+/** The next (step 1) or previous (-1) class-B car model: "" (driving-school car) followed by carModels(), wrapping cleanly. */
+std::string cycleCarModel(const std::string& current, int step);
+
+/** The next (step 1) or previous (-1) vehicle strictly within `group.kinds`, never leaving the active category. */
+VehicleKind cycleInCategory(const StageGroup& group, const VehicleKind& current, int step);
+
+/** The next (step 1) or previous (-1) tram consist ("single", "double", "trailer"), wrapping cleanly. */
+std::string cycleTramSet(const std::string& current, int step);
+
 /**
  * The same vehicle with a trailer, or without its trailer: its licence class
  * with an E (B → BE, C1 → C1E …) or without it.  Null: there is none.
@@ -234,5 +243,12 @@ struct StageContext {
 
 /** The main menu as a stage. */
 dom::El stageMenu(const StageContext& c);
+
+/** Compact 1-click menu style switcher ([3D | Cards | Classic]) shared by Stage, Carousel, and Classic menus. */
+dom::El menuStyleSwitcher(
+    const std::function<std::string(const std::string& key, const TrParams& vars)>& t,
+    const std::string& currentStyle,
+    std::function<void(const std::string& style)> onPick,
+    const std::string& extraClass = "");
 
 }  // namespace fs

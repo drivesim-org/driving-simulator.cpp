@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/facade.ts @ v1.7.7
-/** What the faces of a building need for their facades (see facade.h). */
+/**
+ * Implementation of parametric building facade UV/dimension derivation (`deriveFace`) and
+ * Union-Find face-run packing/unpacking (`packFaces`, `unpackFaces`, `world/facade.h`).
+ *
+ * Rule trial order in `packFacesOf()`: `FACE_WALL_SUNK` -> `FACE_WALL` -> `FACE_ROOF_SLOPED`
+ * -> `FACE_ROOF_FLAT` -> `FACE_EXPLICIT` (merging adjacent explicit runs up to `MAX_RUN`).
+ */
 #include "world/facade.h"
 
 #include <algorithm>
@@ -88,6 +94,15 @@ PackedFaces packFacesOf(std::span<const int16_t> pos, std::span<const Index> idx
 
 }  // namespace
 
+/**
+ * Recompute quantized `(u, v, L, H)` shader attributes (`UV_SCALE = 0.02`) for contiguous
+ * face vertices `[first .. first + n - 1]` from `bldg_pos` under `rule`:
+ * - Uses Newell's polygon normal to derive horizontal tangent `u = (nz, -nx)/hl` and (for
+ *   sloped roofs) upward slope vector `v = normal x u` oriented with `vy >= 0`.
+ * - For `FACE_WALL_SUNK`, lifts vertices within `SINK / 2` of the lowest vertex back by
+ *   `SINK = 1.6 m` and finds the lowest non-base vertex above `lo + EAVE_ABOVE (0.6 m)` as
+ *   the eave height `H` (so gable peaks do not distort window floor counts).
+ */
 bool deriveFace(std::span<const int16_t> pos, size_t first, size_t n, int rule, std::span<int16_t> out) {
   if (n < 3) return false;
   const size_t o = first * 3;

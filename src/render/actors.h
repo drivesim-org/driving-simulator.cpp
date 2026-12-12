@@ -7,6 +7,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -92,6 +93,8 @@ class TrafficRenderer {
     }
   };
   ById<CarExterior> cars_;
+  std::unordered_map<int64_t, std::string> carAssetCache_;
+  std::unordered_map<int64_t, bool> carShadowCache_;
   /** the cars that went, kept for the next of their body (2.6 lane cars: by their measures – three generic bodies and the real cars) */
   std::unordered_map<const CarDims*, std::vector<std::unique_ptr<CarExterior>>> pool_;
   /** (the original keeps the poses in a pool of objects and hands on a list of them: here the list holds them, and keeps its room) */
@@ -152,7 +155,7 @@ class SignalRenderer {
    */
   void rebuild(const World& world, const SignalSystem* signals = nullptr);
 
-  void update(const SignalSystem& signals);
+  void update(const SignalSystem& signals, double camX = NAN, double camZ = NAN);
 
  private:
   struct Head {
@@ -161,6 +164,18 @@ class SignalRenderer {
     /** index of the first of the three lamp instances */
     int lamp = 0;
     int state = 0;
+    /** bucketed lamp mesh (null falls back to lamps_) */
+    InstancedMesh* mesh = nullptr;
+    int bucket = -1;
+  };
+  struct Bucket {
+    double cx = 0.0;
+    double cz = 0.0;
+    double radius = 0.0;
+    std::shared_ptr<InstancedMesh> housing;
+    std::shared_ptr<InstancedMesh> lamps;
+    std::vector<size_t> headIndices;
+    bool visible = true;
   };
   /** The green arrow beside a head: an amber and a green arrow lamp. */
   struct ArrowHead {
@@ -172,6 +187,9 @@ class SignalRenderer {
   std::vector<Head> heads_;
   std::shared_ptr<InstancedMesh> lamps_;
   std::shared_ptr<InstancedMesh> housing_;
+  std::vector<std::shared_ptr<InstancedMesh>> bucketMeshes_;
+  std::vector<Bucket> buckets_;
+  std::vector<InstancedMesh*> dirtyLamps_;
   /** the green arrows beside some of the heads */
   std::vector<ArrowHead> arrowHeads_;
   std::shared_ptr<InstancedMesh> arrowLamps_;

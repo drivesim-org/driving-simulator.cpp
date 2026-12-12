@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/xsection.ts @ v1.7.7
+/**
+ * Implementation of road cross-section lateral band computation (`sideLayout`, `sideInner`,
+ * `sideOuter`), driveway kerb lowering (`drivewayFactor`), gutter widths (`gutterWidth`),
+ * and dual-carriageway median tag parsing (`medianBits`).
+ *
+ * Key dimensional defaults:
+ * - Parking depth by orientation (`parkDepth`): parallel 2.0 m, perpendicular 5.0 m, diagonal 5.3 m.
+ * - Cycle lane (carriageway): 1.5 m; cycle track (beyond kerb): 1.6 m.
+ * - Raised/lowered/flush kerb heights: 0.12 m / 0.03 m / 0.00 m (overridable via `kh`).
+ * - Walk strip suppression threshold: `outerEdge - out > 0.3 m` (slivers <= 30 cm are omitted).
+ */
 #include "world/xsection.h"
 
 #include <algorithm>
@@ -48,6 +59,12 @@ double kerbHeight(const RoadSideJson* s) {
   return k >= 0 && k <= 2 ? KERB_HEIGHTS[k] : KERB_HEIGHTS[0];
 }
 
+/**
+ * Compute remaining kerb height fraction in `[KERB_LOWERED / kerbH, 1.0]` at station `at`
+ * along a side containing lowered-kerb driveway intervals `dw = [from0, to0, from1, to1, ...]`.
+ * Linearly ramps back to `1.0` over `DRIVEWAY_RAMP` (0.5 m) outside each interval; takes the
+ * minimum if adjacent driveways overlap.
+ */
 double drivewayFactor(const RoadSideJson* s, double kerbH, double at) {
   if (!s || !s->dw || !(kerbH > KERB_HEIGHTS[KERB_LOWERED])) return 1;
   const std::vector<double>& d = *s->dw;
@@ -68,6 +85,11 @@ bool sideIsPlain(const RoadSideJson* s) {
            s->vt || s->pt || s->ft || s->fh || s->fo || s->wm || s->kh || s->dw);
 }
 
+/**
+ * Partition one side of a road (`[0, half + beyond]`) into non-overlapping lateral intervals:
+ * packs parking and on-road cycle lane inward from `kerb = half` to determine `laneEdge`,
+ * then packs off-road parking, verge, cycle track, and sidewalk outward to `outer = half + beyond`.
+ */
 SideLayout sideLayout(double half, double beyond, const RoadSideJson* s) {
   const double pw = parkWidth(s);
   const double kerb = half;

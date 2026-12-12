@@ -136,6 +136,7 @@ const Record<std::string>& violationRefs() {
       {"levelCrossingOvertake", "§ 19 Abs. 1 Satz 3 StVO"},
       {"levelCrossingSpeed", "§ 19 Abs. 1 Satz 2 StVO"},
       {"closedRoad", "§ 36 Abs. 1 StVO; Anlage 2 StVO, Zeichen 250"},
+      {"borderBreach", "§ 36 Abs. 1 StVO; Anlage 2 StVO, Zeichen 250"},
       // emergency vehicles with blue lights and siren: make way at once (§ 38 Abs. 1), the corridor in slow traffic on a road
       // with two or more lanes in a direction (§ 11 Abs. 2) – src/sim/emergency.ts
       {"emergencyBlock", "§ 38 Abs. 1 StVO"},
@@ -151,6 +152,8 @@ const Record<std::string>& violationRefs() {
       {"dazzleRider", "§ 17 Abs. 2 StVO"},
       {"beamLit", "§ 17 Abs. 2 StVO"},
       {"noLights", "§ 17 Abs. 1, Abs. 3 StVO"},
+      {"daytimeLights", "@ref.daytimeLights"},
+      {"speedBuffer", "@ref.speedBuffer"},
       {"handbrakeOn", "@ref.vehicle"},
       // working a crane (game/cranetasks.ts): its load chart and operating manual, the accident prevention regulation for cranes
       {"craneOverload", "@ref.crane"},

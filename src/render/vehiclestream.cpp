@@ -133,7 +133,13 @@ bool isArticulatedOrSpecialNode(const std::string& name, bool isHuman, ModelLod 
   return containsAnyKey(lo, {
       "navscreen", "nav_screen", "mfd_screen", "comand_screen", "bordmonitor", "cid_display",
       "gauge_cluster", "vdv_cluster", "cab_cluster", "cockpit_gauges",
-      "mirror_glass", "mirrorglass", "mirror_head", "mirror_frameinner", "lightbar", "bluebeacon",
+      "mirror_glass", "mirrorglass", "mirrormainglass", "mirrorwideglass",
+      "mirror_head", "mirror_frameinner", "mirror_housing", "mirrorhousing",
+      "mirror_arm", "mirrorarm", "mirror_sail", "mirror_stem", "mirror_triangle",
+      "mirror_baseplate", "mirror_winghousing", "mirror_supportcore",
+      "mirror_aerostem", "mirror_trianglebase", "mirror_cap", "mirror_bezel",
+      "mirrorframe", "mirrormain", "mirrorwide",
+      "lightbar", "bluebeacon",
       "turn_bulb", "turn_lens", "blinker", "indicator",
       "tarp", "canopy", "curtain", "spriegel", "decal_drivesim", "roofsign", "roof_sign", "drivingschool", "driving_school",
   });
@@ -150,6 +156,7 @@ bool isSpecialVehicleMaterial(const Material& m, bool isHuman) {
       "headlight", "headlamp", "taillight", "taillamp", "brake", "reverse", "backup", "blinker", "indicator",
       "turn", "amber", "repeater", "beacon", "strobe", "blue_", "lamp", "lens", "bulb", "led", "signal",
       "mirror", "screen", "display", "radio", "gauge", "cluster", "dash_top", "glass", "window",
+      "tire", "tyre", "alloy", "wheel_rim",
       "tarp", "canopy", "curtain", "vinyl", "decal", "roof_sign", "driving_school",
   });
 }
@@ -586,6 +593,8 @@ bool VehicleStream::tryLoadLocalSync(const std::string& id, ModelLod lod) {
   } else {
     if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) dirs.push_back(env);
     dirs.push_back("game_assets");
+    dirs.push_back("docs/game_assets");
+    dirs.push_back("web/game_assets");
     dirs.push_back("../driving-simulator.blend/docs/game_assets");
     dirs.push_back("../driving-simulator.blend/game_assets");
     if (const char* home = std::getenv("HOME"); home && *home) {
@@ -720,7 +729,7 @@ void VehicleStream::pumpQueue() {
 Task<void> VehicleStream::loadAsync(std::string id, ModelLod lod) {
   const Key k{id, static_cast<int>(lod)};
   const std::string file = fileNameFor(id, lod);
-  const std::string blobKey = "v27/models/" + file;
+  const std::string blobKey = "v300/models/" + file;
   bool ok = false;
 
   // 1. Check persistent blob cache (IndexedDB in browser / local store natively).

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 2.2 (the world editor): where the roads of a junction end and how round its corners are, worked out anew.
+ * Non-mutating junction cut-back and corner-fillet preview helpers (`cutsAnew`, `cutsWithRadii`)
+ * used by the world editor when roads change width/sidewalks or players adjust corner radii.
  *
- * The map's build works these out once (`computeAllCuts`) and stores them with the roads (EdgeJson.ca, cb)
- * and the junction (NodeJson.fr); the game takes them from there.  A road made wider or narrower, or
- * given or losing a pavement, moves the corners of the junctions at its ends: the roads that meet there
- * have to end further out (or may end further in), and with them their stop lines, which lie at the
- * junction's rim unless the map knows of a line, a light or a crossing further out (ArmJson.sl).
- * The editor asks here what the build would have stored, and writes it into its patch beside the
- * change of the road.
+ * Pipeline role & callers (6 source files):
+ * - Called by `editor/tools/road.cpp`, `editor/tools/junction_edit.cpp`, `editor/validate.cpp`,
+ *   and `patch/worldrules.cpp`; `cutsWithRadii()` is implemented inside `world/world.cpp` to
+ *   reuse its private `solveCorner()` and `desiredFilletRadius()` geometry helpers.
+ *
+ * Side-effect-free invariant: both functions snapshot `node.arms` and `node.fr`, run the
+ * exact `computeJunctionCuts()` solver with the proposed widths or radii, round outputs to
+ * whole centimetres, and restore `node` completely before returning.
  */
 #pragma once
 

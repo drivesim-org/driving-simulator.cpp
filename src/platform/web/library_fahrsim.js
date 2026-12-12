@@ -33,6 +33,64 @@ addToLibrary({
     backPushed: false,
     backCollapse: false,
     backAnswering: false,
+    /** per-WebGL2 context cached pixelStore state, per-texture allocation metadata, and Firefox flip canvases */
+    glState: null,
+    texMeta: null,
+    flipCanvases: null,
+    isFirefox: null,
+
+    ensureGlState(gl) {
+      if (!FSD.glState) FSD.glState = new WeakMap();
+      if (!FSD.texMeta) FSD.texMeta = new WeakMap();
+      let st = FSD.glState.get(gl);
+      if (!st) {
+        st = { flipY: false, init: false };
+        FSD.glState.set(gl, st);
+      }
+      if (!st.init) {
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        st.flipY = false;
+        st.init = true;
+      }
+      return st;
+    },
+    /** Pre-flip an HTMLCanvasElement on the GPU via a pooled 2D canvas so Firefox/Gecko avoids CPU readback under UNPACK_FLIP_Y_WEBGL. */
+    flipCanvasForUpload(src, w, h) {
+      if (w <= 0 || h <= 0 || w > 2048 || h > 2048 || typeof document === 'undefined') return null;
+      if (!FSD.flipCanvases) FSD.flipCanvases = new Map();
+      const key = w + 'x' + h;
+      let entry = FSD.flipCanvases.get(key);
+      if (!entry) {
+        if (FSD.flipCanvases.size >= 6) {
+          const oldest = FSD.flipCanvases.keys().next().value;
+          const old = FSD.flipCanvases.get(oldest);
+          if (old && old.canvas) {
+            old.canvas.width = 0;
+            old.canvas.height = 0;
+          }
+          FSD.flipCanvases.delete(oldest);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.imageSmoothingEnabled = false;
+        entry = { canvas, ctx };
+        FSD.flipCanvases.set(key, entry);
+      } else {
+        FSD.flipCanvases.delete(key);
+        FSD.flipCanvases.set(key, entry);
+      }
+      const ctx = entry.ctx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.setTransform(1, 0, 0, -1, 0, h);
+      ctx.drawImage(src, 0, 0);
+      return entry.canvas;
+    },
 
     handle(el) {
       if (!el) return 0;
@@ -464,6 +522,13 @@ addToLibrary({
   fsd_exit_fullscreen: function () {
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   },
+  fsd_exit_pointer_lock: function () {
+    try {
+      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    } catch (e) {
+      /* browser refused or pointer lock is already released */
+    }
+  },
   fsd_handle_limit__deps: ['$FSD'],
   fsd_handle_limit: function () {
     return FSD.els.length;
@@ -712,23 +777,58 @@ addToLibrary({
   // ---------------------------------------------------------------------------
   // OpenGL: what only the page has (a canvas's pixels, a decoded picture)
   // ---------------------------------------------------------------------------
+  fsg_set_unpack_flip_y__deps: ['$FSD', '$GL'],
+  fsg_set_unpack_flip_y: function (flipY) {
+    const gl = GL.currentContext && GL.currentContext.GLctx;
+    if (!gl) return;
+    const st = FSD.ensureGlState(gl);
+    const want = !!flipY;
+    if (st.flipY !== want) {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, want);
+      st.flipY = want;
+    }
+  },
   fsg_tex_image__deps: ['$FSD', '$GL'],
-  fsg_tex_image: function (fromCanvas, source, flipY, srgb, sizeOut) {
+  fsg_tex_image: function (texId, fromCanvas, source, flipY, srgb, canSubHint, sizeOut) {
     const src = fromCanvas ? FSD.el(source) : FSD.images[source];
     const gl = GL.currentContext && GL.currentContext.GLctx;
-    if (!src || !gl || !src.width || !src.height) return 0;
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, !!flipY);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    const w = src ? src.width || src.naturalWidth || 0 : 0;
+    const h = src ? src.height || src.naturalHeight || 0 : 0;
+    if (!src || !gl || !w || !h) return 0;
+    const st = FSD.ensureGlState(gl);
+    if (FSD.isFirefox === null) {
+      const ua = typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : '';
+      FSD.isFirefox = /Firefox|Gecko\//i.test(ua) && !/Chrome|Chromium|Edg|Safari/i.test(ua);
+    }
+    let uploadSrc = src;
+    let wantFlip = !!flipY;
+    if (fromCanvas && wantFlip && FSD.isFirefox) {
+      const flipped = FSD.flipCanvasForUpload(src, w, h);
+      if (flipped) {
+        uploadSrc = flipped;
+        wantFlip = false;
+      }
+    }
+    if (st.flipY !== wantFlip) {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, wantFlip);
+      st.flipY = wantFlip;
+    }
+    const internal = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+    const texObj = texId && GL.textures ? GL.textures[texId] : null;
+    const meta = texObj ? FSD.texMeta.get(texObj) : null;
+    const useSub = !!(canSubHint && meta && meta.w === w && meta.h === h && meta.internal === internal);
     try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      if (useSub) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, uploadSrc);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, internal, gl.RGBA, gl.UNSIGNED_BYTE, uploadSrc);
+        if (texObj) FSD.texMeta.set(texObj, { w: w, h: h, internal: internal });
+      }
     } catch (e) {
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       return 0;
     }
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    HEAP32[sizeOut >> 2] = src.width;
-    HEAP32[(sizeOut >> 2) + 1] = src.height;
+    HEAP32[sizeOut >> 2] = w;
+    HEAP32[(sizeOut >> 2) + 1] = h;
     return 1;
   },
   fsg_renderer_name__deps: ['$FSD', '$GL'],

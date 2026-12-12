@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/roadfeatures.ts @ v1.7.7
 /**
- * Small things built into a road that the wheels feel or the junction shape
- * follows:
+ * Analytic carriageway vertical traffic-calming profiles (`calmLift`, `calmCentre`,
+ * `calmBreaks`) and continuous-pavement flush-mouth detection (`flushMouth`).
  *
- * - traffic calming across the carriageway – raised tables with their ramps,
- *   speed humps, bumps and cushions (OpenStreetMap traffic_calming=…), stored
- *   with each road as EdgeJson.cm and lifting its carriageway (not its
- *   pavements) where they are: the physics (World::surfaceAt) and the road
- *   mesh of the map build (tools/mapgen/roadmesh.ts) use the same lift;
- * - mouths over a continuous pavement (EdgeJson.mk): a living street or a
- *   driveway that meets a road over a lowered kerb, with the pavement
- *   running on across it and no kerbed corner radii.
+ * Pipeline role & callers (7 source files + 3 tests):
+ * - Evaluated identically by physics (`world/world.cpp::surfaceAt` adding `calmLift` to
+ *   carriageway elevation and `desiredFilletRadius` clamping `flushMouth` corners to `0.6 m`),
+ *   road/marking meshers (`worldgen/roadmesh.cpp`, `worldgen/streetpaint.cpp`), and editor
+ *   junction tools (`editor/tools/junction.cpp`, `junction_edit.cpp`).
  *
- * What the original asks of a road or an arm by its shape (`CalmedRoad`,
- * `MouthArm`), the port asks by a template: anything with those fields will do
- * (an `Edge`, an `Arm`, or a plain `CalmedRoad` in a test).
+ * Geometry & profile equations (`EdgeJson::cm`, stride `CALM_STRIDE = 4`: `[s, kind, len, h]`):
+ * - `CALM_TABLE (1)`: flat top of length `len` + linear ramps of `TABLE_RAMP = 1.2 m` each side.
+ * - `CALM_HUMP (2)`, `CALM_BUMP (3)`, `CALM_CUSHION (4)`: smooth raised-cosine bump
+ *   `h * cos^2(pi * |s - mid| / len)` sampled every `<= 0.3 m` (min 4 steps) in `calmBreaks()`.
+ * - `calmCentre()` clamps each feature inside `[cutA + half + 0.3, len - cutB - half - 0.3]`
+ *   (returning `JS_NAN` if the road segment is too short) so humps never corrupt junction planes.
+ * - `flushMouth()` returns true iff `edge->mouth` is set and >= 2 non-mouth through-arms meet at `node`.
  */
 #pragma once
 

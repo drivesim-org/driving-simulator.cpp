@@ -114,6 +114,37 @@ VehicleKind cycleGroup(const std::vector<StageGroup>& groups, const VehicleKind&
   return was != last.end() && std::find(g.kinds.begin(), g.kinds.end(), was->second) != g.kinds.end() ? was->second : g.kinds[0];
 }
 
+std::string cycleCarModel(const std::string& current, int step) {
+  const std::vector<CarModel>& models = carModels();
+  const int n = 1 + static_cast<int>(models.size());
+  int idx = 0;
+  if (!current.empty()) {
+    const int found = carModelIndex(current);
+    if (found >= 0) idx = 1 + found;
+  }
+  const int next = wrap(idx + step, n);
+  return next == 0 ? std::string() : models[static_cast<size_t>(next - 1)].id;
+}
+
+VehicleKind cycleInCategory(const StageGroup& group, const VehicleKind& current, int step) {
+  if (group.kinds.empty()) return current;
+  const auto at = std::find(group.kinds.begin(), group.kinds.end(), current);
+  const int i = at == group.kinds.end() ? 0 : static_cast<int>(at - group.kinds.begin());
+  return group.kinds[static_cast<size_t>(wrap(i + step, static_cast<int>(group.kinds.size())))];
+}
+
+std::string cycleTramSet(const std::string& current, int step) {
+  static const std::array<const char*, 3> SETS = {"single", "double", "trailer"};
+  int idx = 0;
+  for (int i = 0; i < static_cast<int>(SETS.size()); i++) {
+    if (current == SETS[static_cast<size_t>(i)]) {
+      idx = i;
+      break;
+    }
+  }
+  return SETS[static_cast<size_t>(wrap(idx + step, static_cast<int>(SETS.size())))];
+}
+
 std::optional<VehicleKind> trailerPartner(const VehicleKind& kind, const KindTable& defs) {
   const KindInfo* d = infoOf(defs, kind);
   if (!d || d->licence.empty()) return std::nullopt;
@@ -532,6 +563,8 @@ struct Acts {
   /** the next (1) or previous (−1) vehicle, in the reading direction */
   std::function<void(int step)> vehicle;
   std::function<void(int step)> group;
+  /** the next (1) or previous (−1) model within the active category */
+  std::function<void(int step)> model;
   std::function<void()> go;
   std::function<bool()> close;
 };
@@ -1113,6 +1146,48 @@ void open(const std::shared_ptr<Menu>& m, const Sheet& k) {
 
 }  // namespace
 
+El menuStyleSwitcher(const std::function<std::string(const std::string& key, const TrParams& vars)>& t, const std::string& currentStyle,
+                     std::function<void(const std::string& style)> onPick, const std::string& extraClass) {
+  std::string cls = "st-menupicker";
+  if (!extraClass.empty()) cls += " " + extraClass;
+  El bar = el("div", cls);
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", t("menuStyle", {}));
+  struct StyleItem {
+    const char* id;
+    const char* iconName;
+    const char* shortKey;
+    const char* fullKey;
+  };
+  static const std::array<StyleItem, 3> ITEMS = {{
+      {"stage", "stage", "menuStageShort", "menuStage"},
+      {"carousel", "rows", "menuCarouselShort", "menuCarousel"},
+      {"classic", "list", "menuClassicShort", "menuClassic"},
+  }};
+  const auto pick = std::make_shared<std::function<void(const std::string&)>>(std::move(onPick));
+  for (const StyleItem& it : ITEMS) {
+    const bool on = currentStyle == it.id;
+    El b = el("button", std::string("st-mp-btn") + (on ? " on" : ""));
+    b.type("button");
+    El ico = el("span", "st-mp-ico");
+    ico.innerHTML(icon(it.iconName));
+    El lbl = el("span", "st-mp-lbl", t(it.shortKey, {}));
+    b.append(ico, lbl);
+    const std::string fullLabel = t("menuStyle", {}) + ": " + t(it.fullKey, {});
+    b.title(fullLabel);
+    b.setAttribute("aria-label", fullLabel);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.dataset("k", std::string("menustyle-") + it.id);
+    const std::string id = it.id;
+    b.onclick([id, on, pick] {
+      if (on) return;
+      if (*pick) (*pick)(id);
+    });
+    bar.append(b);
+  }
+  return bar;
+}
+
 El stageMenu(const StageContext& c) {
   St& S = st();
   Settings& s = *c.settings;
@@ -1175,8 +1250,19 @@ El stageMenu(const StageContext& c) {
   std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
   lang.append(el("b", "", upper), c.language);
   c.language.dataset("k", "lang");
+  Settings* sp = c.settings;
+  El menuPicker = menuStyleSwitcher(
+      c.t, sp->menuStyle,
+      [sp, m](const std::string& v) {
+        if (sp->menuStyle == v) return;
+        sp->menuStyle = v;
+        st().sheet = "";
+        saveSettings(*sp);
+        m->c.redraw();
+      },
+      "stage-menupicker");
   const StageContext::Pages pages = c.pages;
-  tools.append(lang, iconButton("", icon("map"), t("mapTitle"), "map", [pages] { pages.map(); }), iconButton("", icon("news"), t("news"), "news", [pages] { pages.news(); }),
+  tools.append(menuPicker, lang, iconButton("", icon("map"), t("mapTitle"), "map", [pages] { pages.map(); }), iconButton("", icon("news"), t("news"), "news", [pages] { pages.news(); }),
                iconButton("", icon("gear"), t("settings"), "settings", [pages] { pages.settings(); }), iconButton("", icon("more"), t("stageMore"), "more", [m] { open(m, "more"); }));
   top.append(brand, tools);
   // (hud.ts setMenuLoading writes into it while the ground and the roads round the place come)
@@ -1241,6 +1327,53 @@ El stageMenu(const StageContext& c) {
   const bool hasOptions = def.model == "car" || def.model == "motorcycle" || def.powers.size() > 1 || trailerPartner(kind).has_value() || kind == "tram" || kind == "pedestrian";
   if (hasOptions) title.append(iconButton("st-opts", icon("sliders"), t("menuOptions"), "options", [m] { open(m, "options"); }));
 
+  // dedicated in-category model switcher (separate from the outer edge arrows and licence badges)
+  El modelBar;
+  std::function<void(int)> stepModel;
+  std::string modelName;
+  std::string modelCount;
+  if (kind == "car") {
+    const std::vector<CarModel>& models = carModels();
+    const int total = 1 + static_cast<int>(models.size());
+    const CarModel* active = !s.carModel.empty() ? findCarModel(s.carModel) : nullptr;
+    const int idx = active ? 2 + carModelIndex(active->id) : 1;
+    modelName = active ? (active->name + " (" + active->years + ")") : t("carModelSchool");
+    modelCount = std::to_string(idx) + "/" + std::to_string(total);
+    stepModel = [sp, m](int dir) {
+      sp->carModel = cycleCarModel(sp->carModel, dir);
+      m->chosenIn(true);
+    };
+  } else if (kind == "tram") {
+    const int idx = s.tramSet == "double" ? 2 : s.tramSet == "trailer" ? 3 : 1;
+    modelName = t(s.tramSet == "double" ? "tramSetDouble" : s.tramSet == "trailer" ? "tramSetTrailer" : "tramSetSingle");
+    modelCount = std::to_string(idx) + "/3";
+    stepModel = [sp, m](int dir) {
+      sp->tramSet = cycleTramSet(sp->tramSet, dir);
+      m->chosenIn(true);
+    };
+  } else if (group && group->kinds.size() > 1) {
+    const StageGroup grp = *group;
+    const int pos = std::max(0, indexIn(kind));
+    modelName = name(def);
+    modelCount = std::to_string(pos + 1) + "/" + std::to_string(grp.kinds.size());
+    stepModel = [grp, kind, m](int dir) { m->choose(cycleInCategory(grp, kind, dir), dir); };
+  }
+  if (stepModel) {
+    modelBar = el("div", "st-modelbar");
+    modelBar.setAttribute("role", "group");
+    modelBar.setAttribute("aria-label", t("carModel"));
+    El mPrev = iconButton("st-mb-btn st-mb-prev", icon("prev"), t("stagePrevModel"), "model-prev", [acts] {
+      if (acts->model) acts->model(-1);
+    });
+    El mInfo = el("span", "st-mb-info");
+    mInfo.title(modelName + " · " + modelCount);
+    mInfo.append(el("span", "st-mb-label", modelName), el("span", "st-mb-count", modelCount));
+    El mNext = iconButton("st-mb-btn st-mb-next", icon("next"), t("stageNextModel"), "model-next", [acts] {
+      if (acts->model) acts->model(1);
+    });
+    modelBar.append(mPrev, mInfo, mNext);
+  }
+
   // where: the place of the drive's beginning (cranes always work on the dedicated construction site)
   std::string placeText;
   if (isCraneKind(kind)) placeText = t("craneSite");
@@ -1293,7 +1426,12 @@ El stageMenu(const StageContext& c) {
     m->c.start(req);
   };
   go.onclick(start);
-  foot.append(kinds, title, placeBtn, go, modeBtn);
+  if (modelBar) {
+    foot.addClass("has-model");
+    foot.append(kinds, modelBar, title, placeBtn, go, modeBtn);
+  } else {
+    foot.append(kinds, title, placeBtn, go, modeBtn);
+  }
 
   // ---- the sheet over the lower part of the screen, when one is open
   El sheetHost = el("div", "st-sheethost");
@@ -1306,6 +1444,7 @@ El stageMenu(const StageContext& c) {
   const std::vector<StageGroup> groupsCopy = groups;
   acts->vehicle = [groupsCopy, kind, m](int step) { m->choose(cycleVehicle(groupsCopy, kind, step), step); };
   acts->group = [groupsCopy, kind, m](int step) { m->choose(cycleGroup(groupsCopy, kind, step, st().last), step); };
+  acts->model = std::move(stepModel);
   acts->go = start;
   acts->close = [m] {
     const Sheet sh = st().sheet;
@@ -1393,7 +1532,7 @@ El stageMenu(const StageContext& c) {
     const int mine = ++pressSeq;
     if (e.pointerType == "mouse") return;
     const El target = e.target();
-    const El b = target ? target.closest(".st-ico, .st-pill, .st-go, .st-chip, .st-cls") : El();
+    const El b = target ? target.closest(".st-ico, .st-pill, .st-go, .st-chip, .st-cls, .st-mb-btn, .st-mp-btn") : El();
     if (!b) return;
     std::string text = b.getAttribute("aria-label");
     if (text.empty()) text = b.get("title");
@@ -1494,6 +1633,11 @@ void listen() {
       if (inSheet) moveFocus(root.querySelector(".st-sheet"), back ? -1 : 1);
       else if (code == "ArrowLeft" || code == "ArrowRight") a->vehicle((back ? -1 : 1) * (rtl(root) ? -1 : 1));
       else a->group(back ? -1 : 1);
+      return;
+    }
+    if (!inSheet && (code == "BracketLeft" || code == "BracketRight") && a->model) {
+      e.preventDefault();
+      a->model((code == "BracketLeft" ? -1 : 1) * (rtl(root) ? -1 : 1));
       return;
     }
     // Enter on the menu itself (no button has the focus): the drive starts – when the key comes up again

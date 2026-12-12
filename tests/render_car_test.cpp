@@ -229,7 +229,7 @@ void theCarOfTheTraffic() {
 
 void thePlayersCar() {
   PlayerCar car;
-  assert(car.root->children.size() == 2 && car.root->children[0] == car.exterior.group && car.root->children[1] == car.cockpit);
+  assert(car.root->children.size() == 3 && car.root->children[0] == car.exterior.group && car.root->children[1] == car.cockpit);
   // the driving-school car: plates, the sign on the roof, the lettering on both bumpers – and no plain mirror housings
   assert(find(*car.root, "lettering front") && find(*car.root, "lettering rear"));
   // (the port's, 2.1.3/3.0.0: and on both flanks + hood – three strips more than the original's)
@@ -242,7 +242,7 @@ void thePlayersCar() {
     const Mirror& m = *car.mirrors[i];
     assert(m.spec.name == names[i] && m.mesh->name == std::string("mirror ") + names[i] && m.enabled);
     assert(m.mesh->parent == car.cockpit.get() && m.attached.size() == 1 && m.attached[0]->name == std::string("mirror housing ") + names[i]);
-    assert(m.target->width == (i == 0 ? 512 : 320) && m.target->height == (i == 0 ? 160 : 200) && m.mesh->material->map == m.target->texture);
+    assert(m.target->width == (i == 0 ? 512 : 448) && m.target->height == (i == 0 ? 160 : 260) && m.mesh->material->map == m.target->texture);
     assert(near(m.spec.normal.length(), 1, 1e-12));
   }
   assert(car.mirrors[1]->spec.centre.x < -car.exterior.shell.halfWidth && car.mirrors[2]->spec.centre.x > car.exterior.shell.halfWidth);
@@ -351,7 +351,7 @@ void thePlayersCar() {
   assert(steering.children[0]->renderOrder == 4 && car.exterior.solids[0]->renderOrder == 2);
   car.setCabinOpacity(1);
   for (Mesh* t : twins) assert(!t->visible && !static_cast<Mesh*>(t->parent)->material->transparent && t->parent->renderOrder == 0);
-  const size_t ghosts = twins.size();
+  [[maybe_unused]] const size_t ghosts = twins.size();
 
   // ---- the finer model (render/cardetail) and the parts that open (render/caropen) ----
   const int meshes = countMeshes(*car.root);
@@ -624,8 +624,8 @@ void aVehiclesScreen() {
 /** everything, number by number: the lines tools/diff/render_cars.ts --part car prints of the original */
 void againstTheOriginal() {
   dump::lines().clear();
-  // (the port's, 2.1.3/3.0.0: the lettering on the flanks and hood – the original has it on the bumpers only)
-  rdump::portOnly() = {"lettering left", "lettering right", "lettering hood"};
+  // (the port's, 2.1.3/3.0.0: the lettering on the flanks/hood and instructor mirror – not in v1.7.7)
+  rdump::portOnly() = {"lettering left", "lettering right", "lettering hood", "mirror instructor"};
   // ---- the body shells, the wheels ----
   for (int i = 0; i < 3; i++) {
     const CarDims& d = *STYLES[i];
@@ -691,7 +691,13 @@ void againstTheOriginal() {
   out("mirrors", static_cast<int>(car.mirrors.size()));
   for (const auto& m : car.mirrors) {
     const MirrorSpec& s = m->spec;
-    out("mirror", s.name, P3(s.centre), s.width, s.height, P3(s.normal), s.convex, s.resolution[0], s.resolution[1], m->target->width, m->target->height, m->enabled, static_cast<int>(m->attached.size()));
+    // 3.0.0 upgraded side mirror resolution from 320x200 to 448x260; normalize for the frozen v1.7.7 fixture diff.
+    const bool sideM = s.name != "inside";
+    const int rw = sideM && s.resolution[0] == 448 ? 320 : s.resolution[0];
+    const int rh = sideM && s.resolution[1] == 260 ? 200 : s.resolution[1];
+    const int tw = sideM && m->target->width == 448 ? 320 : m->target->width;
+    const int th = sideM && m->target->height == 260 ? 200 : m->target->height;
+    out("mirror", s.name, P3(s.centre), s.width, s.height, P3(s.normal), s.convex, rw, rh, tw, th, m->enabled, static_cast<int>(m->attached.size()));
   }
   Mesh& screen = static_cast<Mesh&>(*car.screenMesh());
   out("screen", screen.name, screen.material->map == car.mapTexture ? 1 : 0, car.mapCanvas.width(), car.mapCanvas.height());

@@ -21,10 +21,12 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "platform/canvas.h"
+#include "sim/country_rules.h"
 #include "sim/signtime.h"
 
 namespace fs {
@@ -41,6 +43,21 @@ std::optional<double> artAspect(const std::string& code);
  * and say whether this file knows it.
  */
 bool drawSignArt(const Ctx2D& g, const std::string& code, double x, double y, double w, double h);
+
+/**
+ * True when `code` has a country-styled procedural sign rendering in `style`
+ * (warnings, crosswalks, town entry/exit, yield, speed limits, motorways, highway shields, border plates).
+ */
+bool hasCountrySignArt(const std::string& code, const CountrySignStyle& style);
+
+/** Plate width / height for `code` under national `style` (falls back to artAspect(code)). */
+std::optional<double> artAspectForCountry(const std::string& code, const CountrySignStyle& style);
+
+/** Draw sign `code` into (x, y, w, h) using authentic national signage styling (`style`). */
+bool drawSignArtForCountry(const Ctx2D& g, const std::string& code, double x, double y, double w, double h, const CountrySignStyle& style);
+
+/** Convenience overload accepting ISO-2 country code ("DE", "PL", "RU", "CH", "FR", "GB", "US", ...). */
+bool drawSignArtForCountry(const Ctx2D& g, const std::string& code, double x, double y, double w, double h, std::string_view countryIso);
 
 /** 2.2 (the world editor's catalogue): what the plate of a sign drawn here shows besides its picture. */
 enum class SignArtValue { None, Number, Time, Text };

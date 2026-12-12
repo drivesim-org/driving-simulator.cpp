@@ -56,6 +56,8 @@
 #include "render/plane.h"
 #include "render/props.h"
 #include "render/levelcrossings.h"
+#include "render/borderkpp.h"
+#include "sim/borderkpp.h"
 #include "render/roadworks.h"
 #include "render/yard.h"
 #include "reality/testpano.h"  // 2.4 (lane r)
@@ -72,6 +74,7 @@
 #include "sim/collision.h"
 #include "sim/follow.h"
 #include "sim/ground.h"
+#include "sim/country_rules.h"
 #include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
@@ -80,6 +83,7 @@
 #include "sim/vehicle/index.h"
 #include "ui/arcade.h"
 #include "ui/bigmap.h"
+#include "ui/healthpanel.h"
 #include "ui/hud.h"
 #include "ui/pathdraw.h"
 #include "ui/screentap.h"
@@ -141,12 +145,16 @@ void Game::footFlyFrame() {
   }
   const bool flying = flyFree();
   input->flyCam = flying;
+  // 3.0.0: Free Mouse-Look – active only during gameplay when no menu, overlay, editor, or modal panel is open
+  const bool uiOpen = state != "drive" || (hud && (hud->menuOpen() || hud->layout.arranging())) ||
+                      (healthPanel && healthPanel->isOpen()) || (bigMap && bigMap->isOpen()) ||
+                      (mapReportPick && mapReportPick->active()) || (spawnCars && spawnCars->picking);
+  input->setFreeMouseLook(settings.freeMouseLook, !uiOpen);
   // (the free camera begins anew – where the camera is – each time it is chosen)
   if (cameraMode != "free") fly->ready = false;
   const OnFoot* w = walker.get();
   const bool touch = inputMode == "touch" && state == "drive";
-  // (later: riding, busRide – game.ts:5205)
-  const bool walking = w && doorT < 0 && walkModeOf(settings.walkControls, true) != "tank";
+  const bool walking = w && doorT < 0 && !footRiding() && walkModeOf(settings.walkControls, true) != "tank";
   if (!w) walkCtl.cancel();
   touchStick->frame(touch ? (walking ? StickUse("walk") : flying ? StickUse("fly") : std::nullopt) : std::nullopt);
   worldTap->frame();
@@ -380,6 +388,7 @@ void Game::frameStep(double now) {
     // (the triangles drawn in the picture beside it: issue #4 item 4)
     hud->setFps(fpsSince > 0 && state == "drive" ? (fpsFrames * 1000) / (now - fpsSince) : -1,
                 fpsSince > 0 && state == "drive" ? static_cast<double>(this->app.renderer.info.frameTriangles()) : -1);   // (2.6 lane perf: the mirrors' too)
+    if (state == "drive" && vehicle) syncCountryAt(mpos[0], mpos[2], true);
     fpsSince = now;
     fpsFrames = 0;
   }
@@ -650,8 +659,8 @@ void Game::frameStep(double now) {
       } else c->bus.reset();
     }
   }
-  signalHeads->update(*signals);
-  pedHeads->update(*signals);
+  signalHeads->update(*signals, app.camera->position.x, app.camera->position.z);
+  pedHeads->update(*signals, app.camera->position.x, app.camera->position.z);
   if (rp) {
     const std::vector<TrafficCar*> cars(rp->carList.begin(), rp->carList.end());
     actors->update(cars, rp->pedList, time, rp->cyclistList);
@@ -706,6 +715,10 @@ void Game::frameStep(double now) {
     }
     // the level crossings around the camera: their lights, barriers and bells
     if (crossingView && levelCrossings) crossingView->update(*levelCrossings, signs.get(), cam.x, cam.z, time);
+    // 3.0.0: international border checkpoints (KPP / Customs) within 650 m streaming radius
+    if (borderKppView && borderKpp) {
+      borderKppView->update(*borderKpp, cam.x, cam.z, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
+    }
     // 3.0.0: streamed 3D landmarks & German street details (active on High / Ultra / No Mercy)
     if (landmarks && app.tiles && state != "loading" && state != "theory") {
       const PolyHavenTier tier = effectivePolyHavenTier(settings);
@@ -718,6 +731,10 @@ void Game::frameStep(double now) {
         lx = lf[0];
         lz = lf[1];
       }
+      landmarks->setNight(landmarkNightFactor(beams ? beams->sunElevation : 52.0),
+                          std::get<Vector3>(app.sky.uSunDir->value),
+                          std::get<Color>(app.sky.uZenith->value),
+                          std::get<Color>(app.sky.uHorizon->value));
       landmarks->update(lx, lz, *app.tiles, active, radiusScale);
     }
   }
@@ -754,14 +771,8 @@ void Game::frameStep(double now) {
     // Keep the 500 m-snapped floating origin synced smoothly every frame across main and mirror passes.
     app.renderer.setWorldOrigin(app.camera->position.x, app.camera->position.z);
     updateOutdoors(dt, model);
-    // the player's own figure: on foot, when the camera is not their eyes (not on the way in or out, not on a seat)
-    // (later: riding, busRide – game.ts:6733)
-    const OnFoot* fw = walker.get();
-    if (fw && settings.footView == "behind" && doorT < 0) {
-      const WeatherState& wn = weatherNow();
-      const bool umbrella = rainOf(RainWeather{.kind = wn.kind, .intensity = wn.intensity}) > 0.2;
-      figure->show(fw->x, fw->y, fw->z, fw->yaw, fw->distance, fw->speed > 0.25, time, umbrella);
-    } else figure->hide();
+    // the player's own figure: on foot, when the camera is not their eyes (not on the way in or out, not riding transit)
+    footFigure();
     far->setSky(app.sky.uSunDir, app.sky.uZenith, app.sky.uHorizon, app.sky.uSunColor);
     far->update(app.camera->position.x, app.camera->position.z);
     const std::string& mode = settings.mirrors;
@@ -1042,8 +1053,8 @@ void Game::updateOutdoors(double dt, VehicleModel& model) {
   if (!od) return;
   // the cab keeps the rain out: the vehicle's outline, as high as it is (the tram's and the aeroplane's cabs: none) –
   // a crane's cab, high up on its tower or turntable, round the eye (the loader crane is worked standing beside the truck)
-  // (later: in the tram – game.ts:6848)
-  const bool craneCab = crane && cameraMode == "cockpit" && def->kind != "loaderCrane" && state != "replay";
+  // the cab (or a tram/bus cabin while riding as a passenger) keeps the rain out
+  const bool craneCab = ((crane && cameraMode == "cockpit" && def->kind != "loaderCrane") || footRiding()) && state != "replay";
   const bool inside = !craneCab && !walker && !aircraft && state != "replay";
   Object3D* shelter = craneCab ? static_cast<Object3D*>(app.camera.get()) : inside ? static_cast<Object3D*>(model.root.get()) : nullptr;
   if (shelter != shelterOf) {
@@ -1234,6 +1245,82 @@ void Game::updateVisuals(double dt) {
   // the horns of the emergency vehicles on their calls (src/audio/siren)
   if (sirens) sirens->update(audio->context(), audio->masterGain(), traffic->cars, *app.camera, cameraMode == "cockpit" && !walker, v.vel[0], v.vel[2]);
 
+  // 3.0.0: enhanced procedural audio suite (W8/exhaust, wear/thermal, weather/wipers, off-road mud/ice/winch, crane idle-silence, 3D traffic pass-by)
+  if (soundscape300) {
+    const AudioContext actx = audio->context();
+    const GainNode amaster = audio->masterGain();
+    const bool closedInside = (cameraMode == "cockpit") && !walker;
+    VehicleAudio300 va;
+    va.rpm = v.rpm;
+    va.maxRpm = v.spec.limiterRpm;
+    va.load = v.engineLoad;
+    va.speed = tram ? tram->speed() : (aircraft ? aircraft->ias() : v.speed);
+    va.braking = driver.brake;
+    va.gear = v.gear;
+    va.automatic = s.automatic;
+    va.engineRunning = v.engineRunning;
+    va.starter = c.starter;
+    va.inside = closedInside;
+    va.doorOpen = (doorT >= 0) || opens.busy() || (busService && busService->doorsOpen) || (tram && tram->doorsOpen);
+    va.handbrake = c.handbrake > 0.5;
+    va.seatbelt = s.seatbelt;
+    va.isCar = (def->model == "car");
+    va.isHeavy = def->heavy;
+    va.onFoot = (walker != nullptr) || (def->kind == "pedestrian");
+    va.turboCapable = def->heavy || (def->model == "car");
+    if (va.isCar) {
+      const TuningSpec ts = TuningSpec::parse(settings.tuning);
+      va.tuningEngine = ts.engine;
+      va.tuningExhaust = ts.exhaust;
+    }
+    double maxBrkT = 35.0;
+    double minPad = 1.0;
+    for (int i = 0; i < 4; i++) {
+      maxBrkT = std::max(maxBrkT, vehicleHealth.brakeTemp[static_cast<size_t>(i)]);
+      minPad = std::min(minPad, vehicleHealth.brakePad[static_cast<size_t>(i)]);
+    }
+    va.maxBrakeTemp = maxBrkT;
+    va.minBrakePad = minPad;
+    va.coolantTemp = vehicleHealth.coolantTemp;
+    va.fanHealth = vehicleHealth.fanHealth;
+    va.fluidLeakCoolant = vehicleHealth.fluidLeakCoolant;
+    va.clutchSlip = std::clamp(1.0 - v.clutchLock, 0.0, 1.0);
+    const WeatherState& wnNow = weatherNow();
+    va.rain = rainIntensity(wnNow);
+    va.wiperLevel = s.wiperLevel;
+    soundscape300->updateVehicle(actx, amaster, va, dt);
+
+    if (!crane || !crane->operating || walker) {
+      CraneAudio300 caOff;
+      caOff.active = false;
+      soundscape300->updateCrane(actx, amaster, caOff, dt);
+    }
+
+    OffroadAudio300 oa;
+    if (offroad && offroad->active) {
+      oa.active = true;
+      oa.surface = static_cast<int>(offroad->dominantSurface);
+      oa.speed = v.speed;
+      oa.wheelSlip = skid;
+      oa.rutDepth = offroad->maxRutDepth;
+      oa.waterDepth = offroad->currentWaterDepth;
+      oa.winchAttached = offroad->winch.attached;
+      oa.winchTensionN = offroad->winch.currentTensionN;
+      oa.diffLock = v.diffLock;
+      oa.lowRange = v.lowRange;
+      oa.inside = closedInside;
+      if (offroad->iceCracksTotal > lastIceCracks) {
+        soundscape300->playIceCrack(0.85);
+        lastIceCracks = offroad->iceCracksTotal;
+      }
+    } else {
+      lastIceCracks = 0;
+    }
+    soundscape300->updateOffroad(actx, amaster, oa, dt);
+
+    soundscape300->updateTraffic(actx, amaster, traffic->cars, *app.camera, closedInside, v.vel[0], v.vel[2]);
+  }
+
   // HUD
   if (state != "drive") return;
   const std::string& lang = settings.lang;
@@ -1369,46 +1456,8 @@ void Game::updateVisuals(double dt) {
   // (later: a lesson watched: the instructor says what the car does – game.ts:7082)
   if (tram) tramHud(hs, touch);
   const OnFoot* w = walker.get();
-  // (later: on the bus, riding along: the next stop, getting off there – busRide, riding, game.ts:7133)
-  if (w && def->kind == "pedestrian") {
-    // on foot in the town: the speed, and what there is to do here – a button  (later: a tram to get in, a bus – game.ts:7171)
-    hs.navText = tr(w->running ? "footRunning" : "footWalking", lang, {{"speed", jsRound(w->speed * 3.6)}});
-    hs.navSub = "";
-    hs.navArrow = 0;
-    hs.navActive = false;
-    hs.tip = "";
-    hs.tipAction = "";
-    if (time < tipUntil) hs.tip = tipText;
-    else if (footPole && signals->pedestrian(footPole->controller, footPole->group) == "red" && !signals->requested(footPole->controller)) {
-      hs.tip = tr(touch ? "footButtonTouch" : "footButton", lang);
-      hs.tipAction = "KeyG";
-    } else if (time - walkSince < 12) hs.tip = tr(touch ? "footHelpTouch" : "footHelp", lang);
-  } else if (w) {
-    // on foot: what there is to check round the vehicle, and how far that is done
-    hs.navText = tr(w->allChecked() ? "checkDone" : "walkTitle", lang);
-    std::string sub;
-    for (const OnFoot::Progress& p : w->progress()) {
-      if (!sub.empty()) sub += "  ";
-      sub += tr(checkTextKey(p.id), lang) + " " + (p.done >= p.of ? std::string("✓") : p.of > 1 ? std::to_string(p.done) + "/" + std::to_string(p.of) : std::string("·"));
-    }
-    hs.navSub = sub;
-    hs.navArrow = 0;
-    hs.navActive = false;
-    hs.tip = "";
-    hs.tipAction = "";
-    // (later: !wrecked – game.ts:7189)
-    const std::optional<WalkHud> open = time < tipUntil ? std::nullopt : opens.walkHud(w, touch, lang, dynamic_cast<PlayerCar*>(&model) != nullptr);
-    if (time < tipUntil) hs.tip = tipText;
-    else if (open) {
-      hs.tip = open->tip;
-      hs.tipAction = open->action;
-    } else if (w->atDoor()) {
-      hs.tip = tr(touch ? "getInTouch" : "getIn", lang);
-      hs.tipAction = "KeyG";
-    }
-    // (later: wrecked: wreckedTip – game.ts:7197)
-    else if (w->tooFar) hs.tip = tr("tooFar", lang, {{"d", jsRound(std::hypot(w->x - mpos[0], w->z - mpos[2]))}});
-    else if (time - walkSince < 10) hs.tip = tr(touch ? "walkHelpTouch" : "walkHelp", lang);
+  if (w) {
+    footHud(hs, touch);
   } else if (doorT < 0 && !(demo && demo->active) && !task && (hs.tip.empty() || hs.tipAction == "Enter") && std::abs(kmh) < 1 && !v.engineRunning && c.handbrake > 0.5 &&
              v.odometer - startOdo > 30) {
     // standing, engine off, parking brake on: getting out is offered
@@ -1489,7 +1538,8 @@ void Game::updateVisuals(double dt) {
     hs.navText = crashTest->telemetryLine(vehicleHealth);
   } else if (offroad && offroad->active && vehicle) {
     hs.navText = offroad->statusLine(*vehicle);
-    hs.navSub = offroad->missionComplete ? tr("offroadComplete", settings.lang) : "[ AWD · F10 DIFF · ] LOW · F9 WINCH";
+    hs.navSub = offroad->missionComplete ? tr("offroadComplete", settings.lang)
+                                         : "[ AWD · ] LOW · F10 DIFF · ; 0.9/2.4b · F9/Shift+F9 WINCH";
   } else if (racing && racing->active) {
     hs.navText = racing->hudTitle();
     hs.navSub = racing->hudSubtitle();
@@ -1504,7 +1554,9 @@ void Game::updateVisuals(double dt) {
       hs.tipAction = "KeyT";
     }
   }
+  hs.health = (!walker && !aircraft && !tram && def->kind != "pedestrian") ? &vehicleHealth : nullptr;
   hud->update(hs, time);
+  if (healthPanel) healthPanel->update(buildHealthTelemetry(), time);
 }
 
 void Game::speak(const std::string& what, double dist, const std::string& text) {
@@ -1624,50 +1676,7 @@ void Game::updateCamera(double dt) {
     cam.updateProjectionMatrix();
     return;
   }
-  if (const OnFoot* w = walker.get(); w || doorT >= 0 || opens.blending()) {
-    // on foot: the eyes of somebody standing beside the vehicle – and on the way in or out, from one to the other
-    cam.near = 0.06;
-    cam.fov = 62;
-    Vector3& to = tmpV;
-    Quaternion& q = tmpQ;
-    // (later: on the bus, a passenger in a tram: a seat, looking round from there – busRide, riding, game.ts:7313)
-    if (w && settings.footView == "behind") {
-      // seen from behind: a few metres back and above, looking past the head the way the person looks
-      const Vector3& head = headV.set(w->x, w->y + 1.55, w->z);
-      const double pitch = std::max(-1.1, std::min(0.6, w->pitch - 0.22));
-      const double back = 3.3 * std::cos(pitch);
-      const double gy0 = w->yaw + footGlance;
-      to.set(w->x + std::sin(gy0) * back, head.y - std::sin(pitch) * 3.3, w->z + std::cos(gy0) * back);
-      // (not into the ground behind a kerb or on a slope)
-      const double gy = footGround(to.x, to.z, to.y + 1);
-      if (std::isfinite(gy)) to.y = std::max(to.y, gy + 0.5);
-      tmpM.lookAt(to, head, Vector3(0, 1, 0));  // (Object3D.DEFAULT_UP)
-      q.setFromRotationMatrix(tmpM);
-    } else if (w) {
-      to.set(w->x, w->y + EYE, w->z);
-      // (looking left, right or back: the head turns – the glance keys and their buttons)
-      q.setFromEuler(Euler(w->pitch, w->yaw + footGlance, 0, Euler::YXZ));
-    } else {
-      to.copy(eyeWorld);
-      q.copy(car.quaternion);
-    }
-    if (opens.blending()) {
-      // into the car's seat or out of it, as the door stands open (game/openplay.ts)
-      const double k = opens.blend();
-      cam.position.copy(doorFrom.pos).lerp(to, k);
-      cam.quaternion.copy(doorFrom.quat).slerp(q, k);
-    } else if (doorT >= 0) {
-      const double k = std::min(1.0, doorT / 0.6);
-      cam.position.copy(doorFrom.pos).lerp(to, k);
-      cam.quaternion.copy(doorFrom.quat).slerp(q, k);
-    } else {
-      cam.position.copy(to);
-      cam.quaternion.copy(q);
-    }
-    cam.fov = input->zoom.fov(cam.fov);
-    cam.updateProjectionMatrix();
-    return;
-  }
+  if (footCamera(cam, dt)) return;
   if (cameraMode == "cockpit") {
     cam.near = 0.06;
     cam.fov = 60;
@@ -1921,6 +1930,69 @@ void Game::edgeCheck() {
   settings.regionAsked = true;
   saveSettings(settings);
   plat::reload();
+}
+
+void Game::syncCountryAt(double x, double z, bool announce) {
+  std::string iso;
+  if (app.mapSource && app.mapSource->isSeamless()) {
+    iso = app.mapSource->countryAt(x, z);
+  }
+  if (iso.empty()) {
+    std::string regCountry;
+    if (edgeIndex.valid() && edgeIndex.done() && edgeIndex.get()) {
+      if (const Region* r = regionById(&*edgeIndex.get(), app.regionId)) regCountry = r->country;
+    }
+    const std::string metaName = app.world ? app.world->json.meta.name : std::string();
+    iso = inferCountryFromMeta(regCountry, app.regionId, metaName);
+  }
+  iso = normalizeCountryIso(iso);
+
+  const bool changed = (iso != activeCountryIso);
+  const bool firstForeign = (!countryAnnounced && iso != "DE");
+  if (!changed && !firstForeign) {
+    countryAnnounced = true;
+    return;
+  }
+
+  activeCountryIso = iso;
+  if (rules) rules->setCountry(iso);
+  if (signals) signals->setCountry(iso);
+  if (signs) signs->setCountry(iso);
+
+  if (announce && hud) {
+    const CountryRules& cr = countryRulesFor(iso);
+    const std::string& lang = settings.lang;
+    const std::string countryKey = std::string("country.") + cr.iso;
+    const std::string translated = tr(countryKey, lang);
+    const std::string countryLabel = (translated != countryKey && !translated.empty()) ? translated : std::string(cr.name);
+    const std::string title = tr("border.welcome", lang, {{"country", countryLabel}, {"iso", cr.iso}});
+
+    auto fmtLim = [&](double kmh) -> std::string {
+      if (kmh <= 0.0) return tr("limitNone", lang);
+      return std::to_string(cr.useMph ? kmhToPostedMph(kmh) : static_cast<int>(std::lround(kmh)));
+    };
+    std::string limits = fmtLim(cr.urbanKmh) + " / " + fmtLim(cr.ruralKmh) + " / ";
+    if (std::abs(cr.expresswayKmh - cr.ruralKmh) > 1.0 && std::abs(cr.expresswayKmh - cr.motorwayKmh) > 1.0) {
+      limits += fmtLim(cr.expresswayKmh) + " / ";
+    }
+    limits += fmtLim(cr.motorwayKmh) + (cr.useMph ? " mph" : " km/h");
+
+    std::string detail = limits;
+    if (cr.motorwayRainKmh > 0.0 && cr.motorwayRainKmh < cr.motorwayKmh) {
+      detail += " · " + tr("border.rainLimit", lang, {{"v", fmtLim(cr.motorwayRainKmh)}});
+    }
+    if (cr.hasNightMotorwayLimit && cr.motorwayNightKmh > cr.motorwayKmh) {
+      detail += " · " + tr("border.nightLimit", lang, {{"v", fmtLim(cr.motorwayNightKmh)}});
+    }
+    if (cr.flashingGreen) detail += " · " + tr("border.flashingGreen", lang);
+    if (cr.daytimeLightsMandatory) detail += " · " + tr("border.lights247", lang);
+    if (cr.leftHandTraffic) detail += " · " + tr("border.keepLeft", lang);
+    detail += " · " + std::string(cr.trafficCode);
+
+    hud->message(title, detail);
+    if (changed && countryAnnounced && audio) audio->click("chime");
+  }
+  countryAnnounced = true;
 }
 
 }  // namespace fs

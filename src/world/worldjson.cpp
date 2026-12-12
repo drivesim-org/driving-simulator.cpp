@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The files of a map as their records, read from JSON and written to it (see worldjson.h).
- * The names of the fields are the names of the members in the files.
+ * Streaming `FS_JSON_DEFINE` codec bindings for `world/types.h` structs (`world/worldjson.h`).
  *
- * Origin: the shapes of src/world/types.ts and src/world/xsection.ts @ v1.7.7.
+ * Performance & keyword notes:
+ * - In `EdgeJson`, high-frequency fields emitted for every chunk road (`a, b, c, p, q, lf, lb, ...`)
+ *   are ordered first so `FS_JSON_DEFINE`'s sequential key dispatch hits on the earliest checks.
+ * - `BusLineJson` uses hand-written `fromJson`/`toJson` because JSON key `"operator"` collides
+ *   with the C++ keyword and maps to `BusLineJson::operator_`.
  */
 #include "world/worldjson.h"
 

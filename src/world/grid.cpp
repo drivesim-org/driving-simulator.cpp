@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/grid.ts @ v1.7.7
 /**
- * The grids the map is cut into: the square numbers, and the sets of squares
- * that exist (base64 bit fields, as tools/build-map.ts writes them).
+ * Implementation of RFC 4648 base64 codec and `GridSet` bitfield operations.
+ *
+ * Uses 64-bit linear offset calculation (`int64_t(iz - z0) * w + (ix - x0)`) inside
+ * `add()`/`has()` so large continental grids cannot overflow 32-bit signed arithmetic
+ * when testing far-out-of-bounds coordinates.
  */
 #include "world/grid.h"
 
@@ -15,6 +18,10 @@ namespace {
 const char* const kAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 }
 
+/**
+ * Encode `bytes` in 3-byte (24-bit -> four 6-bit symbols) blocks, appending `==` or `=`
+ * padding for 1- or 2-byte remainders.
+ */
 std::string base64Encode(const std::vector<uint8_t>& bytes) {
   std::string out;
   out.reserve((bytes.size() + 2) / 3 * 4);
@@ -42,6 +49,10 @@ std::string base64Encode(const std::vector<uint8_t>& bytes) {
   return out;
 }
 
+/**
+ * Strict RFC 4648 base64 decoder: rejects inputs whose length is not divisible by 4 or
+ * that contain characters outside `[A-Za-z0-9+/=]` by returning an empty byte vector.
+ */
 std::vector<uint8_t> base64Decode(const std::string& text) {
   auto val = [](char c) -> int {
     if (c >= 'A' && c <= 'Z') return c - 'A';
@@ -76,6 +87,10 @@ GridSet::GridSet(int x0_, int z0_, int w_, int h_, std::vector<uint8_t> bytes) :
 
 GridSet GridSet::from(const GridBits& json) { return GridSet(json.x0, json.z0, json.w, json.h, base64Decode(json.bits)); }
 
+/**
+ * Compute tight bounding box `[x0..x1] x [z0..z1]` over `squares` and set each member bit.
+ * Returns a zero-sized `GridSet(0, 0, 0, 0)` if `squares` is empty.
+ */
 GridSet GridSet::of(const std::vector<std::pair<int, int>>& squares) {
   int x0 = std::numeric_limits<int>::max();
   int z0 = std::numeric_limits<int>::max();
@@ -106,6 +121,7 @@ bool GridSet::has(int ix, int iz) const {
   return (bytes_[static_cast<size_t>(k >> 3)] & (1 << (k & 7))) != 0;
 }
 
+/** Count set bits across all bytes using Brian Kernighan's `v &= v - 1` bit-clearing loop. */
 int GridSet::count() const {
   int n = 0;
   for (uint8_t b : bytes_)

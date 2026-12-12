@@ -101,7 +101,9 @@ dom::El regionSettings(Settings& settings, std::function<std::string(const std::
       }
     }
     // a region chosen that the index no longer names: back to the site's map
-    if (!s->region.empty() && !findRegion(index, s->region)) s->region = "";
+    // (keep the stored selection when offline or when it names a built-in seamless continental world)
+    const bool builtInSeamless = (s->region == "germany" || s->region == "eurasia");
+    if (index && !s->region.empty() && !builtInSeamless && !findRegion(index, s->region)) s->region = "";
     sel.value(s->region);
     if (!index) status.textContent(t("region.none", {}));
     else if (s->region.empty()) status.textContent(t("region.siteNote", {}));

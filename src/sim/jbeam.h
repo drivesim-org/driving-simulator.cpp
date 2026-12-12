@@ -185,11 +185,12 @@ class JBeamChassis {
 
   JBeamChassis();
 
-  /** Fit the 44-node, ~150-beam structural cage to exact vehicle local bounds. */
-  void initBounds(double xMin, double xMax, double yMin, double yMax, double zFront, double zRear);
+  /** Fit the 44-node, ~141-beam structural cage to exact vehicle local bounds and mass class. */
+  void initBounds(double xMin, double xMax, double yMin, double yMax, double zFront, double zRear,
+                  double massKg = 1520.0);
 
-  /** Convenience overload from vehicle L/W/H centered at origin. */
-  void initDimensions(double length, double width, double height);
+  /** Convenience overload from vehicle L/W/H and mass centered at origin. */
+  void initDimensions(double length, double width, double height, double massKg = 1520.0);
 
   /** Restore every node, beam, velocity, active wave, and cascade state to exact factory rest. */
   void reset();
@@ -229,6 +230,9 @@ class JBeamChassis {
   double length() const { return zRear_ - zFront_; }
   double width() const { return xMax_ - xMin_; }
   double height() const { return yMax_ - yMin_; }
+  double vehicleMassKg() const { return vehicleMassKg_; }
+  double stiffnessScale() const { return stiffScale_; }
+  bool cabOver() const { return cabOver_; }
 
   /**
    * Optional rigid-pole geometry query so vertex skinning can wrap smoothly around a narrow
@@ -256,6 +260,10 @@ class JBeamChassis {
   double xMin_ = -0.88, xMax_ = 0.88;
   double yMin_ = 0.0, yMax_ = 1.46;
   double zFront_ = -2.34, zRear_ = 2.34;
+  double vehicleMassKg_ = 1520.0;
+  double massScale_ = 1.0;
+  double stiffScale_ = 1.0;
+  bool cabOver_ = false;
 
   std::array<JBeamNode, JB_NODE_COUNT> nodes_{};
   std::vector<JBeamBeam> beams_;

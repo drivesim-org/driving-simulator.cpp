@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/levelxing.ts @ v1.7.7
+/**
+ * Implementation of the lazy 100 m spatial index over `LEVEL_CROSSING_DATA` (`tagged`,
+ * `taggedAt`) and German level-crossing equipment derivation (`equipmentFor`, `world/levelxing.h`).
+ */
 #include "world/levelxing.h"
 
 #include <cmath>

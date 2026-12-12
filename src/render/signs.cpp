@@ -215,6 +215,33 @@ void SignRenderer::flush() {
   }
 }
 
+bool SignRenderer::setCountry(std::string_view iso) {
+  const CountryRules& next = countryRulesFor(iso);
+  if (countryIso_ == next.iso) return false;
+  country_ = &next;
+  countryIso_ = next.iso;
+  // Re-rasterise every active slot in-place so all loaded signs transform immediately upon crossing a border.
+  for (const auto& [code, s] : slots_) {
+    if (!s || s->cell < 0) continue;
+    const int col = s->cell % COLS;
+    const int row = s->cell / COLS;
+    const double cw = CELL * (s->wide ? 2 : 1) - PAD * 2;
+    const double ch = CELL - PAD * 2;
+    double w = cw;
+    double h = cw / s->aspect;
+    if (h > ch) {
+      h = ch;
+      w = ch * s->aspect;
+    }
+    const double x = col * CELL + PAD + (cw - w) / 2;
+    const double y = row * CELL + PAD + (ch - h) / 2;
+    ctx_.clearRect(col * CELL, row * CELL, CELL * (s->wide ? 2 : 1), CELL);
+    draw(code, x, y, w, h);
+  }
+  dirty_ = true;
+  return true;
+}
+
 const std::string* SignRenderer::svgOf(const std::string& name) const {
   const auto it = svgs_.find(name);
   return it != svgs_.end() && !it->second.empty() ? &it->second : nullptr;
@@ -227,6 +254,11 @@ void SignRenderer::addMissing(const std::string& base) {
 SignRenderer::Plan SignRenderer::plan(const std::string& code) const {
   const auto [base, arg] = splitCode(code);
   if (base == "310" || base == "311") return {.how = Plan::Town};
+  if (base == "border") return {.how = Plan::Art};
+  // Outside Germany, render authentic national sign art instead of German SVGs for signs with national styles.
+  if (countryIso_ != "DE" && hasCountrySignArt(code, country_->signStyle)) {
+    return {.how = Plan::Art};
+  }
   if (arg.empty()) {
     if (svgOf(base)) return {.how = Plan::Svg, .svg = base};
     const auto alias = ALIAS.find(base);
@@ -244,14 +276,19 @@ SignRenderer::Plan SignRenderer::plan(const std::string& code) const {
 
 double SignRenderer::aspectOf(const std::string& code) const {
   const std::string base = splitCode(code).first;
-  if (base == "310" || base == "311") return 1.5;
+  if (base == "310" || base == "311") {
+    return countryIso_ != "DE" ? artAspectForCountry(code, country_->signStyle).value_or(1.5) : 1.5;
+  }
   if (base == "457.1") return 1.6;
   const Plan plan = this->plan(code);
   if (!plan.svg.empty()) {
     const auto m = manifest_.find(plan.svg);
     if (m != manifest_.end() && m->second.width > 0 && m->second.height > 0) return m->second.width / m->second.height;
   }
-  if (plan.how == Plan::Art) return artAspect(code).value_or(1);
+  if (plan.how == Plan::Art) {
+    if (countryIso_ != "DE" || base == "border") return artAspectForCountry(code, country_->signStyle).value_or(1);
+    return artAspect(code).value_or(1);
+  }
   const double n = jsNumber(base, false);
   if (n >= 1000) return 1.82;
   if (n < 200 || base == "205" || base == "301") return 1.14;
@@ -362,8 +399,13 @@ void SignRenderer::draw(const std::string& code, double x, double y, double w, d
     if (!drawSignArt(ctx_, code, x, y, w, h)) fallback(code, x, y, w, h);
     // (the picture is asked for after that: where the host has none it says so at once)
     rasterise(code, base, std::move(text), plan.mirror, x, y, w, h, mine != slots_.end() ? mine->second : nullptr).detach();
-  } else if (plan.how == Plan::Art && drawSignArt(ctx_, code, x, y, w, h)) {
+  } else if (plan.how == Plan::Art &&
+             ((countryIso_ != "DE" || base == "border")
+                  ? drawSignArtForCountry(ctx_, code, x, y, w, h, country_->signStyle)
+                  : drawSignArt(ctx_, code, x, y, w, h))) {
     /* drawn by signart */
+  } else if (plan.how == Plan::Town && countryIso_ != "DE" && drawSignArtForCountry(ctx_, code, x, y, w, h, country_->signStyle)) {
+    /* national town entry/exit plate */
   } else {
     if (plan.how != Plan::Town && base != "457.1") addMissing(base);
     fallback(code, x, y, w, h);

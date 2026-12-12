@@ -89,6 +89,15 @@ El carouselMenu(const CarouselContext& c) {
   title.innerHTML(gameNameHtml(c.lang));
   title.append(el("small", "", c.version), el("small", "cm-loading"));
   El tools = el("div", "cm-tools");
+  tools.append(menuStyleSwitcher(
+      c.t, s.menuStyle,
+      [sp, save, redraw](const std::string& v) {
+        if (sp->menuStyle == v) return;
+        sp->menuStyle = v;
+        save();
+        redraw();
+      },
+      "cm-menupicker"));
   tools.append(c.language);
   for (const auto& [label, run] : c.tools) {
     El b = el("button", "btn ghost", label);

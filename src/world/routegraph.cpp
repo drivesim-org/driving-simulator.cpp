@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/routegraph.ts @ v1.7.7
-/** The road network as a route planner sees it (see routegraph.h). */
+/**
+ * Implementation of CSR `RouteGraph` construction (`routeGraphOf`), A* travel-time routing
+ * (`quickestTimedOpt`), 6-stage counterfactual failure diagnosis (`diagnoseNoRoute`), and
+ * strongly connected component detection (`mainWays`).
+ *
+ * Admissibility invariant: `quickestTimedOpt()` uses Euclidean distance divided by `36 m/s`
+ * (129.6 km/h, matching the `min(limit, 36)` cap used when computing `g.secs[w]`), guaranteeing
+ * the A* heuristic never overestimates actual travel time.
+ */
 #include "world/routegraph.h"
 
 #include <cmath>
@@ -20,7 +28,10 @@ int wayOf(const Lane& lane) { return lane.edge->id * 2 + (lane.dir > 0 ? 0 : 1);
 
 namespace {
 
-/** the turns by where they lead */
+/**
+ * Build the transposed CSR reverse-adjacency index (`firstIn`, `from`, `inTurn`) from
+ * forward CSR arrays (`first`, `to`) in O(n + m) via counting sort.
+ */
 void turnsByWhereTheyLead(RouteGraph& g) {
   const size_t n = static_cast<size_t>(g.n);
   std::vector<uint32_t> count(n + 1, 0);
@@ -148,6 +159,15 @@ std::optional<TimedRoute> quickestTimed(const RouteGraph& g, int start, int goal
   return quickestTimedOpt(g, start, goal, RouteOptions{});
 }
 
+/**
+ * A* shortest-time search on `RouteGraph` from the end of `start` to the end of `goal`.
+ *
+ * Edge-cost formula (seconds):
+ * `across[k] / 6.0` (junction crossing) + `secs[t]` (way travel time capped at 36 m/s)
+ * + `turnSeconds(w, k)` (`+6` left, `+3` right, `+150` U-turn, `+900` map-end U-turn)
+ * + `+240` (`RG_ACCESS_ONLY` through-penalty) + `+1800` (if `allowPrivateAccess` crosses `RG_NO_ENTRY`)
+ * + dynamic `wayCost(t)`. Stale heap pops are discarded using `key > d + rest(w) + 1e-6`.
+ */
 std::optional<TimedRoute> quickestTimedOpt(const RouteGraph& g, int start, int goal, const RouteOptions& opt, const RouteFor* rf) {
   if (start < 0 || start >= g.n || goal < 0 || goal >= g.n) return std::nullopt;
   if (start == goal) return TimedRoute{};
@@ -222,6 +242,13 @@ const char* routeFailKey(RouteFailReason r) {
   return "routeWhy.disconnected";
 }
 
+/**
+ * Identify why routing from `startWay` to `goalEdges` failed by testing progressively
+ * relaxed counterfactual queries in deterministic diagnostic order:
+ * 1. `MotorwayBan` -> 2. `VehicleRestricted` -> 3. `RoadClosed` -> 4. `PrivateAccess`
+ * (and combinations with `allowPrivateAccess`) -> 5. `OneWayDeadEnd` (reverse start way or
+ * undirected weakly-connected BFS reaching goal) -> 6. `Disconnected`.
+ */
 RouteFailReason diagnoseNoRoute(const RouteGraph& g, int startWay, const std::vector<int>& goalEdges, const RouteFor& rf) {
   if (goalEdges.empty()) return RouteFailReason::DestNoRoad;
   int targetEdge = -1;
@@ -314,6 +341,12 @@ RouteFailReason diagnoseNoRoute(const RouteGraph& g, int startWay, const std::ve
   return RouteFailReason::Disconnected;
 }
 
+/**
+ * Compute the main strongly connected component of public ways (`!(kind & RG_NO_ENTRY)`):
+ * seeds from the longest bidirectional primary/secondary/tertiary road (`cls` 4..8), runs a
+ * forward DFS (`there`) and a reverse DFS over `firstIn`/`from` (`back`), and marks ways
+ * reachable in both directions (`there[w] & back[w]`).
+ */
 std::vector<uint8_t> mainWays(const RouteGraph& g) {
   const size_t n = static_cast<size_t>(g.n);
   // from the longest of the bigger roads that can be driven both ways

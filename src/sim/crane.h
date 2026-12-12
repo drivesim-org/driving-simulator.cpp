@@ -1,49 +1,52 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/crane.ts @ v1.7.7
 /**
- * Cranes as the player works them: a tower crane on its cross base, a
- * mobile crane with a telescopic boom on a three-axle carrier, and a loader
- * crane (knuckle boom) behind the cab of a flatbed truck.  This file holds
- * what makes each of them stand and move – pure arithmetic, no drawing
- * (render/crane.ts draws them, game/craneplay.ts runs them):
+ * @file src/sim/crane.h
+ * @brief Multi-archetype slewing crane physics (`tower`, `mobile`, `loader`):
+ *        convex-hull tipping stability, dynamic load-chart generation, Load
+ *        Moment Indicator/Limiter (LMI), outrigger auto-levelling, and elastic-
+ *        rope damped pendulum hook/load dynamics (`fs::Crane`).
  *
- *  - their masses and where they sit: carrier, base ballast, mast,
- *    superstructure, counterweight, boom, hook block;
- *  - what they stand on: the four foundation blocks of the tower crane's
- *    cross base, the pads under the outrigger jacks – or the tyres;
- *  - the tipping check: for every line between two neighbouring supports
- *    (a tipping line) the moments that tip the crane over it – the load,
- *    the boom reaching out, the wind and the swing pulling on the rope –
- *    against those that hold it back – carrier, ballast, counterweight;
- *  - the load chart: what may hang on the hook at a radius, a boom length
- *    and an outrigger setting.  For the mobile and the loader crane it is
- *    worked out from that very tipping check, with the classic margins for
- *    mobile cranes (three quarters of the tipping load on outriggers, two
- *    thirds on tyres – and on tyres half of that again, for the give of the
- *    tyres), and capped by what the boom itself may carry; the tower crane's
- *    is that of its jib (its base ballast leaves it far from tipping);
- *  - the load moment limiter (LMI): the load measured on the rope against
- *    the chart – a warning at 90 %, and at 100 % every movement that would
- *    raise the load moment is cut off (hoisting, luffing down, telescoping
- *    or running the trolley out); lowering and coming in always work;
- *  - the drives: each moves at most so fast, gets there with a ramp, stops
- *    at its end stops; outriggers, jacks and the automatic levelling;
- *  - the hook block (with the load slung under it) on its rope: a damped
- *    pendulum on an elastic rope, pushed by the wind, set down on what is
- *    under it, stopped by what it runs into.
+ * Physical Architecture:
+ *  - **Three Crane Archetypes**: top-slewing 50 m / 6 t tower crane (`TOWER_CRANE`),
+ *    40 t 3-axle telescopic mobile crane (`MOBILE_CRANE`, road spec `MOBILE_CRANE_SPEC`),
+ *    and 14 t*m truck-mounted knuckle-boom loader crane (`LOADER_CRANE`, road spec
+ *    `LOADER_TRUCK_SPEC`).
+ *  - **Convex-Hull Tipping & Dynamic Load Charts**: evaluates overturning vs.
+ *    restoring moments across every edge of the active support polygon (cross
+ *    base, outrigger pads, or tyres) including lateral wind and off-plumb rope
+ *    swing. Mobile and loader load charts are swept automatically across 72
+ *    slewing angles (`5 deg` steps) using statutory safety margins (`0.75` on
+ *    outriggers, `0.667 * 0.5` on tyres) capped by structural boom strength.
+ *  - **Load Moment Limiter (LMI) & Drive Ramp Interlocks**: filters rope tension
+ *    with dual time constants (`0.3 s` display, `0.02 s` overload cutoff so an
+ *    excess load stops before lifting off), warns at `>= 90%`, cuts moment-
+ *    increasing motions at `>= 100%` (hysteretic release `< 98%`) or excessive
+ *    carrier incline (`> levelLimit`), and automatically creeps near ground or
+ *    slack take-up.
+ *  - **Elastic-Rope Pendulum Hook**: integrates hook+load mass under unilateral
+ *    Kelvin-Voigt rope tension (`STRETCH = 0.08 m`, `ROPE_DAMPING = 0.45`),
+ *    Hellmann power-law height-profiled gusting wind drag, floor landing/friction,
+ *    and minimum-penetration AABB obstacle collisions.
  *
- * Frames.  The carrier frame is the vehicle's (render/truck.ts): origin on
- * the ground below the middle of the wheelbase (the tower crane: the middle
- * of its base), x right, y up, z back.  The boom's direction turns with the
- * slewing angle like a yaw: 0 straight ahead (−z), positive to the left.  A
- * part of the superstructure is given along the boom's direction (a, from
- * the slewing axis), to its right (s) and in height (y).  The world: x east,
- * y up, z south; the carrier stands there at `base` turned by `base.yaw`,
- * raised by the jacks (`lift`) and tilted as the ground and the levelling
- * leave it (`tilt`: the rise per metre along its x and z).
+ * Coordinate Frames & Units:
+ *  - Units: mass in metric tonnes (`t`), lengths in metres (`m`), time in seconds (`s`),
+ *    forces in kilonewtons (`kN`, `1 t * 9.81 m/s^2 = 9.81 kN`), moments in `kN*m` / `t*m`.
+ *  - Carrier frame: origin on ground beneath wheelbase/base midpoint, `+X` right,
+ *    `+Y` up, `+Z` rear (`-Z` forward).
+ *  - Slewing superstructure frame: rotates by `q.slew` (`0` = `-Z`, `+` = left),
+ *    coordinates `(a along boom, s right of boom, y up)` via `boomDir(slew)`.
+ *  - World frame: `+X` East, `+Y` Up, `+Z` South, shifted by `base`, jack `lift`,
+ *    and small-angle carrier slope `tilt = terrain + levelFix`.
  *
- * Units: tonnes (t), metres, seconds; forces in kN, moments in kN·m.
- * Generic cranes of their kinds – no real model is reproduced.
+ * Call Graph:
+ *  - Driven by `CraneWork` (`src/game/craneplay.cpp`) via `Game::stepCrane()`
+ *    (`src/game/game_crane.cpp`); road driving uses `MOBILE_CRANE_SPEC` and
+ *    `LOADER_TRUCK_SPEC` in `src/game/vehicles.cpp`.
+ *  - Visualized by `TowerCraneModel`, `MobileCraneModel`, and `LoaderCraneModel`
+ *    (`src/render/crane.cpp`) and `src/render/cranesite.cpp`.
+ *  - Verified by `tests/crane_test.cpp`, `tests/crane_play_test.cpp`,
+ *    `tests/cranetasks_test.cpp`, and `tests/cranepanel_test.cpp`.
  */
 #pragma once
 
@@ -113,23 +116,29 @@ struct TippingLine {
   double nz = 0;
 };
 
-/** The convex hull of points in the plan (x, z), in order round it; points on its edges dropped. */
+/**
+ * Computes the 2D convex hull of support coordinates `(x, z)` via Andrew's
+ * monotone chain (`O(n log n)`), dropping interior and collinear edge points
+ * (`cross <= 1e-9`).
+ */
 std::vector<std::array<double, 2>> convexHull(const std::vector<std::array<double, 2>>& points);
 
 /**
- * The tipping check: every weight presses down where it is, every sideways
- * force acts at its height; about each tipping line (between neighbouring
- * supports) what lies or pushes beyond it tips the crane over it, what lies
- * inside holds it back.  `supports`: where the crane stands (x, z), at the
- * height the forces' heights are measured from.
+ * Evaluates static+lateral overturning stability over every edge of the convex
+ * support hull:
+ *  - Computes Centre of Pressure `(copX, copZ)` incorporating height-amplified
+ *    lateral force shifts (`mx += fx * y`, `mz += fz * y`).
+ *  - For each outward-pointing edge normal `(nx, nz)`, sums overturning moments
+ *    (`m > 0`) vs. stabilizing moments (`m <= 0`) and reports the worst ratio
+ *    `u = max_i (over_i / hold_i)` (`>= 1.0` tips; `+inf` if fewer than 3 supports).
  */
 Stability stability(const std::vector<Weight>& weights, const std::vector<SideForce>& sides, const std::vector<std::array<double, 2>>& supports);
 
 /**
- * The load (t) at (x, z) that just tips the crane over: the least of what
- * each tipping line the load lies beyond can take, the other weights holding
- * the crane back.  0 when it would tip over without a load; Infinity when
- * the load lies within all of them.
+ * Solves the exact hook mass (t) at carrier plan coordinates `(x, z)` that
+ * brings the worst active tipping line to zero net restoring moment (`-m_self / arm`).
+ * Returns `0` if self-weight already tips without a hook load, or `+inf` if `(x, z)`
+ * lies inside the entire support polygon.
  */
 double tippingLoad(const std::vector<Weight>& weights, double x, double z, const std::vector<std::array<double, 2>>& supports);
 
@@ -764,9 +773,12 @@ struct CraneEvents {
 };
 
 /**
- * A crane at work.  It stands where it was put (`place`), the controls
- * move its drives (`command`, then `step`), and the hook block swings on
- * the rope below them – with a load slung under it once one is attached.
+ * Stateful operational crane simulator (`tower`, `mobile`, or `loader`).
+ *
+ * Advances outrigger beams/jacks/auto-levelling, ramp-limited and LMI-gated
+ * hydraulic/electric drives, 3D elastic-rope pendulum hook & load motion with
+ * wind/floor/obstacle interactions, live LMI telemetry, and sustained tipping
+ * rollover (`overT_ > 0.25 s`).
  */
 class Crane {
  public:

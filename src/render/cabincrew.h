@@ -86,8 +86,12 @@ class CabinCrew {
   /** Instructor eye position in vehicle coordinates (`passengerSeat + (0, 0.62, 0)`). */
   Vector3 instructorEyeLocal() const { return Vector3(layout_.passengerSeat.x, layout_.passengerSeat.y + 0.62, layout_.passengerSeat.z); }
 
-  /** Canonical windshield-mounted instructor rearview mirror center in car coordinates. */
-  static Vector3 instructorMirrorPos() { return Vector3(0.35, 1.285, -0.34); }
+  /** Canonical windshield-mounted instructor rearview mirror center in car coordinates.
+   *  Seated cleanly below-right of the driver's main rearview mirror inside the 16:9 viewport,
+   *  with its suction cup flush on the inner windshield glass below the roof header. */
+  static Vector3 instructorMirrorPos() { return Vector3(0.20, 1.195, -0.36); }
+  static constexpr double instructorMirrorGlassW() { return 0.148; }
+  static constexpr double instructorMirrorGlassH() { return 0.044; }
 
   bool driverVisible() const;
   bool instructorVisible() const;

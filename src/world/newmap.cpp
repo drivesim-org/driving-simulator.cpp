@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// 2.5 (lane nm – G2): a map made from nothing (see newmap.h).
+/**
+ * Implementation of procedural blank/rolling-hills maps (`world/newmap.h`): deterministic
+ * 3-octave value-noise terrain (`newMapGround`), tile/far synthesis (`newMapTile`, `newMapFar`),
+ * virtual `MapFiles` / tile fetcher (`NewMapFiles`, `newMapTileFetch`), rectangular/merged
+ * map sizing (`makeNewMapOf`, `mergeNewMaps`), and `localStorage` catalog persistence.
+ */
 #include "world/newmap.h"
 
 #include <algorithm>
@@ -277,6 +282,11 @@ Json newMapIndex(const NewMapSpec& m) {
   return j;
 }
 
+/**
+ * Synthesize one 500 m `FSB1` v2 tile (`hgt` 101x101 u16 @ 4 cm + `cov` 250x250 u8).
+ * Quantizes every sample against global sea-level steps (`std::floor(lo / TERRAIN_SCALE)`)
+ * so shared border vertices between neighboring tiles decode to identical metre heights.
+ */
 Bytes newMapTile(const NewMapSpec& m, int ix, int iz) {
   TileHeader h;
   h.v = 2;
@@ -312,6 +322,11 @@ Bytes newMapTile(const NewMapSpec& m, int ix, int iz) {
   return packTile(h, sections);
 }
 
+/**
+ * Synthesize the `FarGround` coarse horizon grid (`FAR_CELL` spacing, `0.05 m` vertical step)
+ * spanning the playable rectangle plus an `NEW_MAP_FAR` (8 km) surrounding skirt that rises
+ * smoothly into distant forested/farmland hills (up to `+90 m`) toward the horizon.
+ */
 FarGround newMapFar(const NewMapSpec& m) {
   // (2.6 lane x: round the box, wherever it lies)
   const double hx = newMapHalfX(m), hz = newMapHalfZ(m);

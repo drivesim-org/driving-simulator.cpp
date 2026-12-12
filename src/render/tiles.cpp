@@ -4,14 +4,20 @@
 #include "render/tilelod.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 
 #include "core/js.h"
+#include "platform/canvas.h"
 #include "platform/plat.h"
 #include "render/assetmodels.h"
 #include "render/coveredge.h"
 #include "render/facadedetail.h"
 #include "render/materials.h"
 #include "world/cover.h"
+#ifndef __EMSCRIPTEN__
+#include "platform/native/canvas_native.h"
+#endif
 
 namespace fs {
 
@@ -1067,9 +1073,59 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   SectionArray* bldgA16 = data.get("bldg_a16");
   // --- 3.0.0: classify courtyard vs roadside building vertices (<= ~18 m from road carriageway) for Medium selective raster ---
   std::vector<uint8_t> courtyardFlag;
+  std::vector<uint8_t> bldgHash;
   if (SectionArray* bPos = data.get("bldg_pos"); bPos && bPos->size() >= 3) {
     const size_t bVerts = bPos->size() / 3;
     courtyardFlag.assign(bVerts, 0);
+    bldgHash.assign(bVerts, 128);
+    auto coordAt = [&](size_t idx) -> double {
+      if (bPos->type == SectionType::I16) return static_cast<double>(bPos->i16[idx]) * POS_XZ_SCALE;
+      if (bPos->type == SectionType::F32) return static_cast<double>(bPos->f32[idx]) * POS_XZ_SCALE;
+      return 0.0;
+    };
+
+    // Per-building connected-component union-find (triangles + shared 10 cm XZ footprint corners)
+    // so every wall & roof triangle of a building shares ONE seamless Poly Haven material & courtyard flag.
+    std::vector<uint32_t> parent(bVerts);
+    for (size_t i = 0; i < bVerts; i++) parent[i] = static_cast<uint32_t>(i);
+    auto findRoot = [&](uint32_t x) -> uint32_t {
+      while (parent[x] != x) {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+      }
+      return x;
+    };
+    auto unite = [&](uint32_t a, uint32_t b) {
+      a = findRoot(a);
+      b = findRoot(b);
+      if (a != b) parent[b] = a;
+    };
+    if (SectionArray* bIdx = data.get("bldg_idx")) {
+      const size_t nIdx = bIdx->size();
+      auto idxAt = [&](size_t k) -> uint32_t {
+        if (bIdx->type == SectionType::U16) return bIdx->u16[k];
+        if (bIdx->type == SectionType::U32) return bIdx->u32[k];
+        return 0;
+      };
+      for (size_t k = 0; k + 2 < nIdx; k += 3) {
+        const uint32_t v0 = idxAt(k), v1 = idxAt(k + 1), v2 = idxAt(k + 2);
+        if (v0 < bVerts && v1 < bVerts && v2 < bVerts) {
+          unite(v0, v1);
+          unite(v1, v2);
+        }
+      }
+    }
+    std::unordered_map<uint64_t, uint32_t> xzFirst;
+    xzFirst.reserve(bVerts);
+    for (size_t i = 0; i < bVerts; i++) {
+      const int32_t qx = static_cast<int32_t>(std::llround(coordAt(i * 3) * 10.0));
+      const int32_t qz = static_cast<int32_t>(std::llround(coordAt(i * 3 + 2) * 10.0));
+      const uint64_t keyXZ = (static_cast<uint64_t>(static_cast<uint32_t>(qx)) << 32) | static_cast<uint32_t>(qz);
+      auto it = xzFirst.find(keyXZ);
+      if (it == xzFirst.end()) xzFirst.emplace(keyXZ, static_cast<uint32_t>(i));
+      else unite(it->second, static_cast<uint32_t>(i));
+    }
+
     if (ground && ground->geometry && ground->geometry->position()) {
       constexpr int GN = 64;
       const double halfSpan = std::max(100.0, grid_.size * 0.55);
@@ -1103,11 +1159,6 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
             }
           }
         }
-        auto coordAt = [&](size_t idx) -> double {
-          if (bPos->type == SectionType::I16) return static_cast<double>(bPos->i16[idx]) * POS_XZ_SCALE;
-          if (bPos->type == SectionType::F32) return static_cast<double>(bPos->f32[idx]) * POS_XZ_SCALE;
-          return 0.0;
-        };
         for (size_t i = 0; i < bVerts; i++) {
           const double bx = coordAt(i * 3);
           const double bz = coordAt(i * 3 + 2);
@@ -1117,6 +1168,40 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
         }
       }
     }
+
+    struct CompAcc {
+      double sumX = 0.0, sumZ = 0.0;
+      uint32_t count = 0;
+      bool touchesRoad = false;
+    };
+    std::unordered_map<uint32_t, CompAcc> comps;
+    comps.reserve(bVerts / 16 + 1);
+    for (size_t i = 0; i < bVerts; i++) {
+      const uint32_t r = findRoot(static_cast<uint32_t>(i));
+      CompAcc& acc = comps[r];
+      acc.sumX += coordAt(i * 3);
+      acc.sumZ += coordAt(i * 3 + 2);
+      acc.count++;
+      if (courtyardFlag[i] == 0) acc.touchesRoad = true;
+    }
+    std::unordered_map<uint32_t, uint8_t> compHash;
+    compHash.reserve(comps.size());
+    for (const auto& [r, acc] : comps) {
+      const double wCx = h.cx + (acc.count ? acc.sumX / acc.count : 0.0);
+      const double wCz = h.cz + (acc.count ? acc.sumZ / acc.count : 0.0);
+      const int32_t hx = static_cast<int32_t>(std::llround(wCx * 0.5));
+      const int32_t hz = static_cast<int32_t>(std::llround(wCz * 0.5));
+      uint32_t hv = (static_cast<uint32_t>(hx) * 374761393u) ^ (static_cast<uint32_t>(hz) * 668265263u);
+      hv = (hv ^ (hv >> 13)) * 1274126177u;
+      hv ^= (hv >> 16);
+      // 1..255 (reserving 0 for unattributed fallback geometry)
+      compHash.emplace(r, static_cast<uint8_t>(1u + (hv % 255u)));
+    }
+    for (size_t i = 0; i < bVerts; i++) {
+      const uint32_t r = findRoot(static_cast<uint32_t>(i));
+      bldgHash[i] = compHash[r];
+      courtyardFlag[i] = comps[r].touchesRoad ? 0 : 255;
+    }
   }
   // (walls with measured details: no window grid of the shader's – render/facadedetail)
   if (SectionArray* styles = a8("bldg"); styles && styles->type == SectionType::U8) flagObservedWalls(&styles->u8, data.get("bldg_obs"));
@@ -1124,6 +1209,7 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
     g.setAttribute("astyle", attrOf(a8("bldg"), 4));
     g.setAttribute("auvd", attrOf(bldgA16, 4));
     if (!courtyardFlag.empty()) g.setAttribute("aCourtyard", std::make_shared<BufferAttribute>(std::move(courtyardFlag), 1, true));
+    if (!bldgHash.empty()) g.setAttribute("aBldgHash", std::make_shared<BufferAttribute>(std::move(bldgHash), 1, true));
   });
   if (bldg) {
     bldg->castShadow = true;
@@ -1221,6 +1307,136 @@ double TileManager::heightAt(double x, double z) {
   const double h01 = hh[k + static_cast<size_t>(n)];
   const double h11 = hh[k + static_cast<size_t>(n) + 1];
   return tx + tz <= 1 ? h00 + (h10 - h00) * tx + (h01 - h00) * tz : h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
+}
+
+namespace {
+
+struct WindowAtlasCache {
+  bool started = false;
+  bool ready = false;
+  uint64_t version = 1;
+  TexturePtr atlas;
+  TexturePtr mask;
+};
+
+WindowAtlasCache& windowAtlasCache() {
+  static auto* c = new WindowAtlasCache();
+  return *c;
+}
+
+TexturePtr makeWindowAtlasTex(Image img, bool srgb) {
+  if (!img) return nullptr;
+  auto t = make<Texture>();
+  t->image = img.handle;
+  t->ownsImage = true;
+  t->releaseSourceAfterUpload = true;
+  t->width = img.width;
+  t->height = img.height;
+  t->srgb = srgb;
+  t->flipY = true;
+  t->wrapS = Wrapping::ClampToEdge;
+  t->wrapT = Wrapping::ClampToEdge;
+  t->minFilter = Filter::LinearMipmapLinear;
+  t->magFilter = Filter::Linear;
+  t->anisotropy = 4;
+  t->needsUpdate();
+  return t;
+}
+
+#ifndef __EMSCRIPTEN__
+bool readLocalFile(const std::string& path, Bytes& out) {
+  std::ifstream in(path, std::ios::binary | std::ios::ate);
+  if (!in.is_open()) return false;
+  const std::streamsize sz = in.tellg();
+  if (sz <= 16 || sz > 8 * 1024 * 1024) return false;
+  in.seekg(0, std::ios::beg);
+  out.resize(static_cast<size_t>(sz));
+  return static_cast<bool>(in.read(reinterpret_cast<char*>(out.data()), sz));
+}
+
+bool tryLoadLocalWindowAtlas(WindowAtlasCache& cache) {
+  std::vector<std::string> dirs;
+  if (const char* env = std::getenv("FS_EXPERIMENTAL_ASSETS"); env && *env) {
+    dirs.push_back(std::string(env) + "/textures");
+  }
+  dirs.push_back("web/assets/textures");
+  dirs.push_back("assets/textures");
+  dirs.push_back("docs/game_assets/textures");
+  dirs.push_back("../driving-simulator.blend/docs/game_assets/textures");
+  if (const char* home = std::getenv("HOME"); home && *home) {
+    dirs.push_back(std::string(home) + "/Documents/driving-simulator.blend/docs/game_assets/textures");
+  }
+  for (const std::string& dir : dirs) {
+    Bytes jpgBytes, maskBytes;
+    if (!readLocalFile(dir + "/window_atlas_de.jpg", jpgBytes)) continue;
+    if (!readLocalFile(dir + "/window_atlas_de_mask.png", maskBytes)) continue;
+    Image imgAtlas = canvasNative::decodeNow(jpgBytes);
+    Image imgMask = canvasNative::decodeNow(maskBytes);
+    if (imgAtlas && imgMask) {
+      cache.atlas = makeWindowAtlasTex(imgAtlas, true);
+      cache.mask = makeWindowAtlasTex(imgMask, false);
+      cache.ready = true;
+      cache.version++;
+      return true;
+    }
+    if (imgAtlas) freeImage(imgAtlas);
+    if (imgMask) freeImage(imgMask);
+  }
+  return false;
+}
+#endif
+
+Task<void> fetchRemoteWindowAtlas() {
+  WindowAtlasCache& cache = windowAtlasCache();
+  const std::string base = plat::locationBase();
+  const std::vector<std::string> prefixes = {
+      base + "assets/textures/",
+      base + "game_assets/textures/",
+  };
+  for (const std::string& pfx : prefixes) {
+    plat::Response rAtlas = co_await plat::within(plat::fetch(pfx + "window_atlas_de.jpg"), 15000);
+    if (!rAtlas.ok() || rAtlas.body.empty()) continue;
+    plat::Response rMask = co_await plat::within(plat::fetch(pfx + "window_atlas_de_mask.png"), 15000);
+    if (!rMask.ok() || rMask.body.empty()) continue;
+    Image imgAtlas = co_await decodeImage(std::move(rAtlas.body), "image/jpeg");
+    if (!imgAtlas) continue;
+    Image imgMask = co_await decodeImage(std::move(rMask.body), "image/png");
+    if (!imgMask) {
+      freeImage(imgAtlas);
+      continue;
+    }
+    cache.atlas = makeWindowAtlasTex(imgAtlas, true);
+    cache.mask = makeWindowAtlasTex(imgMask, false);
+    cache.ready = true;
+    cache.version++;
+    co_return;
+  }
+}
+
+}  // namespace
+
+bool TileManager::sharedWindowAtlas(TexturePtr& atlas, TexturePtr& mask) {
+  WindowAtlasCache& cache = windowAtlasCache();
+  if (!cache.started) {
+    cache.started = true;
+    bool loaded = false;
+#ifndef __EMSCRIPTEN__
+    loaded = tryLoadLocalWindowAtlas(cache);
+#endif
+    if (!loaded) fetchRemoteWindowAtlas().detach();
+  }
+  if (!cache.ready || !cache.atlas || !cache.mask || cache.atlas->width <= 0 || cache.mask->width <= 0) {
+    atlas = nullptr;
+    mask = nullptr;
+    return false;
+  }
+  atlas = cache.atlas;
+  mask = cache.mask;
+  return true;
+}
+
+uint64_t TileManager::sharedWindowAtlasVersion() {
+  return windowAtlasCache().version;
 }
 
 }  // namespace fs

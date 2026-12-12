@@ -15,15 +15,15 @@ namespace fs {
 
 namespace {
 
-/** R red, Y red+amber, G green, A amber – anything else counts as red */
-int code(const std::string& s, int g) {
+/** R red, Y red+amber (or red when country has no red+amber), G green, A amber – anything else counts as red */
+int codeWithCountry(const std::string& s, int g, bool hasRedAmber) {
   const int k = std::min(g, static_cast<int>(s.size()) - 1);
   if (k < 0) return SIG_RED;
   switch (s[static_cast<size_t>(k)]) {
     case 'R':
       return SIG_RED;
     case 'Y':
-      return SIG_RED_AMBER;
+      return hasRedAmber ? SIG_RED_AMBER : SIG_RED;
     case 'G':
       return SIG_GREEN;
     case 'A':
@@ -32,6 +32,8 @@ int code(const std::string& s, int g) {
       return SIG_RED;
   }
 }
+
+inline bool isGreenLike(int st) { return st == SIG_GREEN || st == SIG_GREEN_FLASH; }
 
 /** a pedestrian crossing's light gives the vehicles at least this much green before a press is served (s) */
 const double PED_LEAST_GREEN = 8;
@@ -182,23 +184,84 @@ double SignalSystem::cycleTime(int controller) const {
   return t;
 }
 
+bool SignalSystem::setCountry(std::string_view iso) {
+  const CountryRules& next = countryRulesFor(iso);
+  if (countryIso_ == next.iso) return false;
+  country_ = &next;
+  countryIso_ = next.iso;
+  epoch++;
+  update(0);
+  return true;
+}
+
+bool SignalSystem::greenFlashLit(int controller, int group) const {
+  const int st = get(controller, group);
+  if (st == SIG_GREEN) return true;
+  if (st != SIG_GREEN_FLASH) return false;
+  const double a = age(controller, group);
+  // 1 Hz blink cycle (3 blinks across 3.0 s): dip dark immediately on entry so driver sees the change at once.
+  const double phase = std::fmod(std::max(0.0, a), 1.0);
+  return phase >= 0.5;
+}
+
+int SignalSystem::decodePhase(const std::string& s, int g) const {
+  return codeWithCountry(s, g, country_->hasRedAmber);
+}
+
 int SignalSystem::programmed(int i, int g, double ahead) const {
   const SignalControllerJson& c = *controllers[static_cast<int64_t>(i)];
   const double cyc = cycle[static_cast<size_t>(i)];
   const double loc = local[static_cast<size_t>(i)];
+  if (c.phases.empty() || !(cyc > 0)) return SIG_RED;
   double t = std::fmod((c.ped ? loc : time + c.off + loc) + ahead, cyc);
   if (t < 0) t += cyc;
-  // (a programme without phases shows nothing: red)
-  if (c.phases.empty()) return SIG_RED;
-  const SignalPhaseJson* phase = &c.phases.back();
-  for (const SignalPhaseJson& p : c.phases) {
-    if (t < p.d) {
-      phase = &p;
+  const int n = static_cast<int>(c.phases.size());
+  int curIdx = n - 1;
+  double into = c.phases.back().d;
+  for (int k = 0; k < n; k++) {
+    if (t < c.phases[static_cast<size_t>(k)].d) {
+      curIdx = k;
+      into = t;
       break;
     }
-    t -= p.d;
+    t -= c.phases[static_cast<size_t>(k)].d;
   }
-  return code(phase->s, g);
+  const int raw = decodePhase(c.phases[static_cast<size_t>(curIdx)].s, g);
+  if (raw == SIG_GREEN && country_->flashingGreen && country_->flashingGreenSecs > 0.0) {
+    // Pedestrian crossing resting indefinitely on green must not flash until requested.
+    const bool pedActive = c.ped && pedButtonWorks(c, wallMs, timezoneOffsetMin);
+    if (pedActive && curIdx == 0 && !asked[static_cast<size_t>(i)] && ahead <= 0.0) {
+      return SIG_GREEN;
+    }
+    // Walk contiguous green run backwards and forwards to find total green duration and time left before amber/red.
+    double remGreen = c.phases[static_cast<size_t>(curIdx)].d - into;
+    double elapsedGreen = into;
+    int nextState = SIG_GREEN;
+    for (int step = 1; step < n; step++) {
+      const int kk = (curIdx + step) % n;
+      const int s = decodePhase(c.phases[static_cast<size_t>(kk)].s, g);
+      if (s == SIG_GREEN) {
+        remGreen += c.phases[static_cast<size_t>(kk)].d;
+      } else {
+        nextState = s;
+        break;
+      }
+    }
+    if (nextState == SIG_AMBER || nextState == SIG_RED) {
+      for (int step = 1; step < n; step++) {
+        const int kk = (curIdx - step + n) % n;
+        const int s = decodePhase(c.phases[static_cast<size_t>(kk)].s, g);
+        if (s == SIG_GREEN) elapsedGreen += c.phases[static_cast<size_t>(kk)].d;
+        else break;
+      }
+      const double totalGreen = elapsedGreen + remGreen;
+      const double flashWin = std::min(country_->flashingGreenSecs, totalGreen * 0.5);
+      if (flashWin > 0.25 && remGreen <= flashWin) {
+        return SIG_GREEN_FLASH;
+      }
+    }
+  }
+  return raw;
 }
 
 void SignalSystem::update(double dt) {
@@ -247,11 +310,11 @@ void SignalSystem::update(double dt) {
       }
     } else if (a.state == SIG_GREEN) {
       // over: amber for a moment – unless the main light has just turned green, which says the same and more
-      a.state = get(a.controller, a.own) == SIG_GREEN ? -1 : SIG_AMBER;
+      a.state = isGreenLike(get(a.controller, a.own)) ? -1 : SIG_AMBER;
       a.since = 0;
     } else {
       a.since += dt;
-      if (a.state == SIG_AMBER && (a.since >= ARROW_AMBER || get(a.controller, a.own) == SIG_GREEN)) {
+      if (a.state == SIG_AMBER && (a.since >= ARROW_AMBER || isGreenLike(get(a.controller, a.own)))) {
         a.state = -1;
         a.since = 0;
       }
@@ -275,7 +338,7 @@ bool SignalSystem::arrowLit(const Arrow& a) const {
     if (programmed(a.controller, g, ARROW_AMBER + 1) != SIG_RED) return false;
   }
   for (const int g : a.friends)
-    if (stateAt(st, g) != SIG_GREEN) return false;
+    if (!isGreenLike(stateAt(st, g))) return false;
   return true;
 }
 
@@ -356,7 +419,13 @@ bool SignalSystem::requested(int controller) const {
 std::string SignalSystem::pedestrian(int controller, int group) {
   const int st = get(controller, group);
   if (st == SIG_FLASH) return "dark";
-  const bool go = st == SIG_RED && age(controller, group) > PED_CLEAR;
+  bool go = st == SIG_RED && age(controller, group) > PED_CLEAR;
+  // In countries without a Red+Amber phase (FR, NL, BE, US), switch pedestrians to red 1 s before vehicles go green.
+  if (go && !country_->hasRedAmber) {
+    if (const std::optional<SignalChange> ch = change(controller, group); ch && ch->next == SIG_GREEN && ch->left <= 1.0) {
+      go = false;
+    }
+  }
   if (go && controller >= 0 && static_cast<size_t>(controller) < asked.size()) asked[static_cast<size_t>(controller)] = 0;
   return go ? "green" : "red";
 }
@@ -381,7 +450,7 @@ double SignalSystem::arrowTime(int controller, int own, const std::vector<int>& 
       if (g == own) continue;
       ok = ok && (at(g, t) == SIG_RED && at(g, t - ARROW_CLEAR) == SIG_RED && at(g, t + ARROW_AMBER + 1) == SIG_RED);
     }
-    for (const int g : friends) ok = ok && at(g, t) == SIG_GREEN;
+    for (const int g : friends) ok = ok && isGreenLike(at(g, t));
     if (ok) lit += step;
   }
   return lit;
@@ -401,7 +470,7 @@ SignalSystem::PhaseAt SignalSystem::phaseAt(int i) const {
   return {k, c.phases[static_cast<size_t>(k)].d, 0};
 }
 
-int SignalSystem::codeOf(int i, int k, int g) const { return code(controllers[i]->phases[static_cast<size_t>(k)].s, g); }
+int SignalSystem::codeOf(int i, int k, int g) const { return decodePhase(controllers[i]->phases[static_cast<size_t>(k)].s, g); }
 
 std::optional<SignalChange> SignalSystem::change(int controller, int group) const {
   if (!listed(controller) || !runs(controller) || dark[static_cast<size_t>(controller)]) return std::nullopt;
@@ -484,7 +553,7 @@ std::optional<SignalChange> SignalSystem::arrowChange(const Arm* arm) {
         if (at(g, d) != SIG_RED || at(g, d - ARROW_CLEAR) != SIG_RED || at(g, d + ARROW_AMBER + 1) != SIG_RED) return false;
       }
       for (const int g : a.friends)
-        if (at(g, d) != SIG_GREEN) return false;
+        if (!isGreenLike(at(g, d))) return false;
       return true;
     };
     // lit now: when does it go out – dark now: when does it come on
@@ -497,7 +566,7 @@ std::optional<SignalChange> SignalSystem::arrowChange(const Arm* arm) {
       }
     }
     // (going out while the main light turns green, it goes dark at once)
-    const int next = want ? SIG_GREEN : found < JS_INF && at(a.own, found) == SIG_GREEN ? -1 : SIG_AMBER;
+    const int next = want ? SIG_GREEN : found < JS_INF && isGreenLike(at(a.own, found)) ? -1 : SIG_AMBER;
     found_ = arrowNext.insert_or_assign(arm, ArrowNext{a.state, time + found, next, epoch}).first;
   }
   const ArrowNext& known = found_->second;

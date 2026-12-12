@@ -151,30 +151,37 @@ uint32_t screenFramebuffer() { return host().fbo; }
 
 namespace {
 /** RGBA pixels (not premultiplied, as WebGL takes a canvas by default) into the bound texture */
-bool upload(const std::vector<uint8_t>& px, bool srgb, int width, int height) {
+bool upload(const std::vector<uint8_t>& px, bool srgb, int width, int height, bool subImage) {
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-  glTexImage2D(GL_TEXTURE_2D, 0, srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+  if (subImage) {
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+  } else {
+    glTexImage2D(GL_TEXTURE_2D, 0, srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+  }
   return true;
 }
 }  // namespace
 
-bool texImageCanvas(int canvasElement, bool flipY, bool srgb, int& width, int& height) {
+bool texImageCanvas(int canvasElement, bool flipY, bool srgb, int& width, int& height, uint32_t /*texId*/, bool canSubImage) {
   std::vector<uint8_t> px;
   int w = 0, h = 0;
   // (the 2D canvas of this host paints for real: platform/native/canvas_native.cpp)
   if (!canvasNative::pixels(canvasElement, px, w, h, false, flipY)) return false;
+  const bool sub = canSubImage && w == width && h == height;
   width = w;
   height = h;
-  return upload(px, srgb, w, h);
+  return upload(px, srgb, w, h, sub);
 }
-bool texImageImage(int image, bool flipY, bool srgb, int& width, int& height) {
+bool texImageImage(int image, bool flipY, bool srgb, int& width, int& height, uint32_t /*texId*/, bool canSubImage) {
   std::vector<uint8_t> px;
   int w = 0, h = 0;
   if (!canvasNative::imagePixels(image, px, w, h, false, flipY)) return false;
+  const bool sub = canSubImage && w == width && h == height;
   width = w;
   height = h;
-  return upload(px, srgb, w, h);
+  return upload(px, srgb, w, h, sub);
 }
+void setUnpackFlipY(bool /*flipY*/) {}
 
 /** which driver draws ("Mali-G52 (Panfrost)", "llvmpipe" …): for the tools' output */
 std::string rendererName() {
@@ -240,8 +247,9 @@ bool createContext(const std::string&, int, int, const ContextOptions&) { return
 bool hasContext() { return false; }
 void resizeDrawingBuffer(int, int) {}
 uint32_t screenFramebuffer() { return 0; }
-bool texImageCanvas(int, bool, bool, int&, int&) { return false; }
-bool texImageImage(int, bool, bool, int&, int&) { return false; }
+bool texImageCanvas(int, bool, bool, int&, int&, uint32_t, bool) { return false; }
+bool texImageImage(int, bool, bool, int&, int&, uint32_t, bool) { return false; }
+void setUnpackFlipY(bool) {}
 std::string rendererName() { return "none"; }
 bool savePng(const std::string&, int, int, int) { return false; }
 

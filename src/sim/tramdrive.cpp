@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/tramdrive.ts @ v1.7.7
+/**
+ * @file src/sim/tramdrive.cpp
+ * @brief Implementation of player tram longitudinal traction/braking physics,
+ *        pantograph/door/switch operations, autonomous "drive here" controller,
+ *        300 m lookahead scanner, and track placement utilities.
+ */
 #include "sim/tramdrive.h"
 
 #include <algorithm>
@@ -27,6 +33,11 @@ TramDriver::TramDriver(RailTraffic& railIn, RailVehicle& vIn, World& world, Sign
   v.player = true;
 }
 
+/**
+ * Commands pantograph up/down toggle. Dropping the pantograph while drawing
+ * significant traction current (`lever > 0.05` and `v > 0.5 m/s`) under a live
+ * overhead wire emits a `"tramPantoLoad"` arcing fault.
+ */
 void TramDriver::togglePanto(std::vector<TramEvent>& events) {
   if (pantoUp && powered() && wired() && lever > 0.05 && v.speed > 0.5) events.push_back(TramEvent{"tramPantoLoad", "minor", {}});
   pantoUp = !pantoUp;
@@ -38,6 +49,13 @@ bool TramDriver::atUnservedStop() const {
   return here && !(lastAt_ && lastAt_->path == here->path && lastAt_->mark == here->mark);
 }
 
+/**
+ * Opens or closes passenger doors while stationary (`v.speed <= 0.1 m/s`).
+ * Opening at a stop mark (`[-STOP_PAST, +STOP_BEFORE]`) selects platform door
+ * side via `RailNetwork::stopDoorSide()` and draws random alighting `[0..5]`
+ * and boarding `[0..6]` counts; opening away from a stop logs `"tramStopPlace"`,
+ * and closing with remaining passengers logs `"tramDoorsEarly"`.
+ */
 void TramDriver::toggleDoors(std::vector<TramEvent>& events) {
   if (v.speed > 0.1) return;
   if (!doorsOpen) {
@@ -61,6 +79,11 @@ void TramDriver::toggleDoors(std::vector<TramEvent>& events) {
   boarding = alighting = 0;
 }
 
+/**
+ * Reverses driving cab to the opposite end of the consist (`RailTraffic::changeEnds`).
+ * Requires standing (`< 0.5 m/s`), doors fully shut, and clear track behind;
+ * zeroes controller/switch request/active goal and refreshes lookahead in the new direction.
+ */
 bool TramDriver::changeEnds() {
   if (!canChangeEnds() || !rail.changeEnds(v)) return false;
   lever = 0;
@@ -82,6 +105,11 @@ bool TramDriver::changeEnds() {
   return true;
 }
 
+/**
+ * Plans a track route to `(path, s)` via `RailTraffic::wayTo()`, automatically
+ * changing ends if standing with closed doors and the target is only reachable
+ * in the opposite direction (rolling back `changeEnds()` if neither way reaches it).
+ */
 bool TramDriver::setGoal(int path, double s) {
   if (path < 0 || path >= static_cast<int>(rail.net.paths.size())) return false;
   const auto wayThere = [this, path, s]() -> std::optional<std::vector<PathDir>> {
@@ -117,6 +145,17 @@ std::optional<PathMark> TramDriver::findStop() const {
   return std::nullopt;
 }
 
+/**
+ * Autonomous demonstration / "drive here" speed & door controller (call before `step()`).
+ *
+ * Computes the minimum safe target velocity across:
+ *  - road/line speed limit (`limit / 3.6 - 0.6 m/s`) and curve profile (`A.curve - 0.3`),
+ *  - kinematic stopping curves `sqrt(2 * b * max(0, d - margin))` at `b = 0.55 * TRAM.brake`
+ *    for the next unserved stop, red/amber junction signals, active `goal` point,
+ *    and ahead vehicles/pedestrians (`5 m` standoff).
+ * Applies proportional controller `lever = clamp((target - v) * 0.8, -1, +1)` and
+ * automatically manages doors at stops and hybrid pantograph lowering `40 m` before wire end.
+ */
 void TramDriver::drive(std::vector<TramEvent>& events) {
   const Ahead& A = ahead;
   emergency = false;
@@ -165,6 +204,14 @@ void TramDriver::drive(std::vector<TramEvent>& events) {
   if (target < 0.15 && v.speed < 0.3) lever = -0.5;
 }
 
+/**
+ * Selects the outgoing track piece at the end of `(path, dir)`:
+ *  - When `wish == 0`: follows active `goal->route`, then assigned line (`lineNext`),
+ *    else straightest continuation (`ways[0]`).
+ *  - When `wish != 0` (`+1` left, `-1` right): picks the branch maximizing
+ *    `turn * wish`, where `turn = atan2(-(hx*dz - hz*dx), hx*dx + hz*dz)` over up
+ *    to 3 outgoing vertices (`+` = left turn).
+ */
 std::optional<PathDir> TramDriver::choose(int path, int dir) const {
   const RailNetwork& net = rail.net;
   const std::vector<RailNetwork::Way> ways = net.waysOn(path, dir, v.consist->tracks);
@@ -210,6 +257,22 @@ std::optional<PathDir> TramDriver::choose(int path, int dir) const {
   return PathDir{best->path, best->dir};
 }
 
+/**
+ * Executes one tram simulation step of duration `dt` (s):
+ *  1. Updates switch choice into `v.plan` while more than `8 m` before the switch point.
+ *  2. Slews doors (`DOOR_TIME = 1.6 s`) and pantograph (`3.0 s` up / `1.5 s` down),
+ *     emitting `"tramPantoWireEnd"` if leaving an electrified section with `panto > 0.5`.
+ *  3. Integrates 1D longitudinal velocity:
+ *     - Traction: `(lever * driven / mass) * min(accel, accel * powerFrom / max(v, 1))`
+ *       when `powered()`, blocked above `TRAM.vmax` or while `doorsOpen`.
+ *     - Braking: `-TRAM.emergency` (`2.8 m/s^2`) or `lever * TRAM.brake` (`1.6 m/s^2`).
+ *     - Grade resistance: `-9.81 * clamp((yFront - yBack10m) / 10, -0.1, 0.1)`.
+ *     - Rolling + air drag: `-(TRAM.roll + TRAM.air * v^2)`; clamps non-negative speed.
+ *  4. Checks `rail.clearAhead()` so the player tram stops cleanly `0.05 m` short of
+ *     ahead rail vehicles or pedestrians (emitting `"crash"` if speed exceeded `1 m/s`),
+ *     advances along the track (`rail.advance`), updates car poses (`rail.place`),
+ *     ticks passenger exchange (`1.1..1.9 s` per person), and refreshes `look()`.
+ */
 void TramDriver::step(double dt, std::vector<TramEvent>& events) {
   const RailNetwork& net = rail.net;
   // --- the way on at the next switch: asked for until a few metres before it, then set
@@ -294,6 +357,16 @@ void TramDriver::step(double dt, std::vector<TramEvent>& events) {
   look(dt, events);
 }
 
+/**
+ * Scans up to `300 m` ahead along planned/chosen track pieces in `3 m` steps to
+ * populate `ahead` (`stop`, `curve`, `switchIn`, `signalIn`/`signal`, `wireEndIn`,
+ * `goal`, `vehicle`) and evaluates live BOStrab/StVO compliance:
+ *  - Street speed limit (`World::surfaceAt` edge max, capped at `70 km/h`) with
+ *    `+5 km/h` tolerance, `2 s` grace, and `8 s` cooldown (`"speed"`).
+ *  - Local curve speed cap overrun `v > cap + 2.5 m/s` (`"tramCurve"`).
+ *  - Passing a signalized road junction within `1.5 m` on red/red-amber (`"redLight"`).
+ *  - Passing an unserved stop by more than `STOP_PAST + 4 = 8 m` (`"tramStopMissed"`).
+ */
 void TramDriver::look(double dt, std::vector<TramEvent>& events) {
   const RailNetwork& net = rail.net;
   Ahead& A = ahead;
@@ -416,6 +489,11 @@ void TramDriver::look(double dt, std::vector<TramEvent>& events) {
   }
 }
 
+/**
+ * Projects `(x, z)` onto the closest track segment of matching `kinds` within
+ * `reach` (m). Uses fixed running direction `p.way` on double tracks, or aligns
+ * with heading `yaw` (`0` = North `-Z`) on bidirectional single tracks.
+ */
 std::optional<TrackSpot> nearestTrack(const RailTraffic& rail, double x, double z, double reach, const std::vector<int>& kinds, double yaw) {
   const RailNetwork& net = rail.net;
   std::optional<TrackSpot> best;
@@ -442,6 +520,11 @@ std::optional<TrackSpot> nearestTrack(const RailTraffic& rail, double x, double 
   return best;
 }
 
+/**
+ * Spawns a consist of configuration `set` at `at`, searching outward along the
+ * same track piece in alternating `+-5 m` offsets up to `search` (m) until a
+ * spot with at least `1.0 m` clearance (`!rail.overlaps(*v, 1.0)`) is found.
+ */
 RailVehicle* placeFree(RailTraffic& rail, const TrackSpot& at, const TramSet& set, double search) {
   const RailPath& p = rail.net.paths[static_cast<size_t>(at.path)];
   for (double off = 0; off <= search; off += 5) {
@@ -458,6 +541,11 @@ RailVehicle* placeFree(RailTraffic& rail, const TrackSpot& at, const TramSet& se
   return nullptr;
 }
 
+/**
+ * Finds the best starting stop mark near `(x, z)` on matching track `kinds`,
+ * prioritizing stops matching `name` (penalizing mismatched names by `+5000 m`)
+ * and resolving travel direction from `way`, assigned lines, or right-side platform.
+ */
 std::optional<TramStart> tramStart(const RailTraffic& rail, double x, double z, const std::vector<int>& kinds, const std::string& name) {
   const RailNetwork& net = rail.net;
   std::optional<TramStart> best;

@@ -16,10 +16,13 @@
  */
 #pragma once
 
+#include <array>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "engine/engine.h"
+#include "platform/canvas.h"
 #include "render/car.h"
 #include "sim/racing.h"
 
@@ -35,11 +38,16 @@ class RaceTrackRenderer {
   /** Optional native Poly Haven cache directory override for real 1K/2K PBR track & Eifel terrain textures. */
   static void setPolyHavenDir(const std::string& dir);
 
-  /** Build the 3D Nürburgring circuit, Eifel hills and forest, grandstand, pit lane, gantry, and AI cars. */
+  /** Build the 3D Nürburgring circuit, Eifel hills and forest, grandstand, pit lane, gantry, marshals, and AI cars. */
   void build(const RacingSession& session);
 
-  /** Update start lights, 3D transforms/GLB/LOD for AI rivals, and textured drift smoke. */
+  /** Update start lights, digital timing board, 3D transforms/GLB/LOD for AI rivals, live skid marks, and volumetric drift smoke. */
   void update(const RacingSession& session, const Vehicle& v, double dt, double now);
+
+  /** Number of currently active volumetric tire smoke particles (for tests). */
+  int activeSmokeCount() const { return smokeLive_; }
+  /** Number of stamped live rubber skid-mark quads on the asphalt (for tests). */
+  int activeSkidQuadCount() const { return skidQuads_; }
 
   void clear();
 
@@ -48,33 +56,59 @@ class RaceTrackRenderer {
     double x = 0, y = 0, z = 0;
     double vx = 0, vy = 0, vz = 0;
     double age = 0.0;
-    double life = 1.4;
-    double size0 = 0.55;
-    double size1 = 2.4;
+    double life = 1.6;
+    double size0 = 0.65;
+    double size1 = 3.2;
     double rot = 0.0;
     double rotVel = 0.0;
+    double shade = 0.92;
+  };
+
+  struct WheelSkidPrev {
+    bool active = false;
+    double x = 0, y = 0, z = 0;
+    double rx = 1, rz = 0;
+    double alpha = 0.0;
   };
 
   void buildTrackLayers(const NuerburgringTrack& track);
   void buildBarriersAndMarkers(const NuerburgringTrack& track);
+  void buildMarshalPosts(const NuerburgringTrack& track);
   void buildEifelTerrainAndForest(const NuerburgringTrack& track);
   void buildStartComplex(const NuerburgringTrack& track);
   void buildSmokePool();
+  void buildSkidMarkPool();
   void updateSmokePool(const RacingSession& session, const Vehicle& v, double dt);
+  void updateSkidMarks(const RacingSession& session, const Vehicle& v);
+  void updateTimingBoard(const RacingSession& session, double now);
 
-  // Store both upper and lower LEDs for each of the 5 start light pods
+  // Store both LED lenses and additive glow halos for each of the 5 start light pods
   std::vector<std::vector<MaterialPtr>> startLightMats_;
+  std::vector<std::vector<MaterialPtr>> startLightHaloMats_;
+  std::unique_ptr<Canvas> timingBoardCanvas_;
+  TexturePtr timingBoardTex_;
+  std::string lastTimingText_;
+  double lastTimingUpdate_ = -10.0;
   std::vector<std::unique_ptr<CarExterior>> botCars_;
 
-  static constexpr int MAX_SMOKE = 180;
+  static constexpr int MAX_SMOKE = 280;
   std::vector<SmokeSlot> smokePool_;
   int smokeLive_ = 0;
   int smokeNext_ = 0;
   GeometryPtr smokeGeo_;
-  AttrPtr smokePos_, smokeSize_, smokeAlpha_, smokeRot_;
+  AttrPtr smokePos_, smokeSize_, smokeAlpha_, smokeRot_, smokeShade_;
   UniformPtr smokeViewH_;
   std::shared_ptr<Points> smokePoints_;
   double smokeAccum_ = 0.0;
+
+  static constexpr int MAX_SKID_QUADS = 720;
+  GeometryPtr skidGeo_;
+  AttrPtr skidPos_, skidCol_;
+  std::shared_ptr<Mesh> skidMesh_;
+  int skidQuads_ = 0;
+  int skidHead_ = 0;
+  std::array<WheelSkidPrev, 4> skidPrev_{};
+
   uint32_t rng_ = 0x99b32026u;
 };
 

@@ -83,6 +83,14 @@ class OffroadRenderer {
   size_t clipmapTriangles() const { return clipmapTriCount_; }
   /** Current active 3D clod count (for telemetry & tests). */
   int activeClods() const { return clodLive_; }
+  /** Current active 2D water wading wake / bow-foam count (for telemetry & tests). */
+  int activeWakes() const { return wakeLive_; }
+  /** Total live animatable roadside saplings built from `WinchAnchor::isSapling`. */
+  int saplingVisualCount() const { return static_cast<int>(saplings_.size()); }
+  /** Count of visually uprooted & tipped saplings with exposed root balls. */
+  int uprootedSaplingVisuals() const;
+  /** Count of placed Timber Loading Bay / Sawmill / Outpost delivery props. */
+  int deliveryStationPropCount() const { return deliveryPropCount_; }
 
   void clear();
 
@@ -120,14 +128,40 @@ class OffroadRenderer {
     bool isTire = false;
   };
 
+  struct SaplingVisual {
+    size_t anchorIndex = 0;
+    std::shared_ptr<Group> pivot;
+    std::shared_ptr<Mesh> rootBall;
+    double baseX = 0.0, baseY = 0.0, baseZ = 0.0;
+    double baseYaw = 0.0;
+    double height = 4.2;
+    double pullDirX = 0.0, pullDirZ = 1.0;
+    double fallProgress = 0.0;  // 0 = standing/bending, 1 = tipped onto mud with exposed root ball
+  };
+
+  struct WakeSlot {
+    double x = 0.0, y = 0.0, z = 0.0;
+    double dirX = 0.0, dirZ = -1.0;
+    double age = 0.0, life = 1.4;
+    double r0 = 0.55, r1 = 2.60;
+    float kind = 0.0f;  // 0 = concentric tire ripple ring, 1 = directional V-wake bow foam
+    float intensity = 1.0f;
+  };
+
   void syncTerrainMesh(OffroadTerrain& terrain, bool full);
   void buildClipmap(OffroadTerrain& terrain);
   void syncClipmap(OffroadTerrain& terrain, double focusX, double focusZ, bool force);
   void buildHorizonSkirt(const OffroadTerrain& terrain);
   void buildForestAndRocks(const OffroadTerrain& terrain);
+  void buildDeliveryStations(const OffroadTerrain& terrain);
   void buildLogBridges(const OffroadTerrain& terrain);
   void buildWater(const OffroadTerrain& terrain);
-  void buildFracturedIce();
+  void buildWakePool(bool snowy);
+  void updateWakePool(const OffroadSession& session, const Vehicle& v, double dt, double now);
+  void buildWinchVisuals();
+  void updateWinchVisuals(const OffroadSession& session, const Vehicle& v, double now);
+  void updateSaplings(const OffroadSession& session, const Vehicle& v, double dt, double now);
+  void buildFracturedIce(double waterY);
   void syncFracturedIce(OffroadTerrain& terrain);
   void buildClodPool(bool snowy);
   void updateClodPool(const OffroadTerrain& terrain, const std::vector<OffroadSprayEvent>& events, double dt);
@@ -166,6 +200,7 @@ class OffroadRenderer {
   std::shared_ptr<Mesh> waterMesh_;
   UniformPtr uWaterTime_;
   UniformPtr uWaterFlow_;
+  UniformPtr uIceWaterY_;
   GeometryPtr fracturedIceGeo_;
   std::shared_ptr<Mesh> fracturedIceMesh_;
   std::shared_ptr<InstancedMesh> iceFloesMesh_;
@@ -173,9 +208,31 @@ class OffroadRenderer {
   std::vector<double> iceFloePhase_;
 
   std::shared_ptr<Group> propsGroup_;
+  std::shared_ptr<Group> saplingGroup_;
+  std::vector<SaplingVisual> saplings_;
+  std::shared_ptr<Group> stationGroup_;
+  int deliveryPropCount_ = 0;
   std::shared_ptr<Group> cpGroup_;
+
+  // Multi-segment 3D catenary steel winch cable + active choker ring + reachable target preview ring
+  static constexpr int WINCH_SEGS = 16;
+  static constexpr int WINCH_SIDES = 6;
+  GeometryPtr winchCableGeo_;
   std::shared_ptr<Mesh> winchCable_;
   std::shared_ptr<Mesh> winchRing_;
+  MaterialPtr winchRingMat_;
+  std::shared_ptr<Mesh> winchPreviewRing_;
+  std::shared_ptr<Mesh> winchHookMarker_;
+
+  // Dynamic 2D water wading V-wake bow waves & concentric tire ripple rings (1 draw call)
+  static constexpr int MAX_WAKES = 96;
+  std::vector<WakeSlot> wakePool_;
+  int wakeLive_ = 0;
+  int wakeNext_ = 0;
+  double wakeSpawnAccum_ = 0.0;
+  GeometryPtr wakeGeo_;
+  std::shared_ptr<Mesh> wakeMesh_;
+  UniformPtr uWakeTime_;
 
   // 3D volumetric flung mud/snow clod pool (1 draw call, InstancedMesh)
   static constexpr int MAX_CLODS = 224;
@@ -205,6 +262,8 @@ class OffroadRenderer {
   float lastWheelCoat_ = 0.0f;
   float lastBodyCoat_ = 0.0f;
   bool lastCoatSnowy_ = false;
+  double lastChassisTwistRad_ = 0.0;
+  double lastTireSquish_ = 0.0;
 
   // Driving-school CabinCrew detached during off-road mode and saved driver eye point
   std::shared_ptr<Group> stashedCrew_;

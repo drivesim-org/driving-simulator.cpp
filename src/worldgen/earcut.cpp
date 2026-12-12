@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: earcut 3.2.4 (mapbox/earcut, ISC), src/earcut.js – without holes
+/**
+ * Implementation of Mapbox Earcut 3.2.4 polygon ear-clipping (`worldgen/earcut.h`).
+ *
+ * Algorithm stages inside `earcutLinked()`:
+ * 1. Normalizes input ring to clockwise winding in a circular doubly-linked `std::deque<Node>`.
+ * 2. When `vertices > 80`, indexes vertices along a 30-bit Morton Z-order curve (`zOrder()`,
+ *    `indexCurve()`) so `isEarHashed()` tests only reflex vertices inside the triangle's Z-range.
+ * 3. If slicing stalls, applies 3-tier recovery: `filterPoints()` (collinear/duplicate removal)
+ *    -> `cureLocalIntersections()` (self-crossing edge snipping) -> `splitEarcut()` (valid
+ *    internal diagonal split + recursive earcut).
+ */
 #include "worldgen/earcut.h"
 
 #include <algorithm>

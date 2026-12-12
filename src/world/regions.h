@@ -49,8 +49,12 @@ struct Region {
    * map.json (docs/EDITOR.md 3.6); their files are named relative to the region's folder ("patches/p-….fspatch.json")
    */
   std::vector<MapPatchJson> patches;
-  /** Seamless all-Germany world.json manifest URL (absolute, or relative to MAP_ASSETS_HF_URL). */
+  /** Seamless all-Germany / pan-Eurasia world.json manifest URL (absolute, or relative to MAP_ASSETS_HF_URL). */
   std::string worldUrl;
+  /** Optional projection identifier ("utm32n" | "lcc_eurasia"; empty defaults to utm32n). */
+  std::string projection;
+  /** Optional ISO-3166-1 alpha-2 country code ("DE", "PL", "RU", ...). */
+  std::string country;
   /** True when this region streams 16 x 16 km macro-cells via MacroWorldManager instead of static regional tar parts. */
   bool seamless = false;
 

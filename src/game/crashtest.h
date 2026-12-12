@@ -26,7 +26,7 @@ class ExpVehicleRig;
 class VehicleDamageRig;
 
 struct CrashTestConfig {
-  /** 'concreteWall' | 'offsetBarrier' | 'rigidPole' | 'oncomingCar' | 'oncomingTruck' | 'rampWall' | 'fluidBarrels' */
+  /** 'concreteWall' | 'offsetBarrier' | 'rigidPole' | 'sideTBone' | 'oncomingCar' | 'oncomingTruck' | 'rampWall' | 'fluidBarrels' */
   std::string obstacle = "concreteWall";
   /** Player vehicle launch speed (km/h, 10..300) */
   double vehicleSpeedKmh = 70.0;
@@ -87,10 +87,14 @@ class CrashTestSession {
   double obsHalfW_ = 1.6;
   double obsHalfL_ = 0.7;
   bool obsPole_ = false;
+  bool obsSideTBone_ = false;
   bool obsRamp_ = false;
   bool obsBarrels_ = false;
   bool obsOncoming_ = false;
   bool hitHandled_ = false;
+  double impactStopPen_ = 0.0;
+  double sideTrolleyX_ = -14.0;
+  double sideTrolleyVel_ = 0.0;
   double prevVDist_ = 0.0;
   double prevVLat_ = 0.0;
   double prevObsDist_ = 44.0;

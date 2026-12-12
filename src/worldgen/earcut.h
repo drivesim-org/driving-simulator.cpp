@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: earcut 3.2.4 (https://github.com/mapbox/earcut, ISC licence – NOTICE.md), src/earcut.js
 /**
- * Polygons cut into triangles, as the map's build cuts them: the build uses the npm package
- * earcut 3.2.4, the game's engine three.js's older copy (engine/curves.h, 3.0.2) – the two choose
- * other triangles for the same outline now and then, and a road made anew in the game is to be
- * the road of the map to the corner.
+ * Simple-polygon ear-clipping triangulator (`fs::gen::earcut`, Mapbox Earcut 3.2.4, ISC).
  *
- * Polygons without holes only (what the road mesher cuts: junction areas): the original's hole
- * bridging is not translated.
+ * Pipeline role & callers (4 source files):
+ * - Used by `worldgen/roadmesh.cpp` (junction carriageway polygons), `worldgen/buildings.cpp`
+ *   (building roof/footprint caps), and `editor/tools/building_roof.cpp`.
+ *
+ * Why a dedicated copy separate from `engine/curves.h`:
+ * - The offline map pipeline runs npm `earcut@3.2.4` whereas `engine/curves.h` mirrors
+ *   Three.js's older `earcut@3.0.2`. Keeping exact 3.2.4 semantics here guarantees editor-
+ *   regenerated junction/building meshes produce identical triangulation to baked map tiles.
+ * - Supports simple hole-free rings (no hole bridging), automatically activating 15-bit
+ *   Morton Z-order spatial hashing when `vertexCount > 80` for O(n log n) ear queries.
  */
 #pragma once
 

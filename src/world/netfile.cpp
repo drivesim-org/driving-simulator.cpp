@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/netfile.ts @ v1.7.7
-/** The road network of the whole map as one small file (see netfile.h). */
+/**
+ * Implementation of `net.bin.gz` `FSB1` packing/unpacking (`packNet`, `unpackNet`),
+ * `RouteGraph` expansion (`routeGraphOfNet`), and quarter-metre delta polyline decoding
+ * (`netPolyline`).
+ *
+ * Key conversions in `routeGraphOfNet()`:
+ * - `across[k]` decimetres (`u16`) -> metres (`float(across[k] / 10.0)`).
+ * - `waySpeed[w]` km/h (`u8`) -> travel time `len / clamp(speed / 3.6, 2.0, 36.0)` seconds.
+ * - Builds transposed reverse CSR (`firstIn`, `from`, `inTurn`) in linear time via counting sort.
+ */
 #include "world/netfile.h"
 
 #include <stdexcept>
@@ -58,6 +67,11 @@ std::vector<uint8_t> packNet(const NetData& d) {
   return packSections(header, sections);
 }
 
+/**
+ * Decode an `FSB1` `net.bin` buffer into `NetData` using zero-copy vector moves (`take()`)
+ * when section element types match. Handles empty new maps (`nodes == 0 && edges == 0`) where
+ * `packSections()` strips all empty arrays.
+ */
 NetData unpackNet(std::vector<uint8_t> buf) {
   UnpackedSections u = unpackSections(std::move(buf));
   NetHeader header;

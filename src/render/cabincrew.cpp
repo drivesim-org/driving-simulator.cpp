@@ -222,8 +222,8 @@ void CabinCrew::buildDualControls() {
   pedalBar->position.set(0.5 * (layout_.pedals.x + layout_.dualPedals.x), layout_.dualPedals.y + 0.12, layout_.dualPedals.z - 0.02);
   dualGroup_->add(pedalBar);
 
-  // Independent instructor rearview mirror (Zusatz-Innenspiegel) mounted on the upper-right passenger windshield
-  // via a visible suction cup + angled stalk, cleanly separated from the driver's main mirror at x = 0.0.
+  // Independent instructor rearview mirror (Zusatz-Innenspiegel) mounted on the passenger windshield
+  // via a flush suction cup + angled stalk, cleanly separated below-right from the main interior mirror.
   auto iMirror = make<Group>();
   iMirror->name = "dual:instructor_mirror";
   const Vector3 mPos = instructorMirrorPos();
@@ -238,26 +238,43 @@ void CabinCrew::buildDualControls() {
   iMirror->position.copy(mPos);
   iMirror->quaternion.setFromRotationMatrix(mBasis);
 
-  auto housing = make<Mesh>(boxGeometry(0.168, 0.054, 0.018), leather);
-  housing->position.set(0.0, 0.0, -0.010);
-  auto joint = make<Mesh>(sphereGeometry(0.009, 10, 8), leather);
-  joint->position.set(0.0, 0.008, -0.020);
-  // Stalk angles upward (+Y) and forward (-Z) directly from the ball joint into the windshield suction cup
-  auto stem = make<Mesh>(cylinderGeometry(0.0055, 0.007, 0.088, 8), leather);
-  stem->position.set(0.0, 0.044, -0.043);
-  stem->rotation.x = -0.58;
-  auto cup = make<Mesh>(cylinderGeometry(0.020, 0.025, 0.012, 14), leather);
-  cup->position.set(0.0, 0.081, -0.067);
-  cup->rotation.x = -0.92;
-  iMirror->add(housing, joint, stem, cup);
+  const double gw = instructorMirrorGlassW();
+  const double gh = instructorMirrorGlassH();
+  const double rimT = 0.0055;
+  const double rimD = 0.0045;
+  // Solid rear housing shell behind the recessed glass plane (z = -0.015 .. -0.001)
+  auto housing = make<Mesh>(boxGeometry(gw + rimT * 2.0, gh + rimT * 2.0, 0.014), leather);
+  housing->position.set(0.0, 0.0, -0.008);
+  // Crisp 4-sided raised bezel rim protruding +4.5 mm in front of the glass so the live reflection
+  // stays 100% recessed inside the physical frame with zero edge overflow from any viewing angle.
+  auto bezelTop = make<Mesh>(boxGeometry(gw + rimT * 2.0, rimT, rimD), leather);
+  bezelTop->position.set(0.0, (gh + rimT) * 0.5, rimD * 0.5 - 0.001);
+  auto bezelBot = make<Mesh>(boxGeometry(gw + rimT * 2.0, rimT, rimD), leather);
+  bezelBot->position.set(0.0, -(gh + rimT) * 0.5, rimD * 0.5 - 0.001);
+  auto bezelL = make<Mesh>(boxGeometry(rimT, gh, rimD), leather);
+  bezelL->position.set(-(gw + rimT) * 0.5, 0.0, rimD * 0.5 - 0.001);
+  auto bezelR = make<Mesh>(boxGeometry(rimT, gh, rimD), leather);
+  bezelR->position.set((gw + rimT) * 0.5, 0.0, rimD * 0.5 - 0.001);
 
-  // Flipped horizontal UVs matching Mirror's virtual camera render target
-  auto glassGeo = planeGeometry(0.155, 0.046);
+  auto joint = make<Mesh>(sphereGeometry(0.0085, 10, 8), leather);
+  joint->position.set(0.0, 0.006, -0.017);
+  // Compact articulated stalk rising upward (+Y) and forward (-Z) into the windshield suction cup
+  // (lands flush on the inner windshield glass at y ~ 1.258, z ~ -0.382, well below the roof header).
+  auto stem = make<Mesh>(cylinderGeometry(0.005, 0.0065, 0.062, 8), leather);
+  stem->position.set(0.0, 0.033, -0.028);
+  stem->rotation.x = -0.44;
+  auto cup = make<Mesh>(cylinderGeometry(0.019, 0.024, 0.010, 14), leather);
+  cup->position.set(0.0, 0.060, -0.036);
+  cup->rotation.x = -0.96;
+  iMirror->add(housing, bezelTop, bezelBot, bezelL, bezelR, joint, stem, cup);
+
+  // Flipped horizontal UVs matching Mirror's virtual camera render target, seated cleanly recessed inside the bezel
+  auto glassGeo = planeGeometry(gw, gh);
   glassGeo->setAttribute("uv", attr(std::vector<float>{1, 1, 0, 1, 1, 0, 0, 0}, 2));
   instructorMirrorMat_ = basic({.color = Color(instructorMirrorTex_ ? 0xffffff : 0x222830), .map = instructorMirrorTex_, .fog = false});
   auto glass = make<Mesh>(glassGeo, instructorMirrorMat_);
   glass->name = "dual:instructor_mirror_glass";
-  glass->position.set(0.0, 0.0, 0.001);
+  glass->position.set(0.0, 0.0, 0.0005);
   iMirror->add(glass);
   dualGroup_->add(iMirror);
 
@@ -518,7 +535,7 @@ bool CabinCrew::syncExpHuman(Figure& fig) {
             a.shoulderBaseQuat.copy(upper.baseQuat);
             a.elbowBaseQuat.copy(fore.baseQuat);
             a.upperLen = std::clamp(fore.basePos.length(), 0.22, 0.38);
-            a.lowerLen = 0.30;  // elbow to palm/grip center (UmbrellaPivot ~0.295 m)
+            a.lowerLen = 0.335;  // elbow to palm/rim grip center (0.335 * expScale 0.892 = 0.299 m anatomical reach)
             return a;
           };
           fig.glbArmL = bindGlbArm(fig.glbUpperArmL, fig.glbForearmL);

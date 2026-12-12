@@ -1,26 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 2.6 (lane t): the detailed materials of imported assets – the normal map, the roughness / metalness and the
- * occlusion of a picture (Poly Haven's "nor_gl" and "arm" maps; a glTF model's normal, metallic-roughness and
- * occlusion textures) drawn by the engine's standard material.
+ * @file skinmat.h
+ * On-demand PBR-like material upgrade (`fs::skinmat`) for imported Poly Haven
+ * textures, glTF assets, landmarks, vehicles, and detailed procedural parts.
  *
- * The engine draws MeshStandardMaterial as Phong (engine.h `phong`): so does this.  A material made here is the plain
- * one (Lambert with its colour picture) until the detailed materials are on; then it is Phong with a patch of its
- * shader (as the original's onBeforeCompile):
+ * Architectural role and caller integration:
+ *  - Engine core renders standard scene geometry using `Lambert` and `Phong`
+ *    materials (`engine/engine.h`). Callers (`engine/gltf.cpp`, `render/assetmodels.cpp`,
+ *    `render/vehiclestream.cpp`, `render/landmarks.cpp`, `render/damage.cpp`,
+ *    `render/offroad.cpp`, `render/tuningkit.cpp`, and `ui/editor/`) construct
+ *    materials through `skinmat::make(plain, mapsFactory)`.
+ *  - When detailed materials are OFF (default on mobile/phone devices, or disabled
+ *    by the player), `make()` returns a plain `Lambert` material and never invokes
+ *    `mapsFactory`, so secondary normal/ARM textures are neither fetched nor decoded.
+ *  - When detailed materials are ON (default on desktop), the material is upgraded
+ *    in place to `MaterialType::Phong` with an `fspbr*` `ShaderPatch` injecting:
+ *      1. Tangent-free screen-space normal mapping (`dFdx`/`dFdy` cotangent frame
+ *         `fsTangentFrame`, since imported/procedural meshes carry no vertex tangents);
+ *      2. Channel-packed ARM sampling (R = ambient occlusion, G = roughness,
+ *         B = metalness) multiplied by scalar factors (`fsPbr`);
+ *      3. Direct Trowbridge-Reitz GGX + Smith-Schlick visibility + Kulla-Conty
+ *         multi-scattering (`RE_Direct_FsSkin`, overriding Three.js `RE_Direct`);
+ *      4. Analytical cubemap-free IBL indirect specular from the scene's hemisphere
+ *         and directional lights (preventing metallic surfaces from turning black
+ *         without an environment map — issue #10) plus subtle clearcoat grazing
+ *         sheen on smooth non-metallic paint (`allowNoMap = true`).
+ *  - Toggling `setDetailed()` / `setPhone()` / `forgetDetailed()` mutates every
+ *    live material tracked in the internal weak-pointer registry in place so
+ *    existing scene meshes switch immediately without rebuilding geometry.
  *
- *  - the normal map bends the surface's normal, in the frame of the picture's u and v worked out from the screen's
- *    derivatives (three.js `getTangentFrame` – models and the game's meshes carry no tangents);
- *  - the roughness (the ARM map's green × the material's factor) sets how wide and how bright the highlight is – a
- *    Blinn-Phong lobe of the same width as the standard material's – and the metalness (blue) what colour it has and
- *    how much of the diffuse colour is left; a metal reflects the sky's light in place of the surroundings the game
- *    has no picture of (no environment map: without it a metal was black – issue #10);
- *  - the occlusion (red) darkens the light of the sky.
- *
- * On or off is the player's setting (kept on the device; until they say: on on a desktop, off on a phone – the maps
- * are three more pictures per asset in the picture's memory).  Switching re-makes every material made here in
- * place: what is drawn with them follows at once; while off, the maps are not even decoded.
- *
- * (New in 2.6: there is no file of the original.)
+ * (New in 2.6: no TypeScript original.)
  */
 #pragma once
 
@@ -30,43 +39,68 @@
 
 namespace fs::skinmat {
 
+/**
+ * Secondary PBR map bindings and scalar factors returned lazily by the
+ * `maps` callback passed to `skinmat::make()`.
+ */
 struct Maps {
-  /** the normal map (plain numbers; null: none) */
+  /** Tangent-space normal map in linear data space (Poly Haven `nor_gl` or glTF normalTexture; null if none). */
   TexturePtr normal;
-  /** occlusion (red), roughness (green), metalness (blue) in one picture (null: none – the factors alone) */
+  /**
+   * Channel-packed PBR texture: R = ambient occlusion, G = roughness, B = metalness
+   * (matches both Poly Haven `arm` and glTF `metallicRoughness` / packed occlusion layout;
+   * null to drive shading solely from scalar `roughness` and `metallic`).
+   */
   TexturePtr arm;
-  /** is the picture's red channel its occlusion? (a glTF model says so by naming the picture as its occlusion texture) */
+  /** True if `arm`'s red channel carries valid ambient occlusion (glTF sets this when occlusionTexture shares the map). */
   bool occlusion = false;
-  /** a glTF model's pictures (their first row is v = 0): the normal map's green points the other way */
+  /**
+   * True for glTF textures whose image origin has row 0 at `v = 0` (top-down UV
+   * convention): sets `fsNormalScale.y = -1` to flip the tangent-space normal green channel.
+   */
   bool gltf = false;
+  /** Scalar roughness multiplier in [0, 1] (multiplied with `arm.g`, clamped to >= 0.045 in GLSL). */
   double roughness = 1;
+  /** Scalar metalness multiplier in [0, 1] (multiplied with `arm.b`). */
   double metallic = 0;
-  /** allow PBR shading even when the material has no colour texture (e.g. painted/chrome vehicle parts) */
+  /**
+   * Allow upgrading to the PBR shader even when `Material::map` is null (used for
+   * untextured glossy car paint, chrome trim, and bare metal parts in `vehiclestream.cpp`,
+   * `damage.cpp`, and `tuningkit.cpp`). Texture-dependent normal/ARM lookups are still
+   * disabled automatically when `Material::map` is absent because `vMapUv` is unavailable.
+   */
   bool allowNoMap = false;
 };
 
+/** `localStorage` persistence key for the player's explicit detailed-materials toggle (`"1"` / `"0"`). */
 inline constexpr const char* DETAIL_KEY = "fahrsim2.editor.detail";
 
-/** Are the detailed materials drawn? */
+/** Return whether detailed PBR materials are currently active (explicit player choice, else `!phone`). */
 bool detailed();
-/** Has the player said so themselves on this device (false: the device's default is in force)? */
+/** Return true if the player has explicitly saved a choice in `localStorage` (false = device default active). */
 bool detailedChosen();
-/** The device's default: on, but on a phone (told once by the game; until then: on). */
+/** Inform `skinmat` whether the host is a mobile/phone device (defaults detailed materials OFF unless overridden). */
 void setPhone(bool phone);
-/** The player's choice from now on (kept on the device); every material made here follows. */
+/** Persist the player's detailed-materials preference (`"1"`/`"0"`) and immediately upgrade/downgrade all live materials. */
 void setDetailed(bool on);
-/** The device's default again. */
+/** Clear the saved preference in `localStorage` and revert live materials to the device default (`!phone`). */
 void forgetDetailed();
 
 /**
- * A material for an imported asset: `plain` as lambert() would make it; `maps` is asked for its maps when (and only
- * when) the detailed materials are on – null, or one that has neither a normal map nor an ARM map nor factors that
- * would show: the plain material stays.  A material without a colour picture stays plain too (the maps lie on its uv).
+ * Create a material that starts as plain `Lambert(plain)` and transparently
+ * upgrades to GGX PBR `Phong + ShaderPatch` whenever `detailed()` is true.
+ *
+ * @param plain  Base `MaterialParams` (colour, diffuse `map`, opacity, side, etc.).
+ * @param maps   Lazy factory queried only while `detailed()` is true. Returning a
+ *               `Maps` with no normal map, no ARM map, and matte dielectric factors
+ *               (`roughness >= 0.999 && metallic <= 0.001`) leaves the material plain
+ *               Lambert. Also stays plain if `plain.map == nullptr` and `!maps.allowNoMap`.
+ * @return Shared `MaterialPtr` tracked weakly so runtime toggles update it in place.
  */
 MaterialPtr make(const MaterialParams& plain, std::function<Maps()> maps);
-/** Is a material drawn in detail just now (tests)? */
+/** Diagnostic/test helper: true if `m` currently carries an active `fspbr*` Phong shader patch. */
 bool isDetailed(const Material& m);
-/** How many materials made here are alive (tests). */
+/** Diagnostic/test helper: count of non-expired materials currently registered with `skinmat`. */
 size_t alive();
 
 }  // namespace fs::skinmat

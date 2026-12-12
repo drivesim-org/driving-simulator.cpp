@@ -99,8 +99,9 @@ GeometryPtr detailedCar(double len, double wid, double hgt, bool van) {
   return g;
 }
 
-constexpr size_t MAX_EXP_PARKED = 80;
-constexpr double EXP_PARKED_RADIUS = 160.0;
+constexpr size_t MAX_EXP_PARKED = 48;
+constexpr double EXP_PARKED_RADIUS = 120.0;
+constexpr double EXP_PARKED_SHADOW_RADIUS = 65.0;
 constexpr double REBUILD_MOVE_DIST = 8.0;
 
 std::string lowerStr(std::string_view s) {
@@ -343,7 +344,8 @@ void ParkedCarRenderer::buildAssetTemplate(const std::string& assetId, const Loa
       ParkedMergeBuf b;
       b.wantUv = (mat.map != nullptr || mat.alphaMap != nullptr || mat.emissiveMap != nullptr || mat.patch != nullptr);
       b.wantCol = mat.vertexColors;
-      b.castShadow = !mat.transparent;
+      // Glass, chrome, lights and decals skip the shadow map; opaque body paint & shell cast shadows.
+      b.castShadow = false;
       it = extraBatches.emplace(&mat, std::make_pair(mesh.material, std::move(b))).first;
     }
     it->second.second.append(*mesh.geometry, xf, nullptr);
@@ -462,13 +464,21 @@ void ParkedCarRenderer::remove(const LoadedTile& tile) {
 }
 
 void ParkedCarRenderer::update(double x, double z) {
-  for (auto& entry : perTile_) {
-    TileCars& p = entry.second;
-    const bool near = detail && std::hypot(p.cx - x, p.cz - z) < 380;
-    for (size_t i = 0; i < p.meshes.size(); i++) {
-      const size_t kind = static_cast<size_t>(p.kinds[i]);
-      const GeometryPtr& geo = near ? detailed_[kind] : simple_[kind];
-      if (p.meshes[i]->geometry != geo) p.meshes[i]->geometry = geo;
+  const double pdx = x - procX_;
+  const double pdz = z - procZ_;
+  if (procTileRev_ != tileRev_ || procDetail_ != detail || (pdx * pdx + pdz * pdz) > 16.0) {
+    procTileRev_ = tileRev_;
+    procDetail_ = detail;
+    procX_ = x;
+    procZ_ = z;
+    for (auto& entry : perTile_) {
+      TileCars& p = entry.second;
+      const bool near = detail && std::hypot(p.cx - x, p.cz - z) < 380;
+      for (size_t i = 0; i < p.meshes.size(); i++) {
+        const size_t kind = static_cast<size_t>(p.kinds[i]);
+        const GeometryPtr& geo = near ? detailed_[kind] : simple_[kind];
+        if (p.meshes[i]->geometry != geo) p.meshes[i]->geometry = geo;
+      }
     }
   }
   // 3.0.0: GPU-instanced 3D GLB parked cars (only when detail && experimentalModels)
@@ -558,9 +568,11 @@ void ParkedCarRenderer::update(double x, double z) {
     ensurePoolCapacity(assetId, pool, n);
 
     int instIdx = 0;
+    double nearestDist2 = 1e18;
     for (const Cand* c : list) {
       auto tit = perTile_.find(*c->tileKey);
       if (tit == perTile_.end() || c->slotIdx >= tit->second.slots.size()) continue;
+      if (c->dist2 < nearestDist2) nearestDist2 = c->dist2;
       ParkedSlot& sl = tit->second.slots[c->slotIdx];
       paintCol.setHex(sl.paintHex);
       for (size_t pi = 0; pi < pool.meshes.size(); pi++) {
@@ -577,10 +589,12 @@ void ParkedCarRenderer::update(double x, double z) {
       }
       instIdx++;
     }
+    const bool nearShadow = nearestDist2 <= EXP_PARKED_SHADOW_RADIUS * EXP_PARKED_SHADOW_RADIUS;
     for (size_t pi = 0; pi < pool.meshes.size(); pi++) {
       InstancedMesh& pm = *pool.meshes[pi];
       pm.count = instIdx;
       pm.visible = instIdx > 0;
+      pm.castShadow = pool.tplParts[pi].castShadow && nearShadow;
       if (instIdx > 0) {
         pm.instanceMatrix->needsUpdate();
         if (pool.tplParts[pi].isPaint && pm.instanceColor) pm.instanceColor->needsUpdate();

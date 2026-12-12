@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/ui/touchstick.ts @ v1.7.7
 /**
- * A stick on the screen for the left thumb – walking the classic way (and
- * tap to walk: game/walkmodes.ts), and flying the free camera
- * (game/flycam.ts).  It stands in for W A S D: pushed up it goes forwards,
- * to the side it steps or flies sideways, and springs back to the middle
- * when let go.  Beside it: the runner's button (running on or off) when
- * walking, the buttons for up and down when flying.
+ * A floating dynamic virtual thumbstick on the left side of the screen –
+ * walking the classic way (and Tap-to-Walk 2.0: game/walkmodes.h), and flying
+ * the free camera (game/flycam.h).
  *
- * While it is shown, the pedals, the steering bar and the buttons of the
- * gears, the indicators and the parking brake – of no use on foot or to a
- * camera – are hidden (the class `stickmode` on the game's #ui element); the
- * right half of the picture is left to look round with a finger (as
- * before: input/input.h).
+ * DriveSim 3.0.0 upgrades:
+ *  - Floating dynamic anchor: touching anywhere in the left touch zone
+ *    immediately centers the virtual stick under the thumb and smoothly
+ *    returns to rest on release.
+ *  - Continuous analog walk -> jog -> sprint radial zones with visual ring
+ *    feedback.
+ *  - Upward drag sprint lock: dragging firmly upward past the top rim locks
+ *    sprint on hands-free; pulling back or tapping the runner button releases.
  *
- * Also here: a small badge that says something for a moment (the flying
- * camera's speed, when the wheel or a pinch changes it).
+ * While shown, driving pedals/steering/gears are hidden (`stickmode` on #ui),
+ * leaving the right half of the picture free for look gestures.
  */
 #pragma once
 
@@ -45,9 +45,17 @@ class TouchStick {
   /** Say something for a moment (the flying camera's speed). */
   void badge(const std::string& text, double ms = 1400);
 
+  /** 3.0.0 telemetry for HUD/tests: floating state, sprint lock, active radial zone (0=idle, 1=walk, 2=jog, 3=sprint). */
+  bool isFloating() const { return floating_; }
+  bool isSprintLocked() const { return sprintLocked_; }
+  int radialZone() const { return zone_; }
+  double anchorX() const { return anchorX_; }
+  double anchorY() const { return anchorY_; }
+
  private:
   dom::El root;
   Input& input;
+  dom::El zone;
   dom::El pad;
   dom::El knob;
   dom::El run;
@@ -57,7 +65,17 @@ class TouchStick {
   double badgeUntil = 0;
   StickUse use = std::nullopt;
   int finger = -1;
+  bool floating_ = false;
+  double anchorX_ = 0;
+  double anchorY_ = 0;
+  double activeRad_ = 75.0;
+  bool dragSprint_ = false;
+  bool preDragRun_ = false;
+  bool sprintLocked_ = false;
+  int zone_ = 0;
 
+  void updateFromOffset(double dx, double dy, double rad);
+  void updateZoneClasses(int z);
   void centre();
 };
 

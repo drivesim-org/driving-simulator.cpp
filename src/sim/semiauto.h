@@ -43,7 +43,7 @@ struct SemiAutoState {
   double reqDecel = 0;
   /** lateral offset from lane center (m; + right of center) */
   double latOffset = 0;
-  /** dominant assist reason: '' | 'lane' | 'edge' | 'turn' | 'curve' | 'obstacle' | 'limit' | 'overspeed' */
+  /** dominant assist reason: '' | 'lane' | 'edge' | 'turn' | 'curve' | 'obstacle' | 'signal' | 'limit' | 'overspeed' */
   std::string reason;
   /** 2.7.2: planned world-space trajectory ahead (x, z) sampled every ~2.5 m for 3D guide & schematic radar */
   std::vector<std::array<double, 2>> planPath;

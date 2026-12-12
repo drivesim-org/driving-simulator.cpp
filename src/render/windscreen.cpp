@@ -11,16 +11,27 @@
 #include "render/fleet.h"
 #include "render/truck.h"
 
+/**
+ * @file windscreen.cpp
+ * Implementation of windscreen overlay mesh extraction (`findGlass`), procedural
+ * raindrop/blur/snow/wiper GLSL shader, and clean-background capture (`WindscreenView`).
+ */
 namespace fs {
 
 namespace {
 
-/** how far inside the glass the mesh lies (m) */
+/**
+ * Inward normal offset (metres) placing the weather overlay 14 mm inside the
+ * vehicle's physical windscreen glass so interior A-pillars, dashboard, and
+ * steering wheel cleanly depth-occlude the effect without coplanar z-fighting.
+ */
 constexpr double INSET = 0.014;
 
 /**
- * Rows of points across the glass, foot to top (each row left → right as the
- * driver sees it), as a mesh: u across, v up.  `inward`: the way into the cab.
+ * Triangulate a regular grid of surface points `rows` (bottom to top, left to
+ * right as seen from the driver's seat) displaced by `inward * INSET`.
+ * Assigns normalized `[0, 1]^2` UVs (`u` left-to-right, `v` bottom-to-top)
+ * matching the `Windscreen` simulation grid (`48 x 24`) and wiper pivot space.
  */
 GeometryPtr sheet(const std::vector<std::vector<Vector3>>& rows, const Vector3& inward) {
   std::vector<float> pos;
@@ -48,7 +59,12 @@ GeometryPtr sheet(const std::vector<std::vector<Vector3>>& rows, const Vector3& 
   return g;
 }
 
-/** The car's windscreen: from the cowl up to the roof's front edge, a little narrower than the body. */
+/**
+ * Construct a crowned 3x2 windscreen surface for `PlayerCar` directly from its
+ * `CarShell` dimensions (`cowlY`/`cowlCrownY` at `zCowl` up to `roofY` at `zRoofFront`).
+ * Horizontally narrowed by `k = 0.93` to stay cleanly inside the A-pillars; computes
+ * the raked inward normal `(0, -dz, dy)` oriented toward `+Z` (the cabin).
+ */
 GlassShape carGlass(const CarShell& sh) {
   const double hw = sh.halfWidth;
   // (kept clear of the A pillars standing on its edges)
@@ -81,7 +97,33 @@ RenderTargetPtr ensureTarget(RenderTargetPtr t, int w, int h) {
   return next;
 }
 
-// (the original's ShaderMaterial, as it is written there)
+/**
+ * Windscreen overlay vertex and fragment shaders (`VERT`, `FRAG`).
+ *
+ * Fragment shading stages (operating in metric glass coordinates `p = vUv * uSize`):
+ *  1. State & generation lookup: reads linearly filtered `uState` (R=film, G=snow,
+ *     B=dirt+smear, A=drop density) and nearest-filtered integer wipe count `gen`
+ *     from `uGen`. Incrementing `gen` on every wiper sweep shifts the hash seeds in
+ *     `drops()` and flake placement so new precipitation spawns in fresh positions.
+ *  2. Three-layer procedural raindrops (`drops()`):
+ *     - Two static circular layers (`9 mm` and `5.5 mm` cells, scaled by `1 - 0.8*uRun`);
+ *     - One wind-advected streaking layer (`12 mm` cells offset by `-uFlow`, elongated
+ *       vertically by `stretch = (0.75, 1 + 1.6*uRun)` as vehicle speed rises).
+ *     Each droplet outputs its lens slope `xy = (d / r) * mask` and coverage `z`.
+ *  3. Refraction & 9-tap rotated disc blur (`behind()`):
+ *     Offsets screen UV `sp = gl_FragCoord.xy / uRes` by `-n * 0.022` (inverting the
+ *     image through each convex droplet lens) and averages 1 center + 8 aspect-corrected
+ *     golden-ratio-distributed taps rotated per-pixel by `hash(gl_FragCoord.xy)` with
+ *     blur radius `(film*16 + grime*7 + snow*10 + dm*2) / uRes.y`.
+ *  4. Water veil, arc-shaped dry-wiper grime (`sin(length(p - uArm0.xy) * 1500)`),
+ *     and internal droplet caustics (lower-edge bright refraction + top-edge glint).
+ *  5. Snow cover: combines discrete 6 mm hashed flakes with 3 cm value-noise patches
+ *     that coalesce continuously as `snow` rises, tinted by daylight `uLight`.
+ *  6. Analytic anti-aliased wiper arms & blades (`wiper()`): evaluates exact distance
+ *     to each arm ray from `arm.xy` at angle `arm.z` (`fwidth(off)` anti-aliasing),
+ *     drawing a 7 mm bar from `0..rOut` and an 11 mm rubber blade from `rIn..rOut`.
+ *     Parked wipers pass `arm.w = 0`, letting the vehicle's own 3D parked blades show.
+ */
 const char* const VERT = R"GLSL(
 varying vec2 vUv;
 void main() {
@@ -216,6 +258,15 @@ constexpr int STATE_ROWS = 24;
 
 }  // namespace
 
+/**
+ * Locate or synthesize the windscreen `GlassShape` for `model`.
+ *
+ * For non-car, non-tram vehicles, walks all child meshes sharing the global
+ * `GLASS()` material, transforms their bounding boxes into `root`-local space,
+ * and picks the largest thin (`dz <= 0.12 m`), wide (`w >= 0.6 m`) front pane
+ * positioned at least `0.2 m` ahead of `model.eye` and straddling `eye.y`,
+ * inset 2 cm from frame edges and +1 cm toward the cabin.
+ */
 std::optional<GlassShape> findGlass(VehicleModel& model) {
   if (auto* car = dynamic_cast<PlayerCar*>(&model)) return carGlass(car->exterior.shell);
   Group& root = *model.root;
@@ -250,6 +301,18 @@ std::optional<GlassShape> findGlass(VehicleModel& model) {
   return flatGlass(b.min.x + 0.02, b.max.x - 0.02, b.min.y + 0.02, b.max.y - 0.02, b.max.z + 0.01);
 }
 
+/**
+ * Initialize the reusable `48 x 24` simulation data textures and `ShaderMaterial`.
+ *
+ * Texture filter invariants:
+ *  - `stateTex_` uses `Filter::Linear` so film/snow/grime transitions smoothly across cells.
+ *  - `genTex_` MUST use `Filter::Nearest`: interpolating integer generation IDs
+ *    between adjacent cells would produce spurious intermediate hash seeds along
+ *    wiper sweep boundaries.
+ *  - Material sets `transparent = true`, `depthWrite = false`, `fog = false`,
+ *    and `toneMapped = false` because `uBg` is already converted via `sRGBTransferOETF`
+ *    inside `fragment()` and blended directly onto the final cockpit view.
+ */
 WindscreenView::WindscreenView() {
   stateTex_ = dataTexture(std::vector<uint8_t>(STATE_COLS * STATE_ROWS * 4), STATE_COLS, STATE_ROWS, PixelFormat::RGBA);
   genTex_ = dataTexture(std::vector<uint8_t>(STATE_COLS * STATE_ROWS), STATE_COLS, STATE_ROWS, PixelFormat::Red);
@@ -285,6 +348,19 @@ WiperMode WindscreenView::cycle() {
 
 double WindscreenView::obscured() const { return screen ? screen->obscured() : 0; }
 
+/**
+ * Per-frame windscreen simulation update, GPU upload, and clean background capture.
+ *
+ * Kinematics estimation:
+ *  - Derives forward speed and relative crosswind by differentiating `root.matrixWorld`
+ *    position across consecutive frames and projecting onto vehicle `fwd = (0, 0, -1)`
+ *    and `right = (1, 0, 0)`. Spikes > `120 m/s` (respawns/teleports) are clamped to `0`.
+ *  - Skips GPU texture uploads and off-screen capture outside the driver's seat
+ *    (`!f.cockpit`), while still stepping `Windscreen` so weather accumulates realistically
+ *    when switching between chase and cockpit cameras.
+ *  - Calls `keepPicture()` only when `obscured > 0.002` or wipers are actively moving,
+ *    saving a full extra scene pass in dry weather.
+ */
 double WindscreenView::frame(const WindscreenFrame& f) {
   VehicleModel* model = f.detail ? f.model : nullptr;
   if (model != model_) attach(model);
@@ -340,6 +416,13 @@ double WindscreenView::frame(const WindscreenFrame& f) {
   return speed;
 }
 
+/**
+ * Attach the overlay mesh and a freshly sized `Windscreen` grid to `model` (or
+ * clean up when `model == nullptr` / `findGlass()` returns none).
+ * Sets `renderOrder = 20` (after exterior rain at `10` and vehicle glass at `5`),
+ * disables frustum culling (parented directly to `model->root`), and disables shadow
+ * casting/receiving.
+ */
 void WindscreenView::attach(VehicleModel* model) {
   if (mesh_) {
     mesh_->removeFromParent();
@@ -367,6 +450,11 @@ void WindscreenView::attach(VehicleModel* model) {
   mesh_ = mesh;
 }
 
+/**
+ * Pack the CPU `48 x 24` floating-point fields into RGBA8 (`stateTex_`) and R8
+ * (`genTex_`) textures and flag both for GPU upload.
+ * Channel packing: R = `film`, G = `snow`, B = `min(1, dirt + smear)`, A = `drops`.
+ */
 void WindscreenView::upload(const Windscreen& s) {
   std::vector<uint8_t>& d = *stateTex_->data;
   const int n = STATE_COLS * STATE_ROWS;
@@ -383,6 +471,12 @@ void WindscreenView::upload(const Windscreen& s) {
   genTex_->needsUpdate();
 }
 
+/**
+ * Render the scene behind the windscreen into `offscreen_` with `mesh_` hidden,
+ * giving the next frame a clean un-blurred `uBg` texture free of recursive
+ * water/wiper feedback. Guards against nested off-screen passes (`getRenderTarget() != nullptr`)
+ * and resets `uHaveBg = 0` on viewport resize until the new target is populated.
+ */
 void WindscreenView::keepPicture(Renderer& renderer, Scene& scene, Camera& camera) {
   if (renderer.getRenderTarget() != nullptr) return;
   const int w = renderer.bufferWidth();

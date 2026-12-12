@@ -81,6 +81,34 @@ struct LandmarkBuildingDef {
   std::vector<LandmarkMaskBox> clearStruct;
 };
 
+/** Night-time architectural lighting role assigned to a landmark GLB material. */
+enum class LandmarkNightKind {
+  None,              ///< Opaque wall, roof, frame, spandrel, canopy, road, or garage door (strictly 0 glow)
+  WindowAtlasDE,     ///< Baunatal 8-cell WindowAtlasDE (pixel-exact glass panes only; spandrel & garage strictly 0)
+  WindowAtlas4x2DE,  ///< Zero-margin 4x2 THA7WindowAtlasDE (pixel-exact 8-cell glass-only panes; PVC/Rollladen 0)
+  EntranceDoorDE,    ///< Separated EntranceDoorAtlasDE (frosted door glass inset & sidelight softly lit; frame 0)
+  ShopfrontsAtlasDE, ///< Baunatal 4-cell ShopfrontsAtlasDE (glazed shop displays only; stone/fascia 0)
+  EntranceDetailsDE, ///< TH7 EntranceDetailsAtlas (door_no5 frosted panes softly lit; plaques/steps/mailboxes 0)
+  ArchWindowGlass,   ///< Solid glazed facade window materials (ReflectiveGlass*, BN_Glass_Win, W*_Glass, etc.)
+  SubtleDarkGlass,   ///< Tinted/dark glass (vertical upper-floor ribbon windows only; roof skylights & cellars 0)
+  StaticEmissive,    ///< Pre-baked GLB lamps / under-canopy LEDs / lit shop foyers scaled down in daytime
+};
+
+/** Classify a landmark material by name and glTF properties for strict glass-only night lighting. */
+LandmarkNightKind classifyLandmarkNightMaterial(const std::string& name, bool hasBaseTex, bool hasEmissive,
+                                                bool isBlend, double roughness, double metallic);
+
+/** Smooth dusk-to-night intensity [0..1] from solar elevation in degrees (0 in daytime, 1 at dusk/night). */
+double landmarkNightFactor(double sunElevationDeg);
+
+/**
+ * Evaluate the pixel-exact transparent glass mask [0..1] for a UV coordinate (glTF top-left v in [0..1])
+ * on WindowAtlasDE, plus optional pane class (0=none, 1=residential, 2=bath, 3=stairwell, 4=entranceDoor).
+ * Guarantees strictly 0.0 on garage doors, lower stairwell spandrel panels (Bruestung), Rollladen slats,
+ * outer frames, sills, and mullions.
+ */
+double windowAtlasGlassMask(double u, double v, int* cellKindOut = nullptr);
+
 /** Manifest entry describing a crisp ground-conformed street decal (`zigzag299` or `tactileRamp`). */
 struct LandmarkDecalDef {
   std::string id;
@@ -120,7 +148,7 @@ class LandmarkRenderer {
 
   static constexpr int MAX_CONCURRENT_FETCHES = 4;
   static constexpr size_t DEFAULT_MAX_ACTIVE = 72;
-  static constexpr size_t DEFAULT_MAX_BYTES = 256ull * 1024ull * 1024ull;
+  static constexpr size_t DEFAULT_MAX_BYTES = 384ull * 1024ull * 1024ull;
 
   LandmarkRenderer();
   ~LandmarkRenderer();
@@ -153,6 +181,14 @@ class LandmarkRenderer {
   /** Toggle visibility for the editor's "buildings" layer toggle without discarding cached landmarks. */
   void setLayerVisible(bool on);
   bool layerVisible() const { return layerVisible_; }
+
+  /**
+   * Update shared dusk/night lighting uniforms for all streamed 3D landmarks in O(1) per frame.
+   *  - `nightFactor`: 0.0 (daytime, zero window glow) .. 1.0 (full dusk/night realistic window illumination).
+   */
+  void setNight(double nightFactor, const Vector3& sunDir = Vector3(0.4, 0.7, 0.3),
+                const Color& zenith = Color(0x0a1020), const Color& horizon = Color(0x1a2030));
+  double nightFactor() const { return nightFactor_; }
 
   /**
    * Per-frame streaming, placement, LRU eviction, decal update, and tile masking update.
@@ -216,6 +252,7 @@ class LandmarkRenderer {
     std::shared_ptr<std::vector<TexturePtr>> pbrMaps;
     std::array<double, 6> localBox{0, 0, 0, 0, 0, 0};
     size_t estimatedBytes = 0;
+    size_t lastEstimatedBytes = 0;
     uint64_t lastUsedTick = 0;
     bool loading = false;
     bool loaded = false;
@@ -272,6 +309,10 @@ class LandmarkRenderer {
   std::function<double(double, double)> surfaceHeight_;
   PropRenderer* props_ = nullptr;
   TransitScene* transit_ = nullptr;
+  double nightFactor_ = 0.0;
+  UniformPtr uNight_ = uniform(0.0);
+  UniformPtr uSkyZenith_ = uniform(Color(0x0a1020));
+  UniformPtr uSkyHorizon_ = uniform(Color(0x1a2030));
 };
 
 }  // namespace fs

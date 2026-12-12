@@ -1,28 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/render/windscreen.ts @ v1.7.7
 /**
- * The windscreen in rain and snow, seen from the driver's seat ("very high"
- * graphics only): drops gather on the glass and run up and to the sides
- * when driving fast, a sheet of water and the spray of the road blur the
- * view, snowflakes settle and build up into a white cover – and the wipers
- * sweep it clear (game/wipers.h keeps what lies where, and the stalk).
+ * @file windscreen.h
+ * Cockpit windscreen raindrop refraction, water-film blur, snow accumulation,
+ * dry-wipe grime streaks, and animated wiper-blade overlay (`WindscreenView`,
+ * `findGlass`).
  *
- * How it is drawn, cheaply: one thin mesh lying just inside the windscreen
- * of the vehicle (so the dashboard, the pillars and the driver's hands stand
- * in front of it as they should), with a shader that
- *   - reads a coarse grid of the glass (48 × 24: water, snow, dirt, drops)
- *     sent up each frame as a tiny texture;
- *   - draws the drops themselves procedurally, a few per centimetre, each a
- *     little lens that shows the scene behind it upside down;
- *   - blurs the picture behind it where water lies: after each frame the
- *     scene behind the glass is drawn into a texture, and the next frame
- *     samples it around each point of the glass;
- *   - lays the snow over it, and draws the two wiper arms where they are.
+ * Architectural role and caller integration:
+ *  - Driven once per frame from `Game` (`src/game/game_frame.cpp`, immediately
+ *    AFTER `app.render(mainFocus)`) whenever `settings.graphics.vehicleDetail`
+ *    and `settings.graphics.weatherFx` are active on non-aircraft vehicles.
+ *  - Pairs directly with the engine-independent `Windscreen` / `Wipers` grid
+ *    simulation in `src/game/wipers.h` (`48 x 24` cells tracking water `film`,
+ *    `snow`, `dirt`, `smear`, `drops`, and per-cell wipe-generation counters `gen`).
+ *  - Exposes `blindFor` (continuous seconds driving at > 2 m/s with > 60% view
+ *    obscuration) which `game_frame.cpp` uses to issue the `"noView"` driving-rule
+ *    violation after 4 seconds.
  *
- * Where the glass is: for a car from its body (render/carBody.h: the
- * windscreen runs from the cowl to the roof's front edge, crowned in the
- * middle); for a truck, a bus, a tractor or a crane's cab the biggest pane
- * of glass in front of the driver's eyes; the tram's cab has an opening.
+ * Rendering strategy and depth/render-order design:
+ *  - Geometry (`findGlass`): builds a thin curved (for `PlayerCar` from `CarShell`)
+ *    or flat pane (for trams, trucks, buses, tractors, cranes) inset `INSET = 14 mm`
+ *    toward the cabin interior inside the vehicle's windscreen opening. Placing
+ *    it slightly behind the exterior glass lets A-pillars, dashboard, steering
+ *    wheel, and driver hands depth-occlude it properly (`depthTest = true`,
+ *    `depthWrite = false`, `renderOrder = 20`, after exterior rain at `10` and
+ *    vehicle glass at `5`).
+ *  - Clean background capture (`keepPicture`): to refract and blur the world
+ *    behind the windscreen without recursively re-blurring last frame's raindrops
+ *    or wiper arms, `frame()` hides the overlay mesh after the main pass and
+ *    renders the clean world into a dedicated full-resolution `offscreen_` target
+ *    (only while `obscured > 0.002` or wipers are running) for the next frame's
+ *    shader to sample via `uBg`.
+ *  - Color-space alignment: `offscreen_` stores linear HDR values while the
+ *    windscreen material sets `toneMapped = false`; the fragment shader wraps
+ *    `uBg` lookups in `sRGBTransferOETF()` to match the original sRGB calibration.
  */
 #pragma once
 
@@ -38,7 +49,11 @@ namespace fs {
 class VehicleModel;
 class Renderer;
 
-/** The glass as a mesh in the model's frame, and its size along the glass (m). */
+/**
+ * Vehicle-local windscreen overlay mesh geometry paired with its physical span
+ * `(width, height)` in metres along the glass surface (used to map UV `[0, 1]^2`
+ * to real metric coordinates for procedural droplet sizing and wiper arm arcs).
+ */
 struct GlassShape {
   GeometryPtr geometry;
   double width = 0;
@@ -46,47 +61,61 @@ struct GlassShape {
 };
 
 /**
- * Where the windscreen of a model is (null: it has none – a motorcycle, the
- * aeroplane's canopy is not done).  Found once per model.
+ * Derive or locate the cockpit windscreen geometry for `model` in `model.root`
+ * coordinates. Returns `std::nullopt` for open/unsupported vehicles (e.g.
+ * motorcycles and aircraft canopies).
+ *
+ * Discovery paths:
+ *  - `PlayerCar`: crowned curved sheet derived analytically from `CarShell`.
+ *  - `"tram cab"`: fixed front window opening between cab pillars.
+ *  - Other vehicles (truck/bus/tractor/crane): largest thin front `GLASS()` mesh
+ *    ahead of `model.eye` spanning eye height.
  */
 std::optional<GlassShape> findGlass(VehicleModel& model);
 
-/** What the game gives each frame. */
+/** Per-frame simulation, environmental, and render inputs supplied by `Game` (`game_frame.cpp`). */
 struct WindscreenFrame {
   Renderer* renderer = nullptr;
-  /** the scene and camera: to draw the background once without the glass for its blur (world, not part of the glass) */
+  /** World scene and main camera used by `keepPicture()` to capture the clean scene behind the glass. */
   Scene* scene = nullptr;
   Camera* camera = nullptr;
-  /** the vehicle the player drives (null: none) */
+  /** Active player vehicle model (null detaches the overlay mesh). */
   VehicleModel* model = nullptr;
-  /** the "very high" graphics: there is a windscreen to see */
+  /** True when high-detail vehicle + weather FX are enabled (false disables and detaches). */
   bool detail = false;
-  /** seen from the driver's seat now (not on foot, not from outside, not the aeroplane) */
+  /** True only when viewing from the driver's seat (hides mesh and skips uploads/capture outside cockpit). */
   bool cockpit = false;
+  /** Simulation delta time in seconds (`0` while paused/outside drive state). */
   double dt = 0;
-  /** the weather (game/weather.h) */
+  /** Normalized precipitation intensities (`rainIntensity`, `snowIntensity` from `game/weather.h`). */
   double rain = 0;
   double snow = 0;
+  /** Ambient air temperature in degrees Celsius (controls snow sticking vs. melting). */
   double temperature = 0;
+  /** Road wetness `[0, 1]` governing dirty road-spray accumulation at speed. */
   double roadWet = 0;
-  /** the wind (m/s, world frame: where it blows to) */
+  /** World-space wind vector components (m/s, direction the wind blows toward). */
   double windX = 0;
   double windZ = 0;
+  /** True while the engine is running, activating interior defroster melting/drying. */
   bool heater = false;
-  /** the washer held */
+  /** True while the player holds the washer jet control. */
   bool washer = false;
-  /** daylight 0 … 1 (snow is not white in the night) */
+  /** Ambient daylight scale `[0, 1]` (`hemi->intensity / 1.2`) tinting snow, grime, and drop caustics at night. */
   double light = 1;
 };
 
-/** The windscreen of the vehicle the player drives, and the stalk of its wipers. */
+/**
+ * Manages the per-vehicle windscreen weather mesh, `48 x 24` simulation state
+ * textures, off-screen refraction capture, and persistent wiper-stalk mode.
+ */
 class WindscreenView {
  public:
-  /** the stalk: where it stands is kept from vehicle to vehicle */
+  /** Current wiper stalk position (`"off"`, `"intermittent"`, `"normal"`, `"fast"`), preserved across vehicle swaps. */
   WiperMode mode = "off";
-  /** the glass of the vehicle now (null: none, or not the "very high" graphics) */
+  /** Active CPU grid simulation (`game/wipers.h`) for the attached vehicle, or null when detached. */
   std::unique_ptr<Windscreen> screen;
-  /** seconds the driver has been driving with too little view through the glass */
+  /** Continuous duration (seconds) spent driving > 2 m/s in cockpit with > 60% windscreen obscuration. */
   double blindFor = 0;
 
   WindscreenView();
@@ -94,44 +123,60 @@ class WindscreenView {
   WindscreenView& operator=(const WindscreenView&) = delete;
   ~WindscreenView();
 
-  /** The stalk one place on (the key, the button): the new place. */
+  /** Advance the wiper stalk (`off -> intermittent -> normal -> fast -> off`) and sync `screen`. */
   WiperMode cycle();
-  /** How much of the view is lost now, 0 … 1 (0 without the "very high" graphics). */
+  /** Current driver-zone visibility loss in `[0, 1]` (0 when detached/disabled). */
   double obscured() const;
   /**
-   * Once a frame, right after the picture is drawn: the weather on the
-   * glass, the wipers, and the picture kept for the next frame's blur.
-   * Returns the vehicle's speed it measured (m/s forwards).
+   * Step the windscreen simulation, upload state textures/wiper uniforms, and
+   * capture the clean off-screen background for the next frame's blur/refraction.
+   *
+   * Must be called immediately after `app.render()` so `model->root->matrixWorld`
+   * is current and the main backbuffer has already been drawn. Returns the
+   * estimated forward vehicle speed (m/s) derived from frame-to-frame root motion.
    */
   double frame(const WindscreenFrame& f);
-  /** the mesh on the glass (null: none) – for the tests */
+  /** Accessor for the attached overlay `Mesh` (null when detached; used by tests). */
   const std::shared_ptr<Mesh>& glassMesh() const { return mesh_; }
+  /** Detach the mesh and release the shader material, data textures, and off-screen render target. */
   void dispose();
 
  private:
-  /** The vehicle changed (or the graphics): a new glass for it, or none. */
+  /** Swap vehicle attachment: tears down any previous mesh/simulation and builds one via `findGlass()`. */
   void attach(VehicleModel* model);
+  /** Pack `Windscreen`'s `48 x 24` float arrays into RGBA8 `stateTex_` and R8 `genTex_` and mark dirty. */
   void upload(const Windscreen& s);
+  /** Hide `mesh_` and render the clean world scene into `offscreen_` for next frame's `uBg` blur/refraction. */
   void keepPicture(Renderer& renderer, Scene& scene, Camera& camera);
 
   VehicleModel* model_ = nullptr;
   std::shared_ptr<Mesh> mesh_;
+  /** `48 x 24` RGBA8 linearly-filtered state map: R=film, G=snow, B=dirt+smear, A=drops density. */
   TexturePtr stateTex_;
+  /** `48 x 24` R8 nearest-filtered wipe-generation counter so wiped cells re-seed procedural droplets cleanly. */
   TexturePtr genTex_;
-  /** the scene behind the glass drawn into a target of its own, for the blur (kept clean: no glass in it) */
+  /** Full-viewport linear off-screen target holding the windscreen-free world render for `uBg`. */
   RenderTargetPtr offscreen_;
   MaterialPtr material_;
+  /** Shader uniform bindings shared across vehicle attachments. */
   struct Uniforms {
     UniformPtr uState, uGen;
     UniformPtr uBg = uniform(TexturePtr());
+    /** Physical glass dimensions `(width, height)` in metres. */
     UniformPtr uSize = uniform(Vector2(1, 1));
+    /** Backbuffer resolution `(w, h)` in pixels for screen-space `gl_FragCoord / uRes` sampling. */
     UniformPtr uRes = uniform(Vector2(1, 1));
+    /** `1.0` once `offscreen_` contains a valid frame, `0.0` before capture or after resize. */
     UniformPtr uHaveBg = uniform(0.0);
     UniformPtr uLight = uniform(1.0);
+    /** Cumulative running-drop advection offset `(flow.x, flow.y)` in metres (wrapped mod 50 m). */
     UniformPtr uFlow = uniform(Vector2());
+    /** Share of droplets currently streaking/running under airflow `[0, 1]`. */
     UniformPtr uRun = uniform(0.0);
+    /** Wiper arms 0 and 1 packed as `(pivotX, pivotY, angleRad, outerRadiusOr0WhenParked)`. */
     UniformPtr uArm0 = uniform(Vector4());
     UniformPtr uArm1 = uniform(Vector4());
+    /** Inner blade start radii `(arm0.rIn, arm1.rIn)` separating bare wiper arm from rubber blade. */
     UniformPtr uIn = uniform(Vector2());
   } u_;
   Vector3 lastPos_;

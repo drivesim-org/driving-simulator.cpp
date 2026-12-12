@@ -662,6 +662,7 @@ void PropRenderer::add(LoadedTile& tile) {
   parked.add(tile, group);
   tile.group->add(group);
   perTile_[tile.key] = std::move(props);
+  propTileRev_++;
   lookDirty_ = true;  // (2.6.x lane look, look-2)
   lookTreesDirty_ = true;
 }
@@ -678,6 +679,7 @@ void PropRenderer::remove(const LoadedTile& tile) {
   for (const ObjectPtr& c : p->second.group->children)
     if (c->type == ObjectType::InstancedMesh) static_cast<InstancedMesh&>(*c).dispose();
   perTile_.erase(p);
+  propTileRev_++;
   lookDirty_ = true;  // (2.6.x lane look, look-2)
   lookTreesDirty_ = true;
 }
@@ -689,9 +691,9 @@ void PropRenderer::setNight(double dark, bool pools, int detail, double visibili
   const double haze = std::clamp((520.0 - visibility) / 440.0, 0.0, 1.0);
   // the glass: grey by day, warm bright sodium/LED white at night
   glassMat_->color.setRGB(0.26 + 0.74 * on, 0.26 + 0.65 * on, 0.25 + 0.44 * on);
-  // Keep strong warm pool on low/medium (no 3D PointLights), and softer fill on high/ultra/nomercy where real 3D PointLights illuminate the road
-  const double poolScale = detail >= 3 ? 0.62 : 1.08;
-  poolMat_->color.setRGB(0.35 * poolScale * on, 0.28 * poolScale * on, 0.18 * poolScale * on);
+  // Keep strong warm pool on low/medium (no 3D PointLights), and softer balanced fill on high/ultra/nomercy where real 3D PointLights illuminate the road
+  const double poolScale = detail >= 3 ? 0.44 : 1.08;
+  poolMat_->color.setRGB(0.36 * poolScale * on, 0.27 * poolScale * on, 0.16 * poolScale * on);
   const double coneBoost = detail >= 5 ? 1.12 : (detail >= 4 ? 1.0 : 0.85);
   uConeHaze_->value = haze;
   uConeIntensity_->value = on * (0.075 + 0.20 * haze) * coneBoost;
@@ -731,18 +733,28 @@ void PropRenderer::update(double x, double z, double fx, double fz) {
   // (the low preset draws a fifth of the trees: its parked cars are plain boxes)
   parked.detail = !primitive && density >= 0.5;
   parked.update(x, z);
-  for (auto& entry : perTile_) {
-    TileProps& p = entry.second;
-    const double d = std::hypot(p.cx - x, p.cz - z);
-    const bool near = d < 420;
-    const double frac = (d < 420 ? 1 : d < 800 ? 0.55 : d < 1200 ? 0.3 : 0.16) * density;
-    for (TreeMesh& t : p.trees) {
-      const GeometryPtr& geo = near ? geos_.hi[static_cast<size_t>(t.kind)] : geos_.lo[static_cast<size_t>(t.kind)];
-      if (t.mesh->geometry != geo) t.mesh->geometry = geo;
-      t.mesh->count = (primitive || density <= 0.001) ? 0 : static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
+  const double sdx = x - stockLodX_;
+  const double sdz = z - stockLodZ_;
+  if (stockLodRev_ != propTileRev_ || stockLodPrimitive_ != primitive ||
+      std::abs(stockLodDensity_ - density) > 1e-6 || (sdx * sdx + sdz * sdz) > 16.0) {
+    stockLodRev_ = propTileRev_;
+    stockLodPrimitive_ = primitive;
+    stockLodDensity_ = density;
+    stockLodX_ = x;
+    stockLodZ_ = z;
+    for (auto& entry : perTile_) {
+      TileProps& p = entry.second;
+      const double d = std::hypot(p.cx - x, p.cz - z);
+      const bool near = d < 420;
+      const double frac = (d < 420 ? 1 : d < 800 ? 0.55 : d < 1200 ? 0.3 : 0.16) * density;
+      for (TreeMesh& t : p.trees) {
+        const GeometryPtr& geo = near ? geos_.hi[static_cast<size_t>(t.kind)] : geos_.lo[static_cast<size_t>(t.kind)];
+        if (t.mesh->geometry != geo) t.mesh->geometry = geo;
+        t.mesh->count = (primitive || density <= 0.001) ? 0 : static_cast<int>(jsMax(1, jsMin(t.total, jsRound(t.total * frac))));
+      }
+      for (const auto& [kind, mesh] : p.stock)
+        if (mesh) mesh->visible = !primitive;
     }
-    for (const auto& [kind, mesh] : p.stock)
-      if (mesh) mesh->visible = !primitive;
   }
   // --- 2.8.0: check if any automatic Poly Haven tree models newly finished building ---
   bool treeReadyChanged = false;

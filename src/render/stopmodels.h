@@ -225,6 +225,15 @@ std::shared_ptr<Group> catenaryMast(double arm);
 ObjectPtr contactWire(const std::vector<float>& points, bool messenger = true);
 
 /**
+ * Append world-space overhead line segment pairs (contact wire + optional messenger/droppers)
+ * relative to `(ox, oy, oz)` into `outSegs` for cross-track batching into one LineSegments draw call.
+ */
+void appendContactWireSegments(const std::vector<float>& points, bool messenger, double ox, double oy, double oz, std::vector<float>& outSegs);
+
+/** Shared overhead wire material used by `contactWire` and batched track wires. */
+MaterialPtr contactWireMaterial();
+
+/**
  * Folds everything static under `root` (a stop with its sign, shelter,
  * benches, boards, platforms, masts and wires) into one mesh per material: a
  * handful of draw calls for the whole stop.  Signals and departure boards

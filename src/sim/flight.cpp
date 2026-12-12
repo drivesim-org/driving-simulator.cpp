@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/flight.ts @ v1.7.7
+/**
+ * @file src/sim/flight.cpp
+ * @brief Implementation of the 6-DOF light-aircraft aerodynamics, fixed-pitch
+ *        propeller/engine model, tricycle bristle-tyre landing gear, hull strike
+ *        detection, and semi-implicit Euler + gyroscopic Euler-equation integrator.
+ */
 #include "sim/flight.h"
 
 #include <algorithm>
@@ -77,11 +83,29 @@ const char* crashKindName(CrashKind k) {
   return "impact";
 }
 
+/**
+ * Computes International Standard Atmosphere (ISA) troposphere air density (kg/m^3)
+ * at geometric altitude `h` (m above sea level, clamped to `[-1000, +11000] m`):
+ *   `rho(h) = 1.225 * (1 - 2.25577e-5 * h)^4.2559`.
+ */
 double airDensity(double h) {
   const double hh = h > -1000 ? (h < 11000 ? h : 11000) : -1000;
   return RHO0 * std::pow(1 - 2.25577e-5 * hh, 4.2559);
 }
 
+/**
+ * Evaluates all-angle wing/body lift coefficient `cl`, stall progress `stall` `[0, 1]`,
+ * and flat-plate separation blend `sep` `[0, 1]` for angle of attack `alpha` (rad)
+ * and flap fraction `f` `[0, 1]`.
+ *
+ * Regions:
+ *  - Linear attached range `[acn + r, ac - r]`: `cl = cl0 + CLa * alpha`.
+ *  - Parabolic peak rounding within `r = AERO.round` of `ac` / `acn`: C1-continuous
+ *    vertex at `ac` (`top = cl0 + CLa * (ac - r / 2)`).
+ *  - Post-stall drop (`alpha > ac` or `alpha < acn`): smoothsteps down to
+ *    `AERO.postStall` (72%) of peak over `AERO.stallDrop` (0.105 rad), then
+ *    blends over `[0.07, 0.27] rad` past stall into `AERO.flatCL * sin(2 * alpha)`.
+ */
 LiftCurve liftCurve(double alpha, double f) {
   const auto& A = AERO;
   const double a = A.CLa;
@@ -122,6 +146,17 @@ MaxLift maxLift(double f) {
   return {AERO.CL0 + AERO.flapCL * flapLift(f) + AERO.CLa * (ac - AERO.round / 2), ac};
 }
 
+/**
+ * Constructs the aircraft from geometry `spec_` and optional engine rating `powerPs` (PS):
+ *  - Scales principal moments of inertia `[Ix, Iy, Iz]` (kg*m^2) by mass and squared
+ *    length/span ratios relative to a 1000 kg / 8.2 m / 10.9 m reference trainer.
+ *  - Precomputes induced-drag factor `kInd = 1 / (pi * e * AR)`, rated indicated
+ *    engine torque `qInd`, propeller power scale `propScale = power / 160`, and disc area.
+ *  - Solves static nose vs. main gear loads from longitudinal lever arms, sizing each
+ *    strut's spring `k`, critical damping `c`, and bristle tyre stiffness `kTyre`/`cTyre`.
+ *  - Populates 12 airframe ground-contact probe points (wing tips, stabilizer tips,
+ *    tail, belly, cowling, fin top, cabin roof) and bounding `reach` radius (m).
+ */
 Aircraft::Aircraft(const AircraftGeometry& spec_, std::optional<double> powerPs)
     : spec(spec_), power(powerPs ? *powerPs : spec_.power), fuel(spec_.fuel), mass(spec_.mass) {
   const auto& s = spec;
@@ -224,6 +259,12 @@ Aircraft::Aircraft(const AircraftGeometry& spec_, std::optional<double> powerPs)
 // ---------------------------------------------------------------------------
 // placing
 
+/**
+ * Places the aircraft stationary on its landing gear at world `(x, z)` facing `yaw`
+ * (rad, `+` left), aligned to local terrain normal and static tricycle pitch attitude
+ * with every oleo leg pre-compressed to `GEAR.staticShare * travel` so startup produces
+ * zero vertical bounce.
+ */
 void Aircraft::placeOnGround(double x, double z, double yaw, Ground& ground, bool engineRunning) {
   reset(engineRunning);
   ground.sample(x, z, 1e4, smp);
@@ -282,6 +323,12 @@ void Aircraft::placeOnGround(double x, double z, double yaw, Ground& ground, boo
   derive(0);
 }
 
+/**
+ * Spawns the aircraft trimmed in steady level flight at world `(x, y, z)` (m),
+ * heading `yaw` (rad), and true airspeed `speed` (m/s). Sets pitch attitude equal
+ * to the trim angle of attack `lf.alpha`, initializes crankshaft RPM and elevator
+ * deflection `dE` from `levelFlight()`, and optionally samples terrain for `agl()`.
+ */
 void Aircraft::placeInAir(double x, double y, double z, double yaw, double speed, Ground* ground) {
   reset(true);
   pos.x = x;
@@ -317,6 +364,16 @@ void Aircraft::placeInAir(double x, double y, double z, double yaw, double speed
 LevelFlight Aircraft::levelFlight(double tas) { return levelFlight(tas, flapDeg / spec.flapsMax, pos.y); }
 LevelFlight Aircraft::levelFlight(double tas, double flaps) { return levelFlight(tas, flaps, pos.y); }
 
+/**
+ * Solves steady straight-and-level flight trim inputs `{throttle, trim, alpha, rpm}`
+ * at true airspeed `tas` (m/s), flap fraction `flaps` `[0, 1]`, and `altitude` (m):
+ *  1. 40-step bisection on the attached lift curve for `CL(alpha) = m*g / (qbar * S)`.
+ *  2. 30-step bisection on throttle `[0, 1]` matching steady propeller thrust component
+ *     `T * cos(alpha) = Drag` at axial airspeed `va = V * cos(alpha)`.
+ *  3. Analytical pitching-moment balance solving the elevator deflection `de` (divided
+ *     by slipstream-augmented tail pressure ratio `tail`) and mapping into trim `[-1, +1]`.
+ * Restores internal `thrust`/`qAir` scratch fields before returning.
+ */
 LevelFlight Aircraft::levelFlight(double tas, double flaps, double altitude) {
   const auto& s = spec;
   const auto& A = AERO;
@@ -498,6 +555,13 @@ void Aircraft::updateRot() {
   r[8] = 1 - 2 * (x * x + y * y);
 }
 
+/**
+ * Samples terrain height and normal below CoM once per `step()`, caches the tangent
+ * ground plane `(gx, gy, gz, gnx, gny, gnz)` for hull/AGL queries, and computes the
+ * McCormick ground-effect induced-drag factor:
+ *   `k = 16 * hw / span`,  `phi = k^2 / (1 + k^2)`,
+ * where `hw = max(0.3, wingWorldY - gy)` is wing elevation above ground (m).
+ */
 void Aircraft::sampleGround(Ground& ground) {
   ground.sample(pos.x, pos.z, pos.y, smp);
   gx = pos.x;
@@ -527,6 +591,16 @@ double Aircraft::engineTorque(double t, double w) const {
   return (E.idleOpen + (1 - E.idleOpen) * t) * qInd - E.friction[0] - E.friction[1] * w;
 }
 
+/**
+ * Evaluates fixed-pitch propeller thrust `thrust` (N) and aerodynamic load torque
+ * `qAir` (N*m) from shaft speed `w` (rad/s), axial inflow `va` (m/s), and density `rho_` (kg/m^3).
+ *
+ * Uses advance ratio `J = max(0, va) / (nEff * D)` with `nEff = max(w / 2pi, va / (Jmax * D))`
+ * so stopped or slowly windmilling propellers remain smoothly bounded at `J = Jmax`:
+ *   `CT = propScale * CT0 * (1 - (J / J0)^1.5)`,  `T    = CT * rho * nEff^2 * D^4`,
+ *   `CP = propScale * CP0 * (1 - (J / Jp)^2)`,    `qAir = CP * rho * nEff^2 * D^5 / (2*pi)`.
+ * Negative `CT`/`CP` at high `J` model realistic windmilling drag and air-driven rotation.
+ */
 void Aircraft::propeller(double w, double va, double rho_) {
   const auto& P = PROP;
   const double D = spec.propDiameter;
@@ -549,6 +623,7 @@ void Aircraft::propeller(double w, double va, double rho_) {
   qAir = (cp * nn * D) / TWO_PI;
 }
 
+/** Finds equilibrium crankshaft speed (rad/s) where `engineTorque(t, w) == qAir(w)` via 40-step bisection on `[5, 500] rad/s`. */
 double Aircraft::steadyOmega(double t, double va, double rho_) {
   double lo = 5;
   double hi = 500;
@@ -561,6 +636,17 @@ double Aircraft::steadyOmega(double t, double va, double rho_) {
   return (lo + hi) / 2;
 }
 
+/**
+ * Advances crankshaft speed `omegaE` (rad/s), propeller rotation `propAng` (rad),
+ * running state, and fuel tank quantity (litres) over substep `h` (s).
+ *
+ * - Running: integrates `(engineTorque - qAir) / PROP.inertia`, stalls below
+ *   `ENGINE.stallRpm` (180 rpm), and burns `idleFlow + bsfc * P_ind / fuelDensity`.
+ * - Stopped/cranking: applies starter torque `150 * max(0, 1 - w / 60)` when
+ *   `cEngine && fuel > 0`, enforces dead-engine Stribeck compression resistance
+ *   as a stop-at-zero Coulomb constraint, and fires above `ENGINE.catchRpm` (350 rpm).
+ * - Clamps `omegaE` to `[0, 600] rad/s`.
+ */
 void Aircraft::engine(double h, double va) {
   const auto& E = ENGINE;
   const double I = PROP.inertia;
@@ -594,6 +680,34 @@ void Aircraft::engine(double h, double va) {
   propAng += w * h;
 }
 
+/**
+ * Executes one 6-DOF flight physics substep of duration `h` (s):
+ *
+ *  1. **Control actuation**: first-order `0.05 s` stick-to-surface lag on elevator,
+ *     aileron, and rudder; constant-rate flap slewing (`5 deg/s`).
+ *  2. **Relative airflow & propulsion**: transforms air-relative velocity into body
+ *     axes (`u = -bz`, `w = -by`), steps `engine(h, u)`, applies thrust along `-Z`
+ *     with hub moment offsets and `0.5 * qEngine` counter-torque roll reaction.
+ *  3. **Stability-axis aerodynamics**: computes `alpha`, `beta`, non-dimensional
+ *     rates `(ph, qh, rh)` clamped to `[-1, 1]`, ground-effect lift/pitch boost,
+ *     post-stall roll-damping reversal `Clp * (1 - 1.25 * stall)`, slipstream-
+ *     enhanced tail dynamic pressure `qTail`, and swirl/P-factor left yaw, mapping
+ *     moments back to game body frame (`Tx = +M`, `Ty = -N`, `Tz = -L`).
+ *  4. **Landing gear & hull contact** (when `near == true`):
+ *     - Ray-samples ground per oleo leg, enforces touchdown sink (`3.5 m/s`) and
+ *       leg overload (`7x` nose / `15x` main) crash limits, solves spring-damper +
+ *       `8x` bump-stop normal load `N`, integrates lateral/longitudinal bristle
+ *       tyre deflections within Coulomb friction circle `mu * grip * N`, and
+ *       applies differential main brakes + rolling resistance.
+ *     - Checks 12 hull points plus the instantaneous lowest propeller-tip point
+ *       against the ground plane, detecting wing/prop/noseOver/impact crashes or
+ *       mild tail scrapes (`depth <= 0.15 m`) with penalty scraping forces.
+ *  5. **Semi-implicit Euler integration with gyroscopic coupling**: integrates
+ *     body rates via Euler's equations including propeller angular momentum
+ *     `Lz = I_z * oz - PROP.inertia * omegaE` (capped at `12 rad/s`), world
+ *     velocity (capped at `250 m/s`), world position, and body-rate quaternion
+ *     `dq/dt = 0.5 * q (x) (omega, 0)` with renormalization.
+ */
 void Aircraft::substep(double h, Ground& ground, bool near) {
   const auto& s = spec;
   const auto& A = AERO;
@@ -1016,6 +1130,15 @@ void Aircraft::spinFree(int i, double h) {
   wheels[i].spin += w * h;
 }
 
+/**
+ * Refreshes pilot instruments and airframe structural checks once per `step()`:
+ *  - Computes minimum wheel clearance above terrain (`aglV`, m) and nose steer view.
+ *  - Sets stall-warning horn (`warnV`) `2 deg` below critical AoA above `12 m/s`.
+ *  - Computes normal load factor `nzV = fsy / (m * g)` and `0.3 s` damped
+ *    inclinometer slip ball `ball = clamp(atan2(-fsx, |fsy|) / 0.26, -1, 1)`.
+ *  - Triggers `CrashKind::overspeed` if `ias() > 1.2 * vne` or airborne load
+ *    factor exceeds `[-4 g, +7 g]` continuously for `> 0.15 s`.
+ */
 void Aircraft::derive(double dt) {
   updateRot();
   // the lowest wheel above the ground below it
@@ -1055,8 +1178,10 @@ void Aircraft::derive(double dt) {
 // ---------------------------------------------------------------------------
 // what the game reads
 
+/** Indicated airspeed `IAS = TAS * sqrt(rho / rho_0)` (m/s). */
 double Aircraft::ias() const { return tasV * std::sqrt(rho / RHO0); }
 
+/** Magnetic/true compass heading in `[0, 360)` degrees (`0` North, `90` East). */
 double Aircraft::heading() const {
   const double fx = -2 * (q[0] * q[2] + q[1] * q[3]);
   const double fz = -(1 - 2 * (q[0] * q[0] + q[1] * q[1]));
@@ -1064,20 +1189,24 @@ double Aircraft::heading() const {
   return d < 0 ? d + 360 : d;
 }
 
+/** Simulator heading angle (rad, `0` = North `-Z`, positive = LEFT). */
 double Aircraft::yaw() const {
   const double fx = -2 * (q[0] * q[2] + q[1] * q[3]);
   const double fz = -(1 - 2 * (q[0] * q[0] + q[1] * q[1]));
   return std::atan2(-fx, -fz);
 }
 
+/** Pitch Euler angle above horizontal (rad, positive = nose up). */
 double Aircraft::pitch() const { return std::asin(clamp(-2 * (q[1] * q[2] - q[0] * q[3]), -1, 1)); }
 
+/** Roll/bank Euler angle (rad, positive = right wing down). */
 double Aircraft::bank() const {
   const double rightY = 2 * (q[0] * q[1] + q[2] * q[3]);
   const double upY = 1 - 2 * (q[0] * q[0] + q[2] * q[2]);
   return std::atan2(-rightY, upY);
 }
 
+/** Rate of turn about world vertical axis (rad/s, positive = turning RIGHT; `-(world_up . omega)`). */
 double Aircraft::turnRate() const {
   const auto& o = omega;
   const double r3 = 2 * (q[0] * q[1] + q[2] * q[3]);

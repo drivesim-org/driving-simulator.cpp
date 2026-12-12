@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/median.ts @ v1.7.7 (+17)
+/**
+ * @file median.cpp
+ * @brief Implementation of opposing-carriageway ray queries and dual-road median meshing.
+ *
+ * Cross-sections linearly interpolate elevation between the two carriageways (`y0 -> y1`) so
+ * sloped or split-grade boulevards connect smoothly without seams. When both carriageways carry
+ * `Edge::median`, ownership of central features (hedges and trees) is deterministically assigned
+ * to the carriageway with the smaller `Edge::osm` ID.
+ */
 #include "worldgen/median.h"
 
 #include <algorithm>
@@ -16,9 +25,10 @@ namespace fs::gen {
 
 namespace {
 
+/** Foliage RGB color used for `Layer::struct_` median hedge prisms. */
 const std::vector<double> HEDGE = {58, 84, 44};
 
-/** A number in [0, 1) from integers (mapgen/parking.ts mix01). */
+/** Deterministic FNV-1a-derived hash in `[0, 1)` matching `mapgen/parking.ts` `mix01` for repeatable tree heights. */
 double mix01(std::initializer_list<double> v) {
   int32_t h = static_cast<int32_t>(0x811c9dc5u);
   for (double x : v) {
@@ -30,6 +40,18 @@ double mix01(std::initializer_list<double> v) {
   return static_cast<double>(static_cast<uint32_t>(h) ^ (static_cast<uint32_t>(h) >> 16)) / 4294967296.0;
 }
 
+/**
+ * Emits ground strips, optional parking apron, hedge prism + collision segments, and median trees
+ * for one contiguous sequence of `MedianCut` samples.
+ *
+ * - Raises a `GM_KERB` vertical lip (`KERB_H`) along `g0` when the edge has no sidewalk on its
+ *   median side.
+ * - Splits median parking into a centered `GM_PAVING` strip (`5.0 m` when gap `>= 5.6 m`, `2.0 m`
+ *   when `>= 2.4 m`) flanked by grass or paving.
+ * - Restricts central `MEDIAN_HEDGE` (`0.9 m x 1.2 m` prism with end caps and `collSeg` barriers)
+ *   and `MEDIAN_TREES` (`10 m` young trees on paved strips, `12 m` tall trees on grass, shifted
+ *   `+1.2 m` beside a hedge) to the leading carriageway (`!shared || e.osm <= partner->osm`).
+ */
 void fillRun(const World& world, TileSet& ts, const Edge& e, const std::vector<MedianCut>& run, MedianStats& stats) {
   const int bits = e.median;
   // half of the gap if the other carriageway fills its own half too
@@ -128,6 +150,11 @@ void fillRun(const World& world, TileSet& ts, const Edge& e, const std::vector<M
 
 int medianSide(const Edge& e) { return e.lanesF > 0 ? 1 : -1; }
 
+/**
+ * Performs a spatial-grid ray query (`World::segmentsInBox`) perpendicular to `e` toward its
+ * median side, intersecting same-layer one-way edges traveling anti-parallel (`dot <= -0.7`).
+ * Returns the closest intersection with kerb-to-kerb median width `>= 0.8 m`.
+ */
 std::optional<MedianCut> lookAcross(const World& world, const Edge& e, double s, double reach) {
   PolySample tmp;
   samplePolyline(e.pl, s, tmp);
@@ -195,6 +222,11 @@ std::optional<MedianCut> lookAcross(const World& world, const Edge& e, double s,
   return c;
 }
 
+/**
+ * Samples `lookAcross()` every `<= 4 m` along `[e.cutA + 1, e.len - e.cutB - 1]` for a one-way
+ * edge carrying `Edge::median`, flushing contiguous runs whenever the opposing carriageway disappears
+ * or jumps laterally by more than `6 m`.
+ */
 void medianOf(const World& world, TileSet& ts, const Edge& e, MedianStats& stats) {
   if (!e.median || (e.lanesF > 0 && e.lanesB > 0)) return;
   const double s0 = e.cutA + 1;

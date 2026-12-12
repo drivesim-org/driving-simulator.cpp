@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/mappack.ts @ v1.7.7
+/**
+ * Implementation of persistent offline map packs (`world/mappack.h`):
+ * - `MapPack::piece()` / `MapPack::file()`: 3-entry LRU cache over 8 MiB `plat::blobs()`
+ *   pieces supporting arbitrary cross-piece reads (`[o, o + n)`).
+ * - `packSources()` / `missingPart()`: normalizes browser duplicate suffixes (`" (1)"`),
+ *   groups numbered split archives (`.tar.00`, `.tar.01`, ...) validating contiguous 0-based
+ *   sequences, and orders `map.tar*` < other archives < loose override files.
+ * - `importMapPack()`: checks storage quota, streams 4 MiB slices through optional
+ *   `GunzipStream` + `TarIndexer`, flushes 8 MiB blobs, verifies `map.json` exists, and rolls
+ *   back all written blobs via `removeMapPack()` on any error or user cancellation.
+ */
 #include "world/mappack.h"
 
 #include <algorithm>
@@ -118,6 +129,10 @@ Task<std::optional<plat::StorageRoom>> storageEstimate() { return plat::storageE
 
 MapPack::MapPack(PackInfo info_, std::map<std::string, std::pair<double, double>> index) : info(std::move(info_)), index_(std::move(index)) {}
 
+/**
+ * Fetch 8 MiB piece `n` from the 3-slot MRU/LRU list `recent_` (promoting hits via `splice`),
+ * or read it from `plat::blobs()` and evict the tail when more than 3 pieces are cached.
+ */
 Task<std::shared_ptr<const Bytes>> MapPack::piece(int n) {
   for (auto it = recent_.begin(); it != recent_.end(); ++it) {
     if (it->first != n) continue;
@@ -133,6 +148,11 @@ Task<std::shared_ptr<const Bytes>> MapPack::piece(int n) {
   co_return p;
 }
 
+/**
+ * Read file `path` out of concatenated 8 MiB pieces spanning `[o, o + n)`.
+ * Yields one turn (`co_await plat::sleep(0)`) up front so callers relying on async resolution
+ * semantics behave identically whether the piece hits the RAM LRU cache or IndexedDB.
+ */
 Task<std::optional<Bytes>> MapPack::file(std::string path) {
   // (the answer comes with a later turn of the host's loop, as the browser's store answers – whoever asked goes on first;
   //  the map's loader counts on that – world/mapfiles.h)
@@ -273,6 +293,14 @@ std::optional<std::string> missingPart(const std::vector<PackSource>& sources) {
   return std::nullopt;
 }
 
+/**
+ * Streaming importer for user-selected map pack files:
+ * - Rejects selections without a tar archive (`mapPack.err.noTar`), with missing split parts
+ *   (`mapPack.err.part`), or exceeding available quota (`mapPack.err.space`).
+ * - Streams 4 MiB slices, inflates `.tar.gz`/`.tgz` via `GunzipStream`, indexes via `TarIndexer`,
+ *   flushes exact 8 MiB blobs, extracts map display title from `map.json`, commits `index` then
+ *   `info`, and cleans up all blobs via `removeMapPack(id)` on failure or cancellation.
+ */
 Task<PackInfo> importMapPack(std::vector<plat::ChosenFile> files, std::function<void(double read, double total)> progress, std::shared_ptr<bool> cancelled) {
   const std::vector<PackSource> sources = packSources(files);
   if (std::none_of(sources.begin(), sources.end(), [](const PackSource& s) { return s.kind == "tar"; })) throw MapPackError("mapPack.err.noTar");

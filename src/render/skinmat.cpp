@@ -9,21 +9,53 @@
 
 #include "platform/plat.h"
 
+/**
+ * @file skinmat.cpp
+ * GLSL ShaderPatch synthesis and live material registry for `fs::skinmat`.
+ *
+ * ShaderPatch architecture (injected into Three.js-derived `MeshPhongMaterial`
+ * fragment shader from `src/engine/three_glsl.cpp`):
+ *  1. `after("lights_phong_pars_fragment", PARS)`:
+ *     Declares PBR uniforms (`fsNormalMap`, `fsArmMap`, `fsNormalScale`, `fsPbr`),
+ *     per-fragment scratch variables, the tangent-free cotangent-frame builder
+ *     `fsTangentFrame`, the Karis polynomial GGX BRDF LUT approximation
+ *     `fsSkinDfg`, and `RE_Direct_FsSkin` — then redefines `#define RE_Direct`
+ *     so the engine's standard `#include <lights_fragment_begin>` loop evaluates
+ *     GGX + Kulla-Conty direct lighting instead of Blinn-Phong for every light.
+ *  2. `after("normal_fragment_maps", NORMAL)` (when `useNormal` is true):
+ *     Reconstructs view-space tangent/bitangent vectors on the fly from `dFdx` /
+ *     `dFdy` of `-vViewPosition` and `vMapUv` (Christian Schuler / Three.js
+ *     `getTangentFrame`), eliminating the need for precomputed vertex tangents.
+ *  3. `after("lights_phong_fragment", LIGHTS_ARM|LIGHTS_PLAIN + LIGHTS)`:
+ *     Samples the ARM texture (if bound), combines with `fsPbr` factors, computes
+ *     dielectric/metallic `F0 = mix(0.04, albedo, metal)`, and attenuates
+ *     `material.diffuseColor` by `(1 - metal)` for energy conservation.
+ *  4. `after("lights_fragment_end", OCCLUSION + REFLECTION)`:
+ *     Applies ambient occlusion to `indirectDiffuse` and synthesizes cubemap-free
+ *     analytical IBL specular from the scene's ambient, hemisphere, and primary
+ *     directional lights.
+ */
 namespace fs::skinmat {
 
 namespace {
 
+/** Weakly tracked material paired with its lazy secondary-map factory for runtime toggle updates. */
 struct Made {
   std::weak_ptr<Material> material;
   std::function<Maps()> maps;
 };
 
+/**
+ * Process-wide singleton state (intentionally heap-leaked via `new State()` to
+ * avoid static-destruction-order hazards when global materials outlive main).
+ */
 struct State {
   bool read = false;
   std::optional<bool> chosen;
   bool phone = false;
   std::vector<Made> made;
 };
+/** Lazily initialize state and read any persisted `DETAIL_KEY` choice from `localStorage`. */
 State& state() {
   static auto* s = new State();
   if (!s->read) {
@@ -34,6 +66,27 @@ State& state() {
   return *s;
 }
 
+/**
+ * Fragment declarations and direct-lighting override injected after
+ * `lights_phong_pars_fragment`:
+ *  - `fsTangentFrame(eye_pos, surf_norm, uv)`:
+ *    Computes screen-space derivatives `q0 = dFdx(eye_pos)`, `q1 = dFdy(eye_pos)`,
+ *    `st0 = dFdx(uv)`, `st1 = dFdy(uv)`, constructs perpendicular plane vectors
+ *    `q1perp = q1 x N` and `q0perp = N x q0`, projects UV gradients to get
+ *    `T = q1perp * st0.x + q0perp * st1.x` and `B = q1perp * st0.y + q0perp * st1.y`,
+ *    and normalizes both by the shared scale `inversesqrt(max(|T|^2, |B|^2))`.
+ *    Using a shared scale preserves relative UV stretch while guarding `det == 0`
+ *    (degenerate or constant UVs) against division-by-zero NaNs.
+ *  - `fsSkinDfg(rough, nv)`:
+ *    Brian Karis's analytical polynomial fit to the split-sum GGX environment BRDF
+ *    integral `(scale, bias)`, eliminating a 2D LUT texture lookup.
+ *  - `RE_Direct_FsSkin(...)`:
+ *    Replaces `#define RE_Direct` with Trowbridge-Reitz GGX NDF (`a = max(r^2, 0.0025)`),
+ *    Schlick-GGX visibility (`k = a * 0.5`), Schlick Fresnel, clamped peak
+ *    `min(D * vis, 64.0)` to suppress sub-pixel specular fireflies, plus Kulla-Conty
+ *    multi-scattering energy compensation (`fms`) and an off-angle rough-metal bounce
+ *    term (`rough^2 * 0.58`) so galvanised/brushed Poly Haven metals stay bright.
+ */
 const char* const PARS = R"GLSL(
 uniform sampler2D fsNormalMap;
 uniform sampler2D fsArmMap;
@@ -100,6 +153,15 @@ void RE_Direct_FsSkin( const in IncidentLight directLight, const in vec3 geometr
 #define RE_Direct RE_Direct_FsSkin
 )GLSL";
 
+/**
+ * Normal perturbation snippet injected after `normal_fragment_maps` (only when
+ * both `fsNormalMap` and diffuse `map`/`vMapUv` exist).
+ *
+ * Unpacks tangent-space normal from `[0, 1]` to `[-1, 1]`, applies `fsNormalScale`
+ * (`y = -1` for top-down glTF textures, `+1` for OpenGL `nor_gl` Poly Haven maps),
+ * builds the view-space TBN matrix via `fsTangentFrame(-vViewPosition, normal, vMapUv)`,
+ * flips `T`/`B` by `faceDirection` on `DOUBLE_SIDED` back-faces, and replaces `normal`.
+ */
 const char* const NORMAL = R"GLSL(
 #ifdef USE_MAP
 {
@@ -115,7 +177,20 @@ const char* const NORMAL = R"GLSL(
 #endif
 )GLSL";
 
-/** (`FS_ARM`: the picture is there; else the factors alone) */
+/**
+ * ARM texture sampling prefix vs constant-white fallback, paired with `LIGHTS`
+ * and injected right after `lights_phong_fragment` (before `lights_fragment_begin`
+ * executes the direct/indirect light loops).
+ *
+ * `fsPbr` packs `(roughnessFactor, metallicFactor, useOcclusionFlag)`:
+ *  - `fsSkinRough` is clamped to `[0.045, 1.0]` so `a = r^2 >= 0.002025` never
+ *    collapses the GGX normal distribution to a singular spike.
+ *  - `fsSkinF0 = mix(vec3(0.04), albedo, metal)` sets standard dielectric 4%
+ *    normal-incidence reflectance vs metallic tinted reflectance.
+ *  - `material.specularShininess = clamp(2 / alpha^2 - 2, 1, 4096)` keeps the
+ *    legacy Phong struct field consistent if any downstream chunk inspects it.
+ *  - `material.diffuseColor = albedo * (1 - metal)` enforces metallic energy conservation.
+ */
 const char* const LIGHTS_ARM = R"GLSL(
 #ifdef USE_MAP
 	vec3 fsArm = texture2D( fsArmMap, vMapUv ).rgb;
@@ -139,6 +214,11 @@ const char* const LIGHTS = R"GLSL(
 	material.diffuseColor = fsSkinAlbedo * ( 1.0 - fsSkinMetal );
 )GLSL";
 
+/**
+ * Ambient occlusion modulation injected at the start of `lights_fragment_end`:
+ * darkens hemisphere/ambient `indirectDiffuse` by the red ARM channel (`fsSkinAo`),
+ * leaving direct sunlight unaffected.
+ */
 const char* const OCCLUSION = R"GLSL(
 	reflectedLight.indirectDiffuse *= fsSkinAo;
 )GLSL";
@@ -199,7 +279,11 @@ const char* const REFLECTION = R"GLSL(
 #endif
 )GLSL";
 
-/** the plain material again */
+/**
+ * Revert a `skinmat`-managed material back to plain `MaterialType::Lambert` by
+ * detaching its `fspbr*` `ShaderPatch` and flagging a GPU program rebind.
+ * Leaves non-`skinmat` Phong materials untouched (checked via `"fspbr"` key prefix).
+ */
 void plain(Material& m) {
   if (m.type != MaterialType::Phong || !m.patch || m.patch->key.rfind("fspbr", 0) != 0) return;
   m.type = MaterialType::Lambert;
@@ -207,6 +291,19 @@ void plain(Material& m) {
   m.needsUpdate();
 }
 
+/**
+ * Upgrade `m` in place from `Lambert` to `Phong` with the minimal `fspbr*`
+ * `ShaderPatch` variant needed by `maps`.
+ *
+ * Key / variant strategy:
+ *  - `patch->key` is one of `"fspbr"`, `"fspbrn"`, `"fspbra"`, `"fspbrna"`
+ *    (at most 4 GLSL programs across all imported assets and vehicles).
+ *  - `useNormal` and `useArm` both require `m.map` to be bound because `vMapUv`
+ *    is only emitted by the base Three.js vertex/fragment shader under `USE_MAP`.
+ *  - `fsNormalScale = (1, maps.gltf ? -1 : 1)` reconciles OpenGL (`nor_gl`) vs
+ *    glTF top-down texture row orientation.
+ *  - `fsPbr = (roughness, metallic, useArm && maps.occlusion ? 1 : 0)`.
+ */
 void detail(Material& m, const Maps& maps) {
   if (!m.map && !maps.allowNoMap) return;
   const bool useNormal = maps.normal && m.map;
@@ -230,6 +327,11 @@ void detail(Material& m, const Maps& maps) {
   m.needsUpdate();
 }
 
+/**
+ * Synchronize every live registered material with the current `detailed()` mode,
+ * pruning expired weak references in the same pass. Called whenever `setDetailed`,
+ * `setPhone`, or `forgetDetailed` flips the effective state.
+ */
 void follow() {
   State& s = state();
   std::erase_if(s.made, [](const Made& e) { return e.material.expired(); });

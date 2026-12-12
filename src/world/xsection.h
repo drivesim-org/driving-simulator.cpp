@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/xsection.ts @ v1.7.7
 /**
- * The cross-section of a road beyond its driving lanes: what lies on each
- * side between the outermost lane and the far edge of the pavement, and
- * what lies between the two carriageways of a dual road.
+ * Road cross-section model beyond the driving lanes (`RoadSideJson`, `SideLayout`, kerbs,
+ * driveways, gutters, medians, parking strips, cycle lanes/tracks, verges, and frontages).
  *
- * From the middle of the road outwards, one side is laid out as
+ * Pipeline role & callers (18 source files + 14 tests):
+ * - Stored on `EdgeJson::xl`/`xr`/`md` and `Edge::xl`/`xr`/`median` (`world/types.h`, `world/world.h`).
+ * - Evaluated identically by physics (`world/world.cpp::surfaceAt` for lowered driveway ramps
+ *   and `marginL`/`marginR`), cyclists (`sim/cyclists.cpp`), transit stop platforms
+ *   (`render/stopspot.cpp`), worldgen mesh builders (`worldgen/roadmesh.cpp`, `worldgen/parking.h`,
+ *   `worldgen/median.cpp`, `worldgen/roadside.cpp`, `worldgen/streetpaint.cpp`), and road
+ *   cross-section editor tools (`editor/tools/section.cpp`, `along_edit.cpp`, `footpath.cpp`).
  *
- *   lanes | hard strip | cycle lane | parking (on the road) | KERB |
- *   parking (on the pavement) | verge | cycle track | pavement
- *
- * (The kinds – PARK, ORIENT, CYCLE, KERB, MEDIAN, FRONT of the original – are whole numbers here:
- * PARK.LANE is PARK_LANE.)
- *
- * The map build reads it from OpenStreetMap's tags (tools/mapgen/xsection.ts)
- * and stores it with each road (EdgeJson.xl / xr, md).  Everything from the
- * lanes to the kerb is carriageway – the road's `w` – and the lanes keep
- * clear of what is not for driving (World: marginL / marginR); everything
- * beyond the kerb is the road's `sl` / `sr`, at kerb height.
+ * Lateral band layout from centreline outward (one side):
+ * ```
+ *   [0 .. laneEdge]  driving lanes + hard strip (inside carriageway `half = w/2`)
+ *   [cycleLane]      on-carriageway cycle lane (CYCLE_LANE, default 1.5 m)
+ *   [park (inner)]   on-carriageway / street-side / half-on-kerb parking
+ *   --- KERB at `half` (height `kerbH`, lowered along `dw` driveway ramps) ---
+ *   [park (outer)]   on-kerb / outer half of half-on-kerb parking
+ *   [verge]          grass or paved verge (`v`, optional trees `vt`)
+ *   [track]          off-carriageway cycle track (CYCLE_TRACK, default 1.6 m)
+ *   [walk]           pedestrian sidewalk (emitted if remaining width > 0.3 m)
+ *   --- `outer = half + sl/sr` (behind which frontage hedge/fence/wall stands) ---
+ * ```
  */
 #pragma once
 

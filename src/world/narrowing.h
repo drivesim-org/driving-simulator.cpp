@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/narrowing.ts @ v1.7.7
 /**
- * Kerb build-outs that narrow a road (OpenStreetMap traffic_calming=choker |
- * chicane on a node of the road): where they stand, how deep they reach in
- * and what they leave free of the carriageway.
+ * Kerb build-outs / traffic-calming chokers and chicanes (`EdgeJson::bo` -> `Edge::narrow`).
  *
- * The map build reads them from the nodes (`buildOutEntries`) and stores them
- * with each road as EdgeJson.bo; it draws the kerbed, planted beds from them
- * (tools/mapgen/streetpaint.ts), and the game finds the same beds again with
- * `narrowingsOf` – the traffic and the autopilot drive through the gap they
- * leave, the player's car runs into their kerbs (src/sim/narrowings.ts).
+ * Pipeline role & callers (7 source files + 4 tests):
+ * - Extracted from OSM `traffic_calming=choker|chicane` nodes via `buildOutEntries()`, stored
+ *   on `EdgeJson::bo` in stride-5 tuples (`BO_STRIDE = 5`: `[station, side, length, depth, flags]`).
+ * - Evaluated identically by `world/world.cpp` (populating `Edge::narrow`), `worldgen/streetpaint.cpp`
+ *   (emitting kerbed planted beds & beacons), `sim/narrowings.h` (vehicle lateral clearance,
+ *   kerb collision, and StVO section 6 alternating-priority yielding when `single == true`),
+ *   and editor junction/regen tools (`editor/tools/junction.cpp`, `junction_edit.cpp`, `roadregen.cpp`).
  *
- * On a narrow two-way street without lane markings a build-out leaves one
- * lane (BUILD_OUT_PASS metres): the traffic of one direction waits for the
- * other – whoever has the build-out on their side lets the oncoming traffic
- * through first (§ 6 StVO).  On a road with painted lanes it keeps clear of
- * the lanes.
- *
- * What the original asks of a road by its shape (`NarrowRoad`), the port asks
- * by a template: an `Edge` will do, and so will any struct with those fields.
+ * Clearance & priority invariants:
+ * - On marked roads (`EF_MARKED`), one-way roads, or >2-lane roads, build-out depth is capped
+ *   so its nose stays at least `1.1 m` clear of the outer lane centreline.
+ * - On unmarked 2-lane two-way streets, build-outs narrow the carriageway to `BUILD_OUT_PASS`
+ *   (`3.2 m`), split equally across both sides when `BO_PAIRED` is set.
+ * - Whenever overlapping opposite build-outs leave a free gap `hi - lo < SINGLE_LANE (5.2 m)`,
+ *   `Narrowing::single` is set so opposing traffic alternates under StVO section 6.
  */
 #pragma once
 

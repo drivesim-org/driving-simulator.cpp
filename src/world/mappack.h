@@ -1,34 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/mappack.ts @ v1.7.7
 /**
- * Map packs: a map loaded by hand from files and kept in the browser.
+ * Local offline map-pack storage and virtual HTTP interceptor (`MapPack`, `importMapPack`,
+ * `mapFetch`, `useMapPack`).
  *
- * The map the site serves is the one it was built with.  A bigger or another
- * one can be had as files of a release on GitHub (map.tar, or its parts
- * map.tar.00, map.tar.01, …, perhaps with tiles-patch.tar and small files
- * such as timetable.json.gz beside it) – but a page cannot fetch those
- * itself (GitHub sends them without CORS headers), so the player downloads
- * them and picks them here.
+ * Pipeline role & callers (4 source files + 2 tests):
+ * - Controlled from the Map Packs UI (`ui/mappacks.cpp`) and wired into `game/app.cpp` and
+ *   developer-mode `world/partcache.cpp` (`method == "pack"`).
+ * - Allows players to import gigabyte release archives (`map.tar`, split `map.tar.00..NN`,
+ *   `tiles-patch.tar`, `.tar.gz`, and loose override files like `timetable.json.gz`) into
+ *   persistent device blob storage (`plat::blobs()`, IndexedDB in browsers) without CORS.
  *
- * They are stored as they come, in pieces of a few megabytes, in the device's
- * store for large files (plat::blobs – IndexedDB in the browser, which every
- * browser has, phones too, and which keeps big blobs on disk): the archives'
- * bytes one after the other, and an index of where each file of the map lies
- * in them (world/tarindex.h reads it while the bytes stream past – nothing near
- * the size of the map is ever held in memory).  The parts of a split archive
- * are put together in the order of their numbers; archives picked besides
- * (tiles-patch.tar) come after the map and win where they hold the same file;
- * any other file is a file of the map by its own name.  .gz archives are
- * inflated on the way in.
- *
- * The game reads the chosen pack in place of the site's map (game/app.cpp: the map's
- * files and the tiles): addresses under the map folder are answered from it,
- * everything else from the network.  A file the pack does not have is "not there"
- * (404), not one of the site's map – that would belong to another map.
- *
- * (The port's: the pieces are exactly PIECE bytes each – the last one less – so a file's bytes are found
- * by arithmetic; the developer mode's delivery of tiles from map parts, useTileSource/siteBytes of the
- * original, belongs to the tile versions of world/mappart.h.)
+ * Storage layout & streaming invariants:
+ * - Concatenated archive bytes are sliced into fixed `PACK_PIECE = 8 MiB` blobs stored at
+ *   `maps/<id>/p0`, `maps/<id>/p1`, ... so any byte offset `o` maps arithmetically to piece
+ *   `floor(o / PACK_PIECE)` without holding the archive in RAM.
+ * - `TarIndexer` (`world/tarindex.h`) builds the `path -> [offset, size]` directory
+ *   (`maps/<id>/index`) in `4 MiB` streaming slices (inflating `.tar.gz` via `GunzipStream`).
+ * - Precedence: `map.tar*` first, other tar archives next, loose files last (later entries
+ *   overwrite earlier paths in `index`).
+ * - Commit/delete atomicity: `importMapPack()` writes `index` before `info`; `removeMapPack()`
+ *   deletes `info` first so half-written or half-deleted packs are never listed or opened.
+ * - `MapPack` retains a 3-piece (24 MiB) LRU cache (`recent_`) so neighboring 500 m tiles
+ *   stored contiguously in the tar are served from RAM.
  */
 #pragma once
 

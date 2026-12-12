@@ -242,6 +242,7 @@ class PlayerCar : public VehicleModel {
   bool instPrevExtVis_ = false;
   bool instPrevCockpitVis_ = false;
   bool instHidProc_ = false;
+  bool insidePrevCrewVis_ = false;
   double leverX_ = 0;
   double leverZ_ = 0;
   double gate_ = 0;

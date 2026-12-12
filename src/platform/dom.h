@@ -145,6 +145,7 @@ bool hasPointerCapture(int h, int pointerId);
 /** document.fullscreenElement, document.activeElement, document.pointerLockElement (0: none) */
 int documentElementOf(const char* which);
 void exitFullscreen();
+void exitPointerLock();
 // (for dom::collect: see there)
 /** one more than the largest handle in use */
 int handleLimit();
@@ -320,6 +321,7 @@ class El {
   std::string className() const { return get("className"); }
   const El& id(const std::string& v) const { return set("id", v); }
   const El& title(const std::string& v) const { return set("title", v); }
+  std::string title() const { return get("title"); }
   const El& hidden(bool v) const { return set("hidden", v); }
   bool hidden() const { return flag("hidden"); }
   const El& disabled(bool v) const { return set("disabled", v); }
@@ -431,6 +433,7 @@ class El {
   void click() const { backend::call(h_, "click"); }
   void select() const { backend::call(h_, "select"); }
   void scrollIntoView() const { backend::call(h_, "scrollIntoView"); }
+  void requestPointerLock() const { backend::call(h_, "requestPointerLock"); }
   /** any other method without arguments */
   void call(const char* method) const { backend::call(h_, method); }
   void setPointerCapture(int pointerId) const { backend::pointerCapture(h_, pointerId, true); }
@@ -459,6 +462,7 @@ El fullscreenElement();
 El activeElement();
 El pointerLockElement();
 void exitFullscreen();
+void exitPointerLock();
 
 /**
  * Let go of the handlers of elements nothing can reach any more.

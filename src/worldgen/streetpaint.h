@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/streetpaint.ts @ v1.7.7 (+17)
 /**
- * The smaller things on and beside the carriageway that the road mesh
- * (roadmesh.h) does not draw by itself:
+ * @file streetpaint.h
+ * @brief Secondary carriageway paint, build-out beds, continuous-pavement mouths, and cycle crossings.
  *
- * - shark teeth on the ramps of raised tables (the tables themselves are
- *   the carriageway lifted: src/world/roadfeatures.h);
- * - kerb build-outs (EdgeJson.bo – the road's `narrow`): a kerbed, planted bed
- *   narrowing the carriageway, a small tree in it, a red-white beacon post on
- *   its nose;
- * - mouths over a continuous pavement (EdgeJson.mk): the pavement of the
- *   road they meet runs on across them, behind a lowered kerb;
- * - zigzag lines (Zeichen 299) along a kerb (EdgeJson.zz, zs);
- * - text painted in the lanes (EdgeJson.rt), in block letters;
- * - cycle crossings (Radfahrerfurt) where a road's cycle lanes go on across
- *   the mouth of a side road: dashed edges, red between them where the
- *   lanes are red.
+ * Complements `RoadMesher` (`worldgen/roadmesh.h`) with detailed road-surface paint and
+ * traffic-calming street furniture that sit on top of the base road ribbon and junction deck:
+ * - **Table ramp shark teeth** (`CALM_TABLE` up-ramps in each approaching direction).
+ * - **Kerb build-outs** (`Edge::narrow` / `EdgeJson::bo`): kerbed verge beds via `kerbedBox`,
+ *   low shrub volumes, clearance-checked trees/shrubs inserted into `TileData::trees`, and
+ *   1 m red/white striped beacon posts (`BO_BEACON`).
+ * - **Continuous-pavement mouths** (`flushMouth`): 3 cm lowered kerb and sidewalk strip running
+ *   across side-road entries with a 0.4 m ramp down to the minor carriageway.
+ * - **Zigzag no-parking lines** (German Zeichen 299, `Edge::zigzag` / `Edge::zigzagRuns`).
+ * - **Single-stroke road text** (`Edge::roadTexts`) and **bus-lane paint** (`"BUS"` every 60 m
+ *   plus optional `BL_RED` undercoat).
+ * - **Cycle crossings** (`Radfahrerfurt`) across junctions where opposite arms both carry
+ *   `CYCLE_LANE` across a non-service side road.
  *
- * All paint lies on the surface the physics uses (World::edgeY / planeY and
- * the lift of tables).
- *
- * (The port: the build-outs are taken from the road as the game has it – `Edge::narrow`, made from the
- * record's `bo` – where the map's build makes the same entries from the nodes of the road.  The crossing
- * ways mapped red, `addTaggedCrossings`, are drawn from OpenStreetMap's ways, which the game does not
- * have: they stay what the tiles hold.)
+ * ### Pipeline & Ownership Notes
+ * Invoked at the end of `RoadMesher::build()` for whole blocks and per-edge / per-node by the
+ * editor regeneration tools (`editor/tools/roadregen.h`, `editor/tools/streetthings.cpp`).
+ * Heights follow `World::edgeY` (+ `calmLift`) and `World::planeY` to stay flush with physics.
+ * Tagged OSM crossing ways from offline mapgen are not regenerated at runtime because the game
+ * does not load raw OSM ways; those remain baked in the shipped tiles.
  */
 #pragma once
 
@@ -38,6 +38,7 @@ namespace fs::gen {
 
 struct RoadMeshOnly;
 
+/** Counts of secondary street-detail features emitted by `addStreetDetail` / `streetDetailOf` / `streetDetailAt`. */
 struct StreetDetailStats {
   int tables = 0;
   int buildOuts = 0;
@@ -47,20 +48,32 @@ struct StreetDetailStats {
   int cycleCrossings = 0;
 };
 
+/**
+ * Polyline stroke layout for a block-letter pavement inscription in normalized height `[0, 1]`.
+ */
 struct TextStrokes {
-  /** [x0, y0, x1, y1, …] per stroke, x across (0…width), y along (0…1) */
+  /** Flattened `[x0, y0, x1, y1, ...]` polylines per stroke; `x` spans `[0, width]` across the lane, `y` spans `[0, 1]` along driving direction. */
   std::vector<std::vector<double>> strokes;
+  /** Total horizontal advance width of the laid-out string in cell units. */
   double width = 0;
 };
 
-/** The strokes of a text laid out in a row. */
+/**
+ * Converts UTF-8 `text` (uppercasing ASCII `a-z` and expanding `ß` to `SS`) into single-stroke
+ * block-letter polylines with glyph width `cell` and inter-character spacing `gap`.
+ */
 TextStrokes textStrokes(const std::string& text, double cell = 0.75, double gap = 0.3);
 
-/** Everything of this module on the roads and junctions of a block (RoadMesher::build); `only`: of these roads and junctions. */
+/**
+ * Emits all edge- and node-level secondary street details across `world` into `ts` (optionally
+ * filtered by `only`). Called at the end of `RoadMesher::build()`.
+ */
 StreetDetailStats addStreetDetail(World& world, TileSet& ts, const RoadMeshOnly* only = nullptr);
 
-// (the parts, for the game: one road, one junction at a time)
+// Per-primitive entry points used by incremental editor regeneration (`editor/tools/streetthings.cpp`).
+/** Emits table shark teeth, build-outs, kerb zigzags, road texts, and bus-lane paint for a single edge `e`. */
 void streetDetailOf(World& world, TileSet& ts, const Edge& e, StreetDetailStats& stats);
+/** Emits continuous-pavement mouth bands and junction cycle crossings (`Radfahrerfurt`) for a single node `n`. */
 void streetDetailAt(World& world, TileSet& ts, const Node& n, StreetDetailStats& stats);
 
 }  // namespace fs::gen

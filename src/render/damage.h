@@ -66,12 +66,13 @@ class VehicleDamageRig {
   VehicleDamageRig(const VehicleDamageRig&) = delete;
   VehicleDamageRig& operator=(const VehicleDamageRig&) = delete;
 
-  /** Attach the structural frame, JBeam cage, and glass crack layer to `model`. */
-  void attachTo(VehicleModel* model, double length = 4.68, double width = 1.76, double height = 1.46);
+  /** Attach the structural frame, JBeam cage, airbag, and glass crack layer to `model`. */
+  void attachTo(VehicleModel* model, double length = 4.68, double width = 1.76, double height = 1.46,
+                double massKg = 1520.0);
 
-  /** Attach directly to an arbitrary group and `ExpVehicleRig` (e.g., an oncoming crash-test vehicle). */
+  /** Attach directly to an arbitrary group and `ExpVehicleRig` (e.g., an oncoming or multi-class crash-test vehicle). */
   void attachToGroup(const std::shared_ptr<Group>& rootGroup, ExpVehicleRig* expRig = nullptr,
-                     double length = 4.68, double width = 1.76, double height = 1.46);
+                     double length = 4.68, double width = 1.76, double height = 1.46, double massKg = 1520.0);
 
   /** Inject a localized collision as a progressive 120-200 ms JBeam crumple wave (zero 1-frame snap). */
   void onImpact(const LocalImpact& imp, const VehicleHealth& health, const Vector3& carWorldPos,
@@ -95,6 +96,10 @@ class VehicleDamageRig {
   PanelStage panelStage(PanelSlot slot) const;
   double panelHingeAngle(PanelSlot slot) const;
   bool radiatorRuptured() const { return jbeam_.cascade().radiatorRuptured; }
+  bool airbagDeployed() const { return airbagDeployed_; }
+  double airbagInflation() const { return airbagInflate_; }
+  double maxPuddleScale() const;
+  double maxDebrisDistanceFrom(const Vector3& origin) const;
   size_t deformedMeshCount() const { return tracks_.size(); }
   size_t activeDebrisCount() const { return debris_.size(); }
   size_t activePuddleCount() const { return puddles_.size(); }
@@ -124,8 +129,13 @@ class VehicleDamageRig {
     std::vector<Vector3> restRoot;   // factory vertex positions in vehicle-root local space
     std::vector<SkinBind> binds;     // precomputed 4-node smooth JBeam cage weights
     std::vector<uint8_t> islandTag;  // 0 = body, 1 = front bumper island, 2 = rear bumper island
-    double skinScale = 1.0;          // 1.0 sheet metal, 0.98 welded chassis/underbody, 0.16 solid engine core
+    double skinScale = 1.0;          // 1.0 sheet metal/trim/doors, 0.16 solid engine core
     bool rigidEngineCore = false;    // true: rigidly translates with JB_F_ENG_C so engine stays crisp & never pokes out front!
+    bool isHood = false;             // true: hinge-pinned curved transverse V-tent buckling (never stabs windshield!)
+    bool isHoodInner = false;        // true: recessed -10 mm beneath outer hood skin
+    bool isDoorInner = false;        // true: recessed inward on deformation so beams/channels never poke through doors
+    double hoodZHinge = -0.90;
+    double hoodZNose = -2.30;
     bool hasFrontBumperIsland = false;
     bool hasRearBumperIsland = false;
     bool hadOrigColor = false;
@@ -167,6 +177,18 @@ class VehicleDamageRig {
     double radius = 0.25;
     double life = 18.0;
     int bounces = 0;
+    bool isWheel = false;
+    double rollYaw = 0.0;
+    double rollSpin = 0.0;
+    double tipAngle = 0.0;
+    double wobblePhase = 0.0;
+    double slideSparkAccum = 0.0;
+  };
+
+  struct PuddleTrack {
+    std::shared_ptr<Mesh> mesh;
+    double curScale = 0.36;
+    double growRate = 0.45;
   };
 
   struct Particle {
@@ -217,11 +239,20 @@ class VehicleDamageRig {
   double length_ = 4.68;
   double width_ = 1.76;
   double height_ = 1.46;
+  double massKg_ = 1520.0;
   double yMin_ = 0.0;
   double zFront_ = -2.34;
   double zRear_ = 2.34;
 
   JBeamChassis jbeam_;
+
+  struct DeformableInternal {
+    std::shared_ptr<Mesh> mesh;
+    AttrPtr restPos;
+    AttrPtr restNor;
+    Vector3 restOrigin;
+    bool deformed = false;
+  };
 
   std::shared_ptr<Group> internals_;
   std::shared_ptr<Mesh> frontBeamMesh_;
@@ -231,6 +262,12 @@ class VehicleDamageRig {
   std::shared_ptr<Mesh> radMesh_;
   std::shared_ptr<Mesh> railLMesh_;
   std::shared_ptr<Mesh> railRMesh_;
+  DeformableInternal frontBeamDef_;
+  DeformableInternal rearBeamDef_;
+  DeformableInternal crashBoxLDef_;
+  DeformableInternal crashBoxRDef_;
+  DeformableInternal railLDef_;
+  DeformableInternal railRDef_;
   std::shared_ptr<Group> fanBlade_;
   std::array<std::shared_ptr<Mesh>, 4> armMeshes_{};
   std::array<std::shared_ptr<Mesh>, 4> strutMeshes_{};
@@ -242,12 +279,19 @@ class VehicleDamageRig {
   double crackRestRotX_ = -1.01;
   double crackRestH_ = 0.56;
 
+  // Deployed driver steering-wheel SRS airbag mesh (inflates on frontal impacts > 35 km/h)
+  std::shared_ptr<Group> airbagGroup_;
+  Vector3 airbagRestPos_;
+  bool airbagDeployed_ = false;
+  double airbagInflate_ = 0.0;
+  double airbagAge_ = 0.0;
+
   std::vector<MeshTrack> tracks_;
   std::vector<RigidPartTrack> rigidParts_;
   std::vector<LocalImpact> impactHistory_;
   std::vector<DebrisPiece> debris_;
   std::vector<Particle> particles_;
-  std::vector<std::shared_ptr<Mesh>> puddles_;
+  std::vector<PuddleTrack> puddles_;
 
   std::array<PanelState, static_cast<size_t>(PanelSlot::Count)> panels_{};
   std::array<bool, 4> detachedWheels_{false, false, false, false};

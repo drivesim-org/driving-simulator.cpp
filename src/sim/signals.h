@@ -42,6 +42,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "sim/country_rules.h"
 #include "sim/insertion_map.h"
 #include "world/sparse.h"
 #include "world/types.h"
@@ -49,8 +50,8 @@
 
 namespace fs {
 
-/** FLASH: out of order, flashing amber – no light at all as far as the rules go */
-enum Sig : int { SIG_RED = 0, SIG_RED_AMBER = 1, SIG_GREEN = 2, SIG_AMBER = 3, SIG_FLASH = 4 };
+/** FLASH: out of order, flashing amber – no light at all as far as the rules go; GREEN_FLASH: national pre-amber flashing green (RU, BY, UA, AT, LT, LV, EE) */
+enum Sig : int { SIG_RED = 0, SIG_RED_AMBER = 1, SIG_GREEN = 2, SIG_AMBER = 3, SIG_FLASH = 4, SIG_GREEN_FLASH = 5 };
 
 /** the vehicles have had red this long when the pedestrians get green (s) */
 inline constexpr double PED_CLEAR = 1.5;
@@ -134,6 +135,14 @@ class SignalSystem {
     wallMs = worldMs;
     timezoneOffsetMin = offsetMin;
   }
+
+  /** Switch national traffic-light sequence rules by ISO-2 code ("DE", "RU", "FR", ...). Returns true if changed. */
+  bool setCountry(std::string_view iso);
+  const CountryRules& country() const { return *country_; }
+  const std::string& countryIso() const { return countryIso_; }
+
+  /** True when the green lamp is lit during SIG_GREEN or a SIG_GREEN_FLASH blink cycle (3 blinks / 3 s). */
+  bool greenFlashLit(int controller, int group) const;
 
   explicit SignalSystem(const Sparse<SignalControllerJson>& controllers, std::function<bool(int controller)> lightsOut = nullptr);
 
@@ -277,10 +286,15 @@ class SignalSystem {
   std::unordered_map<const Arm*, ArrowNext> arrowNext;
   /** counts every skip and restore: what was worked out ahead before is out of date */
   int epoch = 0;
+  /** active national traffic-light rule set (default DE) */
+  const CountryRules* country_ = &countryRulesFor("DE");
+  std::string countryIso_ = "DE";
 
   /** is there a controller of this number in the list, and is it running (has it a state)? */
   bool listed(int i) const;
   bool runs(int i) const;
+  /** Decode raw programme phase char for group `g`, respecting country_->hasRedAmber. */
+  int decodePhase(const std::string& s, int g) const;
   /** What group `g` of a controller shows `ahead` seconds from now (by its programme). */
   int programmed(int i, int g, double ahead) const;
   /** Should the arrow be lit now? */

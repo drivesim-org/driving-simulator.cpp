@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/tarindex.ts @ v1.7.7
 /**
- * Where the files of a tar archive lie in it – found while the archive
- * streams past, without holding more of it than one header.
+ * Streaming, O(1)-memory TAR archive indexer used to build byte-offset lookup tables
+ * (`MTI1` indices in `world/mappack.cpp` and shared-part tar tables in `world/sharedparts.cpp`).
  *
- * A map pack (world/mappack.h) is the map.tar of a release, a gigabyte or
- * more, loaded by hand from a file.  It is stored as it comes, byte for byte;
- * all the game needs besides is which file begins where and how long it is.
- * TarIndexer is told every piece of the stream in turn (push) and reports
- * every regular file in it (onEntry): its path, the place of its first byte
- * counted from `base`, and its size.
+ * Pipeline role & callers:
+ * - Called by `world/mappack.cpp` when indexing multi-gigabyte release `map.tar` packs
+ *   as they stream from disk or browser storage, and by `world/sharedparts.cpp` when
+ *   indexing modular shared map parts.
+ * - Unlike `readTar()` in `world/mappart.h` (which buffers small archives in memory),
+ *   `TarIndexer` holds at most one 512-byte header block (plus an optional `<= 1 MiB`
+ *   metadata payload for GNU `'L'` long names or POSIX `'x'` pax headers) so gigabyte
+ *   archives can be indexed in arbitrary chunk sizes without RAM spikes.
  *
- * It reads what tar programs write: the old format and ustar (names with a
- * prefix), GNU long names (type L) and pax headers (type x: path, size).
- * Paths lose a leading "./" and the "map/" folder the release packs the map
- * in: "map/tiles/270_458.fsb" is found as "tiles/270_458.fsb".
- *
- * (world/mappart.h has the port's whole-archive reader, readTar, for the small parts of a map.)
+ * Format coverage & path normalization:
+ * - Supports V7 old-style headers, POSIX ustar (`magic == "ustar"`, concatenating
+ *   345..499 prefix with 0..99 name), GNU long-name extensions (type `'L'`), POSIX pax
+ *   extended headers (type `'x'`, extracting `path` and `size`), and both ASCII octal
+ *   and GNU base-256 (`high bit 0x80`) numeric fields for > 8 GiB offsets/sizes.
+ * - Normalizes entry paths via `mapPath()`: backslashes -> `/`, strips leading `./`, `/`,
+ *   and the release wrapper prefix `"map/"`, so `"./map/tiles/270_458.fsb"` becomes
+ *   `"tiles/270_458.fsb"`.
+ * - Offsets and sizes use IEEE-754 `double` (exact integer precision up to 2^53 ~= 9 PB)
+ *   for parity with the original JS/WASM32 file-API offsets.
  */
 #pragma once
 
@@ -30,22 +36,42 @@
 
 namespace fs {
 
+/**
+ * Single regular file located inside a tar archive by `TarIndexer`.
+ * `offset` points directly to the first payload byte (past the 512-byte header), shifted
+ * by the indexer's `base` offset for concatenated multi-part archives.
+ */
 struct TarIndexEntry {
-  /** the path of the file within the map ("map.json", "tiles/270_458.fsb") */
+  /** Normalized map-relative file path (e.g., `"map.json"`, `"tiles/270_458.fsb"`). */
   std::string path;
-  /** where its first byte lies: `base` plus its place in the archive */
+  /** Byte offset of the first file byte (`base` + archive offset; exact up to 2^53). */
   double offset = 0;
+  /** Unpadded regular file length in bytes. */
   double size = 0;
 };
 
+/** Exception thrown on invalid tar checksums, non-octal sizes, oversized metadata, or truncation. */
 class TarError : public std::runtime_error {
  public:
   using std::runtime_error::runtime_error;
 };
 
-/** A path as the game asks for it: no "./", no leading slash, no "map/" folder. */
+/**
+ * Normalize a raw archive entry name into a canonical map-relative lookup key:
+ * replaces `\` with `/`, strips repeated leading `./` and `/`, and removes a leading `"map/"`.
+ */
 std::string mapPath(const std::string& name);
 
+/**
+ * Incremental byte-stream state machine that parses 512-byte tar blocks and invokes
+ * `onEntry` for each regular file (`type == '0'`, `'\0'`, or `'7'`).
+ *
+ * Edge-case invariants:
+ * - An all-zero 512-byte block sets `ended = true`; any trailing padding blocks are still
+ *   counted in `pos` but not parsed.
+ * - `finish()` rejects streams cut off mid-header (`have_ > 0`) or mid-entry (`skip_ > 0`),
+ *   while tolerating archives that omit the standard two trailing zero blocks.
+ */
 class TarIndexer {
  public:
   explicit TarIndexer(std::function<void(const TarIndexEntry&)> onEntry, double base = 0);

@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Implementation of pan-Eurasian WGS84 Lambert Conformal Conic (2SP) projection
+ * and the polymorphic `WorldProjection` dispatcher (`Utm32N` vs `LccEurasia`).
+ *
+ * Equations follow Snyder (USGS Professional Paper 1395, Chapter 15) for the
+ * ellipsoidal 2-standard-parallel Lambert Conformal Conic projection, matching
+ * `tools/germany/projection.mjs` constant-for-constant so baked macro-world tiles,
+ * backbone corridors, and runtime C++ queries agree to sub-millimetre precision.
+ */
 #include "geo/proj.h"
 
 #include <algorithm>
@@ -17,6 +26,14 @@ constexpr double WGS84_A = 6378137.0;
 constexpr double WGS84_F = 1.0 / 298.257223563;
 constexpr double WGS84_E2 = WGS84_F * (2.0 - WGS84_F);
 
+/**
+ * Precomputed Snyder LCC-2SP cone constants for the pan-Eurasian WGS84 projection:
+ * - `e`:    WGS84 first eccentricity `sqrt(f*(2-f))`.
+ * - `n`:    cone constant `ln(m1/m2) / ln(t1/t2)` (~0.806 for 47 N / 60 N).
+ * - `F`:    projection scale constant `m1 / (n * t1^n)`.
+ * - `rho0`: polar cone radius at origin latitude `phi0` (metres), subtracted so `(phi0, lam0) -> (0, 0)`.
+ * - `lam0`: central meridian in radians (`9.4 deg E`).
+ */
 struct LccParams {
   double e = 0.0;
   double n = 0.0;
@@ -24,17 +41,23 @@ struct LccParams {
   double rho0 = 0.0;
   double lam0 = 0.0;
 
+  /** Parallel radius factor `m(phi) = cos(phi) / sqrt(1 - e^2 * sin^2(phi))`. */
   double mOf(double phi) const {
     const double s = std::sin(phi);
     return std::cos(phi) / std::sqrt(1.0 - WGS84_E2 * s * s);
   }
 
+  /**
+   * Conformal colatitude factor `t(phi) = tan(pi/4 - phi/2) / ((1 - e*sin phi)/(1 + e*sin phi))^(e/2)`.
+   * Monotonically decreases from `+inf` at the South Pole to `0` at the North Pole.
+   */
   double tOf(double phi) const {
     const double es = e * std::sin(phi);
     return std::tan(PI_P * 0.25 - phi * 0.5) / std::pow((1.0 - es) / (1.0 + es), e * 0.5);
   }
 };
 
+/** Thread-safe lazy singleton holding the invariant Eurasia LCC-2SP cone parameters. */
 const LccParams& eurasiaParams() {
   static const LccParams p = [] {
     LccParams c;
@@ -56,6 +79,7 @@ const LccParams& eurasiaParams() {
   return p;
 }
 
+/** Wrap a longitude delta (radians) into `[-pi, pi]` to prevent antimeridian discontinuity. */
 double wrapDeltaLonRad(double dLam) {
   while (dLam > PI_P) dLam -= 2.0 * PI_P;
   while (dLam < -PI_P) dLam += 2.0 * PI_P;
@@ -79,6 +103,13 @@ const char* projectionName(ProjectionKind kind) {
   }
 }
 
+/**
+ * Forward LCC-2SP evaluation:
+ * - Maps `(latDeg, lonDeg)` onto polar cone coordinates `(rho, theta = n * dLam)`.
+ * - Cartesian easting `x = rho * sin(theta)`, northing `north = rho0 - rho * cos(theta)`.
+ * - Negates `north` to produce simulator world `+Z = south`.
+ * - Clamping latitude to `[-85, 89.5]` prevents `t(phi) == 0` / NaN near the poles.
+ */
 std::pair<double, double> lccEurasiaLatLonToWorld(double latDeg, double lonDeg) {
   const LccParams& c = eurasiaParams();
   const double phi = std::clamp(latDeg, -85.0, 89.5) * DEG2RAD;
@@ -90,6 +121,14 @@ std::pair<double, double> lccEurasiaLatLonToWorld(double latDeg, double lonDeg) 
   return {x, -north};
 }
 
+/**
+ * Inverse LCC-2SP evaluation:
+ * - Reconstructs polar radius `rho = hypot(x, rho0 - north)` and azimuth `theta = atan2(x, dy)`.
+ * - If `rho < 1e-9` (cone apex / North Pole singularity), returns `(90.0, LCC_EURASIA_LAM0_DEG)`.
+ * - Recovers `t = (rho / (a * F))^(1/n)` and solves `phi = pi/2 - 2*atan(t * ((1-e*sin phi)/(1+e*sin phi))^(e/2))`
+ *   by Picard fixed-point iteration starting from the spherical estimate `pi/2 - 2*atan(t)`.
+ *   Because `e^2 ~= 0.0067`, convergence reaches `< 1e-14` rad within 4-5 iterations (capped at 8).
+ */
 std::pair<double, double> lccEurasiaWorldToLatLon(double x, double z) {
   const LccParams& c = eurasiaParams();
   const double north = -z;

@@ -22,6 +22,7 @@ void fsx_debug(const char* text);
 int fsx_orientation_known();
 int fsx_orientation_asks();
 void fsx_orientation_permission(int id);
+int fsx_screen_orientation();
 char* fsx_gamepads();
 int fsx_has_geolocation();
 void fsx_geolocate(int id, int high, double timeout, double maximumAge);
@@ -89,6 +90,11 @@ Task<std::string> requestDeviceOrientationPermission() {
   texts().emplace(id, r);
   fsx_orientation_permission(id);
   return r.task();
+}
+
+int screenOrientationDeg() {
+  const int r = ((fsx_screen_orientation() % 360) + 360) % 360;
+  return ((r + 45) / 90 * 90) % 360;
 }
 
 std::vector<GamepadState> getGamepads() {

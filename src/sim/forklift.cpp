@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/forklift.ts @ v1.7.7
+/**
+ * @file src/sim/forklift.cpp
+ * @brief Implementation of counterbalance forklift planar geometry/SAT collision,
+ *        fork-slot pallet engagement, rear-steered drive kinematics, and 2-axis
+ *        overturning-moment tipping dynamics.
+ */
 #include "sim/forklift.h"
 
 #include <cmath>
@@ -18,12 +24,26 @@ ForkEvents newEvents() { return ForkEvents{}; }
 double clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 double approach(double cur, double target, double step) { return std::abs(target - cur) <= step ? target : cur + jsSign(target - cur) * step; }
 
+/** Result of a tipping-axis torque evaluation: net overturning moment (N*m), axis inertia (kg*m^2), and `over / hold` ratio. */
 struct Moments {
   double net;
   double inertia;
   double ratio;
 };
 
+/**
+ * Evaluates forward pitching moments about the front axle fulcrum at pitch angle `p` (rad, `>= 0`).
+ *
+ * Equations:
+ *   M_over = m_load * g * (ahead * cos p + height * sin p)
+ *          + decel * (m_load * height + m_truck * cgHeight) * cos p,
+ *   M_hold = m_truck * g * (cgBehind * cos p - cgHeight * sin p),
+ *   I_eff  = m_truck * (cgBehind^2 + cgHeight^2) + m_load * (ahead^2 + height^2) + 1800 [kg*m^2].
+ *
+ * Notice how forward pitch `p > 0` simultaneously increases the load's moment arm
+ * (`+height * sin p`) and shortens the counterweight's restoring arm (`-cgHeight * sin p`),
+ * yielding a realistic unstable equilibrium past the critical angle.
+ */
 Moments pitchMoments(const Loading& l, double p, const ForkliftSpec& spec) {
   const double mt = spec.mass;
   const double c = std::cos(p);
@@ -34,6 +54,21 @@ Moments pitchMoments(const Loading& l, double p, const ForkliftSpec& spec) {
   return {over - hold, inertia, hold > 0 ? over / hold : 9};
 }
 
+/**
+ * Evaluates lateral roll moments about the 3-point stability triangle edge at roll angle `r` (rad, `>= 0`).
+ *
+ * Stability triangle geometry:
+ *   xc = (m_truck * cgBehind - m_load * ahead) / M   (combined CoM distance aft of front axle),
+ *   yc = (m_truck * cgHeight + m_load * height) / M  (combined CoM elevation above ground),
+ *   b  = halfTrack * (1 - clamp(xc / wheelbase, 0, 1)) + axleStops.
+ *
+ * Because the rear steer axle pivots on a central trunnion pin, lateral base width
+ * tapers linearly from `halfTrack` at the front axle to `0` at the rear axle
+ * (widened by `axleStops` once the axle reaches its mechanical stops).
+ *   M_over = M * |a_lat| * yc * cos r,
+ *   M_hold = M * g * (b * cos r - yc * sin r),
+ *   I_eff  = M * (b^2 + yc^2) + 1500 [kg*m^2].
+ */
 Moments rollMoments(const Loading& l, double r, const ForkliftSpec& spec) {
   const double mt = spec.mass;
   const double M = mt + l.mass;
@@ -71,10 +106,12 @@ const VehicleSpec FORKLIFT_SPEC = [] {
   return s;
 }();
 
+/** Standard Euro-pallet (`1.20 m x 0.80 m x 0.144 m` timber deck) with goods of height `goods` (m) and total `mass` (kg). */
 PalletDef euroPallet(double goods, double mass, int kind) { return PalletDef{.len = 1.2, .wid = 0.8, .base = 0.144, .goods = goods, .mass = mass, .kind = kind}; }
 
 // ---------------------------------------------------------------------------- geometry
 
+/** Planar point-in-oriented-box test (`margin` expands both half-extents equally, m). */
 bool inBox(const OBox& b, double x, double z, double margin) {
   const double c = std::cos(b.yaw);
   const double s = std::sin(b.yaw);
@@ -86,6 +123,7 @@ bool inBox(const OBox& b, double x, double z, double margin) {
   return std::abs(lx) <= b.hx + margin && std::abs(lz) <= b.hz + margin;
 }
 
+/** Planar circle vs. oriented-box intersection via closest-point clamp in box local space. */
 bool circleBox(const OBox& b, double x, double z, double r) {
   const double c = std::cos(b.yaw);
   const double s = std::sin(b.yaw);
@@ -98,6 +136,7 @@ bool circleBox(const OBox& b, double x, double z, double r) {
   return (lx - qx) * (lx - qx) + (lz - qz) * (lz - qz) < r * r;
 }
 
+/** Planar 2D OBB-vs-OBB overlap test using the 4-axis Separating Axis Theorem (tolerance `1e-6 m`). */
 bool boxBox(const OBox& a, const OBox& b) {
   using Ax = std::array<double, 2>;
   const auto axes = [](const OBox& o) -> std::array<Ax, 2> {
@@ -124,6 +163,18 @@ bool boxBox(const OBox& a, const OBox& b) {
 
 OBox palletBox(const Pallet& p) { return OBox{.x = p.x, .z = p.z, .hx = p.def.wid / 2, .hz = p.def.len / 2, .yaw = p.yaw, .y0 = p.y, .y1 = p.y + p.def.base + p.def.goods}; }
 
+/**
+ * Tests 4-way fork entry alignment against a stationary pallet `p`.
+ *
+ * Selects whichever horizontal pallet axis (`len` along Z or `wid` along X) is
+ * more aligned with the forks' forward axis `(f.fx, f.fz)`, computes fork tine
+ * insertion fraction `depth` in `[0, 1]`, and flags `fits = true` iff:
+ *  - angular misalignment `< 8 deg`,
+ *  - lateral offset `|lateral| < 0.12 m`,
+ *  - mast tilt `|f.tilt| < 3.5 deg`,
+ *  - fork top clearance `f.top <= p.y + DECK + 0.03 m`, and
+ *  - pallet centre lies in front of the heel (`along > D / 2 - 0.15 m`).
+ */
 Engagement engagement(const ForkFrame& f, const Pallet& p, const ForkliftSpec& spec) {
   const double dx = p.x - f.hx;
   const double dz = p.z - f.hz;
@@ -161,6 +212,11 @@ void Forklift::place(double x_, double y_, double z_, double yaw_) {
   v = 0;
 }
 
+/**
+ * Evaluates the fork carriage reference frame at pose `(x_, z_, yaw_, lift_, tilt_, side_)`.
+ * Tilting the mast back (`tilt_ > 0`) pivots about `MAST_PIVOT = 0.35 m` above
+ * ground, pulling the carriage heel rearward by `(lift_ - MAST_PIVOT) * sin(tilt_)`.
+ */
 ForkFrame Forklift::forksAt(double x_, double z_, double yaw_, double lift_, double tilt_, double side_) const {
   const ForkliftSpec& s = spec;
   ForkFrame out;
@@ -181,6 +237,11 @@ ForkFrame Forklift::forksAt(double x_, double z_, double yaw_, double lift_, dou
   return out;
 }
 
+/**
+ * Computes instantaneous load mass, CoM lever arm ahead of the front axle
+ * (accounting for mast tilt height shift `-(lift - MAST_PIVOT + goods/2) * sin(tilt)`),
+ * CoM elevation above ground, and longitudinal/lateral inertial accelerations.
+ */
 Loading Forklift::loading() const {
   const Pallet* l = load;
   if (!l) return {.mass = 0, .ahead = 0, .height = 0, .decel = -aLong, .lateral = aLat};
@@ -258,6 +319,26 @@ Forklift::Support Forklift::supportOf(const Pallet& p, const ForkWorld& w) const
 
 // ---------------------------------------------------------------------------- a step
 
+/**
+ * Executes one forklift simulation step of duration `dt` (s):
+ *
+ *  1. **Tipped terminal state**: if already tipped, decelerates to rest at
+ *     `6 m/s^2` while gravity accelerates pitch/roll to the ground stop
+ *     (`1.05 rad` forward, `pi/2 - 0.05 rad` sideways).
+ *  2. **Hydraulic mast**: enforces relief valve (`mass > 1.6 * capacity`),
+ *     applies load-dependent lift speed, advances `lift`/`tilt`/`side`, lowers
+ *     carried pallet onto supporting shelf/ground if `y <= support.y`, and rolls
+ *     back the entire mast move if `newContact()` detects a fresh collision.
+ *  3. **Rear-steered drive & curve speed control**: slews `steer`, caps speed
+ *     at `min(vmax, sqrt(curveLateral * wheelbase / max(|tan steer|, 1e-3)))`,
+ *     applies drive/hydrostatic-coast/brake/hold accelerations without reversing
+ *     sign on stop, integrates front-axle midpoint arc (`omega = -v * tan(steer) / L`,
+ *     zeroed while rear wheels are lifted `pitch >= 0.02`), rolls back on new
+ *     collision (setting `ev.hit = |nv|` and `v = 0`), and updates `aLat = omega * v`.
+ *  4. **Pallet pickup**: when unladen, latches onto any pallet whose slots satisfy
+ *     `engagement().fits`, `depth >= 0.5`, and fork lift height `>= p.y + DECK - 1e-4`.
+ *  5. **Tipping integration**: invokes `tip(dt, ev)`.
+ */
 const ForkEvents& Forklift::step(double dt, const ForkCommand& cmd, const ForkWorld& w) {
   ev = newEvents();
   const ForkliftSpec& s = spec;
@@ -403,6 +484,17 @@ const ForkEvents& Forklift::step(double dt, const ForkCommand& cmd, const ForkWo
   return ev;
 }
 
+/**
+ * Integrates forward-pitch (`pitch`, `pitchV`) and lateral-roll (`roll`, `rollV`)
+ * angular accelerations about their respective tipping lines:
+ *  - Clamps `l.decel` to `[-4, +4] m/s^2` so single-step collision stops do not
+ *    trigger spurious forward flips.
+ *  - Restores to exact zero on ground contact (`angle < 0` -> `0`) with viscous
+ *    angular damping `1 - min(0.5, 0.8 * dt)` while airborne.
+ *  - Triggers `rearLift` / `sideLift` events above `0.01 rad` and latches
+ *    terminal `tipped` (`"forward"` > `tipForward`, `"side"` > `tipSide`),
+ *    releasing any carried pallet onto the ground.
+ */
 void Forklift::tip(double dt, ForkEvents& e) {
   const ForkliftSpec& s = spec;
   Loading l = loading();

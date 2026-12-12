@@ -109,6 +109,8 @@ struct TileLook {
   Slot brick, plaster, concrete, roofTiles, roofFlat, roofMetal;
   /** 2.8.0: optional per-building variety textures (empty unless Full Poly Haven world mode is on) */
   Slot plaster2, stone, roofTiles2, roofSlate;
+  /** 3.0.0: shared THA-7 photorealistic 4x2 window atlas & glass-only night mask (High / Ultra / No Mercy) */
+  TexturePtr winAtlas, winMask;
   // --- 2.6.x lane look (look-1): the light of the look ---
   /**
    * The sky the look's light reflects and its fog fits: the game's Sky's own uniforms (the weather and the night reach
@@ -229,6 +231,9 @@ class TileManager {
   const std::shared_ptr<const TileLook>& look() const { return look_; }
   /** The shader text the look adds to a kind of material (tests; '' nothing): 'ground' | 'terrain' | 'building'. */
   static std::string lookShader(const TileLook& look, const std::string& kind);
+  /** 3.0.0: shared lazy loader for THA-7 4x2 photorealistic window atlas & glass-only night mask. */
+  static bool sharedWindowAtlas(TexturePtr& atlas, TexturePtr& mask);
+  static uint64_t sharedWindowAtlasVersion();
   // --- lane t: end ---
   // (the port's, 2.1.3 – what the loading screen tells when the surroundings do not come: game/game_drive.cpp loadWatch)
   /** Is there a tile of the map at this place at all?  False: the place lies outside the map's area – nothing will come there. */

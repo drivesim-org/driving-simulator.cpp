@@ -1,9 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Imported assets – what the game knows of them (docs/EDITOR.md 3.1, 4.11, 5.4; slice B4, lane G): their meta and
- * licences, the registry of every asset known with its bytes where they are here, the player's library on the
- * device.  In the layer `world` (namespace fs::patch, as patch/assets.h, which adds what patches do with them) so
- * that the renderer, which every game links, can draw the things that use them.
+ * Content-addressed imported asset registry (`Assets`, `AssetMeta`, `Licence`), device
+ * import budgets (`ImportLimits`), draped ground/terrain material overrides (`SurfacePicture`),
+ * and tree-model replacement helpers in `namespace fs::patch`.
+ *
+ * Pipeline role & callers (20 source files + 7 tests):
+ * - Placed in the `world` layer (rather than `patch`) so renderers (`render/assetmodels.cpp`,
+ *   `render/garages.cpp`, `render/offroad.cpp`, `render/props.cpp`, `render/tiles.h`) and
+ *   gameplay (`game/openables.cpp`, `game/game_openables.cpp`) can resolve custom glTF models,
+ *   PBR skin textures (`nor`, `arm`), and ground overlays without depending on editor tools.
+ * - Populated by editor importers (`editor/tools/place3d.cpp`, `polyhaven.cpp`, `scatter.cpp`,
+ *   `treemodel.cpp`, `attach.cpp`, `openable.cpp`) and patch deserializers (`patch/assets.h`,
+ *   `patch/object3d.cpp`, `patch/treemodel.h`).
+ *
+ * Content-addressing & storage invariants:
+ * - Asset IDs are strictly deterministic: `"a-" + sha256Hex(bytes)[0..23]` (26 ASCII chars).
+ *   `assetFrom()` and `Assets::put()` verify both `bytes.size() == meta.bytes` and full
+ *   64-hex SHA-256 integrity before accepting payload bytes, rejecting tampered or mismatched data.
+ * - Player-imported assets persist metadata in `localStorage[ASSETS_KEY]` and raw binary
+ *   payloads in `plat::blobs()` under `"ed/assets/<sha256>"` (while patch-delivered `url:`
+ *   assets are fetched on demand with a 60 s timeout via `Assets::fetch()`).
  */
 #pragma once
 

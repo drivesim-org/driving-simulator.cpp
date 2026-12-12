@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 2.2 (the world editor, docs/EDITOR.md 6.2 – there is no file of the original that this translates).
+ * Mutable, undoable editor delta overlay (`RouteOverlay`) over a loaded `RouteGraph`
+ * (`world/routegraph.h`).
  *
- * The road network of the whole map as a route planner sees it (routegraph.h; read from
- * net.bin) says what the map's build knew.  Where a patch of the editor changed a road – its
- * limit, who may use it, the directions it can be driven in, closed altogether – or made a
- * new one, this overlay puts the change into that graph, way by way: the routes, the tours
- * and the drawn ways then lead over an opened road and round a closed one.
+ * Pipeline role & callers (5 source files + 5 tests):
+ * - Owned by the runtime game / map editor (`game/game.cpp`, `game/game_editor.cpp`,
+ *   `game/game_trips.cpp`) and patch baker (`editor/bake.cpp`) to synchronize road-network
+ *   edits (new roads, deleted roads, changed speed limits, one-way flips, `NoUse` bans,
+ *   altered junction turns) into the global `net.bin` `RouteGraph` without mutating on-disk files.
  *
- * The graph is changed in place (its arrays are the game's own; the file's data stays as it
- * is), and the overlay remembers what a way was, so that a change can be taken back.  A way
- * whose turns change makes the lists of turns anew (`flush`) – cheap enough for an edit, not
- * something to do every frame.
- *
- * Roads a patch makes get numbers after the map's own (`appendEdge`): the files that name
- * roads by their number (bus lines, the sign overlay) stay valid.
+ * Invariants & performance:
+ * - Mutates per-way attributes (`len`, `secs`, `kind`, `cls`, `no`, endpoints) in place on
+ *   `RouteGraph` while saving the pre-edit snapshot in `was_` so `restore(way)` reverts cleanly.
+ * - Buffers modified turn adjacency lists in `turns_` and rebuilds the forward and reverse
+ *   CSR arrays in one pass on `flush()` (cheap for discrete edits, never called per-frame).
+ * - Editor-added roads are allocated strictly past `baseWays_` via `appendEdge()`, preserving
+ *   all original edge indices referenced by `buslines.json.gz`, `signs.json.gz`, and `net.bin`.
  */
 #pragma once
 

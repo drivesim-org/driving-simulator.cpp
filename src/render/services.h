@@ -100,7 +100,7 @@ class SiteView {
   double lz(double z) const { return z - site.z; }
   void canopy(Parts& parts, const svc::CanopyPlan& c, const std::function<double(double, double)>& ground);
   void pump(Parts& parts, double x, double y, double z, double ux, double uz);
-  void pylon(const std::array<double, 3>& sign, const std::function<double(double, double)>& ground);
+  void pylon(Parts& parts, const std::array<double, 3>& sign, const std::function<double(double, double)>& ground);
   void wash(Parts& parts, const svc::WashPlan& w, const std::function<double(double, double)>& ground);
 };
 

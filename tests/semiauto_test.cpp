@@ -552,6 +552,157 @@ int main() {
                     back.semiAutoLaneRule == "center" && back.semiAutoThrottle == "rare",
                 "all 5 new semi-autopilot settings persist cleanly");
           saveSettings(DEFAULT_SETTINGS());
+
+          // 17. 3.0.0 Low-grip (ice/snow) headway & AEB adaptation + center-bias safety suppression
+          {
+            Lane* mutCityLane = const_cast<Lane*>(cLane);
+            TrafficCar* lead = cTraf.addCar(*mutCityLane, 68.0, false);
+            CHECK(lead != nullptr, "spawned lead car for low-grip headway test");
+            if (lead) {
+              lead->v = 8.0;
+              Vehicle vDry(spec, ground), vIce(spec, ground);
+              placeCity(vDry, 30.0, 0.0, 15.0);  // 38 m behind slower lead car at 54 km/h
+              double mpD[3], mpI[3];
+              vDry.getModelPosition(mpD);
+              DriverInput dDry{}, dIce{};
+              dDry.gear = dIce.gear = 3;
+              SemiAutoOptions oDry{.front = 2.1, .grip = 1.0, .level = "balanced", .laneRule = "center", .throttleMode = "off"};
+              SemiAutoOptions oIce{.front = 2.1, .grip = 0.40, .level = "balanced", .laneRule = "center", .throttleMode = "off"};
+              cSemi.reset();
+              SemiAutoState sDry, sIce;
+              for (int i = 0; i < 16; i++) {
+                dDry.brake = 0.0;
+                dDry.steer = 0.0;
+                sDry = cSemi.step(0.05, vDry, mpD, {}, dDry, oDry);
+              }
+              placeCity(vIce, 30.0, 0.0, 15.0);
+              vIce.getModelPosition(mpI);
+              cSemi.reset();
+              for (int i = 0; i < 16; i++) {
+                dIce.brake = 0.0;
+                dIce.steer = 0.0;
+                sIce = cSemi.step(0.05, vIce, mpI, {}, dIce, oIce);
+              }
+              CHECK(sIce.reqDecel > sDry.reqDecel + 0.5 && sIce.brakeAssist > sDry.brakeAssist + 0.15,
+                    "ice grip widens headway and triggers stronger AEB than dry (dryReq=%.2f iceReq=%.2f dryBrk=%.2f iceBrk=%.2f)",
+                    sDry.reqDecel, sIce.reqDecel, sDry.brakeAssist, sIce.brakeAssist);
+              CHECK(!sIce.centerBiased, "center-lane bias is disabled on slippery ice road");
+              cTraf.removeCar(lead);
+            }
+          }
+
+          // 18. 3.0.0 Dynamic RuleMonitor country/wet/time speed limit adherence (e.g. 30 km/h temporary zone on 50 km/h street)
+          {
+            Vehicle vDyn(spec, ground);
+            placeCity(vDyn, 30.0, 0.0, 13.5);  // ~49 km/h (legal on base 50, exceeds dynamic 30!)
+            double mpDyn[3];
+            vDyn.getModelPosition(mpDyn);
+            cRules.context.onRoad = true;
+            cRules.context.limit = 30.0;  // dynamic Zone 30 / wet override
+            DriverInput dDyn{};
+            dDyn.gear = 3;
+            SemiAutoOptions oLim{.front = 2.1, .grip = 1.0, .level = "strong", .speedRule = "limit", .throttleMode = "off"};
+            cSemi.reset();
+            SemiAutoState sDyn;
+            for (int i = 0; i < 14; i++) {
+              dDyn.brake = 0.0;
+              dDyn.throttle = 0.6;
+              sDyn = cSemi.step(0.05, vDyn, mpDyn, {}, dDyn, oLim);
+            }
+            CHECK(sDyn.targetSpeed <= 30.0 / 3.6 + 0.3 && dDyn.brake > 0.1 && sDyn.reason == "limit",
+                  "honors dynamic RuleMonitor context limit (target=%.2f brk=%.2f reason=%s)",
+                  sDyn.targetSpeed * 3.6, dDyn.brake, sDyn.reason.c_str());
+          }
+
+          // 19. 3.0.0 Red-light & green-right-arrow protection from live RuleMonitor junction context
+          {
+            Vehicle vSig(spec, ground);
+            placeCity(vSig, 30.0, 0.0, 13.5);
+            double mpSig[3];
+            vSig.getModelPosition(mpSig);
+            cRules.context.junction = RuleContext::Junction{
+                .dist = 26.0, .role = ROLE_PRIORITY, .ctrl = CTRL_SIGNALS, .signal = SIG_RED, .arrow = -2, .dark = false};
+            DriverInput dRed{}, dArrow{};
+            dRed.gear = dArrow.gear = 3;
+            SemiAutoOptions oRed{.front = 2.1, .grip = 1.0, .level = "balanced", .speedRule = "limit", .throttleMode = "off"};
+            cSemi.reset();
+            SemiAutoState sRed;
+            for (int i = 0; i < 14; i++) {
+              dRed.throttle = 0.8;
+              dRed.brake = 0.0;
+              sRed = cSemi.step(0.05, vSig, mpSig, {}, dRed, oRed);
+            }
+            CHECK(dRed.throttle == 0.0 && dRed.brake > 0.35 && sRed.safeSpeed < 0.5 && sRed.reason == "signal",
+                  "red light triggers AEB stop before stop line (thr=%.2f brk=%.2f safeV=%.2f reason=%s)",
+                  dRed.throttle, dRed.brake, sRed.safeSpeed, sRed.reason.c_str());
+
+            // Green right arrow + right indicator allows proceeding without false red-light braking
+            cRules.context.junction->arrow = SIG_GREEN;
+            SemiAutoOptions oArrow = oRed;
+            oArrow.indicator = +1;
+            cSemi.reset();
+            SemiAutoState sArrow;
+            for (int i = 0; i < 10; i++) {
+              dArrow.throttle = 0.5;
+              dArrow.brake = 0.0;
+              sArrow = cSemi.step(0.05, vSig, mpSig, {}, dArrow, oArrow);
+            }
+            CHECK(dArrow.brake < 0.02 && sArrow.reason != "signal",
+                  "green right arrow with right indicator clears red-light hold (brk=%.2f reason=%s)",
+                  dArrow.brake, sArrow.reason.c_str());
+          }
+
+          // 20. 3.0.0 Amber-light dilemma zone & STOP-sign braking
+          {
+            Vehicle vAmb(spec, ground);
+            placeCity(vAmb, 30.0, 0.0, 12.0);
+            double mpAmb[3];
+            vAmb.getModelPosition(mpAmb);
+            SemiAutoOptions oStr{.front = 2.1, .grip = 1.0, .level = "strong", .speedRule = "limit", .throttleMode = "off"};
+
+            // Far amber (36 m): comfortable decel ~2.1 m/s^2 <= 0.55*7.2 -> brakes calmly
+            cRules.context.junction = RuleContext::Junction{
+                .dist = 36.0, .role = ROLE_PRIORITY, .ctrl = CTRL_SIGNALS, .signal = SIG_AMBER, .arrow = -2, .dark = false};
+            DriverInput dFar{};
+            dFar.gear = 3;
+            cSemi.reset();
+            SemiAutoState sFar;
+            for (int i = 0; i < 12; i++) {
+              dFar.brake = 0.0;
+              sFar = cSemi.step(0.05, vAmb, mpAmb, {}, dFar, oStr);
+            }
+            CHECK(dFar.brake > 0.15 && sFar.reason == "signal",
+                  "far amber brakes smoothly for stop line (brk=%.2f reason=%s)", dFar.brake, sFar.reason.c_str());
+
+            // Point-blank amber (6 m at 12 m/s): reqDecel ~17 m/s^2 -> clears intersection instead of slamming brakes
+            cRules.context.junction->dist = 6.0;
+            DriverInput dNear{};
+            dNear.gear = 3;
+            cSemi.reset();
+            SemiAutoState sNear;
+            for (int i = 0; i < 10; i++) {
+              dNear.brake = 0.0;
+              sNear = cSemi.step(0.05, vAmb, mpAmb, {}, dNear, oStr);
+            }
+            CHECK(dNear.brake < 0.02 && sNear.reason != "signal",
+                  "point-blank amber does not slam brakes on the stop line (brk=%.2f reason=%s)",
+                  dNear.brake, sNear.reason.c_str());
+
+            // Unsignalized STOP sign (24 m ahead): brakes calmly to a halt in strong mode
+            cRules.context.junction = RuleContext::Junction{
+                .dist = 24.0, .role = ROLE_STOP, .ctrl = CTRL_SIGNS, .signal = -1, .arrow = -2, .dark = true};
+            DriverInput dStop{};
+            dStop.gear = 3;
+            cSemi.reset();
+            SemiAutoState sStop;
+            for (int i = 0; i < 12; i++) {
+              dStop.brake = 0.0;
+              sStop = cSemi.step(0.05, vAmb, mpAmb, {}, dStop, oStr);
+            }
+            CHECK(dStop.brake > 0.20 && sStop.reason == "signal",
+                  "unsignalized STOP sign triggers smooth stop braking (brk=%.2f reason=%s)",
+                  dStop.brake, sStop.reason.c_str());
+          }
         }
       }
     }

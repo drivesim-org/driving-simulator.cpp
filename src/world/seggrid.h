@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/seggrid.ts @ v1.7.7
 /**
- * The grid of road segments `World` looks things up in: like `Grid2` (a
- * uniform spatial hash over the ground plane, src/core/geom.h) for numbers –
- * the segment codes, edgeId * 4096 + segment index – but with the bounding
- * box of each segment kept beside its code in the cell.  `surfaceAt` tests
- * that box before it fetches the edge at all: most of the ~20 segments of a
- * 40 m cell lie far from the point asked about, and the edges are kept by
- * their number in the whole map (a sparse array, slow to look into).
+ * Uniform 2D spatial hash grid of road polyline segments used by `World` (`world/world.h`).
  *
- * The codes of a cell keep the order `Grid2` would give them (appended;
- * taken out by moving the last one into the gap), so whoever walks a cell
- * meets the segments in the same order as before.
+ * Pipeline role & callers:
+ * - Owned exclusively by `World` (with 40 m cell spacing) and queried on the hottest per-frame
+ *   path in the simulator: `World::surfaceAt` (called every physics substep for every tyre and
+ *   by `sim/ground.cpp`, `worldgen/elevation.cpp`, `worldgen/roadmesh.cpp`, and traffic/AI).
+ *
+ * Key design & performance invariants:
+ * - Segment code packing: each entry stores `code = edgeId * 4096 + segIdx` (supporting up to
+ *   4,096 polyline segments per road edge and full 64-bit pan-Eurasian edge IDs).
+ * - Inline SoA bounding-box pre-filter: each `SegCell` stores a parallel `boxes` vector of
+ *   4 doubles `[minX, minZ, maxX, maxZ]` per `code`. `World::surfaceAt` tests the query point
+ *   against those contiguous 4-double AABBs before touching `World::edges[edgeId]` (`Sparse<Edge>`),
+ *   rejecting ~90% of the ~20 segments in a 40 m cell in L1 cache without pointer chasing.
+ * - Deterministic order preservation: `removeBox()` removes an entry via swap-with-last on
+ *   both `codes` and its 4-double slice in `boxes`, matching `Grid2` (`core/geom.h`) exactly so
+ *   tie-breaking order for overlapping surfaces stays identical across edits and builds.
+ * - Cell hash key `(ix + 32768) * 65536 + (iz + 32768)` packs signed cell coordinates uniquely
+ *   for `ix, iz` in `[-32768, 32767]` (over +/-1,310 km at 40 m cells; NaN/out-of-range inputs
+ *   are rejected safely by `gridCell()`).
  */
 #pragma once
 
@@ -24,19 +33,33 @@
 
 namespace fs {
 
-/** One cell: its codes, and four numbers per code – minX, minZ, maxX, maxZ of that segment's box. */
+/**
+ * One occupied spatial grid cell holding parallel arrays:
+ * - `codes[i]`: packed segment code (`edgeId * 4096 + segIdx`).
+ * - `boxes[i*4 .. i*4+3]`: inflated segment AABB `[minX, minZ, maxX, maxZ]` in world metres
+ *   used as a fast rejection filter before resolving `edgeId` in `World::edges`.
+ */
 struct SegCell {
   std::vector<int64_t> codes;
   std::vector<double> boxes;
 };
 
+/**
+ * Uniform 2D spatial grid mapping world-space `(x, z)` cells of side `cell` metres to `SegCell`s.
+ * Empty cells are erased from `map_` during `removeBox()` so chunk eviction frees memory.
+ */
 class SegGrid {
  public:
+  /** Side length of one square grid cell in world metres (40 m in `World`). */
   double cell;
 
   explicit SegGrid(double cell_) : cell(cell_) {}
 
-  /** Put a code into the cells the box (x0..x1, z0..z1) covers, with the box (bx0, bz0, bx1, bz1) to test it by. */
+  /**
+   * Insert segment `code` into every grid cell overlapped by the insertion box `(x0..x1, z0..z1)`,
+   * storing the tighter per-segment AABB `(bx0, bz0, bx1, bz1)` alongside it in each cell.
+   * Silently ignores non-finite or out-of-range coordinates rejected by `gridCell()`.
+   */
   void insertBox(double x0, double z0, double x1, double z1, int64_t code, double bx0, double bz0, double bx1, double bz1) {
     const double c = cell;
     int64_t ix0, ix1, iz0, iz1;
@@ -53,7 +76,11 @@ class SegGrid {
     }
   }
 
-  /** Take a code out again – with the box it was put in with. */
+  /**
+   * Remove segment `code` from every grid cell overlapped by its original insertion box
+   * `(x0..x1, z0..z1)`. Uses swap-with-last on both `codes` and `boxes` (4 doubles/entry)
+   * and deletes the cell from `map_` when its last segment is removed.
+   */
   void removeBox(double x0, double z0, double x1, double z1, int64_t code) {
     const double c = cell;
     int64_t ix0, ix1, iz0, iz1;
@@ -77,7 +104,11 @@ class SegGrid {
     }
   }
 
-  /** The cell containing (x,z), or null when nothing is in it. */
+  /**
+   * Return a pointer to the `SegCell` containing world point `(x, z)`, or `nullptr` if
+   * the coordinate is non-finite or the cell is empty. Used directly by `World::surfaceAt`
+   * to read both `codes` and inline `boxes`.
+   */
   const SegCell* cellAt(double x, double z) const {
     int64_t ix, iz;
     if (!gridCell(x, cell, ix) || !gridCell(z, cell, iz)) return nullptr;
@@ -92,7 +123,11 @@ class SegGrid {
     return cell_ ? cell_->codes : EMPTY_CODES;
   }
 
-  /** Visit every code in cells overlapping the box (codes may repeat). */
+  /**
+   * Visit every segment code stored in grid cells intersecting `[minX..maxX] x [minZ..maxZ]`.
+   * Note: a segment spanning multiple cells will be visited once per overlapped cell; callers
+   * that require uniqueness must deduplicate by `code` or `edgeId`.
+   */
   template <class Visit>
   void queryBox(double minX, double minZ, double maxX, double maxZ, Visit&& visit) const {
     const double c = cell;
@@ -109,8 +144,10 @@ class SegGrid {
   }
 
  private:
+  /** Sparse hash table from packed 2D cell coordinate `(ix, iz)` to `SegCell`. */
   std::unordered_map<int64_t, SegCell> map_;
 
+  /** Pack signed cell indices `(ix, iz)` into a 64-bit key (collision-free for `|iz| < 32768`). */
   static int64_t key(int64_t ix, int64_t iz) { return (ix + 32768) * 65536 + (iz + 32768); }
 };
 

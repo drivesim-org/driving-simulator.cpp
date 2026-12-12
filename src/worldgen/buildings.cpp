@@ -1,5 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/buildings.ts @ v1.7.7 (+17)
+/**
+ * @file buildings.cpp
+ * @brief Implementation of LoD2 building meshing, footprint extrusion, palettes, and OSM deduplication.
+ *
+ * ### Shader Attribute Contract (`BldgTile::bldg`)
+ * Every vertex carries 8 values (`attrs8`): 4 integer attributes `[style, r, g, b]` plus 4 float
+ * facade coordinates `[u, v, wallLength, wallHeight]` (zeroed `L, H` on roof planes). The facade
+ * shader uses `(u, v)` and `(L, H)` to place procedural window/door grids without stretching,
+ * while walls listed in `BldgTile::bldgObs` skip procedural grids in favor of explicit `fdet`
+ * triangles emitted by `emitWallDetail()`.
+ *
+ * ### Terrain Grounding
+ * Both LoD2 ground-touching wall bases (`lo <= base + 0.4`, lowered by `SINK`) and extruded
+ * footprint walls (`base - 1.6 m`) extend slightly below the nominal ground plane so buildings
+ * sitting on sloped terrain never show gaps beneath their foundations.
+ */
 #include "worldgen/buildings.h"
 
 #include <algorithm>
@@ -79,6 +95,11 @@ V3 newell(const std::vector<double>& p, size_t off, size_t n) {
   return {nx, ny, nz};
 }
 
+/**
+ * Projects a 3D planar polygon onto `(uAxis, vAxis)`, triangulates it via `earcut(flat, 2)`,
+ * optionally sinks vertices at or below `lowerBelow` by `SINK` (from `world/facade.h`), and
+ * emits oriented triangles into `tile.bldg`.
+ */
 template <class Attr>
 int emit(BldgTile& tile, const std::vector<double>& pts, size_t off, size_t n, const V3& normal, const V3& uAxis, const V3& vAxis, Attr&& attr, double lowerBelow) {
   std::vector<double> flat;
@@ -110,6 +131,11 @@ int emit(BldgTile& tile, const std::vector<double>& pts, size_t off, size_t n, c
 
 bool startsWith(const std::string& s, const char* p) { return s.compare(0, std::strlen(p), p) == 0; }
 
+/**
+ * Maps an ALKIS building function string (`"<prefix>_<code>"`), footprint area (`m^2`), and
+ * total height (`m`) to a `BS_WALL_*` shader style. Disambiguates small sheds (`< 14 m^2`) and
+ * low garages (`< 52 m^2`, `< 3.9 m`) that cadastral data labels as generic residential.
+ */
 int styleFor(const std::string& fn, double area, double height) {
   // Number(fn.split('_')[1] ?? '0')
   double code = 0;
@@ -188,6 +214,12 @@ const std::vector<RGB>& palette(const std::string& w) {
   return w == "house" ? WALLS_HOUSE : w == "commercial" ? WALLS_COMMERCIAL : w == "garage" ? WALLS_GARAGE : w == "public" ? WALLS_PUBLIC : w == "tile" ? ROOFS_TILE : w == "metal" ? ROOFS_METAL : w == "low" ? ROOFS_LOW : ROOFS_FLAT;
 }
 
+/**
+ * Meshes LoD2 building units into `ts`, skipping bridge models (`53001*`) and demolished IDs,
+ * applying on-site overrides (`observed` vs `published` via `freshAt`), flattening flagged roofs,
+ * downgrading low-pitch roofs (`ny > LOW_PITCH_NY`), emitting collision rings and directional-shaded
+ * walls/roofs, and attaching matched `ObservedWall` geometry into `tile.fdet` + `tile.bldgObs`.
+ */
 std::vector<Lod2Foot> addLod2Buildings(std::vector<Lod2Unit>& units, BldgTileSet& ts, BuildingStats& stats, const Lod2Options& options) {
   static const std::map<std::string, std::vector<ObservedWall>> noFacades;
   static const std::set<std::string> noRemove;
@@ -361,6 +393,10 @@ std::vector<Lod2Foot> addLod2Buildings(std::vector<Lod2Unit>& units, BldgTileSet
   return boxes;
 }
 
+/**
+ * Flattens a model's roof in place by clamping every non-footprint vertex at or above `eave - 0.05 m`
+ * to `eave + (ridge - eave) * at`, cleanly collapsing sloped roof facets and triangular gables.
+ */
 void flattenRoof(std::vector<std::vector<double>>& polys, double at) {
   double eave = INF;
   double ridge = -INF;
@@ -380,6 +416,10 @@ void flattenRoof(std::vector<std::vector<double>>& polys, double at) {
   }
 }
 
+/**
+ * Derives wall height, ridge rise, and `BS_WALL_*` style from OSM tags (`building`,
+ * `building:levels`, `height`, `roof:shape`) and footprint area when no LoD2 model exists.
+ */
 FallbackHeights fallbackHeights(const std::map<std::string, std::string>& tags, double area) {
   const auto tag = [&](const char* k) -> const std::string* {
     const auto it = tags.find(k);
@@ -434,6 +474,11 @@ FallbackHeights fallbackHeights(const std::map<std::string, std::string>& tags, 
   return {wall, ridge, style};
 }
 
+/**
+ * Extrudes a counter-clockwise XZ footprint ring into grounded walls (`base - 1.6 m` to `base + wall`),
+ * optional rectangular gable or hip roof planes (ridge capped at `0.5 * shortSide * 0.78`, hip
+ * inset by `min(shortSide / 2, len / 2)`), or an earcut flat roof lid, plus its 2D collision ring.
+ */
 void extrude(BldgTileSet& ts, const std::vector<double>& ring, const Extrusion& o, BuildingStats& stats) {
   const size_t n = ring.size() / 2;
   double cx = 0;
@@ -581,7 +626,10 @@ std::vector<double> probes(const std::vector<double>& ring) {
   return out;
 }
 
-/** A grid of footprints: does any of them cover a part of a footprint? */
+/**
+ * Coarse `64 m` spatial hash grid of 2D footprint polygons used to test whether an OSM building
+ * overlaps any LoD2 model or aerial `ObservedAdd` via `probes()` point-in-polygon checks.
+ */
 class FootIndex {
  public:
   void add(const std::vector<double>& ring) {
@@ -633,6 +681,14 @@ double ccw(std::vector<double>& ring) {
   return std::abs(area);
 }
 
+/**
+ * Extrudes OSM fallback buildings and aerial `ObservedAdd` outlines into `ts`.
+ *
+ * Indexes LoD2 footprints and `edits.add` into `FootIndex` grids first so OSM ways overlapping
+ * either source (or lying inside `municipality` when no LoD2 footprints are provided) are skipped.
+ * Ground base height is taken as the minimum `terrain()` sample across the footprint corners so
+ * no wall corner floats on a slope.
+ */
 void addOsmBuildings(const std::vector<OsmBuildingWay>& ways, BldgTileSet& ts, const std::function<double(double x, double z)>& terrain, const std::function<bool(double x, double z)>& inWorld,
                      const std::vector<std::vector<double>>& municipality, BuildingStats& stats, const OsmOptions& options) {
   const ObservedEdits& edits = options.edits;

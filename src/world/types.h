@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/types.ts @ v1.7.7
 /**
- * The road-network model shared by the map pipeline (tools/) and the game.
+ * Canonical road-network, transit, signal, crossing, and map-index schema shared across
+ * the offline map build pipeline (`tools/`), editor/patch bakers (`src/editor/`, `src/patch/`),
+ * and the runtime simulation/rendering stack (included by 88 source files + 24 tests).
  *
- * The pipeline writes `public/map/world.json` in the compact `WorldJson`
- * shape; `World` (world.h) turns it into the linked network used at
- * runtime (lanes, connectors, spatial index, surface queries).
+ * Pipeline role & data flow:
+ * - Single-piece maps serialize as `world.json` -> `WorldJson`; streamed regional maps split
+ *   into `map.json` (`MapIndexJson`, holding `GridBits` tile/chunk occupancy bitsets) plus
+ *   4 km network chunks `w/<cx>_<cz>.json.gz` (`WorldChunkJson`).
+ * - `world/worldjson.h` parses/writes these structs; `world/world.h` (`World`) links them
+ *   into live `Node`/`Edge`/`Arm` objects with spatial indices and analytic road surfaces;
+ *   `world/lanes.h` (`LaneGraph`) expands edges into drivable lanes and junction connectors;
+ *   `sim/rules.h`, `sim/signals.h`, `sim/traffic.h`, `sim/ground.cpp`, and `worldgen/`
+ *   consume the enum constants, flags, and surface/tier tables defined here.
  *
- * The constant objects of the original are written with an underscore here:
- * EF.BRIDGE is EF_BRIDGE, CTRL.SIGNALS is CTRL_SIGNALS, CLS.MOTORWAY is plain
- * MOTORWAY.  In the records read from JSON a field that may be missing has the
- * value the original's readers take for it (`ej.mg ?? 0`: mg = 0) – or is a
- * std::optional where it matters to somebody that nothing was said.
+ * Naming & optionality conventions:
+ * - TypeScript enum namespaces (`EF.*`, `CTRL.*`, `CLS.*`, `ROLE.*`, `SURF.*`) map to C++
+ *   prefixed enums (`EF_BRIDGE`, `CTRL_SIGNALS`, `MOTORWAY`, `ROLE_PRIORITY`, `SURF_ASPHALT`).
+ * - Fields with implicit JSON defaults (`ej.mg ?? 0`) use plain member defaults; fields where
+ *   presence vs. absence changes semantics (e.g., `EdgeJson::q`, `ArmJson::tg`, `EdgeJson::gl`)
+ *   use `std::optional<T>`.
  */
 #pragma once
 
@@ -525,6 +534,18 @@ struct CrossingJson : EdgeCrossingJson {
   // sc, g: signal controller + group for signalised crossings
 };
 
+/**
+ * Serialized representation of one directed road segment (polyline edge between `nodes[a]`
+ * and `nodes[b]`) in `world.json` and 4 km network chunks `w/<cx>_<cz>.json.gz`.
+ *
+ * Geometry encoding invariant:
+ * - Full-world JSON stores `p = [x0, y0, z0, x1, y1, z1, ...]` in world metres (cm precision).
+ * - Streamed chunks replace `p` with delta-encoded whole centimetres `q` (first point relative
+ *   to origin, each subsequent point as step from the previous), cutting chunk JSON size ~50%;
+ *   `World::load()` / `worldjson.cpp` decodes `q` back into metre coordinates.
+ * - Crossings (`x`) and turn bans (`bn = [viaNode, toEdge, ...]`) travel inline on edges in
+ *   chunked maps (whereas monolithic `WorldJson` holds them in top-level `crossings`/`banned`).
+ */
 struct EdgeJson {
   /** node indices */
   int a = 0;
@@ -612,6 +633,17 @@ struct ArmJson {
   std::optional<std::vector<int>> tg;
 };
 
+/**
+ * Serialized junction or road-endpoint node in `world.json` / `WorldChunkJson`.
+ *
+ * Geometric invariant:
+ * - `(x, y, z)` + plane gradient `(gx = dy/dx, gz = dy/dz)` define the tilted junction plane
+ *   `planeY(px, pz) = y + gx*(px - x) + gz*(pz - z)` used by both `World::surfaceAt` and
+ *   `worldgen/roadmesh.cpp` so junction polygons meet approaching road ribbons without steps.
+ * - `arms` MUST be sorted counter-clockwise around the node (used for right-before-left
+ *   priority resolution, corner fillet pairing `fr[i]` between `arms[i]` and `arms[i+1]`,
+ *   and junction polygon winding).
+ */
 struct NodeJson {
   double x = 0;
   double y = 0;

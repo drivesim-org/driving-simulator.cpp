@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 2.4 (the world editor, docs/EDITOR.md N2 – the original has no file this translates: its map has tunnels only as a
- * flag on a road, under a terrain without holes).  What a road below the ground needs to be seen and driven:
+ * Procedural tunnel barrels, portals, ceiling luminaires, cutting retaining walls, and terrain
+ * cutout predicates (`belowGround`, `tunnelOf`, `terrainOpen`) for roads running below ground.
  *
- *  - the **opening in the terrain**: the terrain's triangles over the road's footprint that lie above the road are
- *    taken out where the road runs in a cutting (below the ground, not in a tunnel) and where a tunnel lies so near
- *    the surface that the ground over it would be thinner than the cover a tube needs (`terrainOpen`);
- *  - the **walls** of a cutting on both sides, from below the road to the ground beside it;
- *  - the **tube** of a tunnel (walls and a ceiling `TUNNEL_CLEAR` over the road, seen from inside) and a **portal**
- *    where the ground closes over it: a concrete face from the tube's top to the ground above;
- *  - their collision walls (a car does not drive into the side of a cutting or a tube).
+ * Pipeline role & callers (5 source files + 3 tests):
+ * - Called during live editor road creation and tile regeneration (`editor/tools/newroad.cpp`,
+ *   `newroad_edit.cpp`, `roadregen.cpp`, `roadregen.h`).
+ * - Coordinates with terrain mesh generation via `terrainOpen()`: punches holes in terrain
+ *   triangles covering open cuttings (`gm > roadY + CUTTING_DEPTH (0.35 m)`) and shallow tunnel
+ *   approaches where earth overburden falls below `TUNNEL_CLEAR (5.2 m) + TUNNEL_COVER (1.2 m) = 6.4 m`.
  *
- * Everything in the struct layer (r, g, b), as the bridges' structures of worldgen/roadmesh.
+ * Geometry & clearance invariants:
+ * - Walls stand at `wallOffset = edge.width / 2 + max(swL, swR) + 1.0 m`, sampled every `4 m`.
+ * - Tunnel barrels (`EF_TUNNEL`) emit double-sided walls and ceiling slabs at `y + 5.2 m` into
+ *   `Layer::struct_`, vehicle collision segments into `TileData::collSeg`, unlit warm ceiling
+ *   lamp strips (`1.5 m x 0.28 m` every `12 m`) into `TileData::glow`, and concrete portal
+ *   headwalls wherever `covered` transitions across the `6.4 m` overburden threshold.
  */
 #pragma once
 

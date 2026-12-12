@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/types.ts @ v1.7.7
 /**
- * Constants of the road-network model (class names, priority tiers, lane
- * widths, surface tables).
+ * Lookup tables for the road-network model (`world/types.h`):
+ * - `ROAD_CLASSES[15]`: canonical OSM `highway=*` class names indexed by `RoadClass` (0..14).
+ * - `CLASS_TIER[15]`:   implicit StVO priority hierarchy (motorway=7 down to service/track=0;
+ *   `< 2` triggers StVO section 10 universal yield; `*_link` classes rank below their parent
+ *   road so ramps yield at merges).
+ * - `CLASS_LANE_WIDTH[15]`: fallback German/European lane width (metres) when OSM omits `width`.
+ * - `SURF_GRIP[7]` & `SURF_ROLLING[7]`: physics tyre friction and rolling-resistance multipliers
+ *   indexed by `Surf` (`SURF_ASPHALT` .. `SURF_GRASS`), read by `sim/ground.cpp`.
  */
 #include "world/types.h"
 

@@ -21,16 +21,78 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import math
 import os
+import re
 import struct
 import sys
 from pathlib import Path
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 DEFAULT_REPO = "drivesim/map-assets"
 TAR_BLOCK = 512
 MACRO_TILES = 32
 MAX_LOCAL_IDX = MACRO_TILES * MACRO_TILES
+GRID_OFFSET = 200000.0
+MACRO_SIZE = 16000.0
+MACRO_ID_BIAS = 256
+MACRO_ID_STRIDE = 512
+EURASIA_EAST_LIMIT_LON = 82.5
+
+# WGS84 Lambert Conformal Conic (2SP) constants matching src/geo/proj.cpp & tools/germany/projection.mjs.
+_WGS84_A = 6378137.0
+_WGS84_F = 1.0 / 298.257223563
+_WGS84_E2 = _WGS84_F * (2.0 - _WGS84_F)
+_WGS84_E = math.sqrt(_WGS84_E2)
+
+
+def _lcc_m(phi: float) -> float:
+    s = math.sin(phi)
+    return math.cos(phi) / math.sqrt(1.0 - _WGS84_E2 * s * s)
+
+
+def _lcc_t(phi: float) -> float:
+    es = _WGS84_E * math.sin(phi)
+    return math.tan(math.pi * 0.25 - phi * 0.5) / (((1.0 - es) / (1.0 + es)) ** (_WGS84_E * 0.5))
+
+
+_LCC_PHI1 = math.radians(47.0)
+_LCC_PHI2 = math.radians(60.0)
+_LCC_PHI0 = math.radians(51.2535)
+_LCC_LAM0 = math.radians(9.4000)
+_LCC_M1 = _lcc_m(_LCC_PHI1)
+_LCC_M2 = _lcc_m(_LCC_PHI2)
+_LCC_T1 = _lcc_t(_LCC_PHI1)
+_LCC_T2 = _lcc_t(_LCC_PHI2)
+_LCC_T0 = _lcc_t(_LCC_PHI0)
+_LCC_N = (math.log(_LCC_M1) - math.log(_LCC_M2)) / (math.log(_LCC_T1) - math.log(_LCC_T2))
+_LCC_F = _LCC_M1 / (_LCC_N * (_LCC_T1 ** _LCC_N))
+_LCC_RHO0 = _WGS84_A * _LCC_F * (_LCC_T0 ** _LCC_N)
+
+
+def lcc_eurasia_world_to_lat_lon(x: float, z: float) -> Tuple[float, float]:
+    north = -z
+    dy = _LCC_RHO0 - north
+    rho = math.hypot(x, dy)
+    if rho < 1e-9:
+        return 90.0, 9.4000
+    theta = math.atan2(x, dy)
+    lam = _LCC_LAM0 + theta / _LCC_N
+    t = (rho / (_WGS84_A * _LCC_F)) ** (1.0 / _LCC_N)
+    phi = math.pi * 0.5 - 2.0 * math.atan(t)
+    for _ in range(8):
+        es = _WGS84_E * math.sin(phi)
+        nxt = math.pi * 0.5 - 2.0 * math.atan(t * (((1.0 - es) / (1.0 + es)) ** (_WGS84_E * 0.5)))
+        if abs(nxt - phi) < 1e-14:
+            phi = nxt
+            break
+        phi = nxt
+    lon = math.degrees(lam)
+    while lon > 180.0:
+        lon -= 360.0
+    while lon < -180.0:
+        lon += 360.0
+    return math.degrees(phi), lon
 
 
 def decode_grid_bits(cells_obj: dict) -> List[Tuple[int, int]]:
@@ -154,7 +216,11 @@ def verify_backbone(bb_path: Path) -> Tuple[int, int, int]:
     return n, m, len(data)
 
 
-def validate_directory(root: Path, shard_id: str | None = None) -> dict:
+def validate_directory(
+    root: Path,
+    shard_id: Optional[str] = None,
+    max_lon: Optional[float] = EURASIA_EAST_LIMIT_LON,
+) -> dict:
     world_path = root / "world.json"
     if not world_path.is_file():
         raise ValueError(f"Missing manifest: {world_path}")
@@ -166,42 +232,102 @@ def validate_directory(root: Path, shard_id: str | None = None) -> dict:
     if projection not in ("utm32n", "lcc_eurasia"):
         raise ValueError(f"world.json unsupported projection '{projection}' (expected utm32n or lcc_eurasia)")
 
+    union_cells_list = decode_grid_bits(manifest["cells"])
+    union_cells = set(union_cells_list)
+    if not union_cells:
+        raise ValueError("world.json declares 0 active macro-cells")
+
     shards = manifest.get("shards") or []
     if not isinstance(shards, list):
         raise ValueError("world.json 'shards' must be an array")
     selected_shard = None
+    claimed_cells: Dict[Tuple[int, int], str] = {}
+    shard_summaries: List[dict] = []
+    seen_shard_ids = set()
     for sh in shards:
         if not isinstance(sh, dict):
             raise ValueError("world.json shard entry must be an object")
+        sid = sh.get("id") or ""
+        if not sid:
+            raise ValueError("world.json shard entry missing non-empty 'id'")
+        if sid in seen_shard_ids:
+            raise ValueError(f"world.json duplicate shard id '{sid}'")
+        seen_shard_ids.add(sid)
         if not sh.get("baseUrl"):
-            raise ValueError(f"world.json shard '{sh.get('id', '?')}' missing baseUrl")
+            raise ValueError(f"world.json shard '{sid}' missing baseUrl")
+        sh_cells: List[Tuple[int, int]] = []
         if "cells" in sh and isinstance(sh["cells"], dict):
-            decode_grid_bits(sh["cells"])
-        if shard_id and sh.get("id") == shard_id:
+            sh_cells = decode_grid_bits(sh["cells"])
+            for c in sh_cells:
+                if c not in union_cells:
+                    raise ValueError(
+                        f"world.json shard '{sid}' declares cell {c[0]}_{c[1]} absent from top-level union 'cells'"
+                    )
+                if c in claimed_cells:
+                    raise ValueError(
+                        f"world.json cell {c[0]}_{c[1]} claimed by multiple shards ('{claimed_cells[c]}' and '{sid}')"
+                    )
+                claimed_cells[c] = sid
+        shard_summaries.append(
+            {
+                "id": sid,
+                "country": sh.get("country", manifest.get("defaultCountry", "DE")),
+                "cells": len(sh_cells),
+                "base_url": sh["baseUrl"],
+            }
+        )
+        if shard_id and sid == shard_id:
             selected_shard = sh
 
     if shard_id and selected_shard is None:
         raise ValueError(f"world.json does not declare shard '{shard_id}'")
 
     countries = manifest.get("countries")
-    if countries is not None and not isinstance(countries, dict):
-        raise ValueError("world.json 'countries' must be an object mapping mx_mz -> ISO-2")
+    if countries is not None:
+        if not isinstance(countries, dict):
+            raise ValueError("world.json 'countries' must be an object mapping mx_mz -> ISO-2")
+        for ck, iso in countries.items():
+            if not re.match(r"^-?\d+_-?\d+$", str(ck)):
+                raise ValueError(f"world.json 'countries' has invalid cell key '{ck}'")
+            if not isinstance(iso, str) or not re.match(r"^[A-Z]{2}$", iso):
+                raise ValueError(f"world.json 'countries[{ck}]' must be uppercase ISO-2 code (got {iso!r})")
 
     mti_name = manifest.get("tileIndex") or "tiles.mti"
     if selected_shard is not None and isinstance(selected_shard.get("cells"), dict):
         cells = decode_grid_bits(selected_shard["cells"])
     else:
-        cells = decode_grid_bits(manifest["cells"])
+        cells = union_cells_list
     if not cells:
-        raise ValueError("world.json declares 0 active macro-cells")
+        raise ValueError("world.json declares 0 active macro-cells for target selection")
 
     total_tiles = 0
     total_mti_bytes = 0
     total_tar_bytes = 0
     files_to_upload: List[Path] = [world_path]
+    allow_patterns: List[str] = ["world.json"]
+    min_lon_seen = float("inf")
+    max_lon_seen = float("-inf")
 
     for mx, mz in sorted(cells, key=lambda c: (c[1], c[0])):
         ck = f"{mx}_{mz}"
+        if projection == "lcc_eurasia":
+            if not (
+                -MACRO_ID_BIAS <= mx < MACRO_ID_STRIDE - MACRO_ID_BIAS
+                and -MACRO_ID_BIAS <= mz < MACRO_ID_STRIDE - MACRO_ID_BIAS
+            ):
+                raise ValueError(
+                    f"cell {ck}: outside primary 512x512 pan-Eurasian ID frame [{-MACRO_ID_BIAS}..{MACRO_ID_STRIDE - MACRO_ID_BIAS - 1}]"
+                )
+            cx = (mx + 0.5) * MACRO_SIZE - GRID_OFFSET
+            cz = (mz + 0.5) * MACRO_SIZE - GRID_OFFSET
+            clat, clon = lcc_eurasia_world_to_lat_lon(cx, cz)
+            min_lon_seen = min(min_lon_seen, clon)
+            max_lon_seen = max(max_lon_seen, clon)
+            if max_lon is not None and clon > max_lon:
+                raise ValueError(
+                    f"cell {ck}: center ({clat:.3f}N, {clon:.3f}E) exceeds eastern cutoff {max_lon}E (Novosibirsk excluded)"
+                )
+
         cdir = root / "m" / ck
         t_count, mti_sz, tar_sz = verify_mti_and_tar(cdir, mti_name, ck)
         total_tiles += t_count
@@ -209,6 +335,7 @@ def validate_directory(root: Path, shard_id: str | None = None) -> dict:
         total_tar_bytes += tar_sz
         files_to_upload.append(cdir / mti_name)
         files_to_upload.append(cdir / "tiles.tar")
+        allow_patterns.append(f"m/{ck}/**")
         # Include optional per-cell chunks/meta/far if present.
         for extra_name in ("meta.json", "far.bin.gz"):
             extra_p = cdir / extra_name
@@ -227,6 +354,7 @@ def validate_directory(root: Path, shard_id: str | None = None) -> dict:
             bb_n, bb_m, bb_sz = verify_backbone(bb_path)
             bb_info = {"path": bb_rel, "ways": bb_n, "turns": bb_m, "bytes": bb_sz}
             files_to_upload.append(bb_path)
+            allow_patterns.append(bb_rel)
         else:
             raise ValueError(f"world.json references backbone '{bb_rel}', but {bb_path} does not exist")
 
@@ -237,14 +365,23 @@ def validate_directory(root: Path, shard_id: str | None = None) -> dict:
         "tar_bytes": total_tar_bytes,
         "backbone": bb_info,
         "files": files_to_upload,
+        "allow_patterns": allow_patterns if shard_id else None,
         "base_url": manifest.get("baseUrl", ""),
         "projection": projection,
         "shards": len(shards),
+        "shard_summaries": shard_summaries,
         "tile_index": mti_name,
+        "lon_span": (min_lon_seen, max_lon_seen) if projection == "lcc_eurasia" else None,
     }
 
 
-def push_to_hf(root: Path, repo_id: str, revision: str, commit_message: str) -> None:
+def push_to_hf(
+    root: Path,
+    repo_id: str,
+    revision: str,
+    commit_message: str,
+    allow_patterns: Optional[List[str]] = None,
+) -> None:
     token = os.environ.get("HF_TOKEN", "").strip()
     if not token:
         raise RuntimeError("HF_TOKEN environment variable is required when using --push.")
@@ -257,7 +394,11 @@ def push_to_hf(root: Path, repo_id: str, revision: str, commit_message: str) -> 
 
     api = HfApi(token=token)
     api.create_repo(repo_id=repo_id, repo_type="dataset", exist_ok=True)
-    if hasattr(api, "upload_large_folder") and sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) > 512 * 1024 * 1024:
+    if (
+        hasattr(api, "upload_large_folder")
+        and not allow_patterns
+        and sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) > 512 * 1024 * 1024
+    ):
         api.upload_large_folder(
             repo_id=repo_id,
             repo_type="dataset",
@@ -271,20 +412,28 @@ def push_to_hf(root: Path, repo_id: str, revision: str, commit_message: str) -> 
             folder_path=str(root),
             revision=revision,
             commit_message=commit_message,
+            allow_patterns=allow_patterns,
         )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Verify and upload seamless all-Germany macro-cells and backbone to Hugging Face Datasets."
+        description="Verify and upload seamless Germany / pan-Eurasia macro-cells and backbone to Hugging Face Datasets."
     )
     parser.add_argument("--dir", required=True, help="Directory containing world.json, m/<mx>_<mz>/, and backbone.bbn")
     parser.add_argument("--repo", default=DEFAULT_REPO, help=f"Hugging Face dataset repo ID (default: {DEFAULT_REPO})")
     parser.add_argument("--shard", default=None, help="Optional world.json shard id to validate/upload exclusively")
+    parser.add_argument(
+        "--max-lon",
+        type=float,
+        default=EURASIA_EAST_LIMIT_LON,
+        help=f"Eastern longitude cutoff in degrees for lcc_eurasia validation (default: {EURASIA_EAST_LIMIT_LON})",
+    )
+    parser.add_argument("--no-east-limit", action="store_true", help="Disable eastern longitude cutoff check")
     parser.add_argument("--revision", default="main", help="Target git branch/revision on Hugging Face (default: main)")
     parser.add_argument(
         "--message",
-        default="Update seamless Germany macro-cells and backbone",
+        default="Update seamless Eurasia macro-cells and backbone",
         help="Commit message for Hugging Face upload",
     )
     parser.add_argument("--dry-run", action="store_true", help="Verify manifest & binaries without uploading (default)")
@@ -296,8 +445,9 @@ def main() -> int:
         return 2
 
     root = Path(args.dir).resolve()
+    effective_max_lon = None if args.no_east_limit else args.max_lon
     try:
-        summary = validate_directory(root, shard_id=args.shard)
+        summary = validate_directory(root, shard_id=args.shard, max_lon=effective_max_lon)
     except Exception as exc:
         print(f"upload-hf: VALIDATION FAILED: {exc}", file=sys.stderr)
         return 1
@@ -311,10 +461,19 @@ def main() -> int:
     print(f"  root:       {root}")
     print(f"  repo:       https://huggingface.co/datasets/{args.repo} (rev: {args.revision})")
     print(f"  projection: {summary['projection']} (shards: {summary['shards']})")
+    if summary["lon_span"] is not None:
+        lo, hi = summary["lon_span"]
+        cutoff_str = "disabled" if effective_max_lon is None else f"<= {effective_max_lon}E"
+        print(f"  lon_span:   {lo:.2f}E .. {hi:.2f}E (eastern cutoff {cutoff_str})")
     print(f"  cells:      {summary['cells']} macro-cell(s) ({summary['tile_index']})")
     print(f"  tiles:      {summary['tiles']} tile(s) verified across all Range offsets & ustar headers")
     print(f"  payload:    tar={summary['tar_bytes'] / (1024 * 1024):.2f} MB, mti={summary['mti_bytes'] / 1024:.1f} KB")
     print(f"  backbone:   {bb_str}")
+    if summary["shard_summaries"]:
+        print("  shards:")
+        for ss in summary["shard_summaries"]:
+            mark = " *" if args.shard and ss["id"] == args.shard else ""
+            print(f"    - {ss['id']:<22} country={ss['country']} cells={ss['cells']:<4} {ss['base_url']}{mark}")
     print(f"  files:      {len(summary['files'])} file(s) ready")
 
     if not args.push:
@@ -322,7 +481,13 @@ def main() -> int:
         return 0
 
     try:
-        push_to_hf(root, args.repo, args.revision, args.message)
+        push_to_hf(
+            root,
+            args.repo,
+            args.revision,
+            args.message,
+            allow_patterns=summary["allow_patterns"],
+        )
     except Exception as exc:
         print(f"upload-hf: PUSH FAILED: {exc}", file=sys.stderr)
         return 1

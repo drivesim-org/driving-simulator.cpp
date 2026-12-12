@@ -34,8 +34,12 @@ class TuningKitRig {
   /** Attach & rebuild 3D tuning visual parts for `car` with dimensions (length, width, height, wheelbase, track, wheelRadius). */
   void apply(PlayerCar* car, const TuningSpec& spec);
 
-  /** Sync sport alloy wheels & ride-height visuals per frame. */
+  /** Sync sport alloy wheels, brake thermal glow & ride-height visuals per frame. */
   void update(const CarVisualState& s);
+
+  /** Optional direct thermal glow override (0..1, e.g. synced from RacingSession hot brake telemetry or showcase). */
+  void setBrakeHeat(double heat01);
+  double brakeHeat() const { return brakeHeat_; }
 
   /** Number of visible tuning attachments (for tests). */
   size_t activePartCount() const { return activeParts_; }
@@ -44,14 +48,17 @@ class TuningKitRig {
  private:
   void rebuild();
   void restoreCarState(PlayerCar* target);
+  void applyBrakeGlow();
 
   PlayerCar* car_ = nullptr;
   TuningSpec spec_;
   std::vector<std::shared_ptr<Group>> sportWheels_;
   std::vector<std::shared_ptr<Group>> sportWheelSpinners_;
+  std::vector<MaterialPtr> rotorGlowMats_;
   std::array<double, 4> wheelRestX_{0, 0, 0, 0};
   std::array<double, 4> wheelRestZ_{0, 0, 0, 0};
   std::array<double, 4> wheelRestR_{0.316, 0.316, 0.316, 0.316};
+  double brakeHeat_ = 0.0;
   bool builtForExp_ = false;
   uint64_t builtExpBuildId_ = 0;
   size_t activeParts_ = 0;

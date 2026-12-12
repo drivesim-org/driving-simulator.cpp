@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 2.6.x (maps lane – docs/MAPCUT.md, docs/BAKE.md "A region of map-assets"): the parts of map-assets read on the admin's
- * machine, for the tools that work on a region – `maptool` (a region's tiles copied into a map cut out of it or put
- * together from it) and `fs_bake --assets` (a region baked, and its part entered in map-assets' index).
+ * Offline admin/tooling reader and index generator for shared `map-assets` tar archives
+ * (`SharedParts`, `SharedPartsFiles`, `assetsIndexEntry`, `partRangeIndex`, `enterRegionPart`).
  *
- * A region's tiles are not in its folder: they lie in the shared parts of map-assets (`N.tar`, listed in
- * `index.json` `files` with the tiles each holds).  The game fetches them by byte range (world/regiontiles.h, with the
- * site's `parts/N.json`); the tools read them from a checkout of map-assets – a folder with `index.json` and the tars
- * (as many of them as are there: a tile whose part is missing stays missing).
+ * Pipeline role & callers:
+ * - Used by `tools/dev/fs_bake.cpp` (`--assets`) and `tools/dev/maptool.cpp` when cutting,
+ *   combining, or baking regional maps whose base tiles reside in shared `map-assets/N.tar`
+ *   archives rather than inside the region folder itself.
+ * - Complements runtime HTTP-Range tile streaming (`world/regiontiles.h`) by generating the
+ *   matching `parts/N.json` byte-range index (`partRangeIndex`) and registering newly baked
+ *   parts into `map-assets/index.json` and `regions.json` (`enterRegionPart`).
  *
- * Also here: what a part made for a region is entered with – its entry in `index.json` (as 1.7.7's
- * ts:src/world/tileversions.ts `PartFile` reads it) and its byte-range index (`parts/N.json`, as
- * tools/build-part-index.mjs writes them for the base parts).
- *
- * (New in 2.6: there is no file of the original that this translates.)
+ * Resolution & streaming invariants:
+ * - `SharedParts::tile(key)` walks `holders_[key]` from newest part to oldest, lazily
+ *   indexing each referenced `.tar` once in 1 MiB streaming chunks via `TarIndexer` (so multi-GB
+ *   checkouts never load whole tars into memory) and reading only the exact tile byte slice.
+ * - `assetsIndexEntry()` intentionally omits `"maps"` so legacy v1.7.7 clients do not mistake
+ *   region-scoped network chunks for site-root map files.
  */
 #pragma once
 

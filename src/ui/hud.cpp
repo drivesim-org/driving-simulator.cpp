@@ -14,6 +14,7 @@
 #include "platform/plat.h"
 #include "ui/learn.h"
 #include "sim/signals.h"
+#include "ui/healthpanel.h"
 #include "ui/hud_parts.h"
 #include "ui/minimap.h"
 
@@ -148,6 +149,7 @@ void Hud::gearbox(std::optional<Transmission> v) {
 void Hud::showRail() {
   // (the port's: 1.7.7 shows the car's lamps, gears and buttons in the tram too – issue #1, items 2, 7, 8)
   lampBelt.hidden(railNow);
+  if (hlampsBox) hlampsBox.hidden(railNow || !last || !last->health);
   dashRpmBox.hidden(railNow);
   for (const El& b : notForRail) b.hidden(railNow);
   if (starterBtn && engineOffBtn && railNow) {
@@ -350,6 +352,28 @@ El Hud::buildHud() {
   dash.append(indL, lampBrake, dashV, el("span", "u", "km/h"), dashG, rpm, lampBelt, indR);
   fuelGauge = std::make_unique<FuelGauge>(t("hud.fuel"), t("hud.fuelLow"), t("hud.fuelUseOn"), t("hud.fuelUseOff"));
   dash.insertBefore(fuelGauge->el, lampBelt);
+  // 3.0.0: 6 dynamic automotive warning lamps (coolant, oil, brake wear/fade, MIL engine, TPMS/tyre, SRS airbag)
+  hlampsBox = el("span", "hlamps");
+  hlampsBox.hidden(true);
+  auto makeHlamp = [this](const char* cls, const char* svg, const char* tipKey) {
+    El l = html("span", std::string("hlamp ") + cls, svg);
+    l.setAttribute("role", "button");
+    l.title(t(tipKey));
+    l.setAttribute("aria-label", t(tipKey));
+    l.onclick([this](dom::Event& e) {
+      e.stopPropagation();
+      hudParts::run(onHealth);
+    });
+    hlampsBox.append(l);
+    return l;
+  };
+  hlampCoolant = makeHlamp("hlamp-coolant", HealthLampIcons::coolantSvg(), "health.lamp.coolant");
+  hlampOil = makeHlamp("hlamp-oil", HealthLampIcons::oilSvg(), "health.lamp.oil");
+  hlampBrake = makeHlamp("hlamp-brake", HealthLampIcons::brakeSvg(), "health.lamp.brake");
+  hlampEngine = makeHlamp("hlamp-engine", HealthLampIcons::engineSvg(), "health.lamp.engine");
+  hlampTyre = makeHlamp("hlamp-tyre", HealthLampIcons::tyreSvg(), "health.lamp.tyre");
+  hlampAirbag = makeHlamp("hlamp-airbag", HealthLampIcons::airbagSvg(), "health.lamp.airbag");
+  dash.insertBefore(hlampsBox, lampBelt);
   tip = el("div", "tip");
   El map = el("div", "map");
   mapCanvas = Canvas(el("canvas"));
@@ -716,6 +740,26 @@ void Hud::update(const HudState& s, double now) {
       lampBrake.title(s.handbrake ? t("tbHandbrake") : "");
       lampBelt.className(std::string("lamp") + (s.seatbelt ? "" : " on"));
       fuelGauge->update(s.fuel, s.fuelLow, s.fuelSim);
+      const bool showHealthLamps = !s.rail && s.health != nullptr;
+      hlampsBox.hidden(!showHealthLamps);
+      if (showHealthLamps) {
+        const HealthLampStates hl = evaluateHealthLamps(*s.health);
+        auto applyHlamp = [this](const El& elLamp, const char* baseCls, LampLevel lvl, const char* tipKey) {
+          std::string cls = std::string("hlamp ") + baseCls;
+          if (lvl == LampLevel::Amber) cls += " amber";
+          else if (lvl == LampLevel::Red) cls += " red";
+          else if (lvl == LampLevel::Critical) cls += " red urgent";
+          if (elLamp.className() != cls) elLamp.className(cls);
+          const std::string tip = t(tipKey) + " (" + t("health.title") + ")";
+          if (elLamp.title() != tip) elLamp.title(tip);
+        };
+        applyHlamp(hlampCoolant, "hlamp-coolant", hl.coolant, "health.lamp.coolant");
+        applyHlamp(hlampOil, "hlamp-oil", hl.oil, "health.lamp.oil");
+        applyHlamp(hlampBrake, "hlamp-brake", hl.brake, "health.lamp.brake");
+        applyHlamp(hlampEngine, "hlamp-engine", hl.engine, "health.lamp.engine");
+        applyHlamp(hlampTyre, "hlamp-tyre", hl.tyre, "health.lamp.tyre");
+        applyHlamp(hlampAirbag, "hlamp-airbag", hl.airbag, "health.lamp.airbag");
+      }
     }
     tip.style("display", !s.tip.empty() ? "" : "none");
     if (s.tip != tipText) {

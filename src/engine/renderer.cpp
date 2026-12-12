@@ -56,8 +56,11 @@ enum class U : uint8_t {
   LightMatrix,
 };
 
+enum class OriginShift : uint8_t { None, Cam2, PlayerPos3, AoAt4, DirtFrame4, Glint4v };
+
 struct Slot {
   U kind = U::Custom;
+  OriginShift originShift = OriginShift::None;
   GLint loc = -1;
   GLenum type = 0;
   int size = 1;
@@ -66,6 +69,11 @@ struct Slot {
   /** a sampler's texture unit */
   int unit = -1;
   std::string name;
+  /** cached last-uploaded value on this GL program (eliminates redundant WebGLParent IPC) */
+  bool cachedValid = false;
+  int cachedInt = 0;
+  float cachedF[16] = {};
+  std::vector<float> cachedVec;
 };
 
 struct Program {
@@ -74,7 +82,7 @@ struct Program {
   /** the game's own attributes of this program and their locations (FIRST_CUSTOM_ATTRIBUTE on), and a key of them (0: none) */
   std::vector<std::pair<std::string, int>> attribs;
   uint64_t attribKey = 0;
-  std::vector<Slot> frame, material, object, custom;
+  std::vector<Slot> frame, material, object, custom, customSamplers;
   /** the frame (camera, target) its frame uniforms were last set for, and the material after that */
   uint32_t frameStamp = 0;
   uint32_t materialId = 0;
@@ -296,7 +304,20 @@ Program* linkProgram(const std::string& vs, const std::string& fs, const std::st
       glUniform1i(s.loc, s.unit);
     }
     if (s.kind == U::Custom && s.name.size() > 3 && s.name.compare(s.name.size() - 3, 3, "[0]") == 0) s.name.resize(s.name.size() - 3);
-    (group == 0 ? p->object : group == 1 ? p->material : group == 2 ? p->frame : p->custom).push_back(std::move(s));
+    if (group == 3) {
+      if (s.unit >= 0) {
+        p->customSamplers.push_back(std::move(s));
+      } else {
+        if (s.name == "uCam") s.originShift = OriginShift::Cam2;
+        else if (s.name == "fsPhPlayerPos") s.originShift = OriginShift::PlayerPos3;
+        else if (s.name == "fsPhAoAt") s.originShift = OriginShift::AoAt4;
+        else if (s.name == "uDirtFrame") s.originShift = OriginShift::DirtFrame4;
+        else if (s.name == "uFsGlint") s.originShift = OriginShift::Glint4v;
+        p->custom.push_back(std::move(s));
+      }
+    } else {
+      (group == 0 ? p->object : group == 1 ? p->material : p->frame).push_back(std::move(s));
+    }
   }
   return p;
 }
@@ -347,6 +368,7 @@ struct Item {
   int renderOrder;
   double z;
   Program* program;
+  uint32_t seq;
 };
 
 struct LightState {
@@ -376,8 +398,39 @@ struct Renderer::Impl {
 
   std::unordered_map<std::string, Program*> programs;
   Program* depthPrograms[4] = {nullptr, nullptr, nullptr, nullptr};
+  uint32_t implContextGen = 0;
+  uint32_t nextBufferGen = 0;
   uint32_t frameStamp = 0;
+  uint32_t itemSeq = 0;
   std::vector<Item> opaque, transparent, casters, shadowDraw;
+  std::vector<float> glintScratch;
+  std::vector<uint8_t> flipScratch;
+  /** Per-frame precomputed view-space light & fog uniforms (reused across all shader programs). */
+  struct FrameLightCache {
+    Color fogColor;
+    struct Dir {
+      Vector3 dir;
+      Color color;
+    };
+    struct Hemi {
+      Vector3 dir;
+      Color sky, ground;
+    };
+    struct Spot {
+      Vector3 pos, dir;
+      Color color;
+      float dist = 0, decay = 0, coneCos = 0, penumbraCos = 0;
+    };
+    struct Point {
+      Vector3 pos;
+      Color color;
+      float dist = 0, decay = 0;
+    };
+    std::vector<Dir> dir;
+    std::vector<Hemi> hemi;
+    std::vector<Spot> spot;
+    std::vector<Point> point;
+  } frameLights;
   // (2.6 lane perf: the pass the draws are counted for, and what went into targets since the last screen picture)
   Renderer::Info::Pass* pass = nullptr;
   Renderer::Info::Pass offscreen;
@@ -424,22 +477,59 @@ struct Renderer::Impl {
     return maxTextureSizeCached;
   }
 
-  // what OpenGL is set to (so that nothing is set twice)
+  // what OpenGL is set to (so that nothing is set twice; reset cleanly on frame start / target switch)
   GLuint curProgram = 0, curVao = 0;
   int curCull = -1;        // 0 off, 1 back, 2 front
+  int curCullFace = -1;
   int curFrontCw = -1;
   int curBlend = -1;
-  int curDepthTest = -1, curDepthWrite = -1, curColorWrite = -1;
+  int curBlendEq = -1;
+  int curDepthTest = -1, curDepthWrite = -1, curColorWrite = -1, curDepthFunc = -1;
   int curPolyOffset = -1;
   double curPolyFactor = 0, curPolyUnits = 0;
-  GLuint curTex[16] = {0};
+  GLuint curTex[32] = {0};
   int curUnit = -1;
+  GLint curFbo = -1;
+  bool curVpValid = false;
+  int curVp[4] = {0, 0, 0, 0};
+  int curScissorTest = -1;
+  bool curScissorValid = false;
+  int curScissor[4] = {0, 0, 0, 0};
+  bool curClearValid = false;
+  float curClear[4] = {0, 0, 0, 0};
+  int curUnpackAlignment = -1;
+  int curUnpackFlipY = -1;
 
   void resetState() {
     curProgram = curVao = 0;
-    curCull = curFrontCw = curBlend = curDepthTest = curDepthWrite = curColorWrite = curPolyOffset = -1;
+    curCull = curCullFace = curFrontCw = curBlend = curBlendEq = curDepthTest = curDepthWrite = curColorWrite = curDepthFunc = curPolyOffset = -1;
     for (GLuint& t : curTex) t = 0;
     curUnit = -1;
+    curFbo = -1;
+    curVpValid = false;
+    curScissorTest = -1;
+    curScissorValid = false;
+    curClearValid = false;
+    curUnpackAlignment = -1;
+    curUnpackFlipY = -1;
+  }
+
+  void ensureContext() {
+    const uint32_t gen = gpu::contextGeneration();
+    if (implContextGen == gen) return;
+    if (implContextGen != 0) {
+      for (auto& kv : programs) delete kv.second;
+      programs.clear();
+      for (Program*& p : depthPrograms) {
+        delete p;
+        p = nullptr;
+      }
+      shadowDrawnOnce.clear();
+      maxAnisotropy = -1;
+      maxTextureSizeCached = -1;
+      resetState();
+    }
+    implContextGen = gen;
   }
 
   // --- handles of a context that is gone (2.2.3: gpu::contextGeneration) ------------------
@@ -448,12 +538,20 @@ struct Renderer::Impl {
     if (a.gpuContext == gpu::contextGeneration()) return;
     a.gpu = 0;
     a.gpuVersion = 0;
+    a.gpuAllocatedBytes = 0;
+    a.gpuAllocatedDynamic = false;
+    a.gpuGen = 0;
     a.gpuContext = gpu::contextGeneration();
   }
   static void current(const Texture& t) {
     if (t.gpuContext == gpu::contextGeneration()) return;
     t.gpu = 0;
     t.gpuVersion = 0xffffffffu;
+    t.gpuW = 0;
+    t.gpuH = 0;
+    t.gpuInternalFormat = 0;
+    t.gpuParamsSet = false;
+    t.gpuParamsHash = 0;
     t.gpuContext = gpu::contextGeneration();
   }
   static void current(const RenderTarget& t) {
@@ -468,10 +566,11 @@ struct Renderer::Impl {
     m.gpuVersion = 0xffffffffu;
     m.gpuContext = gpu::contextGeneration();
   }
-  static void currentVao(uint32_t& vao, uint64_t& layout, uint32_t& context) {
+  static void currentVao(uint32_t& vao, uint64_t& layout, uint64_t& attribKey, uint32_t& context) {
     if (context == gpu::contextGeneration()) return;
     vao = 0;
     layout = 0;
+    attribKey = 0;
     context = gpu::contextGeneration();
   }
 
@@ -485,8 +584,6 @@ struct Renderer::Impl {
         case gpu::Kind::Buffer: glDeleteBuffers(1, &h); break;
         case gpu::Kind::VertexArray:
           if (curVao == h) curVao = 0;
-          vaoAttribs.erase(h);
-          vaoInstances.erase(h);
           glDeleteVertexArrays(1, &h);
           break;
         case gpu::Kind::Texture:
@@ -495,7 +592,10 @@ struct Renderer::Impl {
           glDeleteTextures(1, &h);
           if (r.info.textures > 0) r.info.textures--;
           break;
-        case gpu::Kind::Framebuffer: glDeleteFramebuffers(1, &h); break;
+        case gpu::Kind::Framebuffer:
+          if (curFbo == static_cast<GLint>(h)) curFbo = -1;
+          glDeleteFramebuffers(1, &h);
+          break;
         case gpu::Kind::Renderbuffer: glDeleteRenderbuffers(1, &h); break;
         case gpu::Kind::Programs: delete static_cast<MaterialPrograms*>(f.pointer); break;
       }
@@ -503,31 +603,126 @@ struct Renderer::Impl {
     list.clear();
   }
 
+  void bindFramebuffer(GLuint fbo) {
+    if (curFbo == static_cast<GLint>(fbo)) {
+      r.perfStats.stateSkips++;
+      return;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    curFbo = static_cast<GLint>(fbo);
+    r.perfStats.stateCalls++;
+  }
+
+  void setViewportGl(int x, int y, int w, int h) {
+    if (curVpValid && curVp[0] == x && curVp[1] == y && curVp[2] == w && curVp[3] == h) {
+      r.perfStats.stateSkips++;
+      return;
+    }
+    glViewport(x, y, w, h);
+    curVp[0] = x;
+    curVp[1] = y;
+    curVp[2] = w;
+    curVp[3] = h;
+    curVpValid = true;
+    r.perfStats.stateCalls++;
+  }
+
+  void setScissorGl(bool on, int x, int y, int w, int h) {
+    const int want = on ? 1 : 0;
+    if (curScissorTest != want) {
+      if (on) glEnable(GL_SCISSOR_TEST);
+      else glDisable(GL_SCISSOR_TEST);
+      curScissorTest = want;
+      r.perfStats.stateCalls++;
+    } else {
+      r.perfStats.stateSkips++;
+    }
+    if (on) {
+      if (!curScissorValid || curScissor[0] != x || curScissor[1] != y || curScissor[2] != w || curScissor[3] != h) {
+        glScissor(x, y, w, h);
+        curScissor[0] = x;
+        curScissor[1] = y;
+        curScissor[2] = w;
+        curScissor[3] = h;
+        curScissorValid = true;
+        r.perfStats.stateCalls++;
+      } else {
+        r.perfStats.stateSkips++;
+      }
+    }
+  }
+
+  void setClearColorGl(float r_, float g_, float b_, float a_) {
+    if (curClearValid && curClear[0] == r_ && curClear[1] == g_ && curClear[2] == b_ && curClear[3] == a_) {
+      r.perfStats.stateSkips++;
+      return;
+    }
+    glClearColor(r_, g_, b_, a_);
+    curClear[0] = r_;
+    curClear[1] = g_;
+    curClear[2] = b_;
+    curClear[3] = a_;
+    curClearValid = true;
+    r.perfStats.stateCalls++;
+  }
+
+  void setUnpackAlignment(int align) {
+    if (curUnpackAlignment == align) {
+      r.perfStats.stateSkips++;
+      return;
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, align);
+    curUnpackAlignment = align;
+    r.perfStats.stateCalls++;
+  }
+
+  void ensureUnpackFlipYFalse() {
+    if (curUnpackFlipY != 0) {
+      plat::gl::setUnpackFlipY(false);
+      curUnpackFlipY = 0;
+    }
+  }
+
   // --- textures ----------------------------------------------------------------
-  void bindTexture(int unit, GLuint tex, GLenum target = GL_TEXTURE_2D) {
-    // (the unit is made the active one even when the texture is bound there already: the caller may upload
-    // pixels or set parameters next, and those go to the active unit's texture)
+  void bindTexture(int unit, GLuint tex, GLenum target = GL_TEXTURE_2D, bool needActive = false) {
+    const bool tracked = (unit >= 0 && unit < 32);
+    if (!needActive && tracked && curTex[unit] == tex) {
+      r.perfStats.textureSkips++;
+      return;
+    }
     if (curUnit != unit) {
       glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + unit));
       curUnit = unit;
+      r.perfStats.activeTextureCalls++;
     }
-    if (curTex[unit] == tex) return;
+    if (tracked && curTex[unit] == tex) {
+      r.perfStats.textureSkips++;
+      return;
+    }
     glBindTexture(target, tex);
-    curTex[unit] = tex;
+    if (tracked) curTex[unit] = tex;
+    r.perfStats.textureBinds++;
   }
 
   /** the texture's handle, its pixels uploaded if they changed; bound to `unit` */
   void useTexture(int unit, Texture& t) {
     current(t);
-    if (!t.gpu) {
+    const bool fresh = !t.gpu;
+    if (fresh) {
       GLuint id = 0;
       glGenTextures(1, &id);
       t.gpu = id;
       t.gpuVersion = 0xffffffffu;
+      t.gpuW = 0;
+      t.gpuH = 0;
+      t.gpuInternalFormat = 0;
+      t.gpuParamsSet = false;
+      t.gpuParamsHash = 0;
       r.info.textures++;
     }
-    bindTexture(unit, t.gpu);
-    if (t.isRenderTarget || t.gpuVersion == t.version) return;
+    const bool needUpload = !t.isRenderTarget && (t.gpuVersion != t.version);
+    bindTexture(unit, t.gpu, GL_TEXTURE_2D, needUpload);
+    if (!needUpload) return;
     t.gpuVersion = t.version;
     bool uploaded = false;
     if (t.data && t.width > 0 && t.height > 0) {
@@ -542,37 +737,93 @@ struct Renderer::Impl {
         format = GL_RGB;
         bpp = 3;
       } else if (t.srgb) internal = GL_SRGB8_ALPHA8;
-      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      ensureUnpackFlipYFalse();
+      setUnpackAlignment(1);
       const std::vector<uint8_t>& px = *t.data;
-      if (px.size() >= static_cast<size_t>(t.width) * static_cast<size_t>(t.height) * static_cast<size_t>(bpp)) {
+      const size_t totalBytes = static_cast<size_t>(t.width) * static_cast<size_t>(t.height) * static_cast<size_t>(bpp);
+      if (px.size() >= totalBytes) {
+        const uint8_t* uploadPtr = px.data();
         if (t.flipY) {
-          size_t row = static_cast<size_t>(t.width) * static_cast<size_t>(bpp);
-          std::vector<uint8_t> flipped(row * static_cast<size_t>(t.height));
-          for (int y = 0; y < t.height; y++) std::memcpy(flipped.data() + static_cast<size_t>(y) * row, px.data() + static_cast<size_t>(t.height - 1 - y) * row, row);
-          glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internal), t.width, t.height, 0, format, GL_UNSIGNED_BYTE, flipped.data());
-        } else glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internal), t.width, t.height, 0, format, GL_UNSIGNED_BYTE, px.data());
+          const size_t row = static_cast<size_t>(t.width) * static_cast<size_t>(bpp);
+          flipScratch.resize(totalBytes);
+          for (int y = 0; y < t.height; y++)
+            std::memcpy(flipScratch.data() + static_cast<size_t>(y) * row, px.data() + static_cast<size_t>(t.height - 1 - y) * row, row);
+          uploadPtr = flipScratch.data();
+        }
+        const bool canSub = (t.gpuW == t.width && t.gpuH == t.height && t.gpuInternalFormat == internal);
+        if (canSub) {
+          glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, format, GL_UNSIGNED_BYTE, uploadPtr);
+          r.perfStats.texSubImageUploads++;
+        } else {
+          glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internal), t.width, t.height, 0, format, GL_UNSIGNED_BYTE, uploadPtr);
+          t.gpuW = t.width;
+          t.gpuH = t.height;
+          t.gpuInternalFormat = internal;
+          r.perfStats.texAllocations++;
+        }
         uploaded = true;
       }
     } else if (t.canvas) {
-      uploaded = plat::gl::texImageCanvas(t.canvas.el().handle(), t.flipY, t.srgb, t.width, t.height);
+      const GLenum wantInternal = t.srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+      const bool canSub = (t.gpuW > 0 && t.gpuH > 0 && t.gpuInternalFormat == wantInternal);
+      int upW = t.gpuW, upH = t.gpuH;
+      uploaded = plat::gl::texImageCanvas(t.canvas.el().handle(), t.flipY, t.srgb, upW, upH, t.gpu, canSub);
+      if (t.flipY) curUnpackFlipY = -1;
+      if (uploaded) {
+        if (canSub && upW == t.gpuW && upH == t.gpuH) r.perfStats.texSubImageUploads++;
+        else r.perfStats.texAllocations++;
+        t.width = upW;
+        t.height = upH;
+        t.gpuW = upW;
+        t.gpuH = upH;
+        t.gpuInternalFormat = wantInternal;
+      }
     } else if (t.image) {
-      uploaded = plat::gl::texImageImage(t.image, t.flipY, t.srgb, t.width, t.height);
+      const GLenum wantInternal = t.srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+      const bool canSub = (t.gpuW > 0 && t.gpuH > 0 && t.gpuInternalFormat == wantInternal);
+      int upW = t.gpuW, upH = t.gpuH;
+      uploaded = plat::gl::texImageImage(t.image, t.flipY, t.srgb, upW, upH, t.gpu, canSub);
+      if (t.flipY) curUnpackFlipY = -1;
+      if (uploaded) {
+        if (canSub && upW == t.gpuW && upH == t.gpuH) r.perfStats.texSubImageUploads++;
+        else r.perfStats.texAllocations++;
+        t.width = upW;
+        t.height = upH;
+        t.gpuW = upW;
+        t.gpuH = upH;
+        t.gpuInternalFormat = wantInternal;
+      }
     }
     if (!uploaded) {
       // nothing to show (yet): one white pixel, so that the material still draws
-      const uint8_t white[4] = {255, 255, 255, 255};
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+      if (t.gpuW != 1 || t.gpuH != 1 || t.gpuInternalFormat != GL_RGBA8) {
+        ensureUnpackFlipYFalse();
+        setUnpackAlignment(1);
+        const uint8_t white[4] = {255, 255, 255, 255};
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+        t.gpuW = 1;
+        t.gpuH = 1;
+        t.gpuInternalFormat = GL_RGBA8;
+        r.perfStats.texAllocations++;
+      }
     }
-    bool mips = uploaded && t.generateMipmaps && usesMipmaps(t.minFilter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(glWrap(t.wrapS)));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(glWrap(t.wrapT)));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(t.magFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR));
+    const bool mips = uploaded && t.generateMipmaps && usesMipmaps(t.minFilter);
     Filter mn = t.minFilter;
     if (!mips && usesMipmaps(mn)) mn = (mn == Filter::NearestMipmapNearest || mn == Filter::NearestMipmapLinear) ? Filter::Nearest : Filter::Linear;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(glFilter(mn)));
+    const int effAniso = (t.anisotropy > 1 && r.getMaxAnisotropy() > 1) ? std::min(t.anisotropy, r.getMaxAnisotropy()) : 1;
+    const uint32_t paramsHash = (static_cast<uint32_t>(t.wrapS) & 3u) | ((static_cast<uint32_t>(t.wrapT) & 3u) << 2) |
+                                ((t.magFilter == Filter::Nearest ? 1u : 0u) << 4) | ((static_cast<uint32_t>(mn) & 7u) << 5) |
+                                (static_cast<uint32_t>(effAniso) << 8);
+    if (!t.gpuParamsSet || t.gpuParamsHash != paramsHash) {
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(glWrap(t.wrapS)));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(glWrap(t.wrapT)));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(t.magFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR));
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(glFilter(mn)));
+      if (effAniso > 1) glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<GLfloat>(effAniso));
+      t.gpuParamsSet = true;
+      t.gpuParamsHash = paramsHash;
+    }
     if (mips) glGenerateMipmap(GL_TEXTURE_2D);
-    if (t.anisotropy > 1 && r.getMaxAnisotropy() > 1)
-      glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<GLfloat>(std::min(t.anisotropy, r.getMaxAnisotropy())));
     // (2.8.0 / 3.0.0) Release CPU resources (ImageBitmap, pixel buffer, 2D Canvas) right after GPU upload
     if (uploaded && t.releaseSourceAfterUpload) {
       if (t.ownsImage && t.image > 0) {
@@ -610,8 +861,8 @@ struct Renderer::Impl {
     tex.isRenderTarget = true;
     tex.width = t.width;
     tex.height = t.height;
-    bindTexture(0, tex.gpu);
-    glBindFramebuffer(GL_FRAMEBUFFER, t.gpuFbo);
+    bindTexture(0, tex.gpu, GL_TEXTURE_2D, true);
+    bindFramebuffer(t.gpuFbo);
     if (depthTexture) {
       // the shadow map: only depth, read with a comparison (sampler2DShadow), four taps blended
       glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, t.width, t.height, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
@@ -653,42 +904,107 @@ struct Renderer::Impl {
   void bindTarget(int& w, int& h) {
     if (r.target_) {
       setupTarget(*r.target_, false);
-      glBindFramebuffer(GL_FRAMEBUFFER, r.target_->gpuFbo);
+      bindFramebuffer(r.target_->gpuFbo);
       w = r.target_->width;
       h = r.target_->height;
     } else {
-      glBindFramebuffer(GL_FRAMEBUFFER, plat::gl::screenFramebuffer());
+      bindFramebuffer(plat::gl::screenFramebuffer());
       w = r.bufferWidth();
       h = r.bufferHeight();
     }
   }
 
   // --- geometry -------------------------------------------------------------------
-  /**
-   * The instance buffers each vertex array is set up with (matrices, colours): a vertex array keeps
-   * them, so they are pointed to only when they change – not for every draw (WebGL checks each call).
-   */
-  std::unordered_map<GLuint, std::array<GLuint, 2>> vaoInstances;
+  static size_t attrElementBytes(AttrType t) {
+    switch (t) {
+      case AttrType::F32:
+      case AttrType::U32:
+      case AttrType::I32: return 4;
+      case AttrType::U16:
+      case AttrType::I16: return 2;
+      case AttrType::U8:
+      case AttrType::I8: return 1;
+    }
+    return 4;
+  }
 
-  void uploadAttribute(const BufferAttribute& a, GLenum target) {
+  bool uploadAttribute(const BufferAttribute& a, GLenum target) {
     current(a);
-    if (a.gpu && a.gpuVersion == a.version) return;
-    bool fresh = !a.gpu;
+    if (a.gpu && a.gpuVersion == a.version) return false;
+    const bool fresh = !a.gpu;
     if (fresh) {
       GLuint id = 0;
       glGenBuffers(1, &id);
       a.gpu = id;
-      // (an id given out again: a vertex array that pointed to the buffer of that id before must be set up anew)
-      for (auto it = vaoInstances.begin(); it != vaoInstances.end();)
-        it = it->second[0] == id || it->second[1] == id ? vaoInstances.erase(it) : std::next(it);
+      a.gpuAllocatedBytes = 0;
+      a.gpuAllocatedDynamic = false;
+      a.gpuGen = ++nextBufferGen;
     }
     glBindBuffer(target, a.gpu);
-    glBufferData(target, static_cast<GLsizeiptr>(a.byteLength()), a.data(), a.dynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
+    const size_t newBytes = a.byteLength();
+    const bool wantDynamic = a.dynamic || !fresh;
+    const GLenum usage = wantDynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW;
+    if (!fresh && a.gpuAllocatedBytes > 0 && newBytes <= a.gpuAllocatedBytes) {
+      if (newBytes > 0) {
+        if (!a.updateRanges.empty()) {
+          const size_t elemBytes = attrElementBytes(a.type);
+          const size_t totalLen = a.length();
+          const uint8_t* base = static_cast<const uint8_t*>(a.data());
+          for (const BufferAttribute::UpdateRange& rg : a.updateRanges) {
+            const size_t s = rg.start > 0 ? static_cast<size_t>(rg.start) : 0u;
+            if (s >= totalLen) continue;
+            const size_t maxCount = totalLen - s;
+            const size_t c = rg.count < 0 ? maxCount : std::min(static_cast<size_t>(rg.count), maxCount);
+            if (c == 0) continue;
+            glBufferSubData(target, static_cast<GLintptr>(s * elemBytes), static_cast<GLsizeiptr>(c * elemBytes), base + s * elemBytes);
+            r.perfStats.bufferSubDataUploads++;
+          }
+          a.updateRanges.clear();
+        } else {
+          glBufferSubData(target, 0, static_cast<GLsizeiptr>(newBytes), a.data());
+          r.perfStats.bufferSubDataUploads++;
+        }
+      } else {
+        a.updateRanges.clear();
+      }
+    } else if (wantDynamic && newBytes > 0) {
+      size_t allocBytes = newBytes;
+      if (!fresh && a.gpuAllocatedBytes > 0) {
+        // 1.5x growth headroom aligned to 256 bytes stops repeated reallocations on growing dynamic buffers.
+        allocBytes = std::max(newBytes, a.gpuAllocatedBytes + (a.gpuAllocatedBytes >> 1));
+        allocBytes = (allocBytes + 255u) & ~size_t(255u);
+      }
+      if (allocBytes == newBytes) {
+        glBufferData(target, static_cast<GLsizeiptr>(newBytes), a.data(), usage);
+      } else {
+        glBufferData(target, static_cast<GLsizeiptr>(allocBytes), nullptr, usage);
+        glBufferSubData(target, 0, static_cast<GLsizeiptr>(newBytes), a.data());
+        r.perfStats.bufferSubDataUploads++;
+      }
+      a.gpuAllocatedBytes = allocBytes;
+      a.gpuAllocatedDynamic = true;
+      a.updateRanges.clear();
+      r.perfStats.bufferAllocations++;
+    } else {
+      glBufferData(target, static_cast<GLsizeiptr>(newBytes), newBytes > 0 ? a.data() : nullptr, usage);
+      a.gpuAllocatedBytes = newBytes;
+      a.gpuAllocatedDynamic = wantDynamic;
+      a.updateRanges.clear();
+      r.perfStats.bufferAllocations++;
+    }
     a.gpuVersion = a.version;
+    return true;
   }
 
-  /** a number that changes when the geometry's set of arrays does (which arrays, in which buffers) */
-  static uint64_t layoutOf(const BufferGeometry& g) {
+  /** Cached layout signature for `g` (recomputed only when attributes or index change). */
+  uint64_t layoutOf(const BufferGeometry& g) {
+    if (!g.layoutDirty_ && g.cachedLayoutKey_ != 0 &&
+        g.cachedLayoutIndex_ == g.index.get() &&
+        g.cachedLayoutAttrCount_ == g.attributes.size()) {
+      r.perfStats.layoutHits++;
+      return g.cachedLayoutKey_;
+    }
+    r.perfStats.layoutRecomputes++;
     uint64_t h = 1469598103934665603ull;
     auto mix = [&](uint64_t v) {
       h ^= v;
@@ -700,13 +1016,22 @@ struct Renderer::Impl {
       mix(static_cast<uint64_t>(kv.second->itemSize) * 8 + static_cast<uint64_t>(kv.second->type));
     }
     mix(reinterpret_cast<uintptr_t>(g.index.get()));
-    return h ? h : 1;
+    const uint64_t key = h ? h : 1;
+    g.cachedLayoutKey_ = key;
+    g.cachedLayoutIndex_ = g.index.get();
+    g.cachedLayoutAttrCount_ = g.attributes.size();
+    g.layoutDirty_ = false;
+    return key;
   }
 
   void bindVao(GLuint vao) {
-    if (curVao == vao) return;
+    if (curVao == vao) {
+      r.perfStats.vaoSkips++;
+      return;
+    }
     glBindVertexArray(vao);
     curVao = vao;
+    r.perfStats.vaoBinds++;
   }
 
   /**
@@ -714,22 +1039,23 @@ struct Renderer::Impl {
    * own (its geometry's arrays and its instance arrays): several of them often share one geometry – the
    * cars of the traffic – and one array for all would be pointed anew at every switch.
    */
-  /** the game's own attributes each vertex array is set up for (Program::attribKey; 0: none) */
-  std::unordered_map<GLuint, uint64_t> vaoAttribs;
-
   void useGeometry(BufferGeometry& g, Object3D* object, const Program& prog) {
     InstancedMesh* inst = object && object->type == ObjectType::InstancedMesh ? static_cast<InstancedMesh*>(object) : nullptr;
     uint32_t& vaoOf = inst ? inst->gpuVao : g.gpuVao;
     uint64_t& layoutStored = inst ? inst->gpuLayout : g.gpuLayout;
-    currentVao(vaoOf, layoutStored, inst ? inst->gpuContext : g.gpuContext);
+    uint64_t& attribKeyStored = inst ? inst->gpuAttribKey : g.gpuAttribKey;
+    uint32_t& ctxStored = inst ? inst->gpuContext : g.gpuContext;
+    if (ctxStored != gpu::contextGeneration()) {
+      currentVao(vaoOf, layoutStored, attribKeyStored, ctxStored);
+      if (inst) inst->gpuInstMatBuf = inst->gpuInstMatGen = inst->gpuInstColBuf = inst->gpuInstColGen = 0;
+    }
     for (const auto& kv : g.attributes) current(*kv.second);
     if (g.index) current(*g.index);
-    uint64_t layout = layoutOf(g);
+    const uint64_t layout = layoutOf(g);
     bool rebuild = !vaoOf || layoutStored != layout;
     // (a program with attributes of its own needs them where it has them; one without – the shadow map's – takes the array as it is)
     if (!rebuild && prog.attribKey != 0) {
-      auto known = vaoAttribs.find(vaoOf);
-      rebuild = known == vaoAttribs.end() || known->second != prog.attribKey;
+      rebuild = (attribKeyStored != prog.attribKey);
     }
     if (!vaoOf) {
       GLuint vao = 0;
@@ -738,25 +1064,27 @@ struct Renderer::Impl {
       r.info.geometries++;
     }
     // (a vertex array made anew, or with other arrays: the instance arrays it held are gone)
-    if (rebuild) vaoInstances.erase(vaoOf);
+    if (rebuild && inst) {
+      inst->gpuInstMatBuf = inst->gpuInstMatGen = inst->gpuInstColBuf = inst->gpuInstColGen = 0;
+    }
     bindVao(vaoOf);
     if (rebuild) {
       // (what another program's own attributes left switched on would be read past its buffer's end)
       for (int loc = FIRST_CUSTOM_ATTRIBUTE; loc < END_CUSTOM_ATTRIBUTES; loc++) glDisableVertexAttribArray(static_cast<GLuint>(loc));
-      vaoAttribs[vaoOf] = prog.attribKey;
+      attribKeyStored = prog.attribKey;
     }
     for (const auto& kv : g.attributes) {
       const BufferAttribute& a = *kv.second;
-      bool changed = !a.gpu || a.gpuVersion != a.version;
+      const bool changed = !a.gpu || a.gpuVersion != a.version;
       if (!changed && !rebuild) continue;
-      uploadAttribute(a, GL_ARRAY_BUFFER);
+      const bool bound = uploadAttribute(a, GL_ARRAY_BUFFER);
       if (!rebuild) continue;
       int loc = attributeLocation(kv.first);
       if (loc < 0)
         for (const auto& [name, at] : prog.attribs)
           if (name == kv.first) loc = at;
       if (loc < 0) continue;
-      glBindBuffer(GL_ARRAY_BUFFER, a.gpu);
+      if (!bound) glBindBuffer(GL_ARRAY_BUFFER, a.gpu);
       glEnableVertexAttribArray(static_cast<GLuint>(loc));
       // (whole numbers that are not normalised are still read as floats by the shaders: as three.js does)
       glVertexAttribPointer(static_cast<GLuint>(loc), a.itemSize, glType(a.type), a.normalized ? GL_TRUE : GL_FALSE, 0, nullptr);
@@ -764,10 +1092,10 @@ struct Renderer::Impl {
     }
     if (g.index) {
       const BufferAttribute& ix = *g.index;
-      bool changed = !ix.gpu || ix.gpuVersion != ix.version;
+      const bool changed = !ix.gpu || ix.gpuVersion != ix.version;
       if (changed || rebuild) {
-        uploadAttribute(ix, GL_ELEMENT_ARRAY_BUFFER);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ix.gpu);
+        const bool bound = uploadAttribute(ix, GL_ELEMENT_ARRAY_BUFFER);
+        if (!bound) glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ix.gpu);
       }
     }
     layoutStored = layout;
@@ -775,14 +1103,24 @@ struct Renderer::Impl {
 
   /** the arrays of an InstancedMesh, on the bound vertex array */
   void useInstances(InstancedMesh& m) {
-    if (m.instanceMatrix) uploadAttribute(*m.instanceMatrix, GL_ARRAY_BUFFER);
-    if (m.instanceColor) uploadAttribute(*m.instanceColor, GL_ARRAY_BUFFER);
-    const std::array<GLuint, 2> want{m.instanceMatrix ? m.instanceMatrix->gpu : 0u, m.instanceColor ? m.instanceColor->gpu : 0u};
-    auto known = vaoInstances.find(curVao);
-    if (known != vaoInstances.end() && known->second == want) return;
-    vaoInstances[curVao] = want;
+    bool matBound = false;
+    bool colBound = false;
+    if (m.instanceMatrix) matBound = uploadAttribute(*m.instanceMatrix, GL_ARRAY_BUFFER);
+    if (m.instanceColor) colBound = uploadAttribute(*m.instanceColor, GL_ARRAY_BUFFER);
+    const uint32_t wantMatBuf = m.instanceMatrix ? m.instanceMatrix->gpu : 0u;
+    const uint32_t wantMatGen = m.instanceMatrix ? m.instanceMatrix->gpuGen : 0u;
+    const uint32_t wantColBuf = m.instanceColor ? m.instanceColor->gpu : 0u;
+    const uint32_t wantColGen = m.instanceColor ? m.instanceColor->gpuGen : 0u;
+    if (m.gpuInstMatBuf == wantMatBuf && m.gpuInstMatGen == wantMatGen &&
+        m.gpuInstColBuf == wantColBuf && m.gpuInstColGen == wantColGen)
+      return;
+    m.gpuInstMatBuf = wantMatBuf;
+    m.gpuInstMatGen = wantMatGen;
+    m.gpuInstColBuf = wantColBuf;
+    m.gpuInstColGen = wantColGen;
     if (m.instanceMatrix) {
-      glBindBuffer(GL_ARRAY_BUFFER, m.instanceMatrix->gpu);
+      // Note: if instanceColor also uploaded right after instanceMatrix, GL_ARRAY_BUFFER now holds instanceColor.
+      if (!matBound || colBound) glBindBuffer(GL_ARRAY_BUFFER, m.instanceMatrix->gpu);
       for (int c = 0; c < 4; c++) {
         GLuint loc = static_cast<GLuint>(4 + c);
         glEnableVertexAttribArray(loc);
@@ -791,7 +1129,7 @@ struct Renderer::Impl {
       }
     }
     if (m.instanceColor) {
-      glBindBuffer(GL_ARRAY_BUFFER, m.instanceColor->gpu);
+      if (!colBound || m.instanceMatrix) glBindBuffer(GL_ARRAY_BUFFER, m.instanceColor->gpu);
       glEnableVertexAttribArray(8);
       glVertexAttribPointer(8, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
       glVertexAttribDivisor(8, 1);
@@ -800,60 +1138,113 @@ struct Renderer::Impl {
 
   // --- OpenGL state -----------------------------------------------------------------
   void useProgram(Program& p) {
-    if (curProgram == p.id) return;
+    if (curProgram == p.id) {
+      r.perfStats.programSkips++;
+      return;
+    }
     glUseProgram(p.id);
     curProgram = p.id;
+    r.perfStats.programBinds++;
   }
 
   void setSide(Side side, bool mirrored) {
     // three.js: a mirrored object (negative determinant) is wound the other way round
-    int cull = side == Side::Double ? 0 : 1;
-    bool flip = side == Side::Back;
-    int cw = (flip != mirrored) ? 1 : 0;
+    const int cull = side == Side::Double ? 0 : 1;
+    const bool flip = side == Side::Back;
+    const int cw = (flip != mirrored) ? 1 : 0;
     if (curCull != cull) {
       if (cull) {
         glEnable(GL_CULL_FACE);
-        glCullFace(GL_BACK);
-      } else glDisable(GL_CULL_FACE);
+        r.perfStats.stateCalls++;
+        if (curCullFace != GL_BACK) {
+          glCullFace(GL_BACK);
+          curCullFace = GL_BACK;
+          r.perfStats.stateCalls++;
+        }
+      } else {
+        glDisable(GL_CULL_FACE);
+        r.perfStats.stateCalls++;
+      }
       curCull = cull;
+    } else {
+      r.perfStats.stateSkips++;
     }
     if (curFrontCw != cw) {
       glFrontFace(cw ? GL_CW : GL_CCW);
       curFrontCw = cw;
+      r.perfStats.stateCalls++;
+    } else {
+      r.perfStats.stateSkips++;
     }
   }
 
   void setBlend(Blending b, bool transparent) {
-    int mode = (b == Blending::Normal && !transparent) || b == Blending::None ? 0 : static_cast<int>(b);
-    if (curBlend == mode) return;
+    const int mode = (b == Blending::Normal && !transparent) || b == Blending::None ? 0 : static_cast<int>(b);
+    if (curBlend == mode) {
+      r.perfStats.stateSkips++;
+      return;
+    }
+    const int prev = curBlend;
     curBlend = mode;
     if (mode == 0) {
       glDisable(GL_BLEND);
+      r.perfStats.stateCalls++;
       return;
     }
-    glEnable(GL_BLEND);
-    glBlendEquation(GL_FUNC_ADD);
+    if (prev <= 0) {
+      glEnable(GL_BLEND);
+      r.perfStats.stateCalls++;
+    }
+    if (curBlendEq != GL_FUNC_ADD) {
+      glBlendEquation(GL_FUNC_ADD);
+      curBlendEq = GL_FUNC_ADD;
+      r.perfStats.stateCalls++;
+    }
     if (b == Blending::Additive) glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE);
     else if (b == Blending::Multiply) glBlendFuncSeparate(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
     else glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    r.perfStats.stateCalls++;
   }
 
   void setDepth(bool test, bool write) {
-    if (curDepthTest != (test ? 1 : 0)) {
+    const int t = test ? 1 : 0;
+    const int w = write ? 1 : 0;
+    if (curDepthTest != t) {
       if (test) glEnable(GL_DEPTH_TEST);
       else glDisable(GL_DEPTH_TEST);
-      curDepthTest = test ? 1 : 0;
+      curDepthTest = t;
+      r.perfStats.stateCalls++;
+    } else {
+      r.perfStats.stateSkips++;
     }
-    if (curDepthWrite != (write ? 1 : 0)) {
+    if (curDepthWrite != w) {
       glDepthMask(write ? GL_TRUE : GL_FALSE);
-      curDepthWrite = write ? 1 : 0;
+      curDepthWrite = w;
+      r.perfStats.stateCalls++;
+    } else {
+      r.perfStats.stateSkips++;
     }
   }
 
+  void setDepthFunc(GLenum fn) {
+    if (curDepthFunc == static_cast<int>(fn)) {
+      r.perfStats.stateSkips++;
+      return;
+    }
+    glDepthFunc(fn);
+    curDepthFunc = static_cast<int>(fn);
+    r.perfStats.stateCalls++;
+  }
+
   void setColorWrite(bool on) {
-    if (curColorWrite == (on ? 1 : 0)) return;
+    const int w = on ? 1 : 0;
+    if (curColorWrite == w) {
+      r.perfStats.stateSkips++;
+      return;
+    }
     glColorMask(on, on, on, on);
-    curColorWrite = on ? 1 : 0;
+    curColorWrite = w;
+    r.perfStats.stateCalls++;
   }
 
   void setPolygonOffset(bool on, double factor, double units) {
@@ -861,6 +1252,9 @@ struct Renderer::Impl {
       if (curPolyOffset != 0) {
         glDisable(GL_POLYGON_OFFSET_FILL);
         curPolyOffset = 0;
+        r.perfStats.stateCalls++;
+      } else {
+        r.perfStats.stateSkips++;
       }
       return;
     }
@@ -868,11 +1262,15 @@ struct Renderer::Impl {
       glEnable(GL_POLYGON_OFFSET_FILL);
       curPolyOffset = 1;
       curPolyFactor = 1e300;
+      r.perfStats.stateCalls++;
     }
     if (curPolyFactor != factor || curPolyUnits != units) {
       glPolygonOffset(static_cast<GLfloat>(factor), static_cast<GLfloat>(units));
       curPolyFactor = factor;
       curPolyUnits = units;
+      r.perfStats.stateCalls++;
+    } else {
+      r.perfStats.stateSkips++;
     }
   }
 
@@ -885,9 +1283,10 @@ struct Renderer::Impl {
     const bool fog = scene && scene->fog && m.fog;
     const bool shadows = r.shadowMap.enabled && lights.dirShadows > 0 && lit;
     const bool tone = r.toneMapping && screen && m.toneMapped;
-    const bool normals = g.normal() != nullptr;
+    const bool normals = g.normalRaw() != nullptr;
     // (three.js: vertexAlphas – vertex colours with an alpha)
-    const bool alphas = m.vertexColors && g.color() && g.color()->itemSize == 4;
+    const BufferAttribute* colAttr = m.vertexColors ? g.colorRaw() : nullptr;
+    const bool alphas = colAttr && colAttr->itemSize == 4;
     uint32_t variant = (instanced ? 1u : 0) | (instColor ? 2u : 0) | (fog ? 4u : 0) | (shadows ? 8u : 0) | (tone ? 16u : 0) | (screen ? 32u : 0) | (normals ? 64u : 0) |
                        (alphas ? 128u : 0) |
                        (static_cast<uint32_t>(lights.dir.size()) << 8) | (static_cast<uint32_t>(lights.hemi.size()) << 12) |
@@ -960,20 +1359,106 @@ struct Renderer::Impl {
     return depthPrograms[i];
   }
 
-  // --- uniforms -------------------------------------------------------------------------
-  void set3(GLint loc, const Vector3& v) { glUniform3f(loc, static_cast<GLfloat>(v.x), static_cast<GLfloat>(v.y), static_cast<GLfloat>(v.z)); }
-  void setColor(GLint loc, const Color& c, double k = 1) {
-    glUniform3f(loc, static_cast<GLfloat>(c.r * k), static_cast<GLfloat>(c.g * k), static_cast<GLfloat>(c.b * k));
+  // --- uniforms (cached per Program::Slot to avoid redundant WebGLParent IPC) -------------
+  void setUniform1i(Slot& s, GLint v) {
+    if (s.cachedValid && s.cachedInt == v) {
+      r.perfStats.uniformSkips++;
+      return;
+    }
+    s.cachedInt = v;
+    s.cachedValid = true;
+    glUniform1i(s.loc, v);
+    r.perfStats.uniformCalls++;
   }
-  void setMat4(GLint loc, const Matrix4& m) {
+  void setUniform1f(Slot& s, GLfloat v) {
+    if (s.cachedValid && std::memcmp(s.cachedF, &v, sizeof(GLfloat)) == 0) {
+      r.perfStats.uniformSkips++;
+      return;
+    }
+    s.cachedF[0] = v;
+    s.cachedValid = true;
+    glUniform1f(s.loc, v);
+    r.perfStats.uniformCalls++;
+  }
+  void setUniform2f(Slot& s, GLfloat x, GLfloat y) {
+    const float f[2] = {x, y};
+    if (s.cachedValid && std::memcmp(s.cachedF, f, sizeof(f)) == 0) {
+      r.perfStats.uniformSkips++;
+      return;
+    }
+    std::memcpy(s.cachedF, f, sizeof(f));
+    s.cachedValid = true;
+    glUniform2f(s.loc, x, y);
+    r.perfStats.uniformCalls++;
+  }
+  void setUniform3f(Slot& s, GLfloat x, GLfloat y, GLfloat z) {
+    const float f[3] = {x, y, z};
+    if (s.cachedValid && std::memcmp(s.cachedF, f, sizeof(f)) == 0) {
+      r.perfStats.uniformSkips++;
+      return;
+    }
+    std::memcpy(s.cachedF, f, sizeof(f));
+    s.cachedValid = true;
+    glUniform3f(s.loc, x, y, z);
+    r.perfStats.uniformCalls++;
+  }
+  void setUniform4f(Slot& s, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {
+    const float f[4] = {x, y, z, w};
+    if (s.cachedValid && std::memcmp(s.cachedF, f, sizeof(f)) == 0) {
+      r.perfStats.uniformSkips++;
+      return;
+    }
+    std::memcpy(s.cachedF, f, sizeof(f));
+    s.cachedValid = true;
+    glUniform4f(s.loc, x, y, z, w);
+    r.perfStats.uniformCalls++;
+  }
+  void set3(Slot& s, const Vector3& v) { setUniform3f(s, static_cast<GLfloat>(v.x), static_cast<GLfloat>(v.y), static_cast<GLfloat>(v.z)); }
+  void setColor(Slot& s, const Color& c, double k = 1) {
+    setUniform3f(s, static_cast<GLfloat>(c.r * k), static_cast<GLfloat>(c.g * k), static_cast<GLfloat>(c.b * k));
+  }
+  void setMat4(Slot& s, const Matrix4& m) {
     float f[16];
     toFloat(m, f);
-    glUniformMatrix4fv(loc, 1, GL_FALSE, f);
+    if (s.cachedValid && std::memcmp(s.cachedF, f, sizeof(f)) == 0) {
+      r.perfStats.uniformSkips++;
+      return;
+    }
+    std::memcpy(s.cachedF, f, sizeof(f));
+    s.cachedValid = true;
+    glUniformMatrix4fv(s.loc, 1, GL_FALSE, f);
+    r.perfStats.uniformCalls++;
   }
-  void setMat3(GLint loc, const Matrix3& m) {
+  void setMat3(Slot& s, const Matrix3& m) {
     float f[9];
     for (int i = 0; i < 9; i++) f[i] = static_cast<float>(m.e[i]);
-    glUniformMatrix3fv(loc, 1, GL_FALSE, f);
+    if (s.cachedValid && std::memcmp(s.cachedF, f, sizeof(f)) == 0) {
+      r.perfStats.uniformSkips++;
+      return;
+    }
+    std::memcpy(s.cachedF, f, sizeof(f));
+    s.cachedValid = true;
+    glUniformMatrix3fv(s.loc, 1, GL_FALSE, f);
+    r.perfStats.uniformCalls++;
+  }
+  void setFloatArray(Slot& s, const float* data, size_t nFloats, int count) {
+    if (count <= 0) return;
+    if (s.cachedValid && s.cachedVec.size() == nFloats &&
+        std::memcmp(s.cachedVec.data(), data, nFloats * sizeof(float)) == 0) {
+      r.perfStats.uniformSkips++;
+      return;
+    }
+    s.cachedVec.assign(data, data + nFloats);
+    s.cachedValid = true;
+    switch (s.type) {
+      case GL_FLOAT: glUniform1fv(s.loc, count, data); break;
+      case GL_FLOAT_VEC2: glUniform2fv(s.loc, count, data); break;
+      case GL_FLOAT_VEC3: glUniform3fv(s.loc, count, data); break;
+      case GL_FLOAT_VEC4: glUniform4fv(s.loc, count, data); break;
+      case GL_FLOAT_MAT4: glUniformMatrix4fv(s.loc, count, GL_FALSE, data); break;
+      default: return;
+    }
+    r.perfStats.uniformCalls++;
   }
 
   Vector3 viewDirection(const Vector3& worldDir) {
@@ -1008,55 +1493,104 @@ struct Renderer::Impl {
     }
   }
 
+  /** Precompute view-space light vectors, trig cones, and fog color once per render() pass. */
+  void prepareFrameLights() {
+    if (scene && scene->fog) {
+      const Color& c = scene->fog->color;
+      if (!r.target_) frameLights.fogColor.setRGB(linearToSrgb(c.r), linearToSrgb(c.g), linearToSrgb(c.b));
+      else frameLights.fogColor = c;
+    }
+    frameLights.dir.resize(lights.dir.size());
+    for (size_t i = 0; i < lights.dir.size(); i++) {
+      Light& l = *lights.dir[i];
+      Vector3 d = worldPositionOf(l);
+      if (l.target) d.sub(worldPositionOf(*l.target));
+      frameLights.dir[i].dir = viewDirection(d);
+      frameLights.dir[i].color.setRGB(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity);
+    }
+    frameLights.hemi.resize(lights.hemi.size());
+    for (size_t i = 0; i < lights.hemi.size(); i++) {
+      Light& l = *lights.hemi[i];
+      frameLights.hemi[i].dir = viewDirection(worldPositionOf(l));
+      frameLights.hemi[i].sky.setRGB(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity);
+      frameLights.hemi[i].ground.setRGB(l.groundColor.r * l.intensity, l.groundColor.g * l.intensity, l.groundColor.b * l.intensity);
+    }
+    frameLights.spot.resize(lights.spot.size());
+    for (size_t i = 0; i < lights.spot.size(); i++) {
+      Light& l = *lights.spot[i];
+      Vector3 pos = worldPositionOf(l);
+      pos.x -= originX;
+      pos.z -= originZ;
+      pos.applyMatrix4(viewRel);
+      Vector3 d = worldPositionOf(l);
+      if (l.target) d.sub(worldPositionOf(*l.target));
+      auto& dst = frameLights.spot[i];
+      dst.pos = pos;
+      dst.dir = viewDirection(d);
+      dst.color.setRGB(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity);
+      dst.dist = static_cast<float>(l.distance);
+      dst.decay = static_cast<float>(l.decay);
+      dst.coneCos = static_cast<float>(std::cos(l.angle));
+      dst.penumbraCos = static_cast<float>(std::cos(l.angle * (1 - l.penumbra)));
+    }
+    frameLights.point.resize(lights.point.size());
+    for (size_t i = 0; i < lights.point.size(); i++) {
+      Light& l = *lights.point[i];
+      Vector3 pos = worldPositionOf(l);
+      pos.x -= originX;
+      pos.z -= originZ;
+      pos.applyMatrix4(viewRel);
+      auto& dst = frameLights.point[i];
+      dst.pos = pos;
+      dst.color.setRGB(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity);
+      dst.dist = static_cast<float>(l.distance);
+      dst.decay = static_cast<float>(l.decay);
+    }
+  }
+
   void setFrameUniforms(Program& p) {
-    for (const Slot& s : p.frame) {
+    for (Slot& s : p.frame) {
       switch (s.kind) {
-        case U::ProjectionMatrix: setMat4(s.loc, projectionMatrix); break;
-        case U::ViewMatrix: setMat4(s.loc, viewRel); break;
-        case U::CameraPosition: set3(s.loc, cameraPositionRel); break;
-        case U::Origin: set3(s.loc, Vector3(originX, 0.0, originZ)); break;
-        case U::IsOrthographic: glUniform1i(s.loc, cameraOrtho ? 1 : 0); break;
+        case U::ProjectionMatrix: setMat4(s, projectionMatrix); break;
+        case U::ViewMatrix: setMat4(s, viewRel); break;
+        case U::CameraPosition: set3(s, cameraPositionRel); break;
+        case U::Origin: set3(s, Vector3(originX, 0.0, originZ)); break;
+        case U::IsOrthographic: setUniform1i(s, cameraOrtho ? 1 : 0); break;
         case U::FogColor:
-          if (scene && scene->fog) {
-            // three.js: the fog's colour is mixed in after the output conversion – as an sRGB colour on the screen
-            const Color& c = scene->fog->color;
-            if (!r.target_) glUniform3f(s.loc, static_cast<GLfloat>(linearToSrgb(c.r)), static_cast<GLfloat>(linearToSrgb(c.g)), static_cast<GLfloat>(linearToSrgb(c.b)));
-            else setColor(s.loc, c);
-          }
+          if (scene && scene->fog) setColor(s, frameLights.fogColor);
           break;
         case U::FogNear:
-          if (scene && scene->fog) glUniform1f(s.loc, static_cast<GLfloat>(scene->fog->near));
+          if (scene && scene->fog) setUniform1f(s, static_cast<GLfloat>(scene->fog->near));
           break;
         case U::FogFar:
-          if (scene && scene->fog) glUniform1f(s.loc, static_cast<GLfloat>(scene->fog->far));
+          if (scene && scene->fog) setUniform1f(s, static_cast<GLfloat>(scene->fog->far));
           break;
-        case U::ToneMappingExposure: glUniform1f(s.loc, static_cast<GLfloat>(r.toneMappingExposure)); break;
-        case U::AmbientLightColor: setColor(s.loc, lights.ambient); break;
-        case U::LightProbe: {
-          const float zero[27] = {0};
-          glUniform3fv(s.loc, std::min(s.size, 9), zero);
-          break;
-        }
-        case U::DirDirection:
-          if (s.index < static_cast<int>(lights.dir.size())) {
-            Light& l = *lights.dir[static_cast<size_t>(s.index)];
-            Vector3 d = worldPositionOf(l);
-            if (l.target) d.sub(worldPositionOf(*l.target));
-            set3(s.loc, viewDirection(d));
+        case U::ToneMappingExposure: setUniform1f(s, static_cast<GLfloat>(r.toneMappingExposure)); break;
+        case U::AmbientLightColor: setColor(s, lights.ambient); break;
+        case U::LightProbe:
+          if (!s.cachedValid) {
+            const float zero[27] = {0};
+            glUniform3fv(s.loc, std::min(s.size, 9), zero);
+            s.cachedValid = true;
+            r.perfStats.uniformCalls++;
+          } else {
+            r.perfStats.uniformSkips++;
           }
           break;
+        case U::DirDirection:
+          if (s.index < static_cast<int>(frameLights.dir.size())) set3(s, frameLights.dir[static_cast<size_t>(s.index)].dir);
+          break;
         case U::DirColor:
-          if (s.index < static_cast<int>(lights.dir.size())) setColor(s.loc, lights.dir[static_cast<size_t>(s.index)]->color, lights.dir[static_cast<size_t>(s.index)]->intensity);
+          if (s.index < static_cast<int>(frameLights.dir.size())) setColor(s, frameLights.dir[static_cast<size_t>(s.index)].color);
           break;
         case U::HemiDirection:
-          if (s.index < static_cast<int>(lights.hemi.size())) set3(s.loc, viewDirection(worldPositionOf(*lights.hemi[static_cast<size_t>(s.index)])));
+          if (s.index < static_cast<int>(frameLights.hemi.size())) set3(s, frameLights.hemi[static_cast<size_t>(s.index)].dir);
           break;
         case U::HemiSky:
-          if (s.index < static_cast<int>(lights.hemi.size())) setColor(s.loc, lights.hemi[static_cast<size_t>(s.index)]->color, lights.hemi[static_cast<size_t>(s.index)]->intensity);
+          if (s.index < static_cast<int>(frameLights.hemi.size())) setColor(s, frameLights.hemi[static_cast<size_t>(s.index)].sky);
           break;
         case U::HemiGround:
-          if (s.index < static_cast<int>(lights.hemi.size()))
-            setColor(s.loc, lights.hemi[static_cast<size_t>(s.index)]->groundColor, lights.hemi[static_cast<size_t>(s.index)]->intensity);
+          if (s.index < static_cast<int>(frameLights.hemi.size())) setColor(s, frameLights.hemi[static_cast<size_t>(s.index)].ground);
           break;
         case U::SpotPosition:
         case U::SpotDirection:
@@ -1065,64 +1599,51 @@ struct Renderer::Impl {
         case U::SpotDecay:
         case U::SpotConeCos:
         case U::SpotPenumbraCos:
-          if (s.index < static_cast<int>(lights.spot.size())) {
-            Light& l = *lights.spot[static_cast<size_t>(s.index)];
-            if (s.kind == U::SpotPosition) {
-              Vector3 pos = worldPositionOf(l);
-              pos.x -= originX;
-              pos.z -= originZ;
-              pos.applyMatrix4(viewRel);
-              set3(s.loc, pos);
-            } else if (s.kind == U::SpotDirection) {
-              Vector3 d = worldPositionOf(l);
-              if (l.target) d.sub(worldPositionOf(*l.target));
-              set3(s.loc, viewDirection(d));
-            } else if (s.kind == U::SpotColor) setColor(s.loc, l.color, l.intensity);
-            else if (s.kind == U::SpotDistance) glUniform1f(s.loc, static_cast<GLfloat>(l.distance));
-            else if (s.kind == U::SpotDecay) glUniform1f(s.loc, static_cast<GLfloat>(l.decay));
-            else if (s.kind == U::SpotConeCos) glUniform1f(s.loc, static_cast<GLfloat>(std::cos(l.angle)));
-            else glUniform1f(s.loc, static_cast<GLfloat>(std::cos(l.angle * (1 - l.penumbra))));
+          if (s.index < static_cast<int>(frameLights.spot.size())) {
+            const auto& sp = frameLights.spot[static_cast<size_t>(s.index)];
+            if (s.kind == U::SpotPosition) set3(s, sp.pos);
+            else if (s.kind == U::SpotDirection) set3(s, sp.dir);
+            else if (s.kind == U::SpotColor) setColor(s, sp.color);
+            else if (s.kind == U::SpotDistance) setUniform1f(s, sp.dist);
+            else if (s.kind == U::SpotDecay) setUniform1f(s, sp.decay);
+            else if (s.kind == U::SpotConeCos) setUniform1f(s, sp.coneCos);
+            else setUniform1f(s, sp.penumbraCos);
           }
           break;
         case U::PointPosition:
         case U::PointColor:
         case U::PointDistance:
         case U::PointDecay:
-          if (s.index < static_cast<int>(lights.point.size())) {
-            Light& l = *lights.point[static_cast<size_t>(s.index)];
-            if (s.kind == U::PointPosition) {
-              Vector3 pos = worldPositionOf(l);
-              pos.x -= originX;
-              pos.z -= originZ;
-              pos.applyMatrix4(viewRel);
-              set3(s.loc, pos);
-            } else if (s.kind == U::PointColor) setColor(s.loc, l.color, l.intensity);
-            else if (s.kind == U::PointDistance) glUniform1f(s.loc, static_cast<GLfloat>(l.distance));
-            else glUniform1f(s.loc, static_cast<GLfloat>(l.decay));
+          if (s.index < static_cast<int>(frameLights.point.size())) {
+            const auto& pt = frameLights.point[static_cast<size_t>(s.index)];
+            if (s.kind == U::PointPosition) set3(s, pt.pos);
+            else if (s.kind == U::PointColor) setColor(s, pt.color);
+            else if (s.kind == U::PointDistance) setUniform1f(s, pt.dist);
+            else setUniform1f(s, pt.decay);
           }
           break;
         case U::ShadowMap:
-          if (lights.dirShadows > 0 && lights.dir[0]->shadow.map) bindTexture(1, lights.dir[0]->shadow.map->texture->gpu);
+          if (lights.dirShadows > 0 && lights.dir[0]->shadow.map) bindTexture(1, lights.dir[0]->shadow.map->texture->gpu, GL_TEXTURE_2D, false);
           break;
         case U::ShadowMatrix:
-          if (lights.dirShadows > 0) setMat4(s.loc, lights.dir[0]->shadow.matrix);
+          if (lights.dirShadows > 0) setMat4(s, lights.dir[0]->shadow.matrix);
           break;
         case U::ShadowIntensity:
-          if (s.index < lights.dirShadows) glUniform1f(s.loc, static_cast<GLfloat>(lights.dir[static_cast<size_t>(s.index)]->shadow.intensity));
+          if (s.index < lights.dirShadows) setUniform1f(s, static_cast<GLfloat>(lights.dir[static_cast<size_t>(s.index)]->shadow.intensity));
           break;
         case U::ShadowBias:
-          if (s.index < lights.dirShadows) glUniform1f(s.loc, static_cast<GLfloat>(lights.dir[static_cast<size_t>(s.index)]->shadow.bias));
+          if (s.index < lights.dirShadows) setUniform1f(s, static_cast<GLfloat>(lights.dir[static_cast<size_t>(s.index)]->shadow.bias));
           break;
         case U::ShadowNormalBias:
-          if (s.index < lights.dirShadows) glUniform1f(s.loc, static_cast<GLfloat>(lights.dir[static_cast<size_t>(s.index)]->shadow.normalBias));
+          if (s.index < lights.dirShadows) setUniform1f(s, static_cast<GLfloat>(lights.dir[static_cast<size_t>(s.index)]->shadow.normalBias));
           break;
         case U::ShadowRadius:
-          if (s.index < lights.dirShadows) glUniform1f(s.loc, static_cast<GLfloat>(lights.dir[static_cast<size_t>(s.index)]->shadow.radius));
+          if (s.index < lights.dirShadows) setUniform1f(s, static_cast<GLfloat>(lights.dir[static_cast<size_t>(s.index)]->shadow.radius));
           break;
         case U::ShadowMapSize:
           if (s.index < lights.dirShadows) {
             const Vector2& ms = lights.dir[static_cast<size_t>(s.index)]->shadow.mapSize;
-            glUniform2f(s.loc, static_cast<GLfloat>(ms.x), static_cast<GLfloat>(ms.y));
+            setUniform2f(s, static_cast<GLfloat>(ms.x), static_cast<GLfloat>(ms.y));
           }
           break;
         default: break;
@@ -1130,104 +1651,111 @@ struct Renderer::Impl {
     }
   }
 
-  void setCustom(Program& p, const Slot& s, const Uniform& u) {
+  void setCustom(Program& p, Slot& s, const Uniform& u) {
     (void)p;
     const Uniform::Value& v = u.value;
     const bool shifted = (originX != 0.0 || originZ != 0.0);
     if (const double* d = std::get_if<double>(&v)) {
-      if (s.type == GL_INT || s.type == GL_BOOL) glUniform1i(s.loc, static_cast<GLint>(*d));
-      else glUniform1f(s.loc, static_cast<GLfloat>(*d));
+      if (s.type == GL_INT || s.type == GL_BOOL) setUniform1i(s, static_cast<GLint>(*d));
+      else setUniform1f(s, static_cast<GLfloat>(*d));
     } else if (const int* i = std::get_if<int>(&v)) {
-      if (s.type == GL_FLOAT) glUniform1f(s.loc, static_cast<GLfloat>(*i));
-      else glUniform1i(s.loc, *i);
+      if (s.type == GL_FLOAT) setUniform1f(s, static_cast<GLfloat>(*i));
+      else setUniform1i(s, *i);
     } else if (const bool* b = std::get_if<bool>(&v)) {
-      glUniform1i(s.loc, *b ? 1 : 0);
+      setUniform1i(s, *b ? 1 : 0);
     } else if (const Vector2* v2 = std::get_if<Vector2>(&v)) {
-      if (shifted && s.name == "uCam") glUniform2f(s.loc, static_cast<GLfloat>(v2->x - originX), static_cast<GLfloat>(v2->y - originZ));
-      else glUniform2f(s.loc, static_cast<GLfloat>(v2->x), static_cast<GLfloat>(v2->y));
-    } else if (const Vector3* v3 = std::get_if<Vector3>(&v)) {
-      if (shifted && s.name == "fsPhPlayerPos") set3(s.loc, Vector3(v3->x - originX, v3->y, v3->z - originZ));
-      else set3(s.loc, *v3);
-    } else if (const Vector4* v4 = std::get_if<Vector4>(&v)) {
-      if (shifted && s.name == "fsPhAoAt")
-        glUniform4f(s.loc, static_cast<GLfloat>(v4->x - originX), static_cast<GLfloat>(v4->y - originZ), static_cast<GLfloat>(v4->z), static_cast<GLfloat>(v4->w));
+      if (shifted && s.originShift == OriginShift::Cam2)
+        setUniform2f(s, static_cast<GLfloat>(v2->x - originX), static_cast<GLfloat>(v2->y - originZ));
       else
-        glUniform4f(s.loc, static_cast<GLfloat>(v4->x), static_cast<GLfloat>(v4->y), static_cast<GLfloat>(v4->z), static_cast<GLfloat>(v4->w));
+        setUniform2f(s, static_cast<GLfloat>(v2->x), static_cast<GLfloat>(v2->y));
+    } else if (const Vector3* v3 = std::get_if<Vector3>(&v)) {
+      if (shifted && s.originShift == OriginShift::PlayerPos3)
+        set3(s, Vector3(v3->x - originX, v3->y, v3->z - originZ));
+      else
+        set3(s, *v3);
+    } else if (const Vector4* v4 = std::get_if<Vector4>(&v)) {
+      if (shifted && s.originShift == OriginShift::AoAt4)
+        setUniform4f(s, static_cast<GLfloat>(v4->x - originX), static_cast<GLfloat>(v4->y - originZ), static_cast<GLfloat>(v4->z), static_cast<GLfloat>(v4->w));
+      else
+        setUniform4f(s, static_cast<GLfloat>(v4->x), static_cast<GLfloat>(v4->y), static_cast<GLfloat>(v4->z), static_cast<GLfloat>(v4->w));
     } else if (const Color* c = std::get_if<Color>(&v)) {
-      setColor(s.loc, *c);
+      setColor(s, *c);
     } else if (const Matrix3* m3 = std::get_if<Matrix3>(&v)) {
-      setMat3(s.loc, *m3);
+      setMat3(s, *m3);
     } else if (const Matrix4* m4 = std::get_if<Matrix4>(&v)) {
-      if (shifted && s.name == "uDirtFrame") setMat4(s.loc, shiftOriginMatrix(*m4));
-      else setMat4(s.loc, *m4);
+      if (shifted && s.originShift == OriginShift::DirtFrame4) setMat4(s, shiftOriginMatrix(*m4));
+      else setMat4(s, *m4);
     } else if (std::get_if<TexturePtr>(&v)) {
-      // (a picture: bound for every draw – bindMaterialTextures)
+      // (a picture: bound in bindMaterialTextures)
     } else if (const std::vector<float>* a = std::get_if<std::vector<float>>(&v)) {
-      int n = static_cast<int>(a->size());
+      const int n = static_cast<int>(a->size());
       if (n == 0) return;
-      if (shifted && s.type == GL_FLOAT_VEC4 && s.name == "uFsGlint") {
-        std::vector<float> rel = *a;
-        for (size_t gi = 0; gi + 3 < rel.size(); gi += 4) {
-          if (rel[gi + 3] > 0.0f) {
-            rel[gi] = static_cast<float>(static_cast<double>(rel[gi]) - originX);
-            rel[gi + 2] = static_cast<float>(static_cast<double>(rel[gi + 2]) - originZ);
+      if (shifted && s.type == GL_FLOAT_VEC4 && s.originShift == OriginShift::Glint4v) {
+        glintScratch.assign(a->begin(), a->end());
+        for (size_t gi = 0; gi + 3 < glintScratch.size(); gi += 4) {
+          if (glintScratch[gi + 3] > 0.0f) {
+            glintScratch[gi] = static_cast<float>(static_cast<double>(glintScratch[gi]) - originX);
+            glintScratch[gi + 2] = static_cast<float>(static_cast<double>(glintScratch[gi + 2]) - originZ);
           }
         }
-        glUniform4fv(s.loc, std::min(n / 4, s.size), rel.data());
+        const int cnt = std::min(n / 4, s.size);
+        setFloatArray(s, glintScratch.data(), static_cast<size_t>(cnt) * 4u, cnt);
         return;
       }
+      int comps = 0;
       switch (s.type) {
-        case GL_FLOAT: glUniform1fv(s.loc, std::min(n, s.size), a->data()); break;
-        case GL_FLOAT_VEC2: glUniform2fv(s.loc, std::min(n / 2, s.size), a->data()); break;
-        case GL_FLOAT_VEC3: glUniform3fv(s.loc, std::min(n / 3, s.size), a->data()); break;
-        case GL_FLOAT_VEC4: glUniform4fv(s.loc, std::min(n / 4, s.size), a->data()); break;
-        case GL_FLOAT_MAT4: glUniformMatrix4fv(s.loc, std::min(n / 16, s.size), GL_FALSE, a->data()); break;
-        default: break;
+        case GL_FLOAT: comps = 1; break;
+        case GL_FLOAT_VEC2: comps = 2; break;
+        case GL_FLOAT_VEC3: comps = 3; break;
+        case GL_FLOAT_VEC4: comps = 4; break;
+        case GL_FLOAT_MAT4: comps = 16; break;
+        default: return;
       }
+      const int cnt = std::min(n / comps, s.size);
+      setFloatArray(s, a->data(), static_cast<size_t>(cnt) * static_cast<size_t>(comps), cnt);
+    }
+  }
+
+  void setUvTransformSlot(Slot& s, const Texture& tex) {
+    if (tex.offset.x == 0.0 && tex.offset.y == 0.0 && tex.repeat.x == 1.0 && tex.repeat.y == 1.0) {
+      static const Matrix3 IDENTITY_M3;
+      setMat3(s, IDENTITY_M3);
+    } else {
+      Matrix3 t;
+      t.setUvTransform(tex.offset.x, tex.offset.y, tex.repeat.x, tex.repeat.y, 0, 0, 0);
+      setMat3(s, t);
     }
   }
 
   void setMaterialUniforms(Program& p, Material& m, int targetHeight) {
-    for (const Slot& s : p.material) {
+    for (Slot& s : p.material) {
       switch (s.kind) {
-        case U::Diffuse: setColor(s.loc, m.color); break;
-        case U::Opacity: glUniform1f(s.loc, static_cast<GLfloat>(m.opacity)); break;
-        case U::Emissive: setColor(s.loc, m.emissive, m.emissiveIntensity); break;
-        case U::Map: break;   // (bound for every draw: bindMaterialTextures)
+        case U::Diffuse: setColor(s, m.color); break;
+        case U::Opacity: setUniform1f(s, static_cast<GLfloat>(m.opacity)); break;
+        case U::Emissive: setColor(s, m.emissive, m.emissiveIntensity); break;
+        case U::Map: break;   // (bound in bindMaterialTextures)
         case U::AlphaMap: break;
         case U::EmissiveMap: break;
         case U::EmissiveMapTransform:
-          if (m.emissiveMap) {
-            Matrix3 t;
-            t.setUvTransform(m.emissiveMap->offset.x, m.emissiveMap->offset.y, m.emissiveMap->repeat.x, m.emissiveMap->repeat.y, 0, 0, 0);
-            setMat3(s.loc, t);
-          }
+          if (m.emissiveMap) setUvTransformSlot(s, *m.emissiveMap);
           break;
         case U::AlphaMapTransform:
-          if (m.alphaMap) {
-            Matrix3 t;
-            t.setUvTransform(m.alphaMap->offset.x, m.alphaMap->offset.y, m.alphaMap->repeat.x, m.alphaMap->repeat.y, 0, 0, 0);
-            setMat3(s.loc, t);
-          }
+          if (m.alphaMap) setUvTransformSlot(s, *m.alphaMap);
           break;
         case U::MapTransform:
         case U::UvTransform:
-          if (m.map) {
-            Matrix3 t;
-            t.setUvTransform(m.map->offset.x, m.map->offset.y, m.map->repeat.x, m.map->repeat.y, 0, 0, 0);
-            setMat3(s.loc, t);
-          }
+          if (m.map) setUvTransformSlot(s, *m.map);
           break;
-        case U::AlphaTest: glUniform1f(s.loc, static_cast<GLfloat>(m.alphaTest)); break;
-        case U::Specular: setColor(s.loc, m.specular); break;
-        case U::Shininess: glUniform1f(s.loc, static_cast<GLfloat>(std::max(m.shininess, 1e-4))); break;
-        case U::Size: glUniform1f(s.loc, static_cast<GLfloat>(m.size * r.pixelRatio_)); break;
-        case U::Scale: glUniform1f(s.loc, static_cast<GLfloat>(targetHeight * 0.5)); break;
-        case U::Rotation: glUniform1f(s.loc, static_cast<GLfloat>(m.rotation)); break;
+        case U::AlphaTest: setUniform1f(s, static_cast<GLfloat>(m.alphaTest)); break;
+        case U::Specular: setColor(s, m.specular); break;
+        case U::Shininess: setUniform1f(s, static_cast<GLfloat>(std::max(m.shininess, 1e-4))); break;
+        case U::Size: setUniform1f(s, static_cast<GLfloat>(m.size * r.pixelRatio_)); break;
+        case U::Scale: setUniform1f(s, static_cast<GLfloat>(targetHeight * 0.5)); break;
+        case U::Rotation: setUniform1f(s, static_cast<GLfloat>(m.rotation)); break;
         default: break;
       }
     }
-    for (const Slot& s : p.custom) {
+    for (Slot& s : p.custom) {
       const Uniform* u = nullptr;
       auto it = m.uniforms.find(s.name);
       if (it != m.uniforms.end()) u = it->second.get();
@@ -1240,16 +1768,14 @@ struct Renderer::Impl {
   }
 
   /**
-   * The material's pictures on their units.  For every draw, not once per material: in the
-   * list of see-through things two materials of one program may take turns.  (Nearly always
-   * the picture is the one that is bound already, and nothing is sent.)
+   * The material's pictures on their units. Skips custom-sampler map lookups completely when a
+   * program has no custom samplers, and skips consecutive draws sharing the same (program, material).
    */
   void bindMaterialTextures(Program& p, Material& m) {
     if (m.map) useTexture(0, *m.map);
     if (m.alphaMap && p.alphaMapUnit >= 0) useTexture(p.alphaMapUnit, *m.alphaMap);
     if (m.emissiveMap && p.emissiveMapUnit >= 0) useTexture(p.emissiveMapUnit, *m.emissiveMap);
-    for (const Slot& s : p.custom) {
-      if (s.unit < 0) continue;
+    for (const Slot& s : p.customSamplers) {
       const Uniform* u = nullptr;
       auto it = m.uniforms.find(s.name);
       if (it != m.uniforms.end()) u = it->second.get();
@@ -1267,25 +1793,25 @@ struct Renderer::Impl {
     const Matrix4 modelRel = (originX != 0.0 || originZ != 0.0) ? relativeModel(o.matrixWorld) : o.matrixWorld;
     Matrix4 mv;
     bool haveMv = false;
-    for (const Slot& s : p.object) {
+    for (Slot& s : p.object) {
       if ((s.kind == U::ModelViewMatrix || s.kind == U::NormalMatrix) && !haveMv) {
         mv.multiplyMatrices(viewRel, modelRel);
         haveMv = true;
       }
       switch (s.kind) {
-        case U::ModelMatrix: setMat4(s.loc, modelRel); break;
-        case U::ModelViewMatrix: setMat4(s.loc, mv); break;
+        case U::ModelMatrix: setMat4(s, modelRel); break;
+        case U::ModelViewMatrix: setMat4(s, mv); break;
         case U::NormalMatrix: {
           Matrix3 n;
           n.getNormalMatrix(mv);
-          setMat3(s.loc, n);
+          setMat3(s, n);
           break;
         }
-        case U::ReceiveShadow: glUniform1i(s.loc, o.receiveShadow ? 1 : 0); break;
+        case U::ReceiveShadow: setUniform1i(s, o.receiveShadow ? 1 : 0); break;
         case U::Center:
           if (o.type == ObjectType::Sprite) {
             const Vector2& c = static_cast<Sprite&>(o).center;
-            glUniform2f(s.loc, static_cast<GLfloat>(c.x), static_cast<GLfloat>(c.y));
+            setUniform2f(s, static_cast<GLfloat>(c.x), static_cast<GLfloat>(c.y));
           }
           break;
         default: break;
@@ -1293,11 +1819,16 @@ struct Renderer::Impl {
     }
   }
 
-  // --- what is in the picture ---------------------------------------------------------
-  bool inFrustum(Object3D& o, BufferGeometry& g, const Frustum& f, bool small = false) {
-    if (!o.frustumCulled) return true;
-    Sphere s;
-    bool hasInstSphere = false;
+  /** Fast upper-3x3 determinant sign test for reflection/mirror winding check (avoids full 4x4 cofactor cost). */
+  static bool isMirrored3x3(const Matrix4& m) {
+    const double* e = m.e;
+    const double det = e[0] * (e[5] * e[10] - e[6] * e[9]) - e[4] * (e[1] * e[10] - e[2] * e[9]) + e[8] * (e[1] * e[6] - e[2] * e[5]);
+    return det < 0.0;
+  }
+
+  /** Compute world-space bounding sphere of a mesh/instanced mesh (returns false if empty). */
+  bool worldSphere(Object3D& o, BufferGeometry& g, Sphere& s, bool& hasInstSphere) {
+    hasInstSphere = false;
     if (o.type == ObjectType::InstancedMesh) {
       auto& im = static_cast<InstancedMesh&>(o);
       if (im.count <= 0) return false;
@@ -1313,6 +1844,15 @@ struct Renderer::Impl {
     }
     if (s.radius < 0.0) return false;
     s.applyMatrix4(o.matrixWorld);
+    return true;
+  }
+
+  // --- what is in the picture ---------------------------------------------------------
+  bool inFrustum(Object3D& o, BufferGeometry& g, const Frustum& f, bool small = false) {
+    if (!o.frustumCulled) return true;
+    Sphere s;
+    bool hasInstSphere = false;
+    if (!worldSphere(o, g, s, hasInstSphere)) return false;
     // (2.6 lane perf / 3.0.0: cull overly small objects, including InstancedMesh with a computed boundingSphere)
     if (small && r.smallCull > 0 && (o.type != ObjectType::InstancedMesh || hasInstSphere) &&
         s.radius < r.smallCull * s.center.distanceTo(cameraPosition))
@@ -1363,13 +1903,15 @@ struct Renderer::Impl {
           BufferGeometry& g = *m.geometry;
           if (collectCasters && o.castShadow && (o.type == ObjectType::Mesh || o.type == ObjectType::InstancedMesh)) {
             Material* cm = m.material ? m.material.get() : (!m.materials.empty() ? m.materials[0].get() : nullptr);
-            if (cm && cm->visible) casters.push_back(Item{&o, &g, cm, 0, 0, 0, 0, nullptr});
+            // Transparent non-alphaTest overlays (glass, decals, lamp quads) should not cast opaque depth shadows.
+            if (cm && cm->visible && (!cm->transparent || cm->alphaTest > 0.0)) casters.push_back(Item{&o, &g, cm, 0, 0, 0, 0, nullptr, 0});
           }
           if (!inFrustum(o, g, frustum, true)) {
             r.info.culled++;
             break;
           }
-          int total = g.index ? static_cast<int>(g.index->count()) : (g.position() ? static_cast<int>(g.position()->count()) : 0);
+          const BufferAttribute* posRaw = g.index ? nullptr : g.positionRaw();
+          int total = g.index ? static_cast<int>(g.index->count()) : (posRaw ? static_cast<int>(posRaw->count()) : 0);
           int ds = std::max(0, g.drawRange.start);
           int de = g.drawRange.count == INT_MAX ? total : std::min(total, g.drawRange.start + g.drawRange.count);
           if (g.renderCount != INT_MAX) de = std::min(de, ds + std::max(0, g.renderCount));   // (2.6 lane perf: a level of detail)
@@ -1396,7 +1938,7 @@ struct Renderer::Impl {
     double x = e[12], y = e[13], zz = e[14];
     double w = ps[3] * x + ps[7] * y + ps[11] * zz + ps[15];
     double z = (ps[2] * x + ps[6] * y + ps[10] * zz + ps[14]) / (w != 0 ? w : 1);
-    (m.transparent ? transparent : opaque).push_back(Item{&o, &g, &m, start, count, o.renderOrder, z, nullptr});
+    (m.transparent ? transparent : opaque).push_back(Item{&o, &g, &m, start, count, o.renderOrder, z, nullptr, ++itemSeq});
   }
 
   // --- drawing ---------------------------------------------------------------------------
@@ -1442,11 +1984,14 @@ struct Renderer::Impl {
   }
 
   void drawItems(std::vector<Item>& items, Camera& camera, int targetHeight) {
+    const Program* lastProg = nullptr;
+    const Material* lastMat = nullptr;
     for (Item& it : items) {
       Object3D& o = *it.object;
       Material& m = *it.material;
       Program& p = *it.program;
       if (!p.ok) continue;
+      const bool hasBefore = static_cast<bool>(o.onBeforeRender) || static_cast<bool>(m.onBeforeRender);
       if (o.onBeforeRender) o.onBeforeRender(r, *scene, camera);
       if (m.onBeforeRender) m.onBeforeRender(r, *scene, camera);
       useProgram(p);
@@ -1454,24 +1999,43 @@ struct Renderer::Impl {
         p.frameStamp = frameStamp;
         p.materialId = 0;
         setFrameUniforms(p);
+        r.perfStats.frameUniformPasses++;
+      } else {
+        r.perfStats.frameUniformSkips++;
       }
-      if (p.materialId != m.id || p.materialStamp != frameStamp) {
+      const bool sameMatConsecutive = (!hasBefore && lastProg == &p && lastMat == &m && p.materialId == m.id && p.materialStamp == frameStamp);
+      if (hasBefore || p.materialId != m.id || p.materialStamp != frameStamp) {
         p.materialId = m.id;
         p.materialStamp = frameStamp;
         setMaterialUniforms(p, m, targetHeight);
+        r.perfStats.materialUniformPasses++;
+      } else {
+        r.perfStats.materialUniformSkips++;
       }
-      bindMaterialTextures(p, m);
+      if (!sameMatConsecutive) {
+        bindMaterialTextures(p, m);
+        setBlend(m.blending, m.transparent);
+        setDepth(m.depthTest, m.depthWrite);
+        setColorWrite(m.colorWrite);
+        setPolygonOffset(m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits);
+      } else {
+        r.perfStats.stateSkips += 4;
+      }
       setObjectUniforms(p, o);
-      const bool mirrored = (o.type == ObjectType::Mesh || o.type == ObjectType::InstancedMesh) && o.matrixWorld.determinant() < 0;
+      const bool mirrored = (o.type == ObjectType::Mesh || o.type == ObjectType::InstancedMesh) && isMirrored3x3(o.matrixWorld);
       setSide(m.side, mirrored);
-      setBlend(m.blending, m.transparent);
-      setDepth(m.depthTest, m.depthWrite);
-      setColorWrite(m.colorWrite);
-      setPolygonOffset(m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits);
       useGeometry(*it.geometry, it.object, p);
       GLenum mode = o.type == ObjectType::Points ? GL_POINTS : o.type == ObjectType::LineSegments ? GL_LINES : o.type == ObjectType::Line ? GL_LINE_STRIP : GL_TRIANGLES;
       drawCall(it, mode);
-      if (o.onAfterRender) o.onAfterRender(r, *scene, camera);
+      if (o.onAfterRender) {
+        o.onAfterRender(r, *scene, camera);
+        p.materialId = 0;
+        lastProg = nullptr;
+        lastMat = nullptr;
+      } else {
+        lastProg = &p;
+        lastMat = &m;
+      }
     }
   }
 
@@ -1549,14 +2113,30 @@ struct Renderer::Impl {
 
     Frustum sf;
     sf.setFromProjectionMatrix(psWorld);
+    // On outdoor world directional shadow maps (orthoSpan >= 60 m), cull sub-texel (<0.35 m) and
+    // distant small (<2.2 m beyond 68 m) non-instanced casters to slash city shadow-pass overhead.
+    const bool worldShadowCull = orthoSpan >= 60.0;
     // Collect casters visible in the shadow frustum and sort by (program/alphaTest, material->id) to minimize shader switches
     shadowDraw.clear();
     for (const Item& it : casters) {
       Object3D& o = *it.object;
-      if (!inFrustum(o, *it.geometry, sf)) continue;
-      Material& m = *it.material;
       const bool instanced = o.type == ObjectType::InstancedMesh;
-      const bool alphaMap = m.map != nullptr && m.alphaTest > 0 && it.geometry->uv() != nullptr;
+      if (o.frustumCulled || (worldShadowCull && !instanced)) {
+        Sphere s;
+        bool hasInstSphere = false;
+        if (!worldSphere(o, *it.geometry, s, hasInstSphere)) continue;
+        if (o.frustumCulled && !sf.intersectsSphere(s)) continue;
+        if (worldShadowCull && !instanced) {
+          if (s.radius < 0.35) continue;
+          if (s.radius < 2.2) {
+            const double dx = s.center.x - cameraPosition.x;
+            const double dz = s.center.z - cameraPosition.z;
+            if (dx * dx + dz * dz > 68.0 * 68.0) continue;
+          }
+        }
+      }
+      Material& m = *it.material;
+      const bool alphaMap = m.map != nullptr && m.alphaTest > 0 && it.geometry->uvRaw() != nullptr;
       Item entry = it;
       entry.renderOrder = (alphaMap ? 2 : 0) | (instanced ? 1 : 0);
       shadowDraw.push_back(entry);
@@ -1568,9 +2148,9 @@ struct Renderer::Impl {
     });
 
     setupTarget(*sh.map, true);
-    glBindFramebuffer(GL_FRAMEBUFFER, sh.map->gpuFbo);
-    glViewport(0, 0, size, size);
-    glDisable(GL_SCISSOR_TEST);
+    bindFramebuffer(sh.map->gpuFbo);
+    setViewportGl(0, 0, size, size);
+    setScissorGl(false, 0, 0, 0, 0);
     setDepth(true, true);
     setColorWrite(false);
     setBlend(Blending::None, false);
@@ -1590,28 +2170,29 @@ struct Renderer::Impl {
       const uint32_t pbit = 1u << static_cast<uint32_t>(it.renderOrder);
       if ((lightUploadedMask & pbit) == 0 || lastDepthProg != &p) {
         if ((lightUploadedMask & pbit) == 0) {
-          for (const Slot& s : p.frame)
-            if (s.kind == U::LightMatrix) setMat4(s.loc, psRel);
+          for (Slot& s : p.frame)
+            if (s.kind == U::LightMatrix) setMat4(s, psRel);
           lightUploadedMask |= pbit;
         }
         lastDepthProg = &p;
         lastAlphaMatId = 0;
       }
-      for (const Slot& s : p.object)
-        if (s.kind == U::ModelMatrix) setMat4(s.loc, (originX != 0.0 || originZ != 0.0) ? relativeModel(o.matrixWorld) : o.matrixWorld);
+      for (Slot& s : p.object)
+        if (s.kind == U::ModelMatrix) setMat4(s, (originX != 0.0 || originZ != 0.0) ? relativeModel(o.matrixWorld) : o.matrixWorld);
       if (map && lastAlphaMatId != m.id) {
         lastAlphaMatId = m.id;
-        for (const Slot& s : p.material) {
+        for (Slot& s : p.material) {
           if (s.kind == U::Map) useTexture(0, *m.map);
-          else if (s.kind == U::AlphaTest) glUniform1f(s.loc, static_cast<GLfloat>(m.alphaTest));
+          else if (s.kind == U::AlphaTest) setUniform1f(s, static_cast<GLfloat>(m.alphaTest));
         }
       }
       // three.js: the back of a front-sided material is what is drawn into the shadow map
       Side side = m.shadowSide ? *m.shadowSide : (m.side == Side::Front ? Side::Back : m.side == Side::Back ? Side::Front : Side::Double);
-      setSide(side, o.matrixWorld.determinant() < 0);
+      setSide(side, isMirrored3x3(o.matrixWorld));
       useGeometry(*it.geometry, it.object, p);
       BufferGeometry& g = *it.geometry;
-      int total = g.index ? static_cast<int>(g.index->count()) : (g.position() ? static_cast<int>(g.position()->count()) : 0);
+      const BufferAttribute* posRaw = g.index ? nullptr : g.positionRaw();
+      int total = g.index ? static_cast<int>(g.index->count()) : (posRaw ? static_cast<int>(posRaw->count()) : 0);
       it.start = std::max(0, g.drawRange.start);
       it.count = (g.drawRange.count == INT_MAX ? total : std::min(total, g.drawRange.start + g.drawRange.count)) - it.start;
       if (g.renderCount != INT_MAX) it.count = std::min(it.count, std::max(0, g.renderCount));   // (2.6 lane perf)
@@ -1631,10 +2212,11 @@ Renderer::~Renderer() = default;
 bool Renderer::init() {
   available_ = plat::gl::hasContext();
   if (!available_) return false;
+  d_->ensureContext();
   d_->resetState();
-  glEnable(GL_DEPTH_TEST);
-  glDepthFunc(GL_LEQUAL);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  d_->setDepth(true, true);
+  d_->setDepthFunc(GL_LEQUAL);
+  d_->setUnpackAlignment(1);
   // the quad every sprite is drawn with (three.js Sprite: -0.5 … 0.5, two triangles)
   auto quad = std::make_shared<BufferGeometry>();
   quad->setAttribute("position", attr(std::vector<float>{-0.5f, -0.5f, 0, 0.5f, -0.5f, 0, 0.5f, 0.5f, 0, -0.5f, 0.5f, 0}, 3));
@@ -1664,7 +2246,12 @@ void Renderer::setPixelRatio(double ratio) {
 int Renderer::bufferWidth() const { return std::max(1, static_cast<int>(std::floor(width_ * pixelRatio_))); }
 int Renderer::bufferHeight() const { return std::max(1, static_cast<int>(std::floor(height_ * pixelRatio_))); }
 
-void Renderer::setRenderTarget(const RenderTargetPtr& target) { target_ = target; }
+void Renderer::setRenderTarget(const RenderTargetPtr& target) {
+  if (target_ != target) {
+    target_ = target;
+    if (available_) d_->resetState();
+  }
+}
 
 // (in CSS pixels, as three.js: multiplied by the pixel ratio and rounded for the drawing buffer)
 void Renderer::setViewport(int x, int y, int width, int height) {
@@ -1722,14 +2309,14 @@ void Renderer::clear(bool color, bool depth) {
   if (!available_) return;
   int w = 0, h = 0;
   d_->bindTarget(w, h);
-  if (d_->scissorTest) {
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(d_->scissor[0], d_->scissor[1], d_->scissor[2], d_->scissor[3]);
-  } else glDisable(GL_SCISSOR_TEST);
+  d_->setScissorGl(d_->scissorTest, d_->scissor[0], d_->scissor[1], d_->scissor[2], d_->scissor[3]);
   const Color& c = d_->scene && d_->scene->background ? *d_->scene->background : d_->clearColor;
   // (as three.js: the colour is given in the output's colour space)
-  if (!target_) glClearColor(static_cast<GLfloat>(linearToSrgb(c.r)), static_cast<GLfloat>(linearToSrgb(c.g)), static_cast<GLfloat>(linearToSrgb(c.b)), static_cast<GLfloat>(d_->clearAlpha));
-  else glClearColor(static_cast<GLfloat>(c.r), static_cast<GLfloat>(c.g), static_cast<GLfloat>(c.b), static_cast<GLfloat>(d_->clearAlpha));
+  if (!target_)
+    d_->setClearColorGl(static_cast<GLfloat>(linearToSrgb(c.r)), static_cast<GLfloat>(linearToSrgb(c.g)), static_cast<GLfloat>(linearToSrgb(c.b)),
+                        static_cast<GLfloat>(d_->clearAlpha));
+  else
+    d_->setClearColorGl(static_cast<GLfloat>(c.r), static_cast<GLfloat>(c.g), static_cast<GLfloat>(c.b), static_cast<GLfloat>(d_->clearAlpha));
   d_->setDepth(true, true);
   d_->setColorWrite(true);
   glClear((color ? GL_COLOR_BUFFER_BIT : 0u) | (depth ? GL_DEPTH_BUFFER_BIT : 0u));
@@ -1738,7 +2325,10 @@ void Renderer::clear(bool color, bool depth) {
 void Renderer::render(Scene& scene, Camera& camera) {
   if (!available_) return;
   Impl& d = *d_;
+  d.ensureContext();
   d.freeReleased();
+  // Reset renderer-side GL state cache cleanly at pass start so external GL calls never desync.
+  d.resetState();
   if (info.autoReset && !target_) {
     info.reset();
     // (2.6 lane perf: what the mirrors and other targets took for this picture)
@@ -1747,6 +2337,7 @@ void Renderer::render(Scene& scene, Camera& camera) {
   }
   d.scene = &scene;
   d.frameStamp++;
+  d.itemSeq = 0;
 
   const auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
   const double tWalk = clock();
@@ -1778,7 +2369,8 @@ void Renderer::render(Scene& scene, Camera& camera) {
   d.casters.clear();
   d.lights.clear();
   const double tProject = clock();
-  d.project(scene, camera, shadowMap.enabled);
+  const bool needCasters = shadowMap.enabled && (!target_ || !shadowMap.targetsReuse);
+  d.project(scene, camera, needCasters);
   if (!target_) info.projectMs = clock() - tProject;   // (2.6 lane perf)
   // (the lights that cast a shadow come first, as three.js sorts them)
   std::stable_sort(d.lights.dir.begin(), d.lights.dir.end(), [](const Light* a, const Light* b) { return a->castShadow && !b->castShadow; });
@@ -1799,42 +2391,49 @@ void Renderer::render(Scene& scene, Camera& camera) {
 
   int w = 0, h = 0;
   d.bindTarget(w, h);
-  if (d.viewportSet && !target_) glViewport(d.vp[0], d.vp[1], d.vp[2], d.vp[3]);
-  else glViewport(0, 0, w, h);
+  if (d.viewportSet && !target_) d.setViewportGl(d.vp[0], d.vp[1], d.vp[2], d.vp[3]);
+  else d.setViewportGl(0, 0, w, h);
   if (autoClear) clear(true, true);
-  else if (d.scissorTest) {
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(d.scissor[0], d.scissor[1], d.scissor[2], d.scissor[3]);
-  } else glDisable(GL_SCISSOR_TEST);
+  else d.setScissorGl(d.scissorTest, d.scissor[0], d.scissor[1], d.scissor[2], d.scissor[3]);
 
-  // the program of each item, then the order: three.js's painter sort, with the
-  // program first among equals so that it changes as rarely as possible
+  d.prepareFrameLights();
+
+  // Resolve each item's shader program, then sort opaque draws by (programId, baseTextureId, materialId)
+  // to maximize GL state/texture/uniform cache hits while preserving front-to-back order within each material.
   for (Item& it : d.opaque) it.program = d.programFor(*it.material, *it.object, *it.geometry);
   for (Item& it : d.transparent) it.program = d.programFor(*it.material, *it.object, *it.geometry);
   if (opaqueFrontToBack)
-    // (2.6 lane perf + 3.0.0 Hi-Z: solid occluders before alpha-tested foliage, front to back within a program)
-    std::stable_sort(d.opaque.begin(), d.opaque.end(), [](const Item& a, const Item& b) {
+    std::sort(d.opaque.begin(), d.opaque.end(), [](const Item& a, const Item& b) {
       if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
       const bool aa = a.material->alphaTest > 0;
       const bool ba = b.material->alphaTest > 0;
       if (aa != ba) return !aa;
-      if (a.program != b.program) return a.program < b.program;
-      if (a.z != b.z) return a.z < b.z;
+      if (a.program->id != b.program->id) return a.program->id < b.program->id;
+      const uint32_t atex = a.material->map ? a.material->map->id : 0u;
+      const uint32_t btex = b.material->map ? b.material->map->id : 0u;
+      if (atex != btex) return atex < btex;
       if (a.material->id != b.material->id) return a.material->id < b.material->id;
-      return a.object->id < b.object->id;
+      if (a.z != b.z) return a.z < b.z;
+      if (a.object->id != b.object->id) return a.object->id < b.object->id;
+      return a.seq < b.seq;
     });
   else
-    std::stable_sort(d.opaque.begin(), d.opaque.end(), [](const Item& a, const Item& b) {
+    std::sort(d.opaque.begin(), d.opaque.end(), [](const Item& a, const Item& b) {
       if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
-      if (a.program != b.program) return a.program < b.program;
+      if (a.program->id != b.program->id) return a.program->id < b.program->id;
+      const uint32_t atex = a.material->map ? a.material->map->id : 0u;
+      const uint32_t btex = b.material->map ? b.material->map->id : 0u;
+      if (atex != btex) return atex < btex;
       if (a.material->id != b.material->id) return a.material->id < b.material->id;
       if (a.z != b.z) return a.z < b.z;
-      return a.object->id < b.object->id;
+      if (a.object->id != b.object->id) return a.object->id < b.object->id;
+      return a.seq < b.seq;
     });
-  std::stable_sort(d.transparent.begin(), d.transparent.end(), [](const Item& a, const Item& b) {
+  std::sort(d.transparent.begin(), d.transparent.end(), [](const Item& a, const Item& b) {
     if (a.renderOrder != b.renderOrder) return a.renderOrder < b.renderOrder;
     if (a.z != b.z) return a.z > b.z;
-    return a.object->id < b.object->id;
+    if (a.object->id != b.object->id) return a.object->id < b.object->id;
+    return a.seq < b.seq;
   });
 
   // (what a PointsMaterial's size is measured against: the picture's height as three.js takes it)
@@ -1847,7 +2446,7 @@ void Renderer::render(Scene& scene, Camera& camera) {
   d.setDepth(true, true);
   d.setColorWrite(true);
   if (target_ && target_->texture && target_->texture->generateMipmaps && usesMipmaps(target_->texture->minFilter)) {
-    d.bindTexture(0, target_->texture->gpu);
+    d.bindTexture(0, target_->texture->gpu, GL_TEXTURE_2D, true);
     glGenerateMipmap(GL_TEXTURE_2D);
   }
 }
@@ -1908,19 +2507,39 @@ void Renderer::copyFramebufferToTexture(Texture& texture, int x, int y) {
     GLuint id = 0;
     glGenTextures(1, &id);
     texture.gpu = id;
+    texture.gpuW = 0;
+    texture.gpuH = 0;
+    texture.gpuInternalFormat = 0;
+    texture.gpuParamsSet = false;
+    texture.gpuParamsHash = 0;
     info.textures++;
   }
-  d_->bindTexture(0, texture.gpu);
+  d_->bindTexture(0, texture.gpu, GL_TEXTURE_2D, true);
   int tw = texture.width > 0 ? texture.width : w, th = texture.height > 0 ? texture.height : h;
-  glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, x, y, tw, th, 0);
+  if (texture.gpuW == tw && texture.gpuH == th && texture.gpuInternalFormat == GL_RGBA8) {
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, x, y, tw, th);
+    perfStats.texSubImageUploads++;
+  } else {
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, x, y, tw, th, 0);
+    texture.gpuW = tw;
+    texture.gpuH = th;
+    texture.gpuInternalFormat = GL_RGBA8;
+    perfStats.texAllocations++;
+  }
   texture.width = tw;
   texture.height = th;
   texture.isRenderTarget = true;
-  bool mips = texture.generateMipmaps && usesMipmaps(texture.minFilter);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(mips ? glFilter(texture.minFilter) : GL_LINEAR));
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  const bool mips = texture.generateMipmaps && usesMipmaps(texture.minFilter);
+  const Filter mn = mips ? texture.minFilter : Filter::Linear;
+  const uint32_t paramsHash = 0x80000000u | (static_cast<uint32_t>(mn) & 7u);
+  if (!texture.gpuParamsSet || texture.gpuParamsHash != paramsHash) {
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(glFilter(mn)));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    texture.gpuParamsSet = true;
+    texture.gpuParamsHash = paramsHash;
+  }
   if (mips) glGenerateMipmap(GL_TEXTURE_2D);
 }
 
@@ -1938,7 +2557,12 @@ void Renderer::setPixelRatio(double ratio) { pixelRatio_ = ratio; }
 int Renderer::bufferWidth() const { return static_cast<int>(width_ * pixelRatio_); }
 int Renderer::bufferHeight() const { return static_cast<int>(height_ * pixelRatio_); }
 void Renderer::render(Scene&, Camera&) {}
-void Renderer::setRenderTarget(const RenderTargetPtr& target) { target_ = target; }
+void Renderer::setRenderTarget(const RenderTargetPtr& target) {
+  if (target_ != target) {
+    target_ = target;
+    if (available_) d_->resetState();
+  }
+}
 void Renderer::setViewport(int, int, int, int) {}
 void Renderer::resetViewport() {}
 Vector4& Renderer::getCurrentViewport(Vector4& target) const {

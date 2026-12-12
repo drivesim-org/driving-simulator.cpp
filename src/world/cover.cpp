@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/cover.ts @ v1.7.7
-/** Ground-cover classes of the terrain raster (shared by pipeline and renderer). */
+/**
+ * Base sRGB albedo palette (`COVER_COLORS[18]`) and canonical tag names (`COVER_NAMES[18]`)
+ * corresponding 1:1 with `Cover` enum values `0..17` (`world/cover.h`). Shaders modulate these
+ * base colors with procedural multi-scale noise and seasonal tints.
+ */
 #include "world/cover.h"
 
 namespace fs {

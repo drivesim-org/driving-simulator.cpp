@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/netdiff.ts @ v1.7.7
-/** A change to the road network as a small diff over the published one (see netdiff.h). */
+/**
+ * Implementation of `NetDiff` (`world/netdiff.h`): 32-bit FNV-1a structural `fingerprint()`,
+ * value-section diff generation (`netDiff`), transactional application (`applyNetDiff`),
+ * and UTF-8 JSON packing/unpacking (`packNetDiff`/`unpackNetDiff`, stripping optional UTF-8 BOM).
+ */
 #include "world/netdiff.h"
 
 #include <cmath>
@@ -69,6 +73,11 @@ void Changes::set(std::string_view name, NetChanges pairs) {
   entries.emplace_back(std::string(name), std::move(pairs));
 }
 
+/**
+ * Compute a 32-bit FNV-1a hex fingerprint over the lengths and up to 4,096 strided entries
+ * of each structural index array (`edgeA`, `edgeB`, `first`, `to`, `polyFirst`), detecting
+ * any topology or ordering shift in O(1) bounded work (~20K samples) regardless of map size.
+ */
 std::string fingerprint(const NetData& d) {
   uint32_t h = 2166136261u;  // FNV-1a
   auto mix = [&](double n) {

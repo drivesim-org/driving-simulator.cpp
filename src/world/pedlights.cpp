@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/pedlights.ts @ v1.7.7
+/**
+ * Implementation of `pedPoles()` and `poleInReach()` (`world/pedlights.h`), placing left/right
+ * kerb pedestrian signal poles along `World::crossings` using `World::edgeY` plus `KERB_H`
+ * (or `-0.1 m` shoulder embed when no sidewalk is present).
+ */
 #include "world/pedlights.h"
 
 #include <algorithm>

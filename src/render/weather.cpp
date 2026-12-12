@@ -13,8 +13,19 @@
 #include "render/glsl_gen.h"
 #include "render/sky.h"
 
+/**
+ * @file weather.cpp
+ * Implementation of GPU-instanced rain/snow fields (`WeatherField`), sky/fog/
+ * lightning smoothing (`WeatherRenderer`), and nocturnal wet-road reflection
+ * glints (`addWetness` / `setGlints`).
+ */
 namespace fs {
 
+/**
+ * Map a graphics preset name to the maximum raindrop instance budget.
+ * Higher presets increase particle density across the camera volume; snow uses
+ * `60%` of this count (`SNOW_SHARE`) because larger flakes fill more screen area.
+ */
 int WEATHER_PARTICLES(const WeatherQuality& quality) {
   if (quality == "primitive") return 80;
   // (2.2.3: "very low" – the weakest phones)
@@ -76,7 +87,27 @@ std::function<double()> rng(uint32_t seed) {
 
 // -------------------------------------------------------- the particles
 
-// (the original's ShaderMaterial, as it is written there)
+/**
+ * Instanced precipitation vertex shader (`PARTICLE_VERT`), compiled once for
+ * rain and once with `#define SNOW` for snow.
+ *
+ * Key geometric and anti-aliasing stages:
+ *  1. Speed stratification: splits `aSeed.w` into 3 fall-speed classes (`cls = 0,1,2`,
+ *     speed multipliers `0.85`, `1.00`, `1.15`) and wraps `aSeed.xyz * uBox + uShift[cls]`
+ *     modulo `uBox` so particles stay anchored in world space as the box follows the camera.
+ *     Snow adds two-axis sinusoidal flutter (`uFlutter`) keyed by per-flake phase `ph`.
+ *  2. Volume boundary & shelter fade: smoothly attenuates alpha near cylinder walls
+ *     (`0.6..1.0` of box half-width) and floor/ceiling (`0..8%`, `82..100%`) so wrapping
+ *     is invisible, then transforms `p` by `uShelter` into the vehicle shelter's unit
+ *     cube `[-1, 1]^3` — particles inside are zeroed and pushed past clip Z (`gl_Position.z = 2`)
+ *     for zero fragment cost.
+ *  3. Velocity-aligned ribbon billboarding: extends each quad from `head` back to
+ *     `tail = p - (vel - uCamVel) * exposure_jitter`, builds a camera-orthogonal width
+ *     axis `side = normalize(dir x normalize(head))`, enforces a sub-pixel minimum half-width
+ *     `hw = max(uRadius, uPixel * dist * 0.7)` while scaling `vAlpha` by `uRadius / hw` to
+ *     conserve total energy without sub-pixel shimmering, and fades out particles within
+ *     `0.25..0.9 m` of the eye so drops never blot out the lens.
+ */
 const char* const PARTICLE_VERT = R"GLSL(
 #include <fog_pars_vertex>
 attribute vec4 aSeed;        // xyz: the particle's place in the box (0 … 1); w: a random number of its own
@@ -136,6 +167,15 @@ void main() {
   #include <fog_vertex>
 }
 )GLSL";
+/**
+ * Instanced precipitation fragment shader (`PARTICLE_FRAG`).
+ *
+ * Evaluates exact distance `r` (in half-widths) from the 2D capsule segment
+ * spanning `y in [0, vShape.z]` (`head` to `tail`) for smooth rounded drop/flake
+ * ends (`1 - smoothstep(0.35, 1.0, r)`). For rain (`!SNOW`), attenuates opacity
+ * linearly along the tail (`1 - 0.65 * along / len`) so streaks brighten at their
+ * leading droplet head. Applies tone mapping, sRGB encoding, and scene fog.
+ */
 const char* const PARTICLE_FRAG = R"GLSL(
 #include <fog_pars_fragment>
 uniform vec3 uColor;
@@ -165,6 +205,10 @@ SkyParts skyParts(Sky& sky) {
   return {.fog = sky.fog, .sun = sky.sun, .hemi = sky.hemi, .uZenith = sky.uZenith, .uHorizon = sky.uHorizon, .uSunColor = sky.uSunColor, .dome = sky.dome};
 }
 
+/**
+ * Compute linear fog `(near, far)` from meteorological visibility (m) and clear-day
+ * fog bounds `(near, far)`. See `weather.h` for the quadratic `near` pullback formula.
+ */
 FogRange& weatherFog(double visibility, double near, double far, FogRange& out) {
   const double f = far > 0 ? std::min(1.0, (1.05 * std::max(1.0, visibility)) / far) : 1;
   out.far = far * f;
@@ -175,6 +219,19 @@ FogRange& weatherFog(double visibility, double near, double far, FogRange& out) 
 
 // -------------------------------------------------------- the particles
 
+/**
+ * Construct an instanced precipitation field (`rain` or `snow`), its shader
+ * material, and its per-pass `onBeforeRender` hook.
+ *
+ * Render-order and per-pass hook rationale:
+ *  - `renderOrder = 10` draws precipitation after vehicle glass (`5`) and wheel
+ *    effects (`2..3`), ensuring exterior rain composites over distant transparent
+ *    surfaces without writing depth (`depthWrite = false`, `Side::Double`).
+ *  - `onBeforeRender` runs independently for the main pass AND every mirror
+ *    reflection pass (`render/mirrors.cpp`), recomputing `uPixel` from the active
+ *    camera FOV and render-target height and refreshing `uShelter` from the vehicle's
+ *    live `matrixWorld` (`(S_world * T(c) * S(halfSize + 0.05))^-1 * field.matrixWorld`).
+ */
 WeatherField::WeatherField(bool snow, double capacityIn, const Vector3& boxIn, double camShare, const WeatherShelter* shelter, uint32_t seed)
     : box(boxIn), camShare_(camShare), seed_(seed) {
   std::get<Vector3>(u.uBox->value).copy(box);
@@ -221,6 +278,10 @@ WeatherField::~WeatherField() {
   if (mesh) mesh->onBeforeRender = nullptr;
 }
 
+/**
+ * Grow the instanced `aSeed` buffer if `n` exceeds the largest capacity previously
+ * allocated; shrinking only caps `capacity` without reallocating GPU buffers.
+ */
 void WeatherField::setCapacity(double n) {
   capacity = static_cast<int>(std::max(0.0, jsRound(n)));
   if (capacity > allocated_) {
@@ -230,6 +291,10 @@ void WeatherField::setCapacity(double n) {
   }
 }
 
+/**
+ * Build the shared 1-quad instanced `BufferGeometry` (`position`: `[-1,1] x [0,1]`)
+ * populated with `n` deterministic mulberry32 `vec4 aSeed` instance vectors (`divisor = 1`).
+ */
 GeometryPtr WeatherField::geometry(int n) {
   auto g = make<BufferGeometry>();
   // one quad: x across the streak (−1 … 1), y from its head (0) to its tail (1)
@@ -246,6 +311,15 @@ GeometryPtr WeatherField::geometry(int n) {
   return g;
 }
 
+/**
+ * Reposition the toroidal volume around `(cx, cy, cz)`, integrate each of the
+ * 3 fall-speed classes' wrapped drift offsets in double precision, and set the
+ * active GPU `instanceCount` proportional to `amount` (`[0, 1]`).
+ *
+ * Subtracting the box origin `(lx, ly, lz)` modulo `box` on the CPU in `double`
+ * ensures `uShift` passed to the GPU stays within `[0, box)`, preventing float32
+ * catastrophic cancellation at large world coordinates.
+ */
 void WeatherField::advance(double cx, double cy, double cz, double step, double vx, double vy, double vz, double amount) {
   const Vector3& B = box;
   const double lx = cx - B.x * 0.5;
@@ -353,6 +427,28 @@ void WeatherRenderer::attachSky(const SkyParts* sky) {
 // --- 2.2.3, issue #6 item 12: the lights in the wet road (the port's own GLSL – 1.7.7 has no such thing) ---
 namespace {
 
+/**
+ * Nocturnal wet-road sheen and stretched lamp-reflection GLSL chunks appended
+ * on top of the pre-baked `|fs-wet` road/marking shaders by `addWetness()`.
+ *
+ * Optical model in `GLINT_FRAG` (injected right before `opaque_fragment`):
+ *  1. Re-evaluates the exact same puddle mask (`fsWetNoise(vFsWetXZ * 0.23)`) and
+ *     Schlick Fresnel grazing factor (`0.03 + 0.97 * (1 - N.V)^5`) used by `|fs-wet`.
+ *  2. Water-film light sheen: recovers incident direct light colour by dividing
+ *     `reflectedLight.directDiffuse` by `max(diffuseColor.rgb, 0.05)` and adds a
+ *     Fresnel- and puddle-boosted specular return scaled by `uFsSheen` (night darkness),
+ *     making headlights and streetlamp road pools gleam across puddles.
+ *  3. Stretched planar mirror reflections for up to `FS_GLINTS` (12) lamps:
+ *     Reflects each lamp position `L` across the fragment's horizontal plane `y = P.y`
+ *     to virtual image `W = (L.x, 2*P.y - L.y, L.z) - cameraPosition`. Discards fragments
+ *     farther than the virtual image (`fsDV > fsDW`) so reflection streaks never extend
+ *     behind a lamp post. Projects view ray `fsVn` into the orthonormal `(horizontal, up)`
+ *     frame around `normalize(W)` and evaluates an asymmetric 2D Gaussian:
+ *       - tight lateral sigma `fsSA = 0.006 + 0.6 / fsDW` (lamp angular width);
+ *       - elongated vertical sigma `fsSE` toward the camera (`fsE < 0`: `0.05 + 0.08*puddle
+ *         + 1.5/fsDW`) vs tight behind (`fsE >= 0`: `0.008 + 0.4/fsDW`), reproducing the
+ *         classic wet-asphalt micro-slope reflection streaks running toward the viewer.
+ */
 const char* const GLINT_VERTEX_PARS = "varying float vFsGlintY;";
 const char* const GLINT_VERTEX = "vFsGlintY = (modelMatrix * vec4(transformed, 1.0)).y;";
 const char* const GLINT_PARS = R"GLSL(
@@ -405,6 +501,10 @@ if (uFsWet > 0.001) {
 
 }  // namespace
 
+/**
+ * Pack up to `GLINTS` (12) active light sources into the shared `uFsGlint` (`vec4`)
+ * and `uFsGlintColor` (`vec3`) uniform arrays and update `uFsSheen` (clamped `[0, 1]`).
+ */
 void WeatherRenderer::setGlints(const std::vector<Glint>& list, double sheen) {
   std::vector<float>& at = std::get<std::vector<float>>(uFsGlint->value);
   std::vector<float>& col = std::get<std::vector<float>>(uFsGlintColor->value);
@@ -422,6 +522,11 @@ void WeatherRenderer::setGlints(const std::vector<Glint>& list, double sheen) {
 }
 // --- end 2.2.3 ---
 
+/**
+ * Upgrade a road or marking material in place with both the pre-baked `|fs-wet`
+ * patch (`glsl_gen.cpp`) and the dynamic `|fs-glint` reflection hooks.
+ * Preserves all upstream uniforms (e.g. `SeasonLook`'s seasonal/snow uniforms).
+ */
 void WeatherRenderer::addWetness(Material& material) {
   // (once – told by the material's program key, not by its address)
   if (material.patch && material.patch->key.find("|fs-wet") != std::string::npos) return;
@@ -449,6 +554,21 @@ void WeatherRenderer::addWetness(Material& material) {
   material.needsUpdate();
 }
 
+/**
+ * Step smoothed weather visuals, camera-relative streak velocity, thunderstorm
+ * lightning pulses, precipitation fields, sky overrides, and road wetness uniforms.
+ *
+ * Key time constants and heuristics:
+ *  - Transition smoothing: `FADE = 2.5 s` (snapped instantly when `jump()` was called);
+ *    roads dry 4x slower (`FADE * 4 = 10 s`) than they wet, and visibility is smoothed
+ *    in log space (`logVis_`) so transitions between 200 m fog and 30 km clear air feel uniform.
+ *  - Camera velocity: low-pass filtered (`tau = 0.12 s`, capped at `70 m/s`), reset
+ *    to zero whenever frame displacement exceeds `50 m` (`d^2 > 2500`, e.g. teleport/replay seek).
+ *  - Lightning waveform (`storm_ > 0.3`): double-flash burst (`1.0` for `0..60 ms`,
+ *    dip `0.2` for `60..120 ms`, re-strike `0.8` for `120..200 ms`, then exponential
+ *    decay `tau = 0.12 s` until `1.5 s`), incrementing `strikes` for thunder audio.
+ *  - Gusts: slow dual-sine modulation (`1 +/- 0.3`) applied to near-ground wind.
+ */
 void WeatherRenderer::update(const Vector3& camera, double dt, const WeatherState& state) {
   const double step = std::isfinite(dt) && dt > 0 ? std::min(dt, 0.25) : 0;
   time_ += step;
@@ -541,6 +661,14 @@ void WeatherRenderer::update(const Vector3& camera, double dt, const WeatherStat
   if (!sky_) colorOf(uFsWetSky).copy(L.fogColor);
 }
 
+/**
+ * Translate a discrete `WeatherState` (`kind`, `intensity`, `cloud`, `visibility`,
+ * `wet`, wind) into the continuous `target_` bundle consumed by `update()`.
+ *
+ * Sets particle fall speeds, exposure durations, droplet radii, opacity, overcast
+ * colour tint weight, directional sun attenuation, and hemisphere ambient boost
+ * (overcast and snowy skies brighten diffuse skylight even as direct sun drops).
+ */
 void WeatherRenderer::aim(const WeatherState& s) {
   Target& t = target_;
   const double I = std::min(1.0, std::max(0.0, s.intensity));
@@ -583,6 +711,15 @@ void WeatherRenderer::aim(const WeatherState& s) {
   t.storm = storm;
 }
 
+/**
+ * Apply smoothed `look` overrides non-destructively onto the attached `SkyParts`.
+ *
+ * Scales the clear-noon overcast palette (`L.fogColor`, `L.zenithColor`) by the
+ * ratio of the live clear-sky fog luminance to `dayHorizonLum()` (clamped `[0.03, 1.2]`)
+ * so overcast nights stay dark instead of glowing midday grey. Also mirrors the
+ * resulting `fog.color` into `uFsWetSky` for wet-road reflections and attenuates
+ * `uSunColor` by `sunFactor^2` so the sky-dome sun disc hides behind clouds.
+ */
 void WeatherRenderer::applySky() {
   if (!sky_) return;
   SkyParts& sky = *sky_;
@@ -622,6 +759,10 @@ void WeatherRenderer::applySky() {
   }
 }
 
+/**
+ * Restore all fog, light, and sky-dome values back to the clear-sky baselines
+ * captured by `Kept` / `KeptColor`, then reset all trackers.
+ */
 void WeatherRenderer::restoreSky() {
   if (!sky_) return;
   SkyParts& sky = *sky_;

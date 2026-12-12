@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/facadedetail.ts @ v1.7.7 (+17)
+/**
+ * @file facadedetail.cpp
+ * @brief Implementation of measured wall matching and explicit 3D architectural facade emission.
+ *
+ * Generates low-poly RGB-vertex geometry for `BldgTile::fdet` with calibrated outward standoffs
+ * (`D_PLINTH = 0.025 m`, `D_PANE = 0.03 m`, `D_FRAME = 0.06 m`) exceeding the tile binary's `2 cm`
+ * coordinate quantization so openings never collapse back onto the base building plane.
+ */
 #include "worldgen/facadedetail.h"
 
 #include <algorithm>
@@ -10,6 +18,7 @@
 
 namespace fs::gen {
 
+/** Parses strict 7-char `#rrggbb` hex strings into 8-bit RGB; rejects shorthand or non-hex inputs. */
 std::optional<RGB> rgbOf(const std::string& s) {
   if (s.size() != 7 || s[0] != '#') return std::nullopt;
   int n = 0;
@@ -25,6 +34,11 @@ std::optional<RGB> rgbOf(const std::string& s) {
   return RGB{(n >> 16) & 255, (n >> 8) & 255, n & 255};
 }
 
+/**
+ * Matches a LoD2 wall polygon against measured `walls` by comparing extremal ground endpoints
+ * along `(ux, uz)` within `MATCH_TOLERANCE` (in either orientation) and matching optional `base`
+ * elevation within `0.3 m` to separate stacked stories sharing a footprint edge.
+ */
 WallMatch matchWall(const double* poly, size_t off, size_t n, double ux, double uz, const std::vector<ObservedWall>& walls) {
   double lo = std::numeric_limits<double>::infinity();
   double hi = -std::numeric_limits<double>::infinity();
@@ -57,7 +71,7 @@ WallMatch matchWall(const double* poly, size_t off, size_t n, double ux, double 
 
 namespace {
 
-// the colours of the parts
+// Fixed architectural palette RGB values for explicit facade-detail geometry.
 const RGB GLASS{38, 50, 62};
 const RGB FRAME{226, 226, 220};
 const RGB SILL{188, 184, 176};
@@ -67,7 +81,7 @@ const RGB SHOP_FRAME{70, 72, 76};
 const RGB SLAB{172, 170, 164};
 const RGB RAILING{72, 74, 78};
 
-/** how far in front of the wall the panes, frames and the plinth lie (metres; the tile stores positions to 2 cm) */
+/** Outward standoffs (m) from the parent wall plane, kept above the tile format's 2 cm quantization step. */
 const double D_PANE = 0.03;
 const double D_FRAME = 0.06;
 const double D_PLINTH = 0.025;
@@ -77,6 +91,13 @@ using P3 = std::array<double, 3>;
 
 }  // namespace
 
+/**
+ * Emits clipped plinth, window, door, shopfront, and balcony meshes for `w` into `m`.
+ *
+ * Clamps all openings to `[0, L] x [0, top - base]`, expands panes `FRAME_W * 0.5` behind outer
+ * frames to avoid grazing-angle hairline cracks, sinks plinths `-0.5 m` below `base` to anchor
+ * sloped terrain, and caps balcony projection depth at `3.0 m`.
+ */
 int emitWallDetail(MeshAcc& m, const ObservedWall& w, XZ A, XZ B, double nx, double nz, double base, double top, RGB wallCol) {
   const double L = std::hypot(B[0] - A[0], B[1] - A[1]);
   if (L < 0.3) return 0;

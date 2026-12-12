@@ -26,6 +26,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { EURASIA_EAST_LIMIT_LON, lccEurasiaWorldToLatLon } from './projection.mjs';
 
 const GRID_OFFSET = 200000;
 const TILE_SIZE = 500;
@@ -46,9 +47,12 @@ function parseArgs(argv) {
     shardId: '',
     shardBaseUrl: '',
     backbone: 'backbone.bbn',
+    backboneExplicit: false,
     mapJson: '',
     cells: null,
     gzip: true,
+    maxLon: null,
+    noEastLimit: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -61,8 +65,14 @@ function parseArgs(argv) {
     else if (a === '--country' && i + 1 < argv.length) opts.country = argv[++i].toUpperCase();
     else if (a === '--shard' && i + 1 < argv.length) opts.shardId = argv[++i];
     else if (a === '--shard-base-url' && i + 1 < argv.length) opts.shardBaseUrl = argv[++i];
-    else if (a === '--backbone' && i + 1 < argv.length) opts.backbone = argv[++i];
-    else if (a === '--map' && i + 1 < argv.length) opts.mapJson = argv[++i];
+    else if (a === '--backbone' && i + 1 < argv.length) {
+      opts.backbone = argv[++i];
+      opts.backboneExplicit = true;
+    } else if (a === '--map' && i + 1 < argv.length) opts.mapJson = argv[++i];
+    else if (a === '--max-lon' && i + 1 < argv.length) {
+      opts.maxLon = Number(argv[++i]);
+      if (!Number.isFinite(opts.maxLon)) throw new Error('--max-lon must be a finite longitude in degrees');
+    } else if (a === '--no-east-limit') opts.noEastLimit = true;
     else if ((a === '--cell' || a === '--cells') && i + 1 < argv.length) {
       opts.cells = opts.cells ?? new Set();
       for (const c of argv[++i].split(',')) {
@@ -75,7 +85,7 @@ function parseArgs(argv) {
         'Usage: node tools/germany/pack-macro-cell.mjs --in <tiles-dir> --out <out-dir> ' +
           '[--base-url <url>] [--name <name>] [--projection utm32n|lcc_eurasia] [--default-country DE] ' +
           '[--country ISO2] [--shard <id>] [--shard-base-url <url>] [--backbone <path>] [--cells mx_mz,...] ' +
-          '[--map map.json] [--no-gzip]',
+          '[--max-lon 82.5 | --no-east-limit] [--map map.json] [--no-gzip]',
       );
       process.exit(0);
     } else {
@@ -225,6 +235,19 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   const t0 = Date.now();
 
+  const worldJsonPath = join(opts.outDir, 'world.json');
+  let existing = null;
+  if (existsSync(worldJsonPath)) {
+    existing = JSON.parse(readFileSync(worldJsonPath, 'utf8'));
+  }
+
+  const resolvedProjection = opts.projection || existing?.projection || 'utm32n';
+  const resolvedDefaultCountry = opts.defaultCountry || existing?.defaultCountry || 'DE';
+  const eastLimitLon =
+    !opts.noEastLimit && resolvedProjection === 'lcc_eurasia'
+      ? (opts.maxLon ?? EURASIA_EAST_LIMIT_LON)
+      : opts.maxLon;
+
   // Discover all <ix>_<iz>.fsb(.gz) tiles and group them into 16 x 16 km macro-cells.
   const entries = readdirSync(opts.inDir);
   const tilesByKey = new Map();
@@ -244,11 +267,21 @@ function main() {
   }
 
   const cells = new Map(); // "mx_mz" -> [{ ix, iz, tx, tz, localIdx, fname }]
+  const excludedEastCells = new Set();
   for (const t of tilesByKey.values()) {
     const mx = Math.floor(t.ix / MACRO_TILES);
     const mz = Math.floor(t.iz / MACRO_TILES);
     const cellKey = `${mx}_${mz}`;
     if (opts.cells && !opts.cells.has(cellKey)) continue;
+    if (eastLimitLon !== null && resolvedProjection === 'lcc_eurasia') {
+      const centerX = (mx + 0.5) * MACRO_SIZE - GRID_OFFSET;
+      const centerZ = (mz + 0.5) * MACRO_SIZE - GRID_OFFSET;
+      const { lon } = lccEurasiaWorldToLatLon(centerX, centerZ);
+      if (lon > eastLimitLon) {
+        excludedEastCells.add(cellKey);
+        continue;
+      }
+    }
     const tx = t.ix - mx * MACRO_TILES;
     const tz = t.iz - mz * MACRO_TILES;
     const localIdx = tz * MACRO_TILES + tx;
@@ -261,7 +294,11 @@ function main() {
   }
 
   if (cells.size === 0) {
-    throw new Error(`No matching .fsb/.fsb.gz tiles found in ${opts.inDir}`);
+    const exclNote =
+      excludedEastCells.size > 0
+        ? ` (${excludedEastCells.size} cell(s) excluded by eastern cutoff <= ${eastLimitLon} deg E)`
+        : '';
+    throw new Error(`No matching .fsb/.fsb.gz tiles found in ${opts.inDir}${exclNote}`);
   }
 
   mkdirSync(join(opts.outDir, 'm'), { recursive: true });
@@ -325,12 +362,6 @@ function main() {
   }
 
   // Merge or create out/world.json matching parseMacroWorldManifest in src/world/macroworld.cpp.
-  const worldJsonPath = join(opts.outDir, 'world.json');
-  let existing = null;
-  if (existsSync(worldJsonPath)) {
-    existing = JSON.parse(readFileSync(worldJsonPath, 'utf8'));
-  }
-
   const allCellKeys = decodeGridBits(existing?.cells);
   for (const ck of sortedCellKeys) allCellKeys.add(ck);
   const mergedCells = encodeGridBits(allCellKeys);
@@ -360,16 +391,29 @@ function main() {
   const mergedShards = Array.isArray(existing?.shards)
     ? existing.shards.map((s) => ({ ...s }))
     : [];
+  let activeShardPrimaryCountry = '';
   if (opts.shardId) {
+    // Keep shard cell ownership strictly disjoint when a cell is re-assigned to another shard.
+    for (let i = 0; i < mergedShards.length; i++) {
+      const sh = mergedShards[i];
+      if (!sh || sh.id === opts.shardId || !sh.cells) continue;
+      const otherCells = decodeGridBits(sh.cells);
+      let changed = false;
+      for (const ck of sortedCellKeys) {
+        if (otherCells.delete(ck)) changed = true;
+      }
+      if (changed) mergedShards[i] = { ...sh, cells: encodeGridBits(otherCells) };
+    }
+
     const idx = mergedShards.findIndex((s) => s && s.id === opts.shardId);
     const prevCells = idx >= 0 ? decodeGridBits(mergedShards[idx].cells) : new Set();
     for (const ck of sortedCellKeys) prevCells.add(ck);
+    const primaryCountry = (idx >= 0 && mergedShards[idx].country) ? mergedShards[idx].country : opts.country;
+    activeShardPrimaryCountry = primaryCountry || '';
     const shardObj = {
       id: opts.shardId,
       baseUrl: opts.shardBaseUrl || (idx >= 0 ? mergedShards[idx].baseUrl : '') || opts.baseUrl,
-      ...(opts.country || (idx >= 0 && mergedShards[idx].country)
-        ? { country: opts.country || mergedShards[idx].country }
-        : {}),
+      ...(primaryCountry ? { country: primaryCountry } : {}),
       cells: encodeGridBits(prevCells),
     };
     if (idx >= 0) mergedShards[idx] = shardObj;
@@ -378,21 +422,28 @@ function main() {
 
   const mergedCountries =
     existing?.countries && typeof existing.countries === 'object' ? { ...existing.countries } : {};
-  if (opts.country && !opts.shardId) {
-    for (const ck of sortedCellKeys) mergedCountries[ck] = opts.country;
+  if (opts.country) {
+    // On multi-country shards (e.g. world-by-ua with BY+UA, world-baltics with LT+LV+EE),
+    // store explicit per-cell overrides whenever a cell's ISO-2 code differs from the shard's primary country.
+    if (!opts.shardId || (activeShardPrimaryCountry && opts.country !== activeShardPrimaryCountry)) {
+      for (const ck of sortedCellKeys) mergedCountries[ck] = opts.country;
+    } else {
+      for (const ck of sortedCellKeys) delete mergedCountries[ck];
+    }
   }
 
-  const resolvedProjection = opts.projection || existing?.projection || 'utm32n';
-  const resolvedDefaultCountry = opts.defaultCountry || existing?.defaultCountry || 'DE';
+  const requiredVersion = mergedShards.length > 0 || resolvedProjection === 'lcc_eurasia' ? 2 : 1;
+  const resolvedVersion = Math.max(existing?.version ?? 1, requiredVersion);
+  const resolvedBackbone = opts.backboneExplicit ? opts.backbone : (existing?.backbone ?? opts.backbone);
 
   const worldManifest = {
-    version: existing?.version ?? (mergedShards.length > 0 || resolvedProjection === 'lcc_eurasia' ? 2 : 1),
+    version: resolvedVersion,
     name: opts.name || existing?.name || 'Germany Seamless',
     projection: resolvedProjection,
     defaultCountry: resolvedDefaultCountry,
     baseUrl: opts.baseUrl || existing?.baseUrl || DEFAULT_BASE_URL,
     tileIndex: 'tiles.mti',
-    backbone: opts.backbone || existing?.backbone || 'backbone.bbn',
+    backbone: resolvedBackbone,
     cells: mergedCells,
     ...(mergedShards.length > 0 ? { shards: mergedShards } : {}),
     ...(Object.keys(mergedCountries).length > 0 ? { countries: mergedCountries } : {}),
@@ -414,10 +465,14 @@ function main() {
   writeFileSync(worldJsonPath, `${JSON.stringify(worldManifest, null, 2)}\n`);
 
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
+  const exclSummary =
+    excludedEastCells.size > 0
+      ? `, excludedEast(>${eastLimitLon}E)=${excludedEastCells.size}`
+      : '';
   console.log(
     `pack-macro-cell: packed ${sortedCellKeys.length} macro-cell(s), ${totalTiles} tile(s), ` +
       `${(totalTarBytes / (1024 * 1024)).toFixed(2)} MB tar, max tiles.mti=${maxMtiBytes} B, ` +
-      `world.json cells=${allCellKeys.size} in ${elapsed} s`,
+      `world.json cells=${allCellKeys.size}${exclSummary} in ${elapsed} s`,
   );
 }
 

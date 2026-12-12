@@ -16,6 +16,8 @@
 #include "game/arcadedrive.h"
 #include "game/ce.h"
 #include "game/clock.h"
+#include "game/weather.h"
+#include "platform/intl.h"
 #include "game/craneplay.h"
 #include "game/exam/learnstore.h"
 #include "game/faultlog.h"
@@ -62,6 +64,7 @@
 #include "render/semiautoguide.h"
 #include "sim/semiauto.h"
 #include "sim/autopilot.h"
+#include "sim/borderkpp.h"
 #include "sim/flight.h"
 #include "sim/collision.h"
 #include "sim/follow.h"
@@ -76,6 +79,7 @@
 #include "ui/bigmap.h"
 #include "ui/geolocate.h"
 #include "render/windscreen.h"
+#include "ui/healthpanel.h"
 #include "ui/hud.h"
 #include "ui/hud_parts.h"
 #include "ui/lessonstart.h"
@@ -530,6 +534,8 @@ void Game::tryPlace() {
   vehicle->teleport(place.x, y + 0.02, place.z, place.yaw);
   if (trailer) trailer->coupleBehind(*vehicle);
   lastGood = GoodSpot{{place.x, y, place.z, place.yaw}, 0};
+  countryAnnounced = false;
+  syncCountryAt(place.x, place.z, true);
   // (on foot first – not on the yard of the class CE tasks, not when the car is to drive by itself)
   // (later: lessonWatch – game.ts:3051)
   walkPending = settings.startOutside && !task && !drill && !planDemo && !walker && def->kind != "tram" && def->kind != "pedestrian" && !crane && !forklift && !intoParked;
@@ -561,6 +567,21 @@ void Game::tryPlace() {
   }
   camSnap = true;
   showModel(true);
+  if (borderKpp && borderKppDemoPending && vehicle) {
+    borderKppDemoPending = false;
+    vehicle->getModelPosition(mpos.data());
+    const double sy = std::sin(vehicle->yaw);
+    const double cy = std::cos(vehicle->yaw);
+    const double fx = -sy;
+    const double fz = -cy;
+    const double rx = cy;
+    const double rz = -sy;
+    // Align Lane 0 (PKW / EU) directly ahead of the vehicle at 30 m approach distance.
+    const double kx = mpos[0] + fx * 30.0 - rx * KppLayout::LANE_X[0];
+    const double kz = mpos[2] + fz * 30.0 - rz * KppLayout::LANE_X[0];
+    const double ky = groundHeight(kx, kz);
+    borderKpp->placeDemoCheckpoint(kx, std::isfinite(ky) ? ky : mpos[1], kz, vehicle->yaw, borderKppDemoId, KppKind::FullCustoms);
+  }
   if (!keepClock) {
     startOdo = vehicle->odometer;
     startTime = time;
@@ -675,6 +696,7 @@ void Game::pause() {
   if (state != "drive") return;
   state = "pause";
   input->enabled = false;
+  if (soundscape300) soundscape300->silence();
   audio->suspend();
   path->save();
   offerReplay();
@@ -728,6 +750,7 @@ void Game::finish(bool byPlayer) {
   if (!byPlayer) endTasks();
   state = "result";
   input->enabled = false;
+  if (soundscape300) soundscape300->silence();
   audio->suspend();
   hud->setHudVisible(false);
   lastResult = std::make_unique<ResultSummary>();
@@ -766,6 +789,10 @@ void Game::continueDrive() {
 int Game::backPressed() {
   // (what the phone's step back did, for the page: platform/web/library_fahrsim.js asks here)
   // 2.4 (lane p): a photo over the map closes first
+  if (healthPanel && healthPanel->isOpen()) {
+    healthPanel->setOpen(false);
+    return 1;
+  }
   if (state == "map" && online && online->viewer && !online->viewer->closed()) {
     online->viewer->close();
     return 1;
@@ -812,8 +839,11 @@ void Game::onAction(const std::string& a) {
   if (a == "reality") {
     if (state == "reality") closeReality();
     else openReality();
+  } else if (a == "health") {
+    toggleHealthPanel();
   } else if (a == "pause") {
-    if (state == "drive") pause();
+    if (healthPanel && healthPanel->isOpen()) healthPanel->setOpen(false);
+    else if (state == "drive") pause();
     else if (state == "pause") resume();
     else if (state == "edit") leaveEditor("");
     else if (state == "map") closeMap();
@@ -960,7 +990,31 @@ void Game::onAction(const std::string& a) {
   else if (a == "winchToggle" && state == "drive" && vehicle && offroad && offroad->active) {
     const bool ok = offroad->toggleWinch(*vehicle);
     audio->click("tick");
-    hud->message(ok ? "Winch ATTACHED (hold Gas to reel)" : "Winch DETACHED");
+    if (ok) {
+      char msg[112];
+      std::snprintf(msg, sizeof msg, "Winch ATTACHED [%s -> %s] (hold Gas to reel)",
+                    winchSocketName(offroad->winch.socket), offroad->winch.anchor.kind.c_str());
+      hud->message(msg);
+    } else {
+      hud->message("Winch DETACHED");
+    }
+  }
+  else if (a == "winchCycle" && state == "drive" && vehicle && offroad && offroad->active) {
+    const bool ok = offroad->cycleWinchAnchor(*vehicle);
+    audio->click("tick");
+    if (ok) {
+      char msg[112];
+      std::snprintf(msg, sizeof msg, "Winch CYCLED [%s -> %s]",
+                    winchSocketName(offroad->winch.socket), offroad->winch.anchor.kind.c_str());
+      hud->message(msg);
+    } else {
+      hud->message("No reachable winch anchor");
+    }
+  }
+  else if (a == "tirePressure" && state == "drive" && offroad && offroad->active) {
+    const bool low = offroad->toggleTirePressure();
+    audio->click("tick");
+    hud->message(low ? "CTIS Tire Pressure: LOW 0.9 bar (Mud Air-Down)" : "CTIS Tire Pressure: HIGH 2.4 bar (Trail)");
   }
   else if (a == "view" && state == "drive" && !walker && forklift) {
     // the forklift: from the side → the operator's seat → behind it → the free camera → …
@@ -1017,12 +1071,59 @@ void Game::onAction(const std::string& a) {
  */
 void Game::repairVehicle() {
   vehicleHealth.repairAll();
+  coolingRepairedSinceImpact = false;
+  tyresRepairedSinceImpact = false;
   healthModCache = vehicleHealth.modifiers();
   if (damageRig) damageRig->repair();
+  if (offroad && offroad->active) offroad->drainEngineWater();
   if (vehicle) {
     vehicle->healthMod = nullptr;
     vehicle->resetDrivetrain(true);
   }
+}
+
+std::string Game::effectiveDamageMode() const {
+  return fs::effectiveDamageMode(settings, crashTest && crashTest->active);
+}
+
+HealthTelemetry Game::buildHealthTelemetry() const {
+  HealthTelemetry t;
+  t.health = vehicleHealth;
+  t.dirt = services ? services->dirt : 0.0;
+  t.manualTransmission = vehicle ? (vehicle->spec.transmission != "automatic") : (settings.transmission != "automatic");
+  t.drivingVehicle = (state == "drive") && !walker && !aircraft && !tram && (!def || def->kind != "pedestrian");
+  t.damageMode = effectiveDamageMode();
+  if (def) t.vehicleName = tr(def->name, settings.lang);
+  return t;
+}
+
+void Game::openHealth() {
+  if (!healthPanel) return;
+  if (state == "pause") {
+    resume();
+    healthPanel->forceRefresh(buildHealthTelemetry());
+    healthPanel->setOpen(true);
+    return;
+  }
+  if (healthPanel->isOpen()) {
+    healthPanel->setOpen(false);
+  } else {
+    healthPanel->forceRefresh(buildHealthTelemetry());
+    healthPanel->setOpen(true);
+  }
+}
+
+void Game::toggleHealthPanel() {
+  if (!healthPanel) return;
+  if (healthPanel->isOpen()) {
+    healthPanel->setOpen(false);
+    if (audio) audio->click("tick");
+    return;
+  }
+  if (state != "drive" || walker || aircraft || tram || (def && def->kind == "pedestrian")) return;
+  healthPanel->forceRefresh(buildHealthTelemetry());
+  healthPanel->setOpen(true);
+  if (audio) audio->click("tick");
 }
 
 void Game::openCrashTest() {
@@ -1208,7 +1309,7 @@ void Game::openOffroad() {
         m.root->add(offroadRigMesh);
         offroadRigHost = &m;
         resume();
-        hud->message(tr("offroadTitle", settings.lang), "[ AWD · F10 DIFF · ] LOW · F9 WINCH");
+        hud->message(tr("offroadTitle", settings.lang), "[ AWD · ] LOW · F10 DIFF · ; 0.9/2.4b · F9/Shift+F9 WINCH");
       },
       [this] {
         stopSpecialModes();
@@ -1646,7 +1747,10 @@ void Game::stepDrive(double dt) {
     damageAttachedTo = &curModel;
     damageRig->attachTo(&curModel, v.spec.length.value_or(4.65), v.spec.width.value_or(1.76), def->model == "car" ? 1.46 : 2.6);
   }
-  const bool applyHealth = !aircraft && !tram && def->kind != "pedestrian" && !settings.arcadeDrive;
+  const std::string dmgMode = effectiveDamageMode();
+  const bool wearActive = (dmgMode != "off");
+  const bool jbeamActive = (dmgMode == "realistic");
+  const bool applyHealth = wearActive && !aircraft && !tram && def->kind != "pedestrian" && !settings.arcadeDrive;
   healthModCache = vehicleHealth.modifiers();
   v.healthMod = applyHealth ? &healthModCache : nullptr;
 
@@ -1707,7 +1811,7 @@ void Game::stepDrive(double dt) {
           const double py = std::isfinite(gy) ? gy : pt.y;
           const double rad = 0.72 + static_cast<double>(si % 3) * 0.22;
           const int fluidHex = (si % 2 == 0) ? 0x1c7cc0 : 0x1e8c58;
-          if (damageRig) {
+          if (jbeamActive && damageRig) {
             damageRig->addFluidSpill(pt, fluidHex, rad, py);
           }
         }
@@ -1717,7 +1821,20 @@ void Game::stepDrive(double dt) {
     if (offroad && offroad->active) {
       std::vector<OffroadSprayEvent> spray;
       const bool pulling = d.throttle > 0.15;
+      const bool wasHydro = offroad->hydroLocked;
       offroad->step(v, pulling, PHYS_DT, &spray);
+      if (offroad->winch.lastSnapUprooted) {
+        if (soundscape300) soundscape300->playIceCrack(0.75);
+        hud->message("Sapling UPROOTED! Re-attach winch to a sturdier tree");
+      }
+      if (!wasHydro && offroad->hydroLocked) {
+        if (soundscape300) soundscape300->playImpact(4.5, false, true);
+        hud->message("HYDRO-LOCK! Snorkel submerged — press T to recover");
+      }
+      if (!offroad->lastStageMessage.empty()) {
+        audio->click("tick");
+        hud->message(offroad->lastStageMessage);
+      }
       if (offroadView) offroadView->update(*offroad, v, spray, PHYS_DT, time);
     }
     if (racing && racing->active) {
@@ -1744,7 +1861,8 @@ void Game::stepDrive(double dt) {
     }
   }
   // Apply localized mechanical & visual soft-body destruction + step thermal/wear/debris sim
-  if (!aircraft && !tram && def->kind != "pedestrian") {
+  // governed by effectiveDamageMode(): 'off' (none), 'wear' (component wear & thermal only), 'realistic' (full JBeam).
+  if (!aircraft && !tram && def->kind != "pedestrian" && wearActive) {
     const double vLen = v.spec.length.value_or(4.65);
     const double vWid = v.spec.width.value_or(1.76);
     const double vHgt = def->model == "car" ? 1.46 : 2.6;
@@ -1754,14 +1872,36 @@ void Game::stepDrive(double dt) {
     const Vector3 carVel(v.vel[0], v.vel[1], v.vel[2]);
     int paintHex = 0xf4f4f0;
     if (const auto* pc = dynamic_cast<const PlayerCar*>(&curModel)) paintHex = pc->exterior.paint->color.getHex();
-    for (const LocalImpact& li : localHits) {
-      vehicleHealth.applyImpact(li, vLen, vWid, vHgt);
-      if (damageRig) damageRig->onImpact(li, vehicleHealth, carPos, carQuat, carVel, paintHex);
+    if (jbeamActive) {
+      for (const LocalImpact& li : localHits) {
+        coolingRepairedSinceImpact = false;
+        tyresRepairedSinceImpact = false;
+        vehicleHealth.applyImpact(li, vLen, vWid, vHgt);
+        if (damageRig) damageRig->onImpact(li, vehicleHealth, carPos, carQuat, carVel, paintHex);
+      }
     }
     vehicleHealth.step(v, pedal, d.throttle, effDt);
-    if (damageRig) {
+    if (jbeamActive && damageRig) {
       damageRig->step(vehicleHealth, carPos, carQuat, effDt, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
+      const double keepRad = vehicleHealth.radiatorHealth;
+      const double keepFan = vehicleHealth.fanHealth;
+      const double keepPan = vehicleHealth.oilPanHealth;
+      const bool keepCoolLeak = vehicleHealth.fluidLeakCoolant;
+      const bool keepOilLeak = vehicleHealth.fluidLeakOil;
+      const auto keepBlown = vehicleHealth.tyreBlown;
+      const auto keepDetached = vehicleHealth.wheelDetached;
       damageRig->syncToHealth(vehicleHealth);
+      if (coolingRepairedSinceImpact) {
+        vehicleHealth.radiatorHealth = keepRad;
+        vehicleHealth.fanHealth = keepFan;
+        vehicleHealth.oilPanHealth = keepPan;
+        vehicleHealth.fluidLeakCoolant = keepCoolLeak;
+        vehicleHealth.fluidLeakOil = keepOilLeak;
+      }
+      if (tyresRepairedSinceImpact) {
+        vehicleHealth.tyreBlown = keepBlown;
+        vehicleHealth.wheelDetached = keepDetached;
+      }
     }
   }
   d.brake = pedal;
@@ -1892,8 +2032,10 @@ void Game::stepDrive(double dt) {
     }
   }
   for (const TrafficEvent& ev : traffic->events) {
-    if (ev.type == "collision") audio->click("crash");
-    else if (ev.type == "contact") {
+    if (ev.type == "collision") {
+      if (soundscape300) soundscape300->playImpact(std::max(8.0, std::abs(v.speed)), vehicleHealth.windscreenCrack > 0.05, vehicleHealth.fluidLeakCoolant);
+      audio->click("crash");
+    } else if (ev.type == "contact") {
       // out of the other vehicle by the shortest way, and no more speed into it (a little bounce): it is solid
       v.translate(ev.nx * (ev.depth + 0.02), 0, ev.nz * (ev.depth + 0.02));
       const double vn = v.vel[0] * ev.nx + v.vel[2] * ev.nz;
@@ -1914,7 +2056,10 @@ void Game::stepDrive(double dt) {
     }
   } else rolledT = 0;
   const double impactNow = impact;
-  if (impactNow > 1.2) audio->click(impactNow > 4 ? "crash" : "bump");
+  if (impactNow > 1.2) {
+    if (soundscape300) soundscape300->playImpact(impactNow, vehicleHealth.windscreenCrack > 0.05, vehicleHealth.fluidLeakCoolant);
+    audio->click(impactNow > 4 ? "crash" : "bump");
+  }
   impact = 0;
 
   PlayerSnapshot snap;
@@ -1934,6 +2079,13 @@ void Game::stepDrive(double dt) {
   snap.hitScenery = impactNow;
   snap.length = v.spec.length.value_or(4.28);
   snap.front = def->outline.front;
+  snap.lowBeam = c.lowBeam;
+  {
+    const WeatherState& wnNow = weatherNow();
+    snap.isWet = wnNow.wet > 0.25 || rainIntensity(wnNow) > 0.15;
+    const DateFields df = plat::localFields(gameClock.ms());
+    snap.localHour = df.hours + df.minutes / 60.0;
+  }
   // (a passenger does not drive: nothing to judge)
   if (!opens.passenger()) rules->update(dt, snap, traffic->events);
   signalTips(dt);
@@ -1949,6 +2101,62 @@ void Game::stepDrive(double dt) {
   if (!roadTip.empty() && settings.hudRules && !rules->strict && !(demo && demo->active)) {
     tipText = tr(roadTip, settings.lang);
     tipUntil = time + 7;
+  }
+  // 3.0.0: International Border Checkpoints (KPP / Customs) inspection, barrier lift & breach detection
+  if (borderKpp && !walker && !aircraft && !tram && !opens.passenger() &&
+      !(offroad && offroad->active) && !(racing && racing->active)) {
+    KppVehicleInput kin;
+    kin.x = car.x;
+    kin.y = car.y;
+    kin.z = car.z;
+    kin.yaw = v.yaw;
+    kin.speed = v.speed;
+    kin.length = car.length;
+    kin.width = car.width;
+    kin.frontOffset = def->outline.front;
+    kin.engineRunning = v.engineRunning;
+    kin.lowBeam = c.lowBeam;
+    kin.isBus = (def->model == "bus" || def->model == "minibus");
+    kin.isTruck = !kin.isBus && (isTruck() || def->heavy);
+    kin.isCar = !kin.isTruck && !kin.isBus;
+    const KppStepResult kr = borderKpp->update(dt, kin);
+    if (kr.barrierHit) {
+      const double vn = v.vel[0] * kr.hitNormalX + v.vel[2] * kr.hitNormalZ;
+      if (vn < 0.0) {
+        v.applyImpulse(v.pos[0], v.pos[1], v.pos[2], -kr.hitNormalX * vn * v.spec.mass * 0.85, 0.0,
+                       -kr.hitNormalZ * vn * v.spec.mass * 0.85);
+      }
+      impact = std::max(impact, kr.barrierHitSpeed);
+      if (audio) audio->click("crash");
+    }
+    if (kr.justBreached) {
+      if (rules) rules->note("borderBreach", "major", {{"name", kr.checkpointName}}, 8.0);
+      if (audio) audio->click("beep");
+      tipText = tr("kpp.breach", settings.lang, {{"name", kr.checkpointName}});
+      tipUntil = time + 6.0;
+    } else if (kr.justCleared) {
+      if (audio) {
+        audio->click("chime");
+        audio->click("beep");
+      }
+      tipText = tr("kpp.cleared", settings.lang, {{"name", kr.checkpointName}, {"to", kr.toCountry}});
+      tipUntil = time + 5.0;
+    } else if (kr.nearCheckpoint && !kr.hudKey.empty()) {
+      if (kr.hudKey == "kpp.checking") {
+        const int secs = std::max(1, static_cast<int>(std::ceil(kr.inspectRemainingS)));
+        tipText = tr("kpp.checking", settings.lang, {{"name", kr.checkpointName}, {"sec", secs}});
+      } else if (kr.hudKey == "kpp.approach") {
+        const int spd = static_cast<int>(std::lround(std::max(20.0, kr.advisorySpeedKmh)));
+        tipText = tr("kpp.approach", settings.lang,
+                     {{"name", kr.checkpointName}, {"from", kr.fromCountry}, {"to", kr.toCountry}, {"speed", spd}});
+      } else {
+        tipText = tr(kr.hudKey, settings.lang, {{"name", kr.checkpointName}});
+      }
+      tipUntil = time + 0.65;
+    }
+    if (kr.enteredNewCountry && !kr.newCountryIso.empty() && rules) {
+      rules->setCountry(kr.newCountryIso);
+    }
   }
   if (!flyParked) rememberGoodSpot(player);
   if (task) updateTask(dt);

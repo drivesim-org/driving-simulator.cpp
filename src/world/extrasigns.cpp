@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/extrasigns.ts @ v1.7.7
+/**
+ * Implementation of `ExtraSigns` tile-sign merging/draping (`mergeInto`, `stand`,
+ * `loadExtraSigns`) and `TimedRules` time-window / wet-road evaluation (`world/extrasigns.h`).
+ */
 #include "world/extrasigns.h"
 
 #include <cmath>

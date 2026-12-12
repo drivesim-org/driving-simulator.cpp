@@ -14,6 +14,79 @@ double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }
 
 }  // namespace
 
+void VehicleHealth::recomputeSummary() {
+  double maxZ = 0.0;
+  double sumZ = 0.0;
+  for (double z : zoneCrush) {
+    maxZ = std::max(maxZ, z);
+    sumZ += z;
+  }
+  maxCrushCm = maxZ * 68.0;
+  totalDamage = clamp01((sumZ / 4.2) + (1.0 - engineHealth) * 0.35);
+  engineOverheatWarn = coolantTemp > 106.0;
+  bool anyFade = false;
+  for (double bt : brakeTemp) {
+    if (bt > 380.0) anyFade = true;
+  }
+  brakeFadeWarn = anyFade;
+  oilWarn = oilLevel < 0.35 || oilTemp > 128.0 || oilHealth < 0.25;
+}
+
+void VehicleHealth::repairTyres() {
+  tyreWear = {0, 0, 0, 0};
+  tyreTemp = {34, 34, 34, 34};
+  tyreBlown = {false, false, false, false};
+  wheelDetached = {false, false, false, false};
+  recomputeSummary();
+}
+
+void VehicleHealth::repairBrakes() {
+  brakePad = {1, 1, 1, 1};
+  brakeTemp = {38, 38, 38, 38};
+  brakeFadeWarn = false;
+  recomputeSummary();
+}
+
+void VehicleHealth::repairClutch() {
+  clutchWear = 0.0;
+  clutchTemp = 45.0;
+  recomputeSummary();
+}
+
+void VehicleHealth::repairCoolingAndOil() {
+  oilLevel = 1.0;
+  oilHealth = 1.0;
+  oilTemp = 84.0;
+  oilPanHealth = 1.0;
+  radiatorHealth = 1.0;
+  fanHealth = 1.0;
+  coolantLevel = 1.0;
+  coolantTemp = 88.0;
+  engineHealth = 1.0;
+  fluidLeakCoolant = false;
+  fluidLeakOil = false;
+  engineOverheatWarn = false;
+  oilWarn = false;
+  recomputeSummary();
+}
+
+void VehicleHealth::repairBodyAndSuspension() {
+  zoneCrush = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+  suspBend = {0, 0, 0, 0};
+  wheelCamberRad = {0, 0, 0, 0};
+  wheelToeRad = {0, 0, 0, 0};
+  wheelDamage = {0, 0, 0, 0};
+  wheelDetached = {false, false, false, false};
+  lampKilled = {false, false, false, false};
+  wheelWobblePhase = 0.0;
+  windscreenCrack = 0.0;
+  airbagDeployed = false;
+  peakG = 0.0;
+  maxCrushCm = 0.0;
+  lastImpactKmh = 0.0;
+  recomputeSummary();
+}
+
 void VehicleHealth::repairAll() {
   tyreWear = {0, 0, 0, 0};
   tyreTemp = {34, 34, 34, 34};
@@ -40,6 +113,7 @@ void VehicleHealth::repairAll() {
   lampKilled = {false, false, false, false};
   wheelWobblePhase = 0.0;
   windscreenCrack = 0.0;
+  airbagDeployed = false;
   fluidLeakCoolant = false;
   fluidLeakOil = false;
   peakG = 0.0;
@@ -96,6 +170,9 @@ void VehicleHealth::applyImpact(const LocalImpact& imp, double vehicleLength, do
       if (oilPanHealth < 0.65) fluidLeakOil = true;
       engineHealth = clamp01(engineHealth - sev * 0.62 * frontFactor);
       windscreenCrack = clamp01(windscreenCrack + sev * 0.72);
+    }
+    if (imp.speed > 9.72) {  // > 35 km/h frontal crash triggers driver SRS steering-wheel airbag
+      airbagDeployed = true;
     }
   } else if (rear) {
     if (left) zoneCrush[5] = clamp01(zoneCrush[5] + sev);
@@ -317,6 +394,7 @@ std::vector<std::string> VehicleHealth::activeAlerts() const {
   if (lampKilled[0] || lampKilled[1] || lampKilled[2] || lampKilled[3]) {
     out.push_back("Exterior lamp damaged");
   }
+  if (airbagDeployed) out.push_back("SRS Airbag deployed");
   if (engineHealth < 0.25) out.push_back("Engine critical");
   return out;
 }

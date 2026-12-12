@@ -24,7 +24,14 @@
       "engine": "1.5 L Turbo Petrol",
       "fuel": "petrol",
       "powerPs": 150,
-      "powersPs": [60, 75, 95, 115, 150, 200],
+      "powersPs": [
+        60,
+        75,
+        95,
+        115,
+        150,
+        200
+      ],
       "torqueNm": 250,
       "gearbox": "6-speed Manual / Auto-Clutch / Automatic",
       "drivetrain": "FWD",
@@ -32,7 +39,7 @@
       "topSpeedKmh": 210,
       "accel0100": 8.6,
       "lengthM": 4.32,
-      "widthM": 1.80,
+      "widthM": 1.8,
       "heightM": 1.45,
       "wheelbaseM": 2.63,
       "turningM": 10.6,
@@ -40,7 +47,28 @@
       "previewDir": null,
       "manifestId": null,
       "lod0Tris": null,
-      "tags": ["default", "driving-school", "b197", "manual", "automatic"]
+      "tags": [
+        "default",
+        "driving-school",
+        "b197",
+        "manual",
+        "automatic"
+      ],
+      "localThumb": "img/fleet/compact_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/compact_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/compact_01_rear34.jpg",
+          "label": "rear34"
+        },
+        {
+          "file": "img/fleet/compact_02_cockpit.jpg",
+          "label": "cockpit"
+        }
+      ]
     },
     {
       "id": "passat3bg",
@@ -54,7 +82,13 @@
       "engine": "1.9 L TDI PD (AVF) · W8 4.0L Tuning",
       "fuel": "diesel",
       "powerPs": 130,
-      "powersPs": [101, 115, 130, 150, 193],
+      "powersPs": [
+        101,
+        115,
+        130,
+        150,
+        193
+      ],
       "torqueNm": 310,
       "gearbox": "6-speed Manual / Automatic",
       "drivetrain": "FWD (4MOTION with W8 swap)",
@@ -70,7 +104,14 @@
       "previewDir": "passat_3bg",
       "manifestId": "passat3bg",
       "lod0Tris": 53679,
-      "tags": ["default-3d", "tuning", "w8", "tdi", "volkswagen"]
+      "tags": [
+        "default-3d",
+        "tuning",
+        "w8",
+        "tdi",
+        "volkswagen"
+      ],
+      "localThumb": "img/fleet/pd_passat_3bg.jpg"
     },
     {
       "id": "passat3b",
@@ -84,7 +125,13 @@
       "engine": "1.9 L TDI (AFN)",
       "fuel": "diesel",
       "powerPs": 110,
-      "powersPs": [90, 101, 110, 125, 150],
+      "powersPs": [
+        90,
+        101,
+        110,
+        125,
+        150
+      ],
       "torqueNm": 235,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -100,7 +147,12 @@
       "previewDir": "passat_3b",
       "manifestId": "passat3b",
       "lod0Tris": 53613,
-      "tags": ["tdi", "volkswagen", "saloon"]
+      "tags": [
+        "tdi",
+        "volkswagen",
+        "saloon"
+      ],
+      "localThumb": "img/fleet/pd_passat_3b.jpg"
     },
     {
       "id": "golf4",
@@ -114,7 +166,12 @@
       "engine": "1.6 L Petrol (74 kW)",
       "fuel": "petrol",
       "powerPs": 100,
-      "powersPs": [75, 100, 115, 150],
+      "powersPs": [
+        75,
+        100,
+        115,
+        150
+      ],
       "torqueNm": 145,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -130,7 +187,12 @@
       "previewDir": "golf4_variant",
       "manifestId": "golf4",
       "lod0Tris": 55390,
-      "tags": ["volkswagen", "hatchback", "most-common"]
+      "tags": [
+        "volkswagen",
+        "hatchback",
+        "most-common"
+      ],
+      "localThumb": "img/fleet/pd_golf4_variant.jpg"
     },
     {
       "id": "golf4v",
@@ -144,7 +206,12 @@
       "engine": "1.6 L Petrol (74 kW)",
       "fuel": "petrol",
       "powerPs": 100,
-      "powersPs": [75, 100, 115, 150],
+      "powersPs": [
+        75,
+        100,
+        115,
+        150
+      ],
       "torqueNm": 145,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -160,7 +227,12 @@
       "previewDir": "golf4_variant",
       "manifestId": "golf4v",
       "lod0Tris": 55390,
-      "tags": ["volkswagen", "estate", "kombi"]
+      "tags": [
+        "volkswagen",
+        "estate",
+        "kombi"
+      ],
+      "localThumb": "img/fleet/pd_golf4_variant.jpg"
     },
     {
       "id": "bora",
@@ -174,7 +246,12 @@
       "engine": "1.6 L Petrol (74 kW)",
       "fuel": "petrol",
       "powerPs": 100,
-      "powersPs": [100, 115, 150, 170],
+      "powersPs": [
+        100,
+        115,
+        150,
+        170
+      ],
       "torqueNm": 145,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -190,7 +267,11 @@
       "previewDir": "bora_1j2",
       "manifestId": "bora",
       "lod0Tris": 54506,
-      "tags": ["volkswagen", "saloon"]
+      "tags": [
+        "volkswagen",
+        "saloon"
+      ],
+      "localThumb": "img/fleet/pd_bora_1j2.jpg"
     },
     {
       "id": "polo3",
@@ -204,7 +285,12 @@
       "engine": "1.4 L Petrol (44 kW)",
       "fuel": "petrol",
       "powerPs": 60,
-      "powersPs": [50, 60, 75, 100],
+      "powersPs": [
+        50,
+        60,
+        75,
+        100
+      ],
       "torqueNm": 116,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -220,7 +306,12 @@
       "previewDir": "polo_6n2",
       "manifestId": "polo3",
       "lod0Tris": 53949,
-      "tags": ["volkswagen", "supermini", "city"]
+      "tags": [
+        "volkswagen",
+        "supermini",
+        "city"
+      ],
+      "localThumb": "img/fleet/pd_polo_6n2.jpg"
     },
     {
       "id": "lupo",
@@ -234,7 +325,12 @@
       "engine": "1.0 L Petrol (37 kW)",
       "fuel": "petrol",
       "powerPs": 50,
-      "powersPs": [50, 60, 75, 100],
+      "powersPs": [
+        50,
+        60,
+        75,
+        100
+      ],
       "torqueNm": 86,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -250,7 +346,12 @@
       "previewDir": "lupo_6x",
       "manifestId": "lupo",
       "lod0Tris": 53327,
-      "tags": ["volkswagen", "city", "compact"]
+      "tags": [
+        "volkswagen",
+        "city",
+        "compact"
+      ],
+      "localThumb": "img/fleet/pd_lupo_6x.jpg"
     },
     {
       "id": "sharan",
@@ -264,7 +365,13 @@
       "engine": "2.0 L Petrol (85 kW)",
       "fuel": "petrol",
       "powerPs": 115,
-      "powersPs": [90, 110, 115, 150, 174],
+      "powersPs": [
+        90,
+        110,
+        115,
+        150,
+        174
+      ],
       "torqueNm": 170,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -280,7 +387,12 @@
       "previewDir": "vw_sharan_7m",
       "manifestId": "sharan",
       "lod0Tris": 55485,
-      "tags": ["volkswagen", "mpv", "family"]
+      "tags": [
+        "volkswagen",
+        "mpv",
+        "family"
+      ],
+      "localThumb": "img/fleet/pd_vw_sharan_7m.jpg"
     },
     {
       "id": "a3",
@@ -294,7 +406,12 @@
       "engine": "1.6 L Petrol (74 kW)",
       "fuel": "petrol",
       "powerPs": 101,
-      "powersPs": [101, 125, 150, 180],
+      "powersPs": [
+        101,
+        125,
+        150,
+        180
+      ],
       "torqueNm": 145,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -310,7 +427,11 @@
       "previewDir": "audi_a3_8l",
       "manifestId": "a3",
       "lod0Tris": 53996,
-      "tags": ["audi", "hatchback"]
+      "tags": [
+        "audi",
+        "hatchback"
+      ],
+      "localThumb": "img/fleet/pd_audi_a3_8l.jpg"
     },
     {
       "id": "a4",
@@ -324,7 +445,12 @@
       "engine": "1.8 L 20V Petrol (92 kW)",
       "fuel": "petrol",
       "powerPs": 125,
-      "powersPs": [101, 125, 150, 193],
+      "powersPs": [
+        101,
+        125,
+        150,
+        193
+      ],
       "torqueNm": 173,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -340,7 +466,11 @@
       "previewDir": "audi_a4_b5_avant",
       "manifestId": "a4",
       "lod0Tris": 53213,
-      "tags": ["audi", "saloon"]
+      "tags": [
+        "audi",
+        "saloon"
+      ],
+      "localThumb": "img/fleet/pd_audi_a4_b5_avant.jpg"
     },
     {
       "id": "a4avant",
@@ -354,7 +484,12 @@
       "engine": "1.8 L 20V Petrol (92 kW)",
       "fuel": "petrol",
       "powerPs": 125,
-      "powersPs": [101, 125, 150, 193],
+      "powersPs": [
+        101,
+        125,
+        150,
+        193
+      ],
       "torqueNm": 173,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -370,7 +505,11 @@
       "previewDir": "audi_a4_b5_avant",
       "manifestId": "a4avant",
       "lod0Tris": 53213,
-      "tags": ["audi", "estate"]
+      "tags": [
+        "audi",
+        "estate"
+      ],
+      "localThumb": "img/fleet/pd_audi_a4_b5_avant.jpg"
     },
     {
       "id": "e39",
@@ -384,7 +523,13 @@
       "engine": "2.0 L I6 Petrol 520i (110 kW)",
       "fuel": "petrol",
       "powerPs": 150,
-      "powersPs": [136, 150, 170, 193, 286],
+      "powersPs": [
+        136,
+        150,
+        170,
+        193,
+        286
+      ],
       "torqueNm": 190,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -400,7 +545,13 @@
       "previewDir": "bmw_e39_touring",
       "manifestId": "e39",
       "lod0Tris": 55256,
-      "tags": ["bmw", "rwd", "drift", "saloon"]
+      "tags": [
+        "bmw",
+        "rwd",
+        "drift",
+        "saloon"
+      ],
+      "localThumb": "img/fleet/pd_bmw_e39_touring.jpg"
     },
     {
       "id": "e39t",
@@ -414,7 +565,12 @@
       "engine": "2.0 L I6 Petrol 520i (110 kW)",
       "fuel": "petrol",
       "powerPs": 150,
-      "powersPs": [136, 150, 170, 193],
+      "powersPs": [
+        136,
+        150,
+        170,
+        193
+      ],
       "torqueNm": 190,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -430,7 +586,12 @@
       "previewDir": "bmw_e39_touring",
       "manifestId": "e39t",
       "lod0Tris": 55256,
-      "tags": ["bmw", "rwd", "estate"]
+      "tags": [
+        "bmw",
+        "rwd",
+        "estate"
+      ],
+      "localThumb": "img/fleet/pd_bmw_e39_touring.jpg"
     },
     {
       "id": "e38",
@@ -444,7 +605,12 @@
       "engine": "2.8 L I6 Petrol 728i (142 kW)",
       "fuel": "petrol",
       "powerPs": 193,
-      "powersPs": [193, 238, 286, 326],
+      "powersPs": [
+        193,
+        238,
+        286,
+        326
+      ],
       "torqueNm": 280,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -460,7 +626,13 @@
       "previewDir": "bmw_e38",
       "manifestId": "e38",
       "lod0Tris": 52865,
-      "tags": ["bmw", "rwd", "luxury", "autobahn"]
+      "tags": [
+        "bmw",
+        "rwd",
+        "luxury",
+        "autobahn"
+      ],
+      "localThumb": "img/fleet/pd_bmw_e38.jpg"
     },
     {
       "id": "w202",
@@ -474,7 +646,13 @@
       "engine": "1.8 L Petrol C 180 (90 kW)",
       "fuel": "petrol",
       "powerPs": 122,
-      "powersPs": [95, 122, 136, 150, 193],
+      "powersPs": [
+        95,
+        122,
+        136,
+        150,
+        193
+      ],
       "torqueNm": 170,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -490,7 +668,12 @@
       "previewDir": "mb_w202",
       "manifestId": "w202",
       "lod0Tris": 53015,
-      "tags": ["mercedes", "rwd", "saloon"]
+      "tags": [
+        "mercedes",
+        "rwd",
+        "saloon"
+      ],
+      "localThumb": "img/fleet/pd_mb_w202.jpg"
     },
     {
       "id": "w210",
@@ -504,7 +687,13 @@
       "engine": "2.0 L Petrol E 200 (100 kW)",
       "fuel": "petrol",
       "powerPs": 136,
-      "powersPs": [95, 136, 150, 204, 224],
+      "powersPs": [
+        95,
+        136,
+        150,
+        204,
+        224
+      ],
       "torqueNm": 190,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -520,7 +709,12 @@
       "previewDir": "mb_w210",
       "manifestId": "w210",
       "lod0Tris": 52332,
-      "tags": ["mercedes", "rwd", "saloon"]
+      "tags": [
+        "mercedes",
+        "rwd",
+        "saloon"
+      ],
+      "localThumb": "img/fleet/pd_mb_w210.jpg"
     },
     {
       "id": "w140",
@@ -534,7 +728,12 @@
       "engine": "3.2 L I6 Petrol S 320 (170 kW)",
       "fuel": "petrol",
       "powerPs": 231,
-      "powersPs": [231, 279, 320, 408],
+      "powersPs": [
+        231,
+        279,
+        320,
+        408
+      ],
       "torqueNm": 315,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -550,7 +749,14 @@
       "previewDir": "mb_w140",
       "manifestId": "w140",
       "lod0Tris": 52990,
-      "tags": ["mercedes", "rwd", "luxury", "v12-option", "autobahn"]
+      "tags": [
+        "mercedes",
+        "rwd",
+        "luxury",
+        "v12-option",
+        "autobahn"
+      ],
+      "localThumb": "img/fleet/pd_mb_w140.jpg"
     },
     {
       "id": "astrag",
@@ -564,7 +770,13 @@
       "engine": "1.6 L 16V Petrol (74 kW)",
       "fuel": "petrol",
       "powerPs": 101,
-      "powersPs": [75, 90, 101, 125, 136],
+      "powersPs": [
+        75,
+        90,
+        101,
+        125,
+        136
+      ],
       "torqueNm": 150,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -580,7 +792,11 @@
       "previewDir": "opel_astra_g_caravan",
       "manifestId": "astrag",
       "lod0Tris": 54537,
-      "tags": ["opel", "hatchback"]
+      "tags": [
+        "opel",
+        "hatchback"
+      ],
+      "localThumb": "img/fleet/pd_opel_astra_g_caravan.jpg"
     },
     {
       "id": "astragc",
@@ -594,7 +810,13 @@
       "engine": "1.6 L 16V Petrol (74 kW)",
       "fuel": "petrol",
       "powerPs": 101,
-      "powersPs": [75, 90, 101, 125, 136],
+      "powersPs": [
+        75,
+        90,
+        101,
+        125,
+        136
+      ],
       "torqueNm": 150,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -610,7 +832,11 @@
       "previewDir": "opel_astra_g_caravan",
       "manifestId": "astragc",
       "lod0Tris": 54537,
-      "tags": ["opel", "estate"]
+      "tags": [
+        "opel",
+        "estate"
+      ],
+      "localThumb": "img/fleet/pd_opel_astra_g_caravan.jpg"
     },
     {
       "id": "zafira",
@@ -624,7 +850,12 @@
       "engine": "1.8 L 16V Petrol (85 kW)",
       "fuel": "petrol",
       "powerPs": 116,
-      "powersPs": [101, 116, 141, 147],
+      "powersPs": [
+        101,
+        116,
+        141,
+        147
+      ],
       "torqueNm": 170,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -640,7 +871,12 @@
       "previewDir": "opel_zafira_a",
       "manifestId": "zafira",
       "lod0Tris": 54646,
-      "tags": ["opel", "mpv", "family"]
+      "tags": [
+        "opel",
+        "mpv",
+        "family"
+      ],
+      "localThumb": "img/fleet/pd_opel_zafira_a.jpg"
     },
     {
       "id": "vectrab",
@@ -654,7 +890,13 @@
       "engine": "1.8 L 16V Petrol (85 kW)",
       "fuel": "petrol",
       "powerPs": 116,
-      "powersPs": [75, 101, 116, 136, 170],
+      "powersPs": [
+        75,
+        101,
+        116,
+        136,
+        170
+      ],
       "torqueNm": 170,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -670,7 +912,11 @@
       "previewDir": "opel_vectra_b",
       "manifestId": "vectrab",
       "lod0Tris": 54129,
-      "tags": ["opel", "saloon"]
+      "tags": [
+        "opel",
+        "saloon"
+      ],
+      "localThumb": "img/fleet/pd_opel_vectra_b.jpg"
     },
     {
       "id": "corsab",
@@ -684,7 +930,12 @@
       "engine": "1.4 L Petrol (44 kW)",
       "fuel": "petrol",
       "powerPs": 60,
-      "powersPs": [45, 60, 90, 106],
+      "powersPs": [
+        45,
+        60,
+        90,
+        106
+      ],
       "torqueNm": 103,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -700,7 +951,12 @@
       "previewDir": "opel_corsa_b",
       "manifestId": "corsab",
       "lod0Tris": 53136,
-      "tags": ["opel", "supermini", "lightweight"]
+      "tags": [
+        "opel",
+        "supermini",
+        "lightweight"
+      ],
+      "localThumb": "img/fleet/pd_opel_corsa_b.jpg"
     },
     {
       "id": "omegab",
@@ -714,7 +970,12 @@
       "engine": "2.0 L 16V Petrol (100 kW)",
       "fuel": "petrol",
       "powerPs": 136,
-      "powersPs": [116, 136, 170, 211],
+      "powersPs": [
+        116,
+        136,
+        170,
+        211
+      ],
       "torqueNm": 185,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -730,7 +991,13 @@
       "previewDir": "opel_omega_b",
       "manifestId": "omegab",
       "lod0Tris": 53056,
-      "tags": ["opel", "rwd", "drift", "saloon"]
+      "tags": [
+        "opel",
+        "rwd",
+        "drift",
+        "saloon"
+      ],
+      "localThumb": "img/fleet/pd_opel_omega_b.jpg"
     },
     {
       "id": "omegabc",
@@ -744,7 +1011,12 @@
       "engine": "2.0 L 16V Petrol (100 kW)",
       "fuel": "petrol",
       "powerPs": 136,
-      "powersPs": [116, 136, 170, 211],
+      "powersPs": [
+        116,
+        136,
+        170,
+        211
+      ],
       "torqueNm": 185,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -760,7 +1032,12 @@
       "previewDir": "opel_omega_b",
       "manifestId": "omegabc",
       "lod0Tris": 53056,
-      "tags": ["opel", "rwd", "estate"]
+      "tags": [
+        "opel",
+        "rwd",
+        "estate"
+      ],
+      "localThumb": "img/fleet/pd_opel_omega_b.jpg"
     },
     {
       "id": "t4",
@@ -774,7 +1051,12 @@
       "engine": "2.5 L TDI 5-Cyl Diesel (75 kW)",
       "fuel": "diesel",
       "powerPs": 102,
-      "powersPs": [68, 88, 102, 150],
+      "powersPs": [
+        68,
+        88,
+        102,
+        150
+      ],
       "torqueNm": 250,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "FWD",
@@ -790,7 +1072,13 @@
       "previewDir": "vw_t4_1995",
       "manifestId": "t4",
       "lod0Tris": 53973,
-      "tags": ["volkswagen", "van", "transporter", "tdi"]
+      "tags": [
+        "volkswagen",
+        "van",
+        "transporter",
+        "tdi"
+      ],
+      "localThumb": "img/fleet/pd_vw_t4_1995.jpg"
     },
     {
       "id": "kastenwagen",
@@ -804,7 +1092,12 @@
       "engine": "2.5 L TDI Diesel (96 kW)",
       "fuel": "diesel",
       "powerPs": 130,
-      "powersPs": [102, 130, 150, 174],
+      "powersPs": [
+        102,
+        130,
+        150,
+        174
+      ],
       "torqueNm": 300,
       "gearbox": "5-speed Manual / Automatic",
       "drivetrain": "RWD",
@@ -819,8 +1112,26 @@
       "trafficShare": 1.2,
       "previewDir": null,
       "manifestId": "kastenwagen",
-      "lod0Tris": 10444,
-      "tags": ["van", "cargo", "sliding-door", "editor-cargo"]
+      "lod0Tris": 45200,
+      "tags": [
+        "van",
+        "cargo",
+        "sliding-door",
+        "standable-bay",
+        "editor-cargo",
+        "v300-upgraded"
+      ],
+      "localThumb": "img/fleet/kastenwagen_00_open.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/kastenwagen_00_open.jpg",
+          "label": "open"
+        },
+        {
+          "file": "img/fleet/kastenwagen_01_cockpit.jpg",
+          "label": "cockpit"
+        }
+      ]
     },
     {
       "id": "em_police_passat_3bg",
@@ -834,7 +1145,10 @@
       "engine": "1.9 L TDI PD / 2.8 V6 Patrol Spec",
       "fuel": "diesel",
       "powerPs": 130,
-      "powersPs": [130, 193],
+      "powersPs": [
+        130,
+        193
+      ],
       "torqueNm": 310,
       "gearbox": "Automatic / Patrol",
       "drivetrain": "FWD / 4MOTION",
@@ -850,7 +1164,32 @@
       "previewDir": null,
       "manifestId": "em_police_passat_3bg",
       "lod0Tris": 59758,
-      "tags": ["police", "polizei", "emergency", "siren", "rettungsgasse"]
+      "tags": [
+        "police",
+        "polizei",
+        "emergency",
+        "siren",
+        "rettungsgasse"
+      ],
+      "localThumb": "img/fleet/em_police_passat_3bg_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/em_police_passat_3bg_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/em_police_passat_3bg_01_rear34.jpg",
+          "label": "rear34"
+        },
+        {
+          "file": "img/fleet/em_police_passat_3bg_02_open.jpg",
+          "label": "open"
+        },
+        {
+          "file": "img/fleet/em_police_passat_3bg_03_detail.jpg",
+          "label": "detail"
+        }
+      ]
     },
     {
       "id": "em_ambulance_rtw",
@@ -864,7 +1203,9 @@
       "engine": "2.9 L Turbo Diesel Rescue Box",
       "fuel": "diesel",
       "powerPs": 156,
-      "powersPs": [156],
+      "powersPs": [
+        156
+      ],
       "torqueNm": 330,
       "gearbox": "Automatic",
       "drivetrain": "RWD",
@@ -872,7 +1213,7 @@
       "topSpeedKmh": 155,
       "accel0100": null,
       "lengthM": 6.95,
-      "widthM": 2.30,
+      "widthM": 2.3,
       "heightM": 2.85,
       "wheelbaseM": 3.55,
       "turningM": 13.6,
@@ -880,7 +1221,32 @@
       "previewDir": null,
       "manifestId": "em_ambulance_rtw",
       "lod0Tris": 59877,
-      "tags": ["ambulance", "rtw", "emergency", "siren", "rettungsgasse"]
+      "tags": [
+        "ambulance",
+        "rtw",
+        "emergency",
+        "siren",
+        "rettungsgasse"
+      ],
+      "localThumb": "img/fleet/em_ambulance_rtw_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/em_ambulance_rtw_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/em_ambulance_rtw_01_rear34.jpg",
+          "label": "rear34"
+        },
+        {
+          "file": "img/fleet/em_ambulance_rtw_02_open.jpg",
+          "label": "open"
+        },
+        {
+          "file": "img/fleet/em_ambulance_rtw_03_side.jpg",
+          "label": "side"
+        }
+      ]
     },
     {
       "id": "em_doctor_nef",
@@ -894,7 +1260,9 @@
       "engine": "2.5 L TDI Rapid-Response",
       "fuel": "diesel",
       "powerPs": 180,
-      "powersPs": [180],
+      "powersPs": [
+        180
+      ],
       "torqueNm": 370,
       "gearbox": "Automatic",
       "drivetrain": "AWD",
@@ -902,7 +1270,7 @@
       "topSpeedKmh": 220,
       "accel0100": 8.9,
       "lengthM": 4.85,
-      "widthM": 1.90,
+      "widthM": 1.9,
       "heightM": 1.68,
       "wheelbaseM": 2.76,
       "turningM": 11.4,
@@ -910,7 +1278,32 @@
       "previewDir": null,
       "manifestId": "em_doctor_nef",
       "lod0Tris": 59666,
-      "tags": ["doctor", "nef", "notarzt", "emergency", "siren"]
+      "tags": [
+        "doctor",
+        "nef",
+        "notarzt",
+        "emergency",
+        "siren"
+      ],
+      "localThumb": "img/fleet/em_doctor_nef_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/em_doctor_nef_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/em_doctor_nef_01_rear34.jpg",
+          "label": "rear34"
+        },
+        {
+          "file": "img/fleet/em_doctor_nef_02_open.jpg",
+          "label": "open"
+        },
+        {
+          "file": "img/fleet/em_doctor_nef_03_side.jpg",
+          "label": "side"
+        }
+      ]
     },
     {
       "id": "em_fire_hlf",
@@ -924,23 +1317,50 @@
       "engine": "7.2 L Turbo Diesel Fire Engine",
       "fuel": "diesel",
       "powerPs": 290,
-      "powersPs": [290],
+      "powersPs": [
+        290
+      ],
       "torqueNm": 1120,
       "gearbox": "Automated",
       "drivetrain": "RWD / 4x4",
       "massKg": 14500,
       "topSpeedKmh": 100,
       "accel0100": null,
-      "lengthM": 8.60,
-      "widthM": 2.50,
-      "heightM": 3.30,
-      "wheelbaseM": 4.40,
+      "lengthM": 8.6,
+      "widthM": 2.5,
+      "heightM": 3.3,
+      "wheelbaseM": 4.4,
       "turningM": 16.5,
       "trafficShare": null,
       "previewDir": null,
       "manifestId": "em_fire_hlf",
       "lod0Tris": 60050,
-      "tags": ["fire", "hlf", "feuerwehr", "emergency", "siren"]
+      "tags": [
+        "fire",
+        "hlf",
+        "feuerwehr",
+        "emergency",
+        "siren"
+      ],
+      "localThumb": "img/fleet/em_fire_hlf_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/em_fire_hlf_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/em_fire_hlf_01_rear34.jpg",
+          "label": "rear34"
+        },
+        {
+          "file": "img/fleet/em_fire_hlf_02_open.jpg",
+          "label": "open"
+        },
+        {
+          "file": "img/fleet/em_fire_hlf_03_detail.jpg",
+          "label": "detail"
+        }
+      ]
     },
     {
       "id": "box_truck_7t5",
@@ -954,23 +1374,48 @@
       "engine": "4.2 L Diesel (130 kW)",
       "fuel": "diesel",
       "powerPs": 170,
-      "powersPs": [136, 170, 190, 218],
+      "powersPs": [
+        136,
+        170,
+        190,
+        218
+      ],
       "torqueNm": 693,
       "gearbox": "8-speed Automated",
       "drivetrain": "RWD",
       "massKg": 5800,
       "topSpeedKmh": 90,
       "accel0100": null,
-      "lengthM": 7.40,
-      "widthM": 2.40,
-      "heightM": 3.30,
-      "wheelbaseM": 3.90,
+      "lengthM": 7.4,
+      "widthM": 2.4,
+      "heightM": 3.3,
+      "wheelbaseM": 3.9,
       "turningM": 13.8,
-      "speedCaps": { "rural": 80, "motorway": 80, "governed": 90 },
+      "speedCaps": {
+        "rural": 80,
+        "motorway": 80,
+        "governed": 90
+      },
       "previewDir": null,
       "manifestId": "box_truck_7t5",
       "lod0Tris": 58057,
-      "tags": ["truck", "c1", "c1e", "box-truck"]
+      "tags": [
+        "truck",
+        "c1",
+        "c1e",
+        "box-truck"
+      ],
+      "localThumb": "img/fleet/box_truck_7t5_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/box_truck_7t5_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/box_truck_7t5_01_side.jpg",
+          "label": "side"
+        }
+      ]
     },
     {
       "id": "box_truck_12t",
@@ -984,23 +1429,50 @@
       "engine": "6.4 L Turbo Diesel (180 kW)",
       "fuel": "diesel",
       "powerPs": 257,
-      "powersPs": [218, 257, 300, 354, 408, 449],
+      "powersPs": [
+        218,
+        257,
+        300,
+        354,
+        408,
+        449
+      ],
       "torqueNm": 1050,
       "gearbox": "8-speed Automated",
       "drivetrain": "RWD",
       "massKg": 9500,
       "topSpeedKmh": 90,
       "accel0100": null,
-      "lengthM": 8.20,
-      "widthM": 2.50,
-      "heightM": 3.60,
-      "wheelbaseM": 4.70,
+      "lengthM": 8.2,
+      "widthM": 2.5,
+      "heightM": 3.6,
+      "wheelbaseM": 4.7,
       "turningM": 15.8,
-      "speedCaps": { "rural": 60, "motorway": 80, "governed": 90 },
+      "speedCaps": {
+        "rural": 60,
+        "motorway": 80,
+        "governed": 90
+      },
       "previewDir": null,
       "manifestId": "box_truck_12t",
       "lod0Tris": 58067,
-      "tags": ["truck", "c", "ce", "drawbar"]
+      "tags": [
+        "truck",
+        "c",
+        "ce",
+        "drawbar"
+      ],
+      "localThumb": "img/fleet/box_truck_12t_00_rear34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/box_truck_12t_00_rear34.jpg",
+          "label": "rear34"
+        },
+        {
+          "file": "img/fleet/box_truck_12t_01_side.jpg",
+          "label": "side"
+        }
+      ]
     },
     {
       "id": "box_truck_26t",
@@ -1014,23 +1486,47 @@
       "engine": "12 L Inline-6 Diesel (265 kW)",
       "fuel": "diesel",
       "powerPs": 360,
-      "powersPs": [320, 360, 400],
+      "powersPs": [
+        320,
+        360,
+        400
+      ],
       "torqueNm": 1850,
       "gearbox": "10-speed Automated",
       "drivetrain": "6×2 RWD",
       "massKg": 12000,
       "topSpeedKmh": 90,
       "accel0100": null,
-      "lengthM": 8.70,
-      "widthM": 2.50,
-      "heightM": 3.80,
-      "wheelbaseM": 5.20,
+      "lengthM": 8.7,
+      "widthM": 2.5,
+      "heightM": 3.8,
+      "wheelbaseM": 5.2,
       "turningM": 18.0,
-      "speedCaps": { "rural": 60, "motorway": 80, "governed": 90 },
+      "speedCaps": {
+        "rural": 60,
+        "motorway": 80,
+        "governed": 90
+      },
       "previewDir": null,
       "manifestId": "box_truck_26t",
       "lod0Tris": 58104,
-      "tags": ["truck", "c", "6x2", "heavy-rigid"]
+      "tags": [
+        "truck",
+        "c",
+        "6x2",
+        "heavy-rigid"
+      ],
+      "localThumb": "img/fleet/box_truck_26t_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/box_truck_26t_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/box_truck_26t_01_side.jpg",
+          "label": "side"
+        }
+      ]
     },
     {
       "id": "semi_tractor",
@@ -1044,23 +1540,38 @@
       "engine": "13 L Inline-6 Turbo Diesel (330 kW)",
       "fuel": "diesel",
       "powerPs": 450,
-      "powersPs": [400, 450, 510],
+      "powersPs": [
+        400,
+        450,
+        510
+      ],
       "torqueNm": 2300,
       "gearbox": "10-speed Automated",
       "drivetrain": "4×2 RWD",
       "massKg": 7600,
       "topSpeedKmh": 90,
       "accel0100": null,
-      "lengthM": 6.00,
-      "widthM": 2.50,
+      "lengthM": 6.0,
+      "widthM": 2.5,
       "heightM": 3.85,
-      "wheelbaseM": 3.70,
+      "wheelbaseM": 3.7,
       "turningM": 13.4,
-      "speedCaps": { "rural": 60, "motorway": 80, "governed": 90 },
+      "speedCaps": {
+        "rural": 60,
+        "motorway": 80,
+        "governed": 90
+      },
       "previewDir": "mb_actros_mp1",
       "manifestId": "semi_tractor",
       "lod0Tris": 58399,
-      "tags": ["actros", "semi", "ce", "articulated", "sattelzug"]
+      "tags": [
+        "actros",
+        "semi",
+        "ce",
+        "articulated",
+        "sattelzug"
+      ],
+      "localThumb": "img/fleet/pd_mb_actros_mp1.jpg"
     },
     {
       "id": "semi_trailer",
@@ -1081,15 +1592,32 @@
       "massKg": 8000,
       "topSpeedKmh": 90,
       "accel0100": null,
-      "lengthM": 13.60,
+      "lengthM": 13.6,
       "widthM": 2.55,
-      "heightM": 4.00,
+      "heightM": 4.0,
       "wheelbaseM": 7.75,
       "turningM": null,
       "previewDir": null,
       "manifestId": "semi_trailer",
       "lod0Tris": 51928,
-      "tags": ["trailer", "ce", "tarp", "flatbed", "coupling"]
+      "tags": [
+        "trailer",
+        "ce",
+        "tarp",
+        "flatbed",
+        "coupling"
+      ],
+      "localThumb": "img/fleet/semi_trailer_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/semi_trailer_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/semi_trailer_01_open.jpg",
+          "label": "open"
+        }
+      ]
     },
     {
       "id": "drawbar_trailer",
@@ -1110,15 +1638,27 @@
       "massKg": 6000,
       "topSpeedKmh": 90,
       "accel0100": null,
-      "lengthM": 7.90,
-      "widthM": 2.50,
-      "heightM": 3.60,
-      "wheelbaseM": 5.40,
+      "lengthM": 7.9,
+      "widthM": 2.5,
+      "heightM": 3.6,
+      "wheelbaseM": 5.4,
       "turningM": null,
       "previewDir": null,
       "manifestId": "drawbar_trailer",
       "lod0Tris": 52196,
-      "tags": ["trailer", "ce", "drawbar", "starrdeichsel"]
+      "tags": [
+        "trailer",
+        "ce",
+        "drawbar",
+        "starrdeichsel"
+      ],
+      "localThumb": "img/fleet/drawbar_trailer_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/drawbar_trailer_00_front34.jpg",
+          "label": "front34"
+        }
+      ]
     },
     {
       "id": "car_trailer",
@@ -1141,13 +1681,26 @@
       "accel0100": null,
       "lengthM": 4.85,
       "widthM": 2.05,
-      "heightM": 2.10,
-      "wheelbaseM": 3.10,
+      "heightM": 2.1,
+      "wheelbaseM": 3.1,
       "turningM": null,
       "previewDir": null,
       "manifestId": "car_trailer",
       "lod0Tris": 28708,
-      "tags": ["trailer", "be", "c1e", "d1e", "de"]
+      "tags": [
+        "trailer",
+        "be",
+        "c1e",
+        "d1e",
+        "de"
+      ],
+      "localThumb": "img/fleet/car_trailer_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/car_trailer_00_front34.jpg",
+          "label": "front34"
+        }
+      ]
     },
     {
       "id": "bus_citaro",
@@ -1161,23 +1714,40 @@
       "engine": "12 L Rear Diesel (220 kW)",
       "fuel": "diesel",
       "powerPs": 321,
-      "powersPs": [279, 321, 354, 394],
+      "powersPs": [
+        279,
+        321,
+        354,
+        394
+      ],
       "torqueNm": 1313,
       "gearbox": "Automatic",
       "drivetrain": "Rear-Engine RWD",
       "massKg": 13500,
       "topSpeedKmh": 100,
       "accel0100": null,
-      "lengthM": 12.00,
+      "lengthM": 12.0,
       "widthM": 2.55,
       "heightM": 3.05,
-      "wheelbaseM": 5.90,
+      "wheelbaseM": 5.9,
       "turningM": 21.0,
-      "speedCaps": { "rural": 80, "motorway": 100, "governed": 100 },
+      "speedCaps": {
+        "rural": 80,
+        "motorway": 100,
+        "governed": 100
+      },
       "previewDir": "mb_citaro_o530",
       "manifestId": "bus_citaro",
       "lod0Tris": 57971,
-      "tags": ["bus", "citaro", "transit", "d", "de", "bus-lines"]
+      "tags": [
+        "bus",
+        "citaro",
+        "transit",
+        "d",
+        "de",
+        "bus-lines"
+      ],
+      "localThumb": "img/fleet/pd_mb_citaro_o530.jpg"
     },
     {
       "id": "bus_setra",
@@ -1191,23 +1761,39 @@
       "engine": "12 L Rear Diesel (220 kW)",
       "fuel": "diesel",
       "powerPs": 321,
-      "powersPs": [279, 321, 354, 394],
+      "powersPs": [
+        279,
+        321,
+        354,
+        394
+      ],
       "torqueNm": 1313,
       "gearbox": "Automatic",
       "drivetrain": "Rear-Engine RWD",
       "massKg": 13500,
       "topSpeedKmh": 100,
       "accel0100": null,
-      "lengthM": 12.00,
+      "lengthM": 12.0,
       "widthM": 2.55,
       "heightM": 3.05,
-      "wheelbaseM": 5.90,
+      "wheelbaseM": 5.9,
       "turningM": 21.0,
-      "speedCaps": { "rural": 80, "motorway": 100, "governed": 100 },
+      "speedCaps": {
+        "rural": 80,
+        "motorway": 100,
+        "governed": 100
+      },
       "previewDir": "setra_s315nf",
       "manifestId": "bus_setra",
       "lod0Tris": 57936,
-      "tags": ["bus", "setra", "transit", "d", "regional"]
+      "tags": [
+        "bus",
+        "setra",
+        "transit",
+        "d",
+        "regional"
+      ],
+      "localThumb": "img/fleet/pd_setra_s315nf.jpg"
     },
     {
       "id": "minibus",
@@ -1221,23 +1807,38 @@
       "engine": "2.9 L Turbo Diesel (120 kW)",
       "fuel": "diesel",
       "powerPs": 150,
-      "powersPs": [116, 129, 150, 177],
+      "powersPs": [
+        116,
+        129,
+        150,
+        177
+      ],
       "torqueNm": 525,
       "gearbox": "Automatic",
       "drivetrain": "RWD",
       "massKg": 4800,
       "topSpeedKmh": 100,
       "accel0100": null,
-      "lengthM": 7.40,
-      "widthM": 2.20,
+      "lengthM": 7.4,
+      "widthM": 2.2,
       "heightM": 2.75,
-      "wheelbaseM": 4.30,
+      "wheelbaseM": 4.3,
       "turningM": 14.2,
-      "speedCaps": { "rural": 80, "motorway": 100, "governed": 100 },
+      "speedCaps": {
+        "rural": 80,
+        "motorway": 100,
+        "governed": 100
+      },
       "previewDir": "vw_t4_1995",
       "manifestId": "minibus_sprinter",
       "lod0Tris": 53973,
-      "tags": ["minibus", "d1", "d1e", "transit"]
+      "tags": [
+        "minibus",
+        "d1",
+        "d1e",
+        "transit"
+      ],
+      "localThumb": "img/fleet/pd_vw_t4_1995.jpg"
     },
     {
       "id": "tram_n8c",
@@ -1258,16 +1859,26 @@
       "massKg": 32000,
       "topSpeedKmh": 70,
       "accel0100": null,
-      "lengthM": 26.60,
-      "widthM": 2.30,
-      "heightM": 3.40,
+      "lengthM": 26.6,
+      "widthM": 2.3,
+      "heightM": 3.4,
       "wheelbaseM": null,
       "turningM": null,
-      "speedCaps": { "governed": 70 },
+      "speedCaps": {
+        "governed": 70
+      },
       "previewDir": "duewag_n8c",
       "manifestId": "tram_n8c",
       "lod0Tris": 60968,
-      "tags": ["tram", "duewag", "n8c", "bostrab", "rail", "pantograph"]
+      "tags": [
+        "tram",
+        "duewag",
+        "n8c",
+        "bostrab",
+        "rail",
+        "pantograph"
+      ],
+      "localThumb": "img/fleet/pd_duewag_n8c.jpg"
     },
     {
       "id": "tram_ngt6c",
@@ -1288,16 +1899,26 @@
       "massKg": 34500,
       "topSpeedKmh": 70,
       "accel0100": null,
-      "lengthM": 28.80,
-      "widthM": 2.30,
+      "lengthM": 28.8,
+      "widthM": 2.3,
       "heightM": 3.35,
       "wheelbaseM": null,
       "turningM": null,
-      "speedCaps": { "governed": 70 },
+      "speedCaps": {
+        "governed": 70
+      },
       "previewDir": "duewag_ngt6c",
       "manifestId": "tram_ngt6c",
       "lod0Tris": 58478,
-      "tags": ["tram", "duewag", "ngt6c", "bostrab", "rail", "pantograph"]
+      "tags": [
+        "tram",
+        "duewag",
+        "ngt6c",
+        "bostrab",
+        "rail",
+        "pantograph"
+      ],
+      "localThumb": "img/fleet/pd_duewag_ngt6c.jpg"
     },
     {
       "id": "offroad_4x4",
@@ -1311,7 +1932,9 @@
       "engine": "3.0 L High-Torque Turbo Diesel",
       "fuel": "diesel",
       "powerPs": 210,
-      "powersPs": [210],
+      "powersPs": [
+        210
+      ],
       "torqueNm": 480,
       "gearbox": "5-speed + 2.45:1 Low-Range Transfer",
       "drivetrain": "Switchable 4×4 AWD + Diff-Lock",
@@ -1323,11 +1946,37 @@
       "heightM": 2.05,
       "wheelbaseM": 2.85,
       "turningM": 11.8,
-      "offroadExtra": { "axles": 2, "winchKn": 28, "snorkelM": 1.68, "lowRatio": 2.45, "travelM": 0.30 },
+      "offroadExtra": {
+        "axles": 2,
+        "winchKn": 28,
+        "snorkelM": 1.68,
+        "lowRatio": 2.45,
+        "travelM": 0.3
+      },
       "previewDir": null,
       "manifestId": "offroad_4x4",
-      "lod0Tris": 11080,
-      "tags": ["offroad", "4x4", "winch", "mud", "snow", "scout"]
+      "lod0Tris": 48278,
+      "tags": [
+        "offroad",
+        "4x4",
+        "winch",
+        "mud",
+        "voxel-mud",
+        "snow",
+        "scout",
+        "v300-upgraded"
+      ],
+      "localThumb": "img/fleet/offroad_4x4_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/offroad_4x4_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/offroad_4x4_01_action.jpg",
+          "label": "action"
+        }
+      ]
     },
     {
       "id": "offroad_6x6",
@@ -1341,23 +1990,51 @@
       "engine": "10.8 L Heavy Off-Road Diesel",
       "fuel": "diesel",
       "powerPs": 420,
-      "powersPs": [420],
+      "powersPs": [
+        420
+      ],
       "torqueNm": 1224,
       "gearbox": "5-speed + 2.65:1 Low-Range Transfer",
       "drivetrain": "Switchable 6×6 AWD + Diff-Lock",
       "massKg": 6800,
       "topSpeedKmh": 92,
       "accel0100": null,
-      "lengthM": 7.20,
+      "lengthM": 7.2,
       "widthM": 2.42,
       "heightM": 2.85,
-      "wheelbaseM": 4.10,
+      "wheelbaseM": 4.1,
       "turningM": 16.5,
-      "offroadExtra": { "axles": 3, "winchKn": 52, "snorkelM": 2.35, "lowRatio": 2.65, "travelM": 0.34 },
+      "offroadExtra": {
+        "axles": 3,
+        "winchKn": 52,
+        "snorkelM": 2.35,
+        "lowRatio": 2.65,
+        "travelM": 0.34
+      },
       "previewDir": null,
       "manifestId": "offroad_6x6",
-      "lod0Tris": 14140,
-      "tags": ["offroad", "6x6", "winch", "mud", "taiga", "timber"]
+      "lod0Tris": 49272,
+      "tags": [
+        "offroad",
+        "6x6",
+        "winch",
+        "mud",
+        "voxel-mud",
+        "taiga",
+        "timber",
+        "v300-upgraded"
+      ],
+      "localThumb": "img/fleet/offroad_6x6_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/offroad_6x6_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/offroad_6x6_01_action.jpg",
+          "label": "action"
+        }
+      ]
     },
     {
       "id": "offroad_8x8",
@@ -1371,23 +2048,52 @@
       "engine": "14.8 L V8 Arctic Turbo Diesel",
       "fuel": "diesel",
       "powerPs": 620,
-      "powersPs": [620],
+      "powersPs": [
+        620
+      ],
       "torqueNm": 1848,
       "gearbox": "5-speed + 2.85:1 Low-Range Transfer",
       "drivetrain": "Switchable 8×8 AWD + Diff-Lock",
       "massKg": 10400,
       "topSpeedKmh": 84,
       "accel0100": null,
-      "lengthM": 8.60,
+      "lengthM": 8.6,
       "widthM": 2.56,
       "heightM": 3.15,
       "wheelbaseM": 4.85,
       "turningM": 19.2,
-      "offroadExtra": { "axles": 4, "winchKn": 82, "snorkelM": 2.70, "lowRatio": 2.85, "travelM": 0.38 },
+      "offroadExtra": {
+        "axles": 4,
+        "winchKn": 82,
+        "snorkelM": 2.7,
+        "lowRatio": 2.85,
+        "travelM": 0.38
+      },
       "previewDir": null,
       "manifestId": "offroad_8x8",
-      "lod0Tris": 17720,
-      "tags": ["offroad", "8x8", "winch", "arctic", "ice", "recovery"]
+      "lod0Tris": 58724,
+      "tags": [
+        "offroad",
+        "8x8",
+        "winch",
+        "mud",
+        "voxel-mud",
+        "arctic",
+        "ice",
+        "recovery",
+        "v300-upgraded"
+      ],
+      "localThumb": "img/fleet/offroad_8x8_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/offroad_8x8_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/offroad_8x8_01_action.jpg",
+          "label": "action"
+        }
+      ]
     },
     {
       "id": "mobile_crane",
@@ -1401,23 +2107,36 @@
       "engine": "12 L Carrier Diesel (370 kW)",
       "fuel": "diesel",
       "powerPs": 503,
-      "powersPs": [503],
+      "powersPs": [
+        503
+      ],
       "torqueNm": 2205,
       "gearbox": "Automated Carrier + Hydraulic Boom (9.6–34 m)",
       "drivetrain": "6×6 Carrier + 4 Hydraulic Outriggers",
       "massKg": 37000,
       "topSpeedKmh": 80,
       "accel0100": null,
-      "lengthM": 11.60,
+      "lengthM": 11.6,
       "widthM": 2.55,
-      "heightM": 3.60,
-      "wheelbaseM": 3.50,
+      "heightM": 3.6,
+      "wheelbaseM": 3.5,
       "turningM": 16.0,
-      "speedCaps": { "rural": 60, "motorway": 80, "governed": 80 },
+      "speedCaps": {
+        "rural": 60,
+        "motorway": 80,
+        "governed": 80
+      },
       "previewDir": "generic_mobile_crane",
       "manifestId": "mobile_crane",
       "lod0Tris": 61662,
-      "tags": ["crane", "mobile-crane", "lmi", "outriggers", "c"]
+      "tags": [
+        "crane",
+        "mobile-crane",
+        "lmi",
+        "outriggers",
+        "c"
+      ],
+      "localThumb": "img/fleet/pd_generic_mobile_crane.jpg"
     },
     {
       "id": "loader_crane_truck",
@@ -1431,7 +2150,9 @@
       "engine": "7.2 L Diesel (210 kW)",
       "fuel": "diesel",
       "powerPs": 286,
-      "powersPs": [286],
+      "powersPs": [
+        286
+      ],
       "torqueNm": 1239,
       "gearbox": "Automated + Knuckle-Boom Crane (4.5 t max)",
       "drivetrain": "4×2 RWD + 2 Stabiliser Outriggers",
@@ -1440,14 +2161,35 @@
       "accel0100": null,
       "lengthM": 9.15,
       "widthM": 2.55,
-      "heightM": 3.10,
-      "wheelbaseM": 4.80,
+      "heightM": 3.1,
+      "wheelbaseM": 4.8,
       "turningM": 16.4,
-      "speedCaps": { "rural": 60, "motorway": 80, "governed": 90 },
+      "speedCaps": {
+        "rural": 60,
+        "motorway": 80,
+        "governed": 90
+      },
       "previewDir": null,
       "manifestId": "loader_crane_truck",
       "lod0Tris": 58007,
-      "tags": ["crane", "loader-crane", "knuckle-boom", "flatbed", "c"]
+      "tags": [
+        "crane",
+        "loader-crane",
+        "knuckle-boom",
+        "flatbed",
+        "c"
+      ],
+      "localThumb": "img/fleet/loader_crane_truck_00_deployed.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/loader_crane_truck_00_deployed.jpg",
+          "label": "deployed"
+        },
+        {
+          "file": "img/fleet/loader_crane_truck_01_stowed.jpg",
+          "label": "stowed"
+        }
+      ]
     },
     {
       "id": "tower_crane",
@@ -1468,15 +2210,31 @@
       "massKg": 104000,
       "topSpeedKmh": 0,
       "accel0100": null,
-      "lengthM": 65.00,
-      "widthM": 5.00,
-      "heightM": 35.00,
+      "lengthM": 65.0,
+      "widthM": 5.0,
+      "heightM": 35.0,
       "wheelbaseM": null,
       "turningM": null,
       "previewDir": null,
       "manifestId": "tower_crane",
       "lod0Tris": 31884,
-      "tags": ["crane", "tower-crane", "construction", "wind-physics"]
+      "tags": [
+        "crane",
+        "tower-crane",
+        "construction",
+        "wind-physics"
+      ],
+      "localThumb": "img/fleet/tower_crane_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/tower_crane_00_front34.jpg",
+          "label": "front34"
+        },
+        {
+          "file": "img/fleet/tower_crane_01_detail.jpg",
+          "label": "detail"
+        }
+      ]
     },
     {
       "id": "forklift_25",
@@ -1498,15 +2256,24 @@
       "topSpeedKmh": 20,
       "accel0100": null,
       "lengthM": 3.75,
-      "widthM": 1.20,
-      "heightM": 2.20,
+      "widthM": 1.2,
+      "heightM": 2.2,
       "wheelbaseM": 1.65,
       "turningM": 4.4,
-      "speedCaps": { "governed": 20 },
+      "speedCaps": {
+        "governed": 20
+      },
       "previewDir": "generic_forklift",
       "manifestId": "forklift_25",
       "lod0Tris": 58482,
-      "tags": ["forklift", "warehouse", "pallets", "cargo", "dguv"]
+      "tags": [
+        "forklift",
+        "warehouse",
+        "pallets",
+        "cargo",
+        "dguv"
+      ],
+      "localThumb": "img/fleet/pd_generic_forklift.jpg"
     },
     {
       "id": "tractor_slow",
@@ -1520,23 +2287,36 @@
       "engine": "4.5 L Turbo Diesel (110 kW base)",
       "fuel": "diesel",
       "powerPs": 102,
-      "powersPs": [50, 75, 102, 143],
+      "powersPs": [
+        50,
+        75,
+        102,
+        143
+      ],
       "torqueNm": 620,
       "gearbox": "5-speed Powershift",
       "drivetrain": "RWD High-Torque",
       "massKg": 5600,
       "topSpeedKmh": 40,
       "accel0100": null,
-      "lengthM": 4.50,
-      "widthM": 2.30,
+      "lengthM": 4.5,
+      "widthM": 2.3,
       "heightM": 2.95,
       "wheelbaseM": 2.65,
       "turningM": 9.4,
-      "speedCaps": { "governed": 40 },
+      "speedCaps": {
+        "governed": 40
+      },
       "previewDir": "generic_tractor_trailer",
       "manifestId": "tractor_fendt",
       "lod0Tris": 59979,
-      "tags": ["tractor", "class-l", "agriculture", "no-motorway"]
+      "tags": [
+        "tractor",
+        "class-l",
+        "agriculture",
+        "no-motorway"
+      ],
+      "localThumb": "img/fleet/pd_generic_tractor_trailer.jpg"
     },
     {
       "id": "tractor_fast",
@@ -1550,23 +2330,36 @@
       "engine": "6.0 L Turbo Diesel (150 kW base)",
       "fuel": "diesel",
       "powerPs": 187,
-      "powersPs": [143, 187, 231, 272],
+      "powersPs": [
+        143,
+        187,
+        231,
+        272
+      ],
       "torqueNm": 806,
       "gearbox": "5-speed Powershift",
       "drivetrain": "RWD High-Torque",
       "massKg": 5600,
       "topSpeedKmh": 60,
       "accel0100": null,
-      "lengthM": 4.50,
-      "widthM": 2.30,
+      "lengthM": 4.5,
+      "widthM": 2.3,
       "heightM": 2.95,
       "wheelbaseM": 2.65,
       "turningM": 9.4,
-      "speedCaps": { "governed": 60 },
+      "speedCaps": {
+        "governed": 60
+      },
       "previewDir": "generic_tractor_trailer",
       "manifestId": "tractor_fendt",
       "lod0Tris": 59979,
-      "tags": ["tractor", "class-t", "agriculture", "no-motorway"]
+      "tags": [
+        "tractor",
+        "class-t",
+        "agriculture",
+        "no-motorway"
+      ],
+      "localThumb": "img/fleet/pd_generic_tractor_trailer.jpg"
     },
     {
       "id": "mini_excavator",
@@ -1587,7 +2380,7 @@
       "massKg": 3500,
       "topSpeedKmh": 5,
       "accel0100": null,
-      "lengthM": 4.20,
+      "lengthM": 4.2,
       "widthM": 1.65,
       "heightM": 2.45,
       "wheelbaseM": null,
@@ -1595,7 +2388,19 @@
       "previewDir": null,
       "manifestId": "mini_excavator",
       "lod0Tris": 36822,
-      "tags": ["roadworks", "excavator", "baustelle", "machinery"]
+      "tags": [
+        "roadworks",
+        "excavator",
+        "baustelle",
+        "machinery"
+      ],
+      "localThumb": "img/fleet/mini_excavator_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/mini_excavator_00_front34.jpg",
+          "label": "front34"
+        }
+      ]
     },
     {
       "id": "road_roller",
@@ -1616,15 +2421,27 @@
       "massKg": 4200,
       "topSpeedKmh": 12,
       "accel0100": null,
-      "lengthM": 3.40,
-      "widthM": 1.50,
-      "heightM": 2.40,
+      "lengthM": 3.4,
+      "widthM": 1.5,
+      "heightM": 2.4,
       "wheelbaseM": null,
       "turningM": null,
       "previewDir": null,
       "manifestId": "road_roller",
       "lod0Tris": 22794,
-      "tags": ["roadworks", "roller", "baustelle", "compactor"]
+      "tags": [
+        "roadworks",
+        "roller",
+        "baustelle",
+        "compactor"
+      ],
+      "localThumb": "img/fleet/road_roller_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/road_roller_00_front34.jpg",
+          "label": "front34"
+        }
+      ]
     },
     {
       "id": "bauwagen",
@@ -1645,15 +2462,27 @@
       "massKg": 1350,
       "topSpeedKmh": 25,
       "accel0100": null,
-      "lengthM": 4.80,
-      "widthM": 2.20,
-      "heightM": 2.90,
+      "lengthM": 4.8,
+      "widthM": 2.2,
+      "heightM": 2.9,
       "wheelbaseM": null,
       "turningM": null,
       "previewDir": null,
       "manifestId": "bauwagen",
       "lod0Tris": 28764,
-      "tags": ["roadworks", "bauwagen", "baustelle", "trailer"]
+      "tags": [
+        "roadworks",
+        "bauwagen",
+        "baustelle",
+        "trailer"
+      ],
+      "localThumb": "img/fleet/bauwagen_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/bauwagen_00_front34.jpg",
+          "label": "front34"
+        }
+      ]
     },
     {
       "id": "pallet_jack",
@@ -1682,7 +2511,19 @@
       "previewDir": null,
       "manifestId": "pallet_jack",
       "lod0Tris": 13184,
-      "tags": ["warehouse", "cargo", "pallet", "loading"]
+      "tags": [
+        "warehouse",
+        "cargo",
+        "pallet",
+        "loading"
+      ],
+      "localThumb": "img/fleet/pallet_jack_00_front34.jpg",
+      "localGallery": [
+        {
+          "file": "img/fleet/pallet_jack_00_front34.jpg",
+          "label": "front34"
+        }
+      ]
     },
     {
       "id": "moped",
@@ -1696,7 +2537,11 @@
       "engine": "50 cm³ Single-Cylinder",
       "fuel": "petrol",
       "powerPs": 4,
-      "powersPs": [3, 4, 5],
+      "powersPs": [
+        3,
+        4,
+        5
+      ],
       "torqueNm": 8,
       "gearbox": "6-speed Manual / Auto-Clutch / CVT-Style Auto",
       "drivetrain": "RWD Chain",
@@ -1708,11 +2553,19 @@
       "heightM": 1.12,
       "wheelbaseM": 1.26,
       "turningM": 4.6,
-      "speedCaps": { "governed": 45 },
+      "speedCaps": {
+        "governed": 45
+      },
       "previewDir": "generic_motorcycle",
       "manifestId": "motorcycle_650",
       "lod0Tris": 58056,
-      "tags": ["moped", "am", "50cc", "no-motorway"]
+      "tags": [
+        "moped",
+        "am",
+        "50cc",
+        "no-motorway"
+      ],
+      "localThumb": "img/fleet/pd_generic_motorcycle.jpg"
     },
     {
       "id": "motorcycle_125",
@@ -1726,7 +2579,11 @@
       "engine": "125 cm³ Single-Cylinder (11 kW)",
       "fuel": "petrol",
       "powerPs": 15,
-      "powersPs": [11, 13, 15],
+      "powersPs": [
+        11,
+        13,
+        15
+      ],
       "torqueNm": 19,
       "gearbox": "6-speed Manual / Auto-Clutch / Automatic",
       "drivetrain": "RWD Chain",
@@ -1734,14 +2591,19 @@
       "topSpeedKmh": 115,
       "accel0100": 14.5,
       "lengthM": 2.02,
-      "widthM": 0.80,
+      "widthM": 0.8,
       "heightM": 1.16,
       "wheelbaseM": 1.36,
       "turningM": 5.0,
       "previewDir": "generic_motorcycle",
       "manifestId": "motorcycle_650",
       "lod0Tris": 58056,
-      "tags": ["motorcycle", "a1", "125cc"]
+      "tags": [
+        "motorcycle",
+        "a1",
+        "125cc"
+      ],
+      "localThumb": "img/fleet/pd_generic_motorcycle.jpg"
     },
     {
       "id": "motorcycle_35",
@@ -1755,14 +2617,18 @@
       "engine": "500 cm³ Twin (35 kW)",
       "fuel": "petrol",
       "powerPs": 47,
-      "powersPs": [27, 35, 47],
+      "powersPs": [
+        27,
+        35,
+        47
+      ],
       "torqueNm": 48,
       "gearbox": "6-speed Manual / Auto-Clutch / Automatic",
       "drivetrain": "RWD Chain",
       "massKg": 265,
       "topSpeedKmh": 178,
       "accel0100": 5.4,
-      "lengthM": 2.10,
+      "lengthM": 2.1,
       "widthM": 0.83,
       "heightM": 1.18,
       "wheelbaseM": 1.41,
@@ -1770,7 +2636,12 @@
       "previewDir": "generic_motorcycle",
       "manifestId": "motorcycle_650",
       "lod0Tris": 58056,
-      "tags": ["motorcycle", "a2", "35kw"]
+      "tags": [
+        "motorcycle",
+        "a2",
+        "35kw"
+      ],
+      "localThumb": "img/fleet/pd_generic_motorcycle.jpg"
     },
     {
       "id": "motorcycle_650",
@@ -1784,7 +2655,13 @@
       "engine": "650 cm³ High-Revving Petrol (9500 rpm)",
       "fuel": "petrol",
       "powerPs": 95,
-      "powersPs": [48, 68, 95, 120, 150],
+      "powersPs": [
+        48,
+        68,
+        95,
+        120,
+        150
+      ],
       "torqueNm": 64,
       "gearbox": "6-speed Manual / Auto-Clutch / Automatic",
       "drivetrain": "RWD Chain (39° Visual Lean)",
@@ -1793,13 +2670,19 @@
       "accel0100": 3.8,
       "lengthM": 2.15,
       "widthM": 0.85,
-      "heightM": 1.20,
+      "heightM": 1.2,
       "wheelbaseM": 1.45,
       "turningM": 5.4,
       "previewDir": "generic_motorcycle",
       "manifestId": "motorcycle_650",
       "lod0Tris": 58056,
-      "tags": ["motorcycle", "a", "650cc", "sport"]
+      "tags": [
+        "motorcycle",
+        "a",
+        "650cc",
+        "sport"
+      ],
+      "localThumb": "img/fleet/pd_generic_motorcycle.jpg"
     },
     {
       "id": "plane_c172",
@@ -1813,53 +2696,270 @@
       "engine": "Flat-Four Piston Propeller (1.9 m Prop)",
       "fuel": "avgas",
       "powerPs": 160,
-      "powersPs": [100, 116, 160, 180],
+      "powersPs": [
+        100,
+        116,
+        160,
+        180
+      ],
       "torqueNm": null,
       "gearbox": "Fixed-Pitch Prop · 0°/10°/20°/30° Flaps",
       "drivetrain": "Tricycle Gear · Steerable Nose Wheel",
       "massKg": 1000,
       "topSpeedKmh": 295,
       "accel0100": null,
-      "lengthM": 8.20,
-      "widthM": 10.90,
-      "heightM": 2.70,
+      "lengthM": 8.2,
+      "widthM": 10.9,
+      "heightM": 2.7,
       "wheelbaseM": 1.85,
       "turningM": null,
-      "aircraftExtra": { "wingAreaM2": 16.2, "stallCleanKmh": 94, "stallFlapsKmh": 83, "rotateKmh": 101, "cruiseKmh": 202, "vneKmh": 295, "fuelL": 150 },
+      "aircraftExtra": {
+        "wingAreaM2": 16.2,
+        "stallCleanKmh": 94,
+        "stallFlapsKmh": 83,
+        "rotateKmh": 101,
+        "cruiseKmh": 202,
+        "vneKmh": 295,
+        "fuelL": 150
+      },
       "previewDir": "generic_aircraft",
       "manifestId": "plane_c172",
       "lod0Tris": 58539,
-      "tags": ["aircraft", "plane", "ppl", "flight", "autopilot"]
+      "tags": [
+        "aircraft",
+        "plane",
+        "ppl",
+        "flight",
+        "autopilot"
+      ],
+      "localThumb": "img/fleet/pd_generic_aircraft.jpg"
     }
   ],
   "pedestrians": [
-    { "id": "human_male_casual", "lod0Tris": 11860, "role": "civilian" },
-    { "id": "human_male_jacket", "lod0Tris": 13548, "role": "civilian" },
-    { "id": "human_female_coat", "lod0Tris": 13396, "role": "civilian" },
-    { "id": "human_female_dress", "lod0Tris": 11936, "role": "civilian" },
-    { "id": "human_child_hoodie", "lod0Tris": 12852, "role": "civilian" },
-    { "id": "human_senior_coat", "lod0Tris": 13056, "role": "civilian" },
-    { "id": "human_worker_hivis", "lod0Tris": 14440, "role": "roadworks" }
+    {
+      "id": "human_male_casual",
+      "lod0Tris": 11860,
+      "role": "civilian"
+    },
+    {
+      "id": "human_male_jacket",
+      "lod0Tris": 13548,
+      "role": "civilian"
+    },
+    {
+      "id": "human_female_coat",
+      "lod0Tris": 13396,
+      "role": "civilian"
+    },
+    {
+      "id": "human_female_dress",
+      "lod0Tris": 11936,
+      "role": "civilian"
+    },
+    {
+      "id": "human_child_hoodie",
+      "lod0Tris": 12852,
+      "role": "civilian"
+    },
+    {
+      "id": "human_senior_coat",
+      "lod0Tris": 13056,
+      "role": "civilian"
+    },
+    {
+      "id": "human_worker_hivis",
+      "lod0Tris": 14440,
+      "role": "roadworks"
+    }
   ],
   "cutaways": [
-    { "id": "cutaway_manual", "lod0Tris": 34086 },
-    { "id": "cutaway_auto", "lod0Tris": 31748 }
+    {
+      "id": "cutaway_manual",
+      "lod0Tris": 34086
+    },
+    {
+      "id": "cutaway_auto",
+      "lod0Tris": 31748
+    }
   ],
   "graphicsPresets": [
-    { "id": "primitive", "shadows": "off", "viewM": 250, "propDensity": "0%", "facades": false, "propShadows": false, "farViewM": 0, "vehDetail": false, "water": false, "weatherFx": false, "polyhaven": "None", "exp3d": "Never", "pixelCap": "0.75×", "msaa": "Off" },
-    { "id": "verylow", "shadows": "off", "viewM": 350, "propDensity": "0%", "facades": false, "propShadows": false, "farViewM": 0, "vehDetail": false, "water": false, "weatherFx": false, "polyhaven": "None", "exp3d": "Never", "pixelCap": "1.0× (0.6× 3D)", "msaa": "Off" },
-    { "id": "low", "shadows": "off", "viewM": 500, "propDensity": "20%", "facades": false, "propShadows": false, "farViewM": 0, "vehDetail": false, "water": false, "weatherFx": false, "polyhaven": "None", "exp3d": "Never", "pixelCap": "1.0×", "msaa": "Off" },
-    { "id": "medium", "shadows": "near", "viewM": 1250, "propDensity": "80%", "facades": true, "propShadows": false, "farViewM": 8000, "vehDetail": false, "water": false, "weatherFx": false, "polyhaven": "Selective (≤55 m)", "exp3d": "Optional", "pixelCap": "1.0×", "msaa": "Off" },
-    { "id": "high", "shadows": "far", "viewM": 2000, "propDensity": "100%", "facades": true, "propShadows": true, "farViewM": 12000, "vehDetail": false, "water": false, "weatherFx": false, "polyhaven": "Simplified (≤65 m)", "exp3d": "Default ON", "pixelCap": "1.0×", "msaa": "Off" },
-    { "id": "ultra", "shadows": "far", "viewM": 3000, "propDensity": "100%", "facades": true, "propShadows": true, "farViewM": 20000, "vehDetail": true, "water": true, "weatherFx": false, "polyhaven": "Full (30–250 m)", "exp3d": "Default ON", "pixelCap": "User (up to 3×)", "msaa": "User (4× MSAA)" },
-    { "id": "nomercy", "shadows": "far", "viewM": 3000, "propDensity": "100%", "facades": true, "propShadows": true, "farViewM": 20000, "vehDetail": true, "water": true, "weatherFx": true, "polyhaven": "Full (30–250 m)", "exp3d": "Default ON", "pixelCap": "User (up to 3×)", "msaa": "User (4× MSAA)" }
+    {
+      "id": "primitive",
+      "shadows": "off",
+      "viewM": 250,
+      "propDensity": "0%",
+      "facades": false,
+      "propShadows": false,
+      "farViewM": 0,
+      "vehDetail": false,
+      "water": false,
+      "weatherFx": false,
+      "polyhaven": "None",
+      "exp3d": "Never",
+      "pixelCap": "0.75×",
+      "msaa": "Off"
+    },
+    {
+      "id": "verylow",
+      "shadows": "off",
+      "viewM": 350,
+      "propDensity": "0%",
+      "facades": false,
+      "propShadows": false,
+      "farViewM": 0,
+      "vehDetail": false,
+      "water": false,
+      "weatherFx": false,
+      "polyhaven": "None",
+      "exp3d": "Never",
+      "pixelCap": "1.0× (0.6× 3D)",
+      "msaa": "Off"
+    },
+    {
+      "id": "low",
+      "shadows": "off",
+      "viewM": 500,
+      "propDensity": "20%",
+      "facades": false,
+      "propShadows": false,
+      "farViewM": 0,
+      "vehDetail": false,
+      "water": false,
+      "weatherFx": false,
+      "polyhaven": "None",
+      "exp3d": "Never",
+      "pixelCap": "1.0×",
+      "msaa": "Off"
+    },
+    {
+      "id": "medium",
+      "shadows": "near",
+      "viewM": 1250,
+      "propDensity": "80%",
+      "facades": true,
+      "propShadows": false,
+      "farViewM": 8000,
+      "vehDetail": false,
+      "water": false,
+      "weatherFx": false,
+      "polyhaven": "Selective (≤55 m)",
+      "exp3d": "Optional",
+      "pixelCap": "1.0×",
+      "msaa": "Off"
+    },
+    {
+      "id": "high",
+      "shadows": "far",
+      "viewM": 2000,
+      "propDensity": "100%",
+      "facades": true,
+      "propShadows": true,
+      "farViewM": 12000,
+      "vehDetail": false,
+      "water": false,
+      "weatherFx": false,
+      "polyhaven": "Simplified (≤65 m)",
+      "exp3d": "Default ON",
+      "pixelCap": "1.0×",
+      "msaa": "Off"
+    },
+    {
+      "id": "ultra",
+      "shadows": "far",
+      "viewM": 3000,
+      "propDensity": "100%",
+      "facades": true,
+      "propShadows": true,
+      "farViewM": 20000,
+      "vehDetail": true,
+      "water": true,
+      "weatherFx": false,
+      "polyhaven": "Full (30–250 m)",
+      "exp3d": "Default ON",
+      "pixelCap": "User (up to 3×)",
+      "msaa": "User (4× MSAA)"
+    },
+    {
+      "id": "nomercy",
+      "shadows": "far",
+      "viewM": 3000,
+      "propDensity": "100%",
+      "facades": true,
+      "propShadows": true,
+      "farViewM": 20000,
+      "vehDetail": true,
+      "water": true,
+      "weatherFx": true,
+      "polyhaven": "Full (30–250 m)",
+      "exp3d": "Default ON",
+      "pixelCap": "User (up to 3×)",
+      "msaa": "User (4× MSAA)"
+    }
   ],
   "tuningEngines": [
-    { "id": "stock", "powerNote": "Base spec", "torqueNote": "Base spec", "rpmBonus": "0", "massDelta": "+0 kg", "awd": false },
-    { "id": "stage1", "powerNote": "+22%", "torqueNote": "×1.22 curve", "rpmBonus": "+0 rpm", "massDelta": "+0 kg", "awd": false },
-    { "id": "stage2", "powerNote": "+42%", "torqueNote": "×1.42 curve", "rpmBonus": "+300 rpm", "massDelta": "+0 kg", "awd": false },
-    { "id": "stage3", "powerNote": "+72%", "torqueNote": "×1.72 curve", "rpmBonus": "+650 rpm", "massDelta": "+0 kg", "awd": true },
-    { "id": "w8_40", "powerNote": "275 PS @ 6000 rpm", "torqueNote": "370 N·m @ 2750 rpm", "rpmBonus": "6850 rpm redline", "massDelta": "+125 kg", "awd": true },
-    { "id": "w8_biturbo", "powerNote": "460 PS", "torqueNote": "610 N·m @ 3400 rpm", "rpmBonus": "7250 rpm redline", "massDelta": "+155 kg", "awd": true }
-  ]
+    {
+      "id": "stock",
+      "powerNote": "Base spec",
+      "torqueNote": "Base spec",
+      "rpmBonus": "0",
+      "massDelta": "+0 kg",
+      "awd": false
+    },
+    {
+      "id": "stage1",
+      "powerNote": "+22%",
+      "torqueNote": "×1.22 curve",
+      "rpmBonus": "+0 rpm",
+      "massDelta": "+0 kg",
+      "awd": false
+    },
+    {
+      "id": "stage2",
+      "powerNote": "+42%",
+      "torqueNote": "×1.42 curve",
+      "rpmBonus": "+300 rpm",
+      "massDelta": "+0 kg",
+      "awd": false
+    },
+    {
+      "id": "stage3",
+      "powerNote": "+72%",
+      "torqueNote": "×1.72 curve",
+      "rpmBonus": "+650 rpm",
+      "massDelta": "+0 kg",
+      "awd": true
+    },
+    {
+      "id": "w8_40",
+      "powerNote": "275 PS @ 6000 rpm",
+      "torqueNote": "370 N·m @ 2750 rpm",
+      "rpmBonus": "6850 rpm redline",
+      "massDelta": "+125 kg",
+      "awd": true
+    },
+    {
+      "id": "w8_biturbo",
+      "powerNote": "460 PS",
+      "torqueNote": "610 N·m @ 3400 rpm",
+      "rpmBonus": "7250 rpm redline",
+      "massDelta": "+155 kg",
+      "awd": true
+    }
+  ],
+  "worldMetrics": {
+    "landmarksTotal": 508,
+    "landmarkGlbs": 504,
+    "landmarkDecals": 2,
+    "baunatalLandmarks": 93,
+    "kasselLandmarks": 66,
+    "northHesseLandmarks": 349,
+    "spanKm": "115 × 99 km",
+    "maxRadiusM": 5000,
+    "vramBudgetMb": 192,
+    "vramDedupFactor": "5.5×",
+    "macroCellKm": "16 × 16 km",
+    "eurasiaEastDeg": "82.5° E",
+    "eurasiaSpanKm": "5,500+ km",
+    "inGameLanguages": 28
+  }
 }

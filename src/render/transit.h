@@ -20,6 +20,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "engine/engine.h"
@@ -175,6 +176,13 @@ class TransitScene {
   };
   struct TrackView {
     std::shared_ptr<Group> root;
+    bool wired = false;
+    bool wireMessenger = false;
+    std::vector<float> wirePts;
+    struct MastSpot {
+      double x, y, z, yaw;
+    };
+    std::vector<MastSpot> masts;
     struct Signal {
       std::shared_ptr<TramSignal> head;
       int sc;
@@ -211,6 +219,7 @@ class TransitScene {
   void dropPlace(PlaceView& v);
   TrackView buildTrack(int i);
   void dropTrack(TrackView& t);
+  void rebuildMergedTracks(double x, double z);
   void arrive(PlaceView& v, int i, double time, bool already);
   std::vector<Door> openDoors(const PlaceView& v, const std::vector<const TrafficCar*>& buses) const;
   std::vector<std::array<double, 2>> tramDoors(const RailVehicle& rv, int sideMode = 1) const;
@@ -230,6 +239,15 @@ class TransitScene {
   double boardMinute = -1;
   bool primitive_ = false;
   std::vector<StopPlace*> near;
+  std::unordered_set<int> placeIds_;
+  std::unordered_set<int> trackIds_;
+  double lastScanX_ = 1e18;
+  double lastScanZ_ = 1e18;
+  bool scanDirty_ = true;
+  bool tracksDirty_ = false;
+  int tracksDirtyFrames_ = 0;
+  std::shared_ptr<LineSegments> mergedWire_;
+  std::shared_ptr<InstancedMesh> mergedMasts_;
 };
 
 }  // namespace fs

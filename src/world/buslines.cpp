@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/buslines.ts @ v1.7.7
+/**
+ * Implementation of `BusLines` (`world/buslines.h`): delta-way expansion, stop sorting by
+ * `(wayIndex k, metres m)`, return-line (`back`) pointer linking over pointer-stable `own_`,
+ * two-pass counting-sort construction of the CSR way->line inverted index (`start_`, `refLine_`,
+ * `refK_`), binary-search `stopsOn()`, and build-validated async loaders.
+ */
 #include "world/buslines.h"
 
 #include <algorithm>

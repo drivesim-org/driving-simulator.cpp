@@ -341,16 +341,249 @@ void testRendererClipmapClodsAndCoating() {
   CHECK(rigVis != nullptr, "Progressive mud coating applied cleanly to off-road rig");
 }
 
+void testMudRunnerWinchSaplingSnorkelAndMultiAxle() {
+  std::printf("7. MudRunner multi-point winch, sapling uprooting, snorkel hydro-lock & 6x6/8x8 bogie physics\n");
+
+  // A. Multi-point winch socket auto-selection + overturned side-rail righting torque
+  OffroadSession sess;
+  sess.start("mud_taiga", "offroad_6x6", 0.0, 0.0, 0.0);
+  const OffroadRigDef* r6 = findOffroadRig("offroad_6x6");
+  Vehicle v(r6->spec, sess.terrain);
+  v.teleport(sess.terrain.spawnX, sess.terrain.spawnY + 0.15, sess.terrain.spawnZ, 0.0);
+  v.resetDrivetrain(true);
+  v.awdActive = true;
+  v.diffLock = true;
+  v.lowRange = true;
+
+  // Normal forward gear attaches FRONT bumper
+  const bool attachedFront = sess.toggleWinch(v);
+  CHECK(attachedFront && sess.winch.socket == WinchSocket::Front,
+        "Normal forward gear auto-attaches FRONT winch socket");
+  sess.toggleWinch(v);  // detach
+
+  // Reverse gear attaches REAR bumper (place a rear anchor cleanly if needed)
+  sess.terrain.anchors.push_back(WinchAnchor{v.pos[0] + 1.5, v.pos[1], v.pos[2] + 11.0, "boulder", 65000.0, false, false, 0.0});
+  v.gear = -1;
+  const bool attachedRear = sess.toggleWinch(v);
+  CHECK(attachedRear && sess.winch.socket == WinchSocket::Rear,
+        "Reverse gear auto-attaches REAR winch socket");
+  sess.toggleWinch(v);
+  v.gear = 1;
+
+  // Overturned rig (upright < 0.72) auto-attaches upper SIDE roll-rail and applies real righting impulse!
+  sess.terrain.anchors.push_back(WinchAnchor{v.pos[0] - 10.0, v.pos[1], v.pos[2], "boulder", 65000.0, false, false, 0.0});
+  sess.terrain.anchors.push_back(WinchAnchor{v.pos[0] + 10.0, v.pos[1], v.pos[2], "boulder", 65000.0, false, false, 0.0});
+  v.upright = 0.45;
+  const bool attachedSide = sess.toggleWinch(v);
+  CHECK(attachedSide && (sess.winch.socket == WinchSocket::Left || sess.winch.socket == WinchSocket::Right),
+        "Tipped truck auto-attaches SIDE recovery rail (%s)", winchSocketName(sess.winch.socket));
+  sess.toggleWinch(v);
+  v.upright = 1.0;
+
+  // B. Root-snapping young sapling under heavy winch tension (>16 kN)
+  sess.terrain.anchors.clear();
+  sess.terrain.anchors.push_back(WinchAnchor{v.pos[0], v.pos[1], v.pos[2] - 10.0, "sapling", 16000.0, true, false, 0.0});
+  CHECK(sess.attachWinchSocket(v, WinchSocket::Front), "Winch attaches cleanly to young sapling");
+  bool sawUproot = false;
+  for (int i = 0; i < 45; i++) {
+    sess.step(v, true, 0.03, nullptr);
+    if (sess.winch.lastSnapUprooted) {
+      sawUproot = true;
+      break;
+    }
+  }
+  CHECK(sawUproot && sess.saplingsUprootedTotal == 1 && !sess.winch.attached && sess.terrain.anchors[0].uprooted,
+        "Overloaded young sapling bends & uproots cleanly, releasing cable (uprooted=%d)", sess.saplingsUprootedTotal);
+  CHECK(!sess.attachWinchSocket(v, WinchSocket::Front), "Uprooted sapling cannot be re-attached");
+
+  // C. True 6x6 / 8x8 middle-axle bogie driven thrust & deep-rut steering resistance
+  v.teleport(sess.terrain.spawnX, sess.terrain.spawnY + 0.1, sess.terrain.spawnZ - 6.0, 0.0);
+  v.resetDrivetrain(true);
+  v.awdActive = true;
+  v.diffLock = true;
+  v.lowRange = true;
+  double maxBogieThrust = 0.0;
+  for (int i = 0; i < 40; i++) {
+    v.step(0.025, {.steer = 0.45, .throttle = 0.9, .gear = 1});
+    sess.step(v, false, 0.025, nullptr);
+    maxBogieThrust = std::max(maxBogieThrust, sess.middleAxleThrustN);
+  }
+  CHECK(maxBogieThrust > 1500.0, "6x6 middle-axle bogie delivers genuine driven mud thrust (%.0f N)", maxBogieThrust);
+
+  // D. Authentic snorkel water ingress & hydro-lock engine stall (short 4x4 snorkel stalls in 2.2 m deep water)
+  OffroadSession wSess;
+  wSess.start("frozen_river", "offroad_4x4", 0.0, 0.0, 0.0);
+  const OffroadRigDef* r4 = findOffroadRig("offroad_4x4");
+  Vehicle v4(r4->spec, wSess.terrain);
+  // Deepen river cell directly under truck so water exceeds 1.68 m snorkel height
+  v4.teleport(wSess.terrain.spawnX, wSess.terrain.spawnY + 0.1, wSess.terrain.spawnZ, 0.0);
+  v4.resetDrivetrain(true);
+  int gx = 0, gz = 0;
+  wSess.terrain.inGrid(v4.pos[0], v4.pos[2], gx, gz);
+  for (int dz = -2; dz <= 2; dz++) {
+    for (int dx = -2; dx <= 2; dx++) {
+      auto& cell = wSess.terrain.cellAt(std::clamp(gx + dx, 0, OffroadTerrain::GRID_N - 1),
+                                        std::clamp(gz + dz, 0, OffroadTerrain::GRID_N - 1));
+      cell.surface = OffroadSurface::RiverBed;
+      cell.waterY = static_cast<float>(v4.pos[1] + 2.2);
+      cell.iceIntegrity = 0.0f;
+    }
+  }
+  for (int i = 0; i < 80; i++) {
+    v4.step(0.03, {.throttle = 0.3, .gear = 1});
+    wSess.step(v4, false, 0.03, nullptr);
+  }
+  CHECK(wSess.intakeWaterRatio > 1.0 && wSess.hydroLocked && !v4.engineRunning,
+        "Submerged snorkel causes authentic hydro-lock stall (ratio=%.2f, hydroLocked=%d)",
+        wSess.intakeWaterRatio, wSess.hydroLocked ? 1 : 0);
+  wSess.drainEngineWater();
+  CHECK(!wSess.hydroLocked && wSess.waterDamage == 0.0, "drainEngineWater() cleanly recovers hydro-locked engine");
+}
+
+void testTirePressureWinchCycleWakesSaplingAndDelivery() {
+  std::printf("8. CTIS tire air-down (0.9/2.4 bar), winch cycling, wading wakes, sapling visuals & timber delivery\n");
+
+  // A. CTIS Tire Pressure Air-Down reduces mud sinkage (~28%) and boosts soft-ground grip (+22%)
+  OffroadSession sHigh, sLow;
+  sHigh.start("mud_taiga", "offroad_6x6", 0.0, 0.0, 0.0);
+  sLow.start("mud_taiga", "offroad_6x6", 0.0, 0.0, 0.0);
+  CHECK(!sHigh.lowTirePressure && std::abs(sHigh.tirePressureBar - 2.4) < 1e-3,
+        "Default CTIS tire pressure is HIGH 2.4 bar");
+  CHECK(sLow.toggleTirePressure() && std::abs(sLow.tirePressureBar - 0.9) < 1e-3,
+        "toggleTirePressure() airs tires down to LOW 0.9 bar");
+
+  double mx = 0.0, mz = 0.0;
+  findSurfacePoint(sHigh.terrain, OffroadSurface::Mud, mx, mz);
+  sHigh.terrain.recenterVoxelWindow(mx, mz, true);
+  sLow.terrain.recenterVoxelWindow(mx, mz, true);
+
+  GroundSample gsHigh{}, gsLow{};
+  sHigh.terrain.sample(mx, mz, 0.0, gsHigh);
+  sLow.terrain.sample(mx, mz, 0.0, gsLow);
+  CHECK(gsLow.grip > gsHigh.grip * 1.18,
+        "Aired-down 0.9 bar tires boost soft-mud grip (+22%%: %.3f vs %.3f)", gsLow.grip, gsHigh.grip);
+
+  const OffroadRigDef* r6 = findOffroadRig("offroad_6x6");
+  Vehicle vHigh(r6->spec, sHigh.terrain), vLow(r6->spec, sLow.terrain);
+  const double my = sHigh.terrain.voxelSurfaceY(mx, mz);
+  vHigh.teleport(mx, my + 0.12, mz, 0.0);
+  vLow.teleport(mx, my + 0.12, mz, 0.0);
+  vHigh.resetDrivetrain(true);
+  vLow.resetDrivetrain(true);
+  vHigh.awdActive = vLow.awdActive = true;
+  vHigh.diffLock = vLow.diffLock = true;
+  vHigh.lowRange = vLow.lowRange = true;
+  double maxRutHigh = 0.0, maxRutLow = 0.0;
+  for (int i = 0; i < 45; i++) {
+    vHigh.step(0.025, {.throttle = 0.85, .gear = 1});
+    vLow.step(0.025, {.throttle = 0.85, .gear = 1});
+    sHigh.step(vHigh, false, 0.025, nullptr);
+    sLow.step(vLow, false, 0.025, nullptr);
+    maxRutHigh = std::max(maxRutHigh, sHigh.maxRutDepth);
+    maxRutLow = std::max(maxRutLow, sLow.maxRutDepth);
+  }
+  CHECK(maxRutLow < maxRutHigh * 0.86,
+        "Aired-down 0.9 bar tires dig noticeably shallower ruts in mud (low=%.3f m vs high=%.3f m)",
+        maxRutLow, maxRutHigh);
+
+  // B. Interactive winch socket cycling (Front -> Rear -> Left -> Right) + bestReachableAnchor highlight
+  OffroadSession cyc;
+  cyc.start("mud_taiga", "offroad_4x4", 0.0, 0.0, 0.0);
+  const OffroadRigDef* r4 = findOffroadRig("offroad_4x4");
+  Vehicle vc(r4->spec, cyc.terrain);
+  vc.teleport(cyc.terrain.spawnX, cyc.terrain.spawnY + 0.15, cyc.terrain.spawnZ, 0.0);
+  vc.resetDrivetrain(true);
+  cyc.terrain.anchors.clear();
+  cyc.terrain.anchors.push_back(WinchAnchor{vc.pos[0], vc.pos[1], vc.pos[2] - 10.0, "tree", 45000.0, false, false, 0.0});
+  cyc.terrain.anchors.push_back(WinchAnchor{vc.pos[0], vc.pos[1], vc.pos[2] + 10.0, "boulder", 65000.0, false, false, 0.0});
+  cyc.terrain.anchors.push_back(WinchAnchor{vc.pos[0] - 10.0, vc.pos[1], vc.pos[2], "sapling", 16000.0, true, false, 0.0});
+  cyc.terrain.anchors.push_back(WinchAnchor{vc.pos[0] + 10.0, vc.pos[1], vc.pos[2], "tree", 45000.0, false, false, 0.0});
+  CHECK(cyc.bestReachableAnchor(vc) >= 0, "bestReachableAnchor() locates reachable target before attaching");
+  CHECK(cyc.attachWinchSocket(vc, WinchSocket::Front) && cyc.winch.socket == WinchSocket::Front,
+        "Winch attaches to Front socket");
+  CHECK(cyc.cycleWinchAnchor(vc) && cyc.winch.socket == WinchSocket::Rear,
+        "cycleWinchAnchor() advances Front -> Rear");
+  CHECK(cyc.cycleWinchAnchor(vc) && cyc.winch.socket == WinchSocket::Left,
+        "cycleWinchAnchor() advances Rear -> Left");
+  CHECK(cyc.cycleWinchAnchor(vc) && cyc.winch.socket == WinchSocket::Right,
+        "cycleWinchAnchor() advances Left -> Right");
+
+  // C. Visual sapling uprooting (exposed root ball), live 2D water wading wakes & delivery station props
+  OffroadRenderer ren;
+  ren.build(cyc);
+  CHECK(ren.saplingVisualCount() >= 1, "OffroadRenderer creates live animatable sapling visual (count=%d)", ren.saplingVisualCount());
+  CHECK(ren.deliveryStationPropCount() >= 20,
+        "Timber Loading Bay & Sawmill Delivery props built cleanly (props=%d)", ren.deliveryStationPropCount());
+  // Overload & uproot sapling anchor #2 visually
+  CHECK(cyc.attachWinchSocket(vc, WinchSocket::Left), "Attached winch to roadside sapling");
+  for (int i = 0; i < 60; i++) {
+    cyc.step(vc, true, 0.03, nullptr);
+    ren.update(cyc, vc, {}, 0.03, i * 0.03);
+  }
+  CHECK(ren.uprootedSaplingVisuals() >= 1,
+        "Uprooted sapling tips onto mud with visible exposed root ball (uprootedVis=%d)", ren.uprootedSaplingVisuals());
+
+  // Trigger live 2D water wading wake waves (>8 cm water depth while moving)
+  cyc.currentWaterDepth = 0.48;
+  cyc.terrain.lastWaterSurfaceY = vc.pos[1] - 0.15;
+  vc.vel[2] = -2.6;
+  vc.speed = 2.6;
+  for (int i = 0; i < 4; i++) vc.wheels[static_cast<size_t>(i)].hy = vc.pos[1] - 0.10;
+  for (int i = 0; i < 12; i++) {
+    ren.update(cyc, vc, {}, 0.05, 2.0 + i * 0.05);
+  }
+  CHECK(ren.activeWakes() >= 2, "Wading spawns dynamic 2D bow-foam V-wakes & tire ripples (active=%d)", ren.activeWakes());
+
+  // D. Authentic Timber Loading Bay -> Hazard -> Sawmill Delivery stage progression & fuel load burn
+  OffroadSession dlv;
+  dlv.start("mud_taiga", "offroad_6x6", 0.0, 0.0, 0.0);
+  CHECK(dlv.terrain.stages.size() == 3 && dlv.terrain.stages[0].id == "loading" && dlv.terrain.stages[2].id == "delivery",
+        "mud_taiga defines 3 authentic timber delivery stages (%s -> %s -> %s)",
+        dlv.terrain.stages[0].label.c_str(), dlv.terrain.stages[1].label.c_str(), dlv.terrain.stages[2].label.c_str());
+
+  Vehicle vd(r6->spec, dlv.terrain);
+  vd.teleport(mx, my + 0.12, mz, 0.0);
+  vd.resetDrivetrain(true);
+  vd.awdActive = true;
+  vd.diffLock = true;
+  vd.lowRange = true;
+  const double fuelBefore = dlv.fuelLiters;
+  for (int i = 0; i < 60; i++) {
+    vd.step(0.025, {.throttle = 0.92, .gear = 1});
+    dlv.step(vd, false, 0.025, nullptr);
+  }
+  CHECK(dlv.fuelBurnLph > 18.0 && dlv.fuelLiters < fuelBefore - 0.01,
+        "Heavy AWD/LOW mud hauling burns realistic diesel fuel (burn=%.1f L/h, spent=%.3f L)",
+        dlv.fuelBurnLph, fuelBefore - dlv.fuelLiters);
+
+  // Visit Stage 0 (Timber Loading Bay -> loads cargo & refuels), Stage 1 (Ford), Stage 2 (Sawmill -> completes!)
+  const double lowFuel = dlv.fuelCapacityL * 0.5;
+  dlv.fuelLiters = lowFuel;
+  vd.teleport(dlv.terrain.stages[0].pos[0], dlv.terrain.stages[0].pos[1] + 0.1, dlv.terrain.stages[0].pos[2], 0.0);
+  dlv.step(vd, false, 0.05, nullptr);
+  CHECK(dlv.cargoLoaded && dlv.nextCheckpoint == 1 && dlv.onRefuelPad && dlv.fuelLiters > lowFuel,
+        "Timber Loading Bay loads cargo, advances stage & refuels on pad (fuel=%.1f L)", dlv.fuelLiters);
+
+  vd.teleport(dlv.terrain.stages[1].pos[0], dlv.terrain.stages[1].pos[1] + 0.1, dlv.terrain.stages[1].pos[2], 0.0);
+  dlv.step(vd, false, 0.05, nullptr);
+  vd.teleport(dlv.terrain.stages[2].pos[0], dlv.terrain.stages[2].pos[1] + 0.1, dlv.terrain.stages[2].pos[2], 0.0);
+  dlv.step(vd, false, 0.05, nullptr);
+  CHECK(dlv.missionComplete && dlv.nextCheckpoint == 3,
+        "Reaching Taiga Sawmill Delivery completes authentic delivery mission");
+}
+
 }  // namespace
 
 int main() {
-  std::printf("=== DriveSim 3.0.0 Off-Road Voxel Mud & Dynamic River Ice v2 Tests ===\n");
+  std::printf("=== DriveSim 3.0.0 Off-Road Voxel Mud & Dynamic River Ice v4 Tests ===\n");
   testVolumeConservationAndDualTrackRelief();
   testPersistentWorldChunksReload();
   testSlipDependentDiggingAndCompaction();
   testBellyDragAndHighCentering();
   testVoronoiRiverIceFractureAndBuoyancy();
   testRendererClipmapClodsAndCoating();
+  testMudRunnerWinchSaplingSnorkelAndMultiAxle();
+  testTirePressureWinchCycleWakesSaplingAndDelivery();
   std::printf("=== Results: %d passed, %d failed ===\n", gPassed, gFailed);
   return gFailed == 0 ? 0 : 1;
 }

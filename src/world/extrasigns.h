@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/extrasigns.ts @ v1.7.7
 /**
- * The signs a map was built without, and the rules of the signs that hold
- * only at certain times (signs.json.gz, made by tools/build-signs.ts from
- * OpenStreetMap and the map).
+ * Supplemental post-build traffic sign posts (`ExtraSigns`) and time-/weather-conditional
+ * speed-limit/closure rules (`TimedRules`) loaded from `signs.json.gz` (`tools/build-signs.ts`).
  *
- * The posts are the town signs that were missing (where a road leads into a
- * town at a junction, on the small roads into a town), the signs that are
- * mapped in OpenStreetMap beside the road, the plates with a time ("22–6
- * h") – each in the tile it stands in, in the shape the tiles carry their
- * own posts (src/world/tilefmt.ts SignPost).  A post marked `r` takes the
- * place of the plates of the tile's own post that stands there.  The game
- * adds them to each tile as it is loaded.
+ * Pipeline role & callers (3 source files + 3 tests):
+ * - Loaded by `game/game.cpp` (`loadExtraSigns()`), merged into each tile's `SignPost` list
+ *   prior to editor patch application (`mergeInto`, then re-draped onto final road/terrain
+ *   height via `stand`), and queried per frame by the rule monitor via `sim/hooks.h`.
  *
- * The rules: a speed limit, a road shut to motor vehicles or to lorries –
- * each on one road of the map, in one direction or both, at the times the
- * plate says (src/sim/signtime.ts).  `TimedRules` tells the rule monitor
- * what holds now, by the game's clock.
- *
- * The file belongs to one build of the map (the roads are numbered in it):
- * made for another one, it is left alone.  The game works without it.
+ * Invariants & edge cases:
+ * - Build-version gate: `loadExtraSigns()` rejects any `signs.json.gz` whose `v != 1` or
+ *   `map != world.meta.generated` because `TimedRuleJson::e` references build-specific edge IDs.
+ * - Replacement posts (`r != 0`): overwrite plate codes of an existing tile post within 0.6 m
+ *   in XZ rather than spawning a duplicate pole; newly added posts receive editor IDs starting
+ *   at `ED_EXTRA_SIGN` (`1,000,000`) and clamp ground-draping delta to `< 6 m` (bridge safety).
+ * - `TimedRules` caches `SignTime` for 1 second (`|ms - atMs| < 1000`) and returns the lowest
+ *   active limit across matching general (`max`) and >3.5 t HGV (`hgvMax`) time/wet rules.
  */
 #pragma once
 

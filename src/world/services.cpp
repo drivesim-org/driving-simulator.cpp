@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/services.ts @ v1.7.7
+/**
+ * Implementation of `fs::svc` (`world/services.h`): fuel catalog & 3-tier `priceAt()`
+ * (editor fixed override -> live Tankerkonig + offset -> deterministic FNV-1a +/-4 ct/L
+ * station variance), Andrew's monotone-chain `convexHull()` + minimum-area `minRect()`,
+ * canopy/wash planners (`planCanopy`, `planWash`), vehicle docking (`pumpBeside`, `inBay`),
+ * and 250 m `ServiceIndex`.
+ */
 #include "world/services.h"
 
 #include <algorithm>
@@ -136,6 +143,13 @@ std::function<std::optional<std::array<double, 3>>(const std::string& osm, doubl
 }
 // --- 2.6.x lane editor: end ---
 
+/**
+ * Resolve per-litre (or per-kg for CNG) fuel price in EUR with 3-tier precedence:
+ * 1. Editor fixed-price hook (`fixedPriceHook`) — overrides everything verbatim.
+ * 2. Live Tankerkonig price (`fuelPrices().priceAt`) + editor `priceOffsetHook`, rounded to 0.1 ct.
+ * 3. Generic German baseline (`FUELS[fuel].price`) perturbed deterministically by +/- 4 ct/L
+ *    via 32-bit FNV-1a hash of the station's OSM ID + editor `priceOffsetHook`.
+ */
 double priceAt(const std::string& osm, std::optional<double> x, std::optional<double> z, const std::string& fuel) {
   // (2.2: a price a patch of the world editor set for this station holds before any other)
   if (const auto& fixed = fixedPriceHook()) {
@@ -197,6 +211,11 @@ std::vector<double> convexHull(const std::vector<double>& pts) {
   return flat;
 }
 
+/**
+ * Compute the minimum-area oriented bounding rectangle (`Rect`) enclosing `ring` by running
+ * Andrew's monotone-chain `convexHull()` and projecting all hull vertices onto each hull edge
+ * frame (`O(H^2)`). Swaps axes if needed so `len >= wid` along unit vector `(ux, uz)`.
+ */
 Rect minRect(const std::vector<double>& ring) {
   const std::vector<double> h = convexHull(ring);
   const size_t n = h.size() / 2;

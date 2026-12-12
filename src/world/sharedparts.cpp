@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Implementation of `SharedParts` lazy tar-index/seek reader (`sharedPartsOnDisk`,
+ * `sharedPartsInMemory`), `SharedPartsFiles` fallback `MapFiles` adapter, and `map-assets`
+ * index/range-table writers (`assetsIndexEntry`, `partRangeIndex`, `enterRegionPart`).
+ */
 #include "world/sharedparts.h"
 
 #include <algorithm>

@@ -8,6 +8,7 @@
 #include <numeric>
 
 #include "audio/audio.h"
+#include "audio/soundscape300.h"
 #include "game/settings.h"
 #include "input/input.h"
 #include "platform/intl.h"
@@ -432,7 +433,8 @@ std::optional<std::string> CraneWork::toggle(Vehicle& v, bool handbrake) {
     // (the crane's hydraulics run off the engine: started from the crane's controls if it stood)
     if (!v.engineRunning) v.resetDrivetrain(true);
     setOperating(true);
-    host_.audio->click("door");
+    if (host_.soundscape) host_.soundscape->playDoor(true, true);
+    else host_.audio->click("door");
     return std::nullopt;
   }
   if (crane.load) return no("craneTip.loadOn");
@@ -441,7 +443,8 @@ std::optional<std::string> CraneWork::toggle(Vehicle& v, bool handbrake) {
   setOperating(false);
   own_.clear();
   colliders();
-  host_.audio->click("door");
+  if (host_.soundscape) host_.soundscape->playDoor(false, true);
+  else host_.audio->click("door");
   return std::nullopt;
 }
 
@@ -541,19 +544,42 @@ void CraneWork::work(double dt, Vehicle& v) {
     l->y = h.y - crane.drop();
   }
   carryLoads();
-  if (ev.hit > 0.25) host_.audio->click(ev.hit > 0.8 ? "crash" : "bump");
-  if (ev.landed > 0.3) host_.audio->click("bump");
+  if (ev.hit > 0.25) {
+    if (host_.soundscape) host_.soundscape->playCraneCargoHit(ev.hit);
+    else host_.audio->click(ev.hit > 0.8 ? "crash" : "bump");
+  }
+  if (ev.landed > 0.3) {
+    if (host_.soundscape) host_.soundscape->playCraneCargoHit(ev.landed * 0.65);
+    else host_.audio->click("bump");
+  }
   // the engine works the crane's hydraulics: it revs with what is moved (the tower crane's drives are electric)
+  const double outAct = (ctl.beams != 0 || ctl.jacks != 0 || ctl.level) ? 0.8 : 0.0;
   if (type != "tower") {
     const double act = std::min(1.0, std::abs(ctl.lx) + std::abs(ctl.ly) + std::abs(ctl.rx) + std::abs(ctl.ry) + (ctl.beams != 0 || ctl.jacks != 0 || ctl.level ? 0.6 : 0));
     v.rpm += (v.spec.idleRpm * (1 + act * 1.1) - v.rpm) * std::min(1.0, dt * 3);
   }
-  // the limiter's warning: a beep now and then from 90 %, quickly once it cuts off
+  if (host_.soundscape && host_.audio) {
+    CraneAudio300 ca;
+    ca.active = true;
+    ca.isTower = (type == "tower");
+    ca.inside = true;
+    ca.slewCmd = cmd.slew;
+    ca.hoistCmd = cmd.hoist;
+    ca.boomCmd = cmd.boom;
+    ca.teleCmd = cmd.tele;
+    ca.outriggerAct = outAct;
+    ca.loadTensionKn = crane.tension / 1000.0;
+    ca.lmiRatio = crane.lmi.ratio;
+    ca.padsDown = crane.padsDown(world_);
+    host_.soundscape->updateCrane(host_.audio->context(), host_.audio->masterGain(), ca, dt);
+  }
+  // the limiter's warning: dual-tone LMI cab buzzer from 90 %, rapid warble once it cuts off
   const Lmi& lmi = crane.lmi;
   if (lmi.warn || lmi.stop) {
     beepT_ -= dt;
     if (beepT_ <= 0) {
-      host_.audio->click("beep");
+      if (host_.soundscape) host_.soundscape->playCraneLmiAlarm(lmi.stop);
+      else host_.audio->click("beep");
       beepT_ = lmi.stop ? 0.35 : 1.1;
     }
   } else
@@ -656,7 +682,8 @@ void CraneWork::attach() {
       if (bed && std::abs(l->y - bed->y) < 0.1 && std::abs(cx) <= B.hw && cz >= B.z0 && cz <= B.z1) l->bed = BedPlace{.x = cx, .z = cz, .yaw = l->yaw - veh_.yaw};
     }
     refreshBoxes();
-    audio.click("clack");
+    if (host_.soundscape) host_.soundscape->playCraneHook(false);
+    else audio.click("clack");
     return;
   }
   WorldLoad* l = t->reachable(CranePoint{c.hook.x, c.hook.y, c.hook.z}, c.spec.hookDrop);
@@ -673,7 +700,8 @@ void CraneWork::attach() {
   l->hooked = true;
   c.attach(HookLoad{.id = l->id, .t = l->def.t, .hx = l->def.hx, .hy = l->def.hy, .hz = l->def.hz, .sling = l->def.sling, .yaw = l->yaw, .area = l->def.area}, l->x, l->y + 2 * l->def.hy, l->z);
   refreshBoxes();
-  audio.click("clack");
+  if (host_.soundscape) host_.soundscape->playCraneHook(true);
+  else audio.click("clack");
 }
 
 // ---------------------------------------------------------------------------- what is shown

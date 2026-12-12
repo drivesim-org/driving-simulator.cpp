@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * @file src/sim/vehicle/carmodels.cpp
+ * @brief Parametric synthesis of `VehicleSpec` physics sheets from real-world
+ *        1990s/2000s car datasheets and static catalog construction.
+ */
 #include "sim/vehicle/carmodels.h"
 
 #include <algorithm>
@@ -12,7 +17,10 @@ namespace fs {
 
 namespace {
 
-/** an engine as a data sheet gives it: rated power (kW) at its speed, the most torque (N·m) at its speed, the cut-off */
+/**
+ * Datasheet engine anchor parameters used to synthesize a full-throttle torque curve.
+ * Units: `kw` (kW), `powerRpm` / `torqueRpm` / `limiter` (rpm), `nm` (N*m).
+ */
 struct Engine {
   double kw = 0;
   double powerRpm = 0;
@@ -23,9 +31,16 @@ struct Engine {
 };
 
 /**
- * A full-throttle curve through the data sheet's two points: the torque rising to its most at `torqueRpm`, falling to
- * the rated power's torque at `powerRpm`, a little less power up to the cut-off, nothing 500 rpm beyond it.  A petrol
- * engine pulls about half its torque at a standstill, a diesel less (its turbo is not yet awake).
+ * Synthesizes a piecewise-linear `[rpm, torque (N*m)]` full-throttle curve from
+ * two datasheet anchor points (peak torque and rated power).
+ *
+ * Derived points:
+ *  - Torque at rated power: `T(powerRpm) = 1000 * kw / (powerRpm * pi / 30)` (N*m).
+ *  - Torque at fuel-cut limiter: `0.93 * 1000 * kw / (limiter * pi / 30)` (N*m),
+ *    then drops linearly to `0` at `limiter + 500 rpm`.
+ *  - Petrol engines start at `0.50 * nm` at 0 rpm and rise smoothly to `torqueRpm`.
+ *  - Turbo-diesels start lower (`0.40 * nm`, pre-boost) and hold a 400 rpm peak
+ *    torque plateau `[torqueRpm, torqueRpm + 400]`.
  */
 std::vector<std::array<double, 2>> curveOf(const Engine& e) {
   const double atPower = e.kw * 1000 / (e.powerRpm * M_PI / 30);
@@ -58,9 +73,29 @@ struct Build {
 };
 
 /**
- * The physics of a car of these measures: the driving-school compact's (sim/vehicle/spec.h COMPACT_CAR) where a
- * data sheet says nothing – springs, dampers and anti-roll bars scaled to the load on each axle (the same ride
- * frequencies), inertias to mass and size, brakes to mass and wheel – and the data sheet where it does.
+ * Derives a complete `VehicleSpec` by combining datasheet specs (`m`, `b`) with
+ * physically consistent scaling laws anchored to `COMPACT_CAR`:
+ *
+ *  - **Principal moments of inertia** (`kg*m^2`): uniform cuboid formula scaled
+ *    by `0.81` (`I = 0.81 * m * (p^2 + q^2) / 12`) to account for mass
+ *    concentration inside the wheelbase.
+ *  - **Wheel rotational inertia** (`kg*m^2`): scales with `R^2 * tyreWidth`
+ *    relative to `COMPACT_CAR` (`R = 0.316 m`, `w = 0.205 m`).
+ *  - **Suspension springs & dampers**: scaled by per-axle static load ratios
+ *    `kf = m * frontShare / (1375 * 0.6)` and `kr = m * (1 - frontShare) / (1375 * 0.4)`
+ *    so ride natural frequencies (~1.35 Hz front / ~1.5 Hz rear) and damping ratios
+ *    (~0.33) stay consistent across vehicle weights.
+ *  - **Anti-roll bars**: scaled linearly with total mass (`mass / 1375`).
+ *  - **Engine friction & flywheel inertia**: scaled by `k = max(0.5, nm / 250)`,
+ *    with a `1.4x` heavier flywheel multiplier for diesel engines.
+ *  - **Braking torques**: scaled by `(mass / mass_ref) * (wheelRadius / R_ref)` to
+ *    maintain equivalent peak linear deceleration in `m/s^2`.
+ *  - **Max steering angle**: inverted from kerb-to-kerb turning circle diameter `D`:
+ *    `maxWheelAngle = asin(min(0.95, wheelbase / (D/2 - 0.1)))` (rad).
+ *  - **Body shell contact points**: 8-corner hull built with `fleet_detail::corners()`
+ *    in model-origin coordinates (`front = -(wheelbase/2 + frontOverhang)`).
+ *  - **Diesel automatic profile**: populates lower-RPM shift points and stiffer
+ *    torque converter (`0.0042 N*m/(rad/s)^2`) whenever `b.engine.diesel` is true.
  */
 VehicleSpec specOf(const std::string& name, const CarModel& m, const Build& b) {
   const VehicleSpec& c = COMPACT_CAR;
@@ -125,6 +160,10 @@ CarModel model(CarModel m, const std::string& specName, const Build& b) {
 const std::vector<double> VW_02K = {3.455, 2.095, 1.387, 1.026, 0.813};
 const std::vector<double> VW_SMALL = {3.455, 1.944, 1.286, 0.969, 0.757};
 
+/**
+ * Populates the static late-1990s/early-2000s catalog (VW, Audi, BMW, Mercedes-Benz,
+ * Opel, plus the 3.5 t Kastenwagen panel van). Invoked once on first `carModels()` call.
+ */
 std::vector<CarModel> build() {
   std::vector<CarModel> out;
   // ---- part F: Volkswagen and Audi (2.6.x lane cars, part 1) -------------------------------------------------
@@ -316,17 +355,24 @@ std::vector<CarModel> build() {
 
 }  // namespace
 
+/**
+ * Returns the process-lifetime singleton vector of `CarModel` entries.
+ * Intentionally heap-allocated without destruction to avoid static-deinitialization
+ * ordering hazards during shutdown.
+ */
 const std::vector<CarModel>& carModels() {
   static const std::vector<CarModel>* all = new std::vector<CarModel>(build());
   return *all;
 }
 
+/** Linear lookup by exact ASCII model id; returns `nullptr` if unknown. */
 const CarModel* findCarModel(std::string_view id) {
   for (const CarModel& m : carModels())
     if (m.id == id) return &m;
   return nullptr;
 }
 
+/** Returns the catalog index of `id` (matching traffic style offset), or `-1`. */
 int carModelIndex(std::string_view id) {
   const std::vector<CarModel>& all = carModels();
   for (size_t i = 0; i < all.size(); i++)
@@ -334,10 +380,19 @@ int carModelIndex(std::string_view id) {
   return -1;
 }
 
+/** Returns `asked` if offered in `m.powers`, otherwise the model's default `m.power`. */
 double carModelPower(const CarModel& m, double asked) {
   return std::find(m.powers.begin(), m.powers.end(), asked) != m.powers.end() ? asked : m.power;
 }
 
+/**
+ * Builds a complete `VehicleSpec` for `m` at the chosen `transmission` mode
+ * (`"manual"`, `"assist"`, `"automatic"`) and `power` (PS).
+ *
+ * Delegates torque/clutch/converter scaling to `atPower()`, then applies
+ * `"assist"` (enables `autoClutch`) or `"automatic"` (switches to torque-converter
+ * transmission with `drivelineEfficiency = 0.87`).
+ */
 VehicleSpec carModelSpec(const CarModel& m, const std::string& transmission, double power) {
   VehicleSpec s = atPower(m.spec, carModelPower(m, power));
   if (transmission == "assist") {

@@ -1,26 +1,41 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/render/weather.ts @ v1.7.7
 /**
- * The weather in the picture: rain and snow falling round the camera, and
- * what clouds, rain and fog do to the sky, the light and the view.
+ * @file weather.h
+ * Precipitation particles, atmospheric fog/sky/lighting modulation, lightning
+ * flashes, and wet-road reflection/lamp-glint shading (`WeatherRenderer`,
+ * `WeatherField`, `weatherFog`).
  *
- * Rain and snow are one mesh each: a small quad per drop or flake, drawn
- * instanced.  The vertex shader does all the work – nothing per particle on
- * the processor, nothing allocated per frame:
- *  - every particle has a fixed place in a box round the camera; the box
- *    moves with the camera and the places wrap round it, so a particle stays
- *    where it is in the world while the camera drives through the rain;
- *  - all fall and drift with the wind (in three speed classes, so that the
- *    rain is not one rigid curtain);
- *  - a drop is drawn as a streak along its motion relative to the camera,
- *    the way a camera or an eye sees it – at speed the rain comes at you;
- *  - inside the vehicle (the "shelter", setShelter) nothing falls.
+ * Architectural role and caller integration:
+ *  - Owned by `Outdoors::view` (`src/game/outdoors.h`, `outdoors.cpp`), which
+ *    mounts `group` (containing both `rain_` and `snow_` instanced meshes) into
+ *    the main scene, calls `attachSky(skyParts(app.sky))`, chains
+ *    `addWetness(material)` onto road (`"ground"`) and road-marking (`"paint"`)
+ *    tile materials after `SeasonLook::patch()`, and calls `update(camera, dt, w)`
+ *    once per frame.
+ *  - `Game` (`src/game/game_beams.cpp`) calls `setGlints(list, sheen)` each frame
+ *    with up to `GLINTS` (12) nearby nocturnal light sources (player headlights,
+ *    nearest streetlamps, and traffic lamps) to cast stretched vertical reflections
+ *    across wet asphalt and puddles.
+ *  - `Game` calls `setShelter(vehicleRoot, cabinBox)` so GPU precipitation skips
+ *    falling inside the player's vehicle interior.
  *
- * Sky, fog and light: `look` says what the weather does to them, smoothed
- * over a few seconds.  attachSky() applies it to the game's Sky every frame
- * (and gives the sky its own values back on detach); without it the game may
- * apply the values itself.  addWetness() darkens the roads in the rain and
- * lets them mirror the sky.
+ * Precipitation rendering (`WeatherField`):
+ *  - Rain and snow are each a single instanced quad `Mesh` with zero per-particle
+ *    CPU iteration per frame. Every instance holds a static `vec4 aSeed` encoding
+ *    normalized position in a camera-following toroidal volume (`30x18x30 m` rain,
+ *    `24x14x24 m` snow) plus a random scalar splitting particles into 3 fall-speed
+ *    classes (`0.85`, `1.00`, `1.15`).
+ *  - Double-precision modulo wrapping on the CPU (`advance()`) keeps shader
+ *    coordinates small anywhere in the world; the vertex shader stretches each
+ *    quad along its camera-relative motion vector (`uVel - uCamVel`) and culls
+ *    particles inside the shelter OBB in unit-cube space.
+ *
+ * Non-destructive Sky/Fog/Lighting coupling:
+ *  - `Kept` and `KeptColor` detect external updates from `Sky::setSun()` or
+ *    `applySettings()` vs. `WeatherRenderer`'s own last write, preserving clear-sky
+ *    baselines automatically and restoring them cleanly on `attachSky(nullptr)` /
+ *    `dispose()`.
  */
 #pragma once
 
@@ -41,67 +56,96 @@ class Sky;
 /** 'low' | 'medium' | 'high' | 'ultra' | 'nomercy' */
 using WeatherQuality = std::string;
 
-/** the most raindrops in the air at once, by graphics quality (snow: 60 % of it – the flakes are bigger); medium's for a quality that is none */
+/**
+ * Maximum concurrent raindrop instance count for a graphics quality preset
+ * (`"primitive"`, `"verylow"`, `"low"`, `"medium"`, `"high"`, `"ultra"`, `"nomercy"`).
+ * Snow capacity is scaled to 60% (`SNOW_SHARE`) because snowflakes are larger.
+ * Unrecognized presets fall back to `"medium"` (3000).
+ */
 int WEATHER_PARTICLES(const WeatherQuality& quality);
 
-/** What the weather does to the picture now (smoothed). */
+/**
+ * Exponentially smoothed atmospheric and precipitation visual state computed by
+ * `WeatherRenderer::update()` from the raw `WeatherState` (`game/weather.h`).
+ */
 struct WeatherLook {
-  /** how far one sees (m) – weatherFog() makes fog distances of it */
+  /** Smoothed meteorological visibility range in metres (interpolated in log space; converted via `weatherFog()`). */
   double visibility = 30000;
-  /** the weather's colour of the fog and the horizon, and of the sky overhead (linear, for a clear noon) */
+  /** Target overcast/mist horizon & fog tint (linear RGB calibrated to clear noon, scaled by live sky luminance). */
   Color fogColor;
+  /** Target overcast sky zenith tint (linear RGB calibrated to clear noon). */
   Color zenithColor;
-  /** how much of those colours replaces the clear sky's (0 … 1) */
+  /** Blend factor `[0, 1]` replacing the clear sky/fog palette with `fogColor` / `zenithColor`. */
   double tint = 0;
-  /** factors on the sun's and on the sky light's (hemisphere) intensity */
+  /** Multiplicative attenuation `[0.03, 1]` applied to directional sun intensity (squared for sky-dome sun glow). */
   double sunFactor = 1;
+  /** Multiplicative factor `[0.45, 1.45]` applied to hemisphere ambient intensity (higher under bright clouds/snow). */
   double ambientFactor = 1;
-  /** how wet the roads look (0 … 1) */
+  /** Smoothed road wetness `[0, 1]` driving `uFsWet` (wets over `FADE = 2.5 s`, dries 4x slower over `10 s`). */
   double wet = 0;
-  /** a lightning flash, now (0 … 1) */
+  /** Instantaneous thunderstorm lightning flash intensity `[0, 1]` (double-peak pulse + exponential decay). */
   double flash = 0;
-  /** how much of the rain and of the snow is drawn (0 … 1) */
+  /** Normalized raindrop instance ratio `[0, 1]` passed to `rain_->advance()`. */
   double rain = 0;
+  /** Normalized snowflake instance ratio `[0, 1]` passed to `snow_->advance()`. */
   double snow = 0;
 };
 
-/** The parts of the game's Sky that the weather changes (render/sky.h's Sky has them: skyParts()). */
+/**
+ * Non-owning handles to the mutable `Sky` scene elements modulated by
+ * `WeatherRenderer::applySky()`. Populated via `skyParts(Sky&)`.
+ */
 struct SkyParts {
   std::shared_ptr<Fog> fog;
   LightPtr sun;
   LightPtr hemi;
-  /** the dome's uZenith, uHorizon and uSunColor (colours), which are tinted – null: no dome */
+  /** Sky-dome shader uniforms (`uZenith`, `uHorizon`, `uSunColor`) tinted in place; null disables dome tinting. */
   UniformPtr uZenith, uHorizon, uSunColor;
-  /** the dome itself (render/water.h mirrors its colours and its sun) – null: none */
+  /** Sky-dome mesh forwarded to `WaterLook::attachSky()` by `Outdoors`; null if absent. */
   std::shared_ptr<Mesh> dome = nullptr;
 };
 
-/** The parts of the game's Sky the weather changes. */
+/** Extract the mutable `SkyParts` bundle from a `Sky` instance (`render/sky.h`). */
 SkyParts skyParts(Sky& sky);
 
-/** fog distances */
+/** Linear fog start (`near`, may become negative in heavy fog) and full-opacity end (`far`) distances (metres). */
 struct FogRange {
   double near = 0;
   double far = 0;
 };
 
 /**
- * Fog distances for a visibility, from the game's own (`near`, `far`: the haze
- * of a clear day, which stay as they are where one sees farther than they
- * reach).  Below that `far` shrinks to the visibility – there the fog is
- * all but complete – and `near` goes towards the camera and below zero, so
- * that, like real fog, it begins at once and thickens steadily.  Writes `out`.
+ * Derive linear fog `(near, far)` distances for meteorological `visibility` (m)
+ * relative to clear-day baseline `(near, far)`, writing into `out`.
+ *
+ * When `1.05 * visibility >= far`, the clear-day range is returned unchanged
+ * (`f = 1`). Below that threshold (`f = 1.05 * visibility / far < 1`):
+ *   `out.far  = far * f`
+ *   `out.near = near * f^2 - 0.25 * out.far * (1 - f)^2`
+ * Pulling `near` quadratically to and below zero makes dense fog visibly begin
+ * immediately ahead of the windscreen instead of leaving a sharp clear bubble.
  */
 FogRange& weatherFog(double visibility, double near, double far, FogRange& out);
 
-/** the vehicle the camera sits in: no rain inside its box */
+/**
+ * Oriented exclusion volume (typically the player's vehicle cabin/body AABB in
+ * `object`'s local frame) inside which rain and snow instances are discarded.
+ */
 struct WeatherShelter {
   Object3D* object = nullptr;
-  /** the box in the object's own frame */
+  /** Exclusion box in `object`'s local coordinate space (padded +5 cm per axis in `onBeforeRender`). */
   Box3 box;
 };
 
-/** One kind of particle (rain or snow) in its box round the camera. */
+/**
+ * GPU-instanced toroidal precipitation volume for one particle species (rain or snow).
+ *
+ * Uses a single `BufferGeometry` with one unit quad (`4` verts, `2` tris) and a
+ * per-instance `aSeed` attribute (`divisor = 1`). `advance()` updates only the
+ * mesh origin and 3 wrapped drift vectors (`uShift[3]`) on the CPU; all particle
+ * wrapping, flutter, shelter clipping, and velocity-aligned motion-streak
+ * billboarding execute in `PARTICLE_VERT`.
+ */
 class WeatherField {
  public:
   struct Uniforms {
@@ -149,13 +193,23 @@ class WeatherField {
   const uint32_t seed_;
 };
 
-/** A number of the sky that the weather changes: the value the game gave it, told from the one the weather wrote. */
+/**
+ * Non-destructive scalar interceptor for sky parameters shared with `Sky`.
+ *
+ * Tracks the last value written by `WeatherRenderer` (`last_`). On each frame,
+ * `read(v)` inspects the live sky property `v`: if `v != last_`, an external
+ * caller (`Sky::setSun()`, settings change) updated the clear-sky baseline, so
+ * `base` adopts `v`; otherwise `base` is reused unchanged. This prevents
+ * multiplicative drift across frames and lets `restoreSky()` revert cleanly.
+ */
 class Kept {
  public:
   double base = 0;
-  /** the game's value: what is there now, unless it is what the weather wrote last */
+  /** Return the clear-sky baseline, refreshing it if the live value `v` differs from `last_`. */
   double read(double v);
+  /** Record `v` as the weather-modulated value just written back to the sky, and return `v`. */
   double wrote(double v);
+  /** Clear tracked state so the next `read()` unconditionally captures the live value. */
   void forget() { known_ = false; }
 
  private:
@@ -163,6 +217,7 @@ class Kept {
   bool known_ = false;
 };
 
+/** Colour analogue of `Kept` for non-destructive sky/fog/hemisphere tinting. */
 class KeptColor {
  public:
   Color base;
@@ -175,6 +230,11 @@ class KeptColor {
   bool known_ = false;
 };
 
+/**
+ * Top-level weather visual controller combining precipitation fields, sky/fog
+ * modulation, thunderstorm flashes, wet-road shader patching, and nocturnal
+ * lamp reflection glints.
+ */
 class WeatherRenderer {
  public:
   /** water standing on the roads in the wet (the graphics' weatherFx, 1.7.1: "No mercy"): without it they stay dry to the eye */
@@ -218,36 +278,53 @@ class WeatherRenderer {
   void attachSky(const SkyParts* sky);
 
   /**
-   * Wet roads: darker in the rain, mirroring the sky at a glancing angle,
-   * with puddles once it has rained a while.  For a MeshLambertMaterial (or
-   * Phong/Standard) of the ground – the tiles' road and paint materials.
-   * Recompiles the material once; the wetness itself is a uniform.
+   * Chain wet-road and nocturnal lamp-glint shading onto a road (`"ground"`)
+   * or road-marking (`"paint"`) material (idempotent via `"|fs-wet"` key check).
+   *
+   * Pipeline stages combined:
+   *  1. Pre-baked `...|fs-wet` patch from `render/glsl_gen.cpp`: darkens asphalt
+   *     and markings according to `uFsWet`, synthesizes puddles from procedural
+   *     noise `fsWetNoise(vFsWetXZ * 0.23)`, and blends Fresnel sky reflection
+   *     (`uFsWetSky`).
+   *  2. Appended `|fs-glint` GLSL (`GLINT_FRAG`, injected before `opaque_fragment`):
+   *     adds puddle-amplified direct-light water sheen (`uFsSheen`) plus stretched
+   *     anisotropic Gaussian mirror reflections of up to `GLINTS` (12) nearby lamps
+   *     (`uFsGlint`, `uFsGlintColor`).
    */
   void addWetness(Material& material);
 
   /**
-   * Once a frame: the camera's position (world, m), the time since the last
-   * frame (s) and the weather to show (weatherFor()).
+   * Advance all weather visuals by `dt` seconds for the camera at `camera`
+   * (world space, metres) toward `state` (`weatherFor()`):
+   *  - exponentially smooths `look` (with log-space visibility and 4x slower road drying);
+   *  - estimates low-pass-filtered camera velocity (ignoring >50 m teleports) for rain streaks;
+   *  - steps thunderstorm lightning scheduling and double-flash waveform;
+   *  - advances `rain_` and `snow_` fields with gust-modulated near-ground wind;
+   *  - applies fog/light/dome overrides to the attached `Sky` and updates `uFsWet`.
    */
   void update(const Vector3& camera, double dt, const WeatherState& state);
 
-  /** the wetness uniforms (shared by every wet material) */
+  /** Shared uniforms bound into every material patched by `addWetness()`. */
   const UniformPtr uFsWet = uniform(0.0);
   const UniformPtr uFsWetSky = uniform(Color(0xa0a8b0));
 
   // --- 2.2.3, issue #6 item 12 (not in 1.7.7): the lights in the wet road ("No mercy": roadWater) ---
-  /** how many lamps can shine in the wet road at once */
+  /** Maximum simultaneous world-space lamp sources reflected in the wet-road fragment shader. */
   static constexpr int GLINTS = 12;
-  /** a lamp that shines in the wet road: where (world), its colour, how bright (0 … ~1.5) */
+  /** One light emitter reflected as a vertical specular streak in wet asphalt/puddles. */
   struct Glint {
+    /** World-space position of the bulb/headlight (metres). */
     Vector3 at;
+    /** Linear RGB lamp tint. */
     Color color;
+    /** Effective intensity weight (0 disables slot; typically 0.9..1.6 scaled by darkness). */
     double bright = 1;
   };
   /**
-   * Once a frame: the lamps near the camera, brightest first (the rest are left out), and how much the light that
-   * reaches the road shines in its film of water (`sheen`: the darkness, 0 … 1 – by day the sky's mirror is enough).
-   * What a wet material does with them: addWetness.
+   * Upload the up to `GLINTS` (12) nearest/brightest nocturnal lights into
+   * `uFsGlint` (`vec4(pos, bright)`) and `uFsGlintColor` (`vec3(rgb)`), together
+   * with the global nocturnal water-sheen factor `sheen` (`[0, 1]`, driven by
+   * `beams->dark()` in `game_beams.cpp`). Unused slots are zeroed out.
    */
   void setGlints(const std::vector<Glint>& list, double sheen);
   const UniformPtr uFsGlint = uniform(std::vector<float>(GLINTS * 4, 0.0f));

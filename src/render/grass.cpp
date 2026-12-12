@@ -344,6 +344,7 @@ void GrassRenderer::add(LoadedTile& tile) {
     tg.patches.push_back({mesh, mids[ci].first, mids[ci].second, total});
   }
   perTile_[tile.key] = std::move(tg);
+  tileRev_++;
 }
 
 void GrassRenderer::remove(const std::string& key) {
@@ -351,12 +352,21 @@ void GrassRenderer::remove(const std::string& key) {
   if (it == perTile_.end()) return;
   for (Patch& p : it->second.patches) p.mesh->removeFromParent();
   perTile_.erase(it);
+  tileRev_++;
 }
 
 void GrassRenderer::update(double x, double z, double dt) {
   time_ += dt;
   uTime_->value = time_;
   uReach_->value = reach > 0 ? reach : 900.0;
+  if (!enabled_) return;
+  const double dx = x - lastX_;
+  const double dz = z - lastZ_;
+  if (lastTileRev_ == tileRev_ && std::abs(density - lastDensity_) < 1e-6 && (dx * dx + dz * dz) <= 6.25) return;
+  lastTileRev_ = tileRev_;
+  lastDensity_ = density;
+  lastX_ = x;
+  lastZ_ = z;
   for (auto& [key, t] : perTile_)
     for (Patch& g : t.patches) {
       const double d = std::hypot(g.cx - x, g.cz - z);

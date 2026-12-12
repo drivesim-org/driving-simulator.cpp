@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/roadfeatures.ts @ v1.7.7
+/** Maps OSM `traffic_calming=*` tag strings (`table`/`raised_table`, `hump`, `bump`, `cushion`) to `CALM_*` IDs. */
 #include "world/roadfeatures.h"
 
 namespace fs {

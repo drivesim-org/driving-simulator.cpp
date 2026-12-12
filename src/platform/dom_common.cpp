@@ -83,6 +83,7 @@ El fullscreenElement() { return El::of(backend::documentElementOf("fullscreenEle
 El activeElement() { return El::of(backend::documentElementOf("activeElement")); }
 El pointerLockElement() { return El::of(backend::documentElementOf("pointerLockElement")); }
 void exitFullscreen() { backend::exitFullscreen(); }
+void exitPointerLock() { backend::exitPointerLock(); }
 
 int collect() {
   auto& t = detail::table();

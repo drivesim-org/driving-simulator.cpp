@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: tools/mapgen/parking.ts @ v1.7.7 (+17)
+/**
+ * @file parking.cpp
+ * @brief Implementation of street-side parking clearance runs, bay layout, and deterministic car placement.
+ */
 #include "worldgen/parking.h"
 
 #include <algorithm>
@@ -13,10 +17,16 @@ namespace fs::gen {
 
 namespace {
 
-/** The minor roads that make a junction a mere driveway. */
+/** Returns true when `a` represents a minor service road or driveway (`EF_MINOR_SERVICE` or `tier == 0`). */
 bool minorArm(const Arm& a) { return (a.edge->flags & EF_MINOR_SERVICE) != 0 || a.edge->tier == 0; }
 
-/** How far from its node parking keeps at one end of a road. */
+/**
+ * Computes parking setback from `arm`'s junction node:
+ * - Map boundary or cul-de-sac: `cut + 0.5 m`.
+ * - Plain 2-arm continuation joint: `cut` (zero extra setback).
+ * - Continuation with only minor driveways: `cut + 1.5 m`.
+ * - Real intersection: `max(cut + 5 m, stopS + 3 m)` (German StVO 5 m intersection rule).
+ */
 double endClearance(const Arm& arm) {
   const Node& node = *arm.node;
   if (node.ctrl == CTRL_MAP_END || node.arms.size() <= 1) return arm.cut + 0.5;
@@ -37,6 +47,11 @@ double endClearance(const Arm& arm) {
 
 double bayPitch(int orient) { return orient == ORIENT_PERPENDICULAR ? 2.5 : orient == ORIENT_DIAGONAL ? 2.5 / std::sin(DIAGONAL_ANGLE) : 5.8; }
 
+/**
+ * Computes usable parking intervals along `e` by sorting and merging exclusion cuts around
+ * crossings (`+/-5 m` zebra, `+/-2 m` other), bus stops (`+/-15 m`), barriers/signals/level
+ * crossings (`+/-5 m`), and calming tables/chokers/chicanes/islands (`+/-6 m`).
+ */
 std::vector<std::array<double, 2>> parkingRuns(const Edge& e, const std::vector<EdgeFeature>& features) {
   const double a = endClearance(*e.armA);
   const double b = e.len - endClearance(*e.armB);
@@ -69,6 +84,11 @@ std::vector<std::array<double, 2>> parkingRuns(const Edge& e, const std::vector<
   return out;
 }
 
+/**
+ * Computes the complete bay list for `side`, centering bay runs inside each clearance stretch,
+ * reserving `slant = parkWidth / tan(60 deg)` for diagonal stalls, assigning periodic `pt` tree
+ * bulbs, and snapping mapped `StripTree` entries within `3 m` (preferring interior matches).
+ */
 std::optional<SideParking> sideParking(const Edge& e, int side, const std::vector<EdgeFeature>& features, const std::vector<StripTree>& trees) {
   const RoadSideJson* xs = side > 0 ? e.xl.get() : e.xr.get();
   if (!xs || !xs->p || *xs->p == PARK_NONE) return std::nullopt;
@@ -126,6 +146,10 @@ std::optional<SideParking> sideParking(const Edge& e, int side, const std::vecto
   return p;
 }
 
+/**
+ * Deterministic 32-bit mixing hash matching JS `Math.floor(x) | 0` integer truncation and
+ * unsigned 32-bit arithmetic, returning a uniform double in `[0, 1)`.
+ */
 double parkMix01(std::initializer_list<double> v) {
   uint32_t h = 0x811c9dc5u;
   for (const double x : v) {
@@ -150,6 +174,14 @@ bool bayOnZigzag(const Edge& e, int side, double s0, double s1) {
 }
 // --- lane n: end ---
 
+/**
+ * Spawns static `ParkedCar` records for occupied bays of `p`.
+ *
+ * Skips tree bulbs and Zeichen 299 zigzags, determines occupancy/model/color/nose-in reversal
+ * via `parkMix01`, projects diagonal/perpendicular footprints across `depth` (rejecting models
+ * that overhang by `> 2 cm`), lifts onto kerbs when parked on/half-on kerb, and encodes yaw as
+ * `atan2(-dx, -dz)`.
+ */
 std::vector<ParkedCar> carsOf(const World& world, const Edge& e, const SideParking& p) {
   std::vector<ParkedCar> cars;
   if (!p.xs) return cars;

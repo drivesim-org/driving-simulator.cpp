@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/netdiff.ts @ v1.7.7
 /**
- * A change to the road network as a small diff over the published one
- * (world/netfile.h) – so a map part can carry a network change without
- * shipping the whole ~10 MB net (the width corrections of 2026-11-20: 66
- * `wayKind` records and 375 `across` values against 570 996 and 1 002 713).
+ * Compact JSON value-only patch (`NetDiff`) and structural fingerprint verifier for
+ * `net.bin.gz` (`world/netfile.h`).
  *
- * Why a diff and not the file: the net is one file for the whole region, while
- * a part holds 500 m tiles – a whole-file replacement would put ~10 MB in every
- * part that declares it, and two parts could each claim a different net with no
- * way to say which wins.  A diff is ~2 KB for a correction like that.
+ * Pipeline role & callers (4 source files + 3 tests):
+ * - Written into map parts by `editor/bake.cpp` when edits modify only road attributes
+ *   (speed limits, `RG` flags, turn types, junction `across` distances, road classes) without
+ *   adding/removing/splitting edges, shrinking a ~10 MB `net.bin` update to ~2 KB.
+ * - Applied transparently by `PartFiles::bytes("net.bin.gz")` (`world/mappart.cpp`) and
+ *   inspected by `tools/dev/world_dump.cpp`.
  *
- * A diff is only safe where the net has the **same structure**: same edges in
- * the same order, same ways, same turns.  A structural change (a road added,
- * re-routed, split) shifts every later index, so an index diff would list
- * nearly every entry – or worse, apply values to the wrong roads.  So a diff
- * carries a **fingerprint** of the structure it was made against, and
- * `applyNetDiff` refuses to apply it to a base whose fingerprint differs
- * (the caller then falls back to the whole file).
- *
- *   { v: 1, kind: 'netdiff', edges, ways, hash, set: { wayKind: [[i, v]…], across: [[i, v]…] } }
+ * Wire format & structural-safety invariant:
+ * - JSON document: `{ "v": 1, "kind": "netdiff", "edges": E, "hash": "<hex>", "set": { "<section>": [[idx, val], ...] } }`.
+ * - Permitted mutable value sections: `"wayKind"`, `"waySpeed"`, `"turn"`, `"across"`, `"edgeCls"`.
+ * - `fingerprint()` hashes lengths and strided samples (`max(1, size/4096)`) of the 5 structural
+ *   arrays (`edgeA`, `edgeB`, `first`, `to`, `polyFirst`) with 32-bit FNV-1a. `applyNetDiff()`
+ *   refuses any diff whose edge count or fingerprint disagrees with `base`, and validates every
+ *   index before committing mutations so partial/corrupt diffs never corrupt `NetData`.
  */
 #pragma once
 

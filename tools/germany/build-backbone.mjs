@@ -4,20 +4,24 @@
  * Build the nationwide Tier-1 highway backbone ("BBN1" binary format matching
  * src/world/backbone.cpp byte-for-byte) from one or more regional road network
  * files:
- *   - regional `net.bin` / `net.bin.gz` (FSB1 kind:"net" binary containers), and/or
- *   - regional `routes.json` / `routes.json.gz` (RouteGraph JSON or nodes/edges JSON).
+ *   - regional `net.bin` / `net.bin.gz` (FSB1 kind:"net" binary containers),
+ *   - regional `routes.json` / `routes.json.gz` (RouteGraph JSON or nodes/edges JSON), and/or
+ *   - geographic pan-Eurasian highway corridors JSON (`{ corridors: [{ name, cls, speed, points: [{ lat, lon }] }] }`).
  *
  * Filters to motorway, trunk, primary, and secondary road classes (CLS <= 7 by
- * default), deduplicates overlapping ways across adjacent regions, and stitches
- * boundary portals across regions into one connected nationwide routing graph.
+ * default), enforces optional eastern longitude cutoff (<= 82.5 deg E in lcc_eurasia,
+ * excluding Novosibirsk), deduplicates overlapping ways across adjacent regions,
+ * and stitches boundary portals across regions into one connected routing graph.
  *
  * Usage:
  *   node tools/germany/build-backbone.mjs --in <file-or-dir> [--in <file2> ...] \
- *     --out <out/backbone.bbn> [--max-class 7] [--portal-snap 18] [--no-global-ids]
+ *     --out <out/backbone.bbn> [--projection utm32n|lcc_eurasia] [--max-lon 82.5] \
+ *     [--max-class 7] [--portal-snap 18] [--max-seg-m 8000] [--no-global-ids]
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { EURASIA_EAST_LIMIT_LON, latLonToWorld, lccEurasiaWorldToLatLon } from './projection.mjs';
 
 const CLS_BY_NAME = {
   motorway: 0,
@@ -50,6 +54,10 @@ function parseArgs(argv) {
   const opts = {
     inputs: [],
     outFile: 'out/backbone.bbn',
+    projection: '',
+    maxLon: null,
+    noEastLimit: false,
+    maxSegM: 8000.0,
     maxClass: 7, // motorway(0) .. secondary_link(7)
     portalSnap: 18.0, // metres for cross-region portal stitching
     includeGlobalIds: true,
@@ -63,14 +71,21 @@ function parseArgs(argv) {
         if (t) opts.inputs.push(t);
       }
     } else if (a === '--out' && i + 1 < argv.length) opts.outFile = argv[++i];
+    else if (a === '--projection' && i + 1 < argv.length) opts.projection = argv[++i];
+    else if (a === '--max-lon' && i + 1 < argv.length) {
+      opts.maxLon = Number(argv[++i]);
+      if (!Number.isFinite(opts.maxLon)) throw new Error('--max-lon must be a finite longitude in degrees');
+    } else if (a === '--no-east-limit') opts.noEastLimit = true;
+    else if (a === '--max-seg-m' && i + 1 < argv.length) opts.maxSegM = Math.max(100.0, Number(argv[++i]));
     else if (a === '--max-class' && i + 1 < argv.length) opts.maxClass = Number(argv[++i]);
     else if (a === '--portal-snap' && i + 1 < argv.length) opts.portalSnap = Number(argv[++i]);
     else if (a === '--no-global-ids') opts.includeGlobalIds = false;
     else if (a === '--quiet') opts.quiet = true;
     else if (a === '--help' || a === '-h') {
       console.log(
-        'Usage: node tools/germany/build-backbone.mjs --in <net.bin.gz|routes.json.gz|dir> [--in ...] ' +
-          '--out <backbone.bbn> [--max-class 7] [--portal-snap 18] [--no-global-ids]',
+        'Usage: node tools/germany/build-backbone.mjs --in <net.bin.gz|routes.json.gz|corridors.json|dir> [--in ...] ' +
+          '--out <backbone.bbn> [--projection utm32n|lcc_eurasia] [--max-lon 82.5 | --no-east-limit] ' +
+          '[--max-seg-m 8000] [--max-class 7] [--portal-snap 18] [--no-global-ids]',
       );
       process.exit(0);
     } else if (!a.startsWith('-')) {
@@ -80,7 +95,10 @@ function parseArgs(argv) {
     }
   }
   if (opts.inputs.length === 0) {
-    throw new Error('At least one --in <net.bin.gz|routes.json.gz|dir> input is required.');
+    throw new Error('At least one --in <net.bin.gz|routes.json.gz|corridors.json|dir> input is required.');
+  }
+  if (opts.projection && opts.projection !== 'utm32n' && opts.projection !== 'lcc_eurasia') {
+    throw new Error(`Unsupported --projection '${opts.projection}' (expected utm32n or lcc_eurasia).`);
   }
   opts.outFile = resolve(opts.outFile);
   return opts;
@@ -260,11 +278,110 @@ function loadNetBinary(raw, maxClass, regionIdx) {
   return { ways, turns };
 }
 
-/** Extract filtered highway ways & turns from a routes.json(.gz) file. */
-function loadRoutesJson(text, maxClass, regionIdx) {
+/** Extract filtered highway ways & turns from a routes.json(.gz) or geographic corridors JSON file. */
+function loadRoutesJson(text, maxClass, regionIdx, opts = {}) {
   const doc = JSON.parse(text);
   const ways = [];
   const turns = [];
+
+  // Format D: Geographic corridors { projection?, corridors: [{ name?, cls?, highway?, speed?, oneway?, points: [{lat, lon} | [lat, lon]] }] }
+  if (Array.isArray(doc.corridors)) {
+    const proj = opts.projection || doc.projection || 'lcc_eurasia';
+    const maxLon =
+      !opts.noEastLimit && proj === 'lcc_eurasia'
+        ? (opts.maxLon ?? EURASIA_EAST_LIMIT_LON)
+        : opts.maxLon;
+    const maxSegM = opts.maxSegM ?? 8000.0;
+    let edgeSeq = 0;
+
+    for (let corrIdx = 0; corrIdx < doc.corridors.length; corrIdx++) {
+      const corr = doc.corridors[corrIdx];
+      if (!corr || !Array.isArray(corr.points) || corr.points.length < 2) continue;
+      const cls = parseClass(corr.cls ?? corr.highway ?? 'motorway');
+      if (cls > maxClass) continue;
+      const speed = Number(corr.speed ?? corr.maxspeed ?? DEFAULT_SPEED_KMH[cls] ?? 110);
+      const oneway = Boolean(corr.oneway);
+      const stitchGroup = regionIdx * 10000 + corrIdx;
+
+      const pts = [];
+      for (const rawPt of corr.points) {
+        const lat = Array.isArray(rawPt) ? Number(rawPt[0]) : Number(rawPt.lat);
+        const lon = Array.isArray(rawPt) ? Number(rawPt[1]) : Number(rawPt.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        if (maxLon !== null && lon > maxLon) continue;
+        const w = latLonToWorld(lat, lon, proj);
+        pts.push({ lat, lon, x: w.x, z: w.z });
+      }
+      if (pts.length < 2) continue;
+
+      const fwdChain = [];
+      const bwdChain = [];
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const legDist = Math.hypot(b.x - a.x, b.z - a.z);
+        if (!(legDist > 1.0)) continue;
+        const steps = Math.max(1, Math.ceil(legDist / maxSegM));
+        for (let s = 0; s < steps; s++) {
+          const t0 = s / steps;
+          const t1 = (s + 1) / steps;
+          const x0 = a.x + (b.x - a.x) * t0;
+          const z0 = a.z + (b.z - a.z) * t0;
+          const x1 = a.x + (b.x - a.x) * t1;
+          const z1 = a.z + (b.z - a.z) * t1;
+          const len = Math.max(0.5, Math.hypot(x1 - x0, z1 - z0));
+          const secs = computeSecs(len, speed, cls);
+          const eid = edgeSeq++;
+
+          const fIdx = ways.length;
+          ways.push({
+            len,
+            secs,
+            kind: 0,
+            cls,
+            x0,
+            z0,
+            x1,
+            z1,
+            globalEdgeId: (regionIdx << 20) | (eid & 0xfffff),
+            regionIdx,
+            stitchGroup,
+          });
+          fwdChain.push(fIdx);
+
+          if (!oneway) {
+            const bIdx = ways.length;
+            ways.push({
+              len,
+              secs,
+              kind: 0,
+              cls,
+              x0: x1,
+              z0: z1,
+              x1: x0,
+              z1: z0,
+              globalEdgeId: (regionIdx << 20) | (eid & 0xfffff),
+              regionIdx,
+              stitchGroup,
+            });
+            bwdChain.push(bIdx);
+          }
+        }
+      }
+
+      for (let i = 0; i + 1 < fwdChain.length; i++) {
+        const u = fwdChain[i];
+        const v = fwdChain[i + 1];
+        turns.push({ from: u, to: v, turn: classifyTurn(ways[u], ways[v]), across: 0.0 });
+      }
+      for (let i = bwdChain.length - 1; i > 0; i--) {
+        const u = bwdChain[i];
+        const v = bwdChain[i - 1];
+        turns.push({ from: u, to: v, turn: classifyTurn(ways[u], ways[v]), across: 0.0 });
+      }
+    }
+    return { ways, turns };
+  }
 
   // Format A: RouteGraph parallel arrays { len, secs, kind, cls, x0, z0, x1, z1, first, to, turn, across }
   if (Array.isArray(doc.x0) && Array.isArray(doc.x1) && Array.isArray(doc.cls)) {
@@ -536,8 +653,10 @@ function mergeBackboneGraphs(parts, portalSnap) {
           for (const j of bucket) {
             if (j === i) continue;
             const w1 = ways[j];
-            // Stitch whenever regions differ OR when a boundary stub has no outgoing turns yet.
-            if (w0.regionIdx === w1.regionIdx && hasAnyOut) continue;
+            // Stitch whenever regions/corridors differ OR when a boundary stub has no outgoing turns yet.
+            const g0 = w0.stitchGroup ?? w0.regionIdx;
+            const g1 = w1.stitchGroup ?? w1.regionIdx;
+            if (g0 === g1 && hasAnyOut) continue;
             const ddx = w1.x0 - w0.x1;
             const ddz = w1.z0 - w0.z1;
             const d2 = ddx * ddx + ddz * ddz;
@@ -627,12 +746,42 @@ function encodeBbn1(ways, adj, includeGlobalIds) {
   return { buf, n, m };
 }
 
+function filterPartByEastLimit(part, maxLon) {
+  if (maxLon === null) return { part, dropped: 0 };
+  const remap = new Int32Array(part.ways.length).fill(-1);
+  const ways = [];
+  let dropped = 0;
+  for (let i = 0; i < part.ways.length; i++) {
+    const w = part.ways[i];
+    const p0 = lccEurasiaWorldToLatLon(w.x0, w.z0);
+    const p1 = lccEurasiaWorldToLatLon(w.x1, w.z1);
+    if (p0.lon > maxLon || p1.lon > maxLon) {
+      dropped++;
+      continue;
+    }
+    remap[i] = ways.length;
+    ways.push(w);
+  }
+  const turns = [];
+  for (const t of part.turns) {
+    const src = remap[t.from];
+    const dst = remap[t.to];
+    if (src >= 0 && dst >= 0) turns.push({ from: src, to: dst, turn: t.turn, across: t.across });
+  }
+  return { part: { ways, turns }, dropped };
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const t0 = Date.now();
   const files = expandInputs(opts.inputs);
+  const eastLimitLon =
+    !opts.noEastLimit && opts.projection === 'lcc_eurasia'
+      ? (opts.maxLon ?? EURASIA_EAST_LIMIT_LON)
+      : opts.maxLon;
 
   const parts = [];
+  let droppedEastWays = 0;
   for (let idx = 0; idx < files.length; idx++) {
     const f = files[idx];
     const raw = maybeGunzip(readFileSync(f));
@@ -640,7 +789,12 @@ function main() {
     if (raw.length >= 8 && raw.subarray(0, 4).toString('ascii') === 'FSB1') {
       part = loadNetBinary(raw, opts.maxClass, idx);
     } else {
-      part = loadRoutesJson(raw.toString('utf8'), opts.maxClass, idx);
+      part = loadRoutesJson(raw.toString('utf8'), opts.maxClass, idx, opts);
+    }
+    if (eastLimitLon !== null && opts.projection === 'lcc_eurasia') {
+      const filtered = filterPartByEastLimit(part, eastLimitLon);
+      part = filtered.part;
+      droppedEastWays += filtered.dropped;
     }
     parts.push(part);
   }
@@ -652,8 +806,9 @@ function main() {
 
   if (!opts.quiet) {
     const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
+    const eastNote = droppedEastWays > 0 ? `, droppedEast(>${eastLimitLon}E)=${droppedEastWays}` : '';
     console.log(
-      `build-backbone: ${files.length} input(s) -> ${n} ways (${merged.dedupedWays} deduped), ` +
+      `build-backbone: ${files.length} input(s) -> ${n} ways (${merged.dedupedWays} deduped${eastNote}), ` +
         `${m} turns (${merged.stitchedTurns} stitched), ${(buf.length / 1024).toFixed(1)} KB BBN1 ` +
         `written to ${opts.outFile} in ${elapsed} s`,
     );

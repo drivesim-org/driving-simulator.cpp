@@ -32,6 +32,7 @@
 #include <string>
 #include <vector>
 
+#include "geo/proj.h"
 #include "platform/plat.h"
 
 namespace fs {
@@ -112,6 +113,17 @@ WorldOutline parseWorldOutline(const Bytes& bytes);
 
 /** The country a point lies in, or null (the sea; beyond the frame). */
 const OutlineCountry* countryAt(const WorldOutline& outline, double x, double z);
+
+/** Look up the country at WGS84 (latDeg, lonDeg) using the outline's active world projection (utm32n or lcc_eurasia). */
+const OutlineCountry* countryAtLatLon(const WorldOutline& outline, double latDeg, double lonDeg,
+                                      const WorldProjection& proj = WorldProjection{});
+
+/**
+ * Reproject a WorldOutline between coordinate frames (e.g. utm32n -> lcc_eurasia) in double precision
+ * so pan-Eurasian maps display borders and country labels with zero float precision jitter.
+ */
+WorldOutline reprojectWorldOutline(const WorldOutline& outline, const WorldProjection& fromProj,
+                                   const WorldProjection& toProj);
 
 /**
  * The country a box [minX, minZ, maxX, maxZ] belongs to – for the label of a region:

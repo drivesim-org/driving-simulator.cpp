@@ -204,11 +204,12 @@ std::string dump(const std::vector<FootPoint>& path) {
 }
 
 void modesCase() {
-  test("auto: the classic way on a touch screen, as before with keys");
+  test("auto: modern classic WASD+strafe on both desktop and touch, tank and tap preserved");
   ok(walkModeOf("auto", true) == "classic", "auto, touch");
-  ok(walkModeOf("auto", false) == "tank", "auto, keys");
+  ok(walkModeOf("auto", false) == "classic", "auto, keys");
   ok(walkModeOf("tap", false) == "tap", "tap");
   ok(walkModeOf("tank", true) == "tank", "tank");
+  ok(walkModeOf("tank", false) == "tank", "tank, keys");
 }
 
 void overCase() {

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/world/world.ts @ v1.7.7
 /**
- * Runtime road network: linked nodes/edges/arms, junction geometry, spatial
- * index and the analytic road-surface function (see world.h).
+ * Implementation of the runtime road network (`World`), junction cut/fillet solver
+ * (`computeJunctionCuts`, `cutsWithRadii`, `buildJunctionShape`), delta-centimetre polyline
+ * codec (`edgePoints`/`packEdgePoints`), incremental chunk streaming (`add`/`remove`),
+ * two-phase editor replacement (`replaceBegin`/`replaceEnd`), and analytic surface queries
+ * (`edgeY`, `surfaceAt`, `locate`, `nearestRoad`).
  */
 #include "world/world.h"
 #include "world/gonecheck.h"
@@ -21,6 +24,13 @@ namespace {
 PolySample tmpSample = newPolySample();
 PolyProjection tmpProj;
 
+/**
+ * Compute unit outward direction `(dx, dz)` and polar angle `ang` of `arm` leaving its node.
+ *
+ * Determinism invariant: probes at fixed distance `clamp(8 m, 0.5 m, edge.len)` independent
+ * of `arm.cut`, ensuring the offline cut solver and runtime shape builder see identical arm
+ * headings and corner intersections. Falls back to `(1, 0)` on zero-length degenerate edges.
+ */
 void computeArmDirection(Arm& arm) {
   const Edge& e = *arm.edge;
   // Fixed probe distance: must not depend on the cut, otherwise the pipeline
@@ -62,6 +72,14 @@ struct CornerSolve {
   double phi = 0;
 };
 
+/**
+ * Compute sharp carriageway-edge intersection between consecutive CCW arms `a` (left edge)
+ * and `b` (right edge) around junction `n`.
+ *
+ * Coordinate convention: in `+X = east, +Z = south`, 90 deg left of `(dx, dz)` is `(dz, -dx)`.
+ * Rejects nearly parallel or reflex arm gaps (`phi < 0.12 rad` (~7 deg) or `phi > 3.0 rad`
+ * (~172 deg)) by returning `t = u = -1` so callers fall back to a minimal 0.6 m cut.
+ */
 CornerSolve solveCorner(const Arm& a, const Arm& b, const Node& n) {
   const double phi = wrap2Pi(b.ang - a.ang);
   CornerSolve res;
@@ -137,6 +155,17 @@ PolySample& armPoint(const Arm& arm, double d, PolySample& out) {
   return samplePolyline(e.pl, arm.out ? d : e.len - d, out);
 }
 
+/**
+ * Solve arm cut-back distances (`arm.cut`) and kerb fillet radii (`node.fr`) for one junction.
+ *
+ * Edge-case invariants:
+ * - `maxCut` caps each arm at `0.8 * edge.len` when the opposite end is a dead end (degree <= 1),
+ *   else `0.45 * edge.len` so adjacent junctions can never consume overlapping halves of an edge.
+ * - Degree-2 nodes with matching width/sidewalks (`< 0.05 m`) and gentle bend (`< 0.6 rad`) keep
+ *   zero cut so ribbons meet seamlessly; sharper bends or width steps get a tapered transition.
+ * - Degree >= 3 nodes clamp each fillet radius to `min(desired, 12 * tan(phi/2), room * tan(phi/2))`,
+ *   snapping radii `< 0.4 m` to 0 (sharp corner) and adding 0.05 m clearance past tangent length `tl`.
+ */
 void computeJunctionCuts(Node& node) {
   const std::vector<Arm*>& arms = node.arms;
   const size_t n = arms.size();
@@ -243,6 +272,15 @@ CutsAnew cutsWithRadii(Node& node, const std::vector<double>& want) {
 }
 // --- lane C (R3): end ---
 
+/**
+ * Construct the CCW carriageway polygon (`ring`) and per-gap `JunctionCorner` kerb polylines
+ * for `node` from its stored arm cuts and fillet radii `node.fr`.
+ *
+ * - Degree-1 nodes with `tc > 0` emit a 20-vertex CCW cul-de-sac turning circle.
+ * - Degree >= 2 nodes with at least one cut `> 1 mm` trace each arm mouth (`-1 -> +1`) and each
+ *   corner fillet arc (sampled at `<= 0.21 rad` (~12 deg) per chord, minimum 2 steps), pruning
+ *   consecutive vertices `< 2 cm` apart while shifting `arc0`/`arc1` indices to stay aligned.
+ */
 std::unique_ptr<JunctionShape> buildJunctionShape(const Node& node) {
   const std::vector<Arm*>& arms = node.arms;
   const size_t n = arms.size();
@@ -384,6 +422,10 @@ std::unique_ptr<JunctionShape> buildJunctionShape(const Node& node) {
   return shape;
 }
 
+/**
+ * Decode chunk-compressed edge polyline `q` (cumulative integer centimetres `[dx, dy, dz, ...]`)
+ * back into absolute world-metre `[x, y, z, ...]` coordinates. Inverse of `packEdgePoints()`.
+ */
 std::vector<double> edgePoints(const std::vector<double>& q) {
   std::vector<double> p(q.size());
   double x = 0;
@@ -400,6 +442,10 @@ std::vector<double> edgePoints(const std::vector<double>& q) {
   return p;
 }
 
+/**
+ * Encode absolute world-metre edge polyline `p` into cumulative rounded-centimetre steps `q`
+ * for compact 4 km chunk serialization (`EdgeJson::q`).
+ */
 std::vector<double> packEdgePoints(const std::vector<double>& p) {
   std::vector<double> q(p.size());
   double x = 0;
@@ -581,6 +627,15 @@ Edge* World::addEdge(int id, const EdgeJson& ej, const std::vector<EdgeCrossingJ
   return kept;
 }
 
+/**
+ * Populate or upgrade `nodes[id]` from a `NodeJson` record, linking its CCW `arms`,
+ * resolving signal controller / dark-signal fallback (`CTRL_ROUNDABOUT` / `CTRL_RBL` /
+ * `CTRL_SIGNS`), building `JunctionShape`, and inserting its AABB into `nodeGrid_`.
+ *
+ * Loop-edge invariant: if an edge starts and ends at the same node (`edge->a == edge->b`),
+ * it appears twice in `nj.arms`; `seen` ensures the first occurrence binds `armA` (`out = true`)
+ * and the second binds `armB` (`out = false`).
+ */
 Node* World::completeNode(int id, const NodeJson& nj) {
   Node* node = nodes[id];
   if (!node) {
@@ -700,6 +755,17 @@ void letGoOf(std::vector<std::unique_ptr<Edge>>& edges, std::vector<std::unique_
 }
 }  // namespace
 
+/**
+ * Evict a set of junction nodes (typically an unloading 4 km chunk) from the live network.
+ *
+ * Two-stage lifecycle invariant:
+ * - First releases the previous removal's graveyard (`goneEdges_`/`goneNodes_`) and bumps `removals`.
+ * - Marks each specified node as `stub = true` and removes its `JunctionShape` from `nodeGrid_`.
+ * - Any incident edge whose endpoints are *both* stubs is detached from `segGrid_`, `edges`,
+ *   `crossings`, and `banned_`, and moved into `goneEdges_` (staying readable until the next
+ *   `remove()`/`replaceBegin()`); boundary edges still anchored to a live node stay alive,
+ *   and zero-arm stubs are swept into `goneNodes_`.
+ */
 WorldChange World::remove(const std::vector<int>& nodeIds) {
   // (what went the last time has been let go of by now)
   letGoOf(goneEdges_, goneNodes_);
@@ -894,6 +960,16 @@ WorldChange World::replaceEnd() {
   return change;
 }
 
+/**
+ * Compute per-edge vertical blend lengths (`blendA/B = min(14 m, 0.45 * usable)`) and edge
+ * AABB, then insert (`on == true`) or remove (`on == false`) every polyline segment
+ * (`code = edgeId * 4096 + segIdx`) in the 40 m `segGrid_`.
+ *
+ * Padding invariant: grid insertion uses `pad = half + max(swL, swR) + 1.0 m`, while the
+ * inline per-segment pre-filter box uses `segPad = half + max(swL, swR) + 0.5 m` — strictly
+ * larger than the maximum reach accepted by `surfaceAt()` (`sqrt(reach^2 + 0.04)`), so the
+ * box pre-filter never produces false negatives.
+ */
 void World::indexEdge(Edge& e, bool on) {
   const double usable = jsMax(0, e.len - e.cutA - e.cutB);
   e.blendA = jsMin(14, usable * 0.45);
@@ -940,6 +1016,13 @@ bool World::isBanned(int from, int via, int to) const {
   return false;
 }
 
+/**
+ * Evaluate analytic road elevation on `edge` at station `s` and world `(x, z)`.
+ *
+ * Smoothly transitions from the tilted junction plane at node `a` (`sa < blendA`) and/or
+ * node `b` (`sb < blendB`) onto the edge polyline elevation via `1 - smoothstep(0, blend, d)`.
+ * On very short edges where `blendA == 0`, snaps directly to the junction plane for `sa <= 0`.
+ */
 double World::edgeY(const Edge& edge, double s, double x, double z) const {
   samplePolyline(edge.pl, s, tmpSample);
   double y = tmpSample.y;
@@ -956,6 +1039,14 @@ double World::edgeY(const Edge& edge, double s, double x, double z) const {
   return y;
 }
 
+/**
+ * Multi-level candidate arbitration for `surfaceAt()`:
+ * - Deck separation threshold `+/- 1.5 m`: if the new candidate lies `> 1.5 m` higher than
+ *   the current best (and still `<= ceiling`), it wins as the upper deck; if `> 1.5 m` lower,
+ *   it is rejected.
+ * - On the same deck (`|dy| <= 1.5 m`), lower lateral `score` wins (preferring junction
+ *   carriageway `-50` < road carriageway `< 0` < sidewalk `+2` < corner sidewalk `3`).
+ */
 void World::consider(SurfaceHit& out, double y, double score, Edge* edge, Node* node, double s, double off, int zone, int surf) {
   if (bestFound_) {
     const double dy = y - bestY_;
@@ -974,6 +1065,14 @@ void World::consider(SurfaceHit& out, double y, double score, Edge* edge, Node* 
   out.surf = surf;
 }
 
+/**
+ * Three-pass analytic road-surface query beneath `(x, z)` with deck ceiling `yRef + 1.6 m`:
+ * 1. Junction carriageway polygons via `nodeGrid_` + `pointInRing` (score `-50`).
+ * 2. Edge segments via `segGrid_.cellAt` + inline AABB pre-filter: handles interior polyline
+ *    bend rounding (`tmpProj.d2 <= reach^2`), end-of-road overshoot cap (`+0.04 m^2`), traffic
+ *    calming humps (`calmLift`), and lowered-kerb driveway ramps (`drivewayFactor`).
+ * 3. Junction corner sidewalks via `pointNearKerb` (only if no carriageway was hit yet).
+ */
 bool World::surfaceAt(double x, double z, double yRef, SurfaceHit& out) {
   bestFound_ = false;
   out.edge = nullptr;
