@@ -332,6 +332,9 @@ class RailNetwork {
   /** Position (and direction of the track) at `s` metres along a piece. */
   void sample(int path, double s, RailSample& out) const;
 
+  /** Platform door side relative to a vehicle running `path` in `dir` at `mark` (+1 right, -1 left, 0 both). */
+  int stopDoorSide(int path, double mark, int dir, double tol = 4.5) const;
+
   /**
    * The ways on from the end of a piece that is being left in direction
    * `dir`: pieces of a kind the vehicle may use that continue without a

@@ -409,6 +409,32 @@ void RailNetwork::sample(int path, double s, RailSample& out) const {
   out.cap = std::min(p.cap[static_cast<size_t>(lo)], p.cap[static_cast<size_t>(hi)]);
 }
 
+int RailNetwork::stopDoorSide(int path, double mark, int dir, double tol) const {
+  if (path < 0 || path >= static_cast<int>(paths.size())) return 1;
+  const RailPath& p = paths[static_cast<size_t>(path)];
+  const int sign = dir >= 0 ? 1 : -1;
+  bool hasLeft = false;
+  bool hasRight = false;
+  int bestSide = 0;
+  double bestDist = tol + 1e-6;
+  for (size_t i = 0; i < p.stops.size(); i++) {
+    const double d = std::abs(p.stops[i] - mark);
+    if (d > tol) continue;
+    const int raw = i < p.stopSides.size() ? p.stopSides[i] : 0;
+    if (raw == 0) continue;
+    const int rel = raw * sign;
+    if (rel < 0) hasLeft = true;
+    else if (rel > 0) hasRight = true;
+    if (d < bestDist) {
+      bestDist = d;
+      bestSide = rel;
+    }
+  }
+  if (hasLeft && hasRight) return 0;
+  if (bestSide != 0) return bestSide;
+  return 1;
+}
+
 std::vector<RailNetwork::Way> RailNetwork::waysOn(int path, int dir, const std::vector<int>& tracks) const {
   const RailPath& p = paths[static_cast<size_t>(path)];
   const size_t n = p.cum.size();
@@ -1006,6 +1032,7 @@ void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<
           // standing at a stop until its time
           v->speed = 0;
           v->dwell = std::min(600.0, std::max(*d.dwell, 3.0));
+          v->doorSide = net.stopDoorSide(d.path, d.s, d.dir, 8.0);
           v->noStop = 70;
         }
       }
@@ -1152,6 +1179,7 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
   // (the stop it brakes for: a stop at the very start of the next piece is stood at from the end of this one)
   int stopPath = -1;
   double stopMark = 0;
+  int stopDir = v.dir;
   double blockIn = INF;
   size_t blockedBy = obstacles.size();
   double endIn = INF;
@@ -1197,6 +1225,7 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
           stopIn = dist + ahead;
           stopPath = cp;
           stopMark = st;
+          stopDir = cd;
         }
       }
     }
@@ -1333,20 +1362,22 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
   if (v.speed == 0) {
     if (stopIn < 1.2) {
       v.dwell = 12 + random_() * 8;
+      // Resolve the stop mark (on this piece or at the start of the next) for both platform-side doors and timetable wait.
+      int path = stopPath;
+      double mark = stopMark;
+      int dirAtStop = stopDir;
+      if (path < 0) {
+        const RailPath& p = net.paths[static_cast<size_t>(v.path)];
+        for (double m : p.stops)
+          if (std::abs(m - v.s) < 4) {
+            path = v.path;
+            mark = m;
+            dirAtStop = v.dir;
+          }
+      }
+      v.doorSide = path >= 0 ? net.stopDoorSide(path, mark, dirAtStop) : 1;
       // (by the timetable: not before its time – and no longer than the doors take when it is late; at the end of its trip it goes)
       if (sch) {
-        // (the stop it braked for – on the piece it stands on, or at the start of the next one: there the trip
-        //  must count it as reached too, else its next stop stays this one, and its way on is the old one)
-        int path = stopPath;
-        double mark = stopMark;
-        if (path < 0) {
-          const RailPath& p = net.paths[static_cast<size_t>(v.path)];
-          for (double m : p.stops)
-            if (std::abs(m - v.s) < 4) {
-              path = v.path;
-              mark = m;
-            }
-        }
         if (path >= 0) v.dwell = std::max(TIMED_DWELL, std::min(600.0, sch->wait(v, path, mark)));
         if (sch->hasEnds() && sch->ends(v)) v.retire = true;
       }

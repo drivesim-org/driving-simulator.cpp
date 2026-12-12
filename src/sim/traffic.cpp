@@ -1438,6 +1438,15 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   double limit = lane ? lane->limit : conn->to->limit;
   if (!std::isfinite(limit)) limit = 36;  // Richtgeschwindigkeit 130 km/h
   double v0 = limit * car.temper;
+  // Timetable pacing for scheduled buses: cruise calmly to arrive ARRIVE_EARLY before next departure instead of racing and idling at stops.
+  if (bus && !bus->trip.empty() && busSchedule) {
+    bus->paceT -= dt;
+    if (bus->paceT <= 0) {
+      bus->paceT = 1.0;
+      bus->pace = busSchedule->pace(car);
+    }
+    if (std::isfinite(bus->pace)) v0 = jsMin(v0, jsMax(4.5, bus->pace));
+  }
   if (works && works->cap < v0) v0 = works->cap;
   // a kerb build-out narrowing the road: slowly through the gap, and the oncoming traffic first where it is on our side (src/sim/narrowings)
   std::optional<NarrowGate> narrow;
@@ -1684,6 +1693,8 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
       bus->served = st->id;
       bus->doors = true;
       bus->dwell = 10 + rand() * 10;
+      bus->pace = JS_INF;
+      bus->paceT = 0;
       // (a bus of the timetables: until its time – no longer than the doors take when it is late)
       if (!bus->trip.empty() && busSchedule) bus->dwell = busSchedule->dwell(car, st->id, bus->dwell);
     } else if (st) {

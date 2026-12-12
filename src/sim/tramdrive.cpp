@@ -43,6 +43,7 @@ void TramDriver::toggleDoors(std::vector<TramEvent>& events) {
   if (!doorsOpen) {
     doorsOpen = true;
     const std::optional<PathMark> here = findStop();
+    v.doorSide = here ? rail.net.stopDoorSide(here->path, here->mark, v.dir) : 1;
     if (here) {
       atStop_ = here;
       lastAt_ = here;

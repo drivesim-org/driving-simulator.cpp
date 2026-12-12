@@ -433,11 +433,13 @@ class TramSchedule : public RailSchedule {
 // ---------------------------------------------------------------- the buses
 
 /** how many buses of the timetables may be about the player at once */
-constexpr int BUS_CAP = 10;
+constexpr int BUS_CAP = 18;
 /** the least a bus of the timetable stands at a stop (s) */
 constexpr double BUS_DWELL = 8;
 /** a bus this far from where its trip is by the timetable (m) is put there anew, out of the player's sight */
 constexpr double BUS_MISPLACED = 300;
+/** acceleration/braking time ramp for city buses in paceFor (s per m/s) */
+constexpr double BUS_PACE_RAMP = 0.5 / 1.4 + 0.5 / 1.8;
 
 class TimedBuses : public BusSchedule {
  public:
@@ -515,43 +517,67 @@ class TimedBuses : public BusSchedule {
           break;
         }
       if (had) {
-        // far from where its trip is, and the player close to neither: put there anew
-        if (std::hypot(had->x - f.x, had->z - f.z) < BUS_MISPLACED || std::hypot(had->x - player.x, had->z - player.z) < r0 || f.d < r0) continue;
+        // far from where its trip is, and the player close to neither (and not watched / currently boarding): put there anew
+        const double safeR = std::max(r0, 220.0);
+        if ((traffic.keepId != 0 && had->id == traffic.keepId) || (had->bus && had->bus->dwell > 0) ||
+            std::hypot(had->x - f.x, had->z - f.z) < BUS_MISPLACED || std::hypot(had->x - player.x, had->z - player.z) < safeR || f.d < safeR)
+          continue;
         traffic.removeCar(had);
         n--;
       }
       if (n >= BUS_CAP) break;
       const BusLine& line = *lines->lines[static_cast<size_t>(f.line)];
-      const int w = f.k >= 0 && f.k < static_cast<int>(line.ways.size()) ? line.ways[static_cast<size_t>(f.k)] : -1;
-      if (w < 0) continue;
-      const LaneGraph::EdgeLanes* el = traffic.graph.edgeLanes[w >> 1];
-      const std::vector<Lane*>* lanes = el ? ((w & 1) == 0 ? &el->fwd : &el->back) : nullptr;
+      // Probe the exact timetable way first; if it is a short intersection link (< 12.5 m) or occupied, fall back to adjacent line ways.
       Lane* lane = nullptr;
-      if (lanes) {
-        for (Lane* l : *lanes)
-          if (l->idx == 0) {
-            lane = l;
-            break;
-          }
-        if (!lane && !lanes->empty()) lane = (*lanes)[0];
+      double along = 6.0;
+      int spawnK = f.k;
+      const int nWays = static_cast<int>(line.ways.size());
+      for (int off : {0, -1, 1, -2, 2}) {
+        const int ck = f.k + off;
+        if (ck < 0 || ck >= nWays) continue;
+        const int w = line.ways[static_cast<size_t>(ck)];
+        if (w < 0) continue;
+        const int eid = w >> 1;
+        if (eid < 0) continue;
+        const LaneGraph::EdgeLanes* el = traffic.graph.edgeLanes[eid];
+        const std::vector<Lane*>* lanes = el ? ((w & 1) == 0 ? &el->fwd : &el->back) : nullptr;
+        Lane* cand = nullptr;
+        if (lanes) {
+          for (Lane* l : *lanes)
+            if (l->idx == 0) {
+              cand = l;
+              break;
+            }
+          if (!cand && !lanes->empty()) cand = (*lanes)[0];
+        }
+        if (!cand || cand->len < 12.5) continue;
+        double candAlong = 6.0;
+        if (off == 0) {
+          projectOnPolyline(cand->edge->pl, f.x, f.z, proj_);
+          // (its front a few metres short of where the timetable has it: one standing at its stop pulls up to the pole)
+          candAlong = std::max(6.0, std::min(cand->len - 6.0, (cand->dir > 0 ? proj_.s - cand->s0 : cand->s0 - proj_.s) - 10.0));
+        } else if (off < 0) {
+          candAlong = std::max(6.0, cand->len - 6.5);
+        } else {
+          candAlong = std::min(cand->len - 6.0, 6.5);
+        }
+        bool full = false;
+        if (const std::vector<TrafficCar*>* on = traffic.carsOn(*cand))
+          for (const TrafficCar* o : *on)
+            if (std::abs(o->s - candAlong) < 20.0) full = true;
+        if (full) continue;
+        lane = cand;
+        along = candAlong;
+        spawnK = ck;
+        break;
       }
       if (!lane) continue;
-      projectOnPolyline(lane->edge->pl, f.x, f.z, proj_);
-      // (its front a few metres short of where the timetable has it: one standing at its stop pulls up to the pole)
-      const double along = std::max(6.0, std::min(lane->len - 6, (lane->dir > 0 ? proj_.s - lane->s0 : lane->s0 - proj_.s) - 10));
-      if (lane->len < 14) continue;
-      // (room on the lane)
-      bool full = false;
-      if (const std::vector<TrafficCar*>* on = traffic.carsOn(*lane))
-        for (const TrafficCar* o : *on)
-          if (std::abs(o->s - along) < 22) full = true;
-      if (full) continue;
       const TimetablePattern& p = *f.trip.pattern;
       const std::string to = static_cast<size_t>(f.trip.from) < p.dests.size() && !p.dests[static_cast<size_t>(f.trip.from)].empty() ? p.dests[static_cast<size_t>(f.trip.from)] : line.to;
-      TrafficCar* car = traffic.addCar(*lane, along, true, BusOnLine{line.ref, to, f.line, f.k, 0});
+      TrafficCar* car = traffic.addCar(*lane, along, true, BusOnLine{line.ref, to, f.line, spawnK, 0});
       if (!car || !car->bus) continue;
       car->bus->trip = f.name;
-      if (f.trip.standing) car->v = 0;
+      if (f.trip.standing && spawnK == f.k) car->v = 0;
       n++;
     }
   }
@@ -588,6 +614,67 @@ class TimedBuses : public BusSchedule {
       return BUS_DWELL * 1.5;
     }
     return std::max(BUS_DWELL, std::min(600.0, e->t0 + p.dep[static_cast<size_t>(k)] - now));
+  }
+
+  double pace(const TrafficCar& car) override {
+    if (!car.bus || car.bus->trip.empty() || car.bus->retired) return INF;
+    TripEntry* e = book_.get(car.bus->trip, h_.nowMs(), [](const TimetablePattern&) { return Marks(); });
+    if (!e || e->done || !e->pattern) return INF;
+    const TimetablePattern& p = *e->pattern;
+    const double now = since(*e, h_.nowMs());
+    int nextK = -1;
+    if (e->bound) {
+      nextK = e->last + 1;
+    } else if (e->from == 0 && !p.dep.empty() && now < e->t0 + p.dep[0]) {
+      nextK = 0;
+    } else {
+      nextK = e->from + 1;
+    }
+    if (nextK < 0 || nextK >= static_cast<int>(p.stops.size())) return INF;
+    const double timeLeft = arriveBy(*e, nextK) - now;
+    if (timeLeft <= 1.0) return INF;
+    TransitSource* src = h_.source();
+    BusLines* lines = src ? src->busLines() : nullptr;
+    Traffic& traffic = h_.traffic();
+    double dist = -1.0;
+    if (lines && car.bus->line && car.bus->line->off == 0 && car.bus->line->index >= 0 &&
+        car.bus->line->index < static_cast<int>(lines->lines.size())) {
+      const BusOnLine& on = *car.bus->line;
+      const BusLine* bl = lines->lines[static_cast<size_t>(on.index)];
+      const int lsIdx = nextK < static_cast<int>(p.lineStops.size()) ? p.lineStops[static_cast<size_t>(nextK)] : -1;
+      if (bl && lsIdx >= 0 && lsIdx < static_cast<int>(bl->stops.size())) {
+        const BusLineStop& st = bl->stops[static_cast<size_t>(lsIdx)];
+        if (st.k == on.k && car.lane) {
+          const double ePos = car.lane->s0 + car.lane->dir * (car.s + car.length / 2.0);
+          const double alongOnWay = car.lane->dir > 0 ? ePos : car.lane->edge->len - ePos;
+          dist = st.m - alongOnWay;
+        } else if (st.k > on.k && st.k < static_cast<int>(bl->ways.size())) {
+          double sum = 0.0;
+          if (car.lane) sum += std::max(0.0, car.lane->len - (car.s + car.length / 2.0));
+          else if (car.conn) sum += std::max(0.0, car.conn->len - car.s);
+          for (int j = on.k + 1; j < st.k; j++) {
+            const int eid = bl->ways[static_cast<size_t>(j)] >> 1;
+            if (eid >= 0) {
+              const LaneGraph::EdgeLanes* el = traffic.graph.edgeLanes[eid];
+              if (el && !el->fwd.empty()) sum += el->fwd[0]->edge->len;
+              else if (el && !el->back.empty()) sum += el->back[0]->edge->len;
+            }
+          }
+          sum += st.m;
+          dist = sum;
+        }
+      }
+    }
+    if (dist < 0.0) {
+      Stops* stops = src ? src->stops() : nullptr;
+      const int place = nextK < static_cast<int>(p.places.size()) ? p.places[static_cast<size_t>(nextK)] : -1;
+      if (stops && place >= 0 && place < static_cast<int>(stops->places.size())) {
+        const StopPlace& sp = stops->places[static_cast<size_t>(place)];
+        dist = std::hypot(sp.x - car.x, sp.z - car.z) * 1.15;
+      }
+    }
+    if (dist <= 15.0) return INF;
+    return paceFor(dist, timeLeft, BUS_PACE_RAMP);
   }
 
  private:

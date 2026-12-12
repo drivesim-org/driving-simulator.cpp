@@ -23,6 +23,7 @@
 #include "sim/stopboards.h"
 #include "sim/timetable.h"
 #include "sim/traffic.h"
+#include "sim/tramdrive.h"
 #include "town.h"
 #include "ui/transitmap.h"
 #include "world/buslines.h"
@@ -531,6 +532,138 @@ int main() {
     assert(at && at->line == 0 && std::abs(at->mark - 900) < 1e-6);
     v->s = 950;
     assert(!sch->toward(*v));   // past the last stop of this direction
+  }
+
+  // ---- 3.0.0: tram doorSide matches platform side (right +1, left island -1, dual 0) for AI and player trams
+  {
+    RailJson r;
+    r.k = RAIL_TRAM;
+    r.p = {0, 100, 0, 200, 100, 0, 400, 100, 0, 600, 100, 0};
+    r.st = {100, 250, 400, 401};
+    r.sn = {"RightPlat", "IslandPlat", "DualPlat", "DualPlat"};
+    r.ss = {1, -1, 1, -1};
+    RailTraffic rail({r}, [] { return 0.5; });
+    assert(rail.net.stopDoorSide(0, 100, 1) == 1);
+    assert(rail.net.stopDoorSide(0, 100, -1) == -1);
+    assert(rail.net.stopDoorSide(0, 250, 1) == -1);
+    assert(rail.net.stopDoorSide(0, 250, -1) == 1);
+    assert(rail.net.stopDoorSide(0, 400, 1) == 0);
+    assert(rail.net.stopDoorSide(0, 400, -1) == 0);
+
+    // AI tram approaching island platform (mark 250, ss=-1) in dir=+1 must open left doors (doorSide == -1)
+    RailVehicle* ai = rail.spawnAt(0, 190, 1, 8.0);
+    assert(ai);
+    ai->noStop = 0;
+    RailPlayer farPlayer{200, 100, 200, 0, 4, 2};
+    bool dwelledIsland = false;
+    for (int i = 0; i < 200; i++) {
+      rail.update(0.2, farPlayer);
+      if (ai->dwell > 0 && std::abs(ai->s - 250) < 4.0) {
+        assert(ai->doorSide == -1);
+        dwelledIsland = true;
+        break;
+      }
+    }
+    assert(dwelledIsland);
+
+    // Player-driven tram opening doors at the island platform also opens left doors (doorSide == -1)
+    Town town = makeTown(TownOptions{2, 2, 100});
+    SignalSystem sigs(town.world->signals, town.world->lightsOut);
+    RailVehicle* pv = rail.spawnAt(0, 250, 1, 0.0);
+    assert(pv);
+    TramDriver drv(rail, *pv, *town.world, sigs, [] { return 0.5; });
+    std::vector<TramEvent> evs;
+    drv.toggleDoors(evs);
+    assert(drv.doorsOpen);
+    assert(pv->doorSide == -1);
+    drv.toggleDoors(evs);
+    assert(!drv.doorsOpen);
+  }
+
+  // ---- 3.0.0: timed bus pacing slows early buses smoothly AND short (< 12.5 m) ways fall back to adjacent line ways
+  {
+    TownOptions o;
+    o.cols = 3;
+    o.rows = 2;
+    o.block = 120;
+    Town town = makeTown(o);
+    const auto way = [&](int i0, int j0, int i1, int j1) {
+      const int e = town.street(i0, j0, i1, j1);
+      return e * 2 + (town.json.edges[static_cast<size_t>(e)].a == town.node(i0, j0) ? 0 : 1);
+    };
+    const std::vector<int32_t> ways = {way(0, 0, 1, 0), way(1, 0, 2, 0)};
+    BusLinesJson blj;
+    blj.v = 1;
+    blj.places = 30;
+    BusLineJson bl;
+    bl.ref = "12";
+    bl.name = "Bus 12";
+    bl.to = "Hbf";
+    bl.w = encodeWays(ways);
+    bl.st = {10, 0, 50, 11, 1, 70};
+    blj.lines.push_back(bl);
+    BusLines lines(blj);
+    SignalSystem signals(town.world->signals, town.world->lightsOut);
+    Traffic traffic(*town.world, *town.lanes, signals);
+    traffic.setBusLines(&lines);
+    traffic.busStops = [](const Lane&) { return std::vector<BusStopOnLane>(); };
+    traffic.busShare = 0;
+    traffic.targetCount = 2;
+
+    TimetableJson json = baseJson(2);
+    TimetableBusJson bus;
+    bus.places = 30;
+    bus.stops = {{10, "Start"}, {11, "End"}};
+    bus.dests = {"Hbf"};
+    TimetableBusLineJson tbl;
+    tbl.line = 0;
+    tbl.ref = "12";
+    tbl.s = {10, 11};
+    TimetableBusPatternJson bp;
+    bp.j = {0, 1};
+    // 90 s scheduled between stops ~140 m apart -> bus should pace calmly (< 8 m/s) instead of racing at 13.9 m/s
+    bp.d = {0, 90};
+    bp.to = {0};
+    bp.t = {std::vector<double>{8 * 3600 + 60}, {}, {}};
+    tbl.patterns.push_back(bp);
+    bus.lines.push_back(tbl);
+    json.bus = bus;
+    const std::unique_ptr<Timetable> tt = parseTimetable(json);
+    double clock = START + 62000;  // 08:01:02 (just after departure from stop 10, 88 s until stop 11)
+    TownSource src(*tt, lines, *town.world, clock);
+    BusScheduleHost h;
+    h.timetable = [&] { return tt.get(); };
+    h.source = [&]() -> TransitSource* { return &src; };
+    h.traffic = [&]() -> Traffic& { return traffic; };
+    h.nowMs = [&] { return clock; };
+    const std::unique_ptr<BusSchedule> sch = busSchedule(h);
+    traffic.busSchedule = sch.get();
+
+    // Force way 0's lane length temporarily below 12.5 m? Better: test pacing on normal lane first, then short-lane fallback!
+    PlayerState player{.x = 120, .y = 0, .z = 160, .yaw = 0, .speed = 0, .length = 0.5, .width = 0.5};
+    traffic.update(0.1, player);
+    TrafficCar* timedBus = nullptr;
+    for (TrafficCar* c : traffic.cars)
+      if (c->bus && !c->bus->trip.empty()) timedBus = c;
+    assert(timedBus);
+    const double paced = sch->pace(*timedBus);
+    assert(std::isfinite(paced) && paced < 8.0);
+
+    // Now shorten the target spawn lane on way 0 below 12.5 m, reset traffic, and verify TimedBuses falls back to way 1!
+    const int e0 = ways[0] >> 1;
+    LaneGraph::EdgeLanes* el0 = traffic.graph.edgeLanes[e0];
+    assert(el0);
+    std::vector<Lane*>& l0s = (ways[0] & 1) == 0 ? el0->fwd : el0->back;
+    assert(!l0s.empty());
+    const double savedLen = l0s[0]->len;
+    l0s[0]->len = 8.0;
+    traffic.clear();
+    traffic.update(0.1, player);
+    TrafficCar* fallbackBus = nullptr;
+    for (TrafficCar* c : traffic.cars)
+      if (c->bus && !c->bus->trip.empty()) fallbackBus = c;
+    l0s[0]->len = savedLen;
+    assert(fallbackBus && fallbackBus->bus && fallbackBus->bus->line && fallbackBus->bus->line->k == 1);
   }
 
   std::printf("transit: all checks passed\n");

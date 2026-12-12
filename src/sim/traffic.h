@@ -122,6 +122,9 @@ struct TrafficCar {
     /** the trip of the timetables it runs ('': none) */
     std::string trip;
     bool retired = false;
+    /** timetable cruise speed cap (m/s, JS_INF: unpaced) and refresh timer (s) */
+    double pace = JS_INF;
+    double paceT = 0;
   };
   std::optional<Bus> bus = std::nullopt;
   // --- 2.6 lane n ---
@@ -174,6 +177,11 @@ class BusSchedule {
   virtual void reset() = 0;
   /** how long a bus of a trip stands at the stop of pole `pole` it has come to (s; `least`: what it would stand without a timetable) */
   virtual double dwell(TrafficCar& car, int pole, double least) = 0;
+  /** target cruise speed (m/s) to reach the next stop on time (JS_INF: unpaced) */
+  virtual double pace(const TrafficCar& car) {
+    (void)car;
+    return JS_INF;
+  }
 };
 
 /**
