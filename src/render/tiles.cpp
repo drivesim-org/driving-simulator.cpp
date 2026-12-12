@@ -330,6 +330,168 @@ void sanitizeGroundVergeSpikes(BufferGeometry& g, double tileSize) {
   if (modified) idx->needsUpdate();
 }
 
+/**
+ * Split road carriageway triangles along T-junction edges (typically where a 2-lane edge strip meets
+ * a wider junction polygon whose boundary edge omits the centreline/gutter vertices, leaving a 1-pixel
+ * rasterization crack after int16 POS_XZ_SCALE quantization that lets green terrain peek through).
+ */
+void weldRoadTJunctions(BufferGeometry& g, double tileSize) {
+  const AttrPtr pos = g.position();
+  const AttrPtr idx = g.index;
+  const AttrPtr amat = g.getAttribute("amat");
+  if (!pos || !idx || !amat || amat->type != AttrType::U8) return;
+  if (idx->type != AttrType::U16 && idx->type != AttrType::U32) return;
+  const size_t nVerts = pos->count();
+  if (nVerts == 0 || idx->count() < 3 || amat->u8.size() < nVerts) return;
+
+  const auto isCarriageway = [](uint8_t m) -> bool {
+    return m == GM_ASPHALT || m == GM_CONCRETE || m == GM_PAVING || m == GM_SETT || m == GM_ASPHALT_OLD;
+  };
+
+  const double half = std::max(50.0, tileSize * 0.5);
+  constexpr int GN = 64;
+  const double invCell = static_cast<double>(GN) / (2.0 * half);
+  const auto toCell = [&](double v) -> int {
+    return std::clamp(static_cast<int>(std::floor((v + half) * invCell)), 0, GN - 1);
+  };
+
+  std::vector<double> vx(nVerts), vy(nVerts), vz(nVerts);
+  for (size_t i = 0; i < nVerts; i++) {
+    vx[i] = pos->at(i * 3) * POS_XZ_SCALE;
+    vy[i] = pos->at(i * 3 + 1) * POS_Y_SCALE;
+    vz[i] = pos->at(i * 3 + 2) * POS_XZ_SCALE;
+  }
+
+  // Index unique carriageway vertices by quantized position into a 64x64 spatial grid
+  std::vector<std::vector<uint32_t>> vgrid(static_cast<size_t>(GN) * static_cast<size_t>(GN));
+  std::vector<uint8_t> used(nVerts, 0);
+  const size_t origIdxCount = idx->count();
+  for (size_t i = 0; i < origIdxCount; i++) {
+    const uint32_t vi = static_cast<uint32_t>(idx->at(i));
+    if (vi < nVerts && isCarriageway(amat->u8[vi])) used[vi] = 1;
+  }
+  std::unordered_map<uint64_t, uint32_t> uniquePos;
+  uniquePos.reserve(nVerts / 2);
+  for (uint32_t vi = 0; vi < static_cast<uint32_t>(nVerts); vi++) {
+    if (!used[vi]) continue;
+    const int64_t qx = static_cast<int64_t>(std::llround(vx[vi] / POS_XZ_SCALE)) + 32768;
+    const int64_t qy = static_cast<int64_t>(std::llround(vy[vi] / POS_Y_SCALE)) + 32768;
+    const int64_t qz = static_cast<int64_t>(std::llround(vz[vi] / POS_XZ_SCALE)) + 32768;
+    const uint64_t key = (static_cast<uint64_t>(qx & 0xFFFFF) << 40) |
+                         (static_cast<uint64_t>(qz & 0xFFFFF) << 20) |
+                         (static_cast<uint64_t>(qy & 0xFFFF) << 4) |
+                         static_cast<uint64_t>(amat->u8[vi] & 0xF);
+    if (!uniquePos.emplace(key, vi).second) continue;
+    const int cx = toCell(vx[vi]), cz = toCell(vz[vi]);
+    vgrid[static_cast<size_t>(cz * GN + cx)].push_back(vi);
+  }
+
+  std::vector<uint32_t> tris;
+  tris.resize(origIdxCount);
+  for (size_t i = 0; i < origIdxCount; i++) tris[i] = static_cast<uint32_t>(idx->at(i));
+
+  bool anySplit = false;
+  std::vector<std::pair<double, uint32_t>> splits;
+  std::vector<uint32_t> nextTris;
+
+  for (int pass = 0; pass < 2; pass++) {
+    bool passSplit = false;
+    nextTris.clear();
+    nextTris.reserve(tris.size() + 256);
+
+    for (size_t t = 0; t + 2 < tris.size(); t += 3) {
+      const uint32_t tri[3] = {tris[t], tris[t + 1], tris[t + 2]};
+      if (tri[0] >= nVerts || tri[1] >= nVerts || tri[2] >= nVerts ||
+          tri[0] == tri[1] || tri[1] == tri[2] || tri[2] == tri[0]) {
+        nextTris.insert(nextTris.end(), {tri[0], tri[1], tri[2]});
+        continue;
+      }
+      const uint8_t mat = amat->u8[tri[0]];
+      if (!isCarriageway(mat) || amat->u8[tri[1]] != mat || amat->u8[tri[2]] != mat) {
+        nextTris.insert(nextTris.end(), {tri[0], tri[1], tri[2]});
+        continue;
+      }
+
+      int splitEdge = -1;
+      splits.clear();
+      for (int e = 0; e < 3; e++) {
+        const uint32_t a = tri[e];
+        const uint32_t b = tri[(e + 1) % 3];
+        const uint32_t opp = tri[(e + 2) % 3];
+        const double ex = vx[b] - vx[a], ez = vz[b] - vz[a];
+        const double len2 = ex * ex + ez * ez;
+        if (len2 < 1.44) continue;  // skip short edges (< 1.2 m)
+        const double len = std::sqrt(len2);
+        const double invLen = 1.0 / len;
+        const double invLen2 = 1.0 / len2;
+
+        const int x0 = std::max(0, toCell(std::min(vx[a], vx[b]) - 0.05));
+        const int x1 = std::min(GN - 1, toCell(std::max(vx[a], vx[b]) + 0.05));
+        const int z0 = std::max(0, toCell(std::min(vz[a], vz[b]) - 0.05));
+        const int z1 = std::min(GN - 1, toCell(std::max(vz[a], vz[b]) + 0.05));
+
+        splits.clear();
+        for (int cz = z0; cz <= z1; cz++) {
+          for (int cx = x0; cx <= x1; cx++) {
+            for (uint32_t k : vgrid[static_cast<size_t>(cz * GN + cx)]) {
+              if (k == a || k == b || k == opp || amat->u8[k] != mat) continue;
+              const double dx = vx[k] - vx[a], dz = vz[k] - vz[a];
+              const double proj = (dx * ex + dz * ez) * invLen2;
+              if (proj <= 0.004 || proj >= 0.996) continue;
+              if (proj * len < 0.04 || (1.0 - proj) * len < 0.04) continue;
+              const double perp = std::abs(dx * ez - dz * ex) * invLen;
+              if (perp > 0.035) continue;
+              const double yExp = vy[a] + proj * (vy[b] - vy[a]);
+              if (std::abs(vy[k] - yExp) > 0.06) continue;
+              splits.emplace_back(proj, k);
+            }
+          }
+        }
+        if (!splits.empty()) {
+          splitEdge = e;
+          break;
+        }
+      }
+
+      if (splitEdge < 0) {
+        nextTris.insert(nextTris.end(), {tri[0], tri[1], tri[2]});
+        continue;
+      }
+
+      std::sort(splits.begin(), splits.end(), [](const auto& p, const auto& q) { return p.first < q.first; });
+      const uint32_t a = tri[splitEdge];
+      const uint32_t b = tri[(splitEdge + 1) % 3];
+      const uint32_t opp = tri[(splitEdge + 2) % 3];
+      const double len = std::hypot(vx[b] - vx[a], vz[b] - vz[a]);
+
+      uint32_t prev = a;
+      double prevT = 0.0;
+      for (const auto& [pt, vi] : splits) {
+        if ((pt - prevT) * len < 0.03) continue;
+        // Preserve original triangle winding (a -> b -> opp)
+        nextTris.insert(nextTris.end(), {prev, vi, opp});
+        prev = vi;
+        prevT = pt;
+      }
+      nextTris.insert(nextTris.end(), {prev, b, opp});
+      passSplit = true;
+      anySplit = true;
+    }
+
+    tris.swap(nextTris);
+    if (!passSplit) break;
+  }
+
+  if (!anySplit) return;
+  if (idx->type == AttrType::U16) {
+    idx->u16.resize(tris.size());
+    for (size_t i = 0; i < tris.size(); i++) idx->u16[i] = static_cast<uint16_t>(tris[i]);
+  } else {
+    idx->u32 = std::move(tris);
+  }
+  idx->needsUpdate();
+}
+
 }  // namespace
 
 TileManager::TileManager(const TileGrid& grid, const std::string& baseUrl, const std::string& version)
@@ -795,6 +957,7 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   auto ground = mesh("ground", groundMat_, [&](BufferGeometry& g) {
     g.setAttribute("amat", attrOf(a8("ground"), 1));
     sanitizeGroundVergeSpikes(g, h.size);
+    weldRoadTJunctions(g, h.size);
     enhanceGroundKerbs(g);
   });
   if (ground) ground->receiveShadow = true;
