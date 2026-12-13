@@ -1187,6 +1187,11 @@ class Game {
   void cancelMovie();
   /** "Ride this line": the camera on a vehicle of a line for its whole course (game/lineride.h). */
   bool rideLine(const LineRideRequest& r);
+  /**
+   * The world's clock to the moment the line's next vehicle leaves the stop asked for (a little before it: it is
+   * seen coming) – the player stays in their vehicle.  For watching a line run at an hour when none of it does.
+   */
+  bool clockToLine(const LineRideRequest& r);
   void endLineRide();
   // --- end 2.6 lane c ---
   // --- weather, seasons, the windscreen ---

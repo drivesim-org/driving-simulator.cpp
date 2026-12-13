@@ -149,11 +149,13 @@ int main() {
   CHECK(layer.popup().querySelector(".bm-card-stop").textContent().rfind(course->stops[1], 0) == 0, "the next stop to begin at: %s", layer.popup().querySelector(".bm-card-stop").textContent().c_str());
   layer.popup().querySelector(".bm-card-less").click();
   CHECK(!layer.popup().querySelector(".bm-card-ride").disabled(), "\"Ride this line\" cannot be pressed in a free drive");
+  CHECK(static_cast<bool>(layer.popup().querySelector(".bm-card-clock")), "the card does not offer to set the clock to the line's next departure");
   layer.popup().querySelector(".bm-card-ride").click();
 
   // ---- the ride begins
   CHECK(game.state == "drive" && game.watcher && game.c26 && game.c26->ride, "the ride does not begin (%s)", game.state.c_str());
   if (!game.c26 || !game.c26->ride || !game.watcher) return 1;
+  const LineRideRequest asked = game.c26->ride->req;
   {
     const LineRide& r = *game.c26->ride;
     CHECK(r.leg.pattern == course, "the card's course is not the one ridden (%zu stops, not %d)", r.leg.pattern ? r.leg.pattern->stops.size() : 0, stops);
@@ -265,6 +267,26 @@ int main() {
   for (int i = 0; i < 5; i++) picture();
   CHECK(!game.c26->ride && !game.watcher && !game.ui.querySelector(".c26-ride") && gameClock.real() && gameClock.rate() == 1, "the ride is not over");
   CHECK(game.state == "drive" && game.cameraMode == wasView && std::hypot(game.mpos[0] - carX, game.mpos[2] - carZ) < 3, "the player's vehicle is not where it was (%.1f m off)", std::hypot(game.mpos[0] - carX, game.mpos[2] - carZ));
+
+  // ---- only the clock: the world at the line's next departure from the stop, the player in their own vehicle
+  if (game.state == "drive") {
+    const double before = gameNow();
+    const bool set = game.clockToLine(asked);
+    for (int i = 0; i < 5; i++) picture();
+    const Timetable* table = game.transitData() ? game.transitData()->timetable() : nullptr;
+    const std::optional<RideLeg> leg = table ? planRide(*table, asked, before) : std::nullopt;
+    CHECK(set && leg && !game.watcher && game.state == "drive" && !gameClock.real(), "the clock was not set to the line's departure (%s)", game.state.c_str());
+    if (leg) {
+      const double early = leg->momentAt(asked.from) - gameNow();
+      CHECK(early > 20000 && early < 31000, "the world's clock is %.0f s before the departure, not half a minute", early / 1000);
+    }
+  } else {
+    CHECK(false, "not back in the drive for the clock (%s)", game.state.c_str());
+  }
+
+  gameClock.reset();
+  game.clockJumped();
+  for (int i = 0; i < 5; i++) picture();
 
   // ---- from the editor: the line's sheet in "Rails, stops and lines" – its timetable changed, then "Ride this line"
   {

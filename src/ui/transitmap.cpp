@@ -1048,6 +1048,16 @@ void TransitLayer::renderLineCard(const El& pop, const El& head, const El& close
     ride(req);
   });
   pop.append(go);
+  // … or only the clock: the world at the moment the line's next vehicle leaves that stop, the player where they are
+  if (host_.clockTo && line >= 0) {
+    const El at = el("button", "btn ghost bm-card-clock", t("cam.ride.clock"));
+    press(at, [this, req] {
+      if (!host_.clockTo) return;
+      const std::function<void(const LineRideRequest&)> clockTo = host_.clockTo;
+      clockTo(req);
+    });
+    pop.append(at, el("small", "", t("cam.ride.clockHint")));
+  }
   pop.append(el("small", "", t(can ? "cam.ride.hint" : "transitAttachNot")));
 }
 // --- end 2.6 lane c ---

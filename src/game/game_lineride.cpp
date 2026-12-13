@@ -249,6 +249,37 @@ bool Game::rideLine(const LineRideRequest& req) {
   return true;
 }
 
+bool Game::clockToLine(const LineRideRequest& req) {
+  if (state == "map" && mapFrom == "menu") {
+    // from the main menu: a free drive begins, the clock is set once the vehicle is placed (as rideLine)
+    closeMap();
+    const Settings::LastStart ls = settings.lastStart;
+    begin("free", ls.spawn, true, ls.address ? &*ls.address : nullptr);
+    const LineRideRequest r = req;
+    afterPlace = [this, r] { clockToLine(r); };
+    return true;
+  }
+  TransitSource* src = transitData();
+  const Timetable* tt = src ? src->timetable() : nullptr;
+  if (!src || !tt || lesson || replay || (state != "map" && state != "drive" && state != "pause")) return false;
+  const std::optional<RideLeg> leg = planRide(*tt, req, gameNow());
+  if (!leg) return false;
+  if (gameClock.rate() != 1) gameClock.setRate(1);
+  // (half a minute before it leaves: the vehicle is on its way to the stop, or standing at it)
+  const double moment = leg->momentAt(req.from);
+  gameClock.set(moment - 30000);
+  clockJumped();
+  if (state == "map") closeMap();
+  const DateFields f = plat::localFields(moment);
+  char hhmm[16];
+  std::snprintf(hhmm, sizeof hhmm, "%02d:%02d", static_cast<int>(f.hours), static_cast<int>(f.minutes));
+  const std::string stop = req.pattern && req.from >= 0 && static_cast<size_t>(req.from) < req.pattern->stops.size()
+                               ? req.pattern->stops[static_cast<size_t>(req.from)]
+                               : std::string();
+  hud->message(tr("cam.ride.clockSet", settings.lang, {{"time", std::string(hhmm)}, {"ref", req.ref}, {"stop", stop}}));
+  return true;
+}
+
 void Game::endLineRide() {
   if (!c26 || !c26->ride) return;
   // (endWatch ends the ride with the watching: game_watch.cpp)

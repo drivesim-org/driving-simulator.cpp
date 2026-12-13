@@ -110,6 +110,10 @@ BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::
       th.ride = [this](const LineRideRequest& r) {
         if (host.ride) host.ride(r);
       };
+    if (host.clockTo)
+      th.clockTo = [this](const LineRideRequest& r) {
+        if (host.clockTo) host.clockTo(r);
+      };
     th.redraw = [this] { redraw(); };
     // [2.2.3 issue #6 item 9] a line from the list: the map fitted to its way, its number and ends in the panel of the place
     th.fit = [this](const std::vector<float>& way) {

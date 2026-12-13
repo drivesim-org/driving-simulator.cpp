@@ -235,6 +235,12 @@ struct TransitMapHost {
   std::function<void(const WatchRequest& v)> watch;
   /** 2.6 (lane c): "Ride this line" – the camera on a vehicle of the line for its whole course (null: not offered) */
   std::function<void(const LineRideRequest& r)> ride;
+  /**
+   * "Set the clock to its next departure" of a line's card: the world's clock goes to the moment a vehicle of the
+   * line leaves the chosen stop – the player stays where they are and sees it run, also at an hour when it does not
+   * (null: not offered)
+   */
+  std::function<void(const LineRideRequest& r)> clockTo;
   /** draw the map again */
   std::function<void()> redraw;
   /** [2.2.3 issue #6 item 9] the map moved and zoomed so that a way (x, z, x, z, …) is in view (null: not moved) */
