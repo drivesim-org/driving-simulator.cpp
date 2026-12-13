@@ -366,6 +366,8 @@
   "cam.ride.again": "Nog eens rijden",
   "movie.stop": "Stoppen",
   "movie.progress": "Film: beeld {n} van {m}",
+  "movie.eta": "Film: beeld {n} van {m}, nog ongeveer {eta}",
+  "movie.tooLarge": "Dit grafische apparaat kan geen beeld van {w} × {h} tekenen (zijn grootste: {max}).",
   "movie.playing": "{name}: {s} s van {of} s",
   "movie.noEncoder": "Deze browser kan geen film maken.",
   "movie.saved": "Film bewaard ({mb} MB).",

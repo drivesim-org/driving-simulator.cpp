@@ -557,7 +557,7 @@ void SceneUi::sceneEditor(const dom::El& into, const Scene& s) {
     }
     f.append(frow);
     into.append(f);
-    // … or any size and rate of one's own: width x height (even, 160 x 90 to 3840 x 2160) and 10 to 120 pictures a second
+    // … or any size and rate of one's own: width x height (even, 160 x 90 to 7680 x 4320) and 10 to 120 pictures a second
     const dom::El own = el("div", "ed-row ed-c26-choice ed-c26-own");
     const auto number = [&](const char* cls, double value, double lo, double hi, const std::string& label, const std::function<void(Scene&, double)>& put) {
       const dom::El field = el("input", std::string("ed-text ed-c26-num ") + cls);
@@ -581,9 +581,9 @@ void SceneUi::sceneEditor(const dom::El& into, const Scene& s) {
       });
       return field;
     };
-    own.append(number("ed-c26-w", s.width, 160, 3840, t("ed.c26.movie.size"), [](Scene& q, double v) { q.width = static_cast<int>(v); }),
+    own.append(number("ed-c26-w", s.width, 160, 7680, t("ed.c26.movie.size"), [](Scene& q, double v) { q.width = static_cast<int>(v); }),
                el("span", "ed-muted", "×"),
-               number("ed-c26-h", s.height, 90, 2160, t("ed.c26.movie.size"), [](Scene& q, double v) { q.height = static_cast<int>(v); }),
+               number("ed-c26-h", s.height, 90, 4320, t("ed.c26.movie.size"), [](Scene& q, double v) { q.height = static_cast<int>(v); }),
                el("span", "ed-muted", "@"),
                number("ed-c26-rate", s.fps, 10, 120, t("ed.c26.movie.fps"), [](Scene& q, double v) { q.fps = v; }));
     into.append(own);

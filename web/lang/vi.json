@@ -2813,6 +2813,8 @@
   "cam.ride.again": "Đi lại lần nữa",
   "movie.stop": "Dừng",
   "movie.progress": "Phim: hình {n} trên {m}",
+  "movie.eta": "Phim: ảnh {n} trên {m}, còn khoảng {eta}",
+  "movie.tooLarge": "Thiết bị đồ họa này không vẽ được ảnh {w} × {h} (lớn nhất của nó: {max}).",
   "movie.playing": "{name}: {s} giây trên {of} giây",
   "movie.noEncoder": "Trình duyệt này không tạo được phim.",
   "movie.saved": "Đã lưu phim ({mb} MB).",

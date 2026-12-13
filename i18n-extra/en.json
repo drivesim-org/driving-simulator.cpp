@@ -366,6 +366,8 @@
   "cam.ride.again": "Ride again",
   "movie.stop": "Stop",
   "movie.progress": "Movie: picture {n} of {m}",
+  "movie.eta": "Movie: picture {n} of {m}, about {eta} left",
+  "movie.tooLarge": "This graphics device cannot draw a picture of {w} × {h} (its largest: {max}).",
   "movie.playing": "{name}: {s} s of {of} s",
   "movie.noEncoder": "This browser cannot make a movie.",
   "movie.saved": "Movie saved ({mb} MB).",

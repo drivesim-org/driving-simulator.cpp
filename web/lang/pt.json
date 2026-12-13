@@ -2813,6 +2813,8 @@
   "cam.ride.again": "Viajar outra vez",
   "movie.stop": "Parar",
   "movie.progress": "Filme: imagem {n} de {m}",
+  "movie.eta": "Filme: imagem {n} de {m}, faltam cerca de {eta}",
+  "movie.tooLarge": "Este dispositivo gráfico não consegue desenhar uma imagem de {w} × {h} (o seu máximo: {max}).",
   "movie.playing": "{name}: {s} s de {of} s",
   "movie.noEncoder": "Este navegador não consegue criar um filme.",
   "movie.saved": "Filme guardado ({mb} MB).",

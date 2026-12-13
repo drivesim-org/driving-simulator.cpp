@@ -366,6 +366,8 @@
   "cam.ride.again": "Vozi se ponovno",
   "movie.stop": "Zaustavi",
   "movie.progress": "Film: slika {n} od {m}",
+  "movie.eta": "Film: slika {n} od {m}, još oko {eta}",
+  "movie.tooLarge": "Ovaj grafički uređaj ne može nacrtati sliku {w} × {h} (njegova najveća: {max}).",
   "movie.playing": "{name}: {s} s od {of} s",
   "movie.noEncoder": "Ovaj preglednik ne može izraditi film.",
   "movie.saved": "Film spremljen ({mb} MB).",

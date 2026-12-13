@@ -77,8 +77,11 @@ bool Game::renderMovie(const MovieJob& job, std::string* why) {
     m.job.height = scene.height;
   }
   if (m.job.fps <= 0) m.job.fps = scene.fps;
-  m.job.width = std::clamp(m.job.width - m.job.width % 2, 160, 3840);
-  m.job.height = std::clamp(m.job.height - m.job.height % 2, 90, 2160);
+  m.job.width = std::clamp(m.job.width - m.job.width % 2, 160, MOVIE_MAX_W);
+  m.job.height = std::clamp(m.job.height - m.job.height % 2, 90, MOVIE_MAX_H);
+  // (a picture larger than the graphics device draws: it would be drawn smaller, or not at all)
+  if (const int most = app.renderer.maxTextureSize(); most > 0 && std::max(m.job.width, m.job.height) > most)
+    return no(tr("movie.tooLarge", settings.lang, {{"w", static_cast<double>(m.job.width)}, {"h", static_cast<double>(m.job.height)}, {"max", static_cast<double>(most)}}));
   m.job.fps = std::clamp(m.job.fps, 1.0, 120.0);
   m.total = movieFrames(ed::sceneDuration(scene), m.job.fps);
   if (m.job.maxFrames > 0) m.total = std::min(m.total, m.job.maxFrames);
@@ -113,6 +116,7 @@ bool Game::renderMovie(const MovieJob& job, std::string* why) {
   if (gameClock.real()) gameClock.set(gameNow());
   m.clock = last;
   m.worldMs = gameNow();
+  m.began = plat::dateMs();
   m.on = true;
   lc.movie = std::move(m);
   sceneBarDraw(*this);

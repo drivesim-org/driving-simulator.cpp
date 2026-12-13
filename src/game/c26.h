@@ -98,6 +98,8 @@ struct Game::C26 {
     double clock = 0;
     /** the world's moment at the movie's start */
     double worldMs = 0;
+    /** the real moment it began (ms) – for telling how long the rest takes */
+    double began = 0;
     /** 'png' (pictures into a folder – natively) | 'webcodecs' | 'recorder' */
     std::string how;
     /** the canvas as it was */

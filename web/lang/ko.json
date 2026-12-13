@@ -2813,6 +2813,8 @@
   "cam.ride.again": "다시 타기",
   "movie.stop": "중지",
   "movie.progress": "영상: 사진 {n}/{m}",
+  "movie.eta": "영상: {m}장 중 {n}장, 약 {eta} 남음",
+  "movie.tooLarge": "이 그래픽 장치는 {w} × {h} 크기의 그림을 그릴 수 없습니다(최대: {max}).",
   "movie.playing": "{name}: {s}초/{of}초",
   "movie.noEncoder": "이 브라우저에서는 영상을 만들 수 없습니다.",
   "movie.saved": "영상을 저장했습니다({mb} MB).",

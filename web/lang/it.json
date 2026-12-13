@@ -2813,6 +2813,8 @@
   "cam.ride.again": "Viaggia di nuovo",
   "movie.stop": "Ferma",
   "movie.progress": "Filmato: immagine {n} di {m}",
+  "movie.eta": "Filmato: immagine {n} di {m}, ancora circa {eta}",
+  "movie.tooLarge": "Questo dispositivo grafico non può disegnare un'immagine di {w} × {h} (il suo massimo: {max}).",
   "movie.playing": "{name}: {s} s di {of} s",
   "movie.noEncoder": "Questo browser non può creare un filmato.",
   "movie.saved": "Filmato salvato ({mb} MB).",

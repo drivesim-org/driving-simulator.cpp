@@ -77,6 +77,17 @@ std::string ffmpegLine(const std::string& dir, double fps, const std::string& ou
 
 namespace fs {
 
+std::string movieEta(int done, int total, double elapsedMs) {
+  if (done < 5 || total <= done || !(elapsedMs >= 1000)) return "";
+  const double left = std::ceil(elapsedMs / done * (total - done) / 1000);
+  if (!std::isfinite(left) || left > 359999) return "";
+  const int s = static_cast<int>(left);
+  char text[24];
+  if (s >= 3600) std::snprintf(text, sizeof text, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+  else std::snprintf(text, sizeof text, "%d:%02d", s / 60, s % 60);
+  return text;
+}
+
 double movieMemoryMb(int width, int height) {
   // (the canvas's drawing buffer with its samples, the pictures the encoder holds, the textures of a picture that size)
   return static_cast<double>(width) * height * 4 * 12 / 1e6;

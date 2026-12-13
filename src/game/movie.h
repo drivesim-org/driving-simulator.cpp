@@ -40,13 +40,20 @@ struct MovieJob {
   std::function<void(bool ok, const std::string& what)> finished;
 };
 
-/** The sizes offered ("720p" … "4K"): their names, and the size of one. */
+/** The sizes offered ("720p" … "8K"): their names, and the size of one. */
 struct MovieSize {
   const char* name;
   int width;
   int height;
 };
-inline constexpr MovieSize MOVIE_SIZES[] = {{"720p", 1280, 720}, {"1080p", 1920, 1080}, {"1440p", 2560, 1440}, {"4K", 3840, 2160}};
+inline constexpr MovieSize MOVIE_SIZES[] = {{"720p", 1280, 720}, {"1080p", 1920, 1080}, {"1440p", 2560, 1440}, {"4K", 3840, 2160}, {"8K", 7680, 4320}};
+/** The largest picture of a movie (8K). */
+inline constexpr int MOVIE_MAX_W = 7680, MOVIE_MAX_H = 4320;
+/**
+ * How long the rest of a movie takes, as text ("0:42", "12:05", "1:03:20"): `done` of `total` pictures took
+ * `elapsedMs`.  Empty while that cannot be told (the first pictures, which carry the loading of the world).
+ */
+std::string movieEta(int done, int total, double elapsedMs);
 /** How much memory a movie of that size takes while it renders (MB, roughly: the drawing buffers and the encoder's queue) – to warn by. */
 double movieMemoryMb(int width, int height);
 

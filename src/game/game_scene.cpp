@@ -382,7 +382,11 @@ void sceneBarDraw(Game& game) {
     game.ui.append(lc.sceneBar);
   }
   std::string text;
-  if (lc.movie.on) text = tr("movie.progress", lang, {{"n", static_cast<double>(lc.movie.frame)}, {"m", static_cast<double>(lc.movie.total)}});
+  if (lc.movie.on) {
+    const std::string eta = movieEta(lc.movie.frame, lc.movie.total, plat::dateMs() - lc.movie.began);
+    text = eta.empty() ? tr("movie.progress", lang, {{"n", static_cast<double>(lc.movie.frame)}, {"m", static_cast<double>(lc.movie.total)}})
+                       : tr("movie.eta", lang, {{"n", static_cast<double>(lc.movie.frame)}, {"m", static_cast<double>(lc.movie.total)}, {"eta", eta}});
+  }
   else text = tr("movie.playing", lang, {{"name", run.scene.name}, {"s", std::floor(run.t)}, {"of", std::ceil(run.duration)}});
   const dom::El words = lc.sceneBar.firstElementChild();
   if (words && words.textContent() != text) words.textContent(text);

@@ -2813,6 +2813,8 @@
 "\"cam.ride.again\":\"Ride again\",\n"
 "\"movie.stop\":\"Stop\",\n"
 "\"movie.progress\":\"Movie: picture {n} of {m}\",\n"
+"\"movie.eta\":\"Movie: picture {n} of {m}, about {eta} left\",\n"
+"\"movie.tooLarge\":\"This graphics device cannot draw a picture of {w} × {h} (its largest: {max}).\",\n"
 "\"movie.playing\":\"{name}: {s} s of {of} s\",\n"
 "\"movie.noEncoder\":\"This browser cannot make a movie.\",\n"
 "\"movie.saved\":\"Movie saved ({mb} MB).\",\n"

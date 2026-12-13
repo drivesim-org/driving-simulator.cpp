@@ -2813,6 +2813,8 @@
 "\"cam.ride.again\":\"Noch einmal fahren\",\n"
 "\"movie.stop\":\"Stopp\",\n"
 "\"movie.progress\":\"Film: Bild {n} von {m}\",\n"
+"\"movie.eta\":\"Film: Bild {n} von {m}, noch etwa {eta}\",\n"
+"\"movie.tooLarge\":\"Dieses Grafikgerät kann kein Bild mit {w} × {h} zeichnen (sein größtes: {max}).\",\n"
 "\"movie.playing\":\"{name}: {s} s von {of} s\",\n"
 "\"movie.noEncoder\":\"Dieser Browser kann keinen Film erzeugen.\",\n"
 "\"movie.saved\":\"Film gespeichert ({mb} MB).\",\n"

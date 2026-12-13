@@ -45,8 +45,8 @@ bool cameraStep(const std::string& k) { return k == "view" || k == "path" || k =
 bool sceneStepKind(const std::string& k) { return cameraStep(k) || k == "title" || k == "drive" || k == "signal" || k == "door"; }
 
 void tidyScene(Scene& s) {
-  s.width = std::clamp(s.width, 160, 3840);
-  s.height = std::clamp(s.height, 90, 2160);
+  s.width = std::clamp(s.width, 160, 7680);
+  s.height = std::clamp(s.height, 90, 4320);
   // (encoders want even sizes)
   s.width -= s.width % 2;
   s.height -= s.height % 2;

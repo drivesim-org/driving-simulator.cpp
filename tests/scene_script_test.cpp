@@ -109,7 +109,7 @@ void script() {
             s.steps[2].mode == "chase" && s.steps[3].k == "ride" && s.steps[3].t == 8.5 && s.steps[3].mode == "chase" && s.steps[4].k == "title" && s.steps[5].k == "drive" && s.steps[5].t == 4.3 && s.steps[5].mode == "tour" &&
             s.steps[5].n == 50,
         "tidied: %zu steps", s.steps.size());
-  CHECK(s.width == 1920 && s.height == 2160 && s.fps == 30, "a movie's size and rate within their bounds: %d × %d at %.0f", s.width, s.height, s.fps);
+  CHECK(s.width == 1920 && s.height == 4320 && s.fps == 30, "a movie's size and rate within their bounds: %d × %d at %.0f", s.width, s.height, s.fps);
   {
     // any whole rate from 10 to 120, any even size within the bounds
     ed::Scene own = s;
@@ -263,6 +263,9 @@ void run() {
   CHECK(movieFrames(10, 30) == 300 && movieFrames(2, 24) == 48 && movieFrames(0.01, 30) == 1 && movieFrames(0, 30) == 0, "how many pictures a movie has");
   CHECK(movieFrameName(0) == "frame-000001.png" && movieFrameName(299) == "frame-000300.png", "their names: %s", movieFrameName(0).c_str());
   CHECK(ffmpegLine("out", 30) == "ffmpeg -framerate 30 -i out/frame-%06d.png -c:v libx264 -pix_fmt yuv420p -crf 18 movie.mp4", "the ffmpeg line: %s", ffmpegLine("out", 30).c_str());
+  CHECK(movieEta(4, 100, 9000).empty() && movieEta(100, 100, 9000).empty() && movieEta(10, 100, 500).empty() && movieEta(10, 100, 5000) == "0:45" && movieEta(100, 9100, 100000) == "2:30:00",
+        "how long the rest of a movie takes: '%s', '%s'", movieEta(10, 100, 5000).c_str(), movieEta(100, 9100, 100000).c_str());
+  CHECK(std::string(MOVIE_SIZES[std::size(MOVIE_SIZES) - 1].name) == "8K" && MOVIE_SIZES[std::size(MOVIE_SIZES) - 1].width == MOVIE_MAX_W, "8K is the largest size offered");
   CHECK(movieMemoryMb(1920, 1080) < 150 && movieMemoryMb(2560, 1440) >= 150 && movieMemoryMb(3840, 2160) > 350, "what a size takes of memory: %.0f, %.0f, %.0f MB", movieMemoryMb(1920, 1080), movieMemoryMb(2560, 1440), movieMemoryMb(3840, 2160));
 }
 
@@ -427,7 +430,7 @@ void screen() {
     type(".ed-c26-own .ed-c26-rate", "500");
     type(".ed-c26-own .ed-c26-w", "99999");
     const auto kept = allScenes(ed);
-    CHECK(kept[0].width == 3840 && kept[0].fps == 120 && shell->panel.querySelector(".ed-c26-own .ed-c26-rate").value() == "120", "kept within the bounds: %d wide at %.0f", kept[0].width, kept[0].fps);
+    CHECK(kept[0].width == 7680 && kept[0].fps == 120 && shell->panel.querySelector(".ed-c26-own .ed-c26-rate").value() == "120", "kept within the bounds: %d wide at %.0f", kept[0].width, kept[0].fps);
     shell->panel.querySelector(".ed-c26-size [data-value='720p']").click();
     shell->panel.querySelector(".ed-c26-fps [data-value='60']").click();
   }
