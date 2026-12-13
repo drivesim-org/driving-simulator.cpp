@@ -158,7 +158,9 @@ jobs:
     name: Rendered in an emulator (x86_64)
     needs: apk
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # (the check's own budget is 75 minutes a pass – the first one draws the world for the first time on the
+    #  runner's software renderer, which is far slower than the ones after it: tools/ci/android-render-check.sh)
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -196,7 +198,7 @@ jobs:
           disable-animations: true
           # (2.4: NETCHECK – HTTPS and wss:// to drivesim.org checked by the app first)
           # (ANDROID_CHECK_PROVOKE_ANR: the input provoke_anr – a foreign app's ANR before the start)
-          script: NETCHECK=1 ANDROID_CHECK_PROVOKE_ANR=${{ inputs.provoke_anr && '1' || '0' }} tools/ci/android-render-check.sh "$(ls apk/*.apk | head -1)" emulator-out 25
+          script: NETCHECK=1 ANDROID_CHECK_PROVOKE_ANR=${{ inputs.provoke_anr && '1' || '0' }} tools/ci/android-render-check.sh "$(ls apk/*.apk | head -1)" emulator-out 75
 
       - name: What it showed
         if: always()

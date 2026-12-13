@@ -107,6 +107,17 @@ def main():
     sky = mean(region(0.40, 0.02, 0.60, 0.15))
     ground = mean(region(0.30, 0.62, 0.70, 0.78))
     apart = sum(abs(sky[i] - ground[i]) for i in range(3))
+    # a horizon: the sharpest change from one row to the next between the two bands.  The sky and the ground
+    # may be nearly the same colour – a grey winter's sky over snow, what the real weather of December brings
+    # (render/season.h: the season follows the clock) – so the world counts as drawn also where the picture
+    # changes sharply where it meets the sky.  A black, empty or one-colour window has no such row.
+    xs = list(range(int(0.10 * w), max(int(0.10 * w) + 1, int(0.90 * w)), max(1, w // 120)))
+    horizon, prev = 0.0, None
+    for y in range(int(0.15 * h), int(0.62 * h)):
+        cur = [px(x, y) for x in xs]
+        if prev is not None:
+            horizon = max(horizon, sum(abs(a - b) for p, q in zip(cur, prev) for a, b in zip(p, q)) / (len(cur) * 3))
+        prev = cur
     # the street-name block top left: dark panel pixels and light writing in it
     corner = region(0.0, 0.0, 0.30, 0.22)
     dark = sum(1 for p in corner if max(p) < 90) / len(corner)
@@ -152,12 +163,13 @@ def main():
 
     checks = {
         "many colours (> 150 distinct, the commonest < 70 %)": distinct > 150 and commonest < 0.70,
-        "sky and ground differ (> 60)": apart > 60,
+        "sky and ground differ (> 60) or a horizon between them": apart > 60 or horizon > 15,
         "the HUD: the street block (or the notice) top left, the speed's figures at the bottom": street_block and figures > 0.001,
     }
     facts = {
         "picture": path, "size": [w, h], "distinct colours": distinct, "commonest colour share": round(commonest, 3),
         "sky": [round(v) for v in sky], "ground": [round(v) for v in ground], "sky-ground difference": round(apart),
+        "horizon": round(horizon, 1),
         "corner dark share": round(dark, 4), "corner light share": round(light, 4), "corner notice share": round(notice, 4),
         "bottom strip white share": round(figures, 4),
         "checks": checks,
