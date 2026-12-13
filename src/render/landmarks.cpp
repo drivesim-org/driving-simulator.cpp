@@ -1939,6 +1939,83 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
   masksDirty_ = false;
 }
 
+namespace {
+
+/** Where `node` (a placed landmark) has something standing over `box`: its triangles that rise 3 m and more above its ground, a house's width round them. */
+std::shared_ptr<const LandmarkCover> coverOf(Object3D& node, const LandmarkMaskBox& box) {
+  auto cover = std::make_shared<LandmarkCover>();
+  LandmarkCover& c = *cover;
+  c.cell = 5.0;
+  c.x0 = box.minX;
+  c.z0 = box.minZ;
+  c.nx = std::max(1, static_cast<int>(std::ceil((box.maxX - box.minX) / c.cell)));
+  c.nz = std::max(1, static_cast<int>(std::ceil((box.maxZ - box.minZ) / c.cell)));
+  std::vector<uint8_t> raw(static_cast<size_t>(c.nx) * static_cast<size_t>(c.nz), 0);
+  node.updateMatrixWorld(true);
+  // (the model's ground: the lowest it reaches)
+  double floorY = 1e18;
+  node.traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    auto& m = static_cast<Mesh&>(o);
+    const AttrPtr p = m.geometry ? m.geometry->getAttribute("position") : nullptr;
+    if (!p) return;
+    Vector3 v;
+    for (size_t i = 0; i < p->count(); i++) floorY = std::min(floorY, v.set(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(m.matrixWorld).y);
+  });
+  const auto mark = [&](double x, double z) {
+    const int cx = static_cast<int>(std::floor((x - c.x0) / c.cell)), cz = static_cast<int>(std::floor((z - c.z0) / c.cell));
+    if (cx < 0 || cz < 0 || cx >= c.nx || cz >= c.nz) return;
+    raw[static_cast<size_t>(cz) * static_cast<size_t>(c.nx) + static_cast<size_t>(cx)] = 1;
+  };
+  node.traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    auto& m = static_cast<Mesh&>(o);
+    const AttrPtr p = m.geometry ? m.geometry->getAttribute("position") : nullptr;
+    if (!p) return;
+    const AttrPtr idx = m.geometry->index;
+    const size_t n = idx ? idx->count() : p->count();
+    Vector3 a, b, d;
+    for (size_t k = 0; k + 2 < n; k += 3) {
+      const auto corner = [&](size_t j, Vector3& out) {
+        const size_t vi = idx ? static_cast<size_t>(idx->getX(k + j)) : k + j;
+        out.set(p->getX(vi), p->getY(vi), p->getZ(vi)).applyMatrix4(m.matrixWorld);
+      };
+      corner(0, a);
+      corner(1, b);
+      corner(2, d);
+      if (std::max({a.y, b.y, d.y}) < floorY + 3.0) continue;
+      // (points over the triangle, a half cell apart)
+      const double span = std::max({a.distanceTo(b), b.distanceTo(d), d.distanceTo(a)});
+      const int steps = std::clamp(static_cast<int>(std::ceil(span / (c.cell * 0.5))), 1, 64);
+      for (int i = 0; i <= steps; i++) {
+        for (int j = 0; i + j <= steps; j++) {
+          const double u = static_cast<double>(i) / steps, w = static_cast<double>(j) / steps;
+          mark(a.x + (b.x - a.x) * u + (d.x - a.x) * w, a.z + (b.z - a.z) * u + (d.z - a.z) * w);
+        }
+      }
+    }
+  });
+  // a house's width round what stands (15 m): the baked house that the model's one replaces goes whole, though the
+  // two are not drawn to the same outline
+  constexpr int GROW = 3;
+  c.on.assign(raw.size(), 0);
+  for (int z = 0; z < c.nz; z++) {
+    for (int x = 0; x < c.nx; x++) {
+      if (!raw[static_cast<size_t>(z) * static_cast<size_t>(c.nx) + static_cast<size_t>(x)]) continue;
+      for (int dz = -GROW; dz <= GROW; dz++) {
+        for (int dx = -GROW; dx <= GROW; dx++) {
+          const int ex = x + dx, ez = z + dz;
+          if (ex < 0 || ez < 0 || ex >= c.nx || ez >= c.nz || dx * dx + dz * dz > GROW * GROW + 1) continue;
+          c.on[static_cast<size_t>(ez) * static_cast<size_t>(c.nx) + static_cast<size_t>(ex)] = 1;
+        }
+      }
+    }
+  }
+  return cover;
+}
+
+}  // namespace
+
 void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   std::vector<LandmarkMaskBox> activeBoxes;
   std::vector<LandmarkMaskBox> activeGroundBoxes;
@@ -1946,14 +2023,24 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   std::vector<LandmarkMaskBox> activeStopBoxes;
   std::vector<LandmarkMaskBox> activeStructBoxes;
   if (active) {
-    for (const BuildingSlot& slot : buildings_) {
+    for (BuildingSlot& slot : buildings_) {
       if (slot.loaded && slot.placed && slot.node && slot.node->visible) {
+        // (the houses under a mask go only where the model stands: measured once for the model as it is placed)
+        std::vector<LandmarkMaskBox> own;
         if (!slot.def.masks.empty()) {
-          for (const LandmarkMaskBox& mb : slot.def.masks) {
-            if (mb.valid()) activeBoxes.push_back(mb);
-          }
+          for (const LandmarkMaskBox& mb : slot.def.masks)
+            if (mb.valid()) own.push_back(mb);
         } else if (slot.def.mask.valid()) {
-          activeBoxes.push_back(slot.def.mask);
+          own.push_back(slot.def.mask);
+        }
+        if (slot.coversOf.lock() != slot.node || slot.covers.size() != own.size()) {
+          slot.covers.clear();
+          for (const LandmarkMaskBox& mb : own) slot.covers.push_back(coverOf(*slot.node, mb));
+          slot.coversOf = slot.node;
+        }
+        for (size_t i = 0; i < own.size(); i++) {
+          own[i].cover = slot.covers[i];
+          activeBoxes.push_back(own[i]);
         }
         if (slot.def.groundMask.valid()) activeGroundBoxes.push_back(slot.def.groundMask);
         for (const LandmarkMaskBox& tb : slot.def.clearTrees) {

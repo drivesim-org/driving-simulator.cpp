@@ -35,7 +35,26 @@ class PropRenderer;
 class TransitScene;
 
 /** World-space XZ (and optional Y) axis-aligned bounding box used to mask stock tile geometry. */
+/**
+ * Where a hand-made landmark really has something standing (walls, roofs – what rises well above its ground), as a
+ * grid over its mask box.  A mask box is drawn generously round a model; the model often fills only part of it (a
+ * round square with five groups of houses in a box of 285 m x 320 m).  The baked houses under the box are taken out
+ * only where the model stands, a house's width round it – not whole blocks beside it, left as bare ground.
+ */
+struct LandmarkCover {
+  double x0 = 0, z0 = 0, cell = 5;
+  int nx = 0, nz = 0;
+  std::vector<uint8_t> on;
+  bool at(double x, double z) const {
+    const int cx = static_cast<int>(std::floor((x - x0) / cell)), cz = static_cast<int>(std::floor((z - z0) / cell));
+    if (cx < 0 || cz < 0 || cx >= nx || cz >= nz) return false;
+    return on[static_cast<size_t>(cz) * static_cast<size_t>(nx) + static_cast<size_t>(cx)] != 0;
+  }
+};
+
 struct LandmarkMaskBox {
+  /** (a building mask of a placed landmark: only where its model stands – see LandmarkCover; none: the whole box) */
+  std::shared_ptr<const LandmarkCover> cover;
   double minX = 0.0;
   double maxX = 0.0;
   double minZ = 0.0;
@@ -45,7 +64,7 @@ struct LandmarkMaskBox {
   double maxY = 1.0e9;
 
   bool valid() const { return maxX > minX && maxZ > minZ && (!hasY || maxY > minY); }
-  bool contains(double x, double z) const { return x >= minX && x <= maxX && z >= minZ && z <= maxZ; }
+  bool contains(double x, double z) const { return x >= minX && x <= maxX && z >= minZ && z <= maxZ && (!cover || cover->at(x, z)); }
   bool contains3D(double x, double y, double z) const {
     return contains(x, z) && (!hasY || (y >= minY && y <= maxY));
   }
@@ -258,6 +277,9 @@ class LandmarkRenderer {
     bool loaded = false;
     bool placed = false;
     bool failed = false;
+    /** where the model stands, one grid per mask box of `def` – measured once it is placed (for the node it was measured on) */
+    std::vector<std::shared_ptr<const LandmarkCover>> covers;
+    std::weak_ptr<Group> coversOf;
   };
 
   struct DecalSlot {

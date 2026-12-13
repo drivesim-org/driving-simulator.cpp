@@ -55,6 +55,13 @@ int main(int argc, char** argv) {
   std::printf("state %s\n", game.state.c_str());
   // (2.2.3: FS_SHOT_HOUR=23 – the world at that hour (UTC) of 1 Dec 2026, the daylight by the clock;
   //  FS_SHOT_WEATHER=rain – that weather; FS_SHOT_LIGHTS=1/2 – dipped/main beam on)
+  // (FS_SHOT_QUALITY=high|ultra: that graphics preset – the hand-made landmarks and the Blender models come with High)
+  if (const char* q = std::getenv("FS_SHOT_QUALITY")) {
+    game.settings.quality = q;
+    game.settings.experimentalModels = true;
+    game.settings.experimentalModelsSet = true;
+    game.applySettings();
+  }
   if (const char* h = std::getenv("FS_SHOT_HOUR")) {
     game.settings.daylight = "clock";
     gameClock.set(1796083200000.0 + std::atof(h) * 3600000.0);
