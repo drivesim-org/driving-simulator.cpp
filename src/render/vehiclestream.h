@@ -41,6 +41,10 @@ struct LoadedTemplate {
   uint64_t lastUsedTick = 0;
 };
 
+/** The vehicles' own material factory (GGX PBR via skinmat, glass and lamps kept plain) – for parts built beside a
+ *  vehicle model that must look like it (a swapped steering wheel). */
+gltf::MaterialMaker vehicleMaterialMaker(const std::shared_ptr<const gltf::HierarchyModel>& model);
+
 class VehicleStream {
  public:
   static VehicleStream& get();

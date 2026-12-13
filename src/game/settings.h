@@ -18,6 +18,7 @@
 #include "game/lessonplaces.h"
 #include "game/tourlog.h"
 #include "game/vehicles.h"
+#include "sim/vehicle/tuning.h"
 
 // What the player set for the voice of one language: audio/voicepick.h (SpeechPref)
 #include "audio/voicepick.h"
@@ -205,6 +206,8 @@ struct Settings {
   bool showDriver = true;
   /** 3.0.0: compact vehicle tuning string (engine swap e.g. w8_40, spoiler, widebody, lowProfile, diffuser, exhaust, rideHeight, paint) */
   std::string tuning;
+  /** 3.0.0: custom vehicle front/rear emblem & badge tuning (presets + custom 2D/3D blob metadata) */
+  EmblemTuning emblem;
   /** 3.0.0: damage & destruction mode ('off' | 'wear' | 'realistic'); default 'wear' (JBeam soft-body crush opt-in; Crash-Test always forces 'realistic') */
   std::string damageMode = "wear";
   /** arcade driving (game/arcadedrive.h): the automatic gearbox, D and R by the pedals, no handbrake, the engine always running – none of it judged */

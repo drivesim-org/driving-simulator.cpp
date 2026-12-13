@@ -374,7 +374,10 @@ class Hud {
   void showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpeedKmh, bool running,
                      std::function<void(std::string, double, double)> launch, std::function<void()> stop, std::function<void()> back);
 
-  /** 3.0.0 (Pillar 10): Interactive Vehicle Tuning Garage (W8 4.0L swap, ECU stages, spoiler, widebody, low-profile alloys, diffuser, exhaust, coilovers, paint). */
+  /** 3.0.0 (Pillar 10): Interactive Vehicle Tuning Garage (W8 4.0L swap, ECU stages, spoiler, widebody, low-profile alloys, diffuser, exhaust, coilovers, paint, emblems). */
+  using EmblemUploadFn = std::function<Task<std::string>(Bytes bytes, std::string filename, std::string mime)>;
+  EmblemUploadFn onUploadEmblem2d;
+  EmblemUploadFn onUploadEmblem3d;
   void showTuning(TuningSpec cur, double basePowerPs, std::function<void(const TuningSpec&)> apply, std::function<void()> back);
 
   /** 3.0.0 (Pillar 8): Mud / SnowRunner Off-Road Mode setup (map, 4x4/6x6/8x8 rig, launch/exit). */

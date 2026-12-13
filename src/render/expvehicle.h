@@ -226,6 +226,16 @@ class ExpVehicleRig {
   /** Lookup an arbitrary named node in the instantiated GLB (for tests & specialized hooks). */
   std::shared_ptr<Group> node(const std::string& name) const;
 
+  /**
+   * The trunk lid's / tailgate's pivot and its closed pose (null when the model has none): for parts that sit on the
+   * lid (a rear spoiler, the rear badge) and must swing open with it.
+   */
+  std::shared_ptr<Group> trunkPivot(Vector3* closedPos = nullptr, Quaternion* closedQuat = nullptr) const {
+    if (closedPos) closedPos->copy(trunk_.basePos);
+    if (closedQuat) closedQuat->copy(trunk_.baseQuat);
+    return trunk_.g;
+  }
+
   /** Exact local GLB taillight anchors in `holder` space. */
   const LampAnchors& rearLampAnchors() const { return rearAnchors_; }
 

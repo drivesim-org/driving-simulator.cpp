@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "engine/engine.h"
+#include "render/emblem.h"
 #include "sim/vehicle/tuning.h"
 
 namespace fs {
@@ -44,11 +45,16 @@ class TuningKitRig {
   /** Number of visible tuning attachments (for tests). */
   size_t activePartCount() const { return activeParts_; }
   const TuningSpec& current() const { return spec_; }
+  const EmblemRig& emblemRig() const { return emblemRig_; }
 
  private:
   void rebuild();
   void restoreCarState(PlayerCar* target);
   void applyBrakeGlow();
+  /** take the parts hung on the model's own pivots (the trunk lid) off them again, give the model its stock exhaust back */
+  void detachPivotParts();
+  /** hide a stock part of the model for a swapped one (shown again by detachPivotParts) */
+  void hideStock(const ObjectPtr& o);
 
   PlayerCar* car_ = nullptr;
   TuningSpec spec_;
@@ -62,6 +68,15 @@ class TuningKitRig {
   bool builtForExp_ = false;
   uint64_t builtExpBuildId_ = 0;
   size_t activeParts_ = 0;
+  EmblemRig emblemRig_;
+  /** parts hung on the model's pivots (not under `root`: root->clear() does not reach them) */
+  std::vector<ObjectPtr> onPivots_;
+  /** the model's exhaust meshes trimmed for a tuned exhaust, with the geometry they had */
+  std::vector<std::pair<std::weak_ptr<Mesh>, GeometryPtr>> stockExhaust_;
+  /** the model's stock parts hidden for swapped ones (steering wheel, bumpers), with whether they were visible */
+  std::vector<std::pair<std::weak_ptr<Object3D>, bool>> hiddenStock_;
+  /** partmodel::version() when last built: a part model that came since makes update() rebuild */
+  uint64_t builtPartVer_ = 0;
 };
 
 }  // namespace fs

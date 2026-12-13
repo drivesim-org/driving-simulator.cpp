@@ -116,7 +116,7 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> words) {
 bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numbers.begin(), numbers.end(), v) != numbers.end(); }
 
 /** every setting by its name (and the two that are settings no more, or not always there) */
-const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "polyhavenWorld", "polyhavenRadius", "trailerTarp", "showDriver", "tuning", "damageMode", "arcadeDrive",      "evenRoads",      "fuelSim",
+const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "polyhavenWorld", "polyhavenRadius", "trailerTarp", "showDriver", "tuning", "emblem", "damageMode", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
                              "musicVolume",  "runSpeed",       "steerSensitivity", "speedGentle", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
@@ -157,6 +157,36 @@ Settings merge(const Json& parsed) {
   }
   take(parsed, "showDriver", s.showDriver);
   take(parsed, "tuning", s.tuning);
+  {
+    const Json& em = parsed.at("emblem");
+    if (em.isObject()) {
+      take(em, "preset", s.emblem.preset);
+      take(em, "finish", s.emblem.finish);
+      double v = 0.0;
+      if (isNumber(em.at("scale"))) {
+        take(em, "scale", v);
+        s.emblem.scale = static_cast<float>(v);
+      }
+      if (isNumber(em.at("depth"))) {
+        take(em, "depth", v);
+        s.emblem.depth = static_cast<float>(v);
+      }
+      if (isNumber(em.at("yawDeg"))) {
+        take(em, "yawDeg", v);
+        s.emblem.yawDeg = static_cast<float>(v);
+      }
+      if (isNumber(em.at("offsetY"))) {
+        take(em, "offsetY", v);
+        s.emblem.offsetY = static_cast<float>(v);
+      }
+      take(em, "applyFront", s.emblem.applyFront);
+      take(em, "applyRear", s.emblem.applyRear);
+      take(em, "custom2dName", s.emblem.custom2dName);
+      take(em, "custom2dMime", s.emblem.custom2dMime);
+      take(em, "custom3dName", s.emblem.custom3dName);
+      s.emblem.clamp();
+    }
+  }
   take(parsed, "damageMode", s.damageMode);
   if (!oneOf(s.damageMode, {"off", "wear", "realistic"})) s.damageMode = d.damageMode;
   take(parsed, "arcadeDrive", s.arcadeDrive);
@@ -466,6 +496,24 @@ std::string textOf(const Settings& s) {
   if (s.trailerTarp != 0) num("trailerTarp", s.trailerTarp);
   if (!s.showDriver) flag("showDriver", s.showDriver);
   if (!s.tuning.empty()) str("tuning", s.tuning);
+  if (!s.emblem.isStock() || !s.emblem.custom2dName.empty() || !s.emblem.custom3dName.empty()) {
+    EmblemTuning em = s.emblem;
+    em.clamp();
+    o.key("emblem");
+    o.beginObject();
+    str("preset", em.preset);
+    str("finish", em.finish);
+    num("scale", static_cast<double>(em.scale));
+    num("depth", static_cast<double>(em.depth));
+    num("yawDeg", static_cast<double>(em.yawDeg));
+    num("offsetY", static_cast<double>(em.offsetY));
+    flag("applyFront", em.applyFront);
+    flag("applyRear", em.applyRear);
+    if (!em.custom2dName.empty()) str("custom2dName", em.custom2dName);
+    if (!em.custom2dMime.empty()) str("custom2dMime", em.custom2dMime);
+    if (!em.custom3dName.empty()) str("custom3dName", em.custom3dName);
+    o.endObject();
+  }
   // (3.0.0: written only when changed from default "wear" so 1.7.7 default JSON stays byte-compatible)
   if (s.damageMode != "wear") str("damageMode", s.damageMode);
   flag("arcadeDrive", s.arcadeDrive);

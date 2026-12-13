@@ -17,6 +17,59 @@
 
 namespace fs {
 
+/** 3.0.0: Persistent `plat::blobs()` keys for user-uploaded custom 2D/3D emblems. */
+inline constexpr const char* EMBLEM_BLOB_2D = "tuning/emblem_custom_2d";
+inline constexpr const char* EMBLEM_BLOB_3D = "tuning/emblem_custom_3d";
+
+/** 3.0.0: Custom vehicle front/rear emblem style presets + arbitrary 2D/3D uploads. */
+enum class EmblemStyle {
+  Stock = 0,
+  MatteBlack,
+  Oversized,
+  BrandAudi,
+  BrandBmw,
+  BrandMercedes,
+  BrandOpel,
+  BrandPorsche,
+  BrandSkoda,
+  DriveSim,
+  Custom2D,
+  Custom3D,
+};
+
+const char* emblemStyleName(EmblemStyle style);
+EmblemStyle parseEmblemStyle(const std::string& name);
+
+/** 3.0.0: Complete front/rear emblem customization state (persisted in Settings JSON & TuningSpec). */
+struct EmblemTuning {
+  /** 'stock' | 'matte_black' | 'oversized' | 'brand_audi' | 'brand_bmw' | 'brand_mercedes' |
+   *  'brand_opel' | 'brand_porsche' | 'brand_skoda' | 'drivesim' | 'custom_2d' | 'custom_3d' */
+  std::string preset = "stock";
+  /** 'chrome' | 'matte_black' | 'gloss_black' | 'gold' | 'body_color' */
+  std::string finish = "chrome";
+  /** uniform emblem radius scale (0.5 .. 2.5, default 1.0, auto-1.45 when 'oversized' chosen) */
+  float scale = 1.0f;
+  /** Z-extrusion depth multiplier (0.5 .. 2.5, default 1.0) */
+  float depth = 1.0f;
+  /** in-plane rotation in degrees (-180 .. +180, default 0) */
+  float yawDeg = 0.0f;
+  /** vertical mount offset in metres (-0.12 .. +0.12, default 0) */
+  float offsetY = 0.0f;
+  bool applyFront = true;
+  bool applyRear = true;
+  /** Persisted upload metadata (actual file bytes live in `plat::blobs()` under EMBLEM_BLOB_2D/3D). */
+  std::string custom2dName;
+  std::string custom2dMime;
+  std::string custom3dName;
+
+  EmblemStyle style() const { return parseEmblemStyle(preset); }
+  bool isStock() const;
+  void clamp();
+  /** Switch preset with sensible automatic finish/scale defaults ('oversized' -> 1.45x, 'matte_black' -> matte_black). */
+  void selectPreset(const std::string& nextPreset);
+  bool operator==(const EmblemTuning&) const = default;
+};
+
 struct TuningSpec {
   /** 'stock' | 'w8_40' | 'stage1' | 'stage2' | 'stage3' | 'w8_biturbo' */
   std::string engine = "stock";
@@ -36,6 +89,17 @@ struct TuningSpec {
   bool sportBrakes = false;
   /** custom exterior paint hex (-1 = keep factory/vehicle paint) */
   int paint = -1;
+  /** 3.0.0: custom front/rear vehicle emblem & badge tuning */
+  EmblemTuning emblem;
+  /** 3.0.x: the steering wheel – 'stock' (the car's own) or another car's (`tuningSteeringWheels()`) */
+  std::string steeringWheel = "stock";
+  /**
+   * 3.0.x: front / rear bumper – 'stock' or an alternative bumper model (`tuningBumpers()`; none modelled yet).
+   * A non-stock one hides the model's own bumper (its nodes `Bumper_Front*` / `Bumper_Rear*`) and puts the
+   * alternative's GLB (`game_assets/bumpers/<car>_<id>_front|rear.glb`) in its place: render/tuningkit.cpp.
+   */
+  std::string bumperFront = "stock";
+  std::string bumperRear = "stock";
 
   bool isStock() const;
   std::string serialize() const;
@@ -46,6 +110,19 @@ struct TuningSpec {
 const std::vector<std::string>& tuningEngines();
 const std::vector<std::string>& tuningSpoilers();
 const std::vector<std::string>& tuningExhausts();
+const std::vector<std::string>& tuningEmblemPresets();
+const std::vector<std::string>& tuningEmblemFinishes();
+
+/** 3.0.x: a steering wheel to swap in: its model's id (game_assets/steering_wheels/<id>.glb) and the car it is from */
+struct SteeringWheelOption {
+  const char* id;
+  const char* car;
+};
+/** 'stock' first, then the wheels modelled for the game's other cars. */
+const std::vector<SteeringWheelOption>& tuningSteeringWheels();
+bool isTuningSteeringWheel(const std::string& id);
+/** 3.0.x: the bumpers there are to swap in ('stock' only so far – the list the Garage offers and parse() accepts). */
+const std::vector<std::string>& tuningBumpers();
 
 /** Return a tuned copy of `base` applying all active engine, aero, suspension, tyre, brake & AWD upgrades. */
 VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t);

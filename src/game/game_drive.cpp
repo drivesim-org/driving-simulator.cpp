@@ -10,6 +10,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "render/cabincrew.h"
+#include "render/emblem.h"
 #include "render/expvehicle.h"
 #include "game/game_openables.h"  // (2.6 lane g)
 #include "game/address.h"
@@ -316,8 +317,15 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   if (def->model == "plane") planeAdapter();
   else ensureModel(*def);
   if (PlayerCar* pc = playerCar()) {
+    TuningSpec ts = TuningSpec::parse(settings.tuning);
+    if (!settings.emblem.isStock() || !settings.emblem.custom2dName.empty() || !settings.emblem.custom3dName.empty()) {
+      ts.emblem = settings.emblem;
+    }
+    if (ts.emblem.preset == "custom_2d" || ts.emblem.preset == "custom_3d") {
+      emblem::loadStoredBlobs().detach();
+    }
     if (!tuningKit) tuningKit = std::make_unique<TuningKitRig>();
-    tuningKit->apply(pc, TuningSpec::parse(settings.tuning));
+    tuningKit->apply(pc, ts);
   }
   trailer = def->trailer ? makeTrailer(*def->trailer, *ground) : nullptr;
   linkTowed(carTrailer.get(), trailer.get());
@@ -1169,12 +1177,28 @@ void Game::openCrashTest() {
 }
 
 void Game::openTuning() {
-  const TuningSpec cur = TuningSpec::parse(settings.tuning);
+  TuningSpec cur = TuningSpec::parse(settings.tuning);
+  if (!settings.emblem.isStock() || !settings.emblem.custom2dName.empty() || !settings.emblem.custom3dName.empty()) {
+    cur.emblem = settings.emblem;
+  }
+  emblem::loadStoredBlobs().detach();
+  hud->onUploadEmblem2d = [](Bytes bytes, std::string filename, std::string mime) -> Task<std::string> {
+    std::string why;
+    const std::string resolved = !mime.empty() ? mime : emblem::detectImageMime(bytes, filename);
+    const bool ok = co_await emblem::saveCustom2d(std::move(bytes), resolved, &why);
+    co_return ok ? std::string() : (why.empty() ? std::string("Invalid image") : why);
+  };
+  hud->onUploadEmblem3d = [](Bytes bytes, std::string, std::string) -> Task<std::string> {
+    std::string why;
+    const bool ok = co_await emblem::saveCustom3d(std::move(bytes), &why);
+    co_return ok ? std::string() : (why.empty() ? std::string("Invalid 3D model") : why);
+  };
   const double basePs = def ? powerOf(*def, settings.powers) : 130.0;
   hud->showTuning(
       cur, basePs,
       [this, basePs](const TuningSpec& next) {
         settings.tuning = next.serialize();
+        settings.emblem = next.emblem;
         saveSettings(settings);
         applyPlayerTuning();
         resume();
@@ -1188,7 +1212,10 @@ void Game::openTuning() {
 
 void Game::applyPlayerTuning() {
   if (!vehicle || !def || def->model != "car") return;
-  const TuningSpec ts = TuningSpec::parse(settings.tuning);
+  TuningSpec ts = TuningSpec::parse(settings.tuning);
+  if (!settings.emblem.isStock() || !settings.emblem.custom2dName.empty() || !settings.emblem.custom3dName.empty()) {
+    ts.emblem = settings.emblem;
+  }
   Vehicle& old = *vehicle;
   old.getModelPosition(mpos.data());
   const double yaw = old.yaw;

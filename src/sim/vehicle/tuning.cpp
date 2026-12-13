@@ -31,9 +31,124 @@ const std::vector<std::string>& tuningExhausts() {
   return *v;
 }
 
+const std::vector<std::string>& tuningEmblemPresets() {
+  static const auto* v = new std::vector<std::string>{
+      "stock",       "matte_black",  "oversized",    "drivesim",     "brand_audi", "brand_bmw",
+      "brand_mercedes", "brand_opel", "brand_porsche", "brand_skoda", "custom_2d",  "custom_3d",
+  };
+  return *v;
+}
+
+const std::vector<SteeringWheelOption>& tuningSteeringWheels() {
+  static const auto* v = new std::vector<SteeringWheelOption>{
+      {"stock", ""},
+      {"passat3bg", "VW Passat B5.5"},
+      {"passat3b", "VW Passat B5"},
+      {"golf4", "VW Golf IV"},
+      {"a3", "Audi A3 (8L)"},
+      {"a4", "Audi A4 (B5)"},
+      {"e38", "BMW 7er (E38)"},
+      {"e39", "BMW 5er (E39)"},
+      {"w140", "Mercedes S-Klasse (W140)"},
+      {"w202", "Mercedes C-Klasse (W202)"},
+      {"w210", "Mercedes E-Klasse (W210)"},
+      {"astrag", "Opel Astra G"},
+      {"vectrab", "Opel Vectra B"},
+      {"omegab", "Opel Omega B"},
+      {"corsab", "Opel Corsa B"},
+      {"zafira", "Opel Zafira A"},
+  };
+  return *v;
+}
+
+bool isTuningSteeringWheel(const std::string& id) {
+  for (const SteeringWheelOption& o : tuningSteeringWheels())
+    if (id == o.id) return true;
+  return false;
+}
+
+const std::vector<std::string>& tuningBumpers() {
+  static const auto* v = new std::vector<std::string>{"stock"};
+  return *v;
+}
+
+const std::vector<std::string>& tuningEmblemFinishes() {
+  static const auto* v = new std::vector<std::string>{"chrome", "matte_black", "gloss_black", "gold", "body_color"};
+  return *v;
+}
+
+const char* emblemStyleName(EmblemStyle style) {
+  switch (style) {
+    case EmblemStyle::Stock: return "stock";
+    case EmblemStyle::MatteBlack: return "matte_black";
+    case EmblemStyle::Oversized: return "oversized";
+    case EmblemStyle::BrandAudi: return "brand_audi";
+    case EmblemStyle::BrandBmw: return "brand_bmw";
+    case EmblemStyle::BrandMercedes: return "brand_mercedes";
+    case EmblemStyle::BrandOpel: return "brand_opel";
+    case EmblemStyle::BrandPorsche: return "brand_porsche";
+    case EmblemStyle::BrandSkoda: return "brand_skoda";
+    case EmblemStyle::DriveSim: return "drivesim";
+    case EmblemStyle::Custom2D: return "custom_2d";
+    case EmblemStyle::Custom3D: return "custom_3d";
+  }
+  return "stock";
+}
+
+EmblemStyle parseEmblemStyle(const std::string& name) {
+  if (name == "matte_black") return EmblemStyle::MatteBlack;
+  if (name == "oversized") return EmblemStyle::Oversized;
+  if (name == "brand_audi") return EmblemStyle::BrandAudi;
+  if (name == "brand_bmw") return EmblemStyle::BrandBmw;
+  if (name == "brand_mercedes") return EmblemStyle::BrandMercedes;
+  if (name == "brand_opel") return EmblemStyle::BrandOpel;
+  if (name == "brand_porsche") return EmblemStyle::BrandPorsche;
+  if (name == "brand_skoda") return EmblemStyle::BrandSkoda;
+  if (name == "drivesim") return EmblemStyle::DriveSim;
+  if (name == "custom_2d") return EmblemStyle::Custom2D;
+  if (name == "custom_3d") return EmblemStyle::Custom3D;
+  return EmblemStyle::Stock;
+}
+
+bool EmblemTuning::isStock() const {
+  return preset == "stock" && finish == "chrome" && std::abs(scale - 1.0f) < 0.005f &&
+         std::abs(depth - 1.0f) < 0.005f && std::abs(yawDeg) < 0.25f &&
+         std::abs(offsetY) < 0.0005f && applyFront && applyRear;
+}
+
+void EmblemTuning::clamp() {
+  if (!hasOne(tuningEmblemPresets(), preset)) preset = "stock";
+  if (!hasOne(tuningEmblemFinishes(), finish)) finish = "chrome";
+  if (!std::isfinite(scale)) scale = 1.0f;
+  scale = std::clamp(scale, 0.5f, 2.5f);
+  if (!std::isfinite(depth)) depth = 1.0f;
+  depth = std::clamp(depth, 0.5f, 2.5f);
+  if (!std::isfinite(yawDeg)) yawDeg = 0.0f;
+  yawDeg = std::clamp(yawDeg, -180.0f, 180.0f);
+  if (!std::isfinite(offsetY)) offsetY = 0.0f;
+  offsetY = std::clamp(offsetY, -0.12f, 0.12f);
+}
+
+void EmblemTuning::selectPreset(const std::string& nextPreset) {
+  const std::string prev = preset;
+  preset = hasOne(tuningEmblemPresets(), nextPreset) ? nextPreset : "stock";
+  if (preset == "oversized") {
+    if (std::abs(scale - 1.0f) < 0.05f || prev != "oversized") scale = 1.45f;
+  } else if (prev == "oversized" && std::abs(scale - 1.45f) < 0.02f) {
+    scale = 1.0f;
+  }
+  if (preset == "matte_black") {
+    finish = "matte_black";
+  } else if (prev == "matte_black" && finish == "matte_black") {
+    finish = "chrome";
+  }
+  clamp();
+}
+
 bool TuningSpec::isStock() const {
   return engine == "stock" && spoiler == "none" && !widebody && !lowProfile && !diffuser && exhaust == "stock" &&
-         std::abs(rideHeightMm) < 0.5 && !sportBrakes && paint < 0;
+         std::abs(rideHeightMm) < 0.5 && !sportBrakes && paint < 0 && emblem.isStock() && steeringWheel == "stock" &&
+         bumperFront == "stock" && bumperRear == "stock";
 }
 
 std::string TuningSpec::serialize() const {
@@ -58,6 +173,35 @@ std::string TuningSpec::serialize() const {
     std::snprintf(buf, sizeof buf, "%06x", paint & 0xffffff);
     put("col", buf);
   }
+  if (!emblem.isStock()) {
+    EmblemTuning e = emblem;
+    e.clamp();
+    if (e.preset != "stock") put("ep", e.preset);
+    if (e.finish != "chrome") put("ef", e.finish);
+    if (std::abs(e.scale - 1.0f) >= 0.005f) {
+      char buf[16];
+      std::snprintf(buf, sizeof buf, "%.2f", static_cast<double>(e.scale));
+      put("es", buf);
+    }
+    if (std::abs(e.depth - 1.0f) >= 0.005f) {
+      char buf[16];
+      std::snprintf(buf, sizeof buf, "%.2f", static_cast<double>(e.depth));
+      put("ed", buf);
+    }
+    if (std::abs(e.yawDeg) >= 0.25f) {
+      put("ey", std::to_string(static_cast<int>(std::lround(e.yawDeg))));
+    }
+    if (std::abs(e.offsetY) >= 0.0005f) {
+      char buf[16];
+      std::snprintf(buf, sizeof buf, "%.3f", static_cast<double>(e.offsetY));
+      put("eo", buf);
+    }
+    if (!e.applyFront) put("efr", "0");
+    if (!e.applyRear) put("err", "0");
+  }
+  if (steeringWheel != "stock" && isTuningSteeringWheel(steeringWheel)) put("sw", steeringWheel);
+  if (bumperFront != "stock" && hasOne(tuningBumpers(), bumperFront)) put("bf", bumperFront);
+  if (bumperRear != "stock" && hasOne(tuningBumpers(), bumperRear)) put("br", bumperRear);
   return out;
 }
 
@@ -86,7 +230,19 @@ TuningSpec TuningSpec::parse(const std::string& text) {
       const long hex = std::strtol(v.c_str(), &end, 16);
       if (end && end != v.c_str()) t.paint = static_cast<int>(hex & 0xffffff);
     }
+    else if (k == "ep" && hasOne(tuningEmblemPresets(), v)) t.emblem.preset = v;
+    else if (k == "ef" && hasOne(tuningEmblemFinishes(), v)) t.emblem.finish = v;
+    else if (k == "es") t.emblem.scale = static_cast<float>(std::clamp(std::strtod(v.c_str(), nullptr), 0.5, 2.5));
+    else if (k == "ed") t.emblem.depth = static_cast<float>(std::clamp(std::strtod(v.c_str(), nullptr), 0.5, 2.5));
+    else if (k == "ey") t.emblem.yawDeg = static_cast<float>(std::clamp(std::strtod(v.c_str(), nullptr), -180.0, 180.0));
+    else if (k == "eo") t.emblem.offsetY = static_cast<float>(std::clamp(std::strtod(v.c_str(), nullptr), -0.12, 0.12));
+    else if (k == "efr") t.emblem.applyFront = !(v == "0" || v == "false");
+    else if (k == "err") t.emblem.applyRear = !(v == "0" || v == "false");
+    else if (k == "sw" && isTuningSteeringWheel(v)) t.steeringWheel = v;
+    else if (k == "bf" && hasOne(tuningBumpers(), v)) t.bumperFront = v;
+    else if (k == "br" && hasOne(tuningBumpers(), v)) t.bumperRear = v;
   }
+  t.emblem.clamp();
   return t;
 }
 

@@ -1984,9 +1984,10 @@ void ExpVehicleRig::applyPaint() {
     linLum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   }
   const bool darkBody = linLum < 0.09;
-  const auto getContrastTex = [](bool lightInk) -> TexturePtr {
-    static TexturePtr darkInkTex;
-    static TexturePtr lightInkTex;
+  // (`flipY`: as the texture it stands in for – a glTF decal's map has its uv origin at the top left (flipY false); a
+  //  canvas texture's default (true) on those uvs drew the lettering upside down, mirrored, on a dark body)
+  const auto getContrastTex = [](bool lightInk, bool flipY = true) -> TexturePtr {
+    static TexturePtr darkInkTex, lightInkTex, darkInkGltf, lightInkGltf;
     auto build = [](bool whiteText) {
       Canvas cv(512, 96);
       Ctx2D g = cv.getContext2D();
@@ -2009,12 +2010,12 @@ void ExpVehicleRig::applyPaint() {
       tex->srgb = true;
       return tex;
     };
-    if (lightInk) {
-      if (!lightInkTex) lightInkTex = build(true);
-      return lightInkTex;
+    TexturePtr& slot = lightInk ? (flipY ? lightInkTex : lightInkGltf) : (flipY ? darkInkTex : darkInkGltf);
+    if (!slot) {
+      slot = build(lightInk);
+      slot->flipY = flipY;
     }
-    if (!darkInkTex) darkInkTex = build(false);
-    return darkInkTex;
+    return slot;
   };
   if (brandOverlayMat_) {
     TexturePtr want = getContrastTex(darkBody);
@@ -2027,7 +2028,7 @@ void ExpVehicleRig::applyPaint() {
   }
   for (const auto& [m, origMap] : origBrandMaps_) {
     if (!m) continue;
-    TexturePtr want = darkBody ? getContrastTex(true) : origMap;
+    TexturePtr want = darkBody ? getContrastTex(true, origMap ? origMap->flipY : false) : origMap;
     if (m->map != want) {
       m->map = want;
       m->needsUpdate();

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "render/tuningkit.h"
 
+#include "render/partmodels.h"
+#include "render/partmount.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -680,6 +683,57 @@ GeometryPtr makeDeepDishLipGeo(double rimR, double width, double sideSign) {
   return g;
 }
 
+/**
+ * The model's own exhaust behind `cutZ` (holder space, +Z rearward): the rear silencer and the tailpipes, taken out
+ * of its exhaust meshes (material "exhaust…") by dropping those triangles from a copy of their geometry – the pipe
+ * forward of it (manifold, catalyst, middle silencer) stays.  `out` gets each mesh with the geometry it had, to give it
+ * back.  `stockTip`: where the stock tailpipe ends (its rearmost vertex).  False when the model has no exhaust mesh.
+ */
+bool trimStockExhaust(ExpVehicleRig* rig, double cutZ, std::vector<std::pair<std::weak_ptr<Mesh>, GeometryPtr>>& out,
+                      Vector3* stockTip) {
+  if (!rig || !rig->holder) return false;
+  rig->holder->updateMatrixWorld(true);
+  const Matrix4 invHolder = rig->holder->matrixWorld.clone().invert();
+  bool any = false;
+  double tipZ = -1e9;
+  rig->holder->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    auto* mesh = static_cast<Mesh*>(&o);
+    if (!mesh->material || !mesh->geometry || toLowerCopy(mesh->material->name).rfind("exhaust", 0) != 0) return;
+    const AttrPtr pos = mesh->geometry->position();
+    if (!pos || pos->count() == 0) return;
+    const Matrix4 rel = invHolder.clone().multiply(mesh->matrixWorld);
+    std::vector<double> z(pos->count());
+    for (size_t i = 0; i < pos->count(); i++) {
+      Vector3 v(pos->getX(i), pos->getY(i), pos->getZ(i));
+      v.applyMatrix4(rel);
+      z[i] = v.z;
+      if (v.z > tipZ) {
+        tipZ = v.z;
+        if (stockTip) stockTip->copy(v);
+      }
+    }
+    any = true;
+    const AttrPtr idx = mesh->geometry->index;
+    const size_t n = idx ? idx->count() : pos->count();
+    std::vector<uint32_t> keep;
+    keep.reserve(n);
+    for (size_t t = 0; t + 2 < n; t += 3) {
+      const auto at = [&](size_t k) { return idx ? static_cast<uint32_t>(idx->getX(k)) : static_cast<uint32_t>(k); };
+      const uint32_t a = at(t), b = at(t + 1), c = at(t + 2);
+      if (z[a] > cutZ && z[b] > cutZ && z[c] > cutZ) continue;
+      keep.insert(keep.end(), {a, b, c});
+    }
+    if (keep.size() == n) return;
+    GeometryPtr trimmed = mesh->geometry->clone();
+    trimmed->clearGroups();
+    trimmed->setIndex(keep);
+    out.emplace_back(std::static_pointer_cast<Mesh>(mesh->shared_from_this()), mesh->geometry);
+    mesh->geometry = trimmed;
+  });
+  return any;
+}
+
 }  // namespace
 
 TuningKitRig::TuningKitRig() { root->name = "tuning:kit"; }
@@ -692,6 +746,8 @@ TuningKitRig::~TuningKitRig() {
 }
 
 void TuningKitRig::restoreCarState(PlayerCar* target) {
+  emblemRig_.restore();
+  detachPivotParts();
   if (!target) return;
   if (ExpVehicleRig* rig = target->exterior.expRig()) {
     rig->setHideWheels(false);
@@ -733,7 +789,28 @@ void TuningKitRig::applyBrakeGlow() {
   }
 }
 
+void TuningKitRig::hideStock(const ObjectPtr& o) {
+  if (!o) return;
+  hiddenStock_.emplace_back(o, o->visible);
+  o->visible = false;
+}
+
+void TuningKitRig::detachPivotParts() {
+  for (const ObjectPtr& o : onPivots_)
+    if (o) o->removeFromParent();
+  onPivots_.clear();
+  // (the stock parts hidden for swapped ones shown again, the model's own exhaust as it was)
+  for (auto& [obj, wasVisible] : hiddenStock_)
+    if (auto o = obj.lock()) o->visible = wasVisible;
+  hiddenStock_.clear();
+  for (auto& [mesh, geo] : stockExhaust_)
+    if (auto m = mesh.lock()) m->geometry = geo;
+  stockExhaust_.clear();
+}
+
 void TuningKitRig::rebuild() {
+  emblemRig_.restore();
+  detachPivotParts();
   root->clear();
   sportWheels_.clear();
   sportWheelSpinners_.clear();
@@ -754,6 +831,30 @@ void TuningKitRig::rebuild() {
 
   // Reset ride offset before probing so measured GLB anchors are invariant across repeated apply() calls
   if (expActive && rig) rig->setBodyRideOffset(0.0);
+
+  // The trunk lid shut while the body is measured and the parts placed (a rebuild with the lid standing open – the
+  // tuning changed, the model's LOD swapped – would measure the deck where the open lid is); as it was afterwards.
+  struct LidShut {
+    std::shared_ptr<Group> pivot;
+    Vector3 pos;
+    Quaternion quat;
+    ~LidShut() {
+      if (!pivot) return;
+      pivot->position.copy(pos);
+      pivot->quaternion.copy(quat);
+    }
+  } lidShut;
+  if (expActive) {
+    Vector3 shutPos;
+    Quaternion shutQuat;
+    if (std::shared_ptr<Group> lid = rig->trunkPivot(&shutPos, &shutQuat)) {
+      lidShut.pos.copy(lid->position);
+      lidShut.quat.copy(lid->quaternion);
+      lidShut.pivot = lid;
+      lid->position.copy(shutPos);
+      lid->quaternion.copy(shutQuat);
+    }
+  }
 
   const CarDims& d = car_->exterior.dims;
   const CarShell& sh = car_->exterior.shell;
@@ -809,6 +910,16 @@ void TuningKitRig::rebuild() {
   const bool isSaloon = hasTrunkLid || (!hasTailgate && d.tail == 2);
   const bool isWagon = (d.tail == 1);
 
+  // Parts on the trunk lid / tailgate (the spoiler) hang on its pivot so they swing open with it.
+  Vector3 lidClosedPos;
+  Quaternion lidClosedQuat;
+  const std::shared_ptr<Group> lidPivot = expActive ? rig->trunkPivot(&lidClosedPos, &lidClosedQuat) : nullptr;
+  const auto onTrunkLid = [&](const ObjectPtr& part) {
+    if (!lidPivot) return;
+    mountOnPivot(part, *root, lidPivot, lidClosedPos, lidClosedQuat);
+    onPivots_.push_back(part);
+  };
+
   // 1. Rear spoiler (sculpted OEM+ trunk lip or NACA carbon-foil GT wing on twin CNC aluminum uprights)
   if (spec_.spoiler == "lip") {
     const double lipW = isSaloon ? (prof.trunkHalfW * 2.0 * 0.98) : (width * 0.72);
@@ -819,6 +930,7 @@ void TuningKitRig::rebuild() {
     lip->position.set(0, lipY, lipZ);
     lip->castShadow = true;
     root->add(lip);
+    onTrunkLid(lip);
     activeParts_++;
   } else if (spec_.spoiler == "gt_wing") {
     auto wingGrp = make<Group>();
@@ -867,6 +979,7 @@ void TuningKitRig::rebuild() {
       wingGrp->add(endPlate, stripe);
     }
     root->add(wingGrp);
+    onTrunkLid(wingGrp);
     activeParts_++;
   }
 
@@ -974,7 +1087,12 @@ void TuningKitRig::rebuild() {
   if (spec_.exhaust != "stock") {
     auto exhGrp = make<Group>();
     exhGrp->name = "tuning:exhaust_" + spec_.exhaust;
-    const double valRearZ = prof.rearValanceZ;
+    // The model's own tailpipes and rear silencer go (behind the rear axle): the kit's take their place.  Its tips end
+    // no further forward than the stock tailpipe did – that one shows under the bumper, a tip deeper in does not.
+    Vector3 stockTip;
+    const double cutZ = wheelRestZ_[2] + 0.10;
+    const bool stockTrimmed = expActive && trimStockExhaust(rig, cutZ, stockExhaust_, &stockTip);
+    const double valRearZ = stockTrimmed ? std::max(prof.rearValanceZ, stockTip.z - 0.004) : prof.rearValanceZ;
     const double tipY = prof.rearValanceY + 0.022;
 
     // Smooth curved OEM/ABT-molded upper valance molding tucked flush against the lower bumper curve (ZERO boxy blocks!)
@@ -1016,11 +1134,27 @@ void TuningKitRig::rebuild() {
       addRolledTip(-0.396, 0.034, valRearZ + 0.016, false);
       addRolledTip(0.396, 0.034, valRearZ + 0.016, false);
       addRolledTip(0.482, 0.034, valRearZ - 0.004, false);
-      // Under-floorpan collector silencers tucked completely hidden beneath chassis
-      for (const double sx : {-1.0, 1.0}) {
-        auto muffler = make<Mesh>(boxGeometry(0.16, 0.080, 0.22), brushedAlu);
-        muffler->position.set(sx * 0.440, tipY + 0.014, valRearZ - 0.34);
-        exhGrp->add(muffler);
+    }
+    // Rear silencer(s) under the floor ahead of the tips (one a side for dual and quad), and – where the stock rear
+    // section was taken out – the pipe from the cut forward to them.
+    const std::vector<double> silencerX = spec_.exhaust == "big_single" ? std::vector<double>{-0.435} : std::vector<double>{-0.440, 0.440};
+    const double silencerZ = valRearZ - 0.34;
+    for (const double sx : silencerX) {
+      auto muffler = make<Mesh>(boxGeometry(0.16, 0.080, 0.22), brushedAlu);
+      muffler->position.set(sx, tipY + 0.014, silencerZ);
+      exhGrp->add(muffler);
+    }
+    if (stockTrimmed && silencerZ - 0.11 > cutZ - 0.05) {
+      const double z0 = cutZ - 0.05, z1 = silencerZ - 0.11;
+      const double x0 = stockTip.x;
+      for (const double sx : silencerX) {
+        // from the stock pipe's line at the cut to the silencer's front
+        const Vector3 a(x0, tipY + 0.02, z0), b(sx, tipY + 0.014, z1);
+        const double len = a.distanceTo(b);
+        auto link = make<Mesh>(cylinderGeometry(0.026, 0.026, len, 12)->rotateX(PI * 0.5).shared_from_this(), barrelDark);
+        link->position.set(0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z));
+        link->rotation.y = std::atan2(b.x - a.x, b.z - a.z);
+        exhGrp->add(link);
       }
     }
     root->add(exhGrp);
@@ -1157,6 +1291,52 @@ void TuningKitRig::rebuild() {
       if (w) w->visible = showProcWheels;
   }
 
+  // 5b. 3.0.0: Custom 2D/3D front & rear vehicle emblem / badge tuning (zero overhead when stock!)
+  if (!spec_.emblem.isStock()) {
+    emblemRig_.apply(car_, root, spec_.emblem, bodyHex);
+    if (emblemRig_.mountedCount() > 0 || emblemRig_.detectedStockBadges() > 0) activeParts_++;
+  }
+
+  // 5c. 3.0.x: another steering wheel – under the model's SteeringWheel_Pivot (it turns with the wheel), the stock
+  //     wheel's meshes hidden meanwhile; nothing until its model has come (update() rebuilds then).
+  builtPartVer_ = partmodel::version();
+  if (expActive && spec_.steeringWheel != "stock") {
+    const std::shared_ptr<Group> pivot = rig->node("SteeringWheel_Pivot");
+    if (ObjectPtr wheel = pivot ? partmodel::instance("steering_wheels/" + spec_.steeringWheel + ".glb") : nullptr) {
+      wheel->name = "tuning:steering_wheel_" + spec_.steeringWheel;
+      // (its own parts only – SteeringWheel_Rim, _Spokes, _AirbagPad, … – not what else hangs there: the driver's hands)
+      for (const ObjectPtr& ch : pivot->children)
+        if (toLowerCopy(ch->name).find("steeringwheel") != std::string::npos) hideStock(ch);
+      pivot->add(wheel);
+      onPivots_.push_back(wheel);
+      activeParts_++;
+    }
+  }
+
+  // 5d. 3.0.x: bumpers (the hook for alternative models – none modelled yet): the model's own bumper nodes hidden,
+  //     the alternative's GLB put in the holder's space.  A model whose bumper is merged into the body has no such
+  //     nodes: then the alternative is not mounted (it would sit on top of the stock one).
+  if (expActive) {
+    const std::string car = rig->assetId();
+    for (const bool front : {true, false}) {
+      const std::string& want = front ? spec_.bumperFront : spec_.bumperRear;
+      if (want == "stock") continue;
+      const std::string prefix = front ? "bumper_front" : "bumper_rear";
+      std::vector<ObjectPtr> stock;
+      rig->holder->traverse([&](Object3D& o) {
+        if (toLowerCopy(o.name).rfind(prefix, 0) == 0) stock.push_back(o.shared_from_this());
+      });
+      if (stock.empty()) continue;
+      ObjectPtr alt = partmodel::instance("bumpers/" + car + "_" + want + (front ? "_front" : "_rear") + ".glb");
+      if (!alt) continue;
+      for (const ObjectPtr& o : stock) hideStock(o);
+      alt->name = std::string("tuning:bumper_") + (front ? "front_" : "rear_") + want;
+      rig->holder->add(alt);
+      onPivots_.push_back(alt);
+      activeParts_++;
+    }
+  }
+
   // 6. Authentic coilover stance lowering (wheels stay planted on asphalt; negative camber clears arches!)
   const double dropY = std::clamp(spec_.rideHeightMm, -50.0, 30.0) * 0.001;
   if (expActive && rig) {
@@ -1193,8 +1373,13 @@ void TuningKitRig::update(const CarVisualState& s) {
   const bool expNow = car_->exterior.experimentalActive() && rig != nullptr;
   const uint64_t bidNow = expNow ? rig->buildId() : 0;
 
-  // If the GLB loaded lazily after apply(), automatically rebind tuning parts, wheels, ride height, and paint.
-  if (expNow != builtForExp_ || bidNow != builtExpBuildId_) {
+  // If the GLB loaded lazily after apply() or custom 2D/3D emblem blobs finished loading, rebind automatically.
+  const bool partCame = (spec_.steeringWheel != "stock" || spec_.bumperFront != "stock" || spec_.bumperRear != "stock") &&
+                        partmodel::version() != builtPartVer_;
+  const bool customEmblemChanged =
+      (spec_.emblem.preset == "custom_2d" || spec_.emblem.preset == "custom_3d") &&
+      emblem::assetVersion() != emblemRig_.builtAssetVersion();
+  if (expNow != builtForExp_ || bidNow != builtExpBuildId_ || customEmblemChanged || partCame) {
     rebuild();
     rig = car_->exterior.expRig();
   }

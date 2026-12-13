@@ -319,10 +319,13 @@ void testPassatW8TuningFitment() {
     CHECK(hasBounds, "passat3bg_lod0.glb loaded cleanly (W=%.3f m, L=%.3f m)",
           bodyMax.x - bodyMin.x, bodyMax.z - bodyMin.z);
 
+    // (anywhere on the car: the wing hangs on the trunk lid's pivot, not under the kit's root)
     auto findChild = [&](const std::string& name) -> ObjectPtr {
-      for (const ObjectPtr& ch : kit.root->children)
-        if (ch && ch->name == name) return ch;
-      return nullptr;
+      ObjectPtr found;
+      car.root->traverse([&](Object3D& o) {
+        if (!found && o.name == name) found = o.shared_from_this();
+      });
+      return found;
     };
     const ObjectPtr wing = findChild("tuning:spoiler_gt");
     const ObjectPtr dif = findChild("tuning:diffuser");
@@ -353,6 +356,102 @@ void testPassatW8TuningFitment() {
       CHECK(wbOk && wbMin.z < bodyMin.z - 0.015 && wbMin.z > bodyMin.z - 0.09 && wbMin.y > 0.08 + dropY,
             "Front carbon splitter protrudes cleanly ahead of bumper lip (zMin=%.3f vs nose=%.3f)", wbMin.z, bodyMin.z);
     }
+  }
+
+  // 3.0.x: the wing swings open with the trunk lid; the stock tailpipes go for a tuned exhaust (and come back); the
+  //        steering wheel swaps in under SteeringWheel_Pivot (and the stock one comes back)
+  if (loadedGlb && car.exterior.expRig()) {
+    ExpVehicleRig* rig = car.exterior.expRig();
+    const auto findOn = [&](const std::string& name) -> ObjectPtr {
+      ObjectPtr found;
+      car.root->traverse([&](Object3D& o) {
+        if (!found && o.name == name) found = o.shared_from_this();
+      });
+      return found;
+    };
+    const auto boundsOf = [&](const ObjectPtr& o, Vector3& mn, Vector3& mx) {
+      bool ok = false;
+      if (o) computeObjectLocalBounds(*o, *car.root, mn, mx, ok);
+      return ok;
+    };
+    kit.apply(&car, w8);
+    const ObjectPtr wing = findOn("tuning:spoiler_gt");
+    CHECK(wing && wing->parent && rig->trunkPivot() && wing->parent == rig->trunkPivot().get(),
+          "GT wing hangs on the trunk lid's pivot (%s)", wing && wing->parent ? wing->parent->name.c_str() : "-");
+    Vector3 shutMin, shutMax, openMin, openMax;
+    const bool shutOk = boundsOf(wing, shutMin, shutMax);
+    rig->setCarOpenings({0, 0, 0, 0, 0, 1});
+    const bool openOk = boundsOf(wing, openMin, openMax);
+    rig->setCarOpenings({0, 0, 0, 0, 0, 0});
+    CHECK(shutOk && openOk && openMax.y > shutMax.y + 0.25,
+          "GT wing swings up with the opened trunk lid (top %.3f -> %.3f m)", shutMax.y, openMax.y);
+    // a rebuild while the lid stands open still puts the wing where it belongs on the shut lid
+    rig->setCarOpenings({0, 0, 0, 0, 0, 1});
+    kit.apply(&car, w8);
+    rig->setCarOpenings({0, 0, 0, 0, 0, 0});
+    Vector3 againMin, againMax;
+    const bool againOk = boundsOf(findOn("tuning:spoiler_gt"), againMin, againMax);
+    CHECK(againOk && std::abs(againMax.y - shutMax.y) < 0.01 && std::abs(againMax.z - shutMax.z) < 0.01,
+          "Rebuilt with the lid open, the wing sits as before once shut (top %.3f vs %.3f m)", againMax.y, shutMax.y);
+
+    // the model's exhaust: rearmost point of its exhaust meshes (holder space), stock and tuned
+    const auto stockExhaustRearZ = [&]() {
+      double zMax = -1e9;
+      rig->holder->updateMatrixWorld(true);
+      const Matrix4 inv = rig->holder->matrixWorld.clone().invert();
+      rig->holder->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        auto& m = static_cast<Mesh&>(o);
+        if (!m.material || m.material->name.rfind("exhaust", 0) != 0 || !m.geometry) return;
+        const AttrPtr pos = m.geometry->position();
+        const AttrPtr idx = m.geometry->index;
+        const Matrix4 rel = inv.clone().multiply(m.matrixWorld);
+        const size_t n = idx ? idx->count() : (pos ? pos->count() : 0);
+        for (size_t k = 0; k < n; k++) {
+          const size_t i = idx ? static_cast<size_t>(idx->getX(k)) : k;
+          Vector3 v(pos->getX(i), pos->getY(i), pos->getZ(i));
+          v.applyMatrix4(rel);
+          zMax = std::max(zMax, v.z);
+        }
+      });
+      return zMax;
+    };
+    TuningSpec stockExh = w8;
+    stockExh.exhaust = "stock";
+    kit.apply(&car, stockExh);
+    const double stockRear = stockExhaustRearZ();
+    TuningSpec dual = w8;
+    dual.exhaust = "dual_sport";
+    kit.apply(&car, dual);
+    const double tunedRear = stockExhaustRearZ();
+    kit.apply(&car, stockExh);
+    const double backRear = stockExhaustRearZ();
+    CHECK(stockRear > 2.0 && tunedRear < stockRear - 0.4 && std::abs(backRear - stockRear) < 1e-6,
+          "Stock tailpipes hidden for a tuned exhaust, back for stock (rear z %.3f / %.3f / %.3f m)", stockRear, tunedRear, backRear);
+
+    // steering wheel: the E39's in place of the Passat's own
+    const std::shared_ptr<Group> swPivot = rig->node("SteeringWheel_Pivot");
+    const auto stockWheelVisible = [&]() {
+      int shown = 0;
+      if (swPivot)
+        for (const ObjectPtr& ch : swPivot->children)
+          if (ch->name.find("SteeringWheel") != std::string::npos && ch->visible) shown++;
+      return shown;
+    };
+    const int stockParts = stockWheelVisible();
+    TuningSpec sw = w8;
+    sw.steeringWheel = "e39";
+    kit.apply(&car, sw);
+    for (int i = 0; i < 4 && !findOn("tuning:steering_wheel_e39"); i++) kit.apply(&car, sw);
+    const ObjectPtr e39 = findOn("tuning:steering_wheel_e39");
+    CHECK(swPivot && stockParts > 0 && e39 && e39->parent == swPivot.get() && stockWheelVisible() == 0,
+          "E39 steering wheel swapped in under SteeringWheel_Pivot, stock wheel (%d parts) hidden", stockParts);
+    kit.apply(&car, w8);
+    CHECK(!findOn("tuning:steering_wheel_e39") && stockWheelVisible() == stockParts, "Stock steering wheel back with 'stock'");
+    CHECK(TuningSpec::parse(sw.serialize()).steeringWheel == "e39" && TuningSpec::parse("sw=nonsense").steeringWheel == "stock" &&
+              TuningSpec::parse("bf=nonsense;br=nonsense").bumperFront == "stock" && !sw.isStock(),
+          "Steering wheel / bumper choice round-trips through the settings string ('%s')", sw.serialize().c_str());
+    kit.apply(&car, w8);
   }
 
   // Verify alternative spoiler & exhaust options (lip, big_single, dual_sport)

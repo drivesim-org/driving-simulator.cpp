@@ -130,6 +130,10 @@ bool isArticulatedOrSpecialNode(const std::string& name, bool isHuman, ModelLod 
       lo.rfind("busdoor_", 0) == 0 || lo.rfind("boomext_", 0) == 0 || lo.rfind("tele_", 0) == 0 ||
       lo.rfind("outrig", 0) == 0 || lo.rfind("jack_", 0) == 0 || lo.rfind("flap_", 0) == 0 || lo.rfind("aileron_", 0) == 0)
     return true;
+  if (lod == ModelLod::Full &&
+      containsAnyKey(lo, {"trunk_vw", "front_vw", "grille_vw", "vw_emblem", "vw_badge", "emblem", "badge", "logo"}) &&
+      !containsAnyKey(lo, {"steering", "wheel", "hub", "rim", "caliper", "cap", "interior", "dash", "cockpit", "cluster", "decal", "drivesim"}))
+    return true;
   return containsAnyKey(lo, {
       "navscreen", "nav_screen", "mfd_screen", "comand_screen", "bordmonitor", "cid_display",
       "gauge_cluster", "vdv_cluster", "cab_cluster", "cockpit_gauges",
@@ -461,6 +465,8 @@ size_t estimateTemplateBytes(const gltf::BuiltHierarchy& built, const gltf::Hier
 }
 
 }  // namespace
+
+gltf::MaterialMaker vehicleMaterialMaker(const std::shared_ptr<const gltf::HierarchyModel>& model) { return makeVehicleMaterialMaker(model); }
 
 VehicleStream& VehicleStream::get() {
   static auto* s = new VehicleStream();

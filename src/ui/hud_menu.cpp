@@ -987,6 +987,279 @@ void Hud::showTuning(TuningSpec cur, double basePowerPs, std::function<void(cons
               });
   }
 
+  // 3.0.x: the steering wheel – the car's own or one modelled for another of the game's cars
+  {
+    std::vector<std::pair<std::string, std::string>> opts;
+    for (const SteeringWheelOption& w : tuningSteeringWheels())
+      opts.emplace_back(w.id, std::string(w.id) == "stock" ? t("tunStock") : std::string(w.car));
+    addSelect(t("tunSteering"), spec->steeringWheel, opts, [spec](const std::string& v) { spec->steeringWheel = v; });
+  }
+
+  // 3.0.x: bumpers – the place for alternative bumper models (none yet: the choice stands at stock, greyed out)
+  {
+    std::vector<std::pair<std::string, std::string>> opts;
+    for (const std::string& b : tuningBumpers()) opts.emplace_back(b, b == "stock" ? t("tunStock") : b);
+    const size_t before = p.children().size();
+    addSelect(t("tunBumperFront"), spec->bumperFront, opts, [spec](const std::string& v) { spec->bumperFront = v; });
+    addSelect(t("tunBumperRear"), spec->bumperRear, opts, [spec](const std::string& v) { spec->bumperRear = v; });
+    if (tuningBumpers().size() < 2) {
+      for (size_t i = before; i < p.children().size(); i++)
+        if (El sel = p.children()[i].querySelector("select")) sel.disabled(true);
+      p.append(el("p", "note", t("tunBumperNone")));
+    }
+  }
+
+  // 3.0.0: Custom Vehicle Emblem / Badge Tuning (Presets + ANY 2D Image + ANY 3D GLB/glTF Model)
+  {
+    El embSec = el("div", "tun-emblem-sec");
+    embSec.append(el("h3", "", t("tunEmblemTitle")));
+
+    // Preset dropdown
+    El presetRow = el("div", "row");
+    El presetSel = el("select");
+    const std::vector<std::pair<std::string, std::string>> presetOpts = {
+        {"stock", t("tunEmbStock")},
+        {"matte_black", t("tunEmbMatteBlack")},
+        {"oversized", t("tunEmbOversized")},
+        {"drivesim", "DriveSim.org"},
+        {"brand_audi", "Audi"},
+        {"brand_bmw", "BMW"},
+        {"brand_mercedes", "Mercedes"},
+        {"brand_opel", "Opel"},
+        {"brand_porsche", "Porsche"},
+        {"brand_skoda", "Skoda"},
+        {"custom_2d", t("tunEmbCustom2d")},
+        {"custom_3d", t("tunEmbCustom3d")},
+    };
+    for (const auto& [k, lbl] : presetOpts) {
+      El op = el("option");
+      op.value(k);
+      op.textContent(lbl);
+      presetSel.append(op);
+    }
+    presetSel.value(spec->emblem.preset);
+    presetRow.append(el("label", "", t("tunEmbPreset")), presetSel);
+    embSec.append(presetRow);
+
+    // Finish dropdown
+    El finishRow = el("div", "row");
+    El finishSel = el("select");
+    const std::vector<std::pair<std::string, std::string>> finishOpts = {
+        {"chrome", t("tunEmbFinChrome")},
+        {"matte_black", t("tunEmbFinMatteBlack")},
+        {"gloss_black", t("tunEmbFinGlossBlack")},
+        {"gold", t("tunEmbFinGold")},
+        {"body_color", t("tunEmbFinBodyColor")},
+    };
+    for (const auto& [k, lbl] : finishOpts) {
+      El op = el("option");
+      op.value(k);
+      op.textContent(lbl);
+      finishSel.append(op);
+    }
+    finishSel.value(spec->emblem.finish);
+    finishSel.onchange([finishSel, spec] { spec->emblem.finish = finishSel.value(); });
+    finishRow.append(el("label", "", t("tunEmbFinish")), finishSel);
+    embSec.append(finishRow);
+
+    // Scale slider (0.50x .. 2.50x)
+    El scaleRow = el("div", "row");
+    El scaleVal = el("span", "", toFixed(spec->emblem.scale, 2) + "×");
+    El scaleSlider = el("input");
+    scaleSlider.type("range");
+    scaleSlider.set("min", "0.5");
+    scaleSlider.set("max", "2.5");
+    scaleSlider.set("step", "0.05");
+    scaleSlider.value(toFixed(spec->emblem.scale, 2));
+    scaleSlider.oninput([scaleSlider, scaleVal, spec] {
+      spec->emblem.scale = static_cast<float>(std::clamp(jsNumber(scaleSlider.value()), 0.5, 2.5));
+      scaleVal.textContent(toFixed(spec->emblem.scale, 2) + "×");
+    });
+    scaleRow.append(el("label", "", t("tunEmbScale")), scaleSlider, scaleVal);
+    embSec.append(scaleRow);
+
+    // Depth slider (0.50x .. 2.50x)
+    El depthRow = el("div", "row");
+    El depthVal = el("span", "", toFixed(spec->emblem.depth, 2) + "×");
+    El depthSlider = el("input");
+    depthSlider.type("range");
+    depthSlider.set("min", "0.5");
+    depthSlider.set("max", "2.5");
+    depthSlider.set("step", "0.05");
+    depthSlider.value(toFixed(spec->emblem.depth, 2));
+    depthSlider.oninput([depthSlider, depthVal, spec] {
+      spec->emblem.depth = static_cast<float>(std::clamp(jsNumber(depthSlider.value()), 0.5, 2.5));
+      depthVal.textContent(toFixed(spec->emblem.depth, 2) + "×");
+    });
+    depthRow.append(el("label", "", t("tunEmbDepth")), depthSlider, depthVal);
+    embSec.append(depthRow);
+
+    // Rotation slider (-180 .. +180 deg)
+    El yawRow = el("div", "row");
+    El yawVal = el("span", "", jsStr(jsRound(spec->emblem.yawDeg)) + "°");
+    El yawSlider = el("input");
+    yawSlider.type("range");
+    yawSlider.set("min", "-180");
+    yawSlider.set("max", "180");
+    yawSlider.set("step", "5");
+    yawSlider.value(jsStr(jsRound(spec->emblem.yawDeg)));
+    yawSlider.oninput([yawSlider, yawVal, spec] {
+      spec->emblem.yawDeg = static_cast<float>(std::clamp(jsNumber(yawSlider.value()), -180.0, 180.0));
+      yawVal.textContent(jsStr(jsRound(spec->emblem.yawDeg)) + "°");
+    });
+    yawRow.append(el("label", "", t("tunEmbRotation")), yawSlider, yawVal);
+    embSec.append(yawRow);
+
+    // Vertical offset slider (-12 .. +12 cm)
+    El offRow = el("div", "row");
+    El offVal = el("span", "", jsStr(jsRound(spec->emblem.offsetY * 100.0)) + " cm");
+    El offSlider = el("input");
+    offSlider.type("range");
+    offSlider.set("min", "-12");
+    offSlider.set("max", "12");
+    offSlider.set("step", "1");
+    offSlider.value(jsStr(jsRound(spec->emblem.offsetY * 100.0)));
+    offSlider.oninput([offSlider, offVal, spec] {
+      const double cm = std::clamp(jsNumber(offSlider.value()), -12.0, 12.0);
+      spec->emblem.offsetY = static_cast<float>(cm * 0.01);
+      offVal.textContent(jsStr(jsRound(cm)) + " cm");
+    });
+    offRow.append(el("label", "", t("tunEmbOffsetY")), offSlider, offVal);
+    embSec.append(offRow);
+
+    // Front / Rear toggles
+    El frontCb = el("input");
+    frontCb.type("checkbox");
+    frontCb.checked(spec->emblem.applyFront);
+    frontCb.onchange([frontCb, spec] { spec->emblem.applyFront = frontCb.checked(); });
+    {
+      El r = el("div", "row");
+      El lbl = el("label", "", t("tunEmbFront"));
+      lbl.style("minWidth", "0");
+      lbl.style("flex", "1");
+      r.append(frontCb, lbl);
+      embSec.append(r);
+    }
+    El rearCb = el("input");
+    rearCb.type("checkbox");
+    rearCb.checked(spec->emblem.applyRear);
+    rearCb.onchange([rearCb, spec] { spec->emblem.applyRear = rearCb.checked(); });
+    {
+      El r = el("div", "row");
+      El lbl = el("label", "", t("tunEmbRear"));
+      lbl.style("minWidth", "0");
+      lbl.style("flex", "1");
+      r.append(rearCb, lbl);
+      embSec.append(r);
+    }
+
+    // Sync controls when preset changes (auto 1.45x for oversized, matte_black finish for matte_black)
+    presetSel.onchange([presetSel, finishSel, scaleSlider, scaleVal, spec] {
+      spec->emblem.selectPreset(presetSel.value());
+      finishSel.value(spec->emblem.finish);
+      scaleSlider.value(toFixed(spec->emblem.scale, 2));
+      scaleVal.textContent(toFixed(spec->emblem.scale, 2) + "×");
+    });
+
+    // Upload 2D Image / Upload 3D GLB + Reset Emblem buttons + status feedback
+    El statusNote = el("p", "tun-emblem-status");
+    const auto refreshUploadNote = [statusNote, spec, this] {
+      std::string msg;
+      if (spec->emblem.preset == "custom_2d" && !spec->emblem.custom2dName.empty()) {
+        msg = t("tunEmbLoaded", {{"name", spec->emblem.custom2dName}});
+      } else if (spec->emblem.preset == "custom_3d" && !spec->emblem.custom3dName.empty()) {
+        msg = t("tunEmbLoaded", {{"name", spec->emblem.custom3dName}});
+      }
+      statusNote.removeClass("err");
+      statusNote.textContent(msg);
+      statusNote.hidden(msg.empty());
+    };
+    refreshUploadNote();
+
+    El uploadRow = el("div", "tun-emblem-uploads");
+    El up2dBtn = el("button", "btn ghost", t("tunEmbUpload2d"));
+    up2dBtn.type("button");
+    up2dBtn.onclick([this, spec, presetSel, statusNote] {
+      auto run2d = [this, spec, presetSel, statusNote]() -> Task<void> {
+        std::optional<plat::PickedFile> f = co_await plat::pickFile(".png,.jpg,.jpeg,.webp,.svg,image/*");
+        if (!f || f->bytes.empty()) co_return;
+        std::string err;
+        if (onUploadEmblem2d) {
+          err = co_await onUploadEmblem2d(f->bytes, f->name, "");
+        } else {
+          const bool ok = co_await plat::blobs().put(EMBLEM_BLOB_2D, f->bytes);
+          if (!ok) err = "storage full";
+        }
+        if (!err.empty()) {
+          statusNote.addClass("err");
+          statusNote.textContent(t("tunEmbErr", {{"detail", err}}));
+          statusNote.hidden(false);
+          co_return;
+        }
+        spec->emblem.preset = "custom_2d";
+        spec->emblem.custom2dName = f->name;
+        presetSel.value("custom_2d");
+        statusNote.removeClass("err");
+        statusNote.textContent(t("tunEmbLoaded", {{"name", f->name}}));
+        statusNote.hidden(false);
+      };
+      run2d().detach();
+    });
+
+    El up3dBtn = el("button", "btn ghost", t("tunEmbUpload3d"));
+    up3dBtn.type("button");
+    up3dBtn.onclick([this, spec, presetSel, statusNote] {
+      auto run3d = [this, spec, presetSel, statusNote]() -> Task<void> {
+        std::optional<plat::PickedFile> f = co_await plat::pickFile(".glb,.gltf");
+        if (!f || f->bytes.empty()) co_return;
+        std::string err;
+        if (onUploadEmblem3d) {
+          err = co_await onUploadEmblem3d(f->bytes, f->name, "");
+        } else {
+          const bool ok = co_await plat::blobs().put(EMBLEM_BLOB_3D, f->bytes);
+          if (!ok) err = "storage full";
+        }
+        if (!err.empty()) {
+          statusNote.addClass("err");
+          statusNote.textContent(t("tunEmbErr", {{"detail", err}}));
+          statusNote.hidden(false);
+          co_return;
+        }
+        spec->emblem.preset = "custom_3d";
+        spec->emblem.custom3dName = f->name;
+        presetSel.value("custom_3d");
+        statusNote.removeClass("err");
+        statusNote.textContent(t("tunEmbLoaded", {{"name", f->name}}));
+        statusNote.hidden(false);
+      };
+      run3d().detach();
+    });
+
+    El resetEmbBtn = el("button", "btn ghost", t("tunEmbReset"));
+    resetEmbBtn.type("button");
+    resetEmbBtn.onclick([spec, presetSel, finishSel, scaleSlider, scaleVal, depthSlider, depthVal, yawSlider, yawVal, offSlider, offVal, frontCb, rearCb, statusNote] {
+      spec->emblem = EmblemTuning{};
+      presetSel.value("stock");
+      finishSel.value("chrome");
+      scaleSlider.value("1.00");
+      scaleVal.textContent("1.00×");
+      depthSlider.value("1.00");
+      depthVal.textContent("1.00×");
+      yawSlider.value("0");
+      yawVal.textContent("0°");
+      offSlider.value("0");
+      offVal.textContent("0 cm");
+      frontCb.checked(true);
+      rearCb.checked(true);
+      statusNote.textContent("");
+      statusNote.hidden(true);
+    });
+
+    uploadRow.append(up2dBtn, up3dBtn, resetEmbBtn);
+    embSec.append(uploadRow, statusNote);
+    p.append(embSec);
+  }
+
   El btns = el("div", "row");
   El applyBtn = el("button", "btn primary", "🔧 " + t("tunApply"));
   applyBtn.onclick([spec, apply] {
