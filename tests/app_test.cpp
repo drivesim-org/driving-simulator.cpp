@@ -65,6 +65,20 @@ int main() {
   plat::native::setViewport(640, 320, 1);
   app.resize();
   assert(near(app.camera->aspect, 2) && app.renderer.getSize(size).equals(Vector2(640, 320)) && near(app.renderer.getPixelRatio(), 1));
+  // a part of the picture drawn by itself (a mirror, a panorama), then "the whole picture" again as they restore it –
+  // and the sharpness changed (the settings' 3D resolution): the whole of the new picture, not the old one's corner
+  {
+    Vector4 vp;
+    app.renderer.setViewport(10, 10, 100, 50);
+    app.renderer.setViewport(0, 0, 640, 320);
+    app.renderScale = 0.5;
+    app.resize();
+    assert(app.renderer.bufferWidth() == 320 && app.renderer.getCurrentViewport(vp).z == 320 && vp.w == 160);
+    app.renderer.setViewport(0, 0, 640, 320);
+    app.renderScale = 1;
+    app.resize();
+    assert(app.renderer.bufferWidth() == 640 && app.renderer.getCurrentViewport(vp).z == 640 && vp.w == 320);
+  }
   // a window of no size either: nothing is divided by zero – the camera's shape stays a number, the picture at least a pixel
   plat::native::setViewport(0, 0, 1);
   app.resize();

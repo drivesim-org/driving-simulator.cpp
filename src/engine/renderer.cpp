@@ -2317,6 +2317,9 @@ bool Renderer::init() {
 void Renderer::setSize(int width, int height) {
   width_ = std::max(1, width);
   height_ = std::max(1, height);
+  // (as three.js: a new size is a new viewport – one set before, "the whole picture" of a mirror's or panorama's
+  //  restoring, is in the old size's pixels and would leave the picture in a corner of the new one)
+  d_->viewportSet = false;
   if (available_) {
     plat::gl::resizeDrawingBuffer(bufferWidth(), bufferHeight());
     d_->resetState();   // (the host may have bound things of its own meanwhile)
@@ -2325,6 +2328,7 @@ void Renderer::setSize(int width, int height) {
 
 void Renderer::setPixelRatio(double ratio) {
   pixelRatio_ = ratio > 0 ? ratio : 1;
+  d_->viewportSet = false;
   if (available_) {
     plat::gl::resizeDrawingBuffer(bufferWidth(), bufferHeight());
     d_->resetState();
