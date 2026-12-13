@@ -983,6 +983,11 @@ void Game::takeOverCar(int id) {
   // (a car of the traffic: in its paint)
   if (PlayerCar* pc = paint >= 0 && def->model == "car" ? playerCar() : nullptr) pc->exterior.setPaint(paint);   // (2.6 lane cars: whichever body)
   if (way) afterPlace = [this, way] { startTrip({}, true, &*way); };
+  // (a bus of a line stays one: its display goes on saying which)
+  if (line) {
+    busLineRef = line->ref;
+    busLineTo = line->to;
+  }
   hud->message(tr("watchTakenVehicle", lang, {{"what", tr(VEHICLES.at(kind).name, lang)}}));
 }
 

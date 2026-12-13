@@ -97,6 +97,8 @@ class VehicleDamageRig {
   double panelHingeAngle(PanelSlot slot) const;
   bool radiatorRuptured() const { return jbeam_.cascade().radiatorRuptured; }
   bool airbagDeployed() const { return airbagDeployed_; }
+  /** The cage has been pushed into where the people sit (firewall, a flank or the roof): they are taken out of the picture. */
+  bool cabinCrushed() const { return cabinCrushed_; }
   double airbagInflation() const { return airbagInflate_; }
   double maxPuddleScale() const;
   double maxDebrisDistanceFrom(const Vector3& origin) const;
@@ -283,6 +285,8 @@ class VehicleDamageRig {
   std::shared_ptr<Group> airbagGroup_;
   Vector3 airbagRestPos_;
   bool airbagDeployed_ = false;
+  /** the room the people sit in is crushed: they are not drawn until the repair (VehicleModel::setCrewCrushed) */
+  bool cabinCrushed_ = false;
   double airbagInflate_ = 0.0;
   double airbagAge_ = 0.0;
 

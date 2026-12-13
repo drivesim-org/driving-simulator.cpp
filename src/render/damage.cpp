@@ -1777,6 +1777,21 @@ void VehicleDamageRig::updateInternalsFromJBeam() {
     }
   }
 
+  // The room the people sit in: once the bulkhead, a flank or the roof has come a good way into it they are taken
+  // out of the picture (until the repair) – the cage folds, they would sit untouched in the middle of it or before it.
+  if (!cabinCrushed_) {
+    const double bulkhead = std::max({jbeam_.nodeDisplacement(JB_COWL_L).z, jbeam_.nodeDisplacement(JB_COWL_C).z,
+                                      jbeam_.nodeDisplacement(JB_COWL_R).z, jbeam_.nodeDisplacement(JB_FW_TUNNEL).z});
+    const double flank = std::max(jbeam_.nodeDisplacement(JB_MID_BELT_L).x, -jbeam_.nodeDisplacement(JB_MID_BELT_R).x);
+    const double roof = -std::min({jbeam_.nodeDisplacement(JB_ROOF_A_L).y, jbeam_.nodeDisplacement(JB_ROOF_A_R).y,
+                                   jbeam_.nodeDisplacement(JB_ROOF_B_L).y, jbeam_.nodeDisplacement(JB_ROOF_B_R).y});
+    const double tail = -jbeam_.nodeDisplacement(JB_R_DECK_C).z;
+    if (bulkhead > 0.30 || flank > 0.30 || roof > 0.24 || tail > 0.55) {
+      cabinCrushed_ = true;
+      if (target_) target_->setCrewCrushed(true);
+    }
+  }
+
   // Track shattered windshield spiderweb overlay dynamically onto deformed cowl & collapsed A-pillar roof header!
   if (crackOverlay_) {
     const Vector3 cowlRest = jbeam_.nodes()[JB_COWL_C].restPos;
@@ -1811,9 +1826,14 @@ void VehicleDamageRig::updateInternalsFromJBeam() {
   // Keep deployed driver SRS airbag aligned to steering column & subtle cowl intrusion
   if (airbagGroup_) {
     const Vector3 dCowlL = jbeam_.nodeDisplacement(JB_COWL_L);
-    airbagGroup_->position.set(airbagRestPos_.x + dCowlL.x * 0.45,
-                               airbagRestPos_.y + std::max(-0.04, dCowlL.y * 0.35 + std::max(0.0, dCowlL.z) * 0.05),
-                               airbagRestPos_.z + std::min(0.28, std::max(0.0, dCowlL.z) * 0.48));
+    // (it sits on the steering wheel and goes where that goes – with the bulkhead, all the way; in a cabin that
+    // has been crushed it is not drawn any more than the people it was for)
+    const double mag = dCowlL.length();
+    const double eff = mag > 0.03 ? (mag - 0.03) / mag : 0.0;
+    airbagGroup_->position.set(airbagRestPos_.x + dCowlL.x * 0.65 * eff,
+                               airbagRestPos_.y + dCowlL.y * 0.45 * eff + std::max(0.0, dCowlL.z) * 0.08 * eff,
+                               airbagRestPos_.z + dCowlL.z * eff);
+    if (cabinCrushed_) airbagGroup_->visible = false;
   }
 }
 
@@ -1854,10 +1874,12 @@ void VehicleDamageRig::captureDeformableMeshes() {
         rp.restPos.copy(obj->position);
         rp.restRot.set(obj->rotation.x, obj->rotation.y, obj->rotation.z);
         if (isSteeringPart) {
+          // (the column is bolted to the bulkhead: where the cowl goes the wheel goes, all the way – at 0.58 of it the
+          // wheel was left hanging in the air before a cabin that a 300 km/h crash had folded up behind it)
           rp.driverNode = JB_COWL_L;
-          rp.zScale = 0.58;
-          rp.pitchScale = 0.20;
-          rp.triggerDisp = 0.06;
+          rp.zScale = 1.0;
+          rp.pitchScale = 0.10;
+          rp.triggerDisp = 0.03;
           rp.poleAvoid = false;
         } else {
           rp.driverNode = JB_F_ENG_C;
@@ -3312,7 +3334,7 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
     } else {
       airbagInflate_ = 0.96;
     }
-    airbagGroup_->visible = true;
+    airbagGroup_->visible = !cabinCrushed_;
     airbagGroup_->scale.set(airbagInflate_, airbagInflate_ * (1.0 - std::min(0.06, airbagAge_ * 0.03)), airbagInflate_);
   }
 
@@ -3653,6 +3675,8 @@ void VehicleDamageRig::repair() {
   puddles_.clear();
 
   airbagDeployed_ = false;
+  if (cabinCrushed_ && target_) target_->setCrewCrushed(false);
+  cabinCrushed_ = false;
   airbagInflate_ = 0.0;
   airbagAge_ = 0.0;
   if (airbagGroup_) {

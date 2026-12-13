@@ -580,7 +580,7 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     if (code == "CapsLock") runToggle = !runToggle;
     // Alt held with the free camera – or the flying camera: the keys fly the camera, they do not drive
     // (when Free Mouse-Look is on, Alt is reserved for releasing the cursor instead)
-    if ((!freeMouseLook_ && freeCam && e.altKey) || (flyCam && FLY_KEYS.count(code))) {
+    if ((!freeMouseLook_ && freeCam && e.altKey) || ((flyCam || camKeys) && FLY_KEYS.count(code))) {
       e.preventDefault();
       return;
     }
@@ -702,7 +702,7 @@ Controls& Input::update(double dt, double speed, double selfAlign) {
   feel.sens = settings.steerSensitivity;
   feel.speedGentle = settings.speedGentle;
   // the free camera, flown with the keys while Alt is held (the car rolls on by itself meanwhile)
-  const bool fly = (!freeMouseLook_ && freeCam && key({"AltLeft", "AltRight"})) || flyCam;
+  const bool fly = (!freeMouseLook_ && freeCam && key({"AltLeft", "AltRight"})) || flyCam || camKeys;
   if (fly) {
     cam.keyFwd += ((key({"KeyW", "ArrowUp"}) ? 1 : 0) - (key({"KeyS", "ArrowDown"}) ? 1 : 0)) * dt;
     cam.keyRight += ((key({"KeyD", "ArrowRight"}) ? 1 : 0) - (key({"KeyA", "ArrowLeft"}) ? 1 : 0)) * dt;

@@ -312,6 +312,8 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   vehicle->awdActive = spec.awd;
   // a new drive begins with a whole vehicle: what the last one's crashes bent (a suspension arm that pulls the
   // steering to one side, a blown tyre, a leaking radiator) is not carried over – nor is its crumpled body
+  busLineRef.clear();
+  busLineTo.clear();
   vehicleHealth.reset();
   healthModCache = vehicleHealth.modifiers();
   coolingRepairedSinceImpact = false;

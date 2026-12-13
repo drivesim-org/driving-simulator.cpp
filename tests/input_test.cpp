@@ -595,6 +595,25 @@ void lookingRound() {
   input.press("FlyDown", false);
   input.stick.y = 0;
   input.flyCam = false;
+
+  test("watching with the free camera: W A S D and Q E fly it without Alt – they touch no driving control, and nothing is held braked");
+  input.camKeys = true;
+  for (int i = 0; i < 90; i++) input.update(1.0 / 60, 0, 0);   // (what the flying camera's hold left on the pedals lets go)
+  c.brake = 0;
+  c.clutch = 0;
+  input.takeCam();
+  const int gearWas = c.gear;
+  assert(!keyDown("KeyW") && !keyDown("KeyD") && !keyDown("KeyE"));
+  frames(input, 60);
+  assert(c.throttle == 0 && c.brake == 0 && c.steer == 0 && c.gear == gearWas);
+  {
+    const Input::Cam& t = input.takeCam();
+    assert(t.keyFwd > 0.5 && t.keyRight > 0.5 && t.keyUp > 0.2);
+  }
+  keyUp("KeyW");
+  keyUp("KeyD");
+  keyUp("KeyE");
+  input.camKeys = false;
 }
 
 void fingers() {

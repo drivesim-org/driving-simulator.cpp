@@ -69,11 +69,16 @@ int main(int argc, char** argv) {
   if (boot) game.opens.openings.set("boot", true);
   for (int i = 0; i < 30 * 3; i++) picture();
 
-  PlayerCar* pc = game.playerCar();
-  if (!pc) {
-    std::fprintf(stderr, "no player car\n");
-    return 1;
+  // (FS_SHOT_LINE='500|Baunatal': the player's bus on that line – its destination display)
+  if (const char* line = std::getenv("FS_SHOT_LINE")) {
+    const std::string l = line;
+    const size_t bar = l.find('|');
+    game.busLineRef = l.substr(0, bar);
+    game.busLineTo = bar == std::string::npos ? "" : l.substr(bar + 1);
+    for (int i = 0; i < 30 * 4; i++) picture();
   }
+  VehicleModel* pc = &game.model();
+  PlayerCar* car = game.playerCar();
   pc->root->updateMatrixWorld(true);
   const Vector3 cam = Vector3(dx, dy, dz).applyMatrix4(pc->root->matrixWorld);
   // (FS_SHOT_AIM=x,y,z: the point looked at, in the car's own space – for a look into the cabin or at the nose)
@@ -123,7 +128,7 @@ int main(int argc, char** argv) {
                   o.visible ? "" : "(hidden)", lo.x, hi.x, lo.y, hi.y, lo.z, hi.z);
     });
   }
-  if (ExpVehicleRig* rig = pc->exterior.expRig()) {
+  if (ExpVehicleRig* rig = car ? car->exterior.expRig() : nullptr) {
     const std::shared_ptr<Group> lid = rig->trunkPivot();
     std::printf("  trunk pivot %s\n", lid ? lid->name.c_str() : "(none)");
   }

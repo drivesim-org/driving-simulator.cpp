@@ -145,6 +145,8 @@ void Game::footFlyFrame() {
   }
   const bool flying = flyFree();
   input->flyCam = flying;
+  // (watching with the free camera: the keys fly it – they are no touch of the watched vehicle's controls)
+  input->camKeys = state == "drive" && watcher && watcher->view == "free";
   // 3.0.0: Free Mouse-Look – active only during gameplay when no menu, overlay, editor, or modal panel is open
   const bool uiOpen = state != "drive" || (hud && (hud->menuOpen() || hud->layout.arranging())) ||
                       (healthPanel && healthPanel->isOpen()) || (bigMap && bigMap->isOpen()) ||
@@ -686,6 +688,8 @@ void Game::frameStep(double now) {
   railTrace("frame: lines done");
   {
     const Vector3& cam = app.camera->position;
+    // (the player's bus says on its display which line it runs – none: the maker's lettering)
+    if (auto* pb = dynamic_cast<PlayerBus*>(&model)) pb->setLine(busLineRef, busLineTo);
     // [stops lane] (the player's bus on its line, its doors open at a stop: the people there get on it like on any other – game.ts:6697)
     if (transit) {
       if (auto* pb = dynamic_cast<PlayerBus*>(&model)) pb->setDoors(busService && busService->doorsOpen ? 1.0 : 0.0);

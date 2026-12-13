@@ -463,6 +463,8 @@ void Game::takeOverWatched(const WatchRequest& w, const TakeOver& at) {
     } else {
       const AddressHit hit{.label = w.ref + " → " + w.dest, .street = "", .x = at.x, .z = at.z, .exact = true};
       begin("free", 0, true, &hit);
+      busLineRef = w.ref;
+      busLineTo = w.dest;
       const std::optional<TourPreview> way = src ? lineWay(*src, at) : std::nullopt;
       if (way) afterPlace = [this, way] { startTrip({}, true, &*way); };
     }

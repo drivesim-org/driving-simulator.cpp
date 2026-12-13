@@ -47,6 +47,13 @@ void PointWatcher::step(double, const Controls& c) {
   }
   if (!target_.take || gone_) return;
   // touching a driving control asks whether to take it over (as with a tram or a bus: spectate.ts)
+  // (with the free camera the player is looking about, not reaching for the controls: nothing is asked then, and
+  // what was pressed meanwhile is no touch once another view is chosen)
+  if (view == "free") {
+    base_ = Base{.handbrake = c.handbrake, .gear = c.gear};
+    armed_ = false;
+    return;
+  }
   if (!base_) base_ = Base{.handbrake = c.handbrake, .gear = c.gear};
   const bool touched = c.throttle > 0.25 || c.brake > 0.25 || std::abs(c.steer) > 0.4 || std::abs(c.handbrake - base_->handbrake) > 0.5 || c.gear != base_->gear;
   const bool idle = c.throttle < 0.08 && c.brake < 0.08 && std::abs(c.steer) < 0.15;

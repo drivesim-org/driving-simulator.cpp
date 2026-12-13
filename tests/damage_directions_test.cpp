@@ -309,6 +309,26 @@ void testBodyFollowsTheCage() {
     dmg.repair();
     CHECK(dmg.jbeam().cascade().maxNodeDisp == 0.0 && dmg.maxVertexDisplacement() < 1e-9, "a repair brings the cage and the body back to the factory shape");
   }
+  // a crash that folds the cabin up takes the people out of the picture (and the airbag); a repair brings them back.
+  // One that only bends the frame leaves them in their seats.
+  {
+    PlayerCar car;
+    VehicleHealth h;
+    VehicleDamageRig dmg;
+    dmg.attachTo(&car, LEN, WID, HGT);
+    run(LocalImpact{.lx = -0.6, .ly = 0.55, .lz = -HL + 0.1, .nx = 0, .ny = 0, .nz = 1, .speed = 64 / 3.6, .impulse = 1520 * 64 / 3.6,
+                    .geometry = ImpactGeometry::OffsetBarrier},
+        dmg, h);
+    const bool at64 = dmg.cabinCrushed() || car.crewCrushed();
+    run(LocalImpact{.lx = 0, .ly = 0.55, .lz = -HL + 0.1, .nx = 0, .ny = 0, .nz = 1, .speed = 300 / 3.6, .impulse = 1520 * 300 / 3.6,
+                    .geometry = ImpactGeometry::FlatWall},
+        dmg, h);
+    const bool at300 = dmg.cabinCrushed() && car.crewCrushed();
+    dmg.repair();
+    CHECK(!at64 && at300 && !dmg.cabinCrushed() && !car.crewCrushed(),
+          "the people stay in their seats at 64 km/h (%d), are taken out of the picture at 300 km/h (%d), and are back after the repair",
+          at64 ? 0 : 1, at300 ? 1 : 0);
+  }
   // a post backed into: the body is dented at the tail, the bonnet and the front bumper stay as they were
   {
     PlayerCar car;

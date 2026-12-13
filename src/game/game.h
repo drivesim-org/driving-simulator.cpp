@@ -1002,6 +1002,8 @@ class Game {
   double tramFree = 0;
   /** the line the next tram put on the tracks runs (a tram taken over) */
   std::string tramLineRef;
+  /** the line the player's bus runs on and where it goes – shown on its destination display (taken over from the traffic or from watching; "" in any other drive) */
+  std::string busLineRef, busLineTo;
   std::vector<TramEvent> tramEvents;
   /** The game's vehicle stands where the tram's first car is: the camera, the map, the traffic keep to it. */
   void placeTramProxy();

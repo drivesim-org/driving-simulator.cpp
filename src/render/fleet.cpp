@@ -124,7 +124,16 @@ bool VehicleModel::dualControlsVisible() const {
   return crew_ && crew_->dualControlsVisible();
 }
 
+void VehicleModel::setCrewCrushed(bool crushed) {
+  crewCrushed_ = crushed;
+  if (crushed && crew_) crew_->root->visible = false;
+}
+
 void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState& s, double dt, double now, bool isCar) {
+  if (crewCrushed_) {
+    if (crew_) crew_->root->visible = false;
+    return;
+  }
   std::string loKind = modelKind;
   for (char& c : loKind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
@@ -450,35 +459,89 @@ PlayerBus::PlayerBus(const VehicleSpec& spec) : VehicleModel(Vector3(-0.72, 2.02
 
 void PlayerBus::setCabinOpacity(double opacity) { shell_.setOpacity(opacity); }
 
+void PlayerBus::ensurePlates() {
+  if (dest_) return;
+  dest_ = std::make_unique<Destination>();
+  const auto [hw, top, roof, zf, zr, long_] = body_;
+  plateSize_ = {{{long_ ? 2.0 : 1.7, long_ ? 0.33 : 0.28}, {1.3, 0.215}, {0.6, 0.205}}};
+  auto front = make<Mesh>(platePart(plateSize_[0][0], plateSize_[0][1], 0, 1, 1 - BAND, 1), dest_->material);
+  front->rotation.y = PI;
+  auto side = make<Mesh>(platePart(plateSize_[1][0], plateSize_[1][1], 0, 1, 1 - BAND, 1), dest_->material);
+  side->rotation.y = PI / 2;
+  auto back = make<Mesh>(platePart(plateSize_[2][0], plateSize_[2][1], 0, 0.25, 0, 1 - BAND), dest_->material);
+  for (const std::shared_ptr<Mesh>& p : {front, side, back}) p->name = "display";
+  plates_ = {front, side, back};
+  root->add(front, side, back);
+  dest_->draw("", "");
+}
+
 void PlayerBus::setLine(const std::string& ref, const std::string& to) {
   const std::string text = !ref.empty() || !to.empty() ? ref + "\n" + to : "";
   if (text == (dest_ ? dest_->text : "")) return;
-  if (text.empty()) {
-    if (dest_) {
-      dest_->text = "";
-      for (const std::shared_ptr<Mesh>& p : plates_) p->visible = false;
-    }
-    brand_->visible = true;
-    return;
-  }
-  if (!dest_) {
-    dest_ = std::make_unique<Destination>();
-    const auto [hw, top, roof, zf, zr, long_] = body_;
-    auto front = make<Mesh>(platePart(long_ ? 2.0 : 1.7, long_ ? 0.33 : 0.28, 0, 1, 1 - BAND, 1), dest_->material);
-    front->position.set(0, top + 0.12, zf - 0.016);
-    front->rotation.y = PI;
-    auto side = make<Mesh>(platePart(1.3, 0.215, 0, 1, 1 - BAND, 1), dest_->material);
-    side->position.set(hw + 0.012, (top + roof) / 2, zf + (long_ ? 2.3 : 3.2));
-    side->rotation.y = PI / 2;
-    auto back = make<Mesh>(platePart(0.6, 0.205, 0, 0.25, 0, 1 - BAND), dest_->material);
-    back->position.set(0, long_ ? (2.7 + roof) / 2 : roof - 0.2, zr + 0.012);
-    plates_ = {front, side, back};
-    root->add(front, side, back);
-  }
+  ensurePlates();
   dest_->draw(ref, to);
   dest_->text = text;
-  for (const std::shared_ptr<Mesh>& p : plates_) p->visible = true;
-  brand_->visible = false;
+  placePlates();
+}
+
+void PlayerBus::placePlates() {
+  const bool onLine = dest_ && !dest_->text.empty();
+  // The Blender model has displays of its own, with one line painted on them for good ("10 Rasenallee"): the plates
+  // lie on those, each as large as the display under it – saying the line this bus runs, or dark when it runs none.
+  struct Box {
+    Vector3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+    bool any = false;
+  };
+  std::array<Box, 3> own;
+  const bool model = expHidden_ && expRig_ && expRig_->active();
+  if (model) {
+    root->updateMatrixWorld(true);
+    const Matrix4 inv = root->matrixWorld.clone().invert();
+    expRig_->holder->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      auto& m = static_cast<Mesh&>(o);
+      const std::string mat = m.material ? m.material->name : "";
+      const int which = mat == "matrix_front" ? 0 : (mat == "matrix_side" ? 1 : (mat == "matrix_rear" ? 2 : -1));
+      const AttrPtr p = which >= 0 && m.geometry ? m.geometry->getAttribute("position") : nullptr;
+      if (!p) return;
+      Matrix4 rel;
+      rel.multiplyMatrices(inv, m.matrixWorld);
+      Vector3 v;
+      for (size_t i = 0; i < p->count(); i++) {
+        v.set(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(rel);
+        own[static_cast<size_t>(which)].lo.min(v);
+        own[static_cast<size_t>(which)].hi.max(v);
+        own[static_cast<size_t>(which)].any = true;
+      }
+    });
+  }
+  const bool ownDisplays = own[0].any || own[1].any || own[2].any;
+  if (ownDisplays) ensurePlates();
+  // (the lettering over the windscreen belongs to the body built in code: not on the Blender model, not beside a display)
+  brand_->visible = !onLine && !expHidden_;
+  if (plates_.size() != 3) return;
+  const auto [hw, top, roof, zf, zr, long_] = body_;
+  const std::array<Vector3, 3> builtIn = {Vector3(0, top + 0.12, zf - 0.016), Vector3(hw + 0.012, (top + roof) / 2, zf + (long_ ? 2.3 : 3.2)),
+                                          Vector3(0, long_ ? (2.7 + roof) / 2 : roof - 0.2, zr + 0.012)};
+  for (size_t i = 0; i < 3; i++) {
+    Mesh& plate = *plates_[i];
+    if (model && own[i].any) {
+      const Vector3 mid = own[i].lo.clone().add(own[i].hi).multiplyScalar(0.5);
+      const double w = i == 1 ? own[i].hi.z - own[i].lo.z : own[i].hi.x - own[i].lo.x;
+      const double h = own[i].hi.y - own[i].lo.y;
+      // (a hair proud of the display, on its outer face)
+      if (i == 0) plate.position.set(mid.x, mid.y, own[i].lo.z - 0.006);
+      else if (i == 1) plate.position.set(own[i].hi.x + 0.006, mid.y, mid.z);
+      else plate.position.set(mid.x, mid.y, own[i].hi.z + 0.006);
+      plate.scale.set(w / plateSize_[i][0], h / plateSize_[i][1], 1);
+      plate.visible = true;
+    } else {
+      // (the body built in code – or a model without a display there: shown only while on a line)
+      plate.position.copy(builtIn[i]);
+      plate.scale.set(1, 1, 1);
+      plate.visible = onLine && !(model && ownDisplays);
+    }
+  }
 }
 
 void PlayerBus::setDoors(double open, double ramp) {
@@ -498,6 +561,7 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
     if (ok != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
         if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial" || ch->name == "cabin:crew") return true;
+        if (ch->name == "display") return true;   // (the line's display: placed and shown by placePlates)
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
         return false;
@@ -507,6 +571,7 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
         ch->visible = !ok;
       }
       expHidden_ = ok;
+      placePlates();
       const bool want = fleetDetailWanted().count(this) ? fleetDetailWanted()[this] : false;
       if (detail_) detail_->show(want && !expHidden_);
       else if (!expHidden_ && want) setDetail(true);
@@ -540,6 +605,7 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
     for (const ObjectPtr& ch : root->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
+    placePlates();
     const bool want = fleetDetailWanted().count(this) ? fleetDetailWanted()[this] : false;
     if (detail_) detail_->show(want);
     else if (want) setDetail(true);

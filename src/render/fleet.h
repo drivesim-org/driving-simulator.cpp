@@ -61,6 +61,12 @@ class VehicleModel {
   /** 3.0.0 (Pillar 5): Driving-school dual controls, seated instructor, rear examiner & animated driver IK across all vehicle classes. */
   void updateCrew(const std::string& modelKind, const CabinCrewState& s, double dt, double now, bool isCar = false);
   const CabinCrew* cabinCrew() const { return crew_.get(); }
+  /**
+   * A crash has crushed the room the people sat in (render/damage.cpp says so, and takes it back with a repair):
+   * they are not drawn any more – sitting untouched in the air before a cabin folded up behind them is no sight.
+   */
+  void setCrewCrushed(bool crushed);
+  bool crewCrushed() const { return crewCrushed_; }
   /** Independent live driving-instructor rearview mirror (null on vehicles without dual controls). */
   virtual Mirror* instructorMirror() const { return nullptr; }
   /** Instructor eye position in vehicle local coordinates. */
@@ -74,6 +80,7 @@ class VehicleModel {
   Vector3 crewEye_;
   uint64_t crewDualWheelBuild_ = 0;
   uint64_t crewDualWheelRev_ = 0;
+  bool crewCrushed_ = false;
   Vector3 lastInstEye_{0, 0, 0};
   bool hasInstMirrorAim_ = false;
 };
@@ -158,6 +165,11 @@ class PlayerBus : public VehicleModel {
   /** the destination display at the front, on the right side and at the back (made when a line is first shown) */
   std::unique_ptr<Destination> dest_;
   std::vector<std::shared_ptr<Mesh>> plates_;
+  /** the display's plates where the body shown has them (built in code, or the Blender model), shown while a line is set – the lettering otherwise */
+  void placePlates();
+  void ensurePlates();
+  /** the plates' own width and height (m): front, side, back */
+  std::array<std::array<double, 2>, 3> plateSize_{};
   /** the finer model of the "very high" graphics (render/fleetdetail.ts): made the first time it is asked for */
   std::unique_ptr<FleetDetail> detail_;
   std::unique_ptr<ExpVehicleRig> expRig_;

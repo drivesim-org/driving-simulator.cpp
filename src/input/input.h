@@ -118,6 +118,12 @@ class Input {
    * lift or lower it – and the vehicle is held where it is.
    */
   bool flyCam = false;
+  /**
+   * Watching a vehicle with the free camera (game_watch.cpp): W A S D, Q E, the arrows and Page Up / Down move the
+   * free camera without Alt held – they do not drive, so nothing asks whether to take the vehicle over.  (Unlike
+   * `flyCam` no vehicle is held braked: there is none of the player's.)
+   */
+  bool camKeys = false;
   /** the stick on the screen (ui/touchstick.ts): to the right (+) and forwards (+), −1 … 1 each */
   struct Stick {
     double x = 0;
