@@ -56,6 +56,11 @@
 .bm-lrow { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 6px 10px; box-sizing: border-box; text-align: start; font: inherit; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.06); border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
 .bm-lrow span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .bm-lrow.on { border-color: var(--accent); }
+/* (the list is in a .bm-plan box: a route's numbered stops and their square buttons are not for it) */
+.bm-plan .bm-linelist li { counter-increment: none; display: block; padding: 0; background: none; border-radius: 0; }
+.bm-plan .bm-linelist li::before { content: none; display: none; }
+.bm-plan .bm-linelist li button.bm-lrow { flex: none; width: 100%; height: auto; min-height: 44px; border: 1px solid transparent; background: rgba(255, 255, 255, 0.06); }
+.bm-plan .bm-linelist li button.bm-lrow.on { border-color: var(--accent); }
 
 /* ---------- drawing the way ---------- */
 .bm-drawbar {
