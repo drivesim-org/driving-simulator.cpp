@@ -48,6 +48,12 @@ class RegionTiles {
   Task<bool> open(std::vector<std::string> partFiles);
   /** Is there a tile with this key ("412_398")? */
   bool has(const std::string& key) const { return where_.count(key) > 0; }
+  /** Exact stored byte size of tile `key` from the part index (nullopt if absent). */
+  std::optional<size_t> tileSizeBytes(const std::string& key) const {
+    const auto it = where_.find(key);
+    if (it == where_.end() || !(it->second.size > 0.0)) return std::nullopt;
+    return static_cast<size_t>(it->second.size);
+  }
   size_t count() const { return where_.size(); }
   /**
    * The tile's bytes as they are stored (gzipped) – status 404 when there is no

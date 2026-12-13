@@ -149,6 +149,8 @@ class MapLoader : public std::enable_shared_from_this<MapLoader> {
   std::shared_ptr<const MapPart> part;
   /** the files as the loader reads them (with the part over them, if there is one) */
   const std::shared_ptr<MapFiles>& files() const { return files_; }
+  /** 3.0.0: 4 km road-network chunk occupancy grid (empty for monolithic world.json maps). */
+  const std::optional<GridSet>& chunkGrid() const { return chunks_; }
   // --- 2.3 (T1): end ---
 
   /** The share of the pieces of the network within `radius` of a place that are there (0 … 1: for a progress bar). */

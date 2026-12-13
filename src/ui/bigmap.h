@@ -45,6 +45,7 @@
 #include "ui/pathdraw.h"
 #include "ui/placesearch.h"
 #include "ui/worldlayer.h"
+#include "world/mapexport.h"
 #include "world/netindex.h"
 #include "world/regions.h"
 #include "world/types.h"
@@ -187,6 +188,8 @@ struct BigMapHost {
   std::function<void(const Region& r, const SpawnJson& spot)> startInRegion = nullptr;
   /** ? where a region's files are (its net.bin.gz and map.json; ending in '/') – left empty: map-assets (world/regions.h), the site's own map not at all */
   std::function<std::string(const std::string& id)> regionFiles = nullptr;
+  /** ? 3.0.0: offline map region exporter source (null: export button hidden) */
+  std::function<RegionExportSource()> exportSource = nullptr;
 };
 
 class BigMap {
@@ -431,6 +434,27 @@ class BigMap {
   /** a tap on a road of a region that is not loaded: its place panel (true: there was one) */
   bool foreignTap(double x, double y);
   void showForeignSpot(const Region& r, const OverviewSpot& at);
+
+  // 3.0.0: Offline map region export (.tar for Desktop & Android MapPack) -----------------------------
+  bool exportMode = false;
+  bool exporting = false;
+  /** 0 = none (map pan), 1..4 = TL/TR/BL/BR corner resize, 5 = move entire box */
+  int exportDrag = 0;
+  RegionExportBounds exportBox;
+  dom::El exportBtn;
+  dom::El exportCard;
+  dom::El exportStatsEl;
+  dom::El exportWarnEl;
+  dom::El exportDownloadBtn;
+  dom::El exportCancelBtn;
+  dom::El exportStatusEl;
+  std::shared_ptr<bool> exportCancel;
+  void setExportMode(bool on);
+  void setExportPresetKm(double km);
+  void updateExportCard();
+  void drawExportBox(const Ctx2D& g, double W, double H, double s);
+  int hitExportHandle(double px, double py) const;
+  Task<void> runOfflineExport();
 };
 
 }  // namespace fs

@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "高速上保持120至130建议时速和足够安全车距——并提前变回右侧车道准备下高速。",
   "inst.showcase.crash": "哎呀，前面刚撞车了——沉住气、拉开车距、别看热闹，安全绕过去！",
   "inst.showcase.mud": "看右边路边，有辆车彻底陷进泥坑里了——幸好咱们稳稳走在硬沥青路上！",
-  "inst.verdict.pass.tuv": "回到考试中心了——靠右停好、拉手刹、熄火。恭喜你，所有考试难点全部完美通关，考试合格！"
+  "inst.verdict.pass.tuv": "回到考试中心了——靠右停好、拉手刹、熄火。恭喜你，所有考试难点全部完美通关，考试合格！",
+  "mapExport.btn": "导出离线区域",
+  "mapExport.title": "离线地图区域 (.tar)",
+  "mapExport.hint": "拖动边框或边角选择区域，或点击预设尺寸。",
+  "mapExport.stats": "{km2} km² · {tiles} 瓦片 · ~{size}",
+  "mapExport.download": "下载桌面/Android用 .tar",
+  "mapExport.cancel": "取消",
+  "mapExport.empty": "所选区域内没有地图瓦片。",
+  "mapExport.tooBig": "所选区域超过 150 MB 离线限制 — 请缩小范围。",
+  "mapExport.packing": "正在打包离线地图 … {done}/{total} ({size})",
+  "mapExport.done": "离线包已生成：{tiles} 瓦片 ({size})。可在 设置 → 地图 中导入。",
+  "mapExport.cancelled": "已取消导出。",
+  "mapExport.failed": "导出失败：{detail}",
+  "mapPack.exportHint": "提示：您也可以在全屏地图中直接导出任意离线区域为 .tar 压缩包，并在此导入到桌面端或 Android 端。"
 }

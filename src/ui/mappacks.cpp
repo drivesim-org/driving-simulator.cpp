@@ -152,7 +152,8 @@ El mapPackSettings(Settings& s, T t, const std::string& locale) {
   help.append(b->t("mapPack.help", {}));
   help.append(" ");
   help.append(a);
-  box.append(b->row, b->status, b->reloadRow, loadRow, b->progress, help);
+  const El exportHint = el("p", "note", b->t("mapPack.exportHint", {}));
+  box.append(b->row, b->status, b->reloadRow, loadRow, b->progress, help, exportHint);
 
   if (std::shared_ptr<MapPack> p = activeMapPack()) b->inUse = p->info.id;
 

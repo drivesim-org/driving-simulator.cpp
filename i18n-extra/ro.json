@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "Pe autostradă mențineți 120 până la 130 km/h, distanță sigură — și încadrați-vă din timp pe dreapta pentru ieșire.",
   "inst.showcase.crash": "Hopa, tocmai a avut loc o tamponare în față — rămâi calm, păstrează distanța, nu te uita curios și treci în siguranță!",
   "inst.showcase.mud": "Uite în dreapta pe margine, cineva s-a împotmolit serios în noroi — bine că noi rămânem curat pe asfalt solid!",
-  "inst.verdict.pass.tuv": "Ne-am întors la centrul de examinare — parcați pe dreapta, frâna de mână, opriți motorul. Felicitări, ați trecut toate probele și ați promovat examenul!"
+  "inst.verdict.pass.tuv": "Ne-am întors la centrul de examinare — parcați pe dreapta, frâna de mână, opriți motorul. Felicitări, ați trecut toate probele și ați promovat examenul!",
+  "mapExport.btn": "Exportă zona offline",
+  "mapExport.title": "Zonă hartă offline (.tar)",
+  "mapExport.hint": "Trage cadrul sau colțurile pentru a selecta o zonă ori alege o dimensiune presetată.",
+  "mapExport.stats": "{km2} km² · {tiles} dale · ~{size}",
+  "mapExport.download": "Descarcă .tar pentru Desktop/Android",
+  "mapExport.cancel": "Anulează",
+  "mapExport.empty": "Nu există dale de hartă în această selecție.",
+  "mapExport.tooBig": "Selecția depășește limita offline de 150 MB — alege o zonă mai mică.",
+  "mapExport.packing": "Se împachetează harta offline … {done}/{total} ({size})",
+  "mapExport.done": "Arhiva offline este gata: {tiles} dale ({size}). Importă în Setări → Hartă.",
+  "mapExport.cancelled": "Export anulat.",
+  "mapExport.failed": "Export eșuat: {detail}",
+  "mapPack.exportHint": "Sfat: poți exporta orice zonă offline ca arhivă .tar direct din harta pe tot ecranul și o poți importa aici pe Desktop sau Android."
 }

@@ -1342,10 +1342,10 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
 .hud .dash .hlamps {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   align-self: center;
   pointer-events: auto;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1355,9 +1355,9 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 22px;
-  padding: 2px 3px;
+  width: 24px;
+  height: 20px;
+  padding: 2px 2px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -1366,6 +1366,11 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   cursor: pointer;
   pointer-events: auto;
   transition: opacity 0.14s, transform 0.14s, background 0.14s;
+}
+/* Keep bottom-right Faults/Points pill cleanly above the corner minimap so it never overlaps the dash warning lamps at 1280x800 */
+@media (max-width: 1560px) {
+  .hud .score { right: 14px; bottom: 214px; }
+  .hud .dash { gap: 12px; padding: 7px 14px; }
 }
 .hud .dash .hlamp:hover { opacity: 0.72; background: rgba(255, 255, 255, 0.08); }
 .hud .dash .hlamp svg { width: 100%; height: 100%; display: block; }
@@ -1407,14 +1412,15 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 18px;
+  gap: 10px;
+  padding: 14px 18px 28px;
   border-radius: 14px;
   background: #121c27;
   border: 1px solid rgba(130, 175, 220, 0.26);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
   color: var(--text);
   font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
 }
 .hp-head {
   display: flex;
@@ -1503,7 +1509,7 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   border: 1px solid rgba(255, 255, 255, 0.10);
 }
 .hp-diagram-svg { width: 100%; display: flex; justify-content: center; }
-.hp-diagram-svg svg { width: 100%; max-width: 380px; height: auto; display: block; }
+.hp-diagram-svg svg { width: 100%; max-width: 344px; height: auto; display: block; }
 .hp-legend {
   display: flex;
   justify-content: center;
@@ -1569,7 +1575,8 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
 
 /* Workshop Repair Footer */
 .hp-workshop {
-  padding-top: 10px;
+  flex-shrink: 0;
+  padding: 10px 0 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 .hp-workshop-btns {
@@ -1665,6 +1672,62 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   .hp-lamps-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hp-panel { padding: 12px; }
 }
+
+/* 3.0.0: Offline Map Region Export (.tar) floating card on Full-Screen Map */
+.bm-bottom .bm-export-btn.on {
+  background: rgba(56, 182, 255, 0.24);
+  border-color: #38b6ff;
+  color: #e8f6ff;
+}
+.bm-export {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(460px, 100%);
+  background: var(--panel-solid);
+  border: 1px solid rgba(56, 182, 255, 0.50);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.50);
+  pointer-events: auto;
+}
+.bm-export[hidden] { display: none; }
+.bm-export-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bm-export-head b { font-size: 15px; color: #f2f7fc; }
+.bm-export .bm-x {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.bm-export small { color: var(--muted); line-height: 1.35; }
+.bm-export-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.bm-export-presets .btn.chip { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+.bm-export-stats { font-size: 13.5px; font-weight: 700; color: #9be0ff; font-variant-numeric: tabular-nums; }
+.bm-export-warn {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffc266;
+  background: rgba(255, 160, 32, 0.14);
+  border: 1px solid rgba(255, 160, 32, 0.40);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.bm-export-warn[hidden] { display: none; }
+.bm-export-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bm-export-acts .btn { min-height: 38px; padding: 8px 14px; font-size: 13.5px; }
+.bm-export-status { color: #bfe8ff; font-variant-numeric: tabular-nums; }
+.bm-export-status[hidden] { display: none; }
 
 /* 3.0.0: Custom Emblem / Badge Tuning section */
 .tun-emblem-sec {

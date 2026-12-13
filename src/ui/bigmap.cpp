@@ -9,6 +9,7 @@
 #include "core/date.h"
 #include "core/js.h"
 #include "game/history.h"
+#include "game/netstats.h"
 #include "i18n/unicode.h"
 #include "platform/frame.h"
 #include "platform/intl.h"
@@ -434,6 +435,53 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     layersBox.append(row);
   }
   bottom.append(layersBtn, layersBox);
+  // 3.0.0: Offline map region exporter (.tar for Desktop & Android MapPack)
+  exportCard = el("div", "bm-export");
+  exportCard.hidden(true);
+  if (host.exportSource) {
+    exportBtn = button(
+        t("mapExport.btn"), t("mapExport.btn"),
+        [this] { setExportMode(!exportMode); },
+        "bm-export-btn");
+    exportBtn.setAttribute("aria-pressed", "false");
+    bottom.append(exportBtn);
+
+    El exHead = el("div", "bm-export-head");
+    El exClose = el("button", "bm-x", "✕");
+    exClose.type("button");
+    exClose.setAttribute("aria-label", t("realityClose"));
+    exClose.onclick([this] { setExportMode(false); });
+    exHead.append(el("b", "", t("mapExport.title")), exClose);
+
+    El exPresets = el("div", "bm-export-presets");
+    for (const double km : {2.0, 4.0, 8.0}) {
+      const std::string lbl = std::to_string(static_cast<int>(km)) + "×" + std::to_string(static_cast<int>(km)) + " km";
+      El pb = el("button", "btn ghost chip", lbl);
+      pb.type("button");
+      pb.onclick([this, km] { setExportPresetKm(km); });
+      exPresets.append(pb);
+    }
+
+    exportStatsEl = el("div", "bm-export-stats");
+    exportWarnEl = el("div", "bm-export-warn");
+    exportWarnEl.hidden(true);
+
+    El exActs = el("div", "bm-export-acts");
+    exportDownloadBtn = el("button", "btn primary", t("mapExport.download"));
+    exportDownloadBtn.type("button");
+    exportDownloadBtn.onclick([this] { runOfflineExport().detach(); });
+    exportCancelBtn = el("button", "btn ghost", t("mapExport.cancel"));
+    exportCancelBtn.type("button");
+    exportCancelBtn.hidden(true);
+    exportCancelBtn.onclick([this] {
+      if (exportCancel) *exportCancel = true;
+    });
+    exActs.append(exportDownloadBtn, exportCancelBtn);
+
+    exportStatusEl = el("small", "bm-export-status");
+    exportStatusEl.hidden(true);
+    exportCard.append(exHead, el("small", "", t("mapExport.hint")), exPresets, exportStatsEl, exportWarnEl, exActs, exportStatusEl);
+  }
   // a drive is planned here: places by a tap on the map or by their address, or a tour of the streets
   planBox = el("div", "bm-plan");
   planBox.hidden(true);
@@ -468,6 +516,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   }
   ui.append(top, mid, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
+  regionBar.after(exportCard);  // 3.0.0
   o.append(canvas.el(), ui);
   parent.append(o);
   node = o;
@@ -487,7 +536,12 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     c.setPointerCapture(e.pointerId);
     if (Pointer* p = pointer(e.pointerId)) *p = {e.clientX, e.clientY};
     else pointers.emplace_back(e.pointerId, Pointer{e.clientX, e.clientY});
-    if (pointers.size() == 1) moved = 0;
+    if (pointers.size() == 1) {
+      moved = 0;
+      exportDrag = (exportMode && !exporting) ? hitExportHandle(e.clientX, e.clientY) : 0;
+    } else {
+      exportDrag = 0;
+    }
     pinch = 0;
   });
   c.on("pointermove", [this](dom::Event& e) {
@@ -499,8 +553,26 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     p->y = e.clientY;
     if (pointers.size() == 1) {
       moved += std::abs(dx) + std::abs(dy);
-      cx -= dx / scale;
-      cz -= dy / scale;
+      if (exportMode && exportDrag != 0) {
+        const double wx = dx / scale;
+        const double wz = dy / scale;
+        constexpr double MIN_SPAN = 500.0;
+        if (exportDrag == 5) {
+          exportBox.minX += wx;
+          exportBox.maxX += wx;
+          exportBox.minZ += wz;
+          exportBox.maxZ += wz;
+        } else {
+          if (exportDrag == 1 || exportDrag == 3) exportBox.minX = std::min(exportBox.maxX - MIN_SPAN, exportBox.minX + wx);
+          if (exportDrag == 2 || exportDrag == 4) exportBox.maxX = std::max(exportBox.minX + MIN_SPAN, exportBox.maxX + wx);
+          if (exportDrag == 1 || exportDrag == 2) exportBox.minZ = std::min(exportBox.maxZ - MIN_SPAN, exportBox.minZ + wz);
+          if (exportDrag == 3 || exportDrag == 4) exportBox.maxZ = std::max(exportBox.minZ + MIN_SPAN, exportBox.maxZ + wz);
+        }
+        updateExportCard();
+      } else {
+        cx -= dx / scale;
+        cz -= dy / scale;
+      }
     } else if (pointers.size() == 2) {
       // two fingers: the distance between them is the zoom, their middle stays where it is
       const Pointer a = pointers[0].second;
@@ -522,8 +594,10 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
       }
     if (!had) return;
     pinch = 0;
+    const bool wasExportDrag = exportDrag != 0;
+    exportDrag = 0;
     // a tap (not a drag): choose that place (a fingertip wobbles a little more than a mouse)
-    if (pointers.empty() && moved < (e.pointerType == "mouse" ? 8 : 16) && e.type == "pointerup") choose(e.clientX, e.clientY);
+    if (!wasExportDrag && !exportMode && pointers.empty() && moved < (e.pointerType == "mouse" ? 8 : 16) && e.type == "pointerup") choose(e.clientX, e.clientY);
   };
   c.on("pointerup", up);
   c.on("pointercancel", up);
@@ -917,6 +991,11 @@ void BigMap::close() {
   plat::cancelAnimationFrame(frame);
   frame = 0;
   pointers.clear();
+  if (exportCancel) *exportCancel = true;
+  exportCancel.reset();
+  exportMode = false;
+  exporting = false;
+  exportDrag = 0;
   signMark.reset();  // (v223/b)
   node.remove();
   node = El();
@@ -1619,6 +1698,7 @@ void BigMap::draw() {
   // the trams and buses with their stops, and a way drawn on the map
   if (transit) transit->draw(g, W, H, s, cx, cz);
   drawer->draw(g, W, H, s, cx, cz);
+  if (exportMode) drawExportBox(g, W, H, s);
   g.textAlign("center");
   g.textBaseline("middle");
 
@@ -2236,6 +2316,189 @@ void BigMap::setHidden(bool hidden) {
 
 void BigMap::photosCame() {
   if (node) redraw();
+}
+
+// -----------------------------------------------------------------------------
+// 3.0.0: Offline map region export (.tar for Desktop & Android MapPack)
+// -----------------------------------------------------------------------------
+
+void BigMap::setExportMode(bool on) {
+  if (!host.exportSource) on = false;
+  if (exportMode == on) return;
+  exportMode = on;
+  exportDrag = 0;
+  if (exportBtn) {
+    exportBtn.toggleClass("on", on);
+    exportBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  if (!on) {
+    if (exportCancel) *exportCancel = true;
+    exportCard.hidden(true);
+    redraw();
+    return;
+  }
+  spot.reset();
+  spotBar.hidden(true);
+  regionBar.hidden(true);
+  planBox.hidden(true);
+  if (transit) transit->showLines(false);
+  exportCard.hidden(false);
+  if (exportStatusEl) exportStatusEl.hidden(true);
+  setExportPresetKm(4.0);
+}
+
+void BigMap::setExportPresetKm(double km) {
+  const double half = std::max(500.0, km * 500.0);
+  exportBox.minX = cx - half;
+  exportBox.maxX = cx + half;
+  exportBox.minZ = cz - half;
+  exportBox.maxZ = cz + half;
+  exportBox.normalize();
+  updateExportCard();
+  redraw();
+}
+
+int BigMap::hitExportHandle(double px, double py) const {
+  if (!exportMode || !canvas) return 0;
+  const dom::Rect r = canvas.el().getBoundingClientRect();
+  const double sx0 = r.left + r.width / 2.0 + (exportBox.minX - cx) * scale;
+  const double sx1 = r.left + r.width / 2.0 + (exportBox.maxX - cx) * scale;
+  const double sy0 = r.top + r.height / 2.0 + (exportBox.minZ - cz) * scale;
+  const double sy1 = r.top + r.height / 2.0 + (exportBox.maxZ - cz) * scale;
+  const double hitR = 22.0;
+  const std::array<std::pair<double, double>, 4> corners = {{{sx0, sy0}, {sx1, sy0}, {sx0, sy1}, {sx1, sy1}}};
+  for (int i = 0; i < 4; i++) {
+    if (std::hypot(px - corners[static_cast<size_t>(i)].first, py - corners[static_cast<size_t>(i)].second) <= hitR) {
+      return i + 1;
+    }
+  }
+  if (px >= sx0 && px <= sx1 && py >= sy0 && py <= sy1) return 5;
+  return 0;
+}
+
+void BigMap::updateExportCard() {
+  if (!exportCard || !host.exportSource) return;
+  const RegionExportSource src = host.exportSource();
+  RegionExportSpec spec;
+  spec.bounds = exportBox;
+  const RegionExportEstimate est = estimateRegionExport(src, spec);
+  const std::string loc = localeOf(host.lang());
+  const std::string km2Str = toFixed(est.areaKm2, 1);
+  const std::string sizeStr = formatBytes(static_cast<double>(est.estimatedBytes), loc);
+  if (exportStatsEl) {
+    exportStatsEl.textContent(t("mapExport.stats", {{"km2", km2Str}, {"tiles", static_cast<double>(est.tileCount)}, {"size", sizeStr}}));
+  }
+  if (exportWarnEl) {
+    if (est.empty) {
+      exportWarnEl.textContent(t("mapExport.empty"));
+      exportWarnEl.hidden(false);
+    } else if (est.exceedsTileLimit || est.exceedsByteLimit) {
+      exportWarnEl.textContent(t("mapExport.tooBig"));
+      exportWarnEl.hidden(false);
+    } else {
+      exportWarnEl.hidden(true);
+    }
+  }
+  if (exportDownloadBtn) {
+    exportDownloadBtn.disabled(exporting || !est.ok());
+  }
+}
+
+void BigMap::drawExportBox(const Ctx2D& g, double W, double H, double s) {
+  const double x0 = W / 2.0 + (exportBox.minX - cx) * s;
+  const double x1 = W / 2.0 + (exportBox.maxX - cx) * s;
+  const double y0 = H / 2.0 + (exportBox.minZ - cz) * s;
+  const double y1 = H / 2.0 + (exportBox.maxZ - cz) * s;
+  const double rw = x1 - x0;
+  const double rh = y1 - y0;
+
+  g.save();
+  g.fillStyle("rgba(56, 182, 255, 0.16)");
+  g.fillRect(x0, y0, rw, rh);
+  g.strokeStyle("#38b6ff");
+  g.lineWidth(2.5);
+  g.setLineDash({9, 5});
+  g.strokeRect(x0, y0, rw, rh);
+  g.setLineDash({});
+
+  // 4 draggable corner handles
+  const double hs = 10.0;
+  const std::array<std::pair<double, double>, 4> corners = {{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}};
+  for (const auto& [hx, hy] : corners) {
+    g.fillStyle("#ffffff");
+    g.strokeStyle("#0a1929");
+    g.lineWidth(2);
+    g.fillRect(hx - hs * 0.5, hy - hs * 0.5, hs, hs);
+    g.strokeRect(hx - hs * 0.5, hy - hs * 0.5, hs, hs);
+  }
+
+  // Crisp dimension pill at the top center of the selection box
+  char dimBuf[48];
+  std::snprintf(dimBuf, sizeof dimBuf, "%.1f × %.1f km", exportBox.widthM() / 1000.0, exportBox.heightM() / 1000.0);
+  const double mx = 0.5 * (x0 + x1);
+  const double ty = std::max(24.0, y0 - 12.0);
+  g.font("700 12px system-ui, sans-serif");
+  g.textAlign("center");
+  g.textBaseline("middle");
+  g.lineWidth(3.5);
+  g.strokeStyle("rgba(8, 16, 26, 0.90)");
+  g.strokeText(dimBuf, mx, ty);
+  g.fillStyle("#e8f6ff");
+  g.fillText(dimBuf, mx, ty);
+  g.restore();
+}
+
+Task<void> BigMap::runOfflineExport() {
+  if (exporting || !host.exportSource) co_return;
+  const std::shared_ptr<bool> guard = alive;
+  exporting = true;
+  exportCancel = std::make_shared<bool>(false);
+  const std::shared_ptr<bool> cancelFlag = exportCancel;
+
+  if (exportDownloadBtn) exportDownloadBtn.disabled(true);
+  if (exportCancelBtn) exportCancelBtn.hidden(false);
+  if (exportStatusEl) {
+    exportStatusEl.hidden(false);
+    exportStatusEl.textContent(t("mapExport.packing", {{"done", 0.0}, {"total", 1.0}, {"size", "0 B"}}));
+  }
+
+  const RegionExportSource src = host.exportSource();
+  RegionExportSpec spec;
+  spec.bounds = exportBox;
+  const std::string loc = localeOf(host.lang());
+  RegionExportStats stats;
+
+  Bytes archive = co_await exportMapRegionTar(
+      src, spec,
+      [this, guard, loc](size_t done, size_t total, size_t bytes) {
+        if (!*guard || !exportStatusEl) return;
+        exportStatusEl.textContent(t("mapExport.packing", {{"done", static_cast<double>(done)},
+                                                           {"total", static_cast<double>(std::max<size_t>(1, total))},
+                                                           {"size", formatBytes(static_cast<double>(bytes), loc)}}));
+      },
+      cancelFlag, &stats);
+
+  if (!*guard) co_return;
+  exporting = false;
+  exportCancel.reset();
+  if (exportCancelBtn) exportCancelBtn.hidden(true);
+
+  if (stats.cancelled) {
+    if (exportStatusEl) exportStatusEl.textContent(t("mapExport.cancelled"));
+  } else if (archive.empty()) {
+    if (exportStatusEl) exportStatusEl.textContent(t("mapExport.failed", {{"detail", stats.error}}));
+  } else {
+    const bool saved = plat::saveFile(stats.filename, "application/x-tar", archive);
+    if (exportStatusEl) {
+      if (saved) {
+        exportStatusEl.textContent(t("mapExport.done", {{"tiles", static_cast<double>(stats.tilesWritten)},
+                                                        {"size", formatBytes(static_cast<double>(archive.size()), loc)}}));
+      } else {
+        exportStatusEl.textContent(t("mapExport.failed", {{"detail", "download blocked"}}));
+      }
+    }
+  }
+  updateExportCard();
 }
 
 }  // namespace fs

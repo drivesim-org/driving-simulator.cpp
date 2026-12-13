@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "Otoyolda 120 ile 130 km/sa önerilen hızı ve güvenli takip mesafesini koruyun — çıkış için zamanında sağa geçin.",
   "inst.showcase.crash": "Eyvah, ileride az önce çarpışma oldu — sakin kal, mesafeni koru, bakıp oyalanma ve güvenle geç!",
   "inst.showcase.mud": "Sağ kenara bak, biri çamura fena saplanmış — iyi ki biz temizce sağlam asfaltta kalıyoruz!",
-  "inst.verdict.pass.tuv": "Sınav merkezine geri döndük — sağa park edin, el frenini çekin, motoru kapatın. Tebrikler, tüm sınav görevlerini başarıyla tamamladınız ve geçtiniz!"
+  "inst.verdict.pass.tuv": "Sınav merkezine geri döndük — sağa park edin, el frenini çekin, motoru kapatın. Tebrikler, tüm sınav görevlerini başarıyla tamamladınız ve geçtiniz!",
+  "mapExport.btn": "Çevrimdışı alanı dışa aktar",
+  "mapExport.title": "Çevrimdışı harita alanı (.tar)",
+  "mapExport.hint": "Alan seçmek için çerçeveyi veya köşeleri sürükleyin ya da hazır bir boyut seçin.",
+  "mapExport.stats": "{km2} km² · {tiles} karo · ~{size}",
+  "mapExport.download": "Masaüstü/Android için .tar indir",
+  "mapExport.cancel": "İptal",
+  "mapExport.empty": "Bu seçimde harita karosu yok.",
+  "mapExport.tooBig": "Seçim 150 MB çevrimdışı sınırını aşıyor — daha küçük bir alan seçin.",
+  "mapExport.packing": "Çevrimdışı harita paketleniyor … {done}/{total} ({size})",
+  "mapExport.done": "Çevrimdışı arşiv hazır: {tiles} karo ({size}). Ayarlar → Harita altından içe aktarın.",
+  "mapExport.cancelled": "Dışa aktarma iptal edildi.",
+  "mapExport.failed": "Dışa aktarma başarısız: {detail}",
+  "mapPack.exportHint": "İpucu: Tam Ekran Haritadan istediğiniz çevrimdışı alanı .tar olarak dışa aktarıp burada Masaüstü veya Android cihazınıza aktarabilirsiniz."
 }

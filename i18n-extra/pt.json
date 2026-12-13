@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "Na autoestrada mantém 120 a 130 km/h recomendados, distância de segurança — e encosta à direita a tempo da saída.",
   "inst.showcase.crash": "Ui, acabou de haver uma colisão ali à frente — mantém a calma, guarda distância, não te distraias e passa em segurança!",
   "inst.showcase.mud": "Olha à direita na berma, alguém ficou mesmo atolado na lama — ainda bem que nos mantemos no asfalto firme!",
-  "inst.verdict.pass.tuv": "Estamos de volta ao centro de exames — estacione à direita, travão de mão, desligue o motor. Parabéns, superou todas as provas e passou no exame!"
+  "inst.verdict.pass.tuv": "Estamos de volta ao centro de exames — estacione à direita, travão de mão, desligue o motor. Parabéns, superou todas as provas e passou no exame!",
+  "mapExport.btn": "Exportar área offline",
+  "mapExport.title": "Área do mapa offline (.tar)",
+  "mapExport.hint": "Arraste o quadro ou os cantos para selecionar uma área ou escolha um tamanho pronto.",
+  "mapExport.stats": "{km2} km² · {tiles} blocos · ~{size}",
+  "mapExport.download": "Baixar .tar para Desktop/Android",
+  "mapExport.cancel": "Cancelar",
+  "mapExport.empty": "Nenhum bloco de mapa nesta seleção.",
+  "mapExport.tooBig": "A seleção ultrapassa o limite offline de 150 MB — escolha uma área menor.",
+  "mapExport.packing": "Empacotando mapa offline … {done}/{total} ({size})",
+  "mapExport.done": "Arquivo offline pronto: {tiles} blocos ({size}). Importe em Configurações → Mapa.",
+  "mapExport.cancelled": "Exportação cancelada.",
+  "mapExport.failed": "Falha ao exportar: {detail}",
+  "mapPack.exportHint": "Dica: você também pode exportar qualquer área offline como arquivo .tar direto do mapa em tela cheia e importar aqui no Desktop ou Android."
 }

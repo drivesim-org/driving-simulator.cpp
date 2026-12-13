@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "Në autostradë mbani 120 deri 130 km/h, distancë të sigurt — dhe rendituni herët djathtas për daljen.",
   "inst.showcase.crash": "Ua, sapo ndodhi një përplasje përpara — qëndro i qetë, mbaj distancë, mos u shpërqendro dhe kalo sigurt!",
   "inst.showcase.mud": "Shiko djathtas në skaj, dikush ka ngecur rëndë në baltë — mirë që ne qëndrojmë pastër mbi asfalt të fortë!",
-  "inst.verdict.pass.tuv": "U kthyem në qendrën e provimit — parkoni djathtas, freni i dorës, fikni motorin. Urime, i zotëruat të gjitha sfidat dhe e kaluat provimin!"
+  "inst.verdict.pass.tuv": "U kthyem në qendrën e provimit — parkoni djathtas, freni i dorës, fikni motorin. Urime, i zotëruat të gjitha sfidat dhe e kaluat provimin!",
+  "mapExport.btn": "Eksporto zonën offline",
+  "mapExport.title": "Zonë harte offline (.tar)",
+  "mapExport.hint": "Zvarrit kornizën ose qoshet për të zgjedhur një zonë, ose zgjidh një madhësi të gatshme.",
+  "mapExport.stats": "{km2} km² · {tiles} pllaka · ~{size}",
+  "mapExport.download": "Shkarko .tar për Desktop/Android",
+  "mapExport.cancel": "Anulo",
+  "mapExport.empty": "Nuk ka pllaka harte në këtë përzgjedhje.",
+  "mapExport.tooBig": "Përzgjedhja kalon kufirin offline prej 150 MB — zgjidh një zonë më të vogël.",
+  "mapExport.packing": "Duke paketuar hartën offline … {done}/{total} ({size})",
+  "mapExport.done": "Arkiva offline gati: {tiles} pllaka ({size}). Importoje te Cilësimet → Harta.",
+  "mapExport.cancelled": "Eksporti u anulua.",
+  "mapExport.failed": "Eksporti dështoi: {detail}",
+  "mapPack.exportHint": "Këshillë: mund të eksportosh çdo zonë offline si arkivë .tar nga Harta me Ekran të Plotë dhe ta importosh këtu në Desktop ose Android."
 }

@@ -10,6 +10,8 @@
 
 #include "world/fixedprices.h"
 #include "world/fuelprices.h"
+#include "world/mapexport.h"
+#include "world/mappack.h"
 #include "game/drillplay.h"
 #include "game/beamplay.h"
 #include "ui/mappacks.h"  // 2.4 (lane r)
@@ -914,6 +916,54 @@ Task<void> Game::boot(URLSearchParams q) {
     host.regionFiles = [this](const std::string& id) -> std::string {
       if (id.empty()) return this->app.baseUrl;
       return std::string(MAP_ASSETS_URL) + REGIONS_DIR + "/" + id + "/";
+    };
+    // 3.0.0: Offline map region export (.tar compatible with Desktop & Android MapPack)
+    host.exportSource = [this]() -> RegionExportSource {
+      RegionExportSource src;
+      if (this->app.world) {
+        const World& w = *this->app.world;
+        src.meta = w.json.meta;
+        src.places = w.json.places;
+        src.spawns = w.json.spawns;
+        src.yard = w.json.yard;
+      }
+      if (this->app.map) {
+        src.mapNodes = this->app.map->mapNodes;
+        src.mapEdges = this->app.map->mapEdges;
+        src.tileGrid = (this->app.mapSource && this->app.mapSource->isSeamless()) ? this->app.mapSource->tileGrid() : this->app.map->tiles;
+        src.chunkGrid = this->app.map->chunkGrid();
+      }
+      if (this->app.mapSource && this->app.mapSource->isSeamless()) {
+        src.latLonToWorld = [this](double lat, double lon) -> std::pair<double, double> {
+          return this->app.mapSource->latLonToWorld(lat, lon);
+        };
+      } else {
+        src.latLonToWorld = [](double lat, double lon) { return latLonToWorld(lat, lon); };
+      }
+      src.snapCenterSpawn = [this](double x, double z) { return roadSpot(x, z, "", 500); };
+      if (std::shared_ptr<RegionTiles> rt = this->app.regionTiles) {
+        src.tileBytesEstimate = [rt](const std::string& key) { return rt->tileSizeBytes(key); };
+      }
+      const std::string base = this->app.baseUrl;
+      const std::string ver = this->app.map ? this->app.map->version : std::string();
+      const auto tileFetchFn = (this->app.tiles && this->app.tiles->fetch) ? this->app.tiles->fetch : std::function<Task<plat::Response>(std::string)>{};
+      src.fetchTile = [base, ver, tileFetchFn](std::string key) -> Task<std::optional<Bytes>> {
+        const std::string url = base + "tiles/" + key + ".fsb" + (ver.empty() ? "" : "?v=" + ver);
+        plat::Response res;
+        if (tileFetchFn) {
+          res = co_await tileFetchFn(url);
+        } else {
+          plat::Request req;
+          req.url = url;
+          res = co_await mapFetch(std::move(req));
+        }
+        if (!res.ok() || res.body.empty()) co_return std::nullopt;
+        co_return std::move(res.body);
+      };
+      if (std::shared_ptr<MapLoader> ml = this->app.map) {
+        src.fetchMapFile = [ml](std::string path) -> Task<std::optional<Bytes>> { co_return co_await ml->file(std::move(path)); };
+      }
+      return src;
     };
     bigMap = std::make_unique<BigMap>(std::move(host));
   }

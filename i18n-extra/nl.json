@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "Houd op de snelweg de adviessnelheid van 120 tot 130 km/h aan, veilige afstand — en voeg op tijd rechts uit voor de afrit.",
   "inst.showcase.crash": "Oei, daarvoor is net een aanrijding gebeurd — blijf rustig, houd afstand, ga niet kijken en rijd veilig voorbij!",
   "inst.showcase.mud": "Kijk rechts in de berm, iemand zit flink vast in de modder — gelukkig blijven wij netjes op stevig asfalt!",
-  "inst.verdict.pass.tuv": "We zijn terug bij het examencentrum — rechts parkeren, handrem aan, motor uit. Gefeliciteerd, u heeft alle onderdelen beheerst en bent geslaagd!"
+  "inst.verdict.pass.tuv": "We zijn terug bij het examencentrum — rechts parkeren, handrem aan, motor uit. Gefeliciteerd, u heeft alle onderdelen beheerst en bent geslaagd!",
+  "mapExport.btn": "Offline gebied exporteren",
+  "mapExport.title": "Offline kaartgebied (.tar)",
+  "mapExport.hint": "Sleep het kader of de hoeken om een gebied te kiezen, of kies een vaste grootte.",
+  "mapExport.stats": "{km2} km² · {tiles} tegels · ~{size}",
+  "mapExport.download": "Download .tar voor Desktop/Android",
+  "mapExport.cancel": "Annuleren",
+  "mapExport.empty": "Geen kaarttegels in deze selectie.",
+  "mapExport.tooBig": "Selectie overschrijdt de offline limiet van 150 MB — kies een kleiner gebied.",
+  "mapExport.packing": "Offline kaart inpakken … {done}/{total} ({size})",
+  "mapExport.done": "Offline archief klaar: {tiles} tegels ({size}). Importeer bij Instellingen → Kaart.",
+  "mapExport.cancelled": "Export geannuleerd.",
+  "mapExport.failed": "Export mislukt: {detail}",
+  "mapPack.exportHint": "Tip: je kunt ook elk offline gebied als .tar exporteren vanuit de volledige kaart en hier importeren op Desktop of Android."
 }

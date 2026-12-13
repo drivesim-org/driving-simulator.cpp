@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "高速では推奨速度120から130キロと十分な車間を保ち — 出口に向けて早めに右車線へ戻りましょう。",
   "inst.showcase.crash": "おっと、前方で衝突事故が起きた — 落ち着いて車間を取り、よそ見せず安全に通過しよう！",
   "inst.showcase.mud": "右の路肩を見て、泥にどっぷりハマってる車がいるよ — 俺たちはしっかり舗装路を走れてよかったな！",
-  "inst.verdict.pass.tuv": "試験場に戻ってきました — 右に駐車、サイドブレーキ、エンジンオフ。おめでとうございます、全課題を見事にクリアして合格です！"
+  "inst.verdict.pass.tuv": "試験場に戻ってきました — 右に駐車、サイドブレーキ、エンジンオフ。おめでとうございます、全課題を見事にクリアして合格です！",
+  "mapExport.btn": "オフライン領域を書き出す",
+  "mapExport.title": "オフライン地図領域 (.tar)",
+  "mapExport.hint": "枠や角をドラッグして範囲を選ぶか、プリセットサイズを選択してください。",
+  "mapExport.stats": "{km2} km² · {tiles} タイル · ~{size}",
+  "mapExport.download": "デスクトップ/Android用に .tar をダウンロード",
+  "mapExport.cancel": "キャンセル",
+  "mapExport.empty": "選択範囲に地図タイルがありません。",
+  "mapExport.tooBig": "選択範囲がオフライン上限の 150 MB を超えています — 範囲を狭めてください。",
+  "mapExport.packing": "オフライン地図を作成中 … {done}/{total} ({size})",
+  "mapExport.done": "オフラインアーカイブが完成しました: {tiles} タイル ({size})。設定 → 地図から読み込めます。",
+  "mapExport.cancelled": "書き出しを中止しました。",
+  "mapExport.failed": "書き出しに失敗しました: {detail}",
+  "mapPack.exportHint": "ヒント: 全画面地図から任意のオフライン領域を .tar として書き出し、デスクトップや Android のここから直接読み込めます。"
 }

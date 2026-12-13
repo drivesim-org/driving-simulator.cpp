@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "Na dálnici držte doporučených 120 až 130 km/h, bezpečný odstup — a včas se zařaďte vpravo k sjezdu.",
   "inst.showcase.crash": "Páni, vpředu se právě stala nehoda — zůstaň v klidu, drž odstup, nekoukej stranou a bezpečně projeď kolem!",
   "inst.showcase.mud": "Koukni vpravo ke krajnici, někdo pořádně zapadl v blátě — ještě že my se držíme pevného asfaltu!",
-  "inst.verdict.pass.tuv": "Jsme zpět u zkušebního centra — zaparkujte vpravo, ruční brzda, vypněte motor. Gratulujeme, zvládl jste všechny zkouškové úkoly a prospěl!"
+  "inst.verdict.pass.tuv": "Jsme zpět u zkušebního centra — zaparkujte vpravo, ruční brzda, vypněte motor. Gratulujeme, zvládl jste všechny zkouškové úkoly a prospěl!",
+  "mapExport.btn": "Exportovat offline oblast",
+  "mapExport.title": "Offline oblast mapy (.tar)",
+  "mapExport.hint": "Tažením rámečku nebo rohů vyberte oblast, nebo zvolte přednastavenou velikost.",
+  "mapExport.stats": "{km2} km² · {tiles} dlaždic · ~{size}",
+  "mapExport.download": "Stáhnout .tar pro PC/Android",
+  "mapExport.cancel": "Zrušit",
+  "mapExport.empty": "V tomto výběru nejsou žádné dlaždice mapy.",
+  "mapExport.tooBig": "Výběr překračuje offline limit 150 MB — zvolte menší oblast.",
+  "mapExport.packing": "Balení offline mapy … {done}/{total} ({size})",
+  "mapExport.done": "Offline archiv připraven: {tiles} dlaždic ({size}). Importujte v Nastavení → Mapa.",
+  "mapExport.cancelled": "Export zrušen.",
+  "mapExport.failed": "Export se nezdařil: {detail}",
+  "mapPack.exportHint": "Tip: libovolnou offline oblast můžete exportovat jako .tar přímo z celoobrazovkové mapy a importovat ji zde na PC nebo Androidu."
 }

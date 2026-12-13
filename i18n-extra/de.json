@@ -869,5 +869,18 @@
   "inst.coach.autobahn130": "Auf der Autobahn Richtgeschwindigkeit 120 bis 130 km/h halten, Sicherheitsabstand halber Tacho — und gleich rechtzeitig für die Ausfahrt rechts einordnen.",
   "inst.showcase.crash": "Oha, da vorne hat es gerade gekracht — ruhig bleiben, Abstand halten, nicht gaffen und sicher am Unfall vorbei!",
   "inst.showcase.mud": "Schau mal rechts am Rand, der hat sich richtig im Schlamm festgefahren — gut, dass wir sauber auf festem Asphalt bleiben!",
-  "inst.verdict.pass.tuv": "Wir sind zurück beim Prüfzentrum — rechts einparken, Handbremse anziehen, Motor aus. Herzlichen Glückwunsch, Sie haben alle Prüfungsaufgaben gemeistert und bestanden!"
+  "inst.verdict.pass.tuv": "Wir sind zurück beim Prüfzentrum — rechts einparken, Handbremse anziehen, Motor aus. Herzlichen Glückwunsch, Sie haben alle Prüfungsaufgaben gemeistert und bestanden!",
+  "mapExport.btn": "Offline-Bereich exportieren",
+  "mapExport.title": "Offline-Kartenbereich (.tar)",
+  "mapExport.hint": "Ziehe den Rahmen oder die Ecken für einen Bereich oder wähle eine feste Größe.",
+  "mapExport.stats": "{km2} km² · {tiles} Kacheln · ~{size}",
+  "mapExport.download": ".tar für Desktop/Android laden",
+  "mapExport.cancel": "Abbrechen",
+  "mapExport.empty": "Keine Kartenkacheln in dieser Auswahl.",
+  "mapExport.tooBig": "Auswahl überschreitet das 150 MB Offline-Limit — wähle einen kleineren Bereich.",
+  "mapExport.packing": "Offline-Karte wird gepackt … {done}/{total} ({size})",
+  "mapExport.done": "Offline-Archiv fertig: {tiles} Kacheln ({size}). Import unter Einstellungen → Karte.",
+  "mapExport.cancelled": "Export abgebrochen.",
+  "mapExport.failed": "Export fehlgeschlagen: {detail}",
+  "mapPack.exportHint": "Tipp: Du kannst jeden Offline-Bereich direkt in der Vollbildkarte als .tar exportieren und hier auf Desktop oder Android importieren."
 }
