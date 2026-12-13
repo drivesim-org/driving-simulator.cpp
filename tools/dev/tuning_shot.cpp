@@ -76,7 +76,10 @@ int main(int argc, char** argv) {
   }
   pc->root->updateMatrixWorld(true);
   const Vector3 cam = Vector3(dx, dy, dz).applyMatrix4(pc->root->matrixWorld);
-  const Vector3 aim = Vector3(0, aimY, 0.0).applyMatrix4(pc->root->matrixWorld);
+  // (FS_SHOT_AIM=x,y,z: the point looked at, in the car's own space – for a look into the cabin or at the nose)
+  Vector3 aimLocal(0, aimY, 0.0);
+  if (const char* a = std::getenv("FS_SHOT_AIM")) std::sscanf(a, "%lf,%lf,%lf", &aimLocal.x, &aimLocal.y, &aimLocal.z);
+  const Vector3 aim = aimLocal.applyMatrix4(pc->root->matrixWorld);
   // (FS_SHOT_CAM=cockpit: from the driver's seat – the steering wheel)
   if (const char* c = std::getenv("FS_SHOT_CAM"); c && std::string(c) == "cockpit") {
     game.cameraMode = "cockpit";
@@ -92,6 +95,34 @@ int main(int argc, char** argv) {
     if (o.name.rfind("tuning:spoiler", 0) == 0 || o.name.rfind("tuning:emblem", 0) == 0 || o.name.rfind("tuning:steering", 0) == 0)
       std::printf("  %s under %s\n", o.name.c_str(), o.parent ? o.parent->name.c_str() : "-");
   });
+  // (FS_SHOT_FIND=text: the car's meshes whose path or material has that text in it, with where they are)
+  if (const char* find = std::getenv("FS_SHOT_FIND"); find && *find) {
+    const std::string want = find;
+    const auto lower = [](std::string t) {
+      for (char& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      return t;
+    };
+    const Matrix4 inv = pc->root->matrixWorld.clone().invert();
+    pc->root->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      auto& m = static_cast<Mesh&>(o);
+      std::string path;
+      for (const Object3D* c = &o; c && c != pc->root.get(); c = c->parent) path = (c->name.empty() ? "?" : c->name) + (path.empty() ? "" : "/" + path);
+      const std::string mat = m.material ? m.material->name : "";
+      if (lower(path).find(want) == std::string::npos && lower(mat).find(want) == std::string::npos) return;
+      const AttrPtr p = m.geometry ? m.geometry->getAttribute("position") : nullptr;
+      Vector3 lo(1e9, 1e9, 1e9), hi(-1e9, -1e9, -1e9), v;
+      Matrix4 rel;
+      rel.multiplyMatrices(inv, m.matrixWorld);
+      for (size_t i = 0; p && i < p->count(); i++) {
+        v.set(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(rel);
+        lo.min(v);
+        hi.max(v);
+      }
+      std::printf("  mesh %s  mat %s  %zu verts  %s  x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f\n", path.c_str(), mat.c_str(), p ? p->count() : 0,
+                  o.visible ? "" : "(hidden)", lo.x, hi.x, lo.y, hi.y, lo.z, hi.z);
+    });
+  }
   if (ExpVehicleRig* rig = pc->exterior.expRig()) {
     const std::shared_ptr<Group> lid = rig->trunkPivot();
     std::printf("  trunk pivot %s\n", lid ? lid->name.c_str() : "(none)");

@@ -628,11 +628,119 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
 
   holder->add(inst_.root);
   holder->visible = true;
+  refineFrontEmblem();
   bindPivots();
   applyPaint();
   applyPersistentOverrides();
   buildId_++;
   return true;
+}
+
+void ExpVehicleRig::refineFrontEmblem() {
+  if (!inst_.root) return;
+  std::shared_ptr<Group> frontPivot, rearPivot;
+  for (const auto& [name, node] : inst_.nodes) {
+    std::string lo = name;
+    for (char& ch : lo) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (lo == "grille_vw_emblem_pivot" || lo == "front_vw_emblem_pivot") frontPivot = node;
+    else if (lo == "trunk_vw_emblem_pivot" || lo == "tailgate_vw_emblem_pivot") rearPivot = node;
+  }
+  if (!frontPivot || !rearPivot) return;
+  inst_.root->updateMatrixWorld(true);
+  const Matrix4 invRoot = inst_.root->matrixWorld.clone().invert();
+
+  // each roundel as it stands in the model: its meshes, its points, and the plane it lies in (it leans back about the
+  // car's cross axis: z = a·y + b over its points)
+  struct Roundel {
+    std::vector<std::shared_ptr<Mesh>> meshes;
+    std::vector<Vector3> pts;
+    Vector3 right, up, out;
+    Vector3 mid;        // the middle of its face, on its back
+    double radius = 0;  // half its lesser width in its plane
+    double radiusMax = 0;
+  };
+  const auto measure = [&](const std::shared_ptr<Group>& pivot, bool front, Roundel& r) {
+    pivot->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      auto m = std::dynamic_pointer_cast<Mesh>(o.shared_from_this());
+      const AttrPtr p = m && m->geometry ? m->geometry->getAttribute("position") : nullptr;
+      if (!p || p->count() < 3) return;
+      Matrix4 rel;
+      rel.multiplyMatrices(invRoot, m->matrixWorld);
+      for (size_t i = 0; i < p->count(); i++) {
+        Vector3 v(p->getX(i), p->getY(i), p->getZ(i));
+        v.applyMatrix4(rel);
+        if (std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z)) r.pts.push_back(v);
+      }
+      r.meshes.push_back(std::move(m));
+    });
+    if (r.pts.size() < 12) return false;
+    double sy = 0, sz = 0, syy = 0, syz = 0;
+    for (const Vector3& v : r.pts) {
+      sy += v.y;
+      sz += v.z;
+      syy += v.y * v.y;
+      syz += v.y * v.z;
+    }
+    const double n = static_cast<double>(r.pts.size());
+    const double den = n * syy - sy * sy;
+    const double a = std::abs(den) > 1e-12 ? std::clamp((n * syz - sy * sz) / den, -1.2, 1.2) : 0.0;
+    r.up.set(0.0, 1.0, a).normalize();
+    r.out.set(0.0, a, -1.0).normalize();
+    if (!front) r.out.multiplyScalar(-1.0);
+    // (seen from outside: right is to the right)
+    r.right.crossVectors(r.up, r.out).normalize();
+    double r0 = 1e9, r1 = -1e9, u0 = 1e9, u1 = -1e9, o0 = 1e9;
+    for (const Vector3& v : r.pts) {
+      const double pr = v.dot(r.right), pu = v.dot(r.up), po = v.dot(r.out);
+      r0 = std::min(r0, pr);
+      r1 = std::max(r1, pr);
+      u0 = std::min(u0, pu);
+      u1 = std::max(u1, pu);
+      o0 = std::min(o0, po);
+    }
+    r.radius = 0.5 * std::min(r1 - r0, u1 - u0);
+    r.radiusMax = 0.5 * std::max(r1 - r0, u1 - u0);
+    r.mid.set(0, 0, 0).addScaledVector(r.right, 0.5 * (r0 + r1)).addScaledVector(r.up, 0.5 * (u0 + u1)).addScaledVector(r.out, o0);
+    return r.radius > 0.02 && r.radiusMax < 0.25;
+  };
+  Roundel front, rear;
+  if (!measure(frontPivot, true, front) || !measure(rearPivot, false, rear)) return;
+  // only where the lid's is clearly the finer one, and both sit on the car's middle
+  if (rear.pts.size() < front.pts.size() * 3 / 2 || std::abs(front.mid.x) > 0.05 || std::abs(rear.mid.x) > 0.05) return;
+
+  Matrix4 fromRear, toFront, fit;
+  fromRear.makeBasis(rear.right, rear.up, rear.out).invert();
+  toFront.makeBasis(front.right, front.up, front.out);
+  const double sc = std::clamp(front.radius / rear.radiusMax, 0.6, 1.8);
+  // rear's middle to the origin, out of the lid's slope, to size, into the grille's slope, to the grille's middle
+  fit.makeTranslation(front.mid);
+  fit.multiply(toFront);
+  fit.multiply(Matrix4().makeScale(sc, sc, sc));
+  fit.multiply(fromRear);
+  fit.multiply(Matrix4().makeTranslation(Vector3(-rear.mid.x, -rear.mid.y, -rear.mid.z)));
+
+  const Matrix4 invPivot = frontPivot->matrixWorld.clone().invert();
+  auto fine = make<Group>();
+  fine->name = "Front_VW_Emblem_Fine";
+  int idx = 0;
+  for (const std::shared_ptr<Mesh>& src : rear.meshes) {
+    Matrix4 rel, placed;
+    rel.multiplyMatrices(invRoot, src->matrixWorld);
+    placed.multiplyMatrices(fit, rel);
+    // (from the model's frame into the grille pivot's)
+    Matrix4 local;
+    local.multiplyMatrices(invPivot, Matrix4().multiplyMatrices(inst_.root->matrixWorld, placed));
+    auto nm = make<Mesh>(src->geometry, src->material);
+    nm->materials = src->materials;
+    nm->name = "Front_VW_Emblem_Part_" + std::to_string(idx++);
+    local.decompose(nm->position, nm->quaternion, nm->scale);
+    nm->castShadow = src->castShadow;
+    nm->receiveShadow = src->receiveShadow;
+    fine->add(nm);
+  }
+  for (const std::shared_ptr<Mesh>& old : front.meshes) old->removeFromParent();
+  frontPivot->add(fine);
 }
 
 void ExpVehicleRig::bindPivots() {
@@ -2292,10 +2400,20 @@ ObjectPtr ExpVehicleRig::cloneSteeringWheelMesh() const {
   auto out = make<Group>();
   out->name = "dual:factory_wheel";
   int meshCount = 0;
+  // (what is shown: a stock wheel hidden for a swapped one is not copied, nor the driver's hands on the rim)
+  const auto shown = [&](const Object3D& o) {
+    for (const Object3D* c = &o; c && c != steeringWheel_.g.get(); c = c->parent) {
+      if (!c->visible) return false;
+      std::string lo = c->name;
+      for (char& ch : lo) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      if (lo.find("hand") != std::string::npos || lo.find("arm") != std::string::npos || lo.find("crew") != std::string::npos) return false;
+    }
+    return true;
+  };
   steeringWheel_.g->traverse([&](Object3D& o) {
     if (o.type != ObjectType::Mesh) return;
     const auto& src = static_cast<const Mesh&>(o);
-    if (!src.geometry || !src.material) return;
+    if (!src.geometry || !src.material || !shown(o)) return;
     Matrix4 rel;
     rel.multiplyMatrices(invSw, src.matrixWorld);
     auto nm = make<Mesh>(src.geometry, src.material);

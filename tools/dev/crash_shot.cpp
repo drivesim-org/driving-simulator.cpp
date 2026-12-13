@@ -5,7 +5,7 @@
  * wreck from several sides.  Writes OUT-front.png, OUT-side.png, OUT-rear.png, OUT-top.png and OUT-low.png, and
  * says which meshes of the car the damage moved and which it left as they were.
  *
- *   tools/t.sh crash_shot OUT QUERY [OBSTACLE] [KMH] [WxH]
+ *   tools/t.sh crash_shot OUT QUERY [OBSTACLE] [KMH] [WxH]      (FS_SHOT_TUNING='sp=gt_wing;wb=1': with that tuning on)
  *     e.g. crash_shot /tmp/wall '?start=free&vehicle=car' concreteWall 70
  */
 #include <algorithm>
@@ -73,6 +73,13 @@ int main(int argc, char** argv) {
   game.input->press("KeyS", true);
   for (int i = 0; i < 240 && std::abs(game.vehicle->speed) > 0.05; i++) picture();
   game.input->press("KeyS", false);
+
+  // (FS_SHOT_TUNING: a tuning put on first – the Settings' compact string, e.g. 'sp=gt_wing;wb=1;dif=1')
+  if (const char* tune = std::getenv("FS_SHOT_TUNING"); tune && *tune) {
+    game.settings.tuning = tune;
+    game.applyPlayerTuning();
+    for (int i = 0; i < 60 * 3; i++) picture();
+  }
 
   CrashTestConfig cfg;
   cfg.obstacle = obstacle;

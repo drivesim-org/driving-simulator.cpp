@@ -180,8 +180,10 @@ void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState
   crew_->root->visible = true;
   // Sync cloned factory GLB steering wheel onto passenger dual controls whenever the experimental vehicle changes
   if (rig && rig->active()) {
-    if (rig->buildId() != crewDualWheelBuild_) {
+    // (… and whenever the driver's wheel was swapped: the instructor has the same one)
+    if (rig->buildId() != crewDualWheelBuild_ || rig->steeringWheelRev() != crewDualWheelRev_) {
       crewDualWheelBuild_ = rig->buildId();
+      crewDualWheelRev_ = rig->steeringWheelRev();
       crew_->setDualWheelMesh(rig->cloneSteeringWheelMesh());
     }
   } else if (crewDualWheelBuild_ != 0) {

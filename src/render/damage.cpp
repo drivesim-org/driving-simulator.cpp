@@ -730,7 +730,7 @@ std::shared_ptr<Group> buildDetailedWheelFallback(double radius) {
 bool skipMeshForDeform(const Object3D& obj) {
   const std::string lo = lowerStr(obj.name);
   return containsAny(lo, {"wheel", "tyre", "tire", "brake", "caliper", "mirror", "screen", "dial", "gauge", "cluster",
-                          "crew", "internals", "crack", "dual:", "steering", "tuning:", "damage:", "lamp_overlay",
+                          "crew", "internals", "crack", "dual:", "steering", "damage:", "lamp_overlay",
                           "exp_lamp_overlays", "hazard_button", "engine_", "clutch_", "synchro_", "spare_wheel",
                           "piston_", "camshaft_", "crankshaft_"});
 }
@@ -2048,6 +2048,14 @@ void VehicleDamageRig::captureDeformableMeshes() {
     for (const ObjectPtr& ch : obj->children) walk(ch);
   };
   walk(startNode);
+  // What the tuning kit hung on the car beside its model (arch flares, splitter, diffuser, exhaust, a badge on the
+  // grille) is bodywork like the rest: it is crushed with the panel it sits on instead of floating where that was.
+  // (Its wheels and steering wheel are kept out by their names, as the model's own.)
+  if (startNode != root) {
+    for (const ObjectPtr& ch : root->children) {
+      if (ch && ch->name.rfind("tuning:", 0) == 0) walk(ch);
+    }
+  }
 }
 
 void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {

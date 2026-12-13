@@ -77,6 +77,10 @@ class TuningKitRig {
   std::vector<std::pair<std::weak_ptr<Object3D>, bool>> hiddenStock_;
   /** partmodel::version() when last built: a part model that came since makes update() rebuild */
   uint64_t builtPartVer_ = 0;
+  /** a part's model was asked for at the last build and had not come yet */
+  bool partPending_ = false;
+  /** a swapped steering wheel hangs on the model's pivot */
+  bool wheelMounted_ = false;
 };
 
 }  // namespace fs

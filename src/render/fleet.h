@@ -73,6 +73,7 @@ class VehicleModel {
   std::string crewModelKind_;
   Vector3 crewEye_;
   uint64_t crewDualWheelBuild_ = 0;
+  uint64_t crewDualWheelRev_ = 0;
   Vector3 lastInstEye_{0, 0, 0};
   bool hasInstMirrorAim_ = false;
 };

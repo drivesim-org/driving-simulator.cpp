@@ -100,8 +100,15 @@ class ExpVehicleRig {
   /** Animate factory steering-column stalks (turn indicator -1/0/+1, wiper level 0..3, low/high beam). */
   void setColumnStalks(int indicator, int wiperLevel, bool lowBeam, bool highBeam, double dt);
 
-  /** Clone the loaded GLB's SteeringWheel_Pivot subtree (centered in wheel-local space) for dual driving-school controls. */
+  /**
+   * Clone the steering wheel as it is shown now – what is visible under the GLB's SteeringWheel_Pivot: the model's own
+   * wheel, or the one the tuning kit hung there in its place (the driver's hands left out) – centered in wheel-local
+   * space, for the dual driving-school controls.
+   */
   ObjectPtr cloneSteeringWheelMesh() const;
+  /** Goes up when the wheel shown under SteeringWheel_Pivot was swapped (render/tuningkit.cpp): the instructor's copy is made again. */
+  uint64_t steeringWheelRev() const { return steeringWheelRev_; }
+  void bumpSteeringWheelRev() { steeringWheelRev_++; }
 
   /** Update 3D lamp emissives & visible lenses/glows (headlights, tail/brake, reverse, left/right blinkers). */
   void setLamps(bool low, bool high, bool brake, bool reverse, bool left, bool right);
@@ -244,6 +251,12 @@ class ExpVehicleRig {
 
  private:
   void bindPivots();
+  /**
+   * A roundel on the grille far cruder than the one on the boot lid (the Passat's: an eight-cornered blob with blocky
+   * letters, where the lid has a round ring and a proper monogram) is replaced by a copy of the lid's, fitted to the
+   * grille's place, size and slope.
+   */
+  void refineFrontEmblem();
   void applyPaint();
   void applyPersistentOverrides();
   void applyWheelSlot(int slot);
@@ -263,6 +276,7 @@ class ExpVehicleRig {
   double rootOffsetY_ = 0.0;
   double bodyRideOffsetY_ = 0.0;
   uint64_t buildId_ = 0;
+  uint64_t steeringWheelRev_ = 0;
   std::array<double, 6> localBox_{0, 0, 0, 0, 0, 0};
   std::array<double, 6> bodyBox_{0, 0, 0, 0, 0, 0};
   bool hasBodyBox_ = false;

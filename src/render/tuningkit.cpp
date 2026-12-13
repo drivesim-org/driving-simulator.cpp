@@ -1299,19 +1299,33 @@ void TuningKitRig::rebuild() {
 
   // 5c. 3.0.x: another steering wheel – under the model's SteeringWheel_Pivot (it turns with the wheel), the stock
   //     wheel's meshes hidden meanwhile; nothing until its model has come (update() rebuilds then).
+  //     'stock' is the wheel modelled for this very car where there is one (steering_wheels/<the car's id>.glb: far
+  //     finer than the one in the car's model) – the car's own wheel only where none was modelled.  The instructor's
+  //     wheel is a copy of what hangs here (ExpVehicleRig::cloneSteeringWheelMesh), so it is told of every swap.
   builtPartVer_ = partmodel::version();
-  if (expActive && spec_.steeringWheel != "stock") {
+  partPending_ = false;
+  const bool wheelWas = wheelMounted_;
+  wheelMounted_ = false;
+  std::string wheelId = spec_.steeringWheel;
+  if (expActive && wheelId == "stock" && rig->assetId() != "stock" && isTuningSteeringWheel(rig->assetId())) wheelId = rig->assetId();
+  if (expActive && wheelId != "stock") {
     const std::shared_ptr<Group> pivot = rig->node("SteeringWheel_Pivot");
-    if (ObjectPtr wheel = pivot ? partmodel::instance("steering_wheels/" + spec_.steeringWheel + ".glb") : nullptr) {
-      wheel->name = "tuning:steering_wheel_" + spec_.steeringWheel;
+    const std::string file = "steering_wheels/" + wheelId + ".glb";
+    ObjectPtr wheel = pivot ? partmodel::instance(file) : nullptr;
+    if (pivot && !wheel && !partmodel::failed(file)) partPending_ = true;
+    if (wheel) {
+      wheel->name = "tuning:steering_wheel_" + wheelId;
       // (its own parts only – SteeringWheel_Rim, _Spokes, _AirbagPad, … – not what else hangs there: the driver's hands)
       for (const ObjectPtr& ch : pivot->children)
         if (toLowerCopy(ch->name).find("steeringwheel") != std::string::npos) hideStock(ch);
       pivot->add(wheel);
       onPivots_.push_back(wheel);
-      activeParts_++;
+      wheelMounted_ = true;
+      // (the wheel of the car's own make is not a tuning part: only one chosen counts)
+      if (spec_.steeringWheel != "stock") activeParts_++;
     }
   }
+  if (rig && (wheelMounted_ || wheelWas)) rig->bumpSteeringWheelRev();
 
   // 5d. 3.0.x: bumpers (the hook for alternative models – none modelled yet): the model's own bumper nodes hidden,
   //     the alternative's GLB put in the holder's space.  A model whose bumper is merged into the body has no such
@@ -1327,8 +1341,12 @@ void TuningKitRig::rebuild() {
         if (toLowerCopy(o.name).rfind(prefix, 0) == 0) stock.push_back(o.shared_from_this());
       });
       if (stock.empty()) continue;
-      ObjectPtr alt = partmodel::instance("bumpers/" + car + "_" + want + (front ? "_front" : "_rear") + ".glb");
-      if (!alt) continue;
+      const std::string file = "bumpers/" + car + "_" + want + (front ? "_front" : "_rear") + ".glb";
+      ObjectPtr alt = partmodel::instance(file);
+      if (!alt) {
+        if (!partmodel::failed(file)) partPending_ = true;
+        continue;
+      }
       for (const ObjectPtr& o : stock) hideStock(o);
       alt->name = std::string("tuning:bumper_") + (front ? "front_" : "rear_") + want;
       rig->holder->add(alt);
@@ -1374,8 +1392,7 @@ void TuningKitRig::update(const CarVisualState& s) {
   const uint64_t bidNow = expNow ? rig->buildId() : 0;
 
   // If the GLB loaded lazily after apply() or custom 2D/3D emblem blobs finished loading, rebind automatically.
-  const bool partCame = (spec_.steeringWheel != "stock" || spec_.bumperFront != "stock" || spec_.bumperRear != "stock") &&
-                        partmodel::version() != builtPartVer_;
+  const bool partCame = partPending_ && partmodel::version() != builtPartVer_;
   const bool customEmblemChanged =
       (spec_.emblem.preset == "custom_2d" || spec_.emblem.preset == "custom_3d") &&
       emblem::assetVersion() != emblemRig_.builtAssetVersion();

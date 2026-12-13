@@ -429,25 +429,33 @@ void testPassatW8TuningFitment() {
     CHECK(stockRear > 2.0 && tunedRear < stockRear - 0.4 && std::abs(backRear - stockRear) < 1e-6,
           "Stock tailpipes hidden for a tuned exhaust, back for stock (rear z %.3f / %.3f / %.3f m)", stockRear, tunedRear, backRear);
 
-    // steering wheel: the E39's in place of the Passat's own
+    // steering wheel: with 'stock' the wheel modelled for the Passat itself hangs on the column (the model's own one
+    // hidden behind it); the E39's takes its place when chosen, and 'stock' brings the Passat's back
     const std::shared_ptr<Group> swPivot = rig->node("SteeringWheel_Pivot");
-    const auto stockWheelVisible = [&]() {
+    const auto ownWheelVisible = [&]() {
       int shown = 0;
       if (swPivot)
         for (const ObjectPtr& ch : swPivot->children)
           if (ch->name.find("SteeringWheel") != std::string::npos && ch->visible) shown++;
       return shown;
     };
-    const int stockParts = stockWheelVisible();
+    kit.apply(&car, w8);
+    for (int i = 0; i < 4 && !findOn("tuning:steering_wheel_passat3bg"); i++) kit.apply(&car, w8);
+    const ObjectPtr own = findOn("tuning:steering_wheel_passat3bg");
+    const size_t partsStock = kit.activePartCount();
+    CHECK(swPivot && own && own->parent == swPivot.get() && ownWheelVisible() == 0,
+          "Stock: the steering wheel modelled for the Passat hangs under SteeringWheel_Pivot, the model's own hidden");
     TuningSpec sw = w8;
     sw.steeringWheel = "e39";
     kit.apply(&car, sw);
     for (int i = 0; i < 4 && !findOn("tuning:steering_wheel_e39"); i++) kit.apply(&car, sw);
     const ObjectPtr e39 = findOn("tuning:steering_wheel_e39");
-    CHECK(swPivot && stockParts > 0 && e39 && e39->parent == swPivot.get() && stockWheelVisible() == 0,
-          "E39 steering wheel swapped in under SteeringWheel_Pivot, stock wheel (%d parts) hidden", stockParts);
+    CHECK(e39 && e39->parent == swPivot.get() && !findOn("tuning:steering_wheel_passat3bg") && ownWheelVisible() == 0 &&
+              kit.activePartCount() == partsStock + 1,
+          "E39 steering wheel swapped in under SteeringWheel_Pivot, counted as one tuning part more (%zu -> %zu)", partsStock, kit.activePartCount());
     kit.apply(&car, w8);
-    CHECK(!findOn("tuning:steering_wheel_e39") && stockWheelVisible() == stockParts, "Stock steering wheel back with 'stock'");
+    CHECK(!findOn("tuning:steering_wheel_e39") && findOn("tuning:steering_wheel_passat3bg") && kit.activePartCount() == partsStock,
+          "The Passat's steering wheel back with 'stock'");
     CHECK(TuningSpec::parse(sw.serialize()).steeringWheel == "e39" && TuningSpec::parse("sw=nonsense").steeringWheel == "stock" &&
               TuningSpec::parse("bf=nonsense;br=nonsense").bumperFront == "stock" && !sw.isStock(),
           "Steering wheel / bumper choice round-trips through the settings string ('%s')", sw.serialize().c_str());
