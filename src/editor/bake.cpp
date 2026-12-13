@@ -140,6 +140,28 @@ std::vector<double> numbers(const SectionArray* a, size_t n = SIZE_MAX) {
   return out;
 }
 
+/** a mesh's attribute as a tile file's section holds it (the mesh's own, which may hold more than the file: made at load) */
+std::vector<double> attrNumbers(const AttrPtr& a) {
+  std::vector<double> out;
+  if (!a) return out;
+  out.reserve(a->length());
+  if (a->type == AttrType::I16)
+    for (int16_t v : a->i16) out.push_back(v);
+  else if (a->type == AttrType::U8)
+    for (uint8_t v : a->u8) out.push_back(v);
+  else if (a->type == AttrType::F32)
+    for (float v : a->f32) out.push_back(v);
+  else if (a->type == AttrType::U16)
+    for (uint16_t v : a->u16) out.push_back(v);
+  else if (a->type == AttrType::I8)
+    for (int8_t v : a->i8) out.push_back(v);
+  else if (a->type == AttrType::I32)
+    for (int32_t v : a->i32) out.push_back(v);
+  else if (a->type == AttrType::U32)
+    for (uint32_t v : a->u32) out.push_back(v);
+  return out;
+}
+
 /** the tile's own mesh of a layer (not one made anew) and the meshes made anew that belong to it */
 std::shared_ptr<Mesh> ownMesh(const LoadedTile& tile, const std::string& layer) {
   std::shared_ptr<Mesh> own;
@@ -711,6 +733,8 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
     return SectionData(a);
   };
   bool changed = false;
+  // (the layers whose meshes are written: the header says so, so the load does not do its own work on them again)
+  std::vector<std::string> meshesBaked;
   const LoadedTile::Base* base = tile.base.get();
   // (2.6 lane n: the tile's walls as they are written, where the cars' outlines changed them)
   std::vector<float> wallsNow;
@@ -828,10 +852,18 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
     const SectionArray* fpos = u.get(layer + "_pos");
     const SectionArray* fa8 = u.get(layer + "_a8");
     std::vector<double> pos = numbers(fpos), a8 = numbers(fa8), idx;
+    const size_t filePos0 = pos.size(), fileA80 = a8.size();
     if (own && own->geometry && own->geometry->index) {
       const BufferAttribute& i = *own->geometry->index;
       idx.reserve(i.length());
       for (size_t k = 0; k < i.length(); k++) idx.push_back(i.at(k));
+    }
+    // (a tile's own mesh may hold more than its file: the load's own work on it – the kerb caps `enhanceGroundKerbs`
+    //  adds (render/tiles.cpp) – lives in the mesh's positions and materials only.  The part holds what is drawn, so
+    //  they go with the index that names them: an index over the file's own vertices would point past its end)
+    if (own && own->geometry) {
+      if (const AttrPtr mp = own->geometry->position(); mp && static_cast<size_t>(mp->count()) * 3 > pos.size()) pos = attrNumbers(mp);
+      if (const AttrPtr ma = own->geometry->getAttribute(byteAttr(layer)); ma && ma->itemSize == 1 && static_cast<size_t>(ma->count()) > a8.size()) a8 = attrNumbers(ma);
     }
     // (N6: the tile's own details are its squares' meshes, all on the corners of `fdet_pos`)
     if (layer == "fdet")
@@ -847,10 +879,11 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
       for (size_t k = 0; k < a->length(); k++) a8.push_back(a->at(k));
       for (size_t k = 0; k < g.index->length(); k++) idx.push_back(first + g.index->at(k));
     }
-    if (!extra.empty()) {
+    // (also when only the mesh's own work on it added vertices: its index names them, so they go into the tile too)
+    if (!extra.empty() || pos.size() != filePos0 || a8.size() != fileA80) {
       replace(layer + "_pos", coded(layer + "_pos", typed(fpos ? fpos->type : SectionType::I16, pos)));
       replace(layer + "_a8", coded(layer + "_a8", typed(SectionType::U8, a8)));
-      if (layer == "bldg") {
+      if (layer == "bldg" && !extra.empty()) {
         // (lane B, 2.4.0: the facades' numbers of every corner, the tile's and those made anew, as a section of their own –
         //  a tile that has `bldg_a16` is read with it instead of working them out from the faces' runs: tilefmt.cpp)
         std::vector<double> uvd;
@@ -867,6 +900,7 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
       }
     }
     replace(layer + "_idx", coded(layer + "_idx", typed(pos.size() / 3 <= 65536 ? SectionType::U16 : SectionType::U32, idx)));
+    meshesBaked.push_back(layer);
     changed = true;
     // --- 2.6.x maps lane (G6): a layer written anew has no owner runs of the file any more – they named its old triangles
     // (world/tileown.h; a bake that writes them is the next step of 7.3's plan) ---
@@ -933,6 +967,16 @@ std::optional<Bytes> bakedTile(const LoadedTile& tile0, const Bytes& file, const
       }
       changed = true;
     }
+  }
+  if (!meshesBaked.empty()) {
+    Json baked = Json::makeArray();
+    // (what the tile already says of it: a part written anew from a part keeps the layers the last bake wrote)
+    const Json& had = header.at("meshes");
+    if (had.isArray())
+      for (const Json& e : had.array)
+        if (std::find(meshesBaked.begin(), meshesBaked.end(), e.asStr()) == meshesBaked.end()) baked.push(e);
+    for (const std::string& l : meshesBaked) baked.push(l);
+    header.set("meshes", std::move(baked));
   }
   if (!changed) return std::nullopt;
   // the file again: its sections in their order, with what changed in their places, then the new ones

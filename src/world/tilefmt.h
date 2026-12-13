@@ -355,6 +355,13 @@ struct TileHeader {
    * buildings without the pictures).
    */
   std::optional<std::vector<std::string>> skins;
+  /**
+   * (3.0.0, editor/bake.h "the triangles … as they are drawn now"): the layers whose meshes the bake wrote into this
+   * tile.  A tile of the map does not have it; one of a part does – and for such a layer the load's own work on the
+   * mesh (the kerb caps `enhanceGroundKerbs` adds, the T-junctions `weldRoadTJunctions` welds, the spikes
+   * `sanitizeGroundVergeSpikes` takes out: render/tiles.cpp) is in the mesh already and is not done a second time.
+   */
+  std::optional<std::vector<std::string>> meshes;
   SectionMap sections;
 };
 FS_JSON_DECLARE(TileHeader)
