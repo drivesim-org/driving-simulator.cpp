@@ -1,0 +1,33 @@
+name: Mirror to GitLab
+
+on:
+  push:
+  delete:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitlab-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror GitHub to GitLab
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GL_TOKEN: ${{ secrets.GL_MIRROR_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf source.git
+          git clone --mirror "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" source.git
+          cd source.git
+          git push --force --prune \
+            "https://oauth2:${GL_TOKEN}@gitlab.com/MaurerAnton/driving-simulator.cpp.git" \
+            "+refs/heads/*:refs/heads/*" \
+            "+refs/tags/*:refs/tags/*"
