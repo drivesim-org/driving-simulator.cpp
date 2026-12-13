@@ -788,6 +788,66 @@ void Hud::showPause() {
   r.focus();
 }
 
+namespace {
+
+/** The obstacles of the crash test, in the order they are offered, and the key of each one's name. */
+const std::vector<std::pair<std::string, std::string>>& crashObstacleNames() {
+  static const auto* v = new std::vector<std::pair<std::string, std::string>>{
+      {"concreteWall", "ctObsWall"},
+      {"offsetBarrier", "ctObsOffset"},
+      {"rigidPole", "ctObsPole"},
+      {"sideTBone", "ctObsSideL"},
+      {"sideTBoneRight", "ctObsSideR"},
+      {"rearEnd", "ctObsRear"},
+      {"oncomingCar", "ctObsCar"},
+      {"oncomingTruck", "ctObsTruck"},
+      {"rampWall", "ctObsRamp"},
+      {"fluidBarrels", "ctObsBarrels"},
+  };
+  return *v;
+}
+
+}  // namespace
+
+void Hud::showCrashTestConfirm(const CrashTestBrief& brief, std::function<void()> go, std::function<void()> reposition,
+                               std::function<void()> back) {
+  El o = el("div", "overlay");
+  El p = el("div", "panel narrow");
+  std::string name = brief.obstacle;
+  for (const auto& [k, key] : crashObstacleNames())
+    if (k == brief.obstacle) name = t(key);
+  p.append(closeX(t("back"), back), el("h1", "", t("ctConfirmTitle")), el("h2", "", name));
+  const double speed = jsRound(brief.speedKmh);
+  const double space = jsRound(brief.space);
+  if (brief.vehicleMoves) {
+    p.append(el("p", "", t("ctConfirmDrive", {{"speed", speed}, {"dist", jsRound(brief.obstacleDist)}})));
+    p.append(el("p", "", t("ctConfirmSpaceAhead", {{"dist", space}})));
+  } else {
+    p.append(el("p", "", t("ctConfirmStruck", {{"speed", speed}})));
+    p.append(el("p", "", t("ctConfirmSpaceSide", {{"dist", space}})));
+  }
+  if (brief.blockedAt >= 0) {
+    p.append(el("p", "note warn", t("ctConfirmBlocked", {{"dist", std::max(1.0, jsRound(brief.blockedAt))}})));
+  } else {
+    p.append(el("p", "note", t("ctConfirmClear")));
+  }
+  p.append(el("p", "note", t("ctConfirmKeys")));
+  El btns = el("div", "row");
+  El goBtn = el("button", brief.blockedAt >= 0 ? "btn ghost" : "btn primary", "💥 " + t("ctConfirmGo"));
+  goBtn.onclick([go = std::move(go)] {
+    if (go) go();
+  });
+  El moveBtn = el("button", brief.blockedAt >= 0 ? "btn primary" : "btn ghost", t("ctConfirmMove"));
+  moveBtn.onclick([reposition = std::move(reposition)] {
+    if (reposition) reposition();
+  });
+  btns.append(goBtn, moveBtn);
+  p.append(btns);
+  o.append(p);
+  setOverlay(o);
+  (brief.blockedAt >= 0 ? moveBtn : goBtn).focus();
+}
+
 void Hud::showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpeedKmh, bool running,
                         std::function<void(std::string, double, double)> launch, std::function<void()> stop, std::function<void()> back) {
   El o = el("div", "overlay");
@@ -803,19 +863,10 @@ void Hud::showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpee
   {
     El row = el("div", "row");
     El sel = el("select");
-    const std::vector<std::pair<std::string, std::string>> opts = {
-        {"concreteWall", t("ctObsWall")},
-        {"offsetBarrier", t("ctObsOffset")},
-        {"rigidPole", t("ctObsPole")},
-        {"oncomingCar", t("ctObsCar")},
-        {"oncomingTruck", t("ctObsTruck")},
-        {"rampWall", t("ctObsRamp")},
-        {"fluidBarrels", t("ctObsBarrels")},
-    };
-    for (const auto& [k, lbl] : opts) {
+    for (const auto& [k, key] : crashObstacleNames()) {
       El op = el("option");
       op.value(k);
-      op.textContent(lbl);
+      op.textContent(t(key));
       sel.append(op);
     }
     sel.value(*curObs);

@@ -113,16 +113,16 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
   setN(JB_MID_SILL_L, cx - hw * 0.86, yAt(0.17), zAt(0.54), 36.0, JBeamZone::Cabin, 3500.0);
   setN(JB_MID_FLOOR_C, cx, yAt(0.20), zAt(0.54), 110.0, JBeamZone::Cabin, 72000.0);
   setN(JB_MID_SILL_R, cx + hw * 0.86, yAt(0.17), zAt(0.54), 36.0, JBeamZone::Cabin, 3500.0);
-  setN(JB_MID_BELT_L, cx - hw * 0.88, yAt(0.63), zAt(0.54), 24.0, JBeamZone::Cabin, 0.0);
-  setN(JB_MID_BELT_R, cx + hw * 0.88, yAt(0.63), zAt(0.54), 24.0, JBeamZone::Cabin, 0.0);
+  setN(JB_MID_BELT_L, cx - hw * 0.88, yAt(0.63), zAt(0.54), 24.0, JBeamZone::Cabin, 2600.0);
+  setN(JB_MID_BELT_R, cx + hw * 0.88, yAt(0.63), zAt(0.54), 24.0, JBeamZone::Cabin, 2600.0);
 
   // Station 5: Rear longitudinal rails, rear shock towers, C-pillar base
   setN(JB_R_RAIL_L, cx - hw * 0.52, yAt(0.21), zAt(0.76), 34.0, JBeamZone::RearStructure, 3800.0);
   setN(JB_R_FLOOR_C, cx, yAt(0.24), zAt(0.76), 85.0, JBeamZone::Cabin, 58000.0);
   setN(JB_R_RAIL_R, cx + hw * 0.52, yAt(0.21), zAt(0.76), 34.0, JBeamZone::RearStructure, 3800.0);
-  setN(JB_R_STRUT_L, cx - hw * 0.84, yAt(0.58), zAt(0.76), 26.0, JBeamZone::RearStructure, 0.0);
+  setN(JB_R_STRUT_L, cx - hw * 0.84, yAt(0.58), zAt(0.76), 26.0, JBeamZone::RearStructure, 3000.0);
   setN(JB_R_DECK_C, cx, yAt(0.64), zAt(0.78), 28.0, JBeamZone::RearStructure, 12000.0);
-  setN(JB_R_STRUT_R, cx + hw * 0.84, yAt(0.58), zAt(0.76), 26.0, JBeamZone::RearStructure, 0.0);
+  setN(JB_R_STRUT_R, cx + hw * 0.84, yAt(0.58), zAt(0.76), 26.0, JBeamZone::RearStructure, 3000.0);
 
   // Station 6: Rear bumper, rear crash boxes & trunk deck
   setN(JB_R_BUMP_L, cx - hw * 0.84, yAt(0.28), zAt(0.955), 14.0, JBeamZone::RearBumper);
@@ -268,11 +268,13 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
   addBeam(JB_R_FLOOR_C, JB_R_STRUT_R, 18000, 0.06, 0.11, 0.56);
 
   // 8. Rear longitudinal rails, rear crash boxes & trunk ribs
-  addBeam(JB_R_RAIL_L, JB_R_BUMP_L, 18000, 0.035, 0.06, 0.36, Vector3(-0.5, 0.85, 0), 0.40, 0.55);
-  addBeam(JB_R_FLOOR_C, JB_R_BUMP_C, 16000, 0.035, 0.06, 0.34, Vector3(0, 0.8, 0), 0.30, 0.55);
-  addBeam(JB_R_RAIL_R, JB_R_BUMP_R, 18000, 0.035, 0.06, 0.36, Vector3(0.5, 0.85, 0), 0.40, 0.55);
-  addBeam(JB_R_RAIL_L, JB_R_BUMP_C, 12000, 0.04, 0.07, 0.38);
-  addBeam(JB_R_RAIL_R, JB_R_BUMP_C, 12000, 0.04, 0.07, 0.38);
+  // (these beams are a metre long: they yield at a third of the strain of the nose's short ones, or a crushed
+  // tail would spring most of the way back)
+  addBeam(JB_R_RAIL_L, JB_R_BUMP_L, 18000, 0.012, 0.06, 0.36, Vector3(-0.5, 0.85, 0), 0.40, 0.55);
+  addBeam(JB_R_FLOOR_C, JB_R_BUMP_C, 16000, 0.012, 0.06, 0.34, Vector3(0, 0.8, 0), 0.30, 0.55);
+  addBeam(JB_R_RAIL_R, JB_R_BUMP_R, 18000, 0.012, 0.06, 0.36, Vector3(0.5, 0.85, 0), 0.40, 0.55);
+  addBeam(JB_R_RAIL_L, JB_R_BUMP_C, 12000, 0.014, 0.07, 0.38);
+  addBeam(JB_R_RAIL_R, JB_R_BUMP_C, 12000, 0.014, 0.07, 0.38);
   // Rear bumper beam
   addBeam(JB_R_BUMP_L, JB_R_BUMP_C, 15000, 0.035, 0.06, 0.36);
   addBeam(JB_R_BUMP_C, JB_R_BUMP_R, 15000, 0.035, 0.06, 0.36);
@@ -282,13 +284,13 @@ void JBeamChassis::initBounds(double xMin, double xMax, double yMin, double yMax
   addBeam(JB_R_BUMP_R, JB_TRUNK_R, 13000, 0.04, 0.07, 0.42);
   addBeam(JB_TRUNK_L, JB_TRUNK_C, 11000, 0.035, 0.06, 0.42);
   addBeam(JB_TRUNK_C, JB_TRUNK_R, 11000, 0.035, 0.06, 0.42);
-  addBeam(JB_R_STRUT_L, JB_TRUNK_L, 14000, 0.04, 0.07, 0.44, Vector3(-0.3, 0.9, 0), 0.35, 0.55);
+  addBeam(JB_R_STRUT_L, JB_TRUNK_L, 14000, 0.014, 0.07, 0.44, Vector3(-0.3, 0.9, 0), 0.35, 0.55);
   addBeam(JB_R_DECK_C, JB_TRUNK_C, 13000, 0.055, 0.035, 0.78, Vector3(0, 1.0, 0), 1.15, 0.52);
-  addBeam(JB_R_STRUT_R, JB_TRUNK_R, 14000, 0.04, 0.07, 0.44, Vector3(0.3, 0.9, 0), 0.35, 0.55);
-  addBeam(JB_R_STRUT_L, JB_R_BUMP_L, 12000, 0.04, 0.07, 0.42);
-  addBeam(JB_R_STRUT_R, JB_R_BUMP_R, 12000, 0.04, 0.07, 0.42);
-  addBeam(JB_R_STRUT_L, JB_TRUNK_C, 8000, 0.04, 0.07, 0.42);
-  addBeam(JB_R_STRUT_R, JB_TRUNK_C, 8000, 0.04, 0.07, 0.42);
+  addBeam(JB_R_STRUT_R, JB_TRUNK_R, 14000, 0.014, 0.07, 0.44, Vector3(0.3, 0.9, 0), 0.35, 0.55);
+  addBeam(JB_R_STRUT_L, JB_R_BUMP_L, 12000, 0.014, 0.07, 0.42);
+  addBeam(JB_R_STRUT_R, JB_R_BUMP_R, 12000, 0.014, 0.07, 0.42);
+  addBeam(JB_R_STRUT_L, JB_TRUNK_C, 8000, 0.014, 0.07, 0.42);
+  addBeam(JB_R_STRUT_R, JB_TRUNK_C, 8000, 0.014, 0.07, 0.42);
 
   // 9. Roof A/B/C pillars, cant rails & cross-bows
   addBeam(JB_COWL_L, JB_ROOF_A_L, 18000, 0.040, 0.065, 0.42, Vector3(0.55, -0.35, 0.55), 0.45, 0.58);
@@ -391,14 +393,40 @@ void JBeamChassis::reset() {
 ImpactGeometry JBeamChassis::resolveGeometry(const LocalImpact& imp) const {
   if (imp.geometry != ImpactGeometry::Auto) return imp.geometry;
   if (imp.roof) return ImpactGeometry::RolloverRoof;
-  if (imp.pole) return ImpactGeometry::RigidPole;
   const double hl = 0.5 * length();
   const double hw = 0.5 * width();
   const double zMid = 0.5 * (zFront_ + zRear_);
-  if (std::abs(imp.nx) > 0.65 && std::abs(imp.lz - zMid) < hl * 0.65) return ImpactGeometry::SideTBone;
-  if (imp.lz > zMid + hl * 0.35) return ImpactGeometry::RearEnd;
-  if (imp.lz < zMid - hl * 0.35 && std::abs(imp.lx) > hw * 0.32) return ImpactGeometry::OffsetBarrier;
-  return ImpactGeometry::FlatWall;
+  const double cx = 0.5 * (xMin_ + xMax_);
+  const double relZ = imp.lz - zMid;
+  const double relX = imp.lx - cx;
+
+  // The face that was struck: where the contact normal points, and where on the body the contact is.
+  // Without a usable normal the place alone decides.
+  double nx = imp.nx, nz = imp.nz;
+  const double nLen = std::hypot(nx, nz);
+  if (nLen < 1e-3) {
+    if (std::abs(relZ) > hl * 0.65) {
+      nx = 0.0;
+      nz = relZ < 0.0 ? 1.0 : -1.0;
+    } else {
+      nx = relX < 0.0 ? 1.0 : -1.0;
+      nz = 0.0;
+    }
+  } else {
+    nx /= nLen;
+    nz /= nLen;
+  }
+
+  const bool squareOn = std::abs(nz) > 0.80;  // within ~37 degrees of the car's axis
+  const bool broadside = std::abs(nx) > 0.80;
+  if (squareOn && nz > 0.0 && relZ < -hl * 0.35) {
+    if (imp.pole) return ImpactGeometry::RigidPole;
+    return std::abs(relX) > hw * 0.32 ? ImpactGeometry::OffsetBarrier : ImpactGeometry::FlatWall;
+  }
+  if (squareOn && nz < 0.0 && relZ > hl * 0.35 && !imp.pole && std::abs(relX) <= hw * 0.32) return ImpactGeometry::RearEnd;
+  if (broadside && !imp.pole && std::abs(relZ) < hl * 0.65 && nx * relX < 0.0) return ImpactGeometry::SideTBone;
+  // Everything else (a corner, a glancing hit, a post from the side or from behind) dents where it was hit.
+  return ImpactGeometry::LocalContact;
 }
 
 void JBeamChassis::injectImpact(const LocalImpact& imp) {
@@ -475,6 +503,48 @@ void JBeamChassis::injectImpact(const LocalImpact& imp) {
       w.maxDepth = scaleHyperDepth(std::clamp(0.08 + 0.34 * normV, 0.06, 0.42), 0.72);
       w.contactHalfW = width() * 0.70;
       break;
+    case ImpactGeometry::LocalContact: {
+      // The dent goes where the contact normal points; ground contacts and walls are upright, so it stays level.
+      Vector3 flat(dir.x, 0.0, dir.z);
+      if (flat.lengthSq() < 1e-6) {
+        const double zMidL = 0.5 * (zFront_ + zRear_);
+        flat.set(0.0, 0.0, imp.lz < zMidL ? 1.0 : -1.0);
+      }
+      flat.normalize();
+      // A glancing blow scrapes along the panel more than it pushes it in: what dents is the part of the push
+      // square to the face that was touched (a flank or an end; at a corner the push is taken as it comes).
+      double square = 1.0;
+      {
+        const double hlL = 0.5 * length(), hwL = 0.5 * width();
+        const double relZ = imp.lz - 0.5 * (zFront_ + zRear_);
+        const double relX = imp.lx - 0.5 * (xMin_ + xMax_);
+        const bool onFlank = std::abs(relZ) < hlL * 0.80 && std::abs(relX) > hwL * 0.55;
+        const bool onEnd = std::abs(relZ) >= hlL * 0.80 && std::abs(relX) < hwL * 0.55;
+        Vector3 face(0, 0, 0);
+        if (onFlank) face.set(relX < 0.0 ? 1.0 : -1.0, 0.0, 0.0);
+        else if (onEnd) face.set(0.0, 0.0, relZ < 0.0 ? 1.0 : -1.0);
+        if (face.lengthSq() > 0.5) {
+          const double cosA = flat.x * face.x + flat.z * face.z;
+          if (cosA > 0.05) {
+            square = std::max(0.40, cosA);
+            flat.set(flat.x + face.x * 1.5, 0.0, flat.z + face.z * 1.5).normalize();
+          }
+        }
+      }
+      w.inwardDir = flat;
+      // A body is far shorter across than along: how deep a dent may go depends on its direction.
+      const double across = flat.x * flat.x;
+      const double widScale = std::clamp(width() / 1.76, 0.85, 1.45);
+      const double poleGain = imp.pole ? 1.25 : 1.0;
+      const double depthLong = std::clamp((0.12 + 0.56 * std::pow(normV, 1.04)) * lenScale, 0.08, 0.78 * lenScale);
+      const double depthLat = std::clamp((0.10 + 0.42 * normV) * widScale, 0.07, 0.56 * widScale);
+      const double base = (depthLong + (depthLat - depthLong) * across) * poleGain * square;
+      const double hyperMax = (2.30 * lenScale + (1.15 * widScale - 2.30 * lenScale) * across);
+      w.maxDepth = scaleHyperDepth(base, std::max(base, hyperMax));
+      w.contactHalfW = imp.pole ? std::clamp(imp.contactWidth > 0.05 ? imp.contactWidth : 0.16, 0.10, 0.30)
+                                : ((imp.contactWidth > 0.2) ? imp.contactWidth : (width() * 0.50));
+      break;
+    }
     case ImpactGeometry::VehicleHit:
     case ImpactGeometry::Auto:
     default:
@@ -517,6 +587,14 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
     if (id == JB_MID_FLOOR_C && w.maxDepth <= 1.65) return true;
     if (id == JB_FW_TUNNEL && w.maxDepth <= 1.05) return true;
     return false;
+  };
+
+  // Bent steel stays bent: a node of the safety cell that was pushed further than its mounting gives elastically
+  // takes its grounding along, so the frame does not spring back to the factory shape after the hit.
+  auto yieldAnchor = [](JBeamNode& nd, double elastic) {
+    if (nd.anchorK <= 0.0) return;
+    const double dAnch = nd.pos.distanceTo(nd.anchorPos);
+    if (dAnch > elastic) nd.anchorPos.lerp(nd.pos, 1.0 - elastic / dAnch);
   };
 
   if (w.geometry == ImpactGeometry::FlatWall) {
@@ -661,6 +739,7 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
           nd.force.y -= pen * (16000.0 + 24000.0 * w.hyperLevel) * stiffScale_ * zEnv;
         }
         nd.strain = std::max(nd.strain, clamp01((pen * 2.8 + prog * (0.55 + 0.40 * w.hyperLevel)) * zEnv));
+        yieldAnchor(nd, 0.03);
       }
     }
   } else if (w.geometry == ImpactGeometry::RearEnd) {
@@ -696,6 +775,36 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
         nd.strain = std::max(nd.strain, clamp01((pen * 3.2 + prog * (0.60 + 0.35 * w.hyperLevel)) * (0.4 + 0.6 * sideBias)));
       }
     }
+  } else if (w.geometry == ImpactGeometry::LocalContact) {
+    // A dent at the contact point along the contact normal.  What stands in the world is upright (a wall's
+    // corner, a post, another vehicle's body), so the distance counts in the ground plane; the roof takes less.
+    const bool narrow = w.impact.pole;
+    const double rad = narrow ? std::max(1.00, hw * 1.12) : std::max(0.85, w.contactHalfW * (1.25 + 0.85 * w.hyperLevel));
+    const double roofY = yMin_ + height() * 0.80;
+    for (int i = 0; i < JB_NODE_COUNT; i++) {
+      JBeamNode& nd = nodes_[static_cast<size_t>(i)];
+      if (isProtectedSpine(i, w.inwardDir.z < -0.5)) continue;
+      const double ddx = nd.restPos.x - w.impact.lx;
+      const double ddz = nd.restPos.z - w.impact.lz;
+      // (what lies behind the contact, seen along the push, is reached later than what lies beside it)
+      const double along = ddx * w.inwardDir.x + ddz * w.inwardDir.z;
+      const double side = ddx * w.inwardDir.z - ddz * w.inwardDir.x;
+      const double d = std::sqrt(side * side * (narrow ? 1.25 : 1.0) + along * along * 0.72);
+      if (d >= rad) continue;
+      double falloff = smoothstep(rad, 0.0, d);
+      if (nd.restPos.y > roofY) falloff *= 0.40;
+      const double targetDisp = prog * w.maxDepth * falloff;
+      const double curProj = (nd.pos.x - nd.restPos.x) * w.inwardDir.x + (nd.pos.z - nd.restPos.z) * w.inwardDir.z;
+      if (curProj < targetDisp) {
+        const double pen = targetDisp - curProj;
+        nd.pos.addScaledVector(w.inwardDir, pen * (0.60 + 0.12 * w.hyperLevel));
+        const double vAlong = nd.vel.x * w.inwardDir.x + nd.vel.z * w.inwardDir.z;
+        if (vAlong < vSurface * falloff) nd.vel.addScaledVector(w.inwardDir, (vSurface * falloff - vAlong) * 0.55);
+        nd.force.addScaledVector(w.inwardDir, std::min(pen, 0.35) * (56000.0 + 44000.0 * w.hyperLevel) * stiffScale_);
+        nd.strain = std::max(nd.strain, clamp01((pen * 2.6 + prog * (0.50 + 0.45 * w.hyperLevel)) * falloff));
+        yieldAnchor(nd, 0.03);
+      }
+    }
   } else {
     // VehicleHit / general localized collision
     const Vector3 hitPt(w.impact.lx, w.impact.ly, w.impact.lz);
@@ -716,6 +825,91 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
         nd.force.addScaledVector(w.inwardDir, pen * (56000.0 + 44000.0 * w.hyperLevel));
         nd.strain = std::max(nd.strain, clamp01((pen * 2.4 + prog * (0.45 + 0.45 * w.hyperLevel)) * falloff));
       }
+    }
+  }
+
+  // The load path behind the crush zone.  Once the crash boxes have bottomed out, what is left of the push goes
+  // on into the rails and suspension towers, then into the firewall, the sills and the pillars: the frame gives
+  // way a little at town speeds and a lot on the motorway, instead of standing untouched behind a flattened nose.
+  const bool frontal = (w.geometry == ImpactGeometry::FlatWall || w.geometry == ImpactGeometry::OffsetBarrier ||
+                        w.geometry == ImpactGeometry::RigidPole ||
+                        (w.geometry == ImpactGeometry::VehicleHit && w.inwardDir.z > 0.8));
+  const bool rearward = (w.geometry == ImpactGeometry::RearEnd);
+  if (frontal || rearward) {
+    const double lenScale = std::clamp(len / 4.68, 0.72, 1.55);
+    const double crush = prog * w.maxDepth;
+    const double zSign = frontal ? 1.0 : -1.0;
+    // (how much of the push a node sees: all of it behind a wall, the struck side behind an offset barrier,
+    // what lies behind the post – and a little beside it – at a post)
+    auto share = [&](const JBeamNode& nd) {
+      if (w.geometry == ImpactGeometry::OffsetBarrier) return smoothstep(-0.14 * hw, 0.16 * hw, (nd.restPos.x - cx) * w.sideSign);
+      if (w.geometry == ImpactGeometry::RigidPole) {
+        const double xPole = std::clamp(w.impact.lx, xMin_ + 0.15, xMax_ - 0.15);
+        return 0.35 + 0.65 * smoothstep(hw * 1.1, hw * 0.25, std::abs(nd.restPos.x - xPole));
+      }
+      if (w.geometry == ImpactGeometry::VehicleHit) {
+        return 0.30 + 0.70 * smoothstep(hw * 1.6, hw * 0.4, std::abs(nd.restPos.x - w.impact.lx));
+      }
+      return 1.0;
+    };
+    auto carry = [&](int id, double freeTravel, double frac, double lift = 0.0) {
+      JBeamNode& nd = nodes_[static_cast<size_t>(id)];
+      const double target = std::max(0.0, crush - freeTravel * lenScale) * frac * share(nd);
+      if (target <= 1e-4) return;
+      const double cur = (nd.pos.z - nd.restPos.z) * zSign;
+      if (cur < target) {
+        const double pen = target - cur;
+        nd.pos.z += zSign * pen * 0.55;
+        const double vz = nd.vel.z * zSign;
+        if (vz < vSurface * frac) nd.vel.z += zSign * (vSurface * frac - vz) * 0.5;
+        if (lift != 0.0) nd.pos.y += pen * 0.55 * lift;
+      }
+      nd.strain = std::max(nd.strain, clamp01(target * 2.6));
+      // (its mounting goes along by what was carried, no further: the cowl stays what the bonnet folds against)
+      if (nd.anchorK > 0.0) {
+        const double held = (nd.anchorPos.z - nd.restPos.z) * zSign;
+        if (held < target * 0.9) nd.anchorPos.z = nd.restPos.z + zSign * target * 0.9;
+      }
+    };
+    if (frontal) {
+      // station 2: longitudinal rails, engine cradle, suspension towers
+      carry(JB_F_RAIL_L, 0.14, 0.45);
+      carry(JB_F_RAIL_R, 0.14, 0.45);
+      carry(JB_F_ENG_C, 0.22, 0.28);
+      carry(JB_F_STRUT_L, 0.15, 0.36, 0.10);
+      carry(JB_F_STRUT_R, 0.15, 0.36, 0.10);
+      // station 3: firewall, footwell sills, A-pillar bases – and the A-pillars' tops with them
+      carry(JB_FW_SILL_L, 0.22, 0.26);
+      carry(JB_FW_SILL_R, 0.22, 0.26);
+      carry(JB_COWL_L, 0.22, 0.27, 0.12);
+      carry(JB_COWL_R, 0.22, 0.27, 0.12);
+      carry(JB_COWL_C, 0.26, 0.15);
+      carry(JB_FW_TUNNEL, 0.30, 0.09);
+      carry(JB_ROOF_A_L, 0.25, 0.19, 0.10);
+      carry(JB_ROOF_A_R, 0.25, 0.19, 0.10);
+      carry(JB_ROOF_A_C, 0.29, 0.11, 0.10);
+      // station 4: B-pillars and the middle of the sills
+      carry(JB_MID_SILL_L, 0.55, 0.10);
+      carry(JB_MID_SILL_R, 0.55, 0.10);
+      carry(JB_MID_BELT_L, 0.55, 0.10);
+      carry(JB_MID_BELT_R, 0.55, 0.10);
+      carry(JB_ROOF_B_L, 0.58, 0.06);
+      carry(JB_ROOF_B_R, 0.58, 0.06);
+    } else {
+      // rear rails and suspension towers, the parcel shelf and C-pillars, then the B-pillars
+      carry(JB_R_RAIL_L, 0.28, 0.42);
+      carry(JB_R_RAIL_R, 0.28, 0.42);
+      carry(JB_R_STRUT_L, 0.29, 0.36, 0.08);
+      carry(JB_R_STRUT_R, 0.29, 0.36, 0.08);
+      carry(JB_R_DECK_C, 0.32, 0.26, 0.10);
+      carry(JB_ROOF_C_L, 0.34, 0.18, 0.08);
+      carry(JB_ROOF_C_R, 0.34, 0.18, 0.08);
+      carry(JB_MID_SILL_L, 0.55, 0.10);
+      carry(JB_MID_SILL_R, 0.55, 0.10);
+      carry(JB_MID_BELT_L, 0.55, 0.10);
+      carry(JB_MID_BELT_R, 0.55, 0.10);
+      carry(JB_ROOF_B_L, 0.58, 0.06);
+      carry(JB_ROOF_B_R, 0.58, 0.06);
     }
   }
 }
@@ -813,6 +1007,14 @@ bool JBeamChassis::step(double dt, double nowSec) {
             nd.anchorPos.lerp(nd.pos, 0.22);
           }
         }
+        // Sills, rails and pillar bases that a hit has bent out of place stay there (the floor's spine does not
+        // take part, it is what keeps the cage from folding through itself; nor do the cowl and the parcel shelf,
+        // which the bonnet and the boot lid fold against).
+        if (!waves_.empty() && nd.strain > 0.08 && i != JB_FW_TUNNEL && i != JB_MID_FLOOR_C && i != JB_R_FLOOR_C && i != JB_COWL_C &&
+            i != JB_R_DECK_C) {
+          const double dAnch = nd.pos.distanceTo(nd.anchorPos);
+          if (dAnch > 0.02) nd.anchorPos.lerp(nd.pos, 1.0 - 0.02 / dAnch);
+        }
         nd.force.x += (nd.anchorPos.x - nd.pos.x) * ak - nd.vel.x * (0.14 * std::sqrt(ak * nd.mass));
         nd.force.y += (nd.anchorPos.y - nd.pos.y) * ak - nd.vel.y * (0.14 * std::sqrt(ak * nd.mass));
         nd.force.z += (nd.anchorPos.z - nd.pos.z) * ak - nd.vel.z * (0.14 * std::sqrt(ak * nd.mass));
@@ -828,8 +1030,31 @@ bool JBeamChassis::step(double dt, double nowSec) {
         w.active = false;
       }
     }
+    const size_t wavesBefore = waves_.size();
     waves_.erase(std::remove_if(waves_.begin(), waves_.end(), [](const ActiveImpactWave& w) { return !w.active; }),
                  waves_.end());
+    // The hit is over.  Steel that was bent stays bent: what the members and mountings near the damage still hold
+    // as elastic strain is all but given up, so the rails, sills and pillars that were carried along do not creep
+    // back to the factory shape behind a crushed nose or tail.
+    if (waves_.size() < wavesBefore) {
+      constexpr double KEEP = 0.82;
+      for (JBeamBeam& bm : beams_) {
+        if (bm.broken) continue;
+        const JBeamNode& na = nodes_[static_cast<size_t>(bm.a)];
+        const JBeamNode& nb = nodes_[static_cast<size_t>(bm.b)];
+        if (std::max(na.strain, nb.strain) < 0.05) continue;
+        const double dist = na.pos.distanceTo(nb.pos);
+        const double set = bm.curRestLen + (dist - bm.curRestLen) * KEEP;
+        bm.curRestLen = std::clamp(set, bm.restLen * std::min(bm.minRestRatio, 0.18), bm.restLen * bm.maxRestRatio);
+        bm.plasticStrain = std::max(bm.plasticStrain, std::abs(bm.curRestLen - bm.restLen) / bm.restLen);
+      }
+      for (int i = 0; i < JB_NODE_COUNT; i++) {
+        JBeamNode& nd = nodes_[static_cast<size_t>(i)];
+        if (nd.anchorK <= 0.0 || nd.strain < 0.05) continue;
+        if (i == JB_FW_TUNNEL || i == JB_MID_FLOOR_C || i == JB_R_FLOOR_C) continue;
+        nd.anchorPos.lerp(nd.pos, KEEP);
+      }
+    }
 
     // 2b. Catastrophic A-pillar & B-pillar buckling + roof collapse/accordion fold on deep cowl/firewall intrusion!
     if (peakHyperLevel_ > 0.05) {
@@ -1168,6 +1393,18 @@ bool JBeamChassis::step(double dt, double nowSec) {
       if (rMag > maxDisp) {
         const double s = maxDisp / rMag;
         nd.pos.set(nd.restPos.x + rx * s, nd.restPos.y + ry * s, nd.restPos.z + rz * s);
+      }
+      // The rear has one station where the nose has three: its long beams buckle hard and would throw the light
+      // bumper bar and the boot lid's edge up into the air.  A bumper rises only as far as it is pushed in, a lid
+      // tents – it does not fly.
+      if (nd.zone == JBeamZone::RearBumper || i == JB_TRUNK_L || i == JB_TRUNK_C || i == JB_TRUNK_R) {
+        const double pushed = std::sqrt(rx * rx + rz * rz);
+        const double maxLift = (nd.zone == JBeamZone::RearBumper) ? (0.03 + 0.30 * pushed)
+                                                                  : std::min(0.05 + 0.90 * pushed, 0.30 * std::max(1.0, length() / 4.68));
+        if (nd.pos.y - nd.restPos.y > maxLift) {
+          nd.pos.y = nd.restPos.y + maxLift;
+          if (nd.vel.y > 0.0) nd.vel.y = 0.0;
+        }
       }
       nd.pos.x = std::clamp(nd.pos.x, xMin_ - hw * 0.25, xMax_ + hw * 0.25);
       nd.pos.y = std::clamp(nd.pos.y, yMin_ + 0.08, yMax_ + 0.72);

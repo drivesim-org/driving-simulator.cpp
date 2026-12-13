@@ -704,7 +704,12 @@ class Game {
   void openHealth();
   void toggleHealthPanel();
   HealthTelemetry buildHealthTelemetry() const;
-  void openCrashTest();
+  /** The crash test's dialog (`asked`: with these choices instead of the last test's – back from the question before the start). */
+  void openCrashTest(const CrashTestConfig* asked = nullptr);
+  /** How far along the ground a crash test needs something stands in the way (m), or -1: nothing found. */
+  double crashTestBlockedAt(const CrashTestPlan& plan);
+  /** Repair the vehicle, build the test where it stands and begin (after the player has said yes). */
+  void startCrashTest(const CrashTestConfig& cfg);
   void openTuning();
   void applyPlayerTuning();
   void openOffroad();

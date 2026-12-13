@@ -26,7 +26,10 @@ class ExpVehicleRig;
 class VehicleDamageRig;
 
 struct CrashTestConfig {
-  /** 'concreteWall' | 'offsetBarrier' | 'rigidPole' | 'sideTBone' | 'oncomingCar' | 'oncomingTruck' | 'rampWall' | 'fluidBarrels' */
+  /**
+   * 'concreteWall' | 'offsetBarrier' | 'rigidPole' | 'sideTBone' | 'sideTBoneRight' | 'rearEnd' | 'oncomingCar' |
+   * 'oncomingTruck' | 'rampWall' | 'fluidBarrels'
+   */
   std::string obstacle = "concreteWall";
   /** Player vehicle launch speed (km/h, 10..300) */
   double vehicleSpeedKmh = 70.0;
@@ -37,6 +40,21 @@ struct CrashTestConfig {
 };
 
 const std::vector<std::string>& crashTestObstacles();
+
+/** What a crash test with `cfg` does to the place it is started in – for telling the player before it begins. */
+struct CrashTestPlan {
+  /** the vehicle is launched forward (true), or stays where it is and a barrier trolley runs into it (false) */
+  bool vehicleMoves = true;
+  /** where the free ground is needed, seen from the vehicle: 0 = ahead, 1 = to its left, 2 = to its right, 3 = behind */
+  int side = 0;
+  /** how much of it (m), measured from the vehicle's middle */
+  double space = 48.0;
+  /** how far ahead the obstacle stands (m; 0 where the trolley comes to the vehicle) */
+  double obstacleDist = 44.0;
+  /** the speed of what moves (km/h): the vehicle, or the trolley */
+  double speedKmh = 70.0;
+};
+CrashTestPlan crashTestPlan(const CrashTestConfig& cfg);
 
 class CrashTestSession {
  public:
@@ -95,6 +113,9 @@ class CrashTestSession {
   double impactStopPen_ = 0.0;
   double sideTrolleyX_ = -14.0;
   double sideTrolleyVel_ = 0.0;
+  /** which face the trolley strikes: 0 = left, 1 = right, 2 = rear – and the way it rolls, in the world */
+  int trolleyFace_ = 0;
+  double tdx_ = 1.0, tdz_ = 0.0;
   double prevVDist_ = 0.0;
   double prevVLat_ = 0.0;
   double prevObsDist_ = 44.0;

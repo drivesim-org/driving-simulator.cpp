@@ -48,6 +48,7 @@ enum class ImpactGeometry : uint8_t {
   RearEnd = 5,       // rear-end crush into trunk & rear frame rails
   RolloverRoof = 6,  // rollover asymmetric roof pillar collapse
   VehicleHit = 7,    // vehicle-to-vehicle deformable collision
+  LocalContact = 8,  // dent at the contact point along the contact normal (corners, glancing hits, posts from the side or rear)
 };
 
 /** One localized impact event in vehicle-local coordinates (+X right, +Y up, -Z forward). */

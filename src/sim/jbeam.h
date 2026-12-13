@@ -14,6 +14,14 @@
  *    waves for silky slow-motion (F8 0.10x) crumple animation.
  *  - Computes physical wheel camber/toe/offset, per-corner lamp kill/flicker, panel stress
  *    stages, and radiator core rupture directly from structural node plastic displacements.
+ *  - The damage goes where the body was hit: a hit told without its geometry (`ImpactGeometry::Auto`, as the
+ *    scenery collider and the traffic tell it) is sorted by the face its contact normal points into – nose,
+ *    tail, a flank – and everything else (a corner, a glancing blow, a post from the side or from behind) is a
+ *    dent at the contact point along that normal (`LocalContact`).
+ *  - The load path: once the crush zone of the nose or the tail has bottomed out, the rest of the push is carried
+ *    on into the rails and suspension towers, then the firewall, sills and pillars – a little at town speeds, a
+ *    lot on the motorway – and what was bent stays bent after the hit (members and mountings near the damage
+ *    give up their elastic strain when the contact ends).
  */
 #pragma once
 
@@ -195,7 +203,10 @@ class JBeamChassis {
   /** Restore every node, beam, velocity, active wave, and cascade state to exact factory rest. */
   void reset();
 
-  /** Inject a localized impact as a progressive 120-200 ms elastic-plastic crumple wave (zero 1-frame snap). */
+  /**
+   * Inject a localized impact as a progressive 120-200 ms elastic-plastic crumple wave (zero 1-frame snap).
+   * `imp.lx/lz` is the contact on the body, `imp.nx/nz` the way it is pushed in (both in the vehicle's frame).
+   */
   void injectImpact(const LocalImpact& imp);
 
   /** Advance the sub-stepped (1/240 s) elastoplastic buckling solver by `dt` seconds. Returns true if nodes moved. */

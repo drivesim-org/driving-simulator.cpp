@@ -412,9 +412,50 @@ void addStrutBeam(Group& parent, const Vector3& a, const Vector3& b, double w, d
 
 const std::vector<std::string>& crashTestObstacles() {
   static const auto* v = new std::vector<std::string>{
-      "concreteWall", "offsetBarrier", "rigidPole", "sideTBone", "oncomingCar", "oncomingTruck", "rampWall", "fluidBarrels",
+      "concreteWall", "offsetBarrier", "rigidPole", "sideTBone", "sideTBoneRight", "rearEnd",
+      "oncomingCar", "oncomingTruck", "rampWall", "fluidBarrels",
   };
   return *v;
+}
+
+namespace {
+
+/** The barrier trolley comes to the standing vehicle: from the left, from the right, or from behind. */
+bool isTrolleyTest(const std::string& obstacle) {
+  return obstacle == "sideTBone" || obstacle == "sideTBoneRight" || obstacle == "rearEnd";
+}
+
+constexpr double TROLLEY_START = 14.0;
+
+/** How far ahead of the vehicle the obstacle is put: the run-up grows with the speed above 120 km/h. */
+double obstacleDistanceFor(const CrashTestConfig& cfg) {
+  if (isTrolleyTest(cfg.obstacle)) return 0.0;
+  const bool oncoming = (cfg.obstacle == "oncomingCar" || cfg.obstacle == "oncomingTruck");
+  const double speed = std::clamp(cfg.vehicleSpeedKmh, 10.0, 300.0);
+  return (oncoming ? 68.0 : 44.0) + std::max(0.0, (speed - 120.0) / 180.0) * 46.0;
+}
+
+}  // namespace
+
+CrashTestPlan crashTestPlan(const CrashTestConfig& cfg) {
+  CrashTestPlan p;
+  if (isTrolleyTest(cfg.obstacle)) {
+    p.vehicleMoves = false;
+    p.side = cfg.obstacle == "sideTBone" ? 1 : (cfg.obstacle == "sideTBoneRight" ? 2 : 3);
+    p.obstacleDist = 0.0;
+    // (the trolley is 3 m long and starts 14 m away)
+    p.space = TROLLEY_START + 3.0;
+    p.speedKmh = std::clamp(cfg.obstacleSpeedKmh > 1.0 ? cfg.obstacleSpeedKmh : cfg.vehicleSpeedKmh, 15.0, 160.0);
+    return p;
+  }
+  p.vehicleMoves = true;
+  p.side = 0;
+  p.obstacleDist = obstacleDistanceFor(cfg);
+  // (behind a wall or a post a few metres more: the sled and its ballast; an oncoming vehicle is up to 8 m long)
+  const bool oncoming = (cfg.obstacle == "oncomingCar" || cfg.obstacle == "oncomingTruck");
+  p.space = p.obstacleDist + (oncoming ? 8.0 : 4.0);
+  p.speedKmh = std::clamp(cfg.vehicleSpeedKmh, 10.0, 300.0);
+  return p;
 }
 
 CrashTestSession::CrashTestSession() { root->name = "crashtest:arena"; }
@@ -444,12 +485,14 @@ void CrashTestSession::setup(double originX, double originY, double originZ, dou
   rz_ = -std::sin(yaw);
 
   obsOncoming_ = (cfg.obstacle == "oncomingCar" || cfg.obstacle == "oncomingTruck");
-  obsSideTBone_ = (cfg.obstacle == "sideTBone");
+  obsSideTBone_ = isTrolleyTest(cfg.obstacle);
+  trolleyFace_ = cfg.obstacle == "sideTBoneRight" ? 1 : (cfg.obstacle == "rearEnd" ? 2 : 0);
+  // (the way the trolley rolls: to the right, to the left, or forward)
+  tdx_ = trolleyFace_ == 0 ? rx_ : (trolleyFace_ == 1 ? -rx_ : fx_);
+  tdz_ = trolleyFace_ == 0 ? rz_ : (trolleyFace_ == 1 ? -rz_ : fz_);
   // Scale proving-ground runway smoothly for 120..300 km/h hyper-velocity approaches (keeps <=120 km/h exact!)
-  const double baseDist = obsOncoming_ ? 68.0 : (obsSideTBone_ ? 0.0 : 44.0);
-  const double highSpeedExtra = obsSideTBone_ ? 0.0 : std::max(0.0, (config.vehicleSpeedKmh - 120.0) / 180.0) * 46.0;
-  obsDist_ = baseDist + highSpeedExtra;
-  obsLat_ = (cfg.obstacle == "offsetBarrier") ? -0.62 : (cfg.obstacle == "rampWall" ? -0.58 : (obsSideTBone_ ? -14.0 : 0.0));
+  obsDist_ = obstacleDistanceFor(config);
+  obsLat_ = (cfg.obstacle == "offsetBarrier") ? -0.62 : (cfg.obstacle == "rampWall" ? -0.58 : (obsSideTBone_ ? -TROLLEY_START : 0.0));
   obsVel_ = 0.0;
   obsPole_ = (cfg.obstacle == "rigidPole");
   obsRamp_ = (cfg.obstacle == "rampWall");
@@ -680,6 +723,11 @@ void CrashTestSession::buildObstacleVisuals() {
   obstacleObj_->name = "crashtest:obstacle:" + config.obstacle;
   obstacleObj_->position.set(ox_ + fx_ * obsDist_ + rx_ * obsLat_, oy_, oz_ + fz_ * obsDist_ + rz_ * obsLat_);
   obstacleObj_->rotation.y = yaw_;
+  if (obsSideTBone_) {
+    // (the trolley's honeycomb face looks the way it rolls)
+    obstacleObj_->position.set(ox_ - tdx_ * TROLLEY_START, oy_, oz_ - tdz_ * TROLLEY_START);
+    obstacleObj_->rotation.y = yaw_ + (trolleyFace_ == 1 ? PI : (trolleyFace_ == 2 ? PI * 0.5 : 0.0));
+  }
 
   static MaterialPtr concreteMat = makePbrMat(0xd6dadf, 0.88, 0.02, weatheredConcreteTexture());
   static MaterialPtr concreteDarkMat = makePbrMat(0xa6abb2, 0.90, 0.02, weatheredConcreteTexture());
@@ -781,8 +829,8 @@ void CrashTestSession::buildObstacleVisuals() {
     }
     obstacleObj_->add(sledBase, backPlate, ballast, honeycombBlock_, topChevron);
 
-  } else if (config.obstacle == "sideTBone") {
-    // Euro NCAP AE-MDB Moving Side-Impact Deformable Barrier Trolley approaching perpendicular from left flank (-X -> +X)!
+  } else if (obsSideTBone_) {
+    // Euro NCAP AE-MDB Moving Deformable Barrier Trolley: into the left flank (-X -> +X), the right one, or the tail
     obsHalfW_ = 0.85;
     obsHalfL_ = 0.90;
     auto sled = make<Mesh>(boxGeometry(2.25, 0.24, 1.72), galvSteelMat);
@@ -1034,7 +1082,7 @@ void CrashTestSession::launch(Vehicle& v) {
     v.vel = {0.0, 0.0, 0.0};
     v.speed = 0.0;
     const double spdKmh = (config.obstacleSpeedKmh > 1.0) ? config.obstacleSpeedKmh : config.vehicleSpeedKmh;
-    sideTrolleyX_ = -14.0;
+    sideTrolleyX_ = -TROLLEY_START;
     sideTrolleyVel_ = std::clamp(spdKmh, 15.0, 160.0) / 3.6;
     obsLat_ = sideTrolleyX_;
     obsVel_ = 0.0;
@@ -1125,7 +1173,7 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
     }
   }
 
-  // Side T-Bone AE-MDB trolley rolling perpendicular from left flank (-X -> +X)
+  // The AE-MDB trolley rolling at the standing vehicle: into its left flank, its right flank or its tail
   if (obsSideTBone_) {
     if (launched && !impacted && sideTrolleyVel_ > 0.0) {
       sideTrolleyX_ += sideTrolleyVel_ * h;
@@ -1138,17 +1186,20 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
                                                 : std::min(0.0, sideTrolleyVel_ + decel);
     }
     if (obstacleObj_) {
-      obstacleObj_->position.set(ox_ + fx_ * obsDist_ + rx_ * obsLat_, oy_, oz_ + fz_ * obsDist_ + rz_ * obsLat_);
+      obstacleObj_->position.set(ox_ + tdx_ * sideTrolleyX_, oy_, oz_ + tdz_ * sideTrolleyX_);
     }
     if (!hitHandled_) {
       const double dx = v.pos[0] - ox_;
       const double dz = v.pos[2] - oz_;
-      const double vLat = dx * rx_ + dz * rz_;
+      // (where the vehicle is along the trolley's way, and how far its body reaches toward the trolley)
+      const double vAlong = dx * tdx_ + dz * tdz_;
       const double carHalfW = v.spec.width.value_or(1.76) * 0.5;
+      const double carHalfL = v.spec.length.value_or(4.6) * 0.5;
+      const double carReach = trolleyFace_ == 2 ? carHalfL : carHalfW;
       const double carH = std::clamp(v.spec.cgHeight * 2.55, 1.35, 3.60);
       const double trolleyFrontX = sideTrolleyX_ + 1.48;  // leading honeycomb face
-      const double targetLeftX = vLat - carHalfW;
-      if (trolleyFrontX >= targetLeftX - 0.04 && sideTrolleyVel_ > 1.5) {
+      const double targetFace = vAlong - carReach;
+      if (trolleyFrontX >= targetFace - 0.04 && sideTrolleyVel_ > 1.5) {
         impacted = true;
         hitHandled_ = true;
         const double closing = sideTrolleyVel_;
@@ -1157,20 +1208,35 @@ std::vector<LocalImpact> CrashTestSession::step(Vehicle& v, double dt, std::vect
         const double massRatio = trolleyMass / (vehMass + trolleyMass);
         const double dv = closing * massRatio;
         const double j = vehMass * dv * 1.15;
-        const double wx = v.pos[0] - rx_ * carHalfW;
-        const double wz = v.pos[2] - rz_ * carHalfW;
-        v.applyImpulse(wx, v.pos[1] + carH * 0.42, wz, rx_ * j, 0.0, rz_ * j);
-        v.angVel[2] -= std::min(3.2, dv * 0.22);
+        const double wx = v.pos[0] - tdx_ * carReach;
+        const double wz = v.pos[2] - tdz_ * carReach;
+        if (trolleyFace_ == 2) {
+          // (shunted from behind, at the height of the middle of the vehicle's mass: it is pushed on, not rolled)
+          v.applyImpulse(wx, v.pos[1], wz, tdx_ * j, 0.0, tdz_ * j);
+        } else {
+          v.applyImpulse(wx, v.pos[1] + carH * 0.42, wz, tdx_ * j, 0.0, tdz_ * j);
+          v.angVel[2] += (trolleyFace_ == 0 ? -1.0 : 1.0) * std::min(3.2, dv * 0.22);
+        }
         sideTrolleyVel_ *= 0.22;
         if (honeycombBlock_) {
           honeycombBlock_->scale.x = std::clamp(1.0 - closing / 32.0, 0.35, 0.85);
         }
-        hits.push_back(LocalImpact{
-            .lx = -carHalfW, .ly = std::min(1.05, carH * 0.46), .lz = 0.05,
-            .nx = 1.0, .ny = 0.0, .nz = 0.0,
-            .speed = closing, .impulse = j, .pole = false, .roof = false,
-            .geometry = ImpactGeometry::SideTBone, .contactWidth = 1.55,
-        });
+        if (trolleyFace_ == 2) {
+          hits.push_back(LocalImpact{
+              .lx = 0.0, .ly = 0.58, .lz = carHalfL - 0.12,
+              .nx = 0.0, .ny = 0.0, .nz = -1.0,
+              .speed = closing, .impulse = j, .pole = false, .roof = false,
+              .geometry = ImpactGeometry::RearEnd, .contactWidth = 0.85,
+          });
+        } else {
+          const double sideSign = trolleyFace_ == 0 ? -1.0 : 1.0;
+          hits.push_back(LocalImpact{
+              .lx = sideSign * carHalfW, .ly = std::min(1.05, carH * 0.46), .lz = 0.05,
+              .nx = -sideSign, .ny = 0.0, .nz = 0.0,
+              .speed = closing, .impulse = j, .pole = false, .roof = false,
+              .geometry = ImpactGeometry::SideTBone, .contactWidth = 1.55,
+          });
+        }
       }
     }
     return hits;

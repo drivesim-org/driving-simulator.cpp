@@ -1134,39 +1134,29 @@ void Game::toggleHealthPanel() {
   if (audio) audio->click("tick");
 }
 
-void Game::openCrashTest() {
+void Game::openCrashTest(const CrashTestConfig* asked) {
   if (!crashTest) crashTest = std::make_unique<CrashTestSession>();
-  const CrashTestConfig cur = crashTest->config;
+  const CrashTestConfig cur = asked ? *asked : crashTest->config;
   const bool running = crashTest->active;
   hud->showCrashTest(
       cur.obstacle, cur.vehicleSpeedKmh, cur.obstacleSpeedKmh, running,
       [this](std::string obstacle, double vehSpd, double obsSpd) {
-        if (!crashTest) crashTest = std::make_unique<CrashTestSession>();
-        if (!crashTestWorldAdded && app.scene) {
-          app.scene->add(crashTest->root);
-          crashTestWorldAdded = true;
-        }
-        repairVehicle();
+        // not at once: first what is going to happen, and whether the vehicle stands well for it
         CrashTestConfig cfg;
         cfg.obstacle = std::move(obstacle);
         cfg.vehicleSpeedKmh = vehSpd;
         cfg.obstacleSpeedKmh = obsSpd;
         cfg.timeScale = 1.0;
-        double ox = lastGood.x, oy = lastGood.y, oz = lastGood.z, yaw = lastGood.yaw;
-        if (vehicle) {
-          vehicle->getModelPosition(mpos.data());
-          ox = mpos[0];
-          oy = mpos[1];
-          oz = mpos[2];
-          yaw = vehicle->yaw;
-        }
-        crashTest->setup(ox, oy, oz, yaw, cfg);
-        if (vehicle) {
-          crashTest->launch(*vehicle);
-          input->c.handbrake = 0;
-          input->c.gear = 1;
-        }
-        resume();
+        const CrashTestPlan plan = crashTestPlan(cfg);
+        Hud::CrashTestBrief brief;
+        brief.obstacle = cfg.obstacle;
+        brief.vehicleMoves = plan.vehicleMoves;
+        brief.speedKmh = plan.speedKmh;
+        brief.obstacleDist = plan.obstacleDist;
+        brief.space = plan.space;
+        brief.blockedAt = crashTestBlockedAt(plan);
+        hud->showCrashTestConfirm(
+            brief, [this, cfg] { startCrashTest(cfg); }, [this] { resume(); }, [this, cfg] { openCrashTest(&cfg); });
       },
       [this] {
         if (crashTest) crashTest->stop();
@@ -1174,6 +1164,49 @@ void Game::openCrashTest() {
         resume();
       },
       [this] { hud->showPause(); });
+}
+
+double Game::crashTestBlockedAt(const CrashTestPlan& plan) {
+  if (!vehicle || !collider) return -1;
+  std::array<double, 3> at{};
+  vehicle->getModelPosition(at.data());
+  const double yaw = vehicle->yaw;
+  const double fx = -std::sin(yaw), fz = -std::cos(yaw);
+  const double rx = std::cos(yaw), rz = -std::sin(yaw);
+  // (the way the ground is needed: ahead, to the left, to the right, behind)
+  const double dx = plan.side == 0 ? fx : (plan.side == 1 ? -rx : (plan.side == 2 ? rx : -fx));
+  const double dz = plan.side == 0 ? fz : (plan.side == 1 ? -rz : (plan.side == 2 ? rz : -fz));
+  // where the vehicle stands now is not asked: it is there already, however near a kerb or a wall
+  for (double d = 2.0; d <= plan.space; d += 1.0) {
+    const double x = at[0] + dx * d, z = at[2] + dz * d;
+    const double gy = groundHeight(x, z);
+    if (collider->blocked(x, std::isfinite(gy) ? gy : at[1], z, yaw, 0.1)) return d;
+  }
+  return -1;
+}
+
+void Game::startCrashTest(const CrashTestConfig& cfg) {
+  if (!crashTest) crashTest = std::make_unique<CrashTestSession>();
+  if (!crashTestWorldAdded && app.scene) {
+    app.scene->add(crashTest->root);
+    crashTestWorldAdded = true;
+  }
+  repairVehicle();
+  double ox = lastGood.x, oy = lastGood.y, oz = lastGood.z, yaw = lastGood.yaw;
+  if (vehicle) {
+    vehicle->getModelPosition(mpos.data());
+    ox = mpos[0];
+    oy = mpos[1];
+    oz = mpos[2];
+    yaw = vehicle->yaw;
+  }
+  crashTest->setup(ox, oy, oz, yaw, cfg);
+  if (vehicle) {
+    crashTest->launch(*vehicle);
+    input->c.handbrake = 0;
+    input->c.gear = 1;
+  }
+  resume();
 }
 
 void Game::openTuning() {
@@ -1780,6 +1813,42 @@ void Game::stepDrive(double dt) {
   const bool applyHealth = wearActive && !aircraft && !tram && def->kind != "pedestrian" && !settings.arcadeDrive;
   healthModCache = vehicleHealth.modifiers();
   v.healthMod = applyHealth ? &healthModCache : nullptr;
+  // A hit that the scenery collider does not know of (another vehicle, a tram): where the body was touched – the
+  // point of its outline nearest to (towardX, towardZ), or without such a place the one the push (nx, nz) comes
+  // from – and how fast the two closed.
+  const auto softBodyHit = [&](double nx, double nz, double closing, const double* towardX, const double* towardZ) {
+    if (!jbeamActive || !damageRig || aircraft || tram || def->kind == "pedestrian" || closing < 2.2) return;
+    const double vLen = v.spec.length.value_or(4.65);
+    const double vWid = v.spec.width.value_or(1.76);
+    const double hl = vLen * 0.5, hw = vWid * 0.5;
+    const Quaternion qCar(v.quat[0], v.quat[1], v.quat[2], v.quat[3]);
+    const Quaternion invQ = qCar.clone().conjugate();
+    v.getModelPosition(mpos.data());
+    const Vector3 carPos(mpos[0], mpos[1], mpos[2]);
+    Vector3 ln(nx, 0.0, nz);
+    ln.applyQuaternion(invQ);
+    ln.y = 0.0;
+    if (ln.lengthSq() < 1e-8) return;
+    ln.normalize();
+    Vector3 lp;
+    if (towardX && towardZ) {
+      lp.set(*towardX - carPos.x, 0.0, *towardZ - carPos.z);
+      lp.applyQuaternion(invQ);
+      lp.x = std::clamp(lp.x, -hw, hw);
+      lp.z = std::clamp(lp.z, -hl, hl);
+    } else {
+      const double reach = 1.0 / std::max(std::abs(ln.x) / hw, std::abs(ln.z) / hl);
+      lp.set(-ln.x * reach, 0.0, -ln.z * reach);
+    }
+    const LocalImpact li{.lx = lp.x, .ly = 0.55, .lz = lp.z, .nx = ln.x, .ny = 0.0, .nz = ln.z, .speed = closing,
+                         .impulse = v.spec.mass * closing, .pole = false, .roof = false, .contactWidth = 0.85};
+    int paintHex = 0xf4f4f0;
+    if (const auto* pc = dynamic_cast<const PlayerCar*>(&curModel)) paintHex = pc->exterior.paint->color.getHex();
+    coolingRepairedSinceImpact = false;
+    tyresRepairedSinceImpact = false;
+    vehicleHealth.applyImpact(li, vLen, vWid, def->model == "car" ? 1.46 : 2.6);
+    damageRig->onImpact(li, vehicleHealth, carPos, qCar, Vector3(v.vel[0], v.vel[1], v.vel[2]), paintHex);
+  };
 
   acc = std::min(acc + effDt, 0.1);
   bool stalled = false;
@@ -2056,16 +2125,30 @@ void Game::stepDrive(double dt) {
     if (closing < 0) {
       v.applyImpulse(v.pos[0], v.pos[1], v.pos[2], -tram->nx * closing * v.spec.mass * 1.15, 0, -tram->nz * closing * v.spec.mass * 1.15);
       impact = std::max(impact, -closing);
+      if (!away) softBodyHit(tram->nx, tram->nz, -closing, nullptr, nullptr);
     }
   }
+  // (a car of the traffic that ran into the player: it stands still by the time its contact is told – what it
+  // brought is in the collision told just before)
+  const TrafficCar* struckBy = nullptr;
+  double struckSpeed = 0;
   for (const TrafficEvent& ev : traffic->events) {
     if (ev.type == "collision") {
+      struckBy = ev.car;
+      struckSpeed = std::max(0.0, ev.speed - std::abs(player.speed));
       if (soundscape300) soundscape300->playImpact(std::max(8.0, std::abs(v.speed)), vehicleHealth.windscreenCrack > 0.05, vehicleHealth.fluidLeakCoolant);
       audio->click("crash");
     } else if (ev.type == "contact") {
       // out of the other vehicle by the shortest way, and no more speed into it (a little bounce): it is solid
       v.translate(ev.nx * (ev.depth + 0.02), 0, ev.nz * (ev.depth + 0.02));
       const double vn = v.vel[0] * ev.nx + v.vel[2] * ev.nz;
+      // the bodywork takes it as well: dented where the other vehicle is
+      if (ev.car && !ev.ped && !away) {
+        const double closing = std::max(-vn, ev.car == struckBy ? struckSpeed * 0.8 : 0.0);
+        const EasedPose* at = ev.car->drawn ? &*ev.car->drawn : nullptr;
+        const double ox = at ? at->x : ev.car->x, oz = at ? at->z : ev.car->z;
+        softBodyHit(ev.nx, ev.nz, closing, &ox, &oz);
+      }
       if (vn < 0) v.applyImpulse(v.pos[0], v.pos[1], v.pos[2], -ev.nx * vn * v.spec.mass * 1.2, 0, -ev.nz * vn * v.spec.mass * 1.2);
       // (somebody on foot run into: a thud – 2.1.2)
       if (ev.ped && ev.speed > 1.2) audio->click("bump");

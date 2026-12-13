@@ -374,6 +374,26 @@ class Hud {
   void showCrashTest(std::string obstacle, double vehSpeedKmh, double obsSpeedKmh, bool running,
                      std::function<void(std::string, double, double)> launch, std::function<void()> stop, std::function<void()> back);
 
+  /** What the player is told before a crash test begins (game/crashtest.h: crashTestPlan, and what stands in the way). */
+  struct CrashTestBrief {
+    std::string obstacle;
+    /** the vehicle is launched (true), or stands and is run into (false) */
+    bool vehicleMoves = true;
+    double speedKmh = 70;
+    /** how far ahead the obstacle is put (m) */
+    double obstacleDist = 44;
+    /** the free ground the test needs (m) */
+    double space = 48;
+    /** something stands in that ground, this far away (m); < 0: nothing was found */
+    double blockedAt = -1;
+  };
+  /**
+   * Asked before a crash test begins: what will happen, how much room it takes and whether something is in the
+   * way – and then: start, or put the vehicle another way round first (`reposition`: back into the drive).
+   */
+  void showCrashTestConfirm(const CrashTestBrief& brief, std::function<void()> go, std::function<void()> reposition,
+                            std::function<void()> back);
+
   /** 3.0.0 (Pillar 10): Interactive Vehicle Tuning Garage (W8 4.0L swap, ECU stages, spoiler, widebody, low-profile alloys, diffuser, exhaust, coilovers, paint, emblems). */
   using EmblemUploadFn = std::function<Task<std::string>(Bytes bytes, std::string filename, std::string mime)>;
   EmblemUploadFn onUploadEmblem2d;
