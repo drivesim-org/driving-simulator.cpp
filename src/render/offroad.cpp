@@ -1,4 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/*
+ * OffroadRenderer -- Deformable Mud, Snow & Frozen-River 3D Render Pipeline
+ * =============================================================================
+ *
+ * PIPELINE ROLE & CALLERS
+ *   Bridges sim/offroad (OffroadSession, OffroadTerrain, WinchState,
+ *   FracturedIceSlab, OffroadSprayEvent) to engine/ scene nodes under root
+ *   ("offroad:world"). Driven by Game in src/game/game_drive.cpp:
+ *   Game::openOffroad() calls build(), stashCrewRoot(), and attachRig(); each
+ *   physics tick calls update() to sync terrain, puddles, ice, saplings, winch,
+ *   wakes, clods, and spray before syncRig() drives wheels/flex/squish/coating;
+ *   Game::stopSpecialModes() calls restoreCrewRoot(), detachRig(), and clear().
+ *
+ * TERRAIN MESH ARCHITECTURE & RENDERER INDEX CONTRACT
+ *   - Coarse terrain (terrainGeo_): 128x128 grid (CELL_M = 1.5 m, 192x192 m)
+ *     plus 6-ring, 72-sector horizonSkirt (+380 m). syncTerrainMesh() updates
+ *     [dirtyX0..X1] x [dirtyZ0..Z1] for position, normal, color, and aSplat
+ *     (wet, snow, mud, ice); outer fragments inside uClipInnerR discard.
+ *   - 15 cm voxel clipmap (clipGeo_): circular disk (CLIP_RAD = 76, 22.8 m dia,
+ *     ~36k tris, 1 draw call) displaced from voxelCols (256x256 sliding window
+ *     over 16x16 m sparse LRU chunks). An 18-cell (2.7 m) smoothstep morph ring
+ *     blends height, normals, and masks into coarseSurfaceY(). Rebuilds fully
+ *     on voxelWindowVersion change, voxelFullDirty, or >= 10-cell focus drift;
+ *     otherwise refreshes only the 1-cell-padded voxel dirty rectangle.
+ *   - Renderer index mutation contract: dynamic meshes preallocate fixed-size
+ *     setDynamic() buffers once, mutate f32/u32 in place, and call needsUpdate()
+ *     + setDrawRange(). rutPuddleGeo_->index keeps one permanent AttrPtr (never
+ *     replaced) because Renderer::layoutOf() hashes g.index.get() into
+ *     cachedLayoutKey_; in-place u32 writes + needsUpdate() re-upload
+ *     GL_ELEMENT_ARRAY_BUFFER cleanly without rebuilding the VAO.
+ *
+ * BIOME, ICE, PARTICLE, SAPLING & WINCH SUBSYSTEMS
+ *   - PBR & treads: 4-layer diffuse/normal/roughness splatting matched 1:1 on
+ *     clipmap and outer mesh; aVoxel (rut, waterFill, tread, treadAngle) drives
+ *     wet capillary mud rims, glossy walls, snow tracks, and V-chevron lug AO
+ *     + normal relief (fsOrTreadGrad).
+ *   - Water & ice: flat groundwater-leveled rut puddles, 72x72 flowing water,
+ *     2D wading V-wake/ripple pool (MAX_WAKES = 96), bobbing floes (<= 84), and
+ *     3D extruded Voronoi ice slabs (MAX_ICE_SLABS = 72 x 192 verts, 1 draw).
+ *   - Debris, saplings & winch: instanced 3D mud clods (MAX_CLODS = 224, off on
+ *     snow/ice/water) + 256 feathered spray/snow/splash sprites; bendable
+ *     uprooting saplings with root balls; 16-segment catenary steel winch cable
+ *     with overload-pulsing choker ring and reachable-anchor preview torus.
+ *
+ * PERFORMANCE, MEMORY & ASSET BUDGETS
+ *   offroadPbrBank() loads 7 Poly Haven triplets (mud, shoulder, grass, gravel,
+ *   snow, rock, wood) via patch::Assets/AssetModels then local 1K/2K caches.
+ *   CC0 forest (220 trees: shadow LOD0 < 26 m, shadowless LOD1; 64 shrubs),
+ *   boulders, logs, bog reeds (210-640, shadowless for Iris Xe), bridges, and
+ *   stations are GPU-instanced. High/Ultra/No Mercy (non-low presets) mount
+ *   Blender GLBs via ExpVehicleRig with zero primitive fallback; rigFallback_
+ *   is reserved strictly for Low mode or transient GLB streaming.
+ */
 #include "render/offroad.h"
 
 #include <algorithm>
@@ -2058,6 +2111,24 @@ void OffroadRenderer::buildClipmap(OffroadTerrain& t) {
   root->add(rutPuddleMesh_);
 }
 
+/*
+ * Synchronizes the near-field 15 cm voxel clipmap disk and its paired rut-puddle
+ * layer around (focusX, focusZ):
+ *   1. Rebuild scope: snaps clipCenterIx_/Iz_ and updates uClipCenter_ on force,
+ *      voxelWindowVersion changes, voxelFullDirty, or >= 10-cell (1.5 m) drift;
+ *      otherwise walks only the 1-cell-padded voxel dirty rect so central
+ *      finite-difference normals remain continuous across dirty boundaries.
+ *   2. Outer morph ring: across the 18-cell (2.7 m) feather zone, cv.morph
+ *      smoothly blends voxel elevation, 15 cm vs coarse normals, and rut/berm/
+ *      water/tread weights into coarseSurfaceY() (with an 8 mm rim tuck above
+ *      morph 0.85 to seal gaps); intact ice columns clamp iceInt >= 0.74 so
+ *      fracture edges stay crisp blue-white rather than bleeding riverbed tint.
+ *   3. Flat puddle leveling & VAO-safe index compaction: dry vertices adjacent
+ *      to wet cells (>= 0.012 m) inherit their neighbors' mean waterline so
+ *      puddle quads stay dead-flat and slice cleanly into 3D mud rut walls.
+ *      Active quads (maxFill >= 0.015 m) compact directly into rutPuddleGeo_->
+ *      index->u32 in place + needsUpdate() + setDrawRange(), keeping VAO intact.
+ */
 void OffroadRenderer::syncClipmap(OffroadTerrain& t, double focusX, double focusZ, bool force) {
   if (!clipGeo_ || !t.voxelReady) return;
   const int targetIx = static_cast<int>(std::floor(focusX / OffroadTerrain::VOXEL_CELL_M + 0.5));
@@ -2503,6 +2574,23 @@ void OffroadRenderer::buildFracturedIce(double waterY) {
   root->add(fracturedIceMesh_);
 }
 
+/*
+ * Rebuilds the single-draw-call non-indexed vertex stream for all dynamically
+ * fractured 3D Voronoi river ice slabs whenever t.iceSlabsDirty is raised:
+ *   - Fixed capacity: preallocated to MAX_ICE_SLABS * 192 verts (72 * 192).
+ *     Each convex polygon edge emits 18 verts (top cap tri, 2-tri bevel lip,
+ *     2-tri vertical fracture wall, bottom cap tri), so an 8-gon slab uses at
+ *     most 144 verts without reallocating GPU buffers.
+ *   - 4-band vertical profile: transforms local CCW slab vertices via rigid-body
+ *     Euler(pitch, yaw, roll, YXZ) + Matrix3 normal matrix across hTop (+T/2,
+ *     with deterministic chipped edge inset chipA/chipB in [0.865, 0.935]),
+ *     45-degree bevel ledge hBev = hTop - min(0.032, 0.22 * T), and flared
+ *     1.04x submerged base hBot (-T/2).
+ *   - Shader coupling: normal.y drives vIceSideMask/vIceBevelMask in
+ *     makeFracturedIceMaterial(), arc-length UVs (u0..u1) map granite fracture
+ *     normals onto vertical walls, subDim (0.72) darkens submerged slabs, and
+ *     uIceWaterY_ shifts waterline wetness before setDrawRange(0, vIdx).
+ */
 void OffroadRenderer::syncFracturedIce(OffroadTerrain& t) {
   if (!fracturedIceGeo_ || !fracturedIceMesh_) return;
   if (!t.iceSlabsDirty) return;

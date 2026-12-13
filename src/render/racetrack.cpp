@@ -1,4 +1,59 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/*
+ * RaceTrackRenderer -- 3D Nuerburgring GP + Nordschleife & Drift Render Pipeline
+ * =============================================================================
+ *
+ * PIPELINE ROLE & CALLERS
+ *   Pillar 9 3D circuit renderer under root ("racing:nuerburgring") for Circuit
+ *   and Drift modes (RaceKind::Circuit, RaceKind::Drift). Builds Poly Haven PBR
+ *   track ribbons (asphalt + racing groove, Caracciola-Karussell banked concrete
+ *   slabs, FIA runoffs, gravel traps, beveled red/white kerbs), Thrie-Beam Armco
+ *   barriers, tire walls, 150/100/50 m braking boards, Streckenposten marshal
+ *   posts, horizon Eifel terrain + instanced woodland, Start/Finish complex
+ *   (truss gantry, LED timing board, 5 hooded F1/GT start light pods + glow
+ *   halos, 8-tier grandstand, 8-bay pit building, Race Control Tower), AI
+ *   rivals, live skid marks, and smoke. Driven by Game (src/game/game_drive.cpp):
+ *   openRacing() mounts root, starts RacingSession +95 m above lastGood, calls
+ *   build(); PHYS_DT ticks run racing->step() + update(); stopSpecialModes()
+ *   calls clear(). setPolyHavenDir() overrides native local PBR cache paths.
+ *
+ * SPLINE PARAMETERIZATION, BANKING, COORDINATES & FLOATING-ORIGIN ALIGNMENT
+ *   - Spline & frame: consumes NuerburgringTrack::build() (sim/racing.cpp: 30
+ *     Catmull-Rom points x SUB = 14 = 420 stations, ~3.2 km, 12.0 m width, 3
+ *     sectors). Right-handed Y-up metres: forward tangent (tx, tz) is (0, -1) at
+ *     s = 0 (-Z), right (rx, rz) = (-tz, tx) (lat < 0 left, > 0 right), yaw =
+ *     atan2(-tx, -tz); StripBuf::quad() enforces +Y upward face winding.
+ *   - Banking & elevation: trackPointAt(s, lat, yOff) queries shared surfaceY()
+ *     pivoted at REF_LAT = -1.6 m -- Karussell inner concrete [-hw, +0.4 m]
+ *     banks at sin(bankRad) (up to 16.5 deg), splitting at SPLIT_LAT = +0.4 m
+ *     onto outer asphalt [+0.4 m, +hw] at sin(bankRad * 0.24), clamping bLat
+ *     outside [-hw, +hw] so outer kerbs, gravel, and Armco step cleanly.
+ *   - Floating-origin alignment: root keeps identity while Renderer subtracts
+ *     its 500 m camera-snapped origin in relativeModel()/viewRel. Local-origin
+ *     subtrees (startComplex, marshalPosts, brakingBoards, botCars_) and
+ *     InstancedMesh transforms retain double translations before origin shift;
+ *     baked ribbon/terrain/effect buffers cast world coords to float32, while
+ *     sampleEifel() evaluates hill waves relative to (originX, originZ).
+ *
+ * MATERIAL, BATCHING, INSTANCING & LOD STRUCTURE
+ *   loadRtPolyHavenPbr() resolves patch::Assets/AssetModels (polyhaven:<slug>),
+ *   native 1K/2K caches, then 256x256 tileable FBM fallbacks. makeNormalMappedPhong()
+ *   adds derivative TBN (fsRtTangentFrame), dual-scale anti-tiling (or Karussell
+ *   slab joints), and roughness-modulated specular. Static batching: 6 StripBuf
+ *   track meshes + 1 Armco + 1 128x128 terrain; InstancedMesh pools for posts,
+ *   2x3 tire walls, and Eifel forest (CC0 GLBs tree_conifer/broadleaf/oak/birch
+ *   + SSS foliage, else 4-draw procedural). Dynamic pools: 720-quad skidMesh_
+ *   (order 2), 280-slot smokePoints_ (order 3), 768x128 timing board (>= 0.22 s);
+ *   botCars_ swap Blender GLBs (passat3bg/golf4/bora/e39/a4) via pickLod().
+ *
+ * SIMULATION, COLLISION & SURFACE-GRIP SYNCHRONIZATION
+ *   Game::driveGround() and groundHeight() delegate to NuerburgringTrack::sample()
+ *   while racing->active. Rendered lateral spans match project()/sample() 1:1
+ *   (asphalt grip 1.09, Karussell concrete 0.97 + 3.6 m rumble, kerbs 0.92,
+ *   gravel 0.48 / rolling 5.4, grass 0.56, banked normals); grid boxes mirror
+ *   gridPose(). update() projects grade (b.s +/- 2.0 m) + surfaceBankAt() by
+ *   heading delta dy into bot Euler::YXZ; skid/smoke read WheelState + drift.
+ */
 #include "render/racetrack.h"
 
 #include <algorithm>
@@ -1374,6 +1429,24 @@ void RaceTrackRenderer::build(const RacingSession& session) {
   buildSmokePool();
 }
 
+/*
+ * Transverse Track-Ribbon Tessellation, Karussell Split & Kerb Subdivision
+ *   - Asphalt & racing groove: regular segments subdivide [-hw, +hw] into
+ *     ASPH_STRIPS = 10 transverse quads so vertex-shaded rubber groove
+ *     (racingLineLat, +/- 0.78 m dual tire tracks), curvature-jump braking skids
+ *     (lookahead i + 4 / i + 5), and apex darkening interpolate smoothly.
+ *   - Caracciola-Karussell banking split: whenever s0/s1.concreteInner is set,
+ *     the cross-section splits at SPLIT = +0.4 m (matching NuerburgringTrack::
+ *     surfaceY() and project() in sim/racing.cpp) into 4 banked concrete trough
+ *     strips [-hw, +0.4 m], a 0.32 m raised white rim lip, and 4 outer asphalt
+ *     bypass strips [+0.4 m, +hw].
+ *   - Vertical yOff depth budget (above the -0.52/-0.18 m Eifel terrain dip):
+ *     gravel (-0.095..-0.025 m) < green runoff (-0.025..-0.010 m) < asphalt
+ *     (+0.012 m) < Karussell concrete (+0.016 m) < edge/grid/rim lines
+ *     (+0.028..+0.036 m, polygonOffset -1/-2), eliminating coplanar z-fighting.
+ *   - Beveled kerbs: station spans (~8-9 m) resample via track.atArc() into
+ *     ~2.25 m red/white blocks, each extruding 3 facets (-0.015/+0.090/+0.016 m).
+ */
 void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
   const auto& samples = track.samples;
   const size_t M = samples.size();
@@ -1589,6 +1662,23 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
   addLayer(lines, lambert({.color = Color(0xffffff), .vertexColors = true, .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -2}), "racing:lines");
 }
 
+/*
+ * Thrie-Beam Armco Extrusion, Banking-Aligned Posts & Sightline Markers
+ *   - Corrugated Armco sweep: extrudes a 9-point (8-segment, y = 0.24..1.03 m)
+ *     triple-wave steel profile at side * (hw + 8.05 m) via trackPointAt(),
+ *     inheriting clamped edge height from surfaceY(). Right-hand quads (side > 0)
+ *     flip vertex order (b, a, d, c) so normals always face inward toward the
+ *     track, with alternating crest/valley vertex shading (0.99 / 0.76).
+ *   - Pit-lane opening: both the Armco ribbon and instanced I-beam/catch-fence
+ *     posts skip side > 0 for s < 36.0 || s > totalLength - 66.0, matching the
+ *     pit apron and concrete pit wall erected in buildStartComplex().
+ *   - Banking & curvature placement: I-beam posts (3.5 m) and high-risk catch-
+ *     fence posts (7.0 m) roll by surfaceBankAt(st, side * hw); 2x3 alternating
+ *     red/white tire stacks line outer corner walls (|curvature| >= 0.0050 or
+ *     concreteInner); 150/100/50 m braking boards anchor to curvature-onset
+ *     entries (>= 0.0085, >= 175 m apart, T1 fallback at 210 m) on the outside
+ *     sightline while skipping banked Karussell arcs (|bankRad| > 0.08).
+ */
 void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) {
   const auto& samples = track.samples;
   const size_t M = samples.size();

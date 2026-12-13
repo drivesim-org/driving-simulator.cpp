@@ -1,5 +1,58 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** The page view's layout (pagelayout.h), and the markup of an innerHTML (pagetree.h). */
+/*
+ * Native HTML/CSS layout engine (`fs::pageview`)
+ *
+ * Pipeline role & callers:
+ *   Browser-less layout engine powering the `fahrsim-sdl` desktop/Android UI
+ *   overlay and native tests (`pageview.cpp`: `paint()`, `layoutNow()`). The host
+ *   snapshots `dom::tree` into `RNode` trees (`parseMarkup` handles `innerHTML` and
+ *   keeps `<svg>` markup verbatim), cascades UA + site CSS (`Sheets::compute()`),
+ *   builds a normalized `Box` tree (`build()`), runs `layout()`, and paints via the
+ *   native 2D canvas. `layout()` runs a single-threaded, non-reentrant four-phase
+ *   pass (binding file-scoped `Env* E`): (1) reset cached `minW`/`maxW` and parent
+ *   links, (2) in-flow `layoutBox(root, ...)`, (3) `layoutAbsolute` (depth <= 200),
+ *   and (4) top-down `placeAll` (page coords, clips, transforms, opacity, inlines).
+ *
+ * Box-tree normalization & supported CSS layout modes:
+ *   - Box tree (`build`, `addKids`, `fixKids`): expands `::before`/`::after` boxes
+ *     (with `\x01` `counter()` index substitution), flattens `display: contents`,
+ *     hides closed `<details>` beyond `<summary>`, and wraps mixed inline/block
+ *     runs or flex/grid text runs in `Box::Anonymous` blocks.
+ *   - Sizing (`intrinsicWidths`, `intrinsic`): memoized border-box `minW`/`maxW`,
+ *     `border-box`, `aspect-ratio`, min/max clamps, replaced `img`/`canvas`/`svg`/UI
+ *     controls, and `min-height` growth re-layout for auto-height flex/grid boxes.
+ *   - Block flow (`layoutBlocks`): adjacent-sibling vertical margin collapse (no
+ *     parent/child collapse), horizontal `margin: auto`, RTL, static-pos capture.
+ *   - Inline & lines (`layoutInline`, `flatten`, `words`): `white-space` modes,
+ *     `text-transform`, CJK breaks (`0xe3..0xe9`), `break-anywhere` UTF-8 splitting,
+ *     `vertical-align`, `text-align`, `ellipsis`, `-webkit-line-clamp`, UAX #9 bidi.
+ *   - Flexbox (`layoutFlex`): `row`/`column`, wrap, reverse+RTL, `order`, `gap`,
+ *     auto min-main, 6-round grow/shrink freeze solver, auto margins, cross stretch.
+ *   - CSS Grid (`layoutGrid`): `repeat(auto-fill, minmax())`, named `areas`,
+ *     explicit/negative lines & spans, 4-round `fr` solver, `auto` track sizing,
+ *     definite-height row distribution, item alignment, and RTL column mirroring.
+ *   - Positioning, transforms & scrolling (`layoutAbsolute`, `placeAll`): `absolute`
+ *     (nearest positioned/transformed ancestor), `fixed` (viewport; resets clips
+ *     and transforms), `relative` offsets (`sticky` is static; no floats/tables),
+ *     center-pivot 2D `Affine` with `%` translate, `Env::scroll`, `Box::Clip` stacks.
+ *
+ * Box-model writeback contract (`dom_native`):
+ *   After `layout()`, `pageview.cpp` extends scroller `contentW`/`contentH`, maps
+ *   `(ax, ay)` through `Box::m`, scales `(w, h)` by matrix column norms, computes
+ *   `scrollWidth`/`scrollHeight` as `max(paddingBox, contentBox + padding)`, and
+ *   calls `dom::tree::placed()` (skipping the 3D `#view` handle) so `dom_native.cpp`
+ *   answers `getBoundingClientRect`, `clientWidth`, and `scrollHeight` accurately.
+ *
+ * Text measurement, HarfBuzz shaping & font fallback invariants:
+ *   Advance widths route through `Env::measure(st.font(), text)` -> cached 1x1
+ *   `Ctx2D::measureText` -> `canvas_fonts.h` (HarfBuzz shaping for Latin, Arabic,
+ *   Devanagari, Bengali via bundled Noto/Roboto fonts plus system CJK fallback).
+ *   `measure()` adds `letterSpacing` per UTF-8 code point; line ascent/descent use
+ *   fixed `0.93 * fontSize` and `0.25 * fontSize` ratios. `bidiLevels` (`bidi.h`,
+ *   SheenBidi) runs per paragraph with `U+FFFC` atom placeholders, and `reorderLine`
+ *   applies rule L2 visually while preserving `Frag::level` for RTL canvas painting.
+ */
 #include "platform/native/pagelayout.h"
 
 #include "platform/native/bidi.h"
@@ -1484,6 +1537,25 @@ struct FlexItem {
   bool autoMarginStart = false, autoMarginEnd = false, autoCrossStart = false, autoCrossEnd = false;
 };
 
+/*
+ * CSS Flexbox solver (`layoutFlex`):
+ *   1. Collect in-flow items (recording out-of-flow static origins) and stably sort
+ *      by `order`, preserving DOM order on ties.
+ *   2. Compute each item's flex base size (`flex-basis` -> main `width`/`height` ->
+ *      intrinsic `outerMax` for rows, or trial `layoutBox` for columns) and main
+ *      min/max clamps (`min-width`/`min-height: auto` uses content min-size unless
+ *      overflow scrolls/clips), yielding hypothetical main size `hyp`.
+ *   3. Partition into flex lines on `hyp` + gaps when `flexWrap` is enabled, then
+ *      resolve flexible main lengths in up to 6 freeze-and-redistribute rounds
+ *      (`flex-grow`, preserving partial distribution when `growSum < 1`, and
+ *      `flex-shrink` weighted by `flexShrink * base`), clamping and freezing items
+ *      that hit `[minMain, maxMain]`.
+ *   4. Run cross-axis `layoutBox` sizing, apply single-line definite-cross override
+ *      and multi-line `align-content`, re-layout row items stretched by > 0.5 px,
+ *      then position items: main auto-margins consume free space before
+ *      `justify-content`, `flexReverse != (row && rtl)` mirrors the main axis, and
+ *      cross auto-margins override `align-self`/`align-items`.
+ */
 double layoutFlex(Box& b, double width, double definiteH, double cbH) {
   const Style& st = *b.st;
   const bool row = !st.flexColumn;
@@ -1738,6 +1810,25 @@ double layoutFlex(Box& b, double width, double definiteH, double cbH) {
 
 // -- grid --
 
+/*
+ * CSS Grid solver (`layoutGrid`):
+ *   1. Expand `repeat(auto-fill, minmax())` (`repeatAt`/`autoRepeat`) to fit
+ *      available width minus fixed track minimums and gaps, ensuring at least one
+ *      column (and enough columns to cover `grid-template-areas`).
+ *   2. Place items into a row-major `taken` occupancy grid: partition named-area
+ *      items first (resolving their rectangle `(r0..r1, c0..c1)` without advancing
+ *      the auto-flow cursor), then place explicit-line (including negative column
+ *      lines) and auto-flow items via `(curR, curC)`.
+ *   3. Resolve column widths from single-span item bounds (`outerMin`/`outerMax`)
+ *      and fixed track limits: run up to 4 iterative `fr` rounds freezing tracks
+ *      whose min-size floor exceeds their proportional share (handling `frs < 1`),
+ *      or expand `auto` tracks for `justify-content: normal/stretch` and shrink
+ *      them down to min-content on overflow.
+ *   4. Lay out each cell in its column span to establish single-row heights, then
+ *      distribute remaining `definiteH` across `fr` rows and `auto` rows (under
+ *      `align-content: normal/stretch`), re-layout height-stretched items when the
+ *      target delta exceeds 0.5 px, and place cells with `justify`/`align` + RTL.
+ */
 double layoutGrid(Box& b, double width, double definiteH, double cbH) {
   const Style& st = *b.st;
   const double left = b.pad[3] + b.bord[3], top = b.pad[0] + b.bord[0];

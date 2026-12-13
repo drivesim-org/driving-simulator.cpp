@@ -1,4 +1,58 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+/*
+ * VehicleDamageRig -- Soft-Body Destruction, Structural Internals & Crash VFX
+ * ===========================================================================
+ * Pipeline role & callers:
+ *   Bridges the 44-node, ~150-beam elastoplastic JBeamChassis (`sim/jbeam`) to
+ *   live Blender GLB (`render/expvehicle`, ExpVehicleRig) and procedural
+ *   (`render/car`, VehicleModel) vehicles plus world VFX (`damage:worldFx`).
+ *   Active in opt-in "realistic" mode (skipping aircraft, trams, bikes, peds):
+ *   - `game/game_drive`: attaches to player vehicle, feeds `LocalImpact` hits,
+ *     steps with Crash-Test `timeScale` (F8 0.10x), and calls `syncToHealth()`.
+ *   - `game/crashtest`: attaches a secondary rig via `attachToGroup()` to
+ *     oncoming GLBs (`golf4`, `bora`, `box_truck_12t`) and spills water barrels.
+ *   - `render/expvehicle`: tracked across async LOD swaps via `buildId()` in
+ *     `syncTargetRig()`; applies panel/mirror/wheel/lamp damage & `clearDamage()`.
+ *   - `ui/healthpanel`: reads `VehicleHealth` updated by `syncToHealth()`
+ *     (SRS airbag, lamp kill, wheel shear, fluid leaks, `maxCrushCm`).
+ *
+ * Opt-in JBeam-to-mesh skinning & deformation model:
+ *   Meshes are captured lazily on first impact, skipping wheels/tires/brakes
+ *   across all LODs and isolating rigid mechanical roots (`engine_`, `clutch_`,
+ *   `steeringcolumn`) in `RigidPartTrack`. Non-engine meshes run <=2 passes of
+ *   watertight red-green subdivision (`subdivideCoarseCrumpleZone`, 0.16 m) in
+ *   front/rear crumple zones. Vertices bind to top-4 `JBeamNode`s via zone
+ *   affinity (`Hood`, `Roof`, `Trunk`, Union-Find bumper islands) and smooth
+ *   Shepard weights `1/(d^2 + 0.068)^1.5`. Progressive 120-200 ms JBeam waves
+ *   accumulate plastic crush: flat-wall and 40% offset barrier hits deform rails
+ *   asymmetrically (yawing radiator/crossbeam, rolling hood), while rigid-pole
+ *   hits layer a 3-stage geometric U/V nose wrap, flank pull, and 2D cylinder
+ *   non-penetration clamp. Hoods pin at `hoodZHinge` with a transverse V-tent
+ *   arch (`hoodTentLift`) clamped ahead of the windshield; inner door/hood liners
+ *   recess inward; vertices clamp magnitude, NaN, and cabin/roof/ground bounds.
+ *
+ * Detachable parts, wheels, glass, lamps, SRS airbag & internal reveals:
+ *   All 10 `PanelSlot`s advance `Intact -> Deformed -> Dangling -> Detached`
+ *   with spring-damper wobble, drag sparks, GLB cloning (`tryDetachGlbPart`),
+ *   or bumper-island extraction (`tryDetachBumperIsland`); front doors jam ajar
+ *   on frontal crush and tear off on lateral shear. Wheels apply JBeam camber/toe
+ *   and spawn gyro-stabilized rolling/tipping debris on shear. A 512x512 spiderweb
+ *   windshield overlay (`damage:windscreenCrack`) tracks cowl/A-pillar collapse
+ *   inside & out. Corner lamps measure inward-only crush (gating inner bumper
+ *   crush on pole hits or `outerCorner >= 0.07 m` to preserve the intact lamp on
+ *   40% offset hits; Flickering >= 0.20/55 mm, Killed >= 0.46/140 mm or pole >= 0.42).
+ *   Frontal hits > 9.72 m/s (35 km/h) deploy a pleated SRS airbag (45 ms pop +
+ *   talc wisps). `damage:internals` reveals folding rails, crash boxes, front &
+ *   `damage:rearBeam`, radiator+fan, 4 struts/arms, and engine bay if `!hasGlbEngine_`.
+ *
+ * Smoke/steam/spark debris lifecycle & repair reset invariants:
+ *   World VFX pools cap FIFO counts (`debris_ <= 32`, `particles_ <= 260`,
+ *   `puddles_ <= 36`) for sparks, glass crumbs, crushed-bay steam/dark oil smoke,
+ *   and glossy low-albedo puddles. `repair()` (KeyT / dtor) copies `restPos` and
+ *   `restNor` in place into existing dynamic `BufferAttribute`s, reverts scuff
+ *   materials/colors, `DeformableInternal` meshes, `jbeam_`, `worldGroup`,
+ *   overlays, and `rig->clearDamage()` cleanly without leaking GPU buffers.
+ */
 #include "render/damage.h"
 
 #include <algorithm>
@@ -2080,6 +2134,24 @@ void VehicleDamageRig::captureDeformableMeshes() {
   }
 }
 
+/*
+ * Core JBeam-to-Vertex Skinning & Crease Shading Kernel
+ * -----------------------------------------------------
+ * Snapshots all 44 JBeam node displacements/strains once per step, then skins
+ * each captured mesh from factory `restRoot` back into mesh-local coordinates:
+ *  1. Detached front/rear bumper islands collapse to a hidden core point inside
+ *     the chassis so the underlying BufferGeometry stays intact for KeyT repair.
+ *  2. 4-node Shepard `SkinBind` weights blend cage motion; `rigidEngineCore`
+ *     meshes override with near-rigid `JB_F_ENG_C`/`JB_F_CORE_C` translation so
+ *     solid drivetrains remain crisp behind crumpled sheet metal.
+ *  3. High-strain outer panels (`st > 0.24`, `baseMag > 0.09 m`) add C1 buckle
+ *     ripples; `isHood` vertices apply a cowl-pinned (`smooth01`) V-tent arch
+ *     from `hoodTentLift` clamped ahead of the windshield; `isDoorInner` (-14 mm X)
+ *     and `isHoodInner` (-10 mm Y) recess inward to prevent poke-through.
+ *  4. After pole wrap and dangling-bumper pivot rotation, vertices clamp scale,
+ *     NaN, and cabin/ground/roof bounds, lazily apply bare-steel vertex scuff
+ *     (`cumDisp > 35 mm`), and blend crumpled normals over `restNor` in [4, 28] mm.
+ */
 void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
   const bool frontBumperDangling = panels_[static_cast<size_t>(PanelSlot::FrontBumper)].stage == PanelStage::Dangling;
   const bool frontBumperDetached = panels_[static_cast<size_t>(PanelSlot::FrontBumper)].stage == PanelStage::Detached;
@@ -2243,6 +2315,23 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
         pt.y -= 0.010;
       }
 
+      /*
+       * Rigid-Pole 3-Stage Geometric U/V Wrap & Non-Penetration Kernel
+       * --------------------------------------------------------------
+       * A narrow rigid pole (254 mm diameter) is finer than the JBeam front node
+       * spacing; paired with `subdivideCoarseCrumpleZone` (<=0.16 m edges), this
+       * post-skinning pass prevents front fascia spans from bridging across or
+       * ghosting through the pole shaft across `rest.z < poleReach`:
+       *  - Rigid engine cores clamp strictly behind `pole.z + rWrap + 0.04` so
+       *    blocks never clip the shaft while preserving undeformed silhouettes.
+       *  - Stage 1 (Gaussian U/V nose wrap + flank pull): pulls nose/grille/hood
+       *    vertices toward `zFront + (pole.depth + 0.038) * exp(-(px/wCore)^2)`
+       *    weighted by `zMask`, while drawing fender cheeks (`absPx > 1.05*rWrap`)
+       *    inward around the pole without violating `rWrap + 0.055` clearance.
+       *  - Stage 2 (hard 2D cylinder + shoulder clamp): projects any vertex inside
+       *    `rWrap = pole.radius + 0.032` onto the rear cylinder arc and feathers
+       *    the shoulder out to `1.22 * rWrap`, guaranteeing zero pole ghosting.
+       */
       // HARD GEOMETRIC RIGID-POLE NON-PENETRATION & WIDE CONTINUOUS U/V WRAP:
       // Guarantees the front bumper, grille, chrome strip & hood fold cleanly around the FRONT face of the pole
       // with ZERO pole ghosting, ZERO unbroken bumper sitting in front of the pole, and smooth fender wrap!

@@ -1,5 +1,59 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/sim/pedestrians.ts @ v1.7.7
+/*
+ * Architectural Overview: Autonomous Pedestrian Crowd Simulation (sim/pedestrians)
+ *
+ * Pipeline Role & Callers
+ *   Owned by Traffic (src/sim/traffic.cpp), Crowd simulates up to CROWD_MAX (180)
+ *   sidewalk pedestrians around the player. Each tick, Traffic::update() calls:
+ *     1. addBlocks(blocks) before AI driving to project active carriageway walkers
+ *        (onRoad, state == "cross") as pooled 0.5x0.5 m PlayerState obstacle boxes.
+ *     2. update(dt, player, cars, cyclists, obstacles, events) after AI driving to run
+ *        vehicle ingestion (see), spawning, spatial hashing (grid), horn startle (honk),
+ *        tram-track preemption (railWaits), stepping, and player collision checks
+ *        (endanger -> "contact" pushback at BODY_R=0.3 m; "pedestrianEndangered", 4 s cd).
+ *   Downstream readers consume Walker state ("walk"|"wait"|"cross"|"gone", crossing,
+ *   waited) via Traffic::peds(), crossingAt(), pedestrianAt(), and peopleCrossing()/
+ *   Crowd::crossingLane() (pos in (-4, 20) m from a lane mouth): RuleChecker,
+ *   AutoDriver, EmergencySystem, TrafficRenderer::drawPeople, ReplayRecorder
+ *   (Crowd::near), and headlight beams. Game hooks wire Collider (blocked), TransitScene
+ *   (stops, toStop, standing, adopt), RailTraffic (railWaits), Kassel/Berlin clock
+ *   (berlinSeconds), live weather (rainOf), and editor area density.
+ *
+ * Spatial Graph, Sidewalk Traversal & Companion Groups
+ *   Walkable bands are Edge sidewalks (swL/swR >= MIN_PAVEMENT=0.9 m) excluding
+ *   e.cls <= MOTORWAY_LINK, EF_TUNNEL, and NO_PEDESTRIAN edges, clipped to
+ *   [startOf(e), endOf(e)]. keepRight() biases solo walkers on >= 1.5 m pavements to
+ *   their right half; bounds() clamps lateral dodges inside 0.28 m kerb/wall margins.
+ *   along() packs Edge::pl.cum bends into MAXP (24) inline 3D waypoints, chaining via
+ *   NEXT::PLAN on long polylines. At NEXT::JUNCTION, decide() scores CORNER/CROSS/LEAVE
+ *   plans (<= 1 crossing) by goal alignment, edge/side bonus, age/boldness crossing
+ *   cost, and backtrack penalty; corner() traces JunctionCorner::kerb offsets, while
+ *   crossArm() targets crossings within 25 m or steps just inside 3+-arm mouths.
+ *   newGoal() mixes transit stops (22%), marked crossings (23%, 90 m box), and errands/
+ *   homes/strolls; planAlong() detours up to MARKED_DETOUR (90 m) for marked crossings.
+ *   Groups of 2-3 pair one leader with MODE::FOLLOW companions (single-file < 2.1 m,
+ *   detaching to solo MODE::WALK if separated by > 8 m Manhattan distance).
+ *
+ * Crosswalk State Machine & Deterministic Spawning Ring
+ *   Crossings run wait() -> walk()/spread() -> atKerb() -> kerbLook() -> go() ->
+ *   crossLook() -> crossed() across RULE::LIGHT (signals.pedestrian(), one-shot
+ *   signals.request(), arrowInto() turn hold, bold redRun), RULE::ZEBRA (deferred
+ *   allCanStop() registration + zebraClear()), and RULE::GAP (decaying gap margin +
+ *   clearToGo/turningIn/closeIn), aborting via NEXT::BACK (< 30% width) or sprinting
+ *   (hurryX) on red/imminent collision (<= 2.2 s). spawning() ticks deterministic Rng
+ *   (seed 31337) every 0.3 s toward wanted() (target * outAt(hour) * rain * urban EMA)
+ *   in [6, 190] m while fresh and [NEAR_=40, FAR=190] m steady (doorway at 0.97*sw),
+ *   despawning past GONE (245 m) with companion propagation and safe owned_ sweep().
+ *
+ * Performance & Spatial Bucketing Invariants
+ *   see() builds one reusable flat vehs[] snapshot per tick; grid() rebuilds two
+ *   CELLS (512)-bucket 4 m chained hash tables (walkers + TransitScene::waiting) for
+ *   3x3 avoid() scans. look() is staggered every THINK (0.25 s +-20%, 2x past LOD=90 m);
+ *   walkers past LOD integrate every 3rd frame synced to leader->id (forced at lag>=0.2 s).
+ *   Pooled path[]/vehs/boxes/onRoad/nearList avoid hot-path allocations, and file-scope
+ *   scratch structs (tmp, proj, hit) require strictly single-threaded Crowd updates.
+ */
 #include "sim/pedestrians.h"
 
 #include <algorithm>
@@ -1392,6 +1446,23 @@ void Crowd::arrive(Person& p) {
   }
 }
 
+/*
+ * Terminal-Goal & Transit Stop Boarding/Alighting State Machine:
+ *   - GOAL::STOP -> if TransitScene accepts the walker via toStop(p), mark both the
+ *     leader and every MODE::FOLLOW companion "gone" so TransitScene takes ownership
+ *     (their standing poses remain visible to avoid() via the standing() hash grid).
+ *     If toStop is unset or declines, demote to GOAL::ERRAND, pause at the pole
+ *     (PAUSE::STOP, 30-120 s) facing the road, and pre-select the next destination.
+ *   - Alighting symmetry: passengers leaving a bus or tram re-enter Crowd through
+ *     adopt() -> nearestPavement(8 m) -> single waypoint onto the sidewalk with
+ *     NEXT::LANDED (temporarily state == "cross" if the door opened onto carriageway).
+ *   - Tram-track deadlock guard: update() checks railWaits each tick; if a stalled
+ *     tram is blocked by a walker paused at GOAL::STOP, update() cancels the pause,
+ *     converts GOAL::STOP to GOAL::ERRAND, and walks them to the house side (frac >= 0.9).
+ *   - GOAL::STROLL chains to newGoal() while goals > 0 and life > 0; GOAL::HOME and
+ *     GOAL::ERRAND step to the building edge (w - 0.35 m) for NEXT::INTO or NEXT::WINDOW
+ *     (optional window-shopping pause -> NEXT::INTO -> NEXT::ENTER -> "gone").
+ */
 void Crowd::atGoal(Person& p) {
   Edge& e = *p.edge;
   if (p.goal == GOAL::STOP) {
@@ -2104,6 +2175,25 @@ bool Crowd::arrowInto(const Person& p) const {
   return false;
 }
 
+/*
+ * Kerb-Waiting & Crosswalk Commit State Machine (atKerb -> kerbLook -> go -> crossLook):
+ *   1. Fair-registration invariant: atKerb() registers RULE::LIGHT and RULE::GAP
+ *      walkers immediately (state="wait", crossing=xCross), but defers RULE::ZEBRA
+ *      registration until allCanStop() confirms every approaching vehicle can stop
+ *      within v*REACT + v^2/(2*COMFORT) + 2 m, preventing unfair zebra-yield faults.
+ *   2. RULE::LIGHT: polls signals.pedestrian(xSc, xG). "dark" downgrades to RULE::GAP.
+ *      On "red" at a mapped crossing, presses the push-button once (signals.request).
+ *      arrowInto() overrides "green" to "red" whenever a protected turn-arrow lamp
+ *      (SIG_GREEN/SIG_AMBER/SIG_RED_AMBER) feeds xEdge. On green, commits via go()
+ *      once lookT > 0.5 and noneRunning() && !turningIn(9) && !closeIn(7); bold redRun
+ *      walkers may jaywalk after modeT > 4 s if clearToGo(..., margin + 4, 70).
+ *   3. RULE::ZEBRA & RULE::GAP: after age/boldness scan time (lookT > need), zebra
+ *      requires zebraClear() && !closeIn(6); gap decays margin linearly (1 - modeT/70,
+ *      floor 0.45) and requires clearToGo() && !turningIn(20) && !closeIn(10).
+ *   4. Active crossing (go -> crossLook): enters MODE::CROSS with 5 kerb/road points;
+ *      red signals set hurryX >= 1.45, and a non-braking threat (danger <= 2.2 s)
+ *      either aborts to (sx, sy, sz) via NEXT::BACK (< 30% width) or sprints (1.6x).
+ */
 void Crowd::kerbLook(Person& p) {
   if (p.kback > 0.05) return;
   const double need = p.age == AGE::OLD ? 2.4 : p.age == AGE::CHILD ? (p.bold ? 0.5 : 0.9) : p.bold ? 0.8 : 1.9;

@@ -7,6 +7,59 @@
  * licence): the same sorting, the same light numbers, the same shadow matrices,
  * the same blending.  How it gets there is this file's own.
  */
+/*
+ * Architectural Overview (WebGL 2 / OpenGL ES 3.00 Renderer)
+ * ==========================================================
+ *
+ * Pipeline Role & Callers:
+ *   Concrete GL backend for `fs::Renderer` (`renderer.h`). Links GLSL ES 3.00 shaders
+ *   (`engine/shaders.h`), drains deferred deletes and context generations (`engine/gpu.h`),
+ *   and bridges host contexts/canvas/image uploads (`platform/glhost.h`, `library_fahrsim.js`
+ *   on WebGL 2, EGL/GLES3 natively). Driven per frame by `game/game_frame.cpp` and
+ *   `game/app.cpp` (`App::render`) over `world` and `render` scenes: off-screen mirrors
+ *   (`render/mirrors.cpp`, `render/mirrorzoom.cpp` with `skipMatrixUpdate` + `smallCull`),
+ *   main screen pass, windscreen capture (`render/windscreen.cpp`), PiP cutaway
+ *   (`render/drivetrainview.cpp`), and modal panoramas (`render/panorama.cpp`).
+ *
+ * Render-Pass Structure (`Renderer::render`):
+ *   1. Context sync (`ensureContext`, `freeReleased`, `resetState`), optional
+ *      `scene.updateMatrixWorld()`, and 500 m floating-origin + frustum setup.
+ *   2. `project()`: visibility/layer filter, `LOD::update`, light gathering, sphere
+ *      frustum + `smallCull`, `drawRange`/`renderCount` clamp -> `casters`, `opaque`, `transparent`.
+ *   3. Shadow pass (`renderShadow`): single sun `GL_DEPTH_COMPONENT24` PCF map via 4
+ *      `depthPrograms[instancing | (alphaMap << 1)]`. `ShadowCache` reuses map/matrix for
+ *      `targetsReuse` (mirrors) and `shadowMap.every` skipped frames (invalid on >12 m
+ *      jump, light turn, ortho-span change, or scene switch); culls tiny/distant casters >=60 m.
+ *   4. Target bind/clear and `prepareFrameLights()` view-space precomputation.
+ *   5. Opaque pass (`drawItems(opaque)`): non-alpha-tested first, then cutouts; sky dome
+ *      (`renderOrder = 1000`, `depthWrite = false`) runs last for early-Z sky rejection.
+ *   6. Transparent pass (`drawItems(transparent)`): back-to-front by `(renderOrder, -z)` for
+ *      decals, smoke, glass, rain, and windscreen (`renderOrder` 2..20), then target mipmaps
+ *      and caller-driven off-screen/PiP post passes.
+ *
+ * Coordinates, Floating Origin, Instancing & VAO Lifetime:
+ *   Right-handed Y-up metres (`double` CPU -> `float32` GPU); linear-sRGB shading with ACES
+ *   Filmic + sRGB OETF only on screen (`!target_`). `(originX, 0, originZ)` snaps to 500 m
+ *   multiples (`setWorldOrigin` or camera floor) shifting `viewRel`, `cameraPositionRel`,
+ *   `modelRel`, `shadow.matrix`, and `uOrigin`. Custom world-space uniforms (`uCam`,
+ *   `fsPhPlayerPos`, `fsPhAoAt`, `uDirtFrame`, `uFsGlint`) are pre-classified into
+ *   `OriginShift` at `linkProgram()` for O(1) upload shifting. Built-in attrs lock slots
+ *   0..8 (`instanceMatrix` 4..7, `instanceColor` 8); custom attrs use 9..15 (`attribKey`).
+ *   `BufferGeometry` caches `cachedLayoutKey_`/`layoutDirty_`; each `InstancedMesh` owns its
+ *   own VAO and checks `BufferAttribute::gpuGen` to detect recycled GL buffer IDs.
+ *
+ * Firefox / WebGL 2 Performance Invariants & External GL Safety:
+ *   - VBOs update in-place via `glBufferSubData` (`updateRanges`) with 1.5x (256 B aligned)
+ *     growth headroom; textures reuse storage via `glTexSubImage2D` / `glCopyTexSubImage2D`
+ *     (`FSD.texMeta` WeakMap + Firefox canvas pre-flip) and deduplicate `glTexParameter`.
+ *   - GL mirrors (`curProgram`, `curVao`, `curTex[32]`, FBO/blend/depth/cull/vp),
+ *     `FrameLightCache`, `frameStamp`/`materialStamp`, and per-`Slot` caches cut WebGLParent
+ *     IPC; opaque sort key `(renderOrder, alphaTest, programId, baseTextureId, materialId,
+ *     z, objectId, seq)` maximizes batching and unlocks `sameMatConsecutive`.
+ *   - `resetState()` runs on `render()` entry, `setRenderTarget()`, resize, and context
+ *     change; in `drawItems()`, `onBeforeRender` bypasses `sameMatConsecutive` and
+ *     `onAfterRender` clears `materialId`/`lastProg`/`lastMat` (avoid raw GL in callbacks).
+ */
 #include "engine/renderer.h"
 #include "platform/plat.h"
 
@@ -996,6 +1049,23 @@ struct Renderer::Impl {
     return true;
   }
 
+  /*
+   * VAO Layout-Cache & Instancing Binding Invariants (`layoutOf`, `useGeometry`, `useInstances`):
+   * - `layoutOf(g)` caches an FNV-1a signature of `(name, attrPtr, itemSize, type)` plus `indexPtr`
+   *   in `g.cachedLayoutKey_`, guarded by `g.layoutDirty_`, `cachedLayoutIndex_`, and
+   *   `cachedLayoutAttrCount_` (invalidated in `BufferGeometry::invalidateLayout()`).
+   * - Built-in attributes occupy globally fixed slots 0..8 (`position`, `normal`, `uv`, `color`,
+   *   `instanceMatrix` 4..7, `instanceColor` 8), so VAOs never rebuild across standard or depth
+   *   programs (`prog.attribKey == 0`). Only a custom-attribute mismatch (`prog.attribKey != 0 &&
+   *   attribKeyStored != prog.attribKey`) triggers a rebuild, first disabling slots 9..15 so
+   *   unused enabled arrays cannot read past stale VBO bounds.
+   * - Each `InstancedMesh` owns its own VAO (`inst->gpuVao`) rather than sharing `g.gpuVao`,
+   *   preventing shared-geometry meshes (e.g. traffic) from thrashing instance pointers.
+   * - `useInstances()` keys bindings on `(gpu, gpuGen)` (monotonic per-`glGenBuffers` generation)
+   *   so driver reuse of a freed GL buffer ID never masks a stale VAO pointer; rebuilding a VAO
+   *   or changing `gpu::contextGeneration()` zeroes cached instance buffer/gen stamps. Note also
+   *   that uploading `instanceColor` rebinds `GL_ARRAY_BUFFER`, so `instanceMatrix` must rebind.
+   */
   /** Cached layout signature for `g` (recomputed only when attributes or index change). */
   uint64_t layoutOf(const BufferGeometry& g) {
     if (!g.layoutDirty_ && g.cachedLayoutKey_ != 0 &&
@@ -1983,6 +2053,24 @@ struct Renderer::Impl {
     else r.info.lines += (mode == GL_LINES ? it.count / 2 : std::max(0, it.count - 1)) * instances;
   }
 
+  /*
+   * Sorted Draw Loop, Consecutive-Material Fast Path & Callback Safety (`drawItems`):
+   * - `Renderer::render()` pre-resolves `it.program` and sorts `opaque` by
+   *   `(renderOrder, alphaTest, program->id, baseTextureId, material->id, z, object->id, seq)`
+   *   (and `transparent` back-to-front by `(renderOrder, -z, object->id, seq)`).
+   * - Uniform and GL-state deduplication cascades across three scopes:
+   *   1. Per-pass program stamp (`p.frameStamp != frameStamp`): uploads frame/light/shadow
+   *      uniforms once per program per `render()` pass and clears `p.materialId = 0`.
+   *   2. Per-material stamp (`p.materialId != m.id || p.materialStamp != frameStamp`): uploads
+   *      material and custom uniforms (each `Slot` further deduplicates via `memcmp`).
+   *   3. Consecutive-material fast path (`sameMatConsecutive`): when `!hasBefore` and both
+   *      `lastProg == &p` and `lastMat == &m` match, skips `bindMaterialTextures()` and all
+   *      four material state setters (`setBlend`, `setDepth`, `setColorWrite`, `setPolygonOffset`).
+   * - Callback contract: `onBeforeRender` sets `hasBefore = true` to force full material/texture/
+   *   state re-upload after hook mutations (e.g. dynamic opacity or viewport height); `onAfterRender`
+   *   clears `p.materialId`, `lastProg`, and `lastMat` so restored state never leaks forward.
+   *   Raw GL calls inside callbacks are not auto-reset; use `Renderer` APIs if changing targets.
+   */
   void drawItems(std::vector<Item>& items, Camera& camera, int targetHeight) {
     const Program* lastProg = nullptr;
     const Material* lastMat = nullptr;
