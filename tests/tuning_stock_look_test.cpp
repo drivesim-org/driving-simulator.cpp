@@ -252,6 +252,119 @@ void testSteeringWheel() {
   CHECK(mounted().empty() && materialsShown(*pivot) == own, "without the kit the model's own wheel shows again");
 }
 
+/** The body's skin (|x|) on the line along the car's cross axis through (y, z) on one side, or 0: over every mesh that is not the kit's. */
+struct Skin {
+  std::vector<float> tris;
+  Skin(PlayerCar& car) {
+    car.root->updateMatrixWorld(true);
+    const Matrix4 inv = car.root->matrixWorld.clone().invert();
+    car.root->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      for (const Object3D* c = &o; c; c = c->parent) {
+        const std::string lo = lower(c->name);
+        if (!c->visible || lo.find("tuning:") != std::string::npos || lo.find("wheel") != std::string::npos || lo.find("mirror") != std::string::npos ||
+            lo.find("crew") != std::string::npos || lo.find("damage:") != std::string::npos)
+          return;
+      }
+      auto& m = static_cast<Mesh&>(o);
+      const AttrPtr p = m.geometry ? m.geometry->getAttribute("position") : nullptr;
+      if (!p) return;
+      const AttrPtr idx = m.geometry->index;
+      Matrix4 rel;
+      rel.multiplyMatrices(inv, m.matrixWorld);
+      const size_t n = idx ? idx->count() : p->count();
+      for (size_t k = 0; k + 2 < n; k += 3) {
+        for (size_t j = 0; j < 3; j++) {
+          const size_t vi = idx ? static_cast<size_t>(idx->getX(k + j)) : k + j;
+          const Vector3 v = Vector3(p->getX(vi), p->getY(vi), p->getZ(vi)).applyMatrix4(rel);
+          tris.push_back(static_cast<float>(v.x));
+          tris.push_back(static_cast<float>(v.y));
+          tris.push_back(static_cast<float>(v.z));
+        }
+      }
+    });
+  }
+  double at(double side, double y, double z) const {
+    double best = 0;
+    for (size_t t = 0; t + 8 < tris.size(); t += 9) {
+      if ((tris[t] + tris[t + 3] + tris[t + 6]) * side <= 0) continue;
+      const double ay = tris[t + 1], az = tris[t + 2], by = tris[t + 4], bz = tris[t + 5], cy = tris[t + 7], cz = tris[t + 8];
+      const double den = (by - ay) * (cz - az) - (cy - ay) * (bz - az);
+      if (std::abs(den) < 1e-10) continue;
+      const double u = ((y - ay) * (cz - az) - (cy - ay) * (z - az)) / den;
+      const double v = ((by - ay) * (z - az) - (y - ay) * (bz - az)) / den;
+      if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+      best = std::max(best, std::abs(tris[t] + u * (tris[t + 3] - tris[t]) + v * (tris[t + 6] - tris[t])));
+    }
+    return best;
+  }
+};
+
+void testArchFlaresLieOnTheWings() {
+  std::printf("\n2b. The arch flares lie on the wings, the badges come off when unticked\n");
+  auto car = loadPassat();
+  ExpVehicleRig* rig = car->exterior.expRig();
+  TuningKitRig kit;
+  TuningSpec spec;
+  spec.widebody = true;
+  applyKit(kit, *car, spec);
+  car->root->add(kit.root);
+  const Skin skin(*car);
+  // the four flares: the kit's meshes of 27 x 6 points; of each, the upper edge (every sixth point) – it must lie
+  // on the wing or in it all the way round, not stand off it (seen from above: a gap between flare and wing)
+  car->root->updateMatrixWorld(true);
+  const Matrix4 inv = car->root->matrixWorld.clone().invert();
+  int flares = 0, edge = 0, off = 0, unmeasured = 0;
+  double worst = 0;
+  kit.root->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    auto& m = static_cast<Mesh&>(o);
+    const AttrPtr p = m.geometry ? m.geometry->getAttribute("position") : nullptr;
+    if (!p || p->count() != 27 * 6) return;
+    flares++;
+    Matrix4 rel;
+    rel.multiplyMatrices(inv, m.matrixWorld);
+    for (size_t i = 0; i < p->count(); i += 6) {
+      const Vector3 v = Vector3(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(rel);
+      const double body = skin.at(v.x, v.y, v.z);
+      edge++;
+      if (body < 0.3) {
+        unmeasured++;   // (below a bumper's end there is no skin to lie on)
+        continue;
+      }
+      const double gap = std::abs(v.x) - body;
+      worst = std::max(worst, gap);
+      if (gap > 0.004) off++;
+    }
+  });
+  CHECK(flares == 4 && edge == 4 * 27 && off == 0 && unmeasured <= 4 * 6,
+        "the upper edge of all %d arch flares lies on the wing or in it at %d of %d places (furthest off: %.1f mm; %d places with no skin behind)", flares,
+        edge - off - unmeasured, edge - unmeasured, worst * 1000, unmeasured);
+
+  // "front emblem" / "rear emblem" unticked: no badge at that end at all
+  const std::shared_ptr<Group> front = rig->node("Grille_VW_Emblem_Pivot"), rear = rig->node("Trunk_VW_Emblem_Pivot");
+  TuningSpec noFront;
+  noFront.emblem.applyFront = false;
+  applyKit(kit, *car, noFront);
+  const size_t f1 = boxOf(*front, *rig->holder).meshes, r1 = boxOf(*rear, *rig->holder).meshes;
+  TuningSpec noRear;
+  noRear.emblem.applyRear = false;
+  applyKit(kit, *car, noRear);
+  const size_t f2 = boxOf(*front, *rig->holder).meshes, r2 = boxOf(*rear, *rig->holder).meshes;
+  TuningSpec none;
+  none.emblem.selectPreset("brand_audi");
+  none.emblem.applyFront = none.emblem.applyRear = false;
+  applyKit(kit, *car, none);
+  const size_t f3 = boxOf(*front, *rig->holder).meshes, r3 = boxOf(*rear, *rig->holder).meshes;
+  const size_t mounted = kit.emblemRig().mountedCount();
+  applyKit(kit, *car, TuningSpec{});
+  const size_t f4 = boxOf(*front, *rig->holder).meshes, r4 = boxOf(*rear, *rig->holder).meshes;
+  CHECK(f1 == 0 && r1 > 0 && f2 > 0 && r2 == 0 && f3 == 0 && r3 == 0 && mounted == 0 && f4 > 0 && r4 > 0,
+        "unticked, an end carries no badge (front off: %zu/%zu shown front/rear; rear off: %zu/%zu; both off with another make chosen: %zu/%zu, %zu put on); "
+        "ticked again they are back (%zu/%zu)",
+        f1, r1, f2, r2, f3, r3, mounted, f4, r4);
+}
+
 void testTunedPartsCrush() {
   std::printf("\n3. What was tuned is crushed with the body\n");
   auto car = loadPassat();
@@ -380,6 +493,7 @@ int main() {
 
   testGrilleRoundel();
   testSteeringWheel();
+  testArchFlaresLieOnTheWings();
   testTunedPartsCrush();
   std::printf("\nSummary: %d passed, %d failed\n", gPass, gFail);
   return gFail == 0 ? 0 : 1;

@@ -7,7 +7,8 @@
  *   after the player's yes the car is launched and hits what the question said stands ahead; turned to a clear
  *   heading it meets the wall and is crushed at the nose – frame and all;
  *   the trolley from behind crushes the tail and leaves the nose;
- *   and on the road, with realistic damage on, a car of the traffic that is run into dents the nose.
+ *   and on the road, with realistic damage on, a car of the traffic that is run into dents the nose;
+ *   a new drive begins with a whole car – the bent suspension of the last one does not turn its wheels.
  *
  * It needs the map of the original and an OpenGL ES context off screen, as game_test.cpp does.
  */
@@ -250,6 +251,26 @@ int main() {
       std::printf("into a car of the traffic at 54 km/h: nose %.2f m, tail %.3f m\n", front, rear);
       CHECK(front > 0.08 && rear < front * 0.4, "a car of the traffic run into left no dent in the nose (nose %.3f m, tail %.3f m)", front, rear);
     }
+  }
+
+  // ---- a new drive begins with a whole car: what the last one's crash bent does not pull at the steering
+  {
+    const auto mods = game.vehicleHealth.modifiers();
+    std::printf("after the crash: steering pull %+.3f rad, suspension bent %.2f / %.2f\n", mods.steerPull, game.vehicleHealth.suspBend[0],
+                game.vehicleHealth.suspBend[1]);
+    // (one more, to one side, so that there is a pull for certain)
+    const LocalImpact side{.lx = 0.6, .ly = 0.5, .lz = -2.2, .nx = 0, .ny = 0, .nz = 1, .speed = 16, .impulse = 20000};
+    game.vehicleHealth.applyImpact(side, 4.6, 1.76, 1.46);
+    CHECK(std::abs(game.vehicleHealth.modifiers().steerPull) > 0.01, "the test's crash left no pull to carry over");
+    game.begin("free", 0, true);
+    for (int i = 0; i < 20000 && game.state != "drive"; i++) picture();
+    for (int i = 0; i < 60; i++) picture();
+    const double pull = game.vehicleHealth.modifiers().steerPull;
+    const double wheels = game.vehicle ? std::max(std::abs(game.vehicle->wheels[0].steer), std::abs(game.vehicle->wheels[1].steer)) : 1.0;
+    CHECK(game.state == "drive" && pull == 0.0 && wheels < 1e-6 && game.vehicleHealth.suspBend[0] == 0.0 && game.vehicleHealth.suspBend[1] == 0.0 &&
+              game.vehicleHealth.maxCrushCm == 0.0 && (!game.damageRig || game.damageRig->jbeam().cascade().maxNodeDisp == 0.0),
+          "a new drive carried the last one's damage over: pull %+.4f rad, front wheels at %.4f rad with no hand on the wheel", pull, wheels);
+    std::printf("a new drive: steering pull %+.3f rad, front wheels straight\n", pull);
   }
 
   if (failures) {

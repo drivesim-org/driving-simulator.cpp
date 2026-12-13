@@ -193,11 +193,25 @@ struct BodyProfile {
   double sillOuterX = 0.855;
   double fenderFrontX = 0.865;
   double fenderRearX = 0.872;
+  /**
+   * How far out the body's skin stands round each wheel arch (|x|, m), at ARCH_SAMPLES places from the arch's front
+   * foot over its top to its rear foot.  A car narrows toward its nose and tail: an arch flare set at one distance
+   * for its whole length stands off the wing where the body draws in.
+   */
+  static constexpr int ARCH_SAMPLES = 27;
+  static constexpr double ARCH_A0 = -0.06 * PI;
+  static constexpr double ARCH_A1 = 1.06 * PI;
+  std::array<std::array<double, ARCH_SAMPLES>, 4> archX{};
+  /** … and the same a hand's breadth further up the wing, where the flare's upper edge lies: a body leans in as it rises */
+  std::array<std::array<double, ARCH_SAMPLES>, 4> archTopX{};
+  /** how far beyond the tyre the flare's lower and upper edge lie (m) */
+  static constexpr double FLARE_INNER = 0.036;
+  static constexpr double FLARE_BAND = 0.082;
   bool probed = false;
 };
 
 BodyProfile probeBodyProfile(ExpVehicleRig* rig, bool expActive, const CarDims& d, const CarShell& sh,
-                             const std::array<double, 4>& wheelRestZ) {
+                             const std::array<double, 4>& wheelRestZ, const std::array<double, 4>& wheelRestR) {
   BodyProfile p;
   Vector3 bMin, bMax;
   const bool hasGlbBounds = expActive && rig && rig->localBounds(bMin, bMax);
@@ -220,8 +234,14 @@ BodyProfile probeBodyProfile(ExpVehicleRig* rig, bool expActive, const CarDims& 
   p.sillOuterX = p.hw - 0.025;
   p.fenderFrontX = p.hw - 0.020;
   p.fenderRearX = p.hw - 0.015;
+  for (int i = 0; i < 4; i++) {
+    p.archX[static_cast<size_t>(i)].fill(i < 2 ? p.fenderFrontX : p.fenderRearX);
+    p.archTopX[static_cast<size_t>(i)].fill(i < 2 ? p.fenderFrontX : p.fenderRearX);
+  }
 
   if (!expActive || !rig || !rig->holder) return p;
+  // (the body's triangles round the wheel arches, for measuring its skin there: 9 numbers each – three corners)
+  std::array<std::vector<float>, 4> archTris;
 
   // Probe live GLB geometry in holder-local space (with ride offset temporarily zeroed by caller!)
   rig->holder->updateMatrixWorld(true);
@@ -301,6 +321,40 @@ BodyProfile probeBodyProfile(ExpVehicleRig* rig, bool expActive, const CarDims& 
         if (std::abs(z - wheelRestZ[2]) < 0.32) bestFenderRX = std::max(bestFenderRX, ax);
       }
     }
+
+    // 6. The triangles of the skin round each wheel arch
+    const AttrPtr index = mesh->geometry->index;
+    const size_t triCount = (index ? index->count() : cnt) / 3;
+    for (size_t t = 0; t < triCount; t++) {
+      Vector3 c[3];
+      bool finite = true;
+      for (int k = 0; k < 3; k++) {
+        const size_t vi = index ? static_cast<size_t>(index->getX(t * 3 + static_cast<size_t>(k))) : t * 3 + static_cast<size_t>(k);
+        if (vi >= cnt) {
+          finite = false;
+          break;
+        }
+        c[k].set(posAttr->f32[vi * 3 + 0], posAttr->f32[vi * 3 + 1], posAttr->f32[vi * 3 + 2]).applyMatrix4(rel);
+        if (!std::isfinite(c[k].x) || !std::isfinite(c[k].y) || !std::isfinite(c[k].z)) finite = false;
+      }
+      if (!finite) continue;
+      const double axMax = std::max({std::abs(c[0].x), std::abs(c[1].x), std::abs(c[2].x)});
+      if (axMax < p.hw * 0.55 || axMax > p.hw + 0.04) continue;
+      const double xMid = (c[0].x + c[1].x + c[2].x) / 3.0;
+      const double z0 = std::min({c[0].z, c[1].z, c[2].z}), z1 = std::max({c[0].z, c[1].z, c[2].z});
+      const double y0 = std::min({c[0].y, c[1].y, c[2].y}), y1 = std::max({c[0].y, c[1].y, c[2].y});
+      for (int w = (xMid < 0.0 ? 0 : 1); w < 4; w += 2) {
+        const size_t wi = static_cast<size_t>(w);
+        const double reach = wheelRestR[wi] + 0.24;
+        if (z1 < wheelRestZ[wi] - reach || z0 > wheelRestZ[wi] + reach) continue;
+        if (y1 < p.minY + 0.08 || y0 > p.minY + wheelRestR[wi] + reach) continue;
+        for (int k = 0; k < 3; k++) {
+          archTris[wi].push_back(static_cast<float>(c[k].x));
+          archTris[wi].push_back(static_cast<float>(c[k].y));
+          archTris[wi].push_back(static_cast<float>(c[k].z));
+        }
+      }
+    }
   });
 
   if (gotTrunk && bestTrunkY > p.minY + 0.60) {
@@ -327,6 +381,84 @@ BodyProfile probeBodyProfile(ExpVehicleRig* rig, bool expActive, const CarDims& 
   }
   if (bestFenderFX > 0.55) p.fenderFrontX = bestFenderFX;
   if (bestFenderRX > 0.55) p.fenderRearX = bestFenderRX;
+  // the arches' contours: looking along the car's cross axis at each place of an arch, the outermost skin that is
+  // met – near the arch's lip, and where the flare's upper edge will lie.  Where nothing is met (below a bumper's
+  // end), between the places beside it; never further out than the wing at the wheel.
+  for (int w = 0; w < 4; w++) {
+    const size_t wi = static_cast<size_t>(w);
+    const double wing = w < 2 ? p.fenderFrontX : p.fenderRearX;
+    constexpr int N = BodyProfile::ARCH_SAMPLES;
+    const std::vector<float>& tris = archTris[wi];
+    // the skin's |x| on the line through (y, z), or 0
+    const auto skinAt = [&](double y, double z) {
+      double best = 0.0;
+      for (size_t t = 0; t + 8 < tris.size(); t += 9) {
+        const double ay = tris[t + 1], az = tris[t + 2], by = tris[t + 4], bz = tris[t + 5], cy = tris[t + 7], cz = tris[t + 8];
+        const double den = (by - ay) * (cz - az) - (cy - ay) * (bz - az);
+        if (std::abs(den) < 1e-10) continue;
+        const double u = ((y - ay) * (cz - az) - (cy - ay) * (z - az)) / den;
+        const double v = ((by - ay) * (z - az) - (y - ay) * (bz - az)) / den;
+        if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+        const double x = tris[t] + u * (tris[t + 3] - tris[t]) + v * (tris[t + 6] - tris[t]);
+        best = std::max(best, std::abs(x));
+      }
+      return best;
+    };
+    const auto fill = [&](std::array<double, N>& seen, std::array<double, N>& out) {
+      // (a line that slipped past the skin's edge and met something inside the body is no measure of the skin:
+      // what lies far from the middle one of all is left out)
+      std::vector<double> sorted;
+      for (int k = 0; k < N; k++)
+        if (seen[static_cast<size_t>(k)] > 0.5) sorted.push_back(seen[static_cast<size_t>(k)]);
+      if (sorted.size() < 4) {
+        out.fill(wing);
+        return;
+      }
+      std::sort(sorted.begin(), sorted.end());
+      const double mid = sorted[sorted.size() / 2];
+      for (int k = 0; k < N; k++)
+        if (std::abs(seen[static_cast<size_t>(k)] - mid) > 0.07) seen[static_cast<size_t>(k)] = 0.0;
+      std::array<double, N> x{};
+      for (int k = 0; k < N; k++) {
+        if (seen[static_cast<size_t>(k)] > 0.5) {
+          x[static_cast<size_t>(k)] = seen[static_cast<size_t>(k)];
+          continue;
+        }
+        int a = k - 1, b = k + 1;
+        while (a >= 0 && seen[static_cast<size_t>(a)] <= 0.5) a--;
+        while (b < N && seen[static_cast<size_t>(b)] <= 0.5) b++;
+        if (a < 0) x[static_cast<size_t>(k)] = seen[static_cast<size_t>(b)];
+        else if (b >= N) x[static_cast<size_t>(k)] = seen[static_cast<size_t>(a)];
+        else {
+          const double t = static_cast<double>(k - a) / static_cast<double>(b - a);
+          x[static_cast<size_t>(k)] = seen[static_cast<size_t>(a)] * (1.0 - t) + seen[static_cast<size_t>(b)] * t;
+        }
+      }
+      // (one place standing out of line with both its neighbours – a rubbing strip's end – is taken from them)
+      for (int k = 0; k < N; k++) {
+        const double l = x[static_cast<size_t>(std::max(0, k - 1))], m = x[static_cast<size_t>(k)], r = x[static_cast<size_t>(std::min(N - 1, k + 1))];
+        const double med = std::max(std::min(l, m), std::min(std::max(l, m), r));
+        out[static_cast<size_t>(k)] = std::clamp(med, wing - 0.25, wing + 0.005);
+      }
+    };
+    std::array<double, N> lip{}, top{};
+    const double cy = p.minY + wheelRestR[wi] + 0.014;
+    for (int k = 0; k < N; k++) {
+      const double ang = BodyProfile::ARCH_A0 + (BodyProfile::ARCH_A1 - BodyProfile::ARCH_A0) * (static_cast<double>(k) / (N - 1));
+      const double cs = std::cos(ang), sn = std::sin(ang);
+      const double rTop = wheelRestR[wi] + BodyProfile::FLARE_INNER + BodyProfile::FLARE_BAND;
+      top[static_cast<size_t>(k)] = skinAt(cy + sn * rTop, wheelRestZ[wi] - cs * rTop);
+      // (the lip: the outermost of the skin over the flare's lower half – the wheel opening itself has no skin)
+      for (const double f : {0.25, 0.45, 0.65}) {
+        const double r = wheelRestR[wi] + BodyProfile::FLARE_INNER + BodyProfile::FLARE_BAND * f;
+        lip[static_cast<size_t>(k)] = std::max(lip[static_cast<size_t>(k)], skinAt(cy + sn * r, wheelRestZ[wi] - cs * r));
+      }
+    }
+    fill(lip, p.archX[wi]);
+    fill(top, p.archTopX[wi]);
+    // (the upper edge never stands further out than the lip below it)
+    for (int k = 0; k < N; k++) p.archTopX[wi][static_cast<size_t>(k)] = std::min(p.archTopX[wi][static_cast<size_t>(k)], p.archX[wi][static_cast<size_t>(k)]);
+  }
   p.probed = true;
   return p;
 }
@@ -532,8 +664,10 @@ GeometryPtr makeLipSpoilerGeo(double spanW, double chord, double lipH, double cu
  * Custom swept 3D widebody overfender flare hugging the wheel arch cleanly (zero donut look, zero gap!).
  * Built in local arch coordinates centered at the wheel hub (Y=0, Z=0), extending outward along `sideSign * +X`.
  */
-GeometryPtr makeWidebodyFlareGeo(double sideSign, double innerR, double flareOut, double archBand) {
-  constexpr int ANG_SEG = 26;
+GeometryPtr makeWidebodyFlareGeo(double sideSign, double innerR, double flareOut, double archBand,
+                                 const std::array<double, BodyProfile::ARCH_SAMPLES>& skinX,
+                                 const std::array<double, BodyProfile::ARCH_SAMPLES>& skinTopX) {
+  constexpr int ANG_SEG = BodyProfile::ARCH_SAMPLES - 1;
   // Cross-section along radial + lateral (outX, radOffset):
   // 0: tucked cleanly inside fender metal -> 1: upper crease -> 2: outer widebody shoulder ->
   // 3: outer lip rim -> 4: rolled inner return -> 5: inner wheelhouse lip
@@ -549,8 +683,8 @@ GeometryPtr makeWidebodyFlareGeo(double sideSign, double innerR, double flareOut
   std::vector<float> pos, uv;
   std::vector<uint32_t> idx;
 
-  const double aStart = -0.06 * PI;
-  const double aEnd = 1.06 * PI;
+  const double aStart = BodyProfile::ARCH_A0;
+  const double aEnd = BodyProfile::ARCH_A1;
   for (int i = 0; i <= ANG_SEG; i++) {
     const double u = static_cast<double>(i) / ANG_SEG;
     const double ang = aStart + (aEnd - aStart) * u;
@@ -560,7 +694,11 @@ GeometryPtr makeWidebodyFlareGeo(double sideSign, double innerR, double flareOut
     const double c = std::cos(ang);
     const double s = std::sin(ang);
     for (int k = 0; k < P; k++) {
-      const double xLoc = sideSign * (cs[static_cast<size_t>(k)].x * outScale);
+      // (from the body's skin at this place of the arch outward: the flare lies on the wing all the way round)
+      // (its upper edge on the skin up there, a little into it; the shoulder and the lip from the skin at the lip)
+      const double lipX = skinX[static_cast<size_t>(i)], topX = skinTopX[static_cast<size_t>(i)];
+      const double baseX = k == 0 ? topX : (k == 1 ? 0.55 * topX + 0.45 * lipX : lipX);
+      const double xLoc = sideSign * (baseX + (k == 0 ? cs[0].x : cs[static_cast<size_t>(k)].x * outScale));
       const double r = innerR + cs[static_cast<size_t>(k)].y * (0.72 + 0.28 * endBlend);
       const double yLoc = s * r;
       const double zLoc = -c * r;
@@ -877,7 +1015,7 @@ void TuningKitRig::rebuild() {
   }
 
   // Probe live GLB body surfaces for millimeter-exact fitment (zero floating/clipping!)
-  const BodyProfile prof = probeBodyProfile(rig, expActive, d, sh, wheelRestZ_);
+  const BodyProfile prof = probeBodyProfile(rig, expActive, d, sh, wheelRestZ_, wheelRestR_);
   const double width = prof.width;
   const double minY = prof.minY;
   const double bodyH = prof.bodyH;
@@ -995,8 +1133,9 @@ void TuningKitRig::rebuild() {
       const double wr = wheelRestR_[idx];
       const double fenderX = (i < 2) ? prof.fenderFrontX : prof.fenderRearX;
       // Flare arch opens cleanly above the wheel (innerR = wr + 0.036) with +56 mm widebody outer lip
-      auto flare = make<Mesh>(makeWidebodyFlareGeo(sx, wr + 0.036, 0.058, 0.082), bodyMat);
-      flare->position.set(sx * fenderX, minY + wr + 0.014, wheelRestZ_[idx]);
+      auto flare = make<Mesh>(makeWidebodyFlareGeo(sx, wr + BodyProfile::FLARE_INNER, 0.058, BodyProfile::FLARE_BAND, prof.archX[idx], prof.archTopX[idx]), bodyMat);
+      (void)fenderX;
+      flare->position.set(0.0, minY + wr + 0.014, wheelRestZ_[idx]);
       flare->castShadow = true;
       wbGrp->add(flare);
     }

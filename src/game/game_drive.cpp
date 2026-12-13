@@ -310,6 +310,13 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   arcadeDrive->reset();
   vehicle = std::make_unique<Vehicle>(spec, driveGround());
   vehicle->awdActive = spec.awd;
+  // a new drive begins with a whole vehicle: what the last one's crashes bent (a suspension arm that pulls the
+  // steering to one side, a blown tyre, a leaking radiator) is not carried over – nor is its crumpled body
+  vehicleHealth.reset();
+  healthModCache = vehicleHealth.modifiers();
+  coolingRepairedSinceImpact = false;
+  tyresRepairedSinceImpact = false;
+  if (damageRig) damageRig->repair();
   wading->reset();
   // the sound of this kind of vehicle (its engine's revs – the tram and the aeroplane have their own)
   audio->setVehicle(soundKindOf(def->kind), spec);

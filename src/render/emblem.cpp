@@ -1102,7 +1102,9 @@ void EmblemRig::apply(PlayerCar* car, const std::shared_ptr<Group>& tuningRoot, 
   const auto applyToSide = [&](bool enabled, bool isFront, const std::vector<std::shared_ptr<Mesh>>& stockList,
                                const BadgeAnchor& anchor) {
     if (!enabled) {
-      // User explicitly unchecked Front or Rear -> leave stock badge untouched on that end
+      // "Front emblem" / "Rear emblem" unticked: that end carries no badge at all – the stock one is taken off
+      // (hidden; restore() shows it again), and nothing is put in its place
+      for (const auto& m : stockList) m->visible = false;
       return;
     }
     if (modifyStockDirectly && !stockList.empty()) {
