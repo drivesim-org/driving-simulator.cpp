@@ -24,6 +24,8 @@
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "render/car.h"
+#include "engine/engine.h"
+#include "engine/geometries.h"
 #include "render/damage.h"
 #include "sim/jbeam.h"
 #include "sim/vehicle/health.h"
@@ -321,6 +323,74 @@ void testBodyFollowsTheCage() {
   }
 }
 
+/** The furthest any vertex of a mesh is from where `rest` has it. */
+double movedMost(const Mesh& m, const std::vector<float>& rest) {
+  const AttrPtr p = m.geometry->getAttribute("position");
+  double most = 0;
+  for (size_t i = 0; i < p->count() && i * 3 + 2 < rest.size(); i++) {
+    most = std::max(most, std::sqrt(std::pow(p->getX(i) - rest[i * 3], 2) + std::pow(p->getY(i) - rest[i * 3 + 1], 2) + std::pow(p->getZ(i) - rest[i * 3 + 2], 2)));
+  }
+  return most;
+}
+
+void testTrimIsNotAWheel() {
+  std::printf("\n3c. Every part of the nose is crushed with it\n");
+  // The parts of a car by the names of their materials, as the Blender models have them: the black trim of grille
+  // and bumper (trim_black_matte) was once taken for a wheel – "t-rim" – and stood factory-new before a crushed nose.
+  struct Part {
+    const char* material;
+    bool wheel;
+    std::shared_ptr<Mesh> mesh;
+    std::vector<float> rest;
+  };
+  std::vector<Part> parts = {
+      {"Paint", false, nullptr, {}},       {"trim_black_matte", false, nullptr, {}}, {"trim_chrome", false, nullptr, {}},
+      {"chrome", false, nullptr, {}},      {"plastic_primer", false, nullptr, {}},   {"rim_silver", true, nullptr, {}},
+      {"alloy_rim", true, nullptr, {}},    {"tire_rubber", true, nullptr, {}},       {"brake_rotor_steel", true, nullptr, {}},
+  };
+  auto root = make<Group>();
+  for (size_t i = 0; i < parts.size(); i++) {
+    MaterialPtr mat = lambert({.color = Color(0x202020)});
+    mat->name = parts[i].material;
+    // a bar across the nose, each a little higher than the last
+    auto mesh = make<Mesh>(boxGeometry(1.4, 0.05, 0.08, 8, 1, 1), mat);
+    mesh->position.set(0.0, 0.30 + 0.06 * static_cast<double>(i), -HL + 0.10);
+    root->add(mesh);
+    parts[i].mesh = mesh;
+  }
+  VehicleHealth h;
+  VehicleDamageRig dmg;
+  dmg.attachToGroup(root, nullptr, LEN, WID, HGT);
+  const LocalImpact imp{.lx = 0, .ly = 0.55, .lz = -HL + 0.05, .nx = 0, .ny = 0, .nz = 1, .speed = 18.0, .impulse = 1520 * 18.0,
+                        .geometry = ImpactGeometry::FlatWall};
+  h.applyImpact(imp, LEN, WID, HGT);
+  dmg.onImpact(imp, h, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, 0), 0xf4f4f0);
+  // (the rig takes its own copy of a mesh's geometry at the first hit: what it has then is the factory shape)
+  for (Part& part : parts) {
+    const AttrPtr p = part.mesh->geometry->getAttribute("position");
+    for (size_t i = 0; i < p->count(); i++) {
+      part.rest.push_back(static_cast<float>(p->getX(i)));
+      part.rest.push_back(static_cast<float>(p->getY(i)));
+      part.rest.push_back(static_cast<float>(p->getZ(i)));
+    }
+  }
+  double now = 0;
+  for (int i = 0; i < 300; i++) {
+    now += 0.005;
+    dmg.step(h, Vector3(0, 0, 0), Quaternion(), 0.005, now, [](double, double) { return 0.0; });
+  }
+  bool ok = true;
+  std::string line;
+  for (const Part& part : parts) {
+    const double moved = movedMost(*part.mesh, part.rest);
+    if (part.wheel ? moved > 1e-6 : moved < 0.15) ok = false;
+    char buf[64];
+    std::snprintf(buf, sizeof buf, " %s %.2f", part.material, moved);
+    line += buf;
+  }
+  CHECK(ok, "trim, chrome and paint at the nose are crushed with it; rims, tyres and brakes keep their shape (m:%s)", line.c_str());
+}
+
 void testTrolleyFromEverySide() {
   std::printf("\n4. The crash test's trolley: from the left, from the right, from behind\n");
   struct Case {
@@ -498,6 +568,7 @@ int main() {
   testRearIsSteady();
   testFrameTakesLoad();
   testBodyFollowsTheCage();
+  testTrimIsNotAWheel();
   testTrolleyFromEverySide();
   testAskedBeforeTheStart();
   std::printf("\nSummary: %d passed, %d failed\n", gPass, gFail);

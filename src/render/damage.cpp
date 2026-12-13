@@ -538,7 +538,13 @@ bool hasAncestorName(const Object3D& obj, std::initializer_list<const char*> key
 bool isWheelOrBrakeMaterial(const Material* m) {
   if (!m) return false;
   const std::string lo = lowerStr(m->name);
-  return containsAny(lo, {"tire", "tyre", "alloy", "rim", "brake_rotor", "brake_caliper", "friction_pad", "wheel"});
+  if (containsAny(lo, {"tire", "tyre", "alloy", "brake_rotor", "brake_caliper", "friction_pad", "wheel"})) return true;
+  // "rim" as a word of its own ("rim_silver", "alloy_rim") – not the "rim" in "trim": the black trim of grille and
+  // bumpers (trim_black_matte) was taken for a wheel and left standing, factory-new, in front of a crushed nose
+  for (size_t at = lo.find("rim"); at != std::string::npos; at = lo.find("rim", at + 1)) {
+    if (at == 0 || !std::isalpha(static_cast<unsigned char>(lo[at - 1]))) return true;
+  }
+  return false;
 }
 
 /**
