@@ -11,7 +11,7 @@
  *    million triangles on a computer, 300 000 on a phone; at least one, at most 48); then up to `midCount` within
  *    `midReach` (90 m) as a **lighter copy** (`thinned`: alpha-tested leaf quads thinned and grown around their own
  *    centroid so the crown stays dense; opaque trunks/branches kept whole or vertex-grid clustered without holes) of
- *    at most 12 000 triangles (a phone 3 000); every one beyond as a **3-angle sun-lit impostor**: the model drawn
+ *    at most 6 000 triangles (a phone 3 000); every one beyond as a **3-angle sun-lit impostor**: the model drawn
  *    once unlit from 0°, 60°, and 120° into a 3×1 atlas with edge-color dilation (zero haloing on any tree colour)
  *    and mipmaps, mapped onto three crossed upright quads with outward-tilted radial normals so the sun's direction
  *    lights every crown – 12 triangles a tree;
@@ -43,8 +43,12 @@ inline constexpr double TREE_FULL_BUDGET_PHONE = 3e5;
 /** Mid-LOD instance limits for desktop and High/iGPU */
 inline constexpr size_t TREE_MID_CAP_DESKTOP = 96;
 inline constexpr size_t TREE_MID_CAP_HIGH = 64;
-/** the lighter copy's triangles at most */
-inline constexpr double TREE_MID_TRIANGLES_DESKTOP = 12000;
+/**
+ * the lighter copy's triangles at most (3.0.x: 6 000 on a computer – the Poly Haven leaf-card trees have 6 … 13 000
+ * triangles in full, and up to ~100 lighter copies of each model stand between 40 and 100 m: at 12 000 the lighter
+ * copy was the full model again, the bulk of the trees' triangles on an Iris Xe at 1080p)
+ */
+inline constexpr double TREE_MID_TRIANGLES_DESKTOP = 6000;
 inline constexpr double TREE_MID_TRIANGLES_PHONE = 3000;
 /** How many trees of a model of `triangles` are drawn in full near the viewer (1 … 48). */
 int treeFullCount(double triangles, bool phone);

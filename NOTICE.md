@@ -146,6 +146,20 @@ from public measures and data, without badges, logos or lettering of their maker
 the original (§ 23 MarkenG). No connection with, licence from or endorsement by the makers; the AGPL grants no
 rights in third-party trademarks or designs.
 
+## Bäume und Sträucher (Poly Haven) / Trees and shrubs (Poly Haven)
+
+`web/game_assets/ph_tree_broadleaf_lod*.glb`, `ph_tree_conifer_lod*.glb` und `ph_shrub_lod*.glb` sind für das
+Spiel aufbereitete Fassungen (Rinde vereinfacht, Laub als Blattkarten aus den eigenen Blättern des Modells
+gerendert: `tools/assets/polyhaven_trees/`) dieser Modelle von [Poly Haven](https://polyhaven.com), alle
+**CC0 1.0** (gemeinfrei):
+
+- „Tree Small 02“ – Rico Cilliers – https://polyhaven.com/a/tree_small_02
+- „Fir Sapling Medium“ – Rob Tuytel, Rico Cilliers – https://polyhaven.com/a/fir_sapling_medium
+- „Shrub 02“ – Rico Cilliers – https://polyhaven.com/a/shrub_02
+
+The files above are game-ready bakes (decimated bark, leaf cards rendered from the model's own leaves) of these
+Poly Haven models, all CC0 1.0.
+
 ## Verweise auf Rechtsvorschriften
 
 Das Fehlerprotokoll verlinkt die zitierten Paragrafen der Straßenverkehrs-Ordnung auf

@@ -1914,7 +1914,8 @@ void Game::editorFrame() {
     // --- 2.8.0 / 3.0.0: Quality-tier Poly Haven world sync (None on low/verylow/primitive; Selective on medium; Simplified on high; Full on ultra/nomercy) ---
     const PolyHavenTier phTier = effectivePolyHavenTier(settings);
     const bool phActive = phTier != PolyHavenTier::None;
-    const bool phFull = phTier >= PolyHavenTier::Simplified;
+    // (the map's trees and street furniture with the Poly Haven models: High and above – ed::phWorldTreesFor)
+    const bool phFull = ed::phWorldTreesFor(phTier);
     const bool phNormals = skinmat::detailed() && phTier == PolyHavenTier::Full;
     const double effRadius = effectivePolyHavenRadius(settings);
     // Deterministic per-map seed for consistent Poly Haven material & tree assignment (with optional user worldSeed override)

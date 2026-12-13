@@ -16,9 +16,17 @@
 
 #include "core/task.h"
 #include "editor/tools/look.h"
+#include "game/settings.h"
 #include "render/tiles.h"
 
 namespace fs::ed {
+
+/**
+ * Whether a Poly Haven tier draws the map's trees (and street furniture) with the Poly Haven models: Simplified
+ * (High: lighter levels, a shorter radius) and Full (Ultra / No mercy); Selective (Medium) and None keep the stock
+ * trees.
+ */
+inline bool phWorldTreesFor(PolyHavenTier tier) { return tier >= PolyHavenTier::Simplified; }
 
 /** Extra curated Poly Haven texture used in Full Poly Haven World mode for architectural variety. */
 struct PhWorldTexture {
@@ -39,9 +47,22 @@ struct PhWorldTree {
   int kind;
   /** optional secondary kind sharing the same model (-1: none) */
   int alsoKind;
-  /** optional pre-baked CC0 GLB id in game_assets / VehicleStream (nullptr: Poly Haven API only) */
+  /**
+   * optional pre-baked CC0 GLB id (nullptr: Poly Haven API only): the Poly Haven model itself baked for the game
+   * (decimated bark + leaf cards rendered from its own leaves, tools/assets/polyhaven_trees) and shipped with the
+   * game in web/game_assets/ (`<id>_lod0.glb` desktop, `<id>_lod1.glb` phone) – no network needed
+   */
   const char* gameAsset = nullptr;
+  /**
+   * whether the raw model may be fetched from the Poly Haven API when the bundled bake is not there: false for
+   * the scanned trees whose 1k glTF is 100 MB and more (tree_small_02: 95 MB, fir trees: 75 … 480 MB) – a
+   * browser cannot fetch nor decimate those, the tree then stays the stock tree
+   */
+  bool apiFallback = true;
 };
+
+/** Resolve a bundled game_assets model id to its resident asset id once loaded (empty: not loaded). */
+std::string phWorldGameAsset(const char* gameId);
 
 const std::vector<PhWorldTexture>& phWorldExtraTextures();
 const std::vector<PhWorldTree>& phWorldTrees();
@@ -83,7 +104,10 @@ void phWorldFillLook(TileLook& look, bool normals);
 /** Resident asset ids for automatic stock-tree replacement by kind [0..3] (empty if not yet fetched). */
 std::array<std::string, 4> phWorldTreeAssets();
 
-/** Optional extra broadleaf species (e.g. European linden, European oak) for varied street/park canopies. */
+/**
+ * Extra broadleaf species mixed with kind 0 for varied street/park canopies – Poly Haven models only (none bundled
+ * yet: empty; the earlier non-Poly-Haven linden/oak/birch stand-ins are no longer mixed into the Poly Haven world).
+ */
 std::vector<std::string> phWorldBroadleafVariants();
 
 /** Resident asset id for the bundled 356-tri modern German LED street lamp (`street_lamp_modern_de.glb`), or empty. */
