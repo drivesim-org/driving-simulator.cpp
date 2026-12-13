@@ -49,6 +49,8 @@ struct LandmarkRenderer::DetailMaskHook {
 namespace {
 
 constexpr double DEG_TO_RAD = 3.14159265358979323846 / 180.0;
+/** the hand-made landmarks (landmarks.json + landmarks/, landmarks_eurasia/ of driving-simulator.blend) */
+constexpr const char* LANDMARKS_HF_BASE = "https://huggingface.co/datasets/drivesim/landmarks/resolve/main/";
 constexpr double ZIGZAG_STROKE_W = 0.15;
 constexpr double ZIGZAG_LIFT_Y = 0.016;
 constexpr double TACTILE_LIFT_Y = 0.012;
@@ -1624,8 +1626,9 @@ Task<void> LandmarkRenderer::fetchManifestAsync(uint64_t gen) {
     }
   }
 #endif
-  // Try site-local game_assets/ first, then fall back to VehicleStream's configured CDN baseUrl.
-  std::vector<std::string> bases = {plat::locationBase() + "game_assets/"};
+  // Try site-local game_assets/ first, then the landmark dataset on Hugging Face (the models are ~1 GB: more than a
+  // GitHub Pages site may hold), then VehicleStream's configured CDN baseUrl.
+  std::vector<std::string> bases = {plat::locationBase() + "game_assets/", LANDMARKS_HF_BASE};
   const std::string cdn = ensureTrailingSlash(VehicleStream::get().baseUrl());
   if (!cdn.empty() && cdn != bases[0]) bases.push_back(cdn);
 
