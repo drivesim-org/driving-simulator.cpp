@@ -753,12 +753,12 @@ bool abbreviation(const std::string& text) {
  * Latin words in a language with a script of its own (the script rule only finds texts written
  * wholly in Latin letters): a word with small letters, three or more, that is not a name.  Allowed:
  * names of files and addresses (with a dot), and these terms, which the speakers write in Latin –
- * "world" (a "world file", the GIS format the files .jgw/.pgw are), the formats glb and gltf, and the Greek "patch" (as Greek
+ * "world" (a "world file", the GIS format the files .jgw/.pgw are), the formats glb and gltf, the program ffmpeg (its name), and the Greek "patch" (as Greek
  * writes "site" and "email": the word itself, not a translation).  Only on the editor's texts: the
  * original's carry German street names and the like.
  */
 std::vector<std::string> latinWords(const std::string& code, const std::string& text) {
-  static const std::set<std::string> TERMS = {"jgw", "pgw", "world", "glb", "gltf"};
+  static const std::set<std::string> TERMS = {"jgw", "pgw", "world", "glb", "gltf", "ffmpeg"};
   std::vector<std::string> found;
   if (scriptOf(code).empty()) return found;
   const std::string s = bareAtOnce(text);
