@@ -1943,6 +1943,8 @@ namespace {
 
 /** Where `node` (a placed landmark) has something standing over `box`: its triangles that rise 3 m and more above its ground, a house's width round them. */
 std::shared_ptr<const LandmarkCover> coverOf(Object3D& node, const LandmarkMaskBox& box) {
+  // (a box round a single building is drawn to the house it replaces: that one is taken at its word)
+  if (box.maxX - box.minX <= 60.0 && box.maxZ - box.minZ <= 60.0) return nullptr;
   auto cover = std::make_shared<LandmarkCover>();
   LandmarkCover& c = *cover;
   c.cell = 5.0;
@@ -1997,6 +1999,8 @@ std::shared_ptr<const LandmarkCover> coverOf(Object3D& node, const LandmarkMaskB
   });
   // a house's width round what stands (15 m): the baked house that the model's one replaces goes whole, though the
   // two are not drawn to the same outline
+  // (a model with nothing standing – a square, a car park: the whole box, as it was drawn)
+  if (std::find(raw.begin(), raw.end(), uint8_t{1}) == raw.end()) return nullptr;
   constexpr int GROW = 3;
   c.on.assign(raw.size(), 0);
   for (int z = 0; z < c.nz; z++) {
