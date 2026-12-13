@@ -1505,14 +1505,14 @@ void ExpVehicleRig::bindPivots() {
     const double rTurnRZ = turnFitR.valid ? snapToOuterLens(turnFitR.zSurf(rTurnRX, rTurnRY), rTurnRX, rTurnRY, tFitR)
                                           : (tFitR.valid ? tFitR.zSurf(rTurnRX, rTurnRY) : defRearZ);
     if (hasRealTurnMesh && turnFitL.valid && turnFitR.valid) {
-      MaterialPtr rearTurnHalo = makeGlowMat(0xff9c00, 0.56, true);
-      addBloomHalo(blinkRLObjs_, rearTurnHalo, rTurnLX, rTurnLY, rTurnLZ, 0.16, 0.14);
-      addBloomHalo(blinkRRObjs_, rearTurnHalo, rTurnRX, rTurnRY, rTurnRZ, 0.16, 0.14);
+      MaterialPtr rearTurnHalo = makeGlowMat(0xff9e00, 0.68, true);
+      addBloomHalo(blinkRLObjs_, rearTurnHalo, rTurnLX, rTurnLY, rTurnLZ, 0.21, 0.17);
+      addBloomHalo(blinkRRObjs_, rearTurnHalo, rTurnRX, rTurnRY, rTurnRZ, 0.21, 0.17);
     } else {
-      const auto [rtwL, rthL] = boxCoreSize(turnFitL.box, 0.15, 0.11);
-      const auto [rtwR, rthR] = boxCoreSize(turnFitR.box, 0.15, 0.11);
-      addLampPair(blinkRLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8800, 0.30);
-      addLampPair(blinkRRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8800, 0.30);
+      const auto [rtwL, rthL] = boxCoreSize(turnFitL.box, 0.17, 0.12);
+      const auto [rtwR, rthR] = boxCoreSize(turnFitR.box, 0.17, 0.12);
+      addLampPair(blinkRLObjs_, rTurnLX, rTurnLY, rTurnLZ, rtwL, rthL, 0.0, 0xffaa00, 0xff8c00, 0.34);
+      addLampPair(blinkRRObjs_, rTurnRX, rTurnRY, rTurnRZ, rtwR, rthR, 0.0, 0xffaa00, 0xff8c00, 0.34);
     }
 
     // Reverse lamps: do NOT synthesize a fake left lamp if the model only has a right one (like the European bus_citaro).
@@ -1557,10 +1557,10 @@ void ExpVehicleRig::bindPivots() {
     //   via PBR emissive, accented ONLY by subtle tight Additive bloom halos centered strictly on the lit red chamber(s).
     // - On multi-chamber vertical clusters (e.g. VW Passat B5.5 3BG), split vertices cleanly around the center
     //   clear/amber band (`revMidY`) into Upper (Brake + Tail) and Lower (Running Tail) anchors!
-    tailOverlayMat_ = makeGlowMat(0xd41414, 0.78, false);
-    tailHaloMat_ = makeGlowMat(0xff2014, hasRealTailMesh ? 0.24 : 0.48, true);
-    brakeOverlayMat_ = makeGlowMat(0xff2014, 0.96, false);
-    brakeHaloMat_ = makeGlowMat(0xff2a18, hasRealTailMesh ? 0.46 : 0.85, true);
+    tailOverlayMat_ = makeGlowMat(0xc80c08, 0.78, false);
+    tailHaloMat_ = makeGlowMat(0xe8100a, hasRealTailMesh ? 0.24 : 0.48, true);
+    brakeOverlayMat_ = makeGlowMat(0xe80a06, 0.96, false);
+    brakeHaloMat_ = makeGlowMat(0xe80c06, hasRealTailMesh ? 0.42 : 0.80, true);
     const auto addRedPair = [&](std::vector<ObjectPtr>& list, const MaterialPtr& coreMat, const MaterialPtr& haloMat,
                                 double x, double y, double z, double cw, double ch, double haloSz) {
       auto core = make<Sprite>(coreMat);
@@ -2482,11 +2482,12 @@ void ExpVehicleRig::applyLampsInternal() {
   for (const ObjectPtr& o : headGlassLObjs_) o->visible = !lampKilled_[0];
   for (const ObjectPtr& o : headGlassRObjs_) o->visible = !lampKilled_[1];
 
-  const double tailRunInt = (low || high) ? 1.30 : 0.0;
-  const double tailBrakeInt = brake ? 3.2 : tailRunInt;
+  const double tailRunInt = (low || high) ? 1.25 : 0.0;
+  // Deep automotive crimson brake emissive (~2.15, strong red-channel dominance so ACES never shifts peach-orange)
+  const double tailBrakeInt = brake ? 2.15 : tailRunInt;
   const double tailAvg = 0.5 * (mRL + mRR);
   for (const MaterialPtr& m : tailMats_) {
-    m->emissive.setHex(brake ? 0xff2414 : 0xc8100c);
+    m->emissive.setHex(brake ? 0xe80804 : 0xb80806);
     m->emissiveIntensity = tailBrakeInt * tailAvg;
   }
   const auto driveRedMat = [](const MaterialPtr& m, bool killed, double mult, bool isBrake, double intensity) {
@@ -2495,7 +2496,7 @@ void ExpVehicleRig::applyLampsInternal() {
       m->emissive.setHex(0x000000);
       m->emissiveIntensity = 0.0;
     } else if (intensity > 1e-4) {
-      m->emissive.setHex(isBrake ? 0xff2414 : 0xc8100c);
+      m->emissive.setHex(isBrake ? 0xe80804 : 0xb80806);
       m->emissiveIntensity = intensity * mult;
     } else {
       m->emissive.setHex(0x000000);
@@ -2505,27 +2506,27 @@ void ExpVehicleRig::applyLampsInternal() {
   for (const MaterialPtr& m : tailLMats_) driveRedMat(m, lampKilled_[2], mRL, brake, tailBrakeInt);
   for (const MaterialPtr& m : tailRMats_) driveRedMat(m, lampKilled_[3], mRR, brake, tailBrakeInt);
   // Multi-chamber taillights (e.g. VW Passat B5.5 3BG):
-  //   - Upper chamber glows ruby-red for running tail and surges intense crimson for brake!
+  //   - Upper chamber glows ruby-red for running tail and surges deep crimson for brake!
   //   - Lower chamber glows steady ruby-red for running tail (stays off during daytime braking without lights).
   for (const MaterialPtr& m : tailUpperLMats_) driveRedMat(m, lampKilled_[2], mRL, brake, tailBrakeInt);
   for (const MaterialPtr& m : tailUpperRMats_) driveRedMat(m, lampKilled_[3], mRR, brake, tailBrakeInt);
   for (const MaterialPtr& m : tailLowerLMats_) driveRedMat(m, lampKilled_[2], mRL, false, tailRunInt);
   for (const MaterialPtr& m : tailLowerRMats_) driveRedMat(m, lampKilled_[3], mRR, false, tailRunInt);
   for (const MaterialPtr& m : chmslMats_) {
-    m->emissive.setHex(brake ? 0xff2414 : 0x000000);
-    m->emissiveIntensity = brake ? 3.2 : 0.0;
+    m->emissive.setHex(brake ? 0xe80804 : 0x000000);
+    m->emissiveIntensity = brake ? 2.15 : 0.0;
   }
   for (const MaterialPtr& m : reverseMats_) {
     m->emissive.setHex(reverse ? 0xf4f8ff : 0x000000);
     m->emissiveIntensity = reverse ? (3.2 * tailAvg) : 0.0;
   }
   for (const MaterialPtr& m : blinkLMats_) {
-    m->emissive.setHex(left ? 0xff9800 : 0x000000);
-    m->emissiveIntensity = left ? (2.8 * std::max(mFL, mRL)) : 0.0;
+    m->emissive.setHex(left ? 0xff9400 : 0x000000);
+    m->emissiveIntensity = left ? (3.1 * std::max(mFL, mRL)) : 0.0;
   }
   for (const MaterialPtr& m : blinkRMats_) {
-    m->emissive.setHex(right ? 0xff9800 : 0x000000);
-    m->emissiveIntensity = right ? (2.8 * std::max(mFR, mRR)) : 0.0;
+    m->emissive.setHex(right ? 0xff9400 : 0x000000);
+    m->emissiveIntensity = right ? (3.1 * std::max(mFR, mRR)) : 0.0;
   }
 
   // Per-corner 3D glow lenses & halos: dead/flickering corners drop out individually!

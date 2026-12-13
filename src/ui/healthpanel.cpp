@@ -522,6 +522,7 @@ HealthPanel::HealthPanel(const El& panelParent, const El& hudParent, std::functi
   });
 
   panel_ = el("div", "hp-panel");
+  panel_.style("paddingBottom", "28px");
   panel_.onclick([](dom::Event& e) { e.stopPropagation(); });
 
   // Header
@@ -643,6 +644,8 @@ HealthPanel::HealthPanel(const El& panelParent, const El& hudParent, std::functi
 
   // Workshop Repair Footer Bar
   El workshop = el("div", "hp-workshop");
+  workshop.style("paddingBottom", "12px");
+  workshop.style("flexShrink", "0");
   workshopTitle_ = el("div", "hp-sec-title");
   El wBtns = el("div", "hp-workshop-btns");
 
@@ -703,7 +706,14 @@ HealthPanel::HealthPanel(const El& panelParent, const El& hudParent, std::functi
   miniOil_ = el("span", "hp-mini-temp");
   miniTemps.append(miniCoolant_, miniOil_);
   miniRoot_.append(miniTitle_, miniGrid, miniTemps);
-  if (hudParent) hudParent.append(miniRoot_);
+  if (hudParent) {
+    hudParent.append(miniRoot_);
+    // Prevent bottom-right Faults pill from overlapping the rightmost HUD warning lamps at 1280x800
+    if (El scoreEl = hudParent.querySelector(".score")) {
+      scoreEl.style("right", "14px");
+      scoreEl.style("bottom", "214px");
+    }
+  }
 
   applyLanguage();
 }
