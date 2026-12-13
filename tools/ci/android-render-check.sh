@@ -8,7 +8,9 @@
 # screen is taken then (screencap) and checked (tools/ci/check-shot.py: the drive's with the HUD over the 3D
 # world, the menus' with the interface on them); and the log (no crash, still running).
 #
-#   tools/ci/android-render-check.sh drivesim-…-x86_64.apk OUT_DIR [minutes to wait for ready, 20]
+#   tools/ci/android-render-check.sh drivesim-…-x86_64.apk OUT_DIR [minutes for each scripted run, 20]
+#     (the first run draws the world for the first time on the runner's software renderer and takes far longer
+#      than the ones after it, whose map and shaders are already there: CI gives it 75 – android.yml)
 #
 # OUT_DIR gets menu.png, screen.png (the drive), pause.png, settings.png, back.png, menu-again.png, menu-ar.png and
 # menu-hi.png (2.5: the menu in Arabic and Hindi, the app started anew), (and screens taken while waiting), logcat.txt,

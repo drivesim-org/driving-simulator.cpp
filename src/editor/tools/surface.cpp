@@ -45,6 +45,16 @@ std::vector<std::string> modelMaterials(const Thing& thing) {
 
 double r2(double v) { return std::round(v * 100) / 100; }
 
+/** an outline in centimetres: what `areaOp` keeps of it (editor/tools/area_edit.cpp) – the outline the editor works
+ *  with and the one the patch holds must be the same, or a triangle's middle that lies between the two is in one
+ *  and not in the other (render/tiles_patch.cpp take) */
+std::vector<double> cm(const std::vector<double>& ring) {
+  std::vector<double> out;
+  out.reserve(ring.size());
+  for (double v : ring) out.push_back(r2(v));
+  return out;
+}
+
 Json texOf(const std::string& asset, double metres, double turn) {
   Json t = Json::makeObject();
   t.set("a", Json(asset));
@@ -150,7 +160,7 @@ std::vector<double> surfaceOutline(const Editor& ed, const Thing& thing, const s
       along->clear();
       for (size_t i = 0; i + 2 < line.size(); i += 3) along->insert(along->end(), {line[i], line[i + 2]});
     }
-    return thinned(ring);
+    return cm(thinned(ring));
   }
   if (thing.kind == "node") {
     const Node* n = w->nodes[thing.ref.n];
@@ -165,7 +175,7 @@ std::vector<double> surfaceOutline(const Editor& ed, const Thing& thing, const s
       const double f = d > 1e-6 ? (d + grow) / d : 1;
       ring.insert(ring.end(), {mx + dx * f, mz + dz * f});
     }
-    return thinned(ring);
+    return cm(thinned(ring));
   }
   return ring;
 }

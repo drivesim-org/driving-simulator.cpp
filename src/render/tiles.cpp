@@ -3,6 +3,7 @@
 #include "render/tiles.h"
 #include "render/tilelod.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -960,11 +961,16 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
     return m;
   };
   auto a8 = [&](const std::string& name) { return data.get(name + "_a8"); };
+  // (a tile of a part: its ground's mesh is as the bake wrote it – the work the load does on a tile's ground (below)
+  //  is in it already, and is not done a second time)
+  const bool groundBaked = h.meshes && std::find(h.meshes->begin(), h.meshes->end(), "ground") != h.meshes->end();
   auto ground = mesh("ground", groundMat_, [&](BufferGeometry& g) {
     g.setAttribute("amat", attrOf(a8("ground"), 1));
-    sanitizeGroundVergeSpikes(g, h.size);
-    weldRoadTJunctions(g, h.size);
-    enhanceGroundKerbs(g);
+    if (!groundBaked) {
+      sanitizeGroundVergeSpikes(g, h.size);
+      weldRoadTJunctions(g, h.size);
+      enhanceGroundKerbs(g);
+    }
   });
   if (ground) ground->receiveShadow = true;
   // Depress terrain render-mesh vertices directly beneath paved roads/sidewalks by 8 cm so coarse terrain triangles
