@@ -312,9 +312,13 @@ int main() {
     b.mapOrder(false);
     std::printf("tile layers' triangles thickest first against the map's order (%d meshes): %ld pixels differ (most %d)\n", unsorted, order, orderMost);
     // (faces of a layer that lie coplanar – a marking in the road, a roof in a roof, or a live 3D kerb ledge –
-    //  show the one drawn last: put in another order, a tiny fraction of pixels swap; near stays <= 0.01% and <= 3/255)
+    //  show the one drawn last: put in another order, a tiny fraction of pixels swap; near stays <= 0.01 % of the
+    //  picture.  Where two of them meet in very different colours – a kerb's granite cap over the road, what 3.0.0
+    //  added (render/tiles.cpp enhanceGroundKerbs) – the pixel on that edge may swap whole, so at most two of them
+    //  may differ by more than 3/255; the rest of the picture must not move at all)
     CHECK(order <= W * H / 2000, "%s: the order of a layer's triangles changes hardly a pixel (%ld pixels, most by %d)", name.c_str(), order, orderMost);
-    if (name != "above") CHECK(order <= W * H / 10000 && orderMost <= 3, "%s: near, the order of a layer's triangles changes hardly a pixel (%ld, most by %d)", name.c_str(), order, orderMost);
+    if (name != "above") CHECK(order <= W * H / 10000 && (orderMost <= 3 || order <= 2), "%s: near, the order of a layer's triangles changes hardly a pixel (%ld, most by %d)", name.c_str(),
+                               order, orderMost);
     b.apply({.tileLod = true});
     const auto [tlod, tlodMost] = b.compare(before, b.picture());
     std::printf("tile layers' level of detail: %ld pixels differ (%.3f %% of the picture, most %d)\n", tlod, 100.0 * static_cast<double>(tlod) / (W * H), tlodMost);
