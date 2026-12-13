@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Phim được mã hóa từng hình một: mọi hình đều có trong đó, dù mất bao lâu.",
   "ed.c26.movie.how.recorder": "Trình duyệt này ghi theo thời gian thực: ở kích thước lớn, thiết bị chậm sẽ bỏ sót hình.",
   "ed.c26.movie.how.none": "Thiết bị này không có bộ mã hóa phim. Hãy xuất cảnh và kết xuất bằng công cụ trên máy tính.",
+  "ed.c26.movie.how.png": "Phim được ghi thành các ảnh đánh số vào một thư mục riêng; cuối cùng sẽ hiện dòng lệnh ffmpeg để ghép chúng thành video.",
   "ed.c26.movie.size": "Kích thước phim",
   "ed.c26.movie.memory": "Kích thước này cần khoảng {mb} megabyte bộ nhớ khi kết xuất.",
   "ed.c26.movie.fps": "Số hình mỗi giây",

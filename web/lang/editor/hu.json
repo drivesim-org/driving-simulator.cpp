@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "A film képenként kódolódik: minden kép benne lesz, akármeddig tart is.",
   "ed.c26.movie.how.recorder": "Ez a böngésző valós időben rögzít: nagy méretnél a lassú eszköz képeket hagy ki.",
   "ed.c26.movie.how.none": "Ezen az eszközön nincs filmkódoló. Exportáld a jelenetet, és számítsd ki az asztali eszközzel.",
+  "ed.c26.movie.how.png": "A film számozott képekként kerül egy saját mappába; a végén megjelenik az ffmpeg-sor, amely videót készít belőlük.",
   "ed.c26.movie.size": "A film mérete",
   "ed.c26.movie.memory": "Ez a méret kiszámítás közben körülbelül {mb} megabájt memóriát igényel.",
   "ed.c26.movie.fps": "Kép másodpercenként",

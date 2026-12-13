@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Le film est encodé image par image : chaque image y est, quel que soit le temps nécessaire.",
   "ed.c26.movie.how.recorder": "Ce navigateur enregistre en temps réel : en grand format, un appareil lent perd des images.",
   "ed.c26.movie.how.none": "Cet appareil n'a pas d'encodeur de film. Exportez la scène et rendez-la avec l'outil de bureau.",
+  "ed.c26.movie.how.png": "Le film est écrit en images numérotées dans un dossier à part ; à la fin s'affiche la ligne ffmpeg qui en fait une vidéo.",
   "ed.c26.movie.size": "Taille du film",
   "ed.c26.movie.memory": "Cette taille demande environ {mb} mégaoctets de mémoire pendant le rendu.",
   "ed.c26.movie.fps": "Images par seconde",

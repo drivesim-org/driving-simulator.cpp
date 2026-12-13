@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Filmi kodohet foto pas fotoje: secila është në të, sado të zgjasë.",
   "ed.c26.movie.how.recorder": "Ky shfletues regjistron në kohë reale: në madhësi të madhe një pajisje e ngadaltë humbet foto.",
   "ed.c26.movie.how.none": "Kjo pajisje nuk ka kodues filmi. Eksporto skenën dhe përpunoje me mjetin për kompjuter.",
+  "ed.c26.movie.how.png": "Filmi shkruhet si figura të numëruara në një dosje më vete; në fund tregohet rreshti i ffmpeg që bën video prej tyre.",
   "ed.c26.movie.size": "Madhësia e filmit",
   "ed.c26.movie.memory": "Kjo madhësi kërkon rreth {mb} megabajt memorie gjatë përpunimit.",
   "ed.c26.movie.fps": "Foto në sekondë",

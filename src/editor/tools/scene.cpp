@@ -50,7 +50,8 @@ void tidyScene(Scene& s) {
   // (encoders want even sizes)
   s.width -= s.width % 2;
   s.height -= s.height % 2;
-  s.fps = s.fps >= 59 ? 60 : s.fps >= 29 ? 30 : s.fps >= 24.5 ? 25 : 24;
+  // (any whole rate from 10 to 120 pictures a second: below 10 a picture's step is longer than the world takes in one)
+  s.fps = std::clamp(std::round(std::isfinite(s.fps) ? s.fps : 30.0), 10.0, 120.0);
   std::vector<SceneStep> cams, acts;
   for (SceneStep& st : s.steps) {
     if (!sceneStepKind(st.k)) continue;

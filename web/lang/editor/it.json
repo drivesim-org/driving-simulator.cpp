@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Il filmato viene codificato immagine per immagine: ci sono tutte, per quanto tempo ci voglia.",
   "ed.c26.movie.how.recorder": "Questo browser registra in tempo reale: a grandi dimensioni un dispositivo lento perde immagini.",
   "ed.c26.movie.how.none": "Questo dispositivo non ha un codificatore di filmati. Esporta la scena e renderizzala con lo strumento per il desktop.",
+  "ed.c26.movie.how.png": "Il filmato viene scritto come immagini numerate in una cartella propria; alla fine viene mostrata la riga di ffmpeg che ne fa un video.",
   "ed.c26.movie.size": "Dimensione del filmato",
   "ed.c26.movie.memory": "Questa dimensione richiede circa {mb} megabyte di memoria durante il rendering.",
   "ed.c26.movie.fps": "Immagini al secondo",

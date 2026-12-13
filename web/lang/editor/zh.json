@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "影片逐张画面编码:无论花多长时间,每张画面都在其中。",
   "ed.c26.movie.how.recorder": "此浏览器实时录制:尺寸较大时,较慢的设备会丢失画面。",
   "ed.c26.movie.how.none": "这台设备没有影片编码器。请导出场景,用电脑上的工具渲染。",
+  "ed.c26.movie.how.png": "影片以编号图片的形式写入单独的文件夹；结束时会给出用 ffmpeg 把它们合成视频的命令行。",
   "ed.c26.movie.size": "影片尺寸",
   "ed.c26.movie.memory": "渲染时,此尺寸大约需要 {mb} 兆字节内存。",
   "ed.c26.movie.fps": "每秒画面数",

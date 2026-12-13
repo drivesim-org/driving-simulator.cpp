@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Film dikodekan gambar demi gambar: setiap gambar ada di dalamnya, berapa pun lamanya.",
   "ed.c26.movie.how.recorder": "Peramban ini merekam secara waktu nyata: pada ukuran besar, perangkat yang lambat melewatkan gambar.",
   "ed.c26.movie.how.none": "Perangkat ini tidak punya penyandi film. Ekspor adegan dan render dengan alat desktop.",
+  "ed.c26.movie.how.png": "Film ditulis sebagai gambar bernomor ke dalam folder tersendiri; di akhir ditunjukkan baris ffmpeg yang membuat video darinya.",
   "ed.c26.movie.size": "Ukuran film",
   "ed.c26.movie.memory": "Ukuran ini membutuhkan sekitar {mb} megabita memori saat merender.",
   "ed.c26.movie.fps": "Gambar per detik",

@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Filmul este codat imagine cu imagine: fiecare este în el, oricât ar dura.",
   "ed.c26.movie.how.recorder": "Acest browser înregistrează în timp real: la o mărime mare, un dispozitiv lent pierde imagini.",
   "ed.c26.movie.how.none": "Acest dispozitiv nu are un codor de film. Exportă scena și randeaz-o cu instrumentul pentru calculator.",
+  "ed.c26.movie.how.png": "Filmul este scris ca imagini numerotate într-un dosar propriu; la sfârșit este arătată linia ffmpeg care face din ele un video.",
   "ed.c26.movie.size": "Mărimea filmului",
   "ed.c26.movie.memory": "Această mărime are nevoie de circa {mb} megabytes de memorie în timpul randării.",
   "ed.c26.movie.fps": "Imagini pe secundă",

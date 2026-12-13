@@ -110,6 +110,21 @@ void script() {
             s.steps[5].n == 50,
         "tidied: %zu steps", s.steps.size());
   CHECK(s.width == 1920 && s.height == 2160 && s.fps == 30, "a movie's size and rate within their bounds: %d × %d at %.0f", s.width, s.height, s.fps);
+  {
+    // any whole rate from 10 to 120, any even size within the bounds
+    ed::Scene own = s;
+    own.width = 1001;
+    own.height = 563;
+    own.fps = 48;
+    tidyScene(own);
+    ed::Scene low = s, high = s;
+    low.fps = 3;
+    high.fps = 999;
+    tidyScene(low);
+    tidyScene(high);
+    CHECK(own.width == 1000 && own.height == 562 && own.fps == 48 && low.fps == 10 && high.fps == 120,
+          "a size and rate of one's own: %d × %d at %.0f; the rate kept to %.0f … %.0f", own.width, own.height, own.fps, low.fps, high.fps);
+  }
   CHECK(sceneDuration(s) == 28.5, "its length: %.1f s", sceneDuration(s));
   // what is wrong with it
   const std::vector<SavedView> views = {viewAt("v-a", 0)};
@@ -395,6 +410,27 @@ void screen() {
   shell->panel.querySelector(".ed-c26-flag[data-flag=hour]").click();
   scenes = allScenes(ed);
   CHECK(scenes[0].width == 1280 && scenes[0].height == 720 && scenes[0].fps == 60 && scenes[0].placed && std::abs(scenes[0].x - shell->view.x) < 0.02 && scenes[0].hour == 8, "720p at 60, the vehicle put here, at 8 o'clock");
+  // … and a size and rate of one's own, typed
+  {
+    const auto type = [&](const char* sel, const char* value) {
+      El field = shell->panel.querySelector(sel);
+      CHECK(static_cast<bool>(field), "no field %s", sel);
+      if (!field) return;
+      field.value(value);
+      dom::native::dispatch(field, "change");
+    };
+    type(".ed-c26-own .ed-c26-w", "1000");
+    type(".ed-c26-own .ed-c26-h", "562");
+    type(".ed-c26-own .ed-c26-rate", "48");
+    const auto typed = allScenes(ed);
+    CHECK(typed[0].width == 1000 && typed[0].height == 562 && typed[0].fps == 48, "typed: %d × %d at %.0f", typed[0].width, typed[0].height, typed[0].fps);
+    type(".ed-c26-own .ed-c26-rate", "500");
+    type(".ed-c26-own .ed-c26-w", "99999");
+    const auto kept = allScenes(ed);
+    CHECK(kept[0].width == 3840 && kept[0].fps == 120 && shell->panel.querySelector(".ed-c26-own .ed-c26-rate").value() == "120", "kept within the bounds: %d wide at %.0f", kept[0].width, kept[0].fps);
+    shell->panel.querySelector(".ed-c26-size [data-value='720p']").click();
+    shell->panel.querySelector(".ed-c26-fps [data-value='60']").click();
+  }
   shell->panel.querySelector(".ed-c26-size [data-value='4K']").click();
   CHECK(shell->panel.querySelector(".ed-c26-memory"), "a large size warns of the memory it takes");
   shell->panel.querySelector(".ed-c26-size [data-value='720p']").click();

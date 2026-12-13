@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Film görüntü görüntü kodlanır: ne kadar sürerse sürsün her görüntü içinde olur.",
   "ed.c26.movie.how.recorder": "Bu tarayıcı gerçek zamanlı kaydeder: büyük boyutta yavaş bir cihaz görüntü atlar.",
   "ed.c26.movie.how.none": "Bu cihazda film kodlayıcı yok. Sahneyi dışa aktarın ve masaüstü aracıyla işleyin.",
+  "ed.c26.movie.how.png": "Film, numaralı görüntüler olarak kendi klasörüne yazılır; sonunda bunlardan video yapan ffmpeg satırı gösterilir.",
   "ed.c26.movie.size": "Film boyutu",
   "ed.c26.movie.memory": "Bu boyut işleme sırasında yaklaşık {mb} megabayt bellek gerektirir.",
   "ed.c26.movie.fps": "Saniyedeki görüntü",

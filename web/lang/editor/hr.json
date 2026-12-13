@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Film se kodira sliku po sliku: svaka je u njemu, koliko god trajalo.",
   "ed.c26.movie.how.recorder": "Ovaj preglednik snima u stvarnom vremenu: pri velikoj veličini spor uređaj ispušta slike.",
   "ed.c26.movie.how.none": "Ovaj uređaj nema koder filma. Izvezite scenu i iscrtajte je alatom za računalo.",
+  "ed.c26.movie.how.png": "Film se zapisuje kao numerirane slike u vlastitu mapu; na kraju se prikazuje naredba za ffmpeg koja od njih radi video.",
   "ed.c26.movie.size": "Veličina filma",
   "ed.c26.movie.memory": "Ova veličina pri iscrtavanju treba oko {mb} megabajta memorije.",
   "ed.c26.movie.fps": "Slika u sekundi",

@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Film se kóduje obrázek po obrázku: je v něm každý, ať to trvá jakkoli dlouho.",
   "ed.c26.movie.how.recorder": "Tento prohlížeč nahrává v reálném čase: při velké velikosti pomalé zařízení obrázky vynechává.",
   "ed.c26.movie.how.none": "Toto zařízení nemá kodér filmu. Exportujte scénu a vykreslete ji nástrojem pro počítač.",
+  "ed.c26.movie.how.png": "Film se zapisuje jako číslované snímky do vlastní složky; na konci se ukáže řádek pro ffmpeg, který z nich udělá video.",
   "ed.c26.movie.size": "Velikost filmu",
   "ed.c26.movie.memory": "Tato velikost potřebuje při vykreslování asi {mb} megabajtů paměti.",
   "ed.c26.movie.fps": "Obrázků za sekundu",

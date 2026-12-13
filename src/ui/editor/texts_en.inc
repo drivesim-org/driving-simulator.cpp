@@ -1597,6 +1597,7 @@
 {"ed.c26.movie.how.webcodecs", "The movie is encoded picture by picture: every picture is in it, however long it takes."},
 {"ed.c26.movie.how.recorder", "This browser records in real time: at a large size a slow device drops pictures."},
 {"ed.c26.movie.how.none", "This device has no movie encoder. Export the scene and render it with the desktop tool."},
+{"ed.c26.movie.how.png", "The movie is written as numbered pictures into a folder of its own; the line that makes a video of them with ffmpeg is told at the end."},
 {"ed.c26.movie.size", "Movie size"},
 {"ed.c26.movie.memory", "This size needs about {mb} megabytes of memory while rendering."},
 {"ed.c26.movie.fps", "Pictures a second"},

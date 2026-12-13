@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "O filme é codificado imagem a imagem: todas ficam nele, demore o que demorar.",
   "ed.c26.movie.how.recorder": "Este navegador grava em tempo real: num tamanho grande, um dispositivo lento perde imagens.",
   "ed.c26.movie.how.none": "Este dispositivo não tem codificador de filme. Exporte a cena e renderize-a com a ferramenta de computador.",
+  "ed.c26.movie.how.png": "O filme é escrito como imagens numeradas numa pasta própria; no fim é mostrada a linha do ffmpeg que faz delas um vídeo.",
   "ed.c26.movie.size": "Tamanho do filme",
   "ed.c26.movie.memory": "Este tamanho precisa de cerca de {mb} megabytes de memória durante a renderização.",
   "ed.c26.movie.fps": "Imagens por segundo",

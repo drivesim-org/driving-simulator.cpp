@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "De film wordt beeld voor beeld gecodeerd: elk beeld zit erin, hoe lang het ook duurt.",
   "ed.c26.movie.how.recorder": "Deze browser neemt in realtime op: bij een groot formaat slaat een traag apparaat beelden over.",
   "ed.c26.movie.how.none": "Dit apparaat heeft geen filmcodering. Exporteer de scène en render haar met het bureaubladprogramma.",
+  "ed.c26.movie.how.png": "De film wordt als genummerde beelden in een eigen map geschreven; aan het eind staat de ffmpeg-regel die er een video van maakt.",
   "ed.c26.movie.size": "Filmformaat",
   "ed.c26.movie.memory": "Dit formaat heeft bij het renderen ongeveer {mb} megabyte geheugen nodig.",
   "ed.c26.movie.fps": "Beelden per seconde",

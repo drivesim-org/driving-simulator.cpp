@@ -167,7 +167,14 @@ void Game::editorLaneC(ed::ShellHost& shell) {
       }
       return out;
     };
-    sh.encoder = [] { return plat::movie::encoder(); };
+    // (a computer has no movie encoder in the program: the pictures go into a folder, numbered, and ffmpeg makes the video)
+    sh.encoder = [] {
+      const std::string enc = plat::movie::encoder();
+#ifndef __EMSCRIPTEN__
+      if (enc.empty()) return std::string("png");
+#endif
+      return enc;
+    };
     sh.signalNear = [this](double x, double z) { return app.world && ed::signalNear(*app.world, x, z, 60) >= 0; };
     sh.play = [this](const std::string& doc, bool movie, int width, int height, double fps) {
       // out of the editor (the world must run), then the scene – and back into the editor when it is over
@@ -181,6 +188,26 @@ void Game::editorLaneC(ed::ShellHost& shell) {
         job.width = width;
         job.height = height;
         job.fps = fps;
+#ifndef __EMSCRIPTEN__
+        if (plat::movie::encoder().empty()) {
+          // into a folder of its own beside what the game saves: $FS_SAVE_DIR, else the user's Videos, else here
+          std::string base;
+          if (const char* dir = std::getenv("FS_SAVE_DIR"); dir && *dir) base = dir;
+          else if (const char* home = std::getenv("HOME"); home && *home) base = std::string(home) + "/Videos";
+          else base = ".";
+          char stamp[32];
+          const DateFields f = plat::localFields(plat::dateMs());
+          std::snprintf(stamp, sizeof stamp, "%04d%02d%02d-%02d%02d%02d", static_cast<int>(f.year), static_cast<int>(f.month) + 1, static_cast<int>(f.day),
+                        static_cast<int>(f.hours), static_cast<int>(f.minutes), static_cast<int>(f.seconds));
+          job.out = base + "/drivesim-movie-" + stamp;
+          const std::string out = job.out;
+          const double rate = fps;
+          job.finished = [this, out, rate](bool done, const std::string& what) {
+            if (done) hud->message(out, ffmpegLine(out, rate));
+            else hud->message(tr("movie.failed", settings.lang), what);
+          };
+        }
+#endif
         ok = renderMovie(job, &why);
       } else ok = playScene(doc, &why);
       c.sceneFromEditor = ok;

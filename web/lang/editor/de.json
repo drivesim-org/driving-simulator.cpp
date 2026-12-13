@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Der Film wird Bild für Bild kodiert: Jedes Bild ist darin, egal wie lange es dauert.",
   "ed.c26.movie.how.recorder": "Dieser Browser nimmt in Echtzeit auf: Bei großem Format lässt ein langsames Gerät Bilder aus.",
   "ed.c26.movie.how.none": "Dieses Gerät hat keinen Filmkodierer. Exportiere die Szene und rendere sie mit dem Desktop-Werkzeug.",
+  "ed.c26.movie.how.png": "Der Film wird als nummerierte Bilder in einen eigenen Ordner geschrieben; die ffmpeg-Zeile, die daraus ein Video macht, steht am Ende da.",
   "ed.c26.movie.size": "Filmgröße",
   "ed.c26.movie.memory": "Diese Größe braucht beim Rendern etwa {mb} Megabyte Speicher.",
   "ed.c26.movie.fps": "Bilder pro Sekunde",

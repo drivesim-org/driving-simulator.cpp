@@ -48,3 +48,8 @@
 .bm-linecard .bm-row > .btn { min-height: 44px; min-width: 44px; }
 .bm-linecard .bm-card-stop { flex: 1 1 8em; text-align: center; overflow-wrap: anywhere; }
 .bm-linecard .bm-card-ride { width: 100%; min-height: 48px; margin-top: 8px; }
+
+/* a movie's size and rate of one's own: width x height @ pictures a second */
+.ed-c26-own { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ed-c26-own .ed-c26-num { width: 76px; min-height: 36px; text-align: end; }
+.ed-c26-own .ed-c26-rate { width: 60px; }

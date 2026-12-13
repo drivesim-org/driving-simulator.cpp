@@ -1597,6 +1597,7 @@
   "ed.c26.movie.how.webcodecs": "Film jest kodowany obraz po obrazie: każdy się w nim znajdzie, ile by to nie trwało.",
   "ed.c26.movie.how.recorder": "Ta przeglądarka nagrywa w czasie rzeczywistym: przy dużym rozmiarze wolne urządzenie gubi obrazy.",
   "ed.c26.movie.how.none": "To urządzenie nie ma kodera filmów. Wyeksportuj scenę i wyrenderuj ją narzędziem na komputer.",
+  "ed.c26.movie.how.png": "Film jest zapisywany jako numerowane klatki w osobnym folderze; na końcu pokazywane jest polecenie ffmpeg, które robi z nich wideo.",
   "ed.c26.movie.size": "Rozmiar filmu",
   "ed.c26.movie.memory": "Ten rozmiar wymaga podczas renderowania około {mb} megabajtów pamięci.",
   "ed.c26.movie.fps": "Obrazy na sekundę",
