@@ -335,13 +335,17 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
       if (pole.flags & STOP_FLAG_TACTILE) put(tactilePaving(), 1.2, 0.3);
       if (pole.flags & STOP_FLAG_LIT) put(stopLamp(), -2.7, 1.9);
       // --- lane n: end ---
+    }
+    {
       // the departure display: a board where the map has one, at a shelter and at the trams' stops, a small one at a simple pole (stopboards.ts) – asleep until the camera comes near
       const DisplaySize display = displayAt(pole.flags, place.kind, served);
       if (!display.empty()) {
         // Set back 1.15 m from the kerb (clear of bus mirrors, aligned with shelter/bench) and orient screens
         // along the pavement (yaw + pi/2) like German KVG/NVV DFI masts so approaching passengers read them head-on.
         const auto [px, pz] = at(-0.9, 1.15);
-        const bool skipBoard = skipStopFurniture && skipStopFurniture(px, pz);
+        // (a landmark's hub takes the shelter, the sign and the platform – not the display: a hub's model has only a
+        //  painted board, and the departures are the timetable's, now)
+        const bool skipBoard = false;
         const bool dupBoard = std::any_of(view.boards.begin(), view.boards.end(),
                                           [&](const std::unique_ptr<DepartureBoard>& eb) { return std::hypot(eb->group->position.x - px, eb->group->position.z - pz) < 12.0; });
         if (!skipBoard && !dupBoard) {
@@ -420,6 +424,8 @@ void TransitScene::addTramStops(PlaceView& view, Group& statics, bool served) {
         const double rx = -smp.tz * dir;
         const double rz = smp.tx * dir;
         const bool customTram = skipStopFurniture && skipStopFurniture(smp.x, smp.z);
+        // (a landmark's hub has its own Sh 7 and platform – the departure display stays the stop's: it is live)
+        if (customTram && served) addTramBoard(view, path, mark, dir, side);
         if (!customTram) {
           const std::shared_ptr<Group> board = stopBoard();
           board->position.set(smp.x + rx * side * 1.85, smp.y - 0.1, smp.z + rz * side * 1.85);
@@ -476,11 +482,10 @@ void TransitScene::addTramBoard(PlaceView& view, int path, double mark, int dir,
   const double rx = -smp.tz * dir * side;
   const double rz = smp.tx * dir * side;
   // Place near the rear edge of the tram platform (3.55 m) instead of blocking the middle of the 2.5 m walkway,
-  // suppress inside custom hubs at the actual board position, and skip if a pole board already covers this platform.
+  // and skip if a pole board already covers this platform (inside a landmark's hub too: its model's board is painted).
   for (const double off : {3.55, 4.8}) {
     const double x = smp.x + rx * off;
     const double z = smp.z + rz * off;
-    if (skipStopFurniture && skipStopFurniture(x, z)) return;
     if (world.surfaceAt(x, z, smp.y + 2, hit) && hit.zone == 0) continue;
     if (inTheWay(world, x, z, smp.y + 2)) continue;
     const bool dupBoard = std::any_of(view.boards.begin(), view.boards.end(),

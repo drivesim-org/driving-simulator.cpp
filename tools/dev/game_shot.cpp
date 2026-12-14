@@ -17,6 +17,7 @@
 
 #include "game/clock.h"
 #include "game/game.h"
+#include "render/transit.h"
 #include "input/input.h"
 #include "render/props.h"
 #include "platform/dom.h"
@@ -99,6 +100,18 @@ int main(int argc, char** argv) {
       std::printf("looking at %d people round %.1f, %.1f\n", most, best->x, best->z);
       for (int i = 0; i < 4; i++) picture();
     }
+  }
+  // (FS_SHOT_BOARD=1: the camera before the departure display nearest the player's vehicle, 7 m off)
+  if (std::getenv("FS_SHOT_BOARD") && game.transit) {
+    if (const auto b = game.transit->boardNear(game.mpos[0], game.mpos[2], 200)) {
+      const double a = std::getenv("FS_SHOT_BOARD_YAW") ? std::atof(std::getenv("FS_SHOT_BOARD_YAW")) * 3.14159265 / 180 : 0;
+      game.cameraMode = "dev";
+      game.free.pos.set((*b)[0] + std::sin(a) * 7, game.mpos[1] + 3.2, (*b)[1] + std::cos(a) * 7);
+      game.free.yaw = std::atan2(std::sin(a), std::cos(a));
+      game.free.pitch = 0;
+      std::printf("a board at %.1f, %.1f\n", (*b)[0], (*b)[1]);
+      for (int i = 0; i < 6; i++) picture();
+    } else std::printf("no board near\n");
   }
   // (FS_SHOT_LAMPS=1: the street lamps loaded nearest the camera – a place to look at them at night)
   if (std::getenv("FS_SHOT_LAMPS")) {
