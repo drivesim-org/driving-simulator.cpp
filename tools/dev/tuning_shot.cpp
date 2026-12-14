@@ -100,6 +100,14 @@ int main(int argc, char** argv) {
     if (o.name.rfind("tuning:spoiler", 0) == 0 || o.name.rfind("tuning:emblem", 0) == 0 || o.name.rfind("tuning:steering", 0) == 0)
       std::printf("  %s under %s\n", o.name.c_str(), o.parent ? o.parent->name.c_str() : "-");
   });
+  // (FS_SHOT_WHEELS=1: where the physics has the four wheels, in the model's own space – beside FS_SHOT_FIND=tire)
+  if (std::getenv("FS_SHOT_WHEELS") && game.vehicle) {
+    const Matrix4 inv = pc->root->matrixWorld.clone().invert();
+    for (const WheelState& w : game.vehicle->wheels) {
+      const Vector3 l = Vector3(w.hx, w.hy, w.hz).applyMatrix4(inv);
+      std::printf("  physics wheel at %.3f, %.3f, %.3f\n", l.x, l.y, l.z);
+    }
+  }
   // (FS_SHOT_FIND=text: the car's meshes whose path or material has that text in it, with where they are)
   if (const char* find = std::getenv("FS_SHOT_FIND"); find && *find) {
     const std::string want = find;

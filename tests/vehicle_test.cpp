@@ -41,6 +41,15 @@ void restStandsStill() {
   const double y0 = v.pos[1];
   run(v, 60, [] { return DriverInput{.handbrake = 1}; });
   ok(jsHypot(v.pos[0] - x0, v.pos[2] - z0) < 0.005, "horizontal drift");
+  {
+    // the model's origin is the middle of the wheelbase: the axles half a wheelbase before and behind it (a car
+    // with its weight to the front was drawn 2 · (wheelbase / 2 − cgToFront) ahead of its wheels)
+    double m[3];
+    v.getModelPosition(m);
+    const double frontAxle = (v.wheels[0].hz + v.wheels[1].hz) / 2 - m[2], rearAxle = (v.wheels[2].hz + v.wheels[3].hz) / 2 - m[2];
+    ok(std::abs(frontAxle + v.spec.wheelbase / 2) < 0.01 && std::abs(rearAxle - v.spec.wheelbase / 2) < 0.01,
+       "the axles are " + toFixed(frontAxle, 3) + " and " + toFixed(rearAxle, 3) + " m from the model's origin");
+  }
   ok(std::abs(v.speed) < 0.001, "residual speed");
   ok(std::abs(v.pos[1] - y0) < 0.001, "ride height drifts");
   between(v.pos[1], 0.53, 0.55, "cg height at rest");
@@ -243,7 +252,9 @@ void cornering() {
   run(v, 70, [&](double t, Vehicle& c) {
     const double target = jsMin(27, 6 + t * 0.35);
     DriverInput base = c.speed < target ? d(t, c) : DriverInput{.throttle = 0.12, .gear = c.gear != 0 ? c.gear : 2};
-    const double rr = jsHypot(c.pos[0] - 40, c.pos[2]);
+    // (the centre level with where the centre of mass stood at the start until 3.0 – the model's origin was the
+    //  other side of it then: the same circle, so the same limit is met at the end of the 70 s)
+    const double rr = jsHypot(c.pos[0] - 40, c.pos[2] + 2 * c.modelOrigin[2]);
     trim += ((rr - 40) * 0.02 + 0.066 - trim) * 0.02;
     base.steer = jsMax(-1, jsMin(1, trim + (rr - 40) * 0.08));
     return base;

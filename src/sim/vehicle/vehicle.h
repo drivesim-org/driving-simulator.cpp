@@ -70,7 +70,7 @@ class Vehicle {
   /**
    * Body-frame offset from CoM to the visual model origin (the ground point
    * directly below the wheelbase midpoint at rest):
-   *   `modelOrigin = {0, -cgHeight, cgToFront - wheelbase / 2}` (m).
+   *   `modelOrigin = {0, -cgHeight, wheelbase / 2 - cgToFront}` (m).
    * Renderers place the 3D root at `pos + R * modelOrigin` with `quat`.
    */
   std::array<double, 3> modelOrigin{0, 0, 0};

@@ -98,7 +98,7 @@ inline double orOne(double x) { return (x == 0 || x != x) ? 1.0 : x; }
  *  - Upper strut mount heights `yF`, `yR` satisfy
  *      `y_attach - (L_MAX - staticComp) = -(cgHeight - wheelRadius)`,
  *    placing the unloaded tyre bottom exactly on `y = -cgHeight` at rest.
- *  - `modelOrigin = {0, -cgHeight, cgToFront - wheelbase / 2}` locates the
+ *  - `modelOrigin = {0, -cgHeight, wheelbase / 2 - cgToFront}` locates the
  *    ground point beneath the wheelbase midpoint in body coordinates.
  */
 Vehicle::Vehicle(const VehicleSpec& spec_, Ground& ground_) : spec(spec_), ground(ground_) {
@@ -116,7 +116,11 @@ Vehicle::Vehicle(const VehicleSpec& spec_, Ground& ground_) : spec(spec_), groun
       {-t, yR, b},
       {t, yR, b},
   }};
-  modelOrigin = {0, -spec.cgHeight, spec.cgToFront - spec.wheelbase / 2};
+  // (the middle of the wheelbase seen from the centre of mass: the front axle is cgToFront ahead (−z), so the middle
+  //  is wheelbase / 2 − cgToFront behind it.  Until 3.0 the sign was the other way – the centre of mass's place
+  //  seen from the middle – and a car with its weight to the front was drawn half a metre ahead of its wheels:
+  //  its skid marks began behind the tyres, and it turned about a point ahead of its rear axle.)
+  modelOrigin = {0, -spec.cgHeight, spec.wheelbase / 2 - spec.cgToFront};
   idleOmega = spec.idleRpm / RPM;
   teleport(0, 0, 0, 0);
 }
