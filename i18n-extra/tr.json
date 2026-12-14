@@ -367,7 +367,6 @@
   "movie.stop": "Durdur",
   "movie.progress": "Film: görüntü {n} / {m}",
   "movie.eta": "Film: {m} görüntüden {n}., yaklaşık {eta} kaldı",
-  "movie.tooLarge": "Bu grafik aygıtı {w} × {h} boyutunda bir görüntü çizemiyor (en büyüğü: {max}).",
   "movie.playing": "{name}: {s} sn / {of} sn",
   "movie.noEncoder": "Bu tarayıcı film oluşturamıyor.",
   "movie.saved": "Film kaydedildi ({mb} MB).",

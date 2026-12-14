@@ -12,6 +12,9 @@
  *    device too slow for the size chosen drops pictures; the game says which of the two it is) – and handed to
  *    the player as a file at the end.
  *
+ * A picture need not fit the screen or the graphics device: beyond 4096 pixels a side it is drawn in parts, each a
+ * window of the whole (Camera::setViewOffset), and put together (MovieJob::tile).
+ *
  * Left for a later release: sound in the movie, depth of field, motion blur.
  */
 #pragma once
@@ -30,6 +33,13 @@ struct MovieJob {
   double fps = 0;
   /** natively: the folder the pictures are written into ('' : none are – the scene is only stepped) */
   std::string out;
+  /**
+   * A picture larger than this (its longer side, pixels) is drawn in parts – each a window of the whole picture, as
+   * large as the canvas is meanwhile – and put together: a picture need not fit the screen, nor what the graphics
+   * device draws at once (0: 4096, or the device's largest if that is less).  Such a picture is the world's alone:
+   * what is laid over it on the glass (rain on the windscreen, the zoomed mirror) is not in it.
+   */
+  int tile = 0;
   /** at most this many pictures (0: the whole scene) */
   int maxFrames = 0;
   /** the movie file's name in the browser */
@@ -54,6 +64,15 @@ inline constexpr int MOVIE_MAX_W = 7680, MOVIE_MAX_H = 4320;
  * `elapsedMs`.  Empty while that cannot be told (the first pictures, which carry the loading of the world).
  */
 std::string movieEta(int done, int total, double elapsedMs);
+/**
+ * The parts a picture of `width` × `height` is drawn in where a part's sides are at most `most`: `nx` × `ny` of
+ * them, each `tw` × `th` (all the same size; the last of a row or column may reach beyond the picture).
+ * One part: the picture is drawn at once.
+ */
+struct MovieParts {
+  int nx = 1, ny = 1, tw = 0, th = 0;
+};
+MovieParts movieParts(int width, int height, int most);
 /** How much memory a movie of that size takes while it renders (MB, roughly: the drawing buffers and the encoder's queue) – to warn by. */
 double movieMemoryMb(int width, int height);
 

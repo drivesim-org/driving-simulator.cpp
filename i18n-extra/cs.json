@@ -367,7 +367,6 @@
   "movie.stop": "Zastavit",
   "movie.progress": "Film: obrázek {n} z {m}",
   "movie.eta": "Film: snímek {n} z {m}, zbývá asi {eta}",
-  "movie.tooLarge": "Toto grafické zařízení neumí vykreslit snímek {w} × {h} (jeho největší: {max}).",
   "movie.playing": "{name}: {s} s z {of} s",
   "movie.noEncoder": "Tento prohlížeč neumí vytvořit film.",
   "movie.saved": "Film uložen ({mb} MB).",

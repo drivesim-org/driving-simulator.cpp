@@ -2814,7 +2814,6 @@
   "movie.stop": "Oprește",
   "movie.progress": "Film: imaginea {n} din {m}",
   "movie.eta": "Film: imaginea {n} din {m}, au mai rămas circa {eta}",
-  "movie.tooLarge": "Acest dispozitiv grafic nu poate desena o imagine de {w} × {h} (cea mai mare a sa: {max}).",
   "movie.playing": "{name}: {s} s din {of} s",
   "movie.noEncoder": "Acest browser nu poate crea un film.",
   "movie.saved": "Film salvat ({mb} MB).",

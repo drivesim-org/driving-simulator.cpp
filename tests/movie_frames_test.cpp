@@ -211,6 +211,53 @@ int main() {
                 }());
     CHECK(mean < 1.5 && worst < 10, "the same scene rendered twice gives other pictures (%.2f on average in picture %zu, %.2f in a field)", mean, at + 1, worst);
   } else CHECK(false, "the movie was not rendered three times (%zu)", runs.size());
+  // ---- the same movie drawn in parts: 3 × 2 windows of 214 × 180 (the last of a row reaches 2 pixels beyond the
+  //      picture) put together are the picture drawn at once
+  if (runs.size() == 3 && runs[2].size() == 30) {
+    const MovieParts parts = movieParts(640, 360, 256);
+    CHECK(parts.nx == 3 && parts.ny == 2 && parts.tw == 214 && parts.th == 180 && movieParts(3840, 2160, 4096).nx * movieParts(3840, 2160, 4096).ny == 1 && movieParts(7680, 4320, 4096).nx == 2 &&
+              movieParts(7680, 4320, 4096).ny == 2 && movieParts(7680, 4320, 4096).tw == 3840,
+          "the parts of a picture: %d × %d of %d × %d", parts.nx, parts.ny, parts.tw, parts.th);
+    const std::string out = (tmp / "parts").string();
+    MovieJob job;
+    job.scene = movieDemoScene(game, 1.0, 640, 360, 30);
+    job.out = out;
+    job.maxFrames = 30;
+    job.tile = 256;
+    bool over = false, ok = false;
+    int canvasWrong = 0;
+    job.progress = [&](int, int) {
+      if (game.app.renderer.bufferWidth() != 214 || game.app.renderer.bufferHeight() != 180 || game.app.camera->view.enabled) canvasWrong++;
+    };
+    job.finished = [&](bool good, const std::string&) {
+      over = true;
+      ok = good;
+    };
+    std::string why;
+    CHECK(game.renderMovie(job, &why), "the movie in parts does not begin: %s", why.c_str());
+    for (int i = 0; i < 400 && !over; i++) picture(70);
+    CHECK(over && ok && canvasWrong == 0, "the movie in parts ended (the canvas not a part's in %d pictures)", canvasWrong);
+    double mean = 0, worst = 0;
+    int read = 0;
+    for (int i = 0; i < 30; i++) {
+      std::ifstream f(out + "/" + movieFrameName(i), std::ios::binary);
+      const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+      int w = 0, h = 0;
+      std::vector<uint8_t> rgb;
+      if (!decodeOwnPng(bytes, w, h, rgb) || w != 640 || h != 360) continue;
+      read++;
+      // (the pictures drawn at once were read from the bottom row up)
+      std::vector<uint8_t> up(rgb.size());
+      for (int y = 0; y < h; y++) std::copy_n(&rgb[static_cast<size_t>(y) * 640 * 3], 640 * 3, &up[static_cast<size_t>(h - 1 - y) * 640 * 3]);
+      const std::vector<double> sig = signature(up.data(), w, h, 3);
+      mean = std::max(mean, meanDiff(sig, runs[2][static_cast<size_t>(i)]));
+      worst = std::max(worst, worstDiff(sig, runs[2][static_cast<size_t>(i)]));
+    }
+    std::printf("in parts: %d pictures of 640 × 360; from the pictures drawn at once %.2f on average at most, %.2f in a field\n", read, mean, worst);
+    CHECK(read == 30 && mean < 2.0 && worst < 12, "the picture put together of parts is not the picture drawn at once (%d read; %.2f on average, %.2f in a field)", read, mean, worst);
+    for (int i = 0; i < 5; i++) picture();
+    CHECK(game.app.renderer.bufferWidth() == wasW && game.app.renderer.bufferHeight() == wasH && !game.app.camera->view.enabled && game.c26->movie.whole.empty(), "the canvas is not as before after the movie in parts");
+  }
   std::error_code ec;
   std::filesystem::remove_all(tmp, ec);
 

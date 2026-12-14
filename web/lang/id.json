@@ -2814,7 +2814,6 @@
   "movie.stop": "Hentikan",
   "movie.progress": "Film: gambar {n} dari {m}",
   "movie.eta": "Film: gambar {n} dari {m}, sekitar {eta} lagi",
-  "movie.tooLarge": "Perangkat grafis ini tidak dapat menggambar gambar {w} × {h} (terbesarnya: {max}).",
   "movie.playing": "{name}: {s} dtk dari {of} dtk",
   "movie.noEncoder": "Peramban ini tidak dapat membuat film.",
   "movie.saved": "Film disimpan ({mb} MB).",

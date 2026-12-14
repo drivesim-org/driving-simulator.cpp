@@ -20,6 +20,13 @@ namespace fs::plat::movie {
 std::string encoder();
 /** A movie begins: of the game's canvas, `width` × `height`, `fps` pictures a second.  False: it cannot. */
 bool begin(int width, int height, double fps);
+/**
+ * … of pictures put together from parts: a picture of `width` × `height` of the page's own, into which part() copies
+ * the game's canvas, is what the encoder takes.
+ */
+bool beginParts(int width, int height, double fps);
+/** The canvas's picture, as it is now, is the part of the movie's picture whose top left corner is at x, y. */
+void part(int x, int y);
 /** The canvas's picture, as it is now, is picture `index` (from 0) of the movie. */
 void frame(int index, double fps);
 /** pictures handed over that are not encoded yet (the game waits while there are several) */

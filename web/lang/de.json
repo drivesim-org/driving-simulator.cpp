@@ -2814,7 +2814,6 @@
   "movie.stop": "Stopp",
   "movie.progress": "Film: Bild {n} von {m}",
   "movie.eta": "Film: Bild {n} von {m}, noch etwa {eta}",
-  "movie.tooLarge": "Dieses Grafikgerät kann kein Bild mit {w} × {h} zeichnen (sein größtes: {max}).",
   "movie.playing": "{name}: {s} s von {of} s",
   "movie.noEncoder": "Dieser Browser kann keinen Film erzeugen.",
   "movie.saved": "Film gespeichert ({mb} MB).",

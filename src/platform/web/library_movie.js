@@ -107,7 +107,7 @@ addToLibrary({
 
     // ---- the state of a movie being made -----------------------------------------------------------------------
     how: 0, canvas: null, encoder: null, chunks: [], codec: '', width: 0, height: 0, fps: 30, frames: 0, failed: false,
-    recorder: null, track: null, parts: [], mime: '',
+    recorder: null, track: null, parts: [], mime: '', source: null, ctx: null,
     canvasNow: function () {
       const gl = (typeof GL !== 'undefined') && GL.currentContext && GL.currentContext.GLctx;
       return gl ? gl.canvas : null;
@@ -132,6 +132,7 @@ addToLibrary({
       try { if (M.recorder && M.recorder.state !== 'inactive') M.recorder.stop(); } catch (e) { /* stopped already */ }
       try { if (M.track) M.track.stop(); } catch (e) { /* gone already */ }
       M.how = 0; M.encoder = null; M.recorder = null; M.track = null; M.chunks = []; M.parts = []; M.frames = 0; M.failed = false;
+      M.source = null; M.ctx = null;
     },
   },
   // 2: WebCodecs, 1: MediaRecorder, 0: neither
@@ -143,13 +144,26 @@ addToLibrary({
     return 0;
   },
   fsm_begin__deps: ['$FSMOVIE', 'fsm_encoder'],
-  fsm_begin: function (width, height, fps) {
+  fsm_begin: function (width, height, fps, parts) {
     const M = FSMOVIE;
     M.reset();
     M.canvas = M.canvasNow();
     if (!M.canvas) return 0;
+    if (parts) {
+      // (a picture drawn in parts: a canvas of the page's own of the whole size, which fsm_part fills – the
+      //  encoder and the recorder take that one)
+      try {
+        const whole = document.createElement('canvas');
+        whole.width = width; whole.height = height;
+        const ctx = whole.getContext('2d', { alpha: false });
+        if (!ctx || whole.width !== width || whole.height !== height) return 0;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, width, height);
+        M.source = M.canvas; M.ctx = ctx; M.canvas = whole;
+      } catch (e) { M.reset(); return 0; }
+    }
     M.width = width; M.height = height; M.fps = fps;
-    const bits = Math.round(Math.min(60e6, Math.max(1.5e6, width * height * fps * 0.14)));
+    const bits = Math.round(Math.min(width * height > 8912896 ? 160e6 : 60e6, Math.max(1.5e6, width * height * fps * 0.14)));
     const how = _fsm_encoder();
     if (how === 2) {
       try {
@@ -162,7 +176,10 @@ addToLibrary({
           },
           error: function () { M.failed = true; },
         });
-        const config = { codec: 'vp09.00.40.08', width: width, height: height, bitrate: bits, framerate: fps };
+        // (VP9's level by the picture's size: 4.0 to 1080p, 5.1 to 4K, 6.1 beyond)
+        const px = width * height;
+        const level = px <= 2228224 ? '40' : px <= 8912896 ? '51' : '61';
+        const config = { codec: 'vp09.00.' + level + '.08', width: width, height: height, bitrate: bits, framerate: fps };
         M.encoder.configure(config);
         // (a browser without VP9 encoding says so later, through `error`: VP8 is asked for then – in fsm_frame)
         M.how = 2;
@@ -187,6 +204,12 @@ addToLibrary({
       }
     }
     return 0;
+  },
+  fsm_part__deps: ['$FSMOVIE'],
+  fsm_part: function (x, y) {
+    const M = FSMOVIE;
+    if (!M.ctx || !M.source) return;
+    try { M.ctx.drawImage(M.source, x, y); } catch (e) { M.failed = true; }
   },
   fsm_frame__deps: ['$FSMOVIE'],
   fsm_frame: function (index, fps) {

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -43,6 +44,7 @@ void movieOver(Game& game, bool ok, const std::string& what) {
   Game::C26& lc = *game.c26;
   Game::C26::Movie& m = lc.movie;
   m.on = false;
+  m.whole = {};
   // (the size the page gives the canvas again)
   game.app.resize();
   if (lc.sceneClockReal && !gameClock.real()) {
@@ -52,6 +54,46 @@ void movieOver(Game& game, bool ok, const std::string& what) {
   const std::function<void(bool, const std::string&)> finished = m.job.finished;
   game.stopScene();
   if (finished) finished(ok, what);
+}
+
+/**
+ * A picture in parts: the world drawn once for each – the camera looking through that window of the whole picture –
+ * and each kept at its place (natively in m.whole, in the browser in the page's canvas of the whole size).  The
+ * shadows are the first part's.  At the end the whole picture once more, small: what the player sees meanwhile.
+ */
+void drawParts(Game& game) {
+  Game::C26::Movie& m = game.c26->movie;
+  App& app = game.app;
+  Camera& cam = *app.camera;
+  const int W = m.job.width, H = m.job.height, tw = m.parts.tw, th = m.parts.th;
+  const bool shadows = app.renderer.shadowMap.autoUpdate;
+  std::vector<uint8_t> px;
+  if (!m.whole.empty()) px.resize(static_cast<size_t>(tw) * static_cast<size_t>(th) * 4);
+  for (int iy = 0; iy < m.parts.ny; iy++)
+    for (int ix = 0; ix < m.parts.nx; ix++) {
+      const int x0 = ix * tw, y0 = iy * th;
+      cam.setViewOffset(W, H, x0, y0, tw, th);
+      app.renderer.render(*app.scene, cam);
+      app.renderer.shadowMap.autoUpdate = false;
+      if (m.how != "png") {
+        plat::movie::part(x0, y0);
+        continue;
+      }
+      if (m.whole.empty()) continue;
+      app.renderer.readPixels(0, 0, tw, th, px.data());
+      // (rows from the bottom, the part's as the whole's)
+      const int wide = std::min(tw, W - x0);
+      for (int r = 0; r < th; r++) {
+        const int row = H - 1 - (y0 + th - 1 - r);
+        if (row < 0 || row >= H || wide <= 0) continue;
+        std::memcpy(&m.whole[(static_cast<size_t>(row) * static_cast<size_t>(W) + static_cast<size_t>(x0)) * 4], &px[static_cast<size_t>(r) * static_cast<size_t>(tw) * 4], static_cast<size_t>(wide) * 4);
+      }
+    }
+  app.renderer.shadowMap.autoUpdate = shadows;
+  cam.clearViewOffset();
+  cam.aspect = static_cast<double>(W) / H;
+  cam.updateProjectionMatrix();
+  app.renderer.render(*app.scene, cam);
 }
 
 }  // namespace
@@ -79,9 +121,16 @@ bool Game::renderMovie(const MovieJob& job, std::string* why) {
   if (m.job.fps <= 0) m.job.fps = scene.fps;
   m.job.width = std::clamp(m.job.width - m.job.width % 2, 160, MOVIE_MAX_W);
   m.job.height = std::clamp(m.job.height - m.job.height % 2, 90, MOVIE_MAX_H);
-  // (a picture larger than the graphics device draws: it would be drawn smaller, or not at all)
-  if (const int most = app.renderer.maxTextureSize(); most > 0 && std::max(m.job.width, m.job.height) > most)
-    return no(tr("movie.tooLarge", settings.lang, {{"w", static_cast<double>(m.job.width)}, {"h", static_cast<double>(m.job.height)}, {"max", static_cast<double>(most)}}));
+  // a picture larger than the graphics device draws at once (or than 4096 a side: a drawing buffer beyond that is
+  // more than many a device gives) is drawn in parts
+  {
+    int most = m.job.tile > 0 ? m.job.tile : 4096;
+    if (const int device = app.renderer.maxTextureSize(); device > 0) most = std::min(most, device);
+    m.parts = movieParts(m.job.width, m.job.height, most);
+    const bool parts = m.parts.nx * m.parts.ny > 1;
+    m.canvasW = parts ? m.parts.tw : m.job.width;
+    m.canvasH = parts ? m.parts.th : m.job.height;
+  }
   m.job.fps = std::clamp(m.job.fps, 1.0, 120.0);
   m.total = movieFrames(ed::sceneDuration(scene), m.job.fps);
   if (m.job.maxFrames > 0) m.total = std::min(m.total, m.job.maxFrames);
@@ -103,10 +152,12 @@ bool Game::renderMovie(const MovieJob& job, std::string* why) {
   m.wasH = app.renderer.bufferHeight();
   m.wasRatio = app.renderer.getPixelRatio();
   app.renderer.setPixelRatio(1);
-  app.renderer.setSize(m.job.width, m.job.height);
+  app.renderer.setSize(m.canvasW, m.canvasH);
   app.camera->aspect = static_cast<double>(m.job.width) / m.job.height;
   app.camera->updateProjectionMatrix();
-  if (m.how != "png" && !plat::movie::begin(m.job.width, m.job.height, m.job.fps)) {
+  const bool parts = m.parts.nx * m.parts.ny > 1;
+  if (parts && m.how == "png" && !m.job.out.empty()) m.whole.assign(static_cast<size_t>(m.job.width) * static_cast<size_t>(m.job.height) * 4, 255);
+  if (m.how != "png" && !(parts ? plat::movie::beginParts(m.job.width, m.job.height, m.job.fps) : plat::movie::begin(m.job.width, m.job.height, m.job.fps))) {
     app.resize();
     stopScene();
     return no(tr("movie.noEncoder", settings.lang));
@@ -149,18 +200,28 @@ void movieAfterPicture(Game& game, double dt) {
   // (a picture of the movie is one of the scene running: not of a pause in between)
   if (!lc.scene || lc.sceneAt < 0 || !(game.state == "drive" || game.state == "replay")) return;
   // (the page gave the canvas another size meanwhile – a window resized: the movie's again)
-  if (game.app.renderer.bufferWidth() != m.job.width || game.app.renderer.bufferHeight() != m.job.height) {
+  if (game.app.renderer.bufferWidth() != m.canvasW || game.app.renderer.bufferHeight() != m.canvasH) {
     game.app.renderer.setPixelRatio(1);
-    game.app.renderer.setSize(m.job.width, m.job.height);
+    game.app.renderer.setSize(m.canvasW, m.canvasH);
     game.app.camera->aspect = static_cast<double>(m.job.width) / m.job.height;
     game.app.camera->updateProjectionMatrix();
     return;
   }
+  const bool parts = m.parts.nx * m.parts.ny > 1;
+  if (parts) drawParts(game);
   if (m.how == "png") {
     if (!m.job.out.empty()) {
       const std::string file = m.job.out + "/" + movieFrameName(m.frame);
-      bool ok = plat::gl::savePng(file, m.job.width, m.job.height);
-      if (!ok) {
+      bool ok = false;
+      if (parts) {
+        const std::vector<uint8_t> png = encodePng(m.whole.data(), m.job.width, m.job.height, true, 3);
+        std::ofstream f(file, std::ios::binary);
+        if (f && !png.empty()) {
+          f.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+          ok = static_cast<bool>(f);
+        }
+      } else ok = plat::gl::savePng(file, m.job.width, m.job.height);
+      if (!ok && !parts) {
         // (a build without libpng: the game's own writer)
         std::vector<uint8_t> px(static_cast<size_t>(m.job.width) * static_cast<size_t>(m.job.height) * 4);
         game.app.renderer.readPixels(0, 0, m.job.width, m.job.height, px.data());

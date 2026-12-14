@@ -88,6 +88,16 @@ std::string movieEta(int done, int total, double elapsedMs) {
   return text;
 }
 
+MovieParts movieParts(int width, int height, int most) {
+  MovieParts p;
+  most = std::max(16, most);
+  p.nx = std::max(1, (width + most - 1) / most);
+  p.ny = std::max(1, (height + most - 1) / most);
+  p.tw = (width + p.nx - 1) / p.nx;
+  p.th = (height + p.ny - 1) / p.ny;
+  return p;
+}
+
 double movieMemoryMb(int width, int height) {
   // (the canvas's drawing buffer with its samples, the pictures the encoder holds, the textures of a picture that size)
   return static_cast<double>(width) * height * 4 * 12 / 1e6;

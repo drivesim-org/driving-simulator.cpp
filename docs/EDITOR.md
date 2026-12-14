@@ -3544,7 +3544,7 @@ steps that are plain models, assisted placing with a distance per axis, several 
   a set route), a traffic light's next phase ("Traffic light: next phase" – the light within 60 m of where the
   camera looks goes on to the end of the phase that runs, as a tap on its timer does; an amber or a phase just begun
   is waited for), a garage door that opens, shuts or goes the other way ("Garage door": the one within 12 m of
-  where the camera looks – lane g's `openablesToggleAt`).  Its head: where the vehicle is put at the start, the hour, a movie's size (720p … 8K, with a
+  where the camera looks – lane g's `openablesToggleAt`).  Its head: where the vehicle is put at the start, the hour, a movie's size (720p … 8K; a picture of more than 4096 pixels a side, or than the graphics device draws at once, is drawn in parts and put together – `movieParts`, game_movie.cpp `drawParts`, with a
   warning of the memory from 1440p on) and rate (24 / 30 / 60).  **Play** leaves the editor (the world must run),
   plays the scene with a small bar (name, seconds, Stop) and returns to the editor's panel.  While it plays, the
   camera at a view, on a path or round the vehicle is the game's developer camera put there every picture, so the

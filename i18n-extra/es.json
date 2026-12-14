@@ -367,7 +367,6 @@
   "movie.stop": "Detener",
   "movie.progress": "Película: imagen {n} de {m}",
   "movie.eta": "Película: imagen {n} de {m}, quedan unos {eta}",
-  "movie.tooLarge": "Este dispositivo gráfico no puede dibujar una imagen de {w} × {h} (su máximo: {max}).",
   "movie.playing": "{name}: {s} s de {of} s",
   "movie.noEncoder": "Este navegador no puede crear una película.",
   "movie.saved": "Película guardada ({mb} MB).",

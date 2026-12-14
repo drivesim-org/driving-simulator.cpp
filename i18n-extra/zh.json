@@ -367,7 +367,6 @@
   "movie.stop": "停止",
   "movie.progress": "影片:第 {n} 张,共 {m} 张",
   "movie.eta": "影片：第 {n} 帧，共 {m} 帧，大约还需 {eta}",
-  "movie.tooLarge": "此图形设备无法绘制 {w} × {h} 的画面（它的上限：{max}）。",
   "movie.playing": "{name}:{s} 秒,共 {of} 秒",
   "movie.noEncoder": "此浏览器无法制作影片。",
   "movie.saved": "影片已保存({mb} MB)。",

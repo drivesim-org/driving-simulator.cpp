@@ -6,6 +6,8 @@ namespace fs::plat::movie {
 
 std::string encoder() { return ""; }
 bool begin(int, int, double) { return false; }
+bool beginParts(int, int, double) { return false; }
+void part(int, int) {}
 void frame(int, double) {}
 int pending() { return 0; }
 void end(const std::string&, std::function<void(bool ok, double bytes)> done) {

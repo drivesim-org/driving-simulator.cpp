@@ -106,6 +106,11 @@ struct Game::C26 {
     int wasW = 0, wasH = 0;
     double wasRatio = 1;
     int written = 0;
+    /** the parts a picture is drawn in (one: at once), and the canvas's size meanwhile – a part's, or the picture's */
+    MovieParts parts;
+    int canvasW = 0, canvasH = 0;
+    /** natively, in parts: the whole picture as it is put together (RGBA, rows from the bottom) */
+    std::vector<uint8_t> whole;
     /** the world's clock was the real one and the scene names no hour: the sun stays where the drive has it */
     bool keepsSun = false;
   };

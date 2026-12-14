@@ -367,7 +367,6 @@
   "movie.stop": "停止",
   "movie.progress": "動画: 画像 {n} / {m}",
   "movie.eta": "ムービー：{m} 枚中 {n} 枚目、残り約 {eta}",
-  "movie.tooLarge": "このグラフィックデバイスは {w} × {h} の画像を描画できません（上限：{max}）。",
   "movie.playing": "{name}: {s} 秒 / {of} 秒",
   "movie.noEncoder": "このブラウザーでは動画を作成できません。",
   "movie.saved": "動画を保存しました({mb} MB)。",

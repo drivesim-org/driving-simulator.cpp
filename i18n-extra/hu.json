@@ -367,7 +367,6 @@
   "movie.stop": "Leállítás",
   "movie.progress": "Film: {n}. kép a {m}-ből",
   "movie.eta": "Film: {n}. kép a(z) {m}-ból, még kb. {eta}",
-  "movie.tooLarge": "Ez a grafikus eszköz nem tud {w} × {h} méretű képet rajzolni (a legnagyobb: {max}).",
   "movie.playing": "{name}: {s} mp a {of} mp-ből",
   "movie.noEncoder": "Ez a böngésző nem tud filmet készíteni.",
   "movie.saved": "Film mentve ({mb} MB).",

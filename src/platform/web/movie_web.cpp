@@ -10,7 +10,8 @@
 
 extern "C" {
 int fsm_encoder();
-int fsm_begin(int width, int height, double fps);
+int fsm_begin(int width, int height, double fps, int parts);
+void fsm_part(int x, int y);
 void fsm_frame(int index, double fps);
 int fsm_pending();
 void fsm_end(const char* name);
@@ -35,7 +36,9 @@ std::string encoder() {
   const int e = fsm_encoder();
   return e == 2 ? "webcodecs" : e == 1 ? "recorder" : "";
 }
-bool begin(int width, int height, double fps) { return fsm_begin(width, height, fps) != 0; }
+bool begin(int width, int height, double fps) { return fsm_begin(width, height, fps, 0) != 0; }
+bool beginParts(int width, int height, double fps) { return fsm_begin(width, height, fps, 1) != 0; }
+void part(int x, int y) { fsm_part(x, y); }
 void frame(int index, double fps) { fsm_frame(index, fps); }
 int pending() { return fsm_pending(); }
 void end(const std::string& name, std::function<void(bool ok, double bytes)> done) {

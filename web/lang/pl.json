@@ -2814,7 +2814,6 @@
   "movie.stop": "Zatrzymaj",
   "movie.progress": "Film: obraz {n} z {m}",
   "movie.eta": "Film: klatka {n} z {m}, zostało około {eta}",
-  "movie.tooLarge": "To urządzenie graficzne nie narysuje klatki {w} × {h} (jego największa: {max}).",
   "movie.playing": "{name}: {s} s z {of} s",
   "movie.noEncoder": "Ta przeglądarka nie potrafi utworzyć filmu.",
   "movie.saved": "Film zapisany ({mb} MB).",

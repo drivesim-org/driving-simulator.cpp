@@ -367,7 +367,6 @@
   "movie.stop": "Ndale",
   "movie.progress": "Film: fotoja {n} nga {m}",
   "movie.eta": "Filmi: figura {n} nga {m}, edhe rreth {eta}",
-  "movie.tooLarge": "Kjo pajisje grafike nuk mund të vizatojë një figurë {w} × {h} (më e madhja e saj: {max}).",
   "movie.playing": "{name}: {s} s nga {of} s",
   "movie.noEncoder": "Ky shfletues nuk mund të krijojë film.",
   "movie.saved": "Filmi u ruajt ({mb} MB).",

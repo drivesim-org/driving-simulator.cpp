@@ -367,7 +367,6 @@
   "movie.stop": "Arrêter",
   "movie.progress": "Film : image {n} sur {m}",
   "movie.eta": "Film : image {n} sur {m}, encore environ {eta}",
-  "movie.tooLarge": "Ce périphérique graphique ne peut pas dessiner une image de {w} × {h} (son maximum : {max}).",
   "movie.playing": "{name} : {s} s sur {of} s",
   "movie.noEncoder": "Ce navigateur ne peut pas créer de film.",
   "movie.saved": "Film enregistré ({mb} Mo).",
