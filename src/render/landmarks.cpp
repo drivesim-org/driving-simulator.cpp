@@ -1661,9 +1661,20 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
   auto root = make<Group>();
   root->name = "landmark:" + slot.def.id;
   root->visible = false;
-  built->traverse([&winInfoMats](Object3D& o) {
+  // (a hub's model with a departure display of its own – its departures painted on: the stop's live display
+  //  stands there instead, render/transit.cpp)
+  const bool hub = !slot.def.clearStops.empty();
+  built->traverse([&winInfoMats, hub](Object3D& o) {
     if (o.type != ObjectType::Mesh) return;
     auto& mesh = static_cast<Mesh&>(o);
+    if (hub && mesh.material) {
+      std::string lo = mesh.material->name;
+      std::transform(lo.begin(), lo.end(), lo.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      if (lo.find("dfi") != std::string::npos) {
+        mesh.visible = false;
+        return;
+      }
+    }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = true;
