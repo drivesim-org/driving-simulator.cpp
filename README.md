@@ -9,10 +9,6 @@ game, the same maps, the same picture, with less work for the processor and no p
 **Test builds:** <https://drivesim-org.github.io/driving-simulator.cpp/> (every push to `main`).
 **The original (1.7.7, TypeScript):** <https://drivesim-org.github.io/driving-simulator.ts/>.
 
-<img width="1440" alt="DriveSim 2.3.0" src="https://github.com/user-attachments/assets/b2829f21-a63b-413f-8d08-755240a84020" />
-
-*DriveSim 2.3.0.*
-
 ## 3.0.0 Alpha Development Previews (Work in Progress)
 
 > **Note:** 3.0.0 is currently in active alpha development — the captures below show work-in-progress rendering, landmarks, public transit, emergency services, and opt-in JBeam vehicle destruction.
