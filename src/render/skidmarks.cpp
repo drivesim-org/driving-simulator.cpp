@@ -108,6 +108,7 @@ void SkidMarks::update(double time, const Wheels& w, const std::function<bool(do
       const double x = wh.hx, z = wh.hz, y = wh.hy - w.wheelRadius;
       if (a < THRESHOLD || !(paved == nullptr || paved(x, y, z))) {
         t.on = false;
+        t.tip = -1;
         continue;
       }
       const double d = std::hypot(x - t.x, z - t.z);
@@ -115,8 +116,9 @@ void SkidMarks::update(double time, const Wheels& w, const std::function<bool(do
         t = Trail{true, x, y, z, a};
         continue;
       }
-      if (d < STEP) continue;
-      lay(i, x, y, z, a, w.width, time);
+      // (the piece being laid reaches the wheel every frame; it is done, and the next begun, once it is a STEP long)
+      if (d < 0.03) continue;
+      lay(i, x, y, z, a, w.width, time, d >= STEP);
     }
   } else
     for (Trail& t : trail_) t.on = false;
@@ -135,15 +137,18 @@ void SkidMarks::update(double time, const Wheels& w, const std::function<bool(do
  *    so rubber stays translucent like burnt rubber rather than opaque black paint),
  *    interpolating smoothly between `t.a` (start edge) and `a` (end edge).
  */
-void SkidMarks::lay(int wheel, double x, double y, double z, double a, double width, double time) {
+void SkidMarks::lay(int wheel, double x, double y, double z, double a, double width, double time, bool done) {
   Trail& t = trail_[static_cast<size_t>(wheel)];
   const double dx = x - t.x, dz = z - t.z;
   const double l = std::hypot(dx, dz);
   // across the piece, half the tyre's width
   const double nx = (-dz / l) * width / 2, nz = (dx / l) * width / 2;
-  const int q = next_;
-  next_ = (next_ + 1) % CAPACITY;
-  used_ = std::min(CAPACITY, used_ + 1);
+  if (t.tip < 0) {
+    t.tip = next_;
+    next_ = (next_ + 1) % CAPACITY;
+    used_ = std::min(CAPACITY, used_ + 1);
+  }
+  const int q = t.tip;
   std::vector<float>& p = pos_->f32;
   const size_t v = static_cast<size_t>(q) * 4;
   const auto put = [&p](size_t k, double px, double py, double pz) {
@@ -168,7 +173,7 @@ void SkidMarks::lay(int wheel, double x, double y, double z, double a, double wi
   // (the renderer sends the whole of an attribute that changed: 270 kB at most, only while a tyre slides)
   pos_->needsUpdate();
   col_->needsUpdate();
-  t = Trail{true, x, y, z, a};
+  if (done) t = Trail{true, x, y, z, a};
   mesh->geometry->setDrawRange(0, used_ * 6);
   mesh->visible = true;
 }

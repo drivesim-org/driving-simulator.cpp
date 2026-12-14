@@ -101,9 +101,12 @@ class SkidMarks {
   struct Trail {
     bool on = false;
     double x = 0, y = 0, z = 0, a = 0;
+    /** the ring slot of the piece from here to the wheel as it is now (−1: none yet) – it grows with the wheel each
+     *  frame, so the mark ends under the tyre and not up to a STEP behind it */
+    int tip = -1;
   };
   /** Emit one quad from `trail_[wheel]` to `(x, y, z)` into ring slot `next_` and advance `trail_[wheel]`. */
-  void lay(int wheel, double x, double y, double z, double a, double width, double time);
+  void lay(int wheel, double x, double y, double z, double a, double width, double time, bool done = true);
   /** Recompute time-faded vertex alphas across all `used_` quads and hide the mesh once all fade to zero. */
   void refade(double time);
 

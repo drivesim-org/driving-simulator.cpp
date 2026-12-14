@@ -210,6 +210,13 @@ int main() {
     const double marked = brightness(renderer, 0.42, 0.58, 0.55, 0.85);
     std::printf("skid marks: %d pieces; the road %.1f clean, %.1f with them\n", laid, clean, marked);
     CHECK(laid > 200, "a slide of 32 m left only %d pieces of skid marks", laid);
+    {
+      // the mark ends under the tyre – not up to a piece's length behind it
+      const std::vector<float>& p = marks.mesh->geometry->getAttribute("position")->f32;
+      double front = 1e9;
+      for (int k = 0; k < laid * 4; k++) front = std::min(front, static_cast<double>(p[static_cast<size_t>(k) * 3 + 2]));
+      CHECK(std::abs(front - wheels[0].hz) < 0.04, "the skid mark ends %.2f m behind the front wheel", front - wheels[0].hz);
+    }
     CHECK(marked < clean - 8, "the skid marks are not seen on the road: %.1f → %.1f", clean, marked);
     // a tyre that rolls leaves nothing
     slide(-30, -60, 0.02);
