@@ -35,9 +35,16 @@ ReplayFx Game::wheelsNow() {
   ReplayFx fx;
   const Vehicle& v = *vehicle;
   fx.radius = v.spec.wheelRadius;
+  const double lag = PHYS_DT / std::max(1, v.substeps);
   for (size_t i = 0; i < 4; i++) {
-    const WheelState& w = v.wheels[i];
-    fx.wheels[i] = w;
+    fx.wheels[i] = v.wheels[i];
+    // (a wheel's place is the one its suspension was worked out at – the start of the last substep; the body, and
+    //  the model drawn, went on by that substep since: without this a mark or smoke begins v · h behind the tyre,
+    //  a quarter of a metre at 100 km/h)
+    fx.wheels[i].hx += v.vel[0] * lag;
+    fx.wheels[i].hy += v.vel[1] * lag;
+    fx.wheels[i].hz += v.vel[2] * lag;
+    const WheelState& w = fx.wheels[i];
     fx.water[i] = wading ? wheelDepth(wading->depth.at(w.hx, w.hz), app.tiles->heightAt(w.hx, w.hz), w.hy - fx.radius) : 0;
     // (asked only of a wheel that can leave or throw up something: rolling, or sliding on the spot)
     fx.hard[i] = !(w.contact && (std::abs(v.speed) > 0.5 || w.skid > 0.1 || std::abs(w.slipRatio) > 0.1)) || (ground && ground->hard(w.hx, w.hz, w.hy - fx.radius + 0.5));
