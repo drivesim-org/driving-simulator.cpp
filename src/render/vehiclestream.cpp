@@ -735,8 +735,14 @@ void VehicleStream::pumpQueue() {
 Task<void> VehicleStream::loadAsync(std::string id, ModelLod lod) {
   const Key k{id, static_cast<int>(lod)};
   const std::string file = fileNameFor(id, lod);
-  const std::string blobKey = "v300/models/" + file;
+  // (v301: the far models were made anew – what a browser kept of the old pack is not used, and is thrown out once)
+  const std::string blobKey = "v301/models/" + file;
   bool ok = false;
+  static bool swept = false;
+  if (!swept) {
+    swept = true;
+    for (const std::string& old : co_await plat::blobs().keys("v300/models/")) co_await plat::blobs().remove(old);
+  }
 
   // 1. Check persistent blob cache (IndexedDB in browser / local store natively).
   if (std::optional<Bytes> cached = co_await plat::blobs().get(blobKey); cached && !cached->empty()) {
