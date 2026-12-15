@@ -1508,7 +1508,22 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
           if (parseBox(mbox, mb)) b.masks.push_back(mb);
         }
       }
-      parseBox(item.at("groundMask"), b.groundMask);
+      if (const Json& gm = item.at("groundMask"); gm.isArray()) {
+        for (const Json& gbox : gm.array) {
+          LandmarkMaskBox gb;
+          if (parseBox(gbox, gb)) b.groundMasks.push_back(gb);
+        }
+        if (!b.groundMasks.empty()) b.groundMask = b.groundMasks.front();
+      } else if (parseBox(gm, b.groundMask)) {
+        b.groundMasks.push_back(b.groundMask);
+      }
+      if (const Json& gms = item.at("groundMasks"); gms.isArray()) {
+        for (const Json& gbox : gms.array) {
+          LandmarkMaskBox gb;
+          if (parseBox(gbox, gb)) b.groundMasks.push_back(gb);
+        }
+        if (!b.groundMask.valid() && !b.groundMasks.empty()) b.groundMask = b.groundMasks.front();
+      }
       if (const Json& ct = item.at("clearTrees"); ct.isArray()) {
         for (const Json& cbox : ct.array) {
           LandmarkMaskBox tb;
@@ -1802,6 +1817,10 @@ bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) 
     groundY = ys[ys.size() / 2];
   }
 
+  const bool posChanged = !slot.placed ||
+                          std::abs(slot.node->position.x - d.x) > 1e-4 ||
+                          std::abs(slot.node->position.y - (groundY + d.yOffset)) > 1e-4 ||
+                          std::abs(slot.node->position.z - d.z) > 1e-4;
   slot.node->position.set(d.x, groundY + d.yOffset, d.z);
   slot.node->rotation.set(0.0, d.yawDeg * DEG_TO_RAD, 0.0);
   slot.node->scale.set(d.scale, d.scale, d.scale);
@@ -1810,6 +1829,7 @@ bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) 
   const bool newlyPlaced = !slot.placed;
   slot.placed = true;
   if (newlyPlaced) masksDirty_ = true;
+  if (posChanged) groundSurfacesDirty_ = true;
   return true;
 }
 
@@ -1831,7 +1851,10 @@ void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
   if (slot.estimatedBytes > 0) slot.lastEstimatedBytes = slot.estimatedBytes;
   slot.estimatedBytes = 0;
   slot.loaded = false;
-  if (slot.placed) masksDirty_ = true;
+  if (slot.placed) {
+    masksDirty_ = true;
+    groundSurfacesDirty_ = true;
+  }
   slot.placed = false;
 }
 
@@ -1947,7 +1970,267 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     auto prev = std::move(hook->prev);
     tiles.maskAlso = std::move(prev);
   }
+  groundSurfaces_.clear();
+  groundSurfacesDirty_ = false;
   masksDirty_ = false;
+}
+
+struct LandmarkRenderer::GroundSurface {
+  struct Tri {
+    double ax, ay, az;
+    double v0x, v0y, v0z;
+    double v1x, v1y, v1z;
+    double invDen;
+    double minX, maxX, minZ, maxZ;
+    double nx, ny, nz;
+    bool owner;
+  };
+  LandmarkMaskBox box;
+  double x0 = 0.0;
+  double z0 = 0.0;
+  double cell = 2.0;
+  int nx = 0;
+  int nz = 0;
+  std::vector<Tri> tris;
+  std::vector<std::vector<uint32_t>> cells;
+};
+
+void LandmarkRenderer::rebuildGroundSurfaces(TileManager& tiles, bool active) {
+  groundSurfaces_.clear();
+  groundSurfacesDirty_ = false;
+  if (!active || !maskState_ || maskState_->groundBoxes.empty()) return;
+
+  auto slotGroundBoxes = [](const LandmarkBuildingDef& def) {
+    std::vector<LandmarkMaskBox> boxes;
+    if (!def.groundMasks.empty()) {
+      for (const LandmarkMaskBox& gb : def.groundMasks)
+        if (gb.valid()) boxes.push_back(gb);
+    } else if (def.groundMask.valid()) {
+      boxes.push_back(def.groundMask);
+    }
+    return boxes;
+  };
+
+  auto slotWorldBounds = [](const BuildingSlot& s, double& outMinX, double& outMaxX, double& outMinZ, double& outMaxZ) {
+    const double bx0 = s.localBox[0] * s.def.scale;
+    const double bx1 = s.localBox[3] * s.def.scale;
+    const double bz0 = s.localBox[2] * s.def.scale;
+    const double bz1 = s.localBox[5] * s.def.scale;
+    const double yaw = s.def.yawDeg * DEG_TO_RAD;
+    const double c = std::cos(yaw), sn = std::sin(yaw);
+    outMinX = 1e18;
+    outMaxX = -1e18;
+    outMinZ = 1e18;
+    outMaxZ = -1e18;
+    const std::array<std::pair<double, double>, 4> corners = {{{bx0, bz0}, {bx1, bz0}, {bx1, bz1}, {bx0, bz1}}};
+    for (const auto& [lx, lz] : corners) {
+      const double wx = s.def.x + lx * c + lz * sn;
+      const double wz = s.def.z - lx * sn + lz * c;
+      outMinX = std::min(outMinX, wx);
+      outMaxX = std::max(outMaxX, wx);
+      outMinZ = std::min(outMinZ, wz);
+      outMaxZ = std::max(outMaxZ, wz);
+    }
+    if (outMinX > outMaxX) {
+      outMinX = s.def.x - s.def.radius;
+      outMaxX = s.def.x + s.def.radius;
+      outMinZ = s.def.z - s.def.radius;
+      outMaxZ = s.def.z + s.def.radius;
+    }
+  };
+
+  constexpr double MARGIN = 0.6;
+  constexpr double CELL = 2.0;
+
+  for (size_t ownerIdx = 0; ownerIdx < buildings_.size(); ownerIdx++) {
+    BuildingSlot& ownerSlot = buildings_[ownerIdx];
+    if (!ownerSlot.loaded || !ownerSlot.placed || !ownerSlot.node || !ownerSlot.node->visible) continue;
+    const std::vector<LandmarkMaskBox> gBoxes = slotGroundBoxes(ownerSlot.def);
+    if (gBoxes.empty()) continue;
+
+    for (const LandmarkMaskBox& box : gBoxes) {
+      auto surf = std::make_shared<GroundSurface>();
+      surf->box = box;
+      surf->cell = CELL;
+      surf->x0 = box.minX - MARGIN;
+      surf->z0 = box.minZ - MARGIN;
+      const double x1 = box.maxX + MARGIN;
+      const double z1 = box.maxZ + MARGIN;
+      surf->nx = std::max(1, static_cast<int>(std::ceil((x1 - surf->x0) / CELL)));
+      surf->nz = std::max(1, static_cast<int>(std::ceil((z1 - surf->z0) / CELL)));
+      surf->cells.resize(static_cast<size_t>(surf->nx) * static_cast<size_t>(surf->nz));
+
+      auto appendSlot = [&](BuildingSlot& s, bool isOwner) {
+        if (!s.loaded || !s.placed || !s.node || !s.node->visible) return;
+        s.node->updateMatrixWorld(true);
+        s.node->traverse([&](Object3D& obj) {
+          if (obj.type != ObjectType::Mesh || !obj.visible) return;
+          auto& mesh = static_cast<Mesh&>(obj);
+          if (!mesh.geometry) return;
+          if (mesh.material && (mesh.material->transparent || mesh.material->alphaTest > 0.0)) return;
+          const BufferAttribute* pos = mesh.geometry->positionRaw();
+          if (!pos || pos->count() < 3) return;
+          const Matrix4& mw = mesh.matrixWorld;
+          const AttrPtr idx = mesh.geometry->index;
+          const size_t nIdx = idx ? idx->count() : pos->count();
+          const size_t nTri = nIdx / 3;
+          for (size_t t = 0; t < nTri; t++) {
+            const size_t i0 = idx ? static_cast<size_t>(idx->at(t * 3 + 0)) : (t * 3 + 0);
+            const size_t i1 = idx ? static_cast<size_t>(idx->at(t * 3 + 1)) : (t * 3 + 1);
+            const size_t i2 = idx ? static_cast<size_t>(idx->at(t * 3 + 2)) : (t * 3 + 2);
+            if (i0 >= pos->count() || i1 >= pos->count() || i2 >= pos->count()) continue;
+            Vector3 a(pos->getX(i0), pos->getY(i0), pos->getZ(i0));
+            Vector3 b(pos->getX(i1), pos->getY(i1), pos->getZ(i1));
+            Vector3 c(pos->getX(i2), pos->getY(i2), pos->getZ(i2));
+            a.applyMatrix4(mw);
+            b.applyMatrix4(mw);
+            c.applyMatrix4(mw);
+            const double minX = std::min({a.x, b.x, c.x});
+            const double maxX = std::max({a.x, b.x, c.x});
+            const double minZ = std::min({a.z, b.z, c.z});
+            const double maxZ = std::max({a.z, b.z, c.z});
+            if (maxX < surf->x0 || minX > x1 || maxZ < surf->z0 || minZ > z1) continue;
+
+            const Vector3 v1 = b - a;
+            const Vector3 v0 = c - a;
+            const Vector3 n = v1.clone().cross(v0);
+            const double nLen = n.length();
+            if (nLen < 1e-8) continue;
+            const double absNy = std::abs(n.y);
+            if (absNy < 0.72 * nLen) continue;
+            if (0.5 * absNy < 0.004) continue;
+
+            const double cx = (a.x + b.x + c.x) * (1.0 / 3.0);
+            const double cz = (a.z + b.z + c.z) * (1.0 / 3.0);
+            const double th = tiles.heightAt(cx, cz);
+            if (std::isfinite(th)) {
+              const double minY = std::min({a.y, b.y, c.y});
+              const double maxY = std::max({a.y, b.y, c.y});
+              if (maxY > th + 1.80 || minY < th - 2.50) continue;
+            }
+
+            const double den = v0.x * v1.z - v1.x * v0.z;
+            if (std::abs(den) < 1e-10) continue;
+            const double sgn = (n.y >= 0.0) ? 1.0 : -1.0;
+            const double invN = sgn / nLen;
+            const uint32_t tid = static_cast<uint32_t>(surf->tris.size());
+            surf->tris.push_back(GroundSurface::Tri{
+                a.x, a.y, a.z,
+                v0.x, v0.y, v0.z,
+                v1.x, v1.y, v1.z,
+                1.0 / den,
+                minX, maxX, minZ, maxZ,
+                n.x * invN, n.y * invN, n.z * invN,
+                isOwner,
+            });
+
+            const int gx0 = std::clamp(static_cast<int>(std::floor((minX - surf->x0) / CELL)), 0, surf->nx - 1);
+            const int gx1 = std::clamp(static_cast<int>(std::floor((maxX - surf->x0) / CELL)), 0, surf->nx - 1);
+            const int gz0 = std::clamp(static_cast<int>(std::floor((minZ - surf->z0) / CELL)), 0, surf->nz - 1);
+            const int gz1 = std::clamp(static_cast<int>(std::floor((maxZ - surf->z0) / CELL)), 0, surf->nz - 1);
+            for (int gz = gz0; gz <= gz1; gz++) {
+              for (int gx = gx0; gx <= gx1; gx++) {
+                surf->cells[static_cast<size_t>(gz) * static_cast<size_t>(surf->nx) + static_cast<size_t>(gx)].push_back(tid);
+              }
+            }
+          }
+        });
+      };
+
+      appendSlot(ownerSlot, true);
+      for (size_t sibIdx = 0; sibIdx < buildings_.size(); sibIdx++) {
+        if (sibIdx == ownerIdx) continue;
+        BuildingSlot& sib = buildings_[sibIdx];
+        if (!sib.loaded || !sib.placed || !sib.node || !sib.node->visible) continue;
+        double sMinX, sMaxX, sMinZ, sMaxZ;
+        slotWorldBounds(sib, sMinX, sMaxX, sMinZ, sMaxZ);
+        if (sMaxX < surf->x0 || sMinX > x1 || sMaxZ < surf->z0 || sMinZ > z1) continue;
+        appendSlot(sib, false);
+      }
+
+      if (!surf->tris.empty()) groundSurfaces_.push_back(std::move(surf));
+    }
+  }
+}
+
+bool LandmarkRenderer::inGroundMask(double x, double z) const {
+  if (!layerVisible_ || !lastActive_ || !maskState_) return false;
+  return maskState_->containsGround(x, z);
+}
+
+bool LandmarkRenderer::sampleGroundRaw(double x, double z, double yRef, double baseTerrainY, bool allowMargin, GroundHit& out) const {
+  if (!layerVisible_ || !lastActive_ || groundSurfaces_.empty()) return false;
+  const double pad = allowMargin ? 0.55 : 0.0;
+  const bool highRef = !std::isfinite(yRef) || (std::isfinite(baseTerrainY) && yRef > baseTerrainY + 2.5);
+  const double ceiling = highRef ? (std::isfinite(baseTerrainY) ? baseTerrainY + 1.35 : 1e9) : (yRef + 0.35);
+  const double sibCeiling = std::min(ceiling, std::isfinite(baseTerrainY) ? baseTerrainY + 0.65 : ceiling);
+
+  bool hasOwner = false;
+  GroundHit bestOwner;
+  bool hasSib = false;
+  GroundHit bestSib;
+
+  for (const std::shared_ptr<const GroundSurface>& gs : groundSurfaces_) {
+    const LandmarkMaskBox& b = gs->box;
+    if (x < b.minX - pad || x > b.maxX + pad || z < b.minZ - pad || z > b.maxZ + pad) continue;
+    const int gx = static_cast<int>(std::floor((x - gs->x0) / gs->cell));
+    const int gz = static_cast<int>(std::floor((z - gs->z0) / gs->cell));
+    if (gx < 0 || gx >= gs->nx || gz < 0 || gz >= gs->nz) continue;
+    const auto& bucket = gs->cells[static_cast<size_t>(gz) * static_cast<size_t>(gs->nx) + static_cast<size_t>(gx)];
+    for (uint32_t tid : bucket) {
+      const GroundSurface::Tri& tr = gs->tris[tid];
+      if (x < tr.minX - 1e-5 || x > tr.maxX + 1e-5 || z < tr.minZ - 1e-5 || z > tr.maxZ + 1e-5) continue;
+      const double v2x = x - tr.ax;
+      const double v2z = z - tr.az;
+      const double u = (v2x * tr.v1z - tr.v1x * v2z) * tr.invDen;
+      const double v = (tr.v0x * v2z - v2x * tr.v0z) * tr.invDen;
+      if (u < -1e-4 || v < -1e-4 || (u + v) > 1.0001) continue;
+      const double y = tr.ay + u * tr.v0y + v * tr.v1y;
+      if (tr.owner) {
+        if (y <= ceiling && (!hasOwner || y > bestOwner.y)) {
+          hasOwner = true;
+          bestOwner = GroundHit{y, tr.nx, tr.ny, tr.nz};
+        }
+      } else {
+        if (y <= sibCeiling && (!hasSib || y > bestSib.y)) {
+          hasSib = true;
+          bestSib = GroundHit{y, tr.nx, tr.ny, tr.nz};
+        }
+      }
+    }
+  }
+
+  if (hasOwner) {
+    if (hasSib && bestSib.y >= bestOwner.y + 0.02 && bestSib.y <= bestOwner.y + 0.28 && bestSib.y <= ceiling) {
+      out = bestSib;
+    } else {
+      out = bestOwner;
+    }
+    return true;
+  }
+  if (hasSib) {
+    out = bestSib;
+    return true;
+  }
+  return false;
+}
+
+bool LandmarkRenderer::sampleGround(double x, double z, double yRef, double baseTerrainY, GroundHit& out) const {
+  if (!sampleGroundRaw(x, z, yRef, baseTerrainY, false, out)) return false;
+  constexpr double E = 0.45;
+  GroundHit hx, hz;
+  const double probeRef = out.y + 0.35;
+  if (sampleGroundRaw(x + E, z, probeRef, baseTerrainY, true, hx) &&
+      sampleGroundRaw(x, z + E, probeRef, baseTerrainY, true, hz) &&
+      std::abs(hx.y - out.y) <= 0.14 && std::abs(hz.y - out.y) <= 0.14) {
+    const double nx = -(hx.y - out.y) / E;
+    const double nz = -(hz.y - out.y) / E;
+    const double invL = 1.0 / std::sqrt(nx * nx + 1.0 + nz * nz);
+    out.nx = nx * invL;
+    out.ny = invL;
+    out.nz = nz * invL;
+  }
+  return true;
 }
 
 namespace {
@@ -2057,7 +2340,12 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
           own[i].cover = slot.covers[i];
           activeBoxes.push_back(own[i]);
         }
-        if (slot.def.groundMask.valid()) activeGroundBoxes.push_back(slot.def.groundMask);
+        if (!slot.def.groundMasks.empty()) {
+          for (const LandmarkMaskBox& gb : slot.def.groundMasks)
+            if (gb.valid()) activeGroundBoxes.push_back(gb);
+        } else if (slot.def.groundMask.valid()) {
+          activeGroundBoxes.push_back(slot.def.groundMask);
+        }
         for (const LandmarkMaskBox& tb : slot.def.clearTrees) {
           if (tb.valid()) activeTreeBoxes.push_back(tb);
         }
@@ -2082,6 +2370,8 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
         auto prev = std::move(hook->prev);
         tiles.maskAlso = std::move(prev);
       }
+      groundSurfaces_.clear();
+      groundSurfacesDirty_ = false;
       masksDirty_ = false;
     }
     return;
@@ -2262,6 +2552,13 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     }
   }
 
+  if (maskState_->groundBoxes.empty()) {
+    groundSurfaces_.clear();
+    groundSurfacesDirty_ = false;
+  } else if (groundChanged || groundSurfacesDirty_ || groundSurfaces_.empty()) {
+    rebuildGroundSurfaces(tiles, active);
+  }
+
   masksDirty_ = false;
 }
 
@@ -2396,7 +2693,14 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
                               slot.def.groundAnchorZ >= tz0 && slot.def.groundAnchorZ <= tz1;
     if (inTile || anchorInTile) tryPlaceBuilding(slot, tiles);
     if (slot.placed) {
-      if (slot.def.mask.overlaps(tx0, tz0, tx1, tz1) || slot.def.groundMask.overlaps(tx0, tz0, tx1, tz1)) {
+      bool groundHit = slot.def.groundMask.overlaps(tx0, tz0, tx1, tz1);
+      for (const LandmarkMaskBox& gb : slot.def.groundMasks) {
+        if (gb.overlaps(tx0, tz0, tx1, tz1)) {
+          groundHit = true;
+          break;
+        }
+      }
+      if (slot.def.mask.overlaps(tx0, tz0, tx1, tz1) || groundHit) {
         needMaskSync = true;
       } else {
         for (const LandmarkMaskBox& sb : slot.def.clearStruct) {
@@ -2427,7 +2731,10 @@ void LandmarkRenderer::clear(TileManager* tiles) {
   if (tiles) unmaskAll(*tiles);
   else {
     maskState_->boxes.clear();
+    maskState_->groundBoxes.clear();
     maskedTiles_.clear();
+    groundSurfaces_.clear();
+    groundSurfacesDirty_ = false;
   }
   lastActive_ = false;
   group->visible = false;

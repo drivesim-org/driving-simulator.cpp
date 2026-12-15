@@ -2616,6 +2616,9 @@ void Renderer::readPixels(int x, int y, int width, int height, uint8_t* out) {
   if (!available_) return;
   int w = 0, h = 0;
   d_->bindTarget(w, h);
+  // Ensure all prior FBO passes and driver aux/CCS resolves (e.g. Mesa Intel iris on large
+  // surfaceless-EGL FBOs) are completely retired before CPU readback to prevent stale-tile glitches.
+  glFinish();
   glPixelStorei(GL_PACK_ALIGNMENT, 1);
   glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, out);
 }

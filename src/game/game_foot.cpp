@@ -450,7 +450,8 @@ std::unique_ptr<SpawnCars> Game::makeSpawnCars() {
   h.heightAt = [this](double x, double z) { return app.tiles->heightAt(x, z); };
   h.ground = [this](double x, double z) {
     const double ty = app.tiles->heightAt(x, z);
-    return app.world->surfaceAt(x, z, ty + 3, hit) ? hit.y : ty;
+    const double fy = footGround(x, z, ty + 3);
+    return std::isfinite(fy) ? fy : ty;
   };
   h.canSpawn = [this] { return canSpawnCar(); };
   h.canEnter = [this] { return canEnterParked(); };

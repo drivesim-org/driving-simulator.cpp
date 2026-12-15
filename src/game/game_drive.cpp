@@ -57,6 +57,7 @@
 #include "render/actors.h"
 #include "render/crane.h"
 #include "render/far.h"
+#include "render/landmarks.h"
 #include "render/pedlights.h"
 #include "render/props.h"
 #include "render/yard.h"
@@ -553,7 +554,8 @@ void Game::tryPlace() {
     sp.rough = false;
     spawn = sp;
   }
-  double y = app.world->surfaceAt(sp.x, sp.z, ty + 3, hit) ? hit.y : ty;
+  double y = footGround(sp.x, sp.z, ty + 3);
+  if (std::isnan(y)) y = ty;
   // the practice yard is laid out over the field as soon as the ground under it is there
   if (task && !task->laid) task->laid = yardScene->show(*yardFrame, task->run->layout, [this](double x, double z) { return app.tiles->heightAt(x, z); });
   Place place{sp.x, sp.z, sp.yaw};
@@ -2688,7 +2690,14 @@ void Game::signsBesideRoad(std::vector<SignPost>& signs) {
   }
 }
 
-/** The height to stand on: the road or pavement there, else the ground. */
-double Game::footGround(double x, double z, double yRef) { return app.world->surfaceAt(x, z, yRef, hit) ? hit.y : app.tiles->heightAt(x, z); }
+/** The height to stand on: active custom landmark ground deck first, then road or pavement, else terrain. */
+double Game::footGround(double x, double z, double yRef) {
+  const double ty = app.tiles->heightAt(x, z);
+  if (landmarks) {
+    LandmarkRenderer::GroundHit lh;
+    if (landmarks->sampleGround(x, z, yRef, ty, lh)) return lh.y;
+  }
+  return app.world->surfaceAt(x, z, yRef, hit) ? hit.y : ty;
+}
 
 }  // namespace fs

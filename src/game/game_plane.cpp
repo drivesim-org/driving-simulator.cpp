@@ -19,6 +19,7 @@
 #include "input/input.h"
 #include "render/airfield.h"
 #include "render/far.h"
+#include "render/landmarks.h"
 #include "render/plane.h"
 #include "sim/airfield.h"
 #include "sim/autopilot.h"
@@ -134,7 +135,13 @@ double Game::groundHeight(double x, double z) {
     return gs.y;
   }
   const double y = app.tiles->heightAt(x, z);
-  if (!std::isnan(y)) return y;
+  if (!std::isnan(y)) {
+    if (landmarks) {
+      LandmarkRenderer::GroundHit lh;
+      if (landmarks->sampleGround(x, z, y + 1.5, y, lh)) return lh.y;
+    }
+    return y;
+  }
   const double f = far->data ? farHeight(*far->data, x, z) : NAN;
   return std::isnan(f) ? 0 : f;
 }
