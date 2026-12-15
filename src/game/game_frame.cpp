@@ -828,7 +828,13 @@ void Game::frameStep(double now) {
     if (outdoors) outdoors->view.group->visible = devTog.renderSkyWeather;
     if (far) far->group->visible = devTog.renderFarTerrain && settings.graphics.farView > 0;
     if (props) {
-      props->treeModels.group->visible = devTog.renderTrees;
+      // Apply the trees kill-switch only when its toggle changes so external visibility
+      // state (e.g. selectively hiding treeModels for capture/tests) is not clobbered every frame.
+      if (!devRenderTreesInit_ || devRenderTreesLast_ != devTog.renderTrees) {
+        props->treeModels.group->visible = devTog.renderTrees;
+        devRenderTreesInit_ = true;
+        devRenderTreesLast_ = devTog.renderTrees;
+      }
       props->parked.expGroup->visible = devTog.renderProps;
       props->lookGroup->visible = devTog.renderProps;
     }

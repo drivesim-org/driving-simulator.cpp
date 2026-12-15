@@ -1598,6 +1598,8 @@ class Game {
   std::shared_ptr<Fog> savedFog_;
   bool devFogHidden_ = false;
   std::vector<std::pair<std::weak_ptr<Object3D>, bool>> devSavedVis_;
+  bool devRenderTreesInit_ = false;
+  bool devRenderTreesLast_ = true;
   bool devAudioMuted_ = false;
   struct DevPrevTimes {
     double sim = 0, visuals = 0, scene = 0, mirrors = 0, render = 0, total = 0;

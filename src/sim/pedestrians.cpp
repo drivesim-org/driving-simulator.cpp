@@ -1802,12 +1802,15 @@ void Crowd::walk(Person& p, double dt) {
   double stepL = p.speed * dt;
   double moved = 0;
   // Pivot towards the next waypoint before advancing so U-turns and sharp corners never moonwalk backwards.
+  // Only pre-pivot when the first waypoint lies behind the walker and is more than a step away; nearby
+  // forward waypoints are handled by the movement loop below without slowing or drifting the gait.
   if (p.pi < p.np) {
     const int k0 = p.pi * 3;
     const double dx0 = p.path[k0] - p.bx;
     const double dz0 = p.path[k0 + 2] - p.bz;
     const double d0 = len(dx0, dz0);
-    if (d0 > 1e-4) {
+    const double ahead0 = dx0 * (-std::sin(p.yaw)) + dz0 * (-std::cos(p.yaw));
+    if (d0 > 0.45 && ahead0 < -0.25) {
       const double wantYaw = std::atan2(-dx0, -dz0);
       const double angErr = std::abs(wrapAngle(wantYaw - p.yaw));
       if (angErr > 0.75) {
