@@ -555,6 +555,16 @@ Task<void> Game::boot(URLSearchParams q) {
   nav = std::make_unique<Navigator>(*lanes);
   terrain = std::make_unique<TilesTerrain>(app);
   ground = std::make_unique<WorldGround>(world, *terrain);
+  ground->landmarkGround = [this](double x, double z, double yRef, double baseY, GroundSample& out) {
+    if (!landmarks) return false;
+    LandmarkRenderer::GroundHit lh;
+    if (!landmarks->sampleGround(x, z, yRef, baseY, lh)) return false;
+    out.y = lh.y;
+    out.nx = lh.nx;
+    out.ny = lh.ny;
+    out.nz = lh.nz;
+    return true;
+  };
   // driving through water: its depth for the wheels (game/wading.ts)
   wading = std::make_unique<Wading>(CoverSource{[this](double x, double z) { return this->app.tiles->coverAt(x, z); }, [this](double x, double z) { return this->app.tiles->heightAt(x, z); }});
   ground->waterDepth = [this](double x, double z) { return wading->depth.at(x, z); };

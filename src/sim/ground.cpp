@@ -13,6 +13,20 @@ namespace fs {
 WorldGround::WorldGround(World& world_, TerrainSource& terrain_) : world(world_), terrain(terrain_) {}
 
 void WorldGround::sample(double x, double z, double yRef, GroundSample& out) {
+  if (landmarkGround) {
+    const double baseY = terrain.heightAt(x, z);
+    if (landmarkGround(x, z, yRef, baseY, out)) {
+      if (evenTerrain) {
+        out.nx = 0;
+        out.ny = 1;
+        out.nz = 0;
+      }
+      out.grip = even ? 1 : 0.95 * weatherGrip;
+      out.rolling = even ? 1 : 1.1;
+      lastY = out.y;
+      return;
+    }
+  }
   SurfaceHit& hit = this->hit;
   if (world.surfaceAt(x, z, yRef, hit)) {
     out.y = hit.y;
@@ -109,6 +123,10 @@ void WorldGround::sample(double x, double z, double yRef, GroundSample& out) {
 }
 
 bool WorldGround::hard(double x, double z, double yRef) {
+  if (landmarkGround) {
+    GroundSample gs;
+    if (landmarkGround(x, z, yRef, terrain.heightAt(x, z), gs)) return true;
+  }
   SurfaceHit h = newSurfaceHit();
   if (world.surfaceAt(x, z, yRef, h)) return h.zone <= 1 && h.surf <= SURF_SETT;
   const int c = terrain.coverAt(x, z);

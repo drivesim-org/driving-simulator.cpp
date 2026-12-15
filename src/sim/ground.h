@@ -41,6 +41,8 @@ class WorldGround : public Ground {
   std::function<double(double x, double z)> raise = nullptr;
   /** how deep the water is at a place where the cover is water (m; game/wading.ts) – the wheels go down to its bed */
   std::function<double(double x, double z)> waterDepth = nullptr;
+  /** optional custom 3D landmark ground deck override inside active `groundMask` regions (replaces masked OSM road/curb/DEM steps) */
+  std::function<bool(double x, double z, double yRef, double baseY, GroundSample& out)> landmarkGround = nullptr;
 
   WorldGround(World& world, TerrainSource& terrain);
 

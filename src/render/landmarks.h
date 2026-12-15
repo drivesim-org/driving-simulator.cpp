@@ -92,6 +92,8 @@ struct LandmarkBuildingDef {
   std::vector<LandmarkMaskBox> masks;
   /** Optional XZ box masking stock OSM ground & mark meshes when this landmark supplies its own custom ground/plaza deck. */
   LandmarkMaskBox groundMask;
+  /** Optional list of XZ boxes masking stock OSM ground & mark meshes (supports both object and array `groundMask` in JSON). */
+  std::vector<LandmarkMaskBox> groundMasks;
   /** Optional XZ boxes suppressing duplicate stock OSM trees inside custom plazas, turning islands, or forecourts. */
   std::vector<LandmarkMaskBox> clearTrees;
   /** Optional XZ boxes suppressing procedural TransitScene stop shelters, poles, and platforms inside custom transit hubs. */
@@ -165,6 +167,14 @@ class LandmarkRenderer {
     size_t estimatedBytes = 0;
   };
 
+  /** Physical ground-surface sample from a custom `groundMask` landmark deck. */
+  struct GroundHit {
+    double y = 0.0;
+    double nx = 0.0;
+    double ny = 1.0;
+    double nz = 0.0;
+  };
+
   static constexpr int MAX_CONCURRENT_FETCHES = 4;
   static constexpr size_t DEFAULT_MAX_ACTIVE = 72;
   static constexpr size_t DEFAULT_MAX_BYTES = 384ull * 1024ull * 1024ull;
@@ -222,6 +232,17 @@ class LandmarkRenderer {
   /** Unmask all tiles and dispose all loaded GPU landmark/decal resources. */
   void clear(TileManager* tiles = nullptr);
 
+  /** True when `(x, z)` falls inside an active visible landmark's `groundMask`. */
+  bool inGroundMask(double x, double z) const;
+
+  /**
+   * Sample the physical driveable surface of an active `groundMask` landmark at `(x, z)`.
+   * Returns true and fills `out` (elevation + smooth unit upward normal) when `(x, z)` lies
+   * inside an active `groundMask` and hits a loaded ground/plaza deck triangle; false outside
+   * `groundMask` or when no custom ground surface is loaded there (caller falls back to OSM/terrain).
+   */
+  bool sampleGround(double x, double z, double yRef, double baseTerrainY, GroundHit& out) const;
+
   Stats stats() const;
   const std::vector<LandmarkBuildingDef>& buildings() const { return buildingDefs_; }
   const std::vector<LandmarkDecalDef>& decals() const { return decalDefs_; }
@@ -264,6 +285,7 @@ class LandmarkRenderer {
   };
   struct MaskHook;
   struct DetailMaskHook;
+  struct GroundSurface;
 
   struct BuildingSlot {
     LandmarkBuildingDef def;
@@ -299,6 +321,8 @@ class LandmarkRenderer {
   void updateDecals(double camX, double camZ, TileManager& tiles, double radiusScale);
   void syncMasks(TileManager& tiles, bool active);
   void unmaskAll(TileManager& tiles);
+  void rebuildGroundSurfaces(TileManager& tiles, bool active);
+  bool sampleGroundRaw(double x, double z, double yRef, double baseTerrainY, bool allowMargin, GroundHit& out) const;
 
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   std::shared_ptr<MaskState> maskState_ = std::make_shared<MaskState>();
@@ -312,6 +336,7 @@ class LandmarkRenderer {
   bool layerVisible_ = true;
   bool lastActive_ = false;
   bool masksDirty_ = false;
+  bool groundSurfacesDirty_ = false;
 
   int inflightFetches_ = 0;
   size_t maxActive_ = DEFAULT_MAX_ACTIVE;
@@ -321,6 +346,7 @@ class LandmarkRenderer {
   std::vector<LandmarkDecalDef> decalDefs_;
   std::vector<BuildingSlot> buildings_;
   std::vector<DecalSlot> decals_;
+  std::vector<std::shared_ptr<const GroundSurface>> groundSurfaces_;
 
   /** Loaded tile keys currently masked by landmarks, mapped to the `LoadedTile*` pointer for reload detection. */
   std::unordered_map<std::string, const LoadedTile*> maskedTiles_;
