@@ -192,6 +192,9 @@ jobs:
           target: google_apis
           # (a phone's screen: 2400 × 1080)
           profile: pixel_6
+          # (SwiftShader renders 2400x1080 in software: use all 4 runner vCPUs so SystemUI and
+          #  system_server are not starved into the Android watchdog under the game's rendering)
+          cores: 4
           ram-size: 4096M
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot

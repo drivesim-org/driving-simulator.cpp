@@ -1955,8 +1955,10 @@ void Game::editorFrame() {
         phLastFetchEndSec = nowSec;
         // Separate 3D props/trees (loadProps=phFull) from normal maps (maps=phNormals),
         // so High also loads street lamps, benches, and 3D trees.
-        ed::phWorldFetch(phone, phNormals, [this] {
-          if (editorShell) editorShell->refresh();
+        // Never capture raw Game* here: the detached fetch can resume after Game is destroyed.
+        const std::weak_ptr<ed::Shell> weakShell = editorShell;
+        ed::phWorldFetch(phone, phNormals, [weakShell] {
+          if (const std::shared_ptr<ed::Shell> shell = weakShell.lock()) shell->refresh();
         }, phFull).detach();
       }
     } else if (phLastTier != PolyHavenTier::None) {
