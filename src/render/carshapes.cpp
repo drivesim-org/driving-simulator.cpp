@@ -86,6 +86,11 @@ std::vector<BodyShape> build() {
                  .nose2 = 0.78, .bonnet = 0.83, .noseW = 0.86, .tailW = 0.88, .tailDrop = 0.1, .crease = 0.62, .roofW = 0.98, .faceLamps = true,
                  .head = {0.40, 0.09, 0.58, 0.60}, .blink = {0.05, 0.07, 0.80, 0.59}, .tail = {0.40, 0.13, 0.62, 0.80}, .tailBlink = {0.08, 0.05, 0.30, 0.80},
                  .reverse = {0.08, 0.05, 0.30, 0.73}, .grille = {0.30, 0.12, 0, 0.58}, .letterFront = {0.33, 0.46}, .letterRear = {0.42, 0.62}});
+  // E39 M5: the E39 saloon's silhouette in its 400 PS hero configuration (renders via the shared e39 GLB asset)
+  out.push_back({.id = "e39m5", .belt = 0.64, .cowl = 0.42, .screen = 0.86, .roofRear = -0.12, .tailTop = 0.45, .bootRise = 0.06, .nose0 = 0.66, .nose1 = 0.72,
+                 .nose2 = 0.78, .bonnet = 0.83, .noseW = 0.86, .tailW = 0.88, .tailDrop = 0.1, .crease = 0.62, .roofW = 0.98, .faceLamps = true,
+                 .head = {0.40, 0.09, 0.58, 0.60}, .blink = {0.05, 0.07, 0.80, 0.59}, .tail = {0.40, 0.13, 0.62, 0.80}, .tailBlink = {0.08, 0.05, 0.30, 0.80},
+                 .reverse = {0.08, 0.05, 0.30, 0.73}, .grille = {0.30, 0.12, 0, 0.58}, .letterFront = {0.33, 0.46}, .letterRear = {0.42, 0.62}});
   // E39 Touring: the saloon's front, the roof running on to the tailgate
   out.push_back({.id = "e39t", .belt = 0.64, .cowl = 0.42, .screen = 0.86, .roofRear = 0.78, .tailTop = 1.0, .bootRise = 0.02, .nose0 = 0.66, .nose1 = 0.72,
                  .nose2 = 0.78, .bonnet = 0.83, .noseW = 0.86, .tailW = 0.86, .tailDrop = 0.08, .crease = 0.62, .roofW = 0.98, .faceLamps = true,

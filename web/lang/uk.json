@@ -3364,5 +3364,20 @@
   "tunSteering": "Кермо",
   "tunBumperFront": "Передній бампер",
   "tunBumperRear": "Задній бампер",
-  "tunBumperNone": "Інших бамперів для цього авто ще не змодельовано"
+  "tunBumperNone": "Інших бамперів для цього авто ще не змодельовано",
+  "blog": "Блог",
+  "blogSub": "Новини рушія та нотатки до випусків від Progressive Engine і DriveSim.",
+  "blogEmpty": "Статей ще немає.",
+  "blog.backToList": "До всіх статей",
+  "blog.minutes": "{n} хв читання",
+  "blog.fetchError": "Не вдалося завантажити блог. Перевірте з’єднання та спробуйте ще раз.",
+  "blog.readMore": "Читати далі",
+  "blog.new": "НОВЕ",
+  "tunCluster": "Панель приладів",
+  "tunClusterSportR36": "Sport R36 (300 км/год)",
+  "tunClusterDigital": "Цифрова панель",
+  "tunClusterMotorsport": "Автоспорт (9000 об/хв)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Інтеркулер",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

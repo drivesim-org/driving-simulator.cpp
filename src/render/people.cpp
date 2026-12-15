@@ -1346,6 +1346,32 @@ int PeopleRenderer::pose(int i, const PersonPose& p, const std::shared_ptr<const
   return k;
 }
 
+std::optional<Vector3> PeopleRenderer::kneeWorldPos(int personIndex, bool rightLeg) const {
+  if (!thigh || !thigh->mesh) return std::nullopt;
+  const int slot = personIndex * 2 + (rightLeg ? 0 : 1);
+  if (personIndex < 0 || slot >= thigh->mesh->count) return std::nullopt;
+  Matrix4 mat;
+  thigh->mesh->getMatrixAt(slot, mat);
+  Vector3 v(0, -THIGH, 0);
+  v.applyMatrix4(mat);
+  v.x += anchorX_;
+  v.z += anchorZ_;
+  return v;
+}
+
+std::optional<Vector3> PeopleRenderer::ankleWorldPos(int personIndex, bool rightLeg) const {
+  if (!shin || !shin->mesh) return std::nullopt;
+  const int slot = personIndex * 2 + (rightLeg ? 0 : 1);
+  if (personIndex < 0 || slot >= shin->mesh->count) return std::nullopt;
+  Matrix4 mat;
+  shin->mesh->getMatrixAt(slot, mat);
+  Vector3 v(0, -LOWER_LEG, 0);
+  v.applyMatrix4(mat);
+  v.x += anchorX_;
+  v.z += anchorZ_;
+  return v;
+}
+
 void PeopleRenderer::put(Part& part, int index, const Matrix4& local) { part.mesh->setMatrixAt(index, out.multiplyMatrices(world, local)); }
 
 int PeopleRenderer::carry(int k, const std::shared_ptr<const Look>& L, int kind, const Matrix4& local) {

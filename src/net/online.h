@@ -90,6 +90,10 @@ struct OnlineHost {
   std::function<void()> faultsChanged;
   /** put the player near (x, z) (from the pause menu: a free drive only) – false: not now */
   std::function<bool(double x, double z)> goNear;
+  /** 3.0.0: a multiplayer session started (true) or ended (false) – HUD quick-chat bar visibility */
+  std::function<void(bool active)> onlineActive;
+  /** 3.0.0: while in a session, a periodic nudge (~4 Hz) so the big map can refresh remote markers */
+  std::function<void()> remoteChanged;
   // --- 2.4 (lane p): the players' photos ---
   /** the game's layer of panels (the viewer goes over everything there) */
   dom::El ui;
@@ -180,6 +184,26 @@ class Online {
   /** the players in the session, for the panel (with where they are now) */
   std::vector<Other> others() const;
 
+  /** 3.0.0: a remote player marker for the HUD minimap and the 2D big map. */
+  struct RemoteMarker {
+    std::string id;
+    std::string name;
+    double x = 0;
+    double z = 0;
+    double yaw = 0;
+    std::string paint;
+    double speedKmh = 0;
+    std::string vehicleKind;
+  };
+  std::vector<RemoteMarker> remoteMarkers() const;
+
+  /** 3.0.0: send a quick emote / chat reaction ("Hi!", "Follow me!", "Drift!", "Race?", "Nice!", "Wait up!"). */
+  bool sendEmote(const std::string& text);
+  /** 3.0.0: show a chat/emote from a remote player as a 3D speech bubble and brief HUD toast. */
+  void receiveEmote(const std::string& id, const std::string& text);
+  /** 3.0.0: remote player horn presses (rising edge, within 120 m) since the last call. */
+  std::vector<RemoteHorn> takeRemoteHorns();
+
   /** Join a session by its code (signed in, or as a guest by `guestName`). */
   void join(const std::string& code, const std::string& guestName = "");
   void leave();
@@ -210,6 +234,7 @@ class Online {
   std::vector<float> segments_;
   double lookT_ = 0;
   double syncT_ = 0;
+  double remoteTickT_ = 0;
   bool colliderOn_ = false;
   bool guestTold_ = false;
   std::function<void()> unlisten_;

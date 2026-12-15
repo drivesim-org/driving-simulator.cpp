@@ -3364,5 +3364,20 @@
   "tunSteering": "स्टीयरिंग व्हील",
   "tunBumperFront": "आगे का बम्पर",
   "tunBumperRear": "पीछे का बम्पर",
-  "tunBumperNone": "इस कार के लिए अभी कोई दूसरा बम्पर मॉडल नहीं किया गया है"
+  "tunBumperNone": "इस कार के लिए अभी कोई दूसरा बम्पर मॉडल नहीं किया गया है",
+  "blog": "ब्लॉग",
+  "blogSub": "Progressive Engine और DriveSim की ओर से इंजन समाचार और रिलीज़ नोट्स।",
+  "blogEmpty": "अभी तक कोई लेख प्रकाशित नहीं हुआ है।",
+  "blog.backToList": "सभी लेखों पर वापस जाएँ",
+  "blog.minutes": "{n} मिनट पठन",
+  "blog.fetchError": "ब्लॉग लोड नहीं हो सका। अपना कनेक्शन जाँचें और फिर से प्रयास करें।",
+  "blog.readMore": "लेख पढ़ें",
+  "blog.new": "नया",
+  "tunCluster": "इंस्ट्रूमेंट क्लस्टर",
+  "tunClusterSportR36": "स्पोर्ट R36 (300 किमी/घंटा)",
+  "tunClusterDigital": "डिजिटल कॉकपिट",
+  "tunClusterMotorsport": "मोटरस्पोर्ट रेस (9000 RPM)",
+  "tunBumperSportRLine": "स्पोर्ट R-Line",
+  "tunBumperGtAero": "GT Aero + इंटरकूलर",
+  "tunBumperDriftBash": "ड्रिफ्ट बैश बार"
 }

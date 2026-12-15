@@ -886,5 +886,20 @@
   "mapExport.done": "Çevrimdışı arşiv hazır: {tiles} karo ({size}). Ayarlar → Harita altından içe aktarın.",
   "mapExport.cancelled": "Dışa aktarma iptal edildi.",
   "mapExport.failed": "Dışa aktarma başarısız: {detail}",
-  "mapPack.exportHint": "İpucu: Tam Ekran Haritadan istediğiniz çevrimdışı alanı .tar olarak dışa aktarıp burada Masaüstü veya Android cihazınıza aktarabilirsiniz."
+  "mapPack.exportHint": "İpucu: Tam Ekran Haritadan istediğiniz çevrimdışı alanı .tar olarak dışa aktarıp burada Masaüstü veya Android cihazınıza aktarabilirsiniz.",
+  "blog": "Blog",
+  "blogSub": "Progressive Engine ve DriveSim'den motor haberleri ve sürüm notları.",
+  "blogEmpty": "Henüz yayımlanmış makale yok.",
+  "blog.backToList": "Tüm yazılara dön",
+  "blog.minutes": "{n} dk okuma",
+  "blog.fetchError": "Blog yüklenemedi. Bağlantını kontrol edip tekrar dene.",
+  "blog.readMore": "Yazıyı oku",
+  "blog.new": "YENİ",
+  "tunCluster": "Gösterge paneli",
+  "tunClusterSportR36": "Sport R36 (300 km/s)",
+  "tunClusterDigital": "Dijital Kokpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

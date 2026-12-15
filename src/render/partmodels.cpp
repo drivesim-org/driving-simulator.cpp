@@ -81,7 +81,7 @@ bool failed(const std::string& file) {
   return it != slots().end() && it->second.failed;
 }
 
-ObjectPtr instance(const std::string& file) {
+ObjectPtr instance(const std::string& file, bool cloneMaterials) {
   if (file.empty()) return nullptr;
   Slot& slot = slots()[file];
   if (!slot.asked) {
@@ -90,6 +90,13 @@ ObjectPtr instance(const std::string& file) {
   }
   if (!slot.built.root) return nullptr;
   gltf::BuiltHierarchy copy = gltf::cloneHierarchy(slot.built);
+  if (cloneMaterials && copy.root) {
+    copy.root->traverse([](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      auto& m = static_cast<Mesh&>(o);
+      if (m.material) m.material = m.material->clone();
+    });
+  }
   return copy.root;
 }
 

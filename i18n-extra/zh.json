@@ -886,5 +886,20 @@
   "mapExport.done": "离线包已生成：{tiles} 瓦片 ({size})。可在 设置 → 地图 中导入。",
   "mapExport.cancelled": "已取消导出。",
   "mapExport.failed": "导出失败：{detail}",
-  "mapPack.exportHint": "提示：您也可以在全屏地图中直接导出任意离线区域为 .tar 压缩包，并在此导入到桌面端或 Android 端。"
+  "mapPack.exportHint": "提示：您也可以在全屏地图中直接导出任意离线区域为 .tar 压缩包，并在此导入到桌面端或 Android 端。",
+  "blog": "博客",
+  "blogSub": "来自 Progressive Engine 与 DriveSim 的引擎新闻和发布说明。",
+  "blogEmpty": "尚未发布任何文章。",
+  "blog.backToList": "返回所有文章",
+  "blog.minutes": "阅读约 {n} 分钟",
+  "blog.fetchError": "无法加载博客。请检查网络连接后重试。",
+  "blog.readMore": "阅读全文",
+  "blog.new": "新",
+  "tunCluster": "仪表盘",
+  "tunClusterSportR36": "运动 R36 (300 km/h)",
+  "tunClusterDigital": "全液晶仪表",
+  "tunClusterMotorsport": "赛车仪表 (9000 RPM)",
+  "tunBumperSportRLine": "运动 R-Line",
+  "tunBumperGtAero": "GT Aero + 中冷器",
+  "tunBumperDriftBash": "漂移防撞杠"
 }

@@ -106,7 +106,7 @@ enum class U : uint8_t {
   SpotPosition, SpotDirection, SpotColor, SpotDistance, SpotDecay, SpotConeCos, SpotPenumbraCos,
   PointPosition, PointColor, PointDistance, PointDecay,
   ShadowMap, ShadowMatrix, ShadowIntensity, ShadowBias, ShadowNormalBias, ShadowRadius, ShadowMapSize,
-  LightMatrix,
+  LightMatrix, DebugNear, DebugFar,
 };
 
 enum class OriginShift : uint8_t { None, Cam2, PlayerPos3, AoAt4, DirtFrame4, Glint4v };
@@ -150,7 +150,7 @@ struct Program {
 /** The programs of one material: one per combination of what the object and the frame add. */
 struct MaterialPrograms {
   struct Entry {
-    uint32_t variant;
+    uint64_t variant;
     Program* program;
   };
   std::vector<Entry> list;
@@ -196,6 +196,8 @@ const NameKind PLAIN[] = {
     {"ambientLightColor", U::AmbientLightColor, 2},
     {"lightProbe[0]", U::LightProbe, 2},
     {"lightMatrix", U::LightMatrix, 2},
+    {"fsDebugNear", U::DebugNear, 2},
+    {"fsDebugFar", U::DebugFar, 2},
 };
 
 struct ArrayKind {
@@ -507,6 +509,7 @@ struct Renderer::Impl {
   double explicitOriginX = 0.0, explicitOriginZ = 0.0;
   bool hasExplicitOrigin = false;
   bool cameraOrtho = false;
+  double debugNear = 0.1, debugFar = 2000.0;
   Scene* scene = nullptr;
   Color clearColor{0, 0, 0};
   double clearAlpha = 1;
@@ -1350,18 +1353,19 @@ struct Renderer::Impl {
     const bool instanced = o.type == ObjectType::InstancedMesh;
     const bool instColor = instanced && static_cast<InstancedMesh&>(o).instanceColor != nullptr;
     const bool lit = m.type == MaterialType::Lambert || m.type == MaterialType::Phong || m.type == MaterialType::Shader;
-    const bool fog = scene && scene->fog && m.fog;
-    const bool shadows = r.shadowMap.enabled && lights.dirShadows > 0 && lit;
-    const bool tone = r.toneMapping && screen && m.toneMapped;
+    const RenderDebugFlags dbg = r.debug;
+    const bool fog = scene && scene->fog && m.fog && !dbg.disableFog && dbg.mode == RenderDebugMode::Off;
+    const bool shadows = r.shadowMap.enabled && !dbg.disableShadows && lights.dirShadows > 0 && lit && dbg.mode == RenderDebugMode::Off;
+    const bool tone = r.toneMapping && screen && m.toneMapped && dbg.mode == RenderDebugMode::Off;
     const bool normals = g.normalRaw() != nullptr;
     // (three.js: vertexAlphas – vertex colours with an alpha)
     const BufferAttribute* colAttr = m.vertexColors ? g.colorRaw() : nullptr;
     const bool alphas = colAttr && colAttr->itemSize == 4;
-    uint32_t variant = (instanced ? 1u : 0) | (instColor ? 2u : 0) | (fog ? 4u : 0) | (shadows ? 8u : 0) | (tone ? 16u : 0) | (screen ? 32u : 0) | (normals ? 64u : 0) |
-                       (alphas ? 128u : 0) |
-                       (static_cast<uint32_t>(lights.dir.size()) << 8) | (static_cast<uint32_t>(lights.hemi.size()) << 12) |
-                       (static_cast<uint32_t>(lights.spot.size()) << 16) | (static_cast<uint32_t>(lights.point.size()) << 20) |
-                       (static_cast<uint32_t>(lights.dirShadows) << 24);
+    const uint64_t variant = (instanced ? 1ull : 0ull) | (instColor ? 2ull : 0ull) | (fog ? 4ull : 0ull) | (shadows ? 8ull : 0ull) | (tone ? 16ull : 0ull) | (screen ? 32ull : 0ull) | (normals ? 64ull : 0ull) |
+                             (alphas ? 128ull : 0ull) |
+                             (static_cast<uint64_t>(lights.dir.size()) << 8) | (static_cast<uint64_t>(lights.hemi.size()) << 12) |
+                             (static_cast<uint64_t>(lights.spot.size()) << 16) | (static_cast<uint64_t>(lights.point.size()) << 20) |
+                             (static_cast<uint64_t>(lights.dirShadows) << 24) | (static_cast<uint64_t>(dbg.variantBits()) << 32);
     current(m);
     if (m.gpuVersion != m.version) {
       // the material changed in a way that needs other programs: forget the ones it had
@@ -1402,6 +1406,7 @@ struct Renderer::Impl {
     }
     p.patch = m.patch.get();
     p.custom = m.type == MaterialType::Shader ? &m : nullptr;
+    p.debug = dbg;
     std::string key = shaderKey(p);
     Program* prog;
     auto it = programs.find(key);
@@ -1716,6 +1721,8 @@ struct Renderer::Impl {
             setUniform2f(s, static_cast<GLfloat>(ms.x), static_cast<GLfloat>(ms.y));
           }
           break;
+        case U::DebugNear: setUniform1f(s, static_cast<GLfloat>(debugNear)); break;
+        case U::DebugFar: setUniform1f(s, static_cast<GLfloat>(debugFar)); break;
         default: break;
       }
     }
@@ -2072,6 +2079,7 @@ struct Renderer::Impl {
    *   Raw GL calls inside callbacks are not auto-reset; use `Renderer` APIs if changing targets.
    */
   void drawItems(std::vector<Item>& items, Camera& camera, int targetHeight) {
+    const bool overdraw = r.debug.mode == RenderDebugMode::Overdraw;
     const Program* lastProg = nullptr;
     const Material* lastMat = nullptr;
     for (Item& it : items) {
@@ -2102,16 +2110,18 @@ struct Renderer::Impl {
       }
       if (!sameMatConsecutive) {
         bindMaterialTextures(p, m);
-        setBlend(m.blending, m.transparent);
-        setDepth(m.depthTest, m.depthWrite);
-        setColorWrite(m.colorWrite);
-        setPolygonOffset(m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits);
-      } else {
+        if (!overdraw) {
+          setBlend(m.blending, m.transparent);
+          setDepth(m.depthTest, m.depthWrite);
+          setColorWrite(m.colorWrite);
+          setPolygonOffset(m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits);
+        }
+      } else if (!overdraw) {
         r.perfStats.stateSkips += 4;
       }
       setObjectUniforms(p, o);
       const bool mirrored = (o.type == ObjectType::Mesh || o.type == ObjectType::InstancedMesh) && isMirrored3x3(o.matrixWorld);
-      setSide(m.side, mirrored);
+      if (!overdraw) setSide(m.side, mirrored);
       useGeometry(*it.geometry, it.object, p);
       GLenum mode = o.type == ObjectType::Points ? GL_POINTS : o.type == ObjectType::LineSegments ? GL_LINES : o.type == ObjectType::Line ? GL_LINE_STRIP : GL_TRIANGLES;
       drawCall(it, mode);
@@ -2452,6 +2462,8 @@ void Renderer::render(Scene& scene, Camera& camera) {
   d.cameraPositionRel.set(d.cameraPosition.x - d.originX, d.cameraPosition.y, d.cameraPosition.z - d.originZ);
   d.viewRel = d.shiftOriginMatrix(d.viewMatrix);
   d.cameraOrtho = !camera.isPerspective;
+  d.debugNear = camera.isPerspective ? std::max(camera.near, 0.01) : 0.1;
+  d.debugFar = camera.isPerspective ? std::max(camera.far, d.debugNear + 0.1) : 2000.0;
   d.projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   d.frustum.setFromProjectionMatrix(d.projScreen);
 
@@ -2461,13 +2473,13 @@ void Renderer::render(Scene& scene, Camera& camera) {
   d.casters.clear();
   d.lights.clear();
   const double tProject = clock();
-  const bool needCasters = shadowMap.enabled && (!target_ || !shadowMap.targetsReuse);
+  const bool needCasters = shadowMap.enabled && !debug.disableShadows && (!target_ || !shadowMap.targetsReuse);
   d.project(scene, camera, needCasters);
   if (!target_) info.projectMs = clock() - tProject;   // (2.6 lane perf)
   // (the lights that cast a shadow come first, as three.js sorts them)
   std::stable_sort(d.lights.dir.begin(), d.lights.dir.end(), [](const Light* a, const Light* b) { return a->castShadow && !b->castShadow; });
   d.lights.dirShadows = 0;
-  if (shadowMap.enabled)
+  if (shadowMap.enabled && !debug.disableShadows)
     for (Light* l : d.lights.dir)
       if (l->castShadow && l->shadow.camera) d.lights.dirShadows++;
   // (one shadow map is drawn: the sun's)
@@ -2530,8 +2542,26 @@ void Renderer::render(Scene& scene, Camera& camera) {
 
   // (what a PointsMaterial's size is measured against: the picture's height as three.js takes it)
   int th = target_ ? h : height_;
+  if (debug.mode == RenderDebugMode::Overdraw) {
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDisable(GL_CULL_FACE);
+    d.curBlend = static_cast<int>(Blending::Additive);
+    d.curBlendEq = GL_FUNC_ADD;
+    d.curDepthTest = 0;
+    d.curDepthWrite = 0;
+    d.curCull = 0;
+  }
   d.drawItems(d.opaque, camera, th);
   d.drawItems(d.transparent, camera, th);
+  if (debug.mode == RenderDebugMode::Overdraw) {
+    glDisable(GL_BLEND);
+    d.resetState();
+  }
   d.pass = nullptr;
 
   // (leave the state as the next clear expects it)
@@ -2557,7 +2587,7 @@ void Renderer::compile(Scene& scene, Camera& camera) {
   d.lights.clear();
   d.project(scene, camera, false);
   d.lights.dirShadows = 0;
-  if (shadowMap.enabled)
+  if (shadowMap.enabled && !debug.disableShadows)
     for (Light* l : d.lights.dir)
       if (l->castShadow && l->shadow.camera) d.lights.dirShadows = 1;
   for (Item& it : d.opaque) d.programFor(*it.material, *it.object, *it.geometry);

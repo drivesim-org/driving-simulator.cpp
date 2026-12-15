@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "uk",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "Представляємо Progressive Engine — альфа-версія 1.0.0 вийде 1 січня",
+  "summary": "До кінця грудня залишилося лише два тижні. Рушій DriveSim виділяється в окремий самостійний проєкт: Progressive Engine з релізом 1.0.0 Alpha 1 січня та демонстраційними іграми.",
+  "tags": [
+    "Progressive Engine",
+    "Анонс",
+    "Дорожня карта"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "До кінця грудня залишилося лише два тижні — і ці два тижні будуть вирішальними. За цей час рушій, що живить DriveSim, виокремлюється з гри в самостійний проєкт."
+    },
+    {
+      "type": "paragraph",
+      "text": "Цей проєкт тепер має офіційну назву: Progressive Engine. У нього є власний сайт progressiveengine.org та власне сховище відкритого коду на GitHub: github.com/progressiveengine-org."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 1 січня 2027 року",
+      "text": "Ми працюємо на повній швидкості, щоб підготувати Progressive Engine 1.0.0 Alpha за ці два тижні, з публічним релізом 1 січня.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Щоб з першого дня показати, на що вже здатний рушій, 1 січня разом із версією 1.0.0 Alpha вийде одна або кілька демонстраційних ігор. Ці показові проєкти розкриють ключові переваги Progressive Engine і наочно продемонструють, у чому він перевершує конкуруючі рушії."
+    },
+    {
+      "type": "heading",
+      "text": "Створений для наступного покоління розробки"
+    },
+    {
+      "type": "paragraph",
+      "text": "1 січня — лише початок. Progressive Engine активно розвиватиметься ще довго після етапу Alpha, дотримуючись чіткого технічного бачення:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "LLM-native розробка: архітектура та документація спроєктовані для максимальної співпраці ШІ-агентів і розробників-людей.",
+        "Фізика, графіка та оптимізація найвищого класу, вбудовані безпосередньо в ядро рушія.",
+        "Повна кросплатформність: Web/WebAssembly, Linux, Windows, macOS і Android."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "До кінця грудня залишилося два тижні. Стежте за запуском на progressiveengine.org, переглядайте репозиторії на github.com/progressiveengine-org — і позначте 1 січня в календарі."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

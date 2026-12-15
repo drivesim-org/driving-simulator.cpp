@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "fr",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "Guide multijoueur DriveSim 3.0.0 — Drifts en tandem, carte en direct et tout ce que vous pouvez faire ensemble",
+  "summary": "Du choix de votre pseudo et de la connexion à drivesim.org en un clic jusqu’au rendu 3D des peintures, du tuning, des fumées de pneus et du klaxon, en passant par le suivi sur la minicarte et la grande carte BigMap, les bulles d’émotes flottantes et les courses en tandem au Nürburgring et au ZOB Baunatal — voici tout ce que vous pouvez faire ensemble dans DriveSim 3.0.0.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Multijoueur",
+    "Guide"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 transforme la conduite libre en terrain de jeu multijoueur partagé. Que vous vouliez rouler à plusieurs dans Baunatal, enchaîner les drifts en tandem au ZOB Baunatal ou vous battre roue contre roue au Nürburgring, chaque session fonctionne en temps réel via WebSocket et reste entièrement compatible avec le serveur officiel drivesim.org comme avec votre propre serveur DriveSim."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Rejoignez la route sur drivesim.org",
+      "text": "Connectez-vous en un clic au serveur officiel drivesim.org, hébergez une salle jusqu’à 16 joueurs ou entrez dans n’importe quelle session ouverte via un lien d’invitation ?join=<CODE> en tant qu’invité — sans inscription requise.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Choisir votre pseudo et rejoindre un serveur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Entrer dans une session prend quelques secondes. Ouvrez Paramètres → Compte / serveur ou le panneau Jouer ensemble pour vous connecter au serveur officiel drivesim.org avec le préréglage en un clic, ou saisissez l’adresse de votre propre serveur."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Connectez-vous avec votre compte pour créer et héberger des salons, ou rejoignez n’importe quelle salle ouverte en tant qu’invité — tapez simplement votre pseudo affiché (l’Unicode complet, y compris le cyrillique, est pris en charge !) et appuyez sur Rejoindre.",
+        "Partagez un lien d’invitation ?join=<CODE> en un clic ou un code de salle à 6 caractères à vos amis ; ils rejoignent directement depuis le lien ou collent le code dans Jouer ensemble.",
+        "Parcourez les sessions publiques ou hébergez votre propre salle jusqu’à 16 joueurs, choisissez si les invités sont autorisés et copiez le lien d’invitation en un clic."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Synchronisation 3D en temps réel et interactions visuelles"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les autres joueurs ne sont pas des boîtes fantômes : ils apparaissent en 3D complet exactement comme vous les avez personnalisés, avec des retours visuels et sonores en direct."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Modèle et carrosserie réels, couleur de peinture personnalisée et accents de tuning 3D : ailerons, élargisseurs widebody, diffuseurs, quadruple échappement et suspension rabaissée apparaissent sur la voiture de chaque ami.",
+        "Éclairage extérieur fonctionnel : feux de croisement et de route, feux stop, feux de recul, clignotants et feux de détresse, plus des coups de klaxon audibles lorsqu’un joueur klaxonne à moins de 120 m.",
+        "Panaches de fumée de pneus en direct pendant les drifts et burnouts, panneaux de nom 3D flottants et bulles de dialogue au-dessus de chaque véhicule.",
+        "Descendez de votre voiture et marchez à pied — vos amis voient aussi votre avatar de piéton en temps réel, et les portes synchronisées s’ouvrent pour tout le monde dans la salle."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Retrouver vos amis sur la minicarte et la BigMap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ne perdez plus votre convoi de vue sur la carte, que vos amis soient juste à côté ou à plusieurs kilomètres."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Chaque joueur de la salle apparaît sur la minicarte du HUD sous forme de flèche directionnelle à la couleur de sa peinture avec son pseudo ; si quelqu’un sort du radar, des chevrons directionnels en bord d’écran indiquent son cap et sa distance en direct.",
+        "Ouvrez la grande carte 2D (BigMap) pour voir tous les joueurs partout avec des badges de nom lisibles, puis cliquez sur un joueur pour vous y téléporter directement en 1 clic — ou utilisez \"Aller vers le joueur\" en pleine conduite sans quitter le mode libre."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Plaisir social, émotes rapides et courses ensemble"
+    },
+    {
+      "type": "paragraph",
+      "text": "Rester en contact sur la route est un jeu d’enfant, des petits appels aux feux rouges jusqu’aux vraies courses en ligne et aux duels de drift en tandem."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Envoyez du chat texte dans n’importe quel alphabet ou tapez sur les émotes rapides en 1 clic — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — directement dans la barre de conduite pour qu’elles s’affichent en bulles flottantes au-dessus de votre voiture.",
+        "Courez au Nürburgring ou driftez en tandem au ZOB Baunatal avec vos amis pendant que le classement en direct course & drift affiche positions, tours, écarts et points de drift directement dans le HUD."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Prêts à rouler ensemble ? Passez à DriveSim 3.0.0, connectez-vous à drivesim.org, choisissez votre pseudo et invitez vos amis pour un drift en tandem ou un sprint au Nürburgring dès ce soir."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

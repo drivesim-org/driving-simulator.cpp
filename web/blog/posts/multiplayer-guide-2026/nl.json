@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "nl",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "DriveSim 3.0.0 multiplayer-gids — Tandemdrifts, live kaart en alles wat je samen kunt doen",
+  "summary": "Van het kiezen van je bijnaam en met één klik verbinden met drivesim.org tot live 3D-lak, tuning, bandenrook en getoeter, volgen op de minimap en BigMap, zwevende emote-spraakbubbels en tandemraces op de Nürburgring en bij ZOB Baunatal — alles wat je samen kunt doen in DriveSim 3.0.0.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Multiplayer",
+    "Gids"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 verandert vrij rondrijden in een gedeelde multiplayerspeeltuin. Of je nu door Baunatal cruiset, tandemdrifts rijdt bij ZOB Baunatal of wiel-aan-wiel strijdt op de Nürburgring, elke sessie draait in realtime via WebSocket en is volledig compatibel met de officiële server drivesim.org en met je eigen DriveSim-server."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Rij samen op drivesim.org",
+      "text": "Verbind met één klik met de officiële server drivesim.org, host een kamer tot 16 spelers of stap via een uitnodigingslink ?join=<CODE> als gast in elke open sessie — zonder registratie.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Je bijnaam kiezen en een server joinen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Binnen enkele seconden zit je in een sessie. Open Instellingen → Account en server of het paneel Samen spelen om met de voorinstelling voor één klik te verbinden met de officiële server drivesim.org, of vul het adres van je eigen server in."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Meld je aan met je account om kamers te hosten en aan te maken, of sluit als gast aan bij elke open kamer — typ simpelweg je weergavenaam (volledige Unicode, inclusief Cyrillisch, wordt ondersteund!) en druk op Meedoen.",
+        "Deel een 1-klik-uitnodigingslink ?join=<CODE> of een kamercode van 6 tekens met vrienden; zij sluiten direct via de link aan of plakken de code in Samen spelen.",
+        "Bekijk openbare sessies of host je eigen kamer voor maximaal 16 spelers, kies of gasten mogen meedoen en kopieer de uitnodigingslink met één klik."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Realtime 3D-synchronisatie en visuele interacties"
+    },
+    {
+      "type": "paragraph",
+      "text": "Andere spelers zijn geen spookdozen — ze verschijnen in volle 3D precies zoals je ze hebt aangepast, met live visuele en auditieve feedback."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Echt voertuigmodel en carrosserie, eigen lakkleur en 3D-tuningaccenten — spoilers, widebody wielkasten, diffusors, dubbele uitlaten en verlaagde ophanging zijn op elke auto van vrienden te zien.",
+        "Werkende buitenverlichting: dimlicht, grootlicht, remlichten, achteruitrijlicht, richtingaanwijzers en alarmlichten, plus hoorbaar getoeter wanneer iemand binnen 120 m toetert.",
+        "Live rookpluimen van banden tijdens drifts en burnouts, zwevende 3D-naamplaatjes en spraakbubbels boven elk voertuig.",
+        "Stap uit je auto en loop te voet — je vrienden zien ook je voetgangersavatar live in realtime, en gesynchroniseerde deuren gaan voor iedereen in de kamer open."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Vrienden vinden op de minimap en de BigMap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verlies je konvooi nooit uit het oog op de kaart, of je vrienden nu naast je rijden of kilometers verderop zijn."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Elke speler in de kamer verschijnt op je HUD-minimap als een richtingpijl in lakkleur met bijnaam; zit iemand buiten het radarbereik, dan tonen richtingchevrons langs de rand de koers en live afstand.",
+        "Open de 2D BigMap om alle spelers op de hele kaart met duidelijke naamlabels te zien, en klik op een speler om in 1 klik direct naar ze te teleporteren — of gebruik \"Naar speler toe\" tijdens het rijden zonder de vrije rit te verlaten."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Sociaal plezier, snelle emotes en samen racen"
+    },
+    {
+      "type": "paragraph",
+      "text": "In contact blijven op de weg is moeiteloos, van snelle kreten bij het stoplicht tot volwaardige onlineraces en tandemdriftduels."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Stuur tekstchat in elk schrift of tik op de 1-klik-snelle emotes — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — direct vanaf de rij-balk zodat ze als zwevende spraakbubbels boven je auto verschijnen.",
+        "Race op de Nürburgring of drift tandem bij ZOB Baunatal met vrienden terwijl het live race- en driftklassement posities, rondes, tijdsverschillen en driftpunten direct in de HUD toont."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Klaar om samen te rijden? Werk bij naar DriveSim 3.0.0, verbind met drivesim.org, kies je bijnaam en nodig je vrienden vanavond uit voor een tandemdrift of Nürburgring-sprint."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

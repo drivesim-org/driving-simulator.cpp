@@ -160,8 +160,11 @@ void WheelFx::update(double dt, const Input* in) {
     const double sp = std::min(std::abs(v), 40.0);
     for (size_t i = 0; i < 4; i++) {
       const Wheel& w = in->wheels[i];
+      const double slipSpeed = std::isfinite(w.slipSpeed) ? std::max(0.0, w.slipSpeed) : 0.0;
+      // High wheel slip speed (standing burnouts / donuts) produces extra thick, billowing plumes.
+      const double slipBoost = std::min(1.0, std::max(0.0, (slipSpeed - 1.5) / 10.5));
       const double rate[3] = {
-          w.contact && w.hard && w.water <= 0.01 ? smokeRate(w.slide, in->wet) : 0,
+          w.contact && w.hard && w.water <= 0.01 ? smokeRate(w.slide, in->wet) * (1.0 + 0.95 * slipBoost) : 0,
           w.contact && !w.hard && w.water <= 0.01 ? dustRate(v, w.slip, in->wet, in->snow) : 0,
           w.contact && w.hard && w.water <= 0.01 ? sprayRate(v, in->wet) : 0,
       };
@@ -183,14 +186,16 @@ void WheelFx::update(double dt, const Input* in) {
           // (forward is (−sin yaw, −cos yaw): the cloud keeps a little of the vehicle's way and is thrown backwards)
           const double keep = k == 2 ? 0.45 : k == 1 ? 0.2 : 0.12;
           const double side = (draw() - 0.5) * (k == 2 ? 1.6 : 0.9);
-          p.vx = -sy * v * keep + cy * side;
-          p.vz = -cy * v * keep - sy * side;
+          // Standing burnouts/donuts: spinning tyres throw smoke rearward even when v ~ 0.
+          const double jet = k == 0 ? 0.20 * slipBoost * std::min(slipSpeed, 22.0) : 0.0;
+          p.vx = -sy * v * keep + cy * side + sy * jet;
+          p.vz = -cy * v * keep - sy * side + cy * jet;
           if (k == 0) {
-            p.vy = 0.5 + draw() * 0.9;
-            p.life = 1.3 + draw() * 1.1;
-            p.size0 = 0.3 + draw() * 0.15;
-            p.size1 = 1.7 + draw() * 1.2;
-            p.alpha = THICK[0] * std::min(1.0, 0.5 + w.slide * 0.6);
+            p.vy = 0.5 + draw() * 0.9 + 0.45 * slipBoost;
+            p.life = 1.3 + draw() * 1.1 + 0.5 * slipBoost;
+            p.size0 = 0.3 + draw() * 0.15 + 0.15 * slipBoost;
+            p.size1 = 1.7 + draw() * 1.2 + 1.6 * slipBoost;
+            p.alpha = (THICK[0] + 0.20 * slipBoost) * std::min(1.0, 0.5 + w.slide * 0.6 + 0.38 * slipBoost);
           } else if (k == 1) {
             p.vy = 0.3 + draw() * 0.7 + sp * 0.02;
             p.life = 1.5 + draw() * 1.4;

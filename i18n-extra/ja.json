@@ -886,5 +886,20 @@
   "mapExport.done": "オフラインアーカイブが完成しました: {tiles} タイル ({size})。設定 → 地図から読み込めます。",
   "mapExport.cancelled": "書き出しを中止しました。",
   "mapExport.failed": "書き出しに失敗しました: {detail}",
-  "mapPack.exportHint": "ヒント: 全画面地図から任意のオフライン領域を .tar として書き出し、デスクトップや Android のここから直接読み込めます。"
+  "mapPack.exportHint": "ヒント: 全画面地図から任意のオフライン領域を .tar として書き出し、デスクトップや Android のここから直接読み込めます。",
+  "blog": "ブログ",
+  "blogSub": "Progressive Engine と DriveSim によるエンジンニュースとリリースノート。",
+  "blogEmpty": "まだ記事は公開されていません。",
+  "blog.backToList": "すべての記事に戻る",
+  "blog.minutes": "読了目安 {n} 分",
+  "blog.fetchError": "ブログを読み込めませんでした。接続を確認してもう一度お試しください。",
+  "blog.readMore": "記事を読む",
+  "blog.new": "新着",
+  "tunCluster": "メータークラスター",
+  "tunClusterSportR36": "スポーツ R36 (300 km/h)",
+  "tunClusterDigital": "デジタルコックピット",
+  "tunClusterMotorsport": "モータースポーツ (9000 RPM)",
+  "tunBumperSportRLine": "スポーツ R-Line",
+  "tunBumperGtAero": "GT Aero + インタークーラー",
+  "tunBumperDriftBash": "ドリフトバッシュバー"
 }

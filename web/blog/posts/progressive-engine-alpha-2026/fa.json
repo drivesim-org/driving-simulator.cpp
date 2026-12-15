@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "fa",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "معرفی Progressive Engine — نسخهٔ 1.0.0 Alpha در ۱ ژانویه منتشر می‌شود",
+  "summary": "فقط دو هفته تا پایان دسامبر باقی مانده است. موتور DriveSim به پروژهٔ مستقل خود استخراج می‌شود: Progressive Engine که ۱ ژانویه با نسخهٔ 1.0.0 Alpha و بازی‌های نمایشی عرضه می‌شود.",
+  "tags": [
+    "Progressive Engine",
+    "اطلاعیه",
+    "نقشه راه"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "فقط دو هفته تا پایان دسامبر باقی مانده است — و این دو هفته سرنوشت‌ساز خواهند بود. در این مدت، هستهٔ اصلی موتوری که DriveSim را اجرا می‌کند از بازی استخراج و به یک پروژهٔ مستقل تبدیل می‌شود."
+    },
+    {
+      "type": "paragraph",
+      "text": "این پروژه اکنون نام رسمی دارد: Progressive Engine. وب‌سایت اختصاصی آن در progressiveengine.org قرار دارد و مخزن متن‌باز آن در GitHub به نشانی github.com/progressiveengine-org است."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — ۱ ژانویهٔ ۲۰۲۷",
+      "text": "با تمام توان کار می‌کنیم تا Progressive Engine 1.0.0 Alpha در همین دو هفته آماده شود و انتشار عمومی آن در تاریخ ۱ ژانویه باشد.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "برای نشان دادن توانایی‌های موتور از همان روز نخست، هم‌زمان با انتشار 1.0.0 Alpha در ۱ ژانویه، یک یا چند بازی نمایشی منتشر خواهند شد. این بازی‌ها نقاط قوت اصلی Progressive Engine را به نمایش می‌گذارند و نشان می‌دهند موتور دقیقاً در کجا از موتورهای رقیب پیشی می‌گیرد."
+    },
+    {
+      "type": "heading",
+      "text": "طراحی‌شده برای نسل بعدی توسعه"
+    },
+    {
+      "type": "paragraph",
+      "text": "۱ ژانویه تنها آغاز راه است. Progressive Engine پس از مرحلهٔ Alpha نیز به‌طور فعال و با چشم‌اندازی فنی روشن ادامه خواهد یافت:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "توسعهٔ LLM-native: معماری و مستندسازی‌ای که همکاری عامل‌های کدنویسی هوش مصنوعی و توسعه‌دهندگان انسانی را با بیشترین کارایی ممکن می‌کند.",
+        "فناوری‌های درجه‌یک فیزیک، گرافیک و بهینه‌سازی که مستقیماً در هستهٔ موتور پیاده شده‌اند.",
+        "کاملاً چندسکویی: Web/WebAssembly، Linux، Windows، macOS و Android."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "دو هفته تا پایان دسامبر باقی مانده است. انتشار را در progressiveengine.org دنبال کنید، مخازن را در github.com/progressiveengine-org ببینید و ۱ ژانویه را در تقویم خود علامت بزنید."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

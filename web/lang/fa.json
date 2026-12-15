@@ -3364,5 +3364,20 @@
   "tunSteering": "فرمان",
   "tunBumperFront": "سپر جلو",
   "tunBumperRear": "سپر عقب",
-  "tunBumperNone": "هنوز سپر دیگری برای این خودرو مدل‌سازی نشده است"
+  "tunBumperNone": "هنوز سپر دیگری برای این خودرو مدل‌سازی نشده است",
+  "blog": "وبلاگ",
+  "blogSub": "اخبار موتور و یادداشت‌های انتشار از Progressive Engine و DriveSim.",
+  "blogEmpty": "هنوز هیچ مقاله‌ای منتشر نشده است.",
+  "blog.backToList": "بازگشت به همهٔ نوشته‌ها",
+  "blog.minutes": "{n} دقیقه مطالعه",
+  "blog.fetchError": "بارگیری وبلاگ ممکن نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+  "blog.readMore": "مطالعهٔ مقاله",
+  "blog.new": "جدید",
+  "tunCluster": "صفحه کیلومتر",
+  "tunClusterSportR36": "اسپرت R36 (300 کیلومتر)",
+  "tunClusterDigital": "کاکپیت دیجیتال",
+  "tunClusterMotorsport": "مسابقه‌ای (9000 دور)",
+  "tunBumperSportRLine": "اسپرت R-Line",
+  "tunBumperGtAero": "GT Aero + اینترکولر",
+  "tunBumperDriftBash": "گارد دریفت"
 }

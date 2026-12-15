@@ -886,5 +886,20 @@
   "mapExport.done": "Offline archívum kész: {tiles} csempe ({size}). Importáld a Beállítások → Térkép menüben.",
   "mapExport.cancelled": "Export megszakítva.",
   "mapExport.failed": "Sikertelen export: {detail}",
-  "mapPack.exportHint": "Tipp: bármely offline területet exportálhatsz .tar fájlként a teljes képernyős térképről, és itt importálhatod Asztali vagy Android gépen."
+  "mapPack.exportHint": "Tipp: bármely offline területet exportálhatsz .tar fájlként a teljes képernyős térképről, és itt importálhatod Asztali vagy Android gépen.",
+  "blog": "Blog",
+  "blogSub": "Motorhírek és kiadási jegyzetek a Progressive Engine és a DriveSim csapatától.",
+  "blogEmpty": "Még nem jelent meg cikk.",
+  "blog.backToList": "Vissza az összes bejegyzéshez",
+  "blog.minutes": "{n} perc olvasás",
+  "blog.fetchError": "A blogot nem sikerült betölteni. Ellenőrizd a kapcsolatot, és próbáld újra.",
+  "blog.readMore": "Tovább olvasom",
+  "blog.new": "ÚJ",
+  "tunCluster": "Műszeregység",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Digitális műszerfal",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

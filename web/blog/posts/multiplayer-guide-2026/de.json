@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "de",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "DriveSim 3.0.0 Mehrspieler-Guide — Tandem-Drifts, Live-Karte & alles, was ihr gemeinsam erleben könnt",
+  "summary": "Von der Namenswahl und dem Ein-Klick-Beitritt zu drivesim.org über synchronisierte 3D-Lackierung, Tuning, Reifendunst und Hupen bis zur Verfolgung auf Minimap & großer Karte, schwebenden Emote-Sprechblasen und gemeinsamen Rennen auf dem Nürburgring und am ZOB Baunatal — hier ist alles, was ihr in DriveSim 3.0.0 gemeinsam tun könnt.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Mehrspieler",
+    "Anleitung"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 macht aus der freien Fahrt einen gemeinsamen Mehrspieler-Spielplatz. Ob ihr durch Baunatal cruist, am ZOB Baunatal Tandem-Drifts fahrt oder auf dem Nürburgring Rad an Rad kämpft — jede Sitzung läuft in Echtzeit über WebSocket und ist vollständig mit dem offiziellen Server drivesim.org sowie jedem selbst gehosteten DriveSim-Server kompatibel."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Gemeinsam auf drivesim.org losfahren",
+      "text": "Verbinde dich mit einem Klick mit dem offiziellen Server drivesim.org, eröffne eine Sitzung für bis zu 16 Spieler oder steige über einen ?join=<CODE>-Einladungslink als Gast in jede offene Runde ein — ohne Registrierung.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Namen wählen & Server beitreten"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Einstieg dauert nur Sekunden. Öffne Einstellungen → Konto / Server oder das Panel „Gemeinsam fahren“, um mit einem Klick den offiziellen Server drivesim.org zu wählen, oder gib die Adresse deines eigenen Servers ein."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Melde dich mit deinem Konto an, um Räume zu hosten und zu erstellen, oder tritt jeder offenen Sitzung als Gast bei — tippe einfach deinen Anzeigenamen ein (vollständiges Unicode inklusive Kyrillisch wird unterstützt!) und drücke auf Beitreten.",
+        "Teile einen Ein-Klick-Einladungslink mit ?join=<CODE> oder einen 6-stelligen Raumcode: Freunde treten direkt über den Link bei oder fügen den Code unter „Gemeinsam fahren“ ein.",
+        "Stöbere in öffentlichen Sitzungen oder eröffne deinen eigenen Raum für bis zu 16 Spieler, lege fest ob Gäste erlaubt sind, und kopiere den Einladungslink mit einem Klick."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "3D-Synchronisation in Echtzeit & lebendige Effekte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Andere Spieler sind keine grauen Platzhalter — du siehst ihre Fahrzeuge in vollem 3D genau so, wie sie konfiguriert sind, samt lebendigem visuellem und akustischem Feedback."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Echtes Fahrzeugmodell und Karosserie, individuelle Lackfarbe und 3D-Tuning-Akzente — Spoiler, Breitbau-Radläufe, Diffusor, Vierfach-Auspuff und Tieferlegung sind bei jedem Freund sichtbar.",
+        "Funktionierende Außenbeleuchtung: Scheinwerfer, Bremslichter, Rückfahrscheinwerfer, Blinker und Warnblinker — dazu gut hörbare Hupsignale, wenn jemand innerhalb von 120 m hupt.",
+        "Live-Reifendunst beim Driften und Durchdrehen der Räder, schwebende 3D-Namensschilder und Sprechblasen über jedem Fahrzeug.",
+        "Steig aus dem Auto aus und gehe zu Fuß weiter — deine Freunde sehen auch deinen Fußgänger-Avatar in Echtzeit, und synchronisierte Türen öffnen sich für alle in der Sitzung."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Freunde auf Minimap & großer Karte finden"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verliere deinen Konvoi nie aus den Augen — egal ob deine Freunde direkt neben dir sind oder Kilometer entfernt."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Jeder Spieler im Raum erscheint auf deiner HUD-Minimap als lackfarbener Richtungspfeil mit Spitznamen; liegt jemand außerhalb des Radarbereichs, zeigen Richtungs-Chevrons am Rand seinen Kurs und die aktuelle Entfernung.",
+        "Öffne die 2D-Großkarte (BigMap), um alle Spieler mit klaren Namensschildern auf der ganzen Karte zu sehen, und klicke auf einen Spieler, um mit einem Klick direkt zu ihm zu teleportieren — oder springe während der Fahrt über „Dorthin fahren“ zu einem Freund, ohne die freie Fahrt zu verlassen."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Spaß am Funk, Schnell-Emotes & gemeinsame Rennen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ob kurze Zurufe an der Ampel oder volle Online-Rennen und Tandem-Drift-Duelle — auf der Straße bleibt ihr mühelos in Kontakt."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Sende Textnachrichten in jeder Schrift oder tippe die 1-Klick-Schnellemotes — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — direkt in der Leiste während der Fahrt an; sie erscheinen als schwebende Sprechblasen über deinem Auto.",
+        "Fahre auf dem Nürburgring Rennen oder drehe am ZOB Baunatal Tandem-Drifts mit Freunden, während die Live-Rangliste für Rennen & Drift Positionen, Runden, Zeitabstände und Driftpunkte direkt im HUD anzeigt."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Bereit für die gemeinsame Fahrt? Aktualisiere auf DriveSim 3.0.0, verbinde dich mit drivesim.org, wähle deinen Namen und lade deine Freunde noch heute zu einem Tandem-Drift oder Nürburgring-Sprint ein."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

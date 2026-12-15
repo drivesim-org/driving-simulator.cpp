@@ -886,5 +886,20 @@
   "mapExport.done": "Arquivo offline pronto: {tiles} blocos ({size}). Importe em Configurações → Mapa.",
   "mapExport.cancelled": "Exportação cancelada.",
   "mapExport.failed": "Falha ao exportar: {detail}",
-  "mapPack.exportHint": "Dica: você também pode exportar qualquer área offline como arquivo .tar direto do mapa em tela cheia e importar aqui no Desktop ou Android."
+  "mapPack.exportHint": "Dica: você também pode exportar qualquer área offline como arquivo .tar direto do mapa em tela cheia e importar aqui no Desktop ou Android.",
+  "blog": "Blog",
+  "blogSub": "Notícias do motor e notas de lançamento da Progressive Engine e DriveSim.",
+  "blogEmpty": "Ainda não foram publicados artigos.",
+  "blog.backToList": "Voltar a todos os artigos",
+  "blog.minutes": "{n} min de leitura",
+  "blog.fetchError": "Não foi possível carregar o blog. Verifique a ligação e tente novamente.",
+  "blog.readMore": "Ler artigo",
+  "blog.new": "NOVO",
+  "tunCluster": "Painel de instrumentos",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Painel digital",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

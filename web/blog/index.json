@@ -1,0 +1,483 @@
+{
+  "version": 1,
+  "updated": "2026-12-15",
+  "posts": [
+    {
+      "id": "progressive-engine-alpha-2026",
+      "slug": "progressive-engine-alpha-2026",
+      "date": "2026-12-14",
+      "path": "blog/posts/progressive-engine-alpha-2026/{lang}.json",
+      "fallbackUrl": "https://progressiveengine.org/blog/posts/progressive-engine-alpha-2026/en.json",
+      "languages": [
+        "de",
+        "en",
+        "id",
+        "cs",
+        "es",
+        "fr",
+        "hr",
+        "it",
+        "hu",
+        "nl",
+        "pl",
+        "pt",
+        "ro",
+        "sq",
+        "vi",
+        "tr",
+        "el",
+        "bg",
+        "ru",
+        "uk",
+        "ar",
+        "fa",
+        "ur",
+        "hi",
+        "bn",
+        "zh",
+        "ja",
+        "ko"
+      ],
+      "titles": {
+        "de": "Progressive Engine offiziell vorgestellt — 1.0.0 Alpha erscheint am 1. Januar",
+        "en": "Introducing Progressive Engine — 1.0.0 Alpha lands on January 1",
+        "id": "Memperkenalkan Progressive Engine — 1.0.0 Alpha rilis 1 Januari",
+        "cs": "Představujeme Progressive Engine — 1.0.0 Alpha vychází 1. ledna",
+        "es": "Presentamos Progressive Engine — 1.0.0 Alpha llegará el 1 de enero",
+        "fr": "Présentation de Progressive Engine — la 1.0.0 Alpha arrive le 1er janvier",
+        "hr": "Predstavljamo Progressive Engine — 1.0.0 Alpha izlazi 1. siječnja",
+        "it": "Presentiamo Progressive Engine — 1.0.0 Alpha arriva il 1º gennaio",
+        "hu": "Bemutatjuk a Progressive Engine-t — 1.0.0 Alpha január 1-jén érkezik",
+        "nl": "Introductie van Progressive Engine — 1.0.0 Alpha verschijnt op 1 januari",
+        "pl": "Przedstawiamy Progressive Engine — wersja 1.0.0 Alpha już 1 stycznia",
+        "pt": "Apresentamos o Progressive Engine — 1.0.0 Alpha chega a 1 de janeiro",
+        "ro": "Prezentăm Progressive Engine — 1.0.0 Alpha apare pe 1 ianuarie",
+        "sq": "Po prezantojmë Progressive Engine — 1.0.0 Alpha vjen më 1 janar",
+        "vi": "Giới thiệu Progressive Engine — bản 1.0.0 Alpha ra mắt ngày 1 tháng 1",
+        "tr": "Progressive Engine tanıtıldı — 1.0.0 Alpha 1 Ocak’ta yayınlanıyor",
+        "el": "Παρουσιάζουμε το Progressive Engine — το 1.0.0 Alpha έρχεται την 1η Ιανουαρίου",
+        "bg": "Представяме Progressive Engine — 1.0.0 Alpha излиза на 1 януари",
+        "ru": "Представляем Progressive Engine — альфа-версия 1.0.0 выйдет 1 января",
+        "uk": "Представляємо Progressive Engine — альфа-версія 1.0.0 вийде 1 січня",
+        "ar": "إطلاق Progressive Engine — النسخة 1.0.0 Alpha تصدر في 1 يناير",
+        "fa": "معرفی Progressive Engine — نسخهٔ 1.0.0 Alpha در ۱ ژانویه منتشر می‌شود",
+        "ur": "Progressive Engine کا اعلان — 1.0.0 Alpha یکم جنوری کو جاری ہوگا",
+        "hi": "Progressive Engine का परिचय — 1.0.0 Alpha 1 जनवरी को आ रहा है",
+        "bn": "Progressive Engine পরিচিতি — 1.0.0 Alpha আসছে 1 জানুয়ারি",
+        "zh": "隆重推出 Progressive Engine — 1.0.0 Alpha 将于 1 月 1 日发布",
+        "ja": "Progressive Engine 発表 — 1.0.0 Alpha は 1 月 1 日リリース",
+        "ko": "Progressive Engine 공개 — 1.0.0 Alpha, 1월 1일 출시"
+      },
+      "summaries": {
+        "de": "Nur noch zwei Wochen bis Ende Dezember. Die Engine von DriveSim wird in ein eigenständiges Projekt überführt: Progressive Engine mit dem Start von 1.0.0 Alpha am 1. Januar und Demonstrationsspielen.",
+        "en": "Only two weeks remain until the end of December. DriveSim’s engine is being extracted into its own standalone project: Progressive Engine, launching 1.0.0 Alpha on January 1 alongside demonstration games.",
+        "id": "Hanya tersisa dua minggu hingga akhir Desember. Mesin DriveSim sedang diekstrak menjadi proyek mandiri sendiri: Progressive Engine, yang diluncurkan dalam 1.0.0 Alpha pada 1 Januari bersama game demonstrasi.",
+        "cs": "Do konce prosince zbývají jen dva týdny. Engine z DriveSim se vyděluje do samostatného projektu: Progressive Engine s vydáním 1.0.0 Alpha 1. ledna a ukázkovými hrami.",
+        "es": "Solo quedan dos semanas para que termine diciembre. El motor de DriveSim se está extrayendo en su propio proyecto independiente: Progressive Engine, que se lanzará en 1.0.0 Alpha el 1 de enero junto con juegos de demostración.",
+        "fr": "Il ne reste que deux semaines avant la fin décembre. Le moteur de DriveSim est extrait dans son propre projet autonome : Progressive Engine, dont la 1.0.0 Alpha sortira le 1er janvier avec des jeux de démonstration.",
+        "hr": "Do kraja prosinca preostala su samo dva tjedna. Motor iz DriveSima izdvaja se u vlastiti samostalni projekt: Progressive Engine, čije izdanje 1.0.0 Alpha stiže 1. siječnja uz pokazne igre.",
+        "it": "Mancano solo due settimane alla fine di dicembre. Il motore di DriveSim viene estratto in un progetto autonomo: Progressive Engine, che arriverà in 1.0.0 Alpha il 1º gennaio con giochi dimostrativi.",
+        "hu": "Már csak két hét van hátra december végéig. A DriveSim motorja önálló projektté válik: Progressive Engine, amely január 1-jén jelenik meg 1.0.0 Alpha változatban bemutató játékokkal együtt.",
+        "nl": "Er zijn nog maar twee weken tot het einde van december. De engine van DriveSim wordt uitgewerkt tot een eigen zelfstandig project: Progressive Engine, met 1.0.0 Alpha op 1 januari en demonstratiespellen.",
+        "pl": "Do końca grudnia zostały zaledwie dwa tygodnie. Silnik DriveSim jest wydzielany do własnego samodzielnego projektu: Progressive Engine, którego wersja 1.0.0 Alpha premieruje 1 stycznia wraz z grami demonstracyjnymi.",
+        "pt": "Faltam apenas duas semanas para o fim de dezembro. O motor do DriveSim está a ser extraído para o seu próprio projeto autónomo: Progressive Engine, com lançamento 1.0.0 Alpha a 1 de janeiro e jogos de demonstração.",
+        "ro": "Mai sunt doar două săptămâni până la finalul lunii decembrie. Motorul din DriveSim este extras într-un proiect independent: Progressive Engine, lansat în 1.0.0 Alpha pe 1 ianuarie alături de jocuri demonstrative.",
+        "sq": "Kanë mbetur vetëm dy javë deri në fund të dhjetorit. Motori i DriveSim po nxirret në projektin e vet të pavarur: Progressive Engine, me publikimin 1.0.0 Alpha më 1 janar bashkë me lojëra demonstrative.",
+        "vi": "Chỉ còn hai tuần là hết tháng Mười hai. Engine của DriveSim đang được tách ra thành dự án độc lập: Progressive Engine, ra mắt bản 1.0.0 Alpha vào ngày 1 tháng 1 cùng các trò chơi minh họa.",
+        "tr": "Aralık ayının bitmesine yalnızca iki hafta kaldı. DriveSim’in motoru kendi bağımsız projesine ayrılıyor: Progressive Engine, 1 Ocak’ta 1.0.0 Alpha sürümü ve tanıtım oyunlarıyla geliyor.",
+        "el": "Απομένουν μόνο δύο εβδομάδες μέχρι το τέλος του Δεκεμβρίου. Η μηχανή του DriveSim εξάγεται στο δικό της αυτόνομο έργο: Progressive Engine, με κυκλοφορία 1.0.0 Alpha την 1η Ιανουαρίου και παιχνίδια επίδειξης.",
+        "bg": "Остават само две седмици до края на декември. Двигателят на DriveSim се отделя в самостоятелен проект: Progressive Engine, който излиза в 1.0.0 Alpha на 1 януари заедно с демонстрационни игри.",
+        "ru": "До конца декабря осталось всего две недели. Движок DriveSim выделяется в собственный самостоятельный проект: Progressive Engine с релизом 1.0.0 Alpha 1 января и демонстрационными играми.",
+        "uk": "До кінця грудня залишилося лише два тижні. Рушій DriveSim виділяється в окремий самостійний проєкт: Progressive Engine з релізом 1.0.0 Alpha 1 січня та демонстраційними іграми.",
+        "ar": "لم يتبقَّ سوى أسبوعين حتى نهاية ديسمبر. يُستخرج محرك DriveSim إلى مشروعه المستقل: Progressive Engine، المقرر إطلاقه بنسخة 1.0.0 Alpha في 1 يناير مع ألعاب استعراضية.",
+        "fa": "فقط دو هفته تا پایان دسامبر باقی مانده است. موتور DriveSim به پروژهٔ مستقل خود استخراج می‌شود: Progressive Engine که ۱ ژانویه با نسخهٔ 1.0.0 Alpha و بازی‌های نمایشی عرضه می‌شود.",
+        "ur": "دسمبر کے اختتام میں صرف دو ہفتے باقی ہیں۔ DriveSim کا انجن اپنے الگ خودمختار پروجیکٹ میں نکالا جا رہا ہے: Progressive Engine، جو یکم جنوری کو 1.0.0 Alpha اور مظاہرے کے کھیلوں کے ساتھ آئے گا۔",
+        "hi": "दिसंबर खत्म होने में सिर्फ़ दो हफ़्ते बाकी हैं। DriveSim का इंजन अपने अलग स्वतंत्र प्रोजेक्ट में निकाला जा रहा है: Progressive Engine, जिसका 1.0.0 Alpha 1 जनवरी को प्रदर्शनी गेम्स के साथ लॉन्च होगा।",
+        "bn": "ডিসেম্বর শেষ হতে আর মাত্র দুই সপ্তাহ বাকি। DriveSim-এর ইঞ্জিনকে আলাদা স্বতন্ত্র প্রকল্পে রূপান্তর করা হচ্ছে: Progressive Engine, যা 1 জানুয়ারি 1.0.0 Alpha এবং প্রদর্শনী গেমসহ মুক্তি পাবে।",
+        "zh": "距离十二月底只剩最后两周。DriveSim 的引擎正在被抽离为独立项目：Progressive Engine，将于 1 月 1 日携 1.0.0 Alpha 版本及演示游戏一同发布。",
+        "ja": "12 月末まで残りわずか 2 週間。DriveSim のエンジンは独立したプロジェクト Progressive Engine として切り出され、1 月 1 日に 1.0.0 Alpha とデモゲームをリリースします。",
+        "ko": "12월 말까지 단 2주가 남았습니다. DriveSim의 엔진이 독립 프로젝트 Progressive Engine으로 분리되어 1월 1일 1.0.0 Alpha와 데모 게임을 선보입니다."
+      },
+      "tagsByLang": {
+        "de": [
+          "Progressive Engine",
+          "Ankündigung",
+          "Roadmap"
+        ],
+        "en": [
+          "Progressive Engine",
+          "Announcement",
+          "Roadmap"
+        ],
+        "id": [
+          "Progressive Engine",
+          "Pengumuman",
+          "Peta Jalan"
+        ],
+        "cs": [
+          "Progressive Engine",
+          "Oznámení",
+          "Plán vývoje"
+        ],
+        "es": [
+          "Progressive Engine",
+          "Anuncio",
+          "Hoja de ruta"
+        ],
+        "fr": [
+          "Progressive Engine",
+          "Annonce",
+          "Feuille de route"
+        ],
+        "hr": [
+          "Progressive Engine",
+          "Najava",
+          "Plan razvoja"
+        ],
+        "it": [
+          "Progressive Engine",
+          "Annuncio",
+          "Roadmap"
+        ],
+        "hu": [
+          "Progressive Engine",
+          "Bejelentés",
+          "Ütemterv"
+        ],
+        "nl": [
+          "Progressive Engine",
+          "Aankondiging",
+          "Roadmap"
+        ],
+        "pl": [
+          "Progressive Engine",
+          "Ogłoszenie",
+          "Plan rozwoju"
+        ],
+        "pt": [
+          "Progressive Engine",
+          "Anúncio",
+          "Roteiro"
+        ],
+        "ro": [
+          "Progressive Engine",
+          "Anunț",
+          "Foaie de parcurs"
+        ],
+        "sq": [
+          "Progressive Engine",
+          "Njoftim",
+          "Udhërrëfyes"
+        ],
+        "vi": [
+          "Progressive Engine",
+          "Thông báo",
+          "Lộ trình"
+        ],
+        "tr": [
+          "Progressive Engine",
+          "Duyuru",
+          "Yol Haritası"
+        ],
+        "el": [
+          "Progressive Engine",
+          "Ανακοίνωση",
+          "Οδικός χάρτης"
+        ],
+        "bg": [
+          "Progressive Engine",
+          "Обявление",
+          "Пътна карта"
+        ],
+        "ru": [
+          "Progressive Engine",
+          "Анонс",
+          "Дорожная карта"
+        ],
+        "uk": [
+          "Progressive Engine",
+          "Анонс",
+          "Дорожня карта"
+        ],
+        "ar": [
+          "Progressive Engine",
+          "إعلان",
+          "خارطة الطريق"
+        ],
+        "fa": [
+          "Progressive Engine",
+          "اطلاعیه",
+          "نقشه راه"
+        ],
+        "ur": [
+          "Progressive Engine",
+          "اعلان",
+          "روڈ میپ"
+        ],
+        "hi": [
+          "Progressive Engine",
+          "घोषणा",
+          "रोडमैप"
+        ],
+        "bn": [
+          "Progressive Engine",
+          "ঘোষণা",
+          "রোডম্যাপ"
+        ],
+        "zh": [
+          "Progressive Engine",
+          "公告",
+          "路线图"
+        ],
+        "ja": [
+          "Progressive Engine",
+          "お知らせ",
+          "ロードマップ"
+        ],
+        "ko": [
+          "Progressive Engine",
+          "발표",
+          "로드맵"
+        ]
+      }
+    },
+    {
+      "id": "multiplayer-guide-2026",
+      "slug": "multiplayer-guide-2026",
+      "date": "2026-12-15",
+      "path": "blog/posts/multiplayer-guide-2026/{lang}.json",
+      "languages": [
+        "de",
+        "en",
+        "id",
+        "cs",
+        "es",
+        "fr",
+        "hr",
+        "it",
+        "hu",
+        "nl",
+        "pl",
+        "pt",
+        "ro",
+        "sq",
+        "vi",
+        "tr",
+        "el",
+        "bg",
+        "ru",
+        "uk",
+        "ar",
+        "fa",
+        "ur",
+        "hi",
+        "bn",
+        "zh",
+        "ja",
+        "ko"
+      ],
+      "titles": {
+        "de": "DriveSim 3.0.0 Mehrspieler-Guide — Tandem-Drifts, Live-Karte & alles, was ihr gemeinsam erleben könnt",
+        "en": "DriveSim 3.0.0 Multiplayer Guide — Tandem Drifts, Live Map & Everything You Can Do Together",
+        "id": "Panduan Multipemain DriveSim 3.0.0 — Drift Tandem, Peta Langsung & Semua yang Bisa Dilakukan Bersama",
+        "cs": "Průvodce multiplayerem DriveSim 3.0.0 — Tandemové drifty, živá mapa a vše, co můžete dělat společně",
+        "es": "Guía multijugador de DriveSim 3.0.0 — Derrapes en tándem, mapa en vivo y todo lo que pueden hacer juntos",
+        "fr": "Guide multijoueur DriveSim 3.0.0 — Drifts en tandem, carte en direct et tout ce que vous pouvez faire ensemble",
+        "hr": "Vodič za višeigrače u DriveSim 3.0.0 — Tandem driftovi, karta uživo i sve što možete raditi zajedno",
+        "it": "Guida multiplayer di DriveSim 3.0.0 — Drift in tandem, mappa live e tutto ciò che potete fare insieme",
+        "hu": "DriveSim 3.0.0 többjátékos útmutató — Tandem drift, élő térkép és minden, amit együtt tehettek",
+        "nl": "DriveSim 3.0.0 multiplayer-gids — Tandemdrifts, live kaart en alles wat je samen kunt doen",
+        "pl": "Poradnik wieloosobowy DriveSim 3.0.0 — Drift w tandemie, mapa na żywo i wszystko, co możecie robić razem",
+        "pt": "Guia multijogador do DriveSim 3.0.0 — Drift em tandem, mapa ao vivo e tudo o que podem fazer juntos",
+        "ro": "Ghid multiplayer DriveSim 3.0.0 — Drifturi în tandem, harta live și tot ce puteți face împreună",
+        "sq": "Udhëzuesi multiplayer i DriveSim 3.0.0 — Drift në çift, harta drejtpërdrejt dhe gjithçka që mund të bëni bashkë",
+        "vi": "Hướng dẫn nhiều người chơi DriveSim 3.0.0 — Drift đôi, bản đồ trực tiếp và mọi thứ bạn có thể làm cùng nhau",
+        "tr": "DriveSim 3.0.0 Çok Oyunculu Rehberi — İkili Driftler, Canlı Harita ve Birlikte Yapabileceğiniz Her Şey",
+        "el": "Οδηγός πολυπαίκτη DriveSim 3.0.0 — Drift σε tandem, ζωντανός χάρτης και όλα όσα μπορείτε να κάνετε μαζί",
+        "bg": "Ръководство за мултиплейър в DriveSim 3.0.0 — Тандем дрифтове, карта на живо и всичко, което можете да правите заедно",
+        "ru": "Руководство по мультиплееру DriveSim 3.0.0 — Тандемные дрифты, живая карта и всё, чем можно заняться вместе",
+        "uk": "Посібник із мультиплеєра DriveSim 3.0.0 — Тандемні дрифти, жива карта й усе, що можна робити разом",
+        "ar": "دليل اللعب الجماعي في DriveSim 3.0.0 — الانجراف الثنائي والخريطة الحية وكل ما يمكنكم فعله معاً",
+        "fa": "راهنمای چندنفره DriveSim 3.0.0 — دریفت دونفره، نقشهٔ زنده و هر کاری که می‌توانید با هم انجام دهید",
+        "ur": "DriveSim 3.0.0 ملٹی پلیئر گائیڈ — ٹینڈم ڈرفٹس، لائیو نقشہ اور ہر وہ کام جو آپ مل کر کر سکتے ہیں",
+        "hi": "DriveSim 3.0.0 मल्टीप्लेयर गाइड — टैंडम ड्रिफ्ट, लाइव मैप और सब कुछ जो आप साथ मिलकर कर सकते हैं",
+        "bn": "DriveSim 3.0.0 মাল্টিপ্লেয়ার গাইড — ট্যান্ডেম ড্রিফট, লাইভ ম্যাপ এবং একসঙ্গে যা যা করা যায়",
+        "zh": "DriveSim 3.0.0 多人联机指南 — 双车漂移、实时地图与所有可一起畅玩的玩法",
+        "ja": "DriveSim 3.0.0 マルチプレイガイド — タンデムドリフト、ライブマップ、みんなで楽しめるすべて",
+        "ko": "DriveSim 3.0.0 멀티플레이 가이드 — 탠덤 드리프트, 실시간 지도, 함께 즐길 수 있는 모든 것"
+      },
+      "summaries": {
+        "de": "Von der Namenswahl und dem Ein-Klick-Beitritt zu drivesim.org über synchronisierte 3D-Lackierung, Tuning, Reifendunst und Hupen bis zur Verfolgung auf Minimap & großer Karte, schwebenden Emote-Sprechblasen und gemeinsamen Rennen auf dem Nürburgring und am ZOB Baunatal — hier ist alles, was ihr in DriveSim 3.0.0 gemeinsam tun könnt.",
+        "en": "From picking your nickname and joining drivesim.org in one click to live 3D paint, tuning, drift smoke and horns, minimap & BigMap tracking, floating emote bubbles, and tandem racing on Nürburgring and ZOB Baunatal — here is everything you can do together in DriveSim 3.0.0.",
+        "id": "Dari memilih nama panggilan dan bergabung ke drivesim.org sekali klik hingga cat 3D, tuning, asap ban, dan klakson langsung, pelacakan di minimap & BigMap, gelembung emote mengambang, hingga balapan tandem di Nürburgring dan ZOB Baunatal — inilah semua yang bisa dilakukan bersama di DriveSim 3.0.0.",
+        "cs": "Od výběru přezdívky a připojení k drivesim.org jedním kliknutím přes živé 3D laky, tuning, kouř od pneumatik a troubení až po sledování na minimapě a velké mapě BigMap, plovoucí bubliny emotů a tandemové závody na Nürburgringu i u ZOB Baunatal — vše, co v DriveSim 3.0.0 zvládnete společně.",
+        "es": "Desde elegir tu apodo y unirte a drivesim.org en un solo clic hasta pintura 3D, tuning, humo de neumáticos y claxon en directo, seguimiento en el minimapa y la BigMap, burbujas de emoticonos flotantes y carreras en tándem en Nürburgring y ZOB Baunatal: todo lo que pueden hacer juntos en DriveSim 3.0.0.",
+        "fr": "Du choix de votre pseudo et de la connexion à drivesim.org en un clic jusqu’au rendu 3D des peintures, du tuning, des fumées de pneus et du klaxon, en passant par le suivi sur la minicarte et la grande carte BigMap, les bulles d’émotes flottantes et les courses en tandem au Nürburgring et au ZOB Baunatal — voici tout ce que vous pouvez faire ensemble dans DriveSim 3.0.0.",
+        "hr": "Od odabira nadimka i jednoklikovnog spajanja na drivesim.org do 3D boje, tuninga, dima guma i trube uživo, praćenja na minimapi i velikoj karti BigMap, lebdećih balončića emocija te tandemskih utrka na Nürburgringu i kod ZOB Baunatal — sve što u DriveSimu 3.0.0 možete raditi zajedno.",
+        "it": "Dalla scelta del nickname e dall’accesso a drivesim.org con un clic fino a verniciatura 3D, tuning, fumo delle gomme e clacson dal vivo, monitoraggio su minimappa e BigMap, fumetti emote fluttuanti e gare in tandem al Nürburgring e allo ZOB Baunatal — ecco tutto ciò che potete fare insieme in DriveSim 3.0.0.",
+        "hu": "A becenév kiválasztásától és a drivesim.org egykattintásos csatlakozástól az élő 3D fényezésen, tuningon, gumifüstön és dudáláson át a minimapon és a BigMap nagy térképen való követésig, a lebegő hangulatjel-buborékokig és a közös nürburgringi, illetve ZOB Baunatal-i tandem versenyekig — minden, amit együtt tehettek a DriveSim 3.0.0-ban.",
+        "nl": "Van het kiezen van je bijnaam en met één klik verbinden met drivesim.org tot live 3D-lak, tuning, bandenrook en getoeter, volgen op de minimap en BigMap, zwevende emote-spraakbubbels en tandemraces op de Nürburgring en bij ZOB Baunatal — alles wat je samen kunt doen in DriveSim 3.0.0.",
+        "pl": "Od wyboru nicku i dołączenia do drivesim.org jednym kliknięciem po lakier 3D, tuning, dym z opon i klakson na żywo, śledzenie na minimapie i dużej mapie BigMap, pływające dymki emotikon oraz wspólne wyścigi i drifty na Nürburgringu i przy ZOB Baunatal — oto wszystko, co możecie robić razem w DriveSim 3.0.0.",
+        "pt": "Desde escolher a alcunha e entrar em drivesim.org com um clique até pintura 3D, tuning, fumo dos pneus e buzina ao vivo, rastreio no minimapa e no BigMap, balões de emotes flutuantes e corridas em tandem no Nürburgring e no ZOB Baunatal — tudo o que podem fazer juntos no DriveSim 3.0.0.",
+        "ro": "De la alegerea numelui și conectarea la drivesim.org cu un singur clic până la vopsea 3D, tuning, fum de anvelope și claxon live, urmărirea pe minimapă și BigMap, bule de emoții plutitoare și curse în tandem pe Nürburgring și la ZOB Baunatal — tot ce puteți face împreună în DriveSim 3.0.0.",
+        "sq": "Nga zgjedhja e pseudonimit dhe hyrja në drivesim.org me një klikim te ngjyra 3D, tuning-u, tymi i gomave dhe boria drejtpërdrejt, gjurmimi në minimapë dhe BigMap, flluskat lundruese të emote-ve dhe garat në çift në Nürburgring e ZOB Baunatal — ja gjithçka që mund të bëni bashkë në DriveSim 3.0.0.",
+        "vi": "Từ chọn biệt danh, vào drivesim.org một cú nhấp đến lớp sơn 3D, tinh chỉnh, khói lốp và còi trực tiếp, theo dõi trên minimap và BigMap, bong bóng biểu cảm nổi và đua drift đôi tại Nürburgring và ZOB Baunatal — tất cả những gì bạn có thể làm cùng nhau trong DriveSim 3.0.0.",
+        "tr": "Takma adınızı seçip tek tıkla drivesim.org’a bağlanmaktan canlı 3D boya, tuning, lastik dumanı ve korna seslerine, minimap ve BigMap takibine, yüzen emoji balonlarına ve Nürburgring ile ZOB Baunatal’da ortak drift ve yarışlara kadar DriveSim 3.0.0’da birlikte yapabileceğiniz her şey.",
+        "el": "Από την επιλογή ψευδωνύμου και τη σύνδεση στο drivesim.org με ένα κλικ έως τη ζωντανή 3D βαφή, το tuning, τον καπνό ελαστικών και την κόρνα, την παρακολούθηση στον μίνι χάρτη και το BigMap, τις αιωρούμενες φυσαλίδες emotes και τους αγώνες tandem στο Nürburgring και στο ZOB Baunatal — όλα όσα μπορείτε να κάνετε μαζί στο DriveSim 3.0.0.",
+        "bg": "От избора на псевдоним и свързването с drivesim.org с едно кликване до живо 3D боядисване, тунинг, дим от гуми и клаксон, проследяване на миникарта и голямата карта BigMap, плаващи балончета с емотикони и съвместни дрифтове и състезания на Нюрбургринг и на ZOB Baunatal — всичко, което можете да правите заедно в DriveSim 3.0.0.",
+        "ru": "От выбора ника и подключения к drivesim.org в один клик до живой 3D-покраски, тюнинга, дыма из-под колёс и звука гудка, стрелок друзей на миникарте и большой карте BigMap, всплывающих облачков эмоций и тандемных гонок на Нюрбургринге и у ZOB Baunatal — всё, что можно делать вместе в DriveSim 3.0.0.",
+        "uk": "Від вибору ніка й підключення до drivesim.org одним кліком до живої 3D-покраски, тюнінгу, диму з-під коліс і гудка, стеження на мінікарті та великій карті BigMap, спливаючих бульбашок емоцій і тандемних перегонів на Нюрбургрингу та біля ZOB Baunatal — усе, чим можна зайнятися разом у DriveSim 3.0.0.",
+        "ar": "من اختيار اللقب والانضمام إلى drivesim.org بنقرة واحدة إلى الطلاء ثلاثي الأبعاد والتعديل ودخان الإطارات والبوق المباشر، وتتبع اللاعبين على الخريطة المصغرة وخريطة BigMap، وفقاعات التعبيرات العائمة وسباقات الانجراف الثنائي في نوربورغرينغ وZOB Baunatal — إليكم كل ما يمكنكم فعله معاً في DriveSim 3.0.0.",
+        "fa": "از انتخاب نام و اتصال یک‌کلیکی به drivesim.org تا رنگ‌آمیزی ۳بعدی، تیونینگ، دود لاستیک و صدای بوق زنده، ردیابی روی مینی‌نقشه و نقشهٔ بزرگ BigMap، حباب‌های شکلک شناور و مسابقات دریفت دونفره در نوربرگ‌رینگ و ZOB Baunatal — هر کاری که می‌توانید با هم در DriveSim 3.0.0 انجام دهید.",
+        "ur": "نک نیم منتخب کرنے اور ایک کلک میں drivesim.org سے جڑنے سے لے کر لائیو 3D پینٹ، ٹیوننگ، ٹائر کے دھوئیں اور ہارن کی آواز، منی میپ اور BigMap پر لوکیشن، تیرتے ایموٹی بلبلوں اور نوربرگ رنگ اور ZOB Baunatal پر مل کر ڈرفٹ اور ریس تک — DriveSim 3.0.0 میں مل کر کرنے والا ہر تجربہ۔",
+        "hi": "निकनेम चुनने और एक क्लिक में drivesim.org से जुड़ने से लेकर लाइव 3D पेंट, ट्यूनिंग, टायर स्मोक और हॉर्न की आवाज़, मिनीमैप और BigMap ट्रैकिंग, तैरते इमोट बबल्स और नूरबर्गरिंग तथा ZOB Baunatal पर साथी ड्रिफ्ट और रेस तक — DriveSim 3.0.0 में साथ मिलकर करने का हर मज़ा।",
+        "bn": "নিকনেম বেছে নেওয়া ও এক ক্লিকে drivesim.org-এ যোগ দেওয়া থেকে শুরু করে লাইভ 3D পেইন্ট, টিউনিং, টায়ারের ধোঁয়া ও হর্নের শব্দ, মিনিম্যাপ ও BigMap-এ অবস্থান, ভাসমান ইমোট বাবল এবং নুরবার্গরিং ও ZOB Baunatal-এ একসঙ্গে ড্রিফট ও রেস — DriveSim 3.0.0-এ একসঙ্গে করার সব কিছু।",
+        "zh": "从挑选昵称与一键连接 drivesim.org，到实时 3D 涂装、改装套件、漂移轮胎烟雾与喇叭声、小地图与 2D 大地图（BigMap）追踪、悬浮表情气泡，以及纽博格林和 ZOB Baunatal 双车漂移与竞速——尽在 DriveSim 3.0.0 多人联机指南。",
+        "ja": "ニックネームを決めてワンクリックで drivesim.org に接続するところから、3D ペイントやチューニング、タイヤスモーク、クラクション、ミニマップと 2D 大地図（BigMap）での仲間探し、浮かぶエモート吹き出し、ニュルブルクリンクや ZOB Baunatal でのタンデムドリフト＆レースまで。DriveSim 3.0.0 で一緒に楽しめるすべてを紹介します。",
+        "ko": "닉네임을 정하고 한 번의 클릭으로 drivesim.org에 접속하는 법부터 실시간 3D 도색, 튜닝, 타이어 연기와 경적 소리, 미니맵과 2D 빅맵(BigMap) 추적, 떠오르는 이모트 말풍선, 뉘르부르크링과 ZOB Baunatal에서의 탠덤 드리프트 및 레이스까지 — DriveSim 3.0.0에서 함께 즐길 수 있는 모든 것을 담았습니다."
+      },
+      "tagsByLang": {
+        "de": [
+          "DriveSim 3.0.0",
+          "Mehrspieler",
+          "Anleitung"
+        ],
+        "en": [
+          "DriveSim 3.0.0",
+          "Multiplayer",
+          "Guide"
+        ],
+        "id": [
+          "DriveSim 3.0.0",
+          "Multipemain",
+          "Panduan"
+        ],
+        "cs": [
+          "DriveSim 3.0.0",
+          "Multiplayer",
+          "Návod"
+        ],
+        "es": [
+          "DriveSim 3.0.0",
+          "Multijugador",
+          "Guía"
+        ],
+        "fr": [
+          "DriveSim 3.0.0",
+          "Multijoueur",
+          "Guide"
+        ],
+        "hr": [
+          "DriveSim 3.0.0",
+          "Višeigrač",
+          "Vodič"
+        ],
+        "it": [
+          "DriveSim 3.0.0",
+          "Multigiocatore",
+          "Guida"
+        ],
+        "hu": [
+          "DriveSim 3.0.0",
+          "Többjátékos",
+          "Útmutató"
+        ],
+        "nl": [
+          "DriveSim 3.0.0",
+          "Multiplayer",
+          "Gids"
+        ],
+        "pl": [
+          "DriveSim 3.0.0",
+          "Wieloosobowy",
+          "Poradnik"
+        ],
+        "pt": [
+          "DriveSim 3.0.0",
+          "Multijogador",
+          "Guia"
+        ],
+        "ro": [
+          "DriveSim 3.0.0",
+          "Multiplayer",
+          "Ghid"
+        ],
+        "sq": [
+          "DriveSim 3.0.0",
+          "Multiplayer",
+          "Udhëzues"
+        ],
+        "vi": [
+          "DriveSim 3.0.0",
+          "Nhiều người chơi",
+          "Hướng dẫn"
+        ],
+        "tr": [
+          "DriveSim 3.0.0",
+          "Çok Oyunculu",
+          "Rehber"
+        ],
+        "el": [
+          "DriveSim 3.0.0",
+          "Πολυπαίκτης",
+          "Οδηγός"
+        ],
+        "bg": [
+          "DriveSim 3.0.0",
+          "Мултиплейър",
+          "Ръководство"
+        ],
+        "ru": [
+          "DriveSim 3.0.0",
+          "Мультиплеер",
+          "Руководство"
+        ],
+        "uk": [
+          "DriveSim 3.0.0",
+          "Мультиплеєр",
+          "Посібник"
+        ],
+        "ar": [
+          "DriveSim 3.0.0",
+          "لعب جماعي",
+          "دليل"
+        ],
+        "fa": [
+          "DriveSim 3.0.0",
+          "چندنفره",
+          "راهنما"
+        ],
+        "ur": [
+          "DriveSim 3.0.0",
+          "ملٹی پلیئر",
+          "گائیڈ"
+        ],
+        "hi": [
+          "DriveSim 3.0.0",
+          "मल्टीप्लेयर",
+          "गाइड"
+        ],
+        "bn": [
+          "DriveSim 3.0.0",
+          "মাল্টিপ্লেয়ার",
+          "গাইড"
+        ],
+        "zh": [
+          "DriveSim 3.0.0",
+          "多人联机",
+          "指南"
+        ],
+        "ja": [
+          "DriveSim 3.0.0",
+          "マルチプレイ",
+          "ガイド"
+        ],
+        "ko": [
+          "DriveSim 3.0.0",
+          "멀티플레이",
+          "가이드"
+        ]
+      }
+    }
+  ]
+}

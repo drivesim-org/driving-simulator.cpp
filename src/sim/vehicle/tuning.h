@@ -93,13 +93,11 @@ struct TuningSpec {
   EmblemTuning emblem;
   /** 3.0.x: the steering wheel – 'stock' (the car's own) or another car's (`tuningSteeringWheels()`) */
   std::string steeringWheel = "stock";
-  /**
-   * 3.0.x: front / rear bumper – 'stock' or an alternative bumper model (`tuningBumpers()`; none modelled yet).
-   * A non-stock one hides the model's own bumper (its nodes `Bumper_Front*` / `Bumper_Rear*`) and puts the
-   * alternative's GLB (`game_assets/bumpers/<car>_<id>_front|rear.glb`) in its place: render/tuningkit.cpp.
-   */
+  /** 3.0.x: front / rear bumper – 'stock' or an alternative bumper model (`tuningBumpers()`). */
   std::string bumperFront = "stock";
   std::string bumperRear = "stock";
+  /** 3.0.x: 3D instrument cluster ('stock' OEM Highline default, 'sport_r36', 'digital_cockpit', 'motorsport_race'). */
+  std::string cluster = "stock";
 
   bool isStock() const;
   std::string serialize() const;
@@ -121,8 +119,10 @@ struct SteeringWheelOption {
 /** 'stock' first, then the wheels modelled for the game's other cars. */
 const std::vector<SteeringWheelOption>& tuningSteeringWheels();
 bool isTuningSteeringWheel(const std::string& id);
-/** 3.0.x: the bumpers there are to swap in ('stock' only so far – the list the Garage offers and parse() accepts). */
+/** 3.0.x: the bumpers available to swap in ('stock', 'sport_rline', 'gt_aero', 'drift_bash'). */
 const std::vector<std::string>& tuningBumpers();
+/** 3.0.x: 3D instrument clusters available to mount ('stock', 'sport_r36', 'digital_cockpit', 'motorsport_race'). */
+const std::vector<std::string>& tuningClusters();
 
 /** Return a tuned copy of `base` applying all active engine, aero, suspension, tyre, brake & AWD upgrades. */
 VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t);

@@ -16,6 +16,7 @@
 #include "platform/plat.h"
 #include "ui/newmap.h"  // 2.5 (lane nm)
 #include "ui/addresspicker.h"
+#include "ui/blog.h"
 #include "ui/closex.h"
 #include "ui/hud.h"
 #include "ui/hud_parts.h"
@@ -472,9 +473,11 @@ void Hud::showMenu(const std::vector<SpawnJson>& spawnList) {
   ba.onclick([this, again] { showAbout(again); });
   El bn = el("button", "btn ghost", t("news"));
   bn.onclick([this, again] { showNews(again); });
+  El bb = el("button", "btn ghost", t("blog"));
+  bb.onclick([this, again] { showBlog(again); });
   El bl = el("button", "btn ghost", t("logTitle"));
   bl.onclick([this, again] { showLog(again); });
-  b.append(bs, bc, bl, bn, ba);
+  b.append(bs, bc, bl, bn, bb, ba);
   if (onHealth) {
     El bh = el("button", "btn ghost", t("health.title"));
     const std::function<void()> go = onHealth;
@@ -553,6 +556,15 @@ std::vector<El> Hud::keycaps(const std::vector<std::string>& codes) {
     out.push_back(k);
   }
   return out;
+}
+
+void Hud::showBlog(std::function<void()> back) {
+  BlogContext c;
+  c.t = tFn();
+  c.lang = lang();
+  c.show = [this](const El& page) { setOverlay(page); };
+  c.back = std::move(back);
+  openBlog(std::move(c)).detach();
 }
 
 void Hud::showNews(std::function<void()> back) {
@@ -779,6 +791,7 @@ void Hud::showPause() {
   small("⚙️", t("settings"), [this] { showSettings([this] { showPause(); }); });
   small("⌨️", t("controls"), [this] { showControls([this] { showPause(); }); });
   small("📝", t("logTitle"), [this] { showLog([this] { showPause(); }); });
+  small("📰", t("blog"), [this] { showBlog([this] { showPause(); }); });
   // a free drive ends when the driver says so: the result, then the main menu
   if (canFinish) small("🏁", t("endDrive"), [this] { run(onFinish); });
   small("🏠", t("menu"), [this] { run(onQuit); }, "pause-quit");
@@ -1046,10 +1059,31 @@ void Hud::showTuning(TuningSpec cur, double basePowerPs, std::function<void(cons
     addSelect(t("tunSteering"), spec->steeringWheel, opts, [spec](const std::string& v) { spec->steeringWheel = v; });
   }
 
-  // 3.0.x: bumpers – the place for alternative bumper models (none yet: the choice stands at stock, greyed out)
+  // 3.0.x: 3D instrument cluster – stock OEM Highline default or tuning/digital/motorsport cluster
   {
+    const auto clusterLabel = [&](const std::string& id) -> std::string {
+      if (id == "stock") return t("tunStock");
+      if (id == "sport_r36") return t("tunClusterSportR36");
+      if (id == "digital_cockpit") return t("tunClusterDigital");
+      if (id == "motorsport_race") return t("tunClusterMotorsport");
+      return id;
+    };
     std::vector<std::pair<std::string, std::string>> opts;
-    for (const std::string& b : tuningBumpers()) opts.emplace_back(b, b == "stock" ? t("tunStock") : b);
+    for (const std::string& c : tuningClusters()) opts.emplace_back(c, clusterLabel(c));
+    addSelect(t("tunCluster"), spec->cluster, opts, [spec](const std::string& v) { spec->cluster = v; });
+  }
+
+  // 3.0.x: bumpers – OEM stock (with flush PDC) & custom tuning front/rear bumpers
+  {
+    const auto bumperLabel = [&](const std::string& id) -> std::string {
+      if (id == "stock") return t("tunStock");
+      if (id == "sport_rline") return t("tunBumperSportRLine");
+      if (id == "gt_aero") return t("tunBumperGtAero");
+      if (id == "drift_bash") return t("tunBumperDriftBash");
+      return id;
+    };
+    std::vector<std::pair<std::string, std::string>> opts;
+    for (const std::string& b : tuningBumpers()) opts.emplace_back(b, bumperLabel(b));
     const size_t before = p.children().size();
     addSelect(t("tunBumperFront"), spec->bumperFront, opts, [spec](const std::string& v) { spec->bumperFront = v; });
     addSelect(t("tunBumperRear"), spec->bumperRear, opts, [spec](const std::string& v) { spec->bumperRear = v; });

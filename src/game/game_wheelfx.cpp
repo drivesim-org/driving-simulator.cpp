@@ -47,7 +47,8 @@ ReplayFx Game::wheelsNow() {
     const WheelState& w = fx.wheels[i];
     fx.water[i] = wading ? wheelDepth(wading->depth.at(w.hx, w.hz), app.tiles->heightAt(w.hx, w.hz), w.hy - fx.radius) : 0;
     // (asked only of a wheel that can leave or throw up something: rolling, or sliding on the spot)
-    fx.hard[i] = !(w.contact && (std::abs(v.speed) > 0.5 || w.skid > 0.1 || std::abs(w.slipRatio) > 0.1)) || (ground && ground->hard(w.hx, w.hz, w.hy - fx.radius + 0.5));
+    fx.hard[i] = !(w.contact && (std::abs(v.speed) > 0.5 || w.skid > 0.1 || std::abs(w.slipRatio) > 0.1 || std::abs(w.omega * fx.radius) > 2.0)) ||
+                  (ground && ground->hard(w.hx, w.hz, w.hy - fx.radius + 0.5));
   }
   fx.speed = v.speed;
   fx.yaw = v.yaw;
@@ -79,12 +80,43 @@ void Game::wheelEffects(double dt, bool driven) {
     fx = &live;
   }
   SkidMarks::Wheels w;
+  std::array<double, 4> slipSpeeds{0, 0, 0, 0};
   if (fx) {
     w.wheels = &fx->wheels;
     w.wheelRadius = fx->radius;
-    w.width = def->model == "motorcycle" ? 0.12 : def->model == "car" ? 0.2 : 0.28;
+    const bool heroBurnout = vehicle && vehicle->spec.rearDrive && vehicle->spec.lsdLock > 0.4;
+    w.width = def->model == "motorcycle" ? 0.12 : def->model == "car" ? (heroBurnout ? 0.24 : 0.2) : 0.28;
     w.slipRatioPeak = vehicle ? vehicle->spec.slipRatioPeak : 0.1;
     w.speed = fx->speed;
+    // Per-wheel slip speed |omega * radius - vLong|: drives burnout smoke, skidmarks and screech at v ~ 0.
+    if (!rp && vehicle && driven) {
+      const Vehicle& v = *vehicle;
+      const double sy = std::sin(v.yaw), cy = std::cos(v.yaw);
+      for (size_t i = 0; i < 4; i++) {
+        const WheelState& wh = v.wheels[i];
+        const double cs = std::cos(wh.steer), sn = std::sin(wh.steer);
+        // Body forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw); wheel forward turns by `steer`.
+        const double wfx = cy * sn - sy * cs;
+        const double wfz = -sy * sn - cy * cs;
+        const double rx = wh.hx - v.pos[0], ry = wh.hy - v.pos[1], rz = wh.hz - v.pos[2];
+        const double vpx = v.vel[0] + v.angVel[1] * rz - v.angVel[2] * ry;
+        const double vpz = v.vel[2] + v.angVel[0] * ry - v.angVel[1] * rx;
+        const double vLong = vpx * wfx + vpz * wfz;
+        slipSpeeds[i] = std::fabs(wh.omega * fx->radius - vLong);
+        // Boost slide from raw slip speed so creeping burnouts/donuts lay twin dark marks and emit screech.
+        const double slipSlide = std::clamp((slipSpeeds[i] - 1.5) / 6.0, 0.0, 1.0);
+        if (slipSlide > 0) live.wheels[i].skid = std::max(live.wheels[i].skid, slipSlide);
+      }
+    } else {
+      // Replay: ReplayFx packs slide/slipRatio rather than omega; reconstruct a slip-speed proxy for plume thickness.
+      for (size_t i = 0; i < 4; i++) {
+        const WheelState& wh = fx->wheels[i];
+        if (wh.contact && (wh.skid > 0.2 || std::fabs(wh.slipRatio) > 0.08)) {
+          const double srFactor = std::min(1.0, std::max(0.25, std::fabs(wh.slipRatio) / 0.22));
+          slipSpeeds[i] = std::min(20.0, std::fabs(wh.skid) * 16.0 * srFactor);
+        }
+      }
+    }
   }
   // (a paused replay lays nothing: the wheels stand; a mark is laid where the ground was hard then)
   if (fx && rp) {
@@ -110,14 +142,16 @@ void Game::wheelEffects(double dt, bool driven) {
     in.snow = snowOnGround();
     for (size_t i = 0; i < 4; i++) {
       const WheelState& wh = fx->wheels[i];
+      const double slide = std::max(SkidMarks::strength(wh, w.slipRatioPeak, fx->speed), std::clamp((slipSpeeds[i] - 1.5) / 6.0, 0.0, 1.0));
       in.wheels[i] = WheelFx::Wheel{.contact = wh.contact,
                                     .x = wh.hx,
                                     .y = wh.hy - fx->radius,
                                     .z = wh.hz,
-                                    .slide = SkidMarks::strength(wh, w.slipRatioPeak, fx->speed),
+                                    .slide = slide,
                                     .slip = wh.slipRatio,
                                     .hard = fx->hard[i],
-                                    .water = fx->water[i]};
+                                    .water = fx->water[i],
+                                    .slipSpeed = slipSpeeds[i]};
     }
     lc.wheelFx->update(rp ? dt * rp->speed : dt, &in);
   } else lc.wheelFx->update(rp && !rp->playing ? 0 : dt, nullptr);

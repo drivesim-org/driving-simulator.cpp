@@ -382,20 +382,20 @@ void keyboardDriving() {
   assert(near(c.clutch, 1 - 7 * 2.2 / 64, 1e-9));
   frames(input, 1, 0, 1.0 / 64);
   assert(near(c.clutch, 1 - 7 * 2.2 / 64 - 0.55 / 64, 1e-9));
-  // standing, the keys ask for the full lock: 1.2 of it a second
+  // standing, the keys ask for the full lock within a quarter of a second
   keyDown("KeyD");
   frames(input, 30);
-  assert(near(c.steer, 0.6, 1e-9) && c.device == "keyboard");
+  assert(near(c.steer, 1.0, 1e-9) && c.device == "keyboard");
   keyUp("KeyD");
   frames(input, 30);
-  assert(near(c.steer, 0.6, 1e-9));   // (standing: the wheel stays where it is)
+  assert(near(c.steer, 1.0, 1e-9));   // (standing: the wheel stays where it is)
   frames(input, 120, 10);
   assert(c.steer == 0);               // (rolling: it centres itself)
-  // at speed the keys ask for little: the lock that turns the car with keyLateral(v)
+  // at speed the keys ask for the lock that turns the car with keyLateral(v), with a responsive ramp
   keyDown("ArrowLeft");
-  frames(input, 120, 30);
+  frames(input, 30, 30);
   const SteerFeel f = steerFeel();
-  assert(near(c.steer, -lockFor(f, keyLateral(30), 30), 1e-9) && c.steer > -0.02);
+  assert(near(c.steer, -lockFor(f, keyLateral(30), 30), 1e-9) && c.steer < -0.02);
   // the sensitivity of the settings is read every frame
   settings.steerSensitivity = 2;
   frames(input, 120, 30);
@@ -428,7 +428,7 @@ void keyboardDriving() {
   input.setSteering(2.63, 0.576);
   c.steer = 0;
   frames(input, 30);
-  assert(near(c.steer, 0.6, 1e-9));
+  assert(near(c.steer, 1.0, 1e-9));
   keyUp("KeyD");
 }
 
@@ -481,6 +481,15 @@ void lookingRound() {
   keyUp("KeyK");
   frames(input, 60);
   assert(c.lookYaw == 0 && input.glanceYaw() == 0);
+  // BUG 1 fix: KeyK only glances right and must not toggle speedGentle ("gentle"); F5 does.
+  {
+    bool gotG = false;
+    input.onAction([&gotG](const Action& a) { if (a == "gentle") gotG = true; });
+    tap("KeyK");
+    assert(!gotG);
+    tap("F5");
+    assert(gotG);
+  }
 
   test("the camera behind the car: no stops, the short way round, the wheel moves it away, and it swings back when driving");
   input.resetLook(true);
@@ -649,8 +658,8 @@ void fingers() {
   assert(near(c.steer, -1) && c.throttle == 0.7 && c.brake == 0.1 && c.clutch == 0.3 && c.device == "touch");
   frames(input, 300, 20);
   const SteerFeel f = steerFeel();
-  // (at speed: no more than the lock that turns the car with 7 m/s²)
-  assert(near(c.steer, -lockFor(f, ANALOG_LATERAL, 20)) && c.steer > -0.09);
+  // (at speed: no more than the lock that turns the car with ANALOG_LATERAL = 10.5 m/s^2)
+  assert(near(c.steer, -lockFor(f, ANALOG_LATERAL, 20)) && c.steer < -0.09);
   input.untouched();
   assert(!input.touch.active && input.touch.steer == 0);
   frames(input, 120, 20);

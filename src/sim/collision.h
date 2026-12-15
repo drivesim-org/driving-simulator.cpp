@@ -75,6 +75,9 @@ class SceneryCollider {
   double bodyHeight = 1.6;
   static constexpr double PERSON_HEIGHT = 1.8;
 
+  /** collect nearby collision primitives (segments, discs and tall walls/posts) for 3D debug visualization */
+  void collectNear(double cx, double cz, double radius, std::vector<std::array<double, 10>>& out) const;
+
   /** the largest impact speed (m/s) into the wall of a building in the last `resolve` */
   double lastBuilding = 0;
 

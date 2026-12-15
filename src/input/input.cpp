@@ -571,6 +571,17 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
       e.preventDefault();
       fire("semiAuto");
     }
+    // 3.0.0 Pro: F11 toggles Engine DevTools (DevToolsPanel has its own F11 listener; skip if it already handled it)
+    if (code == "F11") {
+      const bool alreadyHandled = e.defaultPrevented;
+      e.preventDefault();
+      if (!alreadyHandled) fire("devTools");
+    }
+    // 3.0.0 Pro: F12 or Shift+F8 opens the Crash Destruction Inspector
+    if (code == "F12" || (code == "F8" && e.shiftKey)) {
+      e.preventDefault();
+      fire("crashInspector");
+    }
     // "Foto": what does this place really look like? (also from the pause menu)
     if (code == "KeyF" && !e.ctrlKey && !e.metaKey && !e.altKey) fire("reality");
     // 3.0.0: Vehicle Health & Diagnostics panel toggle (KeyU)
@@ -629,7 +640,7 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     } else if (code == "Backslash") {
       // 3.0.0: cycle trailer tarp state (Full -> Partial -> Removed open flatbed)
       fire("tarpToggle");
-    } else if (code == "F8") {
+    } else if (code == "F8" && !e.shiftKey) {
       // 3.0.0: Crash-Test slow-motion toggle (1x -> 0.25x -> 0.10x)
       e.preventDefault();
       fire("slowMo");
@@ -653,8 +664,11 @@ void Input::onKey(dom::Event& e, bool down, bool trusted) {
     } else if (code == "KeyM") fire("map");
     else if (code == "KeyY") fire("mirror");
     else if (code == "KeyT") fire("reset");
-    else if (code == "KeyK") fire("gentle");   // the speed-gentling of the steering on/off (issue #4 item 9)
-    else if (code == "Digit9") fire("service");
+    else if (code == "F5") {
+      // the speed-gentling of the steering on/off (issue #4 item 9), moved off KeyK which is look-right
+      e.preventDefault();
+      fire("gentle");
+    } else if (code == "Digit9") fire("service");
     else if (code == "Digit8") {
       // the wiper stalk one place on (Digit7 held: the washer, see `washer`)
       fire("wiper");

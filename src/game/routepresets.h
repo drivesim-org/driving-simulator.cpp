@@ -131,6 +131,48 @@ inline std::string routeMode(const std::string& id) { return "route:" + id; }
 /** The set route a mode asks for (null: the mode is none). */
 const RoutePreset* presetOfMode(const std::string& mode);
 
+// Baunatal Red-Zone All-Streets Tour: a film preset for the editor's "Scenes and movies" panel.  It is not one of
+// the six built-in menu routes (ROUTE_PRESETS), but offered by its own id, "baunatalRedZone".
+// The places run through all seven sectors of the red zone (x in [-456.7, 1252.0], z in [-815.0, 337.2]):
+//   Z7 Theodor-Heuss-Allee south loop -> Z6 Lindenhof / Rudolf-Diesel-Strasse -> Z5 ZOB / City-Parkhaus ->
+//   Z4/UF1 Altenbauna / Europaplatz / Shell -> Z2 Stadtpark / Altenritter Strasse -> Z1/UF3 West Ring / Parkstadion ->
+//   Z3/UF2 Friedrich-Ebert-Allee -> back to Theodor-Heuss-Allee 7.
+inline const RoutePreset BAUNATAL_RED_ZONE_PRESET = {
+    .id = "baunatalRedZone",
+    .points =
+        {
+            {.x = 801, .z = 198},
+            {.x = 680, .z = 220},
+            {.x = 580, .z = 150},
+            {.x = 502, .z = 268},
+            {.x = 470, .z = 80},
+            {.x = 480, .z = -100},
+            {.x = 562, .z = -35},
+            {.x = 690, .z = -18},
+            {.x = 820, .z = -40},
+            {.x = 992, .z = -66},
+            {.x = 720, .z = -140},
+            {.x = 1050, .z = -300},
+            {.x = 1120, .z = -520},
+            {.x = 956, .z = -361},
+            {.x = 830, .z = -480},
+            {.x = 692, .z = -635},
+            {.x = 550, .z = -666},
+            {.x = 895, .z = -629},
+            {.x = -280, .z = -360},
+            {.x = -168, .z = -448},
+            {.x = -172, .z = -545},
+            {.x = -132, .z = -675},
+            {.x = -3, .z = -266},
+            {.x = 229, .z = -250},
+            {.x = 393, .z = -303},
+            {.x = 562, .z = -240},
+            {.x = 718, .z = -190},
+            {.x = 900, .z = 170},
+            {.x = 786, .z = 169},
+        },
+};
+
 /** A set route planned on the road network. */
 struct PresetPlan {
   /** the ways to drive along, after the one it starts on (as a tour's) */

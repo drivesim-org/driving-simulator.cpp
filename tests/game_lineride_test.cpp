@@ -30,9 +30,11 @@
 #include "game/railedit.h"
 #include "game/spectate.h"
 #include "game/transitsource.h"
+#include "i18n/index.h"
 #include "patch/transit.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
+#include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "sim/rail.h"
@@ -53,6 +55,82 @@ static int failures = 0;
       failures++;                      \
     }                                  \
   } while (0)
+
+namespace {
+
+/** A small timetable with one tram line and one stop place, for the stop popup's clock button. */
+class PopupSource : public TransitSource {
+ public:
+  Timetable tt;
+  Stops stops_{StopsJson{1, {"Baunatal"}, {{"Markt", 0, STOP_FLAG_BUS, 0.0, 0.0}}, {}, {}}};
+  PopupSource() {
+    tt.lines.resize(1);
+    tt.lines[0] = std::make_unique<TimetableLine>();
+    TimetableLine& line = *tt.lines[0];
+    line.kind = "tram";
+    line.index = 0;
+    line.ref = "4";
+    line.colour = "#f08100";
+    line.patterns.resize(1);
+    TimetablePattern& p = line.patterns[0];
+    p.line = &line;
+    p.stops = {"Depot", "Markt", "Rathaus"};
+    p.dep = {0, 100, 200};
+    p.arr = {0, 90, 190};
+    p.lineStops = {0, 1, 2};
+    p.places = {0, 0, 0};
+    p.to = "Rathaus";
+    p.dests = {"Rathaus", "Rathaus", "Rathaus"};
+    p.starts[static_cast<size_t>(DAY_WEEKDAY)] = {8 * 3600};
+    tt.placeCalls[0].push_back(StopCall{&p, 1});
+  }
+  const Timetable* timetable() override { return &tt; }
+  ServiceTime now() override { return weekTime(3, 8 * 3600 - 120); }
+  const LineJson* tramLine(int) override { return nullptr; }
+  std::optional<Spot> tramSpot(int, const std::pair<int, double>&, const std::pair<int, double>&, double) override { return std::nullopt; }
+  TransitCourse tramCourse(int) override { return nullptr; }
+  BusLines* busLines() override { return nullptr; }
+  TransitCourse wayCourse(int) override { return nullptr; }
+  Stops* stops() override { return &stops_; }
+};
+
+void stopPopupClock() {
+  PopupSource src;
+  int calls = 0;
+  LineRideRequest seen;
+  bool have = false;
+  TransitMapHost h;
+  h.lang = [] { return std::string("en"); };
+  h.source = [&]() -> TransitSource* { return &src; };
+  h.canWatch = [] { return false; };
+  h.watch = [](const WatchRequest&) {};
+  h.clockTo = [&](const LineRideRequest& r) {
+    calls++;
+    seen = r;
+    have = true;
+  };
+  h.redraw = [] {};
+  TransitLayer layer(h);
+  const dom::El ui = dom::el("div", "bm-ui");
+  const dom::El bottom = dom::el("div", "bm-bottom");
+  ui.append(bottom);
+  layer.attach(ui, bottom);
+  Canvas canvas(400, 300);
+  Ctx2D g = canvas.getContext2D();
+  layer.draw(g, 400, 300, 1.0, 0, 0);
+  CHECK(layer.tap(200, 150), "a tap on the stop opens its popup");
+  const std::vector<dom::El> clocks = layer.popup().querySelectorAll(".bm-dep-clock");
+  CHECK(clocks.size() == 1, "the stop popup offers %zu clock buttons", clocks.size());
+  if (!clocks.empty()) {
+    CHECK(clocks[0].title() == tr("cam.ride.clock", "en"), "the stop clock button says what it does: '%s'", clocks[0].title().c_str());
+    clocks[0].click();
+    CHECK(calls == 1 && have && seen.kind == "tram" && seen.line == 0 && seen.ref == "4" && seen.pattern == &src.tt.lines[0]->patterns[0] && seen.from == 1 && seen.view == "passenger",
+          "the stop clock button asks the game for the next departure from that stop (calls %d, from %d)", calls, seen.from);
+  }
+  layer.detach();
+}
+
+}  // namespace
 
 int main() {
   const std::string mapDir = "/home/user/driving-simulator/public/map/";
@@ -284,6 +362,45 @@ int main() {
     CHECK(false, "not back in the drive for the clock (%s)", game.state.c_str());
   }
 
+  // ---- pause -> map -> "Set clock to its next departure" closes straight into live drive with the jumped clock and toast
+  if (game.state == "drive") {
+    game.pause();
+    CHECK(game.state == "pause", "the pause opens (%s)", game.state.c_str());
+    game.openMap();
+    for (int i = 0; i < 10; i++) picture();
+    CHECK(game.state == "map" && game.mapFrom == "pause" && game.bigMap, "the map opened from pause (%s, from %s)", game.state.c_str(), game.mapFrom.c_str());
+    const double beforeMap = gameNow();
+    const bool setMap = game.clockToLine(asked);
+    for (int i = 0; i < 6; i++) picture();
+    const Timetable* table2 = game.transitData() ? game.transitData()->timetable() : nullptr;
+    const std::optional<RideLeg> leg2 = table2 ? planRide(*table2, asked, beforeMap) : std::nullopt;
+    CHECK(setMap && leg2 && !game.watcher && game.state == "drive" && !gameClock.real() && game.hud->hudShown(), "pause -> map clock jump leaves state '%s' (set=%d)", game.state.c_str(), setMap ? 1 : 0);
+    CHECK(!game.ui.querySelector(".panel.pause"), "the pause overlay is still up after the clock jump");
+    if (leg2) {
+      const double early = leg2->momentAt(asked.from) - gameNow();
+      CHECK(early > 20000 && early < 31000, "pause -> map: the world's clock is %.0f s before the departure, not half a minute", early / 1000);
+      // the announced time is Europe/Berlin service time (matches the timetable, not the host timezone)
+      const ServiceTime st = serviceTime(leg2->momentAt(asked.from));
+      const int sec = ((static_cast<int>(std::floor(st.s)) % 86400) + 86400) % 86400;
+      char hhmm[16];
+      std::snprintf(hhmm, sizeof hhmm, "%02d:%02d", sec / 3600, (sec % 3600) / 60);
+      const std::shared_ptr<const Notice> note = game.hud->noticeNow();
+      CHECK(note && note->title.find(hhmm) != std::string::npos && note->title.find(asked.ref) != std::string::npos, "the toast names the Berlin departure %s: '%s'", hhmm,
+            note ? note->title.c_str() : "none");
+      const dom::El navText = game.ui.querySelector(".hud .nav b");
+      CHECK(navText && navText.textContent().find(hhmm) != std::string::npos, "the HUD toast shows %s: '%s'", hhmm, navText ? navText.textContent().c_str() : "none");
+    }
+    // ---- failure feedback: no ride from the last stop -> returns false and shows the hint toast
+    LineRideRequest bad = asked;
+    bad.from = static_cast<int>(bad.pattern->stops.size()) - 1;
+    const bool setBad = game.clockToLine(bad);
+    for (int i = 0; i < 5; i++) picture();
+    const std::shared_ptr<const Notice> failNote = game.hud->noticeNow();
+    CHECK(!setBad && game.state == "drive" && failNote && failNote->title == tr("cam.ride.none", "en"), "the failed clock jump says why: '%s'", failNote ? failNote->title.c_str() : "none");
+  } else {
+    CHECK(false, "not in the drive for the pause -> map clock test (%s)", game.state.c_str());
+  }
+
   gameClock.reset();
   game.clockJumped();
   for (int i = 0; i < 5; i++) picture();
@@ -327,6 +444,11 @@ int main() {
     CHECK(!game.c26->ride && !game.c26->rideFromEditor && game.state == "edit", "back in the editor after the ride (%s)", game.state.c_str());
   }
 
+  if (failures) {
+    std::printf("%d failed\n", failures);
+    return 1;
+  }
+  stopPopupClock();
   if (failures) {
     std::printf("%d failed\n", failures);
     return 1;

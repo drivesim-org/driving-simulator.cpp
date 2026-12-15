@@ -24,6 +24,10 @@
 #include "game/beamplay.h"
 #include "game/c26.h"
 #include "game/game.h"
+#include "game/crashinspector.h"
+#include "render/debugdraw.h"
+#include "ui/crashinspector.h"
+#include "ui/devtools.h"
 #include "game/railedit.h"  // (2.4, lane t)
 #include "net/online.h"
 #include "world/fuelprices.h"
@@ -43,6 +47,7 @@
 #include "platform/json.h"
 #include "platform/plat.h"
 #include "render/actors.h"
+#include "render/skidmarks.h"
 #include "render/cabincrew.h"
 #include "render/crane.h"
 #include "render/drivetrainview.h"
@@ -665,14 +670,24 @@ void Game::frameStep(double now) {
   pedHeads->update(*signals, app.camera->position.x, app.camera->position.z);
   if (rp) {
     const std::vector<TrafficCar*> cars(rp->carList.begin(), rp->carList.end());
-    actors->update(cars, rp->pedList, time, rp->cyclistList);
+    static const std::vector<TrafficCar*> noCars;
+    static const std::vector<Pedestrian*> noPeds;
+    static const std::vector<Cyclist*> noCyclists;
+    const bool showVeh = !devTools || devTools->toggles().renderTrafficVehicles;
+    const bool showPeds = !devTools || devTools->toggles().renderPedestrians;
+    actors->update(showVeh ? cars : noCars, showPeds ? rp->pedList : noPeds, time, showVeh ? rp->cyclistList : noCyclists);
     lap(frameTimes.scene);
     const std::vector<const RailVehicle*> trains(rp->railList.begin(), rp->railList.end());
     railActors->player = nullptr;
     railActors->update(trains, rail->lines);
   } else {
+    static const std::vector<TrafficCar*> noCars;
+    static const std::vector<Pedestrian*> noPeds;
     static const std::vector<Cyclist*> noCyclists;
-    actors->update(traffic->cars, traffic->peds(), time, traffic->cyclists ? traffic->cyclists->list : noCyclists);
+    const bool showVeh = !devTools || devTools->toggles().renderTrafficVehicles;
+    const bool showPeds = !devTools || devTools->toggles().renderPedestrians;
+    actors->update(showVeh ? traffic->cars : noCars, showPeds ? traffic->peds() : noPeds, time,
+                   showVeh && traffic->cyclists ? traffic->cyclists->list : noCyclists);
     lap(frameTimes.scene);
     static const std::vector<WildAnimal> noAnimals;
     if (wildView) wildView->update(traffic->wild ? traffic->wild->animals : noAnimals);
@@ -751,7 +766,235 @@ void Game::frameStep(double now) {
   if (online) {
     net::Snapshot self;
     online->frame(dt, haveCar && !rp && netSelf(self) ? &self : nullptr);
+    // 3.0.0: remote players honking nearby (rising edge, within 120 m) -> procedural horn through WebAudio
+    const std::vector<net::RemoteHorn> horns = online->takeRemoteHorns();
+    if (!horns.empty() && audio) {
+      const AudioContext hctx = audio->context();
+      const GainNode hmaster = audio->masterGain();
+      if (hctx && hmaster && hctx.state() == "running") {
+        const double lx = app.camera->position.x;
+        const double lz = app.camera->position.z;
+        for (const net::RemoteHorn& h : horns) {
+          const double hd = std::hypot(h.x - lx, h.z - lz);
+          if (hd <= 120.0) net::playRemoteHorn(hctx, hmaster, h.x - lx, h.z - lz, hd);
+        }
+      }
+    }
   }
+
+  // 3.0.0 Pro: DevTools renderer sync, fog & subsystem visibility kill-switches + 3D DebugDraw
+  static const DevToolsToggles kDefaultDevToggles;
+  const DevToolsToggles& devTog = devTools ? devTools->toggles() : kDefaultDevToggles;
+  std::map<std::string, std::pair<int, int>> devByName;
+  if (devTools) devTools->syncRenderer(app.renderer);
+  // Fog kill-switch: temporarily remove scene->fog while disabled, restore exact shared_ptr when enabled.
+  {
+    const bool hideFog = devTog.renderDebugFlags().disableFog;
+    if (hideFog) {
+      if (!devFogHidden_) {
+        savedFog_ = app.scene->fog;
+        app.scene->fog.reset();
+        devFogHidden_ = true;
+      }
+    } else if (devFogHidden_) {
+      app.scene->fog = savedFog_;
+      savedFog_.reset();
+      devFogHidden_ = false;
+    }
+  }
+  // Restore any scenery child nodes hidden on the previous frame (re-applied below if still disabled).
+  if (!devSavedVis_.empty()) {
+    for (auto& kv : devSavedVis_) {
+      if (const ObjectPtr obj = kv.first.lock()) obj->visible = kv.second;
+    }
+    devSavedVis_.clear();
+  }
+  std::string devMirrorMode = settings.mirrors;
+  if (devTools) {
+    if (!devTog.renderMirrors) devMirrorMode = "off";
+    const bool showVeh = devTog.renderTrafficVehicles;
+    const bool showPeds = devTog.renderPedestrians;
+    if (app.tiles && app.tiles->group) app.tiles->group->visible = devTog.renderTerrain;
+    if (landmarks) landmarks->setLayerVisible(devTog.renderLandmarks);
+    if (grass) grass->setEnabled(devTog.renderGrass && settings.graphics.weatherFx);
+    if (actors) {
+      actors->group->visible = showVeh || showPeds;
+      if (actors->people) actors->people->group->visible = showPeds;
+    }
+    if (transit) transit->people.group->visible = showPeds;
+    if (railActors && railActors->group) railActors->group->visible = devTog.renderRail;
+    if (showRail && showRail->group) showRail->group->visible = showOn && devTog.renderRail;
+    if (app.sky.dome) app.sky.dome->visible = devTog.renderSkyWeather;
+    if (outdoors) outdoors->view.group->visible = devTog.renderSkyWeather;
+    if (far) far->group->visible = devTog.renderFarTerrain && settings.graphics.farView > 0;
+    if (props) {
+      props->treeModels.group->visible = devTog.renderTrees;
+      props->parked.expGroup->visible = devTog.renderProps;
+      props->lookGroup->visible = devTog.renderProps;
+    }
+    if (wading) wading->group->visible = devTog.renderFx;
+    if (damageRig) damageRig->worldGroup->visible = devTog.renderFx;
+    if (!devTog.renderFx) {
+      if (skidMarks && skidMarks->mesh) skidMarks->mesh->visible = false;
+      if (c26 && c26->wheelFx && c26->wheelFx->points) c26->wheelFx->points->visible = false;
+      if (beams) {
+        if (beams->glow.points) beams->glow.points->visible = false;
+        if (beams->glow.beams) beams->glow.beams->visible = false;
+      }
+    }
+    if (!devTog.renderProps || !devTog.renderTrees) {
+      // Hide per-tile props / trees / signs / parked cars inside TileManager's group, restoring on enable.
+      const auto hideSaved = [this](const ObjectPtr& sp) {
+        if (!sp) return;
+        devSavedVis_.emplace_back(sp, sp->visible);
+        sp->visible = false;
+      };
+      std::function<void(Object3D&, int)> walk = [&](Object3D& o, int depth) {
+        if (depth > 3) return;
+        const std::string& n = o.name;
+        if (!devTog.renderProps) {
+          const bool propNode = (n == "lamps" || n == "lamp glass" || n == "lamp light" || n == "parkedCars" || n == "objects:model" ||
+                                 n.rfind("objects:", 0) == 0);
+          if (propNode) {
+            if (auto sp = o.shared_from_this()) {
+              hideSaved(sp);
+              return;
+            }
+          }
+        }
+        if (!devTog.renderTrees && (n == "trees0" || n == "trees1" || n == "trees2" || n == "trees3")) {
+          if (auto sp = o.shared_from_this()) {
+            hideSaved(sp);
+            return;
+          }
+        }
+        for (const ObjectPtr& c : o.children) {
+          if (!c) continue;
+          if (!devTog.renderProps && c->type == ObjectType::Group) {
+            bool signGroup = false;
+            for (const ObjectPtr& gch : c->children) {
+              if (gch && gch->name == "signs") {
+                signGroup = true;
+                break;
+              }
+            }
+            if (signGroup) {
+              hideSaved(c);
+              continue;
+            }
+          }
+          walk(*c, depth + 1);
+        }
+      };
+      if (app.tiles && app.tiles->group) {
+        for (const ObjectPtr& tc : app.tiles->group->children) {
+          if (tc) walk(*tc, 0);
+        }
+      }
+    }
+  }
+
+  // 3.0.0 Pro: 3D DebugDraw snapshot (only built when any debug layer is enabled).
+  if (devTools && debugDraw) {
+    const DebugDrawFlags dflags = devTog.debugDrawFlags();
+    if (dflags.anyLayerEnabled()) {
+      DebugDrawData dd;
+      if (haveCar && !rp && vehicle) {
+        Vehicle& v = *vehicle;
+        v.getModelPosition(mpos.data());
+        dd.hasVehicle = true;
+        dd.vehicleX = mpos[0];
+        dd.vehicleY = mpos[1];
+        dd.vehicleZ = mpos[2];
+        const Quaternion qv(v.quat[0], v.quat[1], v.quat[2], v.quat[3]);
+        Euler eu;
+        eu.setFromQuaternion(qv, Euler::YXZ);
+        dd.vehicleYaw = eu.y;
+        dd.vehiclePitch = eu.x;
+        dd.vehicleRoll = eu.z;
+        dd.vehicleLength = v.spec.length.value_or(4.65);
+        dd.vehicleWidth = v.spec.width.value_or(1.76);
+        dd.vehicleHeight = def && def->model == "car" ? 1.46 : 2.6;
+        dd.hasWheels = true;
+        for (int i = 0; i < 4; i++) {
+          const WheelState& wh = v.wheels[static_cast<size_t>(i)];
+          dd.wheels[static_cast<size_t>(i)] = DebugWheel{wh.hx, wh.hy, wh.hz, v.spec.wheelRadius, wh.contact};
+        }
+        if (damageRig && damageAttachedTo == &model) {
+          const JBeamChassis& jb = damageRig->jbeam();
+          const auto& nodes = jb.nodes();
+          dd.jbeamNodes.reserve(JB_NODE_COUNT);
+          for (int i = 0; i < JB_NODE_COUNT && i < static_cast<int>(nodes.size()); i++) {
+            const Vector3& p = nodes[static_cast<size_t>(i)].pos;
+            dd.jbeamNodes.push_back(DebugJBeamNode{p.x, p.y, p.z});
+          }
+          const auto& beamsList = jb.beams();
+          dd.jbeamBeams.reserve(beamsList.size());
+          for (const JBeamBeam& bm : beamsList) {
+            if (bm.a < 0 || bm.b < 0 || bm.a >= JB_NODE_COUNT || bm.b >= JB_NODE_COUNT) continue;
+            dd.jbeamBeams.push_back(DebugJBeamBeam{static_cast<uint16_t>(bm.a), static_cast<uint16_t>(bm.b),
+                                                   static_cast<uint8_t>(bm.broken ? 2 : (bm.buckled ? 1 : 0))});
+          }
+        }
+        dd.hasSun = true;
+        dd.sunOrigin = Vector3(mpos[0], mpos[1] + 4.0, mpos[2]);
+        if (app.sky.uSunDir) dd.sunDir = std::get<Vector3>(app.sky.uSunDir->value);
+        if (collider) {
+          std::vector<std::array<double, 10>> prims;
+          collider->collectNear(mpos[0], mpos[2], 70.0, prims);
+          dd.colliders.reserve(prims.size());
+          for (const auto& row : prims) {
+            dd.colliders.push_back(DebugColliderPrim{static_cast<uint8_t>(row[0]), row[1], row[2], row[3], row[4], row[5], row[6], row[7]});
+          }
+        }
+        if (traffic) {
+          dd.traffic.reserve(traffic->cars.size());
+          for (const TrafficCar* c : traffic->cars) {
+            if (!c) continue;
+            const double dx = c->x - mpos[0], dz = c->z - mpos[2];
+            if (dx * dx + dz * dz > 160.0 * 160.0) continue;
+            const double fx = -std::sin(c->yaw), fz = -std::cos(c->yaw);
+            dd.traffic.push_back(DebugVehicleBox{c->x, c->y, c->z, c->yaw, c->length > 0.2 ? c->length : 4.4,
+                                                 c->width > 0.2 ? c->width : 1.8, 1.45, fx * c->v, 0.0, fz * c->v});
+          }
+          const auto& peds = traffic->peds();
+          dd.pedestrians.reserve(peds.size());
+          for (const Pedestrian* p : peds) {
+            if (!p) continue;
+            const double dx = p->x - mpos[0], dz = p->z - mpos[2];
+            if (dx * dx + dz * dz > 120.0 * 120.0) continue;
+            dd.pedestrians.push_back({p->x, p->y, p->z, p->yaw, 0.32, 1.75});
+          }
+        }
+        if (devTog.dbgRoadLines && rules && rules->context.onRoad) {
+          if (Lane* lane = currentLane(); lane && lane->edge) {
+            DebugPolyline pl;
+            pl.closed = false;
+            const double sA = std::min(lane->s0, lane->s1);
+            const double sB = std::max(lane->s0, lane->s1);
+            const double step = 8.0;
+            for (double s = sA; s <= sB + 1e-3; s += step) {
+              const double ss = std::min(s, sB);
+              PolySample smp;
+              samplePolyline(lane->edge->pl, ss, smp);
+              const double x = smp.x + smp.tz * lane->off;
+              const double z = smp.z - smp.tx * lane->off;
+              const double gy = app.tiles ? app.tiles->heightAt(x, z) : mpos[1];
+              pl.points.emplace_back(x, std::isfinite(gy) ? gy : mpos[1], z);
+              if (ss >= sB - 1e-6) break;
+            }
+            if (pl.points.size() >= 2) dd.roadLines.push_back(std::move(pl));
+          }
+        }
+      }
+      debugDraw->update(dd, dflags);
+    } else {
+      debugDraw->update(DebugDrawData{}, dflags);
+    }
+  }
+
+  // 3.0.0 Pro: only collect per-draw-name buckets while DevTools is open (zero overhead otherwise)
+  if (devTools && devTools->isOpen()) app.renderer.info.byName = &devByName;
 
   // 2.4 (lane r): the panel covers the window – only a 360° panorama is drawn, not the world behind it
   bool sideMirrorDrawn = false;
@@ -779,7 +1022,7 @@ void Game::frameStep(double now) {
     footFigure();
     far->setSky(app.sky.uSunDir, app.sky.uZenith, app.sky.uHorizon, app.sky.uSunColor);
     far->update(app.camera->position.x, app.camera->position.z);
-    const std::string& mode = settings.mirrors;
+    const std::string& mode = devMirrorMode;
     const bool highOrLower = (settings.quality == "high" || effectivePolyHavenTier(settings) <= PolyHavenTier::Simplified);
     const double farMirror = std::min(highOrLower ? 220.0 : 450.0, app.tiles->viewRadius * 0.4);
     const Vector3& mainFocus = watcher ? tmpV.set(watcher->at.x, watcher->at.y, watcher->at.z) : model.root->position;
@@ -986,9 +1229,9 @@ void Game::frameStep(double now) {
     const bool inSeat = state == "drive" && haveCar && !rp && !walker && !watcher && doorT < 0;
     // the inside mirror where the player put it: moved in the car, or its picture in the HUD (ui/hudmirror.ts)
     // 3.0.0: on high / alternate, update HudMirror only when no side mirror rendered this frame (<= 1 mirror/frame)
-    const bool hudRefresh = (settings.mirrors == "full" && !highOrLower) || (!sideMirrorDrawn && (frames & 1) == 0);
+    const bool hudRefresh = devMirrorMode != "off" && ((devMirrorMode == "full" && !highOrLower) || (!sideMirrorDrawn && (frames & 1) == 0));
     const bool hudMirrorCut = hudRefresh && mirrorDetailCut && inSeat && cameraMode == "cockpit" &&
-                              settings.mirrors != "off" && settings.insideMirror.mode == "hud";
+                              settings.insideMirror.mode == "hud";
     const bool prevGrass = grass && grass->enabled();
     std::vector<Object3D*> hudHiddenTrees;
     if (haveCar) app.renderer.skipMatrixUpdate = true;
@@ -1007,7 +1250,7 @@ void Game::frameStep(double now) {
       app.renderer.smallCull = 0.004;
     }
     if (!hudMirror) hudMirror = std::make_unique<HudMirror>(ui, MirrorHost{app.renderer, *app.scene, *app.camera, app.canvas}, settings);
-    hudMirror->frame({.mirrors = haveCar ? &model.mirrors : nullptr,
+    hudMirror->frame({.mirrors = (haveCar && devMirrorMode != "off") ? &model.mirrors : nullptr,
                       .cockpit = inSeat && cameraMode == "cockpit",
                       .eye = eyeWorld,
                       .eyeLocal = haveCar ? std::optional<Vector3>(model.eye) : std::nullopt,
@@ -1025,7 +1268,7 @@ void Game::frameStep(double now) {
     if (input) {
       const bool look = inSeat && (cameraMode == "cockpit" || cameraMode == "chase");
       if (!mirrorZoom) mirrorZoom = std::make_unique<MirrorZoomPanel>(ui, *input, MirrorHost{app.renderer, *app.scene, *app.camera, app.canvas});
-      mirrorZoom->frame({.mirrors = look ? &model.mirrors : nullptr, .cockpit = cameraMode == "cockpit", .eye = eyeWorld, .far = farMirror, .lang = lang});
+      mirrorZoom->frame({.mirrors = (look && devMirrorMode != "off") ? &model.mirrors : nullptr, .cockpit = cameraMode == "cockpit", .eye = eyeWorld, .far = farMirror, .lang = lang});
     }
     if (haveCar) app.renderer.skipMatrixUpdate = false;
   }
@@ -1049,6 +1292,47 @@ void Game::frameStep(double now) {
   if (state == "drive") {
     frameTimes.total += plat::nowMs() - tFrame;
     frameTimes.frames++;
+  }
+  // 3.0.0 Pro: DevTools telemetry update (after all render passes & HUD mirrors) + Crash Inspector trigger button
+  if (devTools) {
+    DevToolsHost host;
+    host.captureFromRenderer(app.renderer);
+    const double frameMs = dt * 1000.0;
+    host.frameMs = frameMs;
+    host.fps = dt > 1e-6 ? 1.0 / dt : 0.0;
+    if (!devPrevTimesInit_) {
+      devPrevTimes_ = DevPrevTimes{frameTimes.sim, frameTimes.visuals, frameTimes.scene, frameTimes.mirrors, frameTimes.render, frameTimes.total};
+      devPrevTimesInit_ = true;
+    }
+    const auto delta = [](double cur, double& prev) {
+      const double d = std::max(0.0, cur - prev);
+      prev = cur;
+      return d;
+    };
+    host.simMs = delta(frameTimes.sim, devPrevTimes_.sim);
+    host.visualsMs = delta(frameTimes.visuals, devPrevTimes_.visuals);
+    host.sceneMs = delta(frameTimes.scene, devPrevTimes_.scene);
+    host.mirrorsMs = delta(frameTimes.mirrors, devPrevTimes_.mirrors);
+    host.renderMs = delta(frameTimes.render, devPrevTimes_.render);
+    host.totalMs = delta(frameTimes.total, devPrevTimes_.total);
+    if (host.totalMs <= 0.0) host.totalMs = frameMs;
+    host.otherMs = std::max(0.0, host.totalMs - (host.simMs + host.visualsMs + host.sceneMs + host.mirrorsMs + host.renderMs));
+    host.tilesLoaded = app.tiles ? static_cast<int>(app.tiles->tiles.size()) : 0;
+    host.landmarksLoaded = landmarks ? static_cast<int>(landmarks->stats().loadedBuildings) : 0;
+    host.trafficCars = traffic ? static_cast<int>(traffic->cars.size()) : 0;
+    host.pedestrians = traffic ? static_cast<int>(traffic->peds().size()) : 0;
+    host.railVehicles = rail ? static_cast<int>(rail->vehicles.size()) : 0;
+    if (devTools->isOpen() && !devByName.empty()) {
+      host.byName.reserve(devByName.size());
+      for (const auto& [name, counts] : devByName) host.byName.push_back(DevToolsHost::Bucket{name, counts.first, counts.second});
+    }
+    devTools->update(host, plat::nowMs() / 1000.0);
+  }
+  app.renderer.info.byName = nullptr;
+  if (crashInspectorBtn) {
+    const bool showBtn = crashTest && crashTest->active && crashInspector && crashInspector->frameCount() > 0 && !crashInspector->isInspecting() &&
+                         !(crashInspectorPanel && crashInspectorPanel->isOpen());
+    if (crashInspectorBtn.hidden() == showBtn) crashInspectorBtn.hidden(!showBtn);
   }
 }
 
@@ -1185,13 +1469,14 @@ void Game::updateVisuals(double dt) {
   else hud->screen = std::nullopt;
 
   // sound
+  const bool audioOn = !devTools || devTools->toggles().simAudio;
   double skid = 0;
   double rough = 1;
   for (const WheelState& w : v.wheels) {
     skid = std::max(skid, w.skid);
     rough = std::max(rough, w.grip < 0.75 ? 2.4 : 1.0);
   }
-  {
+  if (audioOn) {
     AudioState a;
     a.rpm = v.rpm;
     a.load = v.engineLoad;
@@ -1247,10 +1532,10 @@ void Game::updateVisuals(double dt) {
   }
 
   // the horns of the emergency vehicles on their calls (src/audio/siren)
-  if (sirens) sirens->update(audio->context(), audio->masterGain(), traffic->cars, *app.camera, cameraMode == "cockpit" && !walker, v.vel[0], v.vel[2]);
+  if (sirens && audioOn) sirens->update(audio->context(), audio->masterGain(), traffic->cars, *app.camera, cameraMode == "cockpit" && !walker, v.vel[0], v.vel[2]);
 
   // 3.0.0: enhanced procedural audio suite (W8/exhaust, wear/thermal, weather/wipers, off-road mud/ice/winch, crane idle-silence, 3D traffic pass-by)
-  if (soundscape300) {
+  if (soundscape300 && audioOn) {
     const AudioContext actx = audio->context();
     const GainNode amaster = audio->masterGain();
     const bool closedInside = (cameraMode == "cockpit") && !walker;
@@ -1548,6 +1833,50 @@ void Game::updateVisuals(double dt) {
     hs.navText = racing->hudTitle();
     hs.navSub = racing->hudSubtitle();
   }
+  // 3.0.0: feed live online players into the HUD minimap and the racing/drift leaderboard
+  if (online) {
+    hs.onlineActive = online->session != nullptr;
+    for (const net::Online::Other& pl : online->others()) {
+      if (!pl.at) continue;
+      HudState::RemotePlayer rp;
+      rp.id = pl.id;
+      rp.name = pl.name;
+      rp.x = pl.at->x;
+      rp.z = pl.at->z;
+      rp.yaw = pl.at->yaw;
+      rp.paint = pl.at->paint;
+      rp.speedKmh = std::abs(pl.at->speed) * 3.6;
+      hs.remotePlayers.push_back(std::move(rp));
+    }
+  }
+  if (racing && racing->active) {
+    hs.raceActive = true;
+    hs.raceDrift = racing->kind == RaceKind::Drift;
+    const std::vector<RaceStanding> table = racing->standings();
+    const double leader = table.empty() ? 0.0 : table.front().metric;
+    for (size_t i = 0; i < table.size(); i++) {
+      const RaceStanding& r = table[i];
+      HudState::RaceStandingItem item;
+      item.name = r.isPlayer ? "You" : r.name;
+      item.isPlayer = r.isPlayer;
+      item.isRemote = r.isRemote;
+      item.lap = r.lap;
+      item.metric = r.metric;
+      if (i == 0) item.deltaText = "LEAD";
+      else if (hs.raceDrift) {
+        const double gap = std::max(0.0, leader - r.metric);
+        if (gap > 0.5) item.deltaText = "-" + std::to_string(static_cast<int>(std::lround(gap)));
+      } else {
+        const double gap = std::max(0.0, leader - r.metric);
+        if (gap > 0.5) {
+          char buf[24];
+          std::snprintf(buf, sizeof buf, "+%.1fs", gap / 25.0);
+          item.deltaText = buf;
+        }
+      }
+      hs.raceStandings.push_back(std::move(item));
+    }
+  }
   if (hs.tip.empty() && !walker && !aircraft && !tram) {
     const auto alerts = vehicleHealth.activeAlerts();
     if (!alerts.empty()) {
@@ -1681,6 +2010,36 @@ void Game::updateCamera(double dt) {
     return;
   }
   if (footCamera(cam, dt)) return;
+  // 3.0.0 Pro: Crash Destruction Inspector focus camera - smooth orbit around selected component in vehicle-local space.
+  if (crashInspector && crashInspector->isInspecting() && crashInspector->focusCamera() && vehicle) {
+    const Vector3 carWorldPos = car.position;
+    const Quaternion carQuat(car.quaternion.x, car.quaternion.y, car.quaternion.z, car.quaternion.w);
+    Vector3 targetWorld = crashInspector->cameraTargetLocal();
+    targetWorld.applyQuaternion(carQuat).add(carWorldPos);
+    const double dist = std::max(1.0, crashInspector->cameraTargetDistance());
+    const int compNow = static_cast<int>(crashInspector->selectedComponent());
+    const bool fresh = !crashInspectCamReady_ || compNow != crashInspectLastComp_;
+    if (!crashInspectCamReady_) crashInspectOrbit_ = v.yaw + 0.65;
+    if (!fresh) crashInspectOrbit_ += dt * 0.35;
+    const double pitch = 0.32;
+    Vector3 desired(targetWorld.x + std::sin(crashInspectOrbit_) * std::cos(pitch) * dist,
+                    targetWorld.y + std::sin(pitch) * dist,
+                    targetWorld.z + std::cos(crashInspectOrbit_) * std::cos(pitch) * dist);
+    if (fresh) {
+      cam.position.copy(desired);
+      crashInspectCamReady_ = true;
+      crashInspectLastComp_ = compNow;
+    } else {
+      const double alpha = 1.0 - std::exp(-dt * 12.0);
+      cam.position.lerp(desired, alpha);
+    }
+    cam.near = 0.12;
+    cam.fov = 50;
+    cam.lookAt(targetWorld);
+    cam.updateProjectionMatrix();
+    return;
+  }
+  if (!crashInspector || !crashInspector->isInspecting()) crashInspectCamReady_ = false;
   if (cameraMode == "cockpit") {
     cam.near = 0.06;
     cam.fov = 60;

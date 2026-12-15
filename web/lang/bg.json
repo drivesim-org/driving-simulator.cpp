@@ -3364,5 +3364,20 @@
   "tunSteering": "Волан",
   "tunBumperFront": "Предна броня",
   "tunBumperRear": "Задна броня",
-  "tunBumperNone": "За тази кола все още няма моделирани други брони"
+  "tunBumperNone": "За тази кола все още няма моделирани други брони",
+  "blog": "Блог",
+  "blogSub": "Новини за двигателя и бележки към изданията от Progressive Engine и DriveSim.",
+  "blogEmpty": "Още няма публикувани статии.",
+  "blog.backToList": "Назад към всички публикации",
+  "blog.minutes": "{n} мин четене",
+  "blog.fetchError": "Блогът не можа да се зареди. Проверете връзката и опитайте отново.",
+  "blog.readMore": "Прочетете статията",
+  "blog.new": "НОВО",
+  "tunCluster": "Арматурно табло",
+  "tunClusterSportR36": "Sport R36 (300 км/ч)",
+  "tunClusterDigital": "Дигитален кокпит",
+  "tunClusterMotorsport": "Моторспорт състезателно (9000 об/мин)",
+  "tunBumperSportRLine": "Спорт R-Line",
+  "tunBumperGtAero": "GT Aero + Интеркулер",
+  "tunBumperDriftBash": "Дрифт предпазна греда"
 }

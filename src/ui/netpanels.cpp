@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "core/js.h"
+#include "game/mapreports.h"
 #include "game/settings.h"
 #include "i18n/index.h"
 #include "net/online.h"
@@ -353,6 +354,19 @@ void drawAccount(const AccountP& st) {
     drawAccount(st);
   });
   p.append(row(on.t("net.serverAddress"), {addr, connect}));
+  // 3.0.0: one-click official drivesim.org preset alongside any custom server address
+  {
+    El presets = el("div", "buttons");
+    const bool isOfficial = c.url == OFFICIAL_SERVER;
+    El official = button(isOfficial ? "drivesim.org (v2.8.0) ✓" : "drivesim.org (v2.8.0)", [st] {
+      st->note = "";
+      st->on->setServer(OFFICIAL_SERVER);
+      drawAccount(st);
+    }, isOfficial ? "btn ghost small net-server-official on" : "btn ghost small net-server-official");
+    official.title("https://drivesim.org (v2.8.0 / API 1.0.0)");
+    presets.append(official);
+    p.append(presets);
+  }
   p.append(el("p", c.status == "offline" ? "note warn" : "note", statusText(on)));
   if (c.status == "offline" && !c.url.empty()) p.append(button(on.t("net.retry"), [st] { st->on->client.wake(); }, "btn ghost small"));
   if (c.info && !c.info->motd.empty()) p.append(el("p", "net-motd", c.info->motd));
@@ -746,17 +760,34 @@ void drawTogether(const TogetherP& st) {
   MultiplayerSession* ses = on.session.get();
   if (c.url.empty() || c.status != "online" || !c.has("multiplayer")) {
     p.append(el("p", "note", on.t(c.url.empty() ? "net.togetherNoServer" : c.status != "online" ? "net.statusOffline" : "net.togetherNotOffered")));
-    p.append(button(on.t("net.account"), [st] {
+    // 3.0.0: quick switch to the official drivesim.org server right from the together panel
+    El quick = el("div", "buttons");
+    quick.append(button("drivesim.org (v2.8.0)", [st] {
+      st->on->setServer(OFFICIAL_SERVER);
+      drawTogether(st);
+    }, "btn ghost small net-server-official"));
+    quick.append(button(on.t("net.account"), [st] {
       st->shown = false;
       st->on->redraw = nullptr;
       st->openAccount();
     }, "btn ghost"));
+    p.append(quick);
   } else if (ses) {
     // in a session: its code and link, the players, the chat
     const std::string link = gameLink(plat::locationBase(), c.url, {{"join", ses->code}});
     p.append(el("p", "note", on.t(ses->open() ? "net.sessionCode" : "net.connecting")), el("div", "net-code", ses->code));
     El share = el("div", "buttons");
     share.append(button(on.t("net.copyLink"), [link] { plat::copyText(link); }, "btn ghost small"));
+    // 3.0.0: one-click Copy Invite (invite message from net.shareText + join link)
+    const std::string inviteText = on.t("net.shareText", {{"code", ses->code}});
+    const std::string inviteFull = inviteText + "\n" + link;
+    El copyInvite = button("📋 Copy Invite", [st, inviteFull, inviteText] {
+      plat::copyText(inviteFull);
+      st->note = "Invite copied: " + inviteText;
+      drawTogether(st);
+    }, "btn ghost small net-copy-invite");
+    copyInvite.title(inviteFull);
+    share.append(copyInvite);
     p.append(share);
     p.append(el("h2", "", on.t("net.players", {{"n", std::to_string(ses->players.size() + 1)}})));
     El list = el("div", "net-list");
@@ -819,6 +850,16 @@ void drawTogether(const TogetherP& st) {
       if (e.key == "Enter") send();
     });
     p.append(row("", {msg, button(on.t("net.send"), send)}));
+    // 3.0.0: quick emote / reaction chips
+    El emotes = el("div", "buttons net-quick-emotes");
+    for (const char* emote : {"Hi!", "Follow me!", "Drift!", "Race?", "Nice!", "Wait up!"}) {
+      const std::string etext(emote);
+      emotes.append(button(etext, [st, etext] {
+        st->on->sendEmote(etext);
+        drawTogether(st);
+      }, "btn ghost small net-quick-emote"));
+    }
+    p.append(emotes);
     plat::requestAnimationFrame([log](double) { log.scrollTop(1e9); });
     p.append(el("p", "note", on.t("net.togetherNote")));
     p.append(button(on.t("net.leave"), [st] {
@@ -868,8 +909,14 @@ void drawTogether(const TogetherP& st) {
       El list = el("div", "net-list");
       for (const SessionInfo& s : *st->sessions) {
         El r = el("div", "net-item");
-        r.append(el("span", "",
-                    (s.title.empty() ? s.code : s.title) + (s.players ? " · " + jsStr(*s.players) + (s.maxPlayers && *s.maxPlayers ? "/" + jsStr(*s.maxPlayers) : "") : "")));
+        std::string summary = s.title.empty() ? s.code : s.title;
+        if (s.players) summary += " · " + jsStr(*s.players) + (s.maxPlayers && *s.maxPlayers ? "/" + jsStr(*s.maxPlayers) : "");
+        else if (s.maxPlayers && *s.maxPlayers) summary += " · 1/" + jsStr(*s.maxPlayers);
+        if (!s.map.empty() && s.map != "0") {
+          std::string mapLabel = s.map.size() > 14 ? s.map.substr(0, 14) + "…" : s.map;
+          summary += " · " + mapLabel;
+        }
+        r.append(el("span", "", summary));
         const std::string k = s.code;
         r.append(button(on.t("net.joinGo"), [st, k] { joinCode(st, k).detach(); }, "btn ghost small"));
         list.append(r);

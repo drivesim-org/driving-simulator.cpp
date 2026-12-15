@@ -69,6 +69,8 @@ class App {
   Task<void> followMapPointer();
   /** the region that is open ("": the site's own map; 2.5, lane nm: "new:<id>" a map made in the editor – world/newmap.h) */
   std::string regionId;
+  /** non-empty when a requested region failed to open and loadWorld fell back to the site's map */
+  std::string regionLoadError;
   /** 2.4 (lane r): the map stored in this device from files to read in place of the site's (settings.mapPack; '' none –
    *  world/mappack.h); asked when loadWorld opens the site's map */
   std::string mapPackId;

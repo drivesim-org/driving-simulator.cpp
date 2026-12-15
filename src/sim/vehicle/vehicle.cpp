@@ -68,11 +68,13 @@ const double BODY_FRICTION = 0.55;
 
 /**
  * Evaluates the normalized Magic Formula curve `f(rho)` for combined slip radius `rho >= 0`.
- * Peaks near `f(1) ≈ 1.0` and decays toward `~0.71` in deep sliding (`rho = 3.5`).
+ * Peaks near `f(1) ≈ 1.0`; with default `cShape = 1.5` it decays toward `~0.71` in deep
+ * sliding (`rho = 3.5`), while a lower `cShape` (e.g. `1.42` on sport tyres) gives a more
+ * progressive post-peak breakaway.
  */
-double pacejka(double rho) {
+double pacejka(double rho, double cShape = PAC_C) {
   const double u = PAC_B * rho;
-  return jsSin(PAC_C * jsAtan(u - PAC_E * (u - jsAtan(u))));
+  return jsSin(cShape * jsAtan(u - PAC_E * (u - jsAtan(u))));
 }
 
 /**
@@ -644,7 +646,10 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     double rho = jsHypot(sgx, sgy);
     const double RHO_MAX = 3.5;
     if (rho > RHO_MAX) {
-      // anti wind-up: a sliding tyre does not store more deflection
+      // anti wind-up: a sliding tyre does not store more deflection.
+      // Combined-slip friction circle: once longitudinal slip kappa saturates (rho -> 3.5),
+      // the remaining fraction left for lateral slip shrinks as sgy/rho, so rear Fy drops
+      // cleanly during burnouts and 360-degree donuts.
       const double k = RHO_MAX / rho;
       zx_ *= k;
       zy_ *= k;
@@ -659,7 +664,7 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     double fxT = 0;
     double fyT = 0;
     // secant stiffness of the tyre curve (force per unit of normalised slip)
-    const double F = rho > 1e-6 ? (mu * N * pacejka(rho)) / rho : mu * N * PAC_B * PAC_C;
+    const double F = rho > 1e-6 ? (mu * N * pacejka(rho, s.pacejkaC)) / rho : mu * N * PAC_B * PAC_C;
     if (rho > 1e-6) {
       fxT = F * sgx;
       fyT = F * sgy;
@@ -670,7 +675,7 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     // shake itself loose from a gently applied brake): remember how strongly
     // the force reacts to the wheel speed, the wheel update divides by it.
     wheelImp[i] = 1 + (((F * tau) / (s.relaxLong * kPeak)) * rad * rad * h) / s.wheelInertia;
-    wh.slipRatio = (zx_ / s.relaxLong);
+    wh.slipRatio = sgx * kPeak;
     wh.slipAngle = jsAtan(zy_ / s.relaxLat);
     wh.skid = clamp((rho - 1) / 1.5, 0, 1) * clamp(jsHypot(vsx, vsy) / 2, 0, 1);
     if (i < 2) frontLat_ += fyT / (mu * N + 1);
@@ -759,6 +764,11 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     if (rpm_ > s.limiterRpm) limiterCut = true;
     else if (rpm_ < s.limiterRpm - 140) limiterCut = false;
     if (limiterCut) thr = 0;
+    // Optional electronic top-speed limiter (e.g., 250 km/h on BMW M5): softly trims throttle near vmax.
+    if (s.topSpeedKmh > 0) {
+      const double capMs = s.topSpeedKmh / 3.6;
+      if (vForward > capMs - 2.0) thr = jsMin(thr, clamp((capMs + 0.4 - vForward) / 2.4, 0.0, 1.0));
+    }
     const double fr = s.engineFriction[0] + s.engineFriction[1] * jsMax(rpm_, 0);
     const double engMul = healthMod ? healthMod->engineTorqueMul : 1.0;
     Te = thr * (torqueAt(rpm_) * engMul + fr) - fr;
@@ -839,6 +849,15 @@ void Vehicle::substep(double h, const DriverInput& inp) {
   engineOmega = we;
 
   // ---- wheel rotation and brakes ----------------------------------------------
+  // Standing burnout / brake-stand line-lock: on rear-drive cars holding throttle and brake at low speed,
+  // full front brake clamp holds the nose while rear hydraulic pressure bleeds off so the rear tyres spin up.
+  double rearBurnoutBleed = 1.0;
+  if (s.rearDrive && !allWheel && gear_ >= 1 && !parkLock) {
+    const double thrGate = clamp((inp.throttle - 0.55) / 0.25, 0.0, 1.0);
+    const double brkGate = clamp((inp.brake - 0.25) / 0.2, 0.0, 1.0);
+    const double spdGate = 1.0 - clamp((std::abs(vForward) - 7.0) / 2.0, 0.0, 1.0);
+    rearBurnoutBleed = 1.0 - 0.98 * thrGate * brkGate * spdGate;
+  }
   bool absActive_ = false;
   for (int i = 0; i < 4; i++) {
     WheelState& wh = w[i];
@@ -849,12 +868,19 @@ void Vehicle::substep(double h, const DriverInput& inp) {
     else if (i == d0 || i == d1) T += (Tc * wheelRatio) / 2;
     // 3.0.0: Mechanical differential lock equalizes spinning vs gripped wheels in mud/snow/off-road
     if (diffLock && (allWheel || i == d0 || i == d1)) {
-      const double targetW = allWheel ? driveOmega : (w[d0].omega + w[d1].omega) * 0.5;
-      T += clamp((targetW - wh.omega) * 420.0, -3200.0, 3200.0);
+      T += clamp((driveOmega - wh.omega) * 420.0, -3200.0, 3200.0);
+    }
+    // Mechanical limited-slip differential (e.g., BMW E39 M5): couples opposite driven wheels
+    // smoothly so both rear tyres spin together under power and in tight 360-degree donuts.
+    // Uses pre-loop `driveOmega` so left/right wheel updates stay exactly symmetric.
+    if (s.lsdLock > 0 && (allWheel || i == d0 || i == d1)) {
+      const double lockEff = clamp(s.lsdLock, 0.0, 1.0);
+      T += clamp((driveOmega - wh.omega) * 240.0 * lockEff, -3200.0 * lockEff, 3200.0 * lockEff);
     }
     wh.omega += (T / Ii) * h;
     const double brkMul = healthMod ? healthMod->brakeMul[static_cast<size_t>(i)] : 1.0;
     double brake = inp.brake * s.brakeTorque * brkMul * (front ? s.brakeBiasFront / 2 : (1 - s.brakeBiasFront) / 2) * absMul[i];
+    if (!front) brake *= rearBurnoutBleed;
     if (!front) brake += inp.handbrake * (s.handbrakeTorque / 2);
     if ((allWheel || i == d0 || i == d1) && parkLock) brake += 6000 * jsMax(1, s.mass / 1375);
     if (brake > 0) {

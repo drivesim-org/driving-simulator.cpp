@@ -3364,5 +3364,20 @@
   "tunSteering": "Direksiyon",
   "tunBumperFront": "Ön tampon",
   "tunBumperRear": "Arka tampon",
-  "tunBumperNone": "Bu araç için henüz başka tampon modellenmedi"
+  "tunBumperNone": "Bu araç için henüz başka tampon modellenmedi",
+  "blog": "Blog",
+  "blogSub": "Progressive Engine ve DriveSim'den motor haberleri ve sürüm notları.",
+  "blogEmpty": "Henüz yayımlanmış makale yok.",
+  "blog.backToList": "Tüm yazılara dön",
+  "blog.minutes": "{n} dk okuma",
+  "blog.fetchError": "Blog yüklenemedi. Bağlantını kontrol edip tekrar dene.",
+  "blog.readMore": "Yazıyı oku",
+  "blog.new": "YENİ",
+  "tunCluster": "Gösterge paneli",
+  "tunClusterSportR36": "Sport R36 (300 km/s)",
+  "tunClusterDigital": "Dijital Kokpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

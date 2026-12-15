@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "tr",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "Progressive Engine tanıtıldı — 1.0.0 Alpha 1 Ocak’ta yayınlanıyor",
+  "summary": "Aralık ayının bitmesine yalnızca iki hafta kaldı. DriveSim’in motoru kendi bağımsız projesine ayrılıyor: Progressive Engine, 1 Ocak’ta 1.0.0 Alpha sürümü ve tanıtım oyunlarıyla geliyor.",
+  "tags": [
+    "Progressive Engine",
+    "Duyuru",
+    "Yol Haritası"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Aralık ayının bitmesine yalnızca iki hafta kaldı — ve bu iki hafta dönüştürücü olacak. Bu süre boyunca DriveSim’i çalıştıran çekirdek motor oyundan ayrılarak kendi bağımsız projesine dönüştürülüyor."
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu projenin artık resmi bir adı var: Progressive Engine. Kendi web sitesi progressiveengine.org adresinde, açık kaynak deposu ise GitHub’da github.com/progressiveengine-org adresinde yer alıyor."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 1 Ocak 2027",
+      "text": "Progressive Engine 1.0.0 Alpha’yı bu iki hafta içinde hazır hale getirmek için tam hızla çalışıyoruz; halka açık yayın tarihi 1 Ocak.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Motorun ilk günden neler yapabildiğini kanıtlamak için 1 Ocak’ta 1.0.0 Alpha sürümüyle birlikte bir veya birkaç tanıtım oyunu yayınlanacak. Bu vitrin oyunları Progressive Engine’in temel güçlü yanlarını öne çıkaracak ve rakip motorlardan hangi alanlarda üstün olduğunu somut olarak gösterecek."
+    },
+    {
+      "type": "heading",
+      "text": "Yeni nesil geliştirme için tasarlandı"
+    },
+    {
+      "type": "paragraph",
+      "text": "1 Ocak yalnızca başlangıç. Progressive Engine, Alpha aşamasının çok ötesinde de aktif olarak geliştirilmeye devam edecek; net bir teknik vizyonla ilerliyoruz:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "LLM-native geliştirme: yapay zeka kodlama ajanları ile insan geliştiricilerin en yüksek verimle birlikte çalışması için tasarlanmış mimari ve dokümantasyon.",
+        "Motor çekirdeğine doğrudan entegre sınıfının en iyisi fizik, grafik ve optimizasyon teknolojileri.",
+        "Tamamen platformlar arası: Web/WebAssembly, Linux, Windows, macOS ve Android."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Aralık bitmeden iki hafta var. Lütfen lansmanı progressiveengine.org üzerinden takip edin, depoları github.com/progressiveengine-org adresinden inceleyin ve 1 Ocak’ı takviminize not edin."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

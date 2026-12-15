@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "hr",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "Predstavljamo Progressive Engine — 1.0.0 Alpha izlazi 1. siječnja",
+  "summary": "Do kraja prosinca preostala su samo dva tjedna. Motor iz DriveSima izdvaja se u vlastiti samostalni projekt: Progressive Engine, čije izdanje 1.0.0 Alpha stiže 1. siječnja uz pokazne igre.",
+  "tags": [
+    "Progressive Engine",
+    "Najava",
+    "Plan razvoja"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Do kraja prosinca preostala su samo dva tjedna — i to će biti presudna dva tjedna. Tijekom njih motor koji pokreće DriveSim izdvaja se iz igre i oblikuje u samostalan projekt."
+    },
+    {
+      "type": "paragraph",
+      "text": "Taj projekt sada ima službeno ime: Progressive Engine. Ima vlastito web sjedište na progressiveengine.org i vlastiti open-source dom na GitHubu na github.com/progressiveengine-org."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 1. siječnja 2027.",
+      "text": "Radimo punom parom kako bi Progressive Engine 1.0.0 Alpha bio spreman u ova dva tjedna, s javnim izdanjem zakazanim za 1. siječnja.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Kako bi se već prvog dana pokazalo što motor može, uz izdanje 1.0.0 Alpha 1. siječnja izlazi jedna ili više pokaznih igara. One ističu glavne prednosti Progressive Enginea i pokazuju gdje nadmašuje konkurentske motore."
+    },
+    {
+      "type": "heading",
+      "text": "Stvoren za novu generaciju razvoja"
+    },
+    {
+      "type": "paragraph",
+      "text": "1. siječnja samo je početak. Progressive Engine nastavit će se aktivno razvijati daleko nakon Alpha faze, prema jasnoj tehničkoj viziji:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "LLM-native razvoj: arhitektura i dokumentacija osmišljeni za najbolju suradnju AI agenata za kodiranje i ljudskih programera.",
+        "Vrhunske tehnologije fizike, grafike i optimizacije ugrađene izravno u jezgru motora.",
+        "Potpuno višeplatformski: Web/WebAssembly, Linux, Windows, macOS i Android."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Preostala su dva tjedna do kraja prosinca. Pratite lansiranje na progressiveengine.org i pogledajte repozitorije na github.com/progressiveengine-org — i zapišite 1. siječnja u kalendar."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

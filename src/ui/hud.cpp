@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "core/js.h"
 #include "game/netstats.h"
@@ -40,6 +41,47 @@ static const std::unordered_map<std::string, std::string> ICON = {
 static std::string iconOf(const std::string& key) {
   const auto it = ICON.find(key);
   return it == ICON.end() ? std::string() : it->second;
+}
+
+/** 3.0.0: true when `s` is a valid #rrggbb or #rgb canvas colour. */
+static bool hudPaintValid(const std::string& s) {
+  if (s.size() != 7 && s.size() != 4) return false;
+  if (s[0] != '#') return false;
+  for (size_t i = 1; i < s.size(); i++) {
+    const char ch = s[i];
+    const bool hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+    if (!hex) return false;
+  }
+  return true;
+}
+
+/** 3.0.0: paint colour or a vivid fallback picked by index (for legacy snapshots without paint). */
+static std::string hudPaintColor(const std::string& paint, size_t idx) {
+  if (hudPaintValid(paint)) return paint;
+  static const char* const FALLBACK[] = {"#38b6ff", "#ff5a36", "#4cd964", "#ffb020", "#b06cff", "#ff4fa8"};
+  return FALLBACK[idx % (sizeof(FALLBACK) / sizeof(FALLBACK[0]))];
+}
+
+/** 3.0.0: truncate a nickname to `maxChars` UTF-8 code points (adds ".." when clipped). */
+static std::string hudClipName(const std::string& name, size_t maxChars) {
+  size_t chars = 0, i = 0;
+  while (i < name.size()) {
+    const unsigned char c = static_cast<unsigned char>(name[i]);
+    const size_t len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+    if (chars >= maxChars) return name.substr(0, i) + "..";
+    i += std::min(len, name.size() - i);
+    chars++;
+  }
+  return name;
+}
+
+/** 3.0.0: "350 m" / "1.2 km" for off-radar minimap pointers. */
+static std::string hudDistText(double metres) {
+  if (!std::isfinite(metres) || metres < 0) return "";
+  if (metres < 1000.0) return std::to_string(std::max(1L, std::lround(metres))) + " m";
+  char buf[32];
+  std::snprintf(buf, sizeof buf, "%.1f km", metres / 1000.0);
+  return buf;
 }
 
 namespace hudParts {
@@ -435,6 +477,51 @@ El Hud::buildHud() {
   wreckBtn.type("button");
   wreckBtn.hidden(true);
   wreckBtn.onclick([this] { onNewVehicle(); });
+  // 3.0.0: in-drive multiplayer quick-emote bar (hidden until a session is active)
+  onlineBar = el("div", "online-quickchat");
+  onlineBar.hidden(true);
+  onlineBar.style("position", "fixed");
+  onlineBar.style("left", "50%");
+  onlineBar.style("bottom", "18px");
+  onlineBar.style("transform", "translateX(-50%)");
+  onlineBar.style("display", "none");
+  onlineBar.style("gap", "6px");
+  onlineBar.style("flexWrap", "wrap");
+  onlineBar.style("justifyContent", "center");
+  onlineBar.style("pointerEvents", "auto");
+  onlineBar.style("zIndex", "12");
+  for (const char* emote : {"Hi!", "Follow me!", "Drift!", "Race?", "Nice!", "Wait up!"}) {
+    const std::string etext(emote);
+    El b = el("button", "btn ghost small online-emote", etext);
+    b.type("button");
+    b.onclick([this, etext](dom::Event& e) {
+      e.stopPropagation();
+      if (onOnlineEmote) {
+        const std::function<void(const std::string&)> fn = onOnlineEmote;
+        fn(etext);
+      }
+    });
+    onlineBar.append(b);
+  }
+  // 3.0.0: live racing / drift leaderboard card (top-right, hidden when not racing)
+  raceBoard = el("div", "race-board");
+  raceBoard.hidden(true);
+  raceBoard.style("position", "fixed");
+  raceBoard.style("top", "12px");
+  raceBoard.style("right", "14px");
+  raceBoard.style("minWidth", "185px");
+  raceBoard.style("maxWidth", "255px");
+  raceBoard.style("padding", "8px 10px");
+  raceBoard.style("borderRadius", "10px");
+  raceBoard.style("border", "1.5px solid rgba(54,184,255,0.45)");
+  raceBoard.style("background", "rgba(10,16,26,0.82)");
+  raceBoard.style("boxShadow", "0 6px 18px rgba(0,0,0,0.42)");
+  raceBoard.style("color", "#e8f2ff");
+  raceBoard.style("fontSize", "12px");
+  raceBoard.style("lineHeight", "1.35");
+  raceBoard.style("pointerEvents", "none");
+  raceBoard.style("zIndex", "12");
+  raceBoard.style("display", "none");
   // 2.7.0: semi-autopilot live status badge (click toggles semi-autopilot via F7 handler)
   semiAutoBox = el("button", "clock-badge semi-auto-badge");
   semiAutoBox.type("button");
@@ -500,7 +587,7 @@ El Hud::buildHud() {
   });
   // (while the autopilot drives by itself: a stop to take over)
   fpsBox.hidden(true);
-  h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, semiAutoBox, semiAutoRadarBox, drivetrainBox, wreckBtn);
+  h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, semiAutoBox, semiAutoRadarBox, drivetrainBox, wreckBtn, onlineBar, raceBoard);
   // full screen and hiding the display, in the top middle (ui/viewbuttons.ts)
   if (!view) {
     view = viewButtons(root, [this](const std::string& k) { return t(k); });
@@ -599,6 +686,13 @@ void Hud::setWrecked(bool on) {
   if (!wreckBtn) return;
   wreckBtn.hidden(!on);
   wreckBtn.textContent("🚗 " + t("newVehicle"));
+}
+
+void Hud::setOnlineActive(bool on) {
+  if (!onlineBar) return;
+  onlineBarShown = on;
+  onlineBar.hidden(!on);
+  onlineBar.style("display", on ? "flex" : "none");
 }
 
 void Hud::setFps(double fps, double tris) {
@@ -827,6 +921,52 @@ void Hud::update(const HudState& s, double now) {
       turnableNow = s.turnable;
       turnBtn.disabled(!s.turnable);
     }
+    // 3.0.0: in-drive multiplayer quick-emote bar visibility
+    if (s.onlineActive != onlineBarShown) setOnlineActive(s.onlineActive);
+    // 3.0.0: live racing / drift leaderboard card
+    if (raceBoard) {
+      const bool showRace = s.raceActive && !s.raceStandings.empty();
+      raceBoard.hidden(!showRace);
+      raceBoard.style("display", showRace ? "block" : "none");
+      if (showRace) {
+        std::string key = s.raceDrift ? "D|" : "C|";
+        for (size_t i = 0; i < s.raceStandings.size(); i++) {
+          const HudState::RaceStandingItem& r = s.raceStandings[i];
+          key += std::to_string(i) + ":" + r.name + ":" + (r.isPlayer ? "1" : "0") + ":" + (r.isRemote ? "1" : "0") + ":" + std::to_string(r.lap) + ":" +
+                 toFixed(r.metric, 1) + ":" + r.deltaText + ";";
+        }
+        if (key != raceBoardKey) {
+          raceBoardKey = key;
+          raceBoard.replaceChildren();
+          El head = el("div", "race-board-head");
+          head.style("fontSize", "11px");
+          head.style("fontWeight", "700");
+          head.style("letterSpacing", "0.04em");
+          head.style("color", "#7fd4ff");
+          head.style("marginBottom", "4px");
+          head.textContent(s.raceDrift ? "DRIFT STANDINGS" : "RACE STANDINGS");
+          raceBoard.append(head);
+          const size_t rows = std::min<size_t>(s.raceStandings.size(), 8);
+          for (size_t i = 0; i < rows; i++) {
+            const HudState::RaceStandingItem& r = s.raceStandings[i];
+            El rowEl = el("div", r.isPlayer ? "race-row me" : "race-row");
+            rowEl.style("display", "flex");
+            rowEl.style("justifyContent", "space-between");
+            rowEl.style("gap", "8px");
+            rowEl.style("padding", "1px 0");
+            rowEl.style("fontWeight", r.isPlayer ? "700" : "500");
+            rowEl.style("color", r.isPlayer ? "#ffe266" : r.isRemote ? "#9fe0ff" : "#e8f2ff");
+            std::string left = std::to_string(i + 1) + ". " + hudClipName(r.name.empty() ? std::string("?") : r.name, 13);
+            std::string right;
+            if (s.raceDrift) right = std::to_string(static_cast<long long>(std::lround(r.metric))) + " pts";
+            else right = "L" + std::to_string(std::max(1, r.lap));
+            if (!r.deltaText.empty()) right += " " + r.deltaText;
+            rowEl.append(el("span", "", left), el("span", "", right));
+            raceBoard.append(rowEl);
+          }
+        }
+      }
+    }
     if (mode == "touch") {
       // the buttons show what is switched on
       auto on = [this](const std::string& code, bool v) {
@@ -1005,6 +1145,127 @@ void Hud::drawMap(const HudState& s, const Canvas& c, double zoom) {
     }
   }
   // --- end 2.6 lane c ---
+  // 3.0.0: remote players on the minimap (paint-coloured arrows + nicknames) and off-radar border chevrons
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  {
+    const double markCx = W / 2.0;
+    const double markCy = Hh / 2.0;
+    const double radarR = std::min(W, Hh) * 0.48;
+    const double edgeR = radarR - 4.0;
+    const double cs = std::cos(s.yaw);
+    const double sn = std::sin(s.yaw);
+    for (size_t i = 0; i < s.remotePlayers.size(); i++) {
+      const HudState::RemotePlayer& rp = s.remotePlayers[i];
+      if (!std::isfinite(rp.x) || !std::isfinite(rp.z)) continue;
+      const std::string col = hudPaintColor(rp.paint, i);
+      const double dx = rp.x - mx;
+      const double dz = rp.z - mz;
+      const double sx = W / 2.0 + (dx * cs - dz * sn) * scale;
+      const double sy = cy + (dx * sn + dz * cs) * scale;
+      const double dist = std::hypot(rp.x - s.x, rp.z - s.z);
+      const double fromCenter = std::hypot(sx - markCx, sy - markCy);
+      if (fromCenter <= radarR - 2.0) {
+        // Inside the radar: crisp directional car arrow in the player's paint colour + white halo
+        g.save();
+        g.translate(sx, sy);
+        g.rotate(s.yaw - rp.yaw);
+        g.fillStyle(col);
+        g.strokeStyle("rgba(10, 16, 24, 0.95)");
+        g.lineWidth(3.0);
+        g.beginPath();
+        g.moveTo(0, -7.5);
+        g.lineTo(4.8, 5.8);
+        g.lineTo(0, 2.8);
+        g.lineTo(-4.8, 5.8);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.strokeStyle("#ffffff");
+        g.lineWidth(1.4);
+        g.beginPath();
+        g.moveTo(0, -7.5);
+        g.lineTo(4.8, 5.8);
+        g.lineTo(0, 2.8);
+        g.lineTo(-4.8, 5.8);
+        g.closePath();
+        g.stroke();
+        g.restore();
+        if (!rp.name.empty() && dist < 500.0) {
+          const std::string nm = hudClipName(rp.name, 9);
+          g.save();
+          g.font("700 9px system-ui, sans-serif");
+          g.textAlign("left");
+          g.textBaseline("middle");
+          g.lineWidth(2.6);
+          g.strokeStyle("rgba(8, 14, 22, 0.92)");
+          g.strokeText(nm, sx + 6.0, sy - 5.0);
+          g.fillStyle("#ffffff");
+          g.fillText(nm, sx + 6.0, sy - 5.0);
+          g.restore();
+        }
+      } else {
+        // Off the edge of the minimap: directional border chevron + live distance label
+        double ux = sx - markCx;
+        double uy = sy - markCy;
+        const double len = std::hypot(ux, uy);
+        if (len < 1e-3) {
+          ux = 0;
+          uy = -1;
+        } else {
+          ux /= len;
+          uy /= len;
+        }
+        const double px = markCx + ux * edgeR;
+        const double py = markCy + uy * edgeR;
+        const double ang = std::atan2(uy, ux);
+        g.save();
+        g.translate(px, py);
+        g.rotate(ang);
+        g.fillStyle(col);
+        g.strokeStyle("#ffffff");
+        g.lineWidth(1.8);
+        g.beginPath();
+        g.moveTo(7.5, 0);
+        g.lineTo(-4.5, -5.2);
+        g.lineTo(-1.5, 0);
+        g.lineTo(-4.5, 5.2);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+        const std::string label = hudDistText(dist);
+        if (!label.empty()) {
+          const double lx = markCx + ux * (edgeR - 17.0);
+          const double ly = markCy + uy * (edgeR - 17.0);
+          g.save();
+          g.font("700 9px system-ui, sans-serif");
+          g.textAlign("center");
+          g.textBaseline("middle");
+          g.lineWidth(2.6);
+          g.strokeStyle("rgba(8, 14, 22, 0.94)");
+          g.strokeText(label, lx, ly);
+          g.fillStyle("#ffffff");
+          g.fillText(label, lx, ly);
+          g.restore();
+        }
+        if (!rp.name.empty()) {
+          const std::string nm = hudClipName(rp.name, 8);
+          const double nx = markCx + ux * std::max(4.0, edgeR - 30.0);
+          const double ny = markCy + uy * std::max(4.0, edgeR - 30.0);
+          g.save();
+          g.font("700 9px system-ui, sans-serif");
+          g.textAlign("center");
+          g.textBaseline("middle");
+          g.lineWidth(2.6);
+          g.strokeStyle("rgba(8, 14, 22, 0.94)");
+          g.strokeText(nm, nx, ny);
+          g.fillStyle(col);
+          g.fillText(nm, nx, ny);
+          g.restore();
+        }
+      }
+    }
+  }
   // the car (off the middle while the map is looked round on)
   g.setTransform(1, 0, 0, 1, 0, 0);
   const double cs = std::cos(s.yaw);

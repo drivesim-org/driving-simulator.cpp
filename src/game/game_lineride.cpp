@@ -261,22 +261,36 @@ bool Game::clockToLine(const LineRideRequest& req) {
   }
   TransitSource* src = transitData();
   const Timetable* tt = src ? src->timetable() : nullptr;
-  if (!src || !tt || lesson || replay || (state != "map" && state != "drive" && state != "pause")) return false;
+  if (!src || !tt || lesson || replay || (state != "map" && state != "drive" && state != "pause")) {
+    if (hud) hud->message(tr("cam.ride.none", settings.lang));
+    return false;
+  }
   const std::optional<RideLeg> leg = planRide(*tt, req, gameNow());
-  if (!leg) return false;
+  if (!leg) {
+    if (hud) hud->message(tr("cam.ride.none", settings.lang));
+    return false;
+  }
   if (gameClock.rate() != 1) gameClock.setRate(1);
   // (half a minute before it leaves: the vehicle is on its way to the stop, or standing at it)
   const double moment = leg->momentAt(req.from);
   gameClock.set(moment - 30000);
   clockJumped();
-  if (state == "map") closeMap();
-  const DateFields f = plat::localFields(moment);
+  if (state == "map") {
+    // (close straight to live drive even when opened from pause so the jumped clock, sun and toast are active)
+    mapFrom = "drive";
+    closeMap();
+  } else if (state == "pause") {
+    resume();
+  }
+  // (service time in Europe/Berlin: matches timetable departures regardless of host timezone)
+  const ServiceTime st = serviceTime(moment);
+  const int sec = ((static_cast<int>(std::floor(st.s)) % 86400) + 86400) % 86400;
   char hhmm[16];
-  std::snprintf(hhmm, sizeof hhmm, "%02d:%02d", static_cast<int>(f.hours), static_cast<int>(f.minutes));
+  std::snprintf(hhmm, sizeof hhmm, "%02d:%02d", sec / 3600, (sec % 3600) / 60);
   const std::string stop = req.pattern && req.from >= 0 && static_cast<size_t>(req.from) < req.pattern->stops.size()
                                ? req.pattern->stops[static_cast<size_t>(req.from)]
                                : std::string();
-  hud->message(tr("cam.ride.clockSet", settings.lang, {{"time", std::string(hhmm)}, {"ref", req.ref}, {"stop", stop}}));
+  if (hud) hud->message(tr("cam.ride.clockSet", settings.lang, {{"time", std::string(hhmm)}, {"ref", req.ref}, {"stop", stop}}));
   return true;
 }
 

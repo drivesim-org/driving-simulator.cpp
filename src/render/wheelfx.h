@@ -66,6 +66,8 @@ class WheelFx {
     bool hard = true;
     /** Standing water depth at this wheel (m); > `0.01 m` mutes `WheelFx` in favour of `Wading::spray`. */
     double water = 0;
+    /** Longitudinal wheel slip speed `|omega * radius - vLong|` (m/s); drives thick burnout/donut plumes. */
+    double slipSpeed = 0;
   };
   /** Per-frame vehicle motion and weather inputs driving emission across all 4 wheels. */
   struct Input {

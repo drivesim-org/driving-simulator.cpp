@@ -39,13 +39,19 @@ double lockFor(const SteerFeel& f, double lateral, double speed) {
   // (off: the full lock stays available at every speed – the vehicle's own limits still hold,
   //  the speed-gentling of a road car is simply not applied; settings: speedGentle, issue #4 item 9)
   if (!f.speedGentle) return 1;
-  return clamp((lateral * f.lateral * f.wheelbase) / (jsMax(speed * speed, 1) * f.maxWheelAngle), 0.003, 1);
+  const double v2 = jsMax(speed * speed, 1.0);
+  // Exact bicycle-model steer angle (atan of the lateral acceleration ratio) rather than its
+  // small-angle linearisation: accurate in tight town turns and stays smooth at 180+ km/h.
+  const double delta = std::atan((lateral * f.lateral * f.wheelbase) / v2);
+  return clamp(delta / f.maxWheelAngle, 0.003, 1);
 }
 
 double analogSteer(const SteerFeel& f, double cur, double want, double speed, double dt, double quick) {
   // (the sensitivity scales the lock for every input: keys, the steering bar and a gamepad's stick – issue #4 item 8)
   const double limit = clamp(lockFor(f, ANALOG_LATERAL, std::abs(speed)) * f.sens, 0.003, 1);
-  return approach(cur, want * limit, dt * jsMin(jsMax(quick * limit, 0.05), f.rate));
+  // Keep a usable floor on the steering rate at speed so small high-speed corrections
+  // and counter-steers stay crisp instead of collapsing with the tiny lock allowance.
+  return approach(cur, want * limit, dt * jsMin(jsMax(quick * limit, 0.6), f.rate));
 }
 
 double keySteer(const SteerFeel& f, double cur, double target, double speed, double selfAlign, double dt) {
@@ -54,9 +60,11 @@ double keySteer(const SteerFeel& f, double cur, double target, double speed, dou
   //  lock itself is still capped at 1 – a sharper feel never asks past full lock)
   const double limit = clamp(lockFor(f, keyLateral(absSpeed), absSpeed) * f.sens, 0.003, 1);
   if (target != 0) {
-    const double rate = jsMin(limit * (1.2 + 1.3 * (1 - limit)), f.rate);
+    // Wind the lock on in roughly a quarter of a second at every speed; a heavy
+    // vehicle's slow steering wheel (f.rate) still bounds the motion below that.
+    const double rate = jsMin(std::max(limit / 0.26, 0.45), f.rate);
     // counter-steering is quicker than winding on more lock
-    if (jsSign(cur) == -target) cur = approach(cur, 0, dt * jsMin(jsMax(1.6 * limit, std::abs(cur) * 4), f.rate * 1.3));
+    if (jsSign(cur) == -target) cur = approach(cur, 0, dt * jsMin(std::max(limit / 0.15, 1.2), f.rate * 1.4));
     return approach(cur, target * limit, dt * rate);
   }
   const double centring = clamp(absSpeed / 6, 0, 1) * jsMax((1.4 + std::abs(selfAlign) * 2.5) * jsMax(limit, 0.15), std::abs(cur) * 3);

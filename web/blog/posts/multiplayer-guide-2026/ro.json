@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "ro",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "Ghid multiplayer DriveSim 3.0.0 — Drifturi în tandem, harta live și tot ce puteți face împreună",
+  "summary": "De la alegerea numelui și conectarea la drivesim.org cu un singur clic până la vopsea 3D, tuning, fum de anvelope și claxon live, urmărirea pe minimapă și BigMap, bule de emoții plutitoare și curse în tandem pe Nürburgring și la ZOB Baunatal — tot ce puteți face împreună în DriveSim 3.0.0.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Multiplayer",
+    "Ghid"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 transformă condusul liber într-un teren comun de joacă multiplayer. Fie că vreți să vă plimbați prin Baunatal, să faceți drifturi în tandem la ZOB Baunatal sau să vă luptați roată lângă roată pe Nürburgring, fiecare sesiune rulează în timp real prin WebSocket și este complet compatibilă cu serverul oficial drivesim.org și cu propriul dvs. server DriveSim."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Porniți la drum împreună pe drivesim.org",
+      "text": "Conectați-vă cu un singur clic la serverul oficial drivesim.org, găzduiți o cameră de până la 16 jucători sau intrați în orice sesiune deschisă printr-un link de invitație ?join=<CODE> ca oaspete — fără înregistrare.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Alegerea numelui și conectarea la server"
+    },
+    {
+      "type": "paragraph",
+      "text": "Intrarea într-o sesiune durează câteva secunde. Deschideți Setări → Cont / server sau panoul Joacă împreună pentru a vă conecta la serverul oficial drivesim.org cu presetarea într-un clic sau introduceți adresa propriului server."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Autentificați-vă cu contul pentru a crea și găzdui camere sau alăturați-vă oricărei camere deschise ca oaspete — pur și simplu tastați numele afișat (Unicode complet, inclusiv chirilic, este acceptat!) și apăsați Intră.",
+        "Distribuiți un link de invitație ?join=<CODE> într-un clic sau un cod de cameră de 6 caractere prietenilor; pot intra direct din link sau pot lipi codul în Joacă împreună.",
+        "Răsfoiți sesiunile publice sau găzduiți propria cameră de până la 16 jucători, alegeți dacă oaspeții au voie să intre și copiați linkul de invitație cu un clic."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Sincronizare 3D în timp real și interacțiuni vizuale"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ceilalți jucători nu sunt cutii fantomă — apar în 3D complet exact așa cum i-ați personalizat, cu reacții vizuale și sonore live."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Model și caroserie reale, culoare personalizată a vopselei și accente de tuning 3D — eleroane, aripi widebody, difuzoare, evacuare cvadruplă și suspensie coborâtă se văd pe mașina fiecărui prieten.",
+        "Lumini exterioare funcționale: faze scurte și lungi, stopuri, marșarier, semnalizatoare și avarii, plus claxoane audibile când cineva claxonează la mai puțin de 120 m.",
+        "Norii de fum de la anvelope în timp real în drift și burnout, plăcuțe 3D plutitoare cu numele și bule de vorbire deasupra fiecărui vehicul.",
+        "Coborâți din mașină și mergeți pe jos — prietenii vă văd și avatarul de pieton în direct, iar ușile sincronizate se deschid pentru toți cei din cameră."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Găsirea prietenilor pe minimapă și BigMap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nu pierdeți niciodată convoiul din vedere pe hartă, indiferent dacă prietenii sunt chiar lângă voi sau la câțiva kilometri."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Fiecare jucător din cameră apare pe minimapa HUD ca o săgeată direcțională în culoarea vopselei cu numele lui; când cineva este în afara razei radarului, chevronurile direcționale de pe margine arată direcția și distanța live.",
+        "Deschideți harta mare 2D (BigMap) pentru a vedea toți jucătorii de pe toată harta cu etichete clare de nume și faceți clic pe orice jucător pentru a vă teleporta direct lângă el în 1 clic — sau folosiți \"Mergi la jucător\" în timpul condusului fără a părăsi condusul liber."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Distracție socială, emoții rapide și curse împreună"
+    },
+    {
+      "type": "paragraph",
+      "text": "Să rămâneți în contact pe șosea e foarte simplu, de la strigăte rapide la semafor până la curse online complete și dueluri de drift în tandem."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Trimiteți chat text în orice alfabet sau atingeți emoțiile rapide într-un clic — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — direct din bara de condus ca să apară ca bule plutitoare deasupra mașinii voastre.",
+        "Faceți curse pe Nürburgring sau drifturi în tandem la ZOB Baunatal împreună cu prietenii, în timp ce clasamentul live de curse și drift arată pozițiile, tururile, diferențele de timp și punctele de drift direct în HUD."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Gata să conduceți împreună? Actualizați la DriveSim 3.0.0, conectați-vă la drivesim.org, alegeți-vă numele și invitați-vă prietenii chiar în seara asta la un drift în tandem sau un sprint pe Nürburgring."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

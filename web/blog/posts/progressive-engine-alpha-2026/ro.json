@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "ro",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "Prezentăm Progressive Engine — 1.0.0 Alpha apare pe 1 ianuarie",
+  "summary": "Mai sunt doar două săptămâni până la finalul lunii decembrie. Motorul din DriveSim este extras într-un proiect independent: Progressive Engine, lansat în 1.0.0 Alpha pe 1 ianuarie alături de jocuri demonstrative.",
+  "tags": [
+    "Progressive Engine",
+    "Anunț",
+    "Foaie de parcurs"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Mai sunt doar două săptămâni până la finalul lunii decembrie — și vor fi două săptămâni hotărâtoare. În acest interval, motorul care alimentează DriveSim este extras din joc pentru a deveni un proiect autonom."
+    },
+    {
+      "type": "paragraph",
+      "text": "Proiectul are acum un nume oficial: Progressive Engine. Are propriul site la progressiveengine.org și propria casă open-source pe GitHub la github.com/progressiveengine-org."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 1 ianuarie 2027",
+      "text": "Lucrăm la capacitate maximă pentru ca Progressive Engine 1.0.0 Alpha să fie gata în aceste două săptămâni, cu lansarea publică stabilită pe 1 ianuarie.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Pentru a arăta încă din prima zi ce poate face motorul, unul sau mai multe jocuri demonstrative vor fi lansate odată cu versiunea 1.0.0 Alpha pe 1 ianuarie. Aceste titluri pun în valoare punctele forte majore ale Progressive Engine și arată concret unde depășește motoarele concurente."
+    },
+    {
+      "type": "heading",
+      "text": "Construit pentru următoarea generație de dezvoltare"
+    },
+    {
+      "type": "paragraph",
+      "text": "1 ianuarie este doar începutul. Progressive Engine va continua să fie dezvoltat activ mult după etapa Alpha, urmând o viziune tehnică clară:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "Dezvoltare LLM-native: arhitectură și documentație gândite pentru ca agenții de programare AI și dezvoltatorii umani să conlucreze la eficiență maximă.",
+        "Tehnologii de vârf în fizică, grafică și optimizare integrate direct în nucleul motorului.",
+        "Complet multiplatformă: Web/WebAssembly, Linux, Windows, macOS și Android."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Au rămas două săptămâni până la finalul lui decembrie. Urmărește lansarea pe progressiveengine.org și explorează depozitele pe github.com/progressiveengine-org — și notează 1 ianuarie în calendar."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

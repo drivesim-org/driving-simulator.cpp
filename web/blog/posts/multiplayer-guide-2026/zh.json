@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "zh",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "DriveSim 3.0.0 多人联机指南 — 双车漂移、实时地图与所有可一起畅玩的玩法",
+  "summary": "从挑选昵称与一键连接 drivesim.org，到实时 3D 涂装、改装套件、漂移轮胎烟雾与喇叭声、小地图与 2D 大地图（BigMap）追踪、悬浮表情气泡，以及纽博格林和 ZOB Baunatal 双车漂移与竞速——尽在 DriveSim 3.0.0 多人联机指南。",
+  "tags": [
+    "DriveSim 3.0.0",
+    "多人联机",
+    "指南"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 将开放世界驾驶变成了共享的多人乐园。无论你想和好友漫游 Baunatal、在 ZOB Baunatal 并肩双车漂移，还是在纽博格林轮对轮激烈竞速，所有会话都通过 WebSocket 实时同步，完全兼容官方 drivesim.org 服务器以及你自建的 DriveSim 服务器。"
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "在 drivesim.org 上一键一起出发",
+      "text": "一键连接官方 drivesim.org 服务器，主持最多 16 名玩家的房间，或作为访客通过 ?join=<CODE> 邀请链接直接加入任意开放房间——无需注册。",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "选择昵称并加入服务器"
+    },
+    {
+      "type": "paragraph",
+      "text": "进入房间只需几秒钟。打开“设置 → 账户 / 服务器”或“一起玩”面板，使用一键预设连接官方 drivesim.org 服务器，或输入你自己的服务器地址。"
+    },
+    {
+      "type": "list",
+      "items": [
+        "登录账户即可创建和主持房间，或作为访客直接加入任意开放房间——只需输入自定义显示昵称（完整支持 Unicode，包括西里尔字母！）并点击“加入”。",
+        "分享一键邀请链接 ?join=<CODE> 或 6 位房间代码给好友；他们可以直接点击链接进入，或把代码粘贴到“一起玩”中。",
+        "浏览公开会话，或主持最多 16 名玩家的专属房间，设置是否允许访客加入，并一键复制邀请链接。"
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "实时 3D 同步与视觉互动"
+    },
+    {
+      "type": "paragraph",
+      "text": "其他玩家不再是灰色替身——他们会带着你定制的全套外观以完整 3D 形式实时出现，并伴随即时的视觉与声音反馈。"
+    },
+    {
+      "type": "list",
+      "items": [
+        "真实车辆型号与车身、自定义涂装颜色以及 3D 改装套件——尾翼、宽体轮眉（widebody）、扩散器、四出排气和低趴悬挂都会显示在每位好友的车上。",
+        "可用的外部灯光：前大灯、刹车灯、倒车灯、转向灯和双闪警示灯；当有人在 120 米以内按喇叭时，也能清晰听到喇叭声。",
+        "漂移和烧胎时的实时轮胎烟雾、悬浮 3D 名牌以及车顶上方的对话气泡。",
+        "下车步行——好友同样能实时看到你的行人化身，房间内同步的门也会为所有人打开。"
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "在小地图与 2D 大地图（BigMap）上寻找好友"
+    },
+    {
+      "type": "paragraph",
+      "text": "无论好友就在身旁还是相隔数公里，都能在地图上随时掌握车队位置。"
+    },
+    {
+      "type": "list",
+      "items": [
+        "房间内每位玩家都会以涂装颜色的方向箭头加昵称显示在你的 HUD 小地图上；当有人超出雷达范围时，边缘的方向箭头（chevrons）会显示其方位和实时距离。",
+        "打开 2D 大地图（BigMap）即可查看全图所有玩家并带有清晰的名牌；点击任意玩家即可 1 键直接传送到其身边——或者驾驶途中直接使用“前往玩家附近”，无需退出自由驾驶。"
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "社交乐趣、快捷表情与一起竞速"
+    },
+    {
+      "type": "paragraph",
+      "text": "在路上保持联络轻而易举，从红灯前的简短打招呼到完整的线上竞速和双车漂移对决都唾手可得。"
+    },
+    {
+      "type": "list",
+      "items": [
+        "用任意文字发送聊天，或在驾驶栏点击 1 键快捷表情——Hi!、Follow me!、Drift!、Race?、Nice!、Wait up!——直接以悬浮对话气泡的形式弹出在你的车顶上。",
+        "和好友一起挑战纽博格林赛道竞速，或在 ZOB Baunatal 进行双车漂移；实时竞速与漂移排行榜会让名次、圈数、时间差和漂移积分常驻 HUD。"
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "准备好一起上路了吗？更新到 DriveSim 3.0.0，连接 drivesim.org，选好昵称，今晚就邀上好友来一场双车漂移或纽博格林冲刺吧。"
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

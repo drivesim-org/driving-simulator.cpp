@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "en",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "DriveSim 3.0.0 Multiplayer Guide — Tandem Drifts, Live Map & Everything You Can Do Together",
+  "summary": "From picking your nickname and joining drivesim.org in one click to live 3D paint, tuning, drift smoke and horns, minimap & BigMap tracking, floating emote bubbles, and tandem racing on Nürburgring and ZOB Baunatal — here is everything you can do together in DriveSim 3.0.0.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Multiplayer",
+    "Guide"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 turns open-world driving into a shared multiplayer playground. Whether you want to cruise through Baunatal, line up tandem drifts at ZOB Baunatal, or battle wheel-to-wheel on the Nürburgring, every session runs in real time over WebSocket — fully compatible with the official drivesim.org server and any self-hosted DriveSim server."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Jump In Together on drivesim.org",
+      "text": "Connect to the official drivesim.org server with one click, host a room of up to 16 players, or drop into any open session with a ?join=<CODE> invite link as a guest — no registration required.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Choosing Your Nickname & Joining a Server"
+    },
+    {
+      "type": "paragraph",
+      "text": "Getting into a session takes seconds. Open Settings → Account / server or the Play together panel to connect to the official drivesim.org server using the one-click preset, or enter your own server address."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Sign in with your account to host and create rooms, or join any open room as a guest — simply type your custom display nickname (full Unicode, including Cyrillic, is supported!) and hit Join.",
+        "Share a 1-click ?join=<CODE> invite link or a 6-character room code with friends; they can join straight from the link or paste the code into Play together.",
+        "Browse public sessions or host your own room with up to 16 players, choose whether guests may join, and copy the invite link in a single click."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Real-Time 3D Sync & Visual Interactions"
+    },
+    {
+      "type": "paragraph",
+      "text": "Other players are not ghost boxes — they appear in full 3D just as you customized them, with live visual and audio feedback all around you."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Actual vehicle model and body, custom paint color, and 3D tuning accents — spoilers, widebody arches, diffusers, quad exhausts, and lowered suspension show up on every friend’s car.",
+        "Working exterior lights: headlights, brake lights, reverse lights, turn indicators, and hazard flashers, plus audible horn honks when someone honks within 120 m.",
+        "Live tire smoke plumes during drifts and burnouts, floating 3D nameplates, and speech bubbles above every vehicle.",
+        "Step out of your car and walk on foot — your friends see your pedestrian avatar live in real time too, and synced doors open for everyone in the room."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Finding Friends on the Minimap & BigMap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Never lose sight of your convoy across the map, whether your friends are right beside you or kilometres away."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Every player in the room appears on your HUD minimap as a paint-colored directional arrow with their nickname; when someone is beyond radar range, directional off-radar edge chevrons show their bearing and live distance.",
+        "Open the 2D BigMap to see all players across the whole map with clear name badges, and click any player to Teleport straight to them in 1 click — or jump to a friend with \"Go near player\" right from driving without leaving free roam."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Social Fun, Quick Emotes & Racing Together"
+    },
+    {
+      "type": "paragraph",
+      "text": "Staying connected on the road is effortless, from quick callouts at traffic lights to full-on online races and tandem drift battles."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Send text chat in any script or tap 1-click quick emotes — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — right from the in-drive bar so they pop up as floating speech bubbles over your car.",
+        "Race the Nürburgring or tandem-drift ZOB Baunatal together with friends while the live race & drift standings leaderboard keeps positions, laps, time gaps, and drift points visible right in the HUD."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Ready to drive together? Update to DriveSim 3.0.0, connect to drivesim.org, pick your nickname, and invite your friends for a tandem drift or Nürburgring sprint tonight."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

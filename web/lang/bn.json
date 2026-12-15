@@ -3364,5 +3364,20 @@
   "tunSteering": "স্টিয়ারিং হুইল",
   "tunBumperFront": "সামনের বাম্পার",
   "tunBumperRear": "পেছনের বাম্পার",
-  "tunBumperNone": "এই গাড়ির জন্য এখনও অন্য কোনো বাম্পার মডেল করা হয়নি"
+  "tunBumperNone": "এই গাড়ির জন্য এখনও অন্য কোনো বাম্পার মডেল করা হয়নি",
+  "blog": "ব্লগ",
+  "blogSub": "Progressive Engine ও DriveSim থেকে ইঞ্জিন সংবাদ এবং রিলিজ নোট।",
+  "blogEmpty": "এখনও কোনো নিবন্ধ প্রকাশিত হয়নি।",
+  "blog.backToList": "সব নিবন্ধে ফিরে যান",
+  "blog.minutes": "{n} মিনিট পাঠ",
+  "blog.fetchError": "ব্লগ লোড করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+  "blog.readMore": "নিবন্ধ পড়ুন",
+  "blog.new": "নতুন",
+  "tunCluster": "ইনস্ট্রুমেন্ট ক্লাস্টার",
+  "tunClusterSportR36": "স্পোর্ট R36 (300 কিমি/ঘণ্টা)",
+  "tunClusterDigital": "ডিজিটাল ককপিট",
+  "tunClusterMotorsport": "মোটরস্পোর্ট রেস (9000 RPM)",
+  "tunBumperSportRLine": "স্পোর্ট R-Line",
+  "tunBumperGtAero": "GT Aero + ইন্টারকুলার",
+  "tunBumperDriftBash": "ড্রিফট ব্যাশ বার"
 }

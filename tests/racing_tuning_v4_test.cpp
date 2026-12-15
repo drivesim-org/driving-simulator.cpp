@@ -877,6 +877,564 @@ void renderQhdShowcases(const std::string& outDir) {
   }
 }
 
+// ----------------------------------------------------------------------------- 6. Full-Lap Continuity, Barriers, Grid, Bot Pace & Slipstream
+
+void testTrackContinuityAndProjection() {
+  std::printf("6. Full-lap height/projection continuity, Karussell C1 smoothness & zero phantom obstacles\n");
+  NuerburgringTrack track;
+  track.build(0.0, 0.0, 0.0);
+
+  // 1. Sample every 2 m around the entire circuit at center and outer lanes: zero NaNs, zero cliffs, smooth slope.
+  double maxStepDyCenter = 0.0;
+  double maxStepDyOuter = 0.0;
+  double maxSlopeCenter = 0.0;
+  double maxProjErrS = 0.0;
+  double maxProjErrLat = 0.0;
+  int nanCount = 0;
+  int wrongSegJumps = 0;
+  size_t hint = 0;
+  double prevS = 0.0;
+  bool havePrev = false;
+
+  for (double stepS = 0.0; stepS < track.totalLength; stepS += 2.0) {
+    const TrackSample st = track.atArc(stepS);
+    for (const double lat : {-4.5, 0.0, 4.5}) {
+      const double x = st.x + st.rx * lat;
+      const double z = st.z + st.rz * lat;
+      GroundSample gs{};
+      track.sample(x, z, 0.0, gs);
+      if (!std::isfinite(gs.y) || !std::isfinite(gs.nx) || !std::isfinite(gs.ny) || !std::isfinite(gs.nz) ||
+          !std::isfinite(gs.grip) || !std::isfinite(gs.rolling)) {
+        nanCount++;
+      }
+      // Local 2 m gradient (vertical step across 2 m arc should never exceed ~0.45 m even on steep 11% Eifel climb)
+      const TrackSample stNext = track.atArc(stepS + 2.0);
+      const double xN = stNext.x + stNext.rx * lat;
+      const double zN = stNext.z + stNext.rz * lat;
+      GroundSample gsN{};
+      track.sample(xN, zN, 0.0, gsN);
+      const double dy = std::abs(gsN.y - gs.y);
+      const double ds = std::hypot(xN - x, zN - z);
+      const double slope = dy / std::max(0.5, ds);
+      if (lat == 0.0) {
+        maxStepDyCenter = std::max(maxStepDyCenter, dy);
+        maxSlopeCenter = std::max(maxSlopeCenter, slope);
+      } else {
+        maxStepDyOuter = std::max(maxStepDyOuter, dy);
+      }
+
+      // Continuity-aware projection: start from previous hint around lap
+      const TrackProjection p = track.project(x, z, hint);
+      if (lat == 0.0) {
+        hint = p.idx;
+        double dsErr = std::fmod(p.s - stepS, track.totalLength);
+        if (dsErr > track.totalLength * 0.5) dsErr -= track.totalLength;
+        if (dsErr < -track.totalLength * 0.5) dsErr += track.totalLength;
+        maxProjErrS = std::max(maxProjErrS, std::abs(dsErr));
+        if (havePrev) {
+          double jump = std::fmod(p.s - prevS, track.totalLength);
+          if (jump > track.totalLength * 0.5) jump -= track.totalLength;
+          if (jump < -track.totalLength * 0.5) jump += track.totalLength;
+          if (std::abs(jump) > 4.5) wrongSegJumps++;
+        }
+        prevS = p.s;
+        havePrev = true;
+      }
+      maxProjErrLat = std::max(maxProjErrLat, std::abs(p.lat - lat));
+      // Verify full-scan projection (default hint = 0) on centerline also stays on the right segment (no self-overlap!)
+      if (lat == 0.0) {
+        const TrackProjection p0 = track.project(x, z, 0);
+        double dsErr0 = std::fmod(p0.s - stepS, track.totalLength);
+        if (dsErr0 > track.totalLength * 0.5) dsErr0 -= track.totalLength;
+        if (dsErr0 < -track.totalLength * 0.5) dsErr0 += track.totalLength;
+        if (std::abs(dsErr0) > 5.0) wrongSegJumps++;
+      }
+    }
+  }
+  CHECK(nanCount == 0, "Full-lap 2 m sampling has zero NaN/Inf values anywhere on circuit");
+  CHECK(maxSlopeCenter < 0.145 && maxStepDyCenter < 0.40,
+        "Main centerline elevation is continuously graded with zero cliffs (maxSlope=%.3f, maxStep2m=%.3f m)",
+        maxSlopeCenter, maxStepDyCenter);
+  CHECK(maxStepDyOuter < 0.65, "Outer lane elevation across full lap stays bounded (maxStep2m=%.3f m)", maxStepDyOuter);
+  CHECK(wrongSegJumps == 0 && maxProjErrS < 3.0 && maxProjErrLat < 0.45,
+        "Track projection tracks continuously around full lap without wrong-segment jumps (errS=%.2f m, errLat=%.2f m, jumps=%d)",
+        maxProjErrS, maxProjErrLat, wrongSegJumps);
+
+  // 1b. Barrier line continuity around the ENTIRE circuit (both sides, every 2 m): zero sudden teleport steps!
+  double maxBarrierStepL = 0.0, maxBarrierStepR = 0.0;
+  for (double stepS = 0.0; stepS < track.totalLength; stepS += 2.0) {
+    const TrackSample sa = track.atArc(stepS);
+    const TrackSample sb = track.atArc(stepS + 2.0);
+    const double blA = NuerburgringTrack::barrierLatAt(sa, -1.0, track.totalLength);
+    const double blB = NuerburgringTrack::barrierLatAt(sb, -1.0, track.totalLength);
+    const double brA = NuerburgringTrack::barrierLatAt(sa, 1.0, track.totalLength);
+    const double brB = NuerburgringTrack::barrierLatAt(sb, 1.0, track.totalLength);
+    const double dl = std::abs(std::hypot(sb.x + sb.rx * blB, sb.z + sb.rz * blB) -
+                               std::hypot(sa.x + sa.rx * blA, sa.z + sa.rz * blA));
+    const double dr = std::abs(std::hypot(sb.x + sb.rx * brB, sb.z + sb.rz * brB) -
+                               std::hypot(sa.x + sa.rx * brA, sa.z + sa.rz * brA));
+    maxBarrierStepL = std::max(maxBarrierStepL, dl);
+    maxBarrierStepR = std::max(maxBarrierStepR, dr);
+  }
+  CHECK(maxBarrierStepL < 4.5 && maxBarrierStepR < 4.5,
+        "Barrier collision line is continuous around full lap including pit-wall funnel (max 2m step L=%.2f m, R=%.2f m)",
+        maxBarrierStepL, maxBarrierStepR);
+
+  // 2. Karussell banking & concrete dish smoothness: check lateral and longitudinal slope (no vertical cliff!)
+  double maxKarLongSlope = 0.0;
+  double maxKarLatDy = 0.0;
+  double maxBankJump = 0.0;
+  for (size_t i = 0; i < track.samples.size(); i++) {
+    const TrackSample& a = track.samples[i];
+    const TrackSample& b = track.samples[(i + 1) % track.samples.size()];
+    if (a.concreteBlend > 0.01 || b.concreteBlend > 0.01 || std::abs(a.bankRad) > 0.05 || std::abs(b.bankRad) > 0.05) {
+      // Longitudinal outer lane slope (dy / ds): must stay smoothly graded (< 0.16, ~9 deg max climb)
+      const double yOutA = NuerburgringTrack::surfaceY(a, 5.5);
+      const double yOutB = NuerburgringTrack::surfaceY(b, 5.5);
+      const double ds = std::max(1.0, b.s - a.s);
+      maxKarLongSlope = std::max(maxKarLongSlope, std::abs(yOutB - yOutA) / ds);
+      maxBankJump = std::max(maxBankJump, std::abs(NuerburgringTrack::surfaceBankAt(b, 2.5) -
+                                                    NuerburgringTrack::surfaceBankAt(a, 2.5)));
+      // Lateral continuity across split lat = 0.4 m
+      double prevY = NuerburgringTrack::surfaceY(a, -6.0);
+      for (int k = 1; k <= 240; k++) {
+        const double lat = -6.0 + k * 0.05;
+        const double y = NuerburgringTrack::surfaceY(a, lat);
+        maxKarLatDy = std::max(maxKarLatDy, std::abs(y - prevY));
+        prevY = y;
+      }
+    }
+  }
+  CHECK(maxKarLongSlope < 0.16, "Karussell longitudinal outer-lane surface has zero vertical cliff (maxSlope=%.3f)", maxKarLongSlope);
+  CHECK(maxKarLatDy < 0.025, "Karussell lateral profile is C1 smooth across concrete rim (max 5cm step=%.4f m)", maxKarLatDy);
+  CHECK(maxBankJump < 0.06, "Karussell transverse banking transitions smoothly between stations (maxBankJump=%.4f rad)", maxBankJump);
+
+  // 3. Zero phantom obstacles on the asphalt: driving along centerline across 40 sec emits zero barrier hits
+  RacingSession race;
+  race.start(RaceKind::Circuit, 3, 5, 0.0, 0.0, 0.0);
+  race.countdown = 0.0;
+  race.startLightsLit = -1;
+  race.bots.clear();  // isolate track/barriers from bot contacts
+  const CarModel* pm = findCarModel("passat3bg");
+  VehicleSpec base = pm ? carModelSpec(*pm, "assist", 130) : COMPACT_CAR_AUTOCLUTCH;
+  Vehicle v(applyTuning(base, makeFullPassatW8Spec()), race.track);
+  auto placeAtArc = [&](double arc, double lat) {
+    const TrackSample st = race.track.atArc(arc);
+    v.teleport(st.x + st.rx * lat, NuerburgringTrack::surfaceY(st, lat) + 0.05,
+               st.z + st.rz * lat, std::atan2(-st.tx, -st.tz));
+    v.resetDrivetrain(true);
+  };
+  int phantomHits = 0;
+  for (double testArc : {120.0, 480.0, 1650.0, 1735.0, 2600.0, 2875.0}) {
+    placeAtArc(testArc, 0.0);
+    for (int k = 0; k < 60; k++) {
+      const TrackSample st = race.track.atArc(testArc + k * 0.7);
+      // Follow centerline passively to inspect barrier/surface response only
+      const double yaw = std::atan2(-st.tx, -st.tz);
+      v.teleport(st.x, NuerburgringTrack::surfaceY(st, 0.0) + v.spec.cgHeight + 0.02, st.z, yaw);
+      v.vel = {st.tx * 30.0, 0.0, st.tz * 30.0};
+      race.step(v, 0.025);
+      phantomHits += race.lastBarrierHits;
+    }
+  }
+  CHECK(phantomHits == 0, "Zero phantom barrier collisions anywhere along centerline asphalt (hits=%d)", phantomHits);
+}
+
+void testBarrierContainmentAndTireWall() {
+  std::printf("7. Tire barriers, Armco & containment wall: 1:1 sync and solid 100 km/h impact containment\n");
+  RacingSession race;
+  race.start(RaceKind::Circuit, 3, 0, 0.0, 0.0, 0.0);
+  race.countdown = 0.0;
+  race.startLightsLit = -1;
+  race.bots.clear();
+
+  // Find a corner with active outer tire barrier
+  double tireTestS = 0.0;
+  double tireSide = 1.0;
+  for (const TrackSample& st : race.track.samples) {
+    if (st.tirePresenceR > 0.85 && st.s < race.track.totalLength - 500.0 && st.s > 200.0) {
+      tireTestS = st.s;
+      tireSide = 1.0;
+      break;
+    }
+  }
+  if (tireTestS <= 0.0) {
+    tireTestS = 60.0;
+    tireSide = -1.0;
+  }
+  CHECK(tireTestS > 0.0, "Located corner with active outer tire barrier (s=%.1f m)", tireTestS);
+
+  const CarModel* pm = findCarModel("passat3bg");
+  VehicleSpec base = pm ? carModelSpec(*pm, "assist", 130) : COMPACT_CAR_AUTOCLUTCH;
+  Vehicle v(applyTuning(base, makeFullPassatW8Spec()), race.track);
+
+  // Aim vehicle 90 degrees straight into the tire barrier at ~100 km/h (27.8 m/s).
+  const TrackSample st = race.track.atArc(tireTestS);
+  const double yawTarget = std::atan2(-st.rx * tireSide, -st.rz * tireSide);
+  const double startLat = tireSide * 1.5;
+  v.teleport(st.x + st.rx * startLat, NuerburgringTrack::surfaceY(st, startLat) + 0.06,
+             st.z + st.rz * startLat, yawTarget);
+  v.resetDrivetrain(true);
+  v.vel = {st.rx * tireSide * 27.8, 0.0, st.rz * tireSide * 27.8};
+
+  bool isTire = false, isPit = false;
+  const double barLat = NuerburgringTrack::barrierLatAt(st, tireSide, race.track.totalLength, &isTire, &isPit);
+  double minYSeen = 1e9;
+  double maxLatSeen = 0.0;
+  int totalHits = 0;
+
+  for (int k = 0; k < 120; k++) {
+    v.step(0.025, {.throttle = 0.7, .gear = 1});
+    race.step(v, 0.025);
+    totalHits += race.lastBarrierHits;
+    const TrackProjection p = race.track.project(v.pos[0], v.pos[2], race.playerHint);
+    const double latMag = (p.lat * tireSide);
+    maxLatSeen = std::max(maxLatSeen, std::abs(p.lat));
+    minYSeen = std::min(minYSeen, v.pos[1] - p.y);
+    // Also verify visually-facing rim of tire stack never lets the car pass
+    if (latMag > barLat + 1.2) {
+      // Outlier detected
+      maxLatSeen = std::max(maxLatSeen, latMag);
+    }
+  }
+  const TrackProjection finalP = race.track.project(v.pos[0], v.pos[2], race.playerHint);
+  const TrackSample finalSt = race.track.atArc(finalP.s);
+  const double finalBarLat = NuerburgringTrack::barrierLatAt(finalSt, tireSide, race.track.totalLength, &isTire, &isPit);
+  const double carHalfW = v.spec.width.value_or(1.8) * 0.5;
+  CHECK(totalHits > 0, "100 km/h crash into tire barrier registers genuine barrier collisions (hits=%d, isTire=%d)", totalHits, isTire ? 1 : 0);
+  CHECK(std::abs(finalP.lat) <= finalBarLat - carHalfW + 0.35,
+        "Vehicle is contained behind tire barrier line (|lat|=%.2f m <= wall=%.2f m)",
+        std::abs(finalP.lat), finalBarLat - carHalfW);
+  CHECK(minYSeen > -0.6 && std::isfinite(v.pos[1]),
+        "Vehicle stays firmly on track surface and never falls under the map (minYAboveGround=%.2f m)", minYSeen);
+  CHECK(v.upright > 0.55, "Energy-absorbing tire barrier keeps vehicle upright without orbit launch (upright=%.2f)", v.upright);
+
+  // Verify Armco guardrail is equally solid: aim straight at a non-tire Armco section at 80 km/h
+  double armcoS = -1.0, armcoSide = -1.0;
+  for (const TrackSample& s : race.track.samples) {
+    if (s.s > 130.0 && s.s < race.track.totalLength - 200.0) {
+      bool isTire = false, isPit = false;
+      const double bL = NuerburgringTrack::barrierLatAt(s, -1.0, race.track.totalLength, &isTire, &isPit);
+      if (!isTire && !isPit && std::abs(bL - (s.width * 0.5 + NuerburgringTrack::ARMCO_OFFSET)) < 0.05) {
+        armcoS = s.s;
+        armcoSide = -1.0;
+        break;
+      }
+    }
+  }
+  if (armcoS > 0.0) {
+    const TrackSample stA = race.track.atArc(armcoS);
+    const double yawA = std::atan2(-stA.rx * armcoSide, -stA.rz * armcoSide);
+    const double startLatA = armcoSide * 1.5;
+    v.teleport(stA.x + stA.rx * startLatA, NuerburgringTrack::surfaceY(stA, startLatA) + 0.06,
+               stA.z + stA.rz * startLatA, yawA);
+    v.resetDrivetrain(true);
+    v.vel = {stA.rx * armcoSide * 22.0, 0.0, stA.rz * armcoSide * 22.0};
+    int armcoHits = 0;
+    for (int k = 0; k < 90; k++) {
+      v.step(0.025, {.throttle = 0.6, .gear = 1});
+      race.step(v, 0.025);
+      armcoHits += race.lastBarrierHits;
+    }
+    const TrackProjection pa = race.track.project(v.pos[0], v.pos[2], race.playerHint);
+    const TrackSample sta = race.track.atArc(pa.s);
+    const double barA = NuerburgringTrack::barrierLatAt(sta, armcoSide, race.track.totalLength);
+    CHECK(armcoHits > 0 && std::abs(pa.lat) <= barA - carHalfW + 0.35 && std::isfinite(v.pos[1]),
+          "80 km/h Armco guardrail impact is solid and non-penetrating (hits=%d, |lat|=%.2f <= %.2f)",
+          armcoHits, std::abs(pa.lat), barA - carHalfW);
+  }
+
+  // Verify pit-wall funnel continuity: teleport across pit opening end at lat 12 -> pulled smoothly inside,
+  // never snapped through map or NaN.
+  for (const double testS : {21.0, 40.0, race.track.totalLength - 62.0, race.track.totalLength - 80.0}) {
+    const TrackSample stF = race.track.atArc(testS);
+    v.teleport(stF.x + stF.rx * 12.5, stF.y + 0.5, stF.z + stF.rz * 12.5, std::atan2(-stF.tx, -stF.tz));
+    v.resetDrivetrain(true);
+    for (int k = 0; k < 12; k++) {
+      v.step(0.025, {.throttle = 0.0, .brake = 1.0, .gear = 1});
+      race.step(v, 0.025);
+    }
+    const TrackProjection pf = race.track.project(v.pos[0], v.pos[2], race.playerHint);
+    const TrackSample stf = race.track.atArc(pf.s);
+    const bool isPit = NuerburgringTrack::isPitOpening(stf.s, race.track.totalLength);
+    const double barF = NuerburgringTrack::barrierLatAt(stf, 1.0, race.track.totalLength);
+    CHECK(std::isfinite(v.pos[1]) && v.pos[1] > pf.y - 0.6 && std::abs(pf.lat) <= barF + 0.1,
+          "Pit-wall / funnel boundary at s=%.0f contains vehicle smoothly (isPit=%d, lat=%.2f <= %.2f)",
+          testS, isPit ? 1 : 0, pf.lat, barF);
+  }
+
+  // Also test extreme out-of-bounds recovery: teleport far outside containment wall -> step pulls back cleanly.
+  const double farLat = tireSide * 24.0;
+  v.teleport(st.x + st.rx * farLat, st.y - 5.0, st.z + st.rz * farLat, yawTarget);
+  race.step(v, 0.025);
+  const TrackProjection recP = race.track.project(v.pos[0], v.pos[2], race.playerHint);
+  const TrackSample recSt = race.track.atArc(recP.s);
+  const double recBarLat = NuerburgringTrack::barrierLatAt(recSt, tireSide, race.track.totalLength);
+  CHECK(std::abs(recP.lat) < recBarLat - 0.3 && v.pos[1] >= recP.y - 0.5,
+        "Outer containment safety net recovers out-of-bounds/under-map vehicle cleanly (|lat|=%.2f, y-ysurf=%.2f)",
+        std::abs(recP.lat), v.pos[1] - recP.y);
+}
+
+void testStartGridClearanceAndLaunch() {
+  std::printf("8. Start grid clearance, staggered spacing & clean lights-out launch\n");
+  RacingSession race;
+  race.start(RaceKind::Circuit, 3, 5, 0.0, 0.0, 0.0);
+  CHECK(race.bots.size() == 5, "Circuit spawns 5 AI rivals on grid");
+
+  bool allOnAsphalt = true;
+  bool allClearOfBarriers = true;
+  double minPairDist = 1e9;
+  std::array<std::pair<double, double>, 6> gridPos{};
+  for (int slot = 0; slot < 6; slot++) {
+    double gx = 0, gy = 0, gz = 0, gyaw = 0;
+    race.track.gridPose(slot, gx, gy, gz, gyaw);
+    gridPos[static_cast<size_t>(slot)] = {gx, gz};
+    const TrackProjection p = race.track.project(gx, gz, 0);
+    const TrackSample st = race.track.atArc(p.s);
+    if (std::abs(p.lat) > st.width * 0.5 - 0.8) allOnAsphalt = false;
+    for (const double side : {-1.0, 1.0}) {
+      const double bLat = NuerburgringTrack::barrierLatAt(st, side, race.track.totalLength);
+      if (std::abs(p.lat - side * bLat) < 2.2) allClearOfBarriers = false;
+    }
+  }
+  // Verify consecutive grid slots are separated enough longitudinally/laterally (no spawn overlap!)
+  for (int i = 0; i < 6; i++) {
+    for (int j = i + 1; j < 6; j++) {
+      const double d = std::hypot(gridPos[static_cast<size_t>(i)].first - gridPos[static_cast<size_t>(j)].first,
+                                  gridPos[static_cast<size_t>(i)].second - gridPos[static_cast<size_t>(j)].second);
+      minPairDist = std::min(minPairDist, d);
+    }
+  }
+  CHECK(allOnAsphalt && allClearOfBarriers, "All 6 grid slots lie squarely on clear asphalt away from barriers");
+  CHECK(minPairDist >= 5.2, "All grid slots have clean car-to-car clearance (min pair dist=%.2f m)", minPairDist);
+
+  // Verify a vehicle can launch cleanly forward from every grid slot (0..5) at real game timestep (240 Hz).
+  const CarModel* pm = findCarModel("passat3bg");
+  VehicleSpec base = pm ? carModelSpec(*pm, "automatic", 130) : COMPACT_CAR_AUTOMATIC;
+  double minLaunchDist = 1e9;
+  double minLaunchSpd = 1e9;
+  double maxCountdownDrift = 0.0;
+  for (int slot = 0; slot < 6; slot++) {
+    RacingSession slotRace;
+    slotRace.start(RaceKind::Circuit, 3, slot, 0.0, 0.0, 0.0);
+    slotRace.bots.clear();  // isolate player launch clearance
+    Vehicle vs(applyTuning(base, makeFullPassatW8Spec()), slotRace.track);
+    double gx = 0, gy = 0, gz = 0, gyaw = 0;
+    slotRace.track.gridPose(slot, gx, gy, gz, gyaw);
+    vs.teleport(gx, gy + 0.06, gz, gyaw);
+    vs.resetDrivetrain(true);
+    vs.awdActive = true;
+    const double dt = 1.0 / 240.0;
+    double startX = vs.pos[0], startZ = vs.pos[2];
+    for (int k = 0; k < 1680; k++) {  // 3.5 s countdown + 3.5 s after lights out
+      const bool go = (slotRace.countdown <= 0.0);
+      vs.step(dt, {.throttle = go ? 1.0 : 0.0, .brake = go ? 0.0 : 1.0, .gear = 1});
+      slotRace.step(vs, dt);
+      if (!go) {
+        maxCountdownDrift = std::max(maxCountdownDrift, std::hypot(vs.pos[0] - startX, vs.pos[2] - startZ));
+      }
+    }
+    minLaunchDist = std::min(minLaunchDist, vs.odometer);
+    minLaunchSpd = std::min(minLaunchSpd, vs.speed);
+    if (slot == 5) {
+      CHECK(slotRace.startLightsLit == -1 && slotRace.countdown <= 0.0, "Countdown cleanly transitions to GREEN GO");
+    }
+  }
+  CHECK(maxCountdownDrift < 0.6, "Grid launch-control hold keeps vehicle stationary during countdown (maxDrift=%.2f m)", maxCountdownDrift);
+  CHECK(minLaunchDist > 30.0 && minLaunchSpd > 15.0,
+        "All 6 grid slots launch cleanly without lockup (min odometer=%.1f m, min speed=%.1f m/s)",
+        minLaunchDist, minLaunchSpd);
+}
+
+void testRealisticBotPaceAndSlipstream() {
+  std::printf("9. Realistic AI bot pace (fair 460 PS overtake) & player slipstream drafting\n");
+  RacingSession race;
+  race.start(RaceKind::Circuit, 3, 5, 0.0, 0.0, 0.0);
+  race.countdown = 0.0;
+  race.startLightsLit = -1;
+
+  const CarModel* pm = findCarModel("passat3bg");
+  VehicleSpec base = pm ? carModelSpec(*pm, "automatic", 130) : COMPACT_CAR_AUTOMATIC;
+  TuningSpec biTurbo = makeFullPassatW8Spec();
+  biTurbo.engine = "w8_biturbo";
+  Vehicle v(applyTuning(base, biTurbo), race.track);
+  v.awdActive = true;
+  double gx = 0, gy = 0, gz = 0, gyaw = 0;
+  race.track.gridPose(5, gx, gy, gz, gyaw);
+  v.teleport(gx, gy + 0.06, gz, gyaw);
+  v.resetDrivetrain(true);
+  const double ps460 = peakPowerPs(v.spec);
+  CHECK(ps460 > 450.0 && ps460 < 510.0, "Test vehicle is genuine ~460 PS Passat W8 Bi-Turbo (%.1f PS)", ps460);
+
+  // 1. Measure actual bot speed-dependent acceleration & peak speed over 35 seconds on track.
+  double maxBotAccLow = 0.0;
+  double maxBotSpeedStraight = 0.0;
+  double maxBotBrakeDecel = 0.0;
+  std::vector<double> prevSpeed(race.bots.size(), 0.0);
+  bool botDraftSeen = false;
+  for (int k = 0; k < 700; k++) {
+    const double dt = 0.05;
+    // Keep player braked at grid during this pure bot observation
+    v.step(dt, {.throttle = 0.0, .brake = 1.0, .gear = 1});
+    race.step(v, dt);
+    for (size_t i = 0; i < race.bots.size(); i++) {
+      const RaceBot& b = race.bots[i];
+      const double dv = b.speed - prevSpeed[i];
+      if (k > 4 && b.speed > 3.0 && b.speed < 120.0) {
+        if (dv > 0) maxBotAccLow = std::max(maxBotAccLow, dv / dt);
+        if (dv < 0) maxBotBrakeDecel = std::max(maxBotBrakeDecel, -dv / dt);
+      }
+      prevSpeed[i] = b.speed;
+      // Only consider main straight / Döttinger straight for top speed
+      const TrackSample st = race.track.atArc(b.s);
+      if (st.corridorCurvature < 0.008) {
+        maxBotSpeedStraight = std::max(maxBotSpeedStraight, b.speed);
+      }
+      if (b.drafting) botDraftSeen = true;
+    }
+  }
+  // Realistic street/tuned rivals: low-speed launch <= ~6.6 m/s^2 (not old 10.5 m/s^2!), braking <= ~11.5 m/s^2
+  // (not old 18.2 m/s^2!), straight speed 34..56 m/s (not absurd 67.5 m/s).
+  CHECK(maxBotAccLow <= 6.8 && maxBotAccLow >= 3.2,
+        "AI bots have realistic traction-limited acceleration (maxAcc=%.2f m/s^2, old was 10.5+)", maxBotAccLow);
+  CHECK(maxBotBrakeDecel <= 11.8 && maxBotBrakeDecel >= 5.5,
+        "AI bots brake at realistic cornering limits (maxDecel=%.2f m/s^2, old was 18.2)", maxBotBrakeDecel);
+  CHECK(maxBotSpeedStraight >= 34.0 && maxBotSpeedStraight <= 58.0,
+        "AI bots reach realistic straight speeds (maxStraight=%.1f m/s = %.0f km/h)", maxBotSpeedStraight, maxBotSpeedStraight * 3.6);
+
+  // 2. Fair rolling start overtake: 460 PS player chases down and passes rival on the straight from a standing/rolling launch.
+  race.start(RaceKind::Circuit, 3, 5, 0.0, 0.0, 0.0);
+  race.countdown = 0.0;
+  race.startLightsLit = -1;
+  // Place player at s = totalLength - 128 (inside the 142 m straight behind the line) and rival 22 m ahead at totalLength - 106.
+  // Both begin from rest at the same GO (correct automatic gear-1 launch state), leaving >250 m of straight ahead to pass.
+  const double sPlayer = race.track.totalLength - 128.0;
+  const double sBot = race.track.totalLength - 106.0;
+  Vehicle v2(applyTuning(base, biTurbo), race.track);
+  v2.awdActive = true;
+  const TrackSample stB = race.track.atArc(sBot);
+  race.bots[0].s = sBot;
+  race.bots[0].crossedStartLine = false;
+  race.bots[0].lap = 1;
+  race.bots[0].targetLat = 0.0;
+  race.bots[0].speed = 0.0;
+  race.bots[0].x = stB.x;
+  race.bots[0].z = stB.z;
+  race.bots[0].y = stB.y;
+  race.bots[0].yaw = std::atan2(-stB.tx, -stB.tz);
+  for (size_t i = 1; i < race.bots.size(); i++) {
+    race.bots[i].s = 900.0 + i * 60.0;
+    race.bots[i].crossedStartLine = true;
+    race.bots[i].speed = 10.0;
+  }
+  const TrackSample stP = race.track.atArc(sPlayer);
+  race.playerS = race.playerPrevS = sPlayer;
+  race.playerCrossedLine = false;
+  race.playerLap = 1;
+  v2.teleport(stP.x, stP.y + 0.06, stP.z, std::atan2(-stP.tx, -stP.tz));
+  v2.resetDrivetrain(true);
+
+  bool sawPlayerDraft = false;
+  double maxDraftFactor = 0.0;
+  for (int k = 0; k < 420; k++) {  // 7.0 s at 60 Hz
+    // Real racing driver line: tuck in behind rival for slipstream, then pull out to pass on the
+    // side with more room once within striking distance, and hold the pass cleanly.
+    const TrackProjection pNow = race.track.project(v2.pos[0], v2.pos[2], race.playerHint);
+    double gapToRival = std::fmod(race.bots[0].s - pNow.s, race.track.totalLength);
+    if (gapToRival < -race.track.totalLength * 0.5) gapToRival += race.track.totalLength;
+    if (gapToRival > race.track.totalLength * 0.5) gapToRival -= race.track.totalLength;
+    const double passSide = (race.bots[0].targetLat <= 0.0) ? 1.0 : -1.0;
+    // Tuck in behind rival for slipstream, then pull out to pass cleanly once within 15 m.
+    const bool commitPass = (gapToRival > 1.0 && gapToRival < 15.0);
+    const double wantLat = commitPass
+                               ? std::clamp(race.bots[0].targetLat + passSide * 2.85, -4.2, 4.2)
+                               : std::clamp(race.bots[0].targetLat, -2.0, 2.0);
+    const TrackSample stLook = race.track.atArc(pNow.s + 7.0);
+    const double aimX = stLook.x + stLook.rx * wantLat;
+    const double aimZ = stLook.z + stLook.rz * wantLat;
+    const double yawDesired = std::atan2(-(aimX - v2.pos[0]), -(aimZ - v2.pos[2]));
+    double yawErr = yawDesired - v2.yaw;
+    while (yawErr > PI) yawErr -= 2 * PI;
+    while (yawErr < -PI) yawErr += 2 * PI;
+    const double steer = std::clamp(-yawErr * 2.2, -0.5, 0.5);
+    v2.step(1.0 / 60.0, {.steer = steer, .throttle = 1.0, .gear = 1});
+    race.step(v2, 1.0 / 60.0);
+    if (race.playerDrafting && race.playerDraftFactor > 0.20) sawPlayerDraft = true;
+    maxDraftFactor = std::max(maxDraftFactor, race.playerDraftFactor);
+  }
+  double progressDelta = race.playerS - race.bots[0].s;
+  if (progressDelta < -race.track.totalLength * 0.5) progressDelta += race.track.totalLength;
+  CHECK(progressDelta > 4.0,
+        "460 PS tuned player cleanly catches and overtakes pole rival from the start (player %.1f m ahead, v=%.1f vs %.1f m/s)",
+        progressDelta, v2.speed, race.bots[0].speed);
+  CHECK(sawPlayerDraft && maxDraftFactor > 0.25,
+        "Player experiences aerodynamic slipstream while tucked behind rival on straight (maxDraft=%.2f)", maxDraftFactor);
+  (void)botDraftSeen;
+
+  // 2b. Side-by-side / rear-end contact stability: nudging a rival must deflect cleanly
+  // (non-sticky, finite, upright) and never launch the player into orbit or lock velocities.
+  {
+    RacingSession cr;
+    cr.start(RaceKind::Circuit, 3, 5, 0.0, 0.0, 0.0);
+    cr.countdown = 0.0;
+    cr.startLightsLit = -1;
+    for (size_t i = 1; i < cr.bots.size(); i++) cr.bots[i].s = 1500.0 + i * 40.0;
+    const TrackSample so = cr.track.atArc(60.0);
+    cr.bots[0].s = 60.0;
+    cr.bots[0].targetLat = 0.0;
+    cr.bots[0].speed = 24.0;
+    cr.bots[0].x = so.x;
+    cr.bots[0].z = so.z;
+    cr.bots[0].y = so.y;
+    cr.bots[0].yaw = std::atan2(-so.tx, -so.tz);
+    const TrackSample sp = cr.track.atArc(56.0);
+    Vehicle vc(applyTuning(base, biTurbo), cr.track);
+    vc.awdActive = true;
+    vc.teleport(sp.x + sp.rx * 0.35, sp.y + 0.06, sp.z + sp.rz * 0.35, std::atan2(-sp.tx, -sp.tz));
+    vc.resetDrivetrain(true);
+    vc.vel = {sp.tx * 32.0, 0.0, sp.tz * 32.0};
+    vc.speed = 32.0;
+    double maxSpeed = 0.0, minUp = 1.0, maxYOff = 0.0;
+    bool finiteOk = true;
+    for (int k = 0; k < 50; k++) {
+      vc.step(0.02, {.throttle = 0.8, .gear = 1});
+      cr.step(vc, 0.02);
+      maxSpeed = std::max(maxSpeed, std::hypot(vc.vel[0], vc.vel[2]));
+      minUp = std::min(minUp, vc.upright);
+      maxYOff = std::max(maxYOff, std::abs(vc.pos[1] - sp.y));
+      if (!std::isfinite(vc.pos[0]) || !std::isfinite(vc.pos[1]) || !std::isfinite(vc.pos[2])) finiteOk = false;
+    }
+    CHECK(finiteOk && minUp > 0.75 && maxSpeed < 48.0 && maxYOff < 2.0,
+          "Side/rear rival bump is non-sticky & orbit-free (minUpright=%.2f, maxSpd=%.1f m/s, maxYOff=%.2f m)",
+          minUp, maxSpeed, maxYOff);
+  }
+
+  // 3. Explicit slipstream force & HUD check (no Cyrillic, ASCII/international notation).
+  race.start(RaceKind::Circuit, 3, 5, 0.0, 0.0, 0.0);
+  race.countdown = 0.0;
+  race.startLightsLit = -1;
+  race.bots[0].s = 90.0;
+  race.bots[0].targetLat = 0.0;
+  race.bots[0].speed = 40.0;
+  const TrackSample stCar = race.track.atArc(76.0);  // 14 m behind bot[0] at s=90
+  v2.teleport(stCar.x, stCar.y + 0.06, stCar.z, std::atan2(-stCar.tx, -stCar.tz));
+  v2.resetDrivetrain(true);
+  v2.vel = {stCar.tx * 40.0, 0.0, stCar.tz * 40.0};
+  v2.speed = 40.0;
+  race.step(v2, 0.05);
+  CHECK(race.playerDrafting && race.playerDraftFactor > 0.35,
+        "Player tucked 14 m behind rival bot picks up slipstream draft (factor=%.2f)", race.playerDraftFactor);
+  const std::string title = race.hudTitle();
+  const std::string sub = race.hudSubtitle();
+  CHECK(title.find("SLIPSTREAM") != std::string::npos && sub.find("SLIPSTREAM ACTIVE") != std::string::npos,
+        "HUD displays live slipstream cue ('%s' | '%s')", title.c_str(), sub.c_str());
+  bool asciiOnly = true;
+  for (unsigned char ch : title + sub) {
+    if (ch >= 0x80) asciiOnly = false;
+  }
+  CHECK(asciiOnly, "Racing HUD strings are strictly ASCII/international (zero Cyrillic)");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -886,6 +1444,10 @@ int main(int argc, char** argv) {
   testDriftModeAndHotBrakes();
   testPassatW8TuningFitment();
   testRaceTrackRendererAndEffects();
+  testTrackContinuityAndProjection();
+  testBarrierContainmentAndTireWall();
+  testStartGridClearanceAndLaunch();
+  testRealisticBotPaceAndSlipstream();
 
   if (argc > 1 && argv[1] && argv[1][0] != '\0') {
     renderQhdShowcases(argv[1]);

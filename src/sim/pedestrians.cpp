@@ -291,7 +291,8 @@ struct Person : Walker {
   double bz = 0;
   double wx = 0;
   double wz = -1;
-  double walked = 0;
+  double walked = 10.0;
+  int uTurns = 0;
   int mode = MODE::WALK;
   double modeT = 0;
   double until = 0;
@@ -1206,6 +1207,7 @@ void Crowd::nextMove(Person& p) {
   if (code == CORNER) corner(p, *N, k, sg);
   else if (code == CROSS) crossArm(p, *N, arm, sg);
   else {
+    const bool backtrack = arm.edge == p.edge && edgeSide(arm, sg) == p.side && (arm.out ? 1 : -1) == -p.dir;
     p.edge = arm.edge;
     p.side = edgeSide(arm, sg);
     p.dir = arm.out ? 1 : -1;
@@ -1213,6 +1215,20 @@ void Crowd::nextMove(Person& p) {
     p.jnode = nullptr;
     p.moves.clear();
     p.mi = 0;
+    if (backtrack) {
+      p.uTurns++;
+      if (p.uTurns >= 2 && !p.placed && p.edge) {
+        // Trapped ping-ponging on an isolated pavement segment: step into a doorway instead of pacing back and forth.
+        Edge& e = *p.edge;
+        p.np = 0;
+        p.pi = 0;
+        put(p, e, p.side, p.s, e.width / 2 + pavement(e, p.side) + 0.6, true);
+        p.next = NEXT::ENTER;
+        p.mode = MODE::WALK;
+        p.dmin = p.dmax = 0;
+        return;
+      }
+    } else p.uTurns = 0;
     planAlong(p);
   }
 }
@@ -1390,6 +1406,17 @@ void Crowd::turnRound(Person& p) {
   p.mi = 0;
   if (!e) {
     p.state = "gone";
+    return;
+  }
+  p.uTurns++;
+  if (p.uTurns >= 2 && !p.placed) {
+    // Avoid infinite forwards-and-backwards ping-pong on dead-end pavement stubs.
+    p.np = 0;
+    p.pi = 0;
+    put(p, *e, p.side, p.s, e->width / 2 + pavement(*e, p.side) + 0.6, true);
+    p.next = NEXT::ENTER;
+    p.mode = MODE::WALK;
+    p.dmin = p.dmax = 0;
     return;
   }
   p.dir = -p.dir;
@@ -1687,6 +1714,7 @@ void Crowd::crossed(Person& p) {
   p.side = -p.xSide;
   p.s = p.xS2;
   p.dir = p.xAfter;
+  p.uTurns = 0;
   p.frac = keepRight(e, p.side, p.dir, &p);
   planAlong(p);
 }
@@ -1773,6 +1801,21 @@ void Crowd::walk(Person& p, double dt) {
   if (p.speed < 0) p.speed = 0;
   double stepL = p.speed * dt;
   double moved = 0;
+  // Pivot towards the next waypoint before advancing so U-turns and sharp corners never moonwalk backwards.
+  if (p.pi < p.np) {
+    const int k0 = p.pi * 3;
+    const double dx0 = p.path[k0] - p.bx;
+    const double dz0 = p.path[k0 + 2] - p.bz;
+    const double d0 = len(dx0, dz0);
+    if (d0 > 1e-4) {
+      const double wantYaw = std::atan2(-dx0, -dz0);
+      const double angErr = std::abs(wrapAngle(wantYaw - p.yaw));
+      if (angErr > 0.75) {
+        turnTo(p, wantYaw, dt, 7.5);
+        stepL *= std::max(0.0, std::cos(angErr));
+      }
+    }
+  }
   while (stepL > 1e-6 && p.pi < p.np) {
     const int k = p.pi * 3;
     const double tx = p.path[k];
@@ -1834,7 +1877,9 @@ void Crowd::atKerbStep(Person& p, double dt) {
   p.y = p.sy;
   p.z = p.sz - p.az * p.kcur;
   if (std::abs(dk) > 1e-5) {
-    p.walked += std::abs(dk);
+    // Stepping back from the kerb (dk > 0) moves along (-ax, -az) while facing (+ax, +az),
+    // so advance walked by signed forward motion (-dk) rather than abs(dk).
+    p.walked = std::max(0.0, p.walked - dk);
     p.phase = p.walked;
   } else p.phase = -1;
   if (p.kback > 0 && p.modeT > 1.5 && p.startle < 0.1) p.kback = 0;
@@ -1857,10 +1902,10 @@ void Crowd::follow(Person& f, double dt) {
   const double fx = -std::sin(L.yaw);
   const double fz = -std::cos(L.yaw);
   const bool narrow = L.edge ? pavement(*L.edge, L.side) < 2.1 : false;
-  const bool moving = L.phase >= 0;
   double lat = f.lat;
   double fwd = f.fwd;
-  if (narrow && moving && L.mode == MODE::WALK) {
+  // Keep narrow single-file formation steady while walking so a leader slowing down does not make followers ping-pong forwards and backwards.
+  if (narrow && L.mode == MODE::WALK) {
     lat = 0;
     fwd = f.lat > 0 ? -0.95 : -1.9;
   }
@@ -1871,19 +1916,30 @@ void Crowd::follow(Person& f, double dt) {
   const double dx = tx - f.x;
   const double dz = tz - f.z;
   const double d = len(dx, dz);
+  // When a follower ends up slightly ahead of their trailing single-file slot, pause and let the leader pass instead of spinning 180 deg backwards.
+  const bool aheadOfSlot = L.mode == MODE::WALK && d < 2.2 && (dx * fx + dz * fz) < -0.05;
   const double vmax = std::max(L.speed, 0.4) * (d > 1.5 ? 1.5 : 1.15) + 0.2;
-  const double stepL = std::min(d, vmax * dt);
+  double stepL = aheadOfSlot ? 0.0 : std::min(d, vmax * dt);
+  const double wantYaw = d > 0.15 ? std::atan2(-dx, -dz) : L.yaw;
+  if (stepL > 1e-4) {
+    const double angErr = std::abs(wrapAngle(wantYaw - f.yaw));
+    if (angErr > 0.75) {
+      turnTo(f, wantYaw, dt, 7.5);
+      stepL *= std::max(0.0, std::cos(angErr));
+    }
+  }
   if (d > 0.03 && stepL > 1e-4) {
     f.x += (dx / d) * stepL;
     f.z += (dz / d) * stepL;
     f.walked += stepL;
     f.phase = f.walked;
     f.speed = stepL / dt;
-    turnTo(f, d > 0.15 ? std::atan2(-dx, -dz) : L.yaw, dt, 5);
+    turnTo(f, wantYaw, dt, 5);
   } else {
     f.phase = -1;
     f.speed = 0;
-    turnTo(f, L.yaw, dt, 4);
+    if (!aheadOfSlot && d > 0.15) turnTo(f, wantYaw, dt, 7.5);
+    else turnTo(f, L.yaw, dt, 4);
   }
   f.y += (L.y - f.y) * std::min(1.0, dt * 6);
   f.state = L.state;

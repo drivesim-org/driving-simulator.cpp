@@ -138,6 +138,8 @@ inline const RoutePreset* routePreset(const std::string& id) {
   // --- 2.6.x lane editor: a lesson's own route is not offered, it is found by its id ---
   if (id.rfind("lesson:", 0) == 0) return lessonRouteHook() ? lessonRouteHook()(id) : nullptr;
   // --- 2.6.x lane editor: end ---
+  // (the Baunatal red-zone tour is a film preset of its own, not one of ROUTE_PRESETS)
+  if (id == BAUNATAL_RED_ZONE_PRESET.id) return &BAUNATAL_RED_ZONE_PRESET;
   const routeextra::State& s = routeextra::state();
   // (one of the game's own that no patch changed is the game's own object, as ever)
   for (const RoutePreset* r : s.plain)
@@ -154,7 +156,12 @@ inline const std::string* routeNameOf(const std::string& id, const std::string& 
     if (const auto in = s.langWords.find(id); in != s.langWords.end())
       if (const auto w = in->second.find(lang); w != in->second.end() && !w->second.first.empty()) return &w->second.first;
   const auto it = s.words.find(id);
-  return it == s.words.end() || it->second.first.empty() ? nullptr : &it->second.first;
+  if (it != s.words.end() && !it->second.first.empty()) return &it->second.first;
+  if (id == BAUNATAL_RED_ZONE_PRESET.id) {
+    static const std::string name = "Baunatal Red-Zone All-Streets Tour";
+    return &name;
+  }
+  return nullptr;
 }
 inline const std::string* routeDescOf(const std::string& id, const std::string& lang = "") {
   const routeextra::State& s = routeextra::state();
@@ -162,11 +169,19 @@ inline const std::string* routeDescOf(const std::string& id, const std::string& 
     if (const auto in = s.langWords.find(id); in != s.langWords.end())
       if (const auto w = in->second.find(lang); w != in->second.end() && !w->second.second.empty()) return &w->second.second;
   const auto it = s.words.find(id);
-  // (a route of a patch without a description has none – there is no text of the game for it)
-  if (it == s.words.end()) return nullptr;
-  bool own = false;
-  for (const RoutePreset& r : ROUTE_PRESETS) own = own || r.id == id;
-  return it->second.second.empty() && own ? nullptr : &it->second.second;
+  if (it != s.words.end()) {
+    // (a route of a patch without a description has none – there is no text of the game for it)
+    bool own = false;
+    for (const RoutePreset& r : ROUTE_PRESETS) own = own || r.id == id;
+    return it->second.second.empty() && own ? nullptr : &it->second.second;
+  }
+  if (id == BAUNATAL_RED_ZONE_PRESET.id) {
+    static const std::string desc =
+        "All streets inside the Baunatal red zone: Theodor-Heuss-Allee, Rudolf-Diesel-Strasse, ZOB, Altenbauna / Europaplatz, Stadtpark / Altenritter Strasse, West Ring / Parkstadion, "
+        "Friedrich-Ebert-Allee";
+    return &desc;
+  }
+  return nullptr;
 }
 
 /** (2.6 lane x) A route's kind where a patch says it: 'exam' – the drive along it is judged as strictly as the test; '' none. */

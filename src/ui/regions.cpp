@@ -116,6 +116,7 @@ dom::El regionSettings(Settings& settings, std::function<std::string(const std::
 
   sel.onchange([s, t, sel, status, reloadRow, inUse] {
     s->region = sel.value();
+    s->regionAsked = true;
     saveSettings(*s);
     reloadRow.hidden(s->region == inUse);
     status.textContent(!s->region.empty() ? t("region.note", {{"name", s->region}}) : t("region.siteNote", {}));

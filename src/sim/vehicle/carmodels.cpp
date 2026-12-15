@@ -70,6 +70,14 @@ struct Build {
   double travel = 0.24;
   /** the rear wheels are driven (BMW, Mercedes, the Omega) */
   bool rearDrive = false;
+  /** peak tyre grip on dry asphalt (default 1.02 for 1990s tyres) */
+  double muPeak = 1.02;
+  /** mechanical limited-slip differential locking ratio [0..1] */
+  double lsdLock = 0.0;
+  /** Pacejka shape factor C (default 1.5) */
+  double pacejkaC = 1.5;
+  /** optional electronic vmax limiter in km/h (0 = unrestricted) */
+  double topSpeedKmh = 0.0;
 };
 
 /**
@@ -118,7 +126,10 @@ VehicleSpec specOf(const std::string& name, const CarModel& m, const Build& b) {
   s.damperRebound = {std::round(c.damperRebound[0] * kf), std::round(c.damperRebound[1] * kr)};
   s.antiRoll = {std::round(c.antiRoll[0] * b.mass / 1375), std::round(c.antiRoll[1] * b.mass / 1375)};
   s.travel = b.travel;
-  s.muPeak = 1.02;   // (tyres of the 1990s: a little less grip than the compact's)
+  s.muPeak = b.muPeak;   // (tyres of the 1990s: a little less grip than the compact's)
+  s.pacejkaC = b.pacejkaC;
+  s.lsdLock = b.lsdLock;
+  s.topSpeedKmh = b.topSpeedKmh;
   s.torqueCurve = curveOf(b.engine);
   s.idleRpm = b.engine.diesel ? 850 : 800;
   s.limiterRpm = b.engine.limiter;
@@ -350,6 +361,15 @@ std::vector<CarModel> build() {
                       "VW Passat B5 GP 1.9 TDI, 6-Gang",
                       {.mass = 1490, .engine = {.kw = 96, .powerRpm = 4000, .nm = 310, .torqueRpm = 1900, .limiter = 4700, .diesel = true},
                        .gears = {3.778, 2.176, 1.429, 1.029, 0.838, 0.684}, .finalDrive = 3.444, .turning = 11.4, .dragArea = 0.60, .cgHeight = 0.54, .frontShare = 0.61, .steeringRatio = 15.6}));
+  // BMW M5 (E39, 1998-2003): 4784 × 1800 × 1432 mm, wheelbase 2830, tracks 1519 / 1526, 245/40 R18 / 275/35 R18;
+  // S62 4.9 l V8 294 kW (400 PS) at 6600, 500 N·m at 3800, limiter 7000; 1795 kg; 250 km/h limited, 0-100 5.3 s; turning circle 11.4 m; rear drive, LSD
+  out.push_back(model({.id = "e39m5", .name = "BMW E39 M5 (400 PS)", .years = "1998–2003", .tail = 2, .length = 4.784, .width = 1.800, .height = 1.432, .wheelbase = 2.830,
+                       .track = 1.523, .wheelRadius = 0.330, .tyreWidth = 0.255, .frontOverhang = 0.86, .spec = {}, .powers = {400}, .power = 400, .traffic = 0},
+                      "BMW M5 (E39), 6-Gang",
+                      {.mass = 1795, .engine = {.kw = 294, .powerRpm = 6600, .nm = 500, .torqueRpm = 3800, .limiter = 7000},
+                       .gears = {4.23, 2.53, 1.67, 1.23, 1.00, 0.83}, .finalDrive = 3.15, .reverse = 3.60, .turning = 11.4, .dragArea = 0.62,
+                       .cgHeight = 0.52, .frontShare = 0.52, .steeringRatio = 15.2, .travel = 0.22, .rearDrive = true, .muPeak = 1.04, .lsdLock = 0.75,
+                       .pacejkaC = 1.42, .topSpeedKmh = 250.0}));
   return out;
 }
 

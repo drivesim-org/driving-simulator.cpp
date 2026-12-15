@@ -886,5 +886,20 @@
   "mapExport.done": "Офлайн-архив готов: {tiles} тайлов ({size}). Импортируйте в Настройки → Карта.",
   "mapExport.cancelled": "Экспорт отменён.",
   "mapExport.failed": "Ошибка экспорта: {detail}",
-  "mapPack.exportHint": "Совет: вы также можете экспортировать любую область в архив .tar прямо с полноэкранной карты и импортировать её здесь на ПК или Android."
+  "mapPack.exportHint": "Совет: вы также можете экспортировать любую область в архив .tar прямо с полноэкранной карты и импортировать её здесь на ПК или Android.",
+  "blog": "Блог",
+  "blogSub": "Новости движка и заметки о релизах от Progressive Engine и DriveSim.",
+  "blogEmpty": "Статей пока нет.",
+  "blog.backToList": "Ко всем статьям",
+  "blog.minutes": "{n} мин чтения",
+  "blog.fetchError": "Не удалось загрузить блог. Проверьте соединение и попробуйте снова.",
+  "blog.readMore": "Читать далее",
+  "blog.new": "НОВОЕ",
+  "tunCluster": "Приборная панель",
+  "tunClusterSportR36": "Sport R36 (300 км/ч)",
+  "tunClusterDigital": "Цифровая приборка",
+  "tunClusterMotorsport": "Автоспорт (9000 об/мин)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Интеркулер",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

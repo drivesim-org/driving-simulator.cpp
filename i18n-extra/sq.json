@@ -886,5 +886,20 @@
   "mapExport.done": "Arkiva offline gati: {tiles} pllaka ({size}). Importoje te Cilësimet → Harta.",
   "mapExport.cancelled": "Eksporti u anulua.",
   "mapExport.failed": "Eksporti dështoi: {detail}",
-  "mapPack.exportHint": "Këshillë: mund të eksportosh çdo zonë offline si arkivë .tar nga Harta me Ekran të Plotë dhe ta importosh këtu në Desktop ose Android."
+  "mapPack.exportHint": "Këshillë: mund të eksportosh çdo zonë offline si arkivë .tar nga Harta me Ekran të Plotë dhe ta importosh këtu në Desktop ose Android.",
+  "blog": "Blog",
+  "blogSub": "Lajme për motorin dhe shënime botimi nga Progressive Engine dhe DriveSim.",
+  "blogEmpty": "Nuk është publikuar ende asnjë artikull.",
+  "blog.backToList": "Kthehu te të gjithë artikujt",
+  "blog.minutes": "{n} min lexim",
+  "blog.fetchError": "Blogu nuk u ngarkua dot. Kontrollo lidhjen dhe provo përsëri.",
+  "blog.readMore": "Lexo artikullin",
+  "blog.new": "I RI",
+  "tunCluster": "Paneli i instrumenteve",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Kabina digjitale",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }
