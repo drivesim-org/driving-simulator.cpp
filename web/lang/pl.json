@@ -3364,5 +3364,20 @@
   "tunSteering": "Kierownica",
   "tunBumperFront": "Przedni zderzak",
   "tunBumperRear": "Tylny zderzak",
-  "tunBumperNone": "Dla tego auta nie wymodelowano jeszcze innych zderzaków"
+  "tunBumperNone": "Dla tego auta nie wymodelowano jeszcze innych zderzaków",
+  "blog": "Blog",
+  "blogSub": "Nowości silnika i informacje o wydaniach od Progressive Engine i DriveSim.",
+  "blogEmpty": "Nie opublikowano jeszcze żadnych artykułów.",
+  "blog.backToList": "Wróć do wszystkich wpisów",
+  "blog.minutes": "{n} min czytania",
+  "blog.fetchError": "Nie udało się wczytać bloga. Sprawdź połączenie i spróbuj ponownie.",
+  "blog.readMore": "Czytaj dalej",
+  "blog.new": "NOWE",
+  "tunCluster": "Zestaw wskaźników",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Cyfrowy kokpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

@@ -1509,10 +1509,11 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
                     trackPointAt(s1, grvStartR1, -0.025), trackPointAt(s1, hw1 + 8.4, -0.095),
                     0.0f, v0 * 0.85f, 1.8f, v1 * 0.85f, 0.96f, 0.94f, 0.90f);
 
-    // 2. Caracciola-Karussell 16° banked concrete slab apron [-hw, +0.4] + upper outer asphalt ring [+0.4, +hw]
-    if (s0.concreteInner || s1.concreteInner) {
+    // 2. Caracciola-Karussell banked concrete slab apron [-hw, +0.4] + upper outer asphalt ring [+0.4, +hw].
+    //    Driven by the continuous `concreteBlend` ramp so entry/exit transitions stay C1 continuous (zero cliff!).
+    if (s0.concreteBlend > 0.01 || s1.concreteBlend > 0.01) {
       constexpr int K_STRIPS = 4;
-      constexpr double SPLIT = 0.4;
+      constexpr double SPLIT = NuerburgringTrack::KARUSSELL_SPLIT_LAT;
       const float kv0 = static_cast<float>(s0.s / 5.0);
       const float kv1 = static_cast<float>(s1Eff / 5.0);
       for (int ks = 0; ks < K_STRIPS; ks++) {
@@ -1534,9 +1535,14 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
                        kShade(uA), kShade(uB), kShade(uA), kShade(uB));
       }
       // Iconic stepped white concrete rim lip separating the banked trough from the outer asphalt bypass
-      lines.quadFlat(trackPointAt(s0, SPLIT - 0.16, 0.036), trackPointAt(s0, SPLIT + 0.16, 0.036),
-                     trackPointAt(s1, SPLIT - 0.16, 0.036), trackPointAt(s1, SPLIT + 0.16, 0.036),
-                     0.0f, 0.0f, 1.0f, 1.0f, 0.92f, 0.91f, 0.86f);
+      // (fades out cleanly at the Karussell entry/exit limits where the dish blends back into flat asphalt)
+      const float rimVis0 = static_cast<float>(std::clamp((s0.concreteBlend - 0.25) / 0.45, 0.0, 1.0));
+      const float rimVis1 = static_cast<float>(std::clamp((s1.concreteBlend - 0.25) / 0.45, 0.0, 1.0));
+      if (rimVis0 > 0.02f || rimVis1 > 0.02f) {
+        lines.quadFlat(trackPointAt(s0, SPLIT - 0.16, 0.036), trackPointAt(s0, SPLIT + 0.16, 0.036),
+                       trackPointAt(s1, SPLIT - 0.16, 0.036), trackPointAt(s1, SPLIT + 0.16, 0.036),
+                       0.0f, 0.0f, 1.0f, 1.0f, 0.92f * rimVis0, 0.91f * rimVis0, 0.86f * rimVis0);
+      }
       // Outer upper asphalt bypass ring around the Karussell [+0.4, +hw]
       constexpr int OUT_STRIPS = 4;
       for (int os = 0; os < OUT_STRIPS; os++) {
@@ -1623,16 +1629,18 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
     }
   }
 
-  // White starting grid boxes (6 staggered 2x2 positions behind the start/finish line)
+  // White starting grid boxes (exact 1:1 match with NuerburgringTrack::gridPose)
   for (int slot = 0; slot < 6; slot++) {
-    const double sBack = track.totalLength - 18.0 - slot * 8.5;
+    const double sBack = NuerburgringTrack::gridArc(slot, track.totalLength);
     const TrackSample sf = track.atArc(sBack + 2.3);
-    const TrackSample sb = track.atArc(sBack - 0.5);
-    const double lat = (slot % 2 == 0) ? -2.6 : 2.6;
+    const TrackSample sb = track.atArc(sBack - 2.3);
+    const double lat = NuerburgringTrack::gridLat(slot);
     const double bw = 1.25;
+    // Front bar (closest to start/finish line)
     lines.quadFlat(trackPointAt(sf, lat - bw, 0.030), trackPointAt(sf, lat + bw, 0.030),
-                   trackPointAt(track.atArc(sBack + 2.6), lat - bw, 0.030), trackPointAt(track.atArc(sBack + 2.6), lat + bw, 0.030),
+                   trackPointAt(track.atArc(sBack + 2.62), lat - bw, 0.030), trackPointAt(track.atArc(sBack + 2.62), lat + bw, 0.030),
                    0, 0, 1, 1, 0.95f, 0.95f, 0.92f);
+    // Side lines from sb to sf
     for (const double sd : {-1.0, 1.0}) {
       lines.quadFlat(trackPointAt(sb, lat + sd * bw - 0.08, 0.030), trackPointAt(sb, lat + sd * bw + 0.08, 0.030),
                      trackPointAt(sf, lat + sd * bw - 0.08, 0.030), trackPointAt(sf, lat + sd * bw + 0.08, 0.030),
@@ -1669,55 +1677,58 @@ void RaceTrackRenderer::buildTrackLayers(const NuerburgringTrack& track) {
  *     inheriting clamped edge height from surfaceY(). Right-hand quads (side > 0)
  *     flip vertex order (b, a, d, c) so normals always face inward toward the
  *     track, with alternating crest/valley vertex shading (0.99 / 0.76).
- *   - Pit-lane opening: both the Armco ribbon and instanced I-beam/catch-fence
- *     posts skip side > 0 for s < 36.0 || s > totalLength - 66.0, matching the
- *     pit apron and concrete pit wall erected in buildStartComplex().
+ *   - Shared 1:1 barrier line: EVERY barrier mesh queries NuerburgringTrack::
+ *     barrierLatAt() with the exact station, so rendered Armco (hw + 8.05 m),
+ *     red/white tire walls (funnel to hw + 6.0 m via smooth tirePresenceL/R),
+ *     and the concrete pit wall across the pit opening (isPitOpening -> right
+ *     side skipped for Armco & posts) match the physics collision line 1:1.
  *   - Banking & curvature placement: I-beam posts (3.5 m) and high-risk catch-
- *     fence posts (7.0 m) roll by surfaceBankAt(st, side * hw); 2x3 alternating
- *     red/white tire stacks line outer corner walls (|curvature| >= 0.0050 or
- *     concreteInner); 150/100/50 m braking boards anchor to curvature-onset
- *     entries (>= 0.0085, >= 175 m apart, T1 fallback at 210 m) on the outside
- *     sightline while skipping banked Karussell arcs (|bankRad| > 0.08).
+ *     fence posts (7.0 m) roll by surfaceBankAt(st, side * hw); 2-row x 3-high
+ *     alternating red/white tire stacks sit flush on the physical tire wall line
+ *     wherever barrierLatAt() reports isTire; 150/100/50 m braking boards and
+ *     apex chevron boards anchor to cornerStarts on the outside sightline while
+ *     skipping banked Karussell arcs (|bankRad| > 0.08) and pit-opening walls.
  */
 void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) {
   const auto& samples = track.samples;
   const size_t M = samples.size();
 
-  // 1. Authentic 3D Triple-Wave (Thrie-Beam) galvanized corrugated steel ARMCO guardrail along both sides
+  // 1. Authentic 3D Triple-Wave (Thrie-Beam) galvanized corrugated steel ARMCO guardrail along both sides.
+  //    Uses NuerburgringTrack::barrierLatAt() so the rendered rail follows the exact physical collision line
+  //    1:1 (funneling smoothly inward into tire-wall corners and skipping the pit-lane opening).
   StripBuf armco;
   struct ProfilePt {
     double dOut;
     double y;
     float v;
   };
-  // 8-segment triple-wave Nordschleife galvanized steel Armco profile (height 0.24..1.04 m)
+  // 8-segment triple-wave Nordschleife galvanized steel Armco profile (height 0.24..1.03 m)
   const std::array<ProfilePt, 9> prof = {{
-      {0.08, 0.24, 0.00f},
-      {0.00, 0.34, 0.14f},
-      {0.09, 0.46, 0.30f},
+      {0.09, 0.24, 0.00f},
+      {0.01, 0.34, 0.14f},
+      {0.10, 0.46, 0.30f},
       {0.00, 0.58, 0.46f},
       {0.09, 0.70, 0.62f},
-      {0.00, 0.82, 0.78f},
-      {0.09, 0.94, 0.92f},
+      {0.01, 0.82, 0.78f},
+      {0.10, 0.94, 0.92f},
       {0.04, 1.03, 0.97f},
-      {0.17, 1.03, 1.00f},
+      {0.16, 1.03, 1.00f},
   }};
 
   for (size_t i = 0; i < M; i++) {
     const TrackSample& s0 = samples[i];
     const TrackSample& s1 = samples[(i + 1) % M];
-    const double hw0 = s0.width * 0.5;
-    const double hw1 = s1.width * 0.5;
     const double s1Eff = (i + 1 == M) ? track.totalLength : s1.s;
     const float u0 = static_cast<float>(s0.s / 3.8);
     const float u1 = static_cast<float>(s1Eff / 3.8);
 
-    // Leave a gap in the right-hand barrier across from the pit lane along the entire start/finish grid!
-    const bool pitOpening = (s0.s < 36.0 || s0.s > track.totalLength - 66.0);
     for (const double side : {-1.0, 1.0}) {
-      if (side > 0.0 && pitOpening) continue;
-      const double baseLat0 = side * (hw0 + 8.05);
-      const double baseLat1 = side * (hw1 + 8.05);
+      bool isPit0 = false, isPit1 = false;
+      const double bLat0 = NuerburgringTrack::barrierLatAt(s0, side, track.totalLength, nullptr, &isPit0);
+      const double bLat1 = NuerburgringTrack::barrierLatAt(s1, side, track.totalLength, nullptr, &isPit1);
+      if (isPit0 && isPit1) continue;
+      const double baseLat0 = side * bLat0;
+      const double baseLat1 = side * bLat1;
       for (size_t p = 0; p + 1 < prof.size(); p++) {
         const Vector3 a = trackPointAt(s0, baseLat0 + side * prof[p].dOut, prof[p].y);
         const Vector3 b = trackPointAt(s0, baseLat0 + side * prof[p + 1].dOut, prof[p + 1].y);
@@ -1753,20 +1764,20 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
   std::vector<Matrix4> fencePostMats;
   for (double s = 0.0; s < track.totalLength; s += 3.5) {
     const TrackSample st = track.atArc(s);
-    const double hw = st.width * 0.5;
     const double yaw = std::atan2(-st.tx, -st.tz);
-    const bool pitOpening = (s < 36.0 || s > track.totalLength - 66.0);
-    const bool highRisk = st.concreteInner || std::abs(st.curvature) > 0.0065 || s < 140.0 || s > track.totalLength - 90.0;
+    const bool highRisk = st.concreteInner || st.corridorCurvature > 0.0075 || s < 140.0 || s > track.totalLength - 90.0;
     for (const double side : {-1.0, 1.0}) {
-      if (side > 0.0 && pitOpening) continue;
-      const Vector3 pt = trackPointAt(st, side * (hw + 8.26), 0.50);
+      bool isPit = false;
+      const double bLat = NuerburgringTrack::barrierLatAt(st, side, track.totalLength, nullptr, &isPit);
+      if (isPit) continue;
+      const Vector3 pt = trackPointAt(st, side * (bLat + 0.22), 0.50);
       Matrix4 m;
       Quaternion q;
-      q.setFromEuler(Euler(0.0, yaw, NuerburgringTrack::surfaceBankAt(st, side * hw), Euler::YXZ));
+      q.setFromEuler(Euler(0.0, yaw, NuerburgringTrack::surfaceBankAt(st, side * st.width * 0.5), Euler::YXZ));
       m.compose(pt, q, Vector3(1.0, 1.0, 1.0));
       postMats.push_back(m);
       if (highRisk && static_cast<int>(s / 3.5) % 2 == 0) {
-        const Vector3 fpt = trackPointAt(st, side * (hw + 8.55), 1.75);
+        const Vector3 fpt = trackPointAt(st, side * (bLat + 0.55), 1.75);
         Matrix4 fm;
         fm.compose(fpt, q, Vector3(1.0, 1.0, 1.0));
         fencePostMats.push_back(fm);
@@ -1795,23 +1806,25 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     root->add(fInst);
   }
 
-  // 3. Dense 2-row x 3-high FIA red-and-white stacked tire barriers at high-speed braking zones & outer Karussell wall
+  // 3. Dense 2-row x 3-high FIA red-and-white stacked tire barriers placed EXACTLY on the
+  //    physical collision barrier line (`barrierLatAt` + 0.45 m = torus outer face flush with collision wall!).
   std::vector<Matrix4> redTires, whiteTires;
   for (double s = 0.0; s < track.totalLength; s += 1.05) {
     const TrackSample st = track.atArc(s);
-    if (std::abs(st.curvature) < 0.0050 && !st.concreteInner) continue;
-    // Place tire stacks on the outer impact radius of corners (and outer asphalt wall of Karussell)
-    const double outerSide = (st.curvature >= 0.0) ? 1.0 : -1.0;
-    const double hw = st.width * 0.5;
-    const bool isRed = (static_cast<int>(s / 3.15) % 2 == 0);
-    auto& target = isRed ? redTires : whiteTires;
-    for (int row = 0; row < 2; row++) {
-      const double latOff = outerSide * (hw + 6.45 + row * 0.88);
-      for (int stack = 0; stack < 3; stack++) {
-        const Vector3 pt = trackPointAt(st, latOff, 0.16 + stack * 0.29);
-        Matrix4 m;
-        m.makeTranslation(pt.x, pt.y, pt.z);
-        target.push_back(m);
+    for (const double side : {-1.0, 1.0}) {
+      bool isTire = false, isPit = false;
+      const double barLat = NuerburgringTrack::barrierLatAt(st, side, track.totalLength, &isTire, &isPit);
+      if (!isTire || isPit) continue;
+      const bool isRed = (static_cast<int>(s / 3.15) % 2 == 0);
+      auto& target = isRed ? redTires : whiteTires;
+      for (int row = 0; row < 2; row++) {
+        const double latOff = side * (barLat + 0.45 + row * NuerburgringTrack::TIRE_BARRIER_ROW_STEP);
+        for (int stack = 0; stack < 3; stack++) {
+          const Vector3 pt = trackPointAt(st, latOff, 0.16 + stack * 0.29);
+          Matrix4 m;
+          m.makeTranslation(pt.x, pt.y, pt.z);
+          target.push_back(m);
+        }
       }
     }
   }
@@ -1862,11 +1875,16 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     const double boardSide = (sc.curvature > 0.003) ? 1.0 : -1.0;
     for (const int distM : {150, 100, 50}) {
       const TrackSample st = track.atArc(sCorner - static_cast<double>(distM));
-      // Never place a braking board inside the banked Karussell concrete bowl or right over the pit opening
+      // Never place a braking board inside the banked Karussell concrete bowl, pit opening, or overlapping a tire wall
       if (st.concreteInner || std::abs(st.bankRad) > 0.08) continue;
+      if (boardSide > 0.0 && NuerburgringTrack::isPitOpening(st.s, track.totalLength)) continue;
       const double hw = st.width * 0.5;
       const double yaw = std::atan2(-st.tx, -st.tz);
-      const Vector3 basePt = trackPointAt(st, boardSide * (hw + 2.55), 0.0);
+      bool isTire = false, isPit = false;
+      const double barLat = NuerburgringTrack::barrierLatAt(st, boardSide, track.totalLength, &isTire, &isPit);
+      if (isPit || barLat - hw < 3.2) continue;  // keep markers clear of the concrete pit wall / funnel
+      const double boardOff = isTire ? std::min(2.55, barLat - hw - 1.15) : 2.55;
+      const Vector3 basePt = trackPointAt(st, boardSide * (hw + boardOff), 0.0);
       auto bGrp = make<Group>();
       bGrp->position.copy(basePt);
       bGrp->rotation.y = yaw;
@@ -1883,6 +1901,45 @@ void RaceTrackRenderer::buildBarriersAndMarkers(const NuerburgringTrack& track) 
     }
   }
   root->add(boardsGroup);
+
+  // 5. Black/amber apex turn-in chevron boards on the outside approach to sharp corners (extra braking visibility!)
+  auto chevronsGroup = make<Group>();
+  chevronsGroup->name = "racing:cornerChevrons";
+  static MaterialPtr chevBackMat = lambert({.color = Color(0x14171c)});
+  static MaterialPtr chevAmberMat = basic({.color = Color(0xf5b418)});
+  static MaterialPtr chevRedMat = basic({.color = Color(0xe62020)});
+  for (const double sCorner : cornerStarts) {
+    const TrackSample sc = track.atArc(sCorner + 8.0);
+    const double side = (sc.curvature > 0.003) ? 1.0 : -1.0;
+    for (const double back : {26.0, 14.0}) {
+      const TrackSample st = track.atArc(sCorner - back);
+      if (st.concreteInner || std::abs(st.bankRad) > 0.08) continue;
+      if (side > 0.0 && NuerburgringTrack::isPitOpening(st.s, track.totalLength)) continue;
+      const double hw = st.width * 0.5;
+      const double yaw = std::atan2(-st.tx, -st.tz);
+      bool isTire = false, isPit = false;
+      const double barLat = NuerburgringTrack::barrierLatAt(st, side, track.totalLength, &isTire, &isPit);
+      if (isPit || barLat - hw < 3.2) continue;  // keep markers clear of the concrete pit wall / funnel
+      const double off = isTire ? std::min(1.65, std::max(0.9, barLat - hw - 1.35)) : 1.65;
+      auto cGrp = make<Group>();
+      cGrp->position.copy(trackPointAt(st, side * (hw + off), 0.0));
+      cGrp->rotation.y = yaw;
+      auto post = make<Mesh>(boxGeometry(0.08, 1.35, 0.08), legMat);
+      post->position.set(0, 0.67, -0.04);
+      auto board = make<Mesh>(boxGeometry(1.15, 0.62, 0.05), chevBackMat);
+      board->position.set(0, 1.05, 0.0);
+      // 3 angled direction chevrons pointing inward toward the turn
+      for (int c = -1; c <= 1; c++) {
+        auto stripe = make<Mesh>(boxGeometry(0.10, 0.44, 0.03), (c == 0) ? chevRedMat : chevAmberMat);
+        stripe->position.set(c * 0.30, 1.05, 0.032);
+        stripe->rotation.z = (side > 0.0) ? 0.55 : -0.55;
+        cGrp->add(stripe);
+      }
+      cGrp->add(post, board);
+      chevronsGroup->add(cGrp);
+    }
+  }
+  root->add(chevronsGroup);
 }
 
 void RaceTrackRenderer::buildMarshalPosts(const NuerburgringTrack& track) {
@@ -2011,10 +2068,12 @@ void RaceTrackRenderer::buildEifelTerrainAndForest(const NuerburgringTrack& trac
         bestI = i;
       }
     }
-    // Refine against adjacent track stations
-    const size_t M = samples.size();
+    // Refine against adjacent track stations (signed offset wrap-safe for negative off)
+    const int64_t M = static_cast<int64_t>(samples.size());
     for (int off = -2; off <= 2; off++) {
-      const size_t i = (bestI + M + static_cast<size_t>(off)) % M;
+      int64_t ii = (static_cast<int64_t>(bestI) + off) % M;
+      if (ii < 0) ii += M;
+      const size_t i = static_cast<size_t>(ii);
       const double dx = wx - samples[i].x;
       const double dz = wz - samples[i].z;
       const double d2 = dx * dx + dz * dz;
@@ -2547,7 +2606,7 @@ void RaceTrackRenderer::buildStartComplex(const NuerburgringTrack& track) {
   // --- D. Pit lane, pit wall, 2-story 8-bay pit building, and glass Race Control Tower ---
   auto pit = make<Group>();
   pit->name = "racing:pitBuilding";
-  const double pitWallX = hw + 2.1;
+  const double pitWallX = hw + NuerburgringTrack::PIT_WALL_INNER + 0.29;
   const double pitBldgX = hw + 15.2;
   const double pitLen = 76.0;
   pit->position.set(0.0, 0.0, 20.0);
@@ -3018,16 +3077,17 @@ void RaceTrackRenderer::updateTimingBoard(const RacingSession& session, double n
   char topLine[96];
   char botLine[96];
   if (session.countdown > 0.0) {
-    std::snprintf(topLine, sizeof topLine, "START SEQUENCE  ·  LIGHTS %d/5", std::clamp(session.startLightsLit, 0, 5));
+    std::snprintf(topLine, sizeof topLine, "START SEQUENCE | LIGHTS %d/5", std::clamp(session.startLightsLit, 0, 5));
     std::snprintf(botLine, sizeof botLine, "LAP 1/%d   S1 --.--   S2 --.--   S3 --.--", session.totalLaps);
   } else if (session.kind == RaceKind::Drift) {
-    std::snprintf(topLine, sizeof topLine, "DRIFT MODE  ·  %.0f PTS  ·  x%.1f", session.drift.totalScore, session.drift.multiplier);
+    std::snprintf(topLine, sizeof topLine, "DRIFT MODE | %.0f PTS | x%.1f", session.drift.totalScore, session.drift.multiplier);
     std::snprintf(botLine, sizeof botLine, "ANGLE %.0f DEG   BEST %.0f   NORDSCHLEIFE", session.drift.angleDeg, session.drift.bestChain);
   } else {
     const int mins = static_cast<int>(session.raceTime) / 60;
     const double rem = session.raceTime - mins * 60.0;
-    std::snprintf(topLine, sizeof topLine, "P%d   LAP %d/%d   TIME %d:%05.2f",
-                  session.playerPosition, std::min(session.playerLap, session.totalLaps), session.totalLaps, mins, rem);
+    std::snprintf(topLine, sizeof topLine, "P%d   LAP %d/%d   TIME %d:%05.2f%s",
+                  session.playerPosition, std::min(session.playerLap, session.totalLaps), session.totalLaps, mins, rem,
+                  session.playerDrafting ? "  SLIP!" : "");
     std::snprintf(botLine, sizeof botLine, "SECTOR S%d   S1 %.1f   S2 %.1f   S3 %.1f",
                   session.currentSector + 1, session.sectorTimes[0], session.sectorTimes[1], session.sectorTimes[2]);
   }
@@ -3045,7 +3105,8 @@ void RaceTrackRenderer::updateTimingBoard(const RacingSession& session, double n
   g.textAlign("center");
   g.textBaseline("middle");
   g.font("700 38px monospace");
-  g.fillStyle(session.countdown > 0.0 ? "#ff3028" : "#ffbe28");
+  g.fillStyle(session.countdown <= 0.0 && session.goDisplayTimer > 0.0 ? "#36f06a" :
+              (session.countdown > 0.0 ? "#ff3028" : "#ffbe28"));
   g.fillText(topLine, 384, 44);
   g.font("700 26px monospace");
   g.fillStyle("#36f06a");
@@ -3056,13 +3117,14 @@ void RaceTrackRenderer::updateTimingBoard(const RacingSession& session, double n
 void RaceTrackRenderer::update(const RacingSession& session, const Vehicle& v, double dt, double now) {
   if (!session.active) return;
 
-  // 1. Update 5 F1/GT start light pods + glowing additive halos (1..5 blazing red lights -> lights out / green GO!)
+  // 1. Update 5 F1/GT start light pods + glowing additive halos (1..5 blazing red lights -> crisp green GO flash!)
+  const bool goActive = (session.startLightsLit < 0) && (session.countdown <= 0.0);
+  const bool greenFlash = goActive && (session.goDisplayTimer > 0.0);
   for (size_t i = 0; i < startLightMats_.size(); i++) {
-    const bool isGreen = (session.startLightsLit < 0);
-    const bool isRed = (!isGreen && static_cast<int>(i) < session.startLightsLit);
-    const int hex = isGreen ? 0x26f552 : (isRed ? 0xff1e16 : 0x261010);
-    const int haloHex = isGreen ? 0x22ff55 : (isRed ? 0xff2818 : 0x000000);
-    const double haloOp = isGreen ? 0.85 : (isRed ? 0.95 : 0.0);
+    const bool isRed = (session.startLightsLit > 0) && (static_cast<int>(i) < session.startLightsLit);
+    const int hex = isRed ? 0xff1e16 : (greenFlash ? 0x26f552 : 0x241010);
+    const int haloHex = isRed ? 0xff2818 : (greenFlash ? 0x22ff55 : 0x000000);
+    const double haloOp = isRed ? 0.95 : (greenFlash ? 0.90 : 0.0);
     for (const MaterialPtr& m : startLightMats_[i]) {
       if (m) m->color.setHex(hex);
     }

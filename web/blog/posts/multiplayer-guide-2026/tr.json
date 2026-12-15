@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "tr",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "DriveSim 3.0.0 Çok Oyunculu Rehberi — İkili Driftler, Canlı Harita ve Birlikte Yapabileceğiniz Her Şey",
+  "summary": "Takma adınızı seçip tek tıkla drivesim.org’a bağlanmaktan canlı 3D boya, tuning, lastik dumanı ve korna seslerine, minimap ve BigMap takibine, yüzen emoji balonlarına ve Nürburgring ile ZOB Baunatal’da ortak drift ve yarışlara kadar DriveSim 3.0.0’da birlikte yapabileceğiniz her şey.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Çok Oyunculu",
+    "Rehber"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0, serbest sürüşü ortak bir çok oyunculu oyun alanına dönüştürüyor. Baunatal’da birlikte gezmek, ZOB Baunatal’da ikili drift yapmak veya Nürburgring’de tekerlek tekerleğe yarışmak isteyin; her oturum WebSocket üzerinden gerçek zamanlı çalışır ve resmi drivesim.org sunucusu ile kendi DriveSim sunucunuzla tam uyumludur."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "drivesim.org’da birlikte yola çıkın",
+      "text": "Tek tıkla resmi drivesim.org sunucusuna bağlanın, en fazla 16 oyunculu bir oda açın veya ?join=<CODE> davet bağlantısıyla herhangi bir açık oturuma misafir olarak katılın — kayıt gerekmez.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Takma Adınızı Seçmek ve Sunucuya Bağlanmak"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bir oturuma girmek saniyeler sürer. Ayarlar → Hesap / sunucu veya Birlikte oyna panelini açarak tek tıkla resmi drivesim.org sunucusuna bağlanın ya da kendi sunucu adresinizi girin."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Oda açmak ve sunuculuk yapmak için hesabınızla giriş yapın veya herhangi bir açık odaya misafir olarak katılın — görünen takma adınızı yazın (Kiril dahil tam Unicode desteklenir!) ve Katıl’a basın.",
+        "Arkadaşlarınızla tek tıkla açılan ?join=<CODE> davet bağlantısını veya 6 karakterli oda kodunu paylaşın; doğrudan bağlantıdan katılabilir ya da kodu Birlikte oyna paneline yapıştırabilirler.",
+        "Herkese açık oturumlara göz atın veya en fazla 16 oyunculu kendi odanızı açın, misafirlerin katılıp katılamayacağını belirleyin ve davet bağlantısını tek tıkla kopyalayın."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Gerçek Zamanlı 3D Eşitleme ve Görsel Etkileşimler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diğer oyuncular hayalet kutular değil — tam 3D olarak tam sizin özelleştirdiğiniz haliyle görünür ve çevrenizde canlı görsel ve işitsel geri bildirim verir."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Gerçek araç modeli ve gövdesi, özel boya rengi ve 3D tuning parçaları — spoilerlar, widebody jant davlumbazları, difüzörler, dörtlü egzoz ve alçaltılmış süspansiyon her arkadaşın aracında görünür.",
+        "Çalışan dış aydınlatmalar: farlar, fren lambaları, geri vites lambası, sinyaller ve dörtlü flaşörler; ayrıca biri 120 m içinde korna çaldığında duyulabilen korna sesleri.",
+        "Drift ve lastik yakma sırasında canlı lastik dumanı bulutları, havada yüzen 3D isim etiketleri ve her aracın üzerinde konuşma balonları.",
+        "Aracınızdan inip yaya olarak dolaşın — arkadaşlarınız yaya avatarınızı da canlı görür ve eşitlenmiş kapılar odadaki herkes için açılır."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Arkadaşları Minimap ve BigMap’te Bulmak"
+    },
+    {
+      "type": "paragraph",
+      "text": "Arkadaşlarınız hemen yanınızda da olsa kilometrelerce uzakta da olsa konvoyunuzu haritada asla kaybetmeyin."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Odadaki her oyuncu, HUD minimapinizde takma adıyla birlikte boya renginde yön oku olarak belirir; biri radar menzili dışındaysa kenardaki yönlü off-radar chevronları yönünü ve canlı mesafeyi gösterir.",
+        "Tüm haritadaki tüm oyuncuları net isim etiketleriyle görmek için 2D BigMap’i açın ve herhangi bir oyuncuya tıklayarak 1 tıkla doğrudan yanına ışınlanın — veya serbest sürüşten çıkmadan sürüş halindeyken \"Oyuncuya git\" ile arkadaşınıza atlayın."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Sosyal Eğlence, Hızlı Emoteler ve Birlikte Yarış"
+    },
+    {
+      "type": "paragraph",
+      "text": "Trafik ışığındaki kısa seslenmelerden tam kapsamlı çevrimiçi yarışlara ve ikili drift düellolarına kadar yolda bağlantıda kalmak çok kolay."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Herhangi bir alfabede yazılı sohbet gönderin veya 1 tıkla hızlı emotelere dokunun — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — doğrudan sürüş sırasındaki çubuktan; aracınızın üzerinde yüzen konuşma balonları olarak belirirler.",
+        "Arkadaşlarınızla Nürburgring’de yarışın veya ZOB Baunatal’da ikili drift yapın; canlı yarış ve drift sıralama tablosu pozisyonları, turları, zaman farklarını ve drift puanlarını doğrudan HUD’da gösterir."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Birlikte sürmeye hazır mısınız? DriveSim 3.0.0’a güncelleyin, drivesim.org’a bağlanın, takma adınızı seçin ve bu akşam arkadaşlarınızı ikili drifte veya Nürburgring sprintine davet edin."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

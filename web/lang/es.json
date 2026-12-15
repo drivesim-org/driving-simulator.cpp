@@ -3364,5 +3364,20 @@
   "tunSteering": "Volante",
   "tunBumperFront": "Paragolpes delantero",
   "tunBumperRear": "Paragolpes trasero",
-  "tunBumperNone": "Aún no hay otros paragolpes modelados para este coche"
+  "tunBumperNone": "Aún no hay otros paragolpes modelados para este coche",
+  "blog": "Blog",
+  "blogSub": "Noticias del motor y notas de versión de Progressive Engine y DriveSim.",
+  "blogEmpty": "Aún no se ha publicado ningún artículo.",
+  "blog.backToList": "Volver a todos los artículos",
+  "blog.minutes": "{n} min de lectura",
+  "blog.fetchError": "No se pudo cargar el blog. Comprueba tu conexión e inténtalo de nuevo.",
+  "blog.readMore": "Leer artículo",
+  "blog.new": "NUEVO",
+  "tunCluster": "Cuadro de instrumentos",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Cuadro digital",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

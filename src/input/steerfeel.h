@@ -83,10 +83,10 @@ inline constexpr double LORRY_LATERAL = 0.42;
 /** how fast the driver of a lorry turns its steering wheel (rad/s: about 1.4 turns a second) … */
 inline constexpr double LORRY_WHEEL_SPEED = (500 * std::numbers::pi) / 180;
 
-/** Lateral acceleration (m/s²) the steering keys of a car may ask for: brisk in town, gentle on the motorway. */
-inline double keyLateral(double v) { return 2.4 + 3.4 / (1 + (v / 15) * (v / 15)); }
+/** Lateral acceleration (m/s²) the steering keys of a car may ask for: agile in town, gentler on the motorway. */
+inline double keyLateral(double v) { return 4.2 + 5.8 / (1.0 + (v / 33.5) * (v / 33.5)); }
 /** … and what full deflection of a stick or of the steering bar asks for: close to what the tyres hold. */
-inline constexpr double ANALOG_LATERAL = 7;
+inline constexpr double ANALOG_LATERAL = 10.5;
 
 /** 0 for a car, 1 for a lorry, smoothly between. */
 double heaviness(double mass);
@@ -110,9 +110,9 @@ double analogSteer(const SteerFeel& f, double cur, double want, double speed, do
 /**
  * The keys: `target` −1, 0, +1.  They ask for the lock that turns the vehicle
  * with a comfortable lateral acceleration at this speed – full lock at walking
- * pace, a fraction of a degree on the motorway – and wind it on within about
- * half a second (a lorry's slow steering takes longer).  Let go, the wheel
- * centres itself when the vehicle rolls and stays put when it stands.
+ * pace, a fraction of a degree on the motorway – and wind it on within about a
+ * quarter of a second (a lorry's slow steering takes longer).  Let go, the
+ * wheel centres itself when the vehicle rolls and stays put when it stands.
  * `selfAlign` (−1 … 1) is the tyres' pull back to the middle.
  */
 double keySteer(const SteerFeel& f, double cur, double target, double speed, double selfAlign, double dt);

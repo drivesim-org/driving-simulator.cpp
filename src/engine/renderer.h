@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "engine/engine.h"
+#include "engine/shaders.h"
 
 namespace fs {
 
@@ -180,6 +181,12 @@ class Renderer {
    * in the current frame (used for mirror passes without re-traversing the scene graph).
    */
   bool skipMatrixUpdate = false;
+  /**
+   * Engine developer debug visualization & shader/lighting override flags (all off by default).
+   * When Off with all override flags false, program keys, variants, and generated GLSL are
+   * bit-for-bit identical to stock rendering.
+   */
+  RenderDebugFlags debug{};
   // --- lane perf: end ---
 
   /** `renderer.capabilities.getMaxAnisotropy()` */

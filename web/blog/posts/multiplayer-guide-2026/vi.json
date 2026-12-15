@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "vi",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "Hướng dẫn nhiều người chơi DriveSim 3.0.0 — Drift đôi, bản đồ trực tiếp và mọi thứ bạn có thể làm cùng nhau",
+  "summary": "Từ chọn biệt danh, vào drivesim.org một cú nhấp đến lớp sơn 3D, tinh chỉnh, khói lốp và còi trực tiếp, theo dõi trên minimap và BigMap, bong bóng biểu cảm nổi và đua drift đôi tại Nürburgring và ZOB Baunatal — tất cả những gì bạn có thể làm cùng nhau trong DriveSim 3.0.0.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Nhiều người chơi",
+    "Hướng dẫn"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 biến chế độ lái tự do thành sân chơi nhiều người chơi chung. Dù bạn muốn dạo quanh Baunatal, drift đôi tại ZOB Baunatal hay đua bánh sát bánh trên Nürburgring, mọi phiên chơi đều chạy thời gian thực qua WebSocket và tương thích hoàn toàn với máy chủ chính thức drivesim.org lẫn máy chủ DriveSim tự dựng."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Cùng lên đường trên drivesim.org",
+      "text": "Kết nối máy chủ chính thức drivesim.org bằng một cú nhấp, mở phòng tối đa 16 người chơi hoặc vào bất kỳ phiên mở nào qua liên kết mời ?join=<CODE> với tư cách khách — không cần đăng ký.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Chọn biệt danh và tham gia máy chủ"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vào phiên chơi chỉ mất vài giây. Mở Cài đặt → Tài khoản / máy chủ hoặc bảng Chơi cùng nhau để kết nối máy chủ chính thức drivesim.org bằng mẫu cài sẵn một cú nhấp, hoặc nhập địa chỉ máy chủ riêng của bạn."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Đăng nhập bằng tài khoản để tạo và làm chủ phòng, hoặc tham gia bất kỳ phòng mở nào với tư cách khách — chỉ cần nhập biệt danh hiển thị của bạn (hỗ trợ đầy đủ Unicode, kể cả tiếng Kirin!) rồi nhấn Tham gia.",
+        "Chia sẻ liên kết mời ?join=<CODE> một cú nhấp hoặc mã phòng 6 ký tự với bạn bè; họ vào thẳng từ liên kết hoặc dán mã vào Chơi cùng nhau.",
+        "Duyệt phiên công khai hoặc làm chủ phòng riêng tối đa 16 người chơi, chọn có cho khách vào hay không và sao chép liên kết mời chỉ với một cú nhấp."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Đồng bộ 3D thời gian thực và tương tác hình ảnh"
+    },
+    {
+      "type": "paragraph",
+      "text": "Người chơi khác không phải hộp ma — họ hiện diện đầy đủ 3D đúng như bạn tùy biến, kèm phản hồi hình ảnh và âm thanh trực tiếp."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Đúng mẫu xe và thân xe thực tế, màu sơn tùy chỉnh cùng các điểm nhấn tinh chỉnh 3D — cánh gió, vè rộng widebody, bộ khuếch tán, ống xả kép và hệ thống treo hạ thấp hiện rõ trên xe của mọi người bạn.",
+        "Đèn ngoại thất hoạt động: đèn cos, đèn pha, đèn phanh, đèn lùi, xi-nhan và đèn cảnh báo nguy hiểm, kèm tiếng còi nghe rõ khi ai đó bấm còi trong phạm vi 120 m.",
+        "Cột khói lốp trực tiếp khi drift và trượt bánh (burnout), bảng tên 3D nổi và bong bóng trò chuyện phía trên mỗi xe.",
+        "Bước ra khỏi xe và đi bộ — bạn bè cũng thấy hình đại diện người đi bộ của bạn trực tiếp theo thời gian thực, và cửa đồng bộ mở cho mọi người trong phòng."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Tìm bạn bè trên minimap và BigMap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Không bao giờ mất dấu đoàn xe trên bản đồ, dù bạn bè ngay bên cạnh hay cách hàng cây số."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Mỗi người chơi trong phòng hiện trên minimap HUD dưới dạng mũi tên chỉ hướng mang màu sơn kèm biệt danh; khi ai đó vượt tầm radar, các chevron chỉ hướng ngoài rìa hiển thị phương hướng và khoảng cách trực tiếp.",
+        "Mở 2D BigMap để thấy mọi người chơi trên toàn bản đồ với nhãn tên rõ ràng, rồi nhấp vào bất kỳ ai để dịch chuyển thẳng đến chỗ họ trong 1 cú nhấp — hoặc chọn \"Đến chỗ người chơi\" ngay khi đang lái mà không cần rời chế độ lái tự do."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Giao lưu vui nhộn, biểu cảm nhanh và đua cùng nhau"
+    },
+    {
+      "type": "paragraph",
+      "text": "Giữ kết nối trên đường thật dễ dàng, từ tiếng gọi nhanh ở ngã tư đến những cuộc đua trực tuyến đầy đủ và màn đọ drift đôi."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Gửi trò chuyện văn bản bằng bất kỳ hệ chữ nào hoặc nhấn biểu cảm nhanh 1 cú nhấp — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — ngay từ thanh khi đang lái để chúng bật thành bong bóng nổi trên xe của bạn.",
+        "Đua tại Nürburgring hoặc drift đôi tại ZOB Baunatal cùng bạn bè trong lúc bảng xếp hạng đua & drift trực tiếp hiển thị thứ hạng, số vòng, khoảng cách thời gian và điểm drift ngay trên HUD."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Sẵn sàng lái xe cùng nhau? Cập nhật lên DriveSim 3.0.0, kết nối tới drivesim.org, chọn biệt danh và rủ bạn bè drift đôi hoặc chạy nước rút Nürburgring ngay tối nay."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

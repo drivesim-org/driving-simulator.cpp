@@ -886,5 +886,20 @@
   "mapExport.done": "الأرشيف جاهز: {tiles} مربعات ({size}). استورده من الإعدادات → الخريطة.",
   "mapExport.cancelled": "تم إلغاء التصدير.",
   "mapExport.failed": "فشل التصدير: {detail}",
-  "mapPack.exportHint": "نصيحة: يمكنك أيضا تصدير أي منطقة دون إنترنت كملف .tar من خريطة ملء الشاشة واستيرادها هنا على الكمبيوتر أو Android."
+  "mapPack.exportHint": "نصيحة: يمكنك أيضا تصدير أي منطقة دون إنترنت كملف .tar من خريطة ملء الشاشة واستيرادها هنا على الكمبيوتر أو Android.",
+  "blog": "المدونة",
+  "blogSub": "أخبار المحرك وملاحظات الإصدارات من Progressive Engine وDriveSim.",
+  "blogEmpty": "لم تُنشر أي مقالات بعد.",
+  "blog.backToList": "العودة إلى جميع المقالات",
+  "blog.minutes": "قراءة {n} دقيقة",
+  "blog.fetchError": "تعذّر تحميل المدونة. تحقق من اتصالك وحاول مرة أخرى.",
+  "blog.readMore": "اقرأ المقال",
+  "blog.new": "جديد",
+  "tunCluster": "لوحة العدادات",
+  "tunClusterSportR36": "سبورت R36 (300 كم/س)",
+  "tunClusterDigital": "لوحة عدادات رقمية",
+  "tunClusterMotorsport": "سباق موتورسبورت (9000 دورة)",
+  "tunBumperSportRLine": "سبورت R-Line",
+  "tunBumperGtAero": "GT Aero + مبرد هواء",
+  "tunBumperDriftBash": "حاجز دريفت فولاذي"
 }

@@ -3364,5 +3364,20 @@
   "tunSteering": "스티어링 휠",
   "tunBumperFront": "앞 범퍼",
   "tunBumperRear": "뒤 범퍼",
-  "tunBumperNone": "이 차에는 아직 다른 범퍼가 모델링되지 않았습니다"
+  "tunBumperNone": "이 차에는 아직 다른 범퍼가 모델링되지 않았습니다",
+  "blog": "블로그",
+  "blogSub": "Progressive Engine과 DriveSim의 엔진 소식 및 릴리스 노트.",
+  "blogEmpty": "아직 게시된 글이 없습니다.",
+  "blog.backToList": "모든 게시글로 돌아가기",
+  "blog.minutes": "약 {n}분 읽기",
+  "blog.fetchError": "블로그를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.",
+  "blog.readMore": "글 읽기",
+  "blog.new": "신규",
+  "tunCluster": "계기판",
+  "tunClusterSportR36": "스포츠 R36 (300 km/h)",
+  "tunClusterDigital": "디지털 콕핏",
+  "tunClusterMotorsport": "모터스포츠 (9000 RPM)",
+  "tunBumperSportRLine": "스포츠 R-Line",
+  "tunBumperGtAero": "GT Aero + 인터쿨러",
+  "tunBumperDriftBash": "드리프트 배시 바"
 }

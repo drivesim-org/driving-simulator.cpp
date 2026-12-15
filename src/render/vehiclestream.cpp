@@ -833,6 +833,7 @@ std::string VehicleStream::carAssetId(std::string_view carModelId) {
   if (carModelId == "a4") return "a4";
   if (carModelId == "a4avant") return "a4avant";
   if (carModelId == "e39") return "e39";
+  if (carModelId == "e39m5") return "e39m5";
   if (carModelId == "e39t") return "e39t";
   if (carModelId == "e38") return "e38";
   if (carModelId == "w202") return "w202";

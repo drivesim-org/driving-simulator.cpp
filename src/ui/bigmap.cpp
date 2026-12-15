@@ -3,6 +3,7 @@
 #include "ui/bigmap.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
 
@@ -83,7 +84,19 @@ const char* const GLOBE_SVG =
     "<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\">"
     "<circle cx=\"12\" cy=\"12\" r=\"9.2\"/><ellipse cx=\"12\" cy=\"12\" rx=\"4\" ry=\"9.2\"/><path d=\"M2.8 12h18.4M4.6 7h14.8M4.6 17h14.8\"/></svg>";
 
+/** 3.0.0: live remote-player provider registered by net/online for the big map */
+BigMapRemoteProvider gExtraRemoteProvider;
+
 }  // namespace
+
+void setBigMapRemoteProvider(BigMapRemoteProvider fn) { gExtraRemoteProvider = std::move(fn); }
+BigMapRemoteProvider getBigMapRemoteProvider() { return gExtraRemoteProvider; }
+
+std::vector<BigMapHost::RemotePlayer> BigMap::remoteList() const {
+  if (host.remotePlayers) return host.remotePlayers();
+  if (gExtraRemoteProvider) return gExtraRemoteProvider();
+  return {};
+}
 
 void BigMap::RoadPath::stroke(const Ctx2D& g) const {
   g.beginPath();
@@ -1062,6 +1075,31 @@ void BigMap::choose(double px, double py) {
   }
   // 2.0: far out, or beside the loaded map, a tap is the world's: it picks a region
   if (worldTap(px - r.left, py - r.top)) return;
+  // 3.0.0: an online friend on the map: their card with "Teleport to Player"
+  {
+    const std::vector<BigMapHost::RemotePlayer> remotes = remoteList();
+    if (!remotes.empty()) {
+      const double tx = px - r.left;
+      const double ty = py - r.top;
+      const BigMapHost::RemotePlayer* best = nullptr;
+      double bestD = 18.0;
+      for (const BigMapHost::RemotePlayer& p : remotes) {
+        const double sx0 = r.width / 2 + (p.x - cx) * scale;
+        const double sy0 = r.height / 2 + (p.z - cz) * scale;
+        const double d = std::hypot(sx0 - tx, sy0 - ty);
+        if (d < bestD) {
+          bestD = d;
+          best = &p;
+        }
+      }
+      if (best) {
+        showRemote(*best);
+        redraw();
+        return;
+      }
+    }
+  }
+  selectedRemote.clear();
   // a tram, a bus or a stop there: its small window instead
   if (transit && transit->tap(px - r.left, py - r.top)) {
     spot.reset();
@@ -1210,6 +1248,7 @@ void BigMap::note(const std::string& text) {
 
 void BigMap::showSpot(double x, double z, const std::string& name) {
   // 2.0: the place panel takes the place of a region's card
+  selectedRemote.clear();
   if (chosen) {
     chosen.reset();
     fillRegion();
@@ -1231,6 +1270,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     redraw();
   });
   bar.append(closeBtn);
+  selectedRemote.clear();
   if (!spot) {
     bar.append(el("span", "", t("addressNoRoad")));
   } else {
@@ -1326,6 +1366,76 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       if (!planBox.hidden()) fillPlan();
     });
     bar.append(star);
+  }
+  redraw();
+}
+
+void BigMap::showRemote(const BigMapHost::RemotePlayer& p) {
+  selectedRemote = p.id;
+  if (chosen) {
+    chosen.reset();
+    fillRegion();
+  }
+  foreignSpot.reset();
+  spot.reset();
+  signMark.reset();
+  const El bar = spotBar;
+  bar.replaceChildren();
+  bar.hidden(false);
+  El closeBtn = el("button", "btn ghost bm-spot-close", "✕");
+  closeBtn.type("button");
+  closeBtn.title(t("realityClose"));
+  closeBtn.setAttribute("aria-label", t("realityClose"));
+  closeBtn.onclick([this, bar] {
+    selectedRemote.clear();
+    spot.reset();
+    bar.hidden(true);
+    redraw();
+  });
+  bar.append(closeBtn);
+  const std::string paint = p.paint.empty() ? std::string("#38b6ff") : p.paint;
+  const std::string displayName = p.name.empty() ? std::string("Player") : p.name;
+  El swatch = el("span", "");
+  swatch.style("display", "inline-block");
+  swatch.style("width", "11px");
+  swatch.style("height", "11px");
+  swatch.style("border-radius", "50%");
+  swatch.style("background", paint);
+  swatch.style("border", "1.5px solid #fff");
+  swatch.style("margin-right", "6px");
+  swatch.style("vertical-align", "middle");
+  El text = el("div");
+  El titleEl = el("b", "");
+  titleEl.append(swatch, displayName);
+  std::string info = "Online player";
+  if (std::isfinite(p.speedKmh) && p.speedKmh > 0.5) info += " · " + std::to_string(static_cast<int>(std::lround(p.speedKmh))) + " km/h";
+  if (!p.vehicleKind.empty() && p.vehicleKind != "car") info += " · " + p.vehicleKind;
+  if (host.latLon) {
+    const auto [lat, lon] = host.latLon(p.x, p.z);
+    info += " · " + toFixed(lat, 5) + ", " + toFixed(lon, 5);
+  }
+  text.append(titleEl, el("small", "", info));
+  bar.append(text);
+  const bool canGo = host.canTeleport ? host.canTeleport() : false;
+  if (canGo && host.teleport) {
+    SpawnJson dest;
+    if (host.spotAt) {
+      if (std::optional<SpawnJson> s = host.spotAt(p.x, p.z)) dest = *s;
+    }
+    if (dest.name.empty()) dest.name = displayName;
+    if (dest.kind.empty()) dest.kind = "street";
+    if (!host.spotAt || (std::hypot(dest.x - p.x, dest.z - p.z) > 2.0)) {
+      dest.x = p.x;
+      dest.z = p.z;
+      dest.yaw = p.yaw;
+      dest.rough = true;
+    }
+    El go = el("button", "btn bm-remote-teleport", "Teleport to " + displayName);
+    go.type("button");
+    go.onclick([this, dest] {
+      if (host.teleport) host.teleport(dest);
+    });
+    bar.append(go);
   }
   redraw();
 }
@@ -1761,6 +1871,64 @@ void BigMap::draw() {
     g.closePath();
     g.fill();
     g.stroke();
+  }
+
+  // 3.0.0: online friends on the big map (directional paint-coloured car icons + name badges)
+  {
+    const std::vector<BigMapHost::RemotePlayer> remotes = remoteList();
+    if (!remotes.empty()) {
+      bool stillThere = false;
+      for (const BigMapHost::RemotePlayer& rp : remotes) {
+        if (!selectedRemote.empty() && rp.id == selectedRemote) stillThere = true;
+        const double rx = sx(rp.x);
+        const double ry = sy(rp.z);
+        if (rx < -30 || ry < -30 || rx > W + 30 || ry > H + 30) continue;
+        std::string col = "#38b6ff";
+        if (rp.paint.size() == 7 && rp.paint[0] == '#') {
+          bool ok = true;
+          for (size_t k = 1; k < 7; k++)
+            if (!std::isxdigit(static_cast<unsigned char>(rp.paint[k]))) ok = false;
+          if (ok) col = rp.paint;
+        }
+        const bool sel = !selectedRemote.empty() && rp.id == selectedRemote;
+        g.save();
+        if (sel) {
+          g.strokeStyle("#ffffff");
+          g.lineWidth(2.5);
+          g.beginPath();
+          g.arc(rx, ry, 17, 0, M_PI * 2);
+          g.stroke();
+        }
+        g.translate(rx, ry);
+        g.rotate(-rp.yaw);
+        g.fillStyle(col);
+        g.strokeStyle("#ffffff");
+        g.lineWidth(2.4);
+        g.beginPath();
+        g.moveTo(0, -12);
+        g.lineTo(7.5, 8.5);
+        g.lineTo(0, 4.5);
+        g.lineTo(-7.5, 8.5);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+        const std::string label = rp.name.empty() ? std::string("Player") : rp.name;
+        g.save();
+        g.font("700 12px system-ui, sans-serif");
+        g.textAlign("left");
+        g.textBaseline("middle");
+        g.lineWidth(3.2);
+        g.strokeStyle("rgba(8, 14, 22, 0.92)");
+        g.strokeText(label, rx + 12, ry - 9);
+        g.fillStyle("#ffffff");
+        g.fillText(label, rx + 12, ry - 9);
+        g.restore();
+      }
+      if (!stillThere) selectedRemote.clear();
+      g.textAlign("center");
+      g.textBaseline("middle");
+    }
   }
 
   // the car

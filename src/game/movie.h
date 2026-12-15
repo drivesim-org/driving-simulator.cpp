@@ -76,4 +76,11 @@ MovieParts movieParts(int width, int height, int most);
 /** How much memory a movie of that size takes while it renders (MB, roughly: the drawing buffers and the encoder's queue) – to warn by. */
 double movieMemoryMb(int width, int height);
 
+/**
+ * 1-click film preset: "Baunatal Red-Zone Tour" – a ready-to-play / ready-to-render `fsscene` v1 document
+ * driving the whole Baunatal red-zone all-streets tour (route "baunatalRedZone") on autopilot with a chase camera,
+ * starting at Theodor-Heuss-Allee 7 (801, 198) at 14:30 in clear weather, 1920x1080 at 30 fps.
+ */
+std::string baunatalRedZoneMoviePreset(int width = 1920, int height = 1080, double fps = 30);
+
 }  // namespace fs

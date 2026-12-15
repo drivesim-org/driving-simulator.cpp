@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "vi",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "Giới thiệu Progressive Engine — bản 1.0.0 Alpha ra mắt ngày 1 tháng 1",
+  "summary": "Chỉ còn hai tuần là hết tháng Mười hai. Engine của DriveSim đang được tách ra thành dự án độc lập: Progressive Engine, ra mắt bản 1.0.0 Alpha vào ngày 1 tháng 1 cùng các trò chơi minh họa.",
+  "tags": [
+    "Progressive Engine",
+    "Thông báo",
+    "Lộ trình"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Chỉ còn hai tuần nữa là hết tháng Mười hai — và hai tuần này sẽ rất quyết định. Trong khoảng thời gian đó, engine cốt lõi vận hành DriveSim đang được tách khỏi trò chơi để trở thành một dự án độc lập."
+    },
+    {
+      "type": "paragraph",
+      "text": "Dự án đó giờ đã có tên chính thức: Progressive Engine. Dự án có trang web riêng tại progressiveengine.org và nhà mã nguồn mở trên GitHub tại github.com/progressiveengine-org."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — ngày 1 tháng 1 năm 2027",
+      "text": "Chúng tôi đang làm việc với tốc độ tối đa để hoàn thiện Progressive Engine 1.0.0 Alpha trong hai tuần này, với ngày phát hành công khai vào 1 tháng 1.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Để chứng minh ngay từ ngày đầu tiên engine có thể làm được gì, một hoặc vài trò chơi minh họa sẽ ra mắt cùng với bản 1.0.0 Alpha vào ngày 1 tháng 1. Những tựa game trình diễn này làm nổi bật các thế mạnh cốt lõi và cho thấy cụ thể Progressive Engine vượt trội hơn các engine cạnh tranh ở đâu."
+    },
+    {
+      "type": "heading",
+      "text": "Xây dựng cho thế hệ phát triển tiếp theo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ngày 1 tháng 1 mới chỉ là khởi đầu. Progressive Engine sẽ tiếp tục được phát triển tích cực vượt xa giai đoạn Alpha, dựa trên một tầm nhìn kỹ thuật rõ ràng:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "Phát triển LLM-native: kiến trúc và tài liệu được thiết kế để các tác nhân lập trình AI và lập trình viên con người phối hợp hiệu quả tối đa.",
+        "Công nghệ vật lý, đồ họa và tối ưu hóa hàng đầu tích hợp thẳng vào lõi engine.",
+        "Đa nền tảng hoàn toàn: Web/WebAssembly, Linux, Windows, macOS và Android."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Hai tuần nữa là hết tháng Mười hai. Hãy theo dõi buổi ra mắt tại progressiveengine.org, xem các kho mã nguồn tại github.com/progressiveengine-org và đánh dấu ngày 1 tháng 1 trên lịch."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

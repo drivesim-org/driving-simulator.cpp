@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "id",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "Memperkenalkan Progressive Engine — 1.0.0 Alpha rilis 1 Januari",
+  "summary": "Hanya tersisa dua minggu hingga akhir Desember. Mesin DriveSim sedang diekstrak menjadi proyek mandiri sendiri: Progressive Engine, yang diluncurkan dalam 1.0.0 Alpha pada 1 Januari bersama game demonstrasi.",
+  "tags": [
+    "Progressive Engine",
+    "Pengumuman",
+    "Peta Jalan"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Hanya tersisa dua minggu hingga akhir Desember — dan dua minggu ini akan menjadi momen besar. Dalam periode ini, mesin inti yang menggerakkan DriveSim sedang diekstrak dari game dan dibentuk menjadi proyek mandiri tersendiri."
+    },
+    {
+      "type": "paragraph",
+      "text": "Proyek tersebut kini memiliki nama resmi: Progressive Engine. Proyek ini memiliki situs web khusus di progressiveengine.org dan rumah sumber terbuka di GitHub di github.com/progressiveengine-org."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 1 Januari 2027",
+      "text": "Kami bekerja keras agar Progressive Engine 1.0.0 Alpha siap dalam dua minggu ini, dengan rilis publik ditetapkan pada 1 Januari.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Untuk menunjukkan sejak hari pertama apa yang sudah bisa dilakukan mesin ini, satu atau beberapa game demonstrasi akan diluncurkan bersamaan dengan rilis 1.0.0 Alpha pada 1 Januari. Judul-judul pameran ini menonjolkan kekuatan inti Progressive Engine dan menunjukkan secara konkret di mana ia melampaui mesin pesaing."
+    },
+    {
+      "type": "heading",
+      "text": "Dibangun untuk pengembangan generasi berikutnya"
+    },
+    {
+      "type": "paragraph",
+      "text": "1 Januari hanyalah awal. Progressive Engine akan terus dikembangkan secara aktif jauh melampaui tahap Alpha, dipandu oleh visi teknis yang jelas:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "Pengembangan LLM-native: arsitektur dan dokumentasi yang dirancang agar agen pemrograman AI dan pengembang manusia bekerja sama secara maksimal.",
+        "Teknologi fisika, grafis, dan optimasi kelas terbaik langsung di dalam inti mesin.",
+        "Sepenuhnya lintas platform: Web/WebAssembly, Linux, Windows, macOS, dan Android."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Dua minggu tersisa hingga akhir Desember. Ikuti peluncurannya di progressiveengine.org dan lihat repositorinya di github.com/progressiveengine-org — serta tandai 1 Januari di kalender Anda."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

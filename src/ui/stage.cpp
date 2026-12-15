@@ -471,6 +471,7 @@ const std::map<std::string, std::string>& ICONS() {
        R"(<path d="M18.8 9.4L21.4 10L21.4 14L18.8 14.6L18.7 15L20.1 17.2L17.2 20.1L15 18.7L14.6 18.8L14 21.4L10 21.4L9.4 18.8L9 18.7L6.8 20.1L3.9 17.2L5.3 15L5.2 14.6L2.6 14L2.6 10L5.2 9.4L5.3 9L3.9 6.8L6.8 3.9L9 5.3L9.4 5.2L10 2.6L14 2.6L14.6 5.2L15 5.3L17.2 3.9L20.1 6.8L18.7 9z"/><circle cx="12" cy="12" r="3"/>)"},
       {"map", R"(<path d="M3 6.3l5.5-2.3 7 2.8L21 4.5v13.2L15.5 20l-7-2.8L3 19.5z"/><path d="M8.5 4v13.2M15.5 6.8V20"/>)"},
       {"news", R"(<path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>)"},
+      {"blog", R"(<path d="M4 5.5h16v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 9.5h8M8 13h8M8 16.5h5"/><path d="M4 19a2 2 0 0 0 2 2"/>)"},
       {"more", R"(<circle cx="5.5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor"/>)"},
       {"globe", R"(<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.6 3.7 5.6 3.7 9s-1.3 6.4-3.7 9c-2.4-2.6-3.7-5.6-3.7-9S9.6 5.6 12 3z"/>)"},
       {"pad", R"(<path d="M7 8h10a4.2 4.2 0 0 1 4.1 3.4l.8 4a2.3 2.3 0 0 1-4 2l-2.4-2.4H8.5L6.1 17.4a2.3 2.3 0 0 1-4-2l.8-4A4.2 4.2 0 0 1 7 8z"/><path d="M8 10.5v3.5M6.25 12.25h3.5M15.5 11h.01M17.5 13h.01"/>)"},
@@ -1263,6 +1264,7 @@ El stageMenu(const StageContext& c) {
       "stage-menupicker");
   const StageContext::Pages pages = c.pages;
   tools.append(menuPicker, lang, iconButton("", icon("map"), t("mapTitle"), "map", [pages] { pages.map(); }), iconButton("", icon("news"), t("news"), "news", [pages] { pages.news(); }),
+               iconButton("", icon("blog"), t("blog"), "blog", [pages] { if (pages.blog) pages.blog(); }),
                iconButton("", icon("gear"), t("settings"), "settings", [pages] { pages.settings(); }), iconButton("", icon("more"), t("stageMore"), "more", [m] { open(m, "more"); }));
   top.append(brand, tools);
   // (hud.ts setMenuLoading writes into it while the ground and the roads round the place come)

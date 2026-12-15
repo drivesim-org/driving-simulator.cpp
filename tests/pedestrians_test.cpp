@@ -691,6 +691,82 @@ void markedDetour() {
   ok(atZebra, "on it, as at a zebra crossing");
 }
 
+void noMoonwalkGait() {
+  test("pedestrian gait alignment: default Walker stands, kerb step-back reverses phase, and U-turns pivot before stepping");
+  {
+    Walker def;
+    ok(def.phase < 0, "newly constructed Walker defaults to standing (phase < 0)");
+  }
+  // 1) Kerb step-back: when startled back from the kerb, phase decreases while moving backwards (no forward moonwalk).
+  {
+    auto st = street(400);
+    Walker* w = st->traffic->crowd->add(*st->edge, NORTH, 196, 1, opts(7, AGE::ADULT, 1.3, st->edge, SOUTH, 200));
+    const PlayerState player = nobody();
+    for (double t = 0; t < 8 && st->traffic->crowd->modeOf(*w) != "kerb"; t += TDT) {
+      st->signals->update(TDT);
+      st->traffic->update(TDT, player);
+    }
+    ok(st->traffic->crowd->modeOf(*w) == "kerb", "reached kerb before step-back");
+    // Honk right next to them so kback rises to 0.5 and they step back along (-ax, -az).
+    PlayerState honker = car(w->x + 3, w->z + 2.5, M_PI_ / 2, 0);
+    honker.horn = true;
+    st->signals->update(TDT);
+    st->traffic->update(TDT, honker);
+    double prevPhase = -1;
+    double prevZ = w->z;
+    int stepBackSamples = 0;
+    int wrongSignSamples = 0;
+    for (double t = 0; t < 1.2; t += TDT) {
+      st->signals->update(TDT);
+      st->traffic->update(TDT, player);
+      const double dz = w->z - prevZ;
+      if (dz < -1e-4 && w->phase >= 0) {
+        stepBackSamples++;
+        if (prevPhase >= 0 && w->phase > prevPhase + 1e-6) wrongSignSamples++;
+      }
+      if (w->phase >= 0) prevPhase = w->phase;
+      prevZ = w->z;
+    }
+    ok(stepBackSamples > 3, "stepped back from kerb (" + std::to_string(stepBackSamples) + " samples)");
+    ok(wrongSignSamples == 0, "kerb step-back never advances gait forwards while moving backwards (" + std::to_string(wrongSignSamples) + ")");
+  }
+  // 2) U-turn at a dead-end stub: a walking pedestrian pivots before translating so movement never opposes nose direction.
+  {
+    auto st = street(60);
+    WalkerOptions wo;
+    wo.look = 11;
+    wo.age = AGE::ADULT;
+    wo.bold = false;
+    wo.pace = 1.4;
+    wo.idle = 0;
+    Walker* w = st->traffic->crowd->add(*st->edge, NORTH, 54, 1, wo);
+    const PlayerState player = nobody();
+    double prevX = w->x, prevZ = w->z;
+    int backwardsFrames = 0;
+    int movedFrames = 0;
+    bool turnedWest = false;
+    for (double t = 0; t < 12; t += TDT) {
+      st->signals->update(TDT);
+      st->traffic->update(TDT, player);
+      const double dx = w->x - prevX;
+      const double dz = w->z - prevZ;
+      const double step = std::hypot(dx, dz);
+      if (step > 0.01 && st->traffic->crowd->modeOf(*w) == "walk") {
+        movedFrames++;
+        const double fx = -std::sin(w->yaw);
+        const double fz = -std::cos(w->yaw);
+        if (dx * fx + dz * fz < -0.005) backwardsFrames++;
+        if (dx < -0.01) turnedWest = true;
+      }
+      prevX = w->x;
+      prevZ = w->z;
+    }
+    ok(movedFrames > 20, "walked across stub turnaround (" + std::to_string(movedFrames) + ")");
+    ok(turnedWest, "turned round and walked west");
+    ok(backwardsFrames == 0, "never translated backwards opposite to yaw during U-turn (" + std::to_string(backwardsFrames) + ")");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -710,6 +786,7 @@ int main() {
   wholeTown();
   solid();
   markedDetour();
+  noMoonwalkGait();
   std::printf("ok\n");
   return 0;
 }

@@ -189,6 +189,8 @@ struct VehicleSpec {
   // Tyre bristle & Magic Formula (Pacejka) parameters
   /** Peak tyre-road friction coefficient on nominal dry asphalt (`grip == 1`, static load). */
   double muPeak = 0;
+  /** Pacejka Magic Formula shape factor `C` (default `1.5`, asymptote `sin(C*pi/2) ≈ 0.71`). Lower values give a flatter post-peak slip drop. */
+  double pacejkaC = 1.5;
   /** Longitudinal slip ratio at peak traction on dry asphalt (dimensionless). */
   double slipRatioPeak = 0;
   /** Lateral slip angle at peak cornering force on dry asphalt (rad). */
@@ -231,6 +233,14 @@ struct VehicleSpec {
   double drivelineEfficiency = 0;
   /** When true on a manual gearbox, simulates a centrifugal launch clutch and cuts clutch automatically during shifts. */
   bool autoClutch = false;
+  /**
+   * Mechanical limited-slip differential coupling ratio `[0, 1]` on the driven axle
+   * (`0` = open differential, `0.75` = tight LSD; e.g. BMW E39 M5). Couples left/right
+   * driven wheel angular speeds symmetrically during wheelspin and cornering.
+   */
+  double lsdLock = 0.0;
+  /** Optional electronic top-speed limiter (km/h; `0` = unlimited). Softly cuts throttle above this speed. */
+  double topSpeedKmh = 0.0;
 
   // Brakes
   /** Combined maximum service-brake torque across all four wheels at full pedal (N*m). */

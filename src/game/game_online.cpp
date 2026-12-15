@@ -5,7 +5,9 @@
  * game – the scene and the collider for the other players' vehicles, the HUD for its lines and
  * panels, where the player is, the map's build – and the own vehicle as the others are to see it.
  */
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "core/js.h"
 #include "game/faultlog.h"
@@ -25,6 +27,7 @@
 #include "render/plane.h"
 #include "sim/flight.h"
 #include "sim/tramdrive.h"
+#include "sim/vehicle/tuning.h"
 #include "sim/vehicle/vehicle.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
@@ -61,11 +64,29 @@ void Game::makeOnline() {
     faultLog->entries = fresh.entries;
   };
   h.goNear = [this](double x, double z) {
-    if (state != "pause" || lesson || crane || forklift || tram || aircraft) return false;
+    if ((state != "drive" && state != "pause") || lesson || crane || forklift || tram || aircraft) return false;
     const std::optional<SpawnJson> sp = roadSpot(x, z, "", 120);
     if (!sp) return false;
-    teleportSpot(*sp);
+    if (state == "pause") {
+      teleportSpot(*sp);
+      return true;
+    }
+    // state == "drive": jump straight to the friend without pausing (teleportSpot only accepts pause/map)
+    if (walker) leaveWalk();
+    const std::optional<Spot> spot = freeSpot(sp->x, sp->z, sp->yaw, 0);
+    if (!spot || !std::isfinite(spot->y)) return false;
+    putOnRoad(*spot);
+    path->breakLine();
+    camSnap = true;
+    const std::array<double, 2> at = focus();
+    if (app.tiles) app.tiles->update(at[0], at[1]);
     return true;
+  };
+  h.onlineActive = [this](bool active) {
+    if (hud) hud->setOnlineActive(active);
+  };
+  h.remoteChanged = [this] {
+    if (bigMap && bigMap->isOpen()) bigMap->photosCame();
   };
   // --- 2.4 (lane p): the players' photos – the viewer over the game, a place picked on the map ---
   h.ui = ui;
@@ -148,6 +169,7 @@ void Game::makeOnline() {
   // --- 2.6.x lane editor: end ---
   hud->onAccount = [on](std::function<void()> back) { on->account(std::move(back)); };
   hud->onTogether = [this, on] { on->together([this] { hud->showPause(); }); };
+  hud->onOnlineEmote = [on](const std::string& text) { on->sendEmote(text); };
 }
 
 bool Game::netSelf(net::Snapshot& out) {
@@ -188,11 +210,48 @@ bool Game::netSelf(net::Snapshot& out) {
   out.signal = s.indicator < 0 ? -1 : s.indicator > 0 ? 1 : 0;
   out.brake = s.braking;
   out.horn = input->c.horn;
-  // 3.0.0: attach live tuning & Nürburgring race/drift telemetry to outgoing multiplayer snapshots
-  if (!settings.tuning.empty() || (racing && racing->active)) {
+  // 3.0.0: real paint colour, chosen car model body, tuning, drift smoke intensity & race telemetry
+  const TuningSpec ts = TuningSpec::parse(settings.tuning);
+  int paintHex = 0xc8ccd2;
+  if (const PlayerCar* pc = playerCar(); pc && pc->exterior.paint) {
+    paintHex = static_cast<int>(pc->exterior.paint->color.getHex() & 0xffffffu);
+  }
+  if (ts.paint >= 0) paintHex = ts.paint & 0xffffff;
+  {
+    char hex[8];
+    std::snprintf(hex, sizeof hex, "#%06x", paintHex);
+    out.paint = hex;
+  }
+  const std::string bodyId = !settings.carModel.empty() ? settings.carModel : (def ? def->body : std::string());
+  // Drift/burnout smoke intensity (0..1): racing drift telemetry, rear wheel skid, lateral slip angle.
+  double drift = 0.0;
+  if (racing && racing->active) drift = std::max(drift, std::clamp(racing->drift.smokeIntensity, 0.0, 1.0));
+  if (vehicle && def && def->kind != "pedestrian") {
+    double wheelSkid = 0.0;
+    const size_t nw = vehicle->wheels.size();
+    if (nw >= 4) {
+      wheelSkid = std::max(wheelSkid, std::clamp(vehicle->wheels[2].skid, 0.0, 1.0));
+      wheelSkid = std::max(wheelSkid, std::clamp(vehicle->wheels[3].skid, 0.0, 1.0));
+    } else if (nw > 0) {
+      wheelSkid = std::max(wheelSkid, std::clamp(vehicle->wheels.back().skid, 0.0, 1.0));
+    }
+    const double spd = std::abs(vehicle->speed);
+    const double fwdX = -std::sin(vehicle->yaw), fwdZ = -std::cos(vehicle->yaw);
+    const double rgtX = std::cos(vehicle->yaw), rgtZ = -std::sin(vehicle->yaw);
+    const double vLong = vehicle->vel[0] * fwdX + vehicle->vel[2] * fwdZ;
+    const double vLat = vehicle->vel[0] * rgtX + vehicle->vel[2] * rgtZ;
+    const double slipDeg = std::atan2(std::abs(vLat), std::max(0.5, std::abs(vLong))) * 180.0 / M_PI;
+    const double slip = spd > 2.5 ? std::clamp((slipDeg - 7.0) / 24.0, 0.0, 1.0) * std::clamp(spd / 10.0, 0.0, 1.0) : 0.0;
+    drift = std::max({drift, wheelSkid, slip});
+  }
+  drift = std::clamp(drift, 0.0, 1.0);
+  const bool raceOn = racing && racing->active;
+  if (!settings.tuning.empty() || !bodyId.empty() || drift > 0.01 || raceOn) {
     Json extra = Json::makeObject();
     if (!settings.tuning.empty()) extra.set("tuning", Json(settings.tuning));
-    if (racing && racing->active) {
+    if (!bodyId.empty() && def && def->model == "car") extra.set("body", Json(bodyId));
+    if (drift > 0.01) extra.set("drift", Json(drift));
+    if (raceOn) {
       extra.set("raceLap", Json(static_cast<double>(racing->playerLap)));
       extra.set("raceS", Json(racing->playerS));
       extra.set("driftPts", Json(racing->drift.totalScore));

@@ -3364,5 +3364,20 @@
   "tunSteering": "Volant",
   "tunBumperFront": "Přední nárazník",
   "tunBumperRear": "Zadní nárazník",
-  "tunBumperNone": "Pro toto auto zatím nejsou vymodelovány jiné nárazníky"
+  "tunBumperNone": "Pro toto auto zatím nejsou vymodelovány jiné nárazníky",
+  "blog": "Blog",
+  "blogSub": "Novinky z jádra a poznámky k vydání od Progressive Engine a DriveSim.",
+  "blogEmpty": "Zatím nebyly zveřejněny žádné články.",
+  "blog.backToList": "Zpět na všechny články",
+  "blog.minutes": "{n} min čtení",
+  "blog.fetchError": "Blog se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.",
+  "blog.readMore": "Číst dál",
+  "blog.new": "NOVÉ",
+  "tunCluster": "Přístrojová deska",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Digitální kokpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 ot/min)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

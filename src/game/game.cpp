@@ -18,6 +18,9 @@
 #include "ui/versionpicker.h"  // 2.4 (lane r)
 #include "ui/learn.h"
 #include "render/skidmarks.h"
+#include "render/debugdraw.h"
+#include "ui/crashinspector.h"
+#include "ui/devtools.h"
 #include "render/drillyard.h"
 #include "game/forkliftplay.h"
 #include "render/forklift.h"
@@ -280,6 +283,62 @@ Game::Game(const dom::El& canvas, const dom::El& ui)
   visual.reversing = false;
   dom::window().on("keydown", [this](dom::Event& e) { keys.insert(e.code); });
   dom::window().on("keyup", [this](dom::Event& e) { keys.erase(e.code); });
+
+  // --- 3.0.0 Pro: Engine DevTools & Profiler Suite (F11) + 3D DebugDraw ---
+  devTools = std::make_unique<DevToolsPanel>(ui);
+  debugDraw = std::make_unique<DebugDraw>();
+  if (app.scene) app.scene->add(debugDraw->group());
+  devTools->onRenderScaleChanged = [this](double s) {
+    app.renderScale = s;
+    app.resize();
+  };
+  devTools->onSunAutoChanged = [this](bool autoSun) {
+    if (autoSun) {
+      sunPlacedAt = -1;
+      updateSun();
+    }
+  };
+  devTools->onSunChanged = [this](double elev, double azim) {
+    if (!devTools || devTools->toggles().sunAuto) return;
+    app.sky.setSun(elev, azim);
+    if (beams) beams->sunElevation = elev;
+  };
+  devTools->onResetAll = [this] {
+    if (!devTools) return;
+    app.renderScale = devTools->toggles().renderScale;
+    app.resize();
+    sunPlacedAt = -1;
+    updateSun();
+  };
+
+  // --- 3.0.0 Pro: Frame-by-Frame & Per-Component Crash Destruction Inspector (F12 / Shift+F8) ---
+  crashInspector = std::make_unique<CrashInspectorSession>();
+  crashInspectorPanel = std::make_unique<CrashInspectorPanel>(ui, crashInspector.get(), [this] { return settings.lang; });
+  crashInspectorPanel->onClose = [this] {
+    if (crashInspector) crashInspector->exitInspectMode();
+    if (crashInspectorBtn) {
+      const bool show = crashTest && crashTest->active && crashInspector && crashInspector->frameCount() > 0 && !crashInspector->isInspecting();
+      crashInspectorBtn.hidden(!show);
+    }
+  };
+  crashInspectorBtn = dom::el("button", "crash-inspector-trigger", "Inspect Crash (F12)");
+  crashInspectorBtn.type("button");
+  crashInspectorBtn.title("Frame-by-frame Crash Destruction Inspector (F12 / Shift+F8)");
+  crashInspectorBtn.hidden(true);
+  crashInspectorBtn.style("position", "fixed");
+  crashInspectorBtn.style("left", "14px");
+  crashInspectorBtn.style("bottom", "14px");
+  crashInspectorBtn.style("zIndex", "9100");
+  crashInspectorBtn.style("pointerEvents", "auto");
+  crashInspectorBtn.style("padding", "6px 10px");
+  crashInspectorBtn.style("borderRadius", "8px");
+  crashInspectorBtn.style("border", "1px solid rgba(94,148,212,0.5)");
+  crashInspectorBtn.style("background", "rgba(11,17,26,0.88)");
+  crashInspectorBtn.style("color", "#cfe4fa");
+  crashInspectorBtn.style("fontSize", "12px");
+  crashInspectorBtn.style("cursor", "pointer");
+  crashInspectorBtn.onclick([this] { onAction("crashInspector"); });
+  if (ui) ui.append(crashInspectorBtn);
 }
 
 Game::~Game() = default;
@@ -350,9 +409,9 @@ Task<void> Game::boot(URLSearchParams q) {
     std::exception_ptr failed;
     try {
       // (the first start: the region the player is in, from their IP – no permission asked;
-      //  a region chosen in the settings is kept, and if it is not there the site's map loads)
-      co_await firstRegionByIp();
-      std::optional<Region> region = co_await chosenRegion();
+      //  an explicit ?region= query parameter takes precedence over IP geolocation and stored settings)
+      if (!q.get("region") || q.get("region")->empty()) co_await firstRegionByIp();
+      std::optional<Region> region = co_await chosenRegion(q.get("region").value_or(""));
       // (2.2: the player's own patches of the world editor go into the map's set as it opens)
       app.ownPatches = [this](MapLoader& map, patch::PatchSet& set) { editorOwnPatches(map, set); };
       app.mapPackId = settings.mapPack;  // 2.4 (lane r): a map stored from files (world/mappack.h)
@@ -366,6 +425,88 @@ Task<void> Game::boot(URLSearchParams q) {
   }
   progress->step(0.45, 0.75);
   World& world = *app.world;
+  // Rural / Nordic regions (such as norwegen-gjesdal) may have spawns: [] in map.json.
+  // Synthesize a rough fallback spawn inside the region's covered tiles & populated road chunks
+  // so the drive and menu focus never default to (0, 0) outside the map.
+  if (world.json.spawns.empty() && app.tiles) {
+    const WorldMetaJson& meta = world.json.meta;
+    const double midX = (meta.minX + meta.maxX) * 0.5;
+    const double midZ = (meta.minZ + meta.maxZ) * 0.5;
+    const auto placeRank = [](const std::string& kind) {
+      if (kind == "city") return 0;
+      if (kind == "town") return 1;
+      if (kind == "village") return 2;
+      if (kind == "suburb") return 3;
+      if (kind == "hamlet") return 4;
+      if (kind == "isolated_dwelling") return 5;
+      if (kind == "locality") return 6;
+      return 7;
+    };
+    const auto hasNearChunk = [&](double px, double pz, double radius) {
+      if (!app.map || !app.map->pieces || !app.map->chunkGrid()) return true;
+      const GridSet& cg = *app.map->chunkGrid();
+      for (int cx = gridIndex(px - radius, CHUNK); cx <= gridIndex(px + radius, CHUNK); cx++) {
+        for (int cz = gridIndex(pz - radius, CHUNK); cz <= gridIndex(pz + radius, CHUNK); cz++) {
+          if (cg.has(cx, cz)) return true;
+        }
+      }
+      return false;
+    };
+    const PlaceJson* bestPlace = nullptr;
+    int bestRank = 99;
+    double bestDist2 = JS_INF;
+    for (const PlaceJson& pl : world.json.places) {
+      if (!app.tiles->covers(pl.x, pl.z)) continue;
+      if (!hasNearChunk(pl.x, pl.z, 2500)) continue;
+      const int rk = placeRank(pl.kind);
+      const double d2 = (pl.x - midX) * (pl.x - midX) + (pl.z - midZ) * (pl.z - midZ);
+      if (rk < bestRank || (rk == bestRank && d2 < bestDist2)) {
+        bestRank = rk;
+        bestDist2 = d2;
+        bestPlace = &pl;
+      }
+    }
+    SpawnJson fb;
+    fb.kind = "street";
+    fb.rough = true;
+    bool found = false;
+    if (bestPlace) {
+      fb.name = bestPlace->name.empty() ? meta.name : bestPlace->name;
+      fb.x = bestPlace->x;
+      fb.z = bestPlace->z;
+      found = true;
+    } else if (app.map && app.map->chunkGrid()) {
+      const GridSet& cg = *app.map->chunkGrid();
+      double bestD2 = JS_INF;
+      for (int iz = cg.z0; iz < cg.z0 + cg.h; iz++) {
+        for (int ix = cg.x0; ix < cg.x0 + cg.w; ix++) {
+          if (!cg.has(ix, iz)) continue;
+          const double cx = gridStart(ix, CHUNK) + CHUNK * 0.5;
+          const double cz = gridStart(iz, CHUNK) + CHUNK * 0.5;
+          if (!app.tiles->covers(cx, cz)) continue;
+          const double d2 = (cx - midX) * (cx - midX) + (cz - midZ) * (cz - midZ);
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            fb.name = meta.name;
+            fb.x = cx;
+            fb.z = cz;
+            found = true;
+          }
+        }
+      }
+    }
+    if (!found && meta.maxX > meta.minX && meta.maxZ > meta.minZ && app.tiles->covers(midX, midZ)) {
+      fb.name = meta.name;
+      fb.x = midX;
+      fb.z = midZ;
+      found = true;
+    }
+    if (found) world.json.spawns.push_back(std::move(fb));
+  }
+  // If a stored last-start address belongs to a different region outside the loaded map, ignore it for this session.
+  if (settings.lastStart.address && app.tiles && !app.tiles->covers(settings.lastStart.address->x, settings.lastStart.address->z)) {
+    settings.lastStart.address.reset();
+  }
   // the weather and the season: the tiles', the trees' and the far hills' materials learn them before the first tile is drawn
   {
     const SkyParts sky = skyParts(app.sky);
@@ -1116,6 +1257,40 @@ Task<void> Game::boot(URLSearchParams q) {
   }
   last = plat::nowMs();
   looping = true;
+  if (!app.regionLoadError.empty()) {
+    tipText = app.regionLoadError;
+    tipUntil = time + 12;
+    if (hud) hud->message("Map region failed to load", app.regionLoadError);
+    // Also attach a visible dismissible banner directly to the UI root so the warning is seen on the main menu (where the HUD is hidden).
+    dom::El banner = dom::el("div", "region-load-error");
+    banner.style("position", "fixed");
+    banner.style("top", "12px");
+    banner.style("left", "50%");
+    banner.style("transform", "translateX(-50%)");
+    banner.style("zIndex", "99");
+    banner.style("maxWidth", "min(92vw, 560px)");
+    banner.style("padding", "10px 14px");
+    banner.style("borderRadius", "10px");
+    banner.style("background", "rgba(130, 24, 24, 0.94)");
+    banner.style("color", "#fff");
+    banner.style("font", "600 13px/1.35 system-ui, sans-serif");
+    banner.style("boxShadow", "0 4px 16px rgba(0,0,0,0.45)");
+    banner.style("display", "flex");
+    banner.style("alignItems", "center");
+    banner.style("gap", "10px");
+    banner.append(dom::el("span", "", "Map region failed to load: " + app.regionLoadError));
+    dom::El close = dom::el("button", "", "×");
+    close.type("button");
+    close.style("background", "transparent");
+    close.style("border", "0");
+    close.style("color", "#fff");
+    close.style("fontSize", "18px");
+    close.style("cursor", "pointer");
+    close.style("padding", "0 4px");
+    close.onclick([banner]() mutable { banner.remove(); });
+    banner.append(close);
+    ui.append(banner);
+  }
   plat::requestAnimationFrame([this](double t) { frame(t); });
   const std::optional<std::string> start = q.get("start");
   const std::optional<std::string> addr = q.get("addr");
@@ -1474,12 +1649,12 @@ Task<void> Game::firstRegionByIp() {
  * null when none is chosen, or the region is not there (the site's own map is
  * loaded then).
  */
-Task<std::optional<Region>> Game::chosenRegion() {
-  std::string id = settings.region;
-  // (the port's, 2.1.3: no region chosen and none guessed from the IP address – then the one the address asks for,
-  //  `?region=<id>`: a site without a map of its own, like drivesim.org, sends its visitors to one this way.
-  //  It is not written into the settings: a later choice of the player's, or a guess that works, goes before it.)
+Task<std::optional<Region>> Game::chosenRegion(std::string queryRegion) {
+  app.regionLoadError.clear();
+  // An explicit ?region=<id> query parameter always beats a stored setting or IP guess.
+  std::string id = std::move(queryRegion);
   if (id.empty()) id = URLSearchParams(plat::locationSearch()).get("region").value_or("");
+  if (id.empty()) id = settings.region;
   if (id.empty()) co_return std::nullopt;
   const std::optional<RegionIndex> index = co_await loadRegionIndex(plat::locationBase());
   const Region* region = index ? regionById(&*index, id) : nullptr;
@@ -1492,6 +1667,7 @@ Task<std::optional<Region>> Game::chosenRegion() {
       seamlessDe.worldUrl = "world.json";
       co_return seamlessDe;
     }
+    app.regionLoadError = id + ": not listed in regions.json";
     plat::warn("[region] " + id + " is not in regions.json: the site's map is loaded");
     co_return std::nullopt;
   }

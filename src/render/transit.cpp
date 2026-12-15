@@ -798,7 +798,7 @@ bool TransitScene::join(double x, double y, double z, int look) {
   w.look = look;
   w.sit = false;
   w.seat = seat != nullptr;
-  w.walk = 0;
+  w.walk = -1;
   w.state = Waiter::Leave;
   w.tx = tx;
   w.tz = tz;
@@ -842,7 +842,7 @@ void TransitScene::arrive(PlaceView& v, int i, double time, bool already) {
     w.x += std::cos(a) * 18;
     w.z += std::sin(a) * 18;
     w.sit = false;
-    w.walk = 0;
+    w.walk = -1;
     w.state = Waiter::Leave;
     // (on the way to the stop: "leave" with the stop as its goal, then waiting)
     w.tx = x;
@@ -951,7 +951,7 @@ void TransitScene::movePeople(double time, double dt, const std::vector<const Tr
             w.yaw = 0;
             w.look = look;
             w.sit = false;
-            w.walk = 0;
+            w.walk = -1;
             w.state = Waiter::Leave;
             w.tx = d.x + std::cos(a) * 25;
             w.tz = d.z + std::sin(a) * 25;
@@ -976,7 +976,7 @@ void TransitScene::movePeople(double time, double dt, const std::vector<const Tr
         p.sit = false;
         p.tx = best->x;
         p.tz = best->z;
-        p.walk = 0;
+        p.walk = -1;
       }
     } else if (!v.served.empty()) v.served.clear();
     // now and then somebody new comes to wait
@@ -1013,7 +1013,7 @@ void TransitScene::movePeople(double time, double dt, const std::vector<const Tr
           p.x += (dx / d) * step;
           p.z += (dz / d) * step;
           p.yaw = std::atan2(-dx, -dz);
-          p.walk += step;
+          p.walk = (p.walk < 0 ? 0.0 : p.walk) + step;
           p.y = groundOr(p.x, p.z, p.y + 1.5, p.y);
         }
       }

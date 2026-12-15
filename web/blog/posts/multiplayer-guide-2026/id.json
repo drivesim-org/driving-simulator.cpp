@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "id",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "Panduan Multipemain DriveSim 3.0.0 — Drift Tandem, Peta Langsung & Semua yang Bisa Dilakukan Bersama",
+  "summary": "Dari memilih nama panggilan dan bergabung ke drivesim.org sekali klik hingga cat 3D, tuning, asap ban, dan klakson langsung, pelacakan di minimap & BigMap, gelembung emote mengambang, hingga balapan tandem di Nürburgring dan ZOB Baunatal — inilah semua yang bisa dilakukan bersama di DriveSim 3.0.0.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Multipemain",
+    "Panduan"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 mengubah berkendara bebas menjadi taman bermain multipemain bersama. Baik ingin berkeliling Baunatal, melakukan drift tandem di ZOB Baunatal, atau bertarung roda-ke-roda di Nürburgring, setiap sesi berjalan real-time lewat WebSocket dan kompatibel penuh dengan server resmi drivesim.org maupun server DriveSim milik Anda sendiri."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Langsung Main Bersama di drivesim.org",
+      "text": "Terhubung ke server resmi drivesim.org dengan sekali klik, buat ruang hingga 16 pemain, atau gabung ke sesi terbuka mana pun lewat tautan undangan ?join=<CODE> sebagai tamu — tanpa perlu registrasi.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Memilih Nama Panggilan & Bergabung ke Server"
+    },
+    {
+      "type": "paragraph",
+      "text": "Masuk ke sesi hanya butuh hitungan detik. Buka Pengaturan → Akun / server atau panel Bermain bersama untuk terhubung ke server resmi drivesim.org dengan preset sekali klik, atau masukkan alamat server Anda sendiri."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Masuk dengan akun untuk membuat dan menjadi tuan rumah ruang, atau gabung ke ruang terbuka mana pun sebagai tamu — cukup ketik nama tampilan pilihan Anda (Unicode lengkap, termasuk Kiril, didukung!) lalu tekan Gabung.",
+        "Bagikan tautan undangan sekali klik ?join=<CODE> atau kode ruang 6 karakter ke teman-teman; mereka bisa langsung bergabung lewat tautan atau menempel kode di Bermain bersama.",
+        "Jelajahi sesi publik atau buat ruang sendiri hingga 16 pemain, atur apakah tamu boleh bergabung, dan salin tautan undangan dalam sekali klik."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Sinkronisasi 3D Real-Time & Interaksi Visual"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemain lain bukan kotak hantu — mereka tampil utuh dalam 3D persis seperti yang Anda modifikasi, lengkap dengan umpan balik visual dan suara secara langsung."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Model dan bodi kendaraan asli, warna cat khusus, serta aksen tuning 3D — spoiler, fender widebody, diffuser, knalpot ganda, dan suspensi rendah terlihat di mobil setiap teman.",
+        "Lampu eksterior berfungsi: lampu depan, lampu rem, lampu mundur, lampu sein, dan lampu hazard, ditambah bunyi klakson yang terdengar saat seseorang membunyikannya dalam jarak 120 m.",
+        "Kepulan asap ban langsung saat drift dan burnout, papan nama 3D mengambang, serta gelembung obrolan di atas setiap kendaraan.",
+        "Keluar dari mobil dan berjalan kaki — teman-teman juga melihat avatar pejalan kaki Anda secara langsung dalam real time, dan pintu yang tersinkron terbuka untuk semua orang di ruang."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Mencari Teman di Minimap & BigMap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jangan pernah kehilangan rombongan Anda di peta, baik teman berada tepat di samping maupun berkilometer jauhnya."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Setiap pemain di ruang tampil di minimap HUD sebagai panah terarah berwarna cat dengan nama panggilannya; bila seseorang di luar jangkauan radar, chevron tepi off-radar menunjukkan arah dan jarak langsung.",
+        "Buka 2D BigMap untuk melihat semua pemain di seluruh peta dengan lencana nama yang jelas, lalu klik pemain mana pun untuk Teleportasi langsung ke sana dalam 1 klik — atau lompat ke teman lewat \"Menuju ke sana\" saat mengemudi tanpa keluar dari mode berkendara bebas."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Keseruan Sosial, Emote Cepat & Balapan Bersama"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tetap terhubung di jalan sangat mudah, mulai dari seruan singkat di lampu merah hingga balapan online penuh dan duel drift tandem."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Kirim obrolan teks dalam skrip apa pun atau ketuk emote cepat sekali klik — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — langsung dari bilah saat mengemudi sehingga muncul sebagai gelembung obrolan mengambang di atas mobil Anda.",
+        "Berlomba di Nürburgring atau drift tandem di ZOB Baunatal bersama teman sementara papan peringkat balapan & drift langsung menampilkan posisi, lap, selisih waktu, dan poin drift di HUD."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Siap mengemudi bersama? Perbarui ke DriveSim 3.0.0, sambungkan ke drivesim.org, pilih nama panggilan Anda, dan undang teman untuk drift tandem atau sprint Nürburgring malam ini juga."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

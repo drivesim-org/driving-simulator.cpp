@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <unordered_map>
 
 #include "audio/audio.h"
 #include "audio/profiles.h"
@@ -28,6 +29,9 @@
 #include "game/forkliftplay.h"
 #include "game/c26.h"
 #include "game/game.h"
+#include "game/crashinspector.h"
+#include "ui/crashinspector.h"
+#include "ui/devtools.h"
 #include "game/railedit.h"  // (2.4, lane t)
 #include "net/online.h"
 #include "ui/photoviewer.h"  // 2.4 (lane p)
@@ -161,6 +165,8 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   spawnStreet = address ? address->street : "";
   {
     std::optional<SpawnJson> at = address ? startSpot(*address) : std::nullopt;
+    // Ignore a stored address left over from a different region if it falls outside the currently loaded map.
+    if (at && app.tiles && !app.tiles->covers(at->x, at->z)) at.reset();
     const std::vector<SpawnJson>& spawns = world.json.spawns;
     if (at) spawn = std::move(at);
     else if (!spawns.empty()) spawn = spawns[static_cast<size_t>(std::max(0, std::min(static_cast<int>(spawns.size()) - 1, spawnIdx)))];
@@ -319,6 +325,16 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   coolingRepairedSinceImpact = false;
   tyresRepairedSinceImpact = false;
   if (damageRig) damageRig->repair();
+  // 3.0.0 Pro: a new drive starts a fresh crash timeline; exit inspect mode cleanly first.
+  if (crashInspectorPanel && crashInspectorPanel->isOpen()) crashInspectorPanel->setOpen(false);
+  if (crashInspector) {
+    if (crashInspector->isInspecting()) crashInspector->exitInspectMode();
+    crashInspector->clear();
+    if (damageRig) crashInspector->attachRig(damageRig.get());
+    crashInspector->startRecording(true);
+  }
+  if (crashInspectorBtn) crashInspectorBtn.hidden(true);
+  crashInspectCamReady_ = false;
   wading->reset();
   // the sound of this kind of vehicle (its engine's revs – the tram and the aeroplane have their own)
   audio->setVehicle(soundKindOf(def->kind), spec);
@@ -518,6 +534,8 @@ void Game::tryPlace() {
     // chosen on the overview of the map: now that the roads are there, into a lane of the road meant
     // (or at an address before any roads were known: then from the house to its street)
     std::optional<SpawnJson> exact = findRoadSpot(*app.world, *lanes, sp.x, sp.z, spawnStreet, 230, usableLane());
+    // Rural / synthesized fallback spawns (e.g. Nordic regions with spawns: []) may sit further than 230 m from the nearest road.
+    if (!exact && spawnStreet.empty()) exact = findRoadSpot(*app.world, *lanes, sp.x, sp.z, "", 2500, usableLane());
     if (exact) {
       exact->name = sp.name;
       sp = *exact;
@@ -734,6 +752,8 @@ void Game::clockJumped() {
  * fair afternoon the game has always had.
  */
 void Game::updateSun() {
+  // 3.0.0 Pro DevTools: manual sun override (sliders with Auto off)
+  if (devTools && !devTools->toggles().sunAuto) return;
   // --- 2.6 lane c: a movie has the world's clock run by its pictures – that alone does not move the sun (game_movie.cpp) ---
   const bool movieClock = c26 && c26->movie.on && c26->movie.keepsSun;
   const bool own = (!gameClock.real() && !movieClock) || settings.daylight == "clock";
@@ -805,6 +825,11 @@ void Game::continueDrive() {
 
 int Game::backPressed() {
   // (what the phone's step back did, for the page: platform/web/library_fahrsim.js asks here)
+  // 3.0.0 Pro: Crash Inspector panel closes first
+  if (crashInspectorPanel && crashInspectorPanel->isOpen()) {
+    crashInspectorPanel->setOpen(false);
+    return 1;
+  }
   // 2.4 (lane p): a photo over the map closes first
   if (healthPanel && healthPanel->isOpen()) {
     healthPanel->setOpen(false);
@@ -847,6 +872,26 @@ void Game::onAction(const std::string& a) {
   // the back button (the phone's, or Escape's cousin): close what is open, else ask before leaving (issue #4 item 2)
   if (a == "back") {
     backPressed();
+    return;
+  }
+  // 3.0.0 Pro: Engine DevTools toggle (F11)
+  if (a == "devTools") {
+    if (devTools) devTools->toggle();
+    return;
+  }
+  // 3.0.0 Pro: Crash Destruction Inspector toggle (F12 / Shift+F8)
+  if (a == "crashInspector") {
+    if (crashInspectorPanel) {
+      if (crashInspector) {
+        if (damageRig && crashInspector->rig() != damageRig.get()) crashInspector->attachRig(damageRig.get());
+        if (crashInspectorPanel->session() != crashInspector.get()) crashInspectorPanel->bindSession(crashInspector.get());
+      }
+      const bool opening = !crashInspectorPanel->isOpen();
+      crashInspectorPanel->setOpen(opening);
+      if (crashInspectorBtn) crashInspectorBtn.hidden(opening);
+      crashInspectCamReady_ = false;
+      if (audio) audio->click("tick");
+    }
     return;
   }
   // (watching a tram or bus: nothing is done to the player's own vehicle meanwhile)
@@ -1092,6 +1137,16 @@ void Game::repairVehicle() {
   tyresRepairedSinceImpact = false;
   healthModCache = vehicleHealth.modifiers();
   if (damageRig) damageRig->repair();
+  // 3.0.0 Pro: repair resets the crash timeline & closes the inspector cleanly
+  if (crashInspectorPanel && crashInspectorPanel->isOpen()) crashInspectorPanel->setOpen(false);
+  if (crashInspector) {
+    if (crashInspector->isInspecting()) crashInspector->exitInspectMode();
+    crashInspector->clear();
+    if (damageRig) crashInspector->attachRig(damageRig.get());
+    crashInspector->startRecording(true);
+  }
+  if (crashInspectorBtn) crashInspectorBtn.hidden(true);
+  crashInspectCamReady_ = false;
   if (offroad && offroad->active) offroad->drainEngineWater();
   if (vehicle) {
     vehicle->healthMod = nullptr;
@@ -1201,6 +1256,15 @@ void Game::startCrashTest(const CrashTestConfig& cfg) {
     crashTestWorldAdded = true;
   }
   repairVehicle();
+  if (crashInspectorPanel && crashInspectorPanel->isOpen()) crashInspectorPanel->setOpen(false);
+  if (crashInspector) {
+    if (crashInspector->isInspecting()) crashInspector->exitInspectMode();
+    crashInspector->clear();
+    if (damageRig) crashInspector->attachRig(damageRig.get());
+    crashInspector->startRecording(true);
+  }
+  if (crashInspectorBtn) crashInspectorBtn.hidden(true);
+  crashInspectCamReady_ = false;
   double ox = lastGood.x, oy = lastGood.y, oz = lastGood.z, yaw = lastGood.yaw;
   if (vehicle) {
     vehicle->getModelPosition(mpos.data());
@@ -1332,6 +1396,10 @@ void Game::openOffroad() {
       curMap, curRig, running,
       [this](std::string mapId, std::string rigId) {
         stopSpecialModes();
+        if (walker) leaveWalk();
+        if (demo) endDemo("ended");
+        opens.reset(playerCar());
+        doorT = -1;
         if (!offroad) offroad = std::make_unique<OffroadSession>();
         if (!offroadView) offroadView = std::make_unique<OffroadRenderer>();
         if (!offroadWorldAdded && app.scene) {
@@ -1355,7 +1423,29 @@ void Game::openOffroad() {
         v->resetDrivetrain(true);
         vehicle = std::move(v);
         input->setSteering(ospec.wheelbase, ospec.maxWheelAngle, SteerSpec(ospec));
+        input->setAutomatic(ospec.transmission == "automatic");
         input->c.handbrake = 0;
+        input->c.throttle = 0;
+        input->c.brake = 0;
+        input->c.steer = 0;
+        input->c.clutch = 0;
+        input->c.ignition = true;
+        input->c.gear = 1;
+        spawnHold = false;
+        // Isolate the elevated off-road world from ground-level street colliders, traffic and services.
+        services->end();
+        traffic->clear();
+        rail->clear();
+        wading->reset();
+        rules->placed();
+        rules->context.limit = -1;
+        rules->context.limitWhen = "";
+        rules->context.zone = 0;
+        rules->context.urban = false;
+        rules->context.roadName = "";
+        rules->context.junction = std::nullopt;
+        rules->context.onRoad = true;
+        rules->context.wrongWay = false;
         // Attach the real Blender GLB off-road vehicle (offroad_4x4 / offroad_6x6 / offroad_8x8) via ExpVehicleRig
         // and completely hide the driving-school CabinCrew (dual controls and instructor are disabled during off-road mode)
         VehicleModel& m = this->model();
@@ -1399,6 +1489,10 @@ void Game::openRacing() {
       curDrift, curLaps, curBots, running,
       [this](bool isDrift, int laps, int bots) {
         stopSpecialModes();
+        if (walker) leaveWalk();
+        if (demo) endDemo("ended");
+        opens.reset(playerCar());
+        doorT = -1;
         if (!racing) racing = std::make_unique<RacingSession>();
         if (!raceTrackView) raceTrackView = std::make_unique<RaceTrackRenderer>();
         if (!racingWorldAdded && app.scene) {
@@ -1410,13 +1504,35 @@ void Game::openRacing() {
         const double ox = lastGood.x, oz = lastGood.z, oy = lastGood.y + 95.0;
         racing->start(isDrift ? RaceKind::Drift : RaceKind::Circuit, laps, bots, ox, oy, oz);
         raceTrackView->build(*racing);
+        // Isolate the elevated circuit from ground-level Baunatal colliders, traffic, rail and services.
+        services->end();
+        traffic->clear();
+        rail->clear();
+        wading->reset();
+        spawnHold = false;
+        rules->placed();
+        rules->context.limit = -1;
+        rules->context.limitWhen = "";
+        rules->context.zone = 0;
+        rules->context.urban = false;
+        rules->context.roadName = "";
+        rules->context.junction = std::nullopt;
+        rules->context.onRoad = true;
+        rules->context.wrongWay = false;
         if (vehicle) {
           double gx = ox, gy = oy, gz = oz, gyaw = 0.0;
           racing->track.gridPose(static_cast<int>(racing->bots.size()), gx, gy, gz, gyaw);
           vehicle->teleport(gx, gy + 0.08, gz, gyaw);
           vehicle->resetDrivetrain(true);
+          input->setAutomatic(vehicle->spec.transmission == "automatic");
           input->c.handbrake = 0;
+          input->c.throttle = 0;
+          input->c.brake = 0;
+          input->c.steer = 0;
+          input->c.clutch = 0;
+          input->c.ignition = true;
           input->c.gear = 1;
+          racing->playerHint = racing->track.project(gx, gz, 0).idx;
         }
         if (online && online->session) {
           online->session->event("race", racing->buildNetEvent("start"));
@@ -1439,6 +1555,17 @@ void Game::resetToRoad() {
   if (offroad && offroad->active) {
     v.teleport(offroad->terrain.spawnX, offroad->terrain.spawnY + 0.15, offroad->terrain.spawnZ, offroad->terrain.spawnYaw);
     v.resetDrivetrain(true);
+    spawnHold = false;
+    input->setAutomatic(v.spec.transmission == "automatic");
+    input->c.handbrake = 0;
+    input->c.throttle = 0;
+    input->c.brake = 0;
+    input->c.steer = 0;
+    input->c.clutch = 0;
+    input->c.ignition = true;
+    input->c.gear = 1;
+    wading->reset();
+    rules->placed();
     hud->message(tr("vehicleRepaired", settings.lang));
     return;
   }
@@ -1447,6 +1574,18 @@ void Game::resetToRoad() {
     const TrackSample st = racing->track.atArc(p.s);
     v.teleport(st.x, st.y + 0.08, st.z, std::atan2(-st.tx, -st.tz));
     v.resetDrivetrain(true);
+    spawnHold = false;
+    input->setAutomatic(v.spec.transmission == "automatic");
+    input->c.handbrake = 0;
+    input->c.throttle = 0;
+    input->c.brake = 0;
+    input->c.steer = 0;
+    input->c.clutch = 0;
+    input->c.ignition = true;
+    input->c.gear = 1;
+    wading->reset();
+    rules->placed();
+    racing->playerHint = p.idx;
     hud->message(tr("vehicleRepaired", settings.lang));
     return;
   }
@@ -1607,6 +1746,27 @@ void Game::stepOpen(double dt) {
 }
 
 void Game::stepDrive(double dt) {
+  // 3.0.0 Pro: Crash Destruction Inspector scrub/playback freezes vehicle physics while inspecting
+  if (crashInspector && crashInspector->isInspecting()) {
+    acc = 0.0;
+    if (crashInspectorPanel) crashInspectorPanel->update(dt);
+    return;
+  }
+  // 3.0.0 Pro: DevTools audio kill-switch transition (simAudio)
+  {
+    const bool mute = devTools && !devTools->toggles().simAudio;
+    if (mute != devAudioMuted_) {
+      devAudioMuted_ = mute;
+      if (mute) {
+        if (soundscape300) soundscape300->silence();
+        if (audio) audio->suspend();
+      } else if (audio) {
+        audio->start();
+      }
+    }
+  }
+  static const DevToolsToggles kDefaultDevToggles;
+  const DevToolsToggles& devTog = devTools ? devTools->toggles() : kDefaultDevToggles;
   // (arcade driving switched on in the middle of a drive: the automatic gearbox from here on)
   if (arcadeNow()) toAutomatic();
   Vehicle& v = *vehicle;
@@ -1757,8 +1917,9 @@ void Game::stepDrive(double dt) {
   // Runs only when enabled, NOT walking/flying/tram/crane, and NOT under full autopilot control.
   semiAutoBadgeText.clear();
   semiAutoAssisting = false;
+  const bool elevatedWorld = (racing && racing->active) || (offroad && offroad->active);
   const bool semiRun = settings.semiAutopilot && semiAuto && !walker && !aircraft && !tram && !crane && !opens.passenger() &&
-                       !(demo && demo->active && !demo->held) && autoDrive <= 0 && !rules->yard && !rules->site;
+                       !(demo && demo->active && !demo->held) && autoDrive <= 0 && !rules->yard && !rules->site && !elevatedWorld;
   if (semiRun) {
     v.getModelPosition(mpos.data());
     static const std::vector<Connector*> noneRoute;
@@ -1792,19 +1953,22 @@ void Game::stepDrive(double dt) {
   }
 
   services->fuelSim = settings.fuelSim;   // 2.1.3
-  services->drive(dt, v, d, *def, walker != nullptr, task != nullptr, (demo && demo->active) || autoDrive > 0);
+  if (!elevatedWorld) services->drive(dt, v, d, *def, walker != nullptr, task != nullptr, (demo && demo->active) || autoDrive > 0);
   // through water: washed, the brakes wet (weaker while the physics steps), the engine drowned, the spray (game/wading.ts)
-  const WadingTip wadeTip =
-      wading->step(dt, walker || tram || aircraft ? nullptr : &v, def->model, services->dirt, d.brake, !lowGraphics(settings.quality), app.sky.hemi->intensity / 1.2);
+  // Not during the elevated Nürburgring / Off-Road worlds: world water tiles sit metres below them.
+  WadingTip wadeTip;
+  if (!elevatedWorld) {
+    wadeTip = wading->step(dt, walker || tram || aircraft ? nullptr : &v, def->model, services->dirt, d.brake, !lowGraphics(settings.quality), app.sky.hemi->intensity / 1.2);
+  }
   if (!wadeTip.empty()) {
     tipText = tr(wadeTip, settings.lang);
     tipUntil = time + 6;
   }
   const double pedal = d.brake;
   // (wet brakes are road physics too: not when it is switched off)
-  if (!settings.evenRoads) d.brake *= wading->brakeFactor();
+  if (!settings.evenRoads && !elevatedWorld) d.brake *= wading->brakeFactor();
   // 3.0.0: Crash-Test slow-motion timescale & soft-body destruction + component health hooks
-  const double simScale = (crashTest && crashTest->active) ? crashTest->config.timeScale : 1.0;
+  const double simScale = ((crashTest && crashTest->active) ? crashTest->config.timeScale : 1.0) * (devTog.timeScale != 1.0 ? devTog.timeScale : 1.0);
   const double effDt = dt * simScale;
   if (!damageRig) damageRig = std::make_unique<VehicleDamageRig>();
   if (!damageWorldAdded && app.scene) {
@@ -1813,12 +1977,22 @@ void Game::stepDrive(double dt) {
   }
   VehicleModel& curModel = this->model();
   if (damageAttachedTo != &curModel && !aircraft && !tram && def->model != "motorcycle" && def->kind != "pedestrian") {
+    const bool wasAttached = damageAttachedTo != nullptr;
     damageAttachedTo = &curModel;
     damageRig->attachTo(&curModel, v.spec.length.value_or(4.65), v.spec.width.value_or(1.76), def->model == "car" ? 1.46 : 2.6);
+    if (crashInspector) {
+      if (wasAttached) {
+        if (crashInspectorPanel && crashInspectorPanel->isOpen()) crashInspectorPanel->setOpen(false);
+        if (crashInspector->isInspecting()) crashInspector->exitInspectMode();
+        crashInspector->clear();
+        crashInspector->startRecording(true);
+      }
+      crashInspector->attachRig(damageRig.get());
+    }
   }
   const std::string dmgMode = effectiveDamageMode();
   const bool wearActive = (dmgMode != "off");
-  const bool jbeamActive = (dmgMode == "realistic");
+  const bool jbeamActive = (dmgMode == "realistic") && devTog.simJBeam;
   const bool applyHealth = wearActive && !aircraft && !tram && def->kind != "pedestrian" && !settings.arcadeDrive;
   healthModCache = vehicleHealth.modifiers();
   v.healthMod = applyHealth ? &healthModCache : nullptr;
@@ -1857,28 +2031,46 @@ void Game::stepDrive(double dt) {
     tyresRepairedSinceImpact = false;
     vehicleHealth.applyImpact(li, vLen, vWid, def->model == "car" ? 1.46 : 2.6);
     damageRig->onImpact(li, vehicleHealth, carPos, qCar, Vector3(v.vel[0], v.vel[1], v.vel[2]), paintHex);
+    if (crashInspector && !crashInspector->isInspecting()) {
+      if (crashInspector->rig() != damageRig.get()) crashInspector->attachRig(damageRig.get());
+      crashInspector->notifyImpact(li);
+    }
   };
 
-  acc = std::min(acc + effDt, 0.1);
+  bool runPhysics = devTog.simVehiclePhysics;
+  if (!runPhysics) {
+    acc = 0.0;
+    if (devTools && devTools->consumeSingleStep()) {
+      runPhysics = true;
+      acc = 1.0 / 60.0;
+    }
+  }
+  if (runPhysics && devTog.simVehiclePhysics) acc = std::min(acc + effDt, 0.1);
   bool stalled = false;
   bool grind = false;
   std::vector<CollisionHit> frameHits;
   std::vector<LocalImpact> localHits;
   // (later: a vehicle that went up in flames is not there any more, wrecked – game.ts:4246)
-  if (flyHold()) acc = 0;
-  while (acc >= PHYS_DT) {
+  if (runPhysics && flyHold()) acc = 0;
+  while (runPhysics && acc >= PHYS_DT) {
     v.step(PHYS_DT, d);
-    if (trailer) trailer->step(PHYS_DT, v, d);
+    if (trailer && !elevatedWorld) trailer->step(PHYS_DT, v, d);
     // (the semi-trailer swung round against the tractor's cab)
-    if (const auto* semi = dynamic_cast<const SemiTrailer*>(trailer.get()); semi && semi->jackknifeEvent) rules->note("semiJackknife", "major");
+    if (!elevatedWorld) {
+      if (const auto* semi = dynamic_cast<const SemiTrailer*>(trailer.get()); semi && semi->jackknifeEvent) rules->note("semiJackknife", "major");
+    }
     acc -= PHYS_DT;
     if (v.stalledEvent) stalled = true;
     if (v.gearGrind) grind = true;
     frameHits.clear();
-    const double hitSpeed = collider->resolve(v, &frameHits);
-    if (hitSpeed > impact) impact = hitSpeed;
+    // Ground-level world scenery colliders (buildings / parked cars with height-unbounded footprints)
+    // must never project invisible walls through the elevated Nürburgring or Off-Road worlds.
+    if (!elevatedWorld) {
+      const double hitSpeed = collider->resolve(v, &frameHits);
+      if (hitSpeed > impact) impact = hitSpeed;
+    }
     // Convert world-space scenery contacts into vehicle-local soft-body impacts
-    if (!frameHits.empty() && !aircraft && !tram) {
+    if (!elevatedWorld && !frameHits.empty() && !aircraft && !tram) {
       const Quaternion qCar(v.quat[0], v.quat[1], v.quat[2], v.quat[3]);
       const Quaternion invQ = qCar.clone().conjugate();
       v.getModelPosition(mpos.data());
@@ -1983,6 +2175,10 @@ void Game::stepDrive(double dt) {
         tyresRepairedSinceImpact = false;
         vehicleHealth.applyImpact(li, vLen, vWid, vHgt);
         if (damageRig) damageRig->onImpact(li, vehicleHealth, carPos, carQuat, carVel, paintHex);
+        if (crashInspector && !crashInspector->isInspecting()) {
+          if (crashInspector->rig() != damageRig.get()) crashInspector->attachRig(damageRig.get());
+          crashInspector->notifyImpact(li);
+        }
       }
     }
     vehicleHealth.step(v, pedal, d.throttle, effDt);
@@ -2010,7 +2206,25 @@ void Game::stepDrive(double dt) {
     }
   }
   d.brake = pedal;
-  path->add(v.pos[0], v.pos[2]);
+  if (!elevatedWorld) path->add(v.pos[0], v.pos[2]);
+  // 3.0.0 Pro: record frame-by-frame crash timeline while JBeam is active
+  if (jbeamActive && damageRig && crashInspector) {
+    if (crashInspector->rig() != damageRig.get()) crashInspector->attachRig(damageRig.get());
+    if (!crashInspector->isInspecting()) {
+      v.getModelPosition(mpos.data());
+      CrashInspectorRecordInput in;
+      in.rig = damageRig.get();
+      in.health = &vehicleHealth;
+      in.carPos = Vector3(mpos[0], mpos[1], mpos[2]);
+      in.carQuat = Quaternion(v.quat[0], v.quat[1], v.quat[2], v.quat[3]);
+      in.carVel = Vector3(v.vel[0], v.vel[1], v.vel[2]);
+      in.dtSec = dt;
+      in.impactG = -1.0;
+      in.explicitTimeSec = -1.0;
+      in.localImpact = nullptr;
+      crashInspector->record(in);
+    }
+  }
   // a refused gear change: crunch, then the lever springs back
   if (grind) {
     if (grindT <= 0) audio->click("grind");
@@ -2035,8 +2249,8 @@ void Game::stepDrive(double dt) {
   car.length = v.spec.length.value_or(4.28);
   car.width = v.spec.width.value_or(1.79);
   // (somebody who walked away from the vehicle: the traffic comes and goes round them, and the parked vehicle is in its way)
-  const bool away = walkerAway();
-  const OnFoot* wk = walker.get();
+  const bool away = !elevatedWorld && walkerAway();
+  const OnFoot* wk = elevatedWorld ? nullptr : walker.get();
   PlayerState walkerState;
   if (away && wk) {
     walkerState.x = wk->x;
@@ -2052,116 +2266,153 @@ void Game::stepDrive(double dt) {
   // (the lane the vehicle was on in the last step, and where its middle was along it: the cyclists are sent along by it)
   player.lane = rules->context.onRoad ? currentLane() : nullptr;
   player.s = laneFront() - player.length / 2;
-  signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
-  signals->update(dt);
-  // trams and trains: they keep clear of the cars, the cars of them
-  railTrace("drive: rails");  // (2.4, lane t)
-  stepRail(dt, player, true);
-  railTrace("drive: rails stepped");
-  std::vector<PlayerState>& boxes = railBoxes;
-  boxes.clear();
-  for (const auto& rv : rail->vehicles) {
-    const std::vector<CarRole>& roles = carLayout(*rv->consist);
-    for (size_t i = 0; i < rv->cars.size(); i++) {
-      const RailCar& rc = rv->cars[i];
-      PlayerState b;
-      b.x = rc.x;
-      b.y = rc.y;
-      b.z = rc.z;
-      b.yaw = rc.yaw;
-      b.speed = rv->speed;
-      b.length = roles[i].len;
-      b.width = rv->consist->width;
-      boxes.push_back(b);
-    }
-  }
-  if (trailer) {
-    // the trailer is in the way of the traffic like the truck itself
-    const Trailer& t = *trailer;
-    {
-      const std::optional<TrailerOutline> o = trailerOf(*def).value_or(TrailerOutline{TRAILER_OUTLINE.front, TRAILER_OUTLINE.rear, TRAILER_OUTLINE.hw, TRAILER_OUTLINE.hitch});
-      const double off = (o->front - o->rear) / 2;
-      PlayerState b;
-      b.x = t.x - std::sin(t.yaw) * off;
-      b.y = t.y;
-      b.z = t.z - std::cos(t.yaw) * off;
-      b.yaw = t.yaw;
-      b.speed = t.coupled ? t.speed : 0;
-      b.length = o->front + o->rear;
-      b.width = o->hw * 2;
-      b.own = t.coupled;
-      b.parked = !t.coupled;
-      boxes.push_back(b);
-    }
-  }
-  if (walker && !away) {
-    PlayerState b;
-    b.x = walker->x;
-    b.y = walker->y;
-    b.z = walker->z;
-    b.yaw = walker->yaw;
-    b.speed = 0;
-    b.length = 0.6;
-    b.width = 0.6;
-    boxes.push_back(b);
-  }
-  // (later: !wrecked – game.ts:4311)
-  if (away) {
-    PlayerState b;
-    b.x = car.x;
-    b.y = car.y;
-    b.z = car.z;
-    b.yaw = car.yaw;
-    b.speed = 0;
-    b.length = car.length;
-    b.width = car.width;
-    b.parked = true;
-    boxes.push_back(b);
-  }
-  // (the other players' vehicles, when playing together: the traffic keeps clear of them too – lane m)
-  if (online) online->obstacles(boxes);
-  traffic->obstacles.clear();
-  for (PlayerState& b : boxes) traffic->obstacles.push_back(&b);
-  // (the horn: the people on foot near it start)
   player.horn = c.horn && !away;
-  railTrace("drive: traffic");
-  traffic->update(dt, player);
-  railTrace("drive: traffic stepped");
-  // run into a tram (or hit by one): pushed clear – it does not give way
-  if (const std::optional<RailTraffic::Touch> tram = rail->touching(RailPlayer{player.x, player.y, player.z, player.yaw, player.length, player.width})) {
-    v.translate(tram->nx * std::min(0.4, tram->depth + 0.02), 0, tram->nz * std::min(0.4, tram->depth + 0.02));
-    const double closing = (v.vel[0] - tram->vx) * tram->nx + (v.vel[2] - tram->vz) * tram->nz;
-    if (closing < 0) {
-      v.applyImpulse(v.pos[0], v.pos[1], v.pos[2], -tram->nx * closing * v.spec.mass * 1.15, 0, -tram->nz * closing * v.spec.mass * 1.15);
-      impact = std::max(impact, -closing);
-      if (!away) softBodyHit(tram->nx, tram->nz, -closing, nullptr, nullptr);
-    }
-  }
-  // (a car of the traffic that ran into the player: it stands still by the time its contact is told – what it
-  // brought is in the collision told just before)
-  const TrafficCar* struckBy = nullptr;
-  double struckSpeed = 0;
-  for (const TrafficEvent& ev : traffic->events) {
-    if (ev.type == "collision") {
-      struckBy = ev.car;
-      struckSpeed = std::max(0.0, ev.speed - std::abs(player.speed));
-      if (soundscape300) soundscape300->playImpact(std::max(8.0, std::abs(v.speed)), vehicleHealth.windscreenCrack > 0.05, vehicleHealth.fluidLeakCoolant);
-      audio->click("crash");
-    } else if (ev.type == "contact") {
-      // out of the other vehicle by the shortest way, and no more speed into it (a little bounce): it is solid
-      v.translate(ev.nx * (ev.depth + 0.02), 0, ev.nz * (ev.depth + 0.02));
-      const double vn = v.vel[0] * ev.nx + v.vel[2] * ev.nz;
-      // the bodywork takes it as well: dented where the other vehicle is
-      if (ev.car && !ev.ped && !away) {
-        const double closing = std::max(-vn, ev.car == struckBy ? struckSpeed * 0.8 : 0.0);
-        const EasedPose* at = ev.car->drawn ? &*ev.car->drawn : nullptr;
-        const double ox = at ? at->x : ev.car->x, oz = at ? at->z : ev.car->z;
-        softBodyHit(ev.nx, ev.nz, closing, &ox, &oz);
+  if (elevatedWorld) {
+    // The elevated Nürburgring / Off-Road worlds are completely isolated from ground-level
+    // traffic, pedestrians, cyclists, trams and rail obstacles (several of them only check XZ).
+    railBoxes.clear();
+    traffic->obstacles.clear();
+  } else {
+    signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
+    if (devTog.simSignals) signals->update(dt);
+    // trams and trains: they keep clear of the cars, the cars of them
+    railTrace("drive: rails");  // (2.4, lane t)
+    if (devTog.simRail) stepRail(dt, player, true);
+    railTrace("drive: rails stepped");
+    std::vector<PlayerState>& boxes = railBoxes;
+    boxes.clear();
+    for (const auto& rv : rail->vehicles) {
+      const std::vector<CarRole>& roles = carLayout(*rv->consist);
+      for (size_t i = 0; i < rv->cars.size(); i++) {
+        const RailCar& rc = rv->cars[i];
+        PlayerState b;
+        b.x = rc.x;
+        b.y = rc.y;
+        b.z = rc.z;
+        b.yaw = rc.yaw;
+        b.speed = rv->speed;
+        b.length = roles[i].len;
+        b.width = rv->consist->width;
+        boxes.push_back(b);
       }
-      if (vn < 0) v.applyImpulse(v.pos[0], v.pos[1], v.pos[2], -ev.nx * vn * v.spec.mass * 1.2, 0, -ev.nz * vn * v.spec.mass * 1.2);
-      // (somebody on foot run into: a thud – 2.1.2)
-      if (ev.ped && ev.speed > 1.2) audio->click("bump");
-    } else if (ev.type == "cyclistEndangered" && ev.hit) audio->click("bump");
+    }
+    if (trailer) {
+      // the trailer is in the way of the traffic like the truck itself
+      const Trailer& t = *trailer;
+      {
+        const std::optional<TrailerOutline> o = trailerOf(*def).value_or(TrailerOutline{TRAILER_OUTLINE.front, TRAILER_OUTLINE.rear, TRAILER_OUTLINE.hw, TRAILER_OUTLINE.hitch});
+        const double off = (o->front - o->rear) / 2;
+        PlayerState b;
+        b.x = t.x - std::sin(t.yaw) * off;
+        b.y = t.y;
+        b.z = t.z - std::cos(t.yaw) * off;
+        b.yaw = t.yaw;
+        b.speed = t.coupled ? t.speed : 0;
+        b.length = o->front + o->rear;
+        b.width = o->hw * 2;
+        b.own = t.coupled;
+        b.parked = !t.coupled;
+        boxes.push_back(b);
+      }
+    }
+    if (walker && !away) {
+      PlayerState b;
+      b.x = walker->x;
+      b.y = walker->y;
+      b.z = walker->z;
+      b.yaw = walker->yaw;
+      b.speed = 0;
+      b.length = 0.6;
+      b.width = 0.6;
+      boxes.push_back(b);
+    }
+    // (later: !wrecked – game.ts:4311)
+    if (away) {
+      PlayerState b;
+      b.x = car.x;
+      b.y = car.y;
+      b.z = car.z;
+      b.yaw = car.yaw;
+      b.speed = 0;
+      b.length = car.length;
+      b.width = car.width;
+      b.parked = true;
+      boxes.push_back(b);
+    }
+    // (the other players' vehicles, when playing together: the traffic keeps clear of them too – lane m)
+    if (online) online->obstacles(boxes);
+    traffic->obstacles.clear();
+    for (PlayerState& b : boxes) traffic->obstacles.push_back(&b);
+    // (the horn: the people on foot near it start)
+    railTrace("drive: traffic");
+    if (devTog.simTraffic) {
+      if (!devTog.simPedestrians && traffic) {
+        // 3.0.0 Pro: pedestrian AI kill-switch - snapshot walkers by id, advance traffic, restore frozen walkers.
+        struct PedSnap {
+          double x = 0, y = 0, z = 0, yaw = 0, phase = -1, waited = 0, speed = 0;
+          std::string state;
+        };
+        std::unordered_map<int, PedSnap> snaps;
+        for (Pedestrian* p : traffic->peds())
+          if (p) snaps[p->id] = PedSnap{p->x, p->y, p->z, p->yaw, p->phase, p->waited, p->speed, p->state};
+        traffic->update(dt, player);
+        for (Pedestrian* p : traffic->peds())
+          if (p) {
+            const auto it = snaps.find(p->id);
+            if (it != snaps.end()) {
+              p->x = it->second.x;
+              p->y = it->second.y;
+              p->z = it->second.z;
+              p->yaw = it->second.yaw;
+              p->phase = it->second.phase;
+              p->waited = it->second.waited;
+              p->speed = it->second.speed;
+              p->state = it->second.state;
+            }
+          }
+      } else {
+        traffic->update(dt, player);
+      }
+    } else if (traffic) {
+      traffic->events.clear();
+    }
+    railTrace("drive: traffic stepped");
+    // run into a tram (or hit by one): pushed clear – it does not give way
+    if (const std::optional<RailTraffic::Touch> tram = rail->touching(RailPlayer{player.x, player.y, player.z, player.yaw, player.length, player.width})) {
+      v.translate(tram->nx * std::min(0.4, tram->depth + 0.02), 0, tram->nz * std::min(0.4, tram->depth + 0.02));
+      const double closing = (v.vel[0] - tram->vx) * tram->nx + (v.vel[2] - tram->vz) * tram->nz;
+      if (closing < 0) {
+        v.applyImpulse(v.pos[0], v.pos[1], v.pos[2], -tram->nx * closing * v.spec.mass * 1.15, 0, -tram->nz * closing * v.spec.mass * 1.15);
+        impact = std::max(impact, -closing);
+        if (!away) softBodyHit(tram->nx, tram->nz, -closing, nullptr, nullptr);
+      }
+    }
+    // (a car of the traffic that ran into the player: it stands still by the time its contact is told – what it
+    // brought is in the collision told just before)
+    const TrafficCar* struckBy = nullptr;
+    double struckSpeed = 0;
+    for (const TrafficEvent& ev : traffic->events) {
+      if (ev.type == "collision") {
+        struckBy = ev.car;
+        struckSpeed = std::max(0.0, ev.speed - std::abs(player.speed));
+        if (soundscape300) soundscape300->playImpact(std::max(8.0, std::abs(v.speed)), vehicleHealth.windscreenCrack > 0.05, vehicleHealth.fluidLeakCoolant);
+        audio->click("crash");
+      } else if (ev.type == "contact") {
+        // out of the other vehicle by the shortest way, and no more speed into it (a little bounce): it is solid
+        v.translate(ev.nx * (ev.depth + 0.02), 0, ev.nz * (ev.depth + 0.02));
+        const double vn = v.vel[0] * ev.nx + v.vel[2] * ev.nz;
+        // the bodywork takes it as well: dented where the other vehicle is
+        if (ev.car && !ev.ped && !away) {
+          const double closing = std::max(-vn, ev.car == struckBy ? struckSpeed * 0.8 : 0.0);
+          const EasedPose* at = ev.car->drawn ? &*ev.car->drawn : nullptr;
+          const double ox = at ? at->x : ev.car->x, oz = at ? at->z : ev.car->z;
+          softBodyHit(ev.nx, ev.nz, closing, &ox, &oz);
+        }
+        if (vn < 0) v.applyImpulse(v.pos[0], v.pos[1], v.pos[2], -ev.nx * vn * v.spec.mass * 1.2, 0, -ev.nz * vn * v.spec.mass * 1.2);
+        // (somebody on foot run into: a thud – 2.1.2)
+        if (ev.ped && ev.speed > 1.2) audio->click("bump");
+      } else if (ev.type == "cyclistEndangered" && ev.hit) audio->click("bump");
+    }
   }
   // on its side or roof: that is the end of this drive – count it as a crash and start again on the road
   if (v.upright < 0.35) {
@@ -2206,17 +2457,30 @@ void Game::stepDrive(double dt) {
     snap.localHour = df.hours + df.minutes / 60.0;
   }
   // (a passenger does not drive: nothing to judge)
-  if (!opens.passenger()) rules->update(dt, snap, traffic->events);
-  signalTips(dt);
+  // During the elevated Nürburgring / Off-Road worlds the world road network lies ~95 m below:
+  // do not let RuleMonitor judge world roads, impose a 50 km/h town limit or fire StVO faults.
+  if (elevatedWorld) {
+    rules->context.limit = -1;
+    rules->context.limitWhen = "";
+    rules->context.zone = 0;
+    rules->context.urban = false;
+    rules->context.roadName = "";
+    rules->context.junction = std::nullopt;
+    rules->context.onRoad = true;
+    rules->context.wrongWay = false;
+  } else if (!opens.passenger()) {
+    if (devTog.simRules) rules->update(dt, snap, traffic->events);
+  }
+  if (devTog.simRules) signalTips(dt);
   // blue lights and siren near by: what to do (src/sim/emergency) – not judged on a demonstration drive
-  if (traffic->emergency) traffic->emergency->judging = !(demo && demo->active);
-  const std::string emTip = traffic->emergency ? traffic->emergency->tip() : "";
+  if (!elevatedWorld && traffic->emergency) traffic->emergency->judging = !(demo && demo->active);
+  const std::string emTip = (!elevatedWorld && traffic->emergency) ? traffic->emergency->tip() : "";
   if (!emTip.empty() && settings.hudRules && !rules->strict && !(demo && demo->active)) {
     tipText = tr(emTip, settings.lang);
     tipUntil = time + 6;
   }
   // (what the roadworks or a closure ahead ask: said once as they come up)
-  const std::string roadTip = roadEvents ? roadEvents->takeTip() : "";
+  const std::string roadTip = !elevatedWorld && roadEvents ? roadEvents->takeTip() : "";
   if (!roadTip.empty() && settings.hudRules && !rules->strict && !(demo && demo->active)) {
     tipText = tr(roadTip, settings.lang);
     tipUntil = time + 7;
@@ -2277,20 +2541,22 @@ void Game::stepDrive(double dt) {
       rules->setCountry(kr.newCountryIso);
     }
   }
-  if (!flyParked) rememberGoodSpot(player);
-  if (task) updateTask(dt);
-  else if (drill) updateDrill(dt);
-  else if (demo) updateDemo(dt, player);
-  else updateLesson(dt, player);
-  // a crane driven to its stand: the site, the guide
-  if (crane) {
-    crane->drive(dt, v, c.handbrake > 0.5);
-    if (crane->over) {
-      finish();
-      return;
+  if (!elevatedWorld) {
+    if (!flyParked) rememberGoodSpot(player);
+    if (task) updateTask(dt);
+    else if (drill) updateDrill(dt);
+    else if (demo) updateDemo(dt, player);
+    else updateLesson(dt, player);
+    // a crane driven to its stand: the site, the guide
+    if (crane) {
+      crane->drive(dt, v, c.handbrake > 0.5);
+      if (crane->over) {
+        finish();
+        return;
+      }
     }
+    if (failT > 0 && time > failT) finish();
   }
-  if (failT > 0 && time > failT) finish();
 }
 
 void Game::rememberGoodSpot(const PlayerState& p) {

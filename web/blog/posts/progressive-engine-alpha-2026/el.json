@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "el",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "Παρουσιάζουμε το Progressive Engine — το 1.0.0 Alpha έρχεται την 1η Ιανουαρίου",
+  "summary": "Απομένουν μόνο δύο εβδομάδες μέχρι το τέλος του Δεκεμβρίου. Η μηχανή του DriveSim εξάγεται στο δικό της αυτόνομο έργο: Progressive Engine, με κυκλοφορία 1.0.0 Alpha την 1η Ιανουαρίου και παιχνίδια επίδειξης.",
+  "tags": [
+    "Progressive Engine",
+    "Ανακοίνωση",
+    "Οδικός χάρτης"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Απομένουν μόνο δύο εβδομάδες μέχρι το τέλος του Δεκεμβρίου — και αυτές οι δύο εβδομάδες θα είναι καθοριστικές. Σε αυτό το διάστημα, ο πυρήνας που κινεί το DriveSim αποσπάται από το παιχνίδι και διαμορφώνεται σε αυτόνομο έργο."
+    },
+    {
+      "type": "paragraph",
+      "text": "Το έργο έχει πλέον επίσημο όνομα: Progressive Engine. Διαθέτει τη δική του ιστοσελίδα στο progressiveengine.org και τη δική του ανοιχτή βάση κώδικα στο GitHub στο github.com/progressiveengine-org."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 1 Ιανουαρίου 2027",
+      "text": "Δουλεύουμε εντατικά ώστε το Progressive Engine 1.0.0 Alpha να είναι έτοιμο μέσα σε αυτές τις δύο εβδομάδες, με δημόσια κυκλοφορία την 1η Ιανουαρίου.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Για να δείξουμε από την πρώτη κιόλας ημέρα τι μπορεί να κάνει η μηχανή, ένα ή περισσότερα παιχνίδια επίδειξης θα κυκλοφορήσουν μαζί με την έκδοση 1.0.0 Alpha την 1η Ιανουαρίου. Αυτοί οι τίτλοι αναδεικνύουν τα βασικά πλεονεκτήματα του Progressive Engine και δείχνουν συγκεκριμένα πού υπερτερεί έναντι ανταγωνιστικών μηχανών."
+    },
+    {
+      "type": "heading",
+      "text": "Σχεδιασμένο για τη νέα γενιά ανάπτυξης"
+    },
+    {
+      "type": "paragraph",
+      "text": "Η 1η Ιανουαρίου είναι μόνο η αρχή. Το Progressive Engine θα συνεχίσει να αναπτύσσεται ενεργά πολύ πέρα από τη φάση Alpha, με ξεκάθαρο τεχνικό όραμα:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "LLM-native ανάπτυξη: αρχιτεκτονική και τεκμηρίωση φτιαγμένες ώστε πράκτορες κώδικα AI και ανθρώπινοι προγραμματιστές να συνεργάζονται με μέγιστη απόδοση.",
+        "Κορυφαίες τεχνολογίες φυσικής, γραφικών και βελτιστοποίησης ενσωματωμένες στον πυρήνα της μηχανής.",
+        "Πλήρως πολυπλατφορμικό: Web/WebAssembly, Linux, Windows, macOS και Android."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Απομένουν δύο εβδομάδες μέχρι το τέλος του Δεκεμβρίου. Παρακολουθήστε την κυκλοφορία στο progressiveengine.org και δείτε τα αποθετήρια στο github.com/progressiveengine-org — και σημειώστε την 1η Ιανουαρίου στο ημερολόγιό σας."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

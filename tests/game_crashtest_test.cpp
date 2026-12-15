@@ -258,8 +258,13 @@ int main() {
     const auto mods = game.vehicleHealth.modifiers();
     std::printf("after the crash: steering pull %+.3f rad, suspension bent %.2f / %.2f\n", mods.steerPull, game.vehicleHealth.suspBend[0],
                 game.vehicleHealth.suspBend[1]);
-    // (one more, to one side, so that there is a pull for certain)
-    const LocalImpact side{.lx = 0.6, .ly = 0.5, .lz = -2.2, .nx = 0, .ny = 0, .nz = 1, .speed = 16, .impulse = 20000};
+    // (one more, to one side, so that there is a pull for certain: clear the symmetric prior JBeam toe/bend first
+    //  so that the asymmetric corner impact isolates its front-right steering pull)
+    game.vehicleHealth.suspBend = {0, 0, 0, 0};
+    game.vehicleHealth.wheelDamage = {0, 0, 0, 0};
+    game.vehicleHealth.wheelToeRad = {0, 0, 0, 0};
+    game.vehicleHealth.wheelWobblePhase = 0.0;
+    const LocalImpact side{.lx = 0.88, .ly = 0.5, .lz = -1.334, .nx = 0, .ny = 0, .nz = 1, .speed = 16, .impulse = 20000};
     game.vehicleHealth.applyImpact(side, 4.6, 1.76, 1.46);
     CHECK(std::abs(game.vehicleHealth.modifiers().steerPull) > 0.01, "the test's crash left no pull to carry over");
     game.begin("free", 0, true);

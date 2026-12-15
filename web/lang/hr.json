@@ -3364,5 +3364,20 @@
   "tunSteering": "Upravljač",
   "tunBumperFront": "Prednji branik",
   "tunBumperRear": "Stražnji branik",
-  "tunBumperNone": "Za ovaj auto još nisu modelirani drugi branici"
+  "tunBumperNone": "Za ovaj auto još nisu modelirani drugi branici",
+  "blog": "Blog",
+  "blogSub": "Novosti o pogonu i bilješke o izdanjima od Progressive Engine i DriveSim.",
+  "blogEmpty": "Još nije objavljen nijedan članak.",
+  "blog.backToList": "Natrag na sve članke",
+  "blog.minutes": "{n} min čitanja",
+  "blog.fetchError": "Blog se nije mogao učitati. Provjerite vezu i pokušajte ponovno.",
+  "blog.readMore": "Pročitaj članak",
+  "blog.new": "NOVO",
+  "tunCluster": "Instrumentna ploča",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Digitalni kokpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

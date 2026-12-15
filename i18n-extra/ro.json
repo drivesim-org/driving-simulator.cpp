@@ -886,5 +886,20 @@
   "mapExport.done": "Arhiva offline este gata: {tiles} dale ({size}). Importă în Setări → Hartă.",
   "mapExport.cancelled": "Export anulat.",
   "mapExport.failed": "Export eșuat: {detail}",
-  "mapPack.exportHint": "Sfat: poți exporta orice zonă offline ca arhivă .tar direct din harta pe tot ecranul și o poți importa aici pe Desktop sau Android."
+  "mapPack.exportHint": "Sfat: poți exporta orice zonă offline ca arhivă .tar direct din harta pe tot ecranul și o poți importa aici pe Desktop sau Android.",
+  "blog": "Blog",
+  "blogSub": "Noutăți despre motor și note de lansare de la Progressive Engine și DriveSim.",
+  "blogEmpty": "Nu au fost publicate încă articole.",
+  "blog.backToList": "Înapoi la toate articolele",
+  "blog.minutes": "{n} min de citit",
+  "blog.fetchError": "Blogul nu a putut fi încărcat. Verifică conexiunea și încearcă din nou.",
+  "blog.readMore": "Citește articolul",
+  "blog.new": "NOU",
+  "tunCluster": "Tablou de bord",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Cockpit digital",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

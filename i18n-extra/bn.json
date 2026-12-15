@@ -886,5 +886,20 @@
   "mapExport.done": "অফলাইন আর্কাইভ প্রস্তুত: {tiles} টাইল ({size})। সেটিংস → মানচিত্র থেকে আমদানি করুন।",
   "mapExport.cancelled": "রপ্তানি বাতিল করা হয়েছে।",
   "mapExport.failed": "রপ্তানি ব্যর্থ: {detail}",
-  "mapPack.exportHint": "পরামর্শ: আপনি পূর্ণ-স্ক্রিন মানচিত্র থেকেও যেকোনো অফলাইন এলাকা .tar হিসেবে রপ্তানি করে এখানে ডেস্কটপ বা Android-এ আমদানি করতে পারেন।"
+  "mapPack.exportHint": "পরামর্শ: আপনি পূর্ণ-স্ক্রিন মানচিত্র থেকেও যেকোনো অফলাইন এলাকা .tar হিসেবে রপ্তানি করে এখানে ডেস্কটপ বা Android-এ আমদানি করতে পারেন।",
+  "blog": "ব্লগ",
+  "blogSub": "Progressive Engine ও DriveSim থেকে ইঞ্জিন সংবাদ এবং রিলিজ নোট।",
+  "blogEmpty": "এখনও কোনো নিবন্ধ প্রকাশিত হয়নি।",
+  "blog.backToList": "সব নিবন্ধে ফিরে যান",
+  "blog.minutes": "{n} মিনিট পাঠ",
+  "blog.fetchError": "ব্লগ লোড করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+  "blog.readMore": "নিবন্ধ পড়ুন",
+  "blog.new": "নতুন",
+  "tunCluster": "ইনস্ট্রুমেন্ট ক্লাস্টার",
+  "tunClusterSportR36": "স্পোর্ট R36 (300 কিমি/ঘণ্টা)",
+  "tunClusterDigital": "ডিজিটাল ককপিট",
+  "tunClusterMotorsport": "মোটরস্পোর্ট রেস (9000 RPM)",
+  "tunBumperSportRLine": "স্পোর্ট R-Line",
+  "tunBumperGtAero": "GT Aero + ইন্টারকুলার",
+  "tunBumperDriftBash": "ড্রিফট ব্যাশ বার"
 }

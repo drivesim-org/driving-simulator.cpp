@@ -3364,5 +3364,20 @@
   "tunSteering": "Vô lăng",
   "tunBumperFront": "Cản trước",
   "tunBumperRear": "Cản sau",
-  "tunBumperNone": "Chưa có cản khác được dựng mô hình cho xe này"
+  "tunBumperNone": "Chưa có cản khác được dựng mô hình cho xe này",
+  "blog": "Blog",
+  "blogSub": "Tin tức về engine và ghi chú phát hành từ Progressive Engine và DriveSim.",
+  "blogEmpty": "Chưa có bài viết nào được xuất bản.",
+  "blog.backToList": "Quay lại tất cả bài viết",
+  "blog.minutes": "{n} phút đọc",
+  "blog.fetchError": "Không thể tải blog. Hãy kiểm tra kết nối và thử lại.",
+  "blog.readMore": "Đọc bài",
+  "blog.new": "MỚI",
+  "tunCluster": "Cụm đồng hồ",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Buồng lái kỹ thuật số",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

@@ -14,6 +14,23 @@ bool hasOne(const std::vector<std::string>& list, const std::string& v) {
   return std::find(list.begin(), list.end(), v) != list.end();
 }
 
+/** Builds a high-revving petrol automatic shift schedule scaled to `limiterRpm`. */
+VehicleSpec::Auto highRevPetrolAuto(double limiterRpm, double idleRpm) {
+  const double lim = std::max(4500.0, limiterRpm);
+  const double upLow = std::min(0.42 * lim, std::max(idleRpm * 2.2, 0.34 * lim));
+  const double upHigh = std::max(upLow + 1200.0, 0.935 * lim);
+  const double downLow = std::min(0.36 * lim, std::max(idleRpm * 1.5, 0.24 * lim));
+  const double downHigh = std::min(0.55 * lim, std::max(downLow + 800.0, 0.44 * lim));
+  const double kickdown = std::max(downHigh + 900.0, 0.84 * lim);
+  return VehicleSpec::Auto{
+      .up = {upLow, upHigh},
+      .down = {downLow, downHigh},
+      .kickdownRpm = kickdown,
+      .lockOmega = 125.0,
+      .converter = 0.0032,
+  };
+}
+
 }  // namespace
 
 const std::vector<std::string>& tuningEngines() {
@@ -68,7 +85,12 @@ bool isTuningSteeringWheel(const std::string& id) {
 }
 
 const std::vector<std::string>& tuningBumpers() {
-  static const auto* v = new std::vector<std::string>{"stock"};
+  static const auto* v = new std::vector<std::string>{"stock", "sport_rline", "gt_aero", "drift_bash"};
+  return *v;
+}
+
+const std::vector<std::string>& tuningClusters() {
+  static const auto* v = new std::vector<std::string>{"stock", "sport_r36", "digital_cockpit", "motorsport_race"};
   return *v;
 }
 
@@ -148,7 +170,7 @@ void EmblemTuning::selectPreset(const std::string& nextPreset) {
 bool TuningSpec::isStock() const {
   return engine == "stock" && spoiler == "none" && !widebody && !lowProfile && !diffuser && exhaust == "stock" &&
          std::abs(rideHeightMm) < 0.5 && !sportBrakes && paint < 0 && emblem.isStock() && steeringWheel == "stock" &&
-         bumperFront == "stock" && bumperRear == "stock";
+         bumperFront == "stock" && bumperRear == "stock" && cluster == "stock";
 }
 
 std::string TuningSpec::serialize() const {
@@ -202,6 +224,7 @@ std::string TuningSpec::serialize() const {
   if (steeringWheel != "stock" && isTuningSteeringWheel(steeringWheel)) put("sw", steeringWheel);
   if (bumperFront != "stock" && hasOne(tuningBumpers(), bumperFront)) put("bf", bumperFront);
   if (bumperRear != "stock" && hasOne(tuningBumpers(), bumperRear)) put("br", bumperRear);
+  if (cluster != "stock" && hasOne(tuningClusters(), cluster)) put("cl", cluster);
   return out;
 }
 
@@ -241,6 +264,7 @@ TuningSpec TuningSpec::parse(const std::string& text) {
     else if (k == "sw" && isTuningSteeringWheel(v)) t.steeringWheel = v;
     else if (k == "bf" && hasOne(tuningBumpers(), v)) t.bumperFront = v;
     else if (k == "br" && hasOne(tuningBumpers(), v)) t.bumperRear = v;
+    else if (k == "cl" && hasOne(tuningClusters(), v)) t.cluster = v;
   }
   t.emblem.clamp();
   return t;
@@ -251,6 +275,7 @@ VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t) {
   VehicleSpec s = base;
 
   // 1. Engine swap / ECU & Turbo tuning
+  const double oldLimiterRpm = s.limiterRpm;
   if (t.engine == "w8_40") {
     // Authentic VW Passat B5 GP 4.0L W8 4MOTION (BDN/BDP): 275 PS @ 6000 rpm, 370 N·m @ 2750 rpm, AWD
     s.torqueCurve = {
@@ -263,6 +288,9 @@ VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t) {
     s.awd = true;
     s.mass += 125.0;  // W8 block + Torsen 4MOTION drivetrain
     s.name += " W8 4.0";
+    // Petrol W8 inherits the donor diesel's automatic shift schedule on cars like the
+    // Passat 1.9 TDI: replace it with a 6850 rpm petrol schedule (~93.5% WOT upshift).
+    if (s.auto_.has_value() || s.transmission == "automatic") s.auto_ = highRevPetrolAuto(s.limiterRpm, s.idleRpm);
   } else if (t.engine == "w8_biturbo") {
     // Built 4.0L W8 Bi-Turbo (~460 PS / 610 N·m) + 4MOTION AWD
     s.torqueCurve = {
@@ -275,6 +303,9 @@ VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t) {
     s.awd = true;
     s.mass += 155.0;
     s.name += " W8 Bi-Turbo";
+    // 460 PS petrol engine needs shift points near its 7250 rpm redline (WOT upshift ~6780 rpm),
+    // not the base diesel's ~3700 rpm shift; also lifts converter stall/lock for petrol response.
+    if (s.auto_.has_value() || s.transmission == "automatic") s.auto_ = highRevPetrolAuto(s.limiterRpm, s.idleRpm);
   } else if (t.engine == "stage1" || t.engine == "stage2" || t.engine == "stage3") {
     const double mul = (t.engine == "stage1") ? 1.22 : (t.engine == "stage2" ? 1.42 : 1.72);
     for (auto& pt : s.torqueCurve) pt[1] *= mul;
@@ -284,6 +315,21 @@ VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t) {
       s.awd = true;  // traction upgrade for high-power Stage 3 builds
     }
     s.clutchTorque *= std::max(1.15, mul * 1.05);
+    // Stage remaps raise the rev limiter: scale the automatic shift points proportionally
+    // to the new redline (preserving diesel vs. petrol schedule character) so the engine
+    // uses its full rev band instead of shifting at the stock threshold.
+    if (s.auto_.has_value() || s.transmission == "automatic") {
+      const VehicleSpec::Auto baseAuto = s.auto_.value_or(VehicleSpec::Auto{
+          .up = {1900.0, 6200.0}, .down = {1050.0, 2750.0}, .kickdownRpm = 5900.0, .lockOmega = 135.0, .converter = 0.00356});
+      const double scale = s.limiterRpm / std::max(3000.0, oldLimiterRpm);
+      VehicleSpec::Auto a = baseAuto;
+      a.up[0] = std::min(0.45 * s.limiterRpm, a.up[0] * scale);
+      a.up[1] = std::clamp(a.up[1] * scale, a.up[0] + 900.0, 0.95 * s.limiterRpm);
+      a.down[0] = std::min(0.38 * s.limiterRpm, a.down[0] * scale);
+      a.down[1] = std::clamp(a.down[1] * scale, a.down[0] + 500.0, 0.55 * s.limiterRpm);
+      a.kickdownRpm = std::clamp(a.kickdownRpm * scale, a.down[1] + 600.0, 0.90 * s.limiterRpm);
+      s.auto_ = a;
+    }
   }
 
   // 2. Aerodynamics (Rear spoiler + rear venturi diffuser -> genuine speed-squared downforce!)

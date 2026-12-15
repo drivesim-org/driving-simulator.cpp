@@ -162,6 +162,10 @@ class PeopleRenderer {
 
   /** Number of active 3D experimental human models drawn in the last frame (for tests & diagnostics). */
   int experimentalActiveCount() const { return expActiveCount_; }
+  /** World-space position of the lower end of a posed thigh (knee joint) for gait-direction tests. */
+  std::optional<Vector3> kneeWorldPos(int personIndex, bool rightLeg) const;
+  /** World-space position of the lower end of a posed shin (ankle/sole) for gait-direction tests. */
+  std::optional<Vector3> ankleWorldPos(int personIndex, bool rightLeg) const;
 
  private:
   std::shared_ptr<const Look> lookFor(int id);

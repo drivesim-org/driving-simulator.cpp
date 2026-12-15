@@ -3364,5 +3364,20 @@
   "tunSteering": "Volan",
   "tunBumperFront": "Bara față",
   "tunBumperRear": "Bara spate",
-  "tunBumperNone": "Pentru această mașină nu sunt încă modelate alte bare"
+  "tunBumperNone": "Pentru această mașină nu sunt încă modelate alte bare",
+  "blog": "Blog",
+  "blogSub": "Noutăți despre motor și note de lansare de la Progressive Engine și DriveSim.",
+  "blogEmpty": "Nu au fost publicate încă articole.",
+  "blog.backToList": "Înapoi la toate articolele",
+  "blog.minutes": "{n} min de citit",
+  "blog.fetchError": "Blogul nu a putut fi încărcat. Verifică conexiunea și încearcă din nou.",
+  "blog.readMore": "Citește articolul",
+  "blog.new": "NOU",
+  "tunCluster": "Tablou de bord",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Cockpit digital",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

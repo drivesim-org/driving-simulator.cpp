@@ -192,7 +192,24 @@ struct BigMapHost {
   std::function<std::string(const std::string& id)> regionFiles = nullptr;
   /** ? 3.0.0: offline map region exporter source (null: export button hidden) */
   std::function<RegionExportSource()> exportSource = nullptr;
+  /** ? 3.0.0: other online players in the session, drawn with car icons and click-to-teleport */
+  struct RemotePlayer {
+    std::string id;
+    std::string name;
+    double x = 0;
+    double z = 0;
+    double yaw = 0;
+    std::string paint;
+    double speedKmh = 0;
+    std::string vehicleKind;
+  };
+  std::function<std::vector<RemotePlayer>()> remotePlayers = nullptr;
 };
+
+/** 3.0.0: process-level remote-player provider for the big map (registered by net/online while a session runs). */
+using BigMapRemoteProvider = std::function<std::vector<BigMapHost::RemotePlayer>()>;
+void setBigMapRemoteProvider(BigMapRemoteProvider fn);
+BigMapRemoteProvider getBigMapRemoteProvider();
 
 class BigMap {
  public:
@@ -339,6 +356,10 @@ class BigMap {
   void drawEvents(const Ctx2D& g, double W, double H, double s);
   /** The roadworks or demonstration whose sign is under a point of the map (null: none). */
   std::optional<RoadEventInfo> eventAt(double px, double py, double W, double H);
+  /** 3.0.0: remote online players for the map (host callback or live Online provider) and their spot card. */
+  std::vector<BigMapHost::RemotePlayer> remoteList() const;
+  void showRemote(const BigMapHost::RemotePlayer& p);
+  std::string selectedRemote;
   void redraw();
   void draw();
   void drawScale(double W, double s, bool aerial);

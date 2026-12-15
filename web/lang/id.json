@@ -3364,5 +3364,20 @@
   "tunSteering": "Setir",
   "tunBumperFront": "Bemper depan",
   "tunBumperRear": "Bemper belakang",
-  "tunBumperNone": "Belum ada bemper lain yang dimodelkan untuk mobil ini"
+  "tunBumperNone": "Belum ada bemper lain yang dimodelkan untuk mobil ini",
+  "blog": "Blog",
+  "blogSub": "Berita mesin dan catatan rilis dari Progressive Engine dan DriveSim.",
+  "blogEmpty": "Belum ada artikel yang diterbitkan.",
+  "blog.backToList": "Kembali ke semua artikel",
+  "blog.minutes": "{n} menit baca",
+  "blog.fetchError": "Blog tidak dapat dimuat. Periksa koneksi Anda dan coba lagi.",
+  "blog.readMore": "Baca artikel",
+  "blog.new": "BARU",
+  "tunCluster": "Panel instrumen",
+  "tunClusterSportR36": "Sport R36 (300 km/j)",
+  "tunClusterDigital": "Kokpit Digital",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "core/geom.h"
@@ -179,6 +180,10 @@ class WorldGround;
 class TheoryMode;
 // (src/ui and src/input)
 class BigMap;
+class CrashInspectorPanel;
+class CrashInspectorSession;
+class DebugDraw;
+class DevToolsPanel;
 class Hud;
 class Input;
 class ScreenTap;
@@ -641,7 +646,7 @@ class Game {
   void applySettings();
   Task<void> firstRegionByIp();
   /** the region to open instead of the site's own map (world/regions.h; the App fetches its files by itself) – null: the site's map */
-  Task<std::optional<Region>> chosenRegion();
+  Task<std::optional<Region>> chosenRegion(std::string queryRegion = "");
   Task<void> setTiltSteer(bool on);
   // (later: applyDevMap, checkForNewerParts, onTileVersion – game.ts:1373)
   void toMenu();
@@ -1587,6 +1592,25 @@ class Game {
   std::unique_ptr<BorderKppRenderer> borderKppView;
   bool borderKppDemoPending = false;
   std::string borderKppDemoId;
+  // --- 3.0.0 Pro: Engine DevTools & Profiler Suite (F11) and DebugDraw ---
+  std::unique_ptr<DevToolsPanel> devTools;
+  std::unique_ptr<DebugDraw> debugDraw;
+  std::shared_ptr<Fog> savedFog_;
+  bool devFogHidden_ = false;
+  std::vector<std::pair<std::weak_ptr<Object3D>, bool>> devSavedVis_;
+  bool devAudioMuted_ = false;
+  struct DevPrevTimes {
+    double sim = 0, visuals = 0, scene = 0, mirrors = 0, render = 0, total = 0;
+  };
+  DevPrevTimes devPrevTimes_;
+  bool devPrevTimesInit_ = false;
+  // --- 3.0.0 Pro: Frame-by-Frame Crash Destruction Inspector (F12 / Shift+F8) ---
+  std::unique_ptr<CrashInspectorSession> crashInspector;
+  std::unique_ptr<CrashInspectorPanel> crashInspectorPanel;
+  dom::El crashInspectorBtn;
+  bool crashInspectCamReady_ = false;
+  double crashInspectOrbit_ = 0.0;
+  int crashInspectLastComp_ = -1;
 };
 
 }  // namespace fs

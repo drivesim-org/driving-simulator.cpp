@@ -3364,5 +3364,20 @@
   "tunSteering": "Stuur",
   "tunBumperFront": "Voorbumper",
   "tunBumperRear": "Achterbumper",
-  "tunBumperNone": "Voor deze auto zijn nog geen andere bumpers gemodelleerd"
+  "tunBumperNone": "Voor deze auto zijn nog geen andere bumpers gemodelleerd",
+  "blog": "Blog",
+  "blogSub": "Enginenieuws en release-opmerkingen van Progressive Engine en DriveSim.",
+  "blogEmpty": "Nog geen artikelen gepubliceerd.",
+  "blog.backToList": "Terug naar alle berichten",
+  "blog.minutes": "{n} min leestijd",
+  "blog.fetchError": "De blog kon niet worden geladen. Controleer je verbinding en probeer het opnieuw.",
+  "blog.readMore": "Verder lezen",
+  "blog.new": "NIEUW",
+  "tunCluster": "Instrumentenpaneel",
+  "tunClusterSportR36": "Sport R36 (300 km/u)",
+  "tunClusterDigital": "Digital Cockpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

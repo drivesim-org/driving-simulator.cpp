@@ -90,6 +90,8 @@ const std::map<std::string, Sheet> SHEETS = {
     {"corsab", {158, 14.0}}, {"omegab", {212, 10.9}}, {"omegabc", {208, 11.4}},
     // 2.7.0 / 3.0.0
     {"passat3b", {196, 11.3}}, {"passat3bg", {208, 9.9}}, {"kastenwagen", {156, 15.5}},
+    // RWD burnout/donut hero car
+    {"e39m5", {250, 5.3}},
 };
 
 void bodies() {

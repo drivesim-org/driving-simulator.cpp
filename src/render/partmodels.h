@@ -29,8 +29,10 @@ uint64_t version();
 /**
  * A new copy of the model at `file` (relative to game_assets/: meshes sharing the loaded model's geometry and
  * textures), or null while it is still coming (the load is started) or when there is none.
+ * When `cloneMaterials` is true, each mesh gets its own cloned Material so callers may tint `body_paint`,
+ * bind a live MFD canvas texture, or animate ShiftLED emissives without mutating the cached prototype.
  */
-ObjectPtr instance(const std::string& file);
+ObjectPtr instance(const std::string& file, bool cloneMaterials = false);
 
 /** Whether the model at `file` was asked for and could not be had. */
 bool failed(const std::string& file);

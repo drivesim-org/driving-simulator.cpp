@@ -431,6 +431,11 @@ std::string shaderKey(const ShaderParams& p) {
   std::snprintf(buf, sizeof buf, "%d:%x:%d.%d.%d.%d.%d", static_cast<int>(p.type), bits, p.numDirLights, p.numHemiLights, p.numSpotLights, p.numPointLights,
                 p.numDirLightShadows);
   std::string key = buf;
+  if (p.debug.anyActive()) {
+    char dbuf[24];
+    std::snprintf(dbuf, sizeof dbuf, "|d:%x", p.debug.variantBits());
+    key += dbuf;
+  }
   if (p.patch) key += "|p:" + p.patch->key;
   if (p.custom) {
     // (a ShaderMaterial: its own text is the key – two with the same text share a program)
@@ -475,8 +480,24 @@ void buildShader(const ShaderParams& p, std::string& vertex, std::string& fragme
   vs = applyPatch(std::move(vs), ShaderPatch::Vertex, p.patch);
   fs = applyPatch(std::move(fs), ShaderPatch::Fragment, p.patch);
 
+  // Debug overrides: disableNormalMaps restores the unperturbed normal right before lighting,
+  // and flatLighting replaces the lit accumulation with a uniform flat diffuse response.
+  if (p.debug.disableNormalMaps && fs.find("#include <normal_fragment_begin>") != std::string::npos) {
+    const size_t at = fs.find("#include <lights_fragment_begin>");
+    if (at != std::string::npos) fs.insert(at, "normal = nonPerturbedNormal;\n");
+  }
+  if (p.debug.flatLighting && p.debug.mode == RenderDebugMode::Off &&
+      p.type != MaterialType::Basic && p.type != MaterialType::Line &&
+      fs.find("#include <opaque_fragment>") != std::string::npos &&
+      fs.find("vec3 outgoingLight") != std::string::npos) {
+    const size_t at = fs.find("#include <opaque_fragment>");
+    if (at != std::string::npos) fs.insert(at, "outgoingLight = diffuseColor.rgb;\n");
+  }
+
   const bool lit = p.type == MaterialType::Lambert || p.type == MaterialType::Phong || (p.custom != nullptr);
-  const bool shadow = p.shadowMap && p.numDirLightShadows > 0 && lit;
+  const bool shadow = p.shadowMap && !p.debug.disableShadows && p.numDirLightShadows > 0 && lit;
+  const bool effFog = p.fog && !p.debug.disableFog && p.debug.mode == RenderDebugMode::Off;
+  const bool effTone = p.toneMapping && p.debug.mode == RenderDebugMode::Off;
   const std::string defines = customDefines(p);
 
   // --- the vertex shader's head (WebGLProgram.js prefixVertex) ---
@@ -486,7 +507,7 @@ void buildShader(const ShaderParams& p, std::string& vertex, std::string& fragme
   pv += defines;
   line(pv, p.instancing, "#define USE_INSTANCING");
   line(pv, p.instancingColor, "#define USE_INSTANCING_COLOR");
-  line(pv, p.fog, "#define USE_FOG");
+  line(pv, effFog, "#define USE_FOG");
   line(pv, p.map, "#define USE_MAP");
   line(pv, p.map, "#define MAP_UV uv");
   line(pv, p.alphaMap, "#define USE_ALPHAMAP");
@@ -543,7 +564,7 @@ void buildShader(const ShaderParams& p, std::string& vertex, std::string& fragme
   pf += PRECISION;
   pf += std::string("#define SHADER_TYPE ") + shaderTypeName(p.type) + "\n#define SHADER_NAME \n";
   pf += defines;
-  line(pf, p.fog, "#define USE_FOG");
+  line(pf, effFog, "#define USE_FOG");
   line(pf, p.map, "#define USE_MAP");
   line(pf, p.alphaMap, "#define USE_ALPHAMAP");
   line(pf, p.emissiveMap, "#define USE_EMISSIVEMAP");
@@ -558,7 +579,7 @@ void buildShader(const ShaderParams& p, std::string& vertex, std::string& fragme
   pf += "uniform mat4 viewMatrix;\n"
         "uniform vec3 cameraPosition;\n"
         "uniform bool isOrthographic;\n";
-  if (p.toneMapping) {
+  if (effTone) {
     pf += "#define TONE_MAPPING\n";
     pf += chunkSource("tonemapping_pars_fragment");
     pf += "\nvec3 toneMapping( vec3 color ) { return ACESFilmicToneMapping( color ); }\n";
@@ -571,6 +592,107 @@ void buildShader(const ShaderParams& p, std::string& vertex, std::string& fragme
 
   vs = shaderText::unrollLoops(replaceLightNums(shaderText::resolveIncludes(vs), p));
   fs = shaderText::unrollLoops(replaceLightNums(shaderText::resolveIncludes(fs), p));
+
+  if (p.debug.anyActive()) {
+    const RenderDebugMode dm = p.debug.mode;
+    const bool fragHasDiffuse = fs.find("diffuseColor") != std::string::npos;
+    const bool fragHasNormal = fs.find("vec3 normal") != std::string::npos;
+    const bool needWire = dm == RenderDebugMode::Wireframe;
+    const bool needNormalVarying = dm == RenderDebugMode::Normals && !fragHasNormal;
+
+    if (needWire || needNormalVarying) {
+      if (needWire) {
+        pv += "varying vec3 vFsWireViewPos;\nvarying vec3 vFsWireNormal;\n";
+        pf += "varying vec3 vFsWireViewPos;\nvarying vec3 vFsWireNormal;\n";
+      }
+      if (needNormalVarying) {
+        pv += "varying vec3 vFsDbgNormal;\n";
+        pf += "varying vec3 vFsDbgNormal;\n";
+      }
+      std::string vepi;
+      const bool hasMv = vs.find("vec4 mvPosition") != std::string::npos;
+      if (needWire) {
+        if (hasMv) {
+          vepi += "vFsWireViewPos = mvPosition.xyz;\n";
+        } else {
+          vepi += "{\n  vec4 fsWP = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n  fsWP = instanceMatrix * fsWP;\n#endif\n  vFsWireViewPos = (modelViewMatrix * fsWP).xyz;\n}\n";
+        }
+        vepi += "{\n  vec3 fsWNi = normal;\n#ifdef USE_INSTANCING\n  fsWNi = mat3(instanceMatrix) * fsWNi;\n#endif\n  vec3 fsWNt = normalMatrix * fsWNi;\n  float fsWNl = length(fsWNt);\n  vFsWireNormal = fsWNl > 1e-5 ? fsWNt / fsWNl : vec3(0.0, 0.0, 1.0);\n}\n";
+      }
+      if (needNormalVarying) {
+        vepi += "{\n  vec3 fsDNi = normal;\n#ifdef USE_INSTANCING\n  fsDNi = mat3(instanceMatrix) * fsDNi;\n#endif\n  vec3 fsDNt = normalMatrix * fsDNi;\n  float fsDNl = length(fsDNt);\n  vFsDbgNormal = fsDNl > 1e-5 ? fsDNt / fsDNl : vec3(0.0, 0.0, 1.0);\n}\n";
+      }
+      const size_t last = vs.rfind('}');
+      if (last != std::string::npos) vs.insert(last, vepi);
+    }
+
+    if (dm != RenderDebugMode::Off) {
+      std::string fepi;
+      if (dm == RenderDebugMode::Depth) {
+        pf += "uniform float fsDebugNear;\nuniform float fsDebugFar;\n";
+        fepi += R"GLSL(
+{
+  float fsZ = clamp(gl_FragCoord.z, 0.0, 1.0);
+  float fsN = max(fsDebugNear, 0.001);
+  float fsF = max(fsDebugFar, fsN + 0.01);
+  float fsLin = isOrthographic ? (fsN + fsZ * (fsF - fsN)) : ((fsF * fsN) / max(fsF - fsZ * (fsF - fsN), 0.0001));
+  float fsT = clamp((fsLin - fsN) / (fsF - fsN), 0.0, 1.0);
+  gl_FragColor = vec4(vec3(1.0 - fsT), 1.0);
+}
+)GLSL";
+      } else if (dm == RenderDebugMode::UnlitAlbedo) {
+        if (fragHasDiffuse) {
+          fepi += R"GLSL(
+{
+  vec4 fsAlb = linearToOutputTexel(vec4(clamp(diffuseColor.rgb, 0.0, 1.0), 1.0));
+  gl_FragColor = vec4(clamp(fsAlb.rgb, 0.0, 1.0), 1.0);
+}
+)GLSL";
+        }
+      } else if (dm == RenderDebugMode::Normals) {
+        const char* nvar = fragHasNormal ? "normal" : "vFsDbgNormal";
+        fepi += std::string("{\n  vec3 fsDbgN = ") + nvar + ";\n  float fsDbgNL = length(fsDbgN);\n  fsDbgN = fsDbgNL > 1e-6 ? fsDbgN / fsDbgNL : vec3(0.0, 0.0, 1.0);\n  gl_FragColor = vec4(clamp(fsDbgN * 0.5 + 0.5, 0.0, 1.0), 1.0);\n}\n";
+      } else if (dm == RenderDebugMode::RoughnessMetal) {
+        if (fs.find("fsSkinRough") != std::string::npos) {
+          fepi += "gl_FragColor = vec4(clamp(fsSkinAo, 0.0, 1.0), clamp(fsSkinRough, 0.0, 1.0), clamp(fsSkinMetal, 0.0, 1.0), 1.0);\n";
+        } else if (fs.find("fsPhRough") != std::string::npos) {
+          fepi += "gl_FragColor = vec4(clamp(fsPhAo, 0.0, 1.0), clamp(fsPhRough, 0.0, 1.0), clamp((fsPhF0 - 0.04) / 0.21, 0.0, 1.0), 1.0);\n";
+        } else if (fs.find("uniform float shininess") != std::string::npos) {
+          fepi += "{\n  float fsDbgR = clamp(sqrt(2.0 / max(shininess + 2.0, 0.01)), 0.04, 1.0);\n  float fsDbgS = clamp(shininess / 64.0, 0.0, 1.0);\n  gl_FragColor = vec4(1.0, fsDbgR, fsDbgS, 1.0);\n}\n";
+        } else {
+          fepi += "gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0);\n";
+        }
+      } else if (dm == RenderDebugMode::Wireframe) {
+        fepi += R"GLSL(
+{
+  vec3 wfDx = dFdx(vFsWireViewPos);
+  vec3 wfDy = dFdy(vFsWireViewPos);
+  vec3 wfCross = cross(wfDx, wfDy);
+  float wfLen = length(wfCross);
+  vec3 wfFaceN = wfLen > 1e-7 ? wfCross / wfLen : vec3(0.0, 0.0, 1.0);
+  vec3 wfN = normalize(vFsWireNormal + vec3(1e-6));
+  float wfCrease = 1.0 - abs(dot(wfN, wfFaceN));
+  float wfNormalGrad = length(dFdx(vFsWireNormal)) + length(dFdy(vFsWireNormal));
+  float wfEdgeRaw = max(max(wfCrease * 5.0, wfNormalGrad * 3.0), fwidth(dot(wfFaceN, vec3(0.33, 0.33, 0.34))) * 2.5);
+  float wfDepth = -(vFsWireViewPos.z);
+  float wfDDepth = fwidth(wfDepth) / max(abs(wfDepth), 0.25);
+  float wfEdge = clamp(smoothstep(0.20, 0.65, wfEdgeRaw) + smoothstep(0.012, 0.04, wfDDepth) * 0.75, 0.0, 1.0);
+  float wfShade = 0.14 + 0.22 * max(dot(wfFaceN, vec3(0.0, 0.0, 1.0)), 0.0);
+  vec3 wfBase = vec3(wfShade * 0.65, wfShade * 0.85, wfShade * 1.05);
+  vec3 wfLine = vec3(0.25, 0.92, 1.0);
+  gl_FragColor = vec4(clamp(mix(wfBase, wfLine, wfEdge), 0.0, 1.0), 1.0);
+}
+)GLSL";
+      } else if (dm == RenderDebugMode::Overdraw) {
+        fepi += "gl_FragColor = vec4(0.12, 0.05, 0.02, 1.0);\n";
+      }
+      if (!fepi.empty()) {
+        const size_t last = fs.rfind('}');
+        if (last != std::string::npos) fs.insert(last, fepi);
+      }
+    }
+  }
+
   vertex = pv + vs;
   fragment = pf + fs;
 }

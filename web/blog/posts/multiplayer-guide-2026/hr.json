@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "hr",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "Vodič za višeigrače u DriveSim 3.0.0 — Tandem driftovi, karta uživo i sve što možete raditi zajedno",
+  "summary": "Od odabira nadimka i jednoklikovnog spajanja na drivesim.org do 3D boje, tuninga, dima guma i trube uživo, praćenja na minimapi i velikoj karti BigMap, lebdećih balončića emocija te tandemskih utrka na Nürburgringu i kod ZOB Baunatal — sve što u DriveSimu 3.0.0 možete raditi zajedno.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Višeigrač",
+    "Vodič"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 pretvara slobodnu vožnju u zajednički višeigrački teren za zabavu. Bilo da krstarite Baunatalom, nižete tandemske driftove kod ZOB Baunatal ili se borite kotač uz kotač na Nürburgringu, svaka sesija radi u stvarnom vremenu putem WebSocketa i potpuno je kompatibilna s ovlaštenim poslužiteljem drivesim.org i vlastitim DriveSim poslužiteljem."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Vozite zajedno na drivesim.org",
+      "text": "Povežite se na ovlašteni poslužitelj drivesim.org jednim klikom, otvorite sobu za do 16 igrača ili uskočite u bilo koju otvorenu sesiju putem pozivnice ?join=<CODE> kao gost — bez registracije.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Odabir nadimka i spajanje na poslužitelj"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ulazak u sesiju traje nekoliko sekundi. Otvorite Postavke → Račun / poslužitelj ili panel Igraj zajedno kako biste se jednim klikom povezali na ovlašteni poslužitelj drivesim.org ili upišite adresu vlastitog poslužitelja."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Prijavite se računom kako biste stvarali i hostali sobe ili se pridružite bilo kojoj otvorenoj sobi kao gost — jednostavno upišite svoj prikazani nadimak (podržan je puni Unicode, uključujući ćirilicu!) i pritisnite Pridruži se.",
+        "Podijelite jednoklikovnu pozivnicu ?join=<CODE> ili 6-znakovni kod sobe s prijateljima; mogu se pridružiti izravno putem poveznice ili zalijepiti kod u Igraj zajedno.",
+        "Pregledajte javne sesije ili hostajte vlastitu sobu za do 16 igrača, odaberite smiju li gosti ući i kopirajte pozivnicu jednim klikom."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "3D sinkronizacija u stvarnom vremenu i vizualne interakcije"
+    },
+    {
+      "type": "paragraph",
+      "text": "Drugi igrači nisu sive kutije — prikazani su u punom 3D točno onako kako ste ih prilagodili, uz živu vizualnu i zvučnu povratnu informaciju."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Stvarni model i karoserija vozila, prilagođena boja laka i 3D dodaci za tuning — spojleri, widebody blatobrani, difuzori, četverostruki ispuh i spušteni ovjes vidljivi su na svakom prijateljskom autu.",
+        "Ispravna vanjska rasvjeta: kratka i duga svjetla, kočiona svjetla, svjetla za vožnju unatrag, žmigavci i sva četiri, uz čujnu trubu kad netko zatrubi unutar 120 m.",
+        "Živi dim iz guma tijekom drifta i burnouta, lebdeće 3D pločice s imenima i oblačići replika iznad svakog vozila.",
+        "Izađite iz auta i prošetajte pješice — prijatelji i vaš pješački avatar vide uživo u stvarnom vremenu, a sinkronizirana vrata otvaraju se svima u sobi."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Pronalaženje prijatelja na minimapi i velikoj karti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nikad ne gubite svoju kolonu iz vida na karti, bilo da su prijatelji odmah uz vas ili kilometrima daleko."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Svaki igrač u sobi prikazan je na HUD minimapi kao strelica u boji laka s nadimkom; kad je netko izvan dometa radara, usmjerene strelice na rubu pokazuju smjer i trenutnu udaljenost.",
+        "Otvorite 2D veliku kartu (BigMap) za prikaz svih igrača po cijeloj karti s jasnim oznakama imena i kliknite bilo kojeg igrača za izravnu teleportaciju k njemu u 1 klik — ili tijekom vožnje odaberite \"Idi k igraču\" bez napuštanja slobodne vožnje."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Društvena zabava, brze emocije i zajedničke utrke"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ostati u kontaktu na cesti lako je, od brzih dovikivanja na semaforu do pravih online utrka i tandemskih drift dvoboja."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Šaljite tekstualni razgovor na bilo kojem pismu ili dodirnite brze emocije jednim klikom — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — izravno s trake za vrijeme vožnje kako bi iskočile kao lebdeći oblačići nad vašim autom.",
+        "Vozite utrku na Nürburgringu ili tandemski drift kod ZOB Baunatal s prijateljima dok ljestvica utrke i drifta uživo prikazuje pozicije, krugove, vremenske razlike i bodove drifta izravno u HUD-u."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Spremni za zajedničku vožnju? Ažurirajte na DriveSim 3.0.0, spojite se na drivesim.org, odaberite nadimak i pozovite prijatelje večeras na tandemski drift ili sprint na Nürburgringu."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

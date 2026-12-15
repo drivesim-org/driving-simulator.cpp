@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "sq",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "Udhëzuesi multiplayer i DriveSim 3.0.0 — Drift në çift, harta drejtpërdrejt dhe gjithçka që mund të bëni bashkë",
+  "summary": "Nga zgjedhja e pseudonimit dhe hyrja në drivesim.org me një klikim te ngjyra 3D, tuning-u, tymi i gomave dhe boria drejtpërdrejt, gjurmimi në minimapë dhe BigMap, flluskat lundruese të emote-ve dhe garat në çift në Nürburgring e ZOB Baunatal — ja gjithçka që mund të bëni bashkë në DriveSim 3.0.0.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Multiplayer",
+    "Udhëzues"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 e kthen vozitjen e lirë në një botë të përbashkët multiplayer. Qoftë të shëtisni nëpër Baunatal, të bëni drift në çift te ZOB Baunatal, apo të përballeni rrotë më rrotë në Nürburgring, çdo seancë funksionon në kohë reale përmes WebSocket dhe është plotësisht e përputhshme me serverin zyrtar drivesim.org dhe me serverin tuaj DriveSim."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Nisuni bashkë në drivesim.org",
+      "text": "Lidhuni me një klikim me serverin zyrtar drivesim.org, hapni një dhomë deri në 16 lojtarë ose hyni në çdo seancë të hapur me një lidhje ftese ?join=<CODE> si mysafir — pa regjistrim.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Zgjedhja e pseudonimit dhe hyrja në server"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hyrja në një seancë zgjat vetëm disa sekonda. Hapni Cilësimet → Llogaria / serveri ose panelin Luaj së bashku për t’u lidhur me serverin zyrtar drivesim.org me paracaktimin me një klikim, ose shkruani adresën e serverit tuaj."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Hyni me llogarinë tuaj për të krijuar dhe pritur dhoma, ose bashkohuni në çdo dhomë të hapur si mysafir — thjesht shkruani pseudonimin tuaj të dukshëm (mbështetet Unicode i plotë, përfshirë cirilike!) dhe shtypni Bashkohu.",
+        "Shpërndani me miqtë një lidhje ftese ?join=<CODE> me një klikim ose një kod dhome me 6 karaktere; ata bashkohen drejtpërdrejt nga lidhja ose ngjitin kodin te Luaj së bashku.",
+        "Shfletoni seancat publike ose hapni dhomën tuaj deri në 16 lojtarë, zgjidhni nëse lejohen mysafirë dhe kopjoni lidhjen e ftesës me një klikim."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Sinkronizimi 3D në kohë reale dhe ndërveprimet vizuale"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lojtarët e tjerë nuk janë kuti fantazmë — shfaqen në 3D të plotë pikërisht si i personalizuat, me reagime vizuale dhe zanore drejtpërdrejt."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Modeli dhe karroceria reale e automjetit, ngjyra e personalizuar e bojës dhe thekset 3D të tuning-ut — spoiler-at, harqet widebody, difuzorët, shkarkimi i katërfishtë dhe pezullimi i ulur duken në makinën e çdo miku.",
+        "Dritat e jashtme funksionale: fenerët, dritat e frenimit, drita e marshit prapa, treguesit e kthesës dhe dritat e rrezikut, si dhe boritë e dëgjueshme kur dikush bie borinë brenda 120 m.",
+        "Rrëmuja e tymit të gomave drejtpërdrejt gjatë drift-it dhe burnout-it, tabelat 3D lundruese të emrave dhe flluskat e bisedës mbi çdo automjet.",
+        "Dilni nga makina dhe ecni në këmbë — miqtë shohin drejtpërdrejt edhe avatarin tuaj të këmbësorit, dhe dyert e sinkronizuara hapen për të gjithë në dhomë."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Gjetja e miqve në minimapë dhe në BigMap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mos e humbisni kurrë karvanin tuaj në hartë, qoftë kur miqtë janë pranë jush apo kilometra larg."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Çdo lojtar në dhomë shfaqet në minimapën HUD si një shigjetë drejtuese në ngjyrën e bojës me pseudonimin; kur dikush del jashtë rrezes së radarit, shigjetat drejtuese në skaj tregojnë drejtimin dhe distancën e menjëhershme.",
+        "Hapni hartën e madhe 2D (BigMap) për të parë të gjithë lojtarët kudo në hartë me etiketa të qarta emrash dhe klikoni mbi cilindo lojtar për t’u teleportuar drejtpërdrejt tek ai me 1 klikim — ose zgjidhni \"Shko te lojtari\" gjatë vozitjes pa dalë nga vozitja e lirë."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Argëtim shoqëror, emote të shpejta dhe gara bashkë"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mbajtja e lidhjes në rrugë është e thjeshtë, nga thirrjet e shpejta në semaforë deri te garat e plota online dhe duel-et e drift-it në çift."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Dërgoni bisedë me tekst në çdo shkrim ose prekni emote-t e shpejta me 1 klikim — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — direkt nga shiriti gjatë vozitjes që të shfaqen si flluska bisede mbi makinën tuaj.",
+        "Bëni gara në Nürburgring ose drift në çift te ZOB Baunatal me miqtë, ndërsa tabela e renditjes në kohë reale të garës dhe drift-it mban pozicionet, xhirot, diferencat kohore dhe pikët e drift-it drejtpërdrejt në HUD."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Gati të vozitni bashkë? Përditësoni në DriveSim 3.0.0, lidhuni me drivesim.org, zgjidhni pseudonimin dhe ftoni miqtë tuaj sonte për një drift në çift ose sprint në Nürburgring."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

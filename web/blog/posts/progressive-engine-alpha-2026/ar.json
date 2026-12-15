@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "ar",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "إطلاق Progressive Engine — النسخة 1.0.0 Alpha تصدر في 1 يناير",
+  "summary": "لم يتبقَّ سوى أسبوعين حتى نهاية ديسمبر. يُستخرج محرك DriveSim إلى مشروعه المستقل: Progressive Engine، المقرر إطلاقه بنسخة 1.0.0 Alpha في 1 يناير مع ألعاب استعراضية.",
+  "tags": [
+    "Progressive Engine",
+    "إعلان",
+    "خارطة الطريق"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "لم يتبقَّ سوى أسبوعين حتى نهاية شهر ديسمبر — وسيكون هذان الأسبوعان حاسمين. خلالهما يُستخرج المحرك الأساسي الذي يشغّل DriveSim من اللعبة ليصبح مشروعاً مستقلاً بذاته."
+    },
+    {
+      "type": "paragraph",
+      "text": "أصبح لهذا المشروع الآن اسم رسمي: Progressive Engine. وله موقعه الإلكتروني الخاص على progressiveengine.org ومساحته مفتوحة المصدر على GitHub عبر github.com/progressiveengine-org."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 1 يناير 2027",
+      "text": "نعمل بأقصى سرعة ليكون Progressive Engine 1.0.0 Alpha جاهزاً خلال هذين الأسبوعين، مع إطلاق عام محدد في 1 يناير.",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "لإثبات ما يستطيع المحرك إنجازه منذ اليوم الأول، ستصدر لعبة استعراضية واحدة أو عدة ألعاب استعراضية بالتزامن مع إصدار 1.0.0 Alpha في 1 يناير. تُبرز هذه العناوين نقاط القوة الأساسية للمحرك وتُظهر بوضوح أين يتفوق على المحركات المنافسة."
+    },
+    {
+      "type": "heading",
+      "text": "مصمَّم للجيل القادم من التطوير"
+    },
+    {
+      "type": "paragraph",
+      "text": "1 يناير ليس سوى البداية. سيستمر تطوير Progressive Engine بوتيرة نشطة لما هو أبعد من مرحلة Alpha، وفق رؤية تقنية واضحة:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "تطوير LLM-native: هندسة برمجية وتوثيق يسهّلان أقصى تعاون بين وكلاء البرمجة بالذكاء الاصطناعي والمطورين البشر.",
+        "تقنيات فيزياء ورسوميات وتحسين من الطراز الأول مدمجة مباشرة في نواة المحرك.",
+        "متعدد المنصات بالكامل: Web/WebAssembly وLinux وWindows وmacOS وAndroid."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "بقي أسبوعان حتى نهاية ديسمبر. تابع الإطلاق على progressiveengine.org واستكشف المستودعات على github.com/progressiveengine-org — وسجّل 1 يناير في تقويمك."
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

@@ -222,7 +222,7 @@ struct StageContext {
   std::function<dom::El(std::function<void(const AddressHit& hit)> pick)> address;
   /** the other pages – each comes back to this menu – and the full-screen map */
   struct Pages {
-    std::function<void()> settings, news, map, controls, log, about;
+    std::function<void()> settings, news, blog, map, controls, log, about;
   } pages;
   /** where the player is now (the browser asks first): a start place there – or why not (a text); null: not offered */
   struct Here {

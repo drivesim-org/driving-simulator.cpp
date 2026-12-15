@@ -49,7 +49,7 @@ void Hud::showCarousel(const std::vector<SpawnJson>& spawnList) {
   };
   c.tools = {
       {t("settings"), [this, redraw] { showSettings(redraw); }}, {t("controls"), [this, redraw] { showControls(redraw); }}, {t("logTitle"), [this, redraw] { showLog(redraw); }},
-      {t("news"), [this, redraw] { showNews(redraw); }},         {t("about"), [this, redraw] { showAbout(redraw); }},
+      {t("news"), [this, redraw] { showNews(redraw); }},         {t("blog"), [this, redraw] { showBlog(redraw); }},      {t("about"), [this, redraw] { showAbout(redraw); }},
   };
   // (2.5: the maps made in the editor – as in the simple list, hud_menu.cpp)
   if (settings.editor) c.tools.push_back({t("newMap.title"), [this, redraw] { showMyMaps(redraw); }});
@@ -93,6 +93,7 @@ void Hud::showStage(const std::vector<SpawnJson>& spawnList) {
   };
   c.pages.settings = [this, redraw] { showSettings(redraw); };
   c.pages.news = [this, redraw] { showNews(redraw); };
+  c.pages.blog = [this, redraw] { showBlog(redraw); };
   c.pages.map = [this] { onMap(); };
   c.pages.controls = [this, redraw] { showControls(redraw); };
   c.pages.log = [this, redraw] { showLog(redraw); };

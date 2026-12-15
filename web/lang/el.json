@@ -3364,5 +3364,20 @@
   "tunSteering": "Τιμόνι",
   "tunBumperFront": "Εμπρός προφυλακτήρας",
   "tunBumperRear": "Πίσω προφυλακτήρας",
-  "tunBumperNone": "Δεν έχουν μοντελοποιηθεί ακόμη άλλοι προφυλακτήρες για αυτό το αυτοκίνητο"
+  "tunBumperNone": "Δεν έχουν μοντελοποιηθεί ακόμη άλλοι προφυλακτήρες για αυτό το αυτοκίνητο",
+  "blog": "Ιστολόγιο",
+  "blogSub": "Νέα μηχανής και σημειώσεις έκδοσης από το Progressive Engine και το DriveSim.",
+  "blogEmpty": "Δεν έχουν δημοσιευτεί άρθρα ακόμη.",
+  "blog.backToList": "Επιστροφή σε όλα τα άρθρα",
+  "blog.minutes": "{n} λεπτά ανάγνωσης",
+  "blog.fetchError": "Δεν ήταν δυνατή η φόρτωση του ιστολογίου. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.",
+  "blog.readMore": "Διαβάστε το άρθρο",
+  "blog.new": "ΝΕΟ",
+  "tunCluster": "Πίνακας οργάνων",
+  "tunClusterSportR36": "Σπορ R36 (300 χλμ/ώρα)",
+  "tunClusterDigital": "Ψηφιακός πίνακας",
+  "tunClusterMotorsport": "Αγωνιστικό Motorsport (9000 σ.α.λ.)",
+  "tunBumperSportRLine": "Σπορ R-Line",
+  "tunBumperGtAero": "GT Aero + Ενδιάμεσος ψύκτης",
+  "tunBumperDriftBash": "Μπάρα Drift Bash"
 }

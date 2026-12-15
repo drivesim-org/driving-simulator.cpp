@@ -3364,5 +3364,20 @@
   "tunSteering": "Lenkrad",
   "tunBumperFront": "Frontstoßstange",
   "tunBumperRear": "Heckstoßstange",
-  "tunBumperNone": "Für dieses Auto sind noch keine anderen Stoßstangen modelliert"
+  "tunBumperNone": "Für dieses Auto sind noch keine anderen Stoßstangen modelliert",
+  "blog": "Blog",
+  "blogSub": "Neuigkeiten zur Engine und Versionshinweise von Progressive Engine und DriveSim.",
+  "blogEmpty": "Noch keine Artikel veröffentlicht.",
+  "blog.backToList": "Zurück zu allen Beiträgen",
+  "blog.minutes": "{n} Min. Lesezeit",
+  "blog.fetchError": "Der Blog konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+  "blog.readMore": "Weiterlesen",
+  "blog.new": "NEU",
+  "tunCluster": "Kombiinstrument",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Digital Cockpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 U/min)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Ladeluftkühler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

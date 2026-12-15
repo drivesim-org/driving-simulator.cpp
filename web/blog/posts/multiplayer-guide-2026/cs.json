@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "cs",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "Průvodce multiplayerem DriveSim 3.0.0 — Tandemové drifty, živá mapa a vše, co můžete dělat společně",
+  "summary": "Od výběru přezdívky a připojení k drivesim.org jedním kliknutím přes živé 3D laky, tuning, kouř od pneumatik a troubení až po sledování na minimapě a velké mapě BigMap, plovoucí bubliny emotů a tandemové závody na Nürburgringu i u ZOB Baunatal — vše, co v DriveSim 3.0.0 zvládnete společně.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Multiplayer",
+    "Návod"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "DriveSim 3.0.0 mění volnou jízdu na sdílený multiplayerový svět. Ať už chcete křižovat Baunatal, zařadit tandemové drifty u ZOB Baunatal nebo bojovat kolo na kolo na okruhu Nürburgring, každá relace běží v reálném čase přes WebSocket a je plně kompatibilní s oficiálním serverem drivesim.org i s vaším vlastním serverem DriveSim."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Vyjeďte společně na drivesim.org",
+      "text": "Připojte se k oficiálnímu serveru drivesim.org jedním kliknutím, založte místnost až pro 16 hráčů nebo se jako host připojte k jakékoli otevřené relaci přes pozvánkový odkaz ?join=<CODE> — bez registrace.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Výběr přezdívky a připojení k serveru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vstup do relace zabere jen pár sekund. Otevřete Nastavení → Účet / server nebo panel Hrát společně, kliknutím na předvolbu se připojte k oficiálnímu serveru drivesim.org, nebo zadejte adresu vlastního serveru."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Přihlaste se účtem pro zakládání a hostování místností, nebo se připojte k jakékoli otevřené místnosti jako host — stačí napsat vlastní zobrazované jméno (plná podpora Unicode včetně cyrilice!) a stisknout Připojit.",
+        "Sdílejte jednoklikový pozvánkový odkaz ?join=<CODE> nebo 6znakový kód místnosti s přáteli; připojí se přímo odkazem nebo vloží kód do panelu Hrát společně.",
+        "Procházejte veřejné relace nebo hostujte vlastní místnost až pro 16 hráčů, nastavte, zda smějí vstoupit hosté, a jedním kliknutím zkopírujte pozvánkový odkaz."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Synchronizace 3D v reálném čase a živé efekty"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ostatní hráči nejsou šedé kostky — vidíte jejich vozidla v plném 3D přesně tak, jak si je upravili, včetně živé vizuální i zvukové zpětné vazby."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Skutečný model a karoserie vozu, vlastní barva laku a 3D tuningové doplňky — spoiler, rozšířené blatníky widebody, difuzor, čtveřice výfuků a snížený podvozek uvidíte u každého přítele.",
+        "Funkční vnější osvětlení: tlumená a dálková světla, brzdová světla, zpátečka, blinkry a výstražná světla, plus slyšitelné troubení, když někdo zatroubí do 120 m.",
+        "Živé obláčky kouře od pneumatik při driftech a burnoutu, plovoucí 3D jmenovky a bubliny zpráv nad každým vozem.",
+        "Vystupte z auta a jděte pěšky — přátelé vidí váš chodecký avatar živě v reálném čase také, a synchronizované dveře se otevřou všem v místnosti."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Hledání přátel na minimapě a velké mapě"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nikdy neztratíte svou kolonu z dohledu — ať jsou přátelé hned vedle vás nebo několik kilometrů daleko."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Každý hráč v místnosti se zobrazí na HUD minimapě jako barevná směrová šipka v barvě laku s přezdívkou; když je někdo mimo dosah radaru, směrové šipky na okraji ukážou kurz a živou vzdálenost.",
+        "Otevřete 2D velkou mapu (BigMap) a uvidíte všechny hráče po celé mapě s jasnými jmenovkami; klikněte na kteréhokoli hráče a jedním kliknutím se k němu teleportujte — nebo během řízení použijte \"Dojet k hráči\" a přeskočte k příteli bez opuštění volné jízdy."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Společenská zábava, rychlé emoty a společné závody"
+    },
+    {
+      "type": "paragraph",
+      "text": "Držet se na cestě v kontaktu je snadné — od rychlých pokřiků na křižovatce až po plnohodnotné online závody a tandemové driftové souboje."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Posílejte textový chat v libovolném písmu nebo ťukněte na rychlé emoty jedním kliknutím — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — přímo z lišty za jízdy, odkud vyskočí jako plovoucí bubliny nad vaším autem.",
+        "Závoďte na Nürburgringu nebo jezděte tandemové drifty u ZOB Baunatal s přáteli, zatímco živý žebříček závodů a driftu přímo v HUD ukazuje pozice, kola, časové odstupy a driftové body."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Připraveni vyrazit spolu? Aktualizujte na DriveSim 3.0.0, připojte se na drivesim.org, zvolte přezdívku a pozvěte přátele ještě dnes na tandemový drift nebo sprint po Nürburgringu."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

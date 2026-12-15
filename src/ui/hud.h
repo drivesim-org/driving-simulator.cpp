@@ -149,6 +149,30 @@ struct HudState {
   bool turnable = true;
   /** 3.0.0: live component wear & health state for instrument-cluster warning lamps (null when N/A, e.g. tram/plane/on-foot) */
   const VehicleHealth* health = nullptr;
+
+  // --- 3.0.0 multiplayer: live remote players on the corner map + racing/drift leaderboard ---
+  struct RemotePlayer {
+    std::string id;
+    std::string name;
+    double x = 0;
+    double z = 0;
+    double yaw = 0;
+    std::string paint;
+    double speedKmh = 0;
+  };
+  std::vector<RemotePlayer> remotePlayers;
+  struct RaceStandingItem {
+    std::string name;
+    bool isPlayer = false;
+    bool isRemote = false;
+    int lap = 1;
+    double metric = 0;
+    std::string deltaText;
+  };
+  bool raceActive = false;
+  bool raceDrift = false;
+  std::vector<RaceStandingItem> raceStandings;
+  bool onlineActive = false;
 };
 
 /** An end of a runway an aeroplane may take off from. */
@@ -300,6 +324,10 @@ class Hud {
   /** "Account / server" in the settings and "Play together" in the pause menu (net/online.ts; null: not offered) */
   std::function<void(std::function<void()> back)> onAccount = nullptr;
   std::function<void()> onTogether = nullptr;
+  /** 3.0.0: quick-chat / quick-emote button pressed in the in-drive multiplayer bar */
+  std::function<void(const std::string& text)> onOnlineEmote = nullptr;
+  /** 3.0.0: show/hide the in-drive multiplayer quick-emote bar */
+  void setOnlineActive(bool on);
   /** G4 (2.5): the players' changes the map has taken, credited in "About" – the hook fills `into` when the server answers (null: none) */
   std::function<void(dom::El into)> aboutCredits = nullptr;
   // --- 2.6 lane t --- (the Poly Haven look: its switch among the graphics settings, its credits in "About")
@@ -362,6 +390,9 @@ class Hud {
 
   /** What each version brought ("What's new"), newest first. */
   void showNews(std::function<void()> back);
+
+  /** Dynamic multilingual in-game blog (ui/blog.h). */
+  void showBlog(std::function<void()> back);
 
   void showAbout(std::function<void()> back);
   void showMyMaps(std::function<void()> back);
@@ -634,6 +665,11 @@ class Hud {
   dom::El clockBox;
   std::string clockText;
   dom::El wreckBtn;
+  /** 3.0.0: in-drive multiplayer quick-emote bar and live race/drift leaderboard card */
+  dom::El onlineBar;
+  dom::El raceBoard;
+  bool onlineBarShown = false;
+  std::string raceBoardKey;
   /** the autopilot's stop in the ⋯ sheet (shown while the autopilot drives) */
   dom::El autoStopItem;
   /** 2.7.0 / 2.7.2: semi-autopilot live status pill + zoomed schematic trajectory radar */

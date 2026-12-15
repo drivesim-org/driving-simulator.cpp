@@ -194,6 +194,7 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
   // a region chosen (settings: region) comes from map-assets: its own map.json and network.  The
   // world frame stays the shared one every region was built in, so no origin is set here.
   regionId.clear();
+  if (region) regionLoadError.clear();
   regionTiles = nullptr;
   mapSource = std::make_unique<MapSource>();
   std::shared_ptr<SiteFiles> site;
@@ -270,9 +271,13 @@ Task<void> App::loadWorld(std::function<void(std::string)> onProgress, std::opti
         for (const MapPatchJson& p : region->patches) map->world.json.patches.push_back(p);
       } else {
         map = nullptr;
+        const std::string label = region->name.empty() ? region->id : (region->name + " (" + region->id + ")");
+        regionLoadError = label + ": " + (why.empty() ? "map could not be opened" : why);
         plat::warn("[region] " + region->id + ": its map could not be opened (" + why + "): the site's map is loaded");
       }
     } else {
+      const std::string label = region->name.empty() ? region->id : (region->name + " (" + region->id + ")");
+      regionLoadError = label + ": tile index could not be read";
       plat::warn("[region] " + region->id + ": the index of its tiles could not be read: the site's map is loaded");
     }
   }

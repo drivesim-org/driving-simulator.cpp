@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "pt",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "Guia multijogador do DriveSim 3.0.0 — Drift em tandem, mapa ao vivo e tudo o que podem fazer juntos",
+  "summary": "Desde escolher a alcunha e entrar em drivesim.org com um clique até pintura 3D, tuning, fumo dos pneus e buzina ao vivo, rastreio no minimapa e no BigMap, balões de emotes flutuantes e corridas em tandem no Nürburgring e no ZOB Baunatal — tudo o que podem fazer juntos no DriveSim 3.0.0.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Multijogador",
+    "Guia"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "O DriveSim 3.0.0 transforma a condução livre num espaço multijogador partilhado. Quer passeiem por Baunatal, encadeiem drifts em tandem no ZOB Baunatal ou disputem roda a roda no Nürburgring, cada sessão funciona em tempo real por WebSocket e é totalmente compatível com o servidor oficial drivesim.org e com qualquer servidor DriveSim próprio."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Saiam à estrada juntos em drivesim.org",
+      "text": "Ligue-se com um clique ao servidor oficial drivesim.org, crie uma sala até 16 jogadores ou entre em qualquer sessão aberta através de um link de convite ?join=<CODE> como convidado — sem registo.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Escolher a alcunha e entrar num servidor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Entrar numa sessão leva segundos. Abra Definições → Conta / servidor ou o painel Jogar em conjunto para ligar ao servidor oficial drivesim.org com a predefinição de um clique, ou introduza o endereço do seu próprio servidor."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Inicie sessão com a sua conta para criar e alojar salas, ou entre em qualquer sala aberta como convidado — basta escrever a sua alcunha visível (é suportado Unicode completo, incluindo cirílico!) e carregar em Entrar.",
+        "Partilhe um link de convite ?join=<CODE> de um clique ou um código de sala de 6 caracteres com amigos; entram diretamente pelo link ou colam o código em Jogar em conjunto.",
+        "Explore sessões públicas ou aloje a sua própria sala até 16 jogadores, escolha se os convidados podem entrar e copie o link de convite com um clique."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Sincronização 3D em tempo real e interações visuais"
+    },
+    {
+      "type": "paragraph",
+      "text": "Os outros jogadores não são caixas fantasmas — aparecem em 3D completo exatamente como os personalizou, com feedback visual e sonoro ao vivo."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Modelo e carroçaria reais, cor de pintura personalizada e apontamentos de tuning 3D — spoilers, guarda-lamas widebody, difusores, escape quádruplo e suspensão rebaixada aparecem no carro de cada amigo.",
+        "Luzes exteriores funcionais: médios e máximos, luzes de travão, marcha-atrás, piscas e quatro piscas, além de buzinas audíveis quando alguém apita a menos de 120 m.",
+        "Nuvens de fumo dos pneus ao vivo durante drifts e burnouts, placas de nome 3D flutuantes e balões de fala sobre cada veículo.",
+        "Saia do carro e caminhe a pé — os seus amigos também veem o seu avatar de peão em tempo real, e as portas sincronizadas abrem para todos na sala."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Encontrar amigos no minimapa e no BigMap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nunca perca o seu comboio no mapa, quer os amigos estejam mesmo ao lado quer a quilómetros de distância."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Cada jogador na sala aparece no minimapa do HUD como uma seta direcional na cor da pintura com a alcunha; se alguém ficar fora do alcance do radar, chevrons direcionais no bordo mostram a direção e a distância ao vivo.",
+        "Abra o 2D BigMap para ver todos os jogadores em todo o mapa com etiquetas de nome nítidas e clique em qualquer jogador para se teletransportar diretamente para junto dele em 1 clique — ou use \"Ir ter com o jogador\" enquanto conduz sem sair da condução livre."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Diversão social, emotes rápidos e corridas juntos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Manter contacto na estrada é simples, desde chamadas rápidas nos semáforos até corridas online completas e duelos de drift em tandem."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Envie conversa escrita em qualquer alfabeto ou toque nos emotes rápidos de 1 clique — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — diretamente na barra de condução para surgirem como balões flutuantes sobre o seu carro.",
+        "Corra no Nürburgring ou faça drift em tandem no ZOB Baunatal com amigos enquanto a classificação ao vivo de corrida e drift mostra posições, voltas, diferenças e pontos de drift no HUD."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Prontos para conduzir juntos? Atualize para o DriveSim 3.0.0, ligue-se a drivesim.org, escolha a alcunha e convide os amigos para um drift em tandem ou um sprint no Nürburgring esta noite."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

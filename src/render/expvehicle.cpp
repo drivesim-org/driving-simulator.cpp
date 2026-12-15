@@ -2917,8 +2917,26 @@ void ExpVehicleRig::bindNavScreen(const TexturePtr& liveTex, bool live) {
   }
 }
 
+void ExpVehicleRig::setClusterOverlaySuppressed(bool suppressed) {
+  clusterOverlaySuppressed_ = suppressed;
+  if (!active()) return;
+  if (suppressed) {
+    if (clusterOverlayMesh_) clusterOverlayMesh_->visible = false;
+    if (clusterSourceMesh_ && clusterSourceSingleEnd_) clusterSourceMesh_->visible = false;
+    hasClusterBound_ = false;
+  } else {
+    if (clusterSourceMesh_ && clusterSourceSingleEnd_) clusterSourceMesh_->visible = true;
+  }
+}
+
 void ExpVehicleRig::bindCluster(const TexturePtr& clusterTex) {
   if (!active() || !clusterOverlayMesh_ || !clusterOverlayMesh_->material) return;
+  if (clusterOverlaySuppressed_) {
+    clusterOverlayMesh_->visible = false;
+    if (clusterSourceMesh_ && clusterSourceSingleEnd_) clusterSourceMesh_->visible = false;
+    hasClusterBound_ = false;
+    return;
+  }
   if (!clusterTex) {
     clusterOverlayMesh_->visible = false;
     if (clusterSourceMesh_ && clusterSourceSingleEnd_) clusterSourceMesh_->visible = true;

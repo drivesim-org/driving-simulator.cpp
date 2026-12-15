@@ -3364,5 +3364,20 @@
   "tunSteering": "Руль",
   "tunBumperFront": "Передний бампер",
   "tunBumperRear": "Задний бампер",
-  "tunBumperNone": "Других бамперов для этой машины пока не замоделено"
+  "tunBumperNone": "Других бамперов для этой машины пока не замоделено",
+  "blog": "Блог",
+  "blogSub": "Новости движка и заметки о релизах от Progressive Engine и DriveSim.",
+  "blogEmpty": "Статей пока нет.",
+  "blog.backToList": "Ко всем статьям",
+  "blog.minutes": "{n} мин чтения",
+  "blog.fetchError": "Не удалось загрузить блог. Проверьте соединение и попробуйте снова.",
+  "blog.readMore": "Читать далее",
+  "blog.new": "НОВОЕ",
+  "tunCluster": "Приборная панель",
+  "tunClusterSportR36": "Sport R36 (300 км/ч)",
+  "tunClusterDigital": "Цифровая приборка",
+  "tunClusterMotorsport": "Автоспорт (9000 об/мин)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Интеркулер",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

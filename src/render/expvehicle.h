@@ -87,6 +87,7 @@ class ExpVehicleRig {
 
   /** Update body paint color on cloned Paint material(s). */
   void setPaint(int hex);
+  int paintHex() const { return paintHex_; }
 
   /** Animate road wheels: `steer` (rad, + right), `spin` (rad), `y` (hub height), `restWheelY` (static wheel radius). */
   void setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y = {}, double restWheelY = 0.0);
@@ -153,6 +154,10 @@ class ExpVehicleRig {
 
   /** Map live animated instrument cluster (`DashboardPanel`) onto the GLB `gauge_cluster` (if present). */
   void bindCluster(const TexturePtr& clusterTex);
+
+  /** Suppress the flat 2D cluster overlay & baked gauge plane when a 3D GLB instrument cluster is mounted. */
+  void setClusterOverlaySuppressed(bool suppressed);
+  bool clusterOverlaySuppressed() const { return clusterOverlaySuppressed_; }
 
   /** Clickable mesh for `ScreenTap` raycasting on the GLB's built-in dashboard display (null if GLB has none). */
   Object3D* navScreenMesh() const { return navOverlayMesh_ ? navOverlayMesh_.get() : nullptr; }
@@ -390,6 +395,7 @@ class ExpVehicleRig {
   bool navSourceSingleEnd_ = true;
   Object3D* clusterSourceMesh_ = nullptr;
   bool clusterSourceSingleEnd_ = true;
+  bool clusterOverlaySuppressed_ = false;
   std::shared_ptr<Mesh> hazardBtnMesh_;
   MaterialPtr hazardBtnMat_;
 

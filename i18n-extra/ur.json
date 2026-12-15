@@ -886,5 +886,20 @@
   "mapExport.done": "آف لائن آرکائیو تیار ہے: {tiles} ٹائلیں ({size})۔ ترتیبات → نقشہ میں درآمد کریں۔",
   "mapExport.cancelled": "ایکسپورٹ منسوخ کر دیا گیا۔",
   "mapExport.failed": "ایکسپورٹ ناکام: {detail}",
-  "mapPack.exportHint": "مشورہ: آپ فل اسکرین نقشے سے بھی کوئی آف لائن علاقہ .tar کے طور پر ایکسپورٹ کر کے یہاں ڈیسک ٹاپ یا Android پر درآمد کر سکتے ہیں۔"
+  "mapPack.exportHint": "مشورہ: آپ فل اسکرین نقشے سے بھی کوئی آف لائن علاقہ .tar کے طور پر ایکسپورٹ کر کے یہاں ڈیسک ٹاپ یا Android پر درآمد کر سکتے ہیں۔",
+  "blog": "بلاگ",
+  "blogSub": "Progressive Engine اور DriveSim کی طرف سے انجن کی خبریں اور ریلیز نوٹس۔",
+  "blogEmpty": "ابھی کوئی مضمون شائع نہیں ہوا۔",
+  "blog.backToList": "تمام مضامین پر واپس جائیں",
+  "blog.minutes": "{n} منٹ کا مطالعہ",
+  "blog.fetchError": "بلاگ لوڈ نہیں ہو سکا۔ اپنا کنکشن جانچیں اور دوبارہ کوشش کریں۔",
+  "blog.readMore": "مضمون پڑھیں",
+  "blog.new": "نیا",
+  "tunCluster": "انسٹرومنٹ کلسٹر",
+  "tunClusterSportR36": "اسپورٹ R36 (300 کلومیٹر/گھنٹہ)",
+  "tunClusterDigital": "ڈیجیٹل کاک پٹ",
+  "tunClusterMotorsport": "موٹرسپورٹ ریس (9000 RPM)",
+  "tunBumperSportRLine": "اسپورٹ R-Line",
+  "tunBumperGtAero": "GT Aero + انٹرکولر",
+  "tunBumperDriftBash": "ڈرفٹ بیش بار"
 }

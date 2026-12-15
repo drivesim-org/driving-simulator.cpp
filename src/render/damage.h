@@ -20,7 +20,9 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "engine/engine.h"
@@ -54,6 +56,80 @@ enum class PanelStage : uint8_t {
   Deformed = 1,
   Dangling = 2,
   Detached = 3,
+};
+
+/** Inspectable vehicle component focus for the Frame-by-Frame Crash Inspector. */
+enum class CrashComponentId : int {
+  WholeCar = 0,
+  Radiator = 1,
+  Engine = 2,
+  FrontBumper = 3,
+  Hood = 4,
+  FrameRails = 5,
+  FrontLeftFender = 6,
+  FrontRightFender = 7,
+  Doors = 8,
+  Roof = 9,
+  Trunk = 10,
+  RearBumper = 11,
+  Windscreen = 12,
+  SuspensionWheels = 13,
+  Airbag = 14,
+  Count = 15,
+};
+
+/** Compact per-beam structural state captured for frame-by-frame timeline scrubbing. */
+struct JBeamBeamState {
+  int a = 0;
+  int b = 0;
+  double curRestLen = 0.5;
+  double plasticStrain = 0.0;
+  bool buckled = false;
+  bool broken = false;
+};
+
+/** Complete 44-node, ~141-beam JBeamChassis state snapshot. */
+struct JBeamStateSnapshot {
+  std::array<JBeamNode, JB_NODE_COUNT> nodes{};
+  std::vector<JBeamBeamState> beams;
+  JBeamCascade cascade{};
+  JBeamChassis::PoleEnvelope pole{};
+  double peakHyperLevel = 0.0;
+};
+
+/** Snapshot of one panel's lifecycle state. */
+struct PanelStateSnapshot {
+  PanelStage stage = PanelStage::Intact;
+  double damage = 0.0;
+  double angle = 0.0;
+  double targetAngle = 0.0;
+  double twistRoll = 0.0;
+  double tornSide = -1.0;
+};
+
+/** Full visual/structural snapshot of VehicleDamageRig at a single instant. */
+struct DamageRigSnapshot {
+  JBeamStateSnapshot jbeam;
+  std::array<PanelStateSnapshot, static_cast<size_t>(PanelSlot::Count)> panels{};
+  std::array<bool, 4> detachedWheels{false, false, false, false};
+  bool airbagDeployed = false;
+  double airbagInflate = 0.0;
+  double airbagAge = 0.0;
+  bool cabinCrushed = false;
+  bool radiatorBurstSpawned = false;
+  bool oilBurstSpawned = false;
+  double lastImpactSpeed = 0.0;
+  double windscreenCrack = 0.0;
+  double totalVertexDisp = 0.0;
+  double maxVertexDisp = 0.0;
+  double length = 4.68;
+  double width = 1.76;
+  double height = 1.46;
+  double yMin = 0.0;
+  double zFront = -2.34;
+  double zRear = 2.34;
+  bool hasGlbEngine = false;
+  double fanAngle = 0.0;
 };
 
 class VehicleDamageRig {
@@ -114,6 +190,43 @@ class VehicleDamageRig {
   double totalVertexDisplacement() const { return totalDisp_; }
   double maxVertexDisplacement() const { return maxDisp_; }
 
+  // --- Stage 1 Crash Inspector extensions (read-only queries, state snapshot/restore & X-ray highlight) ---
+
+  /** Named sub-mesh lookup (`damage:radiator`, `damage:engineBlock`, `damage:arm_0..3`, `damage:strut_0..3`, etc.). */
+  std::shared_ptr<Object3D> internalPart(const std::string& name) const;
+  std::vector<std::shared_ptr<Mesh>> highlightedMeshes() const;
+
+  /** Capture the exact current JBeam + panel + airbag/glass structural state for timeline recording. */
+  void captureJBeamState(JBeamStateSnapshot& out) const;
+  void captureDamageState(DamageRigSnapshot& out) const;
+
+  /** Restore a recorded JBeam/panel state and immediately re-skin all deformed meshes, hinges, internals & wheels. */
+  void applyJBeamState(const JBeamStateSnapshot& snap, bool reskinMeshes = true);
+  void applyDamageState(const DamageRigSnapshot& snap, bool reskinMeshes = true);
+
+  /**
+   * Toggle Crash Inspector visual modes (X-ray ghost shell, damage-tinted component highlight,
+   * JBeam stress cage wireframe overlay). Calling with `active = false` restores all normal materials
+   * and hides overlay visualizations cleanly without affecting normal driving/crash physics.
+   */
+  void setInspectorView(bool active, CrashComponentId focus = CrashComponentId::WholeCar, bool xrayShell = false,
+                        bool showJBeamCage = false);
+
+  /** Update the focused component's damage tint (0 = intact green, 1 = ruptured red) while the inspector is active. */
+  void setInspectorHighlight(double integrity01);
+
+  bool inspectorActive() const { return inspectorActive_; }
+  bool inspectorXrayShell() const { return inspectorXrayShell_; }
+  bool inspectorJBeamCageVisible() const { return inspectorJBeamCage_ && inspectorJBeamCage_->visible; }
+  CrashComponentId inspectorFocus() const { return inspectorFocus_; }
+  double inspectorHighlightIntegrity() const { return inspectorIntegrity_; }
+
+  /** Access to read-only named internals & overlay roots for tests/UI inspection. */
+  const std::shared_ptr<Group>& internalsGroup() const { return internals_; }
+  const std::shared_ptr<LineSegments>& jbeamCageOverlay() const { return inspectorJBeamCage_; }
+  const std::shared_ptr<Mesh>& radiatorMesh() const { return radMesh_; }
+  const std::shared_ptr<Mesh>& engineBlockMesh() const { return engineMesh_; }
+
  private:
   enum class ParticleKind { Spark, Glass, Smoke, Splash };
 
@@ -136,6 +249,9 @@ class VehicleDamageRig {
     bool isHood = false;             // true: hinge-pinned curved transverse V-tent buckling (never stabs windshield!)
     bool isHoodInner = false;        // true: recessed -10 mm beneath outer hood skin
     bool isDoorInner = false;        // true: recessed inward on deformation so beams/channels never poke through doors
+    bool isTuning = false;           // true: tuning kit part (re-captured when the kit rebuilds)
+    bool isFenderFlare = false;      // true: widebody overfender flare (bound to same-side fender cage nodes only)
+    bool isWindscreen = false;       // true: conformal laminated windscreen shatter overlay (skinned to cowl/A-pillars)
     double hoodZHinge = -0.90;
     double hoodZNose = -2.30;
     bool hasFrontBumperIsland = false;
@@ -231,6 +347,15 @@ class VehicleDamageRig {
   void spawnFluidSplash(const Vector3& worldPt, int colorHex, int count);
   void spawnFluidPuddle(const Vector3& worldPt, int colorHex, double radius, double groundY);
 
+  // --- Stage 1 Crash Inspector helpers ---
+  void restoreInspectorMaterials();
+  void resetMeshBuffersForScrub();
+  void buildJBeamCageOverlay();
+  void updateJBeamCageOverlay();
+  void applyInspectorMaterials();
+  void updateInspectorHighlightBox();
+  bool isInspectorHighlightMesh(const std::shared_ptr<Object3D>& obj) const;
+
   VehicleModel* target_ = nullptr;
   std::weak_ptr<Group> targetRoot_;
   ExpVehicleRig* explicitExpRig_ = nullptr;
@@ -262,6 +387,11 @@ class VehicleDamageRig {
   std::shared_ptr<Mesh> crashBoxRMesh_;
   std::shared_ptr<Mesh> rearBeamMesh_;
   std::shared_ptr<Mesh> radMesh_;
+  std::shared_ptr<Mesh> engineMesh_;
+  std::shared_ptr<Mesh> valveCoverMesh_;
+  std::shared_ptr<Mesh> batteryMesh_;
+  std::shared_ptr<Mesh> coolantTankMesh_;
+  std::shared_ptr<Mesh> washerTankMesh_;
   std::shared_ptr<Mesh> railLMesh_;
   std::shared_ptr<Mesh> railRMesh_;
   DeformableInternal frontBeamDef_;
@@ -278,8 +408,12 @@ class VehicleDamageRig {
   std::shared_ptr<Mesh> crackOverlay_;
   MaterialPtr crackMat_;
   Vector3 crackRestPos_;
-  double crackRestRotX_ = -1.01;
+  double crackRestRotX_ = 0.72;
   double crackRestH_ = 0.56;
+  /** true when `crackOverlay_` is the 3D conformal windscreen mesh skinned via `tracks_`. */
+  bool crackConformal_ = false;
+  /** Name (`tuning:kit:<rev>`) of the tuning kit root last captured, to re-bind after rebuild(). */
+  std::string lastTuningRootName_;
 
   // Deployed driver steering-wheel SRS airbag mesh (inflates on frontal impacts > 35 km/h)
   std::shared_ptr<Group> airbagGroup_;
@@ -317,6 +451,32 @@ class VehicleDamageRig {
   double totalDisp_ = 0.0;
   double maxDisp_ = 0.0;
   uint32_t rng_ = 0x51a7c0deu;
+
+  // Crash Inspector visual state (inactive during normal driving/crash -> zero overhead).
+  bool inspectorActive_ = false;
+  bool inspectorXrayShell_ = false;
+  CrashComponentId inspectorFocus_ = CrashComponentId::WholeCar;
+  double inspectorIntegrity_ = 1.0;
+  std::shared_ptr<LineSegments> inspectorJBeamCage_;
+  MaterialPtr inspectorCageMat_;
+  std::shared_ptr<LineSegments> inspectorHighlightBox_;
+  MaterialPtr inspectorHighlightBoxMat_;
+  struct InspectorMatSwap {
+    std::weak_ptr<Mesh> mesh;
+    MaterialPtr origMat;
+    std::vector<MaterialPtr> origMats;
+  };
+  std::vector<InspectorMatSwap> inspectorMatSwaps_;
+  struct InspectorHighlightMat {
+    MaterialPtr mat;
+    Color origColor{1, 1, 1};
+    Color origEmissive{0, 0, 0};
+    double origEmissiveIntensity = 1.0;
+  };
+  std::vector<InspectorHighlightMat> inspectorHighlightMats_;
+  bool inspectorMatsApplied_ = false;
+  bool inspectorXrayApplied_ = false;
+  double lastWindscreenCrack_ = 0.0;
 };
 
 }  // namespace fs

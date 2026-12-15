@@ -89,6 +89,42 @@ void SceneryCollider::add(const CollisionSource& src) {
   }
 }
 
+void SceneryCollider::collectNear(double cx, double cz, double radius, std::vector<std::array<double, 10>>& out) const {
+  if (!std::isfinite(cx) || !std::isfinite(cz) || !(radius > 0.0)) return;
+  const int64_t x0 = static_cast<int64_t>(std::floor((cx - radius) / CELL));
+  const int64_t x1 = static_cast<int64_t>(std::floor((cx + radius) / CELL));
+  const int64_t z0 = static_cast<int64_t>(std::floor((cz - radius) / CELL));
+  const int64_t z1 = static_cast<int64_t>(std::floor((cz + radius) / CELL));
+  const double r2 = radius * radius;
+  for (int64_t ix = x0; ix <= x1; ix++) {
+    for (int64_t iz = z0; iz <= z1; iz++) {
+      const std::vector<Prim*>* list = cell(ix, iz);
+      if (!list) continue;
+      for (const Prim* p : *list) {
+        if (!p) continue;
+        if (p->kind == 0) {
+          // segment: x1, z1, x2, z2
+          const double dx = std::clamp(cx, std::min(p->x1, p->x2), std::max(p->x1, p->x2)) - cx;
+          const double dz = std::clamp(cz, std::min(p->z1, p->z2), std::max(p->z1, p->z2)) - cz;
+          if (dx * dx + dz * dz > r2) continue;
+          const double y0 = std::isfinite(p->y) ? p->y : 0.0;
+          const double y1 = std::isfinite(p->top) ? p->top : (y0 + 2.6);
+          out.push_back({0.0, p->x1, y0, p->z1, p->x2, p->z2, p->r, y1, 0.0, 0.0});
+        } else {
+          // disc: x, z, r
+          const double dx = p->x1 - cx;
+          const double dz = p->z1 - cz;
+          const double r = p->r > 0.0 ? p->r : 0.08;
+          if (dx * dx + dz * dz > (radius + r) * (radius + r)) continue;
+          const double y0 = std::isfinite(p->y) ? p->y : 0.0;
+          const double y1 = std::isfinite(p->top) ? p->top : (y0 + 2.6);
+          out.push_back({1.0, p->x1, y0, p->z1, 0.0, 0.0, r, y1, 0.0, 0.0});
+        }
+      }
+    }
+  }
+}
+
 void SceneryCollider::remove(const std::string& key_) {
   auto it = byTile.find(key_);
   if (it == byTile.end()) return;

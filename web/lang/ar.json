@@ -3364,5 +3364,20 @@
   "tunSteering": "عجلة القيادة",
   "tunBumperFront": "المصد الأمامي",
   "tunBumperRear": "المصد الخلفي",
-  "tunBumperNone": "لم تُصمَّم بعد مصدات أخرى لهذه السيارة"
+  "tunBumperNone": "لم تُصمَّم بعد مصدات أخرى لهذه السيارة",
+  "blog": "المدونة",
+  "blogSub": "أخبار المحرك وملاحظات الإصدارات من Progressive Engine وDriveSim.",
+  "blogEmpty": "لم تُنشر أي مقالات بعد.",
+  "blog.backToList": "العودة إلى جميع المقالات",
+  "blog.minutes": "قراءة {n} دقيقة",
+  "blog.fetchError": "تعذّر تحميل المدونة. تحقق من اتصالك وحاول مرة أخرى.",
+  "blog.readMore": "اقرأ المقال",
+  "blog.new": "جديد",
+  "tunCluster": "لوحة العدادات",
+  "tunClusterSportR36": "سبورت R36 (300 كم/س)",
+  "tunClusterDigital": "لوحة عدادات رقمية",
+  "tunClusterMotorsport": "سباق موتورسبورت (9000 دورة)",
+  "tunBumperSportRLine": "سبورت R-Line",
+  "tunBumperGtAero": "GT Aero + مبرد هواء",
+  "tunBumperDriftBash": "حاجز دريفت فولاذي"
 }

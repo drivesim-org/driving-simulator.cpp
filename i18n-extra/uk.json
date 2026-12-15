@@ -886,5 +886,20 @@
   "mapExport.done": "Офлайн-архів готовий: {tiles} тайлів ({size}). Імпортуйте в Налаштування → Карта.",
   "mapExport.cancelled": "Експорт скасовано.",
   "mapExport.failed": "Помилка експорту: {detail}",
-  "mapPack.exportHint": "Порада: ви також можете експортувати будь-яку офлайн-ділянку як архів .tar з повноекранної карти та імпортувати її тут на ПК або Android."
+  "mapPack.exportHint": "Порада: ви також можете експортувати будь-яку офлайн-ділянку як архів .tar з повноекранної карти та імпортувати її тут на ПК або Android.",
+  "blog": "Блог",
+  "blogSub": "Новини рушія та нотатки до випусків від Progressive Engine і DriveSim.",
+  "blogEmpty": "Статей ще немає.",
+  "blog.backToList": "До всіх статей",
+  "blog.minutes": "{n} хв читання",
+  "blog.fetchError": "Не вдалося завантажити блог. Перевірте з’єднання та спробуйте ще раз.",
+  "blog.readMore": "Читати далі",
+  "blog.new": "НОВЕ",
+  "tunCluster": "Панель приладів",
+  "tunClusterSportR36": "Sport R36 (300 км/год)",
+  "tunClusterDigital": "Цифрова панель",
+  "tunClusterMotorsport": "Автоспорт (9000 об/хв)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Інтеркулер",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

@@ -886,5 +886,20 @@
   "mapExport.done": "Offline archief klaar: {tiles} tegels ({size}). Importeer bij Instellingen → Kaart.",
   "mapExport.cancelled": "Export geannuleerd.",
   "mapExport.failed": "Export mislukt: {detail}",
-  "mapPack.exportHint": "Tip: je kunt ook elk offline gebied als .tar exporteren vanuit de volledige kaart en hier importeren op Desktop of Android."
+  "mapPack.exportHint": "Tip: je kunt ook elk offline gebied als .tar exporteren vanuit de volledige kaart en hier importeren op Desktop of Android.",
+  "blog": "Blog",
+  "blogSub": "Enginenieuws en release-opmerkingen van Progressive Engine en DriveSim.",
+  "blogEmpty": "Nog geen artikelen gepubliceerd.",
+  "blog.backToList": "Terug naar alle berichten",
+  "blog.minutes": "{n} min leestijd",
+  "blog.fetchError": "De blog kon niet worden geladen. Controleer je verbinding en probeer het opnieuw.",
+  "blog.readMore": "Verder lezen",
+  "blog.new": "NIEUW",
+  "tunCluster": "Instrumentenpaneel",
+  "tunClusterSportR36": "Sport R36 (300 km/u)",
+  "tunClusterDigital": "Digital Cockpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

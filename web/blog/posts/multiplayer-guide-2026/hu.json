@@ -1,0 +1,109 @@
+{
+  "id": "multiplayer-guide-2026",
+  "slug": "multiplayer-guide-2026",
+  "lang": "hu",
+  "date": "2026-12-15",
+  "readTime": 4,
+  "title": "DriveSim 3.0.0 többjátékos útmutató — Tandem drift, élő térkép és minden, amit együtt tehettek",
+  "summary": "A becenév kiválasztásától és a drivesim.org egykattintásos csatlakozástól az élő 3D fényezésen, tuningon, gumifüstön és dudáláson át a minimapon és a BigMap nagy térképen való követésig, a lebegő hangulatjel-buborékokig és a közös nürburgringi, illetve ZOB Baunatal-i tandem versenyekig — minden, amit együtt tehettek a DriveSim 3.0.0-ban.",
+  "tags": [
+    "DriveSim 3.0.0",
+    "Többjátékos",
+    "Útmutató"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "A DriveSim 3.0.0 a szabad vezetést közös többjátékos játszótérré változtatja. Akár Baunatal utcáin kanyarogtok, a ZOB Baunatalnál tolatós tandem drifteket toltok, vagy a Nürburgringen küzdötök kerék a kerék ellen, minden munkamenet valós időben, WebSocketen fut, és teljesen kompatibilis a hivatalos drivesim.org szerverrel csakúgy, mint saját DriveSim szerveretekkel."
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Vágjatok bele együtt a drivesim.org-on",
+      "text": "Csatlakozz egy kattintással a hivatalos drivesim.org szerverhez, nyiss szobát akár 16 játékosnak, vagy lépj be bármelyik nyitott szobába ?join=<CODE> meghívólinkkel vendégként — regisztráció nélkül.",
+      "links": [
+        {
+          "label": "drivesim.org",
+          "url": "https://drivesim.org"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Becenév választása és csatlakozás a szerverhez"
+    },
+    {
+      "type": "paragraph",
+      "text": "A belépés másodpercek kérdése. Nyisd meg a Beállítások → Fiók / szerver részt vagy a Közös játék panelt, csatlakozz a hivatalos drivesim.org szerverhez egykattintásos beállítással, vagy írd be saját szervered címét."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Jelentkezz be fiókkal szobák létrehozásához és futtatásához, vagy lépj be bármelyik nyitott szobába vendégként — egyszerűen írd be a megjelenő becenevet (a teljes Unicode, beleértve a cirill betűket is támogatott!) és kattints a Csatlakozás gombra.",
+        "Oszd meg az egykattintásos ?join=<CODE> meghívólinket vagy a 6 karakteres szobakódot a barátokkal; közvetlenül a linkből csatlakozhatnak, vagy beilleszthetik a kódot a Közös játék panelbe.",
+        "Böngéssz a nyilvános szobák között, vagy nyiss sajátot akár 16 játékosnak, állítsd be, hogy jöhetnek-e vendégek, és másold ki a meghívólinket egy kattintással."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Valós idejű 3D szinkron és látványos interakciók"
+    },
+    {
+      "type": "paragraph",
+      "text": "A többi játékos nem szürke doboz — teljes 3D-ben úgy jelennek meg, ahogy testre szabtátok, élő vizuális és hangvisszajelzéssel."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Valódi járműmodell és karosszéria, egyedi fényezés és 3D tuning kiegészítők — szárnyak, widebody kerékívek, diffúzorok, négyes kipufogó és ültetett futómű minden barát autóján látszanak.",
+        "Működő külső világítás: tompított és távolsági fényszórók, féklámpák, tolatólámpák, indexek és vészvillogók, valamint hallható dudálás, ha valaki 120 méteren belül rádudál.",
+        "Élő gumifüst csóvák driftelés és burnout közben, lebegő 3D névcímkék és beszédbuborékok minden jármű felett.",
+        "Szállj ki az autóból és sétálj gyalog — a barátok élőben látják a gyalogos avatárodat is, a szinkronizált ajtók pedig mindenki előtt kinyílnak a szobában."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Barátok megtalálása a minimapon és a nagy térképen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Soha ne veszítsd szem elől a konvojt a térképen, akár közvetlenül melletted vannak a barátok, akár kilométerekre."
+    },
+    {
+      "type": "list",
+      "items": [
+        "A szoba minden játékosa fényezésének színében pompázó irányjelző nyílként és becenévvel jelenik meg a HUD minimapon; ha valaki kívül esik a radar hatókörén, az irányított peremjelzők mutatják az irányt és az élő távolságot.",
+        "Nyisd meg a 2D BigMap nagy térképet, hogy minden játékost jól olvasható névcímkékkel láss a teljes térképen, majd kattints bármelyikükre, hogy 1 kattintással egyenesen oda teleportálj — vagy vezetés közben használd az „Oda ugrás” lehetőséget anélkül, hogy kilépnél a szabad vezetésből."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Közösségi móka, gyors emote-ok és közös versenyek"
+    },
+    {
+      "type": "paragraph",
+      "text": "Az úton maradni kapcsolatban gyerekjáték, a lámpánál leadott gyors kiáltásoktól a teljes online versenyekig és tandem drift párbajokig."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Küldj szöveges chatet bármilyen írással, vagy nyomd meg az 1 kattintásos gyors emote-okat — Hi!, Follow me!, Drift!, Race?, Nice!, Wait up! — közvetlenül a vezetés közbeni sávból, és lebegő beszédbuborékként felugranak az autód fölé.",
+        "Versenyezzetek a Nürburgringen vagy drifteljetek tandem a ZOB Baunatalnál barátokkal, miközben az élő verseny- és drift-ranglista a HUD-on mutatja a helyezéseket, köröket, időhátrányokat és driftpontokat."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Készen álltok a közös vezetésre? Frissítsetek a DriveSim 3.0.0-ra, csatlakozzatok a drivesim.org-hoz, válasszatok becenevet, és hívjátok a barátokat még ma estére egy tandem driftre vagy nürburgringi sprintre."
+    }
+  ],
+  "links": [
+    {
+      "label": "drivesim.org",
+      "url": "https://drivesim.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

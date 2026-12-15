@@ -75,7 +75,7 @@ struct Walker {
   /** the way they face (0 = north, + = to the left) */
   double yaw = 0;
   /** metres walked (the gait follows it) – −1 while they stand */
-  double phase = 0;
+  double phase = -1;
   /** what the traffic sees of somebody (WalkerState): 'walk' | 'wait' | 'cross' | 'gone' */
   std::string state = "walk";
   /** the crossing they wait at or walk over – null: none (also where they cross without one) */

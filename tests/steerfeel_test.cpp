@@ -52,7 +52,7 @@ Turn turn(const VehicleSpec& spec, double speed, const std::string& how) {
     const double before = steer;
     if (time >= 1) {
       steer = how == "touch" ? analogSteer(f, steer, -1, v.speed, DT, 4) : keySteer(f, steer, -1, v.speed, 0, DT);
-      const double want = -lockFor(f, how == "touch" ? 7 : 2.4 + 3.4 / (1 + std::pow(v.speed / 15, 2)), std::abs(v.speed));
+      const double want = -lockFor(f, how == "touch" ? ANALOG_LATERAL : keyLateral(v.speed), std::abs(v.speed));
       if (toLock < 0 && std::abs(steer - want) < 0.01) toLock = time - 1;
     }
     wheelSpeed = jsMax(wheelSpeed, (std::abs(steer - before) / DT) * spec.maxWheelAngle * spec.steeringRatio * TO_DEG);
@@ -77,6 +77,50 @@ int main() {
     // the bar winds the lock on within a quarter of a second, as it always did
     const Turn r = turn(COMPACT_CAR_AUTOMATIC, 3, "touch");
     ok(r.toLock > 0.2 && r.toLock < 0.3, jsStr(r.toLock));
+  }
+
+  // BUG 1 regression: the keyboard curve is responsive in town and around 50 km/h (~21 m radius),
+  // stays progressive at motorway speeds, and is still gentler at 100 km/h than at 10 km/h.
+  test("the keys: agile town steering (~21 m turning radius at 50 km/h) and progressive speed-gentling");
+  {
+    const SteerFeel car = steerFeel(COMPACT_CAR_AUTOMATIC);
+    // keyLateral curve anchors (m/s^2)
+    ok(std::abs(keyLateral(13.89) - 9.15) < 0.25, "keyLateral(50 km/h) ~9.15: " + jsStr(keyLateral(13.89)));
+    ok(keyLateral(22.22) > 8.0 && keyLateral(22.22) < 8.5, "keyLateral(80 km/h) ~8.23: " + jsStr(keyLateral(22.22)));
+    ok(keyLateral(33.33) > 6.9 && keyLateral(33.33) < 7.3, "keyLateral(120 km/h) ~7.11: " + jsStr(keyLateral(33.33)));
+    ok(keyLateral(50.0) > 5.8 && keyLateral(50.0) < 6.2, "keyLateral(180 km/h) ~6.00: " + jsStr(keyLateral(50.0)));
+    ok(lockFor(car, keyLateral(27.78), 27.78) < lockFor(car, keyLateral(2.78), 2.78), "still gentler at 100 km/h than at 10 km/h");
+
+    // Simulated 50 km/h (13.89 m/s) keyboard turn: reaches lock quickly and corners around 21 m radius.
+    const double v50 = 50.0 / 3.6;
+    const double a50 = keyLateral(v50);
+    const double lock50 = lockFor(car, a50, v50);
+    const double delta50 = lock50 * car.maxWheelAngle;
+    const double radius50 = car.wheelbase / std::tan(delta50);
+    ok(lock50 > 0.18 && lock50 < 0.26, "50 km/h key lock: " + jsStr(lock50));
+    ok(radius50 > 18.0 && radius50 < 24.0, "50 km/h turning radius ~21 m: " + jsStr(radius50));
+    ok(a50 > 8.6 && a50 < 9.8, "50 km/h lateral target ~9.15 m/s^2: " + jsStr(a50));
+
+    // Snappy ramp: within 0.35 s of key press at 50 km/h the steering is at target lock.
+    double cur = 0;
+    for (int i = 0; i < static_cast<int>(0.35 / DT); i++) cur = keySteer(car, cur, 1, v50, 0, DT);
+    ok(std::abs(cur - lock50) < 1e-6, "50 km/h key ramp reaches lock in ~0.26 s: " + jsStr(cur));
+
+    // Analog stick / touch bar lock at 50 km/h approaches full street grip (10.5 m/s^2).
+    const double lockAnalog50 = lockFor(car, ANALOG_LATERAL, v50);
+    const double radiusAnalog50 = car.wheelbase / std::tan(lockAnalog50 * car.maxWheelAngle);
+    FS_OK(ANALOG_LATERAL == 10.5);
+    ok(radiusAnalog50 > 16.0 && radiusAnalog50 < 21.0, "50 km/h analog turning radius ~18.4 m: " + jsStr(radiusAnalog50));
+
+    // Simulated full turn at 50 km/h (keyboard lock held for 6 s) produces ~9 m/s^2 of lateral accel.
+    const Turn r50 = turn(COMPACT_CAR_AUTOMATIC, v50, "key");
+    ok(r50.toLock > 0.18 && r50.toLock < 0.34, "50 km/h key toLock ~0.26 s: " + jsStr(r50.toLock));
+    ok(r50.lateral > 7.5 && r50.lateral < 10.5, "50 km/h steady cornering lateral accel: " + jsStr(r50.lateral));
+
+    // Highway lock shrinks progressively (120 km/h ~7.1 m/s^2, 180 km/h ~6.0 m/s^2).
+    const double lock120 = lockFor(car, keyLateral(120.0 / 3.6), 120.0 / 3.6);
+    const double lock180 = lockFor(car, keyLateral(180.0 / 3.6), 180.0 / 3.6);
+    ok(lock120 > lock180 && lock180 > 0.008, "120/180 km/h locks: " + jsStr(lock120) + " / " + jsStr(lock180));
   }
 
   test("the lorries: a slow steering wheel, gentle turns at speed");

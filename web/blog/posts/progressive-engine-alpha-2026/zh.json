@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "zh",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "隆重推出 Progressive Engine — 1.0.0 Alpha 将于 1 月 1 日发布",
+  "summary": "距离十二月底只剩最后两周。DriveSim 的引擎正在被抽离为独立项目：Progressive Engine，将于 1 月 1 日携 1.0.0 Alpha 版本及演示游戏一同发布。",
+  "tags": [
+    "Progressive Engine",
+    "公告",
+    "路线图"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "距离十二月底仅剩最后两周——而这两周将意义非凡。在这两周内，驱动 DriveSim 的核心引擎正在从游戏中被抽离出来，打造为一个完全独立的项目。"
+    },
+    {
+      "type": "paragraph",
+      "text": "该项目现已拥有正式名称：Progressive Engine。它拥有专属官网 progressiveengine.org，以及位于 github.com/progressiveengine-org 的 GitHub 开源组织主页。"
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 2027 年 1 月 1 日",
+      "text": "我们正全力以赴确保 Progressive Engine 1.0.0 Alpha 在这两周内准备就绪，并于 1 月 1 日正式公开发布。",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "为了在发布首日就证明这款引擎已经具备的实力，1 月 1 日与 1.0.0 Alpha 同步推出的还有一款或多款演示游戏。这些展示作品将全面检验并展现 Progressive Engine 的核心优势，并明确展示它在哪些方面超越了竞品引擎。"
+    },
+    {
+      "type": "heading",
+      "text": "为下一代开发而生"
+    },
+    {
+      "type": "paragraph",
+      "text": "1 月 1 日只是起点。Progressive Engine 在 Alpha 阶段之后仍将持续积极迭代，围绕清晰的技术愿景不断进化："
+    },
+    {
+      "type": "list",
+      "items": [
+        "LLM 原生开发（LLM-native development）：架构与文档专为 AI 编程智能体与人类开发者高效协同而设计。",
+        "内置业界顶尖的物理、图形渲染与优化技术。",
+        "真正全平台支持：Web/WebAssembly、Linux、Windows、macOS 与 Android。"
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "距离年底只有两周时间。欢迎前往 progressiveengine.org 关注发布动态，访问 github.com/progressiveengine-org 浏览开源仓库，并在日历上标记 1 月 1 日。"
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

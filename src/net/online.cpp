@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "game/mapreports.h"
 #include "geo/utm.h"
@@ -11,11 +12,17 @@
 #include "i18n/index.h"
 #include "platform/plat.h"
 #include "sim/collision.h"
+#include "ui/bigmap.h"
 #include "ui/maplayers.h"
 #include "ui/netpanels.h"
 #include "ui/photoviewer.h"
 
 namespace fs::net {
+
+namespace {
+/** the Online that currently feeds the big map with remote players (weak lifetime guard) */
+std::shared_ptr<bool> bigMapRemoteOwner;
+}  // namespace
 
 // ------------------------------------------------------------------ before the game starts
 
@@ -95,6 +102,15 @@ Online::Online(OnlineHost h) : client(netCore().client), sync(netCore().sync), h
   photoLayer_->draw = [this](const Ctx2D& g, double W, double H, double scale, const MapScale& sx, const MapScale& sy) { drawPhotos(g, W, H, scale, sx, sy); };
   photoLayer_->at = [this](double px, double py, double scale, const MapScale& sx, const MapScale& sy) { return photoAt(px, py, scale, sx, sy); };
   extraLayers.photos = photoLayer_.get();
+  // 3.0.0: remote players on the big map (game.cpp builds BigMapHost without this callback)
+  std::weak_ptr<bool> aliveForMap = alive_;
+  bigMapRemoteOwner = alive_;
+  setBigMapRemoteProvider([this, aliveForMap]() -> std::vector<BigMapHost::RemotePlayer> {
+    std::vector<BigMapHost::RemotePlayer> out;
+    if (!aliveForMap.lock()) return out;
+    for (const RemoteMarker& m : remoteMarkers()) out.push_back(BigMapHost::RemotePlayer{m.id, m.name, m.x, m.z, m.yaw, m.paint, m.speedKmh, m.vehicleKind});
+    return out;
+  });
   // (the server of the settings: the one this game talks to – netBeforeStart may have set it already)
   client.setServer(serverOf(host.settings->server));
   if (!client.url.empty() && (client.status == "none" || client.status == "connecting") && !client.info) client.connect().detach();
@@ -104,6 +120,11 @@ Online::Online(OnlineHost h) : client(netCore().client), sync(netCore().sync), h
 
 Online::~Online() {
   *alive_ = false;
+  if (bigMapRemoteOwner == alive_) {
+    setBigMapRemoteProvider(nullptr);
+    bigMapRemoteOwner.reset();
+  }
+  if (host.onlineActive) host.onlineActive(false);
   // 2.4 (lane p)
   if (extraLayers.photos == photoLayer_.get()) extraLayers.photos = nullptr;
   if (viewer) viewer->close();
@@ -322,7 +343,21 @@ void Online::frame(double dt, const Snapshot* me) {
     s.name = p->name;
     if (p->track.sample(now, s.s)) shown_.push_back(std::move(s));
   }
-  remote_.update(shown_, now / 1000, dt);
+  remote_.update(shown_, now / 1000, dt, me ? me->x : std::numeric_limits<double>::quiet_NaN(), me ? me->z : std::numeric_limits<double>::quiet_NaN());
+  // 3.0.0: emote carried in Snapshot::more.emote by remote peers -> HUD toast (the bubble is already shown)
+  for (const EmoteNotice& en : remote_.takeEmoteNotices()) {
+    std::string name;
+    if (ses) {
+      auto it = ses->players.find(en.id);
+      if (it != ses->players.end()) name = it->second.name;
+    }
+    if (host.message) host.message(name.empty() ? std::string("Player") : name, en.text);
+  }
+  remoteTickT_ += dt;
+  if (remoteTickT_ >= 0.25) {
+    remoteTickT_ = 0;
+    if (host.remoteChanged) host.remoteChanged();
+  }
   // the others' boxes: the player's vehicle stops at them (nothing more – no physics between players)
   if (host.collider) {
     host.collider->remove("netplayers");
@@ -363,6 +398,68 @@ std::vector<Online::Other> Online::others() const {
   return out;
 }
 
+std::vector<Online::RemoteMarker> Online::remoteMarkers() const {
+  std::vector<RemoteMarker> out;
+  if (!session) return out;
+  const double now = plat::nowMs();
+  for (const Player* p : session->playerList()) {
+    if (!p || !p->track.latest() || session->stale(*p, now)) continue;
+    Snapshot sampled;
+    const Snapshot& s = p->track.sample(now, sampled) ? sampled : *p->track.latest();
+    RemoteMarker m;
+    m.id = p->id;
+    m.name = p->name;
+    m.x = s.x;
+    m.z = s.z;
+    m.yaw = s.yaw;
+    m.paint = std::string(s.paint);
+    m.speedKmh = std::abs(s.speed) * 3.6;
+    m.vehicleKind = s.kind;
+    out.push_back(std::move(m));
+  }
+  return out;
+}
+
+bool Online::sendEmote(const std::string& text) {
+  std::string clean;
+  for (const char ch : text)
+    if (static_cast<unsigned char>(ch) >= 0x20) clean.push_back(ch);
+  while (!clean.empty() && clean.front() == ' ') clean.erase(clean.begin());
+  while (!clean.empty() && clean.back() == ' ') clean.pop_back();
+  if (clean.empty() || clean.size() > 70) clean.resize(70);
+  if (clean.empty()) return false;
+  const double nowSec = plat::nowMs() / 1000.0;
+  if (session && !session->you.empty()) remote_.showBubble(session->you, clean, nowSec, 5.0);
+  if (!session || !session->open()) return false;
+  Json data = Json::makeObject();
+  data.set("text", Json(clean));
+  data.set("t", Json(plat::nowMs()));
+  return session->event("emote", data);
+}
+
+void Online::receiveEmote(const std::string& id, const std::string& text) {
+  if (text.empty()) return;
+  std::string name;
+  if (session) {
+    auto it = session->players.find(id);
+    if (it != session->players.end()) name = it->second.name;
+  }
+  if (name.empty()) name = "Player";
+  remote_.showBubble(id, text, plat::nowMs() / 1000.0, 5.0);
+  if (host.message) host.message(name, text);
+}
+
+std::vector<RemoteHorn> Online::takeRemoteHorns() {
+  std::vector<RemoteHorn> out = remote_.takeHorns();
+  for (RemoteHorn& h : out) {
+    if (session) {
+      auto it = session->players.find(h.id);
+      if (it != session->players.end() && !it->second.name.empty()) h.name = it->second.name;
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- playing together
 
 void Online::join(const std::string& code, const std::string& guest) {
@@ -382,6 +479,7 @@ void Online::join(const std::string& code, const std::string& guest) {
     // (kept until the next frame: this runs inside the session)
     if (session) ended_ = std::move(session);
     clearOthers();
+    if (host.onlineActive) host.onlineActive(false);
     static const std::map<std::string, std::string> why = {{"kicked", "net.kicked"},       {"refused", "net.refused"},     {"lost", "net.lost"},
                                                            {"full", "net.full"},           {"not_found", "net.errNotFound"}, {"guests_not_allowed", "net.noGuests"},
                                                            {"bad_token", "net.errToken"},  {"unauthorized", "net.errToken"}, {"host_left", "net.hostLeft"},
@@ -394,6 +492,16 @@ void Online::join(const std::string& code, const std::string& guest) {
   };
   // --- 2.6 lane g: other players' world events go to the game (its doors) ---
   o.events.event = [this](const std::string& id, const std::string& kind, const Json& data) {
+    if (kind == "emote" || kind == "chat") {
+      std::string text;
+      if (data.isString()) text = data.str;
+      else if (data.isObject()) {
+        if (data.at("text").isString()) text = data.at("text").str;
+        else if (data.at("msg").isString()) text = data.at("msg").str;
+        else if (data.at("emote").isString()) text = data.at("emote").str;
+      }
+      if (!text.empty() && (!session || id != session->you)) receiveEmote(id, text);
+    }
     if (onEvent) onEvent(id, kind, data);
   };
   // --- 2.6 lane g: end ---
@@ -401,6 +509,7 @@ void Online::join(const std::string& code, const std::string& guest) {
     if (c == "rate_limited") host.message(t("net.slowDown"), "");
   };
   session = std::make_unique<MultiplayerSession>(std::move(o));
+  if (host.onlineActive) host.onlineActive(true);
   if (redraw) redraw();
 }
 
@@ -411,6 +520,7 @@ void Online::leave() {
     ended_ = std::move(s);
   }
   clearOthers();
+  if (host.onlineActive) host.onlineActive(false);
 }
 
 void Online::hidden() {
@@ -433,7 +543,10 @@ void Online::chatLine(const ChatLine& l) {
     // --- 2.6.x lane editor: a newcomer is told the doors' state ---
     if (l.text == "join" && onJoin) onJoin(l.id);
     // --- 2.6.x lane editor: end ---
-  } else if (!ses || l.id != ses->you) host.message(l.name, l.text);
+  } else if (!ses || l.id != ses->you) {
+    host.message(l.name, l.text);
+    remote_.showBubble(l.id, l.text, plat::nowMs() / 1000.0, 5.0);
+  }
   if (onChat) onChat(l);
   if (redraw) redraw();
 }

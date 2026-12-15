@@ -58,6 +58,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
@@ -97,90 +98,220 @@ bool containsAny(const std::string& lo, std::initializer_list<const char*> keys)
   return false;
 }
 
-/** Multi-ring high-resolution spiderweb laminated windshield crack texture (crisp from BOTH cockpit POV and exterior!). */
+/**
+ * 1024x512 realistic automotive laminated (PVB triplex) windscreen fracture overlay:
+ * organic radiating branched cracks, perimeter edge craze network, glassy micro-shard glints and
+ * milky PVB delamination haze concentrated around the lower driver/passenger stress zone while
+ * leaving the upper corners partially legible.  Alpha fades smoothly to 0 at all four UV borders
+ * so the conformal 3D mesh never shows a rectangular sticker edge on any body shape.
+ */
 TexturePtr shatterTexture() {
   static TexturePtr tex;
   if (tex) return tex;
-  constexpr int S = 512;
-  Canvas cv(S, S);
+  constexpr int W = 1024;
+  constexpr int H = 512;
+  Canvas cv(W, H);
   Ctx2D g = cv.getContext2D();
-  g.clearRect(0, 0, S, S);
+  g.clearRect(0, 0, W, H);
+  g.lineCap("round");
+  g.lineJoin("round");
 
-  auto drawSpiderweb = [&](double cx, double cy, double maxR, int rays, int rings, double seed) {
-    // Milky PVB delamination halo around impact bullseye (highly visible in cockpit POV against bright sky!)
-    CanvasGradient core = g.createRadialGradient(cx, cy, 4.0, cx, cy, maxR * 0.42);
-    core.addColorStop(0.0, "rgba(244, 250, 255, 0.92)");
-    core.addColorStop(0.28, "rgba(232, 244, 252, 0.62)");
-    core.addColorStop(0.62, "rgba(218, 236, 248, 0.24)");
-    core.addColorStop(1.0, "rgba(218, 236, 248, 0.0)");
-    g.fillStyle(core);
-    g.beginPath();
-    g.arc(cx, cy, maxR * 0.42, 0, PI * 2.0);
-    g.fill();
+  uint32_t rng = 0x51a7c0deu ^ 0x9e3779b9u;
+  auto rnd = [&]() { return rand01(rng); };
 
-    // Draw dark refraction shadow pass first, then crisp bright glass-edge highlight pass
-    for (int pass = 0; pass < 2; pass++) {
-      const bool shadow = (pass == 0);
-      const double off = shadow ? 1.5 : 0.0;
-      g.strokeStyle(shadow ? "rgba(18, 28, 38, 0.52)" : "rgba(246, 252, 255, 0.96)");
+  struct CrackSeg {
+    double x0, y0, x1, y1, w, a;
+  };
+  std::vector<CrackSeg> fineCracks;
+  std::vector<CrackSeg> majorCracks;
 
-      // Radiating primary & forked secondary stress cracks
-      for (int i = 0; i < rays; i++) {
-        const double a = (static_cast<double>(i) / rays) * 2.0 * PI + std::sin(i * 3.1 + seed) * 0.09;
-        const double r1 = maxR * (0.16 + 0.10 * std::fmod(i * 1.7 + seed, 1.0));
-        const double r2 = maxR * (0.48 + 0.22 * std::fmod(i * 2.3 + seed, 1.0));
-        const double r3 = maxR * (0.78 + 0.34 * std::fmod(i * 1.3 + seed, 1.0));
-        g.lineWidth(shadow ? 3.2 : (i % 3 == 0 ? 2.4 : 1.55));
-        g.beginPath();
-        g.moveTo(cx + off, cy + off);
-        const double x1 = cx + std::cos(a + 0.04) * r1 + off;
-        const double y1 = cy + std::sin(a + 0.04) * r1 + off;
-        const double x2 = cx + std::cos(a - 0.05) * r2 + off;
-        const double y2 = cy + std::sin(a - 0.05) * r2 + off;
-        const double x3 = cx + std::cos(a + 0.03) * r3 + off;
-        const double y3 = cy + std::sin(a + 0.03) * r3 + off;
-        g.lineTo(x1, y1);
-        g.lineTo(x2, y2);
-        g.lineTo(x3, y3);
-        g.stroke();
-
-        // Forked secondary branch halfway out
-        if (i % 2 == 0) {
-          g.lineWidth(shadow ? 2.2 : 1.2);
-          g.beginPath();
-          g.moveTo(x1, y1);
-          const double fa = a + ((i % 4 == 0) ? 0.24 : -0.24);
-          g.lineTo(x1 + std::cos(fa) * (maxR * 0.32), y1 + std::sin(fa) * (maxR * 0.32));
-          g.stroke();
-        }
+  // Deterministic organic branch drawing (tortuous piecewise segments, never identical webs)
+  std::function<void(double, double, double, double, int, double, bool)> addBranch;
+  addBranch = [&](double x, double y, double ang, double len, int depth, double width, bool major) {
+    double cx = x, cy = y;
+    double ca = ang;
+    const int steps = std::max(3, static_cast<int>(len / 13.0));
+    const double stepLen = len / steps;
+    for (int s = 0; s < steps; ++s) {
+      ca += (rnd() - 0.5) * 0.42;
+      const double nx = cx + std::cos(ca) * stepLen;
+      const double ny = cy + std::sin(ca) * stepLen;
+      if (nx < -12 || nx > W + 12 || ny < -12 || ny > H + 12) break;
+      const double wScale = 1.0 - (static_cast<double>(s) / steps) * 0.45;
+      auto& dst = major ? majorCracks : fineCracks;
+      dst.push_back({cx, cy, nx, ny, std::max(0.55, width * wScale), major ? 0.95 : 0.78});
+      // Occasional forks off the main branch
+      if (depth > 0 && s > 1 && rnd() < 0.24) {
+        const double forkAng = ca + (rnd() < 0.5 ? -1.0 : 1.0) * (0.28 + rnd() * 0.55);
+        const double forkLen = len * (0.22 + 0.30 * rnd()) * (1.0 - 0.3 * s / steps);
+        if (forkLen > 14.0) addBranch(nx, ny, forkAng, forkLen, depth - 1, width * 0.68, major);
       }
-
-      // Multi-ring jagged concentric spiderweb stress rings
-      for (int k = 1; k <= rings; k++) {
-        const double frac = static_cast<double>(k) / static_cast<double>(rings);
-        const double rad = maxR * (0.09 + frac * frac * 0.86);
-        g.lineWidth(shadow ? 2.4 : (k <= 4 ? 1.85 : 1.25));
-        g.beginPath();
-        const int segs = 28;
-        for (int j = 0; j <= segs; j++) {
-          const double a = (static_cast<double>(j) / segs) * 2.0 * PI;
-          const double jitter = 0.88 + 0.18 * std::sin(j * 3.7 + k * 1.9 + seed) + 0.06 * std::cos(j * 7.1 - k);
-          const double px = cx + std::cos(a) * rad * jitter + off;
-          const double py = cy + std::sin(a) * rad * jitter + off;
-          if (j == 0) g.moveTo(px, py);
-          else g.lineTo(px, py);
-        }
-        g.stroke();
-      }
+      cx = nx;
+      cy = ny;
     }
   };
 
-  // Primary bullseye right in front of driver's lower-left field of view + secondary passenger-side impact web
-  drawSpiderweb(172.0, 290.0, 245.0, 34, 9, 0.7);
-  drawSpiderweb(358.0, 224.0, 178.0, 22, 6, 2.4);
+  // Primary fracture origins: lower-left driver field of view + lower-right passenger side
+  const std::array<std::pair<double, double>, 2> foci = {{{0.31 * W, 0.83 * H}, {0.74 * W, 0.71 * H}}};
+  // Milky PVB delamination haze halos (concentrated near the impact zones)
+  for (int f = 0; f < 2; ++f) {
+    const double fx = foci[f].first, fy = foci[f].second;
+    const double maxR = (f == 0) ? 238.0 : 172.0;
+    CanvasGradient core = g.createRadialGradient(fx, fy, 5.0, fx, fy, maxR * 0.52);
+    core.addColorStop(0.0, "rgba(244, 250, 255, 0.82)");
+    core.addColorStop(0.22, "rgba(234, 245, 253, 0.56)");
+    core.addColorStop(0.55, "rgba(220, 238, 250, 0.24)");
+    core.addColorStop(1.0, "rgba(218, 236, 248, 0.0)");
+    g.fillStyle(core);
+    g.beginPath();
+    g.arc(fx, fy, maxR * 0.52, 0, PI * 2.0);
+    g.fill();
+    // Subtle secondary frosted delamination blotch
+    CanvasGradient blotch = g.createRadialGradient(fx + 42, fy - 26, 3.0, fx + 42, fy - 26, maxR * 0.42);
+    blotch.addColorStop(0.0, "rgba(240, 247, 252, 0.42)");
+    blotch.addColorStop(0.6, "rgba(230, 241, 250, 0.14)");
+    blotch.addColorStop(1.0, "rgba(230, 241, 250, 0.0)");
+    g.fillStyle(blotch);
+    g.beginPath();
+    g.arc(fx + 42, fy - 26, maxR * 0.42, 0, PI * 2.0);
+    g.fill();
+  }
+
+  // Radial primary + secondary cracks from each impact focus
+  for (int f = 0; f < 2; ++f) {
+    const double fx = foci[f].first, fy = foci[f].second;
+    const int rays = (f == 0) ? 22 : 16;
+    for (int i = 0; i < rays; ++i) {
+      const double a = (static_cast<double>(i) / rays) * 2.0 * PI + (rnd() - 0.5) * 0.16;
+      const double len = (f == 0 ? 300.0 : 215.0) * (0.55 + 0.65 * rnd());
+      addBranch(fx + std::cos(a) * 6.0, fy + std::sin(a) * 6.0, a, len, 2, (i % 4 == 0) ? 1.85 : 1.15, (i % 3 == 0));
+    }
+    // Inner shattered crystalline ring fragments near the bullseye core
+    const int ringN = (f == 0) ? 9 : 6;
+    for (int r = 1; r <= ringN; ++r) {
+      const double rad = (14.0 + (static_cast<double>(r) / ringN) * 96.0) * (0.94 + 0.12 * rnd());
+      const int segs = 16 + r * 2;
+      double prevX = 0.0, prevY = 0.0;
+      for (int s = 0; s <= segs; ++s) {
+        const double aa = (static_cast<double>(s) / segs) * 2.0 * PI + r * 0.27 + (rnd() - 0.5) * 0.08;
+        const double rr = rad * (0.86 + 0.22 * rnd());
+        const double px = fx + std::cos(aa) * rr;
+        const double py = fy + std::sin(aa) * rr * 0.82;
+        if (s > 0 && rnd() < 0.74) {
+          fineCracks.push_back({prevX, prevY, px, py, (r <= 3 ? 1.15 : 0.72), 0.72});
+        } else if (s > 0 && rnd() < 0.35) {
+          majorCracks.push_back({prevX, prevY, px, py, 1.1, 0.85});
+        }
+        prevX = px;
+        prevY = py;
+      }
+    }
+  }
+
+  // Perimeter stress crazing along the windscreen edges (bond-line stress fractures)
+  const int edgeCount = 88;
+  for (int i = 0; i < edgeCount; ++i) {
+    double ex = 0.0, ey = 0.0, inAng = 0.0;
+    const int side = i & 1;
+    if (side == 0) {
+      // Top/bottom borders
+      ex = (0.02 + 0.96 * rnd()) * W;
+      const bool top = (i % 4 == 0);
+      ey = top ? (0.025 + 0.035 * rnd()) * H : (0.975 - 0.045 * rnd()) * H;
+      inAng = top ? (PI * 0.5) : (-PI * 0.5);
+    } else {
+      // Left/right A-pillar borders
+      const bool left = (i % 4 == 1);
+      ex = left ? (0.015 + 0.03 * rnd()) * W : (0.985 - 0.03 * rnd()) * W;
+      ey = (0.04 + 0.92 * rnd()) * H;
+      inAng = left ? 0.0 : PI;
+    }
+    inAng += (rnd() - 0.5) * 1.45;
+    const double elen = 34.0 + rnd() * 92.0;
+    addBranch(ex, ey, inAng, elen, 1, 0.65 + rnd() * 0.55, false);
+  }
+
+  // Fine stress crazing hairlines across the whole pane (keeps upper corners cracked yet legible)
+  for (int i = 0; i < 95; ++i) {
+    const double x = (0.05 + 0.90 * rnd()) * W;
+    const double y = (0.05 + 0.90 * rnd()) * H;
+    const double a = rnd() * 2.0 * PI;
+    addBranch(x, y, a, 22.0 + rnd() * 48.0, 0, 0.45 + rnd() * 0.35, false);
+  }
+
+  // Two-pass rendering: dark refraction shadow underneath, crisp glassy white/cyan crack highlight on top
+  for (int pass = 0; pass < 2; ++pass) {
+    const bool shadow = (pass == 0);
+    const double offX = shadow ? 1.6 : 0.0;
+    const double offY = shadow ? 1.6 : 0.0;
+
+    g.strokeStyle(shadow ? "rgba(16, 26, 36, 0.52)" : "rgba(246, 252, 255, 0.94)");
+    for (const CrackSeg& s : fineCracks) {
+      g.lineWidth(shadow ? s.w + 1.1 : s.w);
+      g.globalAlpha(shadow ? 0.55 : s.a);
+      g.beginPath();
+      g.moveTo(s.x0 + offX, s.y0 + offY);
+      g.lineTo(s.x1 + offX, s.y1 + offY);
+      g.stroke();
+    }
+    for (const CrackSeg& s : majorCracks) {
+      g.lineWidth(shadow ? s.w + 1.4 : s.w + 0.25);
+      g.globalAlpha(shadow ? 0.60 : s.a);
+      g.beginPath();
+      g.moveTo(s.x0 + offX, s.y0 + offY);
+      g.lineTo(s.x1 + offX, s.y1 + offY);
+      g.stroke();
+    }
+  }
+  g.globalAlpha(1.0);
+
+  // Add a few tiny bright prismatic glass micro-shard glints around both impact cores
+  for (int f = 0; f < 2; ++f) {
+    const double fx = foci[f].first, fy = foci[f].second;
+    for (int k = 0; k < 46; ++k) {
+      const double a = rnd() * 2.0 * PI;
+      const double rr = 18.0 + rnd() * 150.0;
+      const double px = fx + std::cos(a) * rr;
+      const double py = fy + std::sin(a) * rr * 0.86;
+      const double sz = 1.6 + rnd() * 3.2;
+      g.fillStyle("rgba(248, 253, 255, 0.72)");
+      g.beginPath();
+      g.moveTo(px, py - sz);
+      g.lineTo(px + sz * 0.8, py + sz * 0.6);
+      g.lineTo(px - sz * 0.7, py + sz * 0.5);
+      g.closePath();
+      g.fill();
+    }
+  }
+
+  // Smoothly fade alpha to zero at all four UV borders -> no rectangular sticker edge on any 3D mesh!
+  ImageData img = g.getImageData(0, 0, W, H);
+  if (static_cast<int>(img.data.size()) == W * H * 4) {
+    auto borderFade = [](double u, double v) {
+      const double eu = std::min(u, 1.0 - u);
+      const double ev = std::min(v, 1.0 - v);
+      const double d = std::min(eu, ev);
+      const double lo = 0.035, hi = 0.095;
+      if (d <= lo) return 0.0;
+      if (d >= hi) return 1.0;
+      const double t = (d - lo) / (hi - lo);
+      return t * t * (3.0 - 2.0 * t);
+    };
+    for (int y = 0; y < H; ++y) {
+      const double v = (y + 0.5) / H;
+      for (int x = 0; x < W; ++x) {
+        const double u = (x + 0.5) / W;
+        const double fade = borderFade(u, v);
+        const size_t idx = (static_cast<size_t>(y) * W + static_cast<size_t>(x)) * 4 + 3;
+        img.data[idx] = static_cast<uint8_t>(std::clamp(std::lround(img.data[idx] * fade), 0l, 255l));
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
 
   tex = canvasTexture(cv);
   tex->srgb = true;
+  tex->wrapS = tex->wrapT = Wrapping::ClampToEdge;
   tex->needsUpdate();
   return tex;
 }
@@ -909,11 +1040,12 @@ MaterialPtr cloneMatForScuff(const MaterialPtr& src) {
   return m;
 }
 
-enum class MeshAffinity : uint8_t { General = 0, Hood = 1, Roof = 2, Trunk = 3, FrontBumper = 4, RearBumper = 5 };
+enum class MeshAffinity : uint8_t { General = 0, Hood = 1, Roof = 2, Trunk = 3, FrontBumper = 4, RearBumper = 5, FenderFlare = 6 };
 
 MeshAffinity detectMeshAffinity(const Object3D& obj) {
   for (const Object3D* cur = &obj; cur != nullptr; cur = cur->parent) {
     const std::string lo = lowerStr(cur->name);
+    if (containsAny(lo, {"widebody_flare", "fender_flare", "arch_flare", "widebodyflare"})) return MeshAffinity::FenderFlare;
     if (containsAny(lo, {"hood", "bonnet"})) return MeshAffinity::Hood;
     if (containsAny(lo, {"roof_solid", "roof_interior", "roof_sign", "sunroof"})) return MeshAffinity::Roof;
     if (containsAny(lo, {"trunk_lid", "trunklid", "tailgate", "boot_pivot"})) return MeshAffinity::Trunk;
@@ -921,6 +1053,25 @@ MeshAffinity detectMeshAffinity(const Object3D& obj) {
     if (containsAny(lo, {"rearbumper", "rear_bumper"})) return MeshAffinity::RearBumper;
   }
   return MeshAffinity::General;
+}
+
+/** True when `obj` or any ancestor belongs to the tuning kit (`tuning:` name prefix). */
+bool isUnderTuningKit(const Object3D& obj) {
+  for (const Object3D* cur = &obj; cur != nullptr; cur = cur->parent) {
+    if (cur->name.rfind("tuning:", 0) == 0) return true;
+  }
+  return false;
+}
+
+/** Find the revisioned tuning kit root (`tuning:kit:<rev>`) currently attached under `root`, or empty string. */
+std::string findTuningRootName(const Object3D& root) {
+  for (const ObjectPtr& ch : root.children) {
+    if (ch && ch->name.rfind("tuning:kit:", 0) == 0) return ch->name;
+  }
+  for (const ObjectPtr& ch : root.children) {
+    if (ch && ch->name.rfind("tuning:", 0) == 0) return ch->name;
+  }
+  return std::string();
 }
 
 /** Disconnected triangle-island bumper classifier (Union-Find over quantized vertices + triangle edges). */
@@ -1020,6 +1171,489 @@ void classifyBumperIslands(const BufferGeometry& geom, const std::vector<Vector3
   }
 }
 
+// ----------------------------------------------------------------------------- Conformal 3D windscreen mesh builders
+
+/** Container for a conformal 3D shatter overlay surface (positions, optional precomputed smooth normals, UVs, indices). */
+struct WindscreenMeshData {
+  std::vector<float> pos;
+  std::vector<float> nor;
+  std::vector<float> uv;
+  std::vector<uint32_t> idx;
+};
+
+double percentileLinear(std::vector<double> v, double q) {
+  if (v.empty()) return 0.0;
+  std::sort(v.begin(), v.end());
+  const double p = std::clamp(q, 0.0, 1.0) * static_cast<double>(v.size() - 1);
+  const size_t lo = static_cast<size_t>(std::floor(p));
+  const size_t hi = std::min(v.size() - 1, lo + 1);
+  const double t = p - static_cast<double>(lo);
+  return v[lo] * (1.0 - t) + v[hi] * t;
+}
+
+/** Least-squares fit of an even quadratic `y = c0 + c1 * x^2` (axis: 1 = Y, 2 = Z). */
+bool fitEvenQuadratic(const std::vector<Vector3>& pts, int axis, double& c0, double& c1) {
+  if (pts.size() < 2) return false;
+  double s00 = 0.0, s01 = 0.0, s11 = 0.0, b0 = 0.0, b1 = 0.0;
+  for (const Vector3& p : pts) {
+    const double x2 = p.x * p.x;
+    const double y = (axis == 1) ? p.y : p.z;
+    s00 += 1.0;
+    s01 += x2;
+    s11 += x2 * x2;
+    b0 += y;
+    b1 += y * x2;
+  }
+  const double det = s00 * s11 - s01 * s01;
+  if (std::abs(det) < 1e-12) return false;
+  c0 = (b0 * s11 - b1 * s01) / det;
+  c1 = (s00 * b1 - s01 * b0) / det;
+  return std::isfinite(c0) && std::isfinite(c1);
+}
+
+bool solve3x3(std::array<std::array<double, 3>, 3> A, std::array<double, 3> b, std::array<double, 3>& x) {
+  double det = A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) -
+               A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) +
+               A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+  if (std::abs(det) < 1e-14) return false;
+  for (int k = 0; k < 3; ++k) {
+    auto M = A;
+    for (int r = 0; r < 3; ++r) M[r][k] = b[r];
+    const double dk = M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) -
+                      M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) +
+                      M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+    x[static_cast<size_t>(k)] = dk / det;
+  }
+  return std::isfinite(x[0]) && std::isfinite(x[1]) && std::isfinite(x[2]);
+}
+
+/** Least-squares fit of a general quadratic `y = c[0] + c[1]*x + c[2]*x^2`. */
+bool fitQuadratic(const std::vector<double>& xs, const std::vector<double>& ys, std::array<double, 3>& c) {
+  if (xs.size() < 3 || xs.size() != ys.size()) return false;
+  double s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, t0 = 0, t1 = 0, t2 = 0;
+  for (size_t i = 0; i < xs.size(); ++i) {
+    const double x = xs[i], x2 = x * x, y = ys[i];
+    s0 += 1.0;
+    s1 += x;
+    s2 += x2;
+    s3 += x2 * x;
+    s4 += x2 * x2;
+    t0 += y;
+    t1 += y * x;
+    t2 += y * x2;
+  }
+  const std::array<std::array<double, 3>, 3> A = {{{s0, s1, s2}, {s1, s2, s3}, {s2, s3, s4}}};
+  return solve3x3(A, {t0, t1, t2}, c);
+}
+
+/** Emit triangle soup with smooth area-weighted normals at 1 mm welded seams and planar UVs [0..1]. */
+void emitSmoothTriangleSoup(const std::vector<std::array<Vector3, 3>>& tris, const std::vector<Vector3>& areaNormals,
+                            double minX, double maxX, double minY, double maxY, WindscreenMeshData& out) {
+  out.pos.clear();
+  out.nor.clear();
+  out.uv.clear();
+  out.idx.clear();
+  if (tris.empty()) return;
+  auto vkey = [](const Vector3& p) -> uint64_t {
+    const int64_t qx = static_cast<int64_t>(std::llround(p.x * 1000.0)) + 1048576;
+    const int64_t qy = static_cast<int64_t>(std::llround(p.y * 1000.0)) + 1048576;
+    const int64_t qz = static_cast<int64_t>(std::llround(p.z * 1000.0)) + 1048576;
+    return (static_cast<uint64_t>(qx & 0x1fffff) << 42) | (static_cast<uint64_t>(qy & 0x1fffff) << 21) |
+           static_cast<uint64_t>(qz & 0x1fffff);
+  };
+  std::unordered_map<uint64_t, Vector3> accum;
+  accum.reserve(tris.size() * 3);
+  for (size_t t = 0; t < tris.size(); ++t) {
+    const Vector3& fn = areaNormals[t];
+    for (int k = 0; k < 3; ++k) {
+      Vector3& n = accum[vkey(tris[t][static_cast<size_t>(k)])];
+      n.x += fn.x;
+      n.y += fn.y;
+      n.z += fn.z;
+    }
+  }
+  const double spanX = std::max(0.05, maxX - minX);
+  const double spanY = std::max(0.05, maxY - minY);
+  out.pos.reserve(tris.size() * 9);
+  out.nor.reserve(tris.size() * 9);
+  out.uv.reserve(tris.size() * 6);
+  out.idx.reserve(tris.size() * 3);
+  for (size_t t = 0; t < tris.size(); ++t) {
+    for (int k = 0; k < 3; ++k) {
+      const Vector3& p = tris[t][static_cast<size_t>(k)];
+      Vector3 n = accum[vkey(p)];
+      if (n.lengthSq() < 1e-10) n.copy(areaNormals[t]);
+      if (n.lengthSq() < 1e-10) n.set(0.0, 1.0, 0.0);
+      n.normalize();
+      out.idx.push_back(static_cast<uint32_t>(out.pos.size() / 3));
+      out.pos.insert(out.pos.end(), {static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)});
+      out.nor.insert(out.nor.end(), {static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)});
+      out.uv.insert(out.uv.end(), {static_cast<float>((p.x - minX) / spanX), static_cast<float>((p.y - minY) / spanY)});
+    }
+  }
+}
+
+/** Collect front-facing upward-raked glass triangles from `geom` transformed into root-local space. */
+void collectFrontGlassTriangles(const BufferGeometry& geom, const Matrix4& toRoot, double yMin, double hgt, double hw,
+                                double zMinAllow, double zMaxAllow, double minArea, double minNy,
+                                std::vector<std::array<Vector3, 3>>& outTris, std::vector<Vector3>& outNorms) {
+  const AttrPtr posA = geom.getAttribute("position");
+  if (!posA || posA->count() < 3) return;
+  const size_t nv = posA->count();
+  std::vector<Vector3> pts(nv);
+  for (size_t i = 0; i < nv; ++i) {
+    pts[i].set(posA->getX(i), posA->getY(i), posA->getZ(i)).applyMatrix4(toRoot);
+  }
+  const AttrPtr idxA = geom.index;
+  const size_t n = idxA ? idxA->count() : nv;
+  for (size_t t = 0; t + 2 < n; t += 3) {
+    const size_t ia = idxA ? static_cast<size_t>(std::llround(idxA->at(t))) : t;
+    const size_t ib = idxA ? static_cast<size_t>(std::llround(idxA->at(t + 1))) : t + 1;
+    const size_t ic = idxA ? static_cast<size_t>(std::llround(idxA->at(t + 2))) : t + 2;
+    if (ia >= nv || ib >= nv || ic >= nv) continue;
+    const Vector3& a = pts[ia];
+    const Vector3& b = pts[ib];
+    const Vector3& c = pts[ic];
+    Vector3 ab = b.clone().sub(a);
+    Vector3 ac = c.clone().sub(a);
+    Vector3 fn = ab.clone().cross(ac);  // (b-a)x(c-a), magnitude = 2 * area
+    const double mag = fn.length();
+    if (mag * 0.5 < minArea) continue;
+    const Vector3 un = fn.clone().multiplyScalar(1.0 / mag);
+    if (!(un.y > minNy && un.z < -0.20)) continue;
+    const double cx = (a.x + b.x + c.x) / 3.0;
+    const double cy = (a.y + b.y + c.y) / 3.0;
+    const double cz = (a.z + b.z + c.z) / 3.0;
+    if (cy < yMin + 0.20 * hgt || cy > yMin + 1.02 * hgt) continue;
+    if (std::abs(cx) > hw * 0.86) continue;
+    if (cz < zMinAllow || cz > zMaxAllow) continue;
+    outTris.push_back({a, b, c});
+    outNorms.push_back(fn);  // area-weighted face normal, orientation already up-forward
+  }
+}
+
+/** Subdivide large glass quads/triangles on barycentric grids so the shatter mesh bends smoothly in 3D. */
+void subdivideGlassTriangles(std::vector<std::array<Vector3, 3>>& tris, std::vector<Vector3>& norms) {
+  std::vector<std::array<Vector3, 3>> outTris;
+  std::vector<Vector3> outNorms;
+  for (size_t t = 0; t < tris.size(); ++t) {
+    const auto& tri = tris[t];
+    const double area = norms[t].length() * 0.5;
+    const int n = std::clamp(static_cast<int>(std::ceil(std::sqrt(area / 0.08))), 1, 4);
+    if (n <= 1) {
+      outTris.push_back(tri);
+      outNorms.push_back(norms[t]);
+      continue;
+    }
+    auto bary = [&](double u, double v) {
+      const double w = 1.0 - u - v;
+      return Vector3(tri[0].x * w + tri[1].x * u + tri[2].x * v, tri[0].y * w + tri[1].y * u + tri[2].y * v,
+                     tri[0].z * w + tri[1].z * u + tri[2].z * v);
+    };
+    for (int i = 0; i < n; ++i) {
+      for (int j = 0; j + i < n; ++j) {
+        const double u0 = static_cast<double>(i) / n, v0 = static_cast<double>(j) / n;
+        const double u1 = static_cast<double>(i + 1) / n, v1 = static_cast<double>(j + 1) / n;
+        outTris.push_back({bary(u0, v0), bary(u1, v0), bary(u0, v1)});
+        outNorms.push_back(norms[t].clone().multiplyScalar(1.0 / static_cast<double>(n * n)));
+        if (j + i + 1 < n) {
+          outTris.push_back({bary(u1, v0), bary(u1, v1), bary(u0, v1)});
+          outNorms.push_back(norms[t].clone().multiplyScalar(1.0 / static_cast<double>(n * n)));
+        }
+      }
+    }
+  }
+  tris.swap(outTris);
+  norms.swap(outNorms);
+}
+
+/** Explicit windshield glass mesh(es) present in cab-over/truck/van GLBs (`glass_windshield`, `Window_Glass`...). */
+bool buildExplicitGlbWindscreen(ExpVehicleRig* rig, const Matrix4& invRoot, double yMin, double hgt, double zMid, double hw,
+                                WindscreenMeshData& out) {
+  if (!rig || !rig->holder) return false;
+  rig->holder->updateMatrixWorld(true);
+  std::vector<std::array<Vector3, 3>> tris;
+  std::vector<Vector3> norms;
+  rig->holder->traverse([&](Object3D& obj) {
+    if (obj.type != ObjectType::Mesh) return;
+    auto& mesh = static_cast<Mesh&>(obj);
+    if (!mesh.geometry) return;
+    std::string fullLo = lowerStr(obj.name);
+    for (const Object3D* p = obj.parent; p && p != rig->holder.get(); p = p->parent) fullLo += " " + lowerStr(p->name);
+    if (mesh.material) fullLo += " " + lowerStr(mesh.material->name);
+    const bool explicitWindshield = fullLo.find("windshield") != std::string::npos || fullLo.find("windscreen") != std::string::npos;
+    const bool looksGlass = explicitWindshield || fullLo.find("glass") != std::string::npos;
+    if (!looksGlass) return;
+    if (containsAny(fullLo, {"headlight", "headlamp", "headlight_lens", "projector", "turn", "amber", "mirror",
+                             "taillight", "brakelight", "sunroof", "strobe", "beacon", "lens", "door_", "rear",
+                             "trunk", "tailgate", "side_door"})) {
+      return;
+    }
+    Matrix4 rel;
+    rel.multiplyMatrices(invRoot, mesh.matrixWorld);
+    const double minNy = explicitWindshield ? -0.05 : 0.15;
+    collectFrontGlassTriangles(*mesh.geometry, rel, yMin, hgt, hw, zMid - 12.0, zMid + 0.15, 0.008, minNy, tris, norms);
+  });
+  if (tris.size() < 2) return false;
+  subdivideGlassTriangles(tris, norms);
+  if (tris.size() < 6) return false;
+  double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (const auto& t : tris) {
+    for (const Vector3& p : t) {
+      minX = std::min(minX, p.x);
+      maxX = std::max(maxX, p.x);
+      minY = std::min(minY, p.y);
+      maxY = std::max(maxY, p.y);
+    }
+  }
+  emitSmoothTriangleSoup(tris, norms, minX, maxX, minY, maxY, out);
+  return !out.pos.empty();
+}
+
+/**
+ * Conformal 3D windscreen Coons-patch fitted from a sedan/hatchback GLB's own Paint roof front edge
+ * and rubber windshield aperture seal (models such as Passat B5 GP, Golf IV, Bora, Polo III omit
+ * glass triangles and carry only the aperture seal + roof edge).  Fits flush within ~10-13 mm of
+ * the sculpted body surface across the full curved windshield.
+ */
+bool buildGlbCoonsWindscreen(ExpVehicleRig* rig, const Matrix4& invRoot, double yMin, double hgt, double zF, double zR,
+                             double hw, WindscreenMeshData& out) {
+  if (!rig || !rig->holder) return false;
+  rig->holder->updateMatrixWorld(true);
+  std::vector<Vector3> paintPts, rubberPts;
+  rig->holder->traverse([&](Object3D& obj) {
+    if (obj.type != ObjectType::Mesh) return;
+    auto& mesh = static_cast<Mesh&>(obj);
+    if (!mesh.geometry) return;
+    std::string nodeLo = lowerStr(obj.name);
+    for (const Object3D* p = obj.parent; p && p != rig->holder.get(); p = p->parent) nodeLo += " " + lowerStr(p->name);
+    if (containsAny(nodeLo, {"mirror", "roofsign", "roof_sign", "drivingschool", "driving_school", "lightbar", "beacon",
+                             "antenna", "wheel", "tire", "tyre", "valve"})) {
+      return;
+    }
+    const std::string matLo = mesh.material ? lowerStr(mesh.material->name) : std::string();
+    const bool isPaint = matLo.find("paint") != std::string::npos;
+    const bool isRubber = matLo.find("rubber") != std::string::npos || matLo.find("seal") != std::string::npos;
+    if (!isPaint && !isRubber) return;
+    const AttrPtr posA = mesh.geometry->getAttribute("position");
+    if (!posA || posA->count() == 0) return;
+    Matrix4 rel;
+    rel.multiplyMatrices(invRoot, mesh.matrixWorld);
+    auto& dst = isPaint ? paintPts : rubberPts;
+    for (size_t i = 0; i < posA->count(); ++i) {
+      Vector3 v(posA->getX(i), posA->getY(i), posA->getZ(i));
+      v.applyMatrix4(rel);
+      dst.push_back(v);
+    }
+  });
+
+  const double spanZ = std::max(1.5, zR - zF);
+  const double zLo = zF + 0.26 * spanZ, zHi = zF + 0.64 * spanZ;
+  std::vector<Vector3> pc;
+  for (const Vector3& p : paintPts) {
+    if (p.y > yMin + 0.66 * hgt && p.z > zLo && p.z < zHi && std::abs(p.x) < 0.72 * hw) pc.push_back(p);
+  }
+  if (pc.size() < 6) return false;
+
+  std::vector<Vector3> center;
+  std::vector<double> centerY;
+  for (const Vector3& p : pc) {
+    if (std::abs(p.x) < 0.25 * hw) {
+      center.push_back(p);
+      centerY.push_back(p.y);
+    }
+  }
+  if (center.size() < 3) return false;
+  const double yte = percentileLinear(centerY, 0.90);
+  std::vector<double> upZ, upY;
+  for (const Vector3& p : center) {
+    if (p.y > yte - 0.08) {
+      upZ.push_back(p.z);
+      upY.push_back(p.y);
+    }
+  }
+  if (upZ.empty() || upY.empty()) return false;
+  const double zTop = percentileLinear(upZ, 0.10);
+  const double roofTop = percentileLinear(upY, 0.95);
+
+  std::vector<Vector3> topEdge;
+  for (const Vector3& p : pc) {
+    if (p.z < zTop + 0.025 && p.y > roofTop - 0.14) topEdge.push_back(p);
+  }
+  if (topEdge.size() < 4) {
+    topEdge.clear();
+    for (const Vector3& p : pc) {
+      if (p.z < zTop + 0.06 && p.y > roofTop - 0.14) topEdge.push_back(p);
+    }
+  }
+  if (topEdge.size() < 4) return false;
+  std::vector<double> axT;
+  axT.reserve(topEdge.size());
+  for (const Vector3& p : topEdge) axT.push_back(std::abs(p.x));
+  const double wTop = percentileLinear(axT, 0.98);
+  if (!(wTop > 0.15 && wTop < hw * 0.98)) return false;
+  std::vector<Vector3> topClean;
+  for (const Vector3& p : topEdge) {
+    if (std::abs(p.x) <= wTop * 1.02) topClean.push_back(p);
+  }
+  if (topClean.size() < 4) return false;
+
+  const double rZLo = zTop - 0.20 * spanZ, rZHi = zTop + 0.02 * spanZ;
+  const double rYLo = roofTop - 0.36 * hgt, rYHi = roofTop + 0.03;
+  std::vector<Vector3> rubber;
+  for (const Vector3& p : rubberPts) {
+    if (p.z > rZLo && p.z < rZHi && p.y > rYLo && p.y < rYHi && std::abs(p.x) < hw * 0.85) rubber.push_back(p);
+  }
+  if (rubber.size() < 8) return false;
+  std::vector<double> rubZ;
+  rubZ.reserve(rubber.size());
+  for (const Vector3& p : rubber) rubZ.push_back(p.z);
+  const double zForward = percentileLinear(rubZ, 0.05);
+  std::vector<Vector3> botLip;
+  for (const Vector3& p : rubber) {
+    if (p.z < zForward + 0.035 && p.y < roofTop - 0.10 * hgt) botLip.push_back(p);
+  }
+  if (botLip.size() < 4) return false;
+  std::vector<double> axB;
+  axB.reserve(botLip.size());
+  for (const Vector3& p : botLip) axB.push_back(std::abs(p.x));
+  const double wBot = percentileLinear(axB, 0.98);
+  if (!(wBot > 0.15 && wBot < hw * 0.98)) return false;
+  std::vector<Vector3> botClean;
+  for (const Vector3& p : botLip) {
+    if (std::abs(p.x) <= wBot * 1.02) botClean.push_back(p);
+  }
+  if (botClean.size() < 4) return false;
+
+  double cyB0 = 0, cyB1 = 0, czB0 = 0, czB1 = 0, cyT0 = 0, cyT1 = 0, czT0 = 0, czT1 = 0;
+  if (!fitEvenQuadratic(botClean, 1, cyB0, cyB1) || !fitEvenQuadratic(botClean, 2, czB0, czB1) ||
+      !fitEvenQuadratic(topClean, 1, cyT0, cyT1) || !fitEvenQuadratic(topClean, 2, czT0, czT1)) {
+    return false;
+  }
+  auto evalEven = [](double c0, double c1, double x) { return c0 + c1 * x * x; };
+  const double yBEdge = evalEven(cyB0, cyB1, wBot);
+  const double zBEdge = evalEven(czB0, czB1, wBot);
+  const double yTEdge = evalEven(cyT0, cyT1, wTop);
+  const double zTEdge = evalEven(czT0, czT1, wTop);
+  if (!(zTEdge > zBEdge + 0.10) || !(yTEdge > yBEdge + 0.10)) return false;
+  const double y0 = std::min(yBEdge, cyB0), y1 = std::max(yTEdge, cyT0);
+  if (!(y1 - y0 > 0.20)) return false;
+
+  std::vector<Vector3> sPts;
+  for (const Vector3& p : rubber) {
+    if (std::abs(p.x) > 0.55 * wBot && p.y > y0 + 0.02 && p.y < y1 - 0.02) sPts.push_back(p);
+  }
+  if (sPts.size() < 4) {
+    sPts.clear();
+    for (const Vector3& p : rubber) {
+      if (p.y > y0 + 0.02 && p.y < y1 - 0.02) sPts.push_back(p);
+    }
+  }
+  if (sPts.size() < 3) return false;
+  std::vector<double> yn, axS, zS;
+  for (const Vector3& p : sPts) {
+    yn.push_back(clamp01((p.y - y0) / (y1 - y0)));
+    axS.push_back(std::abs(p.x));
+    zS.push_back(p.z);
+  }
+  std::array<double, 3> cxS{}, czS{};
+  if (!fitQuadratic(yn, axS, cxS) || !fitQuadratic(yn, zS, czS)) return false;
+  auto evalQuad = [](const std::array<double, 3>& c, double t) { return c[0] + c[1] * t + c[2] * t * t; };
+  auto xsRaw = [&](double y) { return evalQuad(cxS, (y - y0) / (y1 - y0)); };
+  auto zsRaw = [&](double y) { return evalQuad(czS, (y - y0) / (y1 - y0)); };
+  const double d0 = wBot - xsRaw(yBEdge), d1 = wTop - xsRaw(yTEdge);
+  const double zc0 = zBEdge - zsRaw(yBEdge), zc1 = zTEdge - zsRaw(yTEdge);
+  const double edgeSpan = std::max(1e-4, yTEdge - yBEdge);
+  const double xLimit = std::max(wBot, wTop) * 1.15;
+  const double zMinGrid = zF + 0.10 * spanZ, zMaxGrid = zF + 0.60 * spanZ;
+  auto xs = [&](double y) {
+    const double v = std::clamp((y - yBEdge) / edgeSpan, -0.25, 1.25);
+    return std::clamp(xsRaw(y) + d0 + (d1 - d0) * v, 0.12, xLimit);
+  };
+  auto zs = [&](double y) {
+    const double v = std::clamp((y - yBEdge) / edgeSpan, -0.25, 1.25);
+    return std::clamp(zsRaw(y) + zc0 + (zc1 - zc0) * v, zMinGrid, zMaxGrid);
+  };
+
+  constexpr int NU = 9;
+  constexpr int NV = 7;
+  const Vector3 P00(-wBot, yBEdge, zBEdge), P10(wBot, yBEdge, zBEdge);
+  const Vector3 P01(-wTop, yTEdge, zTEdge), P11(wTop, yTEdge, zTEdge);
+  std::vector<Vector3> grid(static_cast<size_t>(NU * NV));
+  // Small upward lift compensates for seal/roof edge sitting slightly below the glass surface.
+  const double shiftY = 0.0075;
+  for (int j = 0; j < NV; ++j) {
+    const double v = static_cast<double>(j) / (NV - 1);
+    const double yv = yBEdge + (yTEdge - yBEdge) * v;
+    const double xr = xs(yv), zr = zs(yv);
+    for (int i = 0; i < NU; ++i) {
+      const double u = -1.0 + 2.0 * static_cast<double>(i) / (NU - 1);
+      const double xb = u * wBot, yb = evalEven(cyB0, cyB1, xb), zb = evalEven(czB0, czB1, xb);
+      const double xt = u * wTop, yt = evalEven(cyT0, cyT1, xt), zt = evalEven(czT0, czT1, xt);
+      const double bu0 = (1.0 - u) * 0.5, bu1 = (1.0 + u) * 0.5;
+      const double bv0 = 1.0 - v, bv1 = v;
+      // Coons patch: bottom curve B(u), top curve T(u), left/right bow curves L(v)/R(v), minus bilinear corners.
+      Vector3 p;
+      p.x = bv0 * xb + bv1 * xt + bu0 * (-xr) + bu1 * xr - (bu0 * bv0 * P00.x + bu1 * bv0 * P10.x + bu0 * bv1 * P01.x + bu1 * bv1 * P11.x);
+      p.y = bv0 * yb + bv1 * yt + bu0 * yv + bu1 * yv - (bu0 * bv0 * P00.y + bu1 * bv0 * P10.y + bu0 * bv1 * P01.y + bu1 * bv1 * P11.y);
+      p.z = bv0 * zb + bv1 * zt + bu0 * zr + bu1 * zr - (bu0 * bv0 * P00.z + bu1 * bv0 * P10.z + bu0 * bv1 * P01.z + bu1 * bv1 * P11.z);
+      p.y += shiftY;
+      grid[static_cast<size_t>(j * NU + i)] = p;
+    }
+  }
+
+  out.pos.clear();
+  out.nor.clear();
+  out.uv.clear();
+  out.idx.clear();
+  out.pos.reserve(NU * NV * 3);
+  out.uv.reserve(NU * NV * 2);
+  out.idx.reserve((NU - 1) * (NV - 1) * 6);
+  for (int j = 0; j < NV; ++j) {
+    for (int i = 0; i < NU; ++i) {
+      const Vector3& p = grid[static_cast<size_t>(j * NU + i)];
+      out.pos.insert(out.pos.end(), {static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)});
+      out.uv.insert(out.uv.end(), {static_cast<float>(i) / (NU - 1), static_cast<float>(j) / (NV - 1)});
+    }
+  }
+  for (int j = 0; j < NV - 1; ++j) {
+    for (int i = 0; i < NU - 1; ++i) {
+      const uint32_t a = static_cast<uint32_t>(j * NU + i);
+      const uint32_t b = a + 1;
+      const uint32_t c = a + static_cast<uint32_t>(NU);
+      const uint32_t d = c + 1;
+      out.idx.insert(out.idx.end(), {a, c, b, b, c, d});
+    }
+  }
+  return true;
+}
+
+/** Extract the exact front windscreen triangles from the procedural CarShell glass geometry (zero offset error). */
+bool buildProceduralShellWindscreen(const BufferGeometry& shellGlass, const CarShell& sh, const Matrix4& toRoot,
+                                    double yMin, double hgt, WindscreenMeshData& out) {
+  const double zCowl = sh.zCowl;
+  const double zRoofF = sh.zRoofFront;
+  if (!(zRoofF > zCowl + 0.20)) return false;
+  const double hw = std::max(0.3, sh.halfWidth);
+  std::vector<std::array<Vector3, 3>> tris;
+  std::vector<Vector3> norms;
+  collectFrontGlassTriangles(shellGlass, toRoot, yMin, hgt, hw, zCowl - 0.08, zRoofF + 0.04, 0.004, 0.15, tris, norms);
+  if (tris.size() < 4) return false;
+  subdivideGlassTriangles(tris, norms);
+  if (tris.size() < 6) return false;
+  double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (const auto& t : tris) {
+    for (const Vector3& p : t) {
+      minX = std::min(minX, p.x);
+      maxX = std::max(maxX, p.x);
+      minY = std::min(minY, p.y);
+      maxY = std::max(maxY, p.y);
+    }
+  }
+  emitSmoothTriangleSoup(tris, norms, minX, maxX, minY, maxY, out);
+  return !out.pos.empty();
+}
+
 }  // namespace
 
 VehicleDamageRig::VehicleDamageRig() { worldGroup->name = "damage:worldFx"; }
@@ -1064,10 +1698,13 @@ void VehicleDamageRig::attachTo(VehicleModel* model, double length, double width
     if (internals_) prevRoot->remove(internals_);
     if (crackOverlay_) prevRoot->remove(crackOverlay_);
     if (airbagGroup_) prevRoot->remove(airbagGroup_);
+    if (inspectorJBeamCage_) prevRoot->remove(inspectorJBeamCage_);
+    if (inspectorHighlightBox_) prevRoot->remove(inspectorHighlightBox_);
   }
   target_ = model;
   explicitExpRig_ = nullptr;
   targetRoot_ = model ? model->root : std::shared_ptr<Group>();
+  lastTuningRootName_.clear();
   length_ = std::clamp(length, 2.8, 13.5);
   width_ = std::clamp(width, 1.3, 2.65);
   height_ = std::clamp(height, 1.1, 4.1);
@@ -1084,10 +1721,13 @@ void VehicleDamageRig::attachTo(VehicleModel* model, double length, double width
 
   auto root = targetRoot_.lock();
   if (!root) return;
+  lastTuningRootName_ = findTuningRootName(*root);
   buildInternals();
   root->add(internals_);
   root->add(crackOverlay_);
   if (airbagGroup_) root->add(airbagGroup_);
+  if (inspectorJBeamCage_) root->add(inspectorJBeamCage_);
+  if (inspectorHighlightBox_) root->add(inspectorHighlightBox_);
 }
 
 void VehicleDamageRig::attachToGroup(const std::shared_ptr<Group>& rootGroup, ExpVehicleRig* expRig,
@@ -1097,10 +1737,13 @@ void VehicleDamageRig::attachToGroup(const std::shared_ptr<Group>& rootGroup, Ex
     if (internals_) prevRoot->remove(internals_);
     if (crackOverlay_) prevRoot->remove(crackOverlay_);
     if (airbagGroup_) prevRoot->remove(airbagGroup_);
+    if (inspectorJBeamCage_) prevRoot->remove(inspectorJBeamCage_);
+    if (inspectorHighlightBox_) prevRoot->remove(inspectorHighlightBox_);
   }
   target_ = nullptr;
   explicitExpRig_ = expRig;
   targetRoot_ = rootGroup;
+  lastTuningRootName_.clear();
   length_ = std::clamp(length, 2.8, 13.5);
   width_ = std::clamp(width, 1.3, 2.65);
   height_ = std::clamp(height, 1.1, 4.1);
@@ -1116,13 +1759,17 @@ void VehicleDamageRig::attachToGroup(const std::shared_ptr<Group>& rootGroup, Ex
   lastExpBuildId_ = lastExpActive_ ? rig->buildId() : 0;
 
   if (!rootGroup) return;
+  lastTuningRootName_ = findTuningRootName(*rootGroup);
   buildInternals();
   rootGroup->add(internals_);
   rootGroup->add(crackOverlay_);
   if (airbagGroup_) rootGroup->add(airbagGroup_);
+  if (inspectorJBeamCage_) rootGroup->add(inspectorJBeamCage_);
+  if (inspectorHighlightBox_) rootGroup->add(inspectorHighlightBox_);
 }
 
 void VehicleDamageRig::clearTracks() {
+  if (inspectorMatsApplied_) restoreInspectorMaterials();
   for (MeshTrack& tr : tracks_) {
     auto m = tr.mesh.lock();
     if (tr.geom) {
@@ -1167,12 +1814,60 @@ void VehicleDamageRig::syncTargetRig() {
   ExpVehicleRig* rig = resolveExpRig();
   const bool expNow = rig && rig->active();
   const uint64_t bidNow = expNow ? rig->buildId() : 0;
+
+  // Detect tuning kit rebuild (`tuning:kit:<rev>` name change or expired tracked kit meshes):
+  // TuningKitRig::rebuild() clears its root, replacing all flare/skirt/splitter meshes.  Re-capture
+  // just the kit meshes and re-apply the live JBeam displacement without recreating internals or glass.
+  const std::string tuningNow = findTuningRootName(*root);
+  bool tuningExpired = false;
+  for (const MeshTrack& tr : tracks_) {
+    if (tr.isTuning && tr.mesh.expired()) {
+      tuningExpired = true;
+      break;
+    }
+  }
+  const bool tuningChanged = (tuningNow != lastTuningRootName_) || tuningExpired;
+  if (tuningChanged && expNow == lastExpActive_ && bidNow == lastExpBuildId_) {
+    if (tracks_.empty()) {
+      // Deformable meshes have not been captured yet: just remember the new kit revision.
+      lastTuningRootName_ = tuningNow;
+      return;
+    }
+    // Drop only stale kit tracks (keep body tracks, internals and conformal windscreen intact).
+    for (auto it = tracks_.begin(); it != tracks_.end();) {
+      if (it->isTuning) {
+        auto m = it->mesh.lock();
+        if (m && it->scuffReady) {
+          if (it->origMat) m->material = it->origMat;
+          if (!it->origMats.empty()) m->materials = it->origMats;
+        }
+        it = tracks_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    captureDeformableMeshes();
+    if (jbeam_.cascade().maxNodeDisp > 1e-5 || jbeam_.dirty()) {
+      updateDeformedMeshes(true);
+      updateInternalsFromJBeam();
+    }
+    if (inspectorMatsApplied_ && inspectorActive_) {
+      applyInspectorMaterials();
+      updateInspectorHighlightBox();
+    }
+    lastTuningRootName_ = findTuningRootName(*root);
+    return;
+  }
+  lastTuningRootName_ = tuningNow;
+
   if (expNow == lastExpActive_ && bidNow == lastExpBuildId_) return;
 
   lastExpActive_ = expNow;
   lastExpBuildId_ = bidNow;
 
   // Save prior JBeam plastic state across LOD switch by re-capturing & re-skinning the new LOD
+  const bool hadInspectorMats = inspectorMatsApplied_;
+  if (hadInspectorMats) restoreInspectorMaterials();
   if (internals_) root->remove(internals_);
   if (crackOverlay_) root->remove(crackOverlay_);
   if (airbagGroup_) root->remove(airbagGroup_);
@@ -1203,11 +1898,20 @@ void VehicleDamageRig::syncTargetRig() {
     if (panels_[static_cast<size_t>(PanelSlot::DoorRL)].stage == PanelStage::Detached) rig->setPartDetached("door_rl", true);
     if (panels_[static_cast<size_t>(PanelSlot::DoorRR)].stage == PanelStage::Detached) rig->setPartDetached("door_rr", true);
   }
+  if (hadInspectorMats && inspectorActive_) {
+    applyInspectorMaterials();
+    updateInspectorHighlightBox();
+  }
 }
 
 void VehicleDamageRig::buildInternals() {
   internals_ = make<Group>();
   internals_->name = "damage:internals";
+  engineMesh_.reset();
+  valveCoverMesh_.reset();
+  batteryMesh_.reset();
+  coolantTankMesh_.reset();
+  washerTankMesh_.reset();
 
   ExpVehicleRig* rig = resolveExpRig();
   const bool expActive = rig && rig->active();
@@ -1303,11 +2007,12 @@ void VehicleDamageRig::buildInternals() {
   const double radY = minY + (hasGlbEngine_ ? 0.43 : 0.48);
   const double radZ = zF + (hasGlbEngine_ ? 0.28 : 0.33);
   radMesh_ = make<Mesh>(boxGeometry(wid * 0.42, radH, 0.044), radCore);
+  radMesh_->name = "damage:radiator";
   radMesh_->position.set(0, radY, radZ);
   internals_->add(radMesh_);
 
   fanBlade_ = make<Group>();
-  fanBlade_->name = "internals:fan";
+  fanBlade_->name = "damage:radiatorFan";
   fanBlade_->position.set(0.06, radY, radZ + 0.04);
   fanBlade_->add(make<Mesh>(cylinderGeometry(0.038, 0.038, 0.022, 10)->rotateX(PI / 2).shared_from_this(), darkMetal));
   for (int b = 0; b < 5; b++) {
@@ -1322,15 +2027,25 @@ void VehicleDamageRig::buildInternals() {
   // 4. Engine block, valve cover, battery & reservoirs — ONLY when GLB lacks its own Engine_*
   if (!hasGlbEngine_) {
     auto block = make<Mesh>(boxGeometry(0.42, 0.36, 0.52), alu);
+    block->name = "damage:engineBlock";
     block->position.set(0, minY + 0.48, zF + 0.80);
     auto valveCover = make<Mesh>(boxGeometry(0.36, 0.075, 0.46), darkMetal);
+    valveCover->name = "damage:valveCover";
     valveCover->position.set(0, minY + 0.69, zF + 0.80);
     auto battery = make<Mesh>(boxGeometry(0.20, 0.17, 0.15), darkMetal);
+    battery->name = "damage:battery";
     battery->position.set(-hw * 0.44, minY + 0.54, zF + 0.92);
     auto coolantTank = make<Mesh>(sphereGeometry(0.085, 10, 8), coolantTankMat);
+    coolantTank->name = "damage:coolantTank";
     coolantTank->position.set(hw * 0.42, minY + 0.58, zF + 0.86);
     auto washerTank = make<Mesh>(boxGeometry(0.12, 0.17, 0.12), washerTankMat);
+    washerTank->name = "damage:washerTank";
     washerTank->position.set(hw * 0.38, minY + 0.44, zF + 0.60);
+    engineMesh_ = block;
+    valveCoverMesh_ = valveCover;
+    batteryMesh_ = battery;
+    coolantTankMesh_ = coolantTank;
+    washerTankMesh_ = washerTank;
     internals_->add(block, valveCover, battery, coolantTank, washerTank);
   }
 
@@ -1349,8 +2064,10 @@ void VehicleDamageRig::buildInternals() {
       hubY = std::max(0.24, wPos.y);
     }
     auto arm = make<Mesh>(boxGeometry(std::abs(hubX) * 0.56, 0.042, 0.12), steel);
+    arm->name = "damage:arm_" + std::to_string(i);
     arm->position.set(hubX * 0.72, hubY - 0.04, sz);
     auto strut = make<Mesh>(cylinderGeometry(0.028, 0.032, 0.38, 8), springMat);
+    strut->name = "damage:strut_" + std::to_string(i);
     strut->position.set(hubX * 0.92, hubY + 0.18, sz);
     strut->rotation.z = sx * 0.12;
     armMeshes_[static_cast<size_t>(i)] = arm;
@@ -1377,10 +2094,26 @@ void VehicleDamageRig::buildInternals() {
                                    : (tallVan ? std::min(0.86, hgt * 0.34) : std::min(0.64, hgt * 0.42));
   crackOverlay_ = make<Mesh>(planeGeometry(winW, winH), crackMat_);
   crackOverlay_->name = "damage:windscreenCrack";
+  crackConformal_ = false;
   crackRestPos_.set(0,
                     minY + (cabOverTruck ? hgt * 0.66 : (tallVan ? hgt * 0.67 : hgt * 0.77)),
                     cabOverTruck ? (zF + 0.24) : (tallVan ? (zF + len * 0.24) : (zF + len * 0.385)));
-  crackRestRotX_ = cabOverTruck ? -0.16 : (tallVan ? -0.58 : -1.01);
+  // Correct windshield rake: positive rotation.x tilts +Y (top) BACKWARD toward +Z (roof)
+  // and -Y (bottom) FORWARD toward -Z (cowl) under makeRotationX (z' = s*y + c*z).
+  {
+    const Vector3& cowlRest = jbeam_.nodes()[JB_COWL_C].restPos;
+    const Vector3& roofRest = jbeam_.nodes()[JB_ROOF_A_C].restPos;
+    const double dz = roofRest.z - cowlRest.z;
+    const double dy = roofRest.y - cowlRest.y;
+    if (std::abs(dz) > 0.03 || std::abs(dy) > 0.03) {
+      crackRestRotX_ = std::clamp(cabOverTruck ? 0.12 : (tallVan ? 0.46 : 0.70), 0.12, 0.85);
+      // Blend with exact cowl->roof chassis rake so the fallback plane respects the vehicle's JBeam geometry.
+      const double rake = std::atan2(std::max(0.06, dz), std::max(0.04, dy));
+      crackRestRotX_ = std::clamp(rake, 0.10, 1.35);
+    } else {
+      crackRestRotX_ = cabOverTruck ? 0.16 : (tallVan ? 0.58 : 0.90);
+    }
+  }
   crackRestH_ = winH;
   crackOverlay_->position.copy(crackRestPos_);
   crackOverlay_->rotation.x = crackRestRotX_;
@@ -1847,7 +2580,9 @@ void VehicleDamageRig::updateInternalsFromJBeam() {
   }
 
   // Track shattered windshield spiderweb overlay dynamically onto deformed cowl & collapsed A-pillar roof header!
-  if (crackOverlay_) {
+  // For the conformal 3D mesh (`crackConformal_`), vertex deformation is already handled by JBeam skinning
+  // in `updateDeformedMeshes()`, so only the flat fallback plane needs rigid pose tracking here.
+  if (crackOverlay_ && !crackConformal_) {
     const Vector3 cowlRest = jbeam_.nodes()[JB_COWL_C].restPos;
     const Vector3 roofRest = jbeam_.nodes()[JB_ROOF_A_C].restPos;
     const Vector3 cowlPos = jbeam_.nodes()[JB_COWL_C].pos;
@@ -1865,14 +2600,14 @@ void VehicleDamageRig::updateInternalsFromJBeam() {
       const double avgZ = 0.5 * (dCowl.z + dRoof.z);
       const double restSpan = std::max(0.25, roofRest.distanceTo(cowlRest));
       const double curSpan = std::max(0.14, roofPos.distanceTo(cowlPos));
-      const double dy = roofPos.y - cowlPos.y;
-      const double dz = roofPos.z - cowlPos.z;
-      const double restAngle = std::atan2(roofRest.y - cowlRest.y, std::max(0.05, roofRest.z - cowlRest.z));
-      const double curAngle = std::atan2(std::max(0.04, dy), std::max(0.05, dz));
+      const double dy = std::max(0.05, roofPos.y - cowlPos.y);
+      const double dz = std::max(0.05, roofPos.z - cowlPos.z);
+      // Positive rotation.x tilts +Y (top) backward toward +Z (roof) and -Y (bottom) forward toward -Z (cowl).
+      const double curRotX = std::atan2(dz, dy);
       crackOverlay_->position.set(crackRestPos_.x + avgX,
                                   std::max(yMin_ + 0.52, crackRestPos_.y + avgY),
                                   crackRestPos_.z + avgZ);
-      crackOverlay_->rotation.set(std::clamp(crackRestRotX_ - (restAngle - curAngle) * 0.85, -1.45, -0.25), 0.0, 0.0);
+      crackOverlay_->rotation.set(std::clamp(curRotX, 0.10, 1.35), 0.0, 0.0);
       crackOverlay_->scale.set(1.0, std::clamp(curSpan / restSpan, 0.42, 1.15), 1.0);
     }
   }
@@ -1905,8 +2640,31 @@ void VehicleDamageRig::captureDeformableMeshes() {
     if (auto sp = rp.obj.lock()) alreadyRigid.insert(sp.get());
 
   ExpVehicleRig* rig = resolveExpRig();
-  ObjectPtr startNode = (rig && rig->active()) ? ObjectPtr(rig->holder) : ObjectPtr(root);
+  const bool expActiveNow = rig && rig->active();
+  ObjectPtr startNode = expActiveNow ? ObjectPtr(rig->holder) : ObjectPtr(root);
   const auto& jNodes = jbeam_.nodes();
+
+  // Capture the procedural glass mesh transform BEFORE `walk` replaces its geometry with a crush clone.
+  std::shared_ptr<Mesh> procGlassMesh;
+  Matrix4 procGlassRel;
+  bool hasProcGlass = false;
+  if (!expActiveNow) {
+    if (auto* pc = dynamic_cast<PlayerCar*>(target_)) {
+      if (pc->root) {
+        pc->root->traverse([&](Object3D& o) {
+          if (procGlassMesh || o.type != ObjectType::Mesh) return;
+          auto& gm = static_cast<Mesh&>(o);
+          if (gm.geometry && gm.geometry == pc->exterior.shell.glass) {
+            procGlassMesh = std::dynamic_pointer_cast<Mesh>(o.shared_from_this());
+          }
+        });
+        if (procGlassMesh) {
+          procGlassRel.multiplyMatrices(invRoot, procGlassMesh->matrixWorld);
+          hasProcGlass = true;
+        }
+      }
+    }
+  }
 
   std::function<void(const ObjectPtr&)> walk = [&](const ObjectPtr& obj) {
     if (!obj || !obj->visible) return;
@@ -2026,7 +2784,9 @@ void VehicleDamageRig::captureDeformableMeshes() {
 
           // Detect panel affinity, hood hinge bounds & inner door/hood layers by walking ancestor names!
           const MeshAffinity aff = detectMeshAffinity(*m);
+          tr.isTuning = isUnderTuningKit(*m);
           tr.isHood = (aff == MeshAffinity::Hood);
+          tr.isFenderFlare = (aff == MeshAffinity::FenderFlare);
           tr.isHoodInner = tr.isHood && hasAncestorName(*m, {"inner_reinforcement", "insulation_pad", "gasstrut", "hinge_arm"});
           tr.isDoorInner = hasAncestorName(*m, {"side_impact_beam", "window_carrier_plate", "window_runchannel",
                                                 "inner_shell", "doorcard", "quarterglass_bar", "wiring_boot"});
@@ -2043,6 +2803,15 @@ void VehicleDamageRig::captureDeformableMeshes() {
             tr.skinScale = 1.0;
             tr.rigidEngineCore = false;
           }
+          if (tr.isFenderFlare) {
+            // Widebody flares bind strictly to their own corner's fender cage nodes so they crush and fold
+            // together with the steel wing instead of shearing/lofting across to sills or the opposite side.
+            tr.skinScale = 1.0;
+            tr.rigidEngineCore = false;
+            tr.isHood = false;
+            tr.isDoorInner = false;
+            tr.allowScuff = true;
+          }
           classifyBumperIslands(*cloned, tr.restRoot, zFront_, zRear_, yMin_, tr.skinScale, aff,
                                 tr.islandTag, tr.hasFrontBumperIsland, tr.hasRearBumperIsland);
 
@@ -2055,48 +2824,101 @@ void VehicleDamageRig::captureDeformableMeshes() {
             std::array<double, 4> bestD = {1e18, 1e18, 1e18, 1e18};
             std::array<uint8_t, 4> bestN = {0, 0, 0, 0};
 
-            for (int n = 0; n < JB_NODE_COUNT; n++) {
-              const JBeamNode& jn = jNodes[static_cast<size_t>(n)];
-              const double dx = r.x - jn.restPos.x;
-              const double dy = r.y - jn.restPos.y;
-              const double dz = r.z - jn.restPos.z;
-              double dSq = dx * dx + dy * dy + dz * dz;
-
-              // Structural zone affinity ensures crisp hood V-tent, roof crush & bumper wrap!
-              if (aff == MeshAffinity::Hood) {
-                if (jn.zone == JBeamZone::Hood) dSq *= 0.28;
-                else if (n == JB_F_CORE_L || n == JB_F_CORE_C || n == JB_F_CORE_R ||
-                         n == JB_COWL_L || n == JB_COWL_C || n == JB_COWL_R ||
-                         n == JB_F_STRUT_L || n == JB_F_STRUT_R) dSq *= 0.55;
-                else if (jn.zone == JBeamZone::FrontBumper || n == JB_F_RAIL_L || n == JB_F_RAIL_R || n == JB_F_ENG_C) {
-                  dSq *= 4.5;
+            if (tr.isFenderFlare) {
+              // Determine corner (left/right + front/rear) from deterministic flare name suffix first, else geometry.
+              // (Suffix match is required because "_flare" itself contains the substring "_fl".)
+              const std::string loName = lowerStr(m->name);
+              auto endsWith = [&](const char* suf) {
+                const size_t n = std::strlen(suf);
+                return loName.size() >= n && loName.compare(loName.size() - n, n, suf) == 0;
+              };
+              const bool nameFL = endsWith("_fl"), nameFR = endsWith("_fr");
+              const bool nameRL = endsWith("_rl"), nameRR = endsWith("_rr");
+              const bool left = (nameFL || nameRL) ? true : ((nameFR || nameRR) ? false : (r.x < 0.0));
+              const bool front = (nameFL || nameFR) ? true : ((nameRL || nameRR) ? false : (r.z < 0.5 * (zFront_ + zRear_)));
+              // Probe the adjacent steel fender skin by stepping 6 cm inward toward the car centreline.
+              const double sgnOut = left ? -1.0 : 1.0;
+              const Vector3 probe(r.x - sgnOut * 0.06, r.y, r.z);
+              static const uint8_t kFrontL[5] = {JB_F_CORE_L, JB_F_RAIL_L, JB_F_STRUT_L, JB_FW_SILL_L, JB_COWL_L};
+              static const uint8_t kFrontR[5] = {JB_F_CORE_R, JB_F_RAIL_R, JB_F_STRUT_R, JB_FW_SILL_R, JB_COWL_R};
+              static const uint8_t kRearL[4] = {JB_R_RAIL_L, JB_R_STRUT_L, JB_R_BUMP_L, JB_TRUNK_L};
+              static const uint8_t kRearR[4] = {JB_R_RAIL_R, JB_R_STRUT_R, JB_R_BUMP_R, JB_TRUNK_R};
+              const uint8_t* donor = nullptr;
+              size_t donorCount = 0;
+              if (front && left) { donor = kFrontL; donorCount = 5; }
+              else if (front) { donor = kFrontR; donorCount = 5; }
+              else if (left) { donor = kRearL; donorCount = 4; }
+              else { donor = kRearR; donorCount = 4; }
+              for (size_t d = 0; d < donorCount; ++d) {
+                const int n = static_cast<int>(donor[d]);
+                const JBeamNode& jn = jNodes[static_cast<size_t>(n)];
+                const double dx = probe.x - jn.restPos.x;
+                const double dy = probe.y - jn.restPos.y;
+                const double dz = probe.z - jn.restPos.z;
+                const double dSq = dx * dx + dy * dy + dz * dz;
+                if (dSq < bestD[3]) {
+                  int slot = 3;
+                  while (slot > 0 && dSq < bestD[static_cast<size_t>(slot - 1)]) {
+                    bestD[static_cast<size_t>(slot)] = bestD[static_cast<size_t>(slot - 1)];
+                    bestN[static_cast<size_t>(slot)] = bestN[static_cast<size_t>(slot - 1)];
+                    slot--;
+                  }
+                  bestD[static_cast<size_t>(slot)] = dSq;
+                  bestN[static_cast<size_t>(slot)] = static_cast<uint8_t>(n);
                 }
-              } else if (aff == MeshAffinity::Roof) {
-                if (jn.zone == JBeamZone::Roof) dSq *= 0.25;
-                else dSq *= 3.0;
-              } else if (aff == MeshAffinity::Trunk) {
-                if (n == JB_TRUNK_L || n == JB_TRUNK_C || n == JB_TRUNK_R || n == JB_R_DECK_C) dSq *= 0.35;
-                else if (jn.zone == JBeamZone::RearBumper) dSq *= 2.5;
-              } else if (tag == 1) {
-                if (jn.zone == JBeamZone::FrontBumper) dSq *= 0.32;
-                else if (n == JB_F_CORE_L || n == JB_F_CORE_C || n == JB_F_CORE_R) dSq *= 0.72;
-                else dSq *= 2.8;
-              } else if (tag == 2) {
-                if (jn.zone == JBeamZone::RearBumper) dSq *= 0.32;
-                else if (n == JB_TRUNK_L || n == JB_TRUNK_C || n == JB_TRUNK_R) dSq *= 0.75;
-                else dSq *= 2.8;
               }
-
-              // Insert into sorted top-4 nearest list
-              if (dSq < bestD[3]) {
-                int slot = 3;
-                while (slot > 0 && dSq < bestD[static_cast<size_t>(slot - 1)]) {
-                  bestD[static_cast<size_t>(slot)] = bestD[static_cast<size_t>(slot - 1)];
-                  bestN[static_cast<size_t>(slot)] = bestN[static_cast<size_t>(slot - 1)];
-                  slot--;
+              // Fill unused slots with the nearest donor (weight will become ~0 via the +0.068m floor,
+              // but keep node indices valid so opposite-side nodes are never referenced).
+              for (int k = 0; k < 4; ++k) {
+                if (bestD[static_cast<size_t>(k)] >= 1e17) {
+                  bestD[static_cast<size_t>(k)] = bestD[0];
+                  bestN[static_cast<size_t>(k)] = bestN[0];
                 }
-                bestD[static_cast<size_t>(slot)] = dSq;
-                bestN[static_cast<size_t>(slot)] = static_cast<uint8_t>(n);
+              }
+            } else {
+              for (int n = 0; n < JB_NODE_COUNT; n++) {
+                const JBeamNode& jn = jNodes[static_cast<size_t>(n)];
+                const double dx = r.x - jn.restPos.x;
+                const double dy = r.y - jn.restPos.y;
+                const double dz = r.z - jn.restPos.z;
+                double dSq = dx * dx + dy * dy + dz * dz;
+
+                // Structural zone affinity ensures crisp hood V-tent, roof crush & bumper wrap!
+                if (aff == MeshAffinity::Hood) {
+                  if (jn.zone == JBeamZone::Hood) dSq *= 0.28;
+                  else if (n == JB_F_CORE_L || n == JB_F_CORE_C || n == JB_F_CORE_R ||
+                           n == JB_COWL_L || n == JB_COWL_C || n == JB_COWL_R ||
+                           n == JB_F_STRUT_L || n == JB_F_STRUT_R) dSq *= 0.55;
+                  else if (jn.zone == JBeamZone::FrontBumper || n == JB_F_RAIL_L || n == JB_F_RAIL_R || n == JB_F_ENG_C) {
+                    dSq *= 4.5;
+                  }
+                } else if (aff == MeshAffinity::Roof) {
+                  if (jn.zone == JBeamZone::Roof) dSq *= 0.25;
+                  else dSq *= 3.0;
+                } else if (aff == MeshAffinity::Trunk) {
+                  if (n == JB_TRUNK_L || n == JB_TRUNK_C || n == JB_TRUNK_R || n == JB_R_DECK_C) dSq *= 0.35;
+                  else if (jn.zone == JBeamZone::RearBumper) dSq *= 2.5;
+                } else if (tag == 1) {
+                  if (jn.zone == JBeamZone::FrontBumper) dSq *= 0.32;
+                  else if (n == JB_F_CORE_L || n == JB_F_CORE_C || n == JB_F_CORE_R) dSq *= 0.72;
+                  else dSq *= 2.8;
+                } else if (tag == 2) {
+                  if (jn.zone == JBeamZone::RearBumper) dSq *= 0.32;
+                  else if (n == JB_TRUNK_L || n == JB_TRUNK_C || n == JB_TRUNK_R) dSq *= 0.75;
+                  else dSq *= 2.8;
+                }
+
+                // Insert into sorted top-4 nearest list
+                if (dSq < bestD[3]) {
+                  int slot = 3;
+                  while (slot > 0 && dSq < bestD[static_cast<size_t>(slot - 1)]) {
+                    bestD[static_cast<size_t>(slot)] = bestD[static_cast<size_t>(slot - 1)];
+                    bestN[static_cast<size_t>(slot)] = bestN[static_cast<size_t>(slot - 1)];
+                    slot--;
+                  }
+                  bestD[static_cast<size_t>(slot)] = dSq;
+                  bestN[static_cast<size_t>(slot)] = static_cast<uint8_t>(n);
+                }
               }
             }
 
@@ -2130,6 +2952,151 @@ void VehicleDamageRig::captureDeformableMeshes() {
   if (startNode != root) {
     for (const ObjectPtr& ch : root->children) {
       if (ch && ch->name.rfind("tuning:", 0) == 0) walk(ch);
+    }
+  }
+
+  // Build / refresh the conformal 3D laminated windscreen shatter mesh (`damage:windscreenCrack`) cloned/fitted
+  // directly to the actual vehicle windshield so fractures lie 100% in the real glass plane and deform with the cage.
+  {
+    bool haveConformal = false;
+    if (crackOverlay_ && crackConformal_) {
+      for (const MeshTrack& tr : tracks_) {
+        if (tr.isWindscreen) {
+          if (auto sp = tr.mesh.lock(); sp && sp == crackOverlay_) {
+            haveConformal = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!haveConformal && crackMat_) {
+      WindscreenMeshData wm;
+      bool built = false;
+      const bool expActive = (rig && rig->active());
+      if (expActive) {
+        // 1) Cab-over/truck/vans with explicit glass triangles (e.g. glass_windshield / Window_Glass)
+        built = buildExplicitGlbWindscreen(rig, invRoot, yMin_, height_, 0.5 * (zFront_ + zRear_), width_ * 0.5, wm);
+        // 2) Sedan/hatch GLBs with roof paint + rubber aperture seal (Passat, Golf IV, Bora, Polo III...)
+        if (!built) {
+          built = buildGlbCoonsWindscreen(rig, invRoot, yMin_, height_, zFront_, zRear_, width_ * 0.5, wm);
+        }
+      } else if (auto* pc = dynamic_cast<PlayerCar*>(target_)) {
+        // 3) Procedural CarShell glass geometry: clone the exact front windscreen triangles
+        if (hasProcGlass && pc->exterior.shell.glass) {
+          built = buildProceduralShellWindscreen(*pc->exterior.shell.glass, pc->exterior.shell, procGlassRel, yMin_, height_, wm);
+        }
+      }
+
+      if (built && wm.pos.size() >= 60 && wm.idx.size() >= 30) {
+        // Offset outward 2.5 mm along smooth unit normals to avoid z-fighting with the actual glass surface.
+        const size_t nv = wm.pos.size() / 3;
+        auto geo = make<BufferGeometry>();
+        std::vector<float> p2 = wm.pos;
+        if (wm.nor.size() == wm.pos.size()) {
+          for (size_t i = 0; i < nv; ++i) {
+            p2[i * 3 + 0] += wm.nor[i * 3 + 0] * 0.0025f;
+            p2[i * 3 + 1] += wm.nor[i * 3 + 1] * 0.0025f;
+            p2[i * 3 + 2] += wm.nor[i * 3 + 2] * 0.0025f;
+          }
+        }
+        AttrPtr posAttr = attr(std::move(p2), 3);
+        posAttr->setDynamic();
+        AttrPtr norAttr = attr(std::move(wm.nor), 3);
+        norAttr->setDynamic();
+        geo->setAttribute("position", posAttr);
+        geo->setAttribute("normal", norAttr);
+        if (wm.uv.size() == nv * 2) geo->setAttribute("uv", attr(std::move(wm.uv), 2));
+        geo->setIndex(std::move(wm.idx));
+        geo->computeBoundingSphere();
+
+        auto crackMesh = make<Mesh>(geo, crackMat_);
+        crackMesh->name = "damage:windscreenCrack";
+        crackMesh->renderOrder = 5;
+        crackMesh->visible = crackOverlay_ ? crackOverlay_->visible : false;
+        // Replace the flat fallback plane cleanly with the conformal 3D mesh in the same parent.
+        if (crackOverlay_) {
+          Object3D* parent = crackOverlay_->parent;
+          if (parent) {
+            parent->remove(crackOverlay_);
+            parent->add(crackMesh);
+          } else {
+            root->add(crackMesh);
+          }
+        } else {
+          root->add(crackMesh);
+        }
+        crackOverlay_ = crackMesh;
+
+        // Register conformal windscreen mesh in `tracks_` so it buckles and ripples in 3D with the cowl & A-pillars!
+        MeshTrack tr;
+        tr.mesh = crackMesh;
+        tr.geom = geo;
+        tr.restPos = posAttr->clone();
+        tr.restNor = norAttr->clone();
+        tr.toRoot.identity();
+        tr.fromRoot.identity();
+        tr.skinScale = 1.0;
+        tr.allowScuff = false;
+        tr.rigidEngineCore = false;
+        tr.isHood = false;
+        tr.isHoodInner = false;
+        tr.isDoorInner = false;
+        tr.isTuning = false;
+        tr.isFenderFlare = false;
+        tr.isWindscreen = true;
+        tr.hasFrontBumperIsland = false;
+        tr.hasRearBumperIsland = false;
+        tr.islandTag.assign(nv, 0);
+        tr.restRoot.resize(nv);
+        for (size_t i = 0; i < nv; ++i) {
+          tr.restRoot[i].set(posAttr->getX(i), posAttr->getY(i), posAttr->getZ(i));
+        }
+        tr.binds.resize(nv);
+        for (size_t i = 0; i < nv; ++i) {
+          const Vector3& r = tr.restRoot[i];
+          std::array<double, 4> bestD = {1e18, 1e18, 1e18, 1e18};
+          std::array<uint8_t, 4> bestN = {0, 0, 0, 0};
+          for (int n = 0; n < JB_NODE_COUNT; n++) {
+            const JBeamNode& jn = jNodes[static_cast<size_t>(n)];
+            const double dx = r.x - jn.restPos.x;
+            const double dy = r.y - jn.restPos.y;
+            const double dz = r.z - jn.restPos.z;
+            double dSq = dx * dx + dy * dy + dz * dz;
+            // Favour the cowl & A-pillar roof header cage nodes that actually carry the windscreen frame.
+            if (n == JB_COWL_L || n == JB_COWL_C || n == JB_COWL_R ||
+                n == JB_ROOF_A_L || n == JB_ROOF_A_C || n == JB_ROOF_A_R) {
+              dSq *= 0.35;
+            } else {
+              dSq *= 2.5;
+            }
+            if (dSq < bestD[3]) {
+              int slot = 3;
+              while (slot > 0 && dSq < bestD[static_cast<size_t>(slot - 1)]) {
+                bestD[static_cast<size_t>(slot)] = bestD[static_cast<size_t>(slot - 1)];
+                bestN[static_cast<size_t>(slot)] = bestN[static_cast<size_t>(slot - 1)];
+                slot--;
+              }
+              bestD[static_cast<size_t>(slot)] = dSq;
+              bestN[static_cast<size_t>(slot)] = static_cast<uint8_t>(n);
+            }
+          }
+          double wSum = 0.0;
+          std::array<double, 4> ws{};
+          for (int k = 0; k < 4; k++) {
+            ws[static_cast<size_t>(k)] = 1.0 / std::pow(bestD[static_cast<size_t>(k)] + 0.068, 1.5);
+            wSum += ws[static_cast<size_t>(k)];
+          }
+          const double invSum = (wSum > 1e-12) ? (1.0 / wSum) : 0.25;
+          tr.binds[i].node = bestN;
+          for (int k = 0; k < 4; k++) {
+            tr.binds[i].w[static_cast<size_t>(k)] = static_cast<float>(ws[static_cast<size_t>(k)] * invSum);
+          }
+        }
+        tracks_.push_back(std::move(tr));
+        crackConformal_ = true;
+        crackRestPos_.set(0, 0, 0);
+        crackRestRotX_ = 0.0;
+      }
     }
   }
 }
@@ -2173,6 +3140,10 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
     nodeStrain[idx] = jNodes[idx].strain;
     maxJDisp = std::max(maxJDisp, nodeDisp[idx].length());
   }
+  // When the chassis cage is at exact factory rest, skip protective bounds clamps so
+  // frame-0 inspector restoration yields bitwise-zero vertex displacement.
+  const bool carAtRest = (maxJDisp < 1e-7 && jbeam_.cascade().hoodTentLift < 1e-7 && !jbeam_.poleEnvelope().active &&
+                          !frontBumperDangling && !frontBumperDetached && !rearBumperDangling && !rearBumperDetached);
 
   // Precompute dangling front/rear bumper hinge rotation matrices (around the surviving mount corner!)
   const PanelState& fbPanel = panels_[static_cast<size_t>(PanelSlot::FrontBumper)];
@@ -2274,7 +3245,7 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
       // Position-continuous C1 sheet-metal ripple ONLY on heavily plastically buckled outer panels
       // (zero high-frequency noise on doors, seams, or low-strain surfaces -> eliminates door sliver spikes!)
       const double baseMag = std::sqrt(dx * dx + dy * dy + dz * dz);
-      if (st > 0.24 && baseMag > 0.09 && tr.skinScale > 0.85 && !tr.isDoorInner && !tr.isHoodInner) {
+      if (st > 0.24 && baseMag > 0.09 && tr.skinScale > 0.85 && !tr.isDoorInner && !tr.isHoodInner && !tr.isWindscreen) {
         const double sAmp = std::min(1.0, (st - 0.24) * 1.35) * std::min(1.0, (baseMag - 0.09) * 3.5) * 0.0075;
         const double wave1 = std::sin(rest.x * 7.5 + rest.z * 6.5) * std::cos(rest.z * 8.2 - rest.y * 5.4);
         const double wave2 = std::cos(rest.x * 9.0 - rest.y * 6.0) * std::sin(rest.z * 8.5);
@@ -2378,7 +3349,7 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
       }
 
       // Hard windshield non-stabbing clamp for hood vertices (stays strictly ahead of cowl plane!)
-      if (tr.isHood) {
+      if (tr.isHood && !carAtRest) {
         pt.z = std::min(pt.z, tr.hoodZHinge - 0.025);
       }
 
@@ -2395,9 +3366,11 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
       if (!std::isfinite(pt.x) || !std::isfinite(pt.y) || !std::isfinite(pt.z)) {
         pt.copy(rest);
       }
-      pt.x = std::clamp(pt.x, -hw * 1.28, hw * 1.28);
-      pt.y = std::clamp(pt.y, 0.055, yMin_ + height_ + 0.72);
-      pt.z = std::clamp(pt.z, zFront_ - 0.24, zRear_ + 0.24);
+      if (!carAtRest) {
+        pt.x = std::clamp(pt.x, -hw * 1.28, hw * 1.28);
+        pt.y = std::clamp(pt.y, 0.055, yMin_ + height_ + 0.72);
+        pt.z = std::clamp(pt.z, zFront_ - 0.24, zRear_ + 0.24);
+      }
 
       const double cumDisp = pt.distanceTo(rest);
       vertDisp[i] = static_cast<float>(cumDisp);
@@ -3394,6 +4367,10 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
       panels_[static_cast<size_t>(PanelSlot::RearBumper)].stage == PanelStage::Dangling) {
     updateDeformedMeshes(false);
     updateInternalsFromJBeam();
+    if (inspectorActive_) {
+      updateJBeamCageOverlay();
+      updateInspectorHighlightBox();
+    }
   }
 
   // 4. Sync wheel camber/toe/offset, rim sparks & per-corner headlight/taillight kill/flicker
@@ -3403,6 +4380,7 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
   if (fanBlade_) fanBlade_->rotation.z = health.fanAngle;
   if (crackOverlay_ && crackMat_) {
     const double crackLvl = std::max(health.windscreenCrack, clamp01(jbeam_.cascade().maxNodeDisp * 1.15 - 0.15));
+    lastWindscreenCrack_ = crackLvl;
     const bool show = crackLvl > 0.08;
     crackOverlay_->visible = show;
     if (show) crackMat_->opacity = std::clamp(crackLvl * 0.96, 0.0, 0.96);
@@ -3711,7 +4689,754 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
   }
 }
 
+// ---------------------------------------------------------------------------
+// Stage 1 Crash Inspector API: named parts, snapshots, restore & X-ray view
+// ---------------------------------------------------------------------------
+
+std::shared_ptr<Object3D> VehicleDamageRig::internalPart(const std::string& name) const {
+  if (!internals_) return nullptr;
+  std::shared_ptr<Object3D> found;
+  auto walk = [&](auto&& self, const ObjectPtr& o) -> void {
+    if (!o || found) return;
+    if (o->name == name) {
+      found = o;
+      return;
+    }
+    for (const ObjectPtr& ch : o->children) self(self, ch);
+  };
+  walk(walk, internals_);
+  return found;
+}
+
+void VehicleDamageRig::captureJBeamState(JBeamStateSnapshot& out) const {
+  out.nodes = jbeam_.nodes();
+  const auto& srcBeams = jbeam_.beams();
+  out.beams.resize(srcBeams.size());
+  for (size_t i = 0; i < srcBeams.size(); i++) {
+    out.beams[i].a = srcBeams[i].a;
+    out.beams[i].b = srcBeams[i].b;
+    out.beams[i].curRestLen = srcBeams[i].curRestLen;
+    out.beams[i].plasticStrain = srcBeams[i].plasticStrain;
+    out.beams[i].buckled = srcBeams[i].buckled;
+    out.beams[i].broken = srcBeams[i].broken;
+  }
+  out.cascade = jbeam_.cascade();
+  out.pole = jbeam_.poleEnvelope();
+  out.peakHyperLevel = jbeam_.peakHyperLevel();
+}
+
+void VehicleDamageRig::captureDamageState(DamageRigSnapshot& out) const {
+  captureJBeamState(out.jbeam);
+  for (int i = 0; i < static_cast<int>(PanelSlot::Count); i++) {
+    const PanelState& ps = panels_[static_cast<size_t>(i)];
+    PanelStateSnapshot& dst = out.panels[static_cast<size_t>(i)];
+    dst.stage = ps.stage;
+    dst.damage = ps.damage;
+    dst.angle = ps.angle;
+    dst.targetAngle = ps.targetAngle;
+    dst.twistRoll = ps.twistRoll;
+    dst.tornSide = ps.tornSide;
+  }
+  out.detachedWheels = detachedWheels_;
+  out.airbagDeployed = airbagDeployed_;
+  out.airbagInflate = airbagInflate_;
+  out.airbagAge = airbagAge_;
+  out.cabinCrushed = cabinCrushed_;
+  out.radiatorBurstSpawned = radiatorBurstSpawned_;
+  out.oilBurstSpawned = oilBurstSpawned_;
+  out.lastImpactSpeed = lastImpactSpeed_;
+  out.windscreenCrack = lastWindscreenCrack_;
+  out.totalVertexDisp = totalDisp_;
+  out.maxVertexDisp = maxDisp_;
+  out.length = length_;
+  out.width = width_;
+  out.height = height_;
+  out.yMin = yMin_;
+  out.zFront = zFront_;
+  out.zRear = zRear_;
+  out.hasGlbEngine = hasGlbEngine_;
+  out.fanAngle = fanBlade_ ? fanBlade_->rotation.z : 0.0;
+}
+
+void VehicleDamageRig::applyJBeamState(const JBeamStateSnapshot& snap, bool reskinMeshes) {
+  // Reset chassis solver state first so stale peakHyperLevel, in-flight waves, or sleep flags
+  // never leak across scrubbed frames, then overlay the exact recorded snapshot.
+  jbeam_.reset();
+  // Restore exact 44-node & beam state into our owned JBeamChassis instance.
+  auto& nodesMut = const_cast<std::array<JBeamNode, JB_NODE_COUNT>&>(jbeam_.nodes());
+  nodesMut = snap.nodes;
+  for (JBeamNode& nd : nodesMut) nd.force.set(0, 0, 0);
+  auto& beamsMut = const_cast<std::vector<JBeamBeam>&>(jbeam_.beams());
+  const size_t nBeams = std::min(beamsMut.size(), snap.beams.size());
+  for (size_t i = 0; i < nBeams; i++) {
+    beamsMut[i].curRestLen = snap.beams[i].curRestLen;
+    beamsMut[i].plasticStrain = snap.beams[i].plasticStrain;
+    beamsMut[i].buckled = snap.beams[i].buckled;
+    beamsMut[i].broken = snap.beams[i].broken;
+  }
+  const_cast<JBeamCascade&>(jbeam_.cascade()) = snap.cascade;
+  const_cast<JBeamChassis::PoleEnvelope&>(jbeam_.poleEnvelope()) = snap.pole;
+  // Clear any in-flight progressive waves so scrubbed frame stays rock-solid until live stepping resumes.
+  const_cast<std::vector<ActiveImpactWave>&>(jbeam_.activeWaves()).clear();
+  jbeam_.clearDirty();
+
+  if (reskinMeshes) {
+    if (inspectorMatsApplied_) restoreInspectorMaterials();
+    resetMeshBuffersForScrub();
+    if (tracks_.empty() && snap.cascade.maxNodeDisp > 1e-5) {
+      captureDeformableMeshes();
+    }
+    updateDeformedMeshes(true);
+    updateInternalsFromJBeam();
+    if (inspectorActive_) {
+      applyInspectorMaterials();
+      updateInspectorHighlightBox();
+      updateJBeamCageOverlay();
+    }
+  } else if (inspectorActive_) {
+    updateJBeamCageOverlay();
+    updateInspectorHighlightBox();
+  }
+}
+
+void VehicleDamageRig::resetMeshBuffersForScrub() {
+  // Reset per-frame scuffing & restore pristine factory vertices/normals/paints so
+  // backward scrubbing to frame 0 clears scraped bare-steel colors and material clones.
+  for (MeshTrack& tr : tracks_) {
+    auto m = tr.mesh.lock();
+    if (tr.geom) {
+      if (AttrPtr pos = tr.geom->getAttribute("position"); pos && tr.restPos && pos->length() == tr.restPos->length()) {
+        for (size_t i = 0; i < pos->length(); i++) pos->put(i, tr.restPos->at(i));
+        pos->needsUpdate();
+      }
+      if (AttrPtr nor = tr.geom->getAttribute("normal"); nor && tr.restNor && nor->length() == tr.restNor->length()) {
+        for (size_t i = 0; i < nor->length(); i++) nor->put(i, tr.restNor->at(i));
+        nor->needsUpdate();
+      }
+      if (tr.scuffReady) {
+        if (tr.hadOrigColor && tr.restCol) {
+          if (AttrPtr col = tr.geom->getAttribute("color"); col && col->length() == tr.restCol->length()) {
+            for (size_t i = 0; i < col->length(); i++) col->put(i, tr.restCol->at(i));
+            col->needsUpdate();
+          }
+        } else {
+          tr.geom->deleteAttribute("color");
+        }
+        tr.geom->computeBoundingSphere();
+      }
+    }
+    if (m && tr.scuffReady) {
+      if (tr.origMat) m->material = tr.origMat;
+      if (!tr.origMats.empty()) m->materials = tr.origMats;
+    }
+    tr.scuffReady = false;
+  }
+}
+
+void VehicleDamageRig::applyDamageState(const DamageRigSnapshot& snap, bool reskinMeshes) {
+  // Restore dimensions & GLB engine flag if unchanged; keep bound dims if snapshot matches current vehicle.
+  if (snap.length > 0.1) length_ = snap.length;
+  if (snap.width > 0.1) width_ = snap.width;
+  if (snap.height > 0.1) height_ = snap.height;
+  yMin_ = snap.yMin;
+  zFront_ = snap.zFront;
+  zRear_ = snap.zRear;
+  hasGlbEngine_ = snap.hasGlbEngine;
+
+  applyJBeamState(snap.jbeam, false);
+
+  // Restore 10 panels' lifecycle states
+  for (int i = 0; i < static_cast<int>(PanelSlot::Count); i++) {
+    PanelState& ps = panels_[static_cast<size_t>(i)];
+    const PanelStateSnapshot& src = snap.panels[static_cast<size_t>(i)];
+    ps.stage = src.stage;
+    ps.damage = src.damage;
+    ps.angle = src.angle;
+    ps.targetAngle = src.targetAngle;
+    ps.twistRoll = src.twistRoll;
+    ps.tornSide = src.tornSide;
+    ps.angVel = 0.0;
+    ps.sparkAccum = 0.0;
+  }
+  detachedWheels_ = snap.detachedWheels;
+  airbagDeployed_ = snap.airbagDeployed;
+  airbagInflate_ = snap.airbagInflate;
+  airbagAge_ = snap.airbagAge;
+  if (cabinCrushed_ != snap.cabinCrushed) {
+    cabinCrushed_ = snap.cabinCrushed;
+    if (target_) target_->setCrewCrushed(cabinCrushed_);
+  }
+  radiatorBurstSpawned_ = snap.radiatorBurstSpawned;
+  oilBurstSpawned_ = snap.oilBurstSpawned;
+  lastImpactSpeed_ = snap.lastImpactSpeed;
+  lastWindscreenCrack_ = snap.windscreenCrack;
+  totalDisp_ = snap.totalVertexDisp;
+  maxDisp_ = snap.maxVertexDisp;
+  if (fanBlade_) fanBlade_->rotation.z = snap.fanAngle;
+
+  // Restore airbag visual state
+  if (airbagGroup_) {
+    const bool showBag = airbagDeployed_ && !cabinCrushed_;
+    airbagGroup_->visible = showBag;
+    const double infl = (airbagInflate_ > 0.01) ? airbagInflate_ : 0.96;
+    airbagGroup_->scale.set(infl, infl * (1.0 - std::min(0.06, airbagAge_ * 0.03)), infl);
+  }
+
+  // Restore windscreen crack overlay
+  if (crackOverlay_ && crackMat_) {
+    const double crackLvl = std::max(snap.windscreenCrack, clamp01(jbeam_.cascade().maxNodeDisp * 1.15 - 0.15));
+    const bool show = crackLvl > 0.08;
+    crackOverlay_->visible = show;
+    if (show) crackMat_->opacity = std::clamp(crackLvl * 0.96, 0.0, 0.96);
+  }
+
+  // Restore GLB rig panels, hinges, mirrors, wheels & corner lamps from snapshot
+  if (ExpVehicleRig* rig = resolveExpRig(); rig && rig->active()) {
+    rig->clearDamage();
+    if (panels_[static_cast<size_t>(PanelSlot::Hood)].stage == PanelStage::Detached) rig->setPartDetached("hood", true);
+    if (panels_[static_cast<size_t>(PanelSlot::Trunk)].stage == PanelStage::Detached) rig->setPartDetached("trunk", true);
+    if (panels_[static_cast<size_t>(PanelSlot::DoorFL)].stage == PanelStage::Detached) rig->setPartDetached("door_fl", true);
+    if (panels_[static_cast<size_t>(PanelSlot::DoorFR)].stage == PanelStage::Detached) rig->setPartDetached("door_fr", true);
+    if (panels_[static_cast<size_t>(PanelSlot::DoorRL)].stage == PanelStage::Detached) rig->setPartDetached("door_rl", true);
+    if (panels_[static_cast<size_t>(PanelSlot::DoorRR)].stage == PanelStage::Detached) rig->setPartDetached("door_rr", true);
+    const PanelState& hp = panels_[static_cast<size_t>(PanelSlot::Hood)];
+    if (hp.stage == PanelStage::Dangling) rig->setPanelHingeOffset("hood", hp.angle, hp.twistRoll * 0.25, hp.twistRoll, Vector3(0.0, hp.angle * 0.04, 0.0));
+    const PanelState& tp = panels_[static_cast<size_t>(PanelSlot::Trunk)];
+    if (tp.stage == PanelStage::Dangling) rig->setPanelHingeOffset("trunk", -tp.angle, 0.0, 0.0, Vector3(0, 0, 0));
+    struct DoorRef { PanelSlot slot; const char* glb; double side; };
+    const DoorRef doorRefs[4] = {
+        {PanelSlot::DoorFL, "door_fl", -1.0},
+        {PanelSlot::DoorFR, "door_fr", +1.0},
+        {PanelSlot::DoorRL, "door_rl", -1.0},
+        {PanelSlot::DoorRR, "door_rr", +1.0},
+    };
+    for (const DoorRef& dr : doorRefs) {
+      const PanelState& dp = panels_[static_cast<size_t>(dr.slot)];
+      if (dp.stage == PanelStage::Dangling) {
+        rig->setPanelHingeOffset(dr.glb, 0.0, dr.side * dp.angle, -dr.side * dp.angle * 0.12, Vector3(0.0, -dp.angle * 0.03, 0.0));
+      }
+    }
+    const PanelState& ml = panels_[static_cast<size_t>(PanelSlot::MirrorL)];
+    if (ml.stage == PanelStage::Detached) rig->setMirrorDamage(true, false, true, 0.0);
+    else if (ml.stage == PanelStage::Dangling) rig->setMirrorDamage(true, true, false, ml.angle - ml.targetAngle);
+    const PanelState& mr = panels_[static_cast<size_t>(PanelSlot::MirrorR)];
+    if (mr.stage == PanelStage::Detached) rig->setMirrorDamage(false, false, true, 0.0);
+    else if (mr.stage == PanelStage::Dangling) rig->setMirrorDamage(false, true, false, mr.angle - mr.targetAngle);
+
+    // Restore wheels, corner lamps & lamp offsets from cascade & detachedWheels
+    const JBeamCascade& cas = jbeam_.cascade();
+    const int lampNodes[4] = {JB_F_CORE_L, JB_F_CORE_R, JB_TRUNK_L, JB_TRUNK_R};
+    for (int i = 0; i < 4; i++) {
+      const size_t idx = static_cast<size_t>(i);
+      const bool wDet = detachedWheels_[idx] || cas.wheelSheared[idx];
+      rig->setWheelDamage(i, wDet, cas.wheelCamberRad[idx], cas.wheelToeRad[idx], cas.wheelOffsetY[idx]);
+      const bool killed = (cas.lampState[idx] == LampDamageState::Killed);
+      rig->setCornerLampDamage(i, killed, cas.lampIntensity[idx]);
+      rig->setCornerLampOffset(i, jbeam_.nodeDisplacement(lampNodes[i]));
+    }
+  } else if (auto* pc = dynamic_cast<PlayerCar*>(target_)) {
+    const JBeamCascade& cas = jbeam_.cascade();
+    for (int i = 0; i < 4; i++) {
+      const size_t idx = static_cast<size_t>(i);
+      if (idx < pc->exterior.wheels.size() && pc->exterior.wheels[idx]) {
+        pc->exterior.wheels[idx]->visible = !(detachedWheels_[idx] || cas.wheelSheared[idx]);
+        pc->exterior.wheels[idx]->rotation.z = cas.wheelCamberRad[idx];
+        pc->exterior.wheels[idx]->rotation.y = cas.wheelToeRad[idx];
+      }
+    }
+  }
+
+  if (reskinMeshes) {
+    if (inspectorMatsApplied_) restoreInspectorMaterials();
+    resetMeshBuffersForScrub();
+    if (tracks_.empty() && (snap.jbeam.cascade.maxNodeDisp > 1e-5 ||
+                            snap.panels[static_cast<size_t>(PanelSlot::FrontBumper)].stage != PanelStage::Intact)) {
+      captureDeformableMeshes();
+    }
+    updateDeformedMeshes(true);
+    updateInternalsFromJBeam();
+    if (airbagGroup_) {
+      const bool showBag = airbagDeployed_ && !cabinCrushed_;
+      airbagGroup_->visible = showBag;
+      const double infl = (airbagInflate_ > 0.01) ? airbagInflate_ : 0.96;
+      airbagGroup_->scale.set(infl, infl * (1.0 - std::min(0.06, airbagAge_ * 0.03)), infl);
+    }
+    if (inspectorActive_) {
+      applyInspectorMaterials();
+      updateInspectorHighlightBox();
+      updateJBeamCageOverlay();
+    }
+  } else if (inspectorActive_) {
+    updateInspectorHighlightBox();
+    updateJBeamCageOverlay();
+  }
+}
+
+void VehicleDamageRig::restoreInspectorMaterials() {
+  for (InspectorMatSwap& sw : inspectorMatSwaps_) {
+    if (auto m = sw.mesh.lock()) {
+      if (sw.origMat) m->material = sw.origMat;
+      if (!sw.origMats.empty()) m->materials = sw.origMats;
+    }
+  }
+  inspectorMatSwaps_.clear();
+  inspectorHighlightMats_.clear();
+  inspectorMatsApplied_ = false;
+}
+
+bool VehicleDamageRig::isInspectorHighlightMesh(const std::shared_ptr<Object3D>& obj) const {
+  if (!obj || obj->type != ObjectType::Mesh) return false;
+  if (inspectorFocus_ == CrashComponentId::WholeCar) return false;
+  auto ancestorIs = [](const Object3D* o, const std::shared_ptr<Group>& group) {
+    if (!group) return false;
+    for (const Object3D* cur = o; cur; cur = cur->parent)
+      if (cur == group.get()) return true;
+    return false;
+  };
+  auto anyAncestorName = [](const Object3D* o, std::initializer_list<const char*> keys) {
+    for (const Object3D* cur = o; cur; cur = cur->parent) {
+      const std::string lo = lowerStr(cur->name);
+      for (const char* k : keys)
+        if (lo.find(k) != std::string::npos) return true;
+    }
+    return false;
+  };
+  const std::string lo = lowerStr(obj->name);
+  auto ancestorMatchesAny = [&](std::initializer_list<const char*> keys) { return anyAncestorName(obj.get(), keys); };
+  switch (inspectorFocus_) {
+    case CrashComponentId::Radiator:
+      return lo == "damage:radiator" || lo == "damage:radiatorfan" || obj == radMesh_ || ancestorIs(obj.get(), fanBlade_);
+    case CrashComponentId::Engine:
+      return lo == "damage:engineblock" || lo == "damage:valvecover" || obj == engineMesh_ || obj == valveCoverMesh_ ||
+             (lo.find("engine_") != std::string::npos && lo.find("enginehood") == std::string::npos &&
+              lo.find("enginelid") == std::string::npos) ||
+             ancestorMatchesAny({"camshaft_", "crankshaft_", "piston_", "engine_19tdi", "engine_19"}) ||
+             lo.find("engine_cover") != std::string::npos || lo == "model_coolant_g12" ||
+             lo == "model_tank_translucent" || lo == "model_dipstick_orange" ||
+             lo == "model_exhaust_cast_iron" || lo == "model_engine_cover_tdi";
+    case CrashComponentId::FrontBumper:
+      return ancestorMatchesAny({"frontbumper", "front_bumper", "front_license_plate", "front_license_plate_pivot"}) ||
+             lo == "damage:frontbeam" || obj == frontBeamMesh_;
+    case CrashComponentId::Hood:
+      return (ancestorMatchesAny({"hood", "bonnet"}) && lo.find("gasstrut") == std::string::npos) ||
+             lo.find("hood_outer") != std::string::npos || lo.find("hood_inner") != std::string::npos;
+    case CrashComponentId::FrameRails:
+      return lo == "damage:raill" || lo == "damage:railr" || lo == "damage:frontbeam" ||
+             lo == "damage:crashboxl" || lo == "damage:crashboxr" || lo == "damage:rearbeam" ||
+             obj == railLMesh_ || obj == railRMesh_ || obj == frontBeamMesh_ || obj == crashBoxLMesh_ ||
+             obj == crashBoxRMesh_ || obj == rearBeamMesh_;
+    case CrashComponentId::FrontLeftFender:
+      return ancestorMatchesAny({"fender_fl", "fender_l", "wing_fl", "wing_l", "fender_front_l", "wing_front_l"});
+    case CrashComponentId::FrontRightFender:
+      return ancestorMatchesAny({"fender_fr", "fender_r", "wing_fr", "wing_r", "fender_front_r", "wing_front_r"});
+    case CrashComponentId::Doors:
+      return ancestorMatchesAny({"door_fl", "door_fr", "door_rl", "door_rr", "doorcard"});
+    case CrashComponentId::Roof:
+      return ancestorMatchesAny({"roof_solid", "roof_interior", "roof_panel", "headliner", "sunroof"});
+    case CrashComponentId::Trunk:
+      return ancestorMatchesAny({"trunk_lid", "trunklid", "trunk_lid_pivot", "tailgate", "boot_pivot", "boot_lid"});
+    case CrashComponentId::RearBumper:
+      return ancestorMatchesAny({"rearbumper", "rear_bumper", "rear_license_plate"}) || obj == rearBeamMesh_;
+    case CrashComponentId::Windscreen:
+      return obj == crackOverlay_ || ancestorMatchesAny({"windshield", "windscreen", "front_glass", "frontwindow"});
+    case CrashComponentId::SuspensionWheels:
+      return obj == armMeshes_[0] || obj == armMeshes_[1] || obj == armMeshes_[2] || obj == armMeshes_[3] ||
+             obj == strutMeshes_[0] || obj == strutMeshes_[1] || obj == strutMeshes_[2] || obj == strutMeshes_[3] ||
+             lo.rfind("damage:arm_", 0) == 0 || lo.rfind("damage:strut_", 0) == 0;
+    case CrashComponentId::Airbag:
+      return ancestorIs(obj.get(), airbagGroup_) || ancestorMatchesAny({"driverairbag", "airbag"});
+    case CrashComponentId::WholeCar:
+    default:
+      return false;
+  }
+}
+
+std::vector<std::shared_ptr<Mesh>> VehicleDamageRig::highlightedMeshes() const {
+  std::vector<std::shared_ptr<Mesh>> out;
+  auto root = targetRoot_.lock();
+  if (!root) return out;
+  root->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    auto sp = std::dynamic_pointer_cast<Mesh>(o.shared_from_this());
+    if (sp && isInspectorHighlightMesh(sp)) out.push_back(sp);
+  });
+  return out;
+}
+
+void VehicleDamageRig::applyInspectorMaterials() {
+  if (inspectorMatsApplied_) restoreInspectorMaterials();
+  auto root = targetRoot_.lock();
+  if (!root) return;
+
+  // Build helper map to classify meshes by traversal from root, tracking whether inside internals_ or excluded overlays.
+  std::unordered_map<const Object3D*, bool> isInternalMap;
+  std::unordered_map<const Object3D*, bool> isWheelMap;
+  auto collectMarks = [&](auto&& self, const ObjectPtr& o, bool inInternal, bool inWheel) -> void {
+    if (!o) return;
+    const std::string lo = lowerStr(o->name);
+    const bool nowInternal = inInternal || o == internals_ || lo.find("damage:internals") != std::string::npos;
+    const bool nowWheel = inWheel || lo.find("wheel") != std::string::npos || lo.find("tire") != std::string::npos ||
+                          lo.find("tyre") != std::string::npos;
+    isInternalMap[o.get()] = nowInternal;
+    isWheelMap[o.get()] = nowWheel;
+    for (const ObjectPtr& ch : o->children) self(self, ch, nowInternal, nowWheel);
+  };
+  collectMarks(collectMarks, root, false, false);
+
+  // Traverse all meshes under the vehicle root (if GLB holder exists, include it).
+  std::unordered_map<const Material*, MaterialPtr> sharedClones;
+  std::unordered_map<const Material*, MaterialPtr> highlightCloneMap;
+
+  auto isSkippedOverlay = [&](const std::shared_ptr<Object3D>& obj) {
+    if (!obj) return true;
+    if (obj == inspectorJBeamCage_ || obj == inspectorHighlightBox_ || obj == crackOverlay_ || obj == airbagGroup_) return true;
+    const std::string lo = lowerStr(obj->name);
+    if (lo.rfind("damage:jbeam", 0) == 0 || lo.rfind("damage:focusbox", 0) == 0 ||
+        lo.rfind("damage:worldfx", 0) == 0 || lo.rfind("damage:windscreenCrack", 0) == 0)
+      return true;
+    return false;
+  };
+
+  // Damage tint color (emerald green -> amber -> crimson red) based on live component integrity.
+  const double integ = std::clamp(inspectorIntegrity_, 0.0, 1.0);
+  Color tintColor;
+  if (integ > 0.5) {
+    const double t = (1.0 - integ) / 0.5;  // 0 intact -> 1 mid
+    tintColor.setRGB(0.08 + 0.88 * t, 0.86 - 0.38 * t, 0.22 + 0.02 * t);
+  } else {
+    const double t = 1.0 - integ / 0.5;     // 0 mid -> 1 critical
+    tintColor.setRGB(0.96 - 0.12 * t, 0.48 - 0.38 * t, 0.08 + 0.02 * t);
+  }
+
+  auto cloneMaterialSafe = [&](const MaterialPtr& src) -> MaterialPtr {
+    if (!src) return nullptr;
+    auto it = sharedClones.find(src.get());
+    if (it != sharedClones.end()) return it->second;
+    MaterialPtr c = src->clone();
+    c->patch = src->patch;
+    sharedClones.emplace(src.get(), c);
+    return c;
+  };
+
+  std::function<void(const ObjectPtr&)> walk = [&](const ObjectPtr& o) {
+    if (!o) return;
+    if (isSkippedOverlay(o)) return;
+    if (o->type == ObjectType::Mesh) {
+      auto mesh = std::static_pointer_cast<Mesh>(o);
+      if (!mesh) return;
+      const bool internal = isInternalMap[o.get()];
+      const bool wheel = isWheelMap[o.get()];
+      const bool highlighted = isInspectorHighlightMesh(mesh);
+      const bool isBodyShell = !internal && !wheel;
+      const bool xrayThis = inspectorXrayShell_ && isBodyShell && !highlighted;
+
+      if (!highlighted && !xrayThis) return;
+      if (!mesh->material && mesh->materials.empty()) return;
+
+      if (highlighted && mesh->material) {
+        // Highlight: clone material (deduped) and tint with live damage color emissive.
+        auto itH = highlightCloneMap.find(mesh->material.get());
+        MaterialPtr hc;
+        if (itH != highlightCloneMap.end()) {
+          hc = itH->second;
+        } else {
+          hc = cloneMaterialSafe(mesh->material);
+          if (hc) {
+            hc->emissive.copy(tintColor);
+            hc->emissiveIntensity = 0.72;
+            hc->color.lerp(tintColor, 0.35);
+            hc->needsUpdate();
+            InspectorHighlightMat hm;
+            hm.mat = hc;
+            hm.origColor.copy(mesh->material->color);
+            hm.origEmissive.copy(mesh->material->emissive);
+            hm.origEmissiveIntensity = mesh->material->emissiveIntensity;
+            inspectorHighlightMats_.push_back(hm);
+            highlightCloneMap[mesh->material.get()] = hc;
+          } else {
+            hc = mesh->material;
+          }
+        }
+        if (hc && mesh->material != hc) {
+          InspectorMatSwap sw;
+          sw.mesh = mesh;
+          sw.origMat = mesh->material;
+          sw.origMats = mesh->materials;
+          inspectorMatSwaps_.push_back(sw);
+          mesh->material = hc;
+        }
+      } else if (xrayThis) {
+        // X-ray ghost shell: translucent outer body panels.
+        if (mesh->material) {
+          MaterialPtr gc = cloneMaterialSafe(mesh->material);
+          if (gc) {
+            gc->transparent = true;
+            gc->opacity = 0.18;
+            gc->depthWrite = false;
+            gc->needsUpdate();
+            InspectorMatSwap sw;
+            sw.mesh = mesh;
+            sw.origMat = mesh->material;
+            sw.origMats = mesh->materials;
+            inspectorMatSwaps_.push_back(sw);
+            mesh->material = gc;
+          }
+        } else if (!mesh->materials.empty()) {
+          std::vector<MaterialPtr> clonedList;
+          clonedList.reserve(mesh->materials.size());
+          for (const MaterialPtr& gm : mesh->materials) {
+            MaterialPtr gc = cloneMaterialSafe(gm);
+            if (gc) {
+              gc->transparent = true;
+              gc->opacity = 0.18;
+              gc->depthWrite = false;
+              gc->needsUpdate();
+            }
+            clonedList.push_back(gc ? gc : gm);
+          }
+          InspectorMatSwap sw;
+          sw.mesh = mesh;
+          sw.origMat = mesh->material;
+          sw.origMats = mesh->materials;
+          inspectorMatSwaps_.push_back(sw);
+          mesh->materials = std::move(clonedList);
+        }
+      }
+    }
+    for (const ObjectPtr& ch : o->children) walk(ch);
+  };
+  walk(root);
+  inspectorMatsApplied_ = true;
+}
+
+void VehicleDamageRig::setInspectorHighlight(double integrity01) {
+  inspectorIntegrity_ = std::clamp(integrity01, 0.0, 1.0);
+  Color tintColor;
+  if (inspectorIntegrity_ > 0.5) {
+    const double t = (1.0 - inspectorIntegrity_) / 0.5;
+    tintColor.setRGB(0.08 + 0.88 * t, 0.86 - 0.38 * t, 0.22 + 0.02 * t);
+  } else {
+    const double t = 1.0 - inspectorIntegrity_ / 0.5;
+    tintColor.setRGB(0.96 - 0.12 * t, 0.48 - 0.38 * t, 0.08 + 0.02 * t);
+  }
+  for (InspectorHighlightMat& hm : inspectorHighlightMats_) {
+    if (!hm.mat) continue;
+    hm.mat->emissive.copy(tintColor);
+    hm.mat->color.copy(hm.origColor).lerp(tintColor, 0.38);
+    hm.mat->needsUpdate();
+  }
+  if (inspectorHighlightBoxMat_) {
+    inspectorHighlightBoxMat_->color.copy(tintColor);
+    inspectorHighlightBoxMat_->needsUpdate();
+  }
+}
+
+void VehicleDamageRig::buildJBeamCageOverlay() {
+  auto root = targetRoot_.lock();
+  if (!root) return;
+  if (!inspectorJBeamCage_) {
+    const size_t nBeams = jbeam_.beams().size();
+    std::vector<float> pos(nBeams * 6, 0.0f);
+    std::vector<float> col(nBeams * 6, 0.0f);
+    auto geo = make<BufferGeometry>();
+    AttrPtr posAttr = attr(std::move(pos), 3);
+    posAttr->setDynamic();
+    AttrPtr colAttr = attr(std::move(col), 3);
+    colAttr->setDynamic();
+    geo->setAttribute("position", posAttr);
+    geo->setAttribute("color", colAttr);
+    geo->computeBoundingSphere();
+    inspectorCageMat_ = lineBasic({.color = Color(0xffffff),
+                                   .vertexColors = true,
+                                   .transparent = true,
+                                   .opacity = 0.95,
+                                   .depthWrite = false,
+                                   .depthTest = false});
+    inspectorCageMat_->name = "damage:jbeamCageMat";
+    inspectorJBeamCage_ = make<LineSegments>(geo, inspectorCageMat_);
+    inspectorJBeamCage_->name = "damage:jbeamCage";
+    inspectorJBeamCage_->frustumCulled = false;
+    inspectorJBeamCage_->renderOrder = 9;
+    inspectorJBeamCage_->visible = false;
+  }
+  if (!inspectorJBeamCage_->parent) root->add(inspectorJBeamCage_);
+}
+
+void VehicleDamageRig::updateJBeamCageOverlay() {
+  if (!inspectorJBeamCage_ || !inspectorJBeamCage_->geometry) return;
+  auto root = targetRoot_.lock();
+  if (!root) return;
+  root->updateMatrixWorld(true);
+  const Matrix4 invRoot = root->matrixWorld.clone().invert();
+
+  // Account for ExpVehicleRig holder scale/offset: our cage nodes are in car-local coordinates (same frame as JBeam).
+  AttrPtr posAttr = inspectorJBeamCage_->geometry->getAttribute("position");
+  AttrPtr colAttr = inspectorJBeamCage_->geometry->getAttribute("color");
+  const auto& nodes = jbeam_.nodes();
+  const auto& beams = jbeam_.beams();
+  if (!posAttr || !colAttr) return;
+  const size_t nBeams = std::min(beams.size(), posAttr->count() / 2);
+  if (posAttr->count() != nBeams * 2) {
+    std::vector<float> p(nBeams * 6, 0.0f);
+    std::vector<float> c(nBeams * 6, 0.0f);
+    posAttr = attr(std::move(p), 3);
+    posAttr->setDynamic();
+    colAttr = attr(std::move(c), 3);
+    colAttr->setDynamic();
+    inspectorJBeamCage_->geometry->setAttribute("position", posAttr);
+    inspectorJBeamCage_->geometry->setAttribute("color", colAttr);
+  }
+  auto stressColor = [](const JBeamBeam& bm, double dist, double& r, double& g, double& bl) {
+    if (bm.broken) {
+      r = 1.0; g = 0.08; bl = 0.08;  // bright red = broken
+      return;
+    }
+    if (bm.buckled) {
+      r = 1.0; g = 0.42; bl = 0.05;  // orange = buckled
+      return;
+    }
+    const double strain = std::abs(dist - bm.restLen) / std::max(1e-4, bm.restLen);
+    const double yieldStrain = bm.stiffness > 1e-3 ? (bm.yieldForce / std::max(1.0, bm.stiffness * bm.restLen)) : 0.04;
+    if (strain > yieldStrain * 0.85 || bm.plasticStrain > 0.015) {
+      r = 0.96; g = 0.88; bl = 0.12;  // yellow = yielding
+      return;
+    }
+    r = 0.16; g = 0.88; bl = 0.34;  // green = intact
+  };
+
+  for (size_t i = 0; i < nBeams; i++) {
+    const JBeamBeam& bm = beams[i];
+    const int ia = std::clamp(bm.a, 0, JB_NODE_COUNT - 1);
+    const int ib = std::clamp(bm.b, 0, JB_NODE_COUNT - 1);
+    const Vector3 pa = nodes[static_cast<size_t>(ia)].pos;
+    const Vector3 pb = nodes[static_cast<size_t>(ib)].pos;
+    posAttr->setXYZ(i * 2, pa.x, pa.y, pa.z);
+    posAttr->setXYZ(i * 2 + 1, pb.x, pb.y, pb.z);
+    const double dist = pa.distanceTo(pb);
+    double r = 0.16, g = 0.88, bl = 0.34;
+    stressColor(bm, dist, r, g, bl);
+    colAttr->setXYZ(i * 2, r, g, bl);
+    colAttr->setXYZ(i * 2 + 1, r, g, bl);
+  }
+  posAttr->needsUpdate();
+  colAttr->needsUpdate();
+  inspectorJBeamCage_->geometry->computeBoundingSphere();
+  (void)invRoot;
+}
+
+void VehicleDamageRig::updateInspectorHighlightBox() {
+  auto root = targetRoot_.lock();
+  if (!root) return;
+  if (!inspectorHighlightBox_) {
+    auto geo = make<BufferGeometry>();
+    std::vector<float> pts(24 * 3, 0.0f);  // 12 edges * 2 verts
+    AttrPtr pa = attr(std::move(pts), 3);
+    pa->setDynamic();
+    geo->setAttribute("position", pa);
+    geo->computeBoundingSphere();
+    inspectorHighlightBoxMat_ = lineBasic({.color = Color(0x34d97b),
+                                           .transparent = true,
+                                           .opacity = 0.95,
+                                           .depthWrite = false,
+                                           .depthTest = false});
+    inspectorHighlightBoxMat_->name = "damage:focusBoxMat";
+    inspectorHighlightBox_ = make<LineSegments>(geo, inspectorHighlightBoxMat_);
+    inspectorHighlightBox_->name = "damage:focusBox";
+    inspectorHighlightBox_->frustumCulled = false;
+    inspectorHighlightBox_->renderOrder = 10;
+    inspectorHighlightBox_->visible = false;
+  }
+  if (!inspectorHighlightBox_->parent) root->add(inspectorHighlightBox_);
+  if (!inspectorActive_ || inspectorFocus_ == CrashComponentId::WholeCar) {
+    inspectorHighlightBox_->visible = false;
+    return;
+  }
+  // Compute AABB of the focused component's highlighted meshes in root-local space.
+  auto meshes = highlightedMeshes();
+  root->updateMatrixWorld(true);
+  const Matrix4 invRoot = root->matrixWorld.clone().invert();
+  Vector3 bmin(1e9, 1e9, 1e9), bmax(-1e9, -1e9, -1e9);
+  bool any = false;
+  Vector3 v;
+  for (const auto& m : meshes) {
+    if (!m || !m->geometry) continue;
+    AttrPtr p = m->geometry->getAttribute("position");
+    if (!p || p->count() == 0) continue;
+    Matrix4 m2r;
+    m2r.multiplyMatrices(invRoot, m->matrixWorld);
+    const size_t step = std::max<size_t>(1, p->count() / 64);
+    for (size_t i = 0; i < p->count(); i += step) {
+      v.set(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(m2r);
+      if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) continue;
+      bmin.x = std::min(bmin.x, v.x); bmin.y = std::min(bmin.y, v.y); bmin.z = std::min(bmin.z, v.z);
+      bmax.x = std::max(bmax.x, v.x); bmax.y = std::max(bmax.y, v.y); bmax.z = std::max(bmax.z, v.z);
+      any = true;
+    }
+  }
+  if (!any) {
+    // Fallback: bounds from JBeam nodes relevant to component (or whole car).
+    for (int i = 0; i < JB_NODE_COUNT; i++) {
+      const Vector3& p = jbeam_.nodes()[static_cast<size_t>(i)].pos;
+      bmin.x = std::min(bmin.x, p.x); bmin.y = std::min(bmin.y, p.y); bmin.z = std::min(bmin.z, p.z);
+      bmax.x = std::max(bmax.x, p.x); bmax.y = std::max(bmax.y, p.y); bmax.z = std::max(bmax.z, p.z);
+      any = true;
+    }
+  }
+  if (!any) {
+    inspectorHighlightBox_->visible = false;
+    return;
+  }
+  const double pad = 0.05;
+  bmin.addScalar(-pad);
+  bmax.addScalar(pad);
+  const Vector3 c[8] = {
+      {bmin.x, bmin.y, bmin.z}, {bmax.x, bmin.y, bmin.z}, {bmax.x, bmax.y, bmin.z}, {bmin.x, bmax.y, bmin.z},
+      {bmin.x, bmin.y, bmax.z}, {bmax.x, bmin.y, bmax.z}, {bmax.x, bmax.y, bmax.z}, {bmin.x, bmax.y, bmax.z},
+  };
+  static constexpr int edges[12][2] = {
+      {0, 1}, {1, 2}, {2, 3}, {3, 0},  // bottom loop
+      {4, 5}, {5, 6}, {6, 7}, {7, 4},  // top loop
+      {0, 4}, {1, 5}, {2, 6}, {3, 7},  // pillars
+  };
+  AttrPtr pa = inspectorHighlightBox_->geometry->getAttribute("position");
+  if (!pa) return;
+  for (int e = 0; e < 12; e++) {
+    const Vector3& a = c[edges[e][0]];
+    const Vector3& b = c[edges[e][1]];
+    pa->setXYZ(static_cast<size_t>(e * 2), a.x, a.y, a.z);
+    pa->setXYZ(static_cast<size_t>(e * 2 + 1), b.x, b.y, b.z);
+  }
+  pa->needsUpdate();
+  inspectorHighlightBox_->geometry->computeBoundingSphere();
+  inspectorHighlightBox_->visible = true;
+}
+
+void VehicleDamageRig::setInspectorView(bool active, CrashComponentId focus, bool xrayShell, bool showJBeamCage) {
+  inspectorActive_ = active;
+  inspectorFocus_ = focus;
+  inspectorXrayShell_ = xrayShell;
+
+  if (!active) {
+    restoreInspectorMaterials();
+    if (inspectorJBeamCage_) inspectorJBeamCage_->visible = false;
+    if (inspectorHighlightBox_) inspectorHighlightBox_->visible = false;
+    inspectorXrayApplied_ = false;
+    return;
+  }
+
+  buildJBeamCageOverlay();
+  if (inspectorJBeamCage_) {
+    inspectorJBeamCage_->visible = showJBeamCage;
+    if (showJBeamCage) updateJBeamCageOverlay();
+  }
+  applyInspectorMaterials();
+  updateInspectorHighlightBox();
+  inspectorXrayApplied_ = xrayShell;
+}
+
 void VehicleDamageRig::repair() {
+  // 0. Restore any inspector material overrides & hide overlays cleanly
+  if (inspectorMatsApplied_ || inspectorActive_) setInspectorView(false);
   // 1. Restore exact factory JBeam chassis cage
   jbeam_.reset();
 

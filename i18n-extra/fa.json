@@ -886,5 +886,20 @@
   "mapExport.done": "بایگانی آفلاین آماده است: {tiles} کاشی ({size}). از تنظیمات → نقشه وارد کنید.",
   "mapExport.cancelled": "خروجی لغو شد.",
   "mapExport.failed": "خروجی ناموفق بود: {detail}",
-  "mapPack.exportHint": "نکته: می‌توانید هر منطقه آفلاین را به‌صورت فایل .tar از نقشه تمام‌صفحه خروجی بگیرید و اینجا در دسکتاپ یا Android وارد کنید."
+  "mapPack.exportHint": "نکته: می‌توانید هر منطقه آفلاین را به‌صورت فایل .tar از نقشه تمام‌صفحه خروجی بگیرید و اینجا در دسکتاپ یا Android وارد کنید.",
+  "blog": "وبلاگ",
+  "blogSub": "اخبار موتور و یادداشت‌های انتشار از Progressive Engine و DriveSim.",
+  "blogEmpty": "هنوز هیچ مقاله‌ای منتشر نشده است.",
+  "blog.backToList": "بازگشت به همهٔ نوشته‌ها",
+  "blog.minutes": "{n} دقیقه مطالعه",
+  "blog.fetchError": "بارگیری وبلاگ ممکن نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+  "blog.readMore": "مطالعهٔ مقاله",
+  "blog.new": "جدید",
+  "tunCluster": "صفحه کیلومتر",
+  "tunClusterSportR36": "اسپرت R36 (300 کیلومتر)",
+  "tunClusterDigital": "کاکپیت دیجیتال",
+  "tunClusterMotorsport": "مسابقه‌ای (9000 دور)",
+  "tunBumperSportRLine": "اسپرت R-Line",
+  "tunBumperGtAero": "GT Aero + اینترکولر",
+  "tunBumperDriftBash": "گارد دریفت"
 }

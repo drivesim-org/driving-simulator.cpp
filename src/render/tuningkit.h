@@ -13,10 +13,13 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "engine/engine.h"
+#include "platform/canvas.h"
 #include "render/emblem.h"
 #include "sim/vehicle/tuning.h"
 
@@ -46,11 +49,25 @@ class TuningKitRig {
   size_t activePartCount() const { return activeParts_; }
   const TuningSpec& current() const { return spec_; }
   const EmblemRig& emblemRig() const { return emblemRig_; }
+  /** Incremented on every rebuild(): VehicleDamageRig uses the tagged root name (`tuning:kit:<rev>`) to re-capture kit meshes. */
+  uint64_t rebuildRev() const { return rebuildRev_; }
+  /** 3.0.x: 3D instrument cluster & bumper state queries (useful for Cockpit/Garage/Tests). */
+  bool cluster3dMounted() const { return cluster3dMounted_; }
+  const std::string& mountedClusterId() const { return mountedClusterId_; }
+  size_t clusterShiftLedCount() const { return clusterShiftLeds_.size(); }
+  bool bumperMounted(bool front) const { return front ? bumperFrontMounted_ : bumperRearMounted_; }
+  const std::string& mountedBumperId(bool front) const { return front ? mountedBumperFrontId_ : mountedBumperRearId_; }
+  ObjectPtr clusterNeedle(const std::string& name) const;
+  TexturePtr clusterMfdTexture() const { return mfdTex_; }
 
  private:
   void rebuild();
   void restoreCarState(PlayerCar* target);
+  void restoreWheelWidening();
   void applyBrakeGlow();
+  /** Animate 3D cluster needles, live MFD telemetry canvas, and RPM ShiftLEDs. */
+  void updateCluster3d(const CarVisualState& s);
+  void drawClusterMfd(const CarVisualState& s);
   /** take the parts hung on the model's own pivots (the trunk lid) off them again, give the model its stock exhaust back */
   void detachPivotParts();
   /** hide a stock part of the model for a swapped one (shown again by detachPivotParts) */
@@ -64,6 +81,13 @@ class TuningKitRig {
   std::array<double, 4> wheelRestX_{0, 0, 0, 0};
   std::array<double, 4> wheelRestZ_{0, 0, 0, 0};
   std::array<double, 4> wheelRestR_{0.316, 0.316, 0.316, 0.316};
+  /** GLB wheel hub pivots visually widened for a widebody kit (stock wheels, no low-profile swap). */
+  std::array<std::weak_ptr<Group>, 4> wheelPivotNodes_{};
+  std::array<double, 4> wheelPivotRestX_{0, 0, 0, 0};
+  bool wheelPivotsShifted_ = false;
+  /** Procedural wheels pushed outward for a widebody kit. */
+  bool procWheelsShifted_ = false;
+  uint64_t rebuildRev_ = 0;
   double brakeHeat_ = 0.0;
   bool builtForExp_ = false;
   uint64_t builtExpBuildId_ = 0;
@@ -81,6 +105,29 @@ class TuningKitRig {
   bool partPending_ = false;
   /** a swapped steering wheel hangs on the model's pivot */
   bool wheelMounted_ = false;
+  /** 3.0.x: 3D GLB instrument cluster live telemetry rig */
+  bool cluster3dMounted_ = false;
+  std::string mountedClusterId_;
+  ObjectPtr cluster3dRoot_;
+  ObjectPtr needleRpm_;
+  ObjectPtr needleSpeed_;
+  ObjectPtr needleTemp_;
+  ObjectPtr needleFuel_;
+  std::vector<MaterialPtr> clusterShiftLeds_;
+  std::unique_ptr<Canvas> mfdCanvas_;
+  TexturePtr mfdTex_;
+  int mfdW_ = 0;
+  int mfdH_ = 0;
+  int lastMfdSpeed_ = -999;
+  int lastMfdRpm100_ = -999;
+  int lastMfdGear_ = -999;
+  int lastMfdFlags_ = -999;
+  /** 3.0.x: 3D GLB front/rear bumpers & dynamic paint sync */
+  bool bumperFrontMounted_ = false;
+  bool bumperRearMounted_ = false;
+  std::string mountedBumperFrontId_;
+  std::string mountedBumperRearId_;
+  std::vector<MaterialPtr> bumperPaintMats_;
 };
 
 }  // namespace fs

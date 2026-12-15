@@ -1,0 +1,74 @@
+{
+  "id": "progressive-engine-alpha-2026",
+  "slug": "progressive-engine-alpha-2026",
+  "lang": "ja",
+  "date": "2026-12-14",
+  "readTime": 3,
+  "title": "Progressive Engine 発表 — 1.0.0 Alpha は 1 月 1 日リリース",
+  "summary": "12 月末まで残りわずか 2 週間。DriveSim のエンジンは独立したプロジェクト Progressive Engine として切り出され、1 月 1 日に 1.0.0 Alpha とデモゲームをリリースします。",
+  "tags": [
+    "Progressive Engine",
+    "お知らせ",
+    "ロードマップ"
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "12 月末まで残りわずか 2 週間——そしてこの 2 週間が転機となります。この期間中、DriveSim を支えるコアエンジンをゲームから切り離し、独立したプロジェクトとして形にしていきます。"
+    },
+    {
+      "type": "paragraph",
+      "text": "そのプロジェクトの正式名称が決まりました：Progressive Engine。専用ウェブサイト progressiveengine.org と、GitHub のオープンソース組織 github.com/progressiveengine-org を公開しています。"
+    },
+    {
+      "type": "callout",
+      "variant": "highlight",
+      "title": "Progressive Engine 1.0.0 Alpha — 2027 年 1 月 1 日",
+      "text": "この 2 週間で Progressive Engine 1.0.0 Alpha を仕上げるべく全力で開発しており、1 月 1 日の一般公開を予定しています。",
+      "links": [
+        {
+          "label": "progressiveengine.org",
+          "url": "https://progressiveengine.org"
+        },
+        {
+          "label": "github.com/progressiveengine-org",
+          "url": "https://github.com/progressiveengine-org"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "初日からエンジンの実力を示すため、1 月 1 日の 1.0.0 Alpha リリースと同時に 1 本または複数のデモゲームを公開します。これらのショーケース作品は、Progressive Engine の主な強みを披露し、競合エンジンより優れている具体的な点を示します。"
+    },
+    {
+      "type": "heading",
+      "text": "次世代の開発のために設計"
+    },
+    {
+      "type": "paragraph",
+      "text": "1 月 1 日はあくまでスタートです。Progressive Engine は Alpha 以降も長期にわたり積極的に開発を続け、明確な技術ビジョンを追求します："
+    },
+    {
+      "type": "list",
+      "items": [
+        "LLM ネイティブ開発（LLM-native）：AI コーディングエージェントと人間の開発者が最大限の効率で協働できるアーキテクチャとドキュメント。",
+        "最高水準の物理演算・グラフィックス・最適化技術をエンジンコアに直接統合。",
+        "完全クロスプラットフォーム対応：Web/WebAssembly、Linux、Windows、macOS、Android。"
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "年末まで残り 2 週間。progressiveengine.org でローンチ情報を追い、github.com/progressiveengine-org のリポジトリをチェックし、1 月 1 日をカレンダーに記入しておきましょう。"
+    }
+  ],
+  "links": [
+    {
+      "label": "progressiveengine.org",
+      "url": "https://progressiveengine.org"
+    },
+    {
+      "label": "github.com/progressiveengine-org",
+      "url": "https://github.com/progressiveengine-org"
+    }
+  ]
+}

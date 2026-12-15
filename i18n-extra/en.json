@@ -886,5 +886,20 @@
   "mapExport.done": "Offline archive ready: {tiles} tiles ({size}). Import it under Settings → Map.",
   "mapExport.cancelled": "Export cancelled.",
   "mapExport.failed": "Export failed: {detail}",
-  "mapPack.exportHint": "Tip: You can also export any offline area as a .tar archive directly from the Full-Screen Map and import it here on Desktop or Android."
+  "mapPack.exportHint": "Tip: You can also export any offline area as a .tar archive directly from the Full-Screen Map and import it here on Desktop or Android.",
+  "blog": "Blog",
+  "blogSub": "Engine news and release notes from Progressive Engine and DriveSim.",
+  "blogEmpty": "No articles published yet.",
+  "blog.backToList": "Back to all posts",
+  "blog.minutes": "{n} min read",
+  "blog.fetchError": "The blog could not be loaded. Check your connection and try again.",
+  "blog.readMore": "Read article",
+  "blog.new": "NEW",
+  "tunCluster": "Instrument cluster",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Digital Cockpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

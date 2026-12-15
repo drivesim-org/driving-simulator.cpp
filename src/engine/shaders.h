@@ -52,11 +52,47 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 #include "engine/engine.h"
 
 namespace fs {
+
+/** Engine developer debug visualization modes (GLES3 / WebGL2 compatible; Off = normal rendering). */
+enum class RenderDebugMode : uint8_t {
+  Off = 0,
+  Wireframe = 1,
+  UnlitAlbedo = 2,
+  Normals = 3,
+  RoughnessMetal = 4,
+  Depth = 5,
+  Overdraw = 6,
+};
+
+/** Shader, lighting and debug-visualization flags on Renderer (all default off). */
+struct RenderDebugFlags {
+  RenderDebugMode mode = RenderDebugMode::Off;
+  bool disableNormalMaps = false;
+  bool disableFog = false;
+  bool disableShadows = false;
+  bool flatLighting = false;
+
+  bool anyActive() const {
+    return mode != RenderDebugMode::Off || disableNormalMaps || disableFog || disableShadows || flatLighting;
+  }
+
+  /** Compact bitmask unique to every active debug configuration (0 when all off). */
+  uint32_t variantBits() const {
+    if (!anyActive()) return 0u;
+    uint32_t bits = static_cast<uint32_t>(mode) & 7u;
+    if (disableNormalMaps) bits |= 8u;
+    if (disableFog) bits |= 16u;
+    if (disableShadows) bits |= 32u;
+    if (flatLighting) bits |= 64u;
+    return bits;
+  }
+};
 
 /**
  * @brief Complete shader specialization parameters for a single draw variant.
@@ -124,6 +160,8 @@ struct ShaderParams {
   const ShaderPatch* patch = nullptr;
   /** Non-owning pointer to a `MaterialType::Shader` material supplying raw `vertexShader`, `fragmentShader`, and `defines`, or `nullptr`. */
   const Material* custom = nullptr;
+  /** Debug visualization mode & shader override flags (all off by default). */
+  RenderDebugFlags debug{};
 };
 
 /**

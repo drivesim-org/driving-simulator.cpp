@@ -886,5 +886,20 @@
   "mapExport.done": "Offline arhiva spremna: {tiles} pločica ({size}). Uvezite pod Postavke → Karta.",
   "mapExport.cancelled": "Izvoz otkazan.",
   "mapExport.failed": "Izvoz nije uspio: {detail}",
-  "mapPack.exportHint": "Savjet: bilo koje offline područje možete izvesti kao .tar arhivu iz karte preko cijelog zaslona i uvesti je ovdje na Desktopu ili Androidu."
+  "mapPack.exportHint": "Savjet: bilo koje offline područje možete izvesti kao .tar arhivu iz karte preko cijelog zaslona i uvesti je ovdje na Desktopu ili Androidu.",
+  "blog": "Blog",
+  "blogSub": "Novosti o pogonu i bilješke o izdanjima od Progressive Engine i DriveSim.",
+  "blogEmpty": "Još nije objavljen nijedan članak.",
+  "blog.backToList": "Natrag na sve članke",
+  "blog.minutes": "{n} min čitanja",
+  "blog.fetchError": "Blog se nije mogao učitati. Provjerite vezu i pokušajte ponovno.",
+  "blog.readMore": "Pročitaj članak",
+  "blog.new": "NOVO",
+  "tunCluster": "Instrumentna ploča",
+  "tunClusterSportR36": "Sport R36 (300 km/h)",
+  "tunClusterDigital": "Digitalni kokpit",
+  "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
+  "tunBumperSportRLine": "Sport R-Line",
+  "tunBumperGtAero": "GT Aero + Intercooler",
+  "tunBumperDriftBash": "Drift Bash Bar"
 }

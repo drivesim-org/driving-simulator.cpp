@@ -872,6 +872,172 @@ bool trimStockExhaust(ExpVehicleRig* rig, double cutZ, std::vector<std::pair<std
   return any;
 }
 
+/**
+ * Reversible triangle trim of merged stock bumpers on `passat3bg_lod0.glb` (holder space, -Z forward, +Z rear),
+ * matching the exact verified predicates from `render_passat_parts_qa.py` so replacement OEM/custom bumpers sit
+ * with zero Z-fighting while keeping headlights, upper VW grille, taillights, exhaust pipes & trunk lid intact.
+ */
+bool trimPassatStockBumpers(ExpVehicleRig* rig, bool trimFront, bool trimRear, bool hideFrontPlate,
+                            std::vector<std::pair<std::weak_ptr<Mesh>, GeometryPtr>>& trimmedOut,
+                            std::vector<std::pair<std::weak_ptr<Object3D>, bool>>& hiddenOut) {
+  if (!rig || !rig->holder || (!trimFront && !trimRear)) return false;
+  rig->holder->updateMatrixWorld(true);
+  const Matrix4 invHolder = rig->holder->matrixWorld.clone().invert();
+  auto alreadyBackedUp = [&](const Mesh* target) {
+    for (const auto& [wm, _] : trimmedOut)
+      if (auto sp = wm.lock(); sp && sp.get() == target) return true;
+    return false;
+  };
+  bool anyTrimmed = false;
+  rig->holder->traverse([&](Object3D& o) {
+    // Skip any tuning / cluster / stock-upgrade / damage subtrees we own
+    for (const Object3D* c = &o; c && c != rig->holder.get(); c = c->parent) {
+      if (c->name.rfind("tuning:", 0) == 0 || c->name.rfind("stock_upgrade:", 0) == 0 ||
+          c->name.rfind("cluster3d:", 0) == 0 || c->name.rfind("damage:", 0) == 0) {
+        return;
+      }
+    }
+    const std::string nmLo = toLowerCopy(o.name);
+    if (trimFront && hideFrontPlate && nmLo.find("front_license_plate") != std::string::npos) {
+      hiddenOut.emplace_back(o.shared_from_this(), o.visible);
+      o.visible = false;
+      anyTrimmed = true;
+      return;
+    }
+    if (trimRear && nmLo.find("rear_pdc_sensor_polished") != std::string::npos) {
+      hiddenOut.emplace_back(o.shared_from_this(), o.visible);
+      o.visible = false;
+      anyTrimmed = true;
+      return;
+    }
+    if (o.type != ObjectType::Mesh) return;
+    auto* mesh = static_cast<Mesh*>(&o);
+    if (!mesh->material || !mesh->geometry) return;
+    const std::string mn = toLowerCopy(mesh->material->name);
+    const bool frontMat = (mn == "paint" || mn == "underbody_coating" || mn == "decal_drivesim" ||
+                           mn == "chrome" || mn == "trim_black_matte" || mn == "mirror_chrome" ||
+                           mn == "glass_headlight");
+    const bool rearMat = (mn == "paint" || mn == "trim_black_matte" || mn == "chrome" ||
+                          mn == "rubber_black" || mn == "underbody_coating" || mn == "decal_drivesim");
+    if ((!trimFront || !frontMat) && (!trimRear || !rearMat)) return;
+
+    const AttrPtr pos = mesh->geometry->position();
+    if (!pos || pos->count() == 0) return;
+    const Matrix4 rel = invHolder.clone().multiply(mesh->matrixWorld);
+    std::vector<Vector3> pts(pos->count());
+    for (size_t i = 0; i < pos->count(); i++) {
+      pts[i].set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(rel);
+    }
+
+    const AttrPtr idx = mesh->geometry->index;
+    const size_t n = idx ? idx->count() : pos->count();
+    std::vector<uint32_t> keep;
+    keep.reserve(n);
+    for (size_t t = 0; t + 2 < n; t += 3) {
+      const auto at = [&](size_t k) { return idx ? static_cast<uint32_t>(idx->getX(k)) : static_cast<uint32_t>(k); };
+      const uint32_t a = at(t), b = at(t + 1), c = at(t + 2);
+      const double gx = (pts[a].x + pts[b].x + pts[c].x) * (1.0 / 3.0);
+      const double gy = (pts[a].y + pts[b].y + pts[c].y) * (1.0 / 3.0);
+      const double gz = (pts[a].z + pts[b].z + pts[c].z) * (1.0 / 3.0);
+      const double ax = std::abs(gx);
+      bool drop = false;
+      if (trimFront && frontMat) {
+        if ((mn == "paint" || mn == "underbody_coating" || mn == "decal_drivesim") && gz < -1.90 && gy < 0.560)
+          drop = true;
+        else if (mn == "paint" && gz < -2.14 && gy >= 0.50 && gy <= 0.725 && ax > 0.25 && ax < 0.50)
+          drop = true;
+        else if (mn == "chrome" && gz < -1.92 && gy < 0.500)
+          drop = true;
+        else if (mn == "trim_black_matte" && gz < -1.90 && gy < 0.500)
+          drop = true;
+        else if ((mn == "mirror_chrome" || mn == "glass_headlight") && gz < -2.00 && gy < 0.450)
+          drop = true;
+      }
+      if (!drop && trimRear && rearMat) {
+        if (gz > 1.88 && gy < 0.572) drop = true;
+      }
+      if (!drop) keep.insert(keep.end(), {a, b, c});
+    }
+    if (keep.size() == n) return;
+    if (!alreadyBackedUp(mesh)) {
+      trimmedOut.emplace_back(std::static_pointer_cast<Mesh>(mesh->shared_from_this()), mesh->geometry);
+    }
+    GeometryPtr trimmed = mesh->geometry->clone();
+    trimmed->clearGroups();
+    trimmed->setIndex(keep);
+    mesh->geometry = trimmed;
+    anyTrimmed = true;
+  });
+  return anyTrimmed;
+}
+
+/**
+ * Reversible trim of the old baked chrome dial rings & gauge backing inside `passat3bg_lod0.glb`'s binnacle
+ * (`Cluster_Root` aperture around x=-0.36, y=0.855, z=-0.56) so sleek non-stock 3D clusters (`digital_cockpit`,
+ * `motorsport_race`) never have old stock chrome dial rings peeking through behind their ShiftLED bar.
+ */
+void trimPassatStockClusterRings(ExpVehicleRig* rig,
+                                 std::vector<std::pair<std::weak_ptr<Mesh>, GeometryPtr>>& trimmedOut) {
+  if (!rig || !rig->holder) return;
+  rig->holder->updateMatrixWorld(true);
+  const Matrix4 invHolder = rig->holder->matrixWorld.clone().invert();
+  auto alreadyBackedUp = [&](const Mesh* target) {
+    for (const auto& [wm, _] : trimmedOut)
+      if (auto sp = wm.lock(); sp && sp.get() == target) return true;
+    return false;
+  };
+  rig->holder->traverse([&](Object3D& o) {
+    for (const Object3D* c = &o; c && c != rig->holder.get(); c = c->parent) {
+      if (c->name.rfind("tuning:", 0) == 0 || c->name.rfind("stock_upgrade:", 0) == 0 ||
+          c->name.rfind("cluster3d:", 0) == 0 || c->name.rfind("damage:", 0) == 0) {
+        return;
+      }
+    }
+    if (o.type != ObjectType::Mesh) return;
+    auto* mesh = static_cast<Mesh*>(&o);
+    if (!mesh->material || !mesh->geometry) return;
+    const std::string mn = toLowerCopy(mesh->material->name);
+    if (mn.find("chrome") == std::string::npos && mn.find("gauge") == std::string::npos &&
+        mn.find("dial") == std::string::npos && mn.find("cluster") == std::string::npos) {
+      return;
+    }
+    const AttrPtr pos = mesh->geometry->position();
+    if (!pos || pos->count() == 0) return;
+    const Matrix4 rel = invHolder.clone().multiply(mesh->matrixWorld);
+    std::vector<Vector3> pts(pos->count());
+    for (size_t i = 0; i < pos->count(); i++) {
+      pts[i].set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(rel);
+    }
+    const AttrPtr idx = mesh->geometry->index;
+    const size_t n = idx ? idx->count() : pos->count();
+    std::vector<uint32_t> keep;
+    keep.reserve(n);
+    for (size_t t = 0; t + 2 < n; t += 3) {
+      const auto at = [&](size_t k) { return idx ? static_cast<uint32_t>(idx->getX(k)) : static_cast<uint32_t>(k); };
+      const uint32_t a = at(t), b = at(t + 1), c = at(t + 2);
+      const double gx = (pts[a].x + pts[b].x + pts[c].x) * (1.0 / 3.0);
+      const double gy = (pts[a].y + pts[b].y + pts[c].y) * (1.0 / 3.0);
+      const double gz = (pts[a].z + pts[b].z + pts[c].z) * (1.0 / 3.0);
+      if (gx > -0.52 && gx < -0.20 && gy > 0.77 && gy < 0.94 && gz > -0.66 && gz < -0.51) continue;
+      keep.insert(keep.end(), {a, b, c});
+    }
+    if (keep.size() == n) return;
+    if (!alreadyBackedUp(mesh)) {
+      trimmedOut.emplace_back(std::static_pointer_cast<Mesh>(mesh->shared_from_this()), mesh->geometry);
+    }
+    GeometryPtr trimmed = mesh->geometry->clone();
+    trimmed->clearGroups();
+    trimmed->setIndex(keep);
+    mesh->geometry = trimmed;
+  });
+}
+
+std::string formatGearLabel(const CarVisualState& s) {
+  if (s.reversing || s.gear < 0) return "R";
+  if (s.gear == 0) return s.automatic ? "P" : "N";
+  return s.automatic ? ("D" + std::to_string(s.gear)) : std::to_string(s.gear);
+}
+
 }  // namespace
 
 TuningKitRig::TuningKitRig() { root->name = "tuning:kit"; }
@@ -880,16 +1046,42 @@ TuningKitRig::~TuningKitRig() {
   if (car_) {
     restoreCarState(car_);
     car_->root->remove(root);
+  } else {
+    restoreWheelWidening();
+  }
+}
+
+void TuningKitRig::restoreWheelWidening() {
+  if (wheelPivotsShifted_) {
+    for (size_t i = 0; i < 4; ++i) {
+      if (auto g = wheelPivotNodes_[i].lock()) g->position.x = wheelPivotRestX_[i];
+    }
+    wheelPivotNodes_.fill(std::weak_ptr<Group>());
+    wheelPivotsShifted_ = false;
+  }
+  if (procWheelsShifted_) {
+    if (car_) {
+      const double halfTrack = car_->exterior.dims.track * 0.5;
+      for (size_t i = 0; i < 4 && i < car_->exterior.wheels.size(); ++i) {
+        if (auto& w = car_->exterior.wheels[i]) {
+          const double sx = (i % 2 == 0) ? -1.0 : 1.0;
+          w->position.x = sx * halfTrack;
+        }
+      }
+    }
+    procWheelsShifted_ = false;
   }
 }
 
 void TuningKitRig::restoreCarState(PlayerCar* target) {
   emblemRig_.restore();
   detachPivotParts();
+  restoreWheelWidening();
   if (!target) return;
   if (ExpVehicleRig* rig = target->exterior.expRig()) {
     rig->setHideWheels(false);
     rig->setBodyRideOffset(0.0);
+    rig->setClusterOverlaySuppressed(false);
   }
   target->exterior.setBodyDropY(0.0);
   target->cockpit->position.y = 0.0;
@@ -937,19 +1129,313 @@ void TuningKitRig::detachPivotParts() {
   for (const ObjectPtr& o : onPivots_)
     if (o) o->removeFromParent();
   onPivots_.clear();
-  // (the stock parts hidden for swapped ones shown again, the model's own exhaust as it was)
+  // (the stock parts hidden for swapped ones shown again, the model's own exhaust & trimmed bumpers as they were)
   for (auto& [obj, wasVisible] : hiddenStock_)
     if (auto o = obj.lock()) o->visible = wasVisible;
   hiddenStock_.clear();
   for (auto& [mesh, geo] : stockExhaust_)
     if (auto m = mesh.lock()) m->geometry = geo;
   stockExhaust_.clear();
+  if (car_) {
+    if (ExpVehicleRig* rig = car_->exterior.expRig()) {
+      rig->setClusterOverlaySuppressed(false);
+    }
+  }
+  cluster3dMounted_ = false;
+  mountedClusterId_.clear();
+  cluster3dRoot_.reset();
+  needleRpm_.reset();
+  needleSpeed_.reset();
+  needleTemp_.reset();
+  needleFuel_.reset();
+  clusterShiftLeds_.clear();
+  bumperFrontMounted_ = false;
+  bumperRearMounted_ = false;
+  mountedBumperFrontId_.clear();
+  mountedBumperRearId_.clear();
+  bumperPaintMats_.clear();
+  lastMfdSpeed_ = -999;
+  lastMfdRpm100_ = -999;
+  lastMfdGear_ = -999;
+  lastMfdFlags_ = -999;
+}
+
+ObjectPtr TuningKitRig::clusterNeedle(const std::string& name) const {
+  if (name == "Needle_RPM") return needleRpm_;
+  if (name == "Needle_Speed") return needleSpeed_;
+  if (name == "Needle_Temp") return needleTemp_;
+  if (name == "Needle_Fuel") return needleFuel_;
+  return nullptr;
+}
+
+void TuningKitRig::drawClusterMfd(const CarVisualState& s) {
+  if (!mfdCanvas_ || !mfdTex_ || mfdW_ <= 0 || mfdH_ <= 0) return;
+  const int spd = std::max(0, static_cast<int>(std::lround(std::abs(s.speedKmh))));
+  const int rpm100 = std::max(0, static_cast<int>(std::lround(s.rpm / 100.0)));
+  const int flags = (s.lowBeam ? 1 : 0) | (s.highBeam ? 2 : 0) | (s.handbrake ? 4 : 0) | (s.abs ? 8 : 0) |
+                    (s.blinkOn && (s.indicator < 0 || s.hazard) ? 16 : 0) |
+                    (s.blinkOn && (s.indicator > 0 || s.hazard) ? 32 : 0) |
+                    (s.engineRunning ? 64 : 0);
+  if (spd == lastMfdSpeed_ && rpm100 == lastMfdRpm100_ && s.gear == lastMfdGear_ && flags == lastMfdFlags_) return;
+  lastMfdSpeed_ = spd;
+  lastMfdRpm100_ = rpm100;
+  lastMfdGear_ = s.gear;
+  lastMfdFlags_ = flags;
+
+  Ctx2D g = mfdCanvas_->getContext2D();
+  const double W = static_cast<double>(mfdW_);
+  const double H = static_cast<double>(mfdH_);
+  const std::string gearStr = formatGearLabel(s);
+  const double fuelPct = std::clamp(s.fuel > 0.001 ? s.fuel : 0.78, 0.0, 1.0);
+  const double tempC = s.engineRunning ? 90.0 : 58.0;
+  char buf[64];
+
+  if (mountedClusterId_ == "digital_cockpit") {
+    // Full widescreen VW Virtual Cockpit (1024 x 272 -> maps 1:1 onto 0.204 x 0.054 m quad!)
+    g.fillStyle("#050a14");
+    g.fillRect(0, 0, W, H);
+    // Subtle top/bottom cyan accent lines
+    g.fillStyle("#14345c");
+    g.fillRect(10, 34, W - 20, 2);
+    g.fillRect(10, H - 34, W - 20, 2);
+
+    // Helper: cluster physical (u, v) -> canvas pixel (px, py)
+    const auto uvToPx = [&](double u, double v) -> std::pair<double, double> {
+      return {(u + 0.102) / 0.204 * W, (0.0145 - v) / 0.054 * H};
+    };
+    const auto [lx, ly] = uvToPx(-0.0630, 0.0018);
+    const auto [rx, ry] = uvToPx(0.0632, 0.0018);
+    const double rad = 0.0186 / 0.054 * H;
+    // Pillow 140..400 deg = 230..490 deg CW from 12 o'clock; Canvas arc: 0 = 3 o'clock CW -> 140..400 deg!
+    const double a0 = 140.0 * PI / 180.0;
+    const double aSpan = 260.0 * PI / 180.0;
+    const double rpmFrac = std::clamp(s.rpm / 8000.0, 0.0, 1.0);
+    const double spdFrac = std::clamp(std::abs(s.speedKmh) / 280.0, 0.0, 1.0);
+
+    // Left RPM arc
+    g.lineWidth(9.0);
+    g.strokeStyle("#162844");
+    g.beginPath();
+    g.arc(lx, ly, rad, a0, a0 + aSpan);
+    g.stroke();
+    g.strokeStyle(rpmFrac > 0.85 ? "#ff3530" : "#2fa0ff");
+    g.beginPath();
+    g.arc(lx, ly, rad, a0, a0 + aSpan * rpmFrac);
+    g.stroke();
+    g.strokeStyle("#e82824");
+    g.beginPath();
+    g.arc(lx, ly, rad, a0 + aSpan * (6.8 / 8.0), a0 + aSpan);
+    g.stroke();
+
+    // Right Speed arc
+    g.strokeStyle("#162844");
+    g.beginPath();
+    g.arc(rx, ry, rad, a0, a0 + aSpan);
+    g.stroke();
+    g.strokeStyle("#38b8ff");
+    g.beginPath();
+    g.arc(rx, ry, rad, a0, a0 + aSpan * spdFrac);
+    g.stroke();
+
+    // Center digital readout inside left & right rings
+    g.textAlign("center");
+    g.textBaseline("middle");
+    g.fillStyle("#e8f4ff");
+    g.font("bold 34px sans-serif");
+    std::snprintf(buf, sizeof buf, "%d", spd);
+    g.fillText(buf, rx, ry + 8);
+    g.font("bold 13px sans-serif");
+    g.fillStyle("#78b8f0");
+    g.fillText("km/h", rx, ry + 34);
+
+    g.fillStyle("#88d0ff");
+    g.font("bold 30px sans-serif");
+    g.fillText(gearStr, lx, ry + 6);
+    g.font("bold 13px sans-serif");
+    std::snprintf(buf, sizeof buf, "%d RPM", static_cast<int>(std::lround(s.rpm)));
+    g.fillText(buf, lx, ry + 34);
+
+    // Center Active Info telemetry card
+    g.fillStyle("#0b182c");
+    g.fillRect(W * 0.36, 46, W * 0.28, H - 90);
+    g.strokeStyle("#2878c8");
+    g.lineWidth(2.0);
+    g.strokeRect(W * 0.36, 46, W * 0.28, H - 90);
+    g.fillStyle("#68c4ff");
+    g.font("bold 15px sans-serif");
+    g.fillText("ACTIVE INFO DISPLAY", W * 0.5, 68);
+    g.fillStyle("#ffffff");
+    g.font("bold 44px sans-serif");
+    std::snprintf(buf, sizeof buf, "%d km/h", spd);
+    g.fillText(buf, W * 0.5, 128);
+    g.fillStyle("#9ec8f0");
+    g.font("bold 16px sans-serif");
+    std::snprintf(buf, sizeof buf, "GEAR %s   |   %.0f C   |   %d%%", gearStr.c_str(), tempC, static_cast<int>(fuelPct * 100.0));
+    g.fillText(buf, W * 0.5, 178);
+
+    // Top bar telltales & bottom odometer
+    g.font("bold 15px sans-serif");
+    g.fillStyle((flags & 16) ? "#22ee55" : "#224058");
+    g.fillText("<<<", W * 0.32, 18);
+    g.fillStyle((flags & 32) ? "#22ee55" : "#224058");
+    g.fillText(">>>", W * 0.68, 18);
+    g.fillStyle("#88b8e0");
+    std::snprintf(buf, sizeof buf, "ODO %.1f km", std::max(0.0, s.odometerKm));
+    g.fillText(buf, W * 0.5, H - 16);
+  } else if (mountedClusterId_ == "motorsport_race") {
+    // High-contrast Motorsport LCD (572 x 200)
+    g.fillStyle("#090c10");
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle("#f0b018");
+    g.lineWidth(4.0);
+    g.strokeRect(4, 4, W - 8, H - 8);
+    g.textAlign("center");
+    g.textBaseline("middle");
+    // Giant left gear box
+    g.fillStyle("#f2b61c");
+    g.fillRect(14, 14, 130, H - 28);
+    g.fillStyle("#0a0c10");
+    g.font("bold 104px sans-serif");
+    g.fillText(gearStr, 79, H * 0.52);
+    // Digital speed & RPM
+    g.fillStyle("#f4f8ff");
+    g.font("bold 72px sans-serif");
+    std::snprintf(buf, sizeof buf, "%3d", spd);
+    g.fillText(buf, 315, 72);
+    g.fillStyle("#8ea4b8");
+    g.font("bold 22px sans-serif");
+    g.fillText("KM/H", 455, 78);
+    // Live RPM bar & bottom telemetry
+    const double rf = std::clamp(s.rpm / 9000.0, 0.0, 1.0);
+    g.fillStyle("#1a222c");
+    g.fillRect(164, 124, 386, 22);
+    g.fillStyle(rf > 0.85 ? "#ff2c24" : (rf > 0.68 ? "#f4b01c" : "#24e060"));
+    g.fillRect(164, 124, 386.0 * rf, 22);
+    g.fillStyle("#d0dce8");
+    g.font("bold 22px sans-serif");
+    std::snprintf(buf, sizeof buf, "W %.0fC   FUEL %d%%   %d RPM", tempC, static_cast<int>(fuelPct * 100.0),
+                  static_cast<int>(std::lround(s.rpm)));
+    g.fillText(buf, 358, 170);
+  } else {
+    // VW Passat B5.5 OEM Highline FIS (crimson-red dot matrix) OR Sport R36 MFA (ice-blue/white)
+    const bool isR36 = (mountedClusterId_ == "sport_r36");
+    g.fillStyle(isR36 ? "#060e1c" : "#180404");
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle(isR36 ? "#3898ff" : "#c8281c");
+    g.lineWidth(5.0);
+    g.strokeRect(8, 8, W - 16, H - 16);
+    g.fillStyle(isR36 ? "#2e82e0" : "#b82418");
+    g.fillRect(20, 86, W - 40, 3);
+    g.fillRect(20, H - 86, W - 40, 3);
+
+    g.textAlign("center");
+    g.textBaseline("middle");
+    g.fillStyle(isR36 ? "#a0dcff" : "#ff4d36");
+    g.font("bold 34px sans-serif");
+    g.fillText(isR36 ? "R36 MFA+" : "VW MFA+", W * 0.5, 48);
+
+    // Big live digital speed
+    g.fillStyle(isR36 ? "#ffffff" : "#ff5a3c");
+    g.font("bold 116px sans-serif");
+    std::snprintf(buf, sizeof buf, "%d", spd);
+    g.fillText(buf, W * 0.5, H * 0.43);
+    g.font("bold 30px sans-serif");
+    g.fillStyle(isR36 ? "#7ec2ff" : "#e8442c");
+    g.fillText("km/h", W * 0.5, H * 0.62);
+
+    // Live gear + range row
+    g.font("bold 36px sans-serif");
+    g.fillStyle(isR36 ? "#66e0ff" : "#ff6846");
+    std::snprintf(buf, sizeof buf, "G %s   |   %d km", gearStr.c_str(), static_cast<int>(std::lround(fuelPct * 720.0)));
+    g.fillText(buf, W * 0.5, H * 0.74);
+
+    // Bottom odometer + warning flags
+    g.font("bold 28px sans-serif");
+    g.fillStyle(isR36 ? "#b0d8ff" : "#ff4c34");
+    std::snprintf(buf, sizeof buf, "%.1f km   %.0f C", std::max(0.0, s.odometerKm), tempC);
+    g.fillText(buf, W * 0.5, H - 44);
+  }
+  mfdTex_->needsUpdate();
+}
+
+void TuningKitRig::updateCluster3d(const CarVisualState& s) {
+  if (!cluster3dMounted_) return;
+
+  // Calibrated dial sweeps verified against build_passat3bg_clusters_v300.py.
+  // Needle meshes rest pointing +Y (12 o'clock); clockwise sweep by degCW -> rotation.z = -degCW * PI / 180.
+  auto setNeedleDeg = [](const ObjectPtr& n, double degCW) {
+    if (!n) return;
+    n->rotation.set(0.0, 0.0, -degCW * (PI / 180.0), Euler::YXZ);
+  };
+
+  double rpmMax = 6000.0;
+  double aStart = 225.0;
+  double aSpan = 270.0;
+  double spdFrac = 0.0;
+  const double spd = std::max(0.0, std::abs(s.speedKmh));
+
+  if (mountedClusterId_ == "sport_r36") {
+    rpmMax = 8000.0;
+    spdFrac = std::clamp(spd / 300.0, 0.0, 1.0);
+  } else if (mountedClusterId_ == "digital_cockpit") {
+    rpmMax = 8000.0;
+    aStart = 230.0;
+    aSpan = 260.0;
+    spdFrac = std::clamp(spd / 280.0, 0.0, 1.0);
+  } else if (mountedClusterId_ == "motorsport_race") {
+    rpmMax = 9000.0;
+    spdFrac = std::clamp(spd / 260.0, 0.0, 1.0);
+  } else {
+    // Stock Passat B5.5 OEM Highline: 0..6000 rpm + iconic nonlinear 0..100..260 km/h scale
+    rpmMax = 6000.0;
+    spdFrac = (spd <= 100.0) ? (0.50 * (spd / 100.0)) : (0.50 + 0.50 * ((spd - 100.0) / 160.0));
+    spdFrac = std::clamp(spdFrac, 0.0, 1.0);
+  }
+
+  const double rpmFrac = std::clamp(s.rpm / rpmMax, 0.0, 1.0);
+  const double tempFrac = s.engineRunning ? 0.50 : 0.14;  // 90 C nominal = 12 o'clock center
+  const double fuelFrac = std::clamp(s.fuel > 0.001 ? s.fuel : 0.78, 0.0, 1.0);
+
+  setNeedleDeg(needleRpm_, aStart + rpmFrac * aSpan);
+  setNeedleDeg(needleSpeed_, aStart + spdFrac * aSpan);
+  setNeedleDeg(needleTemp_, aStart + tempFrac * aSpan);
+  setNeedleDeg(needleFuel_, aStart + fuelFrac * aSpan);
+
+  // Progressive ShiftLED bar (Digital Cockpit: 16 LEDs, Motorsport Race: 10 LEDs)
+  if (!clusterShiftLeds_.empty()) {
+    const size_t n = clusterShiftLeds_.size();
+    const double shiftFrac = std::clamp((rpmFrac - 0.35) / 0.58, 0.0, 1.0);
+    const size_t litCount = static_cast<size_t>(std::lround(shiftFrac * static_cast<double>(n)));
+    const bool redFlash = rpmFrac >= 0.94;
+    for (size_t i = 0; i < n; i++) {
+      const MaterialPtr& m = clusterShiftLeds_[i];
+      if (!m) continue;
+      const double u = (n > 1) ? static_cast<double>(i) / static_cast<double>(n - 1) : 0.0;
+      const bool on = redFlash || (i < litCount);
+      if (on) {
+        const int col = redFlash ? 0xff1e1e : (u < 0.45 ? 0x1ee858 : (u < 0.78 ? 0xffb414 : 0xff241c));
+        m->color.setHex(col);
+        m->emissive.setHex(col);
+        m->emissiveIntensity = redFlash ? 3.2 : 2.2;
+      } else {
+        m->color.setHex(0x181c22);
+        m->emissive.setHex(0x000000);
+        m->emissiveIntensity = 0.0;
+      }
+      m->needsUpdate();
+    }
+  }
+
+  drawClusterMfd(s);
 }
 
 void TuningKitRig::rebuild() {
+  restoreWheelWidening();
   emblemRig_.restore();
   detachPivotParts();
   root->clear();
+  ++rebuildRev_;
+  root->name = "tuning:kit:" + std::to_string(rebuildRev_);
   sportWheels_.clear();
   sportWheelSpinners_.clear();
   rotorGlowMats_.clear();
@@ -1021,7 +1507,10 @@ void TuningKitRig::rebuild() {
   const double bodyH = prof.bodyH;
 
   // Apply and persist custom body paint (including onto freshly loaded GLBs).
-  const int bodyHex = spec_.paint >= 0 ? spec_.paint : car_->exterior.paint->color.getHex();
+  const int bodyHex = spec_.paint >= 0
+                          ? spec_.paint
+                          : ((expActive && rig && rig->paintHex() >= 0) ? rig->paintHex()
+                                                                        : car_->exterior.paint->color.getHex());
   if (spec_.paint >= 0) car_->exterior.setPaint(spec_.paint);
 
   static MaterialPtr carbon = makePbrMat(0xdce2e8, 0.22, 0.14, carbonTexture(), Side::Double);
@@ -1127,6 +1616,7 @@ void TuningKitRig::rebuild() {
     wbGrp->name = "tuning:widebody";
 
     // A. Custom swept 3D overfender flares hugging the exact GLB front/rear fender outer skin!
+    static const char* const kFlareTags[4] = {"FL", "FR", "RL", "RR"};
     for (int i = 0; i < 4; i++) {
       const size_t idx = static_cast<size_t>(i);
       const double sx = (i % 2 == 0) ? -1.0 : 1.0;
@@ -1135,6 +1625,8 @@ void TuningKitRig::rebuild() {
       // Flare arch opens cleanly above the wheel (innerR = wr + 0.036) with +56 mm widebody outer lip
       auto flare = make<Mesh>(makeWidebodyFlareGeo(sx, wr + BodyProfile::FLARE_INNER, 0.058, BodyProfile::FLARE_BAND, prof.archX[idx], prof.archTopX[idx]), bodyMat);
       (void)fenderX;
+      // Deterministic naming lets VehicleDamageRig bind each flare to its matching fender cage nodes.
+      flare->name = std::string("tuning:widebody_flare_") + kFlareTags[i];
       flare->position.set(0.0, minY + wr + 0.014, wheelRestZ_[idx]);
       flare->castShadow = true;
       wbGrp->add(flare);
@@ -1146,15 +1638,19 @@ void TuningKitRig::rebuild() {
     const double skirtLen = std::max(0.85, skirtZ1 - skirtZ0);
     const double skirtMidZ = 0.5 * (skirtZ0 + skirtZ1);
     for (const double sx : {-1.0, 1.0}) {
+      const char* sideTag = (sx < 0.0) ? "L" : "R";
       // Body-colored contoured upper rocker extension flush against sill
       auto sillUpper = make<Mesh>(boxGeometry(0.088, 0.068, skirtLen), bodyMat);
+      sillUpper->name = std::string("tuning:widebody_skirt_") + sideTag + "_sill";
       sillUpper->position.set(sx * (prof.sillOuterX + 0.012), prof.sillBottomY + 0.024, skirtMidZ);
       sillUpper->castShadow = true;
       // Lower 2x2 twill carbon aero blade protruding cleanly below the rocker
       auto blade = make<Mesh>(boxGeometry(0.118, 0.022, skirtLen + 0.05), carbon);
+      blade->name = std::string("tuning:widebody_skirt_") + sideTag + "_blade";
       blade->position.set(sx * (prof.sillOuterX + 0.034), prof.sillBottomY - 0.010, skirtMidZ);
       // Upturned carbon rear side-skirt winglet just ahead of the rear wheel arch
       auto winglet = make<Mesh>(boxGeometry(0.014, 0.088, 0.145), carbon);
+      winglet->name = std::string("tuning:widebody_skirt_") + sideTag + "_winglet";
       winglet->position.set(sx * (prof.sillOuterX + 0.088), prof.sillBottomY + 0.026, skirtZ1 - 0.075);
       wbGrp->add(sillUpper, blade, winglet);
     }
@@ -1162,15 +1658,19 @@ void TuningKitRig::rebuild() {
     // C. Contoured curved carbon-fiber front aero splitter snugly following Passat bumper nose + stainless tie-rods
     const double splitHalfW = prof.fenderFrontX - 0.072;
     auto splitter = make<Mesh>(makeFrontSplitterGeo(splitHalfW, 0.36, 0.044, 0.018), carbon);
+    splitter->name = "tuning:widebody_splitter";
     splitter->position.set(0, prof.frontLipY - 0.010, prof.zFront);
     splitter->castShadow = true;
     wbGrp->add(splitter);
     for (const double sx : {-1.0, 1.0}) {
+      const char* sideTag = (sx < 0.0) ? "L" : "R";
       // Compact corner dive-plane cheek tucked cleanly against outer bumper curve (zero detachment!)
       auto winglet = make<Mesh>(boxGeometry(0.012, 0.056, 0.14), carbon);
+      winglet->name = std::string("tuning:widebody_splitter_winglet_") + sideTag;
       winglet->position.set(sx * (splitHalfW - 0.008), prof.frontLipY + 0.016, prof.zFront + 0.21);
       // Adjustable chrome clevis tie-rod connecting protruding front lip cleanly back up into lower bumper grille
       auto rod = make<Mesh>(cylinderGeometry(0.0050, 0.0050, 0.130, 8), chrome);
+      rod->name = std::string("tuning:widebody_splitter_rod_") + sideTag;
       rod->position.set(sx * (splitHalfW * 0.40), prof.frontLipY + 0.048, prof.zFront + 0.018);
       rod->rotation.x = 0.44;
       wbGrp->add(winglet, rod);
@@ -1428,6 +1928,45 @@ void TuningKitRig::rebuild() {
     const bool showProcWheels = !expActive && !car_->exterior.primitive();
     for (const auto& w : car_->exterior.wheels)
       if (w) w->visible = showProcWheels;
+    // Widebody kits also push the stock wheels outward so they sit flush inside the flared arches,
+    // even when 18" low-profile alloys are not selected.
+    if (spec_.widebody) {
+      const double wideWiden = 0.044;
+      if (expActive && rig) {
+        static const std::array<std::initializer_list<const char*>, 4> kPivotNames = {{
+            {"Wheel_SteerPivot_FL", "Wheel_Steer_FL", "Wheel_FL_Steer", "Wheel_FL_Steer_Pivot", "Wheel_Ax1_L_Steer", "Wheel_TR_FL_Steer", "Wheel_FL", "Wheel_L1", "Wheel_SpinPivot_FL", "Wheel_Spin_FL", "Wheel_FL_Spin_Pivot", "Wheel_FL_Spin", "Wheel_F_Spin"},
+            {"Wheel_SteerPivot_FR", "Wheel_Steer_FR", "Wheel_FR_Steer", "Wheel_FR_Steer_Pivot", "Wheel_Ax1_R_Steer", "Wheel_TR_FR_Steer", "Wheel_FR", "Wheel_R1", "Wheel_SpinPivot_FR", "Wheel_Spin_FR", "Wheel_FR_Spin_Pivot", "Wheel_FR_Spin"},
+            {"Wheel_SteerPivot_RL", "Wheel_Steer_RL", "Wheel_RL_Steer", "Wheel_RL_Steer_Pivot", "Wheel_RL_Static_Pivot", "Wheel_RL_Carrier", "Wheel_RL_Hub", "Wheel_Ax2_L_Steer", "Wheel_TR_RL_Spin", "Wheel_RL", "Wheel_L2", "Wheel_SpinPivot_RL", "Wheel_Spin_RL", "Wheel_RL_Spin_Pivot", "Wheel_RL_Spin", "Wheel_RL1_Spin", "Wheel_R_Spin"},
+            {"Wheel_SteerPivot_RR", "Wheel_Steer_RR", "Wheel_RR_Steer", "Wheel_RR_Steer_Pivot", "Wheel_RR_Static_Pivot", "Wheel_RR_Carrier", "Wheel_RR_Hub", "Wheel_Ax2_R_Steer", "Wheel_TR_RR_Spin", "Wheel_RR", "Wheel_R2", "Wheel_SpinPivot_RR", "Wheel_Spin_RR", "Wheel_RR_Spin_Pivot", "Wheel_RR_Spin", "Wheel_RR1_Spin"},
+        }};
+        for (size_t i = 0; i < 4; ++i) {
+          const double sx = (i % 2 == 0) ? -1.0 : 1.0;
+          std::shared_ptr<Group> pivot;
+          for (const char* nm : kPivotNames[i]) {
+            if (auto g = rig->node(nm)) {
+              pivot = g;
+              break;
+            }
+          }
+          if (!pivot) continue;
+          Vector3 ws(1, 1, 1);
+          pivot->getWorldScale(ws);
+          const double scaleX = std::max(0.1, std::abs(ws.x));
+          wheelPivotNodes_[i] = pivot;
+          wheelPivotRestX_[i] = pivot->position.x;
+          pivot->position.x += sx * wideWiden / scaleX;
+          wheelPivotsShifted_ = true;
+        }
+      } else if (!expActive && car_ && car_->exterior.wheels.size() >= 4) {
+        for (size_t i = 0; i < 4; ++i) {
+          if (auto& w = car_->exterior.wheels[i]) {
+            const double sx = (i % 2 == 0) ? -1.0 : 1.0;
+            w->position.x = wheelRestX_[i] + sx * wideWiden;
+          }
+        }
+        procWheelsShifted_ = true;
+      }
+    }
   }
 
   // 5b. 3.0.0: Custom 2D/3D front & rear vehicle emblem / badge tuning (zero overhead when stock!)
@@ -1466,36 +2005,173 @@ void TuningKitRig::rebuild() {
   }
   if (rig && (wheelMounted_ || wheelWas)) rig->bumpSteeringWheelRev();
 
-  // 5d. 3.0.x: bumpers (the hook for alternative models – none modelled yet): the model's own bumper nodes hidden,
-  //     the alternative's GLB put in the holder's space.  A model whose bumper is merged into the body has no such
-  //     nodes: then the alternative is not mounted (it would sit on top of the stock one).
+  // 5d. 3.0.x: 3D OEM stock & custom tuning bumpers (`bumpers/<car>_<id>_front|rear.glb`).
+  //     For passat3bg (whose stock bumpers are merged into Merged_VW_Passat_B5_GP_Root), we non-destructively trim
+  //     the merged stock bumper triangles and mount the detailed GLB bumper even for 'stock' (upgrading OEM fog
+  //     lamps & flush PDC sensors without inflating activeParts_).  Non-stock bumpers mount under `root` so
+  //     VehicleDamageRig automatically binds them to JBeam front/rear deformation nodes!
+  const double dropY = std::clamp(spec_.rideHeightMm, -50.0, 30.0) * 0.001;
   if (expActive) {
     const std::string car = rig->assetId();
-    for (const bool front : {true, false}) {
-      const std::string& want = front ? spec_.bumperFront : spec_.bumperRear;
-      if (want == "stock") continue;
-      const std::string prefix = front ? "bumper_front" : "bumper_rear";
-      std::vector<ObjectPtr> stock;
-      rig->holder->traverse([&](Object3D& o) {
-        if (toLowerCopy(o.name).rfind(prefix, 0) == 0) stock.push_back(o.shared_from_this());
-      });
-      if (stock.empty()) continue;
+    const bool isPassat = (car == "passat3bg");
+    ObjectPtr frontAlt, rearAlt;
+    std::string frontWant = spec_.bumperFront;
+    std::string rearWant = spec_.bumperRear;
+
+    auto fetchBumper = [&](bool front, const std::string& want) -> ObjectPtr {
+      if (!isPassat && want == "stock") return nullptr;
       const std::string file = "bumpers/" + car + "_" + want + (front ? "_front" : "_rear") + ".glb";
-      ObjectPtr alt = partmodel::instance(file);
-      if (!alt) {
-        if (!partmodel::failed(file)) partPending_ = true;
-        continue;
+      ObjectPtr alt = partmodel::instance(file, true);
+      if (!alt && !partmodel::failed(file)) partPending_ = true;
+      return alt;
+    };
+
+    frontAlt = fetchBumper(true, frontWant);
+    rearAlt = fetchBumper(false, rearWant);
+
+    if (isPassat && (frontAlt || rearAlt)) {
+      const bool hidePlate = (frontAlt != nullptr && frontWant != "stock");
+      trimPassatStockBumpers(rig, frontAlt != nullptr, rearAlt != nullptr, hidePlate, stockExhaust_, hiddenStock_);
+    }
+
+    auto mountBumper = [&](bool front, const std::string& want, const ObjectPtr& alt) {
+      if (!alt) return;
+      if (!isPassat) {
+        const std::string prefix = front ? "bumper_front" : "bumper_rear";
+        std::vector<ObjectPtr> stock;
+        rig->holder->traverse([&](Object3D& o) {
+          if (toLowerCopy(o.name).rfind(prefix, 0) == 0) stock.push_back(o.shared_from_this());
+        });
+        if (stock.empty()) return;
+        for (const ObjectPtr& o : stock) hideStock(o);
       }
-      for (const ObjectPtr& o : stock) hideStock(o);
-      alt->name = std::string("tuning:bumper_") + (front ? "front_" : "rear_") + want;
-      rig->holder->add(alt);
-      onPivots_.push_back(alt);
-      activeParts_++;
+      // Tint all body_paint panels to exact active car paint color
+      alt->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        auto& m = static_cast<Mesh&>(o);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        if (m.material && toLowerCopy(m.material->name) == "body_paint") {
+          m.material->color.setHex(bodyHex);
+          m.material->needsUpdate();
+          bumperPaintMats_.push_back(m.material);
+        }
+      });
+      if (want == "stock") {
+        alt->name = front ? "stock_upgrade:bumper_front" : "stock_upgrade:bumper_rear";
+        alt->position.y = dropY;
+        rig->holder->add(alt);
+        onPivots_.push_back(alt);
+      } else {
+        alt->name = std::string("tuning:bumper_") + (front ? "front_" : "rear_") + want;
+        root->add(alt);
+        activeParts_++;
+      }
+      if (front) {
+        bumperFrontMounted_ = true;
+        mountedBumperFrontId_ = want;
+      } else {
+        bumperRearMounted_ = true;
+        mountedBumperRearId_ = want;
+      }
+    };
+
+    mountBumper(true, frontWant, frontAlt);
+    mountBumper(false, rearWant, rearAlt);
+  }
+
+  // 5e. 3.0.x: 3D GLB instrument cluster (`clusters/<car>_<id>.glb`) with live animated 3D needles,
+  //     dynamic MFD telemetry canvas, and progressive RPM ShiftLEDs.  For passat3bg, 'stock' mounts the
+  //     OEM Highline 3D cluster automatically (suppressing the flat 2D plane) without inflating activeParts_.
+  if (expActive) {
+    const std::string car = rig->assetId();
+    const std::string clId = spec_.cluster.empty() ? "stock" : spec_.cluster;
+    if (car == "passat3bg" || clId != "stock") {
+      const std::string file = "clusters/" + car + "_" + clId + ".glb";
+      ObjectPtr cl = partmodel::instance(file, true);
+      if (!cl && !partmodel::failed(file)) partPending_ = true;
+      if (cl) {
+        if (car == "passat3bg") trimPassatStockClusterRings(rig, stockExhaust_);
+        cl->name = "cluster3d:" + car + "_" + clId;
+        cl->position.y = dropY;
+        rig->holder->add(cl);
+        onPivots_.push_back(cl);
+        rig->setClusterOverlaySuppressed(true);
+
+        cluster3dMounted_ = true;
+        mountedClusterId_ = clId;
+        cluster3dRoot_ = cl;
+
+        // Collect needles, MFD screen mesh, and ordered ShiftLED_01..N materials
+        std::vector<std::pair<int, MaterialPtr>> leds;
+        std::shared_ptr<Mesh> mfdMesh;
+        cl->traverse([&](Object3D& o) {
+          if (o.name == "Needle_RPM") needleRpm_ = o.shared_from_this();
+          else if (o.name == "Needle_Speed") needleSpeed_ = o.shared_from_this();
+          else if (o.name == "Needle_Temp") needleTemp_ = o.shared_from_this();
+          else if (o.name == "Needle_Fuel") needleFuel_ = o.shared_from_this();
+          else if (o.name == "Cluster_MFD_Screen") {
+            o.traverse([&](Object3D& ch) {
+              if (!mfdMesh && ch.type == ObjectType::Mesh)
+                mfdMesh = std::static_pointer_cast<Mesh>(ch.shared_from_this());
+            });
+          } else if (o.name.rfind("ShiftLED_", 0) == 0) {
+            const int idx = std::atoi(o.name.c_str() + 9);
+            o.traverse([&](Object3D& ch) {
+              if (ch.type == ObjectType::Mesh) {
+                auto& mm = static_cast<Mesh&>(ch);
+                if (mm.material) leds.emplace_back(idx, mm.material);
+              }
+            });
+          }
+          if (o.type == ObjectType::Mesh && !mfdMesh) {
+            auto& mm = static_cast<Mesh&>(o);
+            if (mm.material && toLowerCopy(mm.material->name) == "cluster_telemetry_screen") {
+              mfdMesh = std::static_pointer_cast<Mesh>(o.shared_from_this());
+            }
+          }
+        });
+        std::sort(leds.begin(), leds.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const auto& [_, mat] : leds) clusterShiftLeds_.push_back(mat);
+
+        // Configure aspect-matched dynamic MFD canvas texture (flipY=false matches glTF UV [0,1]x[0,1])
+        int wantW = 512, wantH = 464;
+        if (clId == "digital_cockpit") {
+          wantW = 1024;
+          wantH = 272;
+        } else if (clId == "motorsport_race") {
+          wantW = 572;
+          wantH = 200;
+        }
+        if (!mfdCanvas_ || mfdW_ != wantW || mfdH_ != wantH) {
+          mfdCanvas_ = std::make_unique<Canvas>(wantW, wantH);
+          mfdW_ = wantW;
+          mfdH_ = wantH;
+          mfdTex_ = canvasTexture(*mfdCanvas_);
+          mfdTex_->flipY = false;
+        }
+        if (mfdMesh) {
+          MaterialParams mp;
+          mp.color = Color(0xffffff);
+          mp.map = mfdTex_;
+          mp.side = Side::Double;
+          mp.toneMapped = false;
+          mfdMesh->material = basic(mp);
+          mfdMesh->material->name = "cluster_telemetry_screen";
+        }
+
+        // Seat needles at calibrated idle/zero ticks immediately (never left pointing straight up at 12 o'clock)
+        CarVisualState initDash{};
+        initDash.fuel = 0.78;
+        initDash.engineRunning = false;
+        updateCluster3d(initDash);
+
+        if (clId != "stock") activeParts_++;
+      }
     }
   }
 
   // 6. Authentic coilover stance lowering (wheels stay planted on asphalt; negative camber clears arches!)
-  const double dropY = std::clamp(spec_.rideHeightMm, -50.0, 30.0) * 0.001;
   if (expActive && rig) {
     rig->setBodyRideOffset(dropY);
     car_->exterior.setBodyDropY(0.0);
@@ -1543,7 +2219,16 @@ void TuningKitRig::update(const CarVisualState& s) {
   // Reapply custom paint if a reinitialization reset it.
   if (spec_.paint >= 0 && expNow && rig) {
     rig->setPaint(spec_.paint);
+    for (const MaterialPtr& m : bumperPaintMats_) {
+      if (m && static_cast<int>(m->color.getHex()) != spec_.paint) {
+        m->color.setHex(spec_.paint);
+        m->needsUpdate();
+      }
+    }
   }
+
+  // Animate 3D instrument cluster needles, live MFD canvas & RPM ShiftLEDs every frame (even on stock!).
+  updateCluster3d(s);
 
   // Update brake rotor thermal glow organically during heavy high-speed braking
   const double speedMs = s.speedKmh / 3.6;

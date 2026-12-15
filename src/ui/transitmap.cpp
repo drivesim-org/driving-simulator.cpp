@@ -788,7 +788,34 @@ void TransitLayer::render() {
     const El li = el("li");
     const std::string colour = colourOf(d.kind, d.line, d.ref, d.colour);
     const std::string when = d.wait < 60 ? t("transitNow") : d.wait < 3600 ? formatUnit(std::floor(d.wait / 60), Unit::Minute, host_.lang()) : clock(d.time);
-    li.append(badge(d.kind, d.ref, colour), el("span", "", d.to), el("i", "", when));
+    li.append(badge(d.kind, d.ref, colour), el("span", "", d.to));
+    const bool canClock = host_.clockTo && d.trip.pattern && d.k >= 0 && d.k + 1 < static_cast<int>(d.trip.pattern->stops.size());
+    if (canClock) {
+      const El tail = el("span", "bm-dep-tail");
+      tail.style("display", "inline-flex");
+      tail.style("alignItems", "center");
+      tail.style("gap", "6px");
+      tail.style("whiteSpace", "nowrap");
+      tail.append(el("i", "", when));
+      const El clockBtn = el("button", "btn ghost bm-dep-clock", "⏱");
+      clockBtn.type("button");
+      clockBtn.title(t("cam.ride.clock"));
+      clockBtn.setAttribute("aria-label", t("cam.ride.clock"));
+      clockBtn.style("padding", "4px 7px");
+      clockBtn.style("minHeight", "30px");
+      clockBtn.style("fontSize", "13px");
+      const LineRideRequest req{d.kind, d.line, d.ref, colour, d.trip.pattern, d.k, "passenger"};
+      clockBtn.onclick([this, req](dom::Event& ev) {
+        ev.stopPropagation();
+        if (!host_.clockTo) return;
+        const std::function<void(const LineRideRequest&)> clockTo = host_.clockTo;
+        clockTo(req);
+      });
+      tail.append(clockBtn);
+      li.append(tail);
+    } else {
+      li.append(el("i", "", when));
+    }
     ul.append(li);
   }
   pop.append(ul);

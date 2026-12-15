@@ -309,4 +309,38 @@ std::string movieDemoScene(Game& game, double seconds, int width, int height, do
   return ed::sceneDocument(scene, {}, {path}).stringify();
 }
 
+std::string baunatalRedZoneMoviePreset(int width, int height, double fps) {
+  // the whole red zone inside the Baunatal contour: all seven sectors, one continuous round trip
+  ed::Scene scene;
+  scene.id = "s-baunatal-redzone";
+  scene.name = "Baunatal Red-Zone Tour";
+  scene.placed = true;
+  scene.x = 801.0;
+  scene.z = 198.0;
+  scene.yaw = 0.0;
+  scene.hour = 14.5;
+  scene.weather = "clear";
+  scene.width = width;
+  scene.height = height;
+  scene.fps = fps;
+  ed::SceneStep title;
+  title.k = "title";
+  title.text = "Baunatal Red-Zone Tour";
+  title.sub = "All Streets · DriveSim 3.0.0";
+  title.t = 0;
+  title.d = 4.0;
+  ed::SceneStep drive;
+  drive.k = "drive";
+  drive.mode = "route";
+  drive.ref = "baunatalRedZone";
+  drive.t = 0;
+  ed::SceneStep chase;
+  chase.k = "car";
+  chase.mode = "chase";
+  chase.d = 240.0;
+  scene.steps = {title, drive, chase};
+  ed::tidyScene(scene);
+  return ed::sceneDocument(scene, {}, {}).stringify();
+}
+
 }  // namespace fs

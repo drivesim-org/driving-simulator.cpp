@@ -886,5 +886,20 @@
   "mapExport.done": "오프라인 아카이브 준비 완료: {tiles} 타일 ({size}). 설정 → 지도에서 불러오세요.",
   "mapExport.cancelled": "내보내기가 취소되었습니다.",
   "mapExport.failed": "내보내기 실패: {detail}",
-  "mapPack.exportHint": "팁: 전체 화면 지도에서 원하는 오프라인 영역을 .tar로 내보내어 데스크톱이나 Android에서 바로 불러올 수 있습니다."
+  "mapPack.exportHint": "팁: 전체 화면 지도에서 원하는 오프라인 영역을 .tar로 내보내어 데스크톱이나 Android에서 바로 불러올 수 있습니다.",
+  "blog": "블로그",
+  "blogSub": "Progressive Engine과 DriveSim의 엔진 소식 및 릴리스 노트.",
+  "blogEmpty": "아직 게시된 글이 없습니다.",
+  "blog.backToList": "모든 게시글로 돌아가기",
+  "blog.minutes": "약 {n}분 읽기",
+  "blog.fetchError": "블로그를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.",
+  "blog.readMore": "글 읽기",
+  "blog.new": "신규",
+  "tunCluster": "계기판",
+  "tunClusterSportR36": "스포츠 R36 (300 km/h)",
+  "tunClusterDigital": "디지털 콕핏",
+  "tunClusterMotorsport": "모터스포츠 (9000 RPM)",
+  "tunBumperSportRLine": "스포츠 R-Line",
+  "tunBumperGtAero": "GT Aero + 인터쿨러",
+  "tunBumperDriftBash": "드리프트 배시 바"
 }

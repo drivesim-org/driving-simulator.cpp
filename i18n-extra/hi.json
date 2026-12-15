@@ -886,5 +886,20 @@
   "mapExport.done": "ऑफ़लाइन संग्रह तैयार: {tiles} टाइलें ({size})। सेटिंग्स → मानचित्र में आयात करें।",
   "mapExport.cancelled": "निर्यात रद्द किया गया।",
   "mapExport.failed": "निर्यात विफल: {detail}",
-  "mapPack.exportHint": "सुझाव: आप पूर्ण-स्क्रीन मानचित्र से भी किसी ऑफ़लाइन क्षेत्र को .tar के रूप में निर्यात कर सकते हैं और यहाँ डेस्कटॉप या Android पर आयात कर सकते हैं।"
+  "mapPack.exportHint": "सुझाव: आप पूर्ण-स्क्रीन मानचित्र से भी किसी ऑफ़लाइन क्षेत्र को .tar के रूप में निर्यात कर सकते हैं और यहाँ डेस्कटॉप या Android पर आयात कर सकते हैं।",
+  "blog": "ब्लॉग",
+  "blogSub": "Progressive Engine और DriveSim की ओर से इंजन समाचार और रिलीज़ नोट्स।",
+  "blogEmpty": "अभी तक कोई लेख प्रकाशित नहीं हुआ है।",
+  "blog.backToList": "सभी लेखों पर वापस जाएँ",
+  "blog.minutes": "{n} मिनट पठन",
+  "blog.fetchError": "ब्लॉग लोड नहीं हो सका। अपना कनेक्शन जाँचें और फिर से प्रयास करें।",
+  "blog.readMore": "लेख पढ़ें",
+  "blog.new": "नया",
+  "tunCluster": "इंस्ट्रूमेंट क्लस्टर",
+  "tunClusterSportR36": "स्पोर्ट R36 (300 किमी/घंटा)",
+  "tunClusterDigital": "डिजिटल कॉकपिट",
+  "tunClusterMotorsport": "मोटरस्पोर्ट रेस (9000 RPM)",
+  "tunBumperSportRLine": "स्पोर्ट R-Line",
+  "tunBumperGtAero": "GT Aero + इंटरकूलर",
+  "tunBumperDriftBash": "ड्रिफ्ट बैश बार"
 }
