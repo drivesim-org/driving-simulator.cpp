@@ -392,14 +392,14 @@ float swWakeField(vec2 worldXZ, float time, float dist, out vec2 wakeSlope) {
       float cuspWave = sin(cuspPhase);
       float cuspCrest = 0.5 + 0.5 * cos(cuspPhase);
 
-      float wallSlope = -armDist / max(armSigma * armSigma, 0.12) * vPrimary;
-      float vEnvelope = amp * swSmooth(0.12, 0.55, absAcross);
-      wakeSlope += perp * (sSign * (clamp(wallSlope * 0.36, -0.46, 0.46) + 0.30 * vPrimary * cuspWave + 0.18 * vSecondary * sin(cuspPhase + 1.7)) * vEnvelope);
-      wakeSlope += dir * ((0.21 * vPrimary * cuspCrest + 0.13 * vSecondary * cuspWave) * vEnvelope);
+      float wallSlope = -armDist / max(armSigma * armSigma, 0.14) * vPrimary;
+      float vEnvelope = amp * swSmooth(0.14, 0.60, absAcross);
+      wakeSlope += perp * (sSign * (clamp(wallSlope * 0.24, -0.32, 0.32) + 0.17 * vPrimary * cuspWave + 0.10 * vSecondary * sin(cuspPhase + 1.7)) * vEnvelope);
+      wakeSlope += dir * ((0.12 * vPrimary * cuspCrest + 0.08 * vSecondary * cuspWave) * vEnvelope);
 
-      // Transverse stern swells inside the dark glassy inner trough.
-      float inWedge = (1.0 - swSmooth(wedgeHalf * 0.68, wedgeHalf * 0.98, absAcross)) * swSmooth(1.0, 2.8, s);
-      wakeSlope += dir * (sin(s * 1.92 - time * 5.0) * inWedge * amp * 0.25);
+      // Gentle undulating transverse stern swells inside the dark glassy inner trough (never harsh ladder bars!).
+      float inWedge = (1.0 - swSmooth(wedgeHalf * 0.62, wedgeHalf * 0.94, absAcross)) * swSmooth(1.2, 3.2, s) * exp(-age * 0.38);
+      wakeSlope += dir * (sin(s * 1.45 - time * 4.4) * inWedge * amp * 0.068);
 
       // Domain-warped organic flow streaks parameterized in curved track coordinates (across, s).
       vec2 flowWarp = vec2(
@@ -513,6 +513,11 @@ float swWakeField(vec2 worldXZ, float time, float dist, out vec2 wakeSlope) {
                       (1.0 - swSmooth(5.0, 14.0, aft)) * swSmooth(0.45, 0.86, cloud * 0.65 + fineFroth * 0.50);
 
     foam += cheekPlume * 1.05 + sternLace * 0.58 + crestWisp * 0.48;
+  }
+  // Smooth physical slope saturation so overlapping curved Huygens packets never over-tilt normals.
+  float wLen = length(wakeSlope);
+  if (wLen > 1e-4) {
+    wakeSlope *= (0.48 * tanh(wLen / 0.48)) / wLen;
   }
   return clamp(1.0 - exp(-foam * 1.15), 0.0, 1.0);
 }
