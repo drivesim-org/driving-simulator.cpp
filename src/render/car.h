@@ -90,6 +90,8 @@ class CarExterior {
   std::vector<std::shared_ptr<Mesh>> solids;
   /** the lamps as plain blocks (the finer model of render/cardetail.ts has its own, lit by the same materials) */
   std::vector<std::shared_ptr<Mesh>> lampMeshes;
+  /** the plain front/rear number plates (hidden when CarDetail or an experimental GLB vehicle is active) */
+  std::vector<std::shared_ptr<Mesh>> plateMeshes;
   MaterialPtr head;
   MaterialPtr tail;
   MaterialPtr reverse;

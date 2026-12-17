@@ -12,6 +12,7 @@
 #include "render/car.h"
 #include "render/carBody.h"
 #include "render/detailkit.h"
+#include "render/plate_editor.h"
 #include "render/mirrors.h"
 
 namespace fs {
@@ -444,6 +445,7 @@ CarDetail::CarDetail(const CarParts& car) : car_(car) {
   added_.push_back(honeycomb);
 
   // ---- number plates with their seals, in holders ------------------------------
+  hide(std::vector<ObjectPtr>(ext.plateMeshes.begin(), ext.plateMeshes.end()));
   const Frame plateF(v3(0, 0.36, zf - 0.017), v3(-1, 0, 0), v3(0, 1, 0), v3(0, 0, -1));
   const Frame plateR(v3(0, 0.66, sh.zRear + 0.017), v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1));
   for (const auto& [f, rearPlate] : {std::pair<const Frame*, bool>{&plateF, false}, std::pair<const Frame*, bool>{&plateR, true}}) {
@@ -455,8 +457,9 @@ CarDetail::CarDetail(const CarParts& car) : car_(car) {
     //  at any slant outweighs the half millimetre the plate stands in front of it, and the plate, without an offset,
     //  was black from nearly every side (issue #1 of 2.1.1; 1.7.7 has the same parts and offsets).  The plate takes
     //  the same pull and a little more, so the two stand apart again as their places say.)
-    const auto plate = make<Mesh>(f->put(pg), basic({.map = plateTexture("KS FS 2026", rearPlate), .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -4}));
+    const auto plate = make<Mesh>(f->put(pg), basic({.map = plateTexture(plate::currentText(), rearPlate), .polygonOffset = true, .polygonOffsetFactor = -1, .polygonOffsetUnits = -4}));
     plate->name = rearPlate ? "number plate rear" : "number plate front";
+    plate->userData["plate"] = rearPlate ? 1 : -1;
     ext.group->add(plate);
     added_.push_back(plate);
   }
@@ -869,7 +872,8 @@ void CarDetail::hide(const std::vector<ObjectPtr>& objects) { plain_.insert(plai
 void CarDetail::show(bool on) {
   on_ = on;
   for (const ObjectPtr& o : added_) o->visible = on;
-  for (const ObjectPtr& o : plain_) o->visible = !on;
+  const bool showPlain = !on && (!car_.exterior || (!car_.exterior->experimentalActive() && !car_.exterior->primitive()));
+  for (const ObjectPtr& o : plain_) o->visible = showPlain;
   pattern_->visible = on && !automatic_;
   selector_->visible = on && automatic_;
   if (on) selectorShown_ = "";

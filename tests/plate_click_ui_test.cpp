@@ -402,8 +402,115 @@ void testSettingsPlateField() {
 
 }  // namespace
 
+void countVisiblePlates(Object3D& root, int* frontOut, int* rearOut, int* plainOut) {
+  int f = 0, r = 0, p = 0;
+  root.updateMatrixWorld(true);
+  root.traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    Mesh& m = static_cast<Mesh&>(o);
+    if (!plate::detail::meshIsPlate(m, o)) return;
+    if (!plate::visibleInHierarchy(o, &root)) return;
+    if (o.userData.find("plate") != o.userData.end()) p++;
+    if (plate::detail::meshRearSide(o, m, root)) r++;
+    else f++;
+  });
+  if (frontOut) *frontOut = f;
+  if (rearOut) *rearOut = r;
+  if (plainOut) *plainOut = p;
+}
+
+void testNoDuplicateVisiblePlates() {
+  CarVisualState vs;
+  vs.wheelSteer = {0, 0, 0, 0};
+  vs.wheelSpin = {0, 0, 0, 0};
+  vs.wheelY = {0.32, 0.32, 0.32, 0.32};
+
+  // 1) Plain procedural car + CarDetail + primitive mode must never resurrect hidden plates.
+  expvehicle::setEnabled(false);
+  plate::setLicensePlate("KS X 2392");
+  {
+    PlayerCar car(nullptr);
+    car.update(vs, 0.016, 1.0);
+    int f = 0, r = 0, p = 0;
+    countVisiblePlates(*car.root, &f, &r, &p);
+    CHECK(f == 1 && r == 1, "plain car has exactly 1 front and 1 rear plate (f=%d r=%d)", f, r);
+
+    car.setDetail(true);
+    plate::applyLicensePlateToRoot(*car.root, "TES T 1217", true);
+    car.update(vs, 0.016, 1.1);
+    countVisiblePlates(*car.root, &f, &r, &p);
+    CHECK(f == 1 && r == 1, "detailed plain car has exactly 1 front and 1 rear plate after live edit (f=%d r=%d)", f, r);
+
+    car.setDetail(false);
+    plate::applyLicensePlateToRoot(*car.root, "KS X 2392", true);
+    countVisiblePlates(*car.root, &f, &r, &p);
+    CHECK(f == 1 && r == 1, "reverted plain car has exactly 1 front and 1 rear plate (f=%d r=%d)", f, r);
+
+    car.exterior.setPrimitive(true);
+    plate::applyLicensePlateToRoot(*car.root, "TES T 1217", true);
+    countVisiblePlates(*car.root, &f, &r, &p);
+    CHECK(f == 0 && r == 0, "primitive car keeps plates hidden after live edit (f=%d r=%d)", f, r);
+  }
+
+  // 2) Experimental GLB Passat: live plate edits and startup custom plates must never resurrect plain CarExterior
+  //    or TuningKit-hidden plates (regression for duplicate stacked front/rear plates).
+  const std::string assets = assetsDir();
+  if (assets.empty()) {
+    std::printf("SKIP: local game_assets absent; skipping GLB duplicate-plate regression check\n");
+    plate::setLicensePlate(plate::DEFAULT_LICENSE_PLATE);
+    return;
+  }
+  expvehicle::setEnabled(true);
+  VehicleStream::get().setLocalDir(assets);
+  {
+    plate::setLicensePlate("KS X 2392");
+    PlayerCar car(carModelDims("passat3bg"));
+    car.update(vs, 0.016, 1.0);
+    CHECK(car.exterior.experimentalActive(), "Passat GLB active for duplicate-plate regression");
+    int f = 0, r = 0, p = 0;
+    countVisiblePlates(*car.root, &f, &r, &p);
+    CHECK(f == 1 && r == 1 && p == 0, "GLB Passat startup custom plate has 1 front, 1 rear, 0 plain (f=%d r=%d plain=%d)", f, r, p);
+
+    plate::applyLicensePlateToRoot(*car.root, "TES T 1217", true);
+    car.update(vs, 0.016, 1.1);
+    countVisiblePlates(*car.root, &f, &r, &p);
+    CHECK(f == 1 && r == 1 && p == 0, "GLB Passat after live edit has 1 front, 1 rear, 0 plain (f=%d r=%d plain=%d)", f, r, p);
+
+    // Simulate TuningKitRig::trimPassatStockBumpers hiding stock front plate mesh directly.
+    int hiddenFront = 0;
+    car.exterior.expRig()->holder->traverse([&](Object3D& o) {
+      if (plate::detail::lowerAscii(o.name).find("front_license_plate") != std::string::npos) {
+        o.visible = false;
+        hiddenFront++;
+      }
+    });
+    CHECK(hiddenFront > 0, "Passat GLB has front_license_plate node to simulate tuning hide");
+    plate::applyLicensePlateToRoot(*car.root, "B AB 99", true);
+    car.update(vs, 0.016, 1.2);
+    countVisiblePlates(*car.root, &f, &r, &p);
+    CHECK(f == 0 && r == 1 && p == 0, "live plate edit preserves TuningKit-hidden front plate (f=%d r=%d plain=%d)", f, r, p);
+  }
+  // 3) Switching from detailed plain car -> GLB car -> live edit must keep plain + CarDetail plates hidden.
+  {
+    expvehicle::setEnabled(false);
+    PlayerCar car(nullptr);
+    car.setDetail(true);
+    car.update(vs, 0.016, 1.0);
+    expvehicle::setEnabled(true);
+    car.update(vs, 0.016, 1.1);
+    plate::applyLicensePlateToRoot(*car.root, "TES T 1217", true);
+    car.update(vs, 0.016, 1.2);
+    int f = 0, r = 0, p = 0;
+    countVisiblePlates(*car.root, &f, &r, &p);
+    CHECK(f == 1 && r == 1 && p == 0, "detailed->GLB transition keeps exactly 1 front, 1 rear, 0 plain (f=%d r=%d plain=%d)", f, r, p);
+  }
+  expvehicle::setEnabled(false);
+  plate::setLicensePlate(plate::DEFAULT_LICENSE_PLATE);
+}
+
 int main() {
   testPlainAndGlbHitPick();
+  testNoDuplicateVisiblePlates();
   testModalClickEditFlow();
   testSettingsPlateField();
   if (fails) {

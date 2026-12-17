@@ -398,6 +398,8 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
     front->userData["detail"] = rear->userData["detail"] = 1;   // (2.6 lane perf)
     front->userData["plate"] = -1;
     rear->userData["plate"] = 1;
+    plateMeshes.push_back(front);
+    plateMeshes.push_back(rear);
     g.add(front, rear);
   }
   if (!opts.lettering.empty()) addLettering(opts.lettering, color, opts.roofSign);

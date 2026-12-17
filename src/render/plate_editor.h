@@ -408,8 +408,11 @@ inline void refreshPlateMeshes(Object3D& root, bool force = false) {
     const bool rear = plain ? (o.userData["plate"] > 0.5) : detail::meshRearSide(o, m, root);
     TexturePtr want = getTex(rear, plain);
     // Bake the EU band text directly into the map; keep material opaque basic white so the plate reads bright.
+    // Never force m.visible = true: CarExterior::syncExperimental(), setPrimitive(), CarDetail::show() and
+    // TuningKitRig::trimPassatStockBumpers() intentionally hide unused/plain/stock plate meshes.
     const Side side = m.material ? m.material->side : Side::Double;
     const std::string keepName = plain ? std::string() : (m.material ? m.material->name : std::string());
+    const bool keepPlainOffset = plain && m.material && m.material->polygonOffset;
     MaterialPtr clean = basic({.color = Color(0xffffff),
                                .map = want,
                                .transparent = false,
@@ -417,13 +420,12 @@ inline void refreshPlateMeshes(Object3D& root, bool force = false) {
                                .side = plain ? Side::Front : side,
                                .depthWrite = true,
                                .depthTest = true,
-                               .polygonOffset = !plain,
-                               .polygonOffsetFactor = -1,
-                               .polygonOffsetUnits = -2,
+                               .polygonOffset = !plain || keepPlainOffset,
+                               .polygonOffsetFactor = keepPlainOffset ? m.material->polygonOffsetFactor : -1.0,
+                               .polygonOffsetUnits = keepPlainOffset ? m.material->polygonOffsetUnits : -2.0,
                                .name = keepName});
     clean->toneMapped = !plain;
     m.material = clean;
-    m.visible = true;
     m.renderOrder = 0;
   });
 }
