@@ -1223,6 +1223,21 @@ class Game {
   bool savedReflWadingVis_ = true;
   double reflSearchX_ = 0.0, reflSearchZ_ = 0.0, reflSearchTime_ = -1.0e9;
   double reflWaterY_ = 0.0;
+  /** 3.0.0 Cinema / 8K showcase overrides: custom reflection target resolution, per-frame force & fixed lake plane. */
+  int reflOverrideW_ = 0;
+  int reflOverrideH_ = 0;
+  bool reflOverrideForce_ = false;
+  double reflOverrideWaterY_ = 0.0;
+  bool reflOverrideHasWaterY_ = false;
+  bool reflSkipNextAfterMain_ = false;
+  /** Override planar water reflection resolution (e.g. 2048x1152 for 8K cinema), per-frame force, and optional fixed water Y plane. */
+  void setWaterReflectionOverride(int width, int height, bool forceEveryFrame = true, double fixedWaterY = std::numeric_limits<double>::quiet_NaN());
+  /** Restore automatic quality-tier planar reflection settings. */
+  void clearWaterReflectionOverride();
+  /** Immediately execute the planar water reflection pass at the exact current camera & scene pose BEFORE the main render (zero 1-frame lag). */
+  void refreshWaterReflectionNow(const Vector3& focus);
+  /** Upgrade directional shadow map resolution (e.g. 4096) and reach for ultra-sharp cinema rendering. */
+  void setCinemaShadowMapSize(int mapSize, double reach = 190.0);
   /** run the planar water reflection pass after the main render (called from App::onAfterMainRender) */
   void updateWaterReflection();
   /** what the rain is kept out of now: the vehicle's model, a crane's cab (the camera), nothing (game.ts:445) */

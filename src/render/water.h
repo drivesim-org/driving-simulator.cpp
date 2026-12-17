@@ -74,9 +74,11 @@ class WaterLook {
      */
     UniformPtr uFsWtrSkip = uniform(0.0);
 
-    /** Dynamic vehicle wading wake stamps: 8 x vec4(x, z, age, strength) & 8 x vec4(dx, dz, speed, depth). */
-    UniformPtr uFsWtrWakes = uniform(std::vector<float>(32, 0.0f));
-    UniformPtr uFsWtrWakeDir = uniform(std::vector<float>(32, 0.0f));
+    /** Dynamic vehicle/boat Kelvin wake stamps: 24 x vec4(x, z, age, strength) & 24 x vec4(dx, dz, speed, depth).
+     *  Positive depth = classic single-stamp V-cone; negative depth = curved Huygens spline wake packet
+     *  (with hull beam encoded as length(dx, dz)). */
+    UniformPtr uFsWtrWakes = uniform(std::vector<float>(96, 0.0f));
+    UniformPtr uFsWtrWakeDir = uniform(std::vector<float>(96, 0.0f));
   } uniforms;
 
   /**
@@ -109,10 +111,19 @@ class WaterLook {
   /** Push one dynamic vehicle wading Kelvin V-wake stamp at world (x, z). */
   void pushWake(double x, double z, double dirX, double dirZ, double speed, double depth);
 
+  /**
+   * Push one curved Huygens spline wake packet emitted along a boat's historical path.
+   * Multiple packets spaced ~0.2-0.3 s apart along a turning spline seamlessly blend
+   * into a continuous curving Kelvin V-wake with twin hull-cheek foam plumes.
+   */
+  void pushTrailWake(double x, double z, double dirX, double dirZ, double speed, double depth,
+                     double ageSec, double beamM = 1.5, double strengthScale = 1.0);
+
   /** Clear all active wake stamps. */
   void clearWakes();
 
  private:
+  static constexpr int kMaxWakeSlots = 24;
   bool on_ = false;
   mutable bool texturesReady_ = false;
 
@@ -128,7 +139,7 @@ class WaterLook {
     bool active = false;
   };
   fs::sierra::WakeEmitter wakeEmitter_;
-  std::array<WakeSlot, 8> wakeSlots_{};
+  std::array<WakeSlot, kMaxWakeSlots> wakeSlots_{};
   int wakeNext_ = 0;
 
   struct Patched {

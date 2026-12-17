@@ -1342,7 +1342,53 @@ void Game::frameStep(double now) {
   }
 }
 
+void Game::setWaterReflectionOverride(int width, int height, bool forceEveryFrame, double fixedWaterY) {
+  reflOverrideW_ = std::max(0, width);
+  reflOverrideH_ = std::max(0, height);
+  reflOverrideForce_ = forceEveryFrame;
+  reflOverrideHasWaterY_ = std::isfinite(fixedWaterY);
+  reflOverrideWaterY_ = reflOverrideHasWaterY_ ? fixedWaterY : 0.0;
+  if (planarRefl && reflOverrideW_ > 0 && reflOverrideH_ > 0) {
+    planarRefl->resize(reflOverrideW_, reflOverrideH_);
+    planarRefl->invalidate();
+  }
+}
+
+void Game::clearWaterReflectionOverride() {
+  reflOverrideW_ = 0;
+  reflOverrideH_ = 0;
+  reflOverrideForce_ = false;
+  reflOverrideHasWaterY_ = false;
+  reflOverrideWaterY_ = 0.0;
+  reflSkipNextAfterMain_ = false;
+  if (planarRefl) planarRefl->invalidate();
+}
+
+void Game::setCinemaShadowMapSize(int mapSize, double reach) {
+  app.setShadows(std::clamp(mapSize, 512, 4096), std::max(60.0, reach));
+}
+
+void Game::refreshWaterReflectionNow(const Vector3& focus) {
+  if (!outdoors || !planarRefl || !app.tiles || !app.camera) return;
+  app.sky.follow(*app.camera, focus);
+  app.renderer.setWorldOrigin(app.camera->position.x, app.camera->position.z);
+  app.tiles->detailFor(app.camera->position.x, app.camera->position.z);
+  app.camera->updateMatrixWorld(true);
+  app.scene->updateMatrixWorld(true);
+  const bool prevForce = reflOverrideForce_;
+  reflOverrideForce_ = true;
+  reflSkipNextAfterMain_ = false;
+  updateWaterReflection();
+  reflOverrideForce_ = prevForce;
+  // Avoid a redundant duplicate reflection pass inside App::onAfterMainRender on this exact frame.
+  reflSkipNextAfterMain_ = true;
+}
+
 void Game::updateWaterReflection() {
+  if (reflSkipNextAfterMain_) {
+    reflSkipNextAfterMain_ = false;
+    return;
+  }
   if (!outdoors || !planarRefl || !app.tiles || !app.camera) return;
   if (!outdoors->water.enabled()) {
     if (waterReflActive_) {
@@ -1352,23 +1398,28 @@ void Game::updateWaterReflection() {
     }
     return;
   }
-  const Vector3 camPos = app.camera->position;
-  const bool moved = std::hypot(camPos.x - reflSearchX_, camPos.z - reflSearchZ_) > 6.0;
-  if (moved || !reflSearched_ || time - reflSearchTime_ > 0.75) {
-    reflSearched_ = true;
-    reflSearchX_ = camPos.x;
-    reflSearchZ_ = camPos.z;
-    reflSearchTime_ = time;
-    double y = 0.0;
-    // Only pay for a planar water reflection when water is near enough to show
-    // visible mirrored scene details (bridge, trees, banks); distant or dry
-    // sectors skip the offscreen pass entirely (< 0.01 ms).
-    if (app.tiles->waterSurfaceNear(camPos.x, camPos.z, 130.0, y)) {
-      // Smooth small hop between shoreline samples (river level is nearly flat per tile).
-      reflWaterY_ = reflHaveWater_ ? reflWaterY_ + (y - reflWaterY_) * 0.5 : y;
-      reflHaveWater_ = true;
-    } else {
-      reflHaveWater_ = false;
+  if (reflOverrideHasWaterY_) {
+    reflWaterY_ = reflOverrideWaterY_;
+    reflHaveWater_ = true;
+  } else {
+    const Vector3 camPos = app.camera->position;
+    const bool moved = std::hypot(camPos.x - reflSearchX_, camPos.z - reflSearchZ_) > 6.0;
+    if (moved || !reflSearched_ || time - reflSearchTime_ > 0.75) {
+      reflSearched_ = true;
+      reflSearchX_ = camPos.x;
+      reflSearchZ_ = camPos.z;
+      reflSearchTime_ = time;
+      double y = 0.0;
+      // Only pay for a planar water reflection when water is near enough to show
+      // visible mirrored scene details (bridge, trees, banks); distant or dry
+      // sectors skip the offscreen pass entirely (< 0.01 ms).
+      if (app.tiles->waterSurfaceNear(camPos.x, camPos.z, 130.0, y)) {
+        // Smooth small hop between shoreline samples (river level is nearly flat per tile).
+        reflWaterY_ = reflHaveWater_ ? reflWaterY_ + (y - reflWaterY_) * 0.5 : y;
+        reflHaveWater_ = true;
+      } else {
+        reflHaveWater_ = false;
+      }
     }
   }
   if (!reflHaveWater_) {
@@ -1380,13 +1431,17 @@ void Game::updateWaterReflection() {
     }
     return;
   }
-  // Resolution tier: Ultra/NoMercy 768x480, High 512x320.
-  const bool ultra = settings.quality == "ultra" || settings.quality == "nomercy" ||
-                     (settings.quality == "custom" && settings.graphics.water && settings.graphics.vehicleDetail);
-  planarRefl->setTier(ultra ? SierraPlanarReflection::Tier::Ultra : SierraPlanarReflection::Tier::High);
+  if (reflOverrideW_ > 0 && reflOverrideH_ > 0) {
+    planarRefl->resize(reflOverrideW_, reflOverrideH_);
+  } else {
+    // Resolution tier: Ultra/NoMercy 768x480, High 512x320.
+    const bool ultra = settings.quality == "ultra" || settings.quality == "nomercy" ||
+                       (settings.quality == "custom" && settings.graphics.water && settings.graphics.vehicleDetail);
+    planarRefl->setTier(ultra ? SierraPlanarReflection::Tier::Ultra : SierraPlanarReflection::Tier::High);
+  }
   planarRefl->setTimeSeconds(time);
   const Vector3 sunDir = std::get<Vector3>(app.sky.uSunDir->value);
-  (void)planarRefl->update(app.renderer, *app.scene, *app.camera, reflWaterY_, sunDir);
+  (void)planarRefl->update(app.renderer, *app.scene, *app.camera, reflWaterY_, sunDir, reflOverrideForce_);
   if (planarRefl->ready()) {
     outdoors->water.setReflection(planarRefl->texture(), planarRefl->reflectionMatrix(), true);
     waterReflActive_ = true;

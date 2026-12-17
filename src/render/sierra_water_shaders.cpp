@@ -29,8 +29,8 @@ uniform mat4 uFsWtrReflVP;
 uniform float uFsWtrReflReady;
 uniform vec2 uFsWtrWind;
 uniform float uFsWtrClarity;
-uniform vec4 uFsWtrWakes[8];
-uniform vec4 uFsWtrWakeDir[8];
+uniform vec4 uFsWtrWakes[24];
+uniform vec4 uFsWtrWakeDir[24];
 // Non-zero while the planar reflection pass itself renders the scene (keeps
 // terrain shading out of the shader and avoids sampling the bound texture).
 uniform float uFsWtrSkip;
@@ -338,20 +338,107 @@ float swNoise2(vec2 p) {
 }
 
 // Dynamic boat / wading Kelvin V-wake, cusp ridges, and turbulent twin hull-cheek foam plumes
-// from uFsWtrWakes[8] / uFsWtrWakeDir[8]. `dir` is the forward velocity direction of the craft,
+// from uFsWtrWakes[24] / uFsWtrWakeDir[24]. `dir` is the forward velocity direction of the craft,
 // so `aft = -dot(rel, dir)` grows positive behind the hull.
+// Positive d.w = classic single-stamp V-cone (100% compatible with vehicle wading).
+// Negative d.w = curved Huygens spline wake packet emitted along a boat's historical path,
+// with hull beam encoded as length(d.xy) so consecutive stamps fuse into a continuous curving S-wake.
 float swWakeField(vec2 worldXZ, float time, float dist, out vec2 wakeSlope) {
   wakeSlope = vec2(0.0);
   float foam = 0.0;
   float foamLod = 0.35 * swSmooth(14.0, 90.0, dist);
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 24; i++) {
     vec4 w = uFsWtrWakes[i];
     float strength = w.w;
     float age = w.z;
     if (strength <= 0.001 || age < 0.0 || age > 14.0) continue;
     vec4 d = uFsWtrWakeDir[i];
-    vec2 dir = d.xy;
     float speed = max(d.z, 0.1);
+
+    if (d.w < 0.0) {
+      // ---- Curved Huygens spline wake packet mode ----
+      float depth = max(-d.w, 0.05);
+      float dirLen = length(d.xy);
+      float beamM = clamp(dirLen, 0.35, 4.0);
+      vec2 dir = dirLen > 1e-4 ? (d.xy / dirLen) : vec2(0.0, 1.0);
+      vec2 perp = vec2(-dir.y, dir.x);
+      vec2 rel = worldXZ - w.xy;
+      float along = -dot(rel, dir);
+      float across = dot(rel, perp);
+      float absAcross = abs(across);
+
+      float segSigma = max(1.15, speed * 0.34);
+      if (abs(along) > segSigma * 3.1) continue;
+
+      float fr = speed / sqrt(9.81 * depth);
+      float halfAngle = fr < 0.85 ? 0.3398 : (fr > 1.25 ? asin(clamp(1.0 / fr, 0.22, 0.65)) : mix(0.3398, 0.48, swSmooth(0.85, 1.25, fr)));
+      float s = max(0.0, age * speed + along);
+      float wedgeHalf = beamM * 0.44 + s * tan(halfAngle) * 0.88;
+      if (absAcross > wedgeHalf + 3.8) continue;
+
+      float segMask = exp(-pow(along / segSigma, 2.0));
+      float decay = exp(-age * 0.27);
+      float bowFade = swSmooth(0.0, 0.35, s + beamM * 0.35);
+      // Partition-of-unity overlap factor so packets spaced ~0.25 s apart fuse seamlessly.
+      float amp = strength * decay * segMask * bowFade * 0.56;
+      float sSign = across >= 0.0 ? 1.0 : -1.0;
+
+      // Primary & secondary diverging Kelvin cusp walls along the curved V-arms.
+      float armSigma = 0.28 + 0.046 * s;
+      float armDist = absAcross - wedgeHalf;
+      float vPrimary = exp(-pow(armDist / armSigma, 2.0));
+      float vSecondary = exp(-pow((absAcross - wedgeHalf * 0.72) / (armSigma * 0.85), 2.0));
+      float cuspPhase = s * 1.70 - absAcross * 3.50 - time * 4.3;
+      float cuspWave = sin(cuspPhase);
+      float cuspCrest = 0.5 + 0.5 * cos(cuspPhase);
+
+      float wallSlope = -armDist / max(armSigma * armSigma, 0.12) * vPrimary;
+      float vEnvelope = amp * swSmooth(0.12, 0.55, absAcross);
+      wakeSlope += perp * (sSign * (clamp(wallSlope * 0.36, -0.46, 0.46) + 0.30 * vPrimary * cuspWave + 0.18 * vSecondary * sin(cuspPhase + 1.7)) * vEnvelope);
+      wakeSlope += dir * ((0.21 * vPrimary * cuspCrest + 0.13 * vSecondary * cuspWave) * vEnvelope);
+
+      // Transverse stern swells inside the dark glassy inner trough.
+      float inWedge = (1.0 - swSmooth(wedgeHalf * 0.68, wedgeHalf * 0.98, absAcross)) * swSmooth(1.0, 2.8, s);
+      wakeSlope += dir * (sin(s * 1.92 - time * 5.0) * inWedge * amp * 0.25);
+
+      // Domain-warped organic flow streaks parameterized in curved track coordinates (across, s).
+      vec2 flowWarp = vec2(
+        sin(s * 1.65 + across * 2.25 + time * 0.75) * 0.26 + cos(s * 3.05 - across * 4.0) * 0.13,
+        cos(s * 1.28 - across * 2.85 - time * 0.58) * 0.30 + sin(s * 2.65 + across * 3.6) * 0.15
+      );
+      vec2 streakUv1 = vec2(across * 1.65, s * 0.46 - time * 0.42) + flowWarp * 0.52;
+      vec2 streakUv2 = vec2(across * 3.40 + 0.41, s * 1.12 - time * 0.80) - flowWarp * 0.32;
+      vec4 fm1 = texture(uFsWtrFoamAtlas, streakUv1, foamLod);
+      vec4 fm2 = texture(uFsWtrFoamAtlas, streakUv2, foamLod + 0.25);
+      float cloud = swNoise2(vec2(across * 2.35, s * 0.64 - time * 0.34) + flowWarp * 0.78) * 0.62 +
+                    swNoise2(vec2(across * 5.75 + 11.3, s * 1.80 - time * 0.68)) * 0.38;
+      float fineFroth = swSmooth(0.28, 0.84, fm1.r * 0.42 + fm2.r * 0.36 + fm2.g * 0.22);
+      float wispyStreak = swSmooth(0.32, 0.82, cloud * 0.72 + fineFroth * 0.48);
+
+      // Twin aerated hull-cheek foam ribbons curving gracefully behind the craft.
+      float foamDecay = exp(-age * 0.48);
+      float plumeHalf = beamM * 0.42 + 0.23 * s;
+      float plumeSigma = 0.19 + 0.052 * s;
+      float cheekBand = exp(-pow((absAcross - plumeHalf) / plumeSigma, 2.0));
+      float nearHull = 1.0 - swSmooth(0.4, 4.4, s);
+      float cheekPlume = cheekBand * amp * foamDecay * mix(wispyStreak * 0.92, 0.52 + 0.48 * fineFroth, nearHull * 0.72);
+
+      // Churning prop-wash lace behind transom (fades fast into dark glassy trough).
+      float sternHalf = beamM * 0.26 + 0.068 * max(0.0, s - 1.2);
+      float sternBand = exp(-pow(across / sternHalf, 2.0));
+      float sternSpan = swSmooth(0.8, 1.9, s) * (1.0 - swSmooth(3.5, 11.0, s));
+      float sternLace = sternBand * sternSpan * amp * foamDecay * wispyStreak * (0.48 + 0.36 * nearHull);
+
+      // Crisp breaking Kelvin crest wisps along the outer arms.
+      float crestWisp = vPrimary * (0.36 + 0.64 * cuspCrest) * amp * foamDecay *
+                        (1.0 - swSmooth(4.5, 16.0, s)) * swSmooth(0.44, 0.86, cloud * 0.65 + fineFroth * 0.50);
+
+      foam += cheekPlume * 1.02 + sternLace * 0.56 + crestWisp * 0.50;
+      continue;
+    }
+
+    // ---- Classic single-stamp V-cone mode (vehicle wading & static previews) ----
+    vec2 dir = d.xy;
     float depth = max(d.w, 0.05);
     vec2 perp = vec2(-dir.y, dir.x);
     vec2 rel = worldXZ - w.xy;
@@ -427,7 +514,7 @@ float swWakeField(vec2 worldXZ, float time, float dist, out vec2 wakeSlope) {
 
     foam += cheekPlume * 1.05 + sternLace * 0.58 + crestWisp * 0.48;
   }
-  return clamp(foam, 0.0, 1.0);
+  return clamp(1.0 - exp(-foam * 1.15), 0.0, 1.0);
 }
 
 // Planar reflection sampling with reflected-ray UV projection (Sierra Water
@@ -445,7 +532,7 @@ vec3 swPlanarReflection(vec3 worldPos, vec3 R, vec3 N, float rough, vec3 sunDir,
                  swSmooth(0.0, 0.055, uv.y) * swSmooth(0.0, 0.055, 1.0 - uv.y);
   if (inside <= 0.001) return sky;
   uv = clamp(uv, vec2(0.003), vec2(0.997));
-  float bias = clamp(-0.35 + rough * 0.9, -0.45, 0.6);
+  float bias = clamp(-0.55 + rough * 0.82, -0.60, 0.48);
   vec3 planar = texture(uFsWtrReflMap, uv, bias).rgb;
   return mix(sky, planar, inside);
 }
@@ -761,19 +848,21 @@ vec3 fsCoverRGB;
   }
 
   if (fsWtrK > 0.001) {
-    // Physical wadeable riverbed depth profile (wading.cpp: WATER_DROP + BANK_SLOPE * shore):
-    // exact shore distance comes from the cover edge field (0.1 m precision, <= 3 m range),
-    // while the interior channel relies on the coarse mip/colour depth estimate.
-    float depthEdge = 0.15 + 0.22 * min(fsWtrEdgeM, 3.0);
-    vec3 coarse = textureLod(map, vMapUv, 3.0).rgb;
-    float bDot = dot(coarse, vec3(0.0, -1.0, 1.0));
-    float rawDeep = clamp(bDot * 14.0, 0.0, 1.3);
-    fsWtrDeep = smoothstep(0.015, 0.085, bDot);
-    float depthBulk = 0.35 + rawDeep * 1.55;
-    fsWtrDepthM = clamp(max(depthBulk, depthEdge), 0.10, 2.2);
-    if (fsWtrNearWater > 0.5 && fsWtrEdgeM < 2.0) {
-      fsWtrDepthM = min(fsWtrDepthM, depthEdge + 0.04);
-    }
+    // Smooth continuous bathymetric depth profile with ZERO 2m cover-texel stair-stepping:
+    // hardware-bilinear multi-mip water fraction measures continuous distance from shore,
+    // while `edgeRamp` smoothly feathers the immediate sub-texel waterline down to 0.06 m
+    // (reaching 1.0 well inside the border texel so there is zero seam at the texel edge).
+    vec3 mip15 = textureLod(map, vMapUv, 1.5).rgb;
+    vec3 mip25 = textureLod(map, vMapUv, 2.5).rgb;
+    vec3 mip35 = textureLod(map, vMapUv, 3.5).rgb;
+    float w15 = smoothstep(0.012, 0.068, mip15.b - mip15.g);
+    float w25 = smoothstep(0.012, 0.068, mip25.b - mip25.g);
+    float w35 = smoothstep(0.012, 0.068, mip35.b - mip35.g);
+    float smoothDeep = clamp(w15 * 0.42 + w25 * 0.34 + w35 * 0.24, 0.0, 1.0);
+    float edgeRamp = fsWtrNearWater > 0.5 ? smoothstep(0.0, 0.95, fsWtrEdgeM) : 1.0;
+    float depthSmooth = 0.14 + smoothDeep * 2.05;
+    fsWtrDepthM = clamp(depthSmooth * mix(0.28, 1.0, edgeRamp), 0.06, 2.25);
+    fsWtrDeep = smoothstep(0.16, 0.78, smoothDeep);
     // Warm pebbled/sandy riverbed albedo so shallow transmission and caustics read
     // clearly through the clear water column (and the bed receives live shadows/sun).
     float pebbleN = fsNoise(vFsWorld.xz * 2.7) * 0.55 + fsNoise(vFsWorld.xz * 9.5) * 0.45;
