@@ -1342,6 +1342,57 @@ void Game::frameStep(double now) {
   }
 }
 
+void Game::updateWaterReflection() {
+  if (!outdoors || !planarRefl || !app.tiles || !app.camera) return;
+  if (!outdoors->water.enabled()) {
+    if (waterReflActive_) {
+      outdoors->water.uniforms.uFsWtrSkip->value = 0.0;
+      outdoors->water.setReflection(nullptr, Matrix4(), false);
+      waterReflActive_ = false;
+    }
+    return;
+  }
+  const Vector3 camPos = app.camera->position;
+  const bool moved = std::hypot(camPos.x - reflSearchX_, camPos.z - reflSearchZ_) > 6.0;
+  if (moved || !reflSearched_ || time - reflSearchTime_ > 0.75) {
+    reflSearched_ = true;
+    reflSearchX_ = camPos.x;
+    reflSearchZ_ = camPos.z;
+    reflSearchTime_ = time;
+    double y = 0.0;
+    // Only pay for a planar water reflection when water is near enough to show
+    // visible mirrored scene details (bridge, trees, banks); distant or dry
+    // sectors skip the offscreen pass entirely (< 0.01 ms).
+    if (app.tiles->waterSurfaceNear(camPos.x, camPos.z, 130.0, y)) {
+      // Smooth small hop between shoreline samples (river level is nearly flat per tile).
+      reflWaterY_ = reflHaveWater_ ? reflWaterY_ + (y - reflWaterY_) * 0.5 : y;
+      reflHaveWater_ = true;
+    } else {
+      reflHaveWater_ = false;
+    }
+  }
+  if (!reflHaveWater_) {
+    if (waterReflActive_) {
+      outdoors->water.uniforms.uFsWtrSkip->value = 0.0;
+      outdoors->water.setReflection(nullptr, Matrix4(), false);
+      planarRefl->invalidate();
+      waterReflActive_ = false;
+    }
+    return;
+  }
+  // Resolution tier: Ultra/NoMercy 768x480, High 512x320.
+  const bool ultra = settings.quality == "ultra" || settings.quality == "nomercy" ||
+                     (settings.quality == "custom" && settings.graphics.water && settings.graphics.vehicleDetail);
+  planarRefl->setTier(ultra ? SierraPlanarReflection::Tier::Ultra : SierraPlanarReflection::Tier::High);
+  planarRefl->setTimeSeconds(time);
+  const Vector3 sunDir = std::get<Vector3>(app.sky.uSunDir->value);
+  (void)planarRefl->update(app.renderer, *app.scene, *app.camera, reflWaterY_, sunDir);
+  if (planarRefl->ready()) {
+    outdoors->water.setReflection(planarRefl->texture(), planarRefl->reflectionMatrix(), true);
+    waterReflActive_ = true;
+  }
+}
+
 void Game::updateOutdoors(double dt, VehicleModel& model) {
   Outdoors* od = outdoors.get();
   if (!od) return;

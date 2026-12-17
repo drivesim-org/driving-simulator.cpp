@@ -919,6 +919,7 @@ struct Renderer::Impl {
     tex.height = t.height;
     bindTexture(0, tex.gpu, GL_TEXTURE_2D, true);
     bindFramebuffer(t.gpuFbo);
+    bool usedHalfFloat = false;
     if (depthTexture) {
       // the shadow map: only depth, read with a comparison (sampler2DShadow), four taps blended
       glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, t.width, t.height, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
@@ -933,14 +934,71 @@ struct Renderer::Impl {
       glDrawBuffers(1, &none);
       glReadBuffer(GL_NONE);
     } else {
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, t.width, t.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-      bool mips = tex.generateMipmaps && usesMipmaps(tex.minFilter);
+      // Color attachment format dispatch. Defaults to RGBA8 unsigned-byte (identical to legacy behavior).
+      // Only explicit RenderTarget flags request half-float; legacy Texture::type hints on RGBA8
+      // targets (e.g. vehicle mirrors) keep their byte-readable RGBA8 storage.
+      const bool wantHalfFloat = t.halfFloat || t.colorType == PixelType::HalfFloat;
+      const PixelFormat fmt = (t.colorFormat != PixelFormat::RGBA) ? t.colorFormat : tex.format;
+      GLint internalFmt = GL_RGBA8;
+      GLenum glFmt = GL_RGBA;
+      GLenum glType = GL_UNSIGNED_BYTE;
+      if (fmt == PixelFormat::Red) {
+        internalFmt = wantHalfFloat ? GL_R16F : GL_R8;
+        glFmt = GL_RED;
+        glType = wantHalfFloat ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE;
+      } else {
+        internalFmt = wantHalfFloat ? GL_RGBA16F : GL_RGBA8;
+        glFmt = GL_RGBA;
+        glType = wantHalfFloat ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE;
+      }
+      if (wantHalfFloat) {
+        while (glGetError() != GL_NO_ERROR) {}
+      }
+      glTexImage2D(GL_TEXTURE_2D, 0, internalFmt, t.width, t.height, 0, glFmt, glType, nullptr);
+      usedHalfFloat = wantHalfFloat;
+      // Mipmap configuration: post-render glGenerateMipmap + GL_LINEAR_MIPMAP_LINEAR when requested.
+      bool mips = (t.generateMipmaps || tex.generateMipmaps) && usesMipmaps(tex.minFilter);
+      if (t.generateMipmaps && !usesMipmaps(tex.minFilter)) {
+        tex.generateMipmaps = true;
+        tex.minFilter = Filter::LinearMipmapLinear;
+        mips = true;
+      }
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(mips ? glFilter(tex.minFilter) : (tex.minFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR)));
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(tex.magFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR));
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(glWrap(tex.wrapS)));
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(glWrap(tex.wrapT)));
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex.gpu, 0);
-      if (t.depthBuffer) {
+      if (t.depthTexture) {
+        if (!t.depthMap) {
+          t.depthMap = std::make_shared<Texture>();
+          t.depthMap->isRenderTarget = true;
+          t.depthMap->flipY = false;
+          t.depthMap->generateMipmaps = false;
+          t.depthMap->minFilter = Filter::Linear;
+          t.depthMap->magFilter = Filter::Linear;
+          t.depthMap->wrapS = Wrapping::ClampToEdge;
+          t.depthMap->wrapT = Wrapping::ClampToEdge;
+        }
+        Texture& dtex = *t.depthMap;
+        current(dtex);
+        if (!dtex.gpu) {
+          GLuint did = 0;
+          glGenTextures(1, &did);
+          dtex.gpu = did;
+          r.info.textures++;
+        }
+        dtex.isRenderTarget = true;
+        dtex.width = t.width;
+        dtex.height = t.height;
+        bindTexture(0, dtex.gpu, GL_TEXTURE_2D, true);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, t.width, t.height, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, dtex.gpu, 0);
+      } else if (t.depthBuffer) {
         if (!t.gpuDepth) {
           GLuint rb = 0;
           glGenRenderbuffers(1, &rb);
@@ -953,8 +1011,22 @@ struct Renderer::Impl {
     }
     t.gpuW = t.width;
     t.gpuH = t.height;
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+      if (!depthTexture && usedHalfFloat) {
+        // Graceful fallback to GL_RGBA8 when half-float color render targets are unsupported.
+        while (glGetError() != GL_NO_ERROR) {}
+        bindTexture(0, tex.gpu, GL_TEXTURE_2D, true);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, t.width, t.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>((t.generateMipmaps || tex.generateMipmaps) ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR));
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex.gpu, 0);
+        tex.gpuInternalFormat = GL_RGBA8;
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) return;
+      }
       std::fprintf(stderr, "fahrsim: a render target of %d×%d is not complete\n", t.width, t.height);
+    }
   }
 
   void bindTarget(int& w, int& h) {
@@ -2567,7 +2639,7 @@ void Renderer::render(Scene& scene, Camera& camera) {
   // (leave the state as the next clear expects it)
   d.setDepth(true, true);
   d.setColorWrite(true);
-  if (target_ && target_->texture && target_->texture->generateMipmaps && usesMipmaps(target_->texture->minFilter)) {
+  if (target_ && target_->texture && (target_->generateMipmaps || target_->texture->generateMipmaps) && usesMipmaps(target_->texture->minFilter)) {
     d.bindTexture(0, target_->texture->gpu, GL_TEXTURE_2D, true);
     glGenerateMipmap(GL_TEXTURE_2D);
   }

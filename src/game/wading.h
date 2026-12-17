@@ -139,6 +139,12 @@ class Wading {
   double depthNow = 0;
   /** how wet the brake discs are (0 … 1) */
   double wet = 0;
+  /**
+   * 3.0.0 Sierra Water: optional callback invoked when a new wake stamp is emitted
+   * at the rear axle (`x, z` world metres, `dirX, dirZ` forward velocity direction,
+   * `speed` m/s, `depth` m).  Game wires this to `Outdoors::water.pushWake(...)`.
+   */
+  std::function<void(double x, double z, double dirX, double dirZ, double speed, double depth)> onWake;
 
   explicit Wading(CoverSource src);
 

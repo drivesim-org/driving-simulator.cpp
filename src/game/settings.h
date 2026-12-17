@@ -68,7 +68,8 @@ struct GraphicsPresets {
   // (for weak phones: little to draw, few trees, a short view – the resolutions go down with it: lowResolutions)
   Graphics low = {.shadows = "off", .viewDistance = 500, .propDensity = 0.2, .facades = false, .propShadows = false, .farView = 0, .vehicleDetail = false, .water = false, .weatherFx = false};
   Graphics medium = {.shadows = "near", .viewDistance = 1250, .propDensity = 0.8, .facades = true, .propShadows = false, .farView = 8000, .vehicleDetail = false, .water = false, .weatherFx = false};
-  Graphics high = {.shadows = "far", .viewDistance = 2000, .propDensity = 1, .facades = true, .propShadows = true, .farView = 12000, .vehicleDetail = false, .water = false, .weatherFx = false};
+  // (3.0.0 WP4: High preset now enables the Sierra Water 3.0.0 engine just like Ultra / No Mercy)
+  Graphics high = {.shadows = "far", .viewDistance = 2000, .propDensity = 1, .facades = true, .propShadows = true, .farView = 12000, .vehicleDetail = false, .water = true, .weatherFx = false};
   Graphics ultra = {.shadows = "far", .viewDistance = 3000, .propDensity = 1, .facades = true, .propShadows = true, .farView = 20000, .vehicleDetail = true, .water = true, .weatherFx = false};
   // (1.7.1: "very high" and the weather on the vehicle and the roads, and the seasons – planned to grow, see README)
   Graphics nomercy = {.shadows = "far", .viewDistance = 3000, .propDensity = 1, .facades = true, .propShadows = true, .farView = 20000, .vehicleDetail = true, .water = true, .weatherFx = true};

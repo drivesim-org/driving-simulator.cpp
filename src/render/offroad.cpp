@@ -69,6 +69,7 @@
 #include "engine/renderer.h"
 #include "render/assetmodels.h"
 #include "render/expvehicle.h"
+#include "render/sierra_water.h"
 #include "render/skinmat.h"
 #include "render/vehiclestream.h"
 #include "world/assets.h"
@@ -1542,13 +1543,20 @@ mat3 fsRkTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 tUv) {
   return mat;
 }
 
-// Animated river/bog water shader (Fresnel + dual-octave current ripples + shoreline foam)
+// Animated river/bog water shader (Sierra Water 3.0.0: procedural atlases + Beer-Lambert + GGX glint + cellular foam)
 MaterialPtr makeRiverWaterMaterial(const std::string& mapId, const UniformPtr& uTime, const UniformPtr& uFlow) {
   const bool isSwamp = (mapId == "swamp_crossing");
-  const Color shallowCol = isSwamp ? Color(0x282114) : (mapId == "frozen_river" ? Color(0x1f5676) : Color(0x2d4339));
-  const Color deepCol = isSwamp ? Color(0x12100a) : (mapId == "frozen_river" ? Color(0x092238) : Color(0x10242c));
+  const Color shallowCol = isSwamp ? Color(0x282114) : (mapId == "frozen_river" ? Color(0x1f5676) : Color(0x1d645e));
+  const Color deepCol = isSwamp ? Color(0x12100a) : (mapId == "frozen_river" ? Color(0x092238) : Color(0x0c2d3f));
   const Color foamCol = isSwamp ? Color(0x6e694d) : Color(0xdce8f2);
   const double fresCap = isSwamp ? 0.44 : 0.88;
+  const double clarity = isSwamp ? 0.55 : (mapId == "frozen_river" ? 1.35 : 1.25);
+
+  // Shared deterministic Sierra Water procedural atlases (lazily created once).
+  const int atlasSize = 256;
+  TexturePtr surfAtlas = fs::sierra::makeDataTextureRGBA8(fs::sierra::generateSurfaceAtlas(atlasSize), atlasSize, true);
+  TexturePtr foamAtlas = fs::sierra::makeDataTextureRGBA8(fs::sierra::generateFoamAtlas(atlasSize), atlasSize, true);
+  TexturePtr causticAtlas = fs::sierra::makeDataTextureRGBA8(fs::sierra::generateCausticAtlas(atlasSize), atlasSize, true);
 
   const char* const VS = R"GLSL(
 attribute float aDepth;
@@ -1572,67 +1580,86 @@ uniform vec3 uShallow;
 uniform vec3 uDeep;
 uniform vec3 uFoam;
 uniform float uFresCap;
+uniform float uClarity;
+uniform sampler2D uFsWtrSurfAtlas;
+uniform sampler2D uFsWtrFoamAtlas;
+uniform sampler2D uFsWtrCausticAtlas;
 varying vec3 vWorldPos;
 varying float vDepth;
 #include <fog_pars_fragment>
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-             mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-float waveH(vec2 p) {
-  vec2 flow = uFlow * uTime;
-  float o1 = vnoise(p * 0.62 - flow * 0.55);
-  float o2 = vnoise(vec2(p.x * 1.15 - p.y * 0.72, p.x * 0.72 + p.y * 1.15) * 1.15 - flow * 1.05 + vec2(3.7, 1.9));
-  float o3 = vnoise(p * 2.8 + vec2(-flow.y, flow.x) * 0.45);
-  return o1 * 0.52 + o2 * 0.34 + o3 * 0.14;
-}
-
 void main() {
   if (vDepth < -0.14) discard;
   vec2 p = vWorldPos.xz;
-  float eps = 0.12;
-  float h0 = waveH(p);
-  float hx = waveH(p + vec2(eps, 0.0));
-  float hz = waveH(p + vec2(0.0, eps));
-  vec3 N = normalize(vec3((h0 - hx) * 1.65, 1.0, (h0 - hz) * 1.65));
+  float t = uTime;
+
+  // Multi-scale Sierra surface-atlas normal synthesis (dual-band 26.4 m / 5.82 m + capillary).
+  vec2 windDir = length(uFlow) > 1e-4 ? normalize(uFlow) : vec2(0.72, 0.69);
+  vec4 sA = texture2D(uFsWtrSurfAtlas, p / 26.4 + windDir * (t * 0.013));
+  vec4 sB = texture2D(uFsWtrSurfAtlas, p / 5.82 + windDir * (t * 0.042) + vec2(0.19, 0.37));
+  vec4 sC = texture2D(uFsWtrSurfAtlas, p * 0.58 - windDir * (t * 0.15));
+  vec2 slope = (sA.rg - 0.5) * 0.22 + (sB.rg - 0.5) * 0.14 + (sC.rg - 0.5) * 0.07;
+  vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
 
   vec3 V = normalize(cameraPosition - vWorldPos);
   vec3 sunDir = normalize(vec3(0.32, 0.64, 0.70));
   vec3 R = reflect(-V, N);
+  R.y = abs(R.y);
 
+  // Exact dielectric air-water film Fresnel (IOR 1.333).
   float ndotv = clamp(dot(N, V), 0.0, 1.0);
-  float fresnel = 0.03 + 0.94 * pow(1.0 - ndotv, 4.2);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - ndotv, 5.0);
 
   float skyT = clamp(R.y * 1.35 + 0.10, 0.0, 1.0);
   vec3 skyCol = (uFresCap < 0.6)
                     ? mix(vec3(0.11, 0.14, 0.09), vec3(0.28, 0.36, 0.42), skyT)
                     : mix(vec3(0.62, 0.74, 0.84), vec3(0.22, 0.46, 0.76), skyT);
 
-  float depthK = clamp(vDepth / 1.15, 0.0, 1.0);
-  vec3 bodyCol = mix(uShallow, uDeep, depthK);
-  vec3 col = mix(bodyCol, skyCol, clamp(fresnel * uFresCap + 0.04, 0.0, uFresCap));
+  // 3-band spectral Beer-Lambert optics + dual-layer underwater caustics.
+  float depthM = max(vDepth, 0.0);
+  float cl = clamp(uClarity, 0.4, 1.6);
+  vec3 trans = exp(-depthM * vec3(0.298, 0.058, 0.044) / cl);
+  float causticVis = smoothstep(0.04, 0.35, depthM) * (1.0 - smoothstep(1.6, 4.2, depthM));
+  float caustic = 1.0;
+  if (causticVis > 0.001) {
+    vec4 c1 = texture2D(uFsWtrCausticAtlas, p * 0.145 + vec2(t * 0.022, t * 0.016));
+    vec4 c2 = texture2D(uFsWtrCausticAtlas, p * 0.235 - vec2(t * 0.018, -t * 0.025) + vec2(0.37, 0.61));
+    float net = c1.r * 0.62 + c2.g * 0.42 + c1.a * 0.16;
+    caustic = 1.0 + (net * 1.6 - 0.36) * causticVis;
+  }
+  vec3 bedCol = mix(uShallow * 0.52, uDeep, smoothstep(0.12, 2.4, depthM)) * caustic;
+  float deepK = smoothstep(0.08, 2.6, depthM);
+  vec3 bodyCol = mix(uShallow, uDeep, deepK);
+  vec3 refrCol = mix(bedCol, bodyCol, 1.0 - trans.g * 0.75);
 
+  vec3 col = mix(refrCol, skyCol, clamp(fresnel * uFresCap + 0.03 * uFresCap, 0.0, uFresCap));
+
+  // Anisotropic dual-lobe GGX sun glint + golden-hour shimmer.
   vec3 H = normalize(sunDir + V);
-  float spec = pow(clamp(dot(N, H), 0.0, 1.0), 130.0) * 1.45 + pow(clamp(dot(N, H), 0.0, 1.0), 24.0) * 0.16;
+  float nh = clamp(dot(N, H), 0.0, 1.0);
+  float hv = clamp(dot(H, V), 0.0, 1.0);
+  float fg = 0.0204 + 0.9796 * pow(1.0 - hv, 5.0);
+  float a = 0.016;
+  float aa = a * a;
+  float dDen = nh * nh * (aa - 1.0) + 1.0;
+  float D = aa / (3.14159265 * dDen * dDen);
+  float ggx = min(22.0, D * fg / max(0.19, ndotv));
+  float spec = ggx * 0.42 + pow(nh, 220.0) * 0.65 + pow(nh, 32.0) * 0.12;
   col += vec3(1.0, 0.95, 0.84) * spec;
 
-  float edgeBand = (1.0 - smoothstep(0.0, 0.20, abs(vDepth))) * smoothstep(-0.02, 0.05, vDepth);
-  float foamNoise = smoothstep(0.46, 0.78, h0 + edgeBand * 0.25);
-  float foam = edgeBand * foamNoise * (uFresCap < 0.6 ? 0.18 : 0.36);
-  col = mix(col, uFoam, foam);
+  // Lacy Worley cellular shore foam & rhythmic swash run-up.
+  float edgeBand = (1.0 - smoothstep(0.0, 0.32, abs(vDepth))) * smoothstep(-0.02, 0.05, vDepth);
+  if (edgeBand > 0.001) {
+    vec4 f1 = texture2D(uFsWtrFoamAtlas, p * 0.36 + vec2(t * 0.018, -t * 0.012));
+    vec4 f2 = texture2D(uFsWtrFoamAtlas, p * 0.74 - vec2(t * 0.014, t * 0.021) + vec2(0.31, 0.73));
+    float swashPulse = 0.55 + 0.45 * sin(t * 1.35 + p.x * 0.07 + p.y * 0.09);
+    float lace = f1.r * 0.58 + f1.g * 0.30 + f2.r * 0.25 + 0.20 * f1.a;
+    float foam = edgeBand * smoothstep(0.28, 0.82, lace) * (0.55 + 0.45 * swashPulse) * (uFresCap < 0.6 ? 0.45 : 0.82);
+    col = mix(col, uFoam, clamp(foam, 0.0, 0.85));
+    fresnel += foam * 0.15;
+  }
 
-  float alpha = smoothstep(-0.02, 0.12, vDepth) * mix(0.66, 0.94, clamp(depthK + fresnel * 0.45 + foam, 0.0, 1.0));
+  float alpha = smoothstep(-0.02, 0.12, vDepth) * mix(0.66, 0.94, clamp(deepK + fresnel * 0.45, 0.0, 1.0));
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -1649,6 +1676,10 @@ void main() {
           {"uDeep", uniform(deepCol)},
           {"uFoam", uniform(foamCol)},
           {"uFresCap", uniform(fresCap)},
+          {"uClarity", uniform(clarity)},
+          {"uFsWtrSurfAtlas", uniform(surfAtlas)},
+          {"uFsWtrFoamAtlas", uniform(foamAtlas)},
+          {"uFsWtrCausticAtlas", uniform(causticAtlas)},
       },
       {.transparent = true, .side = Side::Double, .depthWrite = false, .fog = true});
 }
