@@ -973,10 +973,10 @@ void RoadMesher::markings(const Edge& e) {
 
   // (2.5.0, lane z: the passing lane of a 2+1 road's stretch ends – arrows bent to the right before its end, Zeichen 297.1)
   if (marked && (e.flags & EF_PASSING) != 0) {
-    const double stretch = urban ? 1 : 1.5;
+    const double stretch = urban ? 1.0 : 1.5;
     for (const double back : {30.0, 80.0, 130.0}) {
-      if (F == 2 && B >= 1 && s1 - back > s0 + 20) mergeArrow(e, s1 - back, oD - lw / 2, 1, stretch);
-      if (B == 2 && F >= 1 && s0 + back < s1 - 20) mergeArrow(e, s0 + back, oD + lw / 2, -1, stretch);
+      if (F == 2 && B >= 1 && s1 - back > s0 + 20) mergeArrow(e, s1 - back, oD - lw / 2, 1, stretch, lw);
+      if (B == 2 && F >= 1 && s0 + back < s1 - 20) mergeArrow(e, s0 + back, oD + lw / 2, -1, stretch, lw);
     }
   }
   // lane arrows from turn:lanes
@@ -1097,10 +1097,27 @@ void RoadMesher::sideMarkings(const Edge& e, double s0, double s1) {
  * in driving direction.  `fwd`: lanes run a→b; `edgeRight`: lateral offset of
  * the right lane edge (fwd) or of the left carriageway edge (backward lanes).
  */
+/**
+ * Emits smooth RMS/StVO Zeichen 297 directional lane arrows and Zeichen 297.1 merge arrows.
+ *
+ * Geometry features:
+ * - Proportional stem width (~0.24 m) with 8-segment cubic-Bezier swept bends for
+ *   turn and merge arrows so stems flow smoothly into sleek integrated barbed
+ *   RMS arrowheads with zero gaps or detached elbow notches.
+ * - Lateral extent is scaled and hard-clamped inside `uMax = min(0.95, 0.36 * lw)`
+ *   so painted arrows stay cleanly inside the lane and never clip kerbs or dividers.
+ * - Every emitted triangle is explicitly oriented upward (`cross.y > 0`) regardless
+ *   of driving direction (`dir`) or left/right mirroring (`sgn`).
+ */
 void RoadMesher::arrows(const Edge& e, const std::string& turn, bool fwd, double edgeOff, double lw, int lanes, double stopS) {
   if (turn.empty() || lanes < 1) return;
   const std::vector<std::string> parts = splitBar(turn);
   if (static_cast<int>(parts.size()) != lanes) return;
+  const bool urbanArrow = (e.flags & EF_URBAN) != 0;
+  const double stretch = urbanArrow ? 1.0 : 1.5;
+  const double segLen = e.len - e.cutA - e.cutB;
+  const double sMin = e.cutA + 1.5;
+  const double sMax = e.len - e.cutB - 1.5;
   for (int li = 0; li < lanes; li++) {
     const std::string& spec = parts[static_cast<size_t>(li)];
     if (spec.empty() || spec == "none") continue;
@@ -1108,68 +1125,270 @@ void RoadMesher::arrows(const Edge& e, const std::string& turn, bool fwd, double
     const bool right = hasWord(spec, "right") && !hasWord(spec, "merge");
     const bool through = hasWord(spec, "through");
     if (!left && !right && !through) continue;
-    // lane index from the right: OSM lists left→right
+    const bool isTurnOnly = !through && (left || right);
+    if (isTurnOnly && (lw < 2.1 || segLen < 5.0 * stretch + 3.0)) continue;
+    // lane index from the right: OSM lists left->right
     const int fromRight = lanes - 1 - li;
     const double off = fwd ? edgeOff + (fromRight + 0.5) * lw : edgeOff - (fromRight + 0.5) * lw;
-    const bool urbanArrow = (e.flags & EF_URBAN) != 0;
-    const double backs[2] = {urbanArrow ? 7 : 9.5, urbanArrow ? 32.0 : 40.0};
+    const double backs[2] = {urbanArrow ? 7.0 : 9.5, urbanArrow ? 32.0 : 40.0};
     for (double back : backs) {
       const double s = fwd ? stopS - back : stopS + back;
-      if (s < e.cutA + 3 || s > e.len - e.cutB - 3) continue;
-      // (5 m long in towns, 7.5 m outside them – RMS)
-      arrow(e, s, off, fwd ? 1 : -1, through, left, right, urbanArrow ? 1 : 1.5);
+      const double vEnd = s + 5.0 * stretch * (fwd ? 1.0 : -1.0);
+      // Full arrow-length bounds check: never overlap stop bars, crosswalks, or junction aprons.
+      if (std::min(s, vEnd) < sMin || std::max(s, vEnd) > sMax) continue;
+      // (5 m long in towns, 7.5 m outside them - RMS)
+      arrow(e, s, off, fwd ? 1 : -1, through, left, right, stretch, lw);
     }
   }
 }
 
-void RoadMesher::arrow(const Edge& e, double s, double off, int dir, bool through, bool left, bool right, double stretch) {
-  // local coordinates: u = lateral (+ = left of driving direction), v = along driving direction
-  const auto poly = [&](std::initializer_list<double> uvList) {
-    const std::vector<double> uv(uvList);
-    std::vector<double> p;
-    for (size_t i = 0; i + 1 < uv.size(); i += 2) pt(e, s + uv[i + 1] * stretch * dir, off + uv[i] * dir, p);
-    const uint32_t n = static_cast<uint32_t>(uv.size() / 2);
-    std::vector<uint32_t> tris;
-    for (uint32_t i = 1; i + 1 < n; i++) {
-      tris.push_back(0);
-      tris.push_back(i);
-      tris.push_back(i + 1);
-    }
-    addTriangles(ts, Layer::mark, p.data(), n, tris, m1(GM_PAINT_WHITE));
-    stats.paintQuads += static_cast<int>(n) - 2;
+void RoadMesher::arrow(const Edge& e, double s, double off, int dir, bool through, bool left, bool right, double stretch, double lw) {
+  // Local coordinates: u = lateral (+ = left of driving direction), v = along driving direction.
+  const double uMax = jsMin(0.95, 0.36 * lw);
+  const double uScale = jsMin(1.0, uMax / 0.90);
+
+  // Collect world-space triangles and guarantee strictly upward (+Y) normal winding.
+  std::vector<double> pts;
+  std::vector<uint32_t> tris;
+  auto ptUV = [&](double u, double v) -> uint32_t {
+    std::vector<double> out;
+    const double uc = jsMax(-uMax, jsMin(uMax, u * uScale));
+    pt(e, s + v * stretch * dir, off + uc * dir, out);
+    const uint32_t idx = static_cast<uint32_t>(pts.size() / 3);
+    pts.push_back(out[0]);
+    pts.push_back(out[1]);
+    pts.push_back(out[2]);
+    return idx;
   };
-  const double shaftTop = through ? 3.0 : 1.6;
-  poly({-0.075, 0, 0.075, 0, 0.075, shaftTop, -0.075, shaftTop});
-  if (through) poly({-0.38, 3.0, 0.38, 3.0, 0, 5.0});
-  for (double sgn : {left ? 1.0 : 0.0, right ? -1.0 : 0.0}) {
-    if (sgn == 0) continue;
-    const double y0 = through ? 1.0 : 1.6;
-    // short bent shaft and a sideways head
-    poly({0, y0 - 0.15, sgn * 0.55, y0 + 0.75, sgn * 0.55, y0 + 0.95, 0, y0 + 0.15});
-    poly({sgn * 0.45, y0 + 0.35, sgn * 1.25, y0 + 1.15, sgn * 0.45, y0 + 1.75});
+  auto addTriUp = [&](uint32_t a, uint32_t b, uint32_t c) {
+    const double ux = pts[b * 3] - pts[a * 3], uz = pts[b * 3 + 2] - pts[a * 3 + 2];
+    const double vx = pts[c * 3] - pts[a * 3], vz = pts[c * 3 + 2] - pts[a * 3 + 2];
+    const double ny = uz * vx - ux * vz;
+    if (ny >= 1e-12) {
+      tris.insert(tris.end(), {a, b, c});
+    } else if (ny <= -1e-12) {
+      tris.insert(tris.end(), {a, c, b});
+    }
+  };
+  auto addQuadUp = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+    addTriUp(a, b, c);
+    addTriUp(a, c, d);
+  };
+  auto addUVQuad = [&](double u0, double v0, double u1, double v1, double u2, double v2, double u3, double v3) {
+    addQuadUp(ptUV(u0, v0), ptUV(u1, v1), ptUV(u2, v2), ptUV(u3, v3));
+  };
+  auto addUVTri = [&](double u0, double v0, double u1, double v1, double u2, double v2) {
+    addTriUp(ptUV(u0, v0), ptUV(u1, v1), ptUV(u2, v2));
+  };
+
+  // Sleek integrated barbed RMS/StVO arrowhead rooted at (uC, vC) pointing along (du, dv).
+  // Local arrowhead coords: a along tip direction [0..Lah], b perpendicular [-Wah..+Wah].
+  auto addArrowhead = [&](double uC, double vC, double du, double dv, double Lah, double Wah) {
+    const double dl = jsHypot(du, dv);
+    const double au = du / jsMax(dl, 1e-6);
+    const double av = dv / jsMax(dl, 1e-6);
+    const double bu = -av;
+    const double bv = au;
+    const auto mapAB = [&](double a, double b) -> std::pair<double, double> {
+      return {uC + au * a + bu * b, vC + av * a + bv * b};
+    };
+    // Smooth swallowtail dart: Tip, TopBarb, RearNotch, BotBarb (2 exact triangles).
+    const auto pTip = mapAB(Lah, 0.0);
+    const auto pTop = mapAB(0.0, Wah);
+    const auto pNotch = mapAB(0.22 * Lah, 0.0);
+    const auto pBot = mapAB(0.0, -Wah);
+    addUVTri(pTip.first, pTip.second, pTop.first, pTop.second, pNotch.first, pNotch.second);
+    addUVTri(pTip.first, pTip.second, pNotch.first, pNotch.second, pBot.first, pBot.second);
+  };
+
+  const double stemHW = 0.12;  // 0.24 m proportional stem width
+
+  if (through) {
+    // Straight through stem from v=0 to v=3.32, seamlessly entering barbed head up to v=5.0.
+    addUVQuad(-stemHW, 0.0, stemHW, 0.0, stemHW, 3.32, -stemHW, 3.32);
+    // Vertical arrowhead: base at v=3.32 (Lah=1.68 -> base=3.32, notch=3.32+0.22*1.68=3.69, tip=5.0).
+    addArrowhead(0.0, 3.32, 0.0, 1.0, 1.68, 0.42);
+  } else if (left || right) {
+    // Turn-only entry stem from v=0.0 to v=1.70, feeding smoothly into the Bezier bend.
+    addUVQuad(-stemHW, 0.0, stemHW, 0.0, stemHW, 1.70, -stemHW, 1.70);
+  }
+
+  // Smooth swept turn branches: 8-segment cubic-Bezier bend flowing into horizontal arrowhead.
+  const auto addTurnBranch = [&](double sgn) {
+    // sgn = +1 -> left (+u), sgn = -1 -> right (-u).
+    const double vStart = through ? 1.10 : 1.70;
+    const double vMid = through ? 3.25 : 3.72;
+    const double uNeck = 0.40;
+    const double uEnd = 0.51;  // Ribbon terminates seamlessly inside arrowhead notch/body.
+    // Bezier control points (canonical left turn; u mirrored by sgn).
+    const double P0u = 0.0, P0v = vStart;
+    const double C1u = 0.0, C1v = (through ? 2.25 : 2.75);
+    const double C2u = 0.06, C2v = vMid;
+    const double P3u = uEnd, P3v = vMid;
+    const int SEGS = 8;
+    std::vector<double> cu(SEGS + 1), cv(SEGS + 1);
+    for (int i = 0; i <= SEGS; i++) {
+      const double t = static_cast<double>(i) / SEGS;
+      const double it = 1.0 - t;
+      cu[i] = it * it * it * P0u + 3 * it * it * t * C1u + 3 * it * t * t * C2u + t * t * t * P3u;
+      cv[i] = it * it * it * P0v + 3 * it * it * t * C1v + 3 * it * t * t * C2v + t * t * t * P3v;
+    }
+    double prevLu = 0, prevLv = 0, prevRu = 0, prevRv = 0;
+    for (int i = 0; i <= SEGS; i++) {
+      const double i0 = jsMax(0, i - 1);
+      const double i1 = jsMin(SEGS, i + 1);
+      double tu = cu[i1] - cu[i0];
+      double tv = cv[i1] - cv[i0];
+      const double tl = jsHypot(tu, tv);
+      if (tl > 1e-6) {
+        tu /= tl;
+        tv /= tl;
+      } else {
+        tu = 0;
+        tv = 1;
+      }
+      // Left/right normal in (u,v) plane; taper very slightly toward arrowhead neck.
+      const double t = static_cast<double>(i) / SEGS;
+      const double hw = stemHW * (1.0 - 0.08 * t);
+      const double nu = -tv;
+      const double nv = tu;
+      const double Lu = sgn * (cu[i] + nu * hw);
+      const double Lv = cv[i] + nv * hw;
+      const double Ru = sgn * (cu[i] - nu * hw);
+      const double Rv = cv[i] - nv * hw;
+      if (i > 0) {
+        addUVQuad(prevLu, prevLv, Lu, Lv, Ru, Rv, prevRu, prevRv);
+      }
+      prevLu = Lu;
+      prevLv = Lv;
+      prevRu = Ru;
+      prevRv = Rv;
+    }
+    // Horizontal arrowhead extending from uNeck to uNeck + Lah = 0.90.
+    const double Lah = 0.50;
+    const double Wah = 0.21;
+    addArrowhead(sgn * uNeck, vMid, sgn * 1.0, 0.0, Lah, Wah);
+  };
+
+  if (left) addTurnBranch(1.0);
+  if (right) addTurnBranch(-1.0);
+
+  if (!tris.empty()) {
+    // Since uScale = min(1, uMax/0.90) and canonical max |u| = 0.90 (turn tip),
+    // every vertex is already strictly within [-uMax, +uMax].
+    addTriangles(ts, Layer::mark, pts.data(), pts.size() / 3, tris, m1(GM_PAINT_WHITE), 0, 1, 0);
+    stats.paintQuads += static_cast<int>(tris.size() / 3);
   }
 }
 
-void RoadMesher::mergeArrow(const Edge& e, double s, double off, int dir, double stretch) {
-  // (as `arrow`: u across – + to the left of who drives –, v along; a shaft that bends to the right, a head pointing
-  //  forwards and to the right – the arrow of Zeichen 297.1 announcing that the lane ends)
-  const auto poly = [&](std::initializer_list<double> uvList) {
-    const std::vector<double> uv(uvList);
-    std::vector<double> p;
-    for (size_t i = 0; i + 1 < uv.size(); i += 2) pt(e, s + uv[i + 1] * stretch * dir, off + uv[i] * dir, p);
-    const uint32_t n = static_cast<uint32_t>(uv.size() / 2);
-    std::vector<uint32_t> tris;
-    for (uint32_t i = 1; i + 1 < n; i++) {
-      tris.push_back(0);
-      tris.push_back(i);
-      tris.push_back(i + 1);
-    }
-    addTriangles(ts, Layer::mark, p.data(), n, tris, m1(GM_PAINT_WHITE));
-    stats.paintQuads += static_cast<int>(n) - 2;
+void RoadMesher::mergeArrow(const Edge& e, double s, double off, int dir, double stretch, double lw) {
+  // Smooth 8-segment swept Zeichen 297.1 merge arrow: shaft bends smoothly to the right (u < 0)
+  // and flows into an integrated barbed arrowhead pointing forwards and to the right.
+  const double uMax = jsMin(0.95, 0.36 * lw);
+  const double uScale = jsMin(1.0, uMax / 0.90);
+  const auto scaleU = [&](double u) { return jsMax(-uMax, jsMin(uMax, u * uScale)); };
+
+  std::vector<double> pts;
+  std::vector<uint32_t> tris;
+  auto ptUV = [&](double u, double v) -> uint32_t {
+    std::vector<double> out;
+    pt(e, s + v * stretch * dir, off + scaleU(u) * dir, out);
+    const uint32_t idx = static_cast<uint32_t>(pts.size() / 3);
+    pts.push_back(out[0]);
+    pts.push_back(out[1]);
+    pts.push_back(out[2]);
+    return idx;
   };
-  poly({-0.075, 0, 0.075, 0, 0.075, 2.2, -0.075, 2.2});
-  poly({-0.075, 2.2, 0.075, 2.2, -0.75, 3.6, -0.9, 3.45});
-  poly({-0.45, 3.75, -1.3, 4.4, -1.05, 3.05});
+  auto addTriUp = [&](uint32_t a, uint32_t b, uint32_t c) {
+    const double ux = pts[b * 3] - pts[a * 3], uz = pts[b * 3 + 2] - pts[a * 3 + 2];
+    const double vx = pts[c * 3] - pts[a * 3], vz = pts[c * 3 + 2] - pts[a * 3 + 2];
+    const double ny = uz * vx - ux * vz;
+    if (ny >= 1e-12) {
+      tris.insert(tris.end(), {a, b, c});
+    } else if (ny <= -1e-12) {
+      tris.insert(tris.end(), {a, c, b});
+    }
+  };
+  auto addQuadUp = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+    addTriUp(a, b, c);
+    addTriUp(a, c, d);
+  };
+
+  // Smooth cubic-Bezier centerline from (0, 0) bending right to (-0.52, 4.05).
+  const double P0u = 0.0, P0v = 0.0;
+  const double C1u = 0.0, C1v = 1.60;
+  const double C2u = -0.22, C2v = 3.55;
+  const double P3u = -0.52, P3v = 4.05;
+  const int SEGS = 8;
+  const double stemHW = 0.12;
+
+  double endTu = -0.5145, endTv = 0.8575;
+  double prevLu = 0, prevLv = 0, prevRu = 0, prevRv = 0;
+  for (int i = 0; i <= SEGS; i++) {
+    const double t = static_cast<double>(i) / SEGS;
+    const double it = 1.0 - t;
+    const double cu = it * it * it * P0u + 3 * it * it * t * C1u + 3 * it * t * t * C2u + t * t * t * P3u;
+    const double cv = it * it * it * P0v + 3 * it * it * t * C1v + 3 * it * t * t * C2v + t * t * t * P3v;
+    const double i0 = jsMax(0, i - 1);
+    const double i1 = jsMin(SEGS, i + 1);
+    const double t0 = static_cast<double>(i0) / SEGS;
+    const double t1 = static_cast<double>(i1) / SEGS;
+    const auto bez = [&](double tt, double& bu, double& bv) {
+      const double u = 1.0 - tt;
+      bu = u * u * u * P0u + 3 * u * u * tt * C1u + 3 * u * tt * tt * C2u + tt * tt * tt * P3u;
+      bv = u * u * u * P0v + 3 * u * u * tt * C1v + 3 * u * tt * tt * C2v + tt * tt * tt * P3v;
+    };
+    double au, av, bu, bv;
+    bez(t0, au, av);
+    bez(t1, bu, bv);
+    double tu = bu - au, tv = bv - av;
+    const double tl = jsHypot(tu, tv);
+    if (tl > 1e-6) {
+      tu /= tl;
+      tv /= tl;
+    } else {
+      tu = 0;
+      tv = 1;
+    }
+    if (i == SEGS) {
+      endTu = tu;
+      endTv = tv;
+    }
+    const double nu = -tv;
+    const double nv = tu;
+    const double hw = stemHW * (1.0 - 0.06 * t);
+    const double Lu = cu + nu * hw;
+    const double Lv = cv + nv * hw;
+    const double Ru = cu - nu * hw;
+    const double Rv = cv - nv * hw;
+    if (i > 0) {
+      addQuadUp(ptUV(prevLu, prevLv), ptUV(Lu, Lv), ptUV(Ru, Rv), ptUV(prevRu, prevRv));
+    }
+    prevLu = Lu;
+    prevLv = Lv;
+    prevRu = Ru;
+    prevRv = Rv;
+  }
+
+  // Integrated barbed arrowhead at (P3u, P3v) pointing along (endTu, endTv).
+  const double Lah = 0.58;
+  const double Wah = 0.22;
+  const auto mapAB = [&](double a, double b) -> std::pair<double, double> {
+    const double perpU = -endTv;
+    const double perpV = endTu;
+    return {P3u + endTu * a + perpU * b, P3v + endTv * a + perpV * b};
+  };
+  const auto pTip = mapAB(Lah, 0.0);
+  const auto pTop = mapAB(0.0, Wah);
+  const auto pNotch = mapAB(0.22 * Lah, 0.0);
+  const auto pBot = mapAB(0.0, -Wah);
+  addTriUp(ptUV(pTip.first, pTip.second), ptUV(pTop.first, pTop.second), ptUV(pNotch.first, pNotch.second));
+  addTriUp(ptUV(pTip.first, pTip.second), ptUV(pNotch.first, pNotch.second), ptUV(pBot.first, pBot.second));
+
+  if (!tris.empty()) {
+    addTriangles(ts, Layer::mark, pts.data(), pts.size() / 3, tris, m1(GM_PAINT_WHITE), 0, 1, 0);
+    stats.paintQuads += static_cast<int>(tris.size() / 3);
+  }
 }
 
 /**

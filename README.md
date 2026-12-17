@@ -1,13 +1,13 @@
-# DriveSim: Your Streets — the C++ rewrite
+# DriveSim: Your Streets
 
 **DriveSim: Your Streets** (<https://drivesim.org>; until 2.1.1 "Fahrsim Baunatal") is the free 3D driving-school
-simulator on real road networks. This is its rewrite in C++, compiled to WebAssembly, of the
-[TypeScript original](https://github.com/drivesim-org/driving-simulator.ts). The aim is speed on weak devices: the same
-game, the same maps, the same picture, with less work for the processor and no pauses for garbage collection.
+simulator on real road networks. This is the **main, authoritative C++ / WebAssembly repository** of the game,
+targeting desktop (OpenGL ES / SDL), mobile (Android), and browsers (Emscripten / WebGL 2) with high performance on
+weak devices and zero garbage-collection pauses.
 
 **The game:** <https://drivesim.org> (the official site).
 **Test builds:** <https://drivesim-org.github.io/driving-simulator.cpp/> (every push to `main`).
-**The original (1.7.7, TypeScript):** <https://drivesim-org.github.io/driving-simulator.ts/>.
+**Historical legacy prototype (v1.7.7, TypeScript — unmaintained):** <https://github.com/drivesim-org/driving-simulator.ts>.
 
 ## 3.0.0 Alpha Development Previews (Work in Progress)
 
@@ -28,21 +28,21 @@ game, the same maps, the same picture, with less work for the processor and no p
 
 ## How it is built
 
-- **The original at v1.7.7 is the specification.** Every C++ file is a translation of the TypeScript file of the
-  same path and name (`src/world/lanes.ts` → `src/world/lanes.{h,cpp}`), with the same names, numbers and rules,
-  and is checked against the original where it computes something: the same inputs must give the same numbers.
-- **A renderer of our own** (`src/engine`) draws with WebGL 2 – with three.js's own shaders, so the picture is the
-  original's – but uploads every array once, leaves out what is outside the picture before anything reaches the
-  graphics card, and sorts its draws so that programs and materials change rarely.
-- **The page is still the page.** Menus and the display are real HTML elements with the original's style sheets,
-  built from C++ through a thin layer (`src/platform/dom.h`); texts stay in the original's 28 languages.
-- **One program, two hosts:** the browser (Emscripten), and this machine (tests, tools, pictures drawn off screen
-  with OpenGL ES) – nothing in the game calls a browser API directly.
-- **Regional maps without the big download:** 1.7.7 fetches a whole archive of 20–100 MB before it can show a
-  region; here only the tiles that are needed are fetched, each with a byte-range request (`src/world/regiontiles`).
+- **C++20 flagship architecture.** Core simulation, procedural worldgen, PBR WebGL2/GLES renderer, transit timetable
+  engine, JBeam/physics, and multi-platform hosts live natively in this repository (`src/world/`, `src/worldgen/`,
+  `src/sim/`, `src/render/`, `src/ui/`, `src/game/`), validated directly against real-world OpenStreetMap, DEM/LiDAR
+  `.fsb` terrain, GTFS transit schedules, and automated visual/physics regression suites (`tests/`).
+- **A renderer of our own** (`src/engine`) draws with WebGL 2 / OpenGL ES – uploading buffer arrays once, culling what
+  lies outside the frustum before it reaches the GPU, and sorting draws so shaders and materials change rarely.
+- **The page is still the page.** Menus and the display are real HTML/CSS elements styled directly from C++ through a
+  thin DOM bridge (`src/platform/dom.h`) across all 28 languages.
+- **One program, native & web hosts:** the browser (Emscripten), native Linux/Windows/macOS desktop, Android, and
+  headless QA/render tooling – without duplicating game logic across platforms.
+- **On-demand regional map streaming:** tiles are fetched incrementally by byte-range request (`src/world/regiontiles`)
+  instead of blocking on a monolithic archive download.
 
-[docs/PORT.md](docs/PORT.md) is the working guide: layout, the TypeScript → C++ rules, how to build, test and
-compare with the original.
+[docs/PORT.md](docs/PORT.md) contains build instructions, internal module conventions, and testing workflows
+(together with historical migration notes from earlier versions).
 
 ## Building
 
@@ -69,8 +69,8 @@ Emscripten 3.1.74 for the browser build; Node ≥ 24 for the tools.
 | Renderer with three.js's shaders, shadow map, culling | written; every material's program compiles on the test GPU |
 | Deploy to GitHub Pages on every push | works |
 | Regional maps: index of where each tile lies in the 376 archives | done (`web/parts`) |
-| Map: road network in pieces, lanes, routes, tiles (v1.7.7) | in progress |
-| Driving: vehicle dynamics, traffic, signals, rules, the autopilot's driver (v1.7.7) | in progress |
+| Map: road network in pieces, lanes, routes, tiles | active |
+| Driving: vehicle dynamics, traffic, signals, rules, the autopilot's driver | active |
 | Scene graph, geometries, maths (three.js r187) | maths done and checked against three.js; the rest in progress |
 | The 28 languages as data | in progress |
 | Sound | in progress |

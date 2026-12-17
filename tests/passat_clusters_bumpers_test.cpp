@@ -57,11 +57,11 @@ std::string lower(std::string s) {
   return s;
 }
 
-std::unique_ptr<PlayerCar> loadPassat(int paintHex = 0xf4f4f0) {
-  auto car = std::make_unique<PlayerCar>(carModelDims("passat3bg"));
-  car->exterior.syncExperimental("passat3bg", ModelLod::Full, paintHex);
+std::unique_ptr<PlayerCar> loadPassat(const std::string& modelId = "passat3bg", int paintHex = 0xf4f4f0) {
+  auto car = std::make_unique<PlayerCar>(carModelDims(modelId));
+  car->exterior.syncExperimental(modelId, ModelLod::Full, paintHex);
   for (int i = 0; i < 12; i++) plat::native::pump();
-  car->exterior.syncExperimental("passat3bg", ModelLod::Full, paintHex);
+  car->exterior.syncExperimental(modelId, ModelLod::Full, paintHex);
   CarVisualState vs{};
   vs.wheelY = {0.32, 0.32, 0.32, 0.32};
   vs.wheelSteer = {0, 0, 0, 0};
@@ -114,13 +114,25 @@ size_t countBodyFrontBumperTris(ExpVehicleRig* rig) {
 }
 
 void testSpecCatalogAndSerialization() {
-  std::printf("\n1. TuningSpec cluster & bumper catalog + serialization\n");
+  std::printf("\n1. TuningSpec cluster & bumper catalog + metadata + serialization\n");
   CHECK(tuningClusters().size() == 4, "4 clusters registered (%zu)", tuningClusters().size());
   CHECK(tuningBumpers().size() == 4, "4 bumpers registered (%zu)", tuningBumpers().size());
+  CHECK(tuningClusterInfo().size() == tuningClusters().size() && tuningBumperInfo().size() == tuningBumpers().size(),
+        "cluster & bumper metadata tables align 1:1 with catalogs");
+  bool allInfoNonZero = true;
+  for (const std::string& cl : tuningClusters()) {
+    const TuningClusterInfo* ci = findTuningClusterInfo(cl);
+    if (!ci || ci->maxSpeedKmh < 200.0 || ci->maxRpm < 5000.0) allInfoNonZero = false;
+  }
+  for (const std::string& bp : tuningBumpers()) {
+    const TuningBumperInfo* bi = findTuningBumperInfo(bp);
+    if (!bi || bi->frontPdcSensors != 4 || bi->rearPdcSensors != 4) allInfoNonZero = false;
+  }
+  CHECK(allInfoNonZero, "all clusters expose dial limits and all bumpers declare 4 front + 4 rear PDC sensors");
 
   TuningSpec s;
   CHECK(s.isStock() && s.cluster == "stock" && s.bumperFront == "stock" && s.bumperRear == "stock",
-        "default TuningSpec is stock");
+        "default TuningSpec is stock (Passat B5.5 OEM Highline cluster default)");
   s.cluster = "digital_cockpit";
   s.bumperFront = "gt_aero";
   s.bumperRear = "drift_bash";
@@ -134,7 +146,7 @@ void testSpecCatalogAndSerialization() {
 
 void testStockPassatAutoUpgrades() {
   std::printf("\n2. Stock Passat B5.5 auto-mounts OEM 3D cluster & OEM PDC bumpers\n");
-  auto car = loadPassat(0xf4f4f0);
+  auto car = loadPassat("passat3bg", 0xf4f4f0);
   ExpVehicleRig* rig = car->exterior.expRig();
   CHECK(rig != nullptr && rig->assetId() == "passat3bg", "Passat B5.5 GLB loaded");
   if (!rig) return;
@@ -159,7 +171,21 @@ void testStockPassatAutoUpgrades() {
   CHECK(kit.bumperMounted(true) && kit.mountedBumperId(true) == "stock" &&
             kit.bumperMounted(false) && kit.mountedBumperId(false) == "stock",
         "stock OEM front & rear PDC bumpers auto-mounted");
+  CHECK(kit.bumperPdcSensorCount(true) == 4 && kit.bumperPdcSensorCount(false) == 4,
+        "stock OEM bumpers expose 4 front + 4 rear PDC sensor coordinates (front=%zu rear=%zu)",
+        kit.bumperPdcSensorCount(true), kit.bumperPdcSensorCount(false));
   CHECK(kit.activePartCount() == 0, "stock upgrades do not inflate activePartCount (%zu)", kit.activePartCount());
+
+  // Passat B5 (3B) also auto-mounts stock OEM Highline cluster & stock PDC bumpers.
+  {
+    auto car3b = loadPassat("passat3b", 0xf4f4f0);
+    TuningKitRig kit3b;
+    applyKitAndPump(kit3b, *car3b, TuningSpec{}, vs);
+    CHECK(kit3b.cluster3dMounted() && kit3b.mountedClusterId() == "stock" &&
+              kit3b.bumperMounted(true) && kit3b.mountedBumperId(true) == "stock" &&
+              kit3b.bumperMounted(false) && kit3b.mountedBumperId(false) == "stock",
+          "Passat B5 (3B) also auto-mounts OEM 3D Highline cluster & stock PDC bumpers");
+  }
   const size_t trimmedFrontTris = countBodyFrontBumperTris(rig);
   CHECK(trimmedFrontTris == 0, "merged stock front bumper triangles cleanly trimmed (remaining=%zu)", trimmedFrontTris);
   CHECK(kit.clusterMfdTexture() != nullptr && !kit.clusterMfdTexture()->flipY,
@@ -175,7 +201,7 @@ void testStockPassatAutoUpgrades() {
 
 void testAllFourClustersTelemetry() {
   std::printf("\n3. All 4 3D clusters: needle calibration, MFD texture & ShiftLED progression\n");
-  auto car = loadPassat(0xf4f4f0);
+  auto car = loadPassat("passat3bg", 0xf4f4f0);
   TuningKitRig kit;
 
   for (const std::string& clId : tuningClusters()) {
@@ -232,7 +258,7 @@ void testAllFourClustersTelemetry() {
 
 void testCustomBumpersPaintAndJBeamDeform() {
   std::printf("\n4. All 4 front/rear bumpers: paint tinting, plate hide & JBeam crash deformation\n");
-  auto car = loadPassat(0x1b3252);
+  auto car = loadPassat("passat3bg", 0x1b3252);
   TuningKitRig kit;
   CarVisualState vs{};
   vs.wheelY = {0.32, 0.32, 0.32, 0.32};
@@ -310,6 +336,91 @@ void testCustomBumpersPaintAndJBeamDeform() {
         zBefore, zAfter);
 }
 
+void testWidebodyFlareCornerImpacts() {
+  std::printf("\n5. Widebody fender flare / arch-extension corner impact deformation\n");
+  auto car = loadPassat("passat3bg", 0x1b3252);
+  TuningKitRig kit;
+  TuningSpec spec;
+  spec.widebody = true;
+  spec.paint = 0x1b3252;
+  CarVisualState vs{};
+  vs.wheelY = {0.32, 0.32, 0.32, 0.32};
+  vs.wheelSteer = {0, 0, 0, 0};
+  vs.wheelSpin = {0, 0, 0, 0};
+  vs.fuel = 0.8;
+  applyKitAndPump(kit, *car, spec, vs);
+
+  auto snapFlare = [&](const char* suffix) {
+    std::vector<Vector3> pts;
+    const std::string target = std::string("tuning:widebody_flare_") + suffix;
+    car->root->updateMatrixWorld(true);
+    const Matrix4 inv = car->root->matrixWorld.clone().invert();
+    kit.root->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh || o.name != target) return;
+      auto& m = static_cast<Mesh&>(o);
+      const AttrPtr pos = m.geometry ? m.geometry->getAttribute("position") : nullptr;
+      if (!pos) return;
+      const Matrix4 rel = inv.clone().multiply(m.matrixWorld);
+      pts.reserve(pos->count());
+      for (size_t i = 0; i < pos->count(); i++) {
+        Vector3 v(pos->getX(i), pos->getY(i), pos->getZ(i));
+        v.applyMatrix4(rel);
+        pts.push_back(v);
+      }
+    });
+    return pts;
+  };
+  auto maxDelta = [](const std::vector<Vector3>& a, const std::vector<Vector3>& b) {
+    double mx = 0.0;
+    if (a.size() != b.size()) return mx;
+    for (size_t i = 0; i < a.size(); i++) mx = std::max(mx, a[i].distanceTo(b[i]));
+    return mx;
+  };
+
+  VehicleDamageRig dmg;
+  dmg.attachTo(car.get(), 4.70, 1.75, 1.46);
+  VehicleHealth h;
+  // Initialize copies via a light touch and repair to clean rest state.
+  auto runImpact = [&](const LocalImpact& imp) {
+    h.applyImpact(imp, 4.70, 1.75, 1.46);
+    dmg.onImpact(imp, h, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, 0), 0x1b3252);
+    double now = 0.0;
+    for (int i = 0; i < 160; i++) {
+      now += 0.005;
+      dmg.step(h, Vector3(0, 0, 0), Quaternion(), 0.005, now, [](double, double) { return 0.0; });
+    }
+  };
+  runImpact(LocalImpact{.lx = 0.0, .ly = 0.5, .lz = -2.30, .nx = 0, .ny = 0, .nz = 1, .speed = 2.4, .impulse = 1520 * 2.4,
+                        .geometry = ImpactGeometry::FlatWall});
+  dmg.repair();
+
+  // Front-left corner barrier hit: FL flare cruelly deforms, FR stays nearly intact.
+  const auto fl0 = snapFlare("FL"), fr0 = snapFlare("FR"), rl0 = snapFlare("RL"), rr0 = snapFlare("RR");
+  runImpact(LocalImpact{.lx = -0.62, .ly = 0.55, .lz = -2.30, .nx = 0, .ny = 0, .nz = 1, .speed = 20.0,
+                        .impulse = 1520 * 20.0, .geometry = ImpactGeometry::OffsetBarrier, .contactWidth = 0.75});
+  const double flMoved = maxDelta(fl0, snapFlare("FL"));
+  const double frMoved = maxDelta(fr0, snapFlare("FR"));
+  const double rlMoved = maxDelta(rl0, snapFlare("RL"));
+  const double rrMoved = maxDelta(rr0, snapFlare("RR"));
+  CHECK(flMoved > 0.08 && dmg.fenderFlareDamage(0) > 0.18,
+        "front-left corner impact crushes & peels FL flare (moved=%.3f m, damage=%.2f)", flMoved, dmg.fenderFlareDamage(0));
+  CHECK(frMoved < flMoved * 0.5 && frMoved < 0.10 && rlMoved < 0.05 && rrMoved < 0.04,
+        "unhit flares remain largely intact on FL corner hit (FR=%.3f, RL=%.3f, RR=%.3f m vs FL=%.3f m)",
+        frMoved, rlMoved, rrMoved, flMoved);
+  dmg.repair();
+
+  // Rear-right corner hit: RR flare deforms specifically.
+  const auto rrBefore = snapFlare("RR"), flBefore2 = snapFlare("FL");
+  runImpact(LocalImpact{.lx = 0.62, .ly = 0.52, .lz = 2.32, .nx = 0, .ny = 0, .nz = -1, .speed = 18.0,
+                        .impulse = 1520 * 18.0, .geometry = ImpactGeometry::LocalContact, .contactWidth = 0.75});
+  const double rrMoved2 = maxDelta(rrBefore, snapFlare("RR"));
+  const double flMoved2 = maxDelta(flBefore2, snapFlare("FL"));
+  CHECK(rrMoved2 > 0.08 && dmg.fenderFlareDamage(3) > 0.15,
+        "rear-right corner impact crushes RR flare (moved=%.3f m, damage=%.2f)", rrMoved2, dmg.fenderFlareDamage(3));
+  CHECK(flMoved2 < 0.04, "front-left flare stays intact on RR corner hit (moved=%.3f m)", flMoved2);
+  dmg.repair();
+}
+
 void renderVisualQaShots(const std::string& outDir) {
   constexpr int W = 1440;
   constexpr int H = 900;
@@ -340,7 +451,7 @@ void renderVisualQaShots(const std::string& outDir) {
 
   // Helper to render cockpit close-up looking directly at Cluster_Root inside Passat B5.5
   auto renderCockpit = [&](const std::string& clId, const CarVisualState& vs, const std::string& filename) {
-    auto car = loadPassat(0xf4f4f0);
+    auto car = loadPassat("passat3bg", 0xf4f4f0);
     TuningKitRig kit;
     TuningSpec spec;
     spec.cluster = clId;
@@ -391,8 +502,8 @@ void renderVisualQaShots(const std::string& outDir) {
   // Helper to render twin exterior cars (left = front 3/4, right = rear 3/4) on sunlit studio asphalt
   auto renderExteriorPair = [&](const std::string& frontId, const std::string& rearId, int paintHex,
                                 const std::string& filename) {
-    auto carL = loadPassat(paintHex);
-    auto carR = loadPassat(paintHex);
+    auto carL = loadPassat("passat3bg", paintHex);
+    auto carR = loadPassat("passat3bg", paintHex);
     TuningKitRig kitL, kitR;
     TuningSpec spec;
     spec.bumperFront = frontId;
@@ -454,6 +565,7 @@ int main() {
   testStockPassatAutoUpgrades();
   testAllFourClustersTelemetry();
   testCustomBumpersPaintAndJBeamDeform();
+  testWidebodyFlareCornerImpacts();
 
   if (const char* qaDir = std::getenv("FS_PASSAT_QA_DIR"); qaDir && *qaDir) {
     renderVisualQaShots(qaDir);

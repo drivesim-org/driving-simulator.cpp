@@ -9,6 +9,7 @@
 #include "world/buslines.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "world/loader.h"
 #include "world/world.h"
@@ -35,8 +36,13 @@ BusLines::BusLines(const BusLinesJson& json) : map(json.map), places(json.places
       if (w > maxWay) maxWay = w;
     }
     std::vector<BusLineStop> stops;
-    for (size_t i = 0; i + 2 < l.st.size(); i += 3)
-      if (l.st[i + 1] < static_cast<double>(ways.size())) stops.push_back(BusLineStop{static_cast<int>(l.st[i]), static_cast<int>(l.st[i + 1]), l.st[i + 2]});
+    for (size_t i = 0; i + 2 < l.st.size(); i += 3) {
+      const int place = static_cast<int>(l.st[i]);
+      const double kd = l.st[i + 1];
+      const double m = l.st[i + 2];
+      if (place < 0 || !std::isfinite(kd) || !std::isfinite(m) || kd < 0 || kd >= static_cast<double>(ways.size()) || m < 0) continue;
+      stops.push_back(BusLineStop{place, static_cast<int>(kd), m});
+    }
     std::stable_sort(stops.begin(), stops.end(), [](const BusLineStop& a, const BusLineStop& b) { return a.k != b.k ? a.k < b.k : a.m < b.m; });
     total += ways.size();
     BusLine line;
@@ -108,10 +114,90 @@ std::vector<BusLineStop>& BusLines::stopsOn(const BusLine& line, int k0, int k1,
   return out;
 }
 
+int sanitizeBusLinesForSidewalks(BusLinesJson& json, const NetData* net, const World* world) {
+  (void)world;
+  if (!net || net->edgeCls.empty() || net->wayKind.empty()) return 0;
+  // Service/footpath ways outside the urban network (no RG_URBAN) are the OSM cuts that cross custom GLB
+  // pedestrian sidewalks (e.g. the ZOB plaza).  Urban service roads (cleared bus bays) remain.
+  const auto isSidewalkCut = [&](int eid) {
+    if (eid < 0 || static_cast<size_t>(eid) >= net->edgeCls.size()) return false;
+    if (net->edgeCls[static_cast<size_t>(eid)] != SERVICE) return false;
+    const size_t w0 = static_cast<size_t>(eid) * 2;
+    if (w0 + 1 >= net->wayKind.size()) return false;
+    const bool urban = ((net->wayKind[w0] | net->wayKind[w0 + 1]) & RG_URBAN) != 0;
+    return !urban;
+  };
+  int removed = 0;
+  for (BusLineJson& line : json.lines) {
+    std::vector<int32_t> ways;
+    int w = 0;
+    for (size_t i = 0; i < line.w.size(); i++) {
+      w = i == 0 ? line.w[0] : w + line.w[i];
+      ways.push_back(w);
+    }
+    if (ways.empty()) continue;
+    std::vector<int32_t> kept;
+    std::vector<int> newK(ways.size(), -1);
+    kept.reserve(ways.size());
+    for (size_t k = 0; k < ways.size(); k++) {
+      if (!isSidewalkCut(ways[k] >> 1)) {
+        newK[k] = static_cast<int>(kept.size());
+        kept.push_back(ways[k]);
+      } else {
+        removed++;
+      }
+    }
+    if (kept.size() == ways.size()) continue;
+    if (kept.empty()) {
+      line.w.clear();
+      line.st.clear();
+      line.end = 0;
+      continue;
+    }
+    std::vector<double> st;
+    for (size_t i = 0; i + 2 < line.st.size(); i += 3) {
+      const int place = static_cast<int>(line.st[i]);
+      const int oldK = static_cast<int>(line.st[i + 1]);
+      double m = line.st[i + 2];
+      int nk = oldK >= 0 && oldK < static_cast<int>(newK.size()) ? newK[static_cast<size_t>(oldK)] : -1;
+      if (nk < 0) {
+        for (int j = oldK - 1; j >= 0; j--)
+          if (j < static_cast<int>(newK.size()) && newK[static_cast<size_t>(j)] >= 0) {
+            nk = newK[static_cast<size_t>(j)];
+            break;
+          }
+        if (nk < 0)
+          for (int j = oldK + 1; j < static_cast<int>(newK.size()); j++)
+            if (newK[static_cast<size_t>(j)] >= 0) {
+              nk = newK[static_cast<size_t>(j)];
+              break;
+            }
+        if (nk < 0) continue;
+        m = 0.0;
+      }
+      st.insert(st.end(), {static_cast<double>(place), static_cast<double>(nk), m});
+    }
+    if (line.end) {
+      int ne = 0;
+      for (int k = 0; k < *line.end && k < static_cast<int>(newK.size()); k++)
+        if (newK[static_cast<size_t>(k)] >= 0) ne++;
+      line.end = ne;
+    }
+    line.w = encodeWays(kept);
+    line.st = std::move(st);
+  }
+  return removed;
+}
+
 Task<std::shared_ptr<BusLines>> loadBusLines(MapLoader* map, std::optional<int> places) {
   try {
     std::optional<BusLinesJson> json = co_await map->json<BusLinesJson>("buslines.json.gz");
     if (!json) co_return nullptr;
+    std::shared_ptr<const NetData> net;
+    if (map->pieces) {
+      try { net = co_await map->net(); } catch (...) { net = nullptr; }
+    }
+    sanitizeBusLinesForSidewalks(*json, net.get(), &map->world);
     auto lines = std::make_shared<BusLines>(*json);
     co_return lines->fits(map->world.json.meta.generated, places) ? lines : nullptr;
   } catch (...) {
@@ -123,6 +209,11 @@ Task<std::shared_ptr<const BusLinesJson>> loadBusLinesJson(MapLoader* map, std::
   try {
     std::optional<BusLinesJson> json = co_await map->json<BusLinesJson>("buslines.json.gz");
     if (!json) co_return nullptr;
+    std::shared_ptr<const NetData> net;
+    if (map->pieces) {
+      try { net = co_await map->net(); } catch (...) { net = nullptr; }
+    }
+    sanitizeBusLinesForSidewalks(*json, net.get(), &map->world);
     auto file = std::make_shared<const BusLinesJson>(std::move(*json));
     co_return BusLines(*file).fits(map->world.json.meta.generated, places) ? file : nullptr;
   } catch (...) {

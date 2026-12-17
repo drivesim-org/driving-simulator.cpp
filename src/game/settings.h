@@ -168,6 +168,8 @@ struct Settings {
   std::map<VehicleKind, double> powers;
   /** (2.6 lane cars) the real car driven as the car of class B (sim/vehicle/carmodels.h id); empty: the driving-school compact */
   std::string carModel{};
+  /** 3.0.0: player-customized German license plate text (e.g. "WOB BG 301"), edited live by clicking the 3D plate. */
+  std::string licensePlate = "WOB BG 301";
   /**
    * with keys or pedals on the screen the throttle eases off at the current speed limit.
    * Off by default since 1.7.5: no speed is held back unless the player asks for it – one

@@ -12,6 +12,7 @@
 #include "game/netstats.h"
 #include "i18n/unicode.h"
 #include "input/input.h"
+#include "platform/glhost.h"
 #include "platform/plat.h"
 #include "ui/learn.h"
 #include "sim/signals.h"
@@ -272,29 +273,100 @@ void Hud::setOverlay(const El& node) {
 void Hud::showLoading(const std::string& text) {
   loadShown = 0;
   loadingRun++;
-  El o = el("div", "overlay solid");
-  El p = el("div", "panel narrow");
-  El bar = el("div", "progress");
-  bar.append(el("i"));
-  El pct = el("small", "progress-pct", "");
-  p.append(hudParts::title(lang()), el("p", "", text), bar, pct);
-  o.append(p);
-  setOverlay(o);
-  loadingBar = LoadingBar{bar, pct};
+  loadStartMs = plat::nowMs();
+  loadLastBytes = downloaded();
+  loadLastSampleMs = loadStartMs;
+  loadingGpu = plat::gl::rendererName();
+  loadingFps = 0.0;
+  loadingActiveReq = 0;
+  loadingCacheRatio = 0.0;
+  loadingStageExplicit = false;
+  netTelemetryReset();
+  netTelemetrySample(loadLastBytes, loadStartMs, 0);
+  loadingState.begin(loadingRun, loadStartMs, text.empty() ? std::string("Loading…") : text);
+  El overlayNode;
+  loadingDom = loading::buildLoadingDom(settings.devMap, text, &overlayNode);
+  setOverlay(overlayNode);
+  loadingBar = LoadingBar{loadingDom.bar, loadingDom.pct};
+  refreshLoadingDom();
+}
+
+void Hud::refreshLoadingDom() {
+  if (!loadingDom.overlay || !loadingDom.overlay.isConnected()) return;
+  loadingState.tick(plat::nowMs());
+  loadingState.setRuntimeTelemetry(loadingGpu, loadingFps, loading::readProcessMemoryMb());
+  loading::applyLoadingSnapshot(loadingDom, loadingState.snapshot());
 }
 
 void Hud::setLoadingProgress(double share) {
-  if (!loadingBar || !loadingBar->bar.isConnected()) return;
-  const LoadingBar& l = *loadingBar;
+  if (!loadingDom.overlay || !loadingDom.overlay.isConnected()) return;
+  const double now = plat::nowMs();
   // (the share is put together from the roads and the tiles, which come at their own pace: it is shown only ever growing)
   loadShown = std::max(loadShown, std::max(0.0, std::min(1.0, share)));
-  const std::string p = jsStr(jsRound(loadShown * 100));
-  l.bar.addClass("known");
-  l.bar.firstElementChild().style("width", p + "%");
-  l.pct.textContent(p + " % · " + formatBytes(downloaded(), localeOf(lang())));
+  loadingState.setRawShare(share, now);
+
+  const double bytes = downloaded();
+  netTelemetrySample(bytes, now, loadingActiveReq);
+  const NetTelemetry nt = netTelemetrySnapshot();
+  const double shownBytes = std::max(bytes, nt.bytes);
+  const double cache = loadingCacheRatio > 0.0 ? loadingCacheRatio : nt.cacheRatio;
+  loadingState.setNet(shownBytes, nt.speedMbPerSec, loadingActiveReq > 0 ? loadingActiveReq : nt.activeRequests, cache);
+
+  // Derive subsystem chips from the overall monotonic loading share; callers can
+  // refine any chip with exact counters via setLoadingSubsystem().
+  const double p = loadShown;
+  auto clamp01 = [](double v) { return std::max(0.0, std::min(1.0, v)); };
+  const double engineShare = p > 0.0 ? 1.0 : 0.0;
+  const double terrainShare = clamp01(p / 0.68);
+  const double roadsShare = clamp01((p - 0.12) / 0.72);
+  const double lmShare = clamp01((p - 0.28) / 0.66);
+  const double vehShare = clamp01((p - 0.45) / 0.55);
+  const double transitShare = clamp01((p - 0.62) / 0.38);
+  loadingState.setSubsystem("engine", engineShare, engineShare >= 1.0 ? "Runtime ready" : "Booting engine");
+  loadingState.setSubsystem("terrain", terrainShare,
+                           terrainShare >= 1.0 ? "FSB tiles 20/20" : ("FSB tiles " + std::to_string(static_cast<int>(std::lround(terrainShare * 20.0))) + "/20"));
+  loadingState.setSubsystem("roads", roadsShare, roadsShare >= 1.0 ? "Road graph & signs ready" : "Streaming lanes & signs");
+  loadingState.setSubsystem("landmarks", lmShare,
+                            lmShare >= 1.0 ? "Landmarks 16/16" : ("Landmarks " + std::to_string(static_cast<int>(std::lround(lmShare * 16.0))) + "/16"));
+  loadingState.setSubsystem("vehicles", vehShare,
+                            vehShare >= 1.0 ? "Models 3/3" : ("Models " + std::to_string(static_cast<int>(std::lround(vehShare * 3.0))) + "/3"));
+  loadingState.setSubsystem("transit", transitShare, transitShare >= 1.0 ? "Live transit ready" : "Connecting live transit");
+
+  if (!loadingStageExplicit) {
+    if (p >= 1.0) loadingState.setCurrentStage("Ready — entering the city", now);
+    else if (p >= 0.70) loadingState.setCurrentStage("Loading 1:1 landmarks & 3D vehicles…", now);
+    else if (p >= 0.35) loadingState.setCurrentStage("Streaming road graph & FSB terrain tiles…", now);
+  }
+  loadingState.setTimingStage(p < 0.35 ? loading::StageId::Terrain : (p < 0.70 ? loading::StageId::Roads : loading::StageId::Landmarks));
+  refreshLoadingDom();
+}
+
+void Hud::setLoadingSubsystem(const std::string& key, double share, const std::string& detail) {
+  if (!loadingDom.overlay || !loadingDom.overlay.isConnected()) return;
+  loadingState.setSubsystem(key, share, detail, plat::nowMs());
+  refreshLoadingDom();
+}
+
+void Hud::setLoadingStage(const std::string& stage) {
+  if (!loadingDom.overlay || !loadingDom.overlay.isConnected()) return;
+  loadingStageExplicit = true;
+  loadingState.setCurrentStage(stage, plat::nowMs());
+  refreshLoadingDom();
+}
+
+void Hud::setLoadingTelemetry(const std::string& gpu, double fps, int activeRequests, double cacheRatio) {
+  if (!gpu.empty()) loadingGpu = gpu;
+  if (fps > 0.0) loadingFps = fps;
+  if (activeRequests >= 0) loadingActiveReq = activeRequests;
+  if (cacheRatio >= 0.0) loadingCacheRatio = std::max(0.0, std::min(1.0, cacheRatio));
+  refreshLoadingDom();
 }
 
 void Hud::loadingStuck(const std::string& text, const std::vector<std::pair<std::string, std::function<void()>>>& actions) {
+  if (loadingDom.overlay && loadingDom.overlay.isConnected()) {
+    loading::setLoadingStuckDom(loadingDom, text, actions);
+    return;
+  }
   if (!loadingBar || !loadingBar->bar.isConnected()) return;
   const El panel = loadingBar->bar.parentElement();
   if (El old = panel.querySelector(".load-stuck")) old.remove();
@@ -696,6 +768,10 @@ void Hud::setOnlineActive(bool on) {
 }
 
 void Hud::setFps(double fps, double tris) {
+  if (fps > 0.0) {
+    loadingFps = fps;
+    if (loadingDom.overlay && loadingDom.overlay.isConnected()) refreshLoadingDom();
+  }
   const bool show = fps >= 0 && settings.showFps;
   if (fpsBox.hidden() == show) fpsBox.hidden(!show);
   if (!show) return;

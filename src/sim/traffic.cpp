@@ -47,6 +47,14 @@ Connector* straightOn(const Lane& lane) {
 
 int stopPlaceOf(int pole) { return static_cast<int>(std::floor(pole / 64.0)); }
 
+double trafficCarMass(const TrafficCar& car) {
+  // Approximate kerb mass (kg) for collision momentum / knockback transfer.
+  if (car.bus) return 11800.0;
+  if (car.em) return 2300.0;
+  const double sizeFactor = clamp((car.length * car.width) / (4.3 * 1.8), 0.75, 1.65);
+  return 1380.0 * sizeFactor;
+}
+
 Traffic::Traffic(World& world_, LaneGraph& graph_, SignalSystem& signals_) : world(world_), graph(graph_), signals(signals_), pastBlocks(*this), narrowings(std::make_unique<Narrowings>(*this)) {
   probe.id = 9007199254740991LL;  // Number.MAX_SAFE_INTEGER
   probe.length = 4.3;
@@ -385,6 +393,9 @@ TrafficCar* Traffic::addCar(Lane& lane, double s, bool bus, const std::optional<
   car->playerSeen = 0;
   car->crashed = 0;
   car->wheelSpin = 0;
+  car->damage.reset();
+  car->vx = car->vz = car->yawRate = 0;
+  car->knockX = car->knockZ = car->knockYaw = 0;
   if (on) car->next = nextFor(&*car->bus->line, lane, car);
   // (2.4, lane u: a bus without a line beside a bus lane – it moves over at once)
   // (2.6 lane n: … and a taxi, where the lane's plate lets taxis on)
@@ -1390,7 +1401,7 @@ void Traffic::update(double dt, const PlayerState& player) {
     TrafficCar* car = cars[static_cast<size_t>(i)];
     const bool kept = keepId != 0 && car->id == keepId;
     const double d = jsHypot(car->x - player.x, car->z - player.z);
-    if (!kept && (d > spawnRadius + 110 || car->stuck > 45 || (car->crashed > 0 && (car->crashed -= dt) <= 0 && d > 60) ||
+    if (!kept && (d > spawnRadius + 110 || (!car->damage.disabled && car->stuck > 45) || (car->crashed > 0 && (car->crashed -= dt) <= 0 && d > 60) ||
                   (car->bus && car->bus->retired && car->bus->dwell <= 0 && d > 120))) {
       remove(car);
       continue;
@@ -1430,6 +1441,22 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
     return;
   }
   if (bus && bus->pullOut > 0) bus->pullOut -= dt;
+
+  // localized collision deformation / knockback: integrate post-impact velocity and decay impulse
+  if (car.damage.hitCooldown > 0) car.damage.hitCooldown = jsMax(0.0, car.damage.hitCooldown - dt);
+  {
+    const double drag = jsExp(-2.6 * dt);
+    const double yawDrag = jsExp(-3.4 * dt);
+    car.knockX = clamp(car.knockX + car.vx * dt, -4.0, 4.0);
+    car.knockZ = clamp(car.knockZ + car.vz * dt, -4.0, 4.0);
+    car.knockYaw = clamp(car.knockYaw + car.yawRate * dt, -0.7, 0.7);
+    car.vx *= drag;
+    car.vz *= drag;
+    car.yawRate *= yawDrag;
+    if (std::abs(car.vx) < 0.02) car.vx = 0;
+    if (std::abs(car.vz) < 0.02) car.vz = 0;
+    if (std::abs(car.yawRate) < 0.01) car.yawRate = 0;
+  }
   // roadworks and closures (src/sim/roadevents): a site light, the oncoming traffic at a narrowing, a lane or a road closed ahead
   const Gate* works = roadEvents ? roadEvents->gateCar(car) : nullptr;
   if (works && works->move && !car.merge) car.merge = works->move;
@@ -1798,6 +1825,13 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   if (!(car.bus && car.bus->dwell != 0 && car.bus->dwell == car.bus->dwell))
     pastBlocks.look(car, dt, jsMin(lead.gap, thingGap), stopDist < jsMin(lead.gap, thingGap) + 12 || works != nullptr || car.crashed > 0, &player);
   if (car.crashed > 0) acc = -6;
+  if (car.damage.disabled) {
+    acc = -9.0;
+    car.v = 0;
+    car.braking = true;
+    car.damage.hazardOn = true;
+    car.damage.smoking = true;
+  }
   acc = clamp(acc, -7.5, A);
   // report hard braking caused by the player (the rule monitor decides who was at fault) –
   // not the braking for a red light of a car that happens to follow the player
@@ -1944,6 +1978,10 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   }
   // slope from the height change since the last frame
   if (ds > 0.01) car.pitch += (jsAtan2(tmp.y - car.y, ds) - car.pitch) * jsMin(1, dt * 6);
+  // (collision knockback / lane deviation from impact impulse)
+  tmp.x += car.knockX;
+  tmp.z += car.knockZ;
+  yaw += car.knockYaw;
   // how it is drawn: turning gradually through the corners of its way, drifting rather than jumping sideways (src/sim/smoothpose)
   double way_ = wayYaw(car, chordHalf(car.length));
   if (!std::isfinite(way_)) way_ = tangent;
@@ -1956,33 +1994,140 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
   car.yaw = yaw;
 
   // --- contact with the player ---
+  handleContact(carp, dt, player);
+}
+
+void Traffic::applyVehicleImpact(TrafficCar& car, double pushX, double pushZ, double closingSpeed, double otherMass,
+                                 double contactLocalX, double contactLocalZ) {
+  const double pl = jsHypot(pushX, pushZ);
+  if (!(closingSpeed > 0.05) || pl < 1e-6) return;
+  pushX /= pl;
+  pushZ /= pl;
+  TrafficCar::Damage& d = car.damage;
+  const double mass = trafficCarMass(car);
+  const double other = jsMax(otherMass, 450.0);
+  const double massRatio = other / (mass + other);
+  const double sev = clamp((closingSpeed / 10.0) * clamp(massRatio * 2.5, 0.3, 1.8), 0.0, 2.6);
+  const double hw = car.width / 2;
+  const double hl = car.length / 2;
+  const double lx = clamp(contactLocalX, -hw, hw);
+  const double lz = clamp(contactLocalZ, -hl, hl);
+  const double nx = hw > 1e-6 ? std::abs(lx) / hw : 0;
+  const double nz = hl > 1e-6 ? std::abs(lz) / hl : 0;
+  // contact point in vehicle-local frame (+X right, +Y up, -Z forward)
+  double localY = 0.55;
+  if (nz >= nx) localY = lz < 0 ? 0.62 : 0.74;
+  else localY = 0.55;
+  d.impactLocalX = lx;
+  d.impactLocalY = localY;
+  d.impactLocalZ = lz;
+  d.lastImpactSpeed = closingSpeed;
+  d.impactImpulse = other * closingSpeed * clamp(massRatio * 1.6, 0.1, 1.8);
+  d.impactVersion++;
+
+  const double amount = clamp(sev * (0.7 + 0.08 * closingSpeed / 12.0), 0.05, 1.7);
+  if (nz >= nx) {
+    if (lz < 0) {
+      d.front = clamp(d.front + amount, 0.0, 1.6);
+      d.hood = clamp(d.hood + amount * (localY > 0.5 ? 0.72 : 0.35), 0.0, 1.6);
+      if (localY > 0.72) d.windscreen = clamp(d.windscreen + amount * 0.45, 0.0, 1.2);
+      d.damagedPanels |= TrafficCar::TDP_FRONT_BUMPER | TrafficCar::TDP_HOOD;
+      if (lx < -0.05) d.damagedPanels |= TrafficCar::TDP_FRONT_LAMP_L;
+      if (lx > 0.05) d.damagedPanels |= TrafficCar::TDP_FRONT_LAMP_R;
+      if (d.hood > 0.55) d.damagedPanels |= TrafficCar::TDP_WINDSCREEN;
+    } else {
+      d.rear = clamp(d.rear + amount, 0.0, 1.6);
+      d.damagedPanels |= TrafficCar::TDP_REAR_BUMPER | TrafficCar::TDP_TRUNK;
+      if (lx < -0.05) d.damagedPanels |= TrafficCar::TDP_REAR_LAMP_L;
+      if (lx > 0.05) d.damagedPanels |= TrafficCar::TDP_REAR_LAMP_R;
+    }
+  } else if (lx < 0) {
+    d.left = clamp(d.left + amount, 0.0, 1.6);
+    if (lz < -hl * 0.25) d.damagedPanels |= TrafficCar::TDP_DOOR_FL;
+    else d.damagedPanels |= TrafficCar::TDP_DOOR_RL;
+    d.damagedPanels |= TrafficCar::TDP_MIRROR_L;
+    if (localY > 0.78) d.damagedPanels |= TrafficCar::TDP_WINDSCREEN;
+  } else {
+    d.right = clamp(d.right + amount, 0.0, 1.6);
+    if (lz < -hl * 0.25) d.damagedPanels |= TrafficCar::TDP_DOOR_FR;
+    else d.damagedPanels |= TrafficCar::TDP_DOOR_RR;
+    d.damagedPanels |= TrafficCar::TDP_MIRROR_R;
+    if (localY > 0.78) d.damagedPanels |= TrafficCar::TDP_WINDSCREEN;
+  }
+  d.intensity = std::max({d.front, d.rear, d.left, d.right, d.hood, d.windscreen});
+  if (d.intensity > 0.16) d.hazardOn = true;
+  if (d.intensity > 0.62 || d.front > 0.7 || d.rear > 0.7) d.smoking = true;
+  if (d.intensity > 1.02 || (d.front > 0.85 && d.hood > 0.65) || (d.left + d.right) > 1.35) d.disabled = true;
+  if (d.disabled) d.hazardOn = true;
+
+  // world-space impulse momentum transfer & yaw torque from contact lever arm
+  const double dv = clamp(closingSpeed * massRatio * 1.15, 0.0, 14.0);
+  car.vx += pushX * dv;
+  car.vz += pushZ * dv;
+  car.knockX = clamp(car.knockX + pushX * dv * 0.12, -3.5, 3.5);
+  car.knockZ = clamp(car.knockZ + pushZ * dv * 0.12, -3.5, 3.5);
+  const double c = jsCos(car.yaw);
+  const double s = jsSin(car.yaw);
+  // right = (c, -s), backward = (s, c) in vehicle-local frame
+  const double rx = c * lx + s * lz;
+  const double rz = -s * lx + c * lz;
+  // angular impulse around +Y: r.z * F.x - r.x * F.z
+  const double torque = rz * pushX - rx * pushZ;
+  const double inertia = jsMax(0.4, mass * (car.length * car.length + car.width * car.width) / 12.0);
+  const double yawImp = clamp((torque * other * closingSpeed / inertia) * 0.85, -3.2, 3.2);
+  car.yawRate += yawImp;
+  d.hitCooldown = 0.18;
+}
+
+void Traffic::handleContact(TrafficCar* carp, double dt, const PlayerState& player) {
+  TrafficCar& car = *carp;
   // (where it is drawn, as long as it is: a bus is 12 m – not only within 3 m of its middle, as before 1.7.1;
   // every picture of the contact pushes the player out of it, so that no one drives into a vehicle)
   const EasedPose& at = *car.drawn;
   const double dx = player.x - at.x;
   const double dz = player.z - at.z;
   const double reach = (car.length + player.length) / 2 + 1;
-  if (dx * dx + dz * dz < reach * reach && std::abs(player.y - car.y) < 2.5) {
-    const std::optional<BoxPush> push = boxPush(at.x, at.z, at.yaw, car.length / 2, car.width / 2, player.x, player.z, player.yaw, player.length / 2, player.width / 2);
-    if (push) {
-      if (car.crashed <= 0) {
-        TrafficEvent ev;
-        ev.type = "collision";
-        ev.car = carp;
-        ev.speed = std::abs(player.speed) + car.v;
-        events.push_back(ev);
-      }
-      TrafficEvent ev;
-      ev.type = "contact";
-      ev.car = carp;
-      ev.nx = push->nx;
-      ev.nz = push->nz;
-      ev.depth = push->depth;
-      events.push_back(ev);
-      car.crashed = 6;
-      car.v = 0;
-    }
+  if (!(dx * dx + dz * dz < reach * reach && std::abs(player.y - car.y) < 2.5)) return;
+  const std::optional<BoxPush> push = boxPush(at.x, at.z, at.yaw, car.length / 2, car.width / 2, player.x, player.z, player.yaw, player.length / 2, player.width / 2);
+  if (!push) return;
+  const bool first = car.crashed <= 0;
+  if (first) {
+    TrafficEvent ev;
+    ev.type = "collision";
+    ev.car = carp;
+    ev.speed = std::abs(player.speed) + car.v;
+    events.push_back(ev);
   }
+  TrafficEvent ev;
+  ev.type = "contact";
+  ev.car = carp;
+  ev.nx = push->nx;
+  ev.nz = push->nz;
+  ev.depth = push->depth;
+  events.push_back(ev);
+  // relative closing speed along contact normal (push points from car toward player)
+  const double vpx = -jsSin(player.yaw) * player.speed;
+  const double vpz = -jsCos(player.yaw) * player.speed;
+  const double vcx = -jsSin(car.yaw) * car.v;
+  const double vcz = -jsCos(car.yaw) * car.v;
+  const double closing = -((vpx - vcx) * push->nx + (vpz - vcz) * push->nz);
+  if (closing > 0.45 && car.damage.hitCooldown <= 0 && !player.onFoot) {
+    // player position in car local frame (+X right, +Y up, -Z forward)
+    const double c = jsCos(at.yaw);
+    const double s = jsSin(at.yaw);
+    const double px = player.x - at.x;
+    const double pz = player.z - at.z;
+    const double localX = px * c - pz * s;
+    const double localZ = px * s + pz * c;
+    const double hl = car.length / 2;
+    const double hw = car.width / 2;
+    const double clx = clamp(localX, -hw, hw);
+    const double clz = clamp(localZ, -hl, hl);
+    const double playerMass = clamp(1450.0 * (player.length * player.width) / (4.3 * 1.8), 700.0, 3600.0);
+    applyVehicleImpact(car, -push->nx, -push->nz, closing, playerMass, clx, clz);
+  }
+  car.crashed = 6;
+  car.v = 0;
 }
 
 double Traffic::wayYaw(TrafficCar& car, double h) {

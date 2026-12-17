@@ -149,6 +149,58 @@ struct TrafficCar {
   std::shared_ptr<PastState> past = nullptr;
   double crashed = 0;
   double wheelSpin = 0;
+  /** Panel bitmask for traffic-car collision damage (`TrafficCar::Damage::damagedPanels`). */
+  enum TrafficDamagePanel : uint32_t {
+    TDP_FRONT_BUMPER = 1u << 0,
+    TDP_HOOD = 1u << 1,
+    TDP_FRONT_LAMP_L = 1u << 2,
+    TDP_FRONT_LAMP_R = 1u << 3,
+    TDP_REAR_BUMPER = 1u << 4,
+    TDP_TRUNK = 1u << 5,
+    TDP_REAR_LAMP_L = 1u << 6,
+    TDP_REAR_LAMP_R = 1u << 7,
+    TDP_DOOR_FL = 1u << 8,
+    TDP_DOOR_FR = 1u << 9,
+    TDP_DOOR_RL = 1u << 10,
+    TDP_DOOR_RR = 1u << 11,
+    TDP_WINDSCREEN = 1u << 12,
+    TDP_MIRROR_L = 1u << 13,
+    TDP_MIRROR_R = 1u << 14,
+  };
+  /** Per-zone collision damage, localized dent/crush state & hazard/smoke flags for struck AI vehicles. */
+  struct Damage {
+    double front = 0;
+    double rear = 0;
+    double left = 0;
+    double right = 0;
+    double hood = 0;
+    double windscreen = 0;
+    double intensity = 0;
+    /** Contact point in vehicle-local frame (+X right, +Y up, -Z forward). */
+    double impactLocalX = 0;
+    double impactLocalY = 0.55;
+    double impactLocalZ = 0;
+    double impactImpulse = 0;
+    double lastImpactSpeed = 0;
+    uint32_t impactVersion = 0;
+    uint32_t damagedPanels = 0;
+    bool hazardOn = false;
+    bool smoking = false;
+    bool disabled = false;
+    /** Brief collision impulse cooldown (s) so sustained contact does not re-inject full impulse every step. */
+    double hitCooldown = 0;
+    bool isIntact() const {
+      return intensity <= 0.01 && front <= 0.01 && rear <= 0.01 && left <= 0.01 && right <= 0.01 && hood <= 0.01 && windscreen <= 0.01;
+    }
+    void reset() { *this = Damage{}; }
+  } damage;
+  /** World-space post-impact knockback/slide velocity (m/s), yaw spin rate (rad/s), and accumulated lane deviation. */
+  double vx = 0;
+  double vz = 0;
+  double yawRate = 0;
+  double knockX = 0;
+  double knockZ = 0;
+  double knockYaw = 0;
   /**
    * Where it is drawn, and seen when watched (src/sim/smoothpose): its
    * place and heading eased – turning gradually through the corners of its
@@ -159,6 +211,9 @@ struct TrafficCar {
   /** the path through the junction it came by (its heading is taken over the end of that while it is near) */
   Connector* lastConn = nullptr;
 };
+
+/** Approximate mass (kg) of an AI traffic vehicle for collision knockback & yaw impulse math. */
+double trafficCarMass(const TrafficCar& car);
 
 /**
  * The timetables of the buses as the traffic asks them (the game answers
@@ -484,6 +539,11 @@ class Traffic {
 
   // --- main update -----------------------------------------------------------------
   void update(double dt, const PlayerState& player);
+  /** Resolve physical/structural contact between an AI traffic car and the player's vehicle. */
+  void handleContact(TrafficCar* car, double dt, const PlayerState& player);
+  /** Apply a localized collision impulse and zone/panel damage to a traffic car. */
+  void applyVehicleImpact(TrafficCar& car, double pushX, double pushZ, double closingSpeed, double otherMass,
+                          double contactLocalX, double contactLocalZ);
 
   /**
    * Is the player on foot at this zebra crossing: on its stripes, or standing

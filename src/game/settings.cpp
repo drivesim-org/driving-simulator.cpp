@@ -15,6 +15,7 @@
 #include "input/camzoom.h"
 #include "platform/json.h"
 #include "platform/plat.h"
+#include "render/plate_editor.h"
 
 namespace fs {
 
@@ -116,7 +117,7 @@ bool oneOf(const std::string& v, std::initializer_list<const char*> words) {
 bool oneOf(double v, const std::vector<double>& numbers) { return std::find(numbers.begin(), numbers.end(), v) != numbers.end(); }
 
 /** every setting by its name (and the two that are settings no more, or not always there) */
-const char* const KNOWN[] = {"carModel", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "polyhavenWorld", "polyhavenRadius", "trailerTarp", "showDriver", "tuning", "emblem", "damageMode", "arcadeDrive",      "evenRoads",      "fuelSim",
+const char* const KNOWN[] = {"carModel", "licensePlate", "lang",         "vehicle",        "transmission", "powers",       "limiter",      "autopilotAssist", "semiAutopilot", "semiAutoLevel", "semiAutoPath", "semiAutoSpeedRule", "semiAutoLaneRule", "semiAutoThrottle", "experimentalModels", "drivetrainView", "polyhavenWorld", "polyhavenRadius", "trailerTarp", "showDriver", "tuning", "emblem", "damageMode", "arcadeDrive",      "evenRoads",      "fuelSim",
                              "evenTerrain",  "beamAssist",     "daylight",     "fuelKey",      "weather",      "season",          "flightAssist",     "music",
                              "musicVolume",  "runSpeed",       "steerSensitivity", "speedGentle", "footView", "walkControls", "teleportTap",     "editor",           "editorSave", "editorUseMine", "editorAuthor", "editorLicenceOk", "devMap",           "devMapFetch",
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
@@ -136,6 +137,11 @@ Settings merge(const Json& parsed) {
   take(parsed, "vehicle", s.vehicle);
   take(parsed, "transmission", s.transmission);
   take(parsed, "carModel", s.carModel);   // (2.6 lane cars)
+  {
+    std::string plate;
+    take(parsed, "licensePlate", plate);
+    s.licensePlate = plate.empty() ? d.licensePlate : plate::sanitizeLicensePlate(plate, d.licensePlate);
+  }
   take(parsed, "limiter", s.limiter);
   take(parsed, "autopilotAssist", s.autopilotAssist);
   take(parsed, "semiAutopilot", s.semiAutopilot);
@@ -477,6 +483,7 @@ std::string textOf(const Settings& s) {
   str("vehicle", s.vehicle);
   str("transmission", s.transmission);
   if (!s.carModel.empty()) str("carModel", s.carModel);   // (2.6 lane cars: only when one is chosen)
+  if (s.licensePlate != "WOB BG 301") str("licensePlate", s.licensePlate);   // (3.0.0: only when customized, keeps 1.7.7 JSON byte-compatible)
   o.key("powers");
   o.beginObject();
   for (const auto& [kind, power] : s.powers) num(kind.c_str(), power);
@@ -704,24 +711,31 @@ bool playedBefore() { return plat::localStorage().getItem(KEY).has_value() || pl
 
 Settings loadSettings() {
   // (what is stored and is no JSON, or no settings at all: the defaults)
+  Settings result;
   const std::optional<std::string> raw = plat::localStorage().getItem(KEY);
   if (raw && !raw->empty()) {
     Json parsed;
-    if (!Json::parse(*raw, parsed) || parsed.kind == Json::Kind::Null) return fresh();
-    return merge(parsed);
+    if (!Json::parse(*raw, parsed) || parsed.kind == Json::Kind::Null) result = fresh();
+    else result = merge(parsed);
+  } else {
+    const std::optional<std::string> old = plat::localStorage().getItem(OLD_KEY);
+    if (old && !old->empty()) {
+      // Older versions stored every setting, also those nobody had touched.  What was a default
+      // then and is another one now (gearbox with clutch help) follows the new default.
+      Json parsed;
+      if (!Json::parse(*old, parsed) || parsed.kind == Json::Kind::Null) result = fresh();
+      else {
+        if (isString(parsed.at("transmission")) && parsed.at("transmission").str == "assist") parsed.object.erase("transmission");
+        result = merge(parsed);
+        saveSettings(result);
+      }
+    } else {
+      result = fresh();
+    }
   }
-  const std::optional<std::string> old = plat::localStorage().getItem(OLD_KEY);
-  if (old && !old->empty()) {
-    // Older versions stored every setting, also those nobody had touched.  What was a default
-    // then and is another one now (gearbox with clutch help) follows the new default.
-    Json parsed;
-    if (!Json::parse(*old, parsed) || parsed.kind == Json::Kind::Null) return fresh();
-    if (isString(parsed.at("transmission")) && parsed.at("transmission").str == "assist") parsed.object.erase("transmission");
-    const Settings s = merge(parsed);
-    saveSettings(s);
-    return s;
-  }
-  return fresh();
+  // Keep the live 3D license plate text in sync with persisted settings.
+  plate::setLicensePlate(result.licensePlate);
+  return result;
 }
 
 bool saveSettings(const Settings& s) { return plat::localStorage().setItem(KEY, textOf(s)); }

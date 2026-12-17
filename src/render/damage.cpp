@@ -2811,6 +2811,40 @@ void VehicleDamageRig::captureDeformableMeshes() {
             tr.isHood = false;
             tr.isDoorInner = false;
             tr.allowScuff = true;
+            // Resolve corner 0=FL, 1=FR, 2=RL, 3=RR once from deterministic suffix (walking ancestors too),
+            // falling back to the mesh's average position in vehicle-root space.
+            std::string loName;
+            for (const Object3D* c = m.get(); c && c != startNode.get(); c = c->parent) {
+              const std::string cn = lowerStr(c->name);
+              if (cn.find("widebody_flare") != std::string::npos || cn.find("fender_flare") != std::string::npos ||
+                  cn.find("arch_flare") != std::string::npos || cn.find("_fl") != std::string::npos ||
+                  cn.find("_fr") != std::string::npos || cn.find("_rl") != std::string::npos ||
+                  cn.find("_rr") != std::string::npos) {
+                loName = cn;
+                break;
+              }
+            }
+            if (loName.empty()) loName = lowerStr(m->name);
+            auto endsWith = [&](const char* suf) {
+              const size_t ns = std::strlen(suf);
+              return loName.size() >= ns && loName.compare(loName.size() - ns, ns, suf) == 0;
+            };
+            const bool nameFL = endsWith("_fl"), nameFR = endsWith("_fr");
+            const bool nameRL = endsWith("_rl"), nameRR = endsWith("_rr");
+            double sumX = 0.0, sumZ = 0.0, minAbsX = 1e9, maxAbsX = -1e9;
+            for (const Vector3& r : tr.restRoot) {
+              sumX += r.x;
+              sumZ += r.z;
+              const double ax = std::abs(r.x);
+              minAbsX = std::min(minAbsX, ax);
+              maxAbsX = std::max(maxAbsX, ax);
+            }
+            const double invN = nv > 0 ? (1.0 / static_cast<double>(nv)) : 0.0;
+            const bool left = (nameFL || nameRL) ? true : ((nameFR || nameRR) ? false : (sumX * invN < 0.0));
+            const bool front = (nameFL || nameFR) ? true : ((nameRL || nameRR) ? false : (sumZ * invN < 0.5 * (zFront_ + zRear_)));
+            tr.flareCorner = (front ? 0 : 2) + (left ? 0 : 1);
+            tr.flareMinAbsX = (minAbsX < 1e8) ? minAbsX : 0.0;
+            tr.flareMaxAbsX = (maxAbsX > -1e8) ? std::max(maxAbsX, minAbsX + 0.02) : 1.0;
           }
           classifyBumperIslands(*cloned, tr.restRoot, zFront_, zRear_, yMin_, tr.skinScale, aff,
                                 tr.islandTag, tr.hasFrontBumperIsland, tr.hasRearBumperIsland);
@@ -2825,33 +2859,27 @@ void VehicleDamageRig::captureDeformableMeshes() {
             std::array<uint8_t, 4> bestN = {0, 0, 0, 0};
 
             if (tr.isFenderFlare) {
-              // Determine corner (left/right + front/rear) from deterministic flare name suffix first, else geometry.
-              // (Suffix match is required because "_flare" itself contains the substring "_fl".)
-              const std::string loName = lowerStr(m->name);
-              auto endsWith = [&](const char* suf) {
-                const size_t n = std::strlen(suf);
-                return loName.size() >= n && loName.compare(loName.size() - n, n, suf) == 0;
-              };
-              const bool nameFL = endsWith("_fl"), nameFR = endsWith("_fr");
-              const bool nameRL = endsWith("_rl"), nameRR = endsWith("_rr");
-              const bool left = (nameFL || nameRL) ? true : ((nameFR || nameRR) ? false : (r.x < 0.0));
-              const bool front = (nameFL || nameFR) ? true : ((nameRL || nameRR) ? false : (r.z < 0.5 * (zFront_ + zRear_)));
+              // Bind strictly to this flare's parent corner cage nodes (0=FL, 1=FR, 2=RL, 3=RR) so corner &
+              // offset impacts crush the wheel-arch extension together with the steel wing without dragging
+              // the opposite-side flare through the full-width bumper crossbeam.
+              const int corner = std::clamp(tr.flareCorner, 0, 3);
+              static const uint8_t kFrontL[5] = {JB_F_CORE_L, JB_F_RAIL_L, JB_F_STRUT_L, JB_FW_SILL_L, JB_COWL_L};
+              static const uint8_t kFrontR[5] = {JB_F_CORE_R, JB_F_RAIL_R, JB_F_STRUT_R, JB_FW_SILL_R, JB_COWL_R};
+              static const uint8_t kRearL[4] = {JB_R_BUMP_L, JB_R_RAIL_L, JB_R_STRUT_L, JB_TRUNK_L};
+              static const uint8_t kRearR[4] = {JB_R_BUMP_R, JB_R_RAIL_R, JB_R_STRUT_R, JB_TRUNK_R};
+              const bool left = (corner == 0 || corner == 2);
               // Probe the adjacent steel fender skin by stepping 6 cm inward toward the car centreline.
               const double sgnOut = left ? -1.0 : 1.0;
               const Vector3 probe(r.x - sgnOut * 0.06, r.y, r.z);
-              static const uint8_t kFrontL[5] = {JB_F_CORE_L, JB_F_RAIL_L, JB_F_STRUT_L, JB_FW_SILL_L, JB_COWL_L};
-              static const uint8_t kFrontR[5] = {JB_F_CORE_R, JB_F_RAIL_R, JB_F_STRUT_R, JB_FW_SILL_R, JB_COWL_R};
-              static const uint8_t kRearL[4] = {JB_R_RAIL_L, JB_R_STRUT_L, JB_R_BUMP_L, JB_TRUNK_L};
-              static const uint8_t kRearR[4] = {JB_R_RAIL_R, JB_R_STRUT_R, JB_R_BUMP_R, JB_TRUNK_R};
               const uint8_t* donor = nullptr;
               size_t donorCount = 0;
-              if (front && left) { donor = kFrontL; donorCount = 5; }
-              else if (front) { donor = kFrontR; donorCount = 5; }
-              else if (left) { donor = kRearL; donorCount = 4; }
+              if (corner == 0) { donor = kFrontL; donorCount = 5; }
+              else if (corner == 1) { donor = kFrontR; donorCount = 5; }
+              else if (corner == 2) { donor = kRearL; donorCount = 4; }
               else { donor = kRearR; donorCount = 4; }
               for (size_t d = 0; d < donorCount; ++d) {
-                const int n = static_cast<int>(donor[d]);
-                const JBeamNode& jn = jNodes[static_cast<size_t>(n)];
+                const int ndIdx = static_cast<int>(donor[d]);
+                const JBeamNode& jn = jNodes[static_cast<size_t>(ndIdx)];
                 const double dx = probe.x - jn.restPos.x;
                 const double dy = probe.y - jn.restPos.y;
                 const double dz = probe.z - jn.restPos.z;
@@ -2864,7 +2892,7 @@ void VehicleDamageRig::captureDeformableMeshes() {
                     slot--;
                   }
                   bestD[static_cast<size_t>(slot)] = dSq;
-                  bestN[static_cast<size_t>(slot)] = static_cast<uint8_t>(n);
+                  bestN[static_cast<size_t>(slot)] = static_cast<uint8_t>(ndIdx);
                 }
               }
               // Fill unused slots with the nearest donor (weight will become ~0 via the +0.068m floor,
@@ -3265,6 +3293,38 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
         const double latEnv = 0.32 + 0.68 * std::exp(-std::pow(rest.x / std::max(0.35, hw * 0.78), 2.0));
         const double foldArch = std::sin(PI * std::pow(u, 0.86)) * latEnv;
         dy = dy * hingeMask * 0.42 + hoodTentLift * foldArch * 0.92;
+      }
+
+      // Localized fender flare / arch-extension bend, lip peel & kink deformation:
+      if (tr.isFenderFlare && tr.flareCorner >= 0 && tr.flareCorner < 4) {
+        const FlareState& fs = flareStates_[static_cast<size_t>(tr.flareCorner)];
+        const bool left = (tr.flareCorner == 0 || tr.flareCorner == 2);
+        const double sgnOut = left ? -1.0 : 1.0;
+        const double spanX = std::max(0.02, tr.flareMaxAbsX - tr.flareMinAbsX);
+        const double uOut = clamp01((std::abs(rest.x) - tr.flareMinAbsX) / spanX);  // 0 inner edge -> 1 outer lip
+        const double archY = clamp01((rest.y - yMin_) / std::max(0.2, height_ * 0.55));
+        if (fs.detached) {
+          // Detached flare mesh collapsed cleanly inward so the spawned debris piece takes its place.
+          localPt.set(0.0, yMin_ + 0.25, zMid).applyMatrix4(tr.fromRoot);
+          pos->setXYZ(i, localPt.x, localPt.y, localPt.z);
+          touched = true;
+          continue;
+        }
+        if (fs.damage > 0.03) {
+          // Lip folds inward with the steel wing; at heavy crush the outer arch kinks downward and curls out.
+          const double peelIn = fs.damage * (0.028 + 0.105 * uOut * uOut);
+          const double curlOut = std::max(0.0, fs.damage - 0.55) * 0.16 * uOut * uOut;
+          const double droopY = fs.damage * 0.032 * uOut * (0.55 + 0.45 * archY);
+          dx += -sgnOut * peelIn + sgnOut * curlOut;
+          dy -= droopY;
+          // Localized buckle kink along the wheel-arch crown on heavier impacts.
+          if (fs.damage > 0.25) {
+            const double kAmp = std::min(1.0, (fs.damage - 0.25) * 1.45) * (0.006 + 0.011 * uOut);
+            const double kw = std::sin(rest.z * 11.5 + rest.y * 7.0 + static_cast<double>(tr.flareCorner) * 1.3);
+            dx += sgnOut * kw * kAmp;
+            dz += std::cos(rest.z * 9.5 - rest.y * 6.5) * kAmp * 0.65;
+          }
+        }
       }
 
       // Clamp cage displacement magnitude cleanly so no vertex ever explodes
@@ -3821,6 +3881,50 @@ void VehicleDamageRig::updatePanelLifecycle(const VehicleHealth& health, const V
       spawnWheelDebris(i, carPos, carQuat, carVel);
     }
   }
+
+  // --- 7b. Widebody fender flares / arch extensions: localized crush, bend & detach per corner ---
+  {
+    struct FlareCornerNodes {
+      int bump;
+      int core;
+      int rail;
+      int strut;
+      int upper;
+    };
+    const FlareCornerNodes fcn[4] = {
+        {JB_F_BUMP_L, JB_F_CORE_L, JB_F_RAIL_L, JB_F_STRUT_L, JB_COWL_L},
+        {JB_F_BUMP_R, JB_F_CORE_R, JB_F_RAIL_R, JB_F_STRUT_R, JB_COWL_R},
+        {JB_R_BUMP_L, JB_TRUNK_L, JB_R_RAIL_L, JB_R_STRUT_L, JB_ROOF_C_L},
+        {JB_R_BUMP_R, JB_TRUNK_R, JB_R_RAIL_R, JB_R_STRUT_R, JB_ROOF_C_R},
+    };
+    for (int c = 0; c < 4; c++) {
+      FlareState& fst = flareStates_[static_cast<size_t>(c)];
+      const Vector3 dBump = jbeam_.nodeDisplacement(fcn[c].bump);
+      const Vector3 dCore = jbeam_.nodeDisplacement(fcn[c].core);
+      const Vector3 dRail = jbeam_.nodeDisplacement(fcn[c].rail);
+      const Vector3 dStrut = jbeam_.nodeDisplacement(fcn[c].strut);
+      const Vector3 dUpper = jbeam_.nodeDisplacement(fcn[c].upper);
+      const double sideSign = (c % 2 == 0) ? -1.0 : 1.0;
+      const double zIn = (c < 2) ? 1.0 : -1.0;
+      // Corner-local inward & lateral deformation driven by that corner's own cage nodes only.
+      const double localIn = std::max({0.0, dBump.z * zIn, dCore.z * zIn, dStrut.z * zIn, dRail.z * zIn * 0.75});
+      const double localLat = std::max({0.0, -dBump.x * sideSign, -dCore.x * sideSign, -dStrut.x * sideSign});
+      const double localLeg = dUpper.length() * 0.35;
+      const double raw = clamp01(localIn * 1.15 + localLat * 1.25 + localLeg * 0.45);
+      fst.damage = std::max(fst.damage, raw);
+      fst.bend = std::max(fst.bend, clamp01(localIn * 1.4 + localLat * 1.8));
+      const bool iHyper = hyperLvl > 0.20;
+      const double detachTh = (c < 2) ? (iHyper ? 0.55 : 0.88) : (iHyper ? 0.62 : 0.90);
+      if (!fst.detached && fst.damage >= detachTh) {
+        fst.detached = true;
+        if (!fst.debrisSpawned) {
+          fst.debrisSpawned = true;
+          spawnFenderFlareDebris(c, carPos, carQuat, carVel, impSpd);
+        }
+        updateDeformedMeshes(true);
+      }
+    }
+  }
 }
 
 void VehicleDamageRig::updateLampAndWheelCascade(const VehicleHealth& health, const Vector3& carPos,
@@ -4136,6 +4240,119 @@ void VehicleDamageRig::spawnTrimFragments(const std::string& tag, const Vector3&
     worldGroup->add(g);
     debris_.push_back(std::move(p));
   }
+}
+
+void VehicleDamageRig::spawnFenderFlareDebris(int corner, const Vector3& carPos, const Quaternion& carQuat,
+                                              const Vector3& carVel, double impulse) {
+  if (debris_.size() >= 32) {
+    worldGroup->remove(debris_.front().obj);
+    debris_.erase(debris_.begin());
+  }
+  auto g = make<Group>();
+  g->name = "debris:flare_" + std::to_string(corner);
+  const double sideSign = (corner % 2 == 0) ? -1.0 : 1.0;
+  const double hw = width_ * 0.5;
+  const double wr = 0.32;
+  Vector3 localPos(sideSign * (hw + 0.03), yMin_ + wr + 0.10,
+                   (corner < 2) ? (zFront_ + 0.45) : (zRear_ - 0.45));
+
+  // Prefer a real clone of the deformed widebody flare mesh so the detached piece matches the arch shape.
+  bool madeFromTrack = false;
+  for (const MeshTrack& tr : tracks_) {
+    if (!tr.isFenderFlare || tr.flareCorner != corner || !tr.geom) continue;
+    auto m = tr.mesh.lock();
+    if (!m) continue;
+    const AttrPtr posA = tr.geom->getAttribute("position");
+    const AttrPtr norA = tr.geom->getAttribute("normal");
+    const AttrPtr uvA = tr.geom->getAttribute("uv");
+    if (!posA || posA->count() < 3) continue;
+    std::vector<float> rootPos;
+    rootPos.reserve(posA->count() * 3);
+    Vector3 lo(1e9, 1e9, 1e9), hi(-1e9, -1e9, -1e9);
+    for (size_t i = 0; i < posA->count(); i++) {
+      Vector3 v(posA->getX(i), posA->getY(i), posA->getZ(i));
+      v.applyMatrix4(tr.toRoot);
+      lo.min(v);
+      hi.max(v);
+    }
+    const Vector3 center((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, (lo.z + hi.z) * 0.5);
+    std::vector<float> outPos;
+    outPos.reserve(posA->count() * 3);
+    for (size_t i = 0; i < posA->count(); i++) {
+      Vector3 v(posA->getX(i), posA->getY(i), posA->getZ(i));
+      v.applyMatrix4(tr.toRoot);
+      outPos.push_back(static_cast<float>(v.x - center.x));
+      outPos.push_back(static_cast<float>(v.y - center.y));
+      outPos.push_back(static_cast<float>(v.z - center.z));
+    }
+    auto geo = make<BufferGeometry>();
+    geo->setAttribute("position", attr(std::move(outPos), 3));
+    if (norA && norA->count() == posA->count()) {
+      std::vector<float> outNor;
+      outNor.reserve(norA->count() * 3);
+      for (size_t i = 0; i < norA->count(); i++) {
+        outNor.push_back(static_cast<float>(norA->getX(i)));
+        outNor.push_back(static_cast<float>(norA->getY(i)));
+        outNor.push_back(static_cast<float>(norA->getZ(i)));
+      }
+      geo->setAttribute("normal", attr(std::move(outNor), 3));
+    }
+    if (uvA && uvA->count() == posA->count()) {
+      std::vector<float> outUv;
+      outUv.reserve(uvA->count() * 2);
+      for (size_t i = 0; i < uvA->count(); i++) {
+        outUv.push_back(static_cast<float>(uvA->getX(i)));
+        outUv.push_back(static_cast<float>(uvA->getY(i)));
+      }
+      geo->setAttribute("uv", attr(std::move(outUv), 2));
+    }
+    if (tr.geom->index) geo->setIndex(tr.geom->index->clone());
+    if (!norA || norA->count() != posA->count()) geo->computeVertexNormals();
+    geo->computeBoundingSphere();
+    MaterialPtr mat = tr.origMat ? tr.origMat : m->material;
+    if (!mat) {
+      mat = skinmat::make({.color = Color(lastPaintHex_)}, [] {
+        skinmat::Maps mm;
+        mm.roughness = 0.32;
+        mm.metallic = 0.25;
+        mm.allowNoMap = true;
+        return mm;
+      });
+    }
+    auto nm = make<Mesh>(geo, mat);
+    nm->castShadow = true;
+    g->add(nm);
+    localPos.copy(center);
+    madeFromTrack = true;
+    break;
+  }
+
+  if (!madeFromTrack) {
+    MaterialPtr mat = skinmat::make({.color = Color(lastPaintHex_)}, [] {
+      skinmat::Maps m;
+      m.roughness = 0.32;
+      m.metallic = 0.25;
+      m.allowNoMap = true;
+      return m;
+    });
+    auto mesh = make<Mesh>(buildCrumpledPanelGeometry(Vector3(0.065, 0.14, 0.62), rng_), mat);
+    mesh->castShadow = true;
+    g->add(mesh);
+  }
+  g->position.copy(localPos).applyQuaternion(carQuat).add(carPos);
+  g->quaternion.copy(carQuat);
+
+  const double hBoost = 1.0 + 0.55 * jbeam_.peakHyperLevel();
+  Vector3 kick(sideSign * (1.6 + rand01(rng_) * 1.8) * hBoost, (1.5 + rand01(rng_) * 1.6) * hBoost,
+               ((corner < 2 ? 1.4 : -1.4) + randSym(rng_) * 1.5) * hBoost);
+  kick.applyQuaternion(carQuat);
+  DebrisPiece p;
+  p.obj = g;
+  p.vel.set(carVel.x * 0.42 + kick.x, std::max(1.0, kick.y), carVel.z * 0.42 + kick.z);
+  p.angVel.set(randSym(rng_) * 8.5 * hBoost, randSym(rng_) * 7.2 * hBoost, randSym(rng_) * 8.0 * hBoost);
+  p.radius = 0.24;
+  worldGroup->add(g);
+  debris_.push_back(std::move(p));
 }
 
 void VehicleDamageRig::spawnWheelDebris(int corner, const Vector3& carPos, const Quaternion& carQuat, const Vector3& carVel) {
@@ -4737,6 +4954,13 @@ void VehicleDamageRig::captureDamageState(DamageRigSnapshot& out) const {
     dst.twistRoll = ps.twistRoll;
     dst.tornSide = ps.tornSide;
   }
+  for (int i = 0; i < 4; i++) {
+    const FlareState& fs = flareStates_[static_cast<size_t>(i)];
+    FlareStateSnapshot& dst = out.flares[static_cast<size_t>(i)];
+    dst.damage = fs.damage;
+    dst.bend = fs.bend;
+    dst.detached = fs.detached;
+  }
   out.detachedWheels = detachedWheels_;
   out.airbagDeployed = airbagDeployed_;
   out.airbagInflate = airbagInflate_;
@@ -4844,6 +5068,16 @@ void VehicleDamageRig::applyDamageState(const DamageRigSnapshot& snap, bool resk
   hasGlbEngine_ = snap.hasGlbEngine;
 
   applyJBeamState(snap.jbeam, false);
+
+  // Restore widebody fender flare / arch extension state
+  for (int i = 0; i < 4; i++) {
+    const FlareStateSnapshot& src = snap.flares[static_cast<size_t>(i)];
+    FlareState& dst = flareStates_[static_cast<size_t>(i)];
+    dst.damage = src.damage;
+    dst.bend = src.bend;
+    dst.detached = src.detached;
+    dst.debrisSpawned = src.detached;
+  }
 
   // Restore 10 panels' lifecycle states
   for (int i = 0; i < static_cast<int>(PanelSlot::Count); i++) {
@@ -5501,6 +5735,7 @@ void VehicleDamageRig::repair() {
 
   impactHistory_.clear();
   for (PanelState& ps : panels_) ps = PanelState{};
+  for (FlareState& fs : flareStates_) fs = FlareState{};
   detachedWheels_.fill(false);
   lampShatterSpawned_.fill(false);
   radiatorBurstSpawned_ = false;

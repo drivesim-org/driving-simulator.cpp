@@ -3,6 +3,7 @@
 #include "render/car.h"
 #include "render/cabincrew.h"
 #include "render/expvehicle.h"
+#include "render/plate_editor.h"
 #include "render/vehicleparts.h"
 
 #include <algorithm>
@@ -325,6 +326,7 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
   g.add(glassMesh);
   solid(sh.trim, trim)->castShadow = true;
   solid(sh.pillars, paint)->castShadow = true;
+  // Keep the plain number plate meshes cleanly above the trim (no overlapping translucent/film quad or z-fight).
 
   const WheelGeometry wheelGeo = buildWheel(d);
   const double xs[4] = {-d.track / 2, d.track / 2, -d.track / 2, d.track / 2};
@@ -384,14 +386,18 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
   // grille and number plates
   solid(faces ? box(faces->grille.w, faces->grille.h, 0.03, 0, faces->grille.y, sh.zFront + 0.006) : box(0.86, 0.14, 0.04, 0, 0.5, sh.zFront + 0.05), trim)->userData["detail"] = 1;   // (2.6 lane perf: the grille – not drawn far off; lane cars: a real car's on its face)
   if (!opts.plate.empty()) {
-    const TexturePtr tex = plateTexture(opts.plate);
-    const MaterialPtr pm = basic({.map = tex});
-    const std::shared_ptr<Mesh> front = make<Mesh>(planeGeometry(0.52, 0.11), pm);
+    // Separate front/rear plates (bright opaque MeshBasicMaterial, no PBR/translucent film) so the
+    // live plate editor (plate_editor.h) can regenerate them independently without z-fighting.
+    const MaterialPtr pmFront = basic({.map = plateTexture(opts.plate)});
+    const MaterialPtr pmRear = basic({.map = plateTexture(opts.plate)});
+    const std::shared_ptr<Mesh> front = make<Mesh>(planeGeometry(0.52, 0.11), pmFront);
     front->position.set(0, 0.36, sh.zFront - 0.012);
     front->rotation.y = PI;
-    const std::shared_ptr<Mesh> rear = make<Mesh>(planeGeometry(0.52, 0.11), pm);
+    const std::shared_ptr<Mesh> rear = make<Mesh>(planeGeometry(0.52, 0.11), pmRear);
     rear->position.set(0, 0.66, sh.zRear + 0.012);
     front->userData["detail"] = rear->userData["detail"] = 1;   // (2.6 lane perf)
+    front->userData["plate"] = -1;
+    rear->userData["plate"] = 1;
     g.add(front, rear);
   }
   if (!opts.lettering.empty()) addLettering(opts.lettering, color, opts.roofSign);
@@ -503,6 +509,11 @@ bool CarExterior::syncExperimental(const std::string& assetId, ModelLod lod, int
   const int useColor = paintHex;
   const std::array<double, 3> target{dims.length, dims.width, dims.height};
   const bool ok = expRig_->sync(assetId, lod, useColor, &target);
+  if (ok) {
+    // Live license plate: repair the Passat GLB's PBR plate material (grey film / metallic) and
+    // keep front/rear textures synchronized with plate_editor's current text (cheap when unchanged).
+    plate::refreshPlateMeshes(*expRig_->holder, false);
+  }
   if (ok != expHidden_) {
     for (const ObjectPtr& ch : group->children) {
       if (!ch || ch == expRig_->holder || ch == primitiveGroup_ || ch->name == "taxiSign") continue;
@@ -1052,6 +1063,7 @@ PlayerCar::PlayerCar(const CarDims* dims)
       })) {
   const CarShell& sh = exterior.shell;
   root->add(exterior.group, cockpit);
+  plate::refreshPlateMeshes(*root, false);
   const double hw = sh.halfWidth;
   const double belt = sh.beltY;
   const double zc = sh.zCowl;
@@ -1557,6 +1569,8 @@ void PlayerCar::update(const CarVisualState& s, double dt, double now) {
   // Preserve custom body paint (e.g. from TuningKitRig) during lazy GLB loading.
   const int customPaint = (exterior.paint && exterior.paint->color.getHex() != 0xc9cdd2) ? exterior.paint->color.getHex() : -1;
   const bool expOn = exterior.syncExperimental(assetId, ModelLod::Full, customPaint);
+  // Live license plate refresh for the plain (and GLB) vehicle root (no-op when revision unchanged).
+  plate::refreshPlateMeshes(*root);
   const auto isKeptMirrorPart = [&](const ObjectPtr& ch) {
     for (const std::unique_ptr<Mirror>& m : mirrors) {
       if (!m) continue;

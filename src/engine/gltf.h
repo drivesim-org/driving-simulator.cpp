@@ -126,6 +126,14 @@ struct Primitive {
   std::vector<uint32_t> index;
   /** Index into `materials` (`-1` selects the default light-gray Lambert material). */
   int material = -1;
+  /** Source glTF node name (flattened pipeline only; empty for hierarchy mesh-local primitives). */
+  std::string nodeName;
+  /** Source glTF mesh name (flattened pipeline only). */
+  std::string meshName;
+  /** True when the source node or mesh name starts with FS_DRIVABLE (case-insensitive). */
+  bool drivableTag = false;
+  /** True when the source node or mesh name starts with FS_COLLIDER (case-insensitive). */
+  bool colliderTag = false;
 };
 
 /**

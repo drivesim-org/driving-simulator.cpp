@@ -30,6 +30,9 @@
 
 #include "core/task.h"
 #include "world/types.h"
+#include "world/netfile.h"
+
+namespace fs { class World; }
 
 namespace fs {
 
@@ -69,6 +72,14 @@ struct BusLine {
 
 /** The ways of a line as the file keeps them: each as the difference to the one before (mostly ±2, which packs small). */
 std::vector<int> encodeWays(const std::vector<int32_t>& ways);
+
+/**
+ * Drops service/footpath ways that cut across custom ground sidewalks (minor service ways outside the
+ * urban network, where one direction is not drivable) from a buslines file before it is turned into
+ * BusLines, remapping each line's stops and route end onto the remaining ways.  Returns the number of
+ * ways removed.
+ */
+int sanitizeBusLinesForSidewalks(BusLinesJson& json, const NetData* net, const World* world = nullptr);
 
 class BusLines {
  public:

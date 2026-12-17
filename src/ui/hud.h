@@ -41,6 +41,7 @@
 #include "platform/dom.h"
 #include "sim/rules.h"
 #include "ui/fuelgauge.h"
+#include "ui/loading_details.h"
 #include "ui/signinfo.h"
 #include "ui/hudlayout.h"
 #include "ui/notices.h"
@@ -315,6 +316,8 @@ class Hud {
   /** where the vehicle is (for the search for addresses: what lies near comes first) */
   std::function<std::optional<AddressIndex::Near>()> where = []() -> std::optional<AddressIndex::Near> { return std::nullopt; };
   std::function<void()> onSettingsChanged = [] {};
+  /** License plate text changed in the settings UI: the game persists and refreshes the 3D plates. */
+  std::function<void(const std::string& next)> onLicensePlateChanged = nullptr;
   /** the tilt steering was switched (ui/tiltsteer.ts): asked for from the toggle's gesture (iOS asks permission there) */
   std::function<Task<void>(bool on)> onTiltSteer = [](bool) -> Task<void> { co_return; };
   /** "Connect a joystick" was pressed (issue #4 item 1): WebHID asks for the device (a user gesture) */
@@ -362,6 +365,18 @@ class Hud {
 
   /** How far the loading is (0 … 1): the bar of the loading screen fills, and says so in per cent. */
   void setLoadingProgress(double share);
+
+  /** Rich loading telemetry: update one subsystem chip (engine/terrain/roads/landmarks/vehicles/transit). */
+  void setLoadingSubsystem(const std::string& key, double share, const std::string& detail);
+
+  /** Rich loading telemetry: set the human-readable active stage line and switch stage timing. */
+  void setLoadingStage(const std::string& stage);
+
+  /** Rich loading telemetry: feed live GPU renderer / FPS / queue / cache telemetry to the drawer. */
+  void setLoadingTelemetry(const std::string& gpu, double fps, int activeRequests = -1, double cacheRatio = -1.0);
+
+  /** Whether a loading screen is currently shown and connected. */
+  bool loadingActive() const { return loadingDom.overlay && loadingDom.overlay.isConnected(); }
 
   /** Behind the menu of rows: how far the surroundings of the start place are loaded (null: done). */
   void setMenuLoading(std::optional<double> share);
@@ -721,6 +736,17 @@ class Hud {
     dom::El pct;
   };
   std::optional<LoadingBar> loadingBar;
+  loading::LoadingDom loadingDom;
+  loading::LoadingState loadingState;
+  double loadStartMs = 0.0;
+  double loadLastBytes = 0.0;
+  double loadLastSampleMs = 0.0;
+  std::string loadingGpu;
+  double loadingFps = 0.0;
+  int loadingActiveReq = 0;
+  double loadingCacheRatio = 0.0;
+  bool loadingStageExplicit = false;
+  void refreshLoadingDom();
   /** the largest share shown on the loading screen, and behind the menu, since each loading began */
   double loadShown = 0;
   double menuShown = 0;

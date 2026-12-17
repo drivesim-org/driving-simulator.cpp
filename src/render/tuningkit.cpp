@@ -1154,6 +1154,8 @@ void TuningKitRig::detachPivotParts() {
   mountedBumperFrontId_.clear();
   mountedBumperRearId_.clear();
   bumperPaintMats_.clear();
+  frontPdcSensors_.clear();
+  rearPdcSensors_.clear();
   lastMfdSpeed_ = -999;
   lastMfdRpm100_ = -999;
   lastMfdGear_ = -999;
@@ -2013,14 +2015,17 @@ void TuningKitRig::rebuild() {
   const double dropY = std::clamp(spec_.rideHeightMm, -50.0, 30.0) * 0.001;
   if (expActive) {
     const std::string car = rig->assetId();
-    const bool isPassat = (car == "passat3bg");
+    // VW Passat B5 (3B) and B5.5 (3BG) share the dashboard binnacle aperture and wheel-arch geometry,
+    // so both mount the modelled Passat instrument clusters and stock/custom PDC bumpers.
+    const bool isPassat = (car == "passat3bg" || car == "passat3b");
+    const std::string partCar = (car == "passat3b") ? "passat3bg" : car;
     ObjectPtr frontAlt, rearAlt;
     std::string frontWant = spec_.bumperFront;
     std::string rearWant = spec_.bumperRear;
 
     auto fetchBumper = [&](bool front, const std::string& want) -> ObjectPtr {
       if (!isPassat && want == "stock") return nullptr;
-      const std::string file = "bumpers/" + car + "_" + want + (front ? "_front" : "_rear") + ".glb";
+      const std::string file = "bumpers/" + partCar + "_" + want + (front ? "_front" : "_rear") + ".glb";
       ObjectPtr alt = partmodel::instance(file, true);
       if (!alt && !partmodel::failed(file)) partPending_ = true;
       return alt;
@@ -2033,6 +2038,71 @@ void TuningKitRig::rebuild() {
       const bool hidePlate = (frontAlt != nullptr && frontWant != "stock");
       trimPassatStockBumpers(rig, frontAlt != nullptr, rearAlt != nullptr, hidePlate, stockExhaust_, hiddenStock_);
     }
+
+    // Cluster PDC sensor ring vertices (`pdc_ring_rubber`) inside a mounted bumper GLB into car-root sensor centers.
+    auto extractPdcSensors = [&](const ObjectPtr& alt, bool front) {
+      std::vector<Vector3>& out = front ? frontPdcSensors_ : rearPdcSensors_;
+      out.clear();
+      if (!alt) return;
+      std::vector<Vector3> pts;
+      alt->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        auto& m = static_cast<Mesh&>(o);
+        if (!m.geometry) return;
+        bool isPdc = m.material && toLowerCopy(m.material->name).find("pdc") != std::string::npos;
+        if (!isPdc) {
+          for (const Object3D* c = &o; c && c != alt.get(); c = c->parent) {
+            if (toLowerCopy(c->name).find("pdc") != std::string::npos) {
+              isPdc = true;
+              break;
+            }
+          }
+        }
+        if (!isPdc) return;
+        const AttrPtr pos = m.geometry->getAttribute("position");
+        if (!pos) return;
+        // Accumulate local transform from mesh up to `alt` (bumper root).
+        Matrix4 rel;
+        for (const Object3D* c = &o; c && c != alt.get(); c = c->parent) {
+          Matrix4 localM;
+          localM.compose(c->position, c->quaternion, c->scale);
+          rel.premultiply(localM);
+        }
+        for (size_t i = 0; i < pos->count(); i++) {
+          Vector3 v(pos->getX(i), pos->getY(i), pos->getZ(i));
+          v.applyMatrix4(rel);
+          v.y += dropY;
+          pts.push_back(v);
+        }
+      });
+      if (pts.empty()) return;
+      // Simple distance clustering (cluster radius 5 cm) to collapse each multi-vertex ring into one sensor center.
+      std::vector<std::vector<Vector3>> clusters;
+      for (const Vector3& p : pts) {
+        bool merged = false;
+        for (auto& cl : clusters) {
+          Vector3 c{0, 0, 0};
+          for (const Vector3& q : cl) c.add(q);
+          c.multiplyScalar(1.0 / static_cast<double>(cl.size()));
+          if (c.distanceTo(p) < 0.055) {
+            cl.push_back(p);
+            merged = true;
+            break;
+          }
+        }
+        if (!merged) clusters.push_back({p});
+      }
+      for (const auto& cl : clusters) {
+        Vector3 c{0, 0, 0};
+        for (const Vector3& q : cl) c.add(q);
+        c.multiplyScalar(1.0 / static_cast<double>(cl.size()));
+        out.push_back(c);
+      }
+      std::sort(out.begin(), out.end(), [](const Vector3& a, const Vector3& b) {
+        if (std::abs(a.x - b.x) > 0.02) return a.x < b.x;
+        return a.z < b.z;
+      });
+    };
 
     auto mountBumper = [&](bool front, const std::string& want, const ObjectPtr& alt) {
       if (!alt) return;
@@ -2057,6 +2127,7 @@ void TuningKitRig::rebuild() {
           bumperPaintMats_.push_back(m.material);
         }
       });
+      extractPdcSensors(alt, front);
       if (want == "stock") {
         alt->name = front ? "stock_upgrade:bumper_front" : "stock_upgrade:bumper_rear";
         alt->position.y = dropY;
@@ -2081,17 +2152,19 @@ void TuningKitRig::rebuild() {
   }
 
   // 5e. 3.0.x: 3D GLB instrument cluster (`clusters/<car>_<id>.glb`) with live animated 3D needles,
-  //     dynamic MFD telemetry canvas, and progressive RPM ShiftLEDs.  For passat3bg, 'stock' mounts the
-  //     OEM Highline 3D cluster automatically (suppressing the flat 2D plane) without inflating activeParts_.
+  //     dynamic MFD telemetry canvas, and progressive RPM ShiftLEDs.  For passat3bg/passat3b, 'stock' mounts
+  //     the OEM Highline 3D cluster automatically (suppressing the flat 2D plane) without inflating activeParts_.
   if (expActive) {
     const std::string car = rig->assetId();
+    const bool isPassat = (car == "passat3bg" || car == "passat3b");
+    const std::string partCar = (car == "passat3b") ? "passat3bg" : car;
     const std::string clId = spec_.cluster.empty() ? "stock" : spec_.cluster;
-    if (car == "passat3bg" || clId != "stock") {
-      const std::string file = "clusters/" + car + "_" + clId + ".glb";
+    if (isPassat || clId != "stock") {
+      const std::string file = "clusters/" + partCar + "_" + clId + ".glb";
       ObjectPtr cl = partmodel::instance(file, true);
       if (!cl && !partmodel::failed(file)) partPending_ = true;
       if (cl) {
-        if (car == "passat3bg") trimPassatStockClusterRings(rig, stockExhaust_);
+        if (isPassat) trimPassatStockClusterRings(rig, stockExhaust_);
         cl->name = "cluster3d:" + car + "_" + clId;
         cl->position.y = dropY;
         rig->holder->add(cl);

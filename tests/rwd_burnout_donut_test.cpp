@@ -51,7 +51,7 @@ bool finiteVehicle(const Vehicle& v) {
 }
 
 void testModelMeta() {
-  test("e39m5: registered hero car, RWD, ~400 PS, LSD, maps to e39 asset");
+  test("e39m5: registered hero car, RWD, ~400 PS, LSD, maps to dedicated e39m5 asset");
   const CarModel* m = findCarModel("e39m5");
   CHECK(m != nullptr, "findCarModel(\"e39m5\")");
   if (!m) return;
@@ -67,7 +67,7 @@ void testModelMeta() {
   CHECK(std::fabs(m->spec.limiterRpm - 7000) < 1e-9, "limiter=%.0f", m->spec.limiterRpm);
   CHECK(std::fabs(m->spec.mass - 1795) < 1e-9, "mass=%.0f", m->spec.mass);
   CHECK(std::fabs(peakPowerPs(m->spec) - 400.0) < 2.0, "peak power=%.1f PS", peakPowerPs(m->spec));
-  CHECK(VehicleStream::carAssetId("e39m5") == "e39", "carAssetId(e39m5)=e39");
+  CHECK(VehicleStream::carAssetId("e39m5") == "e39m5", "carAssetId(e39m5)=e39m5");
   const CarDims* d = carModelDims("e39m5");
   CHECK(d && d->shape && std::string(d->shape->id) == "e39m5", "procedural shape id e39m5");
   std::printf("  model: %s, %.1f PS, mass %.0f kg, lsd %.2f, asset=%s\n", m->name.c_str(), peakPowerPs(m->spec), m->spec.mass,

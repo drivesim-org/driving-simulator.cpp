@@ -83,4 +83,11 @@ double movieMemoryMb(int width, int height);
  */
 std::string baunatalRedZoneMoviePreset(int width = 1920, int height = 1080, double fps = 30);
 
+/**
+ * 1-click FPV acrobatic drone film preset: "Baunatal Red-Zone FPV Drone Film" -
+ * a ready-to-play / ready-to-render `fsscene` v1 document driving a 6-DOF one-take
+ * flight across all seven Baunatal sectors (implementation in fpv_drone_script.cpp).
+ */
+std::string baunatalFpvDroneMoviePreset(int width = 1920, int height = 1080, double fps = 60);
+
 }  // namespace fs

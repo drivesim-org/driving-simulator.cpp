@@ -36,6 +36,11 @@ const std::vector<std::string>& propKinds();
 double propHeight(const std::string& kind);
 double propPost(const std::string& kind);
 
+/** Minimum XZ separation (metres) enforced between distinct street lamps by deduplication. */
+inline constexpr double MIN_LAMP_SPACING_M = 11.0;
+/** Deduplicates lamp placements `(x, y, z, yaw)` enforcing minimum XZ separation `minSpacing`. */
+std::vector<std::array<double, 4>> deduplicateLamps(const std::vector<std::array<double, 4>>& lamps, double minSpacing = MIN_LAMP_SPACING_M);
+
 /** which of the trees' materials (for what teaches them the season): 'deciduous' | 'evergreen' | 'orchard' */
 enum class TreeMaterialKind { Deciduous, Evergreen, Orchard };
 
@@ -58,6 +63,8 @@ class PropRenderer {
 
   /** Optional world-space XZ filter skipping stock OSM trees inside custom landmark plazas/islands. */
   std::function<bool(double x, double z)> treeSkip;
+  /** Optional world-space XZ filter skipping stock/procedural lamps inside custom landmark clear zones. */
+  std::function<bool(double x, double z)> lampSkip;
 
   PropRenderer();
 
@@ -139,6 +146,8 @@ class PropRenderer {
     /** 2.2.3 / 2.7.1: the lamps' glass, pools of light, 3D volumetric cones, and glowing luminaire coronas */
     std::shared_ptr<InstancedMesh> glass, pools, cones, coronas;
     std::vector<Vector3> heads;
+    /** Kept lamp post XZ positions (world coordinates) for global spatial-hash deduplication across tiles. */
+    std::vector<std::array<double, 2>> lampXZ;
     // --- 2.6.x lane look (look-2): the stock instances by kind ('lamp', 'bench' …) ---
     std::vector<std::pair<std::string, std::shared_ptr<InstancedMesh>>> stock;
     // --- lane look: end ---

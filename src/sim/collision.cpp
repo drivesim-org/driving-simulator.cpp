@@ -160,6 +160,7 @@ bool SceneryCollider::blocked(double x, double y, double z, double yaw, double m
         if (!list) continue;
         for (size_t i = 0; i < list->size(); i++) {
           const Prim& p = *(*list)[i];
+          if (suppressed(p)) continue;
           if (clearOf(p, y, bodyHeight)) continue;
           double px = p.x1;
           double pz = p.z1;
@@ -192,6 +193,7 @@ bool SceneryCollider::circleBlocked(double x, double y, double z, double r) cons
       if (!list) continue;
       for (const Prim* pp : *list) {
         const Prim& p = *pp;
+        if (suppressed(p)) continue;
         if (clearOf(p, y, PERSON_HEIGHT)) continue;
         double px = p.x1;
         double pz = p.z1;
@@ -233,6 +235,7 @@ double SceneryCollider::resolve(Vehicle& v, std::vector<CollisionHit>* outHits) 
         if (!list) continue;
         for (size_t i = 0; i < list->size(); i++) {
           const Prim& p = *(*list)[i];
+          if (suppressed(p)) continue;
           if (clearOf(p, cy - 0.5, bodyHeight)) continue;
           double px;
           double pz;

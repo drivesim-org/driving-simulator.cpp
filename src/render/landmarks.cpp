@@ -12,6 +12,7 @@
 #include "engine/gltf.h"
 #include "platform/json.h"
 #include "render/props.h"
+#include "render/signs.h"
 #include "render/skinmat.h"
 #include "render/tiles.h"
 #include "render/transit.h"
@@ -49,6 +50,12 @@ struct LandmarkRenderer::DetailMaskHook {
 namespace {
 
 constexpr double DEG_TO_RAD = 3.14159265358979323846 / 180.0;
+
+/** Base sign code before any colon-qualified text payload ("310:Baunatal" -> "310"). */
+std::string baseSignCode(const std::string& code) {
+  const size_t colon = code.find(':');
+  return colon == std::string::npos ? code : code.substr(0, colon);
+}
 /** the hand-made landmarks (landmarks.json + landmarks/, landmarks_eurasia/ of driving-simulator.blend) */
 constexpr const char* LANDMARKS_HF_BASE = "https://huggingface.co/datasets/drivesim/landmarks/resolve/main/";
 constexpr double ZIGZAG_STROKE_W = 0.15;
@@ -843,6 +850,14 @@ gltf::MaterialMaker makeLandmarkMaterialMaker(const std::shared_ptr<const gltf::
     }
     if (m) {
       if (m->name.empty()) m->name = of.name;
+      // Road-surface micro-decals / flush castings (RM_* materials, e.g. bz_redzone_road_markings_v2):
+      // FSB ground uses polygonOffset(-1,-1) and FSB paint uses (-2,-4); give RM_* the same paint bias
+      // so +20..28 mm markings never lose the 24-bit depth test to tilted asphalt at grazing angles.
+      if (of.name.rfind("RM_", 0) == 0) {
+        m->polygonOffset = true;
+        m->polygonOffsetFactor = -2.0;
+        m->polygonOffsetUnits = -4.0;
+      }
       if (nightKind != LandmarkNightKind::None) {
         applyLandmarkNightPatch(*m, nightKind, uNight, uSkyZenith, uSkyHorizon, buildingSeed);
         if (winInfoMats && landmarkNightNeedsWinInfo(nightKind)) winInfoMats->insert(m.get());
@@ -1403,6 +1418,7 @@ LandmarkRenderer::~LandmarkRenderer() {
 }
 
 void LandmarkRenderer::setLayerVisible(bool on) {
+  if (layerVisible_ != on) collisionRev_++;
   layerVisible_ = on;
   group->visible = lastActive_ && layerVisible_;
 }
@@ -1428,6 +1444,11 @@ bool LandmarkRenderer::setManifestJson(const std::string& json, const std::strin
   decals_.clear();
   buildingDefs_.clear();
   decalDefs_.clear();
+  groundSurfaces_.clear();
+  drivableDeckSurfaces_.clear();
+  drivableDeckTriCount_ = 0;
+  drivableDirty_ = true;
+  collisionRev_++;
   manifestLoaded_ = false;
   masksDirty_ = true;
 
@@ -1437,6 +1458,58 @@ bool LandmarkRenderer::setManifestJson(const std::string& json, const std::strin
   if (!parseManifest(json)) return false;
   manifestLoaded_ = true;
   return true;
+}
+
+void LandmarkRenderer::attachSignRenderer(SignRenderer& signs) {
+  if (signs_ == &signs) {
+    signRebuildNeeded_ = true;
+    return;
+  }
+  signs_ = &signs;
+  signRebuildNeeded_ = true;
+  auto prev = signs.editPost;
+  const std::weak_ptr<MaskState> wState = maskState_;
+  signs.editPost = [prev, wState](const SignPost& p) -> std::optional<SignPost> {
+    std::optional<SignPost> edited = prev ? prev(p) : std::optional<SignPost>(p);
+    if (!edited) return std::nullopt;
+    const std::shared_ptr<MaskState> st = wState.lock();
+    if (!st || st->signBoxes.empty()) return edited;
+    for (const LandmarkSignMask& mask : st->signBoxes) {
+      if (!mask.box.contains(edited->x, edited->z)) continue;
+      if (mask.codes.empty()) return std::nullopt;
+      const auto matches = [&](const std::string& code) {
+        const std::string base = baseSignCode(code);
+        return std::find(mask.codes.begin(), mask.codes.end(), base) != mask.codes.end();
+      };
+      edited->s.erase(std::remove_if(edited->s.begin(), edited->s.end(), matches), edited->s.end());
+      if (edited->b) {
+        edited->b->erase(std::remove_if(edited->b->begin(), edited->b->end(), matches), edited->b->end());
+        if (edited->b->empty()) edited->b.reset();
+      }
+      if (edited->s.empty() && (!edited->b || edited->b->empty())) return std::nullopt;
+    }
+    return edited;
+  };
+}
+
+std::optional<SignPost> LandmarkRenderer::filterSignPost(const SignPost& p) const {
+  if (!maskState_ || maskState_->signBoxes.empty()) return p;
+  std::optional<SignPost> edited = p;
+  for (const LandmarkSignMask& mask : maskState_->signBoxes) {
+    if (!mask.box.contains(edited->x, edited->z)) continue;
+    if (mask.codes.empty()) return std::nullopt;
+    const auto matches = [&](const std::string& code) {
+      const std::string base = baseSignCode(code);
+      return std::find(mask.codes.begin(), mask.codes.end(), base) != mask.codes.end();
+    };
+    edited->s.erase(std::remove_if(edited->s.begin(), edited->s.end(), matches), edited->s.end());
+    if (edited->b) {
+      edited->b->erase(std::remove_if(edited->b->begin(), edited->b->end(), matches), edited->b->end());
+      if (edited->b->empty()) edited->b.reset();
+    }
+    if (edited->s.empty() && (!edited->b || edited->b->empty())) return std::nullopt;
+  }
+  return edited;
 }
 
 bool LandmarkRenderer::parseManifest(const std::string& json) {
@@ -1536,11 +1609,150 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
           if (parseBox(cbox, sb)) b.clearStops.push_back(sb);
         }
       }
+      for (const char* key : {"stopMask", "stopMasks"}) {
+        const Json& sm = item.at(key);
+        if (sm.isArray()) {
+          for (const Json& sbox : sm.array) {
+            LandmarkMaskBox sb;
+            if (parseBox(sbox, sb)) b.stopMasks.push_back(sb);
+          }
+        } else {
+          LandmarkMaskBox sb;
+          if (parseBox(sm, sb)) b.stopMasks.push_back(sb);
+        }
+      }
+      auto parseSignMask = [&](const Json& obj, LandmarkSignMask& out) -> bool {
+        if (!parseBox(obj, out.box)) return false;
+        const Json& cc = obj.at("codes");
+        if (cc.isArray()) {
+          for (const Json& c : cc.array) {
+            if (c.isString() && !c.str.empty()) out.codes.push_back(c.str);
+          }
+        }
+        return true;
+      };
+      {
+        const Json& sm = item.at("signMask");
+        if (sm.isArray()) {
+          for (const Json& sbox : sm.array) {
+            LandmarkSignMask m;
+            if (parseSignMask(sbox, m)) b.signMasks.push_back(std::move(m));
+          }
+        } else {
+          LandmarkSignMask m;
+          if (parseSignMask(sm, m)) {
+            b.signMask = m;
+            b.signMasks.push_back(std::move(m));
+          }
+        }
+      }
+      if (const Json& sms = item.at("signMasks"); sms.isArray()) {
+        for (const Json& sbox : sms.array) {
+          LandmarkSignMask m;
+          if (parseSignMask(sbox, m)) b.signMasks.push_back(std::move(m));
+        }
+      }
+      if (!b.signMask && !b.signMasks.empty()) b.signMask = b.signMasks.front();
       for (const char* key : {"clearStruct", "clearBridgePiers"}) {
         if (const Json& cstr = item.at(key); cstr.isArray()) {
           for (const Json& cbox : cstr.array) {
             LandmarkMaskBox sb;
             if (parseBox(cbox, sb)) b.clearStruct.push_back(sb);
+          }
+        }
+      }
+      // Optional 3D vertical-bounded collision boxes (world XZ; minY/maxY world Y or relative to landmark baseY when relativeY=true)
+      for (const char* key : {"collisionBoxes", "colliders"}) {
+        if (const Json& cbs = item.at(key); cbs.isArray()) {
+          for (const Json& cbox : cbs.array) {
+            LandmarkMaskBox cb;
+            if (!parseBox(cbox, cb)) continue;
+            if (cbox.isObject()) {
+              const Json& ry = cbox.at("relativeY");
+              const Json& rb = cbox.at("relativeToBase");
+              cb.relativeY = (ry.isBool() && ry.boolean) || (rb.isBool() && rb.boolean);
+            }
+            b.collisionBoxes.push_back(cb);
+          }
+        }
+      }
+      // Optional declarative multi-level drivable deck/ramp triangles & quads in world (x, y, z) coordinates
+      auto parseDeckPoint = [](const Json& p, double& x, double& y, double& z) -> bool {
+        if (p.isArray() && p.array.size() >= 3 && p.array[0].isNumber() && p.array[1].isNumber() && p.array[2].isNumber()) {
+          x = p.array[0].number;
+          y = p.array[1].number;
+          z = p.array[2].number;
+          return std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
+        }
+        if (p.isObject() && p.at("x").isNumber() && p.at("y").isNumber() && p.at("z").isNumber()) {
+          x = p.at("x").number;
+          y = p.at("y").number;
+          z = p.at("z").number;
+          return std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
+        }
+        return false;
+      };
+      auto parseDeckSurface = [](const Json& obj, int fallback) -> int {
+        if (obj.isObject()) {
+          const Json& s = obj.has("surface") ? obj.at("surface") : obj.at("surf");
+          if (s.isNumber() && std::isfinite(s.number)) return std::clamp(static_cast<int>(std::lround(s.number)), 0, 6);
+          if (s.isString()) {
+            const std::string lo = lowerMatAscii(s.str);
+            if (lo.find("asphalt") != std::string::npos) return 0;
+            if (lo.find("paving") != std::string::npos || lo.find("pflaster") != std::string::npos ||
+                lo.find("paver") != std::string::npos)
+              return 2;
+            if (lo.find("concrete") != std::string::npos || lo.find("beton") != std::string::npos) return 1;
+          }
+        }
+        return fallback;
+      };
+      auto pushDeckTri = [&b](const std::array<double, 3>& a, const std::array<double, 3>& c1,
+                              const std::array<double, 3>& c2, int surf) {
+        b.drivableDecks.push_back(LandmarkDrivableTri{
+            a[0], a[1], a[2], c1[0], c1[1], c1[2], c2[0], c2[1], c2[2], surf});
+      };
+      if (const Json& dds = item.at("drivableDecks"); dds.isArray()) {
+        for (const Json& dd : dds.array) {
+          if (!dd.isObject()) continue;
+          const int surf = parseDeckSurface(dd, 1);
+          auto emitPoly = [&](const Json& arr) {
+            if (!arr.isArray() || arr.array.size() < 3) return;
+            std::vector<std::array<double, 3>> pts;
+            for (const Json& pt : arr.array) {
+              double px = 0, py = 0, pz = 0;
+              if (parseDeckPoint(pt, px, py, pz)) pts.push_back({px, py, pz});
+            }
+            if (pts.size() == 3) {
+              pushDeckTri(pts[0], pts[1], pts[2], surf);
+            } else if (pts.size() >= 4) {
+              for (size_t k = 1; k + 1 < pts.size(); k++) pushDeckTri(pts[0], pts[k], pts[k + 1], surf);
+            }
+          };
+          if (dd.at("v").isArray()) {
+            emitPoly(dd.at("v"));
+          } else if (dd.at("points").isArray()) {
+            emitPoly(dd.at("points"));
+          } else if (dd.at("quad").isArray()) {
+            emitPoly(dd.at("quad"));
+          } else if (dd.at("v0").isArray() && dd.at("v1").isArray() && dd.at("v2").isArray()) {
+            double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
+            if (parseDeckPoint(dd.at("v0"), x0, y0, z0) && parseDeckPoint(dd.at("v1"), x1, y1, z1) &&
+                parseDeckPoint(dd.at("v2"), x2, y2, z2)) {
+              pushDeckTri({x0, y0, z0}, {x1, y1, z1}, {x2, y2, z2}, surf);
+            }
+          } else if (dd.at("a").isArray() && dd.at("b").isArray() && dd.at("c").isArray()) {
+            double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
+            if (parseDeckPoint(dd.at("a"), x0, y0, z0) && parseDeckPoint(dd.at("b"), x1, y1, z1) &&
+                parseDeckPoint(dd.at("c"), x2, y2, z2)) {
+              pushDeckTri({x0, y0, z0}, {x1, y1, z1}, {x2, y2, z2}, surf);
+            }
+          } else if (dd.at("ax").isNumber() && dd.at("ay").isNumber() && dd.at("az").isNumber() &&
+                     dd.at("bx").isNumber() && dd.at("by").isNumber() && dd.at("bz").isNumber() &&
+                     dd.at("cx").isNumber() && dd.at("cy").isNumber() && dd.at("cz").isNumber()) {
+            pushDeckTri({dd.at("ax").number, dd.at("ay").number, dd.at("az").number},
+                        {dd.at("bx").number, dd.at("by").number, dd.at("bz").number},
+                        {dd.at("cx").number, dd.at("cy").number, dd.at("cz").number}, surf);
           }
         }
       }
@@ -1678,7 +1890,7 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
   root->visible = false;
   // (a hub's model with a departure display of its own – its departures painted on: the stop's live display
   //  stands there instead, render/transit.cpp)
-  const bool hub = !slot.def.clearStops.empty();
+  const bool hub = !slot.def.clearStops.empty() || !slot.def.stopMasks.empty();
   built->traverse([&winInfoMats, hub](Object3D& o) {
     if (o.type != ObjectType::Mesh) return;
     auto& mesh = static_cast<Mesh&>(o);
@@ -1708,6 +1920,49 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
   root->add(built);
 
   disposeBuilding(slot);
+  slot.glbDrivableTris.clear();
+  slot.glbColliderBoxes.clear();
+  auto deckSurfFromName = [](const std::string& raw) -> int {
+    const std::string lo = lowerMatAscii(raw);
+    if (lo.find("asphalt") != std::string::npos || lo.find("tarmac") != std::string::npos) return 0;
+    if (lo.find("paving") != std::string::npos || lo.find("pflaster") != std::string::npos ||
+        lo.find("paver") != std::string::npos || lo.find("pav") != std::string::npos)
+      return 2;
+    if (lo.find("concrete") != std::string::npos || lo.find("beton") != std::string::npos) return 1;
+    return 1;
+  };
+  for (const gltf::Primitive& pr : model->prims) {
+    const size_t nv = pr.pos.size() / 3;
+    if (pr.drivableTag) {
+      int surf = 1;
+      if (pr.material >= 0 && static_cast<size_t>(pr.material) < model->materials.size()) {
+        surf = deckSurfFromName(model->materials[static_cast<size_t>(pr.material)].name);
+      }
+      for (size_t k = 0; k + 2 < pr.index.size(); k += 3) {
+        const uint32_t i0 = pr.index[k], i1 = pr.index[k + 1], i2 = pr.index[k + 2];
+        if (i0 >= nv || i1 >= nv || i2 >= nv) continue;
+        slot.glbDrivableTris.push_back(LandmarkDrivableTri{
+            pr.pos[i0 * 3], pr.pos[i0 * 3 + 1], pr.pos[i0 * 3 + 2],
+            pr.pos[i1 * 3], pr.pos[i1 * 3 + 1], pr.pos[i1 * 3 + 2],
+            pr.pos[i2 * 3], pr.pos[i2 * 3 + 1], pr.pos[i2 * 3 + 2],
+            surf,
+        });
+      }
+    }
+    if (pr.colliderTag && nv > 0) {
+      double x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18, z0 = 1e18, z1 = -1e18;
+      for (size_t i = 0; i < nv; i++) {
+        const double x = pr.pos[i * 3], y = pr.pos[i * 3 + 1], z = pr.pos[i * 3 + 2];
+        x0 = std::min(x0, x); x1 = std::max(x1, x);
+        y0 = std::min(y0, y); y1 = std::max(y1, y);
+        z0 = std::min(z0, z); z1 = std::max(z1, z);
+      }
+      LandmarkMaskBox cb;
+      cb.minX = x0; cb.maxX = x1; cb.minZ = z0; cb.maxZ = z1;
+      cb.hasY = true; cb.minY = y0; cb.maxY = y1;
+      if (cb.valid()) slot.glbColliderBoxes.push_back(cb);
+    }
+  }
   slot.node = root;
   slot.pbrMaps = maps;
   slot.localBox = model->box;
@@ -1716,6 +1971,8 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
   slot.loaded = true;
   slot.placed = false;
   slot.failed = false;
+  drivableDirty_ = true;
+  collisionRev_++;
   group->add(root);
   return true;
 }
@@ -1826,10 +2083,19 @@ bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) 
   slot.node->scale.set(d.scale, d.scale, d.scale);
   slot.node->visible = true;
   slot.node->updateMatrixWorld(true);
+  slot.placedBaseY = groundY + d.yOffset;
   const bool newlyPlaced = !slot.placed;
   slot.placed = true;
-  if (newlyPlaced) masksDirty_ = true;
-  if (posChanged) groundSurfacesDirty_ = true;
+  if (newlyPlaced) {
+    masksDirty_ = true;
+    drivableDirty_ = true;
+    collisionRev_++;
+  }
+  if (posChanged) {
+    groundSurfacesDirty_ = true;
+    drivableDirty_ = true;
+    collisionRev_++;
+  }
   return true;
 }
 
@@ -1842,6 +2108,9 @@ void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
     slot.node.reset();
   }
   slot.pbrMaps.reset();
+  slot.glbDrivableTris.clear();
+  slot.glbColliderBoxes.clear();
+  slot.placedBaseY = 0.0;
   for (GeometryPtr& g : geos) {
     if (g && g.use_count() == 1) g->dispose();
   }
@@ -1854,6 +2123,8 @@ void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
   if (slot.placed) {
     masksDirty_ = true;
     groundSurfacesDirty_ = true;
+    drivableDirty_ = true;
+    collisionRev_++;
   }
   slot.placed = false;
 }
@@ -1926,12 +2197,15 @@ void LandmarkRenderer::updateDecals(double camX, double camZ, TileManager& tiles
 }
 
 void LandmarkRenderer::unmaskAll(TileManager& tiles) {
+  const std::vector<LandmarkSignMask> oldSignBoxes = maskState_ ? maskState_->signBoxes : std::vector<LandmarkSignMask>{};
   if (maskState_) {
     maskState_->boxes.clear();
     maskState_->groundBoxes.clear();
     maskState_->treeBoxes.clear();
     maskState_->stopBoxes.clear();
     maskState_->structBoxes.clear();
+    maskState_->replacementBoxes.clear();
+    maskState_->signBoxes.clear();
   }
 
   for (const auto& [key, ptr] : maskedTiles_) {
@@ -1970,10 +2244,303 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     auto prev = std::move(hook->prev);
     tiles.maskAlso = std::move(prev);
   }
+  if (signs_ && !oldSignBoxes.empty()) {
+    for (auto& [key, tilePtr] : tiles.tiles) {
+      if (!tilePtr || tilePtr->header.signs.empty()) continue;
+      const TileHeader& h = tilePtr->header;
+      const double half = h.size * 0.5;
+      const double tx0 = h.cx - half, tz0 = h.cz - half;
+      const double tx1 = h.cx + half, tz1 = h.cz + half;
+      bool hit = false;
+      for (const LandmarkSignMask& m : oldSignBoxes) {
+        if (m.box.overlaps(tx0, tz0, tx1, tz1)) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) signs_->rebuildTile(*tilePtr);
+    }
+  }
   groundSurfaces_.clear();
+  drivableDeckSurfaces_.clear();
+  drivableDeckTriCount_ = 0;
   groundSurfacesDirty_ = false;
+  drivableDirty_ = true;
+  collisionRev_++;
   masksDirty_ = false;
 }
+
+struct LandmarkRenderer::DrivableDeckSurface {
+  struct Tri {
+    double ax, ay, az;
+    double v0x, v0y, v0z;
+    double v1x, v1y, v1z;
+    double invDen;
+    double minX, maxX, minZ, maxZ;
+    double nx, ny, nz;
+    int surface;
+  };
+  double x0 = 0.0;
+  double z0 = 0.0;
+  double cell = 4.0;
+  int nx = 0;
+  int nz = 0;
+  std::vector<Tri> tris;
+  std::vector<std::vector<uint32_t>> cells;
+};
+
+void LandmarkRenderer::rebuildDrivableDeckSurfaces(bool active) {
+  if (!active) {
+    if (!drivableDeckSurfaces_.empty() || drivableDeckTriCount_ != 0) {
+      drivableDeckSurfaces_.clear();
+      drivableDeckTriCount_ = 0;
+      drivableDirty_ = true;
+      collisionRev_++;
+    }
+    return;
+  }
+  if (!drivableDirty_ && !drivableDeckSurfaces_.empty()) return;
+  drivableDirty_ = false;
+  drivableDeckSurfaces_.clear();
+  drivableDeckTriCount_ = 0;
+
+  std::vector<DrivableDeckSurface::Tri> allTris;
+  double bMinX = 1e18, bMaxX = -1e18, bMinZ = 1e18, bMaxZ = -1e18;
+
+  auto addTri = [&](double ax, double ay, double az, double bx, double by, double bz,
+                    double cx, double cy, double cz, int surface) {
+    const double v1x = bx - ax, v1y = by - ay, v1z = bz - az;
+    const double v0x = cx - ax, v0y = cy - ay, v0z = cz - az;
+    const double nxRaw = v1y * v0z - v1z * v0y;
+    const double nyRaw = v1z * v0x - v1x * v0z;
+    const double nzRaw = v1x * v0y - v1y * v0x;
+    const double nLen = std::sqrt(nxRaw * nxRaw + nyRaw * nyRaw + nzRaw * nzRaw);
+    if (nLen < 1e-8) return;
+    // Reject vertical walls / near-vertical faces: only driveable decks and ramps (up to ~27 deg pitch).
+    if (std::abs(nyRaw) < 0.45 * nLen) return;
+    const double den = v0x * v1z - v1x * v0z;
+    if (std::abs(den) < 1e-10) return;
+    const double sgn = nyRaw >= 0.0 ? 1.0 : -1.0;
+    const double invN = sgn / nLen;
+    const double minX = std::min({ax, bx, cx});
+    const double maxX = std::max({ax, bx, cx});
+    const double minZ = std::min({az, bz, cz});
+    const double maxZ = std::max({az, bz, cz});
+    bMinX = std::min(bMinX, minX);
+    bMaxX = std::max(bMaxX, maxX);
+    bMinZ = std::min(bMinZ, minZ);
+    bMaxZ = std::max(bMaxZ, maxZ);
+    allTris.push_back(DrivableDeckSurface::Tri{
+        ax, ay, az,
+        v0x, v0y, v0z,
+        v1x, v1y, v1z,
+        1.0 / den,
+        minX, maxX, minZ, maxZ,
+        nxRaw * invN, nyRaw * invN, nzRaw * invN,
+        std::clamp(surface, 0, 6),
+    });
+  };
+
+  for (BuildingSlot& slot : buildings_) {
+    if (!slot.loaded || !slot.placed || !slot.node || !slot.node->visible) continue;
+    for (const LandmarkDrivableTri& t : slot.def.drivableDecks) {
+      addTri(t.ax, t.ay, t.az, t.bx, t.by, t.bz, t.cx, t.cy, t.cz, t.surface);
+    }
+    if (!slot.glbDrivableTris.empty()) {
+      const double yaw = slot.def.yawDeg * DEG_TO_RAD;
+      const double c = std::cos(yaw), sn = std::sin(yaw);
+      const double sc = slot.def.scale;
+      const double ox = slot.node->position.x;
+      const double oy = slot.node->position.y;
+      const double oz = slot.node->position.z;
+      auto xform = [&](double lx, double ly, double lz, double& wx, double& wy, double& wz) {
+        wx = ox + (lx * sc) * c + (lz * sc) * sn;
+        wy = oy + ly * sc;
+        wz = oz - (lx * sc) * sn + (lz * sc) * c;
+      };
+      for (const LandmarkDrivableTri& t : slot.glbDrivableTris) {
+        double ax, ay, az, bx, by, bz, cx, cy, cz;
+        xform(t.ax, t.ay, t.az, ax, ay, az);
+        xform(t.bx, t.by, t.bz, bx, by, bz);
+        xform(t.cx, t.cy, t.cz, cx, cy, cz);
+        addTri(ax, ay, az, bx, by, bz, cx, cy, cz, t.surface);
+      }
+    }
+  }
+
+  if (allTris.empty()) return;
+
+  auto surf = std::make_shared<DrivableDeckSurface>();
+  constexpr double MARGIN = 0.0;
+  surf->cell = 4.0;
+  surf->x0 = bMinX - MARGIN;
+  surf->z0 = bMinZ - MARGIN;
+  const double w = std::max(1.0, (bMaxX + MARGIN) - surf->x0);
+  const double d = std::max(1.0, (bMaxZ + MARGIN) - surf->z0);
+  surf->nx = std::max(1, static_cast<int>(std::ceil(w / surf->cell)));
+  surf->nz = std::max(1, static_cast<int>(std::ceil(d / surf->cell)));
+  surf->cells.resize(static_cast<size_t>(surf->nx) * static_cast<size_t>(surf->nz));
+  surf->tris.reserve(allTris.size());
+  for (auto& tr : allTris) {
+    const uint32_t tid = static_cast<uint32_t>(surf->tris.size());
+    const int gx0 = std::clamp(static_cast<int>(std::floor((tr.minX - surf->x0) / surf->cell)), 0, surf->nx - 1);
+    const int gx1 = std::clamp(static_cast<int>(std::floor((tr.maxX - surf->x0) / surf->cell)), 0, surf->nx - 1);
+    const int gz0 = std::clamp(static_cast<int>(std::floor((tr.minZ - surf->z0) / surf->cell)), 0, surf->nz - 1);
+    const int gz1 = std::clamp(static_cast<int>(std::floor((tr.maxZ - surf->z0) / surf->cell)), 0, surf->nz - 1);
+    for (int gz = gz0; gz <= gz1; gz++) {
+      for (int gx = gx0; gx <= gx1; gx++) {
+        surf->cells[static_cast<size_t>(gz) * static_cast<size_t>(surf->nx) + static_cast<size_t>(gx)].push_back(tid);
+      }
+    }
+    surf->tris.push_back(std::move(tr));
+  }
+  drivableDeckTriCount_ = surf->tris.size();
+  drivableDeckSurfaces_.push_back(std::move(surf));
+  collisionRev_++;
+}
+
+bool LandmarkRenderer::sampleDrivableDeckRaw(double x, double z, double yRef, double baseTerrainY,
+                                             bool allowMargin, GroundHit& out) const {
+  if (!layerVisible_ || !lastActive_ || drivableDeckSurfaces_.empty()) return false;
+  const double yRefFinite = std::isfinite(yRef) ? yRef
+                            : (std::isfinite(baseTerrainY) ? baseTerrainY + 0.3 : 0.0);
+  const double yMax = yRefFinite + 1.15;
+  const double pad = allowMargin ? 0.0 : 0.0;
+
+  // Collect all covering triangles at (x, z) whose elevation <= yMax, then pick the highest
+  // surface that is not an overhead ceiling slab lacking headroom above a lower active deck.
+  struct Cand {
+    double y;
+    double nx, ny, nz;
+    int surface;
+  };
+  std::vector<Cand> cands;
+  cands.reserve(4);
+
+  for (const std::shared_ptr<const DrivableDeckSurface>& gs : drivableDeckSurfaces_) {
+    if (x < gs->x0 - pad || z < gs->z0 - pad) continue;
+    const int gx = static_cast<int>(std::floor((x - gs->x0) / gs->cell));
+    const int gz = static_cast<int>(std::floor((z - gs->z0) / gs->cell));
+    if (gx < 0 || gx >= gs->nx || gz < 0 || gz >= gs->nz) continue;
+    const auto& bucket = gs->cells[static_cast<size_t>(gz) * static_cast<size_t>(gs->nx) + static_cast<size_t>(gx)];
+    for (uint32_t tid : bucket) {
+      const DrivableDeckSurface::Tri& tr = gs->tris[tid];
+      if (x < tr.minX - 1e-5 || x > tr.maxX + 1e-5 || z < tr.minZ - 1e-5 || z > tr.maxZ + 1e-5) continue;
+      const double v2x = x - tr.ax;
+      const double v2z = z - tr.az;
+      const double u = (v2x * tr.v1z - tr.v1x * v2z) * tr.invDen;
+      const double v = (tr.v0x * v2z - v2x * tr.v0z) * tr.invDen;
+      if (u < -1e-4 || v < -1e-4 || (u + v) > 1.0001) continue;
+      const double y = tr.ay + u * tr.v0y + v * tr.v1y;
+      if (y <= yMax) cands.push_back(Cand{y, tr.nx, tr.ny, tr.nz, tr.surface});
+    }
+  }
+  if (cands.empty()) return false;
+
+  std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.y > b.y; });
+  // Filter out ceiling slabs that sit < 2.2 m above a lower covering deck while the vehicle's yRef
+  // is clearly below the upper surface (climbing a ramp underneath an upper floor slab).
+  const double MIN_HEADROOM = 2.2;
+  for (const Cand& c : cands) {
+    bool blockedByLowCeiling = false;
+    if (yRefFinite < c.y - 0.55) {
+      for (const Cand& low : cands) {
+        if (low.y >= c.y - 1e-4) continue;
+        const double gap = c.y - low.y;
+        if (gap > 0.15 && gap < MIN_HEADROOM) {
+          blockedByLowCeiling = true;
+          break;
+        }
+      }
+    }
+    if (blockedByLowCeiling) continue;
+    out = GroundHit{c.y, c.nx, c.ny, c.nz, c.surface};
+    return true;
+  }
+  return false;
+}
+
+bool LandmarkRenderer::inCollisionReplacement(double x, double z) const {
+  if (!layerVisible_ || !lastActive_ || !maskState_) return false;
+  return maskState_->containsReplacement(x, z);
+}
+
+void LandmarkRenderer::collectCollisions(CollisionPrims& out) const {
+  out.tallWalls.clear();
+  out.tallPosts.clear();
+  out.segments.clear();
+  if (!layerVisible_ || !lastActive_) return;
+  auto pushBox = [&out](const LandmarkMaskBox& cb, double ox, double oy, double oz,
+                        double yaw, double sc, bool relativeY) {
+    if (!cb.valid()) return;
+    double y0 = cb.hasY ? cb.minY : -1e5;
+    double y1 = cb.hasY ? cb.maxY : 1e5;
+    if (relativeY) {
+      y0 += oy;
+      y1 += oy;
+    }
+    if (!cb.hasY && std::abs(yaw) < 1e-6 && std::abs(sc - 1.0) < 1e-6) {
+      const double x0 = cb.minX + ox, x1 = cb.maxX + ox;
+      const double z0 = cb.minZ + oz, z1 = cb.maxZ + oz;
+      out.tallWalls.insert(out.tallWalls.end(), {
+          x0, z0, x1, z0, y0, y1,
+          x1, z0, x1, z1, y0, y1,
+          x1, z1, x0, z1, y0, y1,
+          x0, z1, x0, z0, y0, y1,
+      });
+      return;
+    }
+    const double c = std::cos(yaw), sn = std::sin(yaw);
+    auto xform = [&](double lx, double lz, double& wx, double& wz) {
+      const double sx = relativeY ? (lx * sc) : lx;
+      const double sz = relativeY ? (lz * sc) : lz;
+      const double px = relativeY ? ox : 0.0;
+      const double pz = relativeY ? oz : 0.0;
+      wx = px + sx * c + sz * sn;
+      wz = pz - sx * sn + sz * c;
+    };
+    double cx[4], cz[4];
+    xform(cb.minX, cb.minZ, cx[0], cz[0]);
+    xform(cb.maxX, cb.minZ, cx[1], cz[1]);
+    xform(cb.maxX, cb.maxZ, cx[2], cz[2]);
+    xform(cb.minX, cb.maxZ, cx[3], cz[3]);
+    for (int i = 0; i < 4; i++) {
+      const int j = (i + 1) % 4;
+      out.tallWalls.insert(out.tallWalls.end(), {cx[i], cz[i], cx[j], cz[j], y0, y1});
+    }
+  };
+  for (const BuildingSlot& slot : buildings_) {
+    if (!slot.loaded || !slot.placed || !slot.node || !slot.node->visible) continue;
+    for (const LandmarkMaskBox& cb : slot.def.collisionBoxes) {
+      pushBox(cb, slot.node->position.x, slot.placedBaseY, slot.node->position.z, 0.0, 1.0, cb.relativeY);
+    }
+    if (!slot.glbColliderBoxes.empty()) {
+      const double yaw = slot.def.yawDeg * DEG_TO_RAD;
+      const double c = std::cos(yaw), sn = std::sin(yaw);
+      const double sc = slot.def.scale;
+      const double ox = slot.node->position.x;
+      const double oy = slot.node->position.y;
+      const double oz = slot.node->position.z;
+      for (const LandmarkMaskBox& lb : slot.glbColliderBoxes) {
+        const double y0 = oy + lb.minY * sc;
+        const double y1 = oy + lb.maxY * sc;
+        double cx[4], cz[4];
+        const double lx[4] = {lb.minX, lb.maxX, lb.maxX, lb.minX};
+        const double lz[4] = {lb.minZ, lb.minZ, lb.maxZ, lb.maxZ};
+        for (int i = 0; i < 4; i++) {
+          cx[i] = ox + (lx[i] * sc) * c + (lz[i] * sc) * sn;
+          cz[i] = oz - (lx[i] * sc) * sn + (lz[i] * sc) * c;
+        }
+        for (int i = 0; i < 4; i++) {
+          const int j = (i + 1) % 4;
+          out.tallWalls.insert(out.tallWalls.end(), {cx[i], cz[i], cx[j], cz[j], y0, y1});
+        }
+      }
+    }
+  }
+}
+
+size_t LandmarkRenderer::drivableDeckTriangleCount() const { return drivableDeckTriCount_; }
 
 struct LandmarkRenderer::GroundSurface {
   struct Tri {
@@ -2189,12 +2756,12 @@ bool LandmarkRenderer::sampleGroundRaw(double x, double z, double yRef, double b
       if (tr.owner) {
         if (y <= ceiling && (!hasOwner || y > bestOwner.y)) {
           hasOwner = true;
-          bestOwner = GroundHit{y, tr.nx, tr.ny, tr.nz};
+          bestOwner = GroundHit{y, tr.nx, tr.ny, tr.nz, -1};
         }
       } else {
         if (y <= sibCeiling && (!hasSib || y > bestSib.y)) {
           hasSib = true;
-          bestSib = GroundHit{y, tr.nx, tr.ny, tr.nz};
+          bestSib = GroundHit{y, tr.nx, tr.ny, tr.nz, -1};
         }
       }
     }
@@ -2216,6 +2783,10 @@ bool LandmarkRenderer::sampleGroundRaw(double x, double z, double yRef, double b
 }
 
 bool LandmarkRenderer::sampleGround(double x, double z, double yRef, double baseTerrainY, GroundHit& out) const {
+  // 1. Multi-level drivable decks/ramps (`drivableDecks` JSON + `FS_DRIVABLE*` GLB nodes) act
+  //    with strict vertical floor selection (`y_surf <= yRef + 1.15`, highest eligible surface).
+  if (sampleDrivableDeckRaw(x, z, yRef, baseTerrainY, false, out)) return true;
+  // 2. Legacy groundMask plaza decks (flat/smooth single-level custom plazas).
   if (!sampleGroundRaw(x, z, yRef, baseTerrainY, false, out)) return false;
   constexpr double E = 0.45;
   GroundHit hx, hz;
@@ -2320,6 +2891,8 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   std::vector<LandmarkMaskBox> activeTreeBoxes;
   std::vector<LandmarkMaskBox> activeStopBoxes;
   std::vector<LandmarkMaskBox> activeStructBoxes;
+  std::vector<LandmarkMaskBox> activeReplacementBoxes;
+  std::vector<LandmarkSignMask> activeSignBoxes;
   if (active) {
     for (BuildingSlot& slot : buildings_) {
       if (slot.loaded && slot.placed && slot.node && slot.node->visible) {
@@ -2336,9 +2909,15 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
           for (const LandmarkMaskBox& mb : own) slot.covers.push_back(coverOf(*slot.node, mb));
           slot.coversOf = slot.node;
         }
+        const bool replacesCollision = slot.def.hasOwnCollision() || !slot.glbColliderBoxes.empty();
         for (size_t i = 0; i < own.size(); i++) {
           own[i].cover = slot.covers[i];
           activeBoxes.push_back(own[i]);
+          if (replacesCollision) {
+            LandmarkMaskBox rb = own[i];
+            rb.cover.reset();
+            activeReplacementBoxes.push_back(std::move(rb));
+          }
         }
         if (!slot.def.groundMasks.empty()) {
           for (const LandmarkMaskBox& gb : slot.def.groundMasks)
@@ -2352,18 +2931,28 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
         for (const LandmarkMaskBox& sb : slot.def.clearStops) {
           if (sb.valid()) activeStopBoxes.push_back(sb);
         }
+        for (const LandmarkMaskBox& sb : slot.def.stopMasks) {
+          if (sb.valid()) activeStopBoxes.push_back(sb);
+        }
         for (const LandmarkMaskBox& sb : slot.def.clearStruct) {
           if (sb.valid()) activeStructBoxes.push_back(sb);
+        }
+        for (const LandmarkSignMask& sm : slot.def.signMasks) {
+          if (sm.box.valid()) activeSignBoxes.push_back(sm);
+        }
+        if (slot.def.signMasks.empty() && slot.def.signMask && slot.def.signMask->box.valid()) {
+          activeSignBoxes.push_back(*slot.def.signMask);
         }
       }
     }
   }
 
   if (activeBoxes.empty() && activeGroundBoxes.empty() && activeTreeBoxes.empty() && activeStopBoxes.empty() &&
-      activeStructBoxes.empty()) {
+      activeStructBoxes.empty() && activeSignBoxes.empty()) {
     if (!maskedTiles_.empty() || !treeMaskedTiles_.empty() ||
         !maskState_->boxes.empty() || !maskState_->groundBoxes.empty() || !maskState_->treeBoxes.empty() ||
-        !maskState_->stopBoxes.empty() || !maskState_->structBoxes.empty()) {
+        !maskState_->stopBoxes.empty() || !maskState_->structBoxes.empty() ||
+        !maskState_->replacementBoxes.empty() || !maskState_->signBoxes.empty()) {
       unmaskAll(tiles);
     } else {
       if (auto* hook = tiles.maskAlso.target<MaskHook>(); hook && hook->state.lock() == maskState_) {
@@ -2372,6 +2961,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
       }
       groundSurfaces_.clear();
       groundSurfacesDirty_ = false;
+      rebuildDrivableDeckSurfaces(active);
       masksDirty_ = false;
     }
     return;
@@ -2382,11 +2972,17 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   const bool treesChanged = (activeTreeBoxes != maskState_->treeBoxes);
   const bool stopsChanged = (activeStopBoxes != maskState_->stopBoxes);
   const bool structChanged = (activeStructBoxes != maskState_->structBoxes);
+  const bool repChanged = (activeReplacementBoxes != maskState_->replacementBoxes);
+  const std::vector<LandmarkSignMask> oldSignBoxes = maskState_->signBoxes;
+  const bool signsChanged = (activeSignBoxes != maskState_->signBoxes);
   maskState_->boxes = std::move(activeBoxes);
   maskState_->groundBoxes = std::move(activeGroundBoxes);
   maskState_->treeBoxes = std::move(activeTreeBoxes);
   maskState_->stopBoxes = std::move(activeStopBoxes);
   maskState_->structBoxes = std::move(activeStructBoxes);
+  maskState_->replacementBoxes = std::move(activeReplacementBoxes);
+  maskState_->signBoxes = std::move(activeSignBoxes);
+  if (repChanged) collisionRev_++;
 
   // Ensure our non-destructive MaskHook is chained onto TileManager::maskAlso
   // (preserving RailPicture's "struct" mask if active).
@@ -2552,12 +3148,41 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     }
   }
 
+  // 5. Synchronize SignRenderer posts against active landmark sign masks (selective code stripping or full suppression).
+  if (signs_ && (signsChanged || signRebuildNeeded_)) {
+    for (auto& [key, tilePtr] : tiles.tiles) {
+      if (!tilePtr || tilePtr->header.signs.empty()) continue;
+      const TileHeader& h = tilePtr->header;
+      const double half = h.size * 0.5;
+      const double tx0 = h.cx - half, tz0 = h.cz - half;
+      const double tx1 = h.cx + half, tz1 = h.cz + half;
+      bool hit = false;
+      for (const LandmarkSignMask& m : oldSignBoxes) {
+        if (m.box.overlaps(tx0, tz0, tx1, tz1)) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) {
+        for (const LandmarkSignMask& m : maskState_->signBoxes) {
+          if (m.box.overlaps(tx0, tz0, tx1, tz1)) {
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit) signs_->rebuildTile(*tilePtr);
+    }
+    signRebuildNeeded_ = false;
+  }
+
   if (maskState_->groundBoxes.empty()) {
     groundSurfaces_.clear();
     groundSurfacesDirty_ = false;
   } else if (groundChanged || groundSurfacesDirty_ || groundSurfaces_.empty()) {
     rebuildGroundSurfaces(tiles, active);
   }
+  rebuildDrivableDeckSurfaces(active);
 
   masksDirty_ = false;
 }
@@ -2565,7 +3190,8 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
 void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool active, double radiusScale) {
   if (!active) {
     group->visible = false;
-    if (lastActive_ || !maskedTiles_.empty() || !maskState_->boxes.empty()) {
+    rebuildDrivableDeckSurfaces(false);
+    if (lastActive_ || !maskedTiles_.empty() || !maskState_->boxes.empty() || !maskState_->signBoxes.empty()) {
       unmaskAll(tiles);
       for (BuildingSlot& slot : buildings_) {
         if (slot.loaded) disposeBuilding(slot);
@@ -2588,7 +3214,7 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
   }
 
   if (!manifestLoaded_) {
-    if (!maskedTiles_.empty() || !maskState_->boxes.empty()) unmaskAll(tiles);
+    if (!maskedTiles_.empty() || !maskState_->boxes.empty() || !maskState_->signBoxes.empty()) unmaskAll(tiles);
     return;
   }
 
@@ -2685,6 +3311,7 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
   const double tx1 = h.cx + half, tz1 = h.cz + half;
 
   bool needMaskSync = false;
+  bool signTileHit = false;
   for (BuildingSlot& slot : buildings_) {
     if (!slot.loaded) continue;
     const bool inTile = (slot.def.x >= tx0 && slot.def.x <= tx1 && slot.def.z >= tz0 && slot.def.z <= tz1);
@@ -2693,6 +3320,13 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
                               slot.def.groundAnchorZ >= tz0 && slot.def.groundAnchorZ <= tz1;
     if (inTile || anchorInTile) tryPlaceBuilding(slot, tiles);
     if (slot.placed) {
+      for (const LandmarkSignMask& sm : slot.def.signMasks) {
+        if (sm.box.overlaps(tx0, tz0, tx1, tz1)) {
+          signTileHit = true;
+          break;
+        }
+      }
+      if (!signTileHit && slot.def.signMasks.empty() && slot.def.signMask && slot.def.signMask->box.overlaps(tx0, tz0, tx1, tz1)) signTileHit = true;
       bool groundHit = slot.def.groundMask.overlaps(tx0, tz0, tx1, tz1);
       for (const LandmarkMaskBox& gb : slot.def.groundMasks) {
         if (gb.overlaps(tx0, tz0, tx1, tz1)) {
@@ -2703,6 +3337,32 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
       if (slot.def.mask.overlaps(tx0, tz0, tx1, tz1) || groundHit) {
         needMaskSync = true;
       } else {
+        for (const LandmarkMaskBox& sb : slot.def.masks) {
+          if (sb.overlaps(tx0, tz0, tx1, tz1)) {
+            needMaskSync = true;
+            break;
+          }
+        }
+        if (!needMaskSync) {
+          for (const LandmarkMaskBox& cb : slot.def.collisionBoxes) {
+            if (cb.overlaps(tx0, tz0, tx1, tz1)) {
+              needMaskSync = true;
+              break;
+            }
+          }
+        }
+        if (!needMaskSync) {
+          for (const LandmarkDrivableTri& dt : slot.def.drivableDecks) {
+            const double x0 = std::min({dt.ax, dt.bx, dt.cx}), x1 = std::max({dt.ax, dt.bx, dt.cx});
+            const double z0 = std::min({dt.az, dt.bz, dt.cz}), z1 = std::max({dt.az, dt.bz, dt.cz});
+            if (!(x1 < tx0 || x0 > tx1 || z1 < tz0 || z0 > tz1)) {
+              needMaskSync = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!needMaskSync) {
         for (const LandmarkMaskBox& sb : slot.def.clearStruct) {
           if (sb.overlaps(tx0, tz0, tx1, tz1)) {
             needMaskSync = true;
@@ -2717,7 +3377,8 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
       slot.dirty = true;
     }
   }
-  if (needMaskSync) {
+  if (signTileHit) signRebuildNeeded_ = true;
+  if (needMaskSync || signTileHit) {
     masksDirty_ = true;
     syncMasks(tiles, true);
   }
@@ -2732,9 +3393,18 @@ void LandmarkRenderer::clear(TileManager* tiles) {
   else {
     maskState_->boxes.clear();
     maskState_->groundBoxes.clear();
+    maskState_->treeBoxes.clear();
+    maskState_->stopBoxes.clear();
+    maskState_->structBoxes.clear();
+    maskState_->replacementBoxes.clear();
+    maskState_->signBoxes.clear();
     maskedTiles_.clear();
     groundSurfaces_.clear();
+    drivableDeckSurfaces_.clear();
+    drivableDeckTriCount_ = 0;
     groundSurfacesDirty_ = false;
+    drivableDirty_ = true;
+    collisionRev_++;
   }
   lastActive_ = false;
   group->visible = false;

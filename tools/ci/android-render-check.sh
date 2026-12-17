@@ -195,7 +195,11 @@ script="$script;until:.ed-row[data-key=mf] .ed-step|+;shot:editor;tap:.ed-row[da
 script="$script;tap:.ed-bar .ed-done;until:.ed-dialog .ed-done;shot:editor-done;tap:.ed-dialog .ed-done;state:drive;wait:4000;shot:after-editor"
 script="$script;tap:.hud .nav;state:pause;until:.pause-quit;tap:.pause-quit;state:menu;until:.st-go;shot:menu-again;tap:.st-go;state:drive"
 # (the extra goes through the shell on the device: quoted for it)
-adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --editor-save=download --script=$script'"
+# (The emulator renders 2400 x 1080 in software (SwiftShader): the default medium preset draws shadows,
+#  facades, far view and props, which took minutes per frame there and let the world tap's short offer expire
+#  before the "Edit" tap arrived.  The game's own very-low preset is meant for weak devices and keeps the
+#  3D world and interface checks intact while letting each frame finish in time.)
+adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=en --quality=verylow --editor-save=download --script=$script'"
 
 # Only our app's crashes count – not those of the emulator's other processes (a search box that fell with SIGILL
 # once failed a run): the lines our process wrote itself (its pid, the third column of `-v threadtime`) and the
@@ -323,7 +327,7 @@ waitstarts() {   # until there are more than $1 starts (at most $2 s)
   while [ "$(starts)" -le "$1" ] && [ $((SECONDS - t)) -lt "$2" ]; do sleep 2; done
   [ "$(starts)" -gt "$1" ]
 }
-if [ -n "$ready" ] && [ "${ANDROID_CHECK_RESTART:-1}" = 1 ] && ! crashed; then
+if [ -n "$ready" ] && [ "${ANDROID_CHECK_RESTART:-1}" = 1 ] && ! crashed && [ "$status" = 0 ]; then
   echo "android-render-check: the activity made anew (the app's language set: Android relaunches it)"
   n0=$(starts)
   adb shell cmd locale set-app-locales "$app" --locales de-DE
@@ -368,7 +372,7 @@ if [ -n "$ready" ] && ! crashed; then
     adb shell am force-stop "$app"
     sleep 2
     n0=$(starts)
-    adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=$lang --script=tapif:.news .x-close;until:.st-go;wait:3000;shot:menu'"
+    adb shell "am start -W -n $app/org.libsdl.nativeapp.NativeActivity --es args '--lang=$lang --quality=verylow --script=tapif:.news .x-close;until:.st-go;wait:3000;shot:menu'"
     if ! waitstarts "$n0" 90; then
       echo "android-render-check: FAILED – the app did not start in $lang"; status=1; continue
     fi

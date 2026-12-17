@@ -194,7 +194,7 @@ void platesAndRules() {
   CHECK(signReplacePlate(ed, 0, "206", true) && signRemovePlate(ed, 2, true) && signRemovePlate(ed, 1, true) && *give()->b == std::vector<std::string>{"206"}, "the back changed by itself");
   CHECK(give()->s.size() == 3 && ed.selected->record.at("b").isArray(), "the front is as it was");
   {
-    // in the picture: one pole, three plates one way (each with its bare back), one the other way
+    // in the picture: one pole, three plates one way and one the other way (each with its bare back outside the pole)
     SignRenderer signs("signs/", 1);
     const std::shared_ptr<Group> group = signs.build({*give()}, 0, 0, 0);
     size_t poles = 0, corners = 0;
@@ -202,7 +202,7 @@ void platesAndRules() {
       if (child->type == ObjectType::InstancedMesh) poles += static_cast<size_t>(static_cast<InstancedMesh&>(*child).count);
       else if (child->name == "signs") corners = static_cast<Mesh&>(*child).geometry->position()->count();
     }
-    CHECK(poles == 1 && corners == 3 * 8 + 4, "one pole, %zu corners", corners);
+    CHECK(poles == 1 && corners == 4 * 8, "one pole, %zu corners", corners);
     signs.release(*group);
   }
   CHECK(signRemovePlate(ed, 0, true) && !signIsTwoSided(ed) && !give()->b, "the last plate of the back: one side again");

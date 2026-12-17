@@ -104,9 +104,11 @@ class Validator {
    */
   bool update(double budgetMs = 1e9, bool rescan = true);
   /** is there something left to check? */
-  bool busy() const { return !dirtyEdges_.empty() || !dirtyNodes_.empty() || !dirtyTiles_.empty(); }
+  bool busy() const { return contentDirty_ || !dirtyEdges_.empty() || !dirtyNodes_.empty() || !dirtyTiles_.empty(); }
   /** everything is checked anew (with the next update) */
   void reset();
+  /** Marks the roads, junctions and tiles affected by a finding for a check on the next update (after a fix). */
+  void invalidateFinding(const Finding& f);
 
   /** the findings, by kind and place */
   const std::vector<Finding>& all() const { return list_; }
@@ -147,11 +149,13 @@ class Validator {
   };
   std::vector<At> nodeFound_;
   bool stale_ = false;
+  bool contentDirty_ = false;
   uint64_t version_ = 0;
 
   void scan();
   /** what lies round a box is to be checked anew: roads, junctions, tiles */
   void touchBox(double minX, double minZ, double maxX, double maxZ, double pad);
+  void taintDirty();
   void dirtyEdge(int id);
   void dirtyNode(int id);
   void dirtyTile(const std::string& key);
@@ -169,5 +173,31 @@ bool fixFinding(Editor& ed, const Finding& f, const std::string& fix = "");
 int fixAll(Editor& ed, const std::vector<const Finding*>& findings);
 /** (2.8.0) Try every algorithmic suggested fix in `findings` in one undoable step.  How many were applied. */
 int trySuggestedAll(Editor& ed, const std::vector<const Finding*>& findings);
+
+/**
+ * A batch of finding fixes built up over several frames and put in force as one undoable step:
+ * normal fixes are gathered into the step; orphaned operations and content fixes are applied when
+ * the batch is finished (as `fixAll` does).  Used by the screen for large "Fix all" batches, so a
+ * picture can be drawn and feedback shown between the single fixes.
+ */
+class FixBatch {
+ public:
+  explicit FixBatch(Editor& ed);
+  ~FixBatch();
+  FixBatch(const FixBatch&) = delete;
+  FixBatch& operator=(const FixBatch&) = delete;
+
+  /** Adds one fix (empty `fix`: the finding's first fix or its suggestion).  False: it cannot be made. */
+  bool add(const Finding& f, const std::string& fix = "");
+  /** Finishes and applies the gathered batch as one step `label` (e.g. "ed.step.fixAll").  How many fixes were made. */
+  int apply(const std::string& label);
+  /** How many normal fixes have been gathered into the pending step so far. */
+  int added() const;
+  bool empty() const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
 
 }  // namespace fs::ed

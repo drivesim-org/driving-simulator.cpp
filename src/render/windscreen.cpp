@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
 #include "core/js.h"
 #include "engine/renderer.h"
@@ -141,6 +142,7 @@ uniform float uHaveBg;
 uniform float uLight;
 uniform vec2 uFlow;
 uniform float uRun;
+uniform float uGravity;
 uniform vec4 uArm0;
 uniform vec4 uArm1;
 uniform vec2 uIn;
@@ -199,9 +201,12 @@ void main() {
   float grime = st.b;
   float den = st.a;
   float still = 1.0 - 0.8 * uRun;
-  vec3 a = drops(p, 0.009, den * still, gen, vec2(1.0), 0.0);
-  vec3 b = drops(p + vec2(0.0031, 0.0047), 0.0055, den * 0.8 * still, gen, vec2(1.0), 5.0);
-  vec3 c = drops(p - uFlow, 0.012, den * uRun, gen, vec2(0.75, 1.0 + 1.6 * uRun), 9.0);
+  // Gravity drainage: at standstill every drop runs strictly downward (-Y). When driving fast the
+  // airflow tears drops upward/sideways along uFlow instead.
+  vec2 grav = vec2(0.0, uGravity * (1.0 - uRun));
+  vec3 a = drops(p + grav, 0.009, den * still, gen, vec2(1.0), 0.0);
+  vec3 b = drops(p + vec2(0.0031, 0.0047) + grav * 0.8, 0.0055, den * 0.8 * still, gen, vec2(1.0), 5.0);
+  vec3 c = drops(p + grav * 1.15 - uFlow * uRun, 0.012, den * mix(0.45, 1.0, uRun), gen, vec2(0.75, 1.0 + 1.6 * uRun), 9.0);
   vec2 n = a.xy + b.xy + c.xy;
   float dm = clamp(a.z + b.z + c.z, 0.0, 1.0);
   vec2 sp = gl_FragCoord.xy / uRes;
@@ -255,6 +260,19 @@ std::string fragment() {
 
 constexpr int STATE_COLS = 48;
 constexpr int STATE_ROWS = 24;
+
+/** Per-view gravity drainage offset (metres) for drops falling straight down (-Y) on the glass. */
+std::unordered_map<const void*, double>& fallOffsets() {
+  static auto* m = new std::unordered_map<const void*, double>();
+  return *m;
+}
+double& fallOffset(const void* view) { return fallOffsets()[view]; }
+
+/** Shader uniform shared by windowscreen views: how far drops have slid down the glass (mod 50 m). */
+UniformPtr gravityUniform() {
+  static UniformPtr u = uniform(0.0);
+  return u;
+}
 
 }  // namespace
 
@@ -320,6 +338,7 @@ WindscreenView::WindscreenView() {
   stateTex_->minFilter = Filter::Linear;
   genTex_->magFilter = Filter::Nearest;
   genTex_->minFilter = Filter::Nearest;
+  fallOffset(this) = 0.0;
   u_.uState = uniform(stateTex_);
   u_.uGen = uniform(genTex_);
   material_ = shaderMaterial(VERT, fragment(),
@@ -332,6 +351,7 @@ WindscreenView::WindscreenView() {
                               {"uLight", u_.uLight},
                               {"uFlow", u_.uFlow},
                               {"uRun", u_.uRun},
+                              {"uGravity", gravityUniform()},
                               {"uArm0", u_.uArm0},
                               {"uArm1", u_.uArm1},
                               {"uIn", u_.uIn}},
@@ -402,8 +422,16 @@ double WindscreenView::frame(const WindscreenFrame& f) {
   if (!f.cockpit) return speed;
   upload(*s);
   u_.uLight->value = std::max(0.05, std::min(1.0, f.light));
-  std::get<Vector2>(u_.uFlow->value).set(std::fmod(s->flow.x, 50), std::fmod(s->flow.y, 50));
-  u_.uRun->value = s->running;
+  const double run = std::clamp(s->running, 0.0, 1.0);
+  // At standstill (zero vehicle speed / uRun = 0) rain must drain strictly downward (-Y); never
+  // let crossWind drift the drops sideways. Only airflow at speed (uRun > 0) advects along flow.
+  const Vector2 flow(std::fmod(s->flow.x, 50.0), std::fmod(s->flow.y, 50.0));
+  std::get<Vector2>(u_.uFlow->value).set(run > 0.01 ? flow.x : 0.0, run > 0.01 ? flow.y : 0.0);
+  u_.uRun->value = run;
+  // Drops drain down the glass even when parked: advance gravity offset (mod 50 m).
+  double& fo = fallOffset(this);
+  if (f.cockpit && f.dt > 0) fo = std::fmod(fo + std::clamp(f.dt, 0.0, 0.25) * 0.22 * (1.0 - run), 50.0);
+  gravityUniform()->value = fo;
   Vector4* arms[2] = {&std::get<Vector4>(u_.uArm0->value), &std::get<Vector4>(u_.uArm1->value)};
   for (int k = 0; k < 2 && k < static_cast<int>(s->arms.size()); k++) {
     const WiperArm& a = s->arms[static_cast<size_t>(k)];
@@ -433,6 +461,7 @@ void WindscreenView::attach(VehicleModel* model) {
   screen.reset();
   havePos_ = false;
   blindFor = 0;
+  fallOffset(this) = 0.0;
   if (!model) return;
   std::optional<GlassShape> shape = findGlass(*model);
   if (!shape) return;
@@ -504,6 +533,7 @@ void WindscreenView::keepPicture(Renderer& renderer, Scene& scene, Camera& camer
 
 void WindscreenView::dispose() {
   attach(nullptr);
+  fallOffsets().erase(this);
   material_->dispose();
   stateTex_->dispose();
   genTex_->dispose();

@@ -56,6 +56,11 @@ struct GroundSample {
    * Nominal scale: `1.0` paved asphalt up to `4.0+` soft grass, mud, or gravel.
    */
   double rolling = 1;
+  /**
+   * Optional surface kind enum (`SURF_ASPHALT=0`, `SURF_CONCRETE=1`, `SURF_PAVING=2`, ...);
+   * `-1` when unspecified (caller's default landmark/plaza grip applies).
+   */
+  int surface = -1;
 };
 
 /**

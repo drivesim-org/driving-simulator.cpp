@@ -10,13 +10,52 @@
 
 namespace fs {
 
+namespace {
+
+bool callMatchesPlace(const Timetable& tt, const StopCall& c, const BoardPlace& place) {
+  if (!c.pattern || c.k < 0 || c.k >= static_cast<int>(c.pattern->places.size())) return true;
+  const int pl = c.pattern->places[static_cast<size_t>(c.k)];
+  if (pl < 0) return true;
+  if (place.id >= 0 && pl == place.id) return true;
+  return sameStopPlace(tt, pl, place.id, place.name, place.town, place.x, place.z, place.hasCoord);
+}
+
+std::vector<StopCall> filteredNameCalls(const Timetable& tt, const BoardPlace& place) {
+  std::vector<StopCall> out;
+  auto it = tt.calls.find(place.name);
+  if (it == tt.calls.end()) return out;
+  for (const StopCall& c : it->second)
+    if (callMatchesPlace(tt, c, place)) out.push_back(c);
+  return out;
+}
+
+std::vector<Departure> boardDepartures(const Timetable& tt, const BoardPlace& place, const ServiceTime& at, int n, double horizon) {
+  if (!tt.placeCalls.empty()) {
+    if (place.id >= 0 && tt.placeCalls.count(place.id)) return departures(tt, StopKey(place.id), at, n, horizon);
+    if (place.hasCoord || !place.town.empty()) return departuresAt(tt, place.id, place.name, place.town, place.x, place.z, place.hasCoord, at, n, horizon);
+    return departures(tt, StopKey(place.id), at, n, horizon);
+  }
+  return departures(tt, StopKey(place.name), at, n, horizon);
+}
+
+}  // namespace
+
 bool servedAt(const Timetable& tt, const BoardPlace& place) {
-  return !tt.placeCalls.empty() ? tt.placeCalls.count(place.id) > 0 : tt.calls.count(place.name) > 0;
+  if (!tt.placeCalls.empty()) {
+    if (place.id >= 0) {
+      if (tt.placeCalls.count(place.id) > 0) return true;
+      if (place.hasCoord || !place.town.empty()) return !filteredNameCalls(tt, place).empty();
+      return false;
+    }
+    if (place.hasCoord || !place.town.empty()) return !filteredNameCalls(tt, place).empty();
+    return false;
+  }
+  return tt.calls.count(place.name) > 0;
 }
 
 std::optional<std::vector<BoardRow>> boardRows(const Timetable& tt, const BoardPlace& place, const ServiceTime& at, int n, double horizon) {
   if (!servedAt(tt, place)) return std::nullopt;
-  const std::vector<Departure> list = !tt.placeCalls.empty() ? departures(tt, StopKey(place.id), at, n, horizon) : departures(tt, StopKey(place.name), at, n, horizon);
+  const std::vector<Departure> list = boardDepartures(tt, place, at, n, horizon);
   std::vector<BoardRow> out;
   for (const Departure& d : list) {
     const int m = static_cast<int>(std::floor(d.wait / 60));
@@ -36,10 +75,15 @@ std::optional<std::vector<BoardRow>> boardRows(const Timetable& tt, const BoardP
 std::optional<std::vector<BoardRow>> liveBoardRows(const Timetable& tt, const BoardPlace& place, const ServiceTime& at, const std::vector<LiveTrip>& live, int n, double horizon) {
   if (!servedAt(tt, place)) return std::nullopt;
   const bool byPlace = !tt.placeCalls.empty();
+  std::vector<StopCall> selected;
   const std::vector<StopCall>* calls = nullptr;
   if (byPlace) {
     auto it = tt.placeCalls.find(place.id);
     if (it != tt.placeCalls.end()) calls = &it->second;
+    else if (place.hasCoord || !place.town.empty()) {
+      selected = filteredNameCalls(tt, place);
+      if (!selected.empty()) calls = &selected;
+    }
   } else {
     auto it = tt.calls.find(place.name);
     if (it != tt.calls.end()) calls = &it->second;
@@ -80,7 +124,7 @@ std::optional<std::vector<BoardRow>> liveBoardRows(const Timetable& tt, const Bo
       rows.push_back(Row{time, std::move(r)});
     }
   // the timetable's other trips (those of the vehicles above not again: they are where they are, not where the timetable has them)
-  const std::vector<Departure> list = departures(tt, byPlace ? StopKey(place.id) : StopKey(place.name), at, n + static_cast<int>(live.size()), horizon);
+  const std::vector<Departure> list = boardDepartures(tt, place, at, n + static_cast<int>(live.size()), horizon);
   for (const Departure& d : list) {
     bool run = false;
     for (const LiveTrip& lt : live)

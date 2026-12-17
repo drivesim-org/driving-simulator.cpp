@@ -379,16 +379,34 @@ struct Reader {
     const Json& nodes = doc.at("nodes");
     const Json& meshes = doc.at("meshes");
     const std::vector<int> roots = sceneRoots();
+    auto hasPrefixCi = [](const std::string& name, const char* prefix) -> bool {
+      const size_t len = std::strlen(prefix);
+      if (name.size() < len) return false;
+      for (size_t i = 0; i < len; i++) {
+        const unsigned char c = static_cast<unsigned char>(name[i]);
+        char lo = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : static_cast<char>(c);
+        if (lo != prefix[i]) return false;
+      }
+      return true;
+    };
+    auto isDrivableName = [&](const std::string& name) -> bool { return hasPrefixCi(name, "fs_drivable"); };
+    auto isColliderName = [&](const std::string& name) -> bool { return hasPrefixCi(name, "fs_collider"); };
     bool first = true;
     int depth = 0;
-    std::function<bool(int, const Mat&)> walk = [&](int ni, const Mat& parent) -> bool {
+    std::function<bool(int, const Mat&, bool, bool)> walk = [&](int ni, const Mat& parent, bool parentDrivable, bool parentCollider) -> bool {
       if (!nodes.isArray() || ni < 0 || static_cast<size_t>(ni) >= nodes.array.size()) return fail(why, "a node that is not there");
       if (++depth > 64) return fail(why, "nodes nested too deep (or in a ring)");
       const Json& n = nodes.array[ni];
       const Mat world = mul(parent, nodeMatrix(n));
+      const std::string nodeName = n.at("name").isString() ? n.at("name").str : std::string();
+      const bool nodeDrivable = parentDrivable || isDrivableName(nodeName);
+      const bool nodeCollider = parentCollider || isColliderName(nodeName);
       if (n.at("mesh").isNumber()) {
         const int mi = static_cast<int>(n.at("mesh").number);
         if (!meshes.isArray() || mi < 0 || static_cast<size_t>(mi) >= meshes.array.size()) return fail(why, "a mesh that is not there");
+        const std::string meshName = meshes.array[mi].at("name").isString() ? meshes.array[mi].at("name").str : std::string();
+        const bool primDrivable = nodeDrivable || isDrivableName(meshName);
+        const bool primCollider = nodeCollider || isColliderName(meshName);
         // True inverse-transpose 3x3 normal matrix so non-uniform scale and mirrored nodes (det < 0) preserve outward normals
         const double m00 = world[0], m01 = world[4], m02 = world[8];
         const double m10 = world[1], m11 = world[5], m12 = world[9];
@@ -414,6 +432,10 @@ struct Reader {
           const Json& at = pj.at("attributes");
           if (!at.at("POSITION").isNumber()) continue;
           Primitive p;
+          p.nodeName = nodeName;
+          p.meshName = meshName;
+          p.drivableTag = primDrivable;
+          p.colliderTag = primCollider;
           int c = 0;
           std::vector<float> pos;
           if (!floats(static_cast<int>(at.at("POSITION").number), pos, c) || c != 3) return fail(why, why && !why->empty() ? *why : "positions that are not x, y, z");
@@ -464,6 +486,11 @@ struct Reader {
             }
           }
           p.material = pj.at("material").isNumber() && static_cast<size_t>(pj.at("material").number) < m.materials.size() ? static_cast<int>(pj.at("material").number) : -1;
+          if (p.material >= 0) {
+            const std::string& matName = m.materials[static_cast<size_t>(p.material)].name;
+            if (isDrivableName(matName)) p.drivableTag = true;
+            if (isColliderName(matName)) p.colliderTag = true;
+          }
           m.triangles += p.index.size() / 3;
           m.vertices += nv;
           if (!p.index.empty()) m.prims.push_back(std::move(p));
@@ -471,12 +498,12 @@ struct Reader {
       }
       if (n.at("children").isArray())
         for (const Json& ch : n.at("children").array)
-          if (!walk(static_cast<int>(num(ch, -1)), world)) return false;
+          if (!walk(static_cast<int>(num(ch, -1)), world, nodeDrivable, nodeCollider)) return false;
       depth--;
       return true;
     };
     for (int r : roots)
-      if (!walk(r, IDENTITY)) return false;
+      if (!walk(r, IDENTITY, false, false)) return false;
     if (m.prims.empty()) return fail(why, "the model has no triangles");
     return true;
   }

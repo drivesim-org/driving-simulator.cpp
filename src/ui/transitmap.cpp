@@ -283,12 +283,20 @@ std::vector<MapVehicle> vehiclesAt(TransitSource& src, const Timetable& tt, cons
 constexpr double samePlace = 300;
 
 /** Whether that stop place (its number in stops.json.gz, −1 where none) is the one asked about. */
-bool isHere(const StopPlace& place, int id, const Stops* stops) {
-  if (id < 0 || stops == nullptr) return true;
+/** Whether that stop place (its number in stops.json.gz, −1 where none) is the one asked about: same place, or a neighbouring one within `samePlace` m; if the timetable knows stop info even without the world stops, coordinates keep same-name stops in other towns apart. */
+bool isHere(const StopPlace& place, int id, const Stops* stops, const Timetable* tt = nullptr) {
+  if (id < 0) return true;
   if (id == place.id) return true;
+  if (tt) {
+    if (const StopPlaceInfo* info = stopPlaceInfoOf(*tt, id)) {
+      if (info->x != 0 || info->z != 0 || place.x != 0 || place.z != 0) return std::hypot(info->x - place.x, info->z - place.z) <= samePlace;
+    }
+  }
+  if (stops == nullptr) return true;
   for (const StopPlace& other : stops->places)
     if (other.id == id) return std::hypot(other.x - place.x, other.z - place.z) <= samePlace;
-  return true;
+  // unknown place id in a map with stops: do not assume it is this stop
+  return false;
 }
 
 std::vector<Departure> stopDepartures(const Timetable& tt, const StopPlace& place, const ServiceTime& at, int n, const Stops* stops) {
@@ -299,13 +307,16 @@ std::vector<Departure> stopDepartures(const Timetable& tt, const StopPlace& plac
   if ((place.kind & STOP_FLAG_TRAM) != 0 && !anyTram) {
     std::vector<Departure> trams;
     for (Departure& d : departures(tt, StopKey(place.name), at, n))
-      if (d.kind == "tram" && isHere(place, d.place, stops)) trams.push_back(std::move(d));
-    if (!trams.empty()) {
-      list.insert(list.end(), trams.begin(), trams.end());
-      std::stable_sort(list.begin(), list.end(), [](const Departure& x, const Departure& y) { return x.time < y.time; });
-      if (static_cast<int>(list.size()) > n) list.resize(static_cast<size_t>(n));
-    }
+      if (d.kind == "tram" && isHere(place, d.place, stops, &tt)) trams.push_back(std::move(d));
+    if (!trams.empty()) list.insert(list.end(), trams.begin(), trams.end());
   }
+  std::stable_sort(list.begin(), list.end(), [](const Departure& x, const Departure& y) {
+    if (x.time != y.time) return x.time < y.time;
+    if (x.ref != y.ref) return x.ref < y.ref;
+    if (x.kind == y.kind) return false;
+    return x.kind == "tram";
+  });
+  if (static_cast<int>(list.size()) > n) list.resize(static_cast<size_t>(std::max(0, n)));
   return list;
 }
 

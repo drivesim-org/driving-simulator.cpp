@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -29,7 +30,245 @@ namespace {
 PolySample tmp;
 SurfaceHit hit = newSurfaceHit();
 
+struct EndpointRef {
+  int path = -1;
+  int end = 0;
+};
+
+int endpointId(int path, int end) { return path * 2 + end; }
+
+int findRoot(std::vector<int>& parent, int a) {
+  while (parent[static_cast<size_t>(a)] != a) {
+    parent[static_cast<size_t>(a)] = parent[static_cast<size_t>(parent[static_cast<size_t>(a)])];
+    a = parent[static_cast<size_t>(a)];
+  }
+  return a;
+}
+
+void uniteRoot(std::vector<int>& parent, int a, int b) {
+  a = findRoot(parent, a);
+  b = findRoot(parent, b);
+  if (a != b) parent[static_cast<size_t>(b)] = a;
+}
+
 }  // namespace
+
+void smoothRailNetwork(RailNetwork& net, double nearTolerance, double nearDeltaY) {
+  const int nPaths = static_cast<int>(net.paths.size());
+  if (nPaths <= 0) return;
+  // ---- 1. unify heights at declared junction links and near-coincident track ends
+  std::vector<int> parent(static_cast<size_t>(nPaths) * 2);
+  for (size_t i = 0; i < parent.size(); i++) parent[i] = static_cast<int>(i);
+  const auto pathHasGeometry = [&](int path) {
+    return path >= 0 && path < nPaths && net.paths[static_cast<size_t>(path)].pts.size() >= 6;
+  };
+  for (int i = 0; i < nPaths; i++) {
+    const RailPath& p = net.paths[static_cast<size_t>(i)];
+    if (p.pts.size() < 6) continue;
+    for (int end = 0; end < 2; end++) {
+      const std::vector<int>& links = end == 0 ? p.a : p.b;
+      for (int link : links) {
+        const int qi = link >> 1;
+        const int qe = link & 1;
+        if (pathHasGeometry(qi)) uniteRoot(parent, endpointId(i, end), endpointId(qi, qe));
+      }
+    }
+  }
+  struct EndPoint {
+    int id;
+    double x, y, z;
+  };
+  std::vector<EndPoint> endpoints;
+  endpoints.reserve(static_cast<size_t>(nPaths) * 2);
+  const double cell = std::max(0.5, nearTolerance);
+  std::unordered_map<int64_t, std::vector<int>> grid;
+  const auto cellKey = [](int64_t cx, int64_t cz) { return (cx + (int64_t{1} << 24)) * (int64_t{1} << 27) + (cz + (int64_t{1} << 24)); };
+  for (int i = 0; i < nPaths; i++) {
+    const RailPath& p = net.paths[static_cast<size_t>(i)];
+    const int m = static_cast<int>(p.pts.size() / 3);
+    if (m < 2) continue;
+    for (int end = 0; end < 2; end++) {
+      const size_t j = end == 0 ? 0 : static_cast<size_t>((m - 1) * 3);
+      const int id = endpointId(i, end);
+      EndPoint ep{id, p.pts[j], p.pts[j + 1], p.pts[j + 2]};
+      const int idx = static_cast<int>(endpoints.size());
+      endpoints.push_back(ep);
+      const int64_t cx = static_cast<int64_t>(std::floor(ep.x / cell));
+      const int64_t cz = static_cast<int64_t>(std::floor(ep.z / cell));
+      grid[cellKey(cx, cz)].push_back(idx);
+    }
+  }
+  for (size_t a = 0; a < endpoints.size(); a++) {
+    const EndPoint& ea = endpoints[a];
+    const int64_t cx = static_cast<int64_t>(std::floor(ea.x / cell));
+    const int64_t cz = static_cast<int64_t>(std::floor(ea.z / cell));
+    for (int64_t dx = -1; dx <= 1; dx++) {
+      for (int64_t dz = -1; dz <= 1; dz++) {
+        auto it = grid.find(cellKey(cx + dx, cz + dz));
+        if (it == grid.end()) continue;
+        for (int bIdx : it->second) {
+          if (bIdx <= static_cast<int>(a)) continue;
+          const EndPoint& eb = endpoints[static_cast<size_t>(bIdx)];
+          if (std::hypot(ea.x - eb.x, ea.z - eb.z) <= nearTolerance && std::abs(ea.y - eb.y) <= nearDeltaY)
+            uniteRoot(parent, ea.id, eb.id);
+        }
+      }
+    }
+  }
+  std::unordered_map<int, std::pair<double, int>> means;
+  for (const EndPoint& ep : endpoints) {
+    const int root = findRoot(parent, ep.id);
+    auto& acc = means[root];
+    acc.first += ep.y;
+    acc.second += 1;
+  }
+  std::vector<bool> wildPath(static_cast<size_t>(nPaths), false);
+  // Paths whose raw profile has an unphysical vertical step (> 12 m between adjacent samples) are left untouched
+  // beyond the endpoint unification: smoothing them across the full map would distort real grades elsewhere.
+  for (int i = 0; i < nPaths; i++) {
+    const RailPath& p = net.paths[static_cast<size_t>(i)];
+    const size_t m = p.pts.size() / 3;
+    if (m < 3) continue;
+    for (size_t k = 1; k < m; k++) {
+      if (std::abs(p.pts[k * 3 + 1] - p.pts[(k - 1) * 3 + 1]) > 12.0) {
+        wildPath[static_cast<size_t>(i)] = true;
+        break;
+      }
+    }
+  }
+  // Every joined or near-coincident endpoint is pinned at its unified height so curves cannot drift apart again.
+  std::vector<bool> pinnedStart(static_cast<size_t>(nPaths), false);
+  std::vector<bool> pinnedEnd(static_cast<size_t>(nPaths), false);
+  for (const EndPoint& ep : endpoints) {
+    const int root = findRoot(parent, ep.id);
+    const double meanY = means[root].first / std::max(1, means[root].second);
+    const int pi = ep.id >> 1;
+    const int e = ep.id & 1;
+    RailPath& p = net.paths[static_cast<size_t>(pi)];
+    const size_t m = p.pts.size() / 3;
+    p.pts[(e == 0 ? 0 : (m - 1) * 3) + 1] = meanY;
+    (e == 0 ? pinnedStart[static_cast<size_t>(pi)] : pinnedEnd[static_cast<size_t>(pi)]) = true;
+  }
+  // ---- 2. constrained diffusion along each path (pinned seam endpoints), damping vertical kinks
+  constexpr int ITERATIONS = 25;
+  constexpr double ALPHA = 0.35;
+  for (int it = 0; it < ITERATIONS; it++) {
+    for (int i = 0; i < nPaths; i++) {
+      RailPath& p = net.paths[static_cast<size_t>(i)];
+      const size_t m = p.pts.size() / 3;
+      if (m < 3 || wildPath[static_cast<size_t>(i)]) continue;
+      std::vector<double> next(m);
+      for (size_t k = 0; k < m; k++) next[k] = p.pts[k * 3 + 1];
+      for (size_t k = 1; k + 1 < m; k++) {
+        const double y0 = p.pts[(k - 1) * 3 + 1];
+        const double y1 = p.pts[k * 3 + 1];
+        const double y2 = p.pts[(k + 1) * 3 + 1];
+        next[k] = y1 + ALPHA * 0.5 * (y0 - 2.0 * y1 + y2);
+      }
+      if (!pinnedStart[static_cast<size_t>(i)]) next[0] = p.pts[1] + ALPHA * 0.5 * (p.pts[4] - p.pts[1]);
+      if (!pinnedEnd[static_cast<size_t>(i)]) next[m - 1] = p.pts[(m - 1) * 3 + 1] + ALPHA * 0.5 * (p.pts[(m - 2) * 3 + 1] - p.pts[(m - 1) * 3 + 1]);
+      for (size_t k = 0; k < m; k++) p.pts[k * 3 + 1] = next[k];
+    }
+  }
+}
+
+RailSeamStats railSeamStats(const RailNetwork& net, double nearTolerance, double nearDeltaY) {
+  RailSeamStats out;
+  const int nPaths = static_cast<int>(net.paths.size());
+  out.paths = nPaths;
+  const auto pathHasGeometry = [&](int path) {
+    return path >= 0 && path < nPaths && net.paths[static_cast<size_t>(path)].pts.size() >= 6;
+  };
+  const auto endPos = [&](int path, int end, int coord) -> double {
+    const RailPath& p = net.paths[static_cast<size_t>(path)];
+    const size_t m = p.pts.size() / 3;
+    return p.pts[(end == 0 ? 0 : (m - 1) * 3) + static_cast<size_t>(coord)];
+  };
+  const auto endY = [&](int path, int end) { return endPos(path, end, 1); };
+  for (int i = 0; i < nPaths; i++) {
+    const RailPath& p = net.paths[static_cast<size_t>(i)];
+    if (p.pts.size() < 6) continue;
+    for (int end = 0; end < 2; end++) {
+      for (int link : end == 0 ? p.a : p.b) {
+        const int qi = link >> 1;
+        const int qe = link & 1;
+        if (!pathHasGeometry(qi)) continue;
+        out.maxLinkedSeamDelta = std::max(out.maxLinkedSeamDelta, std::abs(endY(i, end) - endY(qi, qe)));
+        out.linkedSeams++;
+      }
+    }
+  }
+  out.maxSeamDelta = out.maxLinkedSeamDelta;
+  struct EndPoint {
+    int path, end;
+    double x, y, z;
+  };
+  std::vector<EndPoint> endpoints;
+  const double cell = std::max(0.5, nearTolerance);
+  std::unordered_map<int64_t, std::vector<int>> grid;
+  const auto cellKey = [](int64_t cx, int64_t cz) { return (cx + (int64_t{1} << 24)) * (int64_t{1} << 27) + (cz + (int64_t{1} << 24)); };
+  for (int i = 0; i < nPaths; i++) {
+    const RailPath& p = net.paths[static_cast<size_t>(i)];
+    if (p.pts.size() < 6) continue;
+    for (int end = 0; end < 2; end++) {
+      EndPoint ep{i, end, endPos(i, end, 0), endPos(i, end, 1), endPos(i, end, 2)};
+      const int idx = static_cast<int>(endpoints.size());
+      endpoints.push_back(ep);
+      grid[cellKey(static_cast<int64_t>(std::floor(ep.x / cell)), static_cast<int64_t>(std::floor(ep.z / cell)))].push_back(idx);
+    }
+  }
+  for (size_t a = 0; a < endpoints.size(); a++) {
+    const EndPoint& ea = endpoints[a];
+    const int64_t cx = static_cast<int64_t>(std::floor(ea.x / cell));
+    const int64_t cz = static_cast<int64_t>(std::floor(ea.z / cell));
+    for (int64_t dx = -1; dx <= 1; dx++) {
+      for (int64_t dz = -1; dz <= 1; dz++) {
+        auto it = grid.find(cellKey(cx + dx, cz + dz));
+        if (it == grid.end()) continue;
+        for (int bIdx : it->second) {
+          if (bIdx <= static_cast<int>(a)) continue;
+          const EndPoint& eb = endpoints[static_cast<size_t>(bIdx)];
+          if (ea.path == eb.path) continue;
+          if (std::hypot(ea.x - eb.x, ea.z - eb.z) <= nearTolerance && std::abs(ea.y - eb.y) <= nearDeltaY) {
+            out.maxNearSeamDelta = std::max(out.maxNearSeamDelta, std::abs(ea.y - eb.y));
+            out.nearSeams++;
+          }
+        }
+      }
+    }
+  }
+  out.maxSeamDelta = std::max(out.maxLinkedSeamDelta, out.maxNearSeamDelta);
+  for (int i = 0; i < nPaths; i++) {
+    const RailPath& p = net.paths[static_cast<size_t>(i)];
+    const size_t m = p.pts.size() / 3;
+    if (m < 2) continue;
+    double prevGrade = 0.0;
+    bool hasPrev = false;
+    for (size_t k = 1; k < m; k++) {
+      const double dy = p.pts[k * 3 + 1] - p.pts[(k - 1) * 3 + 1];
+      const double ds = std::hypot(p.pts[k * 3] - p.pts[(k - 1) * 3], p.pts[k * 3 + 2] - p.pts[(k - 1) * 3 + 2]);
+      out.maxVertexStep = std::max(out.maxVertexStep, std::abs(dy));
+      const double grade = dy / std::max(ds, 0.05);
+      if (hasPrev) out.maxGradeJump = std::max(out.maxGradeJump, std::abs(grade - prevGrade));
+      prevGrade = grade;
+      hasPrev = true;
+    }
+  }
+  return out;
+}
+
+double clampBusStopOffset(const Edge& edge, double lateralOffset) {
+  const double limit = std::max(0.0, edge.width * 0.5 - 0.15);
+  return std::clamp(lateralOffset, -limit, limit);
+}
+
+bool busStopOnAsphalt(World& world, double x, double z, double yRef, const std::function<bool(double, double)>& clearedBay,
+                      const std::function<bool(double, double)>& insideCustomGround) {
+  if (clearedBay && clearedBay(x, z)) return true;
+  if (insideCustomGround && insideCustomGround(x, z)) return false;
+  SurfaceHit sh = newSurfaceHit();
+  return world.surfaceAt(x, z, yRef, sh) && sh.zone == 0;
+}
 
 TransitScene::TransitScene(World& world_, std::function<double(double, double, double)> ground_) : world(world_), ground(std::move(ground_)) {
   now = [] { return serviceTime(gameNow()); };
@@ -61,8 +300,14 @@ void TransitScene::rebuildStops() {
   for (auto& [id, v] : places) dropPlace(v);
   places.clear();
   placeIds_.clear();
+  // Drop any poses left by the previous stops so no stale seated/standing person lingers
+  // until the next update() rebuilds the stops (e.g. right after landmark stopMasks activate).
+  poses.clear();
+  people.update(poses, 0);
   scanDirty_ = true;
 }
+
+void TransitScene::refreshStops() { rebuildStops(); }
 
 void TransitScene::setTimetable(const Timetable* tt) {
   if (tt == timetable) return;
@@ -70,6 +315,8 @@ void TransitScene::setTimetable(const Timetable* tt) {
   for (auto& [id, v] : places) dropPlace(v);
   places.clear();
   placeIds_.clear();
+  poses.clear();
+  people.update(poses, 0);
   scanDirty_ = true;
 }
 
@@ -227,6 +474,8 @@ void TransitScene::setPrimitive(bool on) {
   for (auto& [id, p] : places) dropPlace(p);
   places.clear();
   placeIds_.clear();
+  poses.clear();
+  people.update(poses, 0);
   scanDirty_ = true;
 }
 
@@ -264,7 +513,7 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
   }
   const bool tram = (place.kind & STOP_FLAG_TRAM) != 0;
   // (does a tram or bus of the timetables call here? then it gets departure displays)
-  const bool served = timetable != nullptr && servedAt(*timetable, BoardPlace{place.id, place.name});
+  const bool served = timetable != nullptr && servedAt(*timetable, BoardPlace{place.id, place.name, place.town, place.x, place.z, true});
   const std::shared_ptr<Group> statics = make<Group>();
   for (const StopPole& pole : place.poles) {
     const double y = ground(pole.x, pole.z, 400);
@@ -320,13 +569,13 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
         const double w = 3.6;
         put(shelter(w), 2.6, 1.6);
         for (const auto& [sx, sz] : shelterSeats(w)) {
-          const auto [px, pz] = at(2.6 + sx, 1.6 - sz);
+          const auto [px, pz] = at(2.6 + sx, 1.6 + sz);
           view.seats.push_back(Spot{px, pz, yaw});
         }
       } else if (pole.flags & STOP_FLAG_BENCH) {
         put(bench(), -1.8, 1.4);
         for (const auto& [sx, sz] : benchSeats()) {
-          const auto [px, pz] = at(-1.8 + sx, 1.4 - sz);
+          const auto [px, pz] = at(-1.8 + sx, 1.4 + sz);
           view.seats.push_back(Spot{px, pz, yaw});
         }
       }
@@ -550,7 +799,7 @@ std::vector<DepartureRow> TransitScene::departures(const StopPlace& place, doubl
   if (timetable) {
     std::vector<DepartureRow> out;
     // [2.2.3 issue #6 item 1] the trams and buses of the game as they really run, the timetable's other trips as it has them
-    if (const std::optional<std::vector<BoardRow>> got = liveBoardRows(*timetable, BoardPlace{place.id, place.name}, at, live))
+    if (const std::optional<std::vector<BoardRow>> got = liveBoardRows(*timetable, BoardPlace{place.id, place.name, place.town, place.x, place.z, true}, at, live))
       for (const BoardRow& r : *got) {
         DepartureRow d{r.line, r.destination, static_cast<double>(r.minutes), r.at.empty() ? std::nullopt : std::optional<std::string>(r.at)};
         d.late = r.late;
@@ -563,7 +812,20 @@ std::vector<DepartureRow> TransitScene::departures(const StopPlace& place, doubl
   std::vector<DepartureRow> rows;
   int i = 0;
   for (const LineInfo& l : lines) {
-    if (std::find(l.stops.begin(), l.stops.end(), place.name) == l.stops.end()) continue;
+    bool match = false;
+    for (size_t k = 0; k < l.stops.size(); k++) {
+      if (l.stops[k] != place.name) continue;
+      if (k < l.stopPlaces.size() && l.stopPlaces[k] >= 0 && l.stopPlaces[k] != place.id) {
+        if (k < l.stopX.size() && k < l.stopZ.size()) {
+          if (std::hypot(l.stopX[k] - place.x, l.stopZ[k] - place.z) > SAME_STOP_METRES) continue;
+        } else continue;
+      } else if (k < l.stopX.size() && k < l.stopZ.size()) {
+        if (std::hypot(l.stopX[k] - place.x, l.stopZ[k] - place.z) > SAME_STOP_METRES) continue;
+      }
+      match = true;
+      break;
+    }
+    if (!match) continue;
     const double every = 10 + (hash01(place.id + i * 31) > 0.5 ? 5 : 0);
     const double t = jsMod(std::floor(hash01(place.id * 13 + i) * every) - std::floor(time / 60), every);
     const double m = jsMod(t + every, every);
@@ -877,7 +1139,7 @@ std::vector<TransitScene::Door> TransitScene::openDoors(const PlaceView& v, cons
     }
   }
   for (const TrafficCar* b : buses) {
-    if (!b->bus || !b->bus->doors || std::hypot(b->x - px, b->z - pz) > 80) continue;
+    if (!b->bus || !b->bus->doors || std::hypot(b->x - px, b->z - pz) > 22) continue;
     // the front door: at the front on the right
     const double fx = -std::sin(b->yaw);
     const double fz = -std::cos(b->yaw);
@@ -987,6 +1249,20 @@ void TransitScene::movePeople(double time, double dt, const std::vector<const Tr
     }
     for (int i = static_cast<int>(v.people.size()) - 1; i >= 0; i--) {
       Waiter& p = v.people[static_cast<size_t>(i)];
+      // Never sit on empty air or a curb if the stop's procedural bench/shelter is absent or was removed.
+      if (p.seat) {
+        bool seatExists = false;
+        for (const Spot& st : v.seats) {
+          if (std::hypot(st.x - p.tx, st.z - p.tz) < 0.6) {
+            seatExists = true;
+            break;
+          }
+        }
+        if (!seatExists) {
+          p.seat = false;
+          p.sit = false;
+        }
+      }
       if (p.state != Waiter::Wait) {
         const double dx = p.tx - p.x;
         const double dz = p.tz - p.z;
@@ -1004,7 +1280,17 @@ void TransitScene::movePeople(double time, double dt, const std::vector<const Tr
             p.state = Waiter::Wait;
             p.walk = -1;
             p.yaw = !v.spots.empty() ? v.spots[0].yaw : p.yaw;
-            if (p.seat) p.sit = true;
+            bool seatExists = false;
+            if (p.seat) {
+              for (const Spot& st : v.seats) {
+                if (std::hypot(st.x - p.tx, st.z - p.tz) < 0.6) {
+                  seatExists = true;
+                  break;
+                }
+              }
+            }
+            p.sit = seatExists;
+            if (!seatExists) p.seat = false;
           } else {
             v.people.erase(v.people.begin() + i);
             continue;

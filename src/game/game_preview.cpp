@@ -103,6 +103,7 @@ void Game::clearPreview() {
   forkliftMenuSite(fh, false, [](double, double) { return 0.0; });
   previewCentre.reset();
   previewKey = "";
+  previewRoot_ = nullptr;
 }
 
 void Game::placePreview(const MenuPreview& p0) {
@@ -198,6 +199,7 @@ void Game::placePreview(const MenuPreview& p0) {
     root = model.root.get();
   }
   showModel(true);
+  previewRoot_ = root;
   const Vector3& r = root->position;
   previewCentre = Vector3(r.x, r.y + (d.model == "car" || d.model == "motorcycle" ? 0.9 : d.crane && *d.crane == "tower" ? 22 : 1.8), r.z);
   previewStreamVer_ = VehicleStream::get().version();

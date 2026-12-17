@@ -32,10 +32,24 @@
 
 namespace fs {
 
+namespace {
+
+std::vector<StopPlaceInfo> collectStopInfo(const Stops* stops) {
+  std::vector<StopPlaceInfo> out;
+  if (!stops) return out;
+  out.reserve(stops->places.size());
+  for (const StopPlace& p : stops->places) out.push_back(StopPlaceInfo{p.id, p.name, p.town, p.x, p.z, p.kind});
+  return out;
+}
+
+}  // namespace
+
 void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
   json = railEditRails(*this, std::move(json));   // (2.4, lane t: as the patches have them – game/railedit.h)
   if (!json || json->empty()) return;
   rail = std::make_unique<RailTraffic>(*json);
+  // Smooth junction/switch seams and vertical grade transitions so trams never hop at ZOB.
+  smoothRailNetwork(rail->net);
   // (the crossings and the roadworks hold the old one: they are given the new – game.ts:715)
   if (roadEvents) roadEvents->setTracks(&rail->net);
   if (levelCrossings) levelCrossings->setRail(rail.get());
@@ -58,6 +72,7 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
       // (2.4, lane t: read again after an edit – the timed buses and what is known of trips under way held the old one's patterns)
       const bool again = self->timetable != nullptr;
       self->timetable = parseTimetable(*tj, linesJson.get());
+      if (self->stops) attachStopInfo(*self->timetable, collectStopInfo(self->stops.get()));
       if (again && self->traffic) {
         // (the timed buses' trips named the old one's patterns: they go, and their schedule is made anew)
         resyncBuses(*self->traffic);
@@ -86,7 +101,11 @@ void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
   json = railEditStops(*this, std::move(json));   // (2.4, lane t)
   if (!json) return;
   stops = std::make_unique<Stops>(*json);
-  if (transit) transit->setStops(stops.get());   // [stops lane] game.ts:763
+  if (timetable) attachStopInfo(*timetable, collectStopInfo(stops.get()));
+  if (transit) {
+    transit->setStops(stops.get());   // [stops lane] game.ts:763
+    if (timetable) transit->refreshStops();
+  }
   traffic->crowd->stops = stops.get();
   stopSources.clear();
   for (const StopPlace& p : stops->places) stopSources.push_back(StopSource{p.name, p.town, p.x, p.z});
@@ -148,11 +167,19 @@ const std::vector<BusStopOnLane>& Game::busStopsOn(const Lane& lane) {
         const StopPole& pole = place->poles[pi];
         if ((pole.flags & STOP_FLAG_TRAM) && !(pole.flags & STOP_FLAG_BUS)) continue;
         projectOnPolyline(e.pl, pole.x, pole.z, proj);
-        if (proj.s < 1 || proj.s > e.len - 1 || std::abs(proj.off) > e.width / 2 + 7) continue;
+        // The pole must sit just behind the kerb (within 4 m of the carriageway edge), never far off on a GLB sidewalk.
+        if (proj.s < 1 || proj.s > e.len - 1 || std::abs(proj.off) > e.width / 2 + 4.0) continue;
         // on the right of the lane's direction: left of the edge (off > 0) when it runs against it
-        if ((lane.dir > 0 ? -proj.off : proj.off) < 0.5) continue;
+        const double sideOffset = lane.dir > 0 ? -proj.off : proj.off;
+        if (sideOffset < 0.5) continue;
+        // Stops stay on road asphalt or cleared custom bus bays, never on custom GLB pedestrian sidewalks.
+        if (sideOffset > clampBusStopOffset(e, 0.0) + 4.0) continue;
         const double s = (lane.dir > 0 ? proj.s - lane.s0 : lane.s0 - proj.s) + 1.5;
-        if (s > 12 && s < lane.len) list.push_back(BusStopOnLane{s, place->id * 64 + static_cast<int>(pi)});
+        if (s <= 12 || s >= lane.len) continue;
+        PolySample stopPoint;
+        lanePoint(lane, s, stopPoint);
+        if (!busStopOnAsphalt(*app.world, stopPoint.x, stopPoint.z, stopPoint.y + 2.0)) continue;
+        list.push_back(BusStopOnLane{s, place->id * 64 + static_cast<int>(pi)});
       }
     }
     std::stable_sort(list.begin(), list.end(), [](const BusStopOnLane& a, const BusStopOnLane& b) { return a.s < b.s; });
@@ -226,15 +253,60 @@ void Game::updateLines() {
   if (transit) {
     transit->lines.clear();
     for (const LineJson& l : lines->lines) {
-      TransitScene::LineInfo info{l.ref, l.to, {}};
+      TransitScene::LineInfo info{};
+      info.ref = l.ref;
+      info.to = l.to;
       for (const auto& [p, mark] : l.stops) {
         std::string name;
+        double sx = 0, sz = 0, sy = 0;
+        bool hasSample = false;
         if (p >= 0 && p < static_cast<int>(paths.size())) {
           const RailPath& rp = paths[static_cast<size_t>(p)];
-          const auto at = std::find(rp.stops.begin(), rp.stops.end(), mark);
-          if (at != rp.stops.end()) name = rp.stopNames[static_cast<size_t>(at - rp.stops.begin())];
+          auto at = std::find(rp.stops.begin(), rp.stops.end(), mark);
+          if (at == rp.stops.end()) {
+            at = std::find_if(rp.stops.begin(), rp.stops.end(), [&](double v) { return std::abs(v - mark) < 0.75; });
+          }
+          if (at != rp.stops.end()) {
+            const size_t idx = static_cast<size_t>(at - rp.stops.begin());
+            name = idx < rp.stopNames.size() ? rp.stopNames[idx] : "";
+          }
+          RailSample smp;
+          rail->net.sample(p, mark, smp);
+          sx = smp.x;
+          sy = smp.y;
+          sz = smp.z;
+          hasSample = true;
+        }
+        int placeId = -1;
+        std::string town;
+        if (stops && hasSample) {
+          std::vector<StopPlace*> near;
+          const StopPlace* best = nullptr;
+          double bestScore = 1e18;
+          for (const StopPlace* sp : stops->near(sx, sz, 120, near)) {
+            const double d = std::hypot(sp->x - sx, sp->z - sz);
+            if (d > 120) continue;
+            if (!name.empty() && sp->name == name && d < 1.0) {
+              best = sp;
+              bestScore = 0;
+              break;
+            }
+            const double penalty = (!name.empty() && sp->name != name) ? 500.0 : 0.0;
+            if (d + penalty < bestScore) {
+              bestScore = d + penalty;
+              best = sp;
+            }
+          }
+          if (best) {
+            placeId = best->id;
+            town = best->town;
+          }
         }
         info.stops.push_back(name);
+        info.stopPlaces.push_back(placeId);
+        info.stopTowns.push_back(town);
+        info.stopX.push_back(sx);
+        info.stopZ.push_back(sz);
       }
       transit->lines.push_back(std::move(info));
     }
@@ -436,7 +508,16 @@ void Game::tramHud(HudState& hs, bool touch) {
   if (line) parts.insert(parts.begin(), tr("tramLineTo", lang, {{"line", line->ref}, {"to", line->to}}));
   // standing at a stop of its line: on time by the timetable, or how late (or early)
   if (timetable && t.v.line && A.stop < 8 && A.stopPath >= 0 && t.speed() < 0.5) {
-    const std::optional<ScheduledStop> sch = scheduledAt(*timetable, t.v.line->index, stopName(A.stopPath, A.stopMark), serviceTime(gameNow()));
+    RailSample smp;
+    bool hasCoord = false;
+    double stopX = 0, stopZ = 0;
+    if (rail && A.stopPath >= 0 && A.stopPath < static_cast<int>(rail->net.paths.size())) {
+      rail->net.sample(A.stopPath, A.stopMark, smp);
+      stopX = smp.x;
+      stopZ = smp.z;
+      hasCoord = true;
+    }
+    const std::optional<ScheduledStop> sch = scheduledAtPlace(*timetable, t.v.line->index, stopName(A.stopPath, A.stopMark), stopX, stopZ, hasCoord, serviceTime(gameNow()));
     if (sch) {
       const double m = jsRound(sch->late / 60);
       parts.push_back(m == 0 ? tr("tramOnTime", lang) : m > 0 ? tr("tramLate", lang, {{"m", m}}) : tr("tramEarly", lang, {{"m", -m}}));

@@ -16,7 +16,9 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "editor/editor.h"
@@ -45,6 +47,7 @@ inline constexpr double FINDINGS_NEAR = 300;
 class FindingsUi {
  public:
   explicit FindingsUi(FindingsHost host);
+  ~FindingsUi();
 
   Validator validator;
   /** the panel lists all loaded findings, not only those near by */
@@ -71,14 +74,43 @@ class FindingsUi {
   int fixAll(const std::vector<const Finding*>& list);
   int trySuggestedAll(const std::vector<const Finding*>& list);
 
+  /** Feedback of the last fix action ('' none). */
+  const std::string& noticeText() const { return notice; }
+  /** Is a frame-sliced batch fix running? */
+  bool batchActive() const { return pending.active; }
+  size_t batchDoneCount() const { return pending.done; }
+  size_t batchTotalCount() const { return pending.total; }
+  /** The corner progress bar widget (an empty element before the first batch). */
+  dom::El progressWidget() const { return progress; }
+
  private:
+  struct PendingBatch {
+    bool active = false;
+    std::string label;
+    std::vector<std::pair<Finding, std::string>> items;
+    std::vector<Finding> applied;
+    size_t index = 0, done = 0, total = 0;
+    std::unique_ptr<FixBatch> batch;
+  };
   const FindingsHost host;
   double lastScan = -1e9, lastDrawn = -1e9;
   uint64_t seenPatches = ~0ull, drawnVersion = ~0ull;
   size_t seenCursor = ~size_t(0), seenSteps = ~size_t(0);
   size_t drawnCount = ~size_t(0);
+  std::string notice;
+  PendingBatch pending;
+  dom::El progress, progressCount, progressTitle, progressFill;
+  dom::El toast;
   std::string t(const std::string& key, const TrParams& params = {}) const;
   dom::El card(const Finding& f, bool distance);
+  void showNotice();
+  void ensureProgress();
+  void renderProgress();
+  void startBatch(std::vector<std::pair<Finding, std::string>> items, const std::string& label);
+  void stepBatch();
+  void finishBatch();
+  int runBatchNow(std::vector<std::pair<Finding, std::string>> items, const std::string& label);
+  void attachWidget(dom::El& widget);
 };
 
 }  // namespace fs::ed

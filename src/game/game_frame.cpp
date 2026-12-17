@@ -122,6 +122,7 @@ void Game::footFlyFrame() {
     host.allowed = [this] { return canTeleport(); };
     host.canDrive = [this] { return canDrive(); };
     host.claimed = [this](double cx, double cy, bool down) {
+      if (plateEditorOpen()) return true;
       // (2.1.2: while a map problem's spot is being marked, a tap is that)
       if (mapReportPick && mapReportPick->active()) return true;
       // (2.2: in the world editor the picture is the editor's)
@@ -130,6 +131,7 @@ void Game::footFlyFrame() {
     };
     // (2.1.3, issue #2 item 10: a road sign in the picture – what it means)
     host.picked = [this](double ox, double oy, double oz, double dx, double dy, double dz) {
+      if (plateEditorOpen()) return true;
       if (state != "drive") return false;
       // --- 2.6 lane g --- (a garage, a gate, a door on a wall: a tap opens or shuts it – game/game_openables.h)
       if (openablesTap(*this, ox, oy, oz, dx, dy, dz)) return true;
@@ -154,7 +156,7 @@ void Game::footFlyFrame() {
   input->camKeys = state == "drive" && watcher && watcher->view == "free";
   // 3.0.0: Free Mouse-Look – active only during gameplay when no menu, overlay, editor, or modal panel is open
   const bool uiOpen = state != "drive" || (hud && (hud->menuOpen() || hud->layout.arranging())) ||
-                      (healthPanel && healthPanel->isOpen()) || (bigMap && bigMap->isOpen()) ||
+                      plateEditorOpen() || (healthPanel && healthPanel->isOpen()) || (bigMap && bigMap->isOpen()) ||
                       (mapReportPick && mapReportPick->active()) || (spawnCars && spawnCars->picking);
   input->setFreeMouseLook(settings.freeMouseLook, !uiOpen);
   // (the free camera begins anew – where the camera is – each time it is chosen)
@@ -455,7 +457,10 @@ void Game::frameStep(double now) {
       if (gameClock.real()) clockJumped();
     }
     const double tSim = plat::nowMs();
-    if (rate > 1) {
+    if (plateEditorOpen()) {
+      // License plate editor modal is open: freeze driving physics/world clock while typing.
+      acc = 0;
+    } else if (rate > 1) {
       // (in as few steps as the world's parts allow – none of them is stepped by more than a tenth of a second)
       const int n = std::max(1, static_cast<int>(std::ceil((dt * rate) / 0.1)));
       const double sub = (dt * rate) / n;
@@ -755,6 +760,7 @@ void Game::frameStep(double now) {
                           std::get<Color>(app.sky.uZenith->value),
                           std::get<Color>(app.sky.uHorizon->value));
       landmarks->update(lx, lz, *app.tiles, active, radiusScale);
+      syncLandmarkColliders();
     }
   }
   // (later: explosion – game.ts:6708)
@@ -1031,7 +1037,8 @@ void Game::frameStep(double now) {
     const std::string& mode = devMirrorMode;
     const bool highOrLower = (settings.quality == "high" || effectivePolyHavenTier(settings) <= PolyHavenTier::Simplified);
     const double farMirror = std::min(highOrLower ? 220.0 : 450.0, app.tiles->viewRadius * 0.4);
-    const Vector3& mainFocus = watcher ? tmpV.set(watcher->at.x, watcher->at.y, watcher->at.z) : model.root->position;
+    const Vector3& mainFocus = watcher ? tmpV.set(watcher->at.x, watcher->at.y, watcher->at.z)
+                              : (cameraMode == "dev" && free.hasFocus ? free.focus : model.root->position);
     const bool inSeatNow = state == "drive" && !rp && !walker && !watcher && doorT < 0;
     const bool hudMirrorActive = inSeatNow && cameraMode == "cockpit" && mode != "off" && settings.insideMirror.mode == "hud";
     const bool staggerMirrors = (mode != "full") || highOrLower;
@@ -1994,10 +2001,14 @@ void Game::updateCamera(double dt) {
   }
   // the developer's view (?cam=… or devView()): a camera standing anywhere – for comparing the world with photos
   if (cameraMode == "dev") {
-    cam.near = 0.3;
+    cam.near = 0.15;
     cam.fov = devFov;
     cam.position.copy(free.pos);
-    cam.rotation.set(free.pitch, free.yaw, 0, Euler::YXZ);
+    if (free.useQuaternion) {
+      cam.quaternion.copy(free.quat);
+    } else {
+      cam.rotation.set(free.pitch, free.yaw, 0, Euler::YXZ);
+    }
     cam.updateProjectionMatrix();
     return;
   }

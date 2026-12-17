@@ -99,6 +99,10 @@ constexpr double LOD = 90;
 constexpr double BODY_R = 0.3;
 /** how far from where they want to cross people walk to a zebra crossing or a light to cross there (m; 2.1.2) */
 constexpr double MARKED_DETOUR = 90;
+/** half-width of a tram/rail track gauge corridor plus safety margin (m): longest tram body is 2.85 m wide */
+constexpr double TRACK_CLEAR_HALF = 2.35;
+/** minimum lateral exit distance beyond the corridor edge when stepping off rails (m) */
+constexpr double TRACK_EXIT_MARGIN = 0.20;
 
 /** what somebody is doing */
 namespace MODE {
@@ -374,6 +378,12 @@ struct Person : Walker {
   int group = 0;
   /** the time not yet stepped (far off, people step every third frame) */
   double lag = 0;
+  /** time spent repeatedly yielding/blocked, to break mutual deadlocks and parked-car waits */
+  double yieldT = 0;
+  /** deterministic lateral pass preference (-1 left, +1 right) */
+  int passSide = 1;
+  /** true while stepping laterally off a tram/rail corridor; on arrival plans longitudinal progress anew */
+  bool railResume = false;
 };
 
 Crowd::Crowd(World& world_, SignalSystem& signals_, double seed)
@@ -417,6 +427,54 @@ void Crowd::removeRoads(const InsertionSet<Edge*>& gone) {
         if (e->a == p->jnode || e->b == p->jnode) p->state = "gone";
   }
   sweep();
+}
+
+void Crowd::setRailSegments(const std::vector<RailJson>& rails) {
+  railSegs_.clear();
+  for (const RailJson& r : rails) {
+    const size_t n = r.p.size() / 3;
+    for (size_t i = 1; i < n; i++) {
+      RailSeg seg{r.p[(i - 1) * 3], r.p[(i - 1) * 3 + 2], r.p[i * 3], r.p[i * 3 + 2]};
+      if (seg.ax != seg.bx || seg.az != seg.bz) railSegs_.push_back(seg);
+    }
+  }
+  railIndexed = true;
+}
+
+void Crowd::indexWorldRails() {
+  if (railIndexed) return;
+  setRailSegments(world.json.rails);
+}
+
+bool Crowd::nearestTrack(double x, double z, TrackProbe& out) const {
+  if (railAt) {
+    if (!railAt(x, z, out)) return false;
+    if (out.half <= 0) out.half = TRACK_CLEAR_HALF;
+    return true;
+  }
+  bool found = false;
+  double best = JS_INF;
+  for (const RailSeg& s : railSegs_) {
+    const double dx = s.bx - s.ax;
+    const double dz = s.bz - s.az;
+    const double l2 = dx * dx + dz * dz;
+    if (l2 < 1e-8) continue;
+    const double u = clamp(((x - s.ax) * dx + (z - s.az) * dz) / l2, 0.0, 1.0);
+    const double cx = s.ax + dx * u;
+    const double cz = s.az + dz * u;
+    const double d = len(x - cx, z - cz);
+    if (d < best) {
+      best = d;
+      const double l = std::sqrt(l2);
+      out.x = cx;
+      out.z = cz;
+      out.tx = dx / l;
+      out.tz = dz / l;
+      out.half = TRACK_CLEAR_HALF;
+      found = true;
+    }
+  }
+  return found && best <= out.half + TRACK_EXIT_MARGIN;
 }
 
 const std::vector<Walker*>& Crowd::near(double x, double z, double r) {
@@ -553,6 +611,17 @@ void Crowd::update(double dt, const PlayerState& player_, const std::vector<Traf
   }
   hornOn = horn;
   frame++;
+  indexWorldRails();
+  // (3.0.0) any pedestrian walking longitudinally along or overlapping a tram/rail corridor immediately
+  // steps laterally perpendicular to the track to clear the gauge + safety margin before resuming.
+  for (Person* p : all) {
+    if (p->state == "gone") continue;
+    if (p->leader) {
+      if (p->leader->state == "gone") continue;
+      continue;
+    }
+    enforceTrackCorridor(*p);
+  }
   // (2.3.0) somebody standing about on a tram's track, the tram waiting for them – a chat on a pavement the tracks run
   // over (the real map, before Oberzwehren Mitte: a tram stood minutes behind two people chatting): they stop it and
   // walk on, on the houses' side of the pavement
@@ -787,6 +856,7 @@ Person* Crowd::make(int look, std::optional<int> age) {
   p->roamX = std::cos(a);
   p->roamZ = std::sin(a);
   p->think = time + rnd() * THINK;
+  p->passSide = ((p->id & 1) == 0) ? 1 : -1;
   return p;
 }
 
@@ -1466,9 +1536,15 @@ void Crowd::arrive(Person& p) {
       break;
     case NEXT::LANDED:
       p.state = "walk";
+      p.railResume = false;
       planAlong(p);
       break;
     default:
+      if (p.railResume) {
+        p.railResume = false;
+        p.yieldT = 0;
+        p.stuck = 0;
+      }
       planAlong(p);
   }
 }
@@ -1644,6 +1720,114 @@ void Crowd::offTrack(Person& p, const Person& in, const std::array<double, 6>& w
   p.dmin = p.dmax = 0;
 }
 
+void Crowd::startLateralExit(Person& p, double targetX, double targetY, double targetZ) {
+  p.bx = p.x;
+  p.by = p.y;
+  p.bz = p.z;
+  p.np = 0;
+  p.pi = 0;
+  putXYZ(p, targetX, targetY, targetZ);
+  p.mode = MODE::WALK;
+  p.modeT = 0;
+  p.state = "walk";
+  p.crossing = nullptr;
+  p.waited = 0;
+  p.next = NEXT::PLAN;
+  p.dodge = p.dodgeTo = 0;
+  p.dmin = p.dmax = 0;
+  p.slow = 1;
+  p.stuck = 0;
+  p.yieldT = 0;
+  p.railResume = true;
+  p.phase = p.phase >= 0 ? p.phase : 0;
+}
+
+void Crowd::enforceTrackCorridor(Person& p) {
+  if (p.railResume || p.mode != MODE::WALK || p.next == NEXT::INTO || p.next == NEXT::ENTER) return;
+  // Allow approaching a mapped kerb crossing when already close to its kerb line.
+  if (p.next == NEXT::KERB && p.edge && p.xEdge == p.edge) {
+    projectOnPolyline(p.edge->pl, p.x, p.z, proj);
+    if (std::abs(proj.s - p.xS) < 3.5) return;
+  }
+  TrackProbe tr;
+  if (!nearestTrack(p.x, p.z, tr)) return;
+  const double dx = p.x - tr.x;
+  const double dz = p.z - tr.z;
+  const double dist = len(dx, dz);
+  if (dist > tr.half + 1e-4) return;
+  // perpendicular (left normal of the track tangent)
+  const double nx = -tr.tz;
+  const double nz = tr.tx;
+  // current desired travel direction: next waypoint if any, else last heading
+  double wx = p.wx;
+  double wz = p.wz;
+  if (p.pi < p.np) {
+    const int k = p.pi * 3;
+    const double tx = p.path[k] - p.bx;
+    const double tz = p.path[k + 2] - p.bz;
+    const double tl = len(tx, tz);
+    if (tl > 0.05) {
+      wx = tx / tl;
+      wz = tz / tl;
+    }
+  }
+  const double alongDot = std::abs(wx * tr.tx + wz * tr.tz);
+  const double perpDot = std::abs(wx * nx + wz * nz);
+  // Allow brief perpendicular crossings (including waiting at the kerb to cross); forbid longitudinal walking along rails.
+  if (p.mode == MODE::CROSS || p.mode == MODE::KERB) return;
+  if (perpDot >= 0.60 && alongDot <= 0.80) return;
+  // Choose lateral side: the side they are already on, else deterministic pass side / houses side.
+  const double signedPerp = dx * nx + dz * nz;
+  int side = std::abs(signedPerp) > 0.12 ? (signedPerp >= 0 ? 1 : -1) : (p.passSide >= 0 ? 1 : -1);
+  const double groupExtra = p.group > 0 ? 0.8 : (p.leader ? 0.6 : 0.0);
+  const double exitDist = tr.half + TRACK_EXIT_MARGIN + groupExtra;
+  const auto clearAt = [&](double x, double z) {
+    if (blocked && blocked(x, p.y, z, 0.24)) return false;
+    return !(world.surfaceAt(x, z, p.y + 1, hit) && hit.zone == 0);
+  };
+  const auto roadAt = [&](double x, double z) {
+    return world.surfaceAt(x, z, p.y + 1, hit) && hit.zone == 0;
+  };
+  // Target must clear gauge+margin and stay on the pavement (not into the carriageway where possible).
+  const double minClear = tr.half + TRACK_EXIT_MARGIN;
+  auto candidate = [&](double cx, double cz, double& outX, double& outZ, double& outY) {
+    if (clearAt(cx, cz)) {
+      outX = cx;
+      outZ = cz;
+      outY = p.edge ? world.edgeY(*p.edge, clamp(p.s, startOf(*p.edge), endOf(*p.edge)), cx, cz) + KERB_H : p.y;
+      return true;
+    }
+    return false;
+  };
+  // Search distances up to pavement width so exit stays on pavement and respects blockage.
+  double tx = tr.x + nx * side * exitDist;
+  double tz = tr.z + nz * side * exitDist;
+  double ty = p.edge ? world.edgeY(*p.edge, clamp(p.s, startOf(*p.edge), endOf(*p.edge)), tx, tz) + KERB_H : p.y;
+  bool chosen = false;
+  const double maxClear = exitDist + 1.6;
+  for (int attempt = 0; attempt < 8 && !chosen; attempt++) {
+    const int sgn = attempt % 2 == 0 ? side : -side;
+    const double step = attempt / 2;
+    const double d = minClear + 0.2 + step * 0.30;
+    if (d > maxClear) continue;
+    const double cx = tr.x + nx * sgn * d;
+    const double cz = tr.z + nz * sgn * d;
+    if (!roadAt(cx, cz) && candidate(cx, cz, tx, tz, ty)) chosen = true;
+  }
+  if (!chosen) {
+    for (int attempt = 0; attempt < 4 && !chosen; attempt++) {
+      const int sgn = attempt % 2 == 0 ? side : -side;
+      const double d = minClear + 0.25 + (attempt / 2) * 0.45;
+      const double cx = tr.x + nx * sgn * d;
+      const double cz = tr.z + nz * sgn * d;
+      if (candidate(cx, cz, tx, tz, ty)) chosen = true;
+    }
+  }
+  // Keep path entirely on the lateral exit line until clear of tracks, then planAlong resumes.
+  p.railResume = true;
+  startLateralExit(p, tx, ty, tz);
+}
+
 void Crowd::registerAt(Person& p) {
   p.registered = true;
   p.crossing = p.xCross;
@@ -1723,6 +1907,7 @@ void Crowd::crossed(Person& p) {
 double Crowd::pace(Person& p) {
   double v = p.v0 * (1 + 0.25 * rain);
   if (hour < 6 || hour >= 22) v *= 1.06;
+  if (p.railResume) v *= 1.4;  // step briskly off tram/rail corridors
   if (p.mode == MODE::CROSS) v *= 1.12 * p.hurryX;
   // children: now a few quick steps, now slower
   if (p.age == AGE::CHILD) v *= 1 + 0.35 * std::max(0.0, std::sin(time * 0.9 + p.id * 1.7));
@@ -1767,13 +1952,14 @@ void Crowd::spread(Person& p) {
   const double y = p.path[k + 1];
   double x = p.path[k];
   double z = p.path[k + 2];
-  for (int pass = 0; pass < 2; pass++) {
+  for (int pass = 0; pass < 5; pass++) {
+    bool moved = false;
     for (Person* q : all) {
       if (q == &p || q->mode != MODE::KERB) continue;
       const double dx = x - q->sx;
       const double dz = z - q->sz;
       const double d = len(dx, dz);
-      if (d >= 0.6) continue;
+      if (d >= 0.62) continue;
       // (along the kerb is across the way over: (−az, ax)) – beside them that way, or the other, where it is pavement still
       const double alongK = dx * -p.az + dz * p.ax;
       const double sgn = alongK >= 0 ? 1 : -1;
@@ -1783,9 +1969,11 @@ void Crowd::spread(Person& p) {
         if (world.surfaceAt(nx, nz, y + 1, hit) && hit.zone == 0) continue;
         x = nx;
         z = nz;
+        moved = true;
         break;
       }
     }
+    if (!moved) break;
   }
   p.path[k] = x;
   p.path[k + 2] = z;
@@ -1920,7 +2108,8 @@ void Crowd::follow(Person& f, double dt) {
   const double dz = tz - f.z;
   const double d = len(dx, dz);
   // When a follower ends up slightly ahead of their trailing single-file slot, pause and let the leader pass instead of spinning 180 deg backwards.
-  const bool aheadOfSlot = L.mode == MODE::WALK && d < 2.2 && (dx * fx + dz * fz) < -0.05;
+  bool aheadOfSlot = L.mode == MODE::WALK && d < 2.2 && (dx * fx + dz * fz) < -0.05;
+  if (aheadOfSlot && f.modeT > 0.45 && L.speed > 0.25) aheadOfSlot = false;
   const double vmax = std::max(L.speed, 0.4) * (d > 1.5 ? 1.5 : 1.15) + 0.2;
   double stepL = aheadOfSlot ? 0.0 : std::min(d, vmax * dt);
   const double wantYaw = d > 0.15 ? std::atan2(-dx, -dz) : L.yaw;
@@ -2033,9 +2222,9 @@ void Crowd::avoid(Person& p) {
     if (first >= p.dmin && first <= p.dmax) want = first;
     else if (second >= p.dmin && second <= p.dmax) want = second;
     else {
-      // no room to pass: behind them, at their pace – or wait
+      // no room to pass: behind them, at their pace – or wait (deadlock breaker in avoid() takes over after ~1.5 s)
       want = clamp(p.dodge, p.dmin, p.dmax);
-      slow = ahead > 0 && qv > 0.3 ? clamp(qv / v, 0.2, 1) : ahead > 0 ? 0 : 1;
+      slow = ahead > 0 && qv > 0.3 ? clamp(qv / v, 0.2, 1) : ahead > 0 ? 0.15 : 1;
     }
   };
   // the people near
@@ -2091,6 +2280,16 @@ void Crowd::avoid(Person& p) {
       return;
     }
   }
+  // When a stationary person/car blocks the narrow sidewalk and no lateral lane is free, break the
+  // gridlock promptly by spreading aside and briefly ghosting past instead of freezing indefinitely.
+  if (slow < 0.5 && found) {
+    // Try to step onto a wider available side lane before yielding in place.
+    const double alt = p.passSide >= 0 ? p.dmax : p.dmin;
+    if (std::abs(alt - want) > 0.15 && !inWay(p, clamp(want + p.passSide * 0.55, p.dmin, p.dmax))) {
+      want = clamp(want + p.passSide * 0.55, p.dmin, p.dmax);
+      slow = std::max(slow, static_cast<double>(0.35));
+    }
+  }
   // posts, walls, a vehicle standing on the pavement: a little aside, where it is free
   if (time > p.ghost && inWay(p, want)) {
     double free = std::nan("");
@@ -2105,23 +2304,37 @@ void Crowd::avoid(Person& p) {
     if (std::isnan(free)) {
       slow = std::min(slow, 0.25);
       p.stuck += THINK;
+      p.yieldT += THINK;
       // (stuck: through it after all, rather than stand there for ever)
-      if (p.stuck > 2.5) {
-        p.ghost = time + 4;
+      if (p.stuck > 1.1 || p.yieldT > 1.2) {
+        p.ghost = time + 2.2 + (p.id % 3) * 0.2;
+        p.yieldT = 0;
         p.stuck = 0;
+        slow = 1;
+        want = clamp(p.passSide * 0.45, p.dmin, p.dmax);
       }
     } else {
       want = free;
       p.stuck = 0;
+      p.yieldT = 0;
     }
-  } else if (slow > 0.5) p.stuck = 0;
-  else {
+  } else if (slow > 0.5) {
+    p.stuck = 0;
+    p.yieldT = 0;
+  } else {
     p.stuck += THINK;
-    if (p.stuck > 6) {
-      // waited behind somebody long enough: past them, however close
-      p.ghost = time + 3;
+    p.yieldT += THINK;
+    // Waited behind a stationary obstacle/pedestrian long enough: deterministically yield/pass instead of
+    // oscillating or deadlocking head-on in narrow pavement corridors.
+    if (p.stuck > 1.35 || p.yieldT > 1.6) {
+      p.ghost = time + 2.0 + (p.id % 3) * 0.25;
       slow = 1;
       p.stuck = 0;
+      p.yieldT = 0;
+      want = clamp(p.passSide * 0.5, p.dmin, p.dmax);
+    } else if (p.yieldT > 0.75) {
+      // Spread naturally: take a lateral step to break symmetry.
+      want = clamp(p.passSide * 0.55, p.dmin, p.dmax);
     }
   }
   p.dodgeTo = want;

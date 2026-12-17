@@ -5,6 +5,8 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <sstream>
+#include <unordered_map>
 
 #include "core/geom.h"
 #include "engine/geometries.h"
@@ -42,6 +44,55 @@ bool layoutClose(const CabinLayout& a, const CabinLayout& b) {
          vecClose(a.dualWheelHub, b.dualWheelHub) && vecClose(a.dualPedals, b.dualPedals) && a.isTram == b.isTram &&
          a.isPlane == b.isPlane;
 }
+
+/** Stable signature of a layout (used to remember which vehicle class produced it). */
+std::string layoutSignature(const CabinLayout& L) {
+  std::ostringstream os;
+  os.precision(4);
+  os << L.driverSeat.x << "," << L.driverSeat.y << "," << L.driverSeat.z << ";"
+     << L.wheelHub.x << "," << L.wheelHub.y << "," << L.wheelHub.z << ";"
+     << L.pedals.x << "," << L.pedals.y << "," << L.pedals.z << ";"
+     << L.wheelRadius << "," << L.wheelTilt << ";"
+     << static_cast<int>(L.hasDualControls) << static_cast<int>(L.isTram) << static_cast<int>(L.isPlane);
+  return os.str();
+}
+
+std::unordered_map<std::string, std::string>& layoutKinds() {
+  static auto* m = new std::unordered_map<std::string, std::string>();
+  return *m;
+}
+
+std::string layoutKindOf(const CabinLayout& L) {
+  auto& m = layoutKinds();
+  const auto it = m.find(layoutSignature(L));
+  if (it != m.end()) return it->second;
+  if (L.isPlane) return "plane";
+  if (L.isTram) return "tram";
+  return "";
+}
+
+/** Cabin floor height in model coordinates for a vehicle class/layout. */
+double floorYForKind(const std::string& kind, const CabinLayout& L) {
+  std::string k = lowerAscii(kind);
+  if (L.isPlane || k == "plane") return -0.42;
+  if (L.isTram || k == "tram") return 0.95;
+  if (k == "car" || k == "van" || k == "offroad") return 0.295;
+  if (k == "bus") return 0.32;
+  if (k == "minibus") return 0.36;
+  if (k == "tractor") return 1.3;
+  if (k == "trucklight" || k == "truck" || k == "truckheavy") return 0.95;
+  if (k == "semi") return 1.1;
+  if (k == "mobilecrane" || k == "loadercrane" || k == "crane") return 0.95;
+  if (k == "towercrane") return L.driverSeat.y - 0.88;
+  if (k == "forklift") return 0.25;
+  // Fallback by seat height when layout came from a direct CabinLayout construction.
+  if (L.driverSeat.y < 0.75) return 0.295;
+  if (L.driverSeat.y < 1.25) return 0.36;
+  if (L.driverSeat.y < 1.6) return 0.32;
+  if (L.driverSeat.y < 2.05) return 0.95;
+  return 1.1;
+}
+
 
 TexturePtr checklistTexture() {
   static TexturePtr tex;
@@ -109,10 +160,12 @@ CabinLayout cabinLayoutFor(const std::string& modelKind, const Vector3& driverEy
     L.wheelTilt = 0.0;
     L.shifter.set(0.0, ey - 0.34, ez - 0.42);        // central throttle quadrant
   }
+  layoutKinds()[layoutSignature(L)] = lowerAscii(modelKind);
   return L;
 }
 
 CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& wheelHub, double wheelRadius, double wheelTilt) {
+  const std::string kind = layoutKindOf(base);
   CabinLayout L = base;
   // Anchor steering wheel, driver posture, shifter, pedals, and mirrored dual controls to the GLB with millimeter precision.
   L.wheelHub.copy(wheelHub);
@@ -127,8 +180,12 @@ CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& whee
   L.examinerSeat.set(-wheelHub.x * 0.92, L.driverSeat.y + 0.02, L.driverSeat.z + 0.82);
   L.dualWheelHub.set(-wheelHub.x, wheelHub.y, wheelHub.z);
   L.dualPedals.set(-wheelHub.x, L.pedals.y, L.pedals.z);
+  layoutKinds()[layoutSignature(L)] = kind;
   return L;
 }
+
+/** Cabin floor height (model coordinates) for a layout produced by cabinLayoutFor / cabinLayoutWithSteering. */
+double cabinFloorY(const CabinLayout& layout) { return floorYForKind(layoutKindOf(layout), layout); }
 
 CabinCrew::CabinCrew(const CabinLayout& layout) : layout_(layout) {
   root->name = "cabin:crew";
@@ -610,66 +667,105 @@ void CabinCrew::syncDriverAnatomicalHands() {
 
 void CabinCrew::solveArmIK(ArmRig& arm, const Vector3& targetInTorso, const Vector3& poleHint, double forearmRollRad) {
   if (!arm.shoulder || !arm.elbow) return;
-  // Analytic 2-bone arm IK in torso-local coordinates (upper arm and forearm point along -Y at rest).
-  const Vector3 d(targetInTorso.x - arm.shoulderOffset.x, targetInTorso.y - arm.shoulderOffset.y, targetInTorso.z - arm.shoulderOffset.z);
-  const double L1 = arm.upperLen, L2 = arm.lowerLen;
-  const double distRaw = d.length();
-  const double dist = std::clamp(distRaw, std::abs(L1 - L2) + 0.015, L1 + L2 - 0.006);
-  const Vector3 dir = distRaw > 1e-5 ? Vector3(d.x / distRaw, d.y / distRaw, d.z / distRaw) : Vector3(0, -1, 0);
+  // Analytical 2-bone IK in torso-local coordinates (upper arm and forearm point along -Y at rest).
+  // `solveOnce` solves for a wrist target; anatomical cockpit hands (lowerLen ~0.335) have their
+  // rim grip center offset from the elbow along the forearm local axis (gripLocal), so we iterate
+  // the wrist target by the residual error to land the actual grip center on the steering rim.
+  const auto solveOnce = [&](const Vector3& target) {
+    const double L1 = arm.upperLen, L2 = arm.lowerLen;
+    // Natural clavicle protraction: if the rim point is slightly beyond the fixed shoulder pivot's
+    // reach, translate the shoulder forward along the reach direction by up to 6 cm.
+    Vector3 shoulderPos = arm.shoulderOffset;
+    Vector3 d(target.x - shoulderPos.x, target.y - shoulderPos.y, target.z - shoulderPos.z);
+    double distRaw = d.length();
+    const double maxReach = L1 + L2 - 0.006;
+    if (distRaw > maxReach && distRaw > 1e-5) {
+      const double shift = std::clamp(distRaw - maxReach, 0.0, 0.06);
+      shoulderPos.x += d.x / distRaw * shift;
+      shoulderPos.y += d.y / distRaw * shift;
+      shoulderPos.z += d.z / distRaw * shift;
+      d.set(target.x - shoulderPos.x, target.y - shoulderPos.y, target.z - shoulderPos.z);
+      distRaw = d.length();
+    }
+    arm.shoulder->position.copy(shoulderPos);
+    const double dist = std::clamp(distRaw, std::abs(L1 - L2) + 0.015, L1 + L2 - 0.006);
+    const Vector3 dir = distRaw > 1e-5 ? Vector3(d.x / distRaw, d.y / distRaw, d.z / distRaw) : Vector3(0, -1, 0);
 
-  // Law of cosines for shoulder angle alpha and elbow bend elbowBend
-  const double cosAlpha = std::clamp((L1 * L1 + dist * dist - L2 * L2) / (2.0 * L1 * dist), -1.0, 1.0);
-  const double alpha = std::acos(cosAlpha);
-  const double cosBeta = std::clamp((L1 * L1 + L2 * L2 - dist * dist) / (2.0 * L1 * L2), -1.0, 1.0);
-  const double elbowBend = PI - std::acos(cosBeta);
+    // Law of cosines for shoulder angle alpha and elbow bend elbowBend
+    const double cosAlpha = std::clamp((L1 * L1 + dist * dist - L2 * L2) / (2.0 * L1 * dist), -1.0, 1.0);
+    const double alpha = std::acos(cosAlpha);
+    const double cosBeta = std::clamp((L1 * L1 + L2 * L2 - dist * dist) / (2.0 * L1 * L2), -1.0, 1.0);
+    const double elbowBend = PI - std::acos(cosBeta);
 
-  // Bend plane oriented toward poleHint
-  Vector3 projPole = poleHint;
-  const double dotP = projPole.dot(dir);
-  projPole.x -= dir.x * dotP;
-  projPole.y -= dir.y * dotP;
-  projPole.z -= dir.z * dotP;
-  const double pl = projPole.length();
-  if (pl > 1e-5) {
-    projPole.x /= pl;
-    projPole.y /= pl;
-    projPole.z /= pl;
-  } else {
-    projPole.set(0, -1, 0);
+    // Bend plane oriented toward poleHint
+    Vector3 projPole = poleHint;
+    const double dotP = projPole.dot(dir);
+    projPole.x -= dir.x * dotP;
+    projPole.y -= dir.y * dotP;
+    projPole.z -= dir.z * dotP;
+    const double pl = projPole.length();
+    if (pl > 1e-5) {
+      projPole.x /= pl;
+      projPole.y /= pl;
+      projPole.z /= pl;
+    } else {
+      projPole.set(0, -1, 0);
+    }
+
+    // Upper-arm bone direction from shoulder to elbow
+    const Vector3 uDir(dir.x * std::cos(alpha) + projPole.x * std::sin(alpha),
+                       dir.y * std::cos(alpha) + projPole.y * std::sin(alpha),
+                       dir.z * std::cos(alpha) + projPole.z * std::sin(alpha));
+
+    // Orthonormal basis: local -Y matches uDir, local +X is the elbow bend axis
+    Vector3 yAxis(-uDir.x, -uDir.y, -uDir.z);
+    Vector3 xAxis = projPole.clone().cross(uDir);
+    if (xAxis.lengthSq() < 1e-6) xAxis.set(1, 0, 0);
+    else xAxis.normalize();
+    Vector3 zAxis = xAxis.clone().cross(yAxis).normalize();
+
+    Matrix4 m;
+    auto& e = m.elements;
+    e[0] = xAxis.x; e[4] = yAxis.x; e[8] = zAxis.x; e[12] = 0;
+    e[1] = xAxis.y; e[5] = yAxis.y; e[9] = zAxis.y; e[13] = 0;
+    e[2] = xAxis.z; e[6] = yAxis.z; e[10] = zAxis.z; e[14] = 0;
+    e[3] = 0;       e[7] = 0;       e[11] = 0;      e[15] = 1;
+    Quaternion qShoulder;
+    qShoulder.setFromRotationMatrix(m);
+    arm.shoulder->quaternion.copy(arm.shoulderBaseQuat).multiply(qShoulder);
+
+    // Bend elbow around local +X toward the target (+elbowBend directs the forearm toward local -Z, straight at the target!),
+    // then apply optional longitudinal forearm pronation/supination roll around local Y.
+    Quaternion qElbow;
+    qElbow.setFromAxisAngle(Vector3(1, 0, 0), +elbowBend);
+    if (std::abs(forearmRollRad) > 1e-4) {
+      Quaternion qRoll;
+      qRoll.setFromAxisAngle(Vector3(0, 1, 0), forearmRollRad);
+      qElbow.multiply(qRoll);
+    }
+    arm.elbow->quaternion.copy(arm.elbowBaseQuat).multiply(qElbow);
+  };
+
+  Vector3 wristTarget = targetInTorso;
+  const bool anatomicalHand = arm.lowerLen > 0.30;
+  // Grip center of driver_hand_l/r.glb in Forearm (elbow) local space: x=+/-0.023, y=-0.339, z=+0.001.
+  const Vector3 gripLocal(arm.shoulderOffset.x < 0.0 ? 0.023 : -0.023, -0.339, 0.001);
+  for (int iter = 0; iter < 40; iter++) {
+    solveOnce(wristTarget);
+    if (!anatomicalHand) break;
+    const Quaternion qShoulder = arm.shoulder->quaternion;
+    const Quaternion qFore = Quaternion().copy(qShoulder).multiply(arm.elbow->quaternion);
+    Vector3 elbowPos = arm.elbow->position.clone().applyQuaternion(qShoulder);
+    Vector3 grip = gripLocal.clone().applyQuaternion(qFore);
+    grip.x += arm.shoulder->position.x + elbowPos.x;
+    grip.y += arm.shoulder->position.y + elbowPos.y;
+    grip.z += arm.shoulder->position.z + elbowPos.z;
+    const Vector3 err(targetInTorso.x - grip.x, targetInTorso.y - grip.y, targetInTorso.z - grip.z);
+    if (err.lengthSq() < 1e-10) break;
+    wristTarget.x += err.x * 0.65;
+    wristTarget.y += err.y * 0.65;
+    wristTarget.z += err.z * 0.65;
   }
-
-  // Upper-arm bone direction from shoulder to elbow
-  const Vector3 uDir(dir.x * std::cos(alpha) + projPole.x * std::sin(alpha),
-                     dir.y * std::cos(alpha) + projPole.y * std::sin(alpha),
-                     dir.z * std::cos(alpha) + projPole.z * std::sin(alpha));
-
-  // Orthonormal basis: local -Y matches uDir, local +X is the elbow bend axis
-  Vector3 yAxis(-uDir.x, -uDir.y, -uDir.z);
-  Vector3 xAxis = projPole.clone().cross(uDir);
-  if (xAxis.lengthSq() < 1e-6) xAxis.set(1, 0, 0);
-  else xAxis.normalize();
-  Vector3 zAxis = xAxis.clone().cross(yAxis).normalize();
-
-  Matrix4 m;
-  auto& e = m.elements;
-  e[0] = xAxis.x; e[4] = yAxis.x; e[8] = zAxis.x; e[12] = 0;
-  e[1] = xAxis.y; e[5] = yAxis.y; e[9] = zAxis.y; e[13] = 0;
-  e[2] = xAxis.z; e[6] = yAxis.z; e[10] = zAxis.z; e[14] = 0;
-  e[3] = 0;       e[7] = 0;       e[11] = 0;      e[15] = 1;
-  Quaternion qShoulder;
-  qShoulder.setFromRotationMatrix(m);
-  arm.shoulder->quaternion.copy(arm.shoulderBaseQuat).multiply(qShoulder);
-
-  // Bend elbow around local +X toward the target (+elbowBend directs the forearm toward local -Z, straight at the target!),
-  // then apply optional longitudinal forearm pronation/supination roll around local Y.
-  Quaternion qElbow;
-  qElbow.setFromAxisAngle(Vector3(1, 0, 0), +elbowBend);
-  if (std::abs(forearmRollRad) > 1e-4) {
-    Quaternion qRoll;
-    qRoll.setFromAxisAngle(Vector3(0, 1, 0), forearmRollRad);
-    qElbow.multiply(qRoll);
-  }
-  arm.elbow->quaternion.copy(arm.elbowBaseQuat).multiply(qElbow);
 }
 
 void CabinCrew::updateBeltStrap(const std::shared_ptr<Mesh>& strap, bool buckled, double buckleBlend, double sideSign, double yBase, double zFront) {
@@ -744,10 +840,110 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
   };
   const auto toGlbTorso = [](const Figure& fig, const Vector3& vehPt) -> Vector3 {
     const double invS = 1.0 / std::max(0.1, fig.expScale);
-    const Vector3 rel((vehPt.x - fig.group->position.x) * invS, (vehPt.y - fig.group->position.y) * invS - 0.125,
+    const double pelvisY = (fig.glbPelvis.ok() && fig.glbPelvis.g) ? fig.glbPelvis.g->position.y : 0.125;
+    const Vector3 rel((vehPt.x - fig.group->position.x) * invS, (vehPt.y - fig.group->position.y) * invS - pelvisY,
                       (vehPt.z - fig.group->position.z) * invS);
     const double c = std::cos(-0.18), sn = std::sin(-0.18);
     return Vector3(rel.x, rel.y * c - rel.z * sn, rel.y * sn + rel.z * c);
+  };
+
+  // Floor clamp limit (vehicle-local Y): shoes and lower legs must stay >= cabinFloorY + 0.03 m in every class.
+  const double floorLimit = cabinFloorY(layout_) + 0.03;
+  const auto meshMinY = [&](Object3D& node, const Matrix4& invRoot) -> double {
+    double minY = 1e9;
+    node.traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      Mesh& m = static_cast<Mesh&>(o);
+      if (!m.geometry) return;
+      Matrix4 rel;
+      rel.multiplyMatrices(invRoot, m.matrixWorld);
+      const AttrPtr pos = m.geometry->position();
+      if (pos && pos->count() > 0) {
+        for (size_t i = 0; i < pos->count(); i++) {
+          Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
+          p.applyMatrix4(rel);
+          if (p.y < minY) minY = p.y;
+        }
+        return;
+      }
+      if (!m.geometry->boundingBox) m.geometry->computeBoundingBox();
+      if (!m.geometry->boundingBox) return;
+      const Box3& bb = *m.geometry->boundingBox;
+      for (int c = 0; c < 8; c++) {
+        Vector3 p((c & 1) ? bb.max.x : bb.min.x, (c & 2) ? bb.max.y : bb.min.y, (c & 4) ? bb.max.z : bb.min.z);
+        p.applyMatrix4(rel);
+        if (p.y < minY) minY = p.y;
+      }
+    });
+    return minY;
+  };
+  const auto liftFootInParent = [&](const std::shared_ptr<Group>& foot, double err) {
+    if (!foot || !foot->parent || err <= 0.0005) return;
+    Vector3 pScale;
+    Quaternion pQuat;
+    foot->parent->getWorldQuaternion(pQuat);
+    foot->parent->getWorldScale(pScale);
+    const Matrix4 invRot = Matrix4().makeRotationFromQuaternion(pQuat).invert();
+    const Vector3 localUp = Vector3(0.0, err, 0.0).applyMatrix4(invRot);
+    const double s = 1.0 / std::max(0.05, std::abs(pScale.y));
+    foot->position.x += localUp.x * s;
+    foot->position.y += localUp.y * s;
+    foot->position.z += localUp.z * s;
+  };
+  const auto clampGlbLeg = [&](const GlbPivot& shin, const GlbPivot& foot) {
+    if (!shin.ok() || !foot.ok()) return;
+    foot.g->position.copy(foot.basePos);
+    // Track the lowest vertex Y among both shin and foot; if folding reaches a minimum, stop
+    // instead of over-rotating past the optimal knee bend.
+    double bestMinY = -1e9;
+    for (int it = 0; it < 18; it++) {
+      root->updateMatrixWorld(true);
+      const Matrix4 inv = root->matrixWorld.clone().invert();
+      const double minY = std::min(meshMinY(*shin.g, inv), meshMinY(*foot.g, inv));
+      const double err = floorLimit - minY;
+      if (err <= 0.001) return;
+      if (minY < bestMinY - 1e-4 && it > 2) break;
+      bestMinY = minY;
+      const double step = std::clamp(err / 0.45, 0.015, 0.22);
+      Quaternion qShin, qFoot;
+      qShin.setFromAxisAngle(Vector3(1, 0, 0), step);
+      shin.g->quaternion.multiply(qShin);
+      qFoot.setFromAxisAngle(Vector3(1, 0, 0), -step * 0.75);
+      foot.g->quaternion.multiply(qFoot);
+    }
+    root->updateMatrixWorld(true);
+    const Matrix4 inv = root->matrixWorld.clone().invert();
+    const double minY = std::min(meshMinY(*shin.g, inv), meshMinY(*foot.g, inv));
+    if (minY < floorLimit - 0.001) liftFootInParent(foot.g, floorLimit - minY);
+  };
+  const auto clampProcLeg = [&](const std::shared_ptr<Group>& knee, const std::shared_ptr<Group>& foot) {
+    if (!knee || !foot) return;
+    foot->position.set(0.0, -0.40, 0.0);
+    for (int it = 0; it < 14; it++) {
+      root->updateMatrixWorld(true);
+      const Matrix4 inv = root->matrixWorld.clone().invert();
+      const double minY = std::min(meshMinY(*knee, inv), meshMinY(*foot, inv));
+      const double err = floorLimit - minY;
+      if (err <= 0.001) break;
+      // Positive knee rotation folds the shin forward and lifts the shoe.
+      knee->rotation.x += std::clamp(err / 0.30, 0.03, 0.40);
+    }
+    root->updateMatrixWorld(true);
+    const Matrix4 inv = root->matrixWorld.clone().invert();
+    const double minY = std::min(meshMinY(*knee, inv), meshMinY(*foot, inv));
+    if (minY < floorLimit - 0.001) liftFootInParent(foot, floorLimit - minY);
+  };
+
+  const auto clampFigureFloor = [&](Figure& fig) {
+    if (!fig.expLoaded || !fig.expGroup || !fig.glbPelvis.ok()) return;
+    root->updateMatrixWorld(true);
+    const Matrix4 inv = root->matrixWorld.clone().invert();
+    const double minY = meshMinY(*fig.expGroup, inv);
+    if (minY < floorLimit - 0.0005) {
+      const double scale = std::max(0.1, fig.expScale);
+      fig.glbPelvis.g->position.y += (floorLimit - minY) / scale;
+      root->updateMatrixWorld(true);
+    }
   };
 
   // 2. Animated 3D driver
@@ -817,8 +1013,6 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       driver_.glbTorso.setRot(0.18, 0.0, 0.0);
       driver_.glbHead.setRot(headPitch, headYaw, 0.0);
       updateBeltStrap(driver_.expBeltStrap, s.seatbelt, beltBlend, 1.0, 0.26, -0.138);
-      solveArmIK(driver_.glbArmL, toGlbTorso(driver_, targetL), Vector3(-0.65, -0.60, 0.35), layout_.isTram ? 0.0 : +0.35);
-      solveArmIK(driver_.glbArmR, toGlbTorso(driver_, targetR), Vector3(0.65, -0.60, 0.35), layout_.isTram ? 0.0 : -0.35);
       // Position GLB driver legs on the pedals (at rest thigh and shin point down along -Y)
       driver_.glbThighL.setRot(1.42 + cl * 0.07, 0.05, -0.07);
       driver_.glbShinL.setRot(-1.10 - cl * 0.10, 0.0, 0.0);
@@ -826,6 +1020,11 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       driver_.glbThighR.setRot(1.42 + pedalAmt * 0.06, lateralFoot, 0.07);
       driver_.glbShinR.setRot(-1.12 - pedalAmt * 0.08, 0.0, 0.0);
       driver_.glbFootR.setRot(-0.18 - pedalAmt * 0.34, 0.0, 0.0);
+      clampGlbLeg(driver_.glbShinL, driver_.glbFootL);
+      clampGlbLeg(driver_.glbShinR, driver_.glbFootR);
+      clampFigureFloor(driver_);
+      solveArmIK(driver_.glbArmL, toGlbTorso(driver_, targetL), Vector3(-0.65, -0.60, 0.35), layout_.isTram ? 0.0 : +0.35);
+      solveArmIK(driver_.glbArmR, toGlbTorso(driver_, targetR), Vector3(0.65, -0.60, 0.35), layout_.isTram ? 0.0 : -0.35);
     } else {
       driver_.head->rotation.set(headPitch, headYaw, 0, Euler::YXZ);
       updateBeltStrap(driver_.beltStrap, s.seatbelt, beltBlend, 1.0, 0.23, -0.108);
@@ -837,6 +1036,8 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       driver_.legR.hip->rotation.set(0.10 + pedalAmt * 0.06, lateralFoot, 0, Euler::YXZ);
       driver_.legR.knee->rotation.x = 0.26 - pedalAmt * 0.10;
       driver_.legR.foot->rotation.x = -0.12 - pedalAmt * 0.36;
+      clampProcLeg(driver_.legL.knee, driver_.legL.foot);
+      clampProcLeg(driver_.legR.knee, driver_.legR.foot);
     }
   } else {
     if (driver_.head) driver_.head->visible = false;
@@ -860,14 +1061,17 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       instructor_.glbTorso.setRot(0.18, 0.0, 0.0);
       instructor_.glbHead.setRot(headPitch, scan, 0.0);
       updateBeltStrap(instructor_.expBeltStrap, true, 1.0, -1.0, 0.26, -0.138);
-      solveArmIK(instructor_.glbArmL, toGlbTorso(instructor_, iHandL), Vector3(-0.6, -0.7, 0.3));
-      solveArmIK(instructor_.glbArmR, toGlbTorso(instructor_, iHandR), Vector3(0.6, -0.7, 0.3));
       instructor_.glbThighL.setRot(1.42, 0.04, -0.06);
       instructor_.glbShinL.setRot(-1.12 - cl * 0.08, 0.0, 0.0);
       instructor_.glbFootL.setRot(-0.18 - cl * 0.28, 0.0, 0.0);
       instructor_.glbThighR.setRot(1.42, br > 0.1 ? 0.08 : -0.05, 0.06);
       instructor_.glbShinR.setRot(-1.12 - br * 0.08, 0.0, 0.0);
       instructor_.glbFootR.setRot(-0.18 - br * 0.30, 0.0, 0.0);
+      clampGlbLeg(instructor_.glbShinL, instructor_.glbFootL);
+      clampGlbLeg(instructor_.glbShinR, instructor_.glbFootR);
+      clampFigureFloor(instructor_);
+      solveArmIK(instructor_.glbArmL, toGlbTorso(instructor_, iHandL), Vector3(-0.6, -0.7, 0.3));
+      solveArmIK(instructor_.glbArmR, toGlbTorso(instructor_, iHandR), Vector3(0.6, -0.7, 0.3));
     } else {
       instructor_.head->rotation.set(headPitch, scan, 0, Euler::YXZ);
       updateBeltStrap(instructor_.beltStrap, true, 1.0, -1.0, 0.23, -0.108);
@@ -879,6 +1083,8 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       instructor_.legR.hip->rotation.set(0.10, br > 0.1 ? 0.10 : -0.06, 0, Euler::YXZ);
       instructor_.legR.knee->rotation.x = 0.26 - br * 0.10;
       instructor_.legR.foot->rotation.x = -0.12 - br * 0.32;
+      clampProcLeg(instructor_.legL.knee, instructor_.legL.foot);
+      clampProcLeg(instructor_.legR.knee, instructor_.legR.foot);
     }
   }
 
@@ -901,14 +1107,17 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       examiner_.glbTorso.setRot(0.16, 0.0, 0.0);
       examiner_.glbHead.setRot(headPitch, headYaw, 0.0);
       updateBeltStrap(examiner_.expBeltStrap, true, 1.0, -1.0, 0.26, -0.138);
-      solveArmIK(examiner_.glbArmL, toGlbTorso(examiner_, holdClip), Vector3(-0.6, -0.7, 0.3));
-      solveArmIK(examiner_.glbArmR, toGlbTorso(examiner_, penTip), Vector3(0.6, -0.7, 0.3));
       examiner_.glbThighL.setRot(1.38, 0.02, -0.05);
       examiner_.glbShinL.setRot(-1.24, 0.0, 0.0);
       examiner_.glbFootL.setRot(-0.12, 0.0, 0.0);
       examiner_.glbThighR.setRot(1.38, -0.02, 0.05);
       examiner_.glbShinR.setRot(-1.24, 0.0, 0.0);
       examiner_.glbFootR.setRot(-0.12, 0.0, 0.0);
+      clampGlbLeg(examiner_.glbShinL, examiner_.glbFootL);
+      clampGlbLeg(examiner_.glbShinR, examiner_.glbFootR);
+      clampFigureFloor(examiner_);
+      solveArmIK(examiner_.glbArmL, toGlbTorso(examiner_, holdClip), Vector3(-0.6, -0.7, 0.3));
+      solveArmIK(examiner_.glbArmR, toGlbTorso(examiner_, penTip), Vector3(0.6, -0.7, 0.3));
     } else {
       examiner_.head->rotation.set(headPitch, headYaw, 0, Euler::YXZ);
       updateBeltStrap(examiner_.beltStrap, true, 1.0, -1.0, 0.23, -0.108);
@@ -918,6 +1127,8 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
       examiner_.legL.knee->rotation.x = 0.22;
       examiner_.legR.hip->rotation.set(0.08, -0.02, 0, Euler::YXZ);
       examiner_.legR.knee->rotation.x = 0.22;
+      clampProcLeg(examiner_.legL.knee, examiner_.legL.foot);
+      clampProcLeg(examiner_.legR.knee, examiner_.legR.foot);
     }
   }
 }

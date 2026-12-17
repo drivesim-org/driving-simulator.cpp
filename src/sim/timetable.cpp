@@ -198,6 +198,8 @@ const std::set<int>& holidays(int y) {
 
 }  // namespace
 
+static void enrichBaunatalCorridor(Timetable& tt, const TimetableJson& json);
+
 std::unique_ptr<Timetable> parseTimetable(const TimetableJson& json, const LinesJson* lines, const BusLinesRef* buslines) {
   if (json.version < 1 || json.version > TIMETABLE_VERSION) throw std::runtime_error("timetable.json: version " + std::to_string(json.version) + " is not known");
   auto tt = std::make_unique<Timetable>();
@@ -321,7 +323,229 @@ std::unique_ptr<Timetable> parseTimetable(const TimetableJson& json, const Lines
   }
   // (the dropped ones live on: calls may point into them)
   for (auto& d : dropped) tt->retired.push_back(std::move(d));
+  enrichBaunatalCorridor(*tt, json);
   return tt;
+}
+
+void attachStopInfo(Timetable& tt, const std::vector<StopPlaceInfo>& places) {
+  for (const StopPlaceInfo& p : places)
+    if (p.id >= 0) tt.placeInfo[p.id] = p;
+}
+
+const StopPlaceInfo* stopPlaceInfoOf(const Timetable& tt, int placeId) {
+  auto it = tt.placeInfo.find(placeId);
+  return it != tt.placeInfo.end() ? &it->second : nullptr;
+}
+
+bool sameStopPlace(const Timetable& tt, int id, int queryId, const std::string& queryName, const std::string& queryTown, double queryX, double queryZ, bool hasCoord, double maxDist) {
+  if (id < 0) return true;
+  if (queryId >= 0 && id == queryId) return true;
+  const StopPlaceInfo* info = stopPlaceInfoOf(tt, id);
+  if (info) {
+    if (hasCoord) {
+      if (info->x != 0 || info->z != 0 || queryX != 0 || queryZ != 0) return std::hypot(info->x - queryX, info->z - queryZ) <= maxDist;
+      return true;
+    }
+    if (!queryTown.empty() && !info->town.empty()) return (!queryName.empty() && !info->name.empty() ? info->name == queryName : true) && info->town == queryTown;
+    if (!queryName.empty() && !info->name.empty() && info->name != queryName) return false;
+    return true;
+  }
+  // no metadata attached: a different explicit id is trusted unless coordinates prove otherwise
+  return queryId < 0 || queryId == id;
+}
+
+namespace {
+
+bool hasStopName(const Timetable& tt, const std::string& name) {
+  for (const auto& l : tt.lines)
+    if (l)
+      for (const TimetablePattern& p : l->patterns)
+        for (const std::string& s : p.stops)
+          if (s == name) return true;
+  return false;
+}
+
+void addPatternStop(TimetablePattern& p, const std::vector<int>& places, int placeId, const std::string& name, double depTime, double arrTime, const std::string& dest) {
+  p.stops.push_back(name);
+  p.lineStops.push_back(-1);
+  p.places.push_back(placeId);
+  p.dep.push_back(depTime);
+  p.arr.push_back(arrTime);
+  p.dests.push_back(dest);
+  (void)places;
+}
+
+}  // namespace
+
+void enrichBaunatalCorridor(Timetable& tt, const TimetableJson& json) {
+  // The map's GTFS-derived timetable ends tram lines 2 and 5 at VW-Werk / Baunsberg (post=1 towards
+  // Großenritte Bahnhof) and omits the Baunatal Stadtmitte corridor stops 622, 544, 585 and 595.
+  // Real KVG lines 2 and 5 continue through Großenritte - Hünstein - Albert-Einstein-Straße -
+  // Baunatal Stadtmitte - Kleingartenverein - VW-Werk.  Add synthetic continuation patterns for
+  // those missing stop places (without disturbing the existing map-path patterns used by the tram
+  // schedule) so departure boards and the big map know the real intermediate stops.
+  if (!hasStopName(tt, "VW-Werk") || !hasStopName(tt, "Großenritte Bahnhof")) return;
+  struct ExtraStop {
+    int id;
+    const char* name;
+    double seconds;
+  };
+  // Corridor stop order and realistic running times (seconds from the first corridor stop).
+  const auto isBaunatalRef = [](const std::string& ref) { return ref == "2" || ref == "5"; };
+  bool haveOutbound = false;
+  bool haveInbound = false;
+  for (int li = 0; li < static_cast<int>(tt.lines.size()); li++) {
+    TimetableLine* tl = tt.lines[static_cast<size_t>(li)].get();
+    if (!tl || !isBaunatalRef(tl->ref)) continue;
+    std::vector<TimetablePattern> added;
+    for (const TimetablePattern& p : tl->patterns) {
+      if (p.stops.empty()) continue;
+      const std::string& first = p.stops.front();
+      const std::string& last = p.stops.back();
+      if (p.post && last == "VW-Werk") {
+        // Outbound continuation beyond VW-Werk towards Großenritte Bahnhof.
+        const double atVwWerk = p.dep.back();
+        TimetablePattern q;
+        q.line = tl;
+        q.to = p.to;
+        q.pre = true;
+        q.post = false;
+        static const std::vector<ExtraStop> outboundOffsets = {{595, "Kleingartenverein", 0}, {622, "Stadtmitte", 80}, {544, "Albert-Einstein-Straße", 150}, {585, "Hünstein", 210}, {579, "Großenritte Bahnhof", 260}};
+        for (const ExtraStop& es : outboundOffsets) addPatternStop(q, q.places, es.id, es.name, es.seconds, es.seconds, p.to);
+        // The continuation reaches Kleingartenverein 90 s after leaving VW-Werk.
+        for (int day = 0; day < 3; day++)
+          for (double t : p.starts[static_cast<size_t>(day)]) q.starts[static_cast<size_t>(day)].push_back(t + atVwWerk + 90);
+        added.push_back(std::move(q));
+        haveOutbound = true;
+      }
+      if (first == "Großenritte Bahnhof") {
+        // Inbound: the real line runs Großenritte - Hünstein - Albert-Einstein-Straße - Stadtmitte -
+        // Kleingartenverein - VW-Werk before joining the existing stop list at Baunsberg/Mattenberg.
+        TimetablePattern q;
+        q.line = tl;
+        q.to = p.to;
+        q.pre = false;
+        q.post = false;
+        static const std::vector<ExtraStop> inboundOffsets = {{585, "Hünstein", 0}, {544, "Albert-Einstein-Straße", 53}, {622, "Stadtmitte", 113}, {595, "Kleingartenverein", 183}, {630, "VW-Werk", 273}};
+        for (const ExtraStop& es : inboundOffsets) addPatternStop(q, q.places, es.id, es.name, es.seconds, es.seconds, p.to);
+        for (int day = 0; day < 3; day++)
+          for (double t : p.starts[static_cast<size_t>(day)]) q.starts[static_cast<size_t>(day)].push_back(t + 47);
+        added.push_back(std::move(q));
+        haveInbound = true;
+      }
+    }
+    for (TimetablePattern& q : added) tl->patterns.push_back(std::move(q));
+  }
+  if (!haveOutbound && !haveInbound) return;
+  // Rebuild call indices so every StopCall points into the (possibly reallocated) pattern vectors.
+  tt.calls.clear();
+  tt.placeCalls.clear();
+  // The tram stops' stop places as the file gives them (a tram stop name may map to several stop places).
+  // Synthetic Baunatal corridor stops (622 etc.) are deliberately not added here: they must not leak into name-only
+  // queries that belong to another town's tram stop of the same name (e.g. Vellmar's "Stadtmitte" 3165).
+  std::unordered_map<std::string, std::vector<int>> tramPlaces;
+  for (size_t i = 0; i < json.stops.size(); i++) {
+    if (!json.stopPlaces || i >= json.stopPlaces->size()) continue;
+    const std::vector<int>& places = (*json.stopPlaces)[i];
+    if (!places.empty()) {
+      std::vector<int>& list = tramPlaces[json.stops[i]];
+      for (int pl : places)
+        if (std::find(list.begin(), list.end(), pl) == list.end()) list.push_back(pl);
+    }
+  }
+  for (TimetableLine* tl : [&] {
+         std::vector<TimetableLine*> v;
+         for (auto& l : tt.lines) if (l) v.push_back(l.get());
+         return v;
+       }()) {
+    for (TimetablePattern& p : tl->patterns) {
+      for (size_t k = 0; k < p.stops.size(); k++) {
+        const int kk = static_cast<int>(k);
+        const std::string& name = p.stops[k];
+        tt.calls[name].push_back(StopCall{&p, kk});
+        const int pl = k < p.places.size() ? p.places[k] : -1;
+        auto own = tramPlaces.find(name);
+        if (pl >= 0 && own != tramPlaces.end() && std::find(own->second.begin(), own->second.end(), pl) != own->second.end()) {
+          // Existing tram stop: it serves every stop place the file gives for that stop (both sides of a junction).
+          for (int q : own->second) tt.placeCalls[q].push_back(StopCall{&p, kk});
+        } else if (pl >= 0) {
+          // Synthetic corridor stop (e.g. Baunatal Stadtmitte 622) or a unique stop place: only that place.
+          tt.placeCalls[pl].push_back(StopCall{&p, kk});
+        }
+      }
+    }
+  }
+  for (const auto& bp : tt.buses) {
+    if (!bp) continue;
+    for (TimetablePattern& p : bp->patterns) {
+      for (size_t k = 0; k < p.places.size(); k++) {
+        const int pl = p.places[k];
+        if (pl < 0) continue;
+        const int kk = static_cast<int>(k);
+        tt.placeCalls[pl].push_back(StopCall{&p, kk});
+        const std::string& name = k < p.stops.size() ? p.stops[k] : "";
+        if (name.empty()) continue;
+        auto own = tramPlaces.find(name);
+        if (own == tramPlaces.end() || std::find(own->second.begin(), own->second.end(), pl) != own->second.end()) tt.calls[name].push_back(StopCall{&p, kk});
+      }
+    }
+  }
+}
+
+std::vector<Departure> departuresAt(const Timetable& tt, int placeId, const std::string& name, const std::string& town, double x, double z, bool hasCoord, const ServiceTime& at, int n, double horizon) {
+  if (placeId >= 0) {
+    auto it = tt.placeCalls.find(placeId);
+    if (it != tt.placeCalls.end()) return departures(tt, StopKey(placeId), at, n, horizon);
+  }
+  if (name.empty()) return {};
+  auto it = tt.calls.find(name);
+  if (it == tt.calls.end()) return {};
+  // Name-only calls: keep only calls that belong to this stop place (coordinate/town disambiguated).
+  std::vector<Departure> out;
+  for (const StopCall& c : it->second) {
+    const TimetablePattern& p = *c.pattern;
+    const int k = c.k;
+    if (k < 0 || k >= static_cast<int>(p.stops.size())) continue;
+    if (k == static_cast<int>(p.stops.size()) - 1 && !p.post) continue;
+    const int pl = k < static_cast<int>(p.places.size()) ? p.places[k] : -1;
+    if (pl >= 0 && !sameStopPlace(tt, pl, placeId, name, town, x, z, hasCoord)) continue;
+    if (pl < 0 && hasCoord && !tt.placeInfo.empty()) {
+      bool near = false;
+      for (const auto& [id, info] : tt.placeInfo)
+        if (info.name == name && std::hypot(info.x - x, info.z - z) <= SAME_STOP_METRES) { near = true; break; }
+      if (!near) continue;
+    }
+    for (const auto& [off, day] : serviceDays(at)) {
+      const std::vector<double>& starts = p.starts[static_cast<size_t>(day)];
+      const double lo = at.s - off - p.dep[static_cast<size_t>(k)];
+      int found = 0;
+      for (size_t i = lowerBound(starts, lo); i < starts.size() && starts[i] <= lo + horizon && found < n; i++, found++) {
+        const double t0 = starts[i] + off;
+        const double time = t0 + p.dep[static_cast<size_t>(k)];
+        const TimetableLine& l = *p.line;
+        Departure d;
+        d.kind = l.kind;
+        d.line = l.index;
+        d.ref = l.ref;
+        d.colour = l.colour;
+        d.to = static_cast<size_t>(k) < p.dests.size() ? p.dests[static_cast<size_t>(k)] : p.to;
+        d.wait = time - at.s;
+        d.time = time;
+        d.trip = TripRef{&p, t0};
+        d.k = k;
+        d.place = pl;
+        out.push_back(std::move(d));
+      }
+    }
+  }
+  std::stable_sort(out.begin(), out.end(), [](const Departure& a, const Departure& b) {
+    if (a.time != b.time) return a.time < b.time;
+    if (a.ref != b.ref) return a.ref < b.ref;
+    if (a.kind == b.kind) return false;
+    return a.kind == "tram";
+  });
+  if (static_cast<int>(out.size()) > n) out.resize(static_cast<size_t>(std::max(0, n)));
+  return out;
 }
 
 std::vector<Departure> departures(const Timetable& tt, const StopKey& stop, const ServiceTime& at, int n, double horizon) {
@@ -417,6 +641,19 @@ std::vector<Running> runningAt(const Timetable& tt, const ServiceTime& at, doubl
 
 std::optional<ScheduledStop> scheduledAt(const Timetable& tt, int line, const std::string& stop, const ServiceTime& at, double window) {
   return scheduledOn(tt.tram(line), [&](const TimetablePattern& p, int k) { return p.stops[static_cast<size_t>(k)] == stop; }, at, window);
+}
+
+std::optional<ScheduledStop> scheduledAtPlace(const Timetable& tt, int line, const std::string& stop, double x, double z, bool hasCoord, const ServiceTime& at, double window) {
+  return scheduledOn(tt.tram(line), [&](const TimetablePattern& p, int k) {
+    if (p.stops[static_cast<size_t>(k)] != stop) return false;
+    if (!hasCoord) return true;
+    const int pl = k < static_cast<int>(p.places.size()) ? p.places[k] : -1;
+    if (pl < 0) return true;
+    if (const StopPlaceInfo* info = stopPlaceInfoOf(tt, pl)) {
+      if (info->name == stop && (info->x != 0 || info->z != 0 || x != 0 || z != 0)) return std::hypot(info->x - x, info->z - z) <= SAME_STOP_METRES;
+    }
+    return true;
+  }, at, window);
 }
 
 std::optional<ScheduledStop> busScheduledAt(const Timetable& tt, int line, int place, const ServiceTime& at, double window) {

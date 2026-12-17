@@ -10,6 +10,7 @@
 #include <unordered_map>
 
 #include "engine/geometries.h"
+#include "render/plate_editor.h"
 
 namespace fs {
 
@@ -558,6 +559,7 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
   const bool lodChanged = loaded_ && activeLod_ != wanted;
 
   if (loaded_ && !idChanged && !lodChanged && ver == seenVer_) {
+    plate::refreshPlateMeshes(*holder, false);
     holder->visible = true;
     return true;
   }
@@ -565,6 +567,7 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
   // If already loaded at exact desired LOD and same id, just keep it
   if (loaded_ && !idChanged && activeLod_ == wanted) {
     seenVer_ = ver;
+    plate::refreshPlateMeshes(*holder, false);
     holder->visible = true;
     return true;
   }
@@ -632,6 +635,8 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
   bindPivots();
   applyPaint();
   applyPersistentOverrides();
+  // Repair driver-facing license plate materials (remove PBR grey film/clearcoat) and apply live plate text.
+  plate::refreshPlateMeshes(*holder, true);
   buildId_++;
   return true;
 }

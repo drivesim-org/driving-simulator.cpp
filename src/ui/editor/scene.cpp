@@ -467,6 +467,23 @@ void SceneUi::scenesPart(const dom::El& into) {
       again();
     }
   }));
+  // 1-click film preset: 3.5-minute one-take 6-DOF FPV acrobatic drone film across the red zone
+  into.append(iconButton("ed-wide ed-check ed-c26-scene-preset-fpv", "movie", "Baunatal FPV Drone Film", "6-DOF One-Take FPV Drone Tour", [this] {
+    Json doc;
+    Scene s;
+    std::vector<SavedView> vs;
+    std::vector<CamPath> ps;
+    if (Json::parse(baunatalFpvDroneMoviePreset(), doc) && readSceneDocument(doc, s, vs, ps)) {
+      s.id.clear();
+      s.p.clear();
+      sceneId = saveScene(*host.editor, std::move(s));
+      previewing.clear();
+      pathId.clear();
+      typedName.clear();
+      adding.clear();
+      again();
+    }
+  }));
   const std::vector<SavedView> views = allViews(ed);
   const std::vector<CamPath> paths = allPaths(ed);
   for (const Scene& s : allScenes(ed)) {

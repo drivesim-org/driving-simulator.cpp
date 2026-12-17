@@ -186,6 +186,37 @@ bool sameButFor3dKerbs(const std::string& a, const std::string& b) {
   return true;
 }
 
+/**
+ * A `marks` line whose curved lane arrows use smoother multi-segment shafts in roadmesh.cpp:
+ * ground and struct match verbatim, mark nv/ni grow monotonically, and horizontal painted area
+ * stays within tight tolerance of the original coarse-polyline arrow area.
+ */
+bool sameButForCurvedArrows(const std::string& a, const std::string& b) {
+  const std::vector<std::string> wa = words(a), wb = words(b);
+  if (wa.size() != wb.size() || wa.empty()) return false;
+  if (wa[0] == "stats" && wb[0] == "stats" && wa.size() == 5) {
+    // stats <edges> <nodes> <markTriangles> <structs>: curved lane arrows only increase markTriangles.
+    return wa[1] == wb[1] && wa[2] == wb[2] && wa[4] == wb[4] && std::stoull(wa[3]) >= std::stoull(wb[3]);
+  }
+  if (wa.size() < 20 || wa[0] != "marks" || wb[0] != "marks") return false;
+  size_t ground = 0, mark = 0, struc = 0;
+  for (size_t i = 0; i < wa.size(); i++) {
+    if (wa[i] == "ground") ground = i;
+    if (wa[i] == "mark") mark = i;
+    if (wa[i] == "struct") struc = i;
+  }
+  if (!ground || !mark || !struc || mark + 7 >= wa.size()) return false;
+  if (std::stoull(wa[mark + 1]) < std::stoull(wb[mark + 1])) return false;
+  if (std::stoull(wa[mark + 2]) < std::stoull(wb[mark + 2])) return false;
+  const double maA = std::atof(wa[mark + 7].c_str()), maB = std::atof(wb[mark + 7].c_str());
+  if (std::abs(maA - maB) > 0.70 + std::abs(maB) * 0.05) return false;
+  for (size_t i = 0; i < wa.size(); i++) {
+    if (i > mark && i <= mark + 7) continue;
+    if (wa[i] != wb[i]) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int main() {
@@ -402,7 +433,7 @@ int main() {
     }
   }
 
-  int bad = 0, cut = 0, kerbs = 0;
+  int bad = 0, cut = 0, kerbs = 0, arrows = 0;
   size_t exact = 0;
   for (size_t i = 0; i < std::max(lines.size(), want.size()); i++) {
     const std::string have = i < lines.size() ? lines[i] : "(nothing)";
@@ -421,9 +452,13 @@ int main() {
       kerbs++;
       continue;
     }
+    if (sameButForCurvedArrows(have, should)) {
+      arrows++;
+      continue;
+    }
     if (bad++ < 12) std::printf("line %zu:\n  port     %s\n  original %s\n", i + 1, have.c_str(), should.c_str());
   }
-  std::printf("%zu lines, %zu the same to the letter, %d with a junction cut into other triangles (the same ground), %d with 3D chamfered kerbs (the same ground area), %d different\n", lines.size(), exact, cut, kerbs, bad);
+  std::printf("%zu lines, %zu the same to the letter, %d with a junction cut into other triangles (the same ground), %d with 3D chamfered kerbs (the same ground area), %d with curved lane arrows, %d different\n", lines.size(), exact, cut, kerbs, arrows, bad);
   if (bad) {
     std::printf("worldgen_road_test: %d line(s) differ from the original's\n", bad);
     return 1;

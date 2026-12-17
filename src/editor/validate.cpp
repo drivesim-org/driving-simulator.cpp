@@ -1522,6 +1522,7 @@ void Validator::reset() {
   dirtyNodeSet_.clear();
   dirtyTileSet_.clear();
   orphans_.clear();  // (2.6 lane x)
+  contentDirty_ = true;
   stale_ = true;
 }
 
@@ -1555,6 +1556,100 @@ void Validator::touchBox(double minX, double minZ, double maxX, double maxZ, dou
   if (pw.tiles)
     for (const std::string& key : tileKeys(minX, minZ, maxX, maxZ))
       if (pw.tiles->tiles.count(key)) dirtyTile(key);
+}
+
+void Validator::invalidateFinding(const Finding& f) {
+  const PickWorld pw = ed_.world();
+  if (!pw.world) {
+    stale_ = true;
+    return;
+  }
+  // content and orphaned operations live outside the spatial fingerprints: rescan them on the next update
+  if (f.anywhere || contentFinding(f.kind) || f.kind == "orphanOp") {
+    contentDirty_ = true;
+    stale_ = true;
+    if (!f.tile.empty() && pw.tiles && pw.tiles->tiles.count(f.tile)) dirtyTile(f.tile);
+    taintDirty();
+    return;
+  }
+  double x0 = f.x, x1 = f.x, z0 = f.z, z1 = f.z;
+  bool any = false;
+  const auto addEdge = [&](int id) {
+    if (id < 0) return;
+    dirtyEdge(id);
+    if (const Edge* e = pw.world->edges[id]) {
+      x0 = std::min(x0, e->minX);
+      x1 = std::max(x1, e->maxX);
+      z0 = std::min(z0, e->minZ);
+      z1 = std::max(z1, e->maxZ);
+      for (const Node* n : {e->a, e->b})
+        if (n) dirtyNode(n->id);
+      any = true;
+    }
+  };
+  addEdge(f.edge);
+  addEdge(f.other);
+  if (f.node >= 0) {
+    if (const Node* n = pw.world->nodes[f.node]) {
+      dirtyNode(n->id);
+      x0 = std::min(x0, n->x);
+      x1 = std::max(x1, n->x);
+      z0 = std::min(z0, n->z);
+      z1 = std::max(z1, n->z);
+      any = true;
+    }
+  }
+  if (f.sc >= 0) {
+    // a controller's programme is shared by every junction with that controller
+    for (const Node* n : pw.world->allNodes)
+      if (n && n->sc == f.sc) {
+        dirtyNode(n->id);
+        any = true;
+      }
+  }
+  if (!f.tile.empty()) {
+    if (pw.tiles && pw.tiles->tiles.count(f.tile)) dirtyTile(f.tile);
+    if (pw.tiles) {
+      const auto it = pw.tiles->tiles.find(f.tile);
+      if (it != pw.tiles->tiles.end() && it->second) {
+        const LoadedTile& t = *it->second;
+        const double half = t.header.size / 2;
+        x0 = std::min(x0, t.header.cx - half);
+        x1 = std::max(x1, t.header.cx + half);
+        z0 = std::min(z0, t.header.cz - half);
+        z1 = std::max(z1, t.header.cz + half);
+        any = true;
+      }
+    }
+  }
+  if (f.thing == "building" && !f.tile.empty() && pw.tiles) {
+    const auto it = pw.tiles->tiles.find(f.tile);
+    if (it != pw.tiles->tiles.end() && it->second) {
+      const LoadedTile& t = *it->second;
+      const double half = t.header.size / 2;
+      x0 = std::min(x0, t.header.cx - half);
+      x1 = std::max(x1, t.header.cx + half);
+      z0 = std::min(z0, t.header.cz - half);
+      z1 = std::max(z1, t.header.cz + half);
+      any = true;
+    }
+  }
+  // a road or junction check reads its neighbours and the tiles round it: invalidate the neighbourhood too
+  if (any) touchBox(x0, z0, x1, z1, 60);
+  else touchBox(f.x, f.z, f.x, f.z, 60);
+  if (!f.tile.empty() && pw.tiles && pw.tiles->tiles.count(f.tile)) dirtyTile(f.tile);
+  taintDirty();
+}
+
+void Validator::taintDirty() {
+  // Manual invalidation bypasses the scan that normally refreshes the fingerprint memos; mark the
+  // invalidated entries so a later rescan (for example after undo) never skips them as unchanged.
+  for (int id : dirtyEdges_)
+    if (auto it = edges_.find(id); it != edges_.end()) it->second.fp = ~0ull;
+  for (int id : dirtyNodes_)
+    if (auto it = nodes_.find(id); it != nodes_.end()) it->second.fp = ~0ull;
+  for (const std::string& key : dirtyTiles_)
+    if (auto it = tiles_.find(key); it != tiles_.end()) it->second.fp = ~0ull;
 }
 
 void Validator::scan() {
@@ -1677,7 +1772,8 @@ bool Validator::update(double budgetMs, bool rescan) {
   if (rescan) scan();
   // (2.6 lane x: the operations the applier could not place – looked at with every rescan: the reports are written
   //  as tiles and roads are made)
-  if (rescan) {
+  if (rescan || contentDirty_) {
+    contentDirty_ = false;
     std::vector<Finding> now = orphanFindings(ed_);
     if (signature(now) != signature(orphans_)) stale_ = true;
     orphans_ = std::move(now);
@@ -2755,5 +2851,59 @@ int trySuggestedAll(Editor& ed, const std::vector<const Finding*>& findings) {
   ed.select(std::nullopt);
   return (ed.apply(std::move(s)) ? n : 0) + done;
 }
+
+struct FixBatch::Impl {
+  Editor& ed;
+  Batch batch;
+  std::vector<Finding> orphans;
+  std::vector<std::pair<Finding, std::string>> content;
+  int addedN = 0;
+
+  explicit Impl(Editor& e) : ed(e), batch(e) {}
+};
+
+FixBatch::FixBatch(Editor& ed) : impl_(std::make_unique<Impl>(ed)) {}
+FixBatch::~FixBatch() = default;
+
+bool FixBatch::add(const Finding& f, const std::string& fix) {
+  const std::string which = !fix.empty() ? fix : (!f.fixes.empty() ? f.fixes[0] : f.suggested);
+  const bool allowed = !which.empty() && (std::find(f.fixes.begin(), f.fixes.end(), which) != f.fixes.end() || which == f.suggested);
+  if (!allowed) return false;
+  if (f.kind == "orphanOp") {
+    if (which != "dropOp") return false;
+    impl_->orphans.push_back(f);
+    return true;
+  }
+  if (contentFinding(f.kind)) {
+    impl_->content.emplace_back(f, which);
+    return true;
+  }
+  if (!addFix(impl_->ed, impl_->batch, f, which)) return false;
+  impl_->addedN++;
+  return true;
+}
+
+int FixBatch::apply(const std::string& label) {
+  if (!impl_) return 0;
+  Editor& ed = impl_->ed;
+  int done = 0;
+  if (!impl_->orphans.empty()) {
+    done += dropOrphans(ed, impl_->orphans);
+    impl_->orphans.clear();
+  }
+  for (const auto& [f, which] : impl_->content) done += contentFix(ed, f, which) ? 1 : 0;
+  impl_->content.clear();
+  const int n = impl_->addedN;
+  impl_->addedN = 0;
+  if (!n) return done;
+  Step s = impl_->batch.finish(label, std::to_string(n));
+  if (s.ops.empty()) return done;
+  ed.others.clear();
+  ed.select(std::nullopt);
+  return (ed.apply(std::move(s)) ? n : 0) + done;
+}
+
+int FixBatch::added() const { return impl_ ? impl_->addedN : 0; }
+bool FixBatch::empty() const { return !impl_ || (impl_->orphans.empty() && impl_->content.empty() && impl_->addedN == 0); }
 
 }  // namespace fs::ed

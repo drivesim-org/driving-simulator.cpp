@@ -115,6 +115,8 @@
 #include "game/takeover.h"
 #include "ui/geoip.h"
 #include "ui/healthpanel.h"
+#include "ui/plateeditor.h"
+#include "render/plate_editor.h"
 #include "ui/hud.h"
 #include "ui/pathdraw.h"
 #include "ui/screentap.h"
@@ -281,8 +283,25 @@ Game::Game(const dom::El& canvas, const dom::El& ui)
   visual.handbrakeLever = 1;
   visual.braking = false;
   visual.reversing = false;
-  dom::window().on("keydown", [this](dom::Event& e) { keys.insert(e.code); });
-  dom::window().on("keyup", [this](dom::Event& e) { keys.erase(e.code); });
+  dom::window().on("keydown", [this](dom::Event& e) {
+    if (plateEditorOpen()) return;
+    if (const dom::El target = e.target()) {
+      const std::string tag = target.get("tagName");
+      if (tag == "INPUT" || tag == "SELECT" || tag == "TEXTAREA") return;
+    }
+    keys.insert(e.code);
+  });
+  dom::window().on("keyup", [this](dom::Event& e) {
+    if (plateEditorOpen()) {
+      keys.erase(e.code);
+      return;
+    }
+    if (const dom::El target = e.target()) {
+      const std::string tag = target.get("tagName");
+      if (tag == "INPUT" || tag == "SELECT" || tag == "TEXTAREA") return;
+    }
+    keys.erase(e.code);
+  });
 
   // --- 3.0.0 Pro: Engine DevTools & Profiler Suite (F11) + 3D DebugDraw ---
   devTools = std::make_unique<DevToolsPanel>(ui);
@@ -563,8 +582,13 @@ Task<void> Game::boot(URLSearchParams q) {
     out.nx = lh.nx;
     out.ny = lh.ny;
     out.nz = lh.nz;
+    out.surface = lh.surface;
     return true;
   };
+  collider->buildingRingSuppressed = [this](double x, double z) {
+    return landmarks && landmarks->inCollisionReplacement(x, z);
+  };
+  if (landmarks) app.scene->add(landmarks->group);
   // driving through water: its depth for the wheels (game/wading.ts)
   wading = std::make_unique<Wading>(CoverSource{[this](double x, double z) { return this->app.tiles->coverAt(x, z); }, [this](double x, double z) { return this->app.tiles->heightAt(x, z); }});
   ground->waterDepth = [this](double x, double z) { return wading->depth.at(x, z); };
@@ -715,6 +739,8 @@ Task<void> Game::boot(URLSearchParams q) {
   levelCrossings->setRail(rail.get());
   traffic->levelCrossings = levelCrossings.get();
   signs->editPost = [this](const SignPost& p) { return levelCrossings->editPost(p); };
+  // Chain landmark sign masks onto the level-crossing editor (preserving both).
+  if (landmarks && signs) landmarks->attachSignRenderer(*signs);
   crossingView = std::make_unique<LevelCrossingRenderer>(audio.get());
   app.scene->add(crossingView->group);
   roadworks = std::make_unique<RoadworksRenderer>(audio.get());
@@ -764,6 +790,7 @@ Task<void> Game::boot(URLSearchParams q) {
   input = std::make_unique<Input>(app.canvas, settings);
   input->setFreeMouseLook(settings.freeMouseLook, false);
   input->onAction([this](const Action& a) { onAction(a); });
+  initPlateUi();
   hud->onStart = [this](const StartRequest& req) {
     begin(req.mode, req.spawn, false, req.address ? &*req.address : nullptr, req.stop ? &*req.stop : nullptr, req.runway ? &*req.runway : nullptr);
   };
@@ -1126,6 +1153,10 @@ Task<void> Game::boot(URLSearchParams q) {
   // the driven path is written down now and then; make sure the last stretch is, too
   dom::window().on("pagehide", [this](dom::Event&) { path->save(); });
   hud->onSettingsChanged = [this] { applySettings(); };
+  hud->onLicensePlateChanged = [this](const std::string& next) {
+    settings.licensePlate = plate::sanitizeLicensePlate(next, plate::DEFAULT_LICENSE_PLATE);
+    refreshPlateRoots(true);
+  };
   // 2.4 (lane p): a version of a tile chosen from the corner label (game_devmap.cpp)
   hud->onTileVersion = [this](const std::string& tile, int part, const std::string& when) { onTileVersion(tile, part, when); };
   hud->onTiltSteer = [this](bool on) { return setTiltSteer(on); };
@@ -1201,6 +1232,8 @@ Task<void> Game::boot(URLSearchParams q) {
     free.pos.set(at(c, 0, JS_NAN), at(c, 1, JS_NAN), at(c, 2, JS_NAN));
     free.yaw = (at(c, 3, 0) * M_PI) / 180;
     free.pitch = (at(c, 4, -15) * M_PI) / 180;
+    free.useQuaternion = false;
+    free.hasFocus = false;
   }
   autoDrive = numberOf(q.get("auto"));
   // 2.4 (lane r): ?reality=1|test opens the reality view once the drive has started ("test": with a drawn panorama),
@@ -1344,6 +1377,8 @@ double Game::devView(double x, double h, double z, double heading, double pitch,
   free.pos.set(x, absolute ? h : (std::isnan(g) ? 200 : g) + h, z);
   free.yaw = (-heading * M_PI) / 180;
   free.pitch = (pitch * M_PI) / 180;
+  free.useQuaternion = false;
+  free.hasFocus = false;
   devFov = fov;
   return std::isnan(g) ? JS_NAN : g;
 }
@@ -1501,6 +1536,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     openablesTile(*this, tile, true);  // (2.6 lane g: its garages drawn, its doors in the collisions)
     placedPedsTile(*this, tile, true);  // (2.8.0: placed pedestrians)
     placedVehsTile(*this, tile, true);  // (3.0.0: placed vehicles with openable doors & cargo)
+    syncLandmarkColliders();
   } else {
     openablesTile(*this, tile, false);  // (2.6 lane g)
     placedPedsTile(*this, tile, false);  // (2.8.0)
@@ -1510,7 +1546,28 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     grass->remove(tile.key);
     signs->remove(tile);
     collider->remove(tile.key);
+    syncLandmarkColliders();
     if (roadEvents) roadEvents->placed.erase(tile.key);  // (2.3, lane F – B3)
+  }
+}
+
+void Game::syncLandmarkColliders() {
+  if (!landmarks || !collider) return;
+  const uint64_t rev = landmarks->collisionRevision();
+  if (rev == landmarkCollisionRev) return;
+  landmarkCollisionRev = rev;
+  collider->remove("landmarks");
+  LandmarkRenderer::CollisionPrims prims;
+  landmarks->collectCollisions(prims);
+  if (!prims.tallWalls.empty() || !prims.tallPosts.empty() || !prims.segments.empty()) {
+    collider->add({.key = "landmarks",
+                   .rings = nullptr,
+                   .ringCounts = nullptr,
+                   .ringSkip = nullptr,
+                   .segments = prims.segments.empty() ? nullptr : &prims.segments,
+                   .discs = {},
+                   .tallWalls = prims.tallWalls,
+                   .tallPosts = prims.tallPosts});
   }
 }
 
@@ -1607,7 +1664,7 @@ void Game::applySettings() {
   // (issue #4 item 3: the full-screen button beside the ⋯ button follows its setting at once)
   hud->refreshFsButton();
   if (input) {
-    const bool uiOpen = state != "drive" || (hud && (hud->menuOpen() || hud->layout.arranging())) ||
+    const bool uiOpen = state != "drive" || (hud && (hud->menuOpen() || hud->layout.arranging())) || plateEditorOpen() ||
                         (healthPanel && healthPanel->isOpen()) || (bigMap && bigMap->isOpen());
     input->setFreeMouseLook(s.freeMouseLook, !uiOpen);
   }
@@ -1724,6 +1781,7 @@ void Game::forgetRoads(const std::vector<Edge*>& gone) {
 }
 
 void Game::toMenu() {
+  cancelPlateEditor();
   if (theory) theory->close();
   endWatch(false);
   if (mapReportPick) mapReportPick->stop();   // 2.1.2

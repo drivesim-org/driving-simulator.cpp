@@ -263,6 +263,8 @@ static void testTile() {
   assert(trees0.castShadow && trees1.castShadow && trees3.castShadow && !lamps.castShadow && !saloons.castShadow);
   std::unique_ptr<LoadedTile> second = madeUpTile();
   second->key = "4_-2";
+  // Shift neighbour tile objects into tile 4_-2 so cross-tile lamp deduplication does not suppress them as duplicates of tile 3_-2.
+  for (TileObject& o : second->header.objects) o.x += 500;
   props.add(*second);
   assert(second->group->children[0]->children[0]->castShadow && !second->group->children[0]->children[3]->castShadow);
   // (v23-old, from the first draft's props_test: the shapes are shared by all tiles – each kind's is sent to the graphics card once)

@@ -161,10 +161,10 @@ class RoadMesher {
   void sideMarkings(const Edge& e, double s0, double s1);
   /** Parses an OSM `turn:lanes` pipe-delimited string and stamps directional arrows at two setback distances ahead of `stopS`. */
   void arrows(const Edge& e, const std::string& turn, bool fwd, double edgeOff, double lw, int lanes, double stopS);
-  /** Emits one RMS lane direction arrow (5 m urban, 7.5 m rural via `stretch`) combining through/left/right heads at `(s, off)`. */
-  void arrow(const Edge& e, double s, double off, int dir, bool through, bool left, bool right, double stretch = 1);
-  /** Emits a German Zeichen 297.1 bent merge arrow warning that a 2+1 passing lane is ending. */
-  void mergeArrow(const Edge& e, double s, double off, int dir, double stretch = 1);
+  /** Emits one smooth RMS/StVO Zeichen 297 lane direction arrow (5 m urban, 7.5 m rural via `stretch`) combining through/left/right heads at `(s, off)`, laterally clamped inside `min(0.95, 0.36*lw)`. */
+  void arrow(const Edge& e, double s, double off, int dir, bool through, bool left, bool right, double stretch = 1, double lw = 3.0);
+  /** Emits a smooth swept German Zeichen 297.1 bent merge arrow warning that a 2+1 passing lane is ending, clamped inside `min(0.95, 0.36*lw)`. */
+  void mergeArrow(const Edge& e, double s, double off, int dir, double stretch = 1, double lw = 3.0);
 };
 
 /**

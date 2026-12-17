@@ -115,7 +115,104 @@ std::vector<std::string> splitSpacesCommas(const std::string& text) {
   return out;
 }
 
+/** Base code without a colon-qualified text payload ("310:Baunatal" -> "310"). */
+std::string signBaseCode(const std::string& code) {
+  const size_t colon = code.find(':');
+  return colon == std::string::npos ? code : code.substr(0, colon);
+}
+
+/** True for supplementary panels (Zusatzzeichen, 1000-series) and beacons. */
+bool isSupplementaryPlate(const std::string& code) {
+  const std::string base = signBaseCode(code);
+  if (base == "605") return true;
+  const double n = jsNumber(base, false);
+  return n == n && n >= 1000;
+}
+
+/** Appends unique plates from src onto dst, preserving top-to-bottom order and capping main plates at 3. */
+bool appendStackedPlates(std::vector<std::string>& dst, const std::vector<std::string>& src) {
+  int mainCount = 0;
+  for (const std::string& c : dst)
+    if (!isSupplementaryPlate(c)) mainCount++;
+  bool changed = false;
+  for (const std::string& c : src) {
+    bool duplicate = false;
+    for (const std::string& existing : dst)
+      if (existing == c) {
+        duplicate = true;
+        break;
+      }
+    if (duplicate) continue;
+    if (!isSupplementaryPlate(c)) {
+      if (mainCount >= 3) continue;
+      mainCount++;
+    }
+    dst.push_back(c);
+    changed = true;
+  }
+  return changed;
+}
+
+void orderPlatesTopDown(std::vector<std::string>& plates) {
+  std::stable_sort(plates.begin(), plates.end(), [](const std::string& a, const std::string& b) {
+    const bool supA = isSupplementaryPlate(a);
+    const bool supB = isSupplementaryPlate(b);
+    return !supA && supB;
+  });
+}
+
 }  // namespace
+
+void consolidateSignPosts(std::vector<SignPost>& posts) {
+  if (posts.size() < 2) return;
+  constexpr double MERGE_RADIUS_M = 1.6;
+  constexpr double OPPOSITE_COS = -0.70;
+  constexpr double SAME_COS = 0.70;
+  constexpr double MERGE_RADIUS_SQ = MERGE_RADIUS_M * MERGE_RADIUS_M;
+  std::vector<SignPost> kept;
+  kept.reserve(posts.size());
+  for (const SignPost& p : posts) {
+    int mergeIndex = -1;
+    for (size_t i = 0; i < kept.size(); i++) {
+      const double dx = kept[i].x - p.x;
+      const double dz = kept[i].z - p.z;
+      if (dx * dx + dz * dz > MERGE_RADIUS_SQ) continue;
+      const double c = std::cos(kept[i].yaw - p.yaw);
+      if (c <= OPPOSITE_COS || c >= SAME_COS) {
+        mergeIndex = static_cast<int>(i);
+        break;
+      }
+    }
+    if (mergeIndex < 0) {
+      kept.push_back(p);
+      continue;
+    }
+    SignPost& a = kept[mergeIndex];
+    const double c = std::cos(a.yaw - p.yaw);
+    bool changedFront = false;
+    bool changedBack = false;
+    if (c <= OPPOSITE_COS) {
+      // Opposite-facing: p's front plates face the reverse of a -> mount on a's back side.
+      if (!p.s.empty()) {
+        if (!a.b) a.b.emplace();
+        changedBack |= appendStackedPlates(*a.b, p.s);
+      }
+      // If p itself carried back plates, they face the same way as a's front.
+      if (p.b && !p.b->empty()) changedFront |= appendStackedPlates(a.s, *p.b);
+    } else {
+      // Same-facing: stack unique plates on the same sides of pole a.
+      changedFront |= appendStackedPlates(a.s, p.s);
+      if (p.b && !p.b->empty()) {
+        if (!a.b) a.b.emplace();
+        changedBack |= appendStackedPlates(*a.b, *p.b);
+      }
+    }
+    if (changedFront) orderPlatesTopDown(a.s);
+    if (changedBack && a.b) orderPlatesTopDown(*a.b);
+    a.big = std::max(a.big, p.big);
+  }
+  posts.swap(kept);
+}
 
 std::pair<double, double> signSize(const std::string& code, double aspect, bool big) {
   const double k = big ? 1.45 : 1;
@@ -616,13 +713,26 @@ void SignRenderer::add(LoadedTile& tile) {
   perTile_[tile.key] = group;
 }
 
+void SignRenderer::rebuildTile(LoadedTile& tile) {
+  if (const auto found = perTile_.find(tile.key); found != perTile_.end()) {
+    const std::shared_ptr<Group> old = found->second;
+    if (tile.group) tile.group->remove(old.get());
+    release(*old);
+    perTile_.erase(found);
+  }
+  add(tile);
+}
+
 std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, double cx, double yBase, double cz) {
+  std::vector<SignPost> working = posts;
+  consolidateSignPosts(working);
+  const std::vector<SignPost>& livePosts = working;
   std::vector<double> pos;
   std::vector<float> uv;
   std::vector<uint32_t> idx;
   std::vector<uint32_t> idxBack;
   auto group = make<Group>();
-  auto postMesh = make<InstancedMesh>(postGeo_, postMat_, static_cast<int>(posts.size()));
+  auto postMesh = make<InstancedMesh>(postGeo_, postMat_, static_cast<int>(livePosts.size()));
   postMesh->position.set(cx, yBase, cz);
   postMesh->updateMatrix();
   postMesh->matrixAutoUpdate = false;
@@ -631,14 +741,15 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
   // (each sign the group shows is counted at once: its cell is not drawn over while the group is there)
   std::vector<std::string> used;
   std::unordered_set<std::string> usedSet;
-  for (size_t pi = 0; pi < posts.size(); pi++) {
-    const SignPost& p = posts[pi];
+  for (size_t pi = 0; pi < livePosts.size(); pi++) {
+    const SignPost& p = livePosts[pi];
     const double s = std::sin(p.yaw);
     const double c = std::cos(p.yaw);
     // facing vector f = (-s, 0, -c); the viewer's right is (-c, 0, s)
     const double rx = -c;
     const double rz = s;
     double y = p.y + p.h;
+    double maxPlateTop = p.y + 0.10;
     for (size_t k = p.s.size(); k-- > 0;) {
       const std::string& code = p.s[k];
       Slot& slot = this->slot(code);
@@ -649,18 +760,23 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
       const auto [w, h] = signSize(code, slot.aspect, p.big == 1);
       const double y0 = y;
       const double y1 = y + h;
+      maxPlateTop = std::max(maxPlateTop, y1);
       const double hw = w / 2;
-      const double fx = -s * 0.035;
-      const double fz = -c * 0.035;
+      // Offset plate front (5.5 cm) and bare-metal back (4.8 cm) strictly outside the r = 3.0 cm pole cylinder
+      // so the galvanized tube never pierces or Z-fights through sign faces at grazing distances.
+      const double fx = -s * 0.055;
+      const double fz = -c * 0.055;
+      const double bfx = -s * 0.048;
+      const double bfz = -c * 0.048;
       const uint32_t base = static_cast<uint32_t>(pos.size() / 3);
       // front
       pos.insert(pos.end(), {p.x - rx * hw + fx, y0, p.z - rz * hw + fz, p.x + rx * hw + fx, y0, p.z + rz * hw + fz, p.x + rx * hw + fx, y1, p.z + rz * hw + fz, p.x - rx * hw + fx, y1,
                              p.z - rz * hw + fz});
       for (const double v : {slot.u0, slot.v0, slot.u1, slot.v0, slot.u1, slot.v1, slot.u0, slot.v1}) uv.push_back(static_cast<float>(v));
       idx.insert(idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
-      // back: same outline, drawn with the bare-metal material
-      pos.insert(pos.end(), {p.x - rx * hw - fx * 0.2, y0, p.z - rz * hw - fz * 0.2, p.x + rx * hw - fx * 0.2, y0, p.z + rz * hw - fz * 0.2, p.x + rx * hw - fx * 0.2, y1,
-                             p.z + rz * hw - fz * 0.2, p.x - rx * hw - fx * 0.2, y1, p.z - rz * hw - fz * 0.2});
+      // back: same outline, drawn with the bare-metal material just behind the plate front
+      pos.insert(pos.end(), {p.x - rx * hw + bfx, y0, p.z - rz * hw + bfz, p.x + rx * hw + bfx, y0, p.z + rz * hw + bfz, p.x + rx * hw + bfx, y1,
+                             p.z + rz * hw + bfz, p.x - rx * hw + bfx, y1, p.z - rz * hw + bfz});
       for (const double v : {slot.u0, slot.v0, slot.u1, slot.v0, slot.u1, slot.v1, slot.u0, slot.v1}) uv.push_back(static_cast<float>(v));
       idxBack.insert(idxBack.end(), {base + 4, base + 6, base + 5, base + 4, base + 7, base + 6});
       y = y1 + 0.03;
@@ -676,21 +792,30 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
           slot.users++;
         }
         const auto [w, h] = signSize(code, slot.aspect, p.big == 1);
+        const double y0 = yb;
+        const double y1 = yb + h;
+        maxPlateTop = std::max(maxPlateTop, y1);
         const double hw = w / 2;
-        // (as the front, turned half round and set a little behind it, so that the two do not lie in one plane)
-        const double fx = s * 0.05;
-        const double fz = c * 0.05;
+        const double fx = s * 0.055;
+        const double fz = c * 0.055;
+        const double bfx = s * 0.048;
+        const double bfz = c * 0.048;
         const uint32_t base = static_cast<uint32_t>(pos.size() / 3);
-        pos.insert(pos.end(), {p.x + rx * hw + fx, yb, p.z + rz * hw + fz, p.x - rx * hw + fx, yb, p.z - rz * hw + fz, p.x - rx * hw + fx, yb + h, p.z - rz * hw + fz, p.x + rx * hw + fx, yb + h,
+        pos.insert(pos.end(), {p.x + rx * hw + fx, y0, p.z + rz * hw + fz, p.x - rx * hw + fx, y0, p.z - rz * hw + fz, p.x - rx * hw + fx, y1, p.z - rz * hw + fz, p.x + rx * hw + fx, y1,
                                p.z + rz * hw + fz});
         for (const double v : {slot.u0, slot.v0, slot.u1, slot.v0, slot.u1, slot.v1, slot.u0, slot.v1}) uv.push_back(static_cast<float>(v));
         idx.insert(idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
-        yb += h + 0.03;
+        pos.insert(pos.end(), {p.x + rx * hw + bfx, y0, p.z + rz * hw + bfz, p.x - rx * hw + bfx, y0, p.z - rz * hw + bfz, p.x - rx * hw + bfx, y1, p.z - rz * hw + bfz, p.x + rx * hw + bfx, y1,
+                               p.z + rz * hw + bfz});
+        for (const double v : {slot.u0, slot.v0, slot.u1, slot.v0, slot.u1, slot.v1, slot.u0, slot.v1}) uv.push_back(static_cast<float>(v));
+        idxBack.insert(idxBack.end(), {base + 4, base + 6, base + 5, base + 4, base + 7, base + 6});
+        yb = y1 + 0.03;
       }
-      y = std::max(y, yb);
     }
+    // Clamp the pole top cleanly behind the highest sign plate so it never pokes above the sign top.
+    const double poleTop = std::max(p.y + p.h + 0.05, maxPlateTop - 0.08);
     quat.identity();
-    m4.compose(Vector3(p.x - cx, p.y - 0.3 - yBase, p.z - cz), quat, Vector3(1, y - p.y + 0.3, 1));
+    m4.compose(Vector3(p.x - cx, p.y - 0.3 - yBase, p.z - cz), quat, Vector3(1, poleTop - p.y + 0.3, 1));
     postMesh->setMatrixAt(static_cast<int>(pi), m4);
   }
   postMesh->instanceMatrix->needsUpdate();

@@ -94,6 +94,38 @@ const std::vector<std::string>& tuningClusters() {
   return *v;
 }
 
+const std::vector<TuningBumperInfo>& tuningBumperInfo() {
+  static const auto* v = new std::vector<TuningBumperInfo>{
+      {"stock", 4, 4, true, false, false},
+      {"sport_rline", 4, 4, true, false, false},
+      {"gt_aero", 4, 4, false, true, false},
+      {"drift_bash", 4, 4, false, true, true},
+  };
+  return *v;
+}
+
+const TuningBumperInfo* findTuningBumperInfo(const std::string& id) {
+  for (const TuningBumperInfo& info : tuningBumperInfo())
+    if (id == info.id) return &info;
+  return nullptr;
+}
+
+const std::vector<TuningClusterInfo>& tuningClusterInfo() {
+  static const auto* v = new std::vector<TuningClusterInfo>{
+      {"stock", 260.0, 6000.0, 0, false},
+      {"sport_r36", 300.0, 8000.0, 0, false},
+      {"digital_cockpit", 280.0, 8000.0, 16, true},
+      {"motorsport_race", 260.0, 9000.0, 10, true},
+  };
+  return *v;
+}
+
+const TuningClusterInfo* findTuningClusterInfo(const std::string& id) {
+  for (const TuningClusterInfo& info : tuningClusterInfo())
+    if (id == info.id) return &info;
+  return nullptr;
+}
+
 const std::vector<std::string>& tuningEmblemFinishes() {
   static const auto* v = new std::vector<std::string>{"chrome", "matte_black", "gloss_black", "gold", "body_color"};
   return *v;

@@ -108,6 +108,20 @@ struct StopCall {
   int k = 0;
 };
 
+/** What the timetable knows of a stop place (its number in stops.json.gz) for coordinate/town disambiguation: where it lies and which town it belongs to. */
+struct StopPlaceInfo {
+  int id = -1;
+  std::string name;
+  std::string town;
+  double x = 0;
+  double z = 0;
+  int kind = 0;
+  bool valid() const { return id >= 0; }
+};
+
+/** Two stop places within this many metres are treated as the same stop (two sides of a junction). */
+inline constexpr double SAME_STOP_METRES = 300;
+
 struct Timetable {
   /** the trams' lines, by their place in lines.json.gz `lines` – null where a line has none */
   std::vector<std::unique_ptr<TimetableLine>> lines;
@@ -126,6 +140,8 @@ struct Timetable {
   std::unordered_map<std::string, std::vector<StopCall>> calls;
   /** for each stop place (its number in stops.json.gz): the patterns of the buses and trams that call there */
   std::unordered_map<int, std::vector<StopCall>> placeCalls;
+  /** stop places known by coordinate and town (filled from stops.json.gz when available): used to disambiguate duplicate stop names across towns */
+  std::unordered_map<int, StopPlaceInfo> placeInfo;
   /** the bus lines the buses' timetables belong to: their build (buslines.json.gz `map`) and how many stop places they count on – '' and 0 without buses */
   std::string busMap;
   int busPlaces = 0;
@@ -226,6 +242,14 @@ struct BusLinesRef {
  */
 std::unique_ptr<Timetable> parseTimetable(const TimetableJson& json, const LinesJson* lines = nullptr, const BusLinesRef* buslines = nullptr);
 
+/** Attach stop-place coordinates, towns and names (from Stops/stops.json.gz) to a timetable so same-name stops in different towns can be told apart. */
+void attachStopInfo(Timetable& tt, const std::vector<StopPlaceInfo>& places);
+/** Look up metadata of a stop place by id (null where unknown). */
+const StopPlaceInfo* stopPlaceInfoOf(const Timetable& tt, int placeId);
+/** Whether stop place `id` lies at or near the query stop (matching id, or within `maxDist` metres; town disambiguates same-name places when no coordinates are known). */
+bool sameStopPlace(const Timetable& tt, int id, int queryId, const std::string& queryName = "", const std::string& queryTown = "", double queryX = 0, double queryZ = 0,
+                   bool hasCoord = false, double maxDist = SAME_STOP_METRES);
+
 /** a stop asked about: its name, or its stop place (a number) */
 using StopKey = std::variant<std::string, int>;
 
@@ -238,6 +262,14 @@ using StopKey = std::variant<std::string, int>;
  * of every town: ask by place to have one town's).
  */
 std::vector<Departure> departures(const Timetable& tt, const StopKey& stop, const ServiceTime& at, int n = 4, double horizon = 2 * 3600);
+
+/**
+ * Departures at a stop context (place id, name, town, coordinates) with coordinate/town disambiguation: never mixes a
+ * same-name stop of another town (e.g. Baunatal Stadtmitte 622 vs Vellmar Stadtmitte 3165) even when the payload has no
+ * explicit place calls for that stop.  Falls back to the plain name query where no place metadata is known.
+ */
+std::vector<Departure> departuresAt(const Timetable& tt, int placeId, const std::string& name, const std::string& town, double x, double z, bool hasCoord, const ServiceTime& at, int n = 4,
+                                     double horizon = 2 * 3600);
 
 /**
  * The trips of a tram line (by its place in lines.json.gz) under way at a
@@ -266,6 +298,9 @@ std::vector<Running> runningAt(const Timetable& tt, const ServiceTime& at, doubl
  * late more often than early.  Null if none is that near.
  */
 std::optional<ScheduledStop> scheduledAt(const Timetable& tt, int line, const std::string& stop, const ServiceTime& at, double window = 600);
+
+/** The same, disambiguated by stop coordinates/town (so a same-name stop in another town is not mistaken for this one). */
+std::optional<ScheduledStop> scheduledAtPlace(const Timetable& tt, int line, const std::string& stop, double x, double z, bool hasCoord, const ServiceTime& at, double window = 600);
 
 /** The same for a bus of a bus line (by its place in buslines.json.gz) standing at a stop place (its number in stops.json.gz). */
 std::optional<ScheduledStop> busScheduledAt(const Timetable& tt, int line, int place, const ServiceTime& at, double window = 600);

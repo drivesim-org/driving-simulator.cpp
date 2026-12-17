@@ -74,6 +74,8 @@ class SceneryCollider {
   /** 2.6: how high the vehicle is (m) and somebody on foot – what a shape with a height must reach into to stop them */
   double bodyHeight = 1.6;
   static constexpr double PERSON_HEIGHT = 1.8;
+  /** Optional predicate suppressing stock unbounded (y = NaN) building-ring primitives at `(x, z)` when a landmark replaces their collision. */
+  std::function<bool(double x, double z)> buildingRingSuppressed = nullptr;
 
   /** collect nearby collision primitives (segments, discs and tall walls/posts) for 3D debug visualization */
   void collectNear(double cx, double cz, double radius, std::vector<std::array<double, 10>>& out) const;
@@ -107,6 +109,11 @@ class SceneryCollider {
     if (p.y != p.y) return false;
     if (p.top != p.top) return std::abs(y - p.y) > 2.6;
     return y + height <= p.y + 0.02 || y >= p.top - 0.02;
+  }
+  /** True when primitive `p` is a stock unbounded wall/ring replaced by an active landmark's own colliders. */
+  bool suppressed(const Prim& p) const {
+    if (!buildingRingSuppressed || p.y == p.y || p.top == p.top) return false;
+    return buildingRingSuppressed((p.x1 + p.x2) * 0.5, (p.z1 + p.z2) * 0.5);
   }
   /** what one tile brought: its primitives, and the cells each lies in */
   struct Tile {

@@ -309,6 +309,8 @@ bool Game::laneCamera(Camera& cam, double dt) {
   free.pos.set(pose.x, pose.y, pose.z);
   free.yaw = pose.yaw;
   free.pitch = pose.pitch;
+  free.useQuaternion = false;
+  free.hasFocus = false;
   devFov = pose.fov;
   return false;
 }

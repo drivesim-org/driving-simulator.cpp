@@ -32,6 +32,16 @@ struct LoadedTile;
 /** Plate size in metres for a sign code. */
 std::pair<double, double> signSize(const std::string& code, double aspect, bool big);
 
+/**
+ * Merges co-located sign posts (within 1.6 m in XZ) onto single galvanized posts:
+ *  - opposite-facing signs (cos(yawA - yawB) <= -0.70) move post B's front plates
+ *    onto post A's back side (`b`), deduplicating codes;
+ *  - same-facing signs (cos(yawA - yawB) >= +0.70) stack unique plates onto A's
+ *    front side (up to 3 main plates plus supplementary plates);
+ *  - perpendicular posts (|cos| < 0.70) are never merged.
+ */
+void consolidateSignPosts(std::vector<SignPost>& posts);
+
 class SignRenderer {
  public:
   TexturePtr texture;
@@ -55,6 +65,8 @@ class SignRenderer {
   /** Call once per frame: uploads the atlas after new signs were drawn. */
   void flush();
   void add(LoadedTile& tile);
+  /** Re-apply `editPost` and rebuild the tile's sign group in place (used when landmark sign masks change). */
+  void rebuildTile(LoadedTile& tile);
   /**
    * The posts and plates of these signs as one group (positions relative to
    * cx, yBase, cz for float precision) – for a tile, or for signs that stand

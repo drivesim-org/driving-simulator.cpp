@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="css/editor-s26.css" />
     <link rel="stylesheet" href="css/cameras.css" />
     <link rel="stylesheet" href="css/editor-x26.css" />
+    <link rel="stylesheet" href="css/loading.css" />
     <style>
       /* until the program has arrived (it replaces what is in #ui) */
       #boot { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; text-align: center; color: #dfe7ee; font: 16px system-ui, sans-serif; background: #16202b; }
@@ -32,7 +33,7 @@
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="3D view"></canvas>
-    <div id="ui"><div id="boot"><b>DriveSim: Your Streets</b><span id="boot-text">…</span><progress id="boot-bar" max="1"></progress></div></div>
+    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.0</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">…</span><progress id="boot-bar" max="1"></progress></div></div></div>
     <noscript>This simulator needs JavaScript, WebAssembly and WebGL 2.</noscript>
     <script>
       // The page only fetches the program (fahrsim.wasm) and says how far that is; everything else is the program's.

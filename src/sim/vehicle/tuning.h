@@ -124,6 +124,29 @@ const std::vector<std::string>& tuningBumpers();
 /** 3.0.x: 3D instrument clusters available to mount ('stock', 'sport_r36', 'digital_cockpit', 'motorsport_race'). */
 const std::vector<std::string>& tuningClusters();
 
+/** 3.0.x: static PDC sensor & fitting metadata for each bumper in `tuningBumpers()`. */
+struct TuningBumperInfo {
+  const char* id;
+  int frontPdcSensors;
+  int rearPdcSensors;
+  bool fogLights;
+  bool intercooler;
+  bool towStrap;
+};
+const std::vector<TuningBumperInfo>& tuningBumperInfo();
+const TuningBumperInfo* findTuningBumperInfo(const std::string& id);
+
+/** 3.0.x: static dial scale, rev limit & ShiftLED metadata for each cluster in `tuningClusters()`. */
+struct TuningClusterInfo {
+  const char* id;
+  double maxSpeedKmh;
+  double maxRpm;
+  int shiftLeds;
+  bool digitalScreen;
+};
+const std::vector<TuningClusterInfo>& tuningClusterInfo();
+const TuningClusterInfo* findTuningClusterInfo(const std::string& id);
+
 /** Return a tuned copy of `base` applying all active engine, aero, suspension, tyre, brake & AWD upgrades. */
 VehicleSpec applyTuning(const VehicleSpec& base, const TuningSpec& t);
 

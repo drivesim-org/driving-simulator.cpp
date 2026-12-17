@@ -44,10 +44,14 @@ struct BoardRow {
   int late = 0;
 };
 
-/** A stop place as the displays need it: its number in stops.json.gz and its name. */
+/** A stop place as the displays need it: its number in stops.json.gz, its name, and optional town/coordinates for disambiguation. */
 struct BoardPlace {
   int id = 0;
   std::string name;
+  std::string town;
+  double x = 0;
+  double z = 0;
+  bool hasCoord = false;
 };
 
 /** The sizes of display: the big board on a post of its own, and the small one beside a simple pole ('board' | 'small'). */

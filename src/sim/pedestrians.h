@@ -222,6 +222,22 @@ class Crowd {
   const std::vector<Walker*>& near(double x, double z, double r);
   /** What doing somebody is (for the tests): 'walk' | 'kerb' | 'cross' | 'pause' | 'follow'. */
   std::string modeOf(const Walker& w) const;
+  /** Nearest tram/rail track corridor near a point: closest centerline point, unit tangent and half-gauge+margin. */
+  struct TrackProbe {
+    double x = 0;
+    double z = 0;
+    double tx = 0;
+    double tz = 1;
+    double half = 2.35;
+  };
+  /**
+   * Optional rail-track corridor query hook (wired by the game from RailNetwork, or by tests):
+   * returns true when (x, z) lies within `half` metres of a tram/rail centerline and fills `out`.
+   * When null, tracks in `world.json.rails` are indexed automatically.
+   */
+  std::function<bool(double x, double z, TrackProbe& out)> railAt = nullptr;
+  /** Rail track polylines whose corridor pedestrians must clear laterally instead of walking along. */
+  void setRailSegments(const std::vector<RailJson>& rails);
   /** Those on the carriageway, as boxes in the way of the cars (added to `out`). */
   void addBlocks(std::vector<PlayerState*>& out);
   /**
@@ -282,6 +298,16 @@ class Crowd {
     double y = 0;
     double z = 0;
   };
+  struct RailSeg {
+    double ax = 0;
+    double az = 0;
+    double bx = 0;
+    double bz = 0;
+  };
+  std::vector<RailSeg> railSegs_;
+  bool railIndexed = false;
+  void indexWorldRails();
+  bool nearestTrack(double x, double z, TrackProbe& out) const;
 
   /** 2.4 (N5): is an arrow signal of a turn into the road a person is about to cross lit? */
   bool arrowInto(const Person& p) const;
@@ -317,6 +343,11 @@ class Crowd {
   void stand(Person& p, int why, double seconds, double face);
   void atKerb(Person& p, bool back = false);
   void offTrack(Person& p, const Person& in, const std::array<double, 6>& w);
+  /** Act immediately when a longitudinally-walking pedestrian overlaps a tram/rail corridor:
+   *  step laterally perpendicular to the track to clear the gauge + safety margin before resuming. */
+  void enforceTrackCorridor(Person& p);
+  /** Begin a lateral exit perpendicular to the track (or toward the houses side when no tangent is known). */
+  void startLateralExit(Person& p, double targetX, double targetY, double targetZ);
   void registerAt(Person& p);
   void go(Person& p);
   void crossed(Person& p);

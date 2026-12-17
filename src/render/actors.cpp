@@ -74,6 +74,150 @@ DrawnAt drawnOf(const TrafficCar& c) {
 /** `c.drawn?.steer ?? 0` */
 double steerOf(const TrafficCar& c) { return c.drawn && c.drawn->steer ? *c.drawn->steer : 0; }
 
+/** Destroy/remove localized traffic collision damage rig from a pooled car model. */
+void clearDamageRig(const std::shared_ptr<Group>& root) {
+  if (!root) return;
+  for (auto it = root->children.begin(); it != root->children.end();) {
+    if (*it && (*it)->name == "trafficDamage") {
+      (*it)->removeFromParent();
+      it = root->children.begin();
+    } else {
+      ++it;
+    }
+  }
+}
+
+Object3D* ensureDamagePart(Group& rig, const std::string& name, const GeometryPtr& geo, const MaterialPtr& mat) {
+  Object3D* found = rig.getObjectByName(name);
+  if (found) return found;
+  std::shared_ptr<Mesh> mesh = make<Mesh>(geo, mat);
+  mesh->name = name;
+  mesh->castShadow = true;
+  rig.add(mesh);
+  return mesh.get();
+}
+
+/**
+ * Build/update localized vehicle crush overlay (crushed bumpers, buckled hood/trunk, caved side panels,
+ * cracked windscreen and engine smoke) on a damaged AI traffic model.  Intact cars carry no overlay so
+ * the original intact render tree stays exact.
+ */
+void applyTrafficDamage(const TrafficCar& c, const CarExterior& model, double time) {
+  Group& root = *model.group;
+  const TrafficCar::Damage& d = c.damage;
+  const bool damaged = !d.isIntact() || d.hazardOn || d.smoking || d.disabled;
+  if (!damaged) {
+    clearDamageRig(model.group);
+    return;
+  }
+  Object3D* existing = root.getObjectByName("trafficDamage");
+  if (!existing) {
+    const auto rig = make<Group>();
+    rig->name = "trafficDamage";
+    const CarShell& sh = model.shell;
+    const double hw = sh.halfWidth;
+    const double w = sh.zRear - sh.zFront;
+    const double hoodLen = std::max(0.5, sh.zCowl - sh.zFront);
+    const double trunkLen = std::max(0.4, sh.zRear - sh.zTail);
+    Color dentColor(c.color);
+    dentColor.multiplyScalar(0.58);
+    const MaterialPtr dentMat = lambert({.color = dentColor});
+    const MaterialPtr darkMat = lambert({.color = Color(0x1c1e21)});
+    const MaterialPtr glassMat = phong({.color = Color(0x1a2630), .specular = Color(0x8aa4ba), .shininess = 120});
+    ensureDamagePart(*rig, "dmgFrontBumper", boxGeometry(hw * 1.86, 0.24, 0.20), dentMat);
+    ensureDamagePart(*rig, "dmgRearBumper", boxGeometry(hw * 1.86, 0.24, 0.20), dentMat);
+    ensureDamagePart(*rig, "dmgHood", boxGeometry(hw * 1.42, 0.07, hoodLen * 0.92), dentMat);
+    ensureDamagePart(*rig, "dmgTrunk", boxGeometry(hw * 1.36, 0.07, trunkLen * 0.85), dentMat);
+    ensureDamagePart(*rig, "dmgSideL", boxGeometry(0.12, 0.52, w * 0.62), dentMat);
+    ensureDamagePart(*rig, "dmgSideR", boxGeometry(0.12, 0.52, w * 0.62), dentMat);
+    ensureDamagePart(*rig, "dmgWindscreen", boxGeometry(hw * 1.42, 0.04, hoodLen * 0.52), glassMat);
+    ensureDamagePart(*rig, "dmgEngine", boxGeometry(hw * 0.92, 0.16, hoodLen * 0.52), darkMat);
+    const MaterialPtr smokeMat = basic({.color = Color(0x3a3d40), .transparent = true, .opacity = 0.34, .depthWrite = false, .fog = true});
+    for (int i = 0; i < 3; i++) {
+      const std::string nm = "dmgSmoke" + std::to_string(i);
+      ensureDamagePart(*rig, nm, boxGeometry(0.28 + i * 0.08, 0.30 + i * 0.08, 0.28 + i * 0.08), smokeMat);
+    }
+    root.add(rig);
+    existing = rig.get();
+  }
+  Group& rig = static_cast<Group&>(*existing);
+  const CarShell& sh = model.shell;
+  const double hw = sh.halfWidth;
+  const double frontCrush = clamp(d.front, 0.0, 1.5);
+  const double rearCrush = clamp(d.rear, 0.0, 1.5);
+  const double hoodCrush = clamp(std::max(d.hood, d.front * 0.55), 0.0, 1.5);
+  const double leftCrush = clamp(d.left, 0.0, 1.5);
+  const double rightCrush = clamp(d.right, 0.0, 1.5);
+  const double glassDamage = clamp(std::max(d.windscreen, frontCrush * 0.35), 0.0, 1.2);
+  const auto show = [&](const char* nm, bool on, const std::function<void(Object3D&)>& pose) {
+    Object3D* o = rig.getObjectByName(nm);
+    if (!o) return;
+    o->visible = on;
+    if (on) pose(*o);
+  };
+  show("dmgFrontBumper", frontCrush > 0.03, [&](Object3D& o) {
+    o.position.set(clamp(d.impactLocalX * 0.35, -hw * 0.55, hw * 0.55), 0.34 - 0.05 * frontCrush, sh.zFront - 0.04 + 0.15 * frontCrush);
+    o.rotation.set(0.16 * frontCrush, 0.06 * clamp(d.impactLocalX / jsMax(hw, 0.2), -1.0, 1.0), 0.08 * frontCrush);
+    o.scale.set(1.0 + 0.08 * frontCrush, 1.0 - 0.22 * frontCrush, 1.0);
+  });
+  show("dmgRearBumper", rearCrush > 0.03, [&](Object3D& o) {
+    o.position.set(clamp(d.impactLocalX * 0.25, -hw * 0.5, hw * 0.5), 0.42 - 0.04 * rearCrush, sh.zRear + 0.05 - 0.14 * rearCrush);
+    o.rotation.set(-0.14 * rearCrush, 0.0, 0.06 * rearCrush);
+    o.scale.set(1.0 + 0.06 * rearCrush, 1.0 - 0.18 * rearCrush, 1.0);
+  });
+  show("dmgHood", hoodCrush > 0.03, [&](Object3D& o) {
+    const double hoodLen = std::max(0.5, sh.zCowl - sh.zFront);
+    o.position.set(clamp(d.impactLocalX * 0.18, -hw * 0.35, hw * 0.35), sh.cowlY - 0.03 - 0.06 * hoodCrush, sh.zFront + hoodLen * 0.47 + 0.10 * frontCrush);
+    o.rotation.set(-0.22 * hoodCrush, 0.05 * clamp(d.impactLocalX / jsMax(hw, 0.2), -1.0, 1.0), 0.07 * hoodCrush);
+    o.scale.set(1.0 - 0.16 * hoodCrush, 1.0 + 0.35 * hoodCrush, 1.0 - 0.22 * hoodCrush);
+  });
+  show("dmgTrunk", rearCrush > 0.03, [&](Object3D& o) {
+    const double trunkLen = std::max(0.4, sh.zRear - sh.zTail);
+    o.position.set(0, sh.beltY + 0.04 - 0.05 * rearCrush, sh.zRear - trunkLen * 0.45 - 0.08 * rearCrush);
+    o.rotation.set(0.18 * rearCrush, 0.0, 0.05 * rearCrush);
+    o.scale.set(1.0 - 0.12 * rearCrush, 1.0 + 0.25 * rearCrush, 1.0);
+  });
+  show("dmgSideL", leftCrush > 0.03, [&](Object3D& o) {
+    o.position.set(-hw + 0.03 - 0.11 * leftCrush, 0.56, clamp(d.impactLocalZ, -sh.zRear * 0.6, -sh.zFront * 0.55));
+    o.rotation.set(0.0, 0.04 * leftCrush, -0.12 * leftCrush);
+    o.scale.set(1.0, 1.0 - 0.18 * leftCrush, 1.0 - 0.12 * leftCrush);
+  });
+  show("dmgSideR", rightCrush > 0.03, [&](Object3D& o) {
+    o.position.set(hw - 0.03 + 0.11 * rightCrush, 0.56, clamp(d.impactLocalZ, -sh.zRear * 0.6, -sh.zFront * 0.55));
+    o.rotation.set(0.0, -0.04 * rightCrush, 0.12 * rightCrush);
+    o.scale.set(1.0, 1.0 - 0.18 * rightCrush, 1.0 - 0.12 * rightCrush);
+  });
+  show("dmgWindscreen", glassDamage > 0.08, [&](Object3D& o) {
+    const double hoodLen = std::max(0.5, sh.zCowl - sh.zFront);
+    o.position.set(0, sh.cowlY + (sh.roofY - sh.cowlY) * 0.42, sh.zCowl - hoodLen * 0.14);
+    o.rotation.set(-0.58, clamp(d.impactLocalX / jsMax(hw, 0.2), -1.0, 1.0) * 0.18, 0.06 * glassDamage);
+    o.scale.set(1.0 - 0.08 * glassDamage, 1.0, 1.0);
+  });
+  show("dmgEngine", d.smoking || d.disabled, [&](Object3D& o) {
+    const double hoodLen = std::max(0.5, sh.zCowl - sh.zFront);
+    o.position.set(0, sh.cowlY - 0.20, sh.zFront + hoodLen * 0.45);
+    o.rotation.set(0.12 * frontCrush, 0.0, 0.05);
+  });
+  for (int i = 0; i < 3; i++) {
+    const std::string nm = "dmgSmoke" + std::to_string(i);
+    show(nm.c_str(), d.smoking || d.disabled, [&](Object3D& o) {
+      const double phase = std::fmod(time * (0.85 + i * 0.15) + i * 0.37, 1.0);
+      const double hoodLen = std::max(0.5, sh.zCowl - sh.zFront);
+      o.position.set(std::sin(time * 1.3 + i * 2.1) * 0.12, sh.cowlY + 0.18 + phase * 1.15, sh.zFront + hoodLen * 0.42 + phase * 0.35);
+      const double s = 0.55 + phase * 1.25;
+      o.scale.set(s, s * 1.15, s);
+      o.rotation.set(phase * 0.7, time * 0.8 + i, phase * 0.4);
+    });
+  }
+  // chassis settling & panel tilt from structural damage
+  const double intensity = clamp(d.intensity, 0.0, 1.6);
+  const double dmgPitch = 0.035 * rearCrush - 0.055 * frontCrush - 0.025 * hoodCrush;
+  const double dmgRoll = 0.045 * (leftCrush - rightCrush);
+  root.rotation.x += dmgPitch;
+  root.rotation.z += dmgRoll;
+  root.position.y -= 0.022 * intensity;
+}
+
 CarVisualState busStateAtRest() {
   CarVisualState s;
   s.speedKmh = 0;
@@ -154,8 +298,10 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       }
       // (where it is drawn: eased through the corners of its way – sim/smoothpose.ts)
       const DrawnAt d = drawnOf(*c);
-      b->root->position.set(d.x, c->y, d.z);
-      b->root->rotation.set(c->pitch, d.yaw, 0, Euler::YXZ);
+      const double bInt = clamp(c->damage.intensity, 0.0, 1.5);
+      const bool bHazard = c->damage.hazardOn || c->damage.disabled;
+      b->root->position.set(d.x, c->y - 0.03 * bInt, d.z);
+      b->root->rotation.set(c->pitch + 0.02 * c->damage.rear - 0.03 * c->damage.front, d.yaw - 0.45 * c->knockYaw, 0.035 * (c->damage.left - c->damage.right), Euler::YXZ);
       // its line and where it goes, on the displays (drawn anew only when they change)
       const BusOnLine* line = c->bus && c->bus->line ? &*c->bus->line : nullptr;
       b->setLine(line ? line->ref : std::string(), line ? line->to : std::string());
@@ -163,9 +309,10 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       std::fill(st.wheelSpin.begin(), st.wheelSpin.end(), c->wheelSpin);
       // (its front wheels steered as it turns: sim/smoothpose.ts)
       st.wheelSteer[0] = st.wheelSteer[1] = steerOf(*c);
-      st.indicator = c->blinker;
+      st.hazard = bHazard;
+      st.indicator = bHazard ? 0 : c->blinker;
       st.blinkOn = blinkOn;
-      st.braking = c->braking;
+      st.braking = c->braking || c->damage.disabled;
       st.speedKmh = c->v * 3.6;
       b->setDoors(c->bus && c->bus->doors ? 1.0 : 0.0);
       b->update(st, 0, time);
@@ -183,6 +330,7 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       } else made = std::make_unique<CarExterior>(c->color, CarExteriorOptions{.dims = body, .lettering = LETTERING, .merged = mergeTrafficCars, .far = trafficCarsFar});   // (2.6 lane perf; lane cars: the body of its style)
       // (2.1.3: the cars of the traffic carry the game's site too – 1.7.7's carried none; the ink follows the paint)
       made->setPaint(c->color);
+      clearDamageRig(made->group);
       m = cars_.set(c->id, std::move(made));
       group->add(m->group);
       // --- 2.6 lane n --- (a taxi carries its sign; a model that carried one for another car loses it)
@@ -196,6 +344,12 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
     const DrawnAt d = drawnOf(*c);
     m->group->position.set(d.x, c->y, d.z);
     m->group->rotation.set(c->pitch, d.yaw, 0, Euler::YXZ);
+    const double dmgDist = view ? std::hypot(d.x - view->position.x, d.z - view->position.z) : 35.0;
+    if (!view || dmgDist <= 140.0) {
+      applyTrafficDamage(*c, *m, time);
+    } else {
+      clearDamageRig(m->group);
+    }
     m->setPrimitive(primitive);
     const double dist = view ? std::hypot(d.x - view->position.x, d.z - view->position.z) : 35.0;
     // 2.7.0 / 3.0.0: experimental 3D street traffic with progressive distance LOD (never on primitive/low)
@@ -230,7 +384,19 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       const double steer = steerOf(*c);
       m->setWheels({steer, steer, 0, 0}, {c->wheelSpin, c->wheelSpin, c->wheelSpin, c->wheelSpin}, {r, r, r, r});
     }
-    m->setLamps({.low = true, .high = highOf ? highOf(c->id) : false, .brake = c->braking, .reverse = false, .left = blinkOn && c->blinker < 0, .right = blinkOn && c->blinker > 0});
+    const bool hazard = c->damage.hazardOn || c->damage.disabled;
+    m->setLamps({.low = true,
+                 .high = highOf ? highOf(c->id) : false,
+                 .brake = c->braking || c->damage.disabled,
+                 .reverse = false,
+                 .left = blinkOn && (hazard || c->blinker < 0),
+                 .right = blinkOn && (hazard || c->blinker > 0)});
+    if (!c->damage.isIntact() || c->damage.hazardOn || c->damage.disabled) {
+      const bool frontLampBroken = (c->damage.damagedPanels & (TrafficCar::TDP_FRONT_LAMP_L | TrafficCar::TDP_FRONT_LAMP_R)) != 0 && c->damage.front > 0.45;
+      const bool rearLampBroken = (c->damage.damagedPanels & (TrafficCar::TDP_REAR_LAMP_L | TrafficCar::TDP_REAR_LAMP_R)) != 0 && c->damage.rear > 0.45;
+      if (frontLampBroken) m->head->color.setHex(0x303236);
+      if (rearLampBroken) m->tail->color.setHex(0x2c0909);
+    }
   }
   for (auto it = cars_.list.begin(); it != cars_.list.end();) {
     if (seen.count(it->first)) {

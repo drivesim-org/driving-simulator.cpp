@@ -7,17 +7,80 @@ FS_BUILD="${FS_BUILD:-$FS_ROOT/build}"
 # several agents compile here, and four small cores serve one build well and five builds not at all.
 # (fs_locked <command …> waits its turn; FS_NOLOCK=1 runs at once.)
 FS_LOCK="${FS_LOCK:-/tmp/fahrsim-build.lock}"
-fs_locked() {
-  if [ -n "$FS_NOLOCK" ] || ! command -v flock > /dev/null; then "$@"; else flock "$FS_LOCK" "$@"; fi
+_fs_mem_avail_mb() {
+  [ -r /proc/meminfo ] && awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' /proc/meminfo || echo 999999
 }
-# a program run (a test, a tool) takes one of two run slots machine-wide: several helpers each loading the map
-# at once, beside the builds, ran the machine out of memory (8 GB – it rebooted twice)
+_fs_swap_free_mb() {
+  [ -r /proc/meminfo ] && awk '/^SwapFree:/ { printf "%d", $2 / 1024 }' /proc/meminfo || echo 999999
+}
+_fs_wait_ram() {
+  local min_avail="${1:-1500}" min_swap="${2:-192}" waited=0 avail sfree
+  while [ "$waited" -lt 180 ]; do
+    avail="$(_fs_mem_avail_mb)"
+    sfree="$(_fs_swap_free_mb)"
+    if [ "$avail" -ge "$min_avail" ] && { [ "$avail" -ge 2400 ] || [ "$sfree" -ge "$min_swap" ]; }; then
+      break
+    fi
+    sleep 3
+    waited=$((waited + 3))
+  done
+}
+_fs_exec_bounded() {
+  export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+  if [ -d /var/tmp ] && [ -w /var/tmp ]; then
+    mkdir -p /var/tmp/drivesim_tmp 2>/dev/null || true
+    export TMPDIR="/var/tmp/drivesim_tmp"
+  fi
+  if command -v choom > /dev/null 2>&1; then
+    choom -n +900 -- "$@"
+  else
+    "$@"
+  fi
+}
+fs_jobs() {
+  local req="${FS_JOBS:-}"
+  local avail
+  avail="$(_fs_mem_avail_mb)"
+  if [ "$avail" -lt 5500 ]; then
+    echo 1
+  elif [ -n "$req" ]; then
+    echo "$req"
+  else
+    echo 2
+  fi
+}
+fs_locked() {
+  if [ -n "$FS_NOLOCK" ] || ! command -v flock > /dev/null; then
+    _fs_wait_ram 1500 384
+    _fs_exec_bounded "$@"
+  else
+    flock "$FS_LOCK" bash -c '
+      . "'"$FS_ROOT/tools/env.sh"'"
+      _fs_wait_ram 1500 384
+      _fs_exec_bounded "$@"
+    ' _ "$@"
+  fi
+}
+# a program run (a test, a tool) takes one of two run slots machine-wide (or 1 serialized slot when RAM is tight):
+# several helpers each loading the map at once, beside the builds, ran the machine out of memory (8 GB – it rebooted twice)
 fs_run() {
-  if [ -n "$FS_NOLOCK" ] || ! command -v flock > /dev/null; then "$@"; return; fi
+  if [ -n "$FS_NOLOCK" ] || ! command -v flock > /dev/null; then
+    _fs_wait_ram 1400 384
+    _fs_exec_bounded "$@"
+    return
+  fi
+  if [ "$(_fs_mem_avail_mb)" -lt 5500 ]; then
+    fs_locked "$@"
+    return
+  fi
   while true; do
     for slot in 1 2; do
       exec {fd}> "/tmp/fahrsim-run-$slot.lock"
-      if flock -n "$fd"; then "$@"; local st=$?; exec {fd}>&-; return $st; fi
+      if flock -n "$fd"; then
+        _fs_wait_ram 1400 384
+        _fs_exec_bounded "$@"
+        local st=$?; exec {fd}>&-; return $st
+      fi
       exec {fd}>&-
     done
     sleep 3

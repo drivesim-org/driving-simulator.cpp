@@ -50,6 +50,129 @@ struct MenuState {
   std::optional<RunwayChoice> runway;
 };
 
+/** One selectable model/variant card inside a category of the in-game vehicle picker. */
+struct VehPickerOption {
+  VehicleKind kind{};
+  std::string carModel{};
+  std::string tramSet{};
+  std::string title{};
+  std::string subtitle{};
+  std::string licence{};
+  std::string drivetrain{};
+  std::string powerText{};
+  std::string key{};
+  bool active = false;
+};
+
+std::string vehGroupIcon(const std::string& gid) {
+  static const std::map<std::string, std::string> kIcons = {
+      {"car", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5H3v-3.4c0-.7.5-1.3 1.2-1.5L7 11l2.3-3.3c.3-.4.8-.7 1.3-.7h4.8c.5 0 .9.2 1.2.6L19.3 11l1.6.5c.7.2 1.1.8 1.1 1.5v3.5h-1.5M8.5 16.5h6.5M7 11h12.3M12.8 7v4"/><circle cx="6.5" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/></svg>)"},
+      {"moto", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16" r="3.2"/><circle cx="18.5" cy="16" r="3.2"/><path d="M5.5 16l3.3-5h6.4l-2.7 5H9.2M8.8 11L7.5 9.3H5M15.2 11l1.6-4.5H19M16.8 6.5l1.7 9.5"/></svg>)"},
+      {"truck", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 16.5H2.5v-10h11v10M13.5 9h4.4l3.6 3.9v3.6h-1.5M8 16.5h7.5M15.5 9v4h6"/><circle cx="5.8" cy="16.5" r="2"/><circle cx="17.8" cy="16.5" r="2"/></svg>)"},
+      {"bus", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.8 17H3.5a1 1 0 0 1-1-1V6.5A1.5 1.5 0 0 1 4 5h16a1.5 1.5 0 0 1 1.5 1.5V16a1 1 0 0 1-1 1h-1.3M9.2 17h5.6M2.5 11.5h19M7.5 5v6.5M12.5 5v6.5M17.5 5v12"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>)"},
+      {"tractor", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="15.5" r="4.5"/><circle cx="7" cy="15.5" r="1.3"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M4 10.5V4.5h6.5l1.2 6M11.7 10.5H19l1.5 2.6V15M11.5 17.5H16M17.5 10.5V7"/></svg>)"},
+      {"tram", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.5h10M12 2.5L9.5 5.5h5z"/><rect x="5.5" y="5.5" width="13" height="13.5" rx="3"/><path d="M5.5 12h13M8.5 16h.01M15.5 16h.01M8 21.5l1.8-2.5M16 21.5l-1.8-2.5"/></svg>)"},
+      {"plane", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.8 0 1.3.8 1.3 1.8V9l7.2 4.2v2.1l-7.2-2.2v4.6l2.2 1.7v1.7L12 20.2l-3.5.9v-1.7l2.2-1.7v-4.6l-7.2 2.2v-2.1L10.7 9V4.3c0-1 .5-1.8 1.3-1.8z"/></svg>)"},
+      {"foot", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="4.3" r="2"/><path d="M9.5 21l2.6-6-1.6-3.5.9-4.5 3 2.6 3 1.2M11.4 7.5L8.2 9.3l-1 3.4M12.1 15l3 2.2.9 3.8"/></svg>)"},
+      {"forklift", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17V12h12v5M6 12V6h8v6M17 3.5V19.5M17 19.5h5M17 15h4"/><circle cx="6" cy="18" r="1.8"/><circle cx="12.5" cy="18" r="1.8"/></svg>)"},
+      {"crane", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 17.5V13h12v4.5M14.5 13.5h3.8l2.7 2.4v1.6H2.5M4.5 13L16 4l1.5 1.3L7 13M17.2 5.2V10M16 10h2.4"/><circle cx="5" cy="18" r="1.6"/><circle cx="10" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>)"},
+  };
+  const auto it = kIcons.find(gid);
+  return it != kIcons.end() ? it->second : kIcons.at("car");
+}
+
+/** The name of a category in the picker, matching the Stage main menu. */
+std::string pickGroupLabel(const StageGroup& g, const Lang& lang) {
+  static const std::map<std::string, std::string> kNames = {
+      {"car", "stageCars"}, {"moto", "stageMotorcycles"}, {"truck", "stageTrucks"}, {"bus", "stageBuses"}, {"tractor", "stageTractors"}, {"crane", "stageCranes"}};
+  const auto it = kNames.find(g.id);
+  if (it != kNames.end() && g.kinds.size() > 1) return tr(it->second, lang);
+  if (g.kinds.empty()) return g.id;
+  const VehicleDef& d = VEHICLES.at(g.kinds[0]);
+  return shortName(tr(d.name, lang), d.licence);
+}
+
+/** All selectable model cards within one StageGroup (e.g. all Class B car models + trailer, or all trucks/buses/etc.). */
+std::vector<VehPickerOption> groupPickOptions(const StageGroup& g, const Settings& s) {
+  std::vector<VehPickerOption> out;
+  if (g.id == "car") {
+    const VehicleDef& baseCar = VEHICLES.at("car");
+    const double basePs = powerOf(baseCar, s.powers);
+    const VehicleSpec baseSpec = baseCar.spec("manual", basePs);
+    const std::string baseDrive = baseSpec.awd ? "AWD" : baseSpec.rearDrive ? "RWD" : "FWD";
+    out.push_back(VehPickerOption{.kind = "car",
+                                  .carModel = "",
+                                  .title = tr("carModelSchool", s.lang),
+                                  .licence = baseCar.licence,
+                                  .drivetrain = baseDrive,
+                                  .powerText = jsStr(basePs) + " PS",
+                                  .key = "veh-opt-car",
+                                  .active = s.vehicle == "car" && s.carModel.empty()});
+    for (const CarModel& cm : carModels()) {
+      const VehicleDef* mdef = carModelDef(cm.id);
+      const double ps = mdef ? powerOf(*mdef, s.powers) : cm.power;
+      const std::string drive = cm.spec.awd ? "AWD" : cm.spec.rearDrive ? "RWD" : "FWD";
+      out.push_back(VehPickerOption{.kind = "car",
+                                    .carModel = cm.id,
+                                    .title = cm.name,
+                                    .subtitle = cm.years,
+                                    .licence = "B",
+                                    .drivetrain = drive,
+                                    .powerText = jsStr(ps) + " PS",
+                                    .key = "veh-opt-car-" + cm.id,
+                                    .active = s.vehicle == "car" && s.carModel == cm.id});
+    }
+    for (const VehicleKind& vk : g.kinds) {
+      if (vk == "car") continue;
+      const VehicleDef* d = VEHICLES.find(vk);
+      if (!d) continue;
+      const VehicleSpec sp = d->spec("manual", powerOf(*d, s.powers));
+      out.push_back(VehPickerOption{.kind = vk,
+                                    .title = shortName(tr(d->name, s.lang), d->licence),
+                                    .licence = d->licence,
+                                    .drivetrain = sp.awd ? "AWD" : sp.rearDrive ? "RWD" : "",
+                                    .powerText = d->powers.empty() ? "" : jsStr(powerOf(*d, s.powers)) + " PS",
+                                    .key = "veh-opt-" + vk,
+                                    .active = s.vehicle == vk});
+    }
+    return out;
+  }
+  if (g.id == "tram") {
+    static const std::vector<std::pair<std::string, std::string>> kSets = {
+        {"single", "tramSetSingle"}, {"double", "tramSetDouble"}, {"trailer", "tramSetTrailer"}};
+    const VehicleDef* d = VEHICLES.find("tram");
+    for (const auto& [setId, labelKey] : kSets) {
+      out.push_back(VehPickerOption{.kind = "tram",
+                                    .tramSet = setId,
+                                    .title = tr(labelKey, s.lang),
+                                    .subtitle = d ? shortName(tr(d->name, s.lang), d->licence) : "",
+                                    .licence = d ? d->licence : "",
+                                    .key = "veh-opt-tram-" + setId,
+                                    .active = s.vehicle == "tram" && s.tramSet == setId});
+    }
+    return out;
+  }
+  for (const VehicleKind& vk : g.kinds) {
+    const VehicleDef* d = VEHICLES.find(vk);
+    if (!d) continue;
+    const std::string shortT = shortName(tr(d->name, s.lang), d->licence);
+    std::string sub;
+    if (d->model == "motorcycle" || d->model == "car") {
+      const VehicleSpec sp = d->spec("manual", powerOf(*d, s.powers));
+      if (sp.awd) sub = "AWD";
+      else if (sp.rearDrive) sub = "RWD";
+    }
+    out.push_back(VehPickerOption{.kind = vk,
+                                  .title = shortT,
+                                  .subtitle = sub,
+                                  .licence = d->licence,
+                                  .powerText = d->powers.empty() ? "" : jsStr(powerOf(*d, s.powers)) + " PS",
+                                  .key = "veh-opt-" + vk,
+                                  .active = s.vehicle == vk});
+  }
+  return out;
+}
+
 }  // namespace
 
 namespace hudParts {
@@ -1630,22 +1753,121 @@ void Hud::showLog(std::function<void()> back) {
 }
 
 void Hud::showVehiclePicker() {
+  const auto groups = std::make_shared<const std::vector<StageGroup>>(stageGroups());
+  const VehicleDef* curDef = VEHICLES.find(settings.vehicle);
+  if (!curDef) curDef = &VEHICLES.at("car");
+  std::string curGroup = groupOf(curDef->kind, curDef->model);
+  if (std::none_of(groups->begin(), groups->end(), [&curGroup](const StageGroup& g) { return g.id == curGroup; }) && !groups->empty()) curGroup = groups->front().id;
+
   El o = el("div", "overlay");
-  El p = el("div", "panel narrow");
-  p.append(el("h1", "", t("changeVehicle")));
-  El grid = el("div", "veh-pick");
-  for (const VehicleKind& k : VEHICLE_KINDS) {
-    // (a vehicle that is not in this version is not offered)
-    const VehicleDef* d = VEHICLES.find(k);
-    if (!d) continue;
-    El b = el("button", std::string("btn ghost") + (k == settings.vehicle ? " on" : ""), t(d->name));
+  El p = el("div", "panel veh-panel");
+  const std::function<void()> backToPause = [this] { showPause(); };
+  p.append(closeX(t("back"), backToPause), el("h1", "", t("changeVehicle")));
+
+  El cats = el("div", "veh-cats");
+  cats.setAttribute("role", "tablist");
+  cats.setAttribute("aria-label", t("vehicle"));
+  El subHead = el("div", "veh-subhead");
+  El mGrid = el("div", "veh-mgrid");
+  El mWrap = el("div", "veh-models");
+  mWrap.append(subHead, mGrid);
+
+  // Apply one chosen vehicle / model / tram consist and return to the drive.
+  const std::function<void(const VehPickerOption&)> applyOption = [this](const VehPickerOption& opt) {
+    if (opt.active) {
+      showPause();
+      return;
+    }
+    settings.vehicle = opt.kind;
+    if (opt.kind == "car") settings.carModel = opt.carModel;
+    else if (opt.kind == "tram") settings.tramSet = opt.tramSet;
+    saveSettings(settings);
+    run(onChangeVehicle, opt.kind);
+  };
+
+  // Draw the model cards of one category into `mGrid` and highlight its tab.
+  const auto renderGroup = std::make_shared<std::function<void(const std::string&)>>();
+  *renderGroup = [this, groups, cats, subHead, mGrid, applyOption](const std::string& gid) {
+    const StageGroup* grp = nullptr;
+    for (const StageGroup& g : *groups)
+      if (g.id == gid) {
+        grp = &g;
+        break;
+      }
+    if (!grp) return;
+    for (const El& tab : cats.querySelectorAll(".veh-cat")) {
+      const bool on = tab.dataset("k") == "veh-cat-" + gid;
+      tab.toggleClass("on", on);
+      tab.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    const std::vector<VehPickerOption> opts = groupPickOptions(*grp, settings);
+    subHead.replaceChildren(el("b", "", pickGroupLabel(*grp, lang())), el("span", "veh-subcount", std::to_string(opts.size())));
+    mGrid.replaceChildren();
+    for (const VehPickerOption& opt : opts) {
+      El b = el("button", std::string("veh-mcard") + (opt.active ? " on" : ""));
+      b.type("button");
+      b.dataset("k", opt.key);
+      b.setAttribute("aria-pressed", opt.active ? "true" : "false");
+      std::string tip = opt.title;
+      if (!opt.licence.empty()) tip += " · " + opt.licence;
+      if (!opt.drivetrain.empty()) tip += " · " + opt.drivetrain;
+      if (!opt.powerText.empty()) tip += " · " + opt.powerText;
+      b.title(tip);
+      b.setAttribute("aria-label", tip);
+      El head = el("span", "veh-mhead");
+      head.append(el("b", "veh-mname", opt.title));
+      if (!opt.licence.empty()) head.append(el("span", "veh-lic", opt.licence));
+      b.append(head);
+      if (!opt.subtitle.empty() || !opt.drivetrain.empty() || !opt.powerText.empty()) {
+        El meta = el("span", "veh-mmeta");
+        if (!opt.subtitle.empty()) meta.append(el("span", "", opt.subtitle));
+        if (!opt.drivetrain.empty()) meta.append(el("span", "veh-tag", opt.drivetrain));
+        if (!opt.powerText.empty()) meta.append(el("span", "veh-tag", opt.powerText));
+        b.append(meta);
+      }
+      b.onclick([applyOption, opt] { applyOption(opt); });
+      mGrid.append(b);
+    }
+  };
+
+  for (const StageGroup& g : *groups) {
+    const std::string gid = g.id;
+    const std::string label = pickGroupLabel(g, lang());
+    El b = el("button", "veh-cat");
     b.type("button");
-    b.onclick([this, k] { run(onChangeVehicle, k); });
-    grid.append(b);
+    b.dataset("k", "veh-cat-" + gid);
+    b.title(label);
+    b.setAttribute("aria-label", label);
+    El ic = el("span", "veh-ico");
+    ic.innerHTML(vehGroupIcon(gid));
+    b.append(ic, el("span", "veh-cat-name", label));
+    b.onclick([this, groups, renderGroup, applyOption, gid] {
+      const StageGroup* grp = nullptr;
+      for (const StageGroup& x : *groups)
+        if (x.id == gid) {
+          grp = &x;
+          break;
+        }
+      if (!grp) return;
+      const std::vector<VehPickerOption> opts = groupPickOptions(*grp, settings);
+      if (opts.empty()) return;
+      if (opts.size() == 1) {
+        applyOption(opts[0]);
+        return;
+      }
+      (*renderGroup)(gid);
+    });
+    cats.append(b);
   }
+
+  (*renderGroup)(curGroup);
+
+  El b = el("div", "buttons");
   El back = el("button", "btn", t("resume"));
+  back.type("button");
   back.onclick([this] { showPause(); });
-  p.append(grid, back);
+  b.append(back);
+  p.append(cats, mWrap, b);
   o.append(p);
   setOverlay(o);
 }

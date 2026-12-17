@@ -57,6 +57,9 @@ class TuningKitRig {
   size_t clusterShiftLedCount() const { return clusterShiftLeds_.size(); }
   bool bumperMounted(bool front) const { return front ? bumperFrontMounted_ : bumperRearMounted_; }
   const std::string& mountedBumperId(bool front) const { return front ? mountedBumperFrontId_ : mountedBumperRearId_; }
+  /** 3.0.x: PDC sensor centers (car-root local space) extracted from the mounted front/rear bumper GLB (`pdc_ring_rubber`). */
+  const std::vector<Vector3>& bumperPdcSensors(bool front) const { return front ? frontPdcSensors_ : rearPdcSensors_; }
+  size_t bumperPdcSensorCount(bool front) const { return bumperPdcSensors(front).size(); }
   ObjectPtr clusterNeedle(const std::string& name) const;
   TexturePtr clusterMfdTexture() const { return mfdTex_; }
 
@@ -128,6 +131,8 @@ class TuningKitRig {
   std::string mountedBumperFrontId_;
   std::string mountedBumperRearId_;
   std::vector<MaterialPtr> bumperPaintMats_;
+  std::vector<Vector3> frontPdcSensors_;
+  std::vector<Vector3> rearPdcSensors_;
 };
 
 }  // namespace fs

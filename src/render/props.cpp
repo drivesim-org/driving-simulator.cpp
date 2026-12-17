@@ -396,6 +396,41 @@ double propHeight(const std::string& kind) { return kind == "lamp" ? 7.3 : kind 
 
 double propPost(const std::string& kind) { return kind == "lamp" ? 0.09 : kind == "mirror" ? 0.05 : kind == "bollard" ? 0.08 : kind == "bin" ? 0.2 : kind == "bench" ? 0.5 : 0; }
 
+std::vector<std::array<double, 4>> deduplicateLamps(const std::vector<std::array<double, 4>>& lamps, double minSpacing) {
+  const double minSq = minSpacing * minSpacing;
+  std::vector<std::array<double, 4>> kept;
+  kept.reserve(lamps.size());
+  const double cell = std::max(1.0, minSpacing);
+  std::unordered_map<int64_t, std::vector<size_t>> grid;
+  auto cellKey = [](int64_t gx, int64_t gz) -> int64_t { return (gx << 32) ^ (gz & 0xFFFFFFFFLL); };
+  for (const auto& l : lamps) {
+    const int64_t gx = static_cast<int64_t>(std::floor(l[0] / cell));
+    const int64_t gz = static_cast<int64_t>(std::floor(l[2] / cell));
+    bool clash = false;
+    for (int64_t dx = -1; dx <= 1 && !clash; dx++) {
+      for (int64_t dz = -1; dz <= 1 && !clash; dz++) {
+        auto it = grid.find(cellKey(gx + dx, gz + dz));
+        if (it == grid.end()) continue;
+        for (size_t idx : it->second) {
+          const auto& k = kept[idx];
+          const double ddx = l[0] - k[0];
+          const double ddz = l[2] - k[2];
+          if (ddx * ddx + ddz * ddz < minSq) {
+            clash = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!clash) {
+      const size_t newIdx = kept.size();
+      kept.push_back(l);
+      grid[cellKey(gx, gz)].push_back(newIdx);
+    }
+  }
+  return kept;
+}
+
 double treeWidth(int kind, double h, double r) {
   if (kind != 0) return h * (0.85 + 0.4 * r);
   const double crown = jsMin(14, 0.6 * h + 2.2) * (0.9 + 0.2 * r);
@@ -546,8 +581,40 @@ void PropRenderer::add(LoadedTile& tile) {
     }
   }
   std::vector<const TileObject*> lamps;
-  for (const TileObject& o : tile.header.objects)
-    if (o.k == "lamp" && !patch::hasModel(o)) lamps.push_back(&o);
+  for (const TileObject& o : tile.header.objects) {
+    if (o.k != "lamp" || patch::hasModel(o)) continue;
+    // Skip procedural lamps inside landmark clear zones / custom plazas.
+    const bool skippedByZone = (lampSkip && lampSkip(o.x, o.z)) || (treeSkip && treeSkip(o.x, o.z));
+    if (skippedByZone) continue;
+    // Global cross-tile spatial-hash deduplication against already-placed lamps (>= MIN_LAMP_SPACING_M).
+    const double minSq = MIN_LAMP_SPACING_M * MIN_LAMP_SPACING_M;
+    bool clash = false;
+    for (const auto& [otherKey, otherProps] : perTile_) {
+      if (std::hypot(otherProps.cx - o.x, otherProps.cz - o.z) > 1500.0) continue;
+      for (const auto& q : otherProps.lampXZ) {
+        const double dx = o.x - q[0];
+        const double dz = o.z - q[1];
+        if (dx * dx + dz * dz < minSq) {
+          clash = true;
+          break;
+        }
+      }
+      if (clash) break;
+    }
+    if (clash) continue;
+    // Deduplicate within this tile as well.
+    bool localClash = false;
+    for (const TileObject* prev : lamps) {
+      const double dx = o.x - prev->x;
+      const double dz = o.z - prev->z;
+      if (dx * dx + dz * dz < minSq) {
+        localClash = true;
+        break;
+      }
+    }
+    if (localClash) continue;
+    lamps.push_back(&o);
+  }
   if (!lamps.empty()) {
     auto mesh = make<InstancedMesh>(lampGeo_, lampMat_, static_cast<int>(lamps.size()));
     mesh->position.set(tileCx, tileYBase, tileCz);
@@ -589,6 +656,7 @@ void PropRenderer::add(LoadedTile& tile) {
       headWorld.y += tileYBase;
       headWorld.z += tileCz;
       props.heads.push_back(headWorld);
+      props.lampXZ.push_back({lamps[i]->x, lamps[i]->z});
     }
     for (const std::shared_ptr<InstancedMesh>& x : {glass, pools, cones, coronas}) {
       x->instanceMatrix->needsUpdate();

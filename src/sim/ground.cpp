@@ -21,8 +21,13 @@ void WorldGround::sample(double x, double z, double yRef, GroundSample& out) {
         out.ny = 1;
         out.nz = 0;
       }
-      out.grip = even ? 1 : 0.95 * weatherGrip;
-      out.rolling = even ? 1 : 1.1;
+      if (out.surface >= 0 && out.surface <= 6) {
+        out.grip = even ? 1 : SURF_GRIP[out.surface] * weatherGrip;
+        out.rolling = even ? 1 : SURF_ROLLING[out.surface];
+      } else {
+        out.grip = even ? 1 : 0.95 * weatherGrip;
+        out.rolling = even ? 1 : 1.1;
+      }
       lastY = out.y;
       return;
     }

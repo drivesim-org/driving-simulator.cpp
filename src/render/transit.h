@@ -26,12 +26,14 @@
 #include "engine/engine.h"
 #include "render/people.h"
 #include "render/stopmodels.h"
+#include "sim/rail.h"
 #include "sim/stopboards.h"
 #include "sim/timetable.h"
 
 namespace fs {
 
 class World;
+struct Edge;
 class Stops;
 struct StopPlace;
 class RailTraffic;
@@ -40,6 +42,45 @@ struct TrafficCar;
 class SignalSystem;
 class TramSignal;
 class SwitchSignal;
+
+/**
+ * Seam and grade diagnostics of a rail network: the largest vertical gap at junctions/switches and
+ * at near-coincident unlinked track ends, plus the largest step between consecutive vertices and
+ * across seam tangents.  Used by the robustness test to verify that trams never hop at ZOB.
+ */
+struct RailSeamStats {
+  double maxLinkedSeamDelta = 0;
+  double maxNearSeamDelta = 0;
+  double maxSeamDelta = 0;
+  double maxVertexStep = 0;
+  double maxGradeJump = 0;
+  int linkedSeams = 0;
+  int nearSeams = 0;
+  int paths = 0;
+};
+
+/**
+ * Smooths vertical rail heights across junction links, near-coincident track ends (within
+ * `nearTolerance` metres horizontally and `nearDeltaY` vertically) and interior vertices, while
+ * preserving horizontal geometry, arc lengths, stops, links and speed caps.  Endpoints of joined
+ * pieces meet at one height, share an outgoing grade, and interior heights are relaxed so the track
+ * grade stays smooth and trams never hop at switches or segment seams.
+ */
+void smoothRailNetwork(RailNetwork& net, double nearTolerance = 1.0, double nearDeltaY = 0.75);
+
+/** Measures the seam and grade continuity of a rail network (see `smoothRailNetwork`). */
+RailSeamStats railSeamStats(const RailNetwork& net, double nearTolerance = 1.0, double nearDeltaY = 0.75);
+
+/** Keeps a bus stop / pull-in lateral offset inside the carriageway (at most `edge.width/2 - 0.15`). */
+double clampBusStopOffset(const Edge& edge, double lateralOffset);
+
+/**
+ * Whether a bus stop point / bay lies on road asphalt (`surfaceAt` zone 0) or on a cleared custom bus bay
+ * (predicate true, e.g. a landmark plaza bay replacing OSM paving).  Used to keep buses and their stops
+ * off GLB pedestrian sidewalks.
+ */
+bool busStopOnAsphalt(World& world, double x, double z, double yRef, const std::function<bool(double, double)>& clearedBay = nullptr,
+                      const std::function<bool(double, double)>& insideCustomGround = nullptr);
 
 class TransitScene {
  public:
@@ -60,6 +101,8 @@ class TransitScene {
   std::function<bool(double x, double z)> skipStopFurniture = nullptr;
   /** Drop cached stop meshes so active stops rebuild on the next update() (used when landmark stop masks change). */
   void rebuildStops();
+  /** Refresh departure-board stop context after stop metadata (town/coordinates) was attached to the timetable. */
+  void refreshStops();
 
   /**
    * The timetables of the trams and buses (null: none): the departure
@@ -104,6 +147,12 @@ class TransitScene {
     std::string ref;
     std::string to;
     std::vector<std::string> stops;
+    /** Stop context for each entry in `stops` when known from stops.json.gz (same length or empty):
+     *  stop place id, town, coordinates — keeps same-name stops in different towns apart on the boards. */
+    std::vector<int> stopPlaces;
+    std::vector<std::string> stopTowns;
+    std::vector<double> stopX;
+    std::vector<double> stopZ;
   };
   std::vector<LineInfo> lines;
 

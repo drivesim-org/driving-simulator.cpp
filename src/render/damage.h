@@ -107,10 +107,18 @@ struct PanelStateSnapshot {
   double tornSide = -1.0;
 };
 
+/** Snapshot of one widebody fender flare / arch extension (0=FL, 1=FR, 2=RL, 3=RR). */
+struct FlareStateSnapshot {
+  double damage = 0.0;
+  double bend = 0.0;
+  bool detached = false;
+};
+
 /** Full visual/structural snapshot of VehicleDamageRig at a single instant. */
 struct DamageRigSnapshot {
   JBeamStateSnapshot jbeam;
   std::array<PanelStateSnapshot, static_cast<size_t>(PanelSlot::Count)> panels{};
+  std::array<FlareStateSnapshot, 4> flares{};
   std::array<bool, 4> detachedWheels{false, false, false, false};
   bool airbagDeployed = false;
   double airbagInflate = 0.0;
@@ -189,6 +197,13 @@ class VehicleDamageRig {
   }
   double totalVertexDisplacement() const { return totalDisp_; }
   double maxVertexDisplacement() const { return maxDisp_; }
+  /** Widebody fender flare / arch extension structural damage (0..1) and detachment state for corner 0=FL, 1=FR, 2=RL, 3=RR. */
+  double fenderFlareDamage(int corner) const {
+    return (corner >= 0 && corner < 4) ? flareStates_[static_cast<size_t>(corner)].damage : 0.0;
+  }
+  bool fenderFlareDetached(int corner) const {
+    return (corner >= 0 && corner < 4) ? flareStates_[static_cast<size_t>(corner)].detached : false;
+  }
 
   // --- Stage 1 Crash Inspector extensions (read-only queries, state snapshot/restore & X-ray highlight) ---
 
@@ -250,7 +265,10 @@ class VehicleDamageRig {
     bool isHoodInner = false;        // true: recessed -10 mm beneath outer hood skin
     bool isDoorInner = false;        // true: recessed inward on deformation so beams/channels never poke through doors
     bool isTuning = false;           // true: tuning kit part (re-captured when the kit rebuilds)
-    bool isFenderFlare = false;      // true: widebody overfender flare (bound to same-side fender cage nodes only)
+    bool isFenderFlare = false;      // true: widebody overfender flare / arch extension
+    int flareCorner = -1;            // 0=FL, 1=FR, 2=RL, 3=RR (valid when isFenderFlare)
+    double flareMinAbsX = 0.0;       // inner edge |x| of flare (tucked into wing)
+    double flareMaxAbsX = 1.0;       // outer lip |x| of flare
     bool isWindscreen = false;       // true: conformal laminated windscreen shatter overlay (skinned to cowl/A-pillars)
     double hoodZHinge = -0.90;
     double hoodZNose = -2.30;
@@ -286,6 +304,14 @@ class VehicleDamageRig {
     double twistRoll = 0.0;
     double tornSide = -1.0;   // -1 left torn / right hinged, +1 right torn / left hinged
     double sparkAccum = 0.0;
+  };
+
+  /** Per-corner widebody fender flare / arch extension state (0=FL, 1=FR, 2=RL, 3=RR). */
+  struct FlareState {
+    double damage = 0.0;
+    double bend = 0.0;
+    bool detached = false;
+    bool debrisSpawned = false;
   };
 
   struct DebrisPiece {
@@ -342,6 +368,7 @@ class VehicleDamageRig {
   void spawnTrimFragments(const std::string& tag, const Vector3& localPos, int colorHex, int count,
                           const Vector3& carPos, const Quaternion& carQuat, const Vector3& carVel, double impulse);
   void spawnWheelDebris(int corner, const Vector3& carPos, const Quaternion& carQuat, const Vector3& carVel);
+  void spawnFenderFlareDebris(int corner, const Vector3& carPos, const Quaternion& carQuat, const Vector3& carVel, double impulse);
   void spawnSparks(const Vector3& worldPt, const Vector3& worldNormal, int count);
   void spawnGlassShards(const Vector3& worldPt, const Vector3& carVel, int count);
   void spawnFluidSplash(const Vector3& worldPt, int colorHex, int count);
@@ -432,6 +459,7 @@ class VehicleDamageRig {
   std::vector<PuddleTrack> puddles_;
 
   std::array<PanelState, static_cast<size_t>(PanelSlot::Count)> panels_{};
+  std::array<FlareState, 4> flareStates_{};
   std::array<bool, 4> detachedWheels_{false, false, false, false};
   std::array<bool, 4> lampShatterSpawned_{false, false, false, false};
   bool radiatorBurstSpawned_ = false;

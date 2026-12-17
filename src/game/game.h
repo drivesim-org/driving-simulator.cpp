@@ -68,6 +68,8 @@
 #include "ui/carousel.h"
 #include "ui/hudmirror.h"
 #include "ui/mirrorzoom.h"
+#include "ui/plateeditor.h"
+#include "ui/plateclick.h"
 #include "ui/queuelabels.h"
 #include "ui/signaltimers.h"
 #include "ui/mapreport.h"
@@ -476,6 +478,12 @@ class Game {
     Vector3 pos = Vector3(0, 3, 8);
     double yaw = 0;
     double pitch = -0.2;
+    /** True 6-DOF camera override (used by the FPV drone film renderer for rolls, loops and inverted flight). */
+    bool useQuaternion = false;
+    Quaternion quat;
+    /** Optional explicit shadow-focus point when the camera flies far from the player vehicle. */
+    bool hasFocus = false;
+    Vector3 focus;
   };
   Free free;
   bool freeRelative = true;
@@ -1204,6 +1212,9 @@ class Game {
   std::unique_ptr<GrassRenderer> grass;
   /** 3.0.0: streamed 3D landmarks and crisp German street details (render/landmarks.h) */
   std::unique_ptr<LandmarkRenderer> landmarks;
+  /** Sync active landmark 3D collisionBoxes / FS_COLLIDER* boxes into SceneryCollider when revision changes. */
+  void syncLandmarkColliders();
+  uint64_t landmarkCollisionRev = 0;
   /** 2.6 lane perf (part C): the mirrors drawn with less detail (game_frame.cpp; false: as up to 2.6.0 – for comparisons) */
   bool mirrorDetailCut = true;
   /** the weather and the season (game/outdoors.h): made once the map is read (game.ts:443) */
@@ -1374,13 +1385,29 @@ class Game {
    * and the aeroplane – each with its name.  Made once, the first time.
    */
   void buildShowroom();
-  /** what the menu of rows or the stage has chosen (the vehicle and where it would start), what is placed of it, and the camera's circle round it (game.ts:1528) */
+  /** (what is placed of the menu preview: the vehicle root whose plates can be clicked, and the preview's last object) */
   std::optional<MenuPreview> menuPreview;
   std::string previewKey;
   uint64_t previewStreamVer_ = 0;
   RailVehicle* previewTram = nullptr;
   std::optional<Vector3> previewCentre;
   double previewRadius = 9;
+  /** Root of the vehicle shown behind the menu (null: none / tram / pedestrian / loading). */
+  Object3D* previewRoot_ = nullptr;
+  /** Live license plate editor (opened by clicking the 3D plate or via Settings). */
+  std::unique_ptr<PlateEditorModal> plateEditor;
+  std::unique_ptr<PlateClickPicker> plateClick;
+  bool plateEditorPrevInputEnabled_ = true;
+  bool plateEditorOpen() const;
+  /** The vehicle root under the mouse in the current state (menu preview or driven/player car). */
+  Object3D* plateTargetRoot();
+  /** Apply settings.licensePlate to every vehicle root (menu preview + drive + cached models) and refresh textures. */
+  void refreshPlateRoots(bool force = true);
+  /** Create the plate editor modal and the 3D click/tap picker (called once from boot). */
+  void initPlateUi();
+  void openPlateEditor(bool rear = false);
+  void onPlateEditorClosed();
+  void cancelPlateEditor();
   void setMenuPreview(const MenuPreview* p);
   /** What makes the vehicle behind the menu different from the one placed: the vehicle, the place, its make-up. */
   std::string menuPreviewKey(const MenuPreview& p);

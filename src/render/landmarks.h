@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -26,12 +27,14 @@
 #include "core/task.h"
 #include "engine/engine.h"
 #include "platform/plat.h"
+#include "world/tilefmt.h"
 
 namespace fs {
 
 struct LoadedTile;
 class TileManager;
 class PropRenderer;
+class SignRenderer;
 class TransitScene;
 
 /** World-space XZ (and optional Y) axis-aligned bounding box used to mask stock tile geometry. */
@@ -62,6 +65,8 @@ struct LandmarkMaskBox {
   bool hasY = false;
   double minY = -1.0e9;
   double maxY = 1.0e9;
+  /** When true on collisionBoxes, minY/maxY are relative to the placed landmark's base elevation (terrain + yOffset). */
+  bool relativeY = false;
 
   bool valid() const { return maxX > minX && maxZ > minZ && (!hasY || maxY > minY); }
   bool contains(double x, double z) const { return x >= minX && x <= maxX && z >= minZ && z <= maxZ && (!cover || cover->at(x, z)); }
@@ -74,7 +79,24 @@ struct LandmarkMaskBox {
   bool operator==(const LandmarkMaskBox&) const = default;
 };
 
+/** Declarative world-space drivable deck/ramp triangle (`drivableDecks` in landmarks.json). */
+struct LandmarkDrivableTri {
+  double ax = 0.0, ay = 0.0, az = 0.0;
+  double bx = 0.0, by = 0.0, bz = 0.0;
+  double cx = 0.0, cy = 0.0, cz = 0.0;
+  /** Surface kind enum (`SURF_ASPHALT=0`, `SURF_CONCRETE=1`, `SURF_PAVING=2`). */
+  int surface = 0;
+};
+
 /** Manifest entry describing one streamable 3D landmark building. */
+/** Sign-post mask box: suppress whole posts inside the box, or strip selected base sign codes when `codes` is non-empty. */
+struct LandmarkSignMask {
+  LandmarkMaskBox box;
+  /** Base sign codes to strip (before `:`); empty: suppress the entire sign post inside the box. */
+  std::vector<std::string> codes;
+  bool operator==(const LandmarkSignMask&) const = default;
+};
+
 struct LandmarkBuildingDef {
   std::string id;
   std::string glb;
@@ -98,8 +120,19 @@ struct LandmarkBuildingDef {
   std::vector<LandmarkMaskBox> clearTrees;
   /** Optional XZ boxes suppressing procedural TransitScene stop shelters, poles, and platforms inside custom transit hubs. */
   std::vector<LandmarkMaskBox> clearStops;
+  /** Optional aliases for `clearStops` (`stopMask`/`stopMasks`) suppressing native stop furniture inside custom stops/hubs. */
+  std::vector<LandmarkMaskBox> stopMasks;
+  /** Optional sign-post masks (`signMask`/`signMasks`): whole-post suppression or selective base-code stripping. */
+  std::optional<LandmarkSignMask> signMask;
+  std::vector<LandmarkSignMask> signMasks;
   /** Optional 3D (XZ + optional minY/maxY) boxes suppressing stock `"struct"` geometry (e.g. procedural bridge piers under custom viaducts). */
   std::vector<LandmarkMaskBox> clearStruct;
+  /** Optional world-space drivable deck/ramp triangles (multi-level garages). Works with or without `groundMask`. */
+  std::vector<LandmarkDrivableTri> drivableDecks;
+  /** Optional 3D vertical-bounded collision boxes (world XZ, world Y or baseY-relative minY/maxY) replacing stock building collision. */
+  std::vector<LandmarkMaskBox> collisionBoxes;
+  /** True when this landmark supplies its own collision boxes or drivable decks (suppresses stock FSB building footprint rings inside `mask`/`masks`). */
+  bool hasOwnCollision() const { return !collisionBoxes.empty() || !drivableDecks.empty(); }
 };
 
 /** Night-time architectural lighting role assigned to a landmark GLB material. */
@@ -167,12 +200,24 @@ class LandmarkRenderer {
     size_t estimatedBytes = 0;
   };
 
-  /** Physical ground-surface sample from a custom `groundMask` landmark deck. */
+  /** Physical ground-surface sample from a custom landmark deck (`groundMask` or multi-level `drivableDecks`). */
   struct GroundHit {
     double y = 0.0;
     double nx = 0.0;
     double ny = 1.0;
     double nz = 0.0;
+    /** Surface kind enum (`SURF_ASPHALT=0`, `SURF_CONCRETE=1`, `SURF_PAVING=2`); -1 for legacy plaza default. */
+    int surface = -1;
+  };
+
+  /** World-space collision primitives collected from active placed landmarks' `collisionBoxes`. */
+  struct CollisionPrims {
+    /** x1, z1, x2, z2, y0, y1 per vertical-bounded wall segment. */
+    std::vector<double> tallWalls;
+    /** x, z, radius, y0, y1 per vertical-bounded post. */
+    std::vector<double> tallPosts;
+    /** x1, z1, x2, z2, y(ignored, NaN) per infinite-height 2D segment. */
+    std::vector<float> segments;
   };
 
   static constexpr int MAX_CONCURRENT_FETCHES = 4;
@@ -204,8 +249,15 @@ class LandmarkRenderer {
   void setSurfaceHeight(std::function<double(double, double)> fn) { surfaceHeight_ = std::move(fn); }
   /** Optional PropRenderer reference so active landmark `clearTrees` boxes suppress duplicate stock OSM trees cleanly. */
   void setProps(PropRenderer* props) { props_ = props; }
-  /** Optional TransitScene reference so active landmark `clearStops` boxes suppress overlapping procedural stop shelters cleanly. */
+  /** Optional TransitScene reference so active landmark `clearStops`/`stopMasks` boxes suppress overlapping procedural stop furniture cleanly. */
   void setTransit(TransitScene* transit) { transit_ = transit; }
+  /**
+   * Chain this landmark renderer's active `signMask`/`signMasks` onto a SignRenderer's `editPost`.
+   * Any previously installed `editPost` (e.g. `LevelCrossings::editPost`) is preserved and runs first.
+   */
+  void attachSignRenderer(SignRenderer& signs);
+  /** Apply active landmark sign masks to one tile post; returns nullopt when the whole post is suppressed. */
+  std::optional<SignPost> filterSignPost(const SignPost& p) const;
 
   /** Toggle visibility for the editor's "buildings" layer toggle without discarding cached landmarks. */
   void setLayerVisible(bool on);
@@ -236,12 +288,22 @@ class LandmarkRenderer {
   bool inGroundMask(double x, double z) const;
 
   /**
-   * Sample the physical driveable surface of an active `groundMask` landmark at `(x, z)`.
-   * Returns true and fills `out` (elevation + smooth unit upward normal) when `(x, z)` lies
-   * inside an active `groundMask` and hits a loaded ground/plaza deck triangle; false outside
-   * `groundMask` or when no custom ground surface is loaded there (caller falls back to OSM/terrain).
+   * Sample the physical driveable surface of an active landmark at `(x, z)`.
+   * Multi-level `drivableDecks` / `FS_DRIVABLE*` surfaces are queried first with strict `yRef`
+   * floor selection (`y_surf <= yRef + 1.15`, picking the highest eligible deck), followed by
+   * legacy `groundMask` plaza decks. Returns false outside active decks (caller falls back to
+   * OSM street / terrain).
    */
   bool sampleGround(double x, double z, double yRef, double baseTerrainY, GroundHit& out) const;
+
+  /** Collect world-space 3D collision primitives from all active placed landmarks' `collisionBoxes`. */
+  void collectCollisions(CollisionPrims& out) const;
+  /** True when `(x, z)` lies inside a `mask`/`masks` box of an active landmark supplying its own collision/decks. */
+  bool inCollisionReplacement(double x, double z) const;
+  /** Increments whenever active landmark collision boxes or collision-replacement masks change. */
+  uint64_t collisionRevision() const { return collisionRev_; }
+  /** Number of active multi-level drivable deck triangles currently built (diagnostics/tests). */
+  size_t drivableDeckTriangleCount() const;
 
   Stats stats() const;
   const std::vector<LandmarkBuildingDef>& buildings() const { return buildingDefs_; }
@@ -257,6 +319,9 @@ class LandmarkRenderer {
     std::vector<LandmarkMaskBox> treeBoxes;
     std::vector<LandmarkMaskBox> stopBoxes;
     std::vector<LandmarkMaskBox> structBoxes;
+    std::vector<LandmarkSignMask> signBoxes;
+    /** `mask`/`masks` boxes of landmarks supplying their own 3D collision/decks (suppresses stock FSB building rings). */
+    std::vector<LandmarkMaskBox> replacementBoxes;
     bool contains(double x, double z) const {
       for (const LandmarkMaskBox& b : boxes)
         if (b.contains(x, z)) return true;
@@ -282,16 +347,28 @@ class LandmarkRenderer {
         if (b.contains3D(x, y, z)) return true;
       return false;
     }
+    bool containsReplacement(double x, double z) const {
+      for (const LandmarkMaskBox& b : replacementBoxes)
+        if (b.contains(x, z)) return true;
+      return false;
+    }
   };
   struct MaskHook;
   struct DetailMaskHook;
   struct GroundSurface;
+  struct DrivableDeckSurface;
 
   struct BuildingSlot {
     LandmarkBuildingDef def;
     std::shared_ptr<Group> node;
     std::shared_ptr<std::vector<TexturePtr>> pbrMaps;
     std::array<double, 6> localBox{0, 0, 0, 0, 0, 0};
+    /** World-space base elevation (`groundY + def.yOffset`) from the most recent placement. */
+    double placedBaseY = 0.0;
+    /** Drivable triangles extracted from `FS_DRIVABLE*` GLB nodes/meshes (in landmark model space). */
+    std::vector<LandmarkDrivableTri> glbDrivableTris;
+    /** Local-space collision boxes extracted from `FS_COLLIDER*` GLB nodes/meshes (minX..maxZ, minY..maxY). */
+    std::vector<LandmarkMaskBox> glbColliderBoxes;
     size_t estimatedBytes = 0;
     size_t lastEstimatedBytes = 0;
     uint64_t lastUsedTick = 0;
@@ -322,6 +399,8 @@ class LandmarkRenderer {
   void syncMasks(TileManager& tiles, bool active);
   void unmaskAll(TileManager& tiles);
   void rebuildGroundSurfaces(TileManager& tiles, bool active);
+  void rebuildDrivableDeckSurfaces(bool active);
+  bool sampleDrivableDeckRaw(double x, double z, double yRef, double baseTerrainY, bool allowMargin, GroundHit& out) const;
   bool sampleGroundRaw(double x, double z, double yRef, double baseTerrainY, bool allowMargin, GroundHit& out) const;
 
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
@@ -330,6 +409,7 @@ class LandmarkRenderer {
   std::string baseUrl_;
   uint64_t manifestGen_ = 1;
   uint64_t lruClock_ = 0;
+  uint64_t collisionRev_ = 0;
   bool manifestAsked_ = false;
   bool manifestOverride_ = false;
   bool manifestLoaded_ = false;
@@ -337,6 +417,8 @@ class LandmarkRenderer {
   bool lastActive_ = false;
   bool masksDirty_ = false;
   bool groundSurfacesDirty_ = false;
+  bool drivableDirty_ = true;
+  size_t drivableDeckTriCount_ = 0;
 
   int inflightFetches_ = 0;
   size_t maxActive_ = DEFAULT_MAX_ACTIVE;
@@ -347,6 +429,7 @@ class LandmarkRenderer {
   std::vector<BuildingSlot> buildings_;
   std::vector<DecalSlot> decals_;
   std::vector<std::shared_ptr<const GroundSurface>> groundSurfaces_;
+  std::vector<std::shared_ptr<const DrivableDeckSurface>> drivableDeckSurfaces_;
 
   /** Loaded tile keys currently masked by landmarks, mapped to the `LoadedTile*` pointer for reload detection. */
   std::unordered_map<std::string, const LoadedTile*> maskedTiles_;
@@ -357,6 +440,8 @@ class LandmarkRenderer {
   std::function<double(double, double)> surfaceHeight_;
   PropRenderer* props_ = nullptr;
   TransitScene* transit_ = nullptr;
+  SignRenderer* signs_ = nullptr;
+  bool signRebuildNeeded_ = false;
   double nightFactor_ = 0.0;
   UniformPtr uNight_ = uniform(0.0);
   UniformPtr uSkyZenith_ = uniform(Color(0x0a1020));

@@ -26,6 +26,8 @@
 #include "ui/closex.h"
 #include "ui/hud.h"
 #include "ui/hud_parts.h"
+#include "ui/plateeditor.h"
+#include "render/plate_editor.h"
 #include "ui/lessonroutes.h"
 #include "ui/regions.h"
 #include "ui/voicesettings.h"
@@ -203,6 +205,31 @@ void Hud::showSettings(std::function<void()> back) {
   range(t("steerSensitivity"), (s.steerSensitivity - 0.5) / 1.5, [sp](double v) { sp->steerSensitivity = jsRound((0.5 + v * 1.5) * 100) / 100; });
   // the speed-gentling: less lock at speed, switchable off (issue #4 items 8, 9)
   check(t("speedGentle"), s.speedGentle, [sp](bool v) { sp->speedGentle = v; });
+  // 3.0.0: license plate text (clicking the 3D plate opens the live editor; this row keeps it editable in Settings too)
+  {
+    El row = el("div", "row");
+    row.append(el("label", "", plateui::text("title", s.lang)));
+    El plateIn = el("input", "plate-settings-input");
+    plateIn.type("text");
+    plateIn.setAttribute("maxlength", "12");
+    plateIn.setAttribute("autocomplete", "off");
+    plateIn.setAttribute("spellcheck", "false");
+    plateIn.value(s.licensePlate);
+    plateIn.onkeydown([](dom::Event& e) { e.stopPropagation(); });
+    plateIn.oninput([this, sp, plateIn] {
+      const std::string next = plate::sanitizeLicensePlate(plateIn.value(), plate::DEFAULT_LICENSE_PLATE);
+      sp->licensePlate = next;
+      saveSettings(*sp);
+      plate::setLicensePlate(next);
+      if (onLicensePlateChanged) {
+        const std::function<void(const std::string&)> cb = onLicensePlateChanged;
+        cb(next);
+      }
+    });
+    row.append(plateIn);
+    target.append(row);
+    target.append(el("p", "note", plateui::text("hint", s.lang)));
+  }
   // 3.0.0: Free Mouse-Look – camera follows mouse without holding LMB; hold Alt for visible cursor
   check(t("freeMouseLook"), s.freeMouseLook, [sp](bool v) { sp->freeMouseLook = v; });
   if (El row = target.lastElementChild()) row.title(t("freeMouseLookHint"));

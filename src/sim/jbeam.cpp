@@ -805,6 +805,39 @@ void JBeamChassis::applyWaveConstraint(ActiveImpactWave& w, double subDt) {
         yieldAnchor(nd, 0.03);
       }
     }
+    // Corner-to-fender load path: corner hits (especially rear corners or wheel-arch post strikes)
+    // reach past the 1.0 m contact radius to the adjacent strut tower & rail so the steel wing and
+    // aftermarket fender flare / arch extension crush with their parent corner impact zone.
+    if (len > 0.5) {
+      const bool nearEnd = (std::abs(w.impact.lz - zFront_) < len * 0.40 || std::abs(w.impact.lz - zRear_) < len * 0.40);
+      const bool nearSide = std::abs(w.impact.lx - cx) > hw * 0.30;
+      if (nearEnd && nearSide) {
+        const bool frontCorner = (w.impact.lz - zFront_) < (zRear_ - w.impact.lz);
+        const bool leftCorner = (w.impact.lx <= cx);
+        const int cornerStrut = frontCorner ? (leftCorner ? JB_F_STRUT_L : JB_F_STRUT_R)
+                                            : (leftCorner ? JB_R_STRUT_L : JB_R_STRUT_R);
+        const int cornerRail = frontCorner ? (leftCorner ? JB_F_RAIL_L : JB_F_RAIL_R)
+                                           : (leftCorner ? JB_R_RAIL_L : JB_R_RAIL_R);
+        const double reach = std::max(2.10, hw * 2.25);
+        for (const int nodeId : {cornerStrut, cornerRail}) {
+          JBeamNode& nd = nodes_[static_cast<size_t>(nodeId)];
+          if (isProtectedSpine(nodeId, false)) continue;
+          const double dxR = nd.restPos.x - w.impact.lx;
+          const double dzR = nd.restPos.z - w.impact.lz;
+          const double d = std::sqrt(dxR * dxR + dzR * dzR);
+          if (d < rad * 0.85 || d >= reach) continue;
+          const double falloff = smoothstep(reach, 0.45 * std::max(1.2, hw * 1.3), d);
+          if (falloff <= 1e-4) continue;
+          const double target = prog * w.maxDepth * falloff * (narrow ? 0.55 : 0.42);
+          const double cur = (nd.pos.x - nd.restPos.x) * w.inwardDir.x + (nd.pos.z - nd.restPos.z) * w.inwardDir.z;
+          if (cur < target) {
+            const double pen = target - cur;
+            nd.pos.addScaledVector(w.inwardDir, pen * 0.58);
+            nd.strain = std::max(nd.strain, clamp01((pen * 2.4 + prog * (0.45 + 0.35 * w.hyperLevel)) * falloff));
+          }
+        }
+      }
+    }
   } else {
     // VehicleHit / general localized collision
     const Vector3 hitPt(w.impact.lx, w.impact.ly, w.impact.lz);

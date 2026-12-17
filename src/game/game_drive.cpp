@@ -693,6 +693,7 @@ void Game::loadWatch(double share, double x, double z) {
 }
 
 void Game::resume() {
+  cancelPlateEditor();
   hud->hideOverlay();
   hud->setHudVisible(true);
   input->enabled = true;
@@ -731,6 +732,7 @@ std::array<double, 2> Game::focus() {
 
 void Game::pause() {
   if (state != "drive") return;
+  cancelPlateEditor();
   state = "pause";
   input->enabled = false;
   if (soundscape300) soundscape300->silence();
@@ -827,6 +829,11 @@ void Game::continueDrive() {
 
 int Game::backPressed() {
   // (what the phone's step back did, for the page: platform/web/library_fahrsim.js asks here)
+  // 3.0.0: the live license plate editor modal closes first (Cancel, leaving the plate unchanged)
+  if (plateEditorOpen()) {
+    cancelPlateEditor();
+    return 1;
+  }
   // 3.0.0 Pro: Crash Inspector panel closes first
   if (crashInspectorPanel && crashInspectorPanel->isOpen()) {
     crashInspectorPanel->setOpen(false);
@@ -866,6 +873,11 @@ int Game::backPressed() {
 }
 
 void Game::onAction(const std::string& a) {
+  // License plate editor modal: Escape/back cancels it and no game action fires while typing.
+  if (plateEditorOpen()) {
+    if (a == "pause" || a == "back") cancelPlateEditor();
+    return;
+  }
   // F2: the whole display hidden or shown again – in any state
   if (a == "hud") {
     if (hud->view) hud->view->toggleHud();
@@ -2588,6 +2600,8 @@ void Game::changeVehicle(const VehicleKind& kind) {
   if (demo) endDemo("ended");
   settings.vehicle = kind;
   saveSettings(settings);
+  // (keep the driver in the changed vehicle even when every new drive normally begins on foot)
+  intoParked = true;
   const VehicleDef* k = VEHICLES.find(kind);
   if (k && k->kind == "tram") {
     const TramStopChoice here{"", "", x, z};
