@@ -352,7 +352,18 @@ class RenderTarget {
   bool depthBuffer;
   /** antialiasing of the target (0: none) */
   int samples = 0;
+  /** generate mipmaps after rendering to this target with GL_LINEAR_MIPMAP_LINEAR sampling */
+  bool generateMipmaps = false;
+  /** attach a sampleable GL_DEPTH_COMPONENT24 texture (exposed via depthMap) instead of a depth renderbuffer */
+  bool depthTexture = false;
+  /** request GL_RGBA16F half-float color storage (gracefully falls back to GL_RGBA8 if unsupported) */
+  bool halfFloat = false;
+  /** optional color attachment format/type overrides (defaults preserve RGBA8 unsigned-byte behavior) */
+  PixelFormat colorFormat = PixelFormat::RGBA;
+  PixelType colorType = PixelType::UnsignedByte;
   TexturePtr texture;
+  /** sampleable depth texture attachment populated when depthTexture == true */
+  TexturePtr depthMap;
   RenderTarget(int w, int h, bool depth = true);
   ~RenderTarget();
   void setSize(int w, int h);

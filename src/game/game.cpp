@@ -569,6 +569,28 @@ Task<void> Game::boot(URLSearchParams q) {
   wading = std::make_unique<Wading>(CoverSource{[this](double x, double z) { return this->app.tiles->coverAt(x, z); }, [this](double x, double z) { return this->app.tiles->heightAt(x, z); }});
   ground->waterDepth = [this](double x, double z) { return wading->depth.at(x, z); };
   app.scene->add(wading->group);
+  // 3.0.0 WP3B: wire wading wake stamps into the Sierra Water Kelvin wake field,
+  // and the post-main-render planar reflection pass into App::render.
+  wading->onWake = [this](double x, double z, double dx, double dz, double speed, double depth) {
+    if (outdoors) outdoors->water.pushWake(x, z, dx, dz, speed, depth);
+  };
+  planarRefl = std::make_unique<SierraPlanarReflection>();
+  planarRefl->generateMipmaps = true;
+  planarRefl->halfFloat = true;
+  planarRefl->useDepthTexture = false;
+  planarRefl->visibilityHook = [this](bool reflPass) {
+    if (outdoors) outdoors->water.uniforms.uFsWtrSkip->value = reflPass ? 1.0 : 0.0;
+    if (reflPass) {
+      savedReflGrass_ = grass && grass->enabled();
+      if (savedReflGrass_) grass->setEnabled(false);
+      savedReflWadingVis_ = wading && wading->group ? wading->group->visible : true;
+      if (wading && wading->group) wading->group->visible = false;
+    } else {
+      if (savedReflGrass_ && grass) grass->setEnabled(true);
+      if (wading && wading->group) wading->group->visible = savedReflWadingVis_;
+    }
+  };
+  app.onAfterMainRender = [this] { updateWaterReflection(); };
   signs = std::make_unique<SignRenderer>(plat::locationBase() + "signs/", app.renderer.getMaxAnisotropy());
   // (and the signs the map was built without – with the rules of those with a time on them, by the game's clock)
   co_await signs->init();

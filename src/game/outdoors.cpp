@@ -2,6 +2,9 @@
 // Origin: src/game/outdoors.ts @ v1.7.7
 #include "game/outdoors.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "game/clock.h"
 #include "geo/utm.h"
 #include "world/lanes.h"
@@ -62,6 +65,24 @@ void Outdoors::update(double dt, const Vector3& camera, const Vector3& place, co
     if (switched) view.jump();
   }
   view.update(camera, dt, *w);
+  // Feed live weather wind force / drift direction & rain/sediment clarity into Sierra Water.
+  {
+    struct Wind2 { double x = 0.0, z = 0.0; } wv;
+    windVector(*w, wv);
+    double len = std::hypot(wv.x, wv.z);
+    double dirX = 0.72, dirZ = -0.69;
+    if (len > 1e-4) {
+      dirX = wv.x / len;
+      dirZ = wv.z / len;
+    }
+    // Map mean 10 m wind (m/s) to Sierra wind force [0.35 calm .. 2.0 gale]: 2.5 m/s -> 0.64, 13 m/s -> 1.85.
+    const double windForce = std::clamp(0.35 + std::max(0.0, w->wind) * 0.115, 0.35, 2.0);
+    const bool precipitating = w->kind == "rain" || w->kind == "storm" || w->kind == "drizzle" || w->kind == "snow";
+    const double rainMud = precipitating && w->kind != "snow" ? w->intensity : 0.0;
+    const double snowMud = w->kind == "snow" ? w->intensity : 0.0;
+    const double clarity = std::clamp(1.20 - 0.26 * std::max(0.0, w->wet) - 0.38 * rainMud - 0.14 * snowMud, 0.55, 1.35);
+    water.setEnvironment(windForce, clarity, dirX, dirZ);
+  }
   water.update(dt);
   if (lanes) tracks.update(camera.x, camera.z, lanes->lanes, &lanes->connectors);
 }

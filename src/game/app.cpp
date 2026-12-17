@@ -402,6 +402,7 @@ void App::render(const Vector3& focus) {
   renderer.setWorldOrigin(camera->position.x, camera->position.z);
   if (tiles) tiles->detailFor(camera->position.x, camera->position.z);   // (2.6 lane perf)
   renderer.render(*scene, *camera);
+  if (onAfterMainRender) onAfterMainRender();
 }
 
 }  // namespace fs

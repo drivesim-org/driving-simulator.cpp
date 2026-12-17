@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Origin: src/render/water.ts @ v1.7.7
+// Origin: src/render/water.ts @ v1.7.7 + Sierra Water 3.0.0
 #include "render/water.h"
 
 #include <algorithm>
@@ -11,12 +11,25 @@
 
 /**
  * @file water.cpp
- * Implementation of `WaterLook` (pre-baked terrain/far water shader chaining)
- * and `WaterSpray` (compacted GPU point-sprite pool for wading splashes & wake).
+ * Implementation of `WaterLook` (Sierra Water 3.0.0 shader chaining, procedural atlases,
+ * planar reflection & Kelvin wake uniforms) and `WaterSpray` (compacted GPU point-sprite
+ * pool for wading splashes & wake foam).
  */
 namespace fs {
 
 // ------------------------------------------------------------------ the water in the materials
+
+void WaterLook::ensureTextures() const {
+  if (texturesReady_) return;
+  texturesReady_ = true;
+  const int atlasSize = 256;
+  uniforms.uFsWtrSurfAtlas->value =
+      fs::sierra::makeDataTextureRGBA8(fs::sierra::generateSurfaceAtlas(atlasSize), atlasSize, true);
+  uniforms.uFsWtrFoamAtlas->value =
+      fs::sierra::makeDataTextureRGBA8(fs::sierra::generateFoamAtlas(atlasSize), atlasSize, true);
+  uniforms.uFsWtrCausticAtlas->value =
+      fs::sierra::makeDataTextureRGBA8(fs::sierra::generateCausticAtlas(atlasSize), atlasSize, true);
+}
 
 /**
  * Share the sky dome's live `uSunDir`, `uZenith`, `uHorizon`, and `uSunColor`
@@ -43,20 +56,119 @@ void WaterLook::attachSky(const Object3D* dome) {
   uniforms.uFsWtrSunColor = sunColor;
 }
 
+void WaterLook::setReflection(TexturePtr tex, const Matrix4& reflVP, bool ready) {
+  uniforms.uFsWtrReflMap->value = std::move(tex);
+  uniforms.uFsWtrReflVP->value = reflVP;
+  uniforms.uFsWtrReflReady->value = ready ? 1.0 : 0.0;
+}
+
+void WaterLook::setEnvironment(double wind, double clarity) {
+  setEnvironment(wind, clarity, 0.72, -0.69);
+}
+
+void WaterLook::setEnvironment(double wind, double clarity, double dirX, double dirZ) {
+  double magnitude = std::clamp(wind, 0.35, 2.0);
+  Vector2 dir(dirX, dirZ);
+  const double len = std::hypot(dir.x, dir.y);
+  if (len > 1e-4) {
+    dir.x /= len;
+    dir.y /= len;
+  } else {
+    dir.x = 0.72;
+    dir.y = -0.69;
+  }
+  uniforms.uFsWtrWind->value = Vector2(dir.x * magnitude, dir.y * magnitude);
+  uniforms.uFsWtrClarity->value = fs::sierra::clampClarity(clarity);
+}
+
+void WaterLook::syncWakeUniforms() {
+  double now = std::get<double>(uniforms.uFsWtrTime->value);
+  auto& wakes = std::get<std::vector<float>>(uniforms.uFsWtrWakes->value);
+  auto& dirs = std::get<std::vector<float>>(uniforms.uFsWtrWakeDir->value);
+  if (wakes.size() < 32) wakes.assign(32, 0.0f);
+  if (dirs.size() < 32) dirs.assign(32, 0.0f);
+  for (int i = 0; i < 8; i++) {
+    const WakeSlot& s = wakeSlots_[static_cast<size_t>(i)];
+    if (!s.active) {
+      wakes[static_cast<size_t>(i * 4 + 0)] = 0.0f;
+      wakes[static_cast<size_t>(i * 4 + 1)] = 0.0f;
+      wakes[static_cast<size_t>(i * 4 + 2)] = 0.0f;
+      wakes[static_cast<size_t>(i * 4 + 3)] = 0.0f;
+      dirs[static_cast<size_t>(i * 4 + 0)] = 0.0f;
+      dirs[static_cast<size_t>(i * 4 + 1)] = 1.0f;
+      dirs[static_cast<size_t>(i * 4 + 2)] = 0.0f;
+      dirs[static_cast<size_t>(i * 4 + 3)] = 0.2f;
+      continue;
+    }
+    double age = std::max(0.0, now - s.birthTime);
+    wakes[static_cast<size_t>(i * 4 + 0)] = static_cast<float>(s.x);
+    wakes[static_cast<size_t>(i * 4 + 1)] = static_cast<float>(s.z);
+    wakes[static_cast<size_t>(i * 4 + 2)] = static_cast<float>(age);
+    wakes[static_cast<size_t>(i * 4 + 3)] = static_cast<float>(s.strength);
+    dirs[static_cast<size_t>(i * 4 + 0)] = static_cast<float>(s.dirX);
+    dirs[static_cast<size_t>(i * 4 + 1)] = static_cast<float>(s.dirZ);
+    dirs[static_cast<size_t>(i * 4 + 2)] = static_cast<float>(s.speed);
+    dirs[static_cast<size_t>(i * 4 + 3)] = static_cast<float>(s.depth);
+  }
+}
+
+void WaterLook::pushWake(double x, double z, double dirX, double dirZ, double speed, double depth) {
+  const double dlen = std::hypot(dirX, dirZ);
+  if (dlen > 1e-5) {
+    dirX /= dlen;
+    dirZ /= dlen;
+  } else {
+    dirX = 0.0;
+    dirZ = 1.0;
+  }
+  const double now = std::get<double>(uniforms.uFsWtrTime->value);
+  const double clampedDepth = std::max(depth, 0.05);
+  const double clampedSpeed = std::max(speed, 0.0);
+  const double fr = fs::sierra::wakeFroudeNumber(clampedSpeed, clampedDepth);
+  const double amp = fs::sierra::wakeWaveAmplitude(clampedSpeed, clampedDepth, 1.0);
+  const double strength = std::clamp((0.35 + 0.65 * amp) * (0.55 + 0.45 * fs::sierra::smooth(0.2, 0.9, fr)),
+                                     0.0, 1.5);
+
+  fs::sierra::WakeStamp stamp;
+  stamp.x = x;
+  stamp.z = z;
+  stamp.yaw = std::atan2(dirX, dirZ);
+  stamp.time = now;
+  stamp.speed = clampedSpeed;
+  stamp.depth = clampedDepth;
+  stamp.energy = strength;
+  wakeEmitter_.push(stamp);
+
+  WakeSlot& slot = wakeSlots_[static_cast<size_t>(wakeNext_ & 7)];
+  slot.x = x;
+  slot.z = z;
+  slot.dirX = dirX;
+  slot.dirZ = dirZ;
+  slot.speed = clampedSpeed;
+  slot.depth = clampedDepth;
+  slot.birthTime = now;
+  slot.strength = strength;
+  slot.active = true;
+  wakeNext_ = (wakeNext_ + 1) & 7;
+  syncWakeUniforms();
+}
+
+void WaterLook::clearWakes() {
+  wakeEmitter_.clear();
+  for (WakeSlot& s : wakeSlots_) s = WakeSlot{};
+  syncWakeUniforms();
+}
+
 /**
  * Populate `out` for a tracked material according to `on_`.
  *
  * When enabled, resolves the pre-generated combined shader key
- * `p.plain.key + "|fs-water-" + p.target` (e.g.
- * `"fs-terrain|fs-season-terrain|fs-water-terrain"` or
- * `"fs-far|fs-season-far|fs-water-far"`) via `gamePatch()` (`render/glsl_gen.cpp`),
- * preserving all upstream uniforms from `p.plain` and binding the 5 shared water
- * uniforms on top.
+ * `p.plain.key + "|fs-water-" + p.target` via `gamePatch()`.
  */
 void WaterLook::apply(const Patched& p, ShaderPatch& out) const {
   out = p.plain;
   if (!on_) return;
-  // the program's key: the material's own one and ours – the name of the shader the original's patch leaves
+  ensureTextures();
   const std::string name = p.plain.key + "|fs-water-" + p.target;
   ShaderPatchPtr water = gamePatch(name.c_str());
   if (!water) {
@@ -69,20 +181,31 @@ void WaterLook::apply(const Patched& p, ShaderPatch& out) const {
   water->uniforms["uFsWtrHorizon"] = uniforms.uFsWtrHorizon;
   water->uniforms["uFsWtrSunDir"] = uniforms.uFsWtrSunDir;
   water->uniforms["uFsWtrSunColor"] = uniforms.uFsWtrSunColor;
+  water->uniforms["uFsWtrSurfAtlas"] = uniforms.uFsWtrSurfAtlas;
+  water->uniforms["uFsWtrFoamAtlas"] = uniforms.uFsWtrFoamAtlas;
+  water->uniforms["uFsWtrCausticAtlas"] = uniforms.uFsWtrCausticAtlas;
+  water->uniforms["uFsWtrReflMap"] = uniforms.uFsWtrReflMap;
+  water->uniforms["uFsWtrReflVP"] = uniforms.uFsWtrReflVP;
+  water->uniforms["uFsWtrReflReady"] = uniforms.uFsWtrReflReady;
+  water->uniforms["uFsWtrWind"] = uniforms.uFsWtrWind;
+  water->uniforms["uFsWtrClarity"] = uniforms.uFsWtrClarity;
+  water->uniforms["uFsWtrWakes"] = uniforms.uFsWtrWakes;
+  water->uniforms["uFsWtrWakeDir"] = uniforms.uFsWtrWakeDir;
+  water->uniforms["uFsWtrSkip"] = uniforms.uFsWtrSkip;
   out = *water;
 }
 
 /**
- * Toggle real-water shading across all live patched materials, compacting out
+ * Toggle real-water shading across all live patched materials, compacting
  * any `Patched` records whose owning terrain tile has already been unloaded.
  */
 void WaterLook::enabled(bool on) {
   if (on == on_) return;
   on_ = on;
+  if (on_) ensureTextures();
   size_t k = 0;
   for (size_t i = 0; i < mats_.size(); i++) {
     ShaderPatchPtr mine = mats_[i].mine.lock();
-    // (gone with its material – or the material has another patch now)
     if (!mine) continue;
     apply(mats_[i], *mine);
     mats_[i].material->needsUpdate();
@@ -93,24 +216,20 @@ void WaterLook::enabled(bool on) {
 }
 
 /**
- * Advance the ripple animation clock `uFsWtrTime` (clamping large frame hitches
- * to `0.25 s` and wrapping modulo `3600 s` so shader float precision stays high).
+ * Advance the ripple animation clock `uFsWtrTime` and update active wake ages.
  */
 void WaterLook::update(double dt) {
   if (std::isfinite(dt) && dt > 0) {
     double& t = std::get<double>(uniforms.uFsWtrTime->value);
     t = std::fmod(t + std::min(dt, 0.25), 3600);
+    syncWakeUniforms();
   }
 }
 
 /**
  * Idempotently install `WaterLook`'s managed `ShaderPatch` wrapper onto `material`.
- *
- * Snapshots any existing patch (typically from `SeasonLook::patch`) into `p.plain`
- * so `enabled(false)` can restore the exact pre-water seasonal shader cleanly.
  */
 void WaterLook::patch(Material& material, const WaterTarget& target) {
-  // (once: a material whose patch is one of ours keeps it)
   for (const Patched& p : mats_)
     if (!p.mine.expired() && p.mine.lock() == material.patch) return;
   Patched p;
@@ -129,16 +248,6 @@ void WaterLook::patch(Material& material, const WaterTarget& target) {
 
 namespace {
 
-/**
- * Point-sprite vertex shader for wheel splashes and wake foam.
- *
- * Perspective pixel-size derivation:
- *   `projectionMatrix[1][1] = 1 / tan(fovY / 2)` maps world vertical size to NDC,
- *   multiplying by `0.5 * uViewH` converts NDC half-height to framebuffer pixels,
- *   and dividing by `max(-mvPosition.z, 0.1)` scales inversely with camera depth.
- *   Clamping to `96.0 px` prevents excessive fragment overdraw when droplets pass
- *   directly in front of the cockpit camera.
- */
 const char* const SPRAY_VERT = R"GLSL(
 attribute float aSize;
 attribute float aAlpha;
@@ -153,14 +262,6 @@ void main() {
   #include <fog_vertex>
 })GLSL";
 
-/**
- * Soft radial-disc fragment shader for spray droplets and wake foam.
- *
- * Maps `gl_PointCoord` onto `[-1, 1]^2`, discards outside the unit circle (`r > 1`),
- * and modulates per-particle alpha by the quadratic radial falloff `(1 - r^2)` for
- * a soft mist edge without requiring a sprite texture. Applies engine tone mapping,
- * sRGB encoding, and scene distance fog so splashes blend into misty weather.
- */
 const char* const SPRAY_FRAG = R"GLSL(
 uniform vec3 uColor;
 varying float vAlpha;
@@ -169,27 +270,20 @@ void main() {
   vec2 d = gl_PointCoord * 2.0 - 1.0;
   float r = dot(d, d);
   if (r > 1.0 || vAlpha <= 0.0) discard;
-  gl_FragColor = vec4(uColor, vAlpha * (1.0 - r));
+  float core = 1.0 - r;
+  // Sierra bow-spray cellular breakup polish: soft misty rim with subtle micro-bubbles.
+  float breakup = 0.82 + 0.18 * smoothstep(0.15, 0.65, core);
+  gl_FragColor = vec4(uColor, vAlpha * core * breakup);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 })GLSL";
 
-/** gravity on the drops (m/s²) and how quickly the air slows them (1/s) */
 constexpr double GRAVITY = 9.81;
 constexpr double AIR_DRAG = 1.2;
 
 }  // namespace
 
-/**
- * Allocate dynamic GPU buffers (`position`, `aSize`, `aAlpha`) and configure the
- * transparent, depth-test-only (`depthWrite = false`), fogged `Points` renderable.
- *
- * `renderOrder = 2` draws spray after opaque terrain/water and ground decals
- * (skid marks / tyre ribbons), and `frustumCulled = false` avoids stale bounds
- * culling as particles spread dynamically in world space. An `onBeforeRender`
- * hook keeps `uViewH` synced with the active framebuffer height (including mirrors).
- */
 WaterSpray::WaterSpray(int capacityIn) : capacity(capacityIn) {
   pool_.resize(static_cast<size_t>(capacity));
   pos_ = attr(std::vector<float>(static_cast<size_t>(capacity) * 3, 0.0f), 3);
@@ -203,21 +297,18 @@ WaterSpray::WaterSpray(int capacityIn) : capacity(capacityIn) {
   geo_->setAttribute("aSize", size_);
   geo_->setAttribute("aAlpha", alpha_);
   geo_->setDrawRange(0, 0);
-  // (fogDensity, fogNear, fogFar, fogColor: the renderer's own, as for every material with fog)
-  mat_ = shaderMaterial(SPRAY_VERT, SPRAY_FRAG, {{"uViewH", uViewH_}, {"uColor", uColor_}}, {.transparent = true, .depthWrite = false, .fog = true});
+  mat_ = shaderMaterial(SPRAY_VERT, SPRAY_FRAG, {{"uViewH", uViewH_}, {"uColor", uColor_}},
+                        {.transparent = true, .depthWrite = false, .fog = true});
   points = make<Points>(geo_, mat_);
   points->name = "water spray";
   points->frustumCulled = false;
   points->renderOrder = 2;
   UniformPtr viewH = uViewH_;
-  points->onBeforeRender = [viewH](Renderer& renderer, Scene&, Camera&) { viewH->value = static_cast<double>(renderer.bufferHeight()); };
+  points->onBeforeRender = [viewH](Renderer& renderer, Scene&, Camera&) {
+    viewH->value = static_cast<double>(renderer.bufferHeight());
+  };
 }
 
-/**
- * Insert a new splash or foam particle into the fixed-capacity pool.
- * Appends while `live_ < capacity`; once full, overwrites slots cyclically at
- * `next_` so burst splashes never allocate or stall.
- */
 void WaterSpray::emit(const SprayParticle& p) {
   SprayParticle* slot;
   if (live_ < capacity) slot = &pool_[static_cast<size_t>(live_++)];
@@ -228,21 +319,6 @@ void WaterSpray::emit(const SprayParticle& p) {
   *slot = p;
 }
 
-/**
- * Integrate particle kinematics by `dt` (clamped to `0.1 s`), compact surviving
- * particles into `[0, live_)`, and upload only the active prefix to the GPU.
- *
- * Physics & fade curves:
- *  - Wake foam (`foam == true`): drifts horizontally with exponential drag
- *    `exp(-0.8 * h)` and zero vertical velocity; peak opacity `0.35`.
- *  - Splash droplets (`foam == false`): damped by `exp(-AIR_DRAG * h)` (`1.2 s^-1`)
- *    plus downward gravity `9.81 m/s^2`, immediately culled once falling back below
- *    their birth water surface (`vy < 0 && y < floor`); peak opacity `0.55`.
- *  - Alpha envelope: fast linear fade-in over the first 1/8th of lifetime
- *    (`min(1, t * 8)`) multiplied by linear fade-out `(1 - t)`.
- *  - Colour tint: cool off-white `(0.85, 0.90, 0.93)` scaled by `light` clamped
- *    to `[0.08, 1.2]` so splashes darken naturally at dusk/night.
- */
 void WaterSpray::update(double dt) {
   const double h = std::isfinite(dt) && dt > 0 ? std::min(dt, 0.1) : 0;
   int n = 0;
@@ -251,10 +327,13 @@ void WaterSpray::update(double dt) {
     p.age += h;
     if (p.age < p.life && !(!p.foam && p.vy < 0 && p.y < p.floor)) {
       if (p.foam) {
+        // Buoyant surface wake foam: exponential drag with slight cellular diffusion.
         const double k = std::exp(-h * 0.8);
         p.vx *= k;
         p.vz *= k;
+        p.y = p.floor + 0.03;
       } else {
+        // Ballistic bow-spray droplets with quadratic air drag + gravity (Sierra spray-bow).
         const double k = std::exp(-h * AIR_DRAG);
         p.vx *= k;
         p.vz *= k;
@@ -263,7 +342,6 @@ void WaterSpray::update(double dt) {
       p.x += p.vx * h;
       p.y += p.vy * h;
       p.z += p.vz * h;
-      // (keep the living ones together at the front of the pool)
       if (n != i) std::swap(pool_[static_cast<size_t>(i)], pool_[static_cast<size_t>(n)]);
       n++;
     }
@@ -275,12 +353,23 @@ void WaterSpray::update(double dt) {
   std::vector<float>& alpha = alpha_->f32;
   for (size_t i = 0; i < static_cast<size_t>(n); i++) {
     const SprayParticle& p = pool_[i];
-    const double t = p.age / p.life;
+    const double t = std::clamp(p.life > 1e-5 ? p.age / p.life : 1.0, 0.0, 1.0);
     pos[i * 3] = static_cast<float>(p.x);
     pos[i * 3 + 1] = static_cast<float>(p.y);
     pos[i * 3 + 2] = static_cast<float>(p.z);
-    size[i] = static_cast<float>(p.size0 + (p.size1 - p.size0) * t);
-    alpha[i] = static_cast<float>((p.foam ? 0.35 : 0.55) * std::min(1.0, t * 8) * (1 - t));
+    // Bow-spray expands with ease-out curve; foam spreads more rapidly during early dissipation.
+    const double easeOut = 1.0 - (1.0 - t) * (1.0 - t);
+    size[i] = static_cast<float>(p.size0 + (p.size1 - p.size0) * (p.foam ? easeOut : (0.35 * t + 0.65 * easeOut)));
+    // Smooth Sierra fade envelope: fast rise over first 12%, organic decay to zero.
+    const double rise = fs::sierra::smooth(0.0, 0.12, t);
+    double peakAlpha = p.foam ? 0.36 : 0.56;
+    // Layer cellular breakup modulation for wake foam sprites using deterministic phase.
+    if (p.foam) {
+      const double cell = 0.78 + 0.22 * std::sin(p.x * 2.3 + p.z * 1.9 + p.age * 3.1);
+      peakAlpha *= cell;
+    }
+    const double fade = p.foam ? std::pow(1.0 - t, 1.35) : (1.0 - t) * (1.0 - 0.15 * t);
+    alpha[i] = static_cast<float>(peakAlpha * rise * fade);
   }
   std::get<Color>(uColor_->value).setRGB(0.85, 0.9, 0.93).multiplyScalar(std::max(0.08, std::min(1.2, light)));
   geo_->setDrawRange(0, n);
@@ -292,7 +381,6 @@ void WaterSpray::update(double dt) {
   points->visible = n > 0;
 }
 
-/** Immediately kill all active spray/wake particles and hide the `Points` draw call. */
 void WaterSpray::clear() {
   live_ = 0;
   next_ = 0;

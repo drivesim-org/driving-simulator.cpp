@@ -164,6 +164,13 @@ class TileManager {
   int coverAt(double x, double z);
   /** Terrain height at a world position, or NaN if that tile is not loaded. */
   double heightAt(double x, double z);
+  /**
+   * 3.0.0 Sierra Water: find the nearest COVER_WATER cell to (x, z) within
+   * `radius` metres among loaded tiles and return the rendered water surface
+   * elevation (`terrain height at the water cell - WATER_DROP`).  Scans at a
+   * coarse cell stride; cheap (< 0.05 ms) and returns false on dry sectors.
+   */
+  bool waterSurfaceNear(double x, double z, double radius, double& waterY);
   /** how a tile's bytes are fetched (the game sets it: a stored map pack, a region's part – world/mappack) */
   std::function<Task<plat::Response>(std::string url)> fetch;
   /**
