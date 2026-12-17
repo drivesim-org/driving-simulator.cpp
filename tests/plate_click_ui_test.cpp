@@ -151,8 +151,12 @@ void testPlainAndGlbHitPick() {
   }
 
   const std::string assets = assetsDir();
+  if (assets.empty()) {
+    std::printf("SKIP: local game_assets absent; skipping GLB Passat hit-test\n");
+    return;
+  }
   expvehicle::setEnabled(true);
-  if (!assets.empty()) VehicleStream::get().setLocalDir(assets);
+  VehicleStream::get().setLocalDir(assets);
   {
     PlayerCar car(carModelDims("passat3bg"));
     CarVisualState vs;
