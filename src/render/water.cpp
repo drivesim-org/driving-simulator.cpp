@@ -85,9 +85,10 @@ void WaterLook::syncWakeUniforms() {
   double now = std::get<double>(uniforms.uFsWtrTime->value);
   auto& wakes = std::get<std::vector<float>>(uniforms.uFsWtrWakes->value);
   auto& dirs = std::get<std::vector<float>>(uniforms.uFsWtrWakeDir->value);
-  if (wakes.size() < 32) wakes.assign(32, 0.0f);
-  if (dirs.size() < 32) dirs.assign(32, 0.0f);
-  for (int i = 0; i < 8; i++) {
+  constexpr size_t kFloats = static_cast<size_t>(kMaxWakeSlots) * 4;
+  if (wakes.size() < kFloats) wakes.assign(kFloats, 0.0f);
+  if (dirs.size() < kFloats) dirs.assign(kFloats, 0.0f);
+  for (int i = 0; i < kMaxWakeSlots; i++) {
     const WakeSlot& s = wakeSlots_[static_cast<size_t>(i)];
     if (!s.active) {
       wakes[static_cast<size_t>(i * 4 + 0)] = 0.0f;
@@ -139,7 +140,7 @@ void WaterLook::pushWake(double x, double z, double dirX, double dirZ, double sp
   stamp.energy = strength;
   wakeEmitter_.push(stamp);
 
-  WakeSlot& slot = wakeSlots_[static_cast<size_t>(wakeNext_ & 7)];
+  WakeSlot& slot = wakeSlots_[static_cast<size_t>(wakeNext_ % kMaxWakeSlots)];
   slot.x = x;
   slot.z = z;
   slot.dirX = dirX;
@@ -149,13 +150,50 @@ void WaterLook::pushWake(double x, double z, double dirX, double dirZ, double sp
   slot.birthTime = now;
   slot.strength = strength;
   slot.active = true;
-  wakeNext_ = (wakeNext_ + 1) & 7;
+  wakeNext_ = (wakeNext_ + 1) % kMaxWakeSlots;
+  syncWakeUniforms();
+}
+
+void WaterLook::pushTrailWake(double x, double z, double dirX, double dirZ, double speed, double depth,
+                              double ageSec, double beamM, double strengthScale) {
+  const double dlen = std::hypot(dirX, dirZ);
+  if (dlen > 1e-5) {
+    dirX /= dlen;
+    dirZ /= dlen;
+  } else {
+    dirX = 0.0;
+    dirZ = 1.0;
+  }
+  const double now = std::get<double>(uniforms.uFsWtrTime->value);
+  const double clampedDepth = std::max(depth, 0.05);
+  const double clampedSpeed = std::max(speed, 0.0);
+  const double clampedBeam = std::clamp(beamM, 0.35, 4.0);
+  const double clampedAge = std::max(0.0, ageSec);
+  const double fr = fs::sierra::wakeFroudeNumber(clampedSpeed, clampedDepth);
+  const double amp = fs::sierra::wakeWaveAmplitude(clampedSpeed, clampedDepth, 1.0);
+  const double baseStrength = std::clamp((0.35 + 0.65 * amp) * (0.55 + 0.45 * fs::sierra::smooth(0.2, 0.9, fr)),
+                                         0.0, 1.5);
+  const double strength = std::clamp(baseStrength * std::max(0.0, strengthScale), 0.0, 2.2);
+
+  WakeSlot& slot = wakeSlots_[static_cast<size_t>(wakeNext_ % kMaxWakeSlots)];
+  slot.x = x;
+  slot.z = z;
+  // Encode craft hull beam into the magnitude of (dirX, dirZ) while depth < 0 marks curved trail packet mode.
+  slot.dirX = dirX * clampedBeam;
+  slot.dirZ = dirZ * clampedBeam;
+  slot.speed = clampedSpeed;
+  slot.depth = -clampedDepth;
+  slot.birthTime = now - clampedAge;
+  slot.strength = strength;
+  slot.active = true;
+  wakeNext_ = (wakeNext_ + 1) % kMaxWakeSlots;
   syncWakeUniforms();
 }
 
 void WaterLook::clearWakes() {
   wakeEmitter_.clear();
   for (WakeSlot& s : wakeSlots_) s = WakeSlot{};
+  wakeNext_ = 0;
   syncWakeUniforms();
 }
 
