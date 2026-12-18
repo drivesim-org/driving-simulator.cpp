@@ -400,6 +400,55 @@ GLenum glType(AttrType t) {
   return GL_FLOAT;
 }
 
+GLenum glTexTarget(TextureTarget t) {
+  switch (t) {
+    case TextureTarget::Tex2DArray: return GL_TEXTURE_2D_ARRAY;
+    case TextureTarget::Tex3D: return GL_TEXTURE_3D;
+    case TextureTarget::Tex2D:
+    default: return GL_TEXTURE_2D;
+  }
+}
+
+struct GlPixelDesc {
+  GLenum internal = GL_RGBA8;
+  GLenum format = GL_RGBA;
+  GLenum type = GL_UNSIGNED_BYTE;
+  int channels = 4;
+  int elemBytes = 1;
+};
+
+GlPixelDesc glPixelDesc(PixelFormat fmt, PixelType type, bool srgb) {
+  GlPixelDesc d;
+  const bool isFloat = (type == PixelType::Float);
+  const bool isHalf = (type == PixelType::HalfFloat);
+  d.type = isFloat ? GL_FLOAT : (isHalf ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE);
+  d.elemBytes = isFloat ? 4 : (isHalf ? 2 : 1);
+  switch (fmt) {
+    case PixelFormat::Red:
+      d.format = GL_RED;
+      d.channels = 1;
+      d.internal = isFloat ? GL_R32F : (isHalf ? GL_R16F : GL_R8);
+      break;
+    case PixelFormat::RG:
+      d.format = GL_RG;
+      d.channels = 2;
+      d.internal = isFloat ? GL_RG32F : (isHalf ? GL_RG16F : GL_RG8);
+      break;
+    case PixelFormat::RGB:
+      d.format = GL_RGB;
+      d.channels = 3;
+      d.internal = isFloat ? GL_RGB32F : (isHalf ? GL_RGB16F : (srgb ? GL_SRGB8 : GL_RGB8));
+      break;
+    case PixelFormat::RGBA:
+    default:
+      d.format = GL_RGBA;
+      d.channels = 4;
+      d.internal = isFloat ? GL_RGBA32F : (isHalf ? GL_RGBA16F : (srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8));
+      break;
+  }
+  return d;
+}
+
 GLenum glWrap(Wrapping w) { return w == Wrapping::Repeat ? GL_REPEAT : w == Wrapping::MirroredRepeat ? GL_MIRRORED_REPEAT : GL_CLAMP_TO_EDGE; }
 GLenum glFilter(Filter f) {
   switch (f) {
@@ -521,6 +570,8 @@ struct Renderer::Impl {
   int maxTextureSizeCached = -1;
   uint32_t maxTextureSizeCtx = 0;
   GeometryPtr spriteQuad;
+  GLuint fullscreenVao = 0;
+  GLuint fullscreenVbo = 0;
 
   int cachedMaxTextureSize() {
     const uint32_t gen = gpu::contextGeneration();
@@ -544,6 +595,12 @@ struct Renderer::Impl {
   int curPolyOffset = -1;
   double curPolyFactor = 0, curPolyUnits = 0;
   GLuint curTex[32] = {0};
+  GLenum curTexTarget[32] = {
+      GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D,
+      GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D,
+      GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D,
+      GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D,
+  };
   int curUnit = -1;
   GLint curFbo = -1;
   bool curVpValid = false;
@@ -559,7 +616,10 @@ struct Renderer::Impl {
   void resetState() {
     curProgram = curVao = 0;
     curCull = curCullFace = curFrontCw = curBlend = curBlendEq = curDepthTest = curDepthWrite = curColorWrite = curDepthFunc = curPolyOffset = -1;
-    for (GLuint& t : curTex) t = 0;
+    for (int i = 0; i < 32; i++) {
+      curTex[i] = 0;
+      curTexTarget[i] = GL_TEXTURE_2D;
+    }
     curUnit = -1;
     curFbo = -1;
     curVpValid = false;
@@ -581,6 +641,8 @@ struct Renderer::Impl {
         p = nullptr;
       }
       shadowDrawnOnce.clear();
+      fullscreenVao = 0;
+      fullscreenVbo = 0;
       maxAnisotropy = -1;
       maxTextureSizeCached = -1;
       resetState();
@@ -605,6 +667,7 @@ struct Renderer::Impl {
     t.gpuVersion = 0xffffffffu;
     t.gpuW = 0;
     t.gpuH = 0;
+    t.gpuD = 0;
     t.gpuInternalFormat = 0;
     t.gpuParamsSet = false;
     t.gpuParamsHash = 0;
@@ -643,8 +706,11 @@ struct Renderer::Impl {
           glDeleteVertexArrays(1, &h);
           break;
         case gpu::Kind::Texture:
-          for (GLuint& t : curTex)
-            if (t == h) t = 0;
+          for (int i = 0; i < 32; i++)
+            if (curTex[i] == h) {
+              curTex[i] = 0;
+              curTexTarget[i] = GL_TEXTURE_2D;
+            }
           glDeleteTextures(1, &h);
           if (r.info.textures > 0) r.info.textures--;
           break;
@@ -742,7 +808,7 @@ struct Renderer::Impl {
   // --- textures ----------------------------------------------------------------
   void bindTexture(int unit, GLuint tex, GLenum target = GL_TEXTURE_2D, bool needActive = false) {
     const bool tracked = (unit >= 0 && unit < 32);
-    if (!needActive && tracked && curTex[unit] == tex) {
+    if (!needActive && tracked && curTex[unit] == tex && curTexTarget[unit] == target) {
       r.perfStats.textureSkips++;
       return;
     }
@@ -751,12 +817,15 @@ struct Renderer::Impl {
       curUnit = unit;
       r.perfStats.activeTextureCalls++;
     }
-    if (tracked && curTex[unit] == tex) {
+    if (tracked && curTex[unit] == tex && curTexTarget[unit] == target) {
       r.perfStats.textureSkips++;
       return;
     }
     glBindTexture(target, tex);
-    if (tracked) curTex[unit] = tex;
+    if (tracked) {
+      curTex[unit] = tex;
+      curTexTarget[unit] = target;
+    }
     r.perfStats.textureBinds++;
   }
 
@@ -771,55 +840,74 @@ struct Renderer::Impl {
       t.gpuVersion = 0xffffffffu;
       t.gpuW = 0;
       t.gpuH = 0;
+      t.gpuD = 0;
       t.gpuInternalFormat = 0;
       t.gpuParamsSet = false;
       t.gpuParamsHash = 0;
       r.info.textures++;
     }
+    const GLenum target = glTexTarget(t.target);
+    const bool is3d = (target == GL_TEXTURE_2D_ARRAY || target == GL_TEXTURE_3D);
     const bool needUpload = !t.isRenderTarget && (t.gpuVersion != t.version);
-    bindTexture(unit, t.gpu, GL_TEXTURE_2D, needUpload);
+    bindTexture(unit, t.gpu, target, needUpload);
     if (!needUpload) return;
     t.gpuVersion = t.version;
     bool uploaded = false;
-    if (t.data && t.width > 0 && t.height > 0) {
-      GLenum internal = GL_RGBA8, format = GL_RGBA;
-      int bpp = 4;
-      if (t.format == PixelFormat::Red) {
-        internal = GL_R8;
-        format = GL_RED;
-        bpp = 1;
-      } else if (t.format == PixelFormat::RGB) {
-        internal = t.srgb ? GL_SRGB8 : GL_RGB8;
-        format = GL_RGB;
-        bpp = 3;
-      } else if (t.srgb) internal = GL_SRGB8_ALPHA8;
-      ensureUnpackFlipYFalse();
-      setUnpackAlignment(1);
-      const std::vector<uint8_t>& px = *t.data;
-      const size_t totalBytes = static_cast<size_t>(t.width) * static_cast<size_t>(t.height) * static_cast<size_t>(bpp);
-      if (px.size() >= totalBytes) {
-        const uint8_t* uploadPtr = px.data();
-        if (t.flipY) {
-          const size_t row = static_cast<size_t>(t.width) * static_cast<size_t>(bpp);
-          flipScratch.resize(totalBytes);
+    const int depth = std::max(1, t.depth);
+    if (t.width > 0 && t.height > 0 && (t.data || t.floatData || t.halfData)) {
+      const GlPixelDesc pd = glPixelDesc(t.format, t.type, t.srgb);
+      const size_t totalComps = static_cast<size_t>(t.width) * static_cast<size_t>(t.height) *
+                                static_cast<size_t>(is3d ? depth : 1) * static_cast<size_t>(pd.channels);
+      const void* uploadPtr = nullptr;
+      if (t.type == PixelType::Float && t.floatData && t.floatData->size() >= totalComps) {
+        uploadPtr = t.floatData->data();
+      } else if (t.type == PixelType::HalfFloat && t.halfData && t.halfData->size() >= totalComps) {
+        uploadPtr = t.halfData->data();
+      } else if (t.type == PixelType::UnsignedByte && t.data && t.data->size() >= totalComps) {
+        const std::vector<uint8_t>& px = *t.data;
+        const uint8_t* ptr = px.data();
+        if (t.flipY && !is3d) {
+          const size_t row = static_cast<size_t>(t.width) * static_cast<size_t>(pd.channels);
+          flipScratch.resize(totalComps);
           for (int y = 0; y < t.height; y++)
             std::memcpy(flipScratch.data() + static_cast<size_t>(y) * row, px.data() + static_cast<size_t>(t.height - 1 - y) * row, row);
-          uploadPtr = flipScratch.data();
+          ptr = flipScratch.data();
         }
-        const bool canSub = (t.gpuW == t.width && t.gpuH == t.height && t.gpuInternalFormat == internal);
-        if (canSub) {
-          glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, format, GL_UNSIGNED_BYTE, uploadPtr);
-          r.perfStats.texSubImageUploads++;
+        uploadPtr = ptr;
+      }
+      if (uploadPtr) {
+        ensureUnpackFlipYFalse();
+        setUnpackAlignment(1);
+        if (is3d) {
+          const bool canSub = (t.gpuW == t.width && t.gpuH == t.height && t.gpuD == depth && t.gpuInternalFormat == pd.internal);
+          if (canSub) {
+            glTexSubImage3D(target, 0, 0, 0, 0, t.width, t.height, depth, pd.format, pd.type, uploadPtr);
+            r.perfStats.texSubImageUploads++;
+          } else {
+            glTexImage3D(target, 0, static_cast<GLint>(pd.internal), t.width, t.height, depth, 0, pd.format, pd.type, uploadPtr);
+            t.gpuW = t.width;
+            t.gpuH = t.height;
+            t.gpuD = depth;
+            t.gpuInternalFormat = pd.internal;
+            r.perfStats.texAllocations++;
+          }
         } else {
-          glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internal), t.width, t.height, 0, format, GL_UNSIGNED_BYTE, uploadPtr);
-          t.gpuW = t.width;
-          t.gpuH = t.height;
-          t.gpuInternalFormat = internal;
-          r.perfStats.texAllocations++;
+          const bool canSub = (t.gpuW == t.width && t.gpuH == t.height && t.gpuInternalFormat == pd.internal);
+          if (canSub) {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, pd.format, pd.type, uploadPtr);
+            r.perfStats.texSubImageUploads++;
+          } else {
+            glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(pd.internal), t.width, t.height, 0, pd.format, pd.type, uploadPtr);
+            t.gpuW = t.width;
+            t.gpuH = t.height;
+            t.gpuD = 1;
+            t.gpuInternalFormat = pd.internal;
+            r.perfStats.texAllocations++;
+          }
         }
         uploaded = true;
       }
-    } else if (t.canvas) {
+    } else if (!is3d && t.canvas) {
       const GLenum wantInternal = t.srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8;
       const bool canSub = (t.gpuW > 0 && t.gpuH > 0 && t.gpuInternalFormat == wantInternal);
       int upW = t.gpuW, upH = t.gpuH;
@@ -832,9 +920,10 @@ struct Renderer::Impl {
         t.height = upH;
         t.gpuW = upW;
         t.gpuH = upH;
+        t.gpuD = 1;
         t.gpuInternalFormat = wantInternal;
       }
-    } else if (t.image) {
+    } else if (!is3d && t.image) {
       const GLenum wantInternal = t.srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8;
       const bool canSub = (t.gpuW > 0 && t.gpuH > 0 && t.gpuInternalFormat == wantInternal);
       int upW = t.gpuW, upH = t.gpuH;
@@ -847,39 +936,44 @@ struct Renderer::Impl {
         t.height = upH;
         t.gpuW = upW;
         t.gpuH = upH;
+        t.gpuD = 1;
         t.gpuInternalFormat = wantInternal;
       }
     }
     if (!uploaded) {
-      // nothing to show (yet): one white pixel, so that the material still draws
-      if (t.gpuW != 1 || t.gpuH != 1 || t.gpuInternalFormat != GL_RGBA8) {
+      // nothing to show (yet): one white texel, so that the material still draws
+      if (t.gpuW != 1 || t.gpuH != 1 || t.gpuD != 1 || t.gpuInternalFormat != GL_RGBA8) {
         ensureUnpackFlipYFalse();
         setUnpackAlignment(1);
         const uint8_t white[4] = {255, 255, 255, 255};
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+        if (is3d) glTexImage3D(target, 0, GL_RGBA8, 1, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+        else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
         t.gpuW = 1;
         t.gpuH = 1;
+        t.gpuD = 1;
         t.gpuInternalFormat = GL_RGBA8;
         r.perfStats.texAllocations++;
       }
     }
-    const bool mips = uploaded && t.generateMipmaps && usesMipmaps(t.minFilter);
+    const bool mips = uploaded && t.generateMipmaps && usesMipmaps(t.minFilter) && (t.type != PixelType::Float);
     Filter mn = t.minFilter;
     if (!mips && usesMipmaps(mn)) mn = (mn == Filter::NearestMipmapNearest || mn == Filter::NearestMipmapLinear) ? Filter::Nearest : Filter::Linear;
-    const int effAniso = (t.anisotropy > 1 && r.getMaxAnisotropy() > 1) ? std::min(t.anisotropy, r.getMaxAnisotropy()) : 1;
+    const int effAniso = (!is3d && t.anisotropy > 1 && r.getMaxAnisotropy() > 1) ? std::min(t.anisotropy, r.getMaxAnisotropy()) : 1;
     const uint32_t paramsHash = (static_cast<uint32_t>(t.wrapS) & 3u) | ((static_cast<uint32_t>(t.wrapT) & 3u) << 2) |
+                                ((static_cast<uint32_t>(t.wrapR) & 3u) << 16) |
                                 ((t.magFilter == Filter::Nearest ? 1u : 0u) << 4) | ((static_cast<uint32_t>(mn) & 7u) << 5) |
                                 (static_cast<uint32_t>(effAniso) << 8);
     if (!t.gpuParamsSet || t.gpuParamsHash != paramsHash) {
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(glWrap(t.wrapS)));
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(glWrap(t.wrapT)));
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(t.magFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR));
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(glFilter(mn)));
-      if (effAniso > 1) glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<GLfloat>(effAniso));
+      glTexParameteri(target, GL_TEXTURE_WRAP_S, static_cast<GLint>(glWrap(t.wrapS)));
+      glTexParameteri(target, GL_TEXTURE_WRAP_T, static_cast<GLint>(glWrap(t.wrapT)));
+      if (target == GL_TEXTURE_3D) glTexParameteri(target, GL_TEXTURE_WRAP_R, static_cast<GLint>(glWrap(t.wrapR)));
+      glTexParameteri(target, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(t.magFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR));
+      glTexParameteri(target, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(glFilter(mn)));
+      if (effAniso > 1) glTexParameterf(target, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<GLfloat>(effAniso));
       t.gpuParamsSet = true;
       t.gpuParamsHash = paramsHash;
     }
-    if (mips) glGenerateMipmap(GL_TEXTURE_2D);
+    if (mips) glGenerateMipmap(target);
     // (2.8.0 / 3.0.0) Release CPU resources (ImageBitmap, pixel buffer, 2D Canvas) right after GPU upload
     if (uploaded && t.releaseSourceAfterUpload) {
       if (t.ownsImage && t.image > 0) {
@@ -894,33 +988,53 @@ struct Renderer::Impl {
         t.canvas = Canvas{};
       }
       if (t.data) t.data.reset();
+      if (t.floatData) t.floatData.reset();
+      if (t.halfData) t.halfData.reset();
     }
   }
 
   // --- render targets -----------------------------------------------------------
   void setupTarget(RenderTarget& t, bool depthTexture) {
     current(t);
-    if (t.texture) current(*t.texture);
-    if (t.gpuFbo && t.gpuW == t.width && t.gpuH == t.height) return;
+    const int nColors = depthTexture ? 1 : std::clamp(t.colorCount, 1, 4);
+    if (t.textures.size() < static_cast<size_t>(nColors)) {
+      if (t.textures.empty() && t.texture) t.textures.push_back(t.texture);
+      while (t.textures.size() < static_cast<size_t>(nColors)) {
+        auto extra = std::make_shared<Texture>();
+        extra->isRenderTarget = true;
+        extra->flipY = false;
+        extra->generateMipmaps = false;
+        extra->minFilter = t.texture ? t.texture->minFilter : Filter::Linear;
+        extra->magFilter = t.texture ? t.texture->magFilter : Filter::Linear;
+        extra->wrapS = t.texture ? t.texture->wrapS : Wrapping::ClampToEdge;
+        extra->wrapT = t.texture ? t.texture->wrapT : Wrapping::ClampToEdge;
+        t.textures.push_back(std::move(extra));
+      }
+    }
+    if (!t.texture && !t.textures.empty()) t.texture = t.textures[0];
+    for (int i = 0; i < nColors; i++)
+      if (t.textures[static_cast<size_t>(i)]) current(*t.textures[static_cast<size_t>(i)]);
+    const bool depthTexMissing = (!depthTexture && t.depthTexture && (!t.depthMap || !t.depthMap->gpu));
+    if (t.gpuFbo && t.gpuW == t.width && t.gpuH == t.height && !depthTexMissing) return;
     if (!t.gpuFbo) {
       GLuint fbo = 0;
       glGenFramebuffers(1, &fbo);
       t.gpuFbo = fbo;
     }
-    Texture& tex = *t.texture;
-    if (!tex.gpu) {
-      GLuint id = 0;
-      glGenTextures(1, &id);
-      tex.gpu = id;
-      r.info.textures++;
-    }
-    tex.isRenderTarget = true;
-    tex.width = t.width;
-    tex.height = t.height;
-    bindTexture(0, tex.gpu, GL_TEXTURE_2D, true);
     bindFramebuffer(t.gpuFbo);
-    bool usedHalfFloat = false;
+    bool usedFloatLike = false;
     if (depthTexture) {
+      Texture& tex = *t.texture;
+      if (!tex.gpu) {
+        GLuint id = 0;
+        glGenTextures(1, &id);
+        tex.gpu = id;
+        r.info.textures++;
+      }
+      tex.isRenderTarget = true;
+      tex.width = t.width;
+      tex.height = t.height;
+      bindTexture(0, tex.gpu, GL_TEXTURE_2D, true);
       // the shadow map: only depth, read with a comparison (sampler2DShadow), four taps blended
       glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, t.width, t.height, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -934,48 +1048,57 @@ struct Renderer::Impl {
       glDrawBuffers(1, &none);
       glReadBuffer(GL_NONE);
     } else {
-      // Color attachment format dispatch. Defaults to RGBA8 unsigned-byte (identical to legacy behavior).
-      // Only explicit RenderTarget flags request half-float; legacy Texture::type hints on RGBA8
-      // targets (e.g. vehicle mirrors) keep their byte-readable RGBA8 storage.
-      const bool wantHalfFloat = t.halfFloat || t.colorType == PixelType::HalfFloat;
-      const PixelFormat fmt = (t.colorFormat != PixelFormat::RGBA) ? t.colorFormat : tex.format;
-      GLint internalFmt = GL_RGBA8;
-      GLenum glFmt = GL_RGBA;
-      GLenum glType = GL_UNSIGNED_BYTE;
-      if (fmt == PixelFormat::Red) {
-        internalFmt = wantHalfFloat ? GL_R16F : GL_R8;
-        glFmt = GL_RED;
-        glType = wantHalfFloat ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE;
-      } else {
-        internalFmt = wantHalfFloat ? GL_RGBA16F : GL_RGBA8;
-        glFmt = GL_RGBA;
-        glType = wantHalfFloat ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE;
-      }
-      if (wantHalfFloat) {
+      // Color attachment format dispatch supporting RGBA/RG/Red x UnsignedByte/HalfFloat/Float & MRT 1..4.
+      const PixelType effType = (t.colorType != PixelType::UnsignedByte)
+                                    ? t.colorType
+                                    : (t.halfFloat ? PixelType::HalfFloat : PixelType::UnsignedByte);
+      usedFloatLike = (effType == PixelType::HalfFloat || effType == PixelType::Float);
+      if (usedFloatLike) {
         while (glGetError() != GL_NO_ERROR) {}
       }
-      glTexImage2D(GL_TEXTURE_2D, 0, internalFmt, t.width, t.height, 0, glFmt, glType, nullptr);
-      usedHalfFloat = wantHalfFloat;
-      // Mipmap configuration: post-render glGenerateMipmap + GL_LINEAR_MIPMAP_LINEAR when requested.
-      bool mips = (t.generateMipmaps || tex.generateMipmaps) && usesMipmaps(tex.minFilter);
-      if (t.generateMipmaps && !usesMipmaps(tex.minFilter)) {
-        tex.generateMipmaps = true;
-        tex.minFilter = Filter::LinearMipmapLinear;
-        mips = true;
+      GLenum drawBufs[4] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3};
+      for (int i = 0; i < nColors; i++) {
+        Texture& tex = *t.textures[static_cast<size_t>(i)];
+        if (!tex.gpu) {
+          GLuint id = 0;
+          glGenTextures(1, &id);
+          tex.gpu = id;
+          r.info.textures++;
+        }
+        tex.isRenderTarget = true;
+        tex.width = t.width;
+        tex.height = t.height;
+        const PixelFormat fmt = (t.colorFormat != PixelFormat::RGBA) ? t.colorFormat : tex.format;
+        const GlPixelDesc pd = glPixelDesc(fmt, effType, false);
+        bindTexture(0, tex.gpu, GL_TEXTURE_2D, true);
+        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(pd.internal), t.width, t.height, 0, pd.format, pd.type, nullptr);
+        tex.gpuW = t.width;
+        tex.gpuH = t.height;
+        tex.gpuD = 1;
+        tex.gpuInternalFormat = pd.internal;
+        bool mips = (t.generateMipmaps || tex.generateMipmaps) && usesMipmaps(tex.minFilter) && (effType != PixelType::Float);
+        if (t.generateMipmaps && !usesMipmaps(tex.minFilter) && (effType != PixelType::Float)) {
+          tex.generateMipmaps = true;
+          tex.minFilter = Filter::LinearMipmapLinear;
+          mips = true;
+        }
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                        static_cast<GLint>(mips ? glFilter(tex.minFilter) : (tex.minFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR)));
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(tex.magFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR));
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(glWrap(tex.wrapS)));
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(glWrap(tex.wrapT)));
+        glFramebufferTexture2D(GL_FRAMEBUFFER, static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i), GL_TEXTURE_2D, tex.gpu, 0);
       }
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(mips ? glFilter(tex.minFilter) : (tex.minFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR)));
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(tex.magFilter == Filter::Nearest ? GL_NEAREST : GL_LINEAR));
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(glWrap(tex.wrapS)));
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(glWrap(tex.wrapT)));
-      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex.gpu, 0);
+      glDrawBuffers(nColors, drawBufs);
+      glReadBuffer(GL_COLOR_ATTACHMENT0);
       if (t.depthTexture) {
         if (!t.depthMap) {
           t.depthMap = std::make_shared<Texture>();
           t.depthMap->isRenderTarget = true;
           t.depthMap->flipY = false;
           t.depthMap->generateMipmaps = false;
-          t.depthMap->minFilter = Filter::Linear;
-          t.depthMap->magFilter = Filter::Linear;
+          t.depthMap->minFilter = Filter::Nearest;
+          t.depthMap->magFilter = Filter::Nearest;
           t.depthMap->wrapS = Wrapping::ClampToEdge;
           t.depthMap->wrapT = Wrapping::ClampToEdge;
         }
@@ -992,8 +1115,12 @@ struct Renderer::Impl {
         dtex.height = t.height;
         bindTexture(0, dtex.gpu, GL_TEXTURE_2D, true);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, t.width, t.height, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        dtex.gpuW = t.width;
+        dtex.gpuH = t.height;
+        dtex.gpuD = 1;
+        dtex.gpuInternalFormat = GL_DEPTH_COMPONENT24;
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
@@ -1012,17 +1139,21 @@ struct Renderer::Impl {
     t.gpuW = t.width;
     t.gpuH = t.height;
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-      if (!depthTexture && usedHalfFloat) {
-        // Graceful fallback to GL_RGBA8 when half-float color render targets are unsupported.
+      if (!depthTexture && usedFloatLike) {
+        // Graceful fallback to GL_RGBA8 across all MRT attachments when float/half-float render targets are unsupported.
         while (glGetError() != GL_NO_ERROR) {}
-        bindTexture(0, tex.gpu, GL_TEXTURE_2D, true);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, t.width, t.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>((t.generateMipmaps || tex.generateMipmaps) ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR));
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex.gpu, 0);
-        tex.gpuInternalFormat = GL_RGBA8;
+        for (int i = 0; i < nColors; i++) {
+          Texture& tex = *t.textures[static_cast<size_t>(i)];
+          bindTexture(0, tex.gpu, GL_TEXTURE_2D, true);
+          glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, t.width, t.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                          static_cast<GLint>((t.generateMipmaps || tex.generateMipmaps) ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR));
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(glWrap(tex.wrapS)));
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(glWrap(tex.wrapT)));
+          glFramebufferTexture2D(GL_FRAMEBUFFER, static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i), GL_TEXTURE_2D, tex.gpu, 0);
+          tex.gpuInternalFormat = GL_RGBA8;
+        }
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) return;
       }
       std::fprintf(stderr, "fahrsim: a render target of %d×%d is not complete\n", t.width, t.height);
@@ -1493,6 +1624,90 @@ struct Renderer::Impl {
     }
     mp->list.push_back({variant, prog});
     return prog;
+  }
+
+  void ensureFullscreenTri() {
+    if (fullscreenVao) return;
+    static const float verts[9] = {-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f, -1.0f, 3.0f, 0.0f};
+    glGenVertexArrays(1, &fullscreenVao);
+    glGenBuffers(1, &fullscreenVbo);
+    bindVao(fullscreenVao);
+    glBindBuffer(GL_ARRAY_BUFFER, fullscreenVbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+    bindVao(0);
+  }
+
+  Program* fullscreenProgramFor(const Material& m) {
+    static const char* DEFAULT_FS_VS =
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "in vec3 position;\n"
+        "out vec2 vUv;\n"
+        "void main() {\n"
+        "  vUv = position.xy * 0.5 + 0.5;\n"
+        "  gl_Position = vec4(position.xy, 0.0, 1.0);\n"
+        "}\n";
+    static const char* FS_PRECISION =
+        "precision highp float;\n"
+        "precision highp int;\n"
+        "precision highp sampler2D;\n"
+        "precision highp sampler2DArray;\n"
+        "precision highp sampler3D;\n"
+        "precision highp samplerCube;\n";
+    std::string key = "fullscreen:" + m.name + "|";
+    for (const auto& d : m.defines) key += d.first + "=" + d.second + ";";
+    const size_t h1 = std::hash<std::string>()(m.vertexShader);
+    const size_t h2 = std::hash<std::string>()(m.fragmentShader);
+    key += std::to_string(h1) + ":" + std::to_string(h2);
+    auto it = programs.find(key);
+    if (it != programs.end()) return it->second;
+
+    std::string defines;
+    for (const auto& d : m.defines) defines += "#define " + d.first + " " + d.second + "\n";
+
+    std::string vs;
+    if (m.vertexShader.empty()) {
+      vs = DEFAULT_FS_VS;
+    } else if (m.vertexShader.find("#version") != std::string::npos) {
+      vs = m.vertexShader;
+    } else {
+      vs = std::string("#version 300 es\n") + FS_PRECISION + defines + m.vertexShader;
+    }
+
+    std::string fs;
+    if (m.fragmentShader.find("#version") != std::string::npos) {
+      fs = m.fragmentShader;
+    } else {
+      const bool hasExplicitOut = (m.fragmentShader.find("layout(") != std::string::npos || m.fragmentShader.find("layout (") != std::string::npos);
+      fs = "#version 300 es\n";
+      if (!hasExplicitOut) {
+        fs += "layout(location = 0) out highp vec4 pc_fragColor;\n#define gl_FragColor pc_fragColor\n";
+      }
+      fs += "#define texture2D texture\n";
+      fs += FS_PRECISION;
+      fs += defines;
+      fs += m.fragmentShader;
+    }
+    Program* prog = linkProgram(vs, fs, m.name.empty() ? "fullscreen" : m.name);
+    programs.emplace(key, prog);
+    r.info.programs++;
+    curProgram = prog->id;
+    return prog;
+  }
+
+  void generateTargetMipmaps(RenderTarget& t) {
+    const int n = std::max(1, static_cast<int>(t.textures.size()));
+    for (int i = 0; i < n; i++) {
+      const TexturePtr& tp = t.textures[static_cast<size_t>(i)];
+      if (!tp || !tp->gpu) continue;
+      if ((t.generateMipmaps || tp->generateMipmaps) && usesMipmaps(tp->minFilter) &&
+          tp->gpuInternalFormat != GL_RGBA32F && tp->gpuInternalFormat != GL_RG32F && tp->gpuInternalFormat != GL_R32F) {
+        bindTexture(0, tp->gpu, GL_TEXTURE_2D, true);
+        glGenerateMipmap(GL_TEXTURE_2D);
+      }
+    }
   }
 
   Program* depthProgram(bool instancing, bool map) {
@@ -2639,10 +2854,87 @@ void Renderer::render(Scene& scene, Camera& camera) {
   // (leave the state as the next clear expects it)
   d.setDepth(true, true);
   d.setColorWrite(true);
-  if (target_ && target_->texture && (target_->generateMipmaps || target_->texture->generateMipmaps) && usesMipmaps(target_->texture->minFilter)) {
-    d.bindTexture(0, target_->texture->gpu, GL_TEXTURE_2D, true);
-    glGenerateMipmap(GL_TEXTURE_2D);
+  if (target_) d.generateTargetMipmaps(*target_);
+}
+
+void Renderer::renderFullscreen(const MaterialPtr& material, const RenderTargetPtr& target) {
+  if (!available_ || !material) return;
+  Impl& d = *d_;
+  d.ensureContext();
+  d.freeReleased();
+  d.resetState();
+
+  const RenderTargetPtr prevTarget = target_;
+  target_ = target;
+  int w = 0, h = 0;
+  d.bindTarget(w, h);
+  d.setViewportGl(0, 0, w, h);
+  d.setScissorGl(false, 0, 0, 0, 0);
+  d.setDepth(false, false);
+  d.setColorWrite(material->colorWrite);
+  d.setSide(Side::Double, false);
+  d.setBlend(material->blending, material->transparent);
+  d.setPolygonOffset(false, 0, 0);
+
+  Program* prog = d.fullscreenProgramFor(*material);
+  if (prog && prog->ok) {
+    d.useProgram(*prog);
+    d.frameStamp++;
+    d.setFrameUniforms(*prog);
+    d.setMaterialUniforms(*prog, *material, h);
+    d.bindMaterialTextures(*prog, *material);
+    d.ensureFullscreenTri();
+    d.bindVao(d.fullscreenVao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    info.calls++;
+    info.triangles++;
   }
+  if (target_) d.generateTargetMipmaps(*target_);
+  target_ = prevTarget;
+  d.setDepth(true, true);
+  d.setColorWrite(true);
+  d.resetState();
+}
+
+bool Renderer::copyColorDepth(const RenderTargetPtr& dst, const RenderTargetPtr& src) {
+  if (!available_ || !dst) return false;
+  Impl& d = *d_;
+  d.ensureContext();
+  d.freeReleased();
+  dst->depthTexture = true;
+  d.setupTarget(*dst, false);
+  if (!dst->gpuFbo) return false;
+
+  GLuint srcFbo = 0;
+  int srcW = 0, srcH = 0;
+  if (src) {
+    d.setupTarget(*src, false);
+    srcFbo = src->gpuFbo;
+    srcW = src->width;
+    srcH = src->height;
+  } else {
+    srcFbo = plat::gl::screenFramebuffer();
+    srcW = bufferWidth();
+    srcH = bufferHeight();
+  }
+  if (srcW <= 0 || srcH <= 0 || dst->width <= 0 || dst->height <= 0) return false;
+
+  while (glGetError() != GL_NO_ERROR) {}
+  glDisable(GL_SCISSOR_TEST);
+  d.curScissorTest = 0;
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, srcFbo);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst->gpuFbo);
+  glReadBuffer(srcFbo == 0 ? GL_BACK : GL_COLOR_ATTACHMENT0);
+  const GLenum drawAtt = GL_COLOR_ATTACHMENT0;
+  glDrawBuffers(1, &drawAtt);
+  glBlitFramebuffer(0, 0, srcW, srcH, 0, 0, dst->width, dst->height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+  const GLenum colorErr = glGetError();
+  glBlitFramebuffer(0, 0, srcW, srcH, 0, 0, dst->width, dst->height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+  while (glGetError() != GL_NO_ERROR) {}
+  if (dst->generateMipmaps) d.generateTargetMipmaps(*dst);
+  glBindFramebuffer(GL_FRAMEBUFFER, target_ ? target_->gpuFbo : plat::gl::screenFramebuffer());
+  d.resetState();
+  return colorErr == GL_NO_ERROR;
 }
 
 void Renderer::compile(Scene& scene, Camera& camera) {
@@ -2778,6 +3070,8 @@ void Renderer::compile(Scene&, Camera&) {}
 void Renderer::initTexture(Texture&) {}
 void Renderer::readPixels(int, int, int, int, uint8_t*) {}
 void Renderer::copyFramebufferToTexture(Texture&, int, int) {}
+void Renderer::renderFullscreen(const MaterialPtr&, const RenderTargetPtr&) {}
+bool Renderer::copyColorDepth(const RenderTargetPtr&, const RenderTargetPtr&) { return false; }
 
 #endif
 

@@ -62,6 +62,26 @@ void WaterLook::setReflection(TexturePtr tex, const Matrix4& reflVP, bool ready)
   uniforms.uFsWtrReflReady->value = ready ? 1.0 : 0.0;
 }
 
+void WaterLook::setBasinCarve(bool active, double minX, double minZ, double maxX, double maxZ) {
+  uniforms.uFsWtrBasinCarve->value = active ? 1.0 : 0.0;
+  uniforms.uFsWtrBasinRect->value = Vector4(minX, minZ, maxX, maxZ);
+}
+
+void WaterLook::setGpuSimulation(TexturePtr windMap,
+                                 TexturePtr wakeMap, const Vector4& wakeRegion,
+                                 TexturePtr foamMap, const Vector4& foamRegion,
+                                 TexturePtr rainMap, const Vector4& rainArea,
+                                 bool active) {
+  uniforms.uFsWtrWindMap->value = std::move(windMap);
+  uniforms.uFsWtrWakeMap->value = std::move(wakeMap);
+  uniforms.uFsWtrWakeRegion->value = wakeRegion;
+  uniforms.uFsWtrFoamMap->value = std::move(foamMap);
+  uniforms.uFsWtrFoamRegion->value = foamRegion;
+  uniforms.uFsWtrRainMap->value = std::move(rainMap);
+  uniforms.uFsWtrRainArea->value = rainArea;
+  uniforms.uFsWtrGpuActive->value = active ? 1.0 : 0.0;
+}
+
 void WaterLook::setEnvironment(double wind, double clarity) {
   setEnvironment(wind, clarity, 0.72, -0.69);
 }
@@ -230,6 +250,16 @@ void WaterLook::apply(const Patched& p, ShaderPatch& out) const {
   water->uniforms["uFsWtrWakes"] = uniforms.uFsWtrWakes;
   water->uniforms["uFsWtrWakeDir"] = uniforms.uFsWtrWakeDir;
   water->uniforms["uFsWtrSkip"] = uniforms.uFsWtrSkip;
+  water->uniforms["uFsWtrGpuActive"] = uniforms.uFsWtrGpuActive;
+  water->uniforms["uFsWtrWindMap"] = uniforms.uFsWtrWindMap;
+  water->uniforms["uFsWtrWakeMap"] = uniforms.uFsWtrWakeMap;
+  water->uniforms["uFsWtrWakeRegion"] = uniforms.uFsWtrWakeRegion;
+  water->uniforms["uFsWtrFoamMap"] = uniforms.uFsWtrFoamMap;
+  water->uniforms["uFsWtrFoamRegion"] = uniforms.uFsWtrFoamRegion;
+  water->uniforms["uFsWtrRainMap"] = uniforms.uFsWtrRainMap;
+  water->uniforms["uFsWtrRainArea"] = uniforms.uFsWtrRainArea;
+  water->uniforms["uFsWtrBasinCarve"] = uniforms.uFsWtrBasinCarve;
+  water->uniforms["uFsWtrBasinRect"] = uniforms.uFsWtrBasinRect;
   out = *water;
 }
 

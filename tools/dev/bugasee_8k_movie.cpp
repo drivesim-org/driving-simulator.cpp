@@ -50,7 +50,9 @@
 #include "render/grass.h"
 #include "render/landmarks.h"
 #include "render/props.h"
+#include "render/sierra_boats.h"
 #include "render/sierra_water.h"
+#include "render/sierra_water_gpu.h"
 #include "render/skinmat.h"
 #include "render/tiles.h"
 #include "render/vehiclestream.h"
@@ -163,15 +165,6 @@ double wrapAngleRad(double a) {
   return a;
 }
 
-double hash01(uint32_t x) {
-  x ^= x >> 16;
-  x *= 0x7feb352du;
-  x ^= x >> 15;
-  x *= 0x846ca68bu;
-  x ^= x >> 16;
-  return static_cast<double>(x & 0x00ffffffu) / static_cast<double>(0x01000000u);
-}
-
 // ---------------------------------------------------------------------------
 // Choreography Data Model
 // ---------------------------------------------------------------------------
@@ -190,6 +183,10 @@ struct CamKey {
   bool hasSunOverride = false;
   double sunElevDeg = 45.0;
   double sunAzimDeg = 200.0;
+  double warm = -1.0;   // < 0: derive from sun elevation
+  double storm = 0.0;   // [0..1] optional rain / overcast
+  std::string attachBoat;
+  bool boatFrame = false;
   bool cutBefore = false;
 };
 
@@ -210,6 +207,7 @@ struct BoatKey {
 struct BoatTrack {
   std::string id;
   std::string glb;
+  std::string procedural;  // "" | "sierra_launch" | "sierra_kayak" | "sierra_sailboat"
   std::string anim = "moored";  // "launch" | "kayak" | "sailboat" | "moored"
   std::string forwardAxis = "+Z";
   double scale = 1.0;
@@ -229,6 +227,15 @@ struct Choreography {
   int totalFrames = 2400;
   bool hasWaterY = false;
   double waterY = 136.63;
+  bool gpuSierraWater = false;
+  std::string bathymetryBin;
+  double basinCenterX = 7070.0;
+  double basinCenterZ = -4645.0;
+  double basinRadiusX = 340.0;
+  double basinRadiusZ = 270.0;
+  double basinMaxDepth = 4.2;
+  bool hasCarveRect = false;
+  double carveMinX = 6780.0, carveMinZ = -4870.0, carveMaxX = 7350.0, carveMaxZ = -4420.0;
   std::vector<std::string> extraGlbs;
   std::vector<std::string> excludeLandmarks;
   std::vector<CamKey> camera;
@@ -248,6 +255,10 @@ struct EvalCam {
   bool hasSunOverride = false;
   double sunElevDeg = 45.0;
   double sunAzimDeg = 200.0;
+  double warm = -1.0;
+  double storm = 0.0;
+  std::string attachBoat;
+  bool boatFrame = false;
 };
 
 struct EvalBoat {
@@ -267,8 +278,7 @@ struct EvalBoat {
 EvalCam evaluateCamera(const std::vector<CamKey>& keys, double t) {
   EvalCam out;
   if (keys.empty()) return out;
-  if (keys.size() == 1 || t <= keys.front().t) {
-    const CamKey& k = keys.front();
+  auto copyKey = [&](const CamKey& k) {
     out.pos = k.pos;
     out.lookAt = k.lookAt;
     out.vfovDeg = k.vfovDeg;
@@ -281,22 +291,17 @@ EvalCam evaluateCamera(const std::vector<CamKey>& keys, double t) {
     out.hasSunOverride = k.hasSunOverride;
     out.sunElevDeg = k.sunElevDeg;
     out.sunAzimDeg = k.sunAzimDeg;
+    out.warm = k.warm;
+    out.storm = k.storm;
+    out.attachBoat = k.attachBoat;
+    out.boatFrame = k.boatFrame;
+  };
+  if (keys.size() == 1 || t <= keys.front().t) {
+    copyKey(keys.front());
     return out;
   }
   if (t >= keys.back().t) {
-    const CamKey& k = keys.back();
-    out.pos = k.pos;
-    out.lookAt = k.lookAt;
-    out.vfovDeg = k.vfovDeg;
-    out.rollDeg = k.rollDeg;
-    out.hour = k.hour;
-    out.windForce = k.windForce;
-    out.windDirX = k.windDirX;
-    out.windDirZ = k.windDirZ;
-    out.clarity = k.clarity;
-    out.hasSunOverride = k.hasSunOverride;
-    out.sunElevDeg = k.sunElevDeg;
-    out.sunAzimDeg = k.sunAzimDeg;
+    copyKey(keys.back());
     return out;
   }
 
@@ -314,19 +319,7 @@ EvalCam evaluateCamera(const std::vector<CamKey>& keys, double t) {
     idx++;
   }
   if (idx + 1 >= keys.size() || keys[idx + 1].cutBefore) {
-    const CamKey& k = keys[idx];
-    out.pos = k.pos;
-    out.lookAt = k.lookAt;
-    out.vfovDeg = k.vfovDeg;
-    out.rollDeg = k.rollDeg;
-    out.hour = k.hour;
-    out.windForce = k.windForce;
-    out.windDirX = k.windDirX;
-    out.windDirZ = k.windDirZ;
-    out.clarity = k.clarity;
-    out.hasSunOverride = k.hasSunOverride;
-    out.sunElevDeg = k.sunElevDeg;
-    out.sunAzimDeg = k.sunAzimDeg;
+    copyKey(keys[idx]);
     return out;
   }
 
@@ -367,6 +360,10 @@ EvalCam evaluateCamera(const std::vector<CamKey>& keys, double t) {
     out.sunElevDeg = k1.sunElevDeg;
     out.sunAzimDeg = k1.sunAzimDeg;
   }
+  out.warm = (k1.warm >= 0.0 && k2.warm >= 0.0) ? (k1.warm + (k2.warm - k1.warm) * u) : k1.warm;
+  out.storm = std::clamp(k1.storm + (k2.storm - k1.storm) * u, 0.0, 1.0);
+  out.attachBoat = k1.attachBoat;
+  out.boatFrame = k1.boatFrame;
   return out;
 }
 
@@ -519,6 +516,21 @@ bool parseChoreography(const std::string& path, Choreography& out, std::string& 
     out.hasWaterY = true;
     out.waterY = root.at("waterY").number;
   }
+  out.gpuSierraWater = jsonBool(root, "gpuSierraWater", false);
+  out.bathymetryBin = jsonStr(root, "bathymetryBin");
+  out.basinCenterX = jsonNum(root, "basinCenterX", 7070.0);
+  out.basinCenterZ = jsonNum(root, "basinCenterZ", -4645.0);
+  out.basinRadiusX = jsonNum(root, "basinRadiusX", 340.0);
+  out.basinRadiusZ = jsonNum(root, "basinRadiusZ", 270.0);
+  out.basinMaxDepth = jsonNum(root, "basinMaxDepth", 4.2);
+  if (root.has("carveRect") && root.at("carveRect").isArray() && root.at("carveRect").array.size() >= 4) {
+    const auto& cr = root.at("carveRect").array;
+    out.hasCarveRect = true;
+    out.carveMinX = cr[0].number;
+    out.carveMinZ = cr[1].number;
+    out.carveMaxX = cr[2].number;
+    out.carveMaxZ = cr[3].number;
+  }
   if (root.has("extraGlbs") && root.at("extraGlbs").isArray()) {
     for (const Json& g : root.at("extraGlbs").array) {
       if (g.isString() && !g.str.empty()) out.extraGlbs.push_back(g.str);
@@ -562,6 +574,10 @@ bool parseChoreography(const std::string& path, Choreography& out, std::string& 
       k.sunElevDeg = item.at("sunElevDeg").number;
       k.sunAzimDeg = jsonNum(item, "sunAzimDeg", 210.0);
     }
+    k.warm = jsonNum(item, "warm", -1.0);
+    k.storm = jsonNum(item, "storm", 0.0);
+    k.attachBoat = jsonStr(item, "attachBoat");
+    k.boatFrame = jsonBool(item, "boatFrame", false);
     k.cutBefore = jsonBool(item, "cutBefore", false);
     out.camera.push_back(k);
   }
@@ -572,7 +588,8 @@ bool parseChoreography(const std::string& path, Choreography& out, std::string& 
       BoatTrack bt;
       bt.id = jsonStr(bItem, "id", "boat_" + std::to_string(out.boats.size()));
       bt.glb = jsonStr(bItem, "glb");
-      if (bt.glb.empty()) continue;
+      bt.procedural = jsonStr(bItem, "procedural");
+      if (bt.glb.empty() && bt.procedural.empty()) continue;
       bt.anim = jsonStr(bItem, "anim", "moored");
       bt.forwardAxis = jsonStr(bItem, "forwardAxis", "+Z");
       bt.scale = jsonNum(bItem, "scale", 1.0);
@@ -885,6 +902,66 @@ void parseIntCsv(const std::string& s, std::vector<int>& out) {
   }
 }
 
+struct BathymetryGrid {
+  double x0 = 0.0, z0 = 0.0, stepX = 1.0, stepZ = 1.0;
+  int w = 0, h = 0;
+  std::vector<float> depth;
+
+  bool load(const std::string& path) {
+    if (path.empty()) return false;
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    int32_t iw = 0, ih = 0;
+    f.read(reinterpret_cast<char*>(&x0), sizeof(double));
+    f.read(reinterpret_cast<char*>(&z0), sizeof(double));
+    f.read(reinterpret_cast<char*>(&stepX), sizeof(double));
+    f.read(reinterpret_cast<char*>(&stepZ), sizeof(double));
+    f.read(reinterpret_cast<char*>(&iw), sizeof(int32_t));
+    f.read(reinterpret_cast<char*>(&ih), sizeof(int32_t));
+    if (!f || iw <= 1 || ih <= 1 || iw > 8192 || ih > 8192) return false;
+    w = iw;
+    h = ih;
+    depth.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
+    f.read(reinterpret_cast<char*>(depth.data()),
+           static_cast<std::streamsize>(depth.size() * sizeof(float)));
+    return static_cast<bool>(f);
+  }
+
+  double sample(double wx, double wz) const {
+    if (depth.empty()) return -0.5;
+    const double gx = (wx - x0) / stepX;
+    const double gz = (wz - z0) / stepZ;
+    if (gx < 0.0 || gz < 0.0 || gx > static_cast<double>(w - 1) || gz > static_cast<double>(h - 1)) {
+      return -0.5;
+    }
+    const int ix = std::clamp(static_cast<int>(std::floor(gx)), 0, w - 2);
+    const int iz = std::clamp(static_cast<int>(std::floor(gz)), 0, h - 2);
+    const double fx = gx - static_cast<double>(ix);
+    const double fz = gz - static_cast<double>(iz);
+    const auto at = [&](int x, int z) -> double {
+      return static_cast<double>(depth[static_cast<size_t>(z) * static_cast<size_t>(w) + static_cast<size_t>(x)]);
+    };
+    const double a = at(ix, iz) * (1.0 - fx) + at(ix + 1, iz) * fx;
+    const double b = at(ix, iz + 1) * (1.0 - fx) + at(ix + 1, iz + 1) * fx;
+    return a * (1.0 - fz) + b * fz;
+  }
+};
+
+struct ProceduralBoatEntry {
+  std::string id;
+  std::string kind;  // "sierra_launch" | "sierra_kayak" | "sierra_sailboat"
+  BoatTrack spec;
+  std::unique_ptr<fs::sierra::boats::LaunchSim> launch;
+  std::unique_ptr<fs::sierra::boats::KayakSim> kayak;
+  std::unique_ptr<fs::sierra::boats::SailboatSim> sail;
+
+  const fs::sierra::boats::WakeCraftState& wakeState() const {
+    if (launch) return launch->wakeState();
+    if (kayak) return kayak->wakeState();
+    return sail->wakeState();
+  }
+};
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -908,8 +985,8 @@ int main(int argc, char** argv) {
   int width = 7680;
   int height = 4320;
   double fpsOverride = 0.0;
-  double viewRadius = 1800.0;
-  double phRadius = 250.0;
+  double viewRadius = 3200.0;
+  double phRadius = 2600.0;
   int reflW = 2048;
   int reflH = 1152;
   int shadowSize = 4096;
@@ -966,8 +1043,8 @@ int main(int argc, char** argv) {
   if (!assetsDir.empty() && assetsDir.back() != '/') assetsDir += '/';
   width = std::clamp(width, 160, 16384);
   height = std::clamp(height, 90, 8640);
-  viewRadius = std::clamp(viewRadius, 400.0, 2400.0);
-  phRadius = std::clamp(phRadius, 60.0, 600.0);
+  viewRadius = std::clamp(viewRadius, 400.0, 4000.0);
+  phRadius = std::clamp(phRadius, 60.0, 3600.0);
 
   Choreography choreo;
   std::string parseErr;
@@ -1036,9 +1113,11 @@ int main(int argc, char** argv) {
 
   Game game(dom::el("canvas"), dom::el("div"));
   char query[256];
-  // Boot right at the heart of Bugasee so terrain & tiles start centered on the lake.
+  // Boot right at the heart of Bugasee so terrain & tiles start centered on the lake (even for boat-attached chunks!).
+  const double bootX = initCam.attachBoat.empty() ? initCam.pos.x : choreo.basinCenterX;
+  const double bootZ = initCam.attachBoat.empty() ? initCam.pos.z : choreo.basinCenterZ;
   std::snprintf(query, sizeof query, "?start=free&vehicle=car&quality=low&traffic=0&region=local&at=%.3f,%.3f,0",
-                initCam.pos.x, initCam.pos.z);
+                bootX, bootZ);
   const double tBoot0 = nowMs();
   plat::native::wait(game.boot(URLSearchParams(query)));
   game.looping = false;
@@ -1088,8 +1167,8 @@ int main(int argc, char** argv) {
   game.applySettings();
   game.app.tiles->maxConcurrent = 16;
 
-  // Upgrade shadow map to 4096x4096 after applySettings!
-  game.setCinemaShadowMapSize(shadowSize, shadowReach);
+  // Disable shadows during invisible 320x180 tile/texture/landmark settle (30x faster startup, zero visual change!).
+  game.app.renderer.shadowMap.enabled = false;
 
   // Keep viewport tiny (320x180) during tile/landmark/texture settling; resize to exact W x H right before frame 0.
   plat::native::setViewport(kBootW, kBootH, 1);
@@ -1114,8 +1193,8 @@ int main(int argc, char** argv) {
     if (readWholeFile(assetsDir + "landmarks.json", manifestText)) {
       manifestText = filterManifestJson(manifestText, excludeSet);
       game.landmarks->setManifestJson(manifestText, plat::locationBase() + "game_assets/");
-      game.landmarks->setMaxActive(320);
-      game.landmarks->setMaxMemoryBytes(1536ull * 1024ull * 1024ull);
+      game.landmarks->setMaxActive(512);
+      game.landmarks->setMaxMemoryBytes(2048ull * 1024ull * 1024ull);
       game.landmarks->setLayerVisible(true);
     }
   }
@@ -1148,13 +1227,37 @@ int main(int argc, char** argv) {
     }
   }
 
-  // Load all articulated hero & background boats via gltf::parseGlbHierarchy + buildHierarchy.
+  // Load all articulated hero & background boats (procedural Sierra Water C++ craft OR legacy GLB craft).
   auto boatRoot = make<Group>();
   boatRoot->name = "bugasee_cinema_boats";
   game.app.scene->add(boatRoot);
   std::unordered_map<std::string, std::shared_ptr<gltf::HierarchyModel>> hierCache;
   std::vector<LiveBoat> liveBoats;
+  std::vector<ProceduralBoatEntry> procBoats;
+  ProceduralBoatEntry* primaryLaunch = nullptr;
+  ProceduralBoatEntry* primaryKayak = nullptr;
+
   for (const BoatTrack& bt : choreo.boats) {
+    if (!bt.procedural.empty()) {
+      ProceduralBoatEntry pe;
+      pe.id = bt.id;
+      pe.kind = bt.procedural;
+      pe.spec = bt;
+      if (bt.procedural == "sierra_launch") {
+        pe.launch = std::make_unique<fs::sierra::boats::LaunchSim>(game.app.sky.uSunDir);
+        boatRoot->add(pe.launch->boat);
+      } else if (bt.procedural == "sierra_kayak") {
+        pe.kayak = std::make_unique<fs::sierra::boats::KayakSim>(game.app.sky.uSunDir);
+        boatRoot->add(pe.kayak->boat);
+      } else if (bt.procedural == "sierra_sailboat") {
+        pe.sail = std::make_unique<fs::sierra::boats::SailboatSim>(game.app.sky.uSunDir);
+        boatRoot->add(pe.sail->boat);
+      }
+      procBoats.push_back(std::move(pe));
+      std::fprintf(stderr, "[bugasee_8k_movie] created procedural Sierra boat: %s (%s)\n",
+                   bt.id.c_str(), bt.procedural.c_str());
+      continue;
+    }
     auto it = hierCache.find(bt.glb);
     if (it == hierCache.end()) {
       Bytes bytes;
@@ -1180,6 +1283,10 @@ int main(int argc, char** argv) {
     lb.holder->add(lb.built.root);
     boatRoot->add(lb.holder);
     liveBoats.push_back(std::move(lb));
+  }
+  for (ProceduralBoatEntry& pe : procBoats) {
+    if (pe.launch && !primaryLaunch) primaryLaunch = &pe;
+    if (pe.kayak && !primaryKayak) primaryKayak = &pe;
   }
 
   // Allocate the 24 curved Huygens wake slots across active wake-emitting craft.
@@ -1215,14 +1322,16 @@ int main(int argc, char** argv) {
   // Settle all terrain tiles, landmarks, Poly Haven LOD0 trees, and async boat textures around Bugasee ONCE!
   {
     const double tSettle0 = nowMs();
-    // Visit center of Bugasee + start + mid + end camera positions so every surrounding tile & landmark loads.
+    // Visit Bugasee center + shoreline quadrants + non-attached camera positions so every surrounding tile & landmark loads.
     std::vector<Vector3> probes = {
-        Vector3(7020.0, 145.0, -4580.0),
-        initCam.pos,
-        evaluateCamera(choreo.camera, choreo.durationSec * 0.35).pos,
-        evaluateCamera(choreo.camera, choreo.durationSec * 0.70).pos,
-        evaluateCamera(choreo.camera, choreo.durationSec * 0.98).pos,
+        Vector3(choreo.basinCenterX, 150.0, choreo.basinCenterZ),
+        Vector3(choreo.basinCenterX + 180.0, 150.0, choreo.basinCenterZ - 140.0),
+        Vector3(choreo.basinCenterX - 180.0, 150.0, choreo.basinCenterZ + 140.0),
     };
+    for (double frac : {0.0, 0.35, 0.70, 0.98}) {
+      const EvalCam ec = evaluateCamera(choreo.camera, choreo.durationSec * frac);
+      if (ec.attachBoat.empty()) probes.push_back(ec.pos);
+    }
     for (const Vector3& p : probes) {
       game.devView(p.x, p.y, p.z, 0.0, -5.0, 50.0, true);
       int settled = 0;
@@ -1244,9 +1353,20 @@ int main(int argc, char** argv) {
       prevLm = static_cast<int>(st.loadedBuildings);
     }
     const auto lst = game.landmarks ? game.landmarks->stats() : LandmarkRenderer::Stats{};
+    // NOW enable full cinema shadows & uncapped zero-pop-in tree range right after settle!
+    game.app.renderer.shadowMap.enabled = true;
+    game.setCinemaShadowMapSize(shadowSize, shadowReach);
+    if (game.props) {
+      // Zero-pop-in cinema tree range:
+      // - 0..190 m: full 3D Poly Haven LOD0 with crisp shadows (all foreground banks/islands)
+      // - 190..560 m: 3D Poly Haven LOD1 across the entire Bugasee basin & opposite shores
+      // - 560..2400 m: 100% unthinned baked 3-angle Poly Haven far crowns (cinemaMode=true -> ZERO pop-in!)
+      game.props->setCinemaTreeRange(190.0, 560.0, 260, 1200);
+      game.props->update(bootX, bootZ, 0.0, -1.0);
+    }
     const size_t phTrees = game.props ? game.props->treeModels.stats().trees : 0;
-    std::fprintf(stderr, "[bugasee_8k_movie] settled in %.0f ms (tiles=%zu lm=%zu/%zu phTrees=%zu boats=%zu)\n",
-                 nowMs() - tSettle0, game.app.tiles->tiles.size(), lst.visibleBuildings, lst.loadedBuildings, phTrees, liveBoats.size());
+    std::fprintf(stderr, "[bugasee_8k_movie] settled in %.0f ms (tiles=%zu lm=%zu/%zu phTrees=%zu boats=%zu procBoats=%zu)\n",
+                 nowMs() - tSettle0, game.app.tiles->tiles.size(), lst.visibleBuildings, lst.loadedBuildings, phTrees, liveBoats.size(), procBoats.size());
   }
 
   // Lock exact Bugasee water plane elevation for zero-drift planar reflections at ALL altitudes!
@@ -1288,16 +1408,180 @@ int main(int argc, char** argv) {
   std::vector<uint8_t> rgba(static_cast<size_t>(trueW) * static_cast<size_t>(trueH) * 4u);
   std::vector<uint8_t> rgb(static_cast<size_t>(trueW) * static_cast<size_t>(trueH) * 3u);
 
+  // Initialize 100% GPU Sierra Water engine (if enabled in choreography) AFTER final GL context!
+  BathymetryGrid bathy;
+  const bool haveBathy = !choreo.bathymetryBin.empty() && bathy.load(choreo.bathymetryBin);
+  if (!choreo.bathymetryBin.empty()) {
+    std::fprintf(stderr, "[bugasee_8k_movie] bathymetry %s: %s (%dx%d)\n",
+                 choreo.bathymetryBin.c_str(), haveBathy ? "LOADED" : "MISSING", bathy.w, bathy.h);
+  }
+
+  std::unique_ptr<fs::sierra::gpu::SierraWaterGPU> waterGpu;
+  RenderTargetPtr beautyRT;
+  std::shared_ptr<Scene> waterPassScene;
+  LightPtr waterSun;
+  LightPtr waterHemi;
+
+  if (choreo.gpuSierraWater) {
+    waterGpu = std::make_unique<fs::sierra::gpu::SierraWaterGPU>(128, 384, 256, 256);
+    fs::sierra::gpu::BasinConfig bcfg;
+    bcfg.centerX = choreo.basinCenterX;
+    bcfg.centerZ = choreo.basinCenterZ;
+    bcfg.waterY = lakeWaterY;
+    bcfg.radiusX = choreo.basinRadiusX;
+    bcfg.radiusZ = choreo.basinRadiusZ;
+    bcfg.maxDepth = choreo.basinMaxDepth;
+    if (haveBathy) {
+      bcfg.depthFn = [&bathy](double wx, double wz) { return bathy.sample(wx, wz); };
+    }
+    waterGpu->initBasin(bcfg);
+
+    // Put pebbled bed in main opaque scene; put 3D displaced water + chine spray + prop bubbles in waterPassScene!
+    game.app.scene->add(waterGpu->bedMesh);
+    waterPassScene = make<Scene>();
+    waterSun = directionalLight(0xfff4dd, 3.0);
+    waterHemi = hemisphereLight(0x88bbff, 0x445544, 0.9);
+    waterPassScene->add(waterSun, waterSun->target, waterHemi, waterGpu->waterMesh);
+    for (ProceduralBoatEntry& pe : procBoats) {
+      if (pe.launch && pe.launch->fxGroup) waterPassScene->add(pe.launch->fxGroup);
+    }
+    if (boatSpray && boatSpray->points) {
+      game.app.scene->remove(boatSpray->points);
+      waterPassScene->add(boatSpray->points);
+    }
+
+    // Carve flat DriveSim terrain water over Bugasee basin so pebbled bed, caustics & underwater dive render unobstructed!
+    if (game.outdoors) {
+      const double cx0 = choreo.hasCarveRect ? choreo.carveMinX : (choreo.basinCenterX - choreo.basinRadiusX * 1.05);
+      const double cz0 = choreo.hasCarveRect ? choreo.carveMinZ : (choreo.basinCenterZ - choreo.basinRadiusZ * 1.05);
+      const double cx1 = choreo.hasCarveRect ? choreo.carveMaxX : (choreo.basinCenterX + choreo.basinRadiusX * 1.05);
+      const double cz1 = choreo.hasCarveRect ? choreo.carveMaxZ : (choreo.basinCenterZ + choreo.basinRadiusZ * 1.05);
+      game.outdoors->water.setBasinCarve(true, cx0, cz0, cx1, cz1);
+    }
+
+    // Full-res linear HDR beauty target + sampleable depth texture for refraction, underwater & meniscus!
+    beautyRT = std::make_shared<RenderTarget>(trueW, trueH, true, 1);
+    beautyRT->halfFloat = true;
+    beautyRT->colorType = PixelType::HalfFloat;
+    beautyRT->depthTexture = true;
+    beautyRT->generateMipmaps = false;
+    beautyRT->texture->minFilter = Filter::Linear;
+    beautyRT->texture->magFilter = Filter::Linear;
+    beautyRT->texture->flipY = false;
+
+    // Populate Snell's Window shoreline crown profile from surrounding Bugasee banks!
+    std::vector<fs::sierra::gpu::SkylineSnell::Crown> crowns;
+    for (int i = 0; i < 64; i++) {
+      const double a = static_cast<double>(i) * (2.0 * kPi / 64.0);
+      const double bx = choreo.basinCenterX + std::cos(a) * (choreo.basinRadiusX * 0.96);
+      const double bz = choreo.basinCenterZ + std::sin(a) * (choreo.basinRadiusZ * 0.96);
+      double by = game.app.tiles->heightAt(bx, bz);
+      if (!std::isfinite(by)) by = lakeWaterY + 2.5;
+      crowns.push_back({bx, by + 13.0 + 4.0 * std::sin(a * 5.0), bz, 9.5});
+    }
+    waterGpu->skyline.setCrowns(std::move(crowns));
+    std::fprintf(stderr, "[bugasee_8k_movie] initialized 100%% GPU SierraWaterGPU (FFT 128 + Launch PDE 384 + Kayak PDE 256 + Foam 256 + Basin + Dive/Meniscus)\n");
+  }
+
+  // Deterministic 60 Hz procedural boat physics + GPU PDE pre-roll helpers!
+  constexpr double kSimPreStart = -4.0;
+  constexpr double kSimDt = 1.0 / 60.0;
+  double simClock = -1e9;
+  double gpuWakeClock = -1e9;
+
+  auto resetProceduralBoats = [&]() {
+    for (ProceduralBoatEntry& pe : procBoats) {
+      if (pe.spec.keys.empty()) continue;
+      const EvalBoat b0 = evaluateBoat(pe.spec, kSimPreStart);
+      const double yaw0 = std::atan2(b0.vx, b0.vz);
+      std::vector<fs::sierra::boats::Waypoint> wps;
+      // Sample dense smooth waypoints along the verified choreography spline
+      const double tEnd = choreo.durationSec + 4.0;
+      for (double tw = kSimPreStart + 1.0; tw <= tEnd; tw += 1.5) {
+        const EvalBoat bp = evaluateBoat(pe.spec, tw);
+        wps.push_back({bp.x, bp.z, std::max(1.5, bp.speed)});
+      }
+      if (pe.launch) {
+        pe.launch->reset(b0.x, b0.z, yaw0, std::max(2.0, b0.speed), lakeWaterY);
+        pe.launch->setWaypoints(wps, true);
+      } else if (pe.kayak) {
+        pe.kayak->reset(b0.x, b0.z, yaw0, std::max(1.5, b0.speed), lakeWaterY);
+        pe.kayak->setWaypoints(wps, true);
+      } else if (pe.sail) {
+        pe.sail->reset(b0.x, b0.z, yaw0, std::max(1.2, b0.speed), lakeWaterY);
+        pe.sail->setWaypoints(wps, true);
+      }
+    }
+    if (waterGpu) {
+      waterGpu->launchWake.reset();
+      waterGpu->kayakWake.reset();
+      waterGpu->foam.reset();
+    }
+    simClock = kSimPreStart;
+    gpuWakeClock = -1e9;
+  };
+
+  auto stepOneTick = [&](double tickTime, bool runGpuPde, const EvalCam& envCam, bool underwaterFlag) {
+    fs::sierra::gpu::SierraWaterEnv wenv;
+    wenv.clock = std::max(0.0, tickTime + 12.0);
+    wenv.windForce = envCam.windForce;
+    wenv.windDir = Vector2(envCam.windDirX, envCam.windDirZ);
+    wenv.clarity = envCam.clarity;
+    wenv.storm = envCam.storm;
+    const Vector3 sunDir = std::get<Vector3>(game.app.sky.uSunDir->value);
+    wenv.sunDir = sunDir;
+    wenv.sunColor = std::get<Color>(game.app.sky.uSunColor->value);
+    wenv.skyZenith = std::get<Color>(game.app.sky.uZenith->value);
+    wenv.skyHorizon = std::get<Color>(game.app.sky.uHorizon->value);
+    wenv.warm = (envCam.warm >= 0.0) ? envCam.warm : (1.0 - fs::sierra::smooth(0.06, 0.36, sunDir.y));
+
+    if (waterGpu) waterGpu->spectrum.update(game.app.renderer, wenv.clock, 0.0);
+
+    auto surfFn = [&](double wx, double wz, double lead) -> double {
+      if (waterGpu) return waterGpu->surfaceHeightAt(wx, wz, lead);
+      return lakeWaterY + fs::sierra::surfaceHeightAndSlope(wx, wz, wenv.clock + lead, wenv.windForce, 2.5, 1.0).height;
+    };
+    auto flowFn = [&](double wx, double wz) -> fs::sierra::boats::FlowSample {
+      if (waterGpu) {
+        const Vector2 c = waterGpu->currentAt(wx, wz);
+        return {c.x, c.y, std::max(0.25, waterGpu->depthAt(wx, wz))};
+      }
+      return {0.0, 0.0, 2.8};
+    };
+
+    for (ProceduralBoatEntry& pe : procBoats) {
+      if (pe.launch) {
+        pe.launch->step(kSimDt, lakeWaterY, surfFn, flowFn, trueH, wenv.warm, wenv.storm, underwaterFlag);
+      } else if (pe.kayak) {
+        pe.kayak->step(kSimDt, lakeWaterY, surfFn, flowFn);
+      } else if (pe.sail) {
+        pe.sail->step(kSimDt, lakeWaterY, surfFn, flowFn);
+      }
+    }
+
+    if (waterGpu && runGpuPde) {
+      const auto* lSt = primaryLaunch ? &primaryLaunch->wakeState() : nullptr;
+      const auto* kSt = primaryKayak ? &primaryKayak->wakeState() : nullptr;
+      const double fx = lSt ? lSt->x : choreo.basinCenterX;
+      const double fz = lSt ? lSt->z : choreo.basinCenterZ;
+      waterGpu->step(game.app.renderer, kSimDt, wenv, fx, fz, lSt, kSt);
+    }
+  };
+
   const OutdoorsSettings odSettings{.weather = "off", .season = "summer", .weatherFx = true};
   const OutdoorsClock odClock = outdoorsClock();
 
   const double tRenderAll0 = nowMs();
   size_t doneCount = 0;
 
+  if (!procBoats.empty() || waterGpu) {
+    resetProceduralBoats();
+  }
+
   for (int frameIdx : framesToRender) {
     const double tFrame0 = nowMs();
     const double t = static_cast<double>(frameIdx) / fps;
-    const EvalCam camState = evaluateCamera(choreo.camera, t);
+    EvalCam camState = evaluateCamera(choreo.camera, t);
 
     // 1. Exact deterministic solar time, sky dome, clouds & fog for this frame.
     gameClock.set(kFilmDayMs + camState.hour * 3600000.0);
@@ -1306,6 +1590,51 @@ int main(int argc, char** argv) {
       game.app.sky.setSun(camState.sunElevDeg, camState.sunAzimDeg);
     } else {
       game.updateSun();
+    }
+
+    // 1B. Advance deterministic 60 Hz procedural boats & GPU PDE wakes (4.0 s pre-roll on jumps / chunk start!).
+    if (!procBoats.empty() || waterGpu) {
+      if (simClock > t + 1e-5) {
+        resetProceduralBoats();
+      }
+      const bool nonSequential = (gpuWakeClock < -1e6) || (std::fabs((t - gpuWakeClock) - kSimDt) > 0.025);
+      const double gpuStartT = nonSequential ? (t - 4.0) : (gpuWakeClock + kSimDt * 0.5);
+      if (nonSequential && waterGpu) {
+        waterGpu->launchWake.reset();
+        waterGpu->kayakWake.reset();
+        waterGpu->foam.reset();
+      }
+      while (simClock < t - 1e-5) {
+        simClock = std::min(t, simClock + kSimDt);
+        const bool runGpu = (simClock >= gpuStartT - 1e-5);
+        const bool underGuess = (camState.pos.y < lakeWaterY + 0.15) ||
+                                (!camState.attachBoat.empty() && camState.pos.y < 0.25);
+        stepOneTick(simClock, runGpu, camState, underGuess);
+      }
+      gpuWakeClock = t;
+    }
+
+    // Resolve boat-attached camera coordinates cleanly AFTER deterministic boat physics step!
+    if (!camState.attachBoat.empty()) {
+      for (const ProceduralBoatEntry& pe : procBoats) {
+        if (pe.id == camState.attachBoat) {
+          const auto& st = pe.wakeState();
+          const double s = std::sin(st.yaw);
+          const double c = std::cos(st.yaw);
+          // Boat local frame: +Z = forward (sin(yaw), cos(yaw)), +X = starboard (cos(yaw), -sin(yaw)), +Y = up from lakeWaterY
+          auto resolvePt = [&](const Vector3& off) -> Vector3 {
+            if (camState.boatFrame) {
+              return Vector3(st.x + off.x * c + off.z * s,
+                             lakeWaterY + off.y,
+                             st.z - off.x * s + off.z * c);
+            }
+            return Vector3(st.x + off.x, lakeWaterY + off.y, st.z + off.z);
+          };
+          camState.pos = resolvePt(camState.pos);
+          camState.lookAt = resolvePt(camState.lookAt);
+          break;
+        }
+      }
     }
 
     // 2. Exact SOTA camera pose (pos, lookAt, vfov, roll) with Euler::YXZ banking.
@@ -1317,8 +1646,12 @@ int main(int argc, char** argv) {
     const double pitchRad = std::atan2(dy, horiz);
     const double rollRad = camState.rollDeg * kDeg;
 
+    const double camSurfY = waterGpu ? waterGpu->surfaceHeightAt(camState.pos.x, camState.pos.z, 0.0) : lakeWaterY;
+    const bool nearWaterline = waterGpu && (std::fabs(camState.pos.y - camSurfY) < 0.45);
+    const bool underSurface = waterGpu && (camState.pos.y < camSurfY);
+
     Camera& cam = *game.app.camera;
-    cam.near = 0.25;
+    cam.near = (nearWaterline || underSurface) ? 0.025 : 0.20;
     cam.far = 4500.0;
     cam.fov = camState.vfovDeg;
     cam.aspect = static_cast<double>(trueW) / static_cast<double>(trueH);
@@ -1332,7 +1665,7 @@ int main(int argc, char** argv) {
     game.devFov = camState.vfovDeg;
     game.time = t;
 
-    // Keep tiles/landmarks/props centered around moving camera (near-zero cost once settled).
+    // Keep tiles/landmarks/props centered around moving camera (zero pop-in with cinema range!).
     game.app.tiles->update(cam.position.x, cam.position.z);
     if (game.landmarks) game.landmarks->update(cam.position.x, cam.position.z, *game.app.tiles, true, 1.0);
     if (game.props) {
@@ -1354,9 +1687,18 @@ int main(int argc, char** argv) {
       game.outdoors->water.uniforms.uFsWtrTime->value = std::fmod(t + 12.0, 3600.0);
       game.outdoors->water.setEnvironment(camState.windForce, camState.clarity, camState.windDirX, camState.windDirZ);
       game.outdoors->water.clearWakes();
+      if (waterGpu) {
+        game.outdoors->water.setGpuSimulation(
+            waterGpu->spectrum.gradientTexture(),
+            waterGpu->launchWake.active() ? waterGpu->launchWake.resolvedSurface(game.app.renderer) : nullptr,
+            waterGpu->launchWake.region(),
+            waterGpu->foam.texture(), waterGpu->foam.region(),
+            waterGpu->rain.texture(), waterGpu->rain.area(),
+            true);
+      }
     }
 
-    // 3. Evaluate all boats, hydrodynamic swell buoyancy, articulated joints, 24-slot curved wakes & spray!
+    // 3. Evaluate any legacy GLB boats (skipped automatically when using procedural Sierra boats).
     boatSpray->clear();
     for (LiveBoat& lb : liveBoats) {
       const EvalBoat eb = evaluateBoat(lb.spec, t);
@@ -1365,7 +1707,6 @@ int main(int argc, char** argv) {
       const double rightX = std::cos(eb.headingRad);
       const double rightZ = std::sin(eb.headingRad);
 
-      // Exact Sierra Water CPU surface wave elevation & slope right under the hull!
       const double waveTime = std::fmod(t + 12.0, 3600.0);
       const fs::sierra::WaveProbeResult wp =
           fs::sierra::surfaceHeightAndSlope(eb.x, eb.z, waveTime, camState.windForce, lb.spec.depth, 1.0);
@@ -1377,10 +1718,8 @@ int main(int argc, char** argv) {
       double heaveM = wp.height * 0.68;
 
       if (lb.spec.anim == "launch") {
-        // Planing bow rise + hydrodynamic inward turn banking.
         pitchDeg += std::clamp(eb.speed * 0.36, 0.0, 3.6);
         rollDeg += std::clamp(eb.omegaRadS * eb.speed * 1.9, -11.5, 11.5);
-        // Articulated launch joints: spinning brass propeller, rudder, helm wheel, leaning skipper, fluttering flag!
         lb.setRelRot("propeller", 0.0, 0.0, t * (4.0 + eb.speed * 13.5), Euler::Order::XYZ);
         const double steerRad = std::clamp(-eb.omegaRadS * 1.25, -0.55, 0.55);
         lb.setRelRot("rudder", 0.0, steerRad, 0.0);
@@ -1390,27 +1729,22 @@ int main(int argc, char** argv) {
         lb.setRelRot("flag_mast", 0.0, std::sin(t * 7.5 + eb.x * 0.1) * 0.18, 0.0);
         lb.setRelRot("pennant", 0.0, std::sin(t * 9.5) * 0.25, 0.0);
       } else if (lb.spec.anim == "kayak") {
-        // Double-bladed kayak stroke cycle synchronized with subtle hull roll & surge!
-        const double strokeFreq = 1.65 + 0.35 * std::clamp(eb.speed, 0.0, 3.0);
+        const double strokeFreq = 0.48;
         const double ph = t * strokeFreq * 2.0 * kPi;
         const double s1 = std::sin(ph);
         const double c1 = std::cos(ph);
-        rollDeg += s1 * 4.2 + std::clamp(eb.omegaRadS * 3.5, -6.0, 6.0);
-        pitchDeg += std::abs(c1) * 0.9;
-        lb.setRelRot("paddler_torso", 0.08 + 0.05 * std::abs(s1), s1 * 0.36, -s1 * 0.10);
-        lb.setRelRot("paddler_head", -0.05, -s1 * 0.18, 0.0);
-        lb.setRelRot("paddle_assembly", c1 * 0.34, s1 * 0.42, s1 * 0.58);
-        lb.setRelRot("paddler_arm_l", -0.22 + c1 * 0.28, s1 * 0.20, 0.12 * s1);
-        lb.setRelRot("paddler_arm_r", -0.22 - c1 * 0.28, s1 * 0.20, 0.12 * s1);
+        rollDeg += s1 * 3.5 + std::clamp(eb.omegaRadS * 3.5, -6.0, 6.0);
+        pitchDeg += std::abs(c1) * 0.6;
+        lb.setRelRot("paddler_torso", 0.08 + 0.05 * std::abs(s1), s1 * 0.30, -s1 * 0.08);
+        lb.setRelRot("paddler_head", -0.05, -s1 * 0.14, 0.0);
+        lb.setRelRot("paddle_assembly", c1 * 0.32, s1 * 0.38, s1 * 0.52);
       } else if (lb.spec.anim == "sailboat") {
-        // Steady windward heel + gentle sail trim.
         rollDeg += 6.5 * std::clamp(camState.windForce, 0.3, 1.4) + std::sin(t * 1.1 + eb.x * 0.05) * 1.4;
         lb.setRelRot("boom", 0.0, 0.24 + 0.05 * std::sin(t * 0.8 + eb.z * 0.05), 0.0);
         lb.setRelRot("mainsail", 0.0, 0.24 + 0.05 * std::sin(t * 0.8 + eb.z * 0.05), 0.0);
         lb.setRelRot("jib", 0.0, 0.18 + 0.04 * std::sin(t * 0.9), 0.0);
         lb.setRelRot("rudder", 0.0, std::clamp(-eb.omegaRadS * 0.9, -0.4, 0.4), 0.0);
       } else {
-        // Gentle anchored bobbing.
         heaveM *= 0.85;
         rollDeg += std::sin(t * 1.35 + eb.x * 0.23) * 1.2;
         pitchDeg += std::cos(t * 1.05 + eb.z * 0.19) * 0.8;
@@ -1421,13 +1755,11 @@ int main(int argc, char** argv) {
       lb.holder->rotation.set(-pitchDeg * kDeg, modelYawOffset - eb.headingRad, rollDeg * kDeg, Euler::Order::YXZ);
       lb.holder->scale.set(lb.spec.scale, lb.spec.scale, lb.spec.scale);
 
-      // Push curved Huygens spline wake packets along the boat's true historical spline!
       if (lb.spec.wake && lb.allocWakeSlots > 0 && eb.speed > 0.2 && game.outdoors) {
         const int nSlots = lb.allocWakeSlots;
         const double maxAge = (lb.spec.anim == "launch") ? 4.8 : 3.2;
         for (int k = 0; k < nSlots; k++) {
           const double frac = static_cast<double>(k) / static_cast<double>(std::max(1, nSlots - 1));
-          // Slightly denser sampling right behind the hull, gently widening astern for long curved S-wakes.
           const double ageSec = 0.04 + (maxAge - 0.04) * std::pow(frac, 1.18);
           const EvalBoat past = evaluateBoat(lb.spec, t - ageSec);
           if (past.speed < 0.15) continue;
@@ -1435,43 +1767,6 @@ int main(int argc, char** argv) {
           const double pFwdZ = -std::cos(past.headingRad);
           game.outdoors->water.pushTrailWake(past.x, past.z, pFwdX, pFwdZ, past.speed, lb.spec.depth, ageSec,
                                              lb.spec.beamM, lb.spec.wakeStrength);
-        }
-      }
-
-      // Deterministic animated bow-cheek spray mist (fine crisp droplets at native 8K 1:1 zoom!).
-      if (lb.spec.spray && eb.speed > 1.2 && boatSpray) {
-        const int nDrops = (lb.spec.anim == "launch") ? 96 : 24;
-        const double cycleDur = (lb.spec.anim == "launch") ? 0.44 : 0.34;
-        for (int k = 0; k < nDrops; k++) {
-          const uint32_t seed = static_cast<uint32_t>(k * 2654435761u + 17u);
-          const double phase0 = hash01(seed);
-          const double age = std::fmod(t + phase0 * cycleDur, cycleDur);
-          const double u = age / cycleDur;
-          const double side = (k & 1) ? 1.0 : -1.0;
-          const double rnd1 = hash01(seed ^ 0x51a7u);
-          const double rnd2 = hash01(seed ^ 0x9e37u);
-          const double rnd3 = hash01(seed ^ 0x1337u);
-          const double bowPos = (lb.spec.anim == "launch") ? (2.15 - 2.65 * rnd1) : (0.42 - 0.85 * rnd1);
-          const double halfBeam = lb.spec.beamM * (0.36 + 0.12 * (1.0 - rnd1));
-          const double vOut = (lb.spec.anim == "launch" ? 1.45 : 0.65) + 0.95 * rnd2;
-          const double vUp = (lb.spec.anim == "launch" ? 1.15 : 0.65) + 0.72 * rnd3;
-          const double yDrop = lakeWaterY + 0.03 + vUp * age - 4.905 * age * age;
-          if (yDrop < lakeWaterY - 0.01) continue;
-
-          SprayParticle p;
-          p.x = eb.x + fwdX * (bowPos - eb.speed * 0.28 * age) + rightX * (side * (halfBeam + vOut * age));
-          p.y = yDrop;
-          p.z = eb.z + fwdZ * (bowPos - eb.speed * 0.28 * age) + rightZ * (side * (halfBeam + vOut * age));
-          p.vx = 0.0;
-          p.vy = 0.0;
-          p.vz = 0.0;
-          p.size0 = (lb.spec.anim == "launch" ? 0.042 : 0.028) * (0.65 + 0.75 * rnd2);
-          p.size1 = p.size0 * 1.55;
-          p.floor = lakeWaterY;
-          p.age = u * 0.55;
-          p.life = 0.55;
-          p.foam = (k % 2 == 0);
-          boatSpray->emit(p);
         }
       }
     }
@@ -1482,9 +1777,66 @@ int main(int argc, char** argv) {
       boatSpray->update(0.001);
     }
 
-    // 4. Zero-lag planar reflection pass at exact current frame pose, followed by native 8K main render!
+    // 4. Zero-lag planar reflection pass at exact current frame pose!
     game.refreshWaterReflectionNow(camState.lookAt);
-    game.app.render(camState.lookAt);
+
+    if (waterGpu && beautyRT && waterPassScene) {
+      // Feed live planar reflection into BOTH 3D basin water AND ALPINE varnished deck/chrome mirror!
+      const bool rReady = game.planarRefl && game.planarRefl->ready();
+      if (rReady) {
+        waterGpu->setReflection(game.planarRefl->texture(), game.planarRefl->reflectionMatrix(), true,
+                                game.planarRefl->depthTexture(), game.planarRefl->reflectionFromTextureMatrix());
+        for (ProceduralBoatEntry& pe : procBoats) {
+          if (pe.launch) {
+            pe.launch->setReflection(game.planarRefl->texture(), game.planarRefl->reflectionMatrix(), true);
+          }
+        }
+      }
+
+      fs::sierra::gpu::SierraWaterEnv wenv;
+      wenv.clock = std::fmod(t + 12.0, 3600.0);
+      wenv.windForce = camState.windForce;
+      wenv.windDir = Vector2(camState.windDirX, camState.windDirZ);
+      wenv.clarity = camState.clarity;
+      wenv.storm = camState.storm;
+      wenv.sunDir = std::get<Vector3>(game.app.sky.uSunDir->value);
+      wenv.sunColor = std::get<Color>(game.app.sky.uSunColor->value);
+      wenv.skyZenith = std::get<Color>(game.app.sky.uZenith->value);
+      wenv.skyHorizon = std::get<Color>(game.app.sky.uHorizon->value);
+      wenv.warm = (camState.warm >= 0.0) ? camState.warm : (1.0 - fs::sierra::smooth(0.06, 0.36, wenv.sunDir.y));
+
+      // Pass 1: Opaque scene + pebbled Bugasee bed + boat hulls/propeller -> linear HDR beautyRT
+      game.app.renderer.autoClear = true;
+      game.app.renderer.setRenderTarget(beautyRT);
+      game.app.render(camState.lookAt);
+
+      // Capture exact opaque color + depth into sceneCopy_ for Snell refraction & underwater depth!
+      const auto* lSt = primaryLaunch ? &primaryLaunch->wakeState() : nullptr;
+      const auto* kSt = primaryKayak ? &primaryKayak->wakeState() : nullptr;
+      (void)waterGpu->prepareWaterPass(game.app.renderer, cam, wenv, beautyRT, lSt, kSt);
+
+      // Pass 2: Double-sided 3D displaced water + sculpted ChineSprayMesh + helical PropellerPlumeMesh -> beautyRT
+      waterPassScene->fog = game.app.scene->fog;
+      waterSun->color = game.app.sky.sun->color;
+      waterSun->intensity = game.app.sky.sun->intensity;
+      waterSun->position.copy(game.app.sky.sun->position);
+      waterSun->target->position.copy(game.app.sky.sun->target->position);
+      waterHemi->color = game.app.sky.hemi->color;
+      waterHemi->groundColor = game.app.sky.hemi->groundColor;
+      waterHemi->intensity = game.app.sky.hemi->intensity;
+
+      game.app.renderer.autoClear = false;
+      game.app.renderer.setRenderTarget(beautyRT);
+      game.app.renderer.render(*waterPassScene, cam);
+      game.app.renderer.autoClear = true;
+
+      // Pass 3: Underwater Beer-Lambert + volumetric caustic god rays + 3D flecks + 13-tap meniscus + ACES -> sRGB screen!
+      waterGpu->renderDiveAndMeniscus(game.app.renderer, cam, wenv, beautyRT, nullptr);
+      game.app.renderer.setRenderTarget(nullptr);
+    } else {
+      game.app.renderer.setRenderTarget(nullptr);
+      game.app.render(camState.lookAt);
+    }
 
     // 5. Readback native framebuffer and stream/write!
     game.app.renderer.readPixels(0, 0, trueW, trueH, rgba.data());
@@ -1523,6 +1875,8 @@ int main(int argc, char** argv) {
     }
   }
 
+  if (waterGpu) waterGpu->dispose();
+  if (beautyRT) beautyRT->dispose();
   const double totalSec = (nowMs() - tRenderAll0) / 1000.0;
   std::fprintf(stderr, "[bugasee_8k_movie] DONE: %zu frames in %.2f s (%.2f s/frame)\n",
                doneCount, totalSec, doneCount > 0 ? totalSec / static_cast<double>(doneCount) : 0.0);

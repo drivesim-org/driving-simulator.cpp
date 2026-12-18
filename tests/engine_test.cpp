@@ -298,6 +298,23 @@ static void testMaterialsAndTextures() {
   const TexturePtr data = dataTexture(std::vector<uint8_t>(4 * 4 * 4), 4, 4);
   assert(data->width == 4 && data->data->size() == 64 && !data->flipY && !data->generateMipmaps && data->magFilter == Filter::Nearest && data->minFilter == Filter::Nearest &&
          data->format == PixelFormat::RGBA && data->version == 0);
+  // float / half / 2D-array / 3D textures + MRT render targets
+  const TexturePtr flt = dataTextureFloat(std::vector<float>(4 * 4 * 2, 1.5f), 4, 4, PixelFormat::RG);
+  assert(flt->type == PixelType::Float && flt->format == PixelFormat::RG && flt->target == TextureTarget::Tex2D && flt->floatData->size() == 32);
+  const TexturePtr hlf = dataTextureHalf(std::vector<uint16_t>(4 * 4 * 4, 0x3c00u), 4, 4, PixelFormat::RGBA);
+  assert(hlf->type == PixelType::HalfFloat && hlf->halfData->size() == 64);
+  const TexturePtr arr = dataTexture2DArrayFloat(std::vector<float>(8 * 8 * 4 * 4, 0.25f), 8, 8, 4, PixelFormat::RGBA);
+  assert(arr->target == TextureTarget::Tex2DArray && arr->depth == 4 && arr->type == PixelType::Float && arr->floatData->size() == 8 * 8 * 4 * 4);
+  const TexturePtr vol = dataTexture3D(std::vector<uint8_t>(4 * 4 * 4 * 4, 128), 4, 4, 4, PixelFormat::RGBA);
+  assert(vol->target == TextureTarget::Tex3D && vol->depth == 4 && vol->wrapR == Wrapping::Repeat);
+  {
+    RenderTarget mrt(64, 64, false, 2);
+    assert(mrt.colorCount == 2 && mrt.textures.size() == 2 && mrt.textures[0] == mrt.texture && mrt.textures[1] && mrt.textures[1] != mrt.texture);
+    mrt.textures[0]->gpu = 11;
+    mrt.textures[1]->gpu = 12;
+    mrt.setSize(32, 32);
+    assert(mrt.textures[0]->width == 32 && mrt.textures[1]->width == 32 && mrt.textures[0]->gpu == 0 && mrt.textures[1]->gpu == 0);
+  }
   data->needsUpdate();
   assert(data->version == 1);
   const TexturePtr canvas = canvasTexture(Canvas());

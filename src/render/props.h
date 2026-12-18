@@ -45,6 +45,8 @@ class PropRenderer {
   double density = 1;
   /** 3.0.0: "primitive" graphics preset – hides trees and street props to keep scene ultra-minimal */
   bool primitive = false;
+  /** Cinema / showcase mode: disables 420/800/1200 m distance thinning & hi/lo swaps on stock trees (zero pop-in). */
+  bool cinemaNoThinning = false;
   /** 3.0.0: deterministic map seed mixed into per-tree Poly Haven model distribution */
   uint32_t lookTreeSeed = 0;
   /** the cars parked along the streets (render/parked): on every graphics level, in detail from medium on */
@@ -112,6 +114,8 @@ class PropRenderer {
    * trees get thinned 3D LODs, and distant trees become seamless 3-angle sun-lit 12-triangle impostors.
    */
   void setLookTrees(const std::array<std::string, 4>& assets, double radius);
+  /** Uncapped cinema/showcase override for tree LOD reaches and instance budgets (eliminates all tree pop-in). */
+  void setCinemaTreeRange(double nearReach, double midReach, size_t fullCap, size_t midCap);
   /** Optional extra broadleaf species asset ids (e.g. linden, oak) mixed deterministically with kind 0. */
   void setLookBroadleafVariants(std::vector<std::string> variants);
   /** how many stock trees are currently routed through automatic Poly Haven 3D/impostor tree models */
@@ -202,6 +206,7 @@ class PropRenderer {
   double stockLodZ_ = 1e18;
   double stockLodDensity_ = -1.0;
   bool stockLodPrimitive_ = false;
+  bool stockLodCinema_ = false;
   void syncTileLookTrees(const std::string& key, TileProps& p);
   void syncAllLookTrees();
   // --- 2.8.0: end ---

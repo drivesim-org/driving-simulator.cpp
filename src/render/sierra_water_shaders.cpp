@@ -34,6 +34,17 @@ uniform vec4 uFsWtrWakeDir[24];
 // Non-zero while the planar reflection pass itself renders the scene (keeps
 // terrain shading out of the shader and avoids sampling the bound texture).
 uniform float uFsWtrSkip;
+// Live GPU Sierra Water simulation textures (Ultra/NoMercy tiers; 0 = analytic fallback).
+uniform float uFsWtrGpuActive;
+uniform sampler2D uFsWtrWindMap;
+uniform sampler2D uFsWtrWakeMap;
+uniform vec4 uFsWtrWakeRegion;
+uniform sampler2D uFsWtrFoamMap;
+uniform vec4 uFsWtrFoamRegion;
+uniform sampler2D uFsWtrRainMap;
+uniform vec4 uFsWtrRainArea;
+uniform float uFsWtrBasinCarve;
+uniform vec4 uFsWtrBasinRect;
 
 float swSaturate(float x) { return clamp(x, 0.0, 1.0); }
 float swSmooth(float a, float b, float x) {
@@ -285,6 +296,20 @@ vec3 swSurfaceNormal(vec2 worldXZ, float dist, float time, vec2 windDir, float w
                     slopeMid * (0.072 * lk * fine) +
                     swellSlope * (0.14 * swellAmp) +
                     slopeCap * (0.032 * lk * fine * fine);
+  if (uFsWtrGpuActive > 0.5) {
+    // Sample live 128x128 GPU Stockham FFT dual-band wave gradient texture (spectrum.js)
+    vec4 g0 = texture(uFsWtrWindMap, worldXZ / 26.4) - 0.5;
+    vec4 g1 = texture(uFsWtrWindMap, worldXZ / 5.82) - 0.5;
+    outLongSlope = g0.rg * (0.48 * lk);
+    totalSlope = g0.rg * (0.50 * lk * mid) +
+                 g1.ba * (0.34 * lk * fine) +
+                 swellSlope * (0.09 * swellAmp) +
+                 slopeCap * (0.036 * lk * fine * fine);
+    if (uFsWtrRainArea.w > 0.005) {
+      vec2 ruv = (worldXZ - uFsWtrRainArea.xy) * uFsWtrRainArea.z + 0.5;
+      totalSlope += (texture(uFsWtrRainMap, ruv).rg - 0.5) * (0.64 * uFsWtrRainArea.w * fine);
+    }
+  }
   return normalize(vec3(-totalSlope.x, 1.0, -totalSlope.y));
 }
 
@@ -515,6 +540,21 @@ float swWakeField(vec2 worldXZ, float time, float dist, out vec2 wakeSlope) {
     foam += cheekPlume * 1.05 + sternLace * 0.58 + crestWisp * 0.48;
   }
   // Smooth physical slope saturation so overlapping curved Huygens packets never over-tilt normals.
+  if (uFsWtrGpuActive > 0.5 && uFsWtrWakeRegion.z > 0.0) {
+    vec2 wq = (worldXZ - uFsWtrWakeRegion.xy) * uFsWtrWakeRegion.z + 0.5;
+    if (wq.x > 0.006 && wq.x < 0.994 && wq.y > 0.006 && wq.y < 0.994) {
+      vec4 gw = texture(uFsWtrWakeMap, wq);
+      wakeSlope += clamp(gw.rg * (0.48 / max(uFsWtrWakeRegion.w, 0.02)), vec2(-0.55), vec2(0.55));
+      foam += gw.b * 0.92 + gw.a * 0.24;
+    }
+  }
+  if (uFsWtrGpuActive > 0.5 && uFsWtrFoamRegion.z > 0.0) {
+    vec2 fq = (worldXZ - uFsWtrFoamRegion.xy) * uFsWtrFoamRegion.z + 0.5;
+    if (fq.x > 0.01 && fq.x < 0.99 && fq.y > 0.01 && fq.y < 0.99) {
+      vec4 pf = texture(uFsWtrFoamMap, fq);
+      foam += pf.r * 0.72;
+    }
+  }
   float wLen = length(wakeSlope);
   if (wLen > 1e-4) {
     wakeSlope *= (0.48 * tanh(wLen / 0.48)) / wLen;
@@ -845,6 +885,15 @@ vec3 fsCoverRGB;
 #endif
   fsMaskRaw = smoothstep(0.02, 0.085, fsMaskRaw);
   fsWtrK = fsMaskRaw;
+
+  // Optional 3D displaced basin carve-out (exposes 3D pebbled bed, caustics, submerged hulls & underwater dive).
+  if (uFsWtrBasinCarve > 0.5 && fsWtrK > 0.35) {
+    vec2 bw = vFsWtrW.xz + uOrigin.xz;
+    if (bw.x >= uFsWtrBasinRect.x && bw.x <= uFsWtrBasinRect.z &&
+        bw.y >= uFsWtrBasinRect.y && bw.y <= uFsWtrBasinRect.w) {
+      discard;
+    }
+  }
 
   // Wet darkened shoreline margin feathered onto the grassy bank edge.
   if (fsWtrNearWater > 0.5 && fsWtrK < 0.5) {

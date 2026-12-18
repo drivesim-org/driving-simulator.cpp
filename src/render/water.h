@@ -79,6 +79,19 @@ class WaterLook {
      *  (with hull beam encoded as length(dx, dz)). */
     UniformPtr uFsWtrWakes = uniform(std::vector<float>(96, 0.0f));
     UniformPtr uFsWtrWakeDir = uniform(std::vector<float>(96, 0.0f));
+
+    /** Live GPU Sierra Water simulation maps (enabled on Ultra/NoMercy; 0 = analytic fallback). */
+    UniformPtr uFsWtrGpuActive = uniform(0.0);
+    UniformPtr uFsWtrWindMap = uniform(TexturePtr(nullptr));
+    UniformPtr uFsWtrWakeMap = uniform(TexturePtr(nullptr));
+    UniformPtr uFsWtrWakeRegion = uniform(Vector4(1e5, 1e5, 0.0, 0.0));
+    UniformPtr uFsWtrFoamMap = uniform(TexturePtr(nullptr));
+    UniformPtr uFsWtrFoamRegion = uniform(Vector4(1e5, 1e5, 0.0, 0.0));
+    UniformPtr uFsWtrRainMap = uniform(TexturePtr(nullptr));
+    UniformPtr uFsWtrRainArea = uniform(Vector4(0.0, 0.0, 1.0 / 5.12, 0.0));
+    /** Optional 3D basin water carve-out (when > 0.5, flat terrain water inside rect discards so 3D displaced basin water + pebbled bed + underwater dive render cleanly). */
+    UniformPtr uFsWtrBasinCarve = uniform(0.0);
+    UniformPtr uFsWtrBasinRect = uniform(Vector4(0.0, 0.0, 0.0, 0.0));
   } uniforms;
 
   /**
@@ -102,6 +115,14 @@ class WaterLook {
 
   /** Feed a planar reflection pass (from `SierraPlanarReflection`) into the water uniforms. */
   void setReflection(TexturePtr tex, const Matrix4& reflVP, bool ready);
+
+  /** Carve flat terrain water inside `[minX, maxX] x [minZ, maxZ]` when a 3D displaced `SierraBasinWater` owns the basin. */
+  void setBasinCarve(bool active, double minX = 0.0, double minZ = 0.0, double maxX = 0.0, double maxZ = 0.0);
+  void setGpuSimulation(TexturePtr windMap,
+                        TexturePtr wakeMap, const Vector4& wakeRegion,
+                        TexturePtr foamMap, const Vector4& foamRegion,
+                        TexturePtr rainMap, const Vector4& rainArea,
+                        bool active);
 
   /** Set wind magnitude/direction force and optical clarity (`clarity` clamped to [0.4, 1.6]). */
   void setEnvironment(double wind, double clarity);
