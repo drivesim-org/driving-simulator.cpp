@@ -74,11 +74,13 @@ double stopLampsLit();
 /**
  * The stop sign: Zeichen 224 "Haltestelle" on a pole (its middle 2.3 m up),
  * below it a plate with the bus and/or tram and one with the name of the stop
- * – all on both sides –, and a timetable on the front.  Long names are set
- * on two lines and made smaller until they fit.  Call `releaseModel` when the
- * sign is taken away, so that the place of its name can be used again.
+ * – all on both sides –, and a timetable on the front listing the real lines
+ * serving this stop (`lines`, e.g. {"2", "5", "51"}; empty: neutral KVG/NVV
+ * network legend, never invented times).  Long names are set on two lines and
+ * made smaller until they fit.  Call `releaseModel` when the sign is taken
+ * away, so that the place of its name can be used again.
  */
-std::shared_ptr<Group> stopSign(StopKind kind, const std::string& name);
+std::shared_ptr<Group> stopSign(StopKind kind, const std::string& name, const std::vector<std::string>& lines = {});
 
 /** BOStrab Sh 7, the stop board where the front of the tram stops: a black H on white (0.5 × 0.6 m) on a post. */
 std::shared_ptr<Group> stopBoard();

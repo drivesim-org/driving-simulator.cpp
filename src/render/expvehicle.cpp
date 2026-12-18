@@ -1869,6 +1869,40 @@ void ExpVehicleRig::bindPivots() {
   brandDecalMats_.clear();
   origBrandMaps_.clear();
   const bool hideSchool = (paintHex_ >= 0 && !forceSchoolBranding_);
+  // Body bounds in holder space (scaled + grounded) used both to reject any floating decal mesh and
+  // to fit the procedural DriveSim.org overlay flush against the real body panels.
+  const std::array<double, 6>& bodyB = hasBodyBox_ ? bodyBox_ : localBox_;
+  const double hX0 = bodyB[0] * rootScale_, hX1 = bodyB[3] * rootScale_;
+  const double hY0 = bodyB[1] * rootScale_ + rootOffsetY_, hY1 = bodyB[4] * rootScale_ + rootOffsetY_;
+  const double hZ0 = bodyB[2] * rootScale_, hZ1 = bodyB[5] * rootScale_;
+  const double bodyW = hX1 - hX0, bodyH = hY1 - hY0, bodyL = hZ1 - hZ0;
+  const bool haveBodyBounds = bodyW > 0.5 && bodyH > 0.5 && bodyL > 1.5;
+  constexpr double DECAL_MARGIN = 0.075;
+  const auto boxInsideBody = [&](double x0, double y0, double z0, double x1, double y1, double z1) {
+    if (!haveBodyBounds) return true;
+    return x0 >= hX0 - DECAL_MARGIN && x1 <= hX1 + DECAL_MARGIN &&
+           y0 >= hY0 - DECAL_MARGIN && y1 <= hY1 + DECAL_MARGIN &&
+           z0 >= hZ0 - DECAL_MARGIN && z1 <= hZ1 + DECAL_MARGIN;
+  };
+  // Compute a mesh's bounds in holder space (scaled + grounded inst_.root coordinates).
+  const auto meshBoundsInHolder = [&](Mesh& mesh, double out[6]) {
+    out[0] = out[1] = out[2] = 1e9;
+    out[3] = out[4] = out[5] = -1e9;
+    if (!inst_.root || !mesh.geometry) return false;
+    const AttrPtr pos = mesh.geometry->position();
+    if (!pos || pos->count() == 0) return false;
+    Matrix4 invRoot = inst_.root->matrixWorld.clone().invert();
+    Matrix4 rel;
+    rel.multiplyMatrices(invRoot, mesh.matrixWorld);
+    Vector3 v;
+    for (size_t i = 0; i < pos->count(); i++) {
+      v.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(rel);
+      const double x = v.x * rootScale_, y = v.y * rootScale_ + rootOffsetY_, z = v.z * rootScale_;
+      out[0] = std::min(out[0], x); out[1] = std::min(out[1], y); out[2] = std::min(out[2], z);
+      out[3] = std::max(out[3], x); out[4] = std::max(out[4], y); out[5] = std::max(out[5], z);
+    }
+    return true;
+  };
   if (inst_.root) {
     inst_.root->traverse([&](Object3D& o) {
       const std::string lo = lowerStr(o.name);
@@ -1889,6 +1923,12 @@ void ExpVehicleRig::bindPivots() {
           auto& mesh = static_cast<Mesh&>(o);
           if (!mesh.material || !mesh.material->map) {
             // LOD1/LOD2 stripped decal textures: hide opaque untextured rectangle so body paint / overlay stays clean
+            o.visible = false;
+            return;
+          }
+          // Reject any embedded decal mesh that floats outside the body envelope (prevents air-borne lettering).
+          double db[6];
+          if (meshBoundsInHolder(mesh, db) && !boxInsideBody(db[0], db[1], db[2], db[3], db[4], db[5])) {
             o.visible = false;
             return;
           }
@@ -1918,45 +1958,48 @@ void ExpVehicleRig::bindPivots() {
       }
     });
   }
-  // 3.0.0 (Pillar 6): ensure DriveSim.org branding on rear bumper, hood near emblem, and front doors for player driving-school car
+  // 3.0.0 (Pillar 6): ensure DriveSim.org branding on rear bumper, hood near emblem, and front doors for player driving-school car.
+  // Coordinates are computed in holder space from the actual body envelope (excluding mirrors), so every plane sits flush
+  // against the body panels instead of floating outside the car.
   if (brandOverlayGroup_) {
     holder->remove(brandOverlayGroup_);
     brandOverlayGroup_.reset();
   }
   brandOverlayMat_.reset();
   if (!hideSchool && !hasBrandDecals_ && inst_.root && !containsAny(assetId_, {"trailer", "crane", "forklift", "tram", "plane", "human", "cutaway", "umbrella", "em_", "excavator", "roller", "bauwagen", "pallet"})) {
-    const double bw = localBox_[3] - localBox_[0];
-    const double bh = localBox_[4] - localBox_[1];
-    const double bl = localBox_[5] - localBox_[2];
-    if (bw > 1.2 && bl > 2.5 && bh > 1.0) {
+    const double bw = bodyW;
+    const double bh = bodyH;
+    const double bl = bodyL;
+    if (haveBodyBounds && bw > 1.2 && bl > 2.5 && bh > 1.0) {
       MaterialPtr mat = lambert({.color = Color(0xffffff), .map = brandTexDark, .transparent = true, .depthWrite = false, .polygonOffset = true, .polygonOffsetFactor = -2, .polygonOffsetUnits = -4});
       mat->name = "decal_drivesim_overlay";
       brandOverlayMat_ = mat;
       origTransparentMats_.insert(mat.get());
       brandOverlayGroup_ = make<Group>();
       brandOverlayGroup_->name = "exp:drivesim_branding";
-      const double hw = bw * 0.5;
-      const double zF = localBox_[2];
-      const double zR = localBox_[5];
+      const double zF = hZ0;
+      const double zR = hZ1;
       // 1) Rear bumper
-      auto rear = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.58), 0.20), mat);
-      rear->position.set(0, std::max(0.32, bh * 0.26), zR + 0.015);
+      auto rear = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.54), 0.19), mat);
+      rear->position.set(0.5 * (hX0 + hX1), hY0 + bh * 0.28, zR + 0.004);
       rear->renderOrder = 4;
       brandOverlayGroup_->add(rear);
       // 2) Hood right behind front emblem
-      auto hood = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.58), 0.20), mat);
-      hood->position.set(0, bh * 0.57, zF + bl * 0.12);
+      auto hood = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.54), 0.19), mat);
+      hood->position.set(0.5 * (hX0 + hX1), hY0 + bh * 0.60, zF + bl * 0.13);
       hood->rotation.set(-PI * 0.44, PI, 0, Euler::YXZ);
       hood->renderOrder = 4;
       brandOverlayGroup_->add(hood);
-      // 3) Both front doors
+      // 3) Both front doors, flush with the widest part of the body shell
       for (const double side : {-1.0, 1.0}) {
-        auto door = make<Mesh>(planeGeometry(std::min(1.0, bl * 0.22), 0.19), mat);
-        door->position.set(side * (hw + 0.012), bh * 0.38, zF + bl * 0.44);
+        auto door = make<Mesh>(planeGeometry(std::min(1.0, bl * 0.22), 0.18), mat);
+        const double xDoor = (side < 0 ? hX0 : hX1) + side * 0.004;
+        door->position.set(xDoor, hY0 + bh * 0.40, zF + bl * 0.43);
         door->rotation.y = side * PI * 0.5;
         door->renderOrder = 4;
         brandOverlayGroup_->add(door);
       }
+      brandOverlayGroup_->position.y = bodyRideOffsetY_;
       holder->add(brandOverlayGroup_);
     }
   }

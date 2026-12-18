@@ -3,6 +3,7 @@
 // city buses (game.ts:709–771, 3361, 4293–4328, 6093–6107, 6180–6268, 6686–6696)
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 #include "core/geom.h"
 #include "game/clock.h"
@@ -19,6 +20,7 @@
 #include "render/trams.h"
 #include "render/transit.h"
 #include "sim/timetable.h"
+#include "world/mapfiles.h"
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
 #include "ui/hud.h"
@@ -45,11 +47,19 @@ std::vector<StopPlaceInfo> collectStopInfo(const Stops* stops) {
 }  // namespace
 
 void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
+  if (!json || json->empty()) return;
+  // Ground the Baunatal corridor in the real KVG lines 2 and 5 BEFORE railEditRails so both
+  // live simulation and the rail editor share the exact same real base tracks (including the 73 m link).
+  std::vector<RailJson> realRails = *json;
+  if (augmentRealRails(realRails) >= 0) json = std::make_shared<const std::vector<RailJson>>(std::move(realRails));
   json = railEditRails(*this, std::move(json));   // (2.4, lane t: as the patches have them – game/railedit.h)
   if (!json || json->empty()) return;
   rail = std::make_unique<RailTraffic>(*json);
   // Smooth junction/switch seams and vertical grade transitions so trams never hop at ZOB.
   smoothRailNetwork(rail->net);
+  // Add the real Baunatal Stadtmitte tram stop mark once the stops are known too.
+  if (stops) patchRealRailStops(rail->net, collectStopInfo(stops.get()));
+  tramMap.reset();
   // (the crossings and the roadworks hold the old one: they are given the new – game.ts:715)
   if (roadEvents) roadEvents->setTracks(&rail->net);
   if (levelCrossings) levelCrossings->setRail(rail.get());
@@ -62,17 +72,73 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
   json = railEditLines(*this, std::move(json));   // (2.4, lane t)
   lines = json;
   lineStopsDirty = true;
+  tramMap.reset();
   // … and their timetables (they refer to the lines by their place in that file)
   if (!json) return;
   [](Game* self, std::shared_ptr<const LinesJson> linesJson) -> Task<void> {
+    // Real world grounding: augment tram lines 2/5 with the Baunatal corridor stops/tracks and await
+    // the stops and rails so place lookups are by real Baunatal coordinates, never by name or fixed IDs.
+    std::shared_ptr<const StopsJson> stopsJson;
+    std::shared_ptr<const std::vector<RailJson>> railsJson;
+    if (self->app.map) {
+      try { stopsJson = co_await self->app.map->stops(); } catch (...) { stopsJson = nullptr; }
+      try { railsJson = co_await self->app.map->rails(); } catch (...) { railsJson = nullptr; }
+    }
+    std::vector<StopPlaceInfo> info;
+    if (stopsJson) {
+      info.reserve(stopsJson->places.size());
+      for (size_t i = 0; i < stopsJson->places.size(); i++) {
+        const auto& [name, townIdx, kind, x, z] = stopsJson->places[i];
+        const std::string town = townIdx >= 0 && townIdx < static_cast<int>(stopsJson->towns.size()) ? stopsJson->towns[static_cast<size_t>(townIdx)] : "";
+        info.push_back(StopPlaceInfo{static_cast<int>(i), name, town, x, z, kind});
+      }
+    }
+    RealCorridorStops corridor;
+    std::vector<RailJson> realRails;
+    if (railsJson) {
+      corridor = findRealCorridorStops(*railsJson, stopsJson.get());
+      realRails = *railsJson;
+      if (stopsJson) {
+        augmentRealRails(realRails);
+        const std::shared_ptr<const LinesJson> aug = augmentRealTramLines(linesJson, stopsJson.get(), &realRails);
+        if (aug) linesJson = aug;
+        if (aug && aug != self->lines) {
+          self->lines = aug;
+          self->lineStopsDirty = true;
+          self->tramMap.reset();
+        }
+      }
+      if (self->rail && !info.empty()) {
+        if (patchRealRailStops(self->rail->net, info)) {
+          self->tramMap.reset();
+          self->lineStopsDirty = true;
+        }
+      }
+    }
     // (2.4, lane t; 2.5.0, lane z: with the headways of the buses' lines the patches made or changed)
     const std::shared_ptr<const TimetableJson> tj = busEditTimetable(*self, railEditTimetable(*self, co_await self->app.map->timetable()));
     if (!tj) co_return;
     try {
       // (2.4, lane t: read again after an edit – the timed buses and what is known of trips under way held the old one's patterns)
       const bool again = self->timetable != nullptr;
-      self->timetable = parseTimetable(*tj, linesJson.get());
+      // Validate the bus timetables against the real bus lines file when it is available.
+      BusLinesRef busRef;
+      bool haveBusRef = false;
+      if (self->traffic && self->traffic->busLines()) {
+        const BusLines* bl = self->traffic->busLines();
+        busRef.lines.reserve(bl->lines.size());
+        for (const BusLine* l : bl->lines) {
+          if (!l) continue;
+          BusLinesRef::Line row;
+          row.ref = l->ref;
+          if (l->osm != 0) row.osm = l->osm;
+          busRef.lines.push_back(std::move(row));
+        }
+        haveBusRef = !busRef.lines.empty();
+      }
+      self->timetable = parseTimetable(*tj, linesJson.get(), haveBusRef ? &busRef : nullptr, info.empty() ? nullptr : &info, corridor.ok ? &corridor : nullptr);
       if (self->stops) attachStopInfo(*self->timetable, collectStopInfo(self->stops.get()));
+      else if (!info.empty()) attachStopInfo(*self->timetable, info);
       if (again && self->traffic) {
         // (the timed buses' trips named the old one's patterns: they go, and their schedule is made anew)
         resyncBuses(*self->traffic);
@@ -88,9 +154,17 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
         // (… and so did the trams' trips: their schedule is made anew with the lines – updateLines)
         if (self->rail) self->rail->schedule = nullptr;
         self->railSchedule.reset();
+      } else if (self->transit && self->stops) {
+        // First timetable read: the transit source was made before the timetable existed. Refresh it and
+        // the stop boards now that both real lines and the timetable are in place.
+        self->transitSrc.reset();
+        attachStopInfo(*self->timetable, collectStopInfo(self->stops.get()));
       }
       self->lineStopsDirty = true;
-      if (self->transit) self->transit->setTimetable(self->timetable.get());   // [stops lane] game.ts:747
+      if (self->transit) {
+        self->transit->setTimetable(self->timetable.get());   // [stops lane] game.ts:747
+        if (self->stops) self->transit->refreshStops();
+      }
     } catch (const std::exception& e) {
       plat::warn(std::string("the timetables could not be read: ") + e.what());
     }
@@ -101,6 +175,12 @@ void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
   json = railEditStops(*this, std::move(json));   // (2.4, lane t)
   if (!json) return;
   stops = std::make_unique<Stops>(*json);
+  if (rail) {
+    if (patchRealRailStops(rail->net, collectStopInfo(stops.get()))) {
+      tramMap.reset();
+      lineStopsDirty = true;
+    }
+  }
   if (timetable) attachStopInfo(*timetable, collectStopInfo(stops.get()));
   if (transit) {
     transit->setStops(stops.get());   // [stops lane] game.ts:763
@@ -120,6 +200,10 @@ void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
     [](Game* self, int n) -> Task<void> {
       std::shared_ptr<const BusLinesJson> got = co_await loadBusLinesJson(self->app.map.get(), n);
       busEditRead(*self, std::move(got));
+      // The timetable is now validated against the real bus lines (and the buses of the traffic
+      // run them): read it again from the map's own lines so patch refs stay on the map base.
+      std::shared_ptr<const LinesJson> mapLines = co_await self->app.map->lines();
+      if (mapLines) self->linesRead(mapLines);
     }(this, places).detach();
   std::vector<TramStopChoice> choices;
   for (const StopPlace* p : stops->tramPlaces()) choices.push_back(TramStopChoice{p->name, p->town, p->x, p->z});
@@ -191,8 +275,16 @@ const BigMapHost::Tramways* Game::tramways() {
   if (!rail || rail->net.paths.empty()) return nullptr;
   if (tramMap && tramMapOf == rail.get() && tramMapStops == stops.get()) return &*tramMap;
   BigMapHost::Tramways m;
-  for (const RailPath& p : rail->net.paths) {
-    if (p.kind != RAIL_TRAM && p.kind != RAIL_LIGHT) continue;
+  std::unordered_set<int> tramLinePaths;
+  if (lines)
+    for (const LineJson& l : lines->lines)
+      for (const auto& [p, d] : l.paths) {
+        (void)d;
+        tramLinePaths.insert(p);
+      }
+  for (size_t pi = 0; pi < rail->net.paths.size(); pi++) {
+    const RailPath& p = rail->net.paths[pi];
+    if (p.kind != RAIL_TRAM && p.kind != RAIL_LIGHT && !tramLinePaths.contains(static_cast<int>(pi))) continue;
     const size_t n = p.pts.size() / 3;
     std::vector<float> t(n * 2);
     for (size_t i = 0; i < n; i++) {
@@ -311,6 +403,18 @@ void Game::updateLines() {
       transit->lines.push_back(std::move(info));
     }
   }
+  // A tram line running over a track the map tags as railway (k = 2, e.g. KVG line 4 to Hessisch Lichtenau or
+  // the Baunatal corridor) must be drivable by tram consists: mark those line-owned pieces as tram tracks.
+  bool converted = false;
+  for (const LineJson& l : lines->lines)
+    for (const auto& [p, d] : l.paths) {
+      (void)d;
+      if (p >= 0 && p < static_cast<int>(rail->net.paths.size()) && rail->net.paths[static_cast<size_t>(p)].kind == RAIL_TRAIN) {
+        rail->net.paths[static_cast<size_t>(p)].kind = RAIL_TRAM;
+        converted = true;
+      }
+    }
+  if (converted) tramMap.reset();
   // (every line in its place – the timetables count them so –, one that does not fit the tracks without a way)
   std::vector<RailLine> list;
   for (const LineJson& l : lines->lines) {

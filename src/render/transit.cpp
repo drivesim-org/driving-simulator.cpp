@@ -479,6 +479,40 @@ void TransitScene::setPrimitive(bool on) {
   scanDirty_ = true;
 }
 
+namespace {
+
+/** The real lines calling at a stop (sorted unique refs, e.g. "2", "5", "51"), for the printed timetable case. */
+std::vector<std::string> servingLineRefs(const Timetable* tt, const StopPlace& place) {
+  std::vector<std::string> refs;
+  if (!tt) return refs;
+  const BoardPlace bp{place.id, place.name, place.town, place.x, place.z, true};
+  if (!servedAt(*tt, bp)) return refs;
+  std::vector<StopCall> calls;
+  if (!tt->placeCalls.empty()) {
+    auto it = tt->placeCalls.find(place.id);
+    if (it != tt->placeCalls.end()) calls = it->second;
+  }
+  if (calls.empty()) {
+    auto it = tt->calls.find(place.name);
+    if (it != tt->calls.end())
+      for (const StopCall& c : it->second) {
+        if (!c.pattern || c.k < 0 || c.k >= static_cast<int>(c.pattern->places.size())) continue;
+        const int pl = c.pattern->places[static_cast<size_t>(c.k)];
+        if (pl >= 0 && !sameStopPlace(*tt, pl, place.id, place.name, place.town, place.x, place.z, true)) continue;
+        calls.push_back(c);
+      }
+  }
+  for (const StopCall& c : calls) {
+    if (!c.pattern || !c.pattern->line) continue;
+    const std::string& ref = c.pattern->line->ref;
+    if (!ref.empty() && std::find(refs.begin(), refs.end(), ref) == refs.end()) refs.push_back(ref);
+  }
+  std::sort(refs.begin(), refs.end());
+  return refs;
+}
+
+}  // namespace
+
 TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double time) {
   PlaceView view;
   view.place = &place;
@@ -557,7 +591,7 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
     if (!customHub) {
       // (the tiles already show the sign of a stop mapped on the road itself)
       if (!(pole.flags & STOP_FLAG_ON_ROAD)) {
-        const std::shared_ptr<Group> sign = stopSign(kind, place.name);
+        const std::shared_ptr<Group> sign = stopSign(kind, place.name, servingLineRefs(timetable, place));
         const auto [sx, sz] = spot.moved || extra > 0 ? at(0, 0) : std::array<double, 2>{pole.x, pole.z};
         sign->position.set(sx, groundOr(sx, sz, y + 2, y), sz);
         sign->rotation.y = yaw;
@@ -587,7 +621,9 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
     }
     {
       // the departure display: a board where the map has one, at a shelter and at the trams' stops, a small one at a simple pole (stopboards.ts) – asleep until the camera comes near
-      const DisplaySize display = displayAt(pole.flags, place.kind, served);
+      // Inside a custom GLB stop hub / custom shelter (skipStopFurniture / stopMasks) the landmark owns the
+      // shelter, bench and board: never stand a native DFI pole through the custom bench.
+      const DisplaySize display = customHub ? std::string() : displayAt(pole.flags, place.kind, served);
       if (!display.empty()) {
         // Set back 1.15 m from the kerb (clear of bus mirrors, aligned with shelter/bench) and orient screens
         // along the pavement (yaw + pi/2) like German KVG/NVV DFI masts so approaching passengers read them head-on.
@@ -607,9 +643,29 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
         }
       }
     }
+    // Waiting spots along the kerb. Inside a masked custom hub / custom shelter zone the landmark owns
+    // the bench and pavement: filter out spots that fall on a masked bus bay / carriageway and keep
+    // only clear pavement spots (clamped to the kerb spot if all would be filtered), so people never
+    // wait in the road but the stop stays usable.
+    const auto clearPavement = [&](double px, double pz) {
+      SurfaceHit sh = newSurfaceHit();
+      if (!world.surfaceAt(px, pz, y + 2, sh)) return true;
+      if (sh.zone == 0) return false;
+      if (sh.zone != 1 || !sh.edge) return true;
+      return std::abs(sh.off) >= clearOf(*sh.edge, sh.off >= 0 ? 1 : -1) - 0.05;
+    };
     for (int k = -2; k <= 2; k++) {
       const auto [px, pz] = at(k * 1.1, 1.2 + (k & 1) * 0.5);
+      if (customHub && !clearPavement(px, pz)) continue;
       view.spots.push_back(Spot{px, pz, yaw});
+    }
+    if (customHub && view.spots.empty()) {
+      for (double back : {1.2, 0.8, 0.4, 2.0, 2.8}) {
+        const auto [px, pz] = at(0.0, back);
+        if (!clearPavement(px, pz)) continue;
+        view.spots.push_back(Spot{px, pz, yaw});
+        break;
+      }
     }
   }
   // platforms drawn on the map
@@ -635,7 +691,13 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
       statics->add(m);
       view.placed.emplace_back(m->name, std::array<double, 3>{mid[0], mid[1], mid[2]});
     }
-    for (size_t i = 1; i < pts.size(); i += 2) view.spots.push_back(Spot{pts[i][0], pts[i][2], yaw});
+    for (size_t i = 1; i < pts.size(); i += 2) {
+      if (customPlat) {
+        SurfaceHit sh = newSurfaceHit();
+        if (world.surfaceAt(pts[i][0], pts[i][2], pts[i][1] + 2, sh) && sh.zone == 0) continue;
+      }
+      view.spots.push_back(Spot{pts[i][0], pts[i][2], yaw});
+    }
   }
   // the tram's stops: the board where its front stops, and a platform beside the track where the map draws none
   if (tram && rail) addTramStops(view, *statics, served);
@@ -701,8 +763,9 @@ void TransitScene::addTramStops(PlaceView& view, Group& statics, bool served) {
           statics.add(pm);
           view.placed.emplace_back(pm->name, pts[pts.size() / 2]);
         }
-        for (size_t q = 1; q < pts.size(); q += 2)
-          view.spots.push_back(Spot{pts[q][0] - -smp.tz * dir * side * 0.6, pts[q][2] - smp.tx * dir * side * 0.6, std::atan2(-smp.tz * dir * side, smp.tx * dir * side)});
+        if (!customTram)
+          for (size_t q = 1; q < pts.size(); q += 2)
+            view.spots.push_back(Spot{pts[q][0] - -smp.tz * dir * side * 0.6, pts[q][2] - smp.tx * dir * side * 0.6, std::atan2(-smp.tz * dir * side, smp.tx * dir * side)});
       }
     }
   }
@@ -796,47 +859,20 @@ void TransitScene::updateBoards(double x, double z, double time) {
 }
 
 std::vector<DepartureRow> TransitScene::departures(const StopPlace& place, double time, const ServiceTime& at, const std::vector<LiveTrip>& live) {
-  if (timetable) {
-    std::vector<DepartureRow> out;
-    // [2.2.3 issue #6 item 1] the trams and buses of the game as they really run, the timetable's other trips as it has them
-    if (const std::optional<std::vector<BoardRow>> got = liveBoardRows(*timetable, BoardPlace{place.id, place.name, place.town, place.x, place.z, true}, at, live))
-      for (const BoardRow& r : *got) {
-        DepartureRow d{r.line, r.destination, static_cast<double>(r.minutes), r.at.empty() ? std::nullopt : std::optional<std::string>(r.at)};
-        d.late = r.late;
-        out.push_back(std::move(d));
-      }
-    return out;
-  }
-  if (departuresFor)
-    if (std::optional<std::vector<DepartureRow>> real = departuresFor(place.name)) return *real;
-  std::vector<DepartureRow> rows;
-  int i = 0;
-  for (const LineInfo& l : lines) {
-    bool match = false;
-    for (size_t k = 0; k < l.stops.size(); k++) {
-      if (l.stops[k] != place.name) continue;
-      if (k < l.stopPlaces.size() && l.stopPlaces[k] >= 0 && l.stopPlaces[k] != place.id) {
-        if (k < l.stopX.size() && k < l.stopZ.size()) {
-          if (std::hypot(l.stopX[k] - place.x, l.stopZ[k] - place.z) > SAME_STOP_METRES) continue;
-        } else continue;
-      } else if (k < l.stopX.size() && k < l.stopZ.size()) {
-        if (std::hypot(l.stopX[k] - place.x, l.stopZ[k] - place.z) > SAME_STOP_METRES) continue;
-      }
-      match = true;
-      break;
+  (void)time;
+  if (!timetable) return {};
+  std::vector<DepartureRow> out;
+  // [2.2.3 issue #6 item 1] the trams and buses of the game as they really run, the timetable's other trips as it has them.
+  // The stop is always asked about by place id plus name/town/coordinates: a same-name stop in another town
+  // (e.g. Vellmar Stadtmitte vs Baunatal Stadtmitte) never leaks onto this display.
+  if (const std::optional<std::vector<BoardRow>> got =
+          liveBoardRows(*timetable, BoardPlace{place.id, place.name, place.town, place.x, place.z, true}, at, live))
+    for (const BoardRow& r : *got) {
+      DepartureRow d{r.line, r.destination, static_cast<double>(r.minutes), r.at.empty() ? std::nullopt : std::optional<std::string>(r.at)};
+      d.late = r.late;
+      out.push_back(std::move(d));
     }
-    if (!match) continue;
-    const double every = 10 + (hash01(place.id + i * 31) > 0.5 ? 5 : 0);
-    const double t = jsMod(std::floor(hash01(place.id * 13 + i) * every) - std::floor(time / 60), every);
-    const double m = jsMod(t + every, every);
-    DepartureRow row{l.ref, l.to, m, std::nullopt};
-    if (m == 0) row.text = "sofort";
-    rows.push_back(row);
-    i++;
-  }
-  std::stable_sort(rows.begin(), rows.end(), [](const DepartureRow& a, const DepartureRow& b) { return (a.text ? 0 : a.minutes) < (b.text ? 0 : b.minutes); });
-  if (rows.size() > 4) rows.resize(4);
-  return rows;
+  return out;
 }
 
 void TransitScene::dropPlace(PlaceView& v) {

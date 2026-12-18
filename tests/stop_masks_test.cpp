@@ -235,6 +235,15 @@ void testMaskedStopNoFurnitureNoCurbSitters() {
   CHECK(waiting >= 2, "passengers waiting at masked stops remain present (%d)", waiting);
   CHECK(sitters == 0, "ZERO masked-stop passengers have sit=true (got %d)", sitters);
   CHECK(s.transit->peopleAt(a->id) + s.transit->peopleAt(b->id) >= 2, "peopleAt reports waiting passengers at masked stops");
+
+  // Masked custom-hub stops must never leave waiting spots / pedestrians on the carriageway
+  // (the old behavior placed them at the masked bay/road center).
+  for (const PersonPose& p : s.transit->waiting()) {
+    PolyProjection pp;
+    projectOnPolyline(s.street->pl, p.x, p.z, pp);
+    const double kerb = s.street->width * 0.5;
+    CHECK(std::abs(pp.off) >= kerb - 0.25, "masked-stop waiter stands off the carriageway (off=%.2f, kerb=%.2f, x=%.2f, z=%.2f)", pp.off, kerb, p.x, p.z);
+  }
 }
 
 void testTransitionFromSeatedToMasked() {

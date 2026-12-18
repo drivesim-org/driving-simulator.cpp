@@ -747,19 +747,30 @@ void Game::frameStep(double now) {
     if (landmarks && app.tiles && state != "loading" && state != "theory") {
       const PolyHavenTier tier = effectivePolyHavenTier(settings);
       const bool active = tier >= PolyHavenTier::Simplified;
-      landmarks->setMaxActive(tier == PolyHavenTier::Simplified ? 72 : 96);
+      // Raised active/tree streaming budget (650 slots / 1.5 GiB) prevents eviction thrash and
+      // keeps custom landmark buildings from being displaced by shared-GLB trees in WASM.
+      landmarks->setMaxActive(LandmarkRenderer::DEFAULT_MAX_ACTIVE);
+      // Interactive live rendering (looping=true) enforces the strict 4.5/6.0 ms parse/upload
+      // budget; offline QA/film tools run with looping=false to preserve synchronous settle.
+      landmarks->setInteractive(looping);
+      if (app.tiles) app.tiles->setInteractiveBudget(looping);
       const double radiusScale = (tier == PolyHavenTier::Simplified) ? 1.15 : 1.50;
       double lx = cam.x, lz = cam.z;
+      double vx = 0.0, vz = 0.0;
       if (haveCar && !rp && cameraMode != "dev") {
         const std::array<double, 2> lf = focus();
         lx = lf[0];
         lz = lf[1];
+        if (vehicle && !(walker && walkerAway())) {
+          vx = vehicle->vel[0];
+          vz = vehicle->vel[2];
+        }
       }
       landmarks->setNight(landmarkNightFactor(beams ? beams->sunElevation : 52.0),
                           std::get<Vector3>(app.sky.uSunDir->value),
                           std::get<Color>(app.sky.uZenith->value),
                           std::get<Color>(app.sky.uHorizon->value));
-      landmarks->update(lx, lz, *app.tiles, active, radiusScale);
+      landmarks->update(lx, lz, *app.tiles, active, radiusScale, vx, vz, looping);
       syncLandmarkColliders();
     }
   }

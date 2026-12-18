@@ -14,6 +14,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -67,6 +68,13 @@ struct LandmarkMaskBox {
   double maxY = 1.0e9;
   /** When true on collisionBoxes, minY/maxY are relative to the placed landmark's base elevation (terrain + yOffset). */
   bool relativeY = false;
+  /** Optional world-space oriented bounding box (OBB) for rotated `collisionBoxes` (zero road protrusion). */
+  bool isObb = false;
+  double obbCx = 0.0;
+  double obbCz = 0.0;
+  double obbHalfL = 0.0;
+  double obbHalfW = 0.0;
+  double obbYawDeg = 0.0;
 
   bool valid() const { return maxX > minX && maxZ > minZ && (!hasY || maxY > minY); }
   bool contains(double x, double z) const { return x >= minX && x <= maxX && z >= minZ && z <= maxZ && (!cover || cover->at(x, z)); }
@@ -194,7 +202,10 @@ class LandmarkRenderer {
     size_t manifestDecals = 0;
     size_t loadedBuildings = 0;
     size_t visibleBuildings = 0;
+    size_t loadedTrees = 0;
     size_t inflightFetches = 0;
+    size_t pendingParses = 0;
+    size_t parsesThisFrame = 0;
     size_t loadedDecals = 0;
     size_t maskedTiles = 0;
     size_t estimatedBytes = 0;
@@ -221,8 +232,29 @@ class LandmarkRenderer {
   };
 
   static constexpr int MAX_CONCURRENT_FETCHES = 4;
-  static constexpr size_t DEFAULT_MAX_ACTIVE = 72;
-  static constexpr size_t DEFAULT_MAX_BYTES = 384ull * 1024ull * 1024ull;
+  /** Raised active-slot cap: Baunatal has ~100 custom buildings plus nearby shared-GLB trees. */
+  static constexpr size_t DEFAULT_MAX_ACTIVE = 650;
+  /** Raised estimated GPU/memory cap (1.5 GiB) fitting inside the 3.5 GiB WASM32 heap ceiling. */
+  static constexpr size_t DEFAULT_MAX_BYTES = 1536ull * 1024ull * 1024ull;
+  /** Maximum GLB templates parsed/installed per frame in interactive driving mode. */
+  static constexpr size_t DEFAULT_MAX_PARSES_PER_FRAME = 1;
+  /** Raw downloaded GLB bodies buffered awaiting a parse slot (prevents fetch bursts eating RAM). */
+  static constexpr size_t MAX_PENDING_BODIES = 6;
+  /** Cheap template-cache clones queued awaiting installation. */
+  static constexpr size_t MAX_PENDING_INSTALLS = 8;
+  /** Strict per-frame update budget: 4.5 ms on WASM (main thread), 6.0 ms natively. */
+  static constexpr double WASM_FRAME_BUDGET_MS = 4.5;
+  static constexpr double NATIVE_FRAME_BUDGET_MS = 6.0;
+#ifdef __EMSCRIPTEN__
+  static constexpr double DEFAULT_FRAME_BUDGET_MS = WASM_FRAME_BUDGET_MS;
+#else
+  static constexpr double DEFAULT_FRAME_BUDGET_MS = NATIVE_FRAME_BUDGET_MS;
+#endif
+  /** Emscripten WASM32 memory flags raised in CMakeLists.txt (256 MiB initial, 3.5 GiB maximum). */
+  static constexpr size_t WASM_INITIAL_MEMORY_BYTES = 256ull * 1024ull * 1024ull;
+  static constexpr size_t WASM_MAX_MEMORY_BYTES = 3584ull * 1024ull * 1024ull;
+  /** On overflow, LRU evicts down to (max - max/EVICT_HYSTERESIS_DIV) to prevent eviction/reload thrash. */
+  static constexpr size_t EVICT_HYSTERESIS_DIV = 8;
 
   LandmarkRenderer();
   ~LandmarkRenderer();
@@ -239,18 +271,37 @@ class LandmarkRenderer {
   /** Inject pre-loaded GLB bytes synchronously for a manifest building (useful for tests/previews). */
   bool registerBuildingGlb(const std::string& id, const Bytes& glb, TileManager* tiles = nullptr);
 
-  /** Configure LRU eviction caps (default: 24 active buildings, ~192 MB estimated GPU memory). */
+  /** Configure LRU eviction caps (default: 650 active slots, 1536 MiB estimated memory). */
   void setMaxActive(size_t maxBuildings) { maxActive_ = maxBuildings; }
   void setMaxMemoryBytes(size_t maxBytes) { maxBytes_ = maxBytes; }
   size_t maxActive() const { return maxActive_; }
   size_t maxMemoryBytes() const { return maxBytes_; }
 
+  /** Toggle interactive driving mode (time-budgeted staggered parse/install). Default off for QA settle. */
+  void setInteractive(bool on) { interactive_ = on; }
+  bool interactive() const { return interactive_; }
+  void setFrameBudgetMs(double ms) { frameBudgetMs_ = ms > 0.0 ? ms : 0.0; }
+  double frameBudgetMs() const { return frameBudgetMs_; }
+  void setMaxParsesPerFrame(size_t n) { maxParsesPerFrame_ = n > 0 ? n : 1; }
+  size_t maxParsesPerFrame() const { return maxParsesPerFrame_; }
+
+  /** Predictive look-ahead distance (m) from velocity (m/s): clamp(speed * 8 s, 120 m, 450 m); 0 when stationary. */
+  static double lookAheadMeters(double vx, double vz);
+  /** Minimum XZ distance from (px,pz) to the camera->look-ahead-anchor corridor segment. */
+  static double corridorDistance(double camX, double camZ, double px, double pz, double vx, double vz);
+  /** True when a landmark lies within its radius of the camera->anchor path corridor. */
+  static bool inPrefetchCorridor(double camX, double camZ, double px, double pz, double radius, double radiusScale,
+                                 double vx, double vz);
+  /** Streaming priority score (lower = earlier). Custom buildings always outrank trees. */
+  static double prefetchPriority(double camX, double camZ, double px, double pz, double radius, double radiusScale,
+                                 double vx, double vz, bool isTree);
+
   /** Optional surface-elevation sampler (e.g. `Game::groundHeight`) so road decals sit cleanly above raised carriageways. */
   void setSurfaceHeight(std::function<double(double, double)> fn) { surfaceHeight_ = std::move(fn); }
   /** Optional PropRenderer reference so active landmark `clearTrees` boxes suppress duplicate stock OSM trees cleanly. */
-  void setProps(PropRenderer* props) { props_ = props; }
+  void setProps(PropRenderer* props) { props_ = props; masksDirty_ = true; }
   /** Optional TransitScene reference so active landmark `clearStops`/`stopMasks` boxes suppress overlapping procedural stop furniture cleanly. */
-  void setTransit(TransitScene* transit) { transit_ = transit; }
+  void setTransit(TransitScene* transit) { transit_ = transit; masksDirty_ = true; }
   /**
    * Chain this landmark renderer's active `signMask`/`signMasks` onto a SignRenderer's `editPost`.
    * Any previously installed `editPost` (e.g. `LevelCrossings::editPost`) is preserved and runs first.
@@ -275,8 +326,11 @@ class LandmarkRenderer {
    * Per-frame streaming, placement, LRU eviction, decal update, and tile masking update.
    *  - `active`: true only when graphics tier allows landmarks (`effectivePolyHavenTier >= Simplified`).
    *  - `radiusScale`: distance multiplier (`0.85` on High/Simplified, `1.0` on Ultra/No Mercy).
+   *  - `vx`, `vz`: player/vehicle world velocity (m/s) for predictive directional prefetch.
+   *  - `budgeted`: explicit driving-mode override (default: `interactive_`); false preserves unlimited QA settle.
    */
-  void update(double camX, double camZ, TileManager& tiles, bool active, double radiusScale = 1.0);
+  void update(double camX, double camZ, TileManager& tiles, bool active, double radiusScale = 1.0,
+              double vx = 0.0, double vz = 0.0, std::optional<bool> budgeted = std::nullopt);
 
   /** Notify the renderer when a map tile loads or unloads so masks and terrain-snapped decals stay in sync. */
   void onTile(TileManager& tiles, const std::string& key, bool loaded);
@@ -322,7 +376,53 @@ class LandmarkRenderer {
     std::vector<LandmarkSignMask> signBoxes;
     /** `mask`/`masks` boxes of landmarks supplying their own 3D collision/decks (suppresses stock FSB building rings). */
     std::vector<LandmarkMaskBox> replacementBoxes;
+    /** Coarse spatial grid over `boxes` (50 m cells) so per-triangle MaskHook queries do not scan hundreds of boxes. */
+    double gridMinX = 0.0, gridMinZ = 0.0;
+    int gridNx = 0, gridNz = 0;
+    std::vector<std::vector<uint32_t>> gridCells;
+    void rebuildGrid() {
+      gridCells.clear();
+      gridNx = gridNz = 0;
+      if (boxes.empty()) return;
+      double minX = 1e30, maxX = -1e30, minZ = 1e30, maxZ = -1e30;
+      for (const LandmarkMaskBox& b : boxes) {
+        if (!b.valid()) continue;
+        minX = std::min(minX, b.minX); maxX = std::max(maxX, b.maxX);
+        minZ = std::min(minZ, b.minZ); maxZ = std::max(maxZ, b.maxZ);
+      }
+      if (minX > maxX) return;
+      constexpr double CELL = 50.0;
+      gridMinX = minX; gridMinZ = minZ;
+      gridNx = std::max(1, static_cast<int>(std::ceil((maxX - minX) / CELL)));
+      gridNz = std::max(1, static_cast<int>(std::ceil((maxZ - minZ) / CELL)));
+      if (static_cast<size_t>(gridNx) * static_cast<size_t>(gridNz) > 2000000u) return;
+      gridCells.resize(static_cast<size_t>(gridNx) * static_cast<size_t>(gridNz));
+      for (size_t i = 0; i < boxes.size(); i++) {
+        const LandmarkMaskBox& b = boxes[i];
+        if (!b.valid()) continue;
+        const int x0 = std::clamp(static_cast<int>(std::floor((b.minX - gridMinX) / CELL)), 0, gridNx - 1);
+        const int x1 = std::clamp(static_cast<int>(std::floor((b.maxX - gridMinX) / CELL)), 0, gridNx - 1);
+        const int z0 = std::clamp(static_cast<int>(std::floor((b.minZ - gridMinZ) / CELL)), 0, gridNz - 1);
+        const int z1 = std::clamp(static_cast<int>(std::floor((b.maxZ - gridMinZ) / CELL)), 0, gridNz - 1);
+        for (int gz = z0; gz <= z1; gz++) {
+          for (int gx = x0; gx <= x1; gx++) {
+            gridCells[static_cast<size_t>(gz) * static_cast<size_t>(gridNx) + static_cast<size_t>(gx)].push_back(static_cast<uint32_t>(i));
+          }
+        }
+      }
+    }
     bool contains(double x, double z) const {
+      if (!gridCells.empty()) {
+        constexpr double CELL = 50.0;
+        const int cx = static_cast<int>(std::floor((x - gridMinX) / CELL));
+        const int cz = static_cast<int>(std::floor((z - gridMinZ) / CELL));
+        if (cx < 0 || cz < 0 || cx >= gridNx || cz >= gridNz) return false;
+        const auto& bucket = gridCells[static_cast<size_t>(cz) * static_cast<size_t>(gridNx) + static_cast<size_t>(cx)];
+        for (uint32_t idx : bucket) {
+          if (idx < boxes.size() && boxes[idx].contains(x, z)) return true;
+        }
+        return false;
+      }
       for (const LandmarkMaskBox& b : boxes)
         if (b.contains(x, z)) return true;
       return false;
@@ -358,6 +458,62 @@ class LandmarkRenderer {
   struct GroundSurface;
   struct DrivableDeckSurface;
 
+  /** Parsed-once GLB template so shared tree/prop GLBs reuse geometry, materials and textures. */
+  struct TemplateData {
+    std::string key;
+    ObjectPtr prototype;
+    std::shared_ptr<std::vector<TexturePtr>> pbrMaps;
+    std::array<double, 6> localBox{0, 0, 0, 0, 0, 0};
+    std::vector<LandmarkDrivableTri> drivableTris;
+    std::vector<LandmarkMaskBox> colliderBoxes;
+    size_t baseBytes = 0;
+    size_t imageFallbackBytes = 0;
+    bool isFoliageHeavy = false;
+  };
+
+  /** Downloaded GLB bytes waiting to be parsed under the per-frame time budget (shared by URL waiters). */
+  struct PendingBody {
+    Bytes bytes;
+    std::string glbKey;
+    std::vector<size_t> waiters;
+    std::shared_ptr<const TemplateData> tmpl;
+    uint64_t gen = 0;
+    bool isTree = false;
+    double px = 0.0;
+    double pz = 0.0;
+    double radius = 0.0;
+  };
+
+  /** Cheap template clone waiting to be installed into a landmark slot. */
+  struct PendingInstall {
+    size_t index = 0;
+    uint64_t gen = 0;
+    bool isTree = false;
+    double px = 0.0;
+    double pz = 0.0;
+    double radius = 0.0;
+    std::shared_ptr<const TemplateData> tmpl;
+  };
+
+  /** Incremental LandmarkCover rasterization state for huge-mask landmarks (prevents main-thread spikes). */
+  struct CoverBatch {
+    size_t slotIndex = 0;
+    std::weak_ptr<Group> of;
+    std::vector<LandmarkMaskBox> boxes;
+    std::vector<std::shared_ptr<const LandmarkCover>> covers;
+    std::vector<std::array<double, 7>> tris;
+    /** Incremental triangle collection state (keeps giant landmark collection within frame budget). */
+    std::vector<ObjectPtr> meshNodes;
+    size_t meshIdx = 0;
+    size_t triIdx = 0;
+    double minY = 1e18;
+    bool floorReady = false;
+    double floorY = 0.0;
+    size_t next = 0;
+    bool ready = false;
+  };
+
+
   struct BuildingSlot {
     LandmarkBuildingDef def;
     std::shared_ptr<Group> node;
@@ -376,9 +532,17 @@ class LandmarkRenderer {
     bool loaded = false;
     bool placed = false;
     bool failed = false;
+    /** True for lightweight shared-GLB tree entries (fetched/evicted after custom buildings). */
+    bool isTree = false;
+    /** True while work is queued in `pendingBodies_` or `pendingInstalls_`. */
+    bool pendingParse = false;
+    /** Parsed-once template backing shared geometry/materials (keeps cache entry alive while slot lives). */
+    std::shared_ptr<const TemplateData> tmpl;
     /** where the model stands, one grid per mask box of `def` – measured once it is placed (for the node it was measured on) */
     std::vector<std::shared_ptr<const LandmarkCover>> covers;
     std::weak_ptr<Group> coversOf;
+    /** True while an incremental CoverBatch refines this slot's covers across frames. */
+    bool coversPending = false;
   };
 
   struct DecalSlot {
@@ -391,6 +555,17 @@ class LandmarkRenderer {
   Task<void> fetchManifestAsync(uint64_t gen);
   Task<void> fetchBuildingAsync(size_t index, std::string url, std::string rawGlb, uint64_t gen);
   bool buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes);
+  /** Parse/build once per unique GLB path and return a cached template (null when invalid GLB). */
+  std::string canonicalTemplateKey(const BuildingSlot& slot) const;
+  std::shared_ptr<const TemplateData> buildTemplateFromGlb(const std::string& templateKey, const Bytes& bytes,
+                                                          const LandmarkBuildingDef& seedDef);
+  std::shared_ptr<const TemplateData> lookupTemplate(const std::string& key);
+  bool installSlotFromTemplate(BuildingSlot& slot, const std::shared_ptr<const TemplateData>& tmpl);
+  void drainPendingStreaming(double camX, double camZ, TileManager& tiles, double rScale, double vx, double vz,
+                             bool budgeted, double frameStartMs, double& spentMs, size_t& parsesThisFrame);
+  void cancelPendingSlot(size_t index);
+  void advanceCoverBatch(double budgetMs, bool& refined);
+  bool slotTouchesGround(const BuildingSlot& slot) const;
   bool tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles);
   void disposeBuilding(BuildingSlot& slot);
   void disposeDecal(DecalSlot& slot);
@@ -416,13 +591,41 @@ class LandmarkRenderer {
   bool layerVisible_ = true;
   bool lastActive_ = false;
   bool masksDirty_ = false;
+  bool masksDirtyAll_ = true;
+  bool coverBatchActive_ = false;
+  CoverBatch coverBatch_;
+  size_t lastSyncTileCount_ = static_cast<size_t>(-1);
+  uint64_t maskRev_ = 1;
+  std::unordered_map<std::string, uint64_t> maskedTileRev_;
+  double frameDeadlineMs_ = 1e300;
   bool groundSurfacesDirty_ = false;
+  bool groundSurfacesBuilt_ = false;
+  double lastCamX_ = 0.0, lastCamZ_ = 0.0;
+  double groundBuiltX_ = 1e18, groundBuiltZ_ = 1e18;
   bool drivableDirty_ = true;
   size_t drivableDeckTriCount_ = 0;
+  bool interactive_ = false;
+  double frameBudgetMs_ = DEFAULT_FRAME_BUDGET_MS;
+  size_t maxParsesPerFrame_ = DEFAULT_MAX_PARSES_PER_FRAME;
+  size_t parsesThisFrame_ = 0;
+  /** Adaptive heavy-parse cooldown (frames): after a GLB parse exceeding the frame budget, space
+   *  out subsequent parses so bursts of downloaded GLBs do not chain into repeated hitches. */
+  size_t parseCooldownFrames_ = 0;
 
   int inflightFetches_ = 0;
   size_t maxActive_ = DEFAULT_MAX_ACTIVE;
   size_t maxBytes_ = DEFAULT_MAX_BYTES;
+
+  std::vector<PendingBody> pendingBodies_;
+  std::vector<PendingInstall> pendingInstalls_;
+  std::unordered_map<std::string, std::weak_ptr<const TemplateData>> templateCache_;
+  /** Strong cache for the handful of shared tree GLBs (e.g. 5 lod1 species) so eviction never re-downloads them. */
+  std::unordered_map<std::string, std::shared_ptr<const TemplateData>> persistentTemplates_;
+  /** Active URL dedup: URL -> one or more slot indices waiting for the same GLB body. */
+  struct InflightUrl {
+    std::vector<size_t> waiters;
+  };
+  std::unordered_map<std::string, InflightUrl> inflightUrls_;
 
   std::vector<LandmarkBuildingDef> buildingDefs_;
   std::vector<LandmarkDecalDef> decalDefs_;

@@ -571,3 +571,9 @@
   height: 8px;
   accent-color: #ffcc00;
 }
+#boot .boot-meta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #9ab3c9;
+  letter-spacing: 0.02em;
+}

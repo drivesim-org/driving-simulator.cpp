@@ -144,6 +144,59 @@ bool containsAny(const std::string& hay, std::initializer_list<const char*> need
   return false;
 }
 
+/** True for botanical foliage/shrub/hedge materials (alpha-tested cards that must stay cheap Lambert). */
+bool isFoliageMaterialName(const std::string& raw) {
+  const std::string lo = lowerMatAscii(raw);
+  if (containsAny(lo, {"stvo", "sign", "atlas", "soil", "planter"})) return false;
+  return containsAny(lo, {"leaf", "foliage", "hedge", "shrub", "reed", "perennial",
+                          "botanical", "ivy", "needle", "blossom", "flower", "moss",
+                          "fern", "plant", "privet", "yew", "mugo", "bark", "trunk",
+                          "autumn", "lush", "darkmask", "groundcover", "canopy"});
+}
+
+/** True for manifest tree placements that share a small set of GLB templates. */
+bool isTreeGlbPath(const std::string& glb) {
+  const std::string lo = lowerMatAscii(glb);
+  const size_t slash = lo.find_last_of("/\\");
+  const std::string base = slash == std::string::npos ? lo : lo.substr(slash + 1);
+  return base.rfind("tree_", 0) == 0 || base.rfind("shrub_", 0) == 0;
+}
+
+/** Shallow-clone an Object3D tree sharing BufferGeometry and Material pointers (cheap template instancing). */
+ObjectPtr cloneObjectShared(const Object3D& src) {
+  if (src.type == ObjectType::Mesh) {
+    const auto& sm = static_cast<const Mesh&>(src);
+    auto nm = make<Mesh>(sm.geometry, sm.material);
+    nm->materials = sm.materials;
+    nm->name = sm.name;
+    nm->position.copy(sm.position);
+    nm->quaternion.copy(sm.quaternion);
+    nm->scale.copy(sm.scale);
+    nm->visible = sm.visible;
+    nm->castShadow = sm.castShadow;
+    nm->receiveShadow = sm.receiveShadow;
+    nm->frustumCulled = sm.frustumCulled;
+    nm->renderOrder = sm.renderOrder;
+    nm->userData = sm.userData;
+    return nm;
+  }
+  auto g = make<Group>();
+  g->name = src.name;
+  g->position.copy(src.position);
+  g->quaternion.copy(src.quaternion);
+  g->scale.copy(src.scale);
+  g->visible = src.visible;
+  g->castShadow = src.castShadow;
+  g->receiveShadow = src.receiveShadow;
+  g->frustumCulled = src.frustumCulled;
+  g->renderOrder = src.renderOrder;
+  g->userData = src.userData;
+  for (const ObjectPtr& ch : src.children) {
+    if (ch) g->add(cloneObjectShared(*ch));
+  }
+  return g;
+}
+
 struct AtlasPaneRect {
   double u0, v0, u1, v1;
   int kind;  // 1=residential, 2=bath, 3=stairwell, 4=entranceDoor
@@ -813,8 +866,12 @@ gltf::MaterialMaker makeLandmarkMaterialMaker(const std::shared_ptr<const gltf::
     }
 
     const bool isBlend = of.alphaMode == "BLEND";
+    const bool isMaskFoliage = isFoliageMaterialName(of.name) && (of.alphaMode == "MASK" || of.doubleSided);
     const bool hasEmissive = of.emissive[0] > 0.25 || of.emissive[1] > 0.25 || of.emissive[2] > 0.25 || of.emissiveTex >= 0;
-    const bool wantPbr = !isBlend && !hasEmissive && (of.normalTex >= 0 || of.roughTex >= 0 || of.roughness <= 0.96 || of.metallic > 0.05);
+    // Alpha-tested foliage cards keep a plain Lambert shader: full GGX PBR + double-sided card
+    // overdraw was collapsing WASM frame rate when looking close at hedges/shrubs while driving.
+    const bool wantPbr = !isBlend && !isMaskFoliage && !hasEmissive &&
+                         (of.normalTex >= 0 || of.roughTex >= 0 || of.roughness <= 0.96 || of.metallic > 0.05);
     const double roughness = std::clamp(of.roughness, 0.04, 1.0);
     // Match AssetModels / Blender convention: omit metallicFactor=1 fallback when no metallicRoughness texture exists.
     const double metallic = of.roughTex >= 0 ? std::clamp(of.metallic, 0.0, 1.0)
@@ -888,10 +945,14 @@ size_t estimateLandmarkBytes(Object3D& root, const std::shared_ptr<std::vector<T
     if (o.type != ObjectType::Mesh) return;
     const auto& mesh = static_cast<const Mesh&>(o);
     if (mesh.geometry && seenGeo.insert(mesh.geometry.get()).second) {
-      if (const AttrPtr p = mesh.geometry->position()) bytes += p->count() * 12u;
-      if (const AttrPtr n = mesh.geometry->normal()) bytes += n->count() * 12u;
-      if (const AttrPtr u = mesh.geometry->uv()) bytes += u->count() * 8u;
-      if (mesh.geometry->index) bytes += mesh.geometry->index->count() * 4u;
+      size_t gb = 0;
+      if (const AttrPtr p = mesh.geometry->position()) gb += p->count() * 12u;
+      if (const AttrPtr n = mesh.geometry->normal()) gb += n->count() * 12u;
+      if (const AttrPtr u = mesh.geometry->uv()) gb += u->count() * 8u;
+      if (mesh.geometry->index) gb += mesh.geometry->index->count() * 4u;
+      // Shared template geometry is counted once across all live clone slots.
+      const size_t refs = static_cast<size_t>(std::max<long>(1, mesh.geometry.use_count() - 1));
+      bytes += gb / refs;
     }
     if (mesh.material) {
       addTexBytes(mesh.material->map);
@@ -1411,10 +1472,56 @@ LandmarkRenderer::LandmarkRenderer() {
 LandmarkRenderer::~LandmarkRenderer() {
   *alive_ = false;
   if (maskState_) maskState_->boxes.clear();
+  pendingBodies_.clear();
+  pendingInstalls_.clear();
+  inflightUrls_.clear();
+  coverBatchActive_ = false;
+  for (BuildingSlot& slot : buildings_) {
+    slot.loading = false;
+    slot.pendingParse = false;
+    slot.coversPending = false;
+  }
   for (BuildingSlot& slot : buildings_) disposeBuilding(slot);
   for (DecalSlot& slot : decals_) disposeDecal(slot);
   buildings_.clear();
   decals_.clear();
+}
+
+double LandmarkRenderer::lookAheadMeters(double vx, double vz) {
+  const double speed = std::hypot(vx, vz);
+  if (speed <= 1.5) return 0.0;
+  return std::clamp(speed * 8.0, 120.0, 450.0);
+}
+
+double LandmarkRenderer::corridorDistance(double camX, double camZ, double px, double pz, double vx, double vz) {
+  const double speed = std::hypot(vx, vz);
+  if (speed <= 1e-6) return std::hypot(px - camX, pz - camZ);
+  const double la = std::max(1.0, lookAheadMeters(vx, vz));
+  const double dx = vx / speed, dz = vz / speed;
+  const double rx = px - camX, rz = pz - camZ;
+  const double t = std::clamp(rx * dx + rz * dz, 0.0, la);
+  const double cx = camX + dx * t, cz = camZ + dz * t;
+  return std::hypot(px - cx, pz - cz);
+}
+
+bool LandmarkRenderer::inPrefetchCorridor(double camX, double camZ, double px, double pz, double radius,
+                                          double radiusScale, double vx, double vz) {
+  const double effR = radius * std::clamp(radiusScale, 0.25, 2.0);
+  const double d = std::hypot(px - camX, pz - camZ);
+  if (d <= effR) return true;
+  const double la = lookAheadMeters(vx, vz);
+  if (la <= 0.0) return false;
+  if (d > effR + la) return false;
+  return corridorDistance(camX, camZ, px, pz, vx, vz) <= std::max(effR, radius);
+}
+
+double LandmarkRenderer::prefetchPriority(double camX, double camZ, double px, double pz, double radius,
+                                          double radiusScale, double vx, double vz, bool isTree) {
+  const double cd = corridorDistance(camX, camZ, px, pz, vx, vz);
+  const double d = std::hypot(px - camX, pz - camZ);
+  double score = cd + 0.08 * d;
+  if (isTree) score += 20000.0;
+  return score;
 }
 
 void LandmarkRenderer::setLayerVisible(bool on) {
@@ -1436,8 +1543,22 @@ bool LandmarkRenderer::setManifestJson(const std::string& json, const std::strin
   manifestAsked_ = true;
   manifestGen_++;
   inflightFetches_ = 0;
+  pendingBodies_.clear();
+  pendingInstalls_.clear();
+  inflightUrls_.clear();
+  templateCache_.clear();
+  persistentTemplates_.clear();
+  coverBatchActive_ = false;
+  parsesThisFrame_ = 0;
+  parseCooldownFrames_ = 0;
+  maskedTileRev_.clear();
 
   // Release any previous buildings/decals and mark masks dirty for the next update()
+  for (BuildingSlot& slot : buildings_) {
+    slot.loading = false;
+    slot.pendingParse = false;
+    slot.coversPending = false;
+  }
   for (BuildingSlot& slot : buildings_) disposeBuilding(slot);
   for (DecalSlot& slot : decals_) disposeDecal(slot);
   buildings_.clear();
@@ -1451,12 +1572,14 @@ bool LandmarkRenderer::setManifestJson(const std::string& json, const std::strin
   collisionRev_++;
   manifestLoaded_ = false;
   masksDirty_ = true;
+  masksDirtyAll_ = true;
 
   if (!baseUrl.empty()) baseUrl_ = ensureTrailingSlash(baseUrl);
   else baseUrl_ = plat::locationBase() + "game_assets/";
 
   if (!parseManifest(json)) return false;
   manifestLoaded_ = true;
+  lastSyncTileCount_ = static_cast<size_t>(-1);
   return true;
 }
 
@@ -1661,17 +1784,53 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
           }
         }
       }
-      // Optional 3D vertical-bounded collision boxes (world XZ; minY/maxY world Y or relative to landmark baseY when relativeY=true)
+      // Optional 3D vertical-bounded collision boxes (world XZ or rotated OBB; minY/maxY world Y or baseY-relative when relativeY=true)
       for (const char* key : {"collisionBoxes", "colliders"}) {
         if (const Json& cbs = item.at(key); cbs.isArray()) {
           for (const Json& cbox : cbs.array) {
+            if (!cbox.isObject()) continue;
             LandmarkMaskBox cb;
-            if (!parseBox(cbox, cb)) continue;
-            if (cbox.isObject()) {
-              const Json& ry = cbox.at("relativeY");
-              const Json& rb = cbox.at("relativeToBase");
-              cb.relativeY = (ry.isBool() && ry.boolean) || (rb.isBool() && rb.boolean);
+            const Json& jCx = cbox.at("cx");
+            const Json& jCz = cbox.at("cz");
+            const Json& jLen = cbox.at("length");
+            const Json& jWid = cbox.at("width");
+            if (jCx.isNumber() && jCz.isNumber() && jLen.isNumber() && jWid.isNumber() &&
+                std::isfinite(jCx.number) && std::isfinite(jCz.number) &&
+                std::isfinite(jLen.number) && std::isfinite(jWid.number) &&
+                jLen.number > 0.0 && jWid.number > 0.0) {
+              cb.isObb = true;
+              cb.obbCx = jCx.number;
+              cb.obbCz = jCz.number;
+              cb.obbHalfL = 0.5 * jLen.number;
+              cb.obbHalfW = 0.5 * jWid.number;
+              const Json& jYaw = cbox.at("yawDeg");
+              cb.obbYawDeg = (jYaw.isNumber() && std::isfinite(jYaw.number)) ? jYaw.number : 0.0;
+              const double rad = cb.obbYawDeg * DEG_TO_RAD;
+              const double ca = std::abs(std::cos(rad)), sa = std::abs(std::sin(rad));
+              const double rx = cb.obbHalfL * ca + cb.obbHalfW * sa;
+              const double rz = cb.obbHalfL * sa + cb.obbHalfW * ca;
+              cb.minX = cb.obbCx - rx;
+              cb.maxX = cb.obbCx + rx;
+              cb.minZ = cb.obbCz - rz;
+              cb.maxZ = cb.obbCz + rz;
+              const Json& y0 = cbox.at("minY");
+              const Json& y1 = cbox.at("maxY");
+              if (y0.isNumber() && std::isfinite(y0.number)) {
+                cb.hasY = true;
+                cb.minY = y0.number;
+              }
+              if (y1.isNumber() && std::isfinite(y1.number)) {
+                cb.hasY = true;
+                cb.maxY = y1.number;
+              }
+              if (cb.hasY && cb.minY > cb.maxY) std::swap(cb.minY, cb.maxY);
+              if (!cb.valid()) continue;
+            } else if (!parseBox(cbox, cb)) {
+              continue;
             }
+            const Json& ry = cbox.at("relativeY");
+            const Json& rb = cbox.at("relativeToBase");
+            cb.relativeY = (ry.isBool() && ry.boolean) || (rb.isBool() && rb.boolean);
             b.collisionBoxes.push_back(cb);
           }
         }
@@ -1823,6 +1982,9 @@ bool LandmarkRenderer::parseManifest(const std::string& json) {
     slot.def = def;
     decals_.push_back(std::move(slot));
   }
+  for (BuildingSlot& slot : buildings_) {
+    slot.isTree = isTreeGlbPath(slot.def.glb);
+  }
   return true;
 }
 
@@ -1895,15 +2057,18 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
     if (o.type != ObjectType::Mesh) return;
     auto& mesh = static_cast<Mesh&>(o);
     if (hub && mesh.material) {
-      std::string lo = mesh.material->name;
-      std::transform(lo.begin(), lo.end(), lo.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      const std::string lo = lowerMatAscii(mesh.material->name);
       if (lo.find("dfi") != std::string::npos) {
         mesh.visible = false;
         return;
       }
     }
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    const bool foliage = mesh.material && isFoliageMaterialName(mesh.material->name) &&
+                         (mesh.material->alphaTest > 0.0 || mesh.material->side == Side::Double);
+    // Alpha-tested double-sided foliage cards cripple the shadow depth pass with per-fragment
+    // discard overdraw and self-shadow PCF; match tree/shrub LOD shadow discipline instead.
+    mesh.castShadow = !foliage;
+    mesh.receiveShadow = !foliage && !(mesh.material && mesh.material->transparent);
     mesh.frustumCulled = true;
     if (mesh.material && mesh.geometry && winInfoMats->count(mesh.material.get())) {
       populateLandmarkWindowInfo(*mesh.geometry);
@@ -1971,15 +2136,207 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
   slot.loaded = true;
   slot.placed = false;
   slot.failed = false;
+  slot.pendingParse = false;
   drivableDirty_ = true;
   collisionRev_++;
   group->add(root);
   return true;
 }
 
+std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::lookupTemplate(const std::string& key) {
+  if (const auto pit = persistentTemplates_.find(key); pit != persistentTemplates_.end()) return pit->second;
+  const auto it = templateCache_.find(key);
+  if (it == templateCache_.end()) return nullptr;
+  return it->second.lock();
+}
+
+std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::buildTemplateFromGlb(
+    const std::string& templateKey, const Bytes& bytes, const LandmarkBuildingDef& seedDef) {
+  if (auto existing = lookupTemplate(templateKey)) return existing;
+  if (!gltf::isGlb(bytes)) return nullptr;
+  auto model = std::make_shared<gltf::Model>();
+  if (!gltf::parseGlb(bytes, *model)) return nullptr;
+
+  auto maps = std::make_shared<std::vector<TexturePtr>>(model->images.size());
+  auto winInfoMats = std::make_shared<std::unordered_set<const Material*>>();
+  const double buildingSeed = hashBuildingSeed(seedDef);
+  ObjectPtr built = gltf::buildObject(
+      *model, makeLandmarkMaterialMaker(model, maps, sharedTextures_, uNight_, uSkyZenith_, uSkyHorizon_, buildingSeed, winInfoMats));
+  if (!built) return nullptr;
+
+  auto tmpl = std::make_shared<TemplateData>();
+  tmpl->key = templateKey;
+  tmpl->pbrMaps = maps;
+  tmpl->localBox = model->box;
+
+  bool anyFoliage = false;
+  const bool hub = !seedDef.clearStops.empty() || !seedDef.stopMasks.empty();
+  built->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    auto& mesh = static_cast<Mesh&>(o);
+    if (hub && mesh.material) {
+      if (lowerMatAscii(mesh.material->name).find("dfi") != std::string::npos) {
+        mesh.visible = false;
+        return;
+      }
+    }
+    const bool foliage = mesh.material && isFoliageMaterialName(mesh.material->name) &&
+                         (mesh.material->alphaTest > 0.0 || mesh.material->side == Side::Double);
+    if (foliage) anyFoliage = true;
+    mesh.castShadow = !foliage;
+    mesh.receiveShadow = !foliage && !(mesh.material && mesh.material->transparent);
+    mesh.frustumCulled = true;
+    if (mesh.material && mesh.geometry && winInfoMats->count(mesh.material.get())) {
+      populateLandmarkWindowInfo(*mesh.geometry);
+    }
+    if (mesh.material) {
+      for (const TexturePtr& t : {mesh.material->map, mesh.material->emissiveMap, mesh.material->alphaMap}) {
+        if (t) {
+          t->anisotropy = 4;
+          t->releaseSourceAfterUpload = true;
+        }
+      }
+    }
+  });
+  tmpl->isFoliageHeavy = anyFoliage;
+  auto protoRoot = make<Group>();
+  protoRoot->name = "landmark-template";
+  protoRoot->add(built);
+  protoRoot->updateMatrixWorld(true);
+  tmpl->prototype = protoRoot;
+
+  auto deckSurfFromName = [](const std::string& raw) -> int {
+    const std::string lo = lowerMatAscii(raw);
+    if (lo.find("asphalt") != std::string::npos || lo.find("tarmac") != std::string::npos) return 0;
+    if (lo.find("paving") != std::string::npos || lo.find("pflaster") != std::string::npos ||
+        lo.find("paver") != std::string::npos || lo.find("pav") != std::string::npos)
+      return 2;
+    if (lo.find("concrete") != std::string::npos || lo.find("beton") != std::string::npos) return 1;
+    return 1;
+  };
+  for (const gltf::Primitive& pr : model->prims) {
+    const size_t nv = pr.pos.size() / 3;
+    if (pr.drivableTag) {
+      int surf = 1;
+      if (pr.material >= 0 && static_cast<size_t>(pr.material) < model->materials.size()) {
+        surf = deckSurfFromName(model->materials[static_cast<size_t>(pr.material)].name);
+      }
+      for (size_t k = 0; k + 2 < pr.index.size(); k += 3) {
+        const uint32_t i0 = pr.index[k], i1 = pr.index[k + 1], i2 = pr.index[k + 2];
+        if (i0 >= nv || i1 >= nv || i2 >= nv) continue;
+        tmpl->drivableTris.push_back(LandmarkDrivableTri{
+            pr.pos[i0 * 3], pr.pos[i0 * 3 + 1], pr.pos[i0 * 3 + 2],
+            pr.pos[i1 * 3], pr.pos[i1 * 3 + 1], pr.pos[i1 * 3 + 2],
+            pr.pos[i2 * 3], pr.pos[i2 * 3 + 1], pr.pos[i2 * 3 + 2],
+            surf,
+        });
+      }
+    }
+    if (pr.colliderTag && nv > 0) {
+      double x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18, z0 = 1e18, z1 = -1e18;
+      for (size_t i = 0; i < nv; i++) {
+        const double x = pr.pos[i * 3], y = pr.pos[i * 3 + 1], z = pr.pos[i * 3 + 2];
+        x0 = std::min(x0, x); x1 = std::max(x1, x);
+        y0 = std::min(y0, y); y1 = std::max(y1, y);
+        z0 = std::min(z0, z); z1 = std::max(z1, z);
+      }
+      LandmarkMaskBox cb;
+      cb.minX = x0; cb.maxX = x1; cb.minZ = z0; cb.maxZ = z1;
+      cb.hasY = true; cb.minY = y0; cb.maxY = y1;
+      if (cb.valid()) tmpl->colliderBoxes.push_back(cb);
+    }
+  }
+  tmpl->baseBytes = estimateLandmarkBytes(*tmpl->prototype, maps, *model);
+  if (maps && !maps->empty()) {
+    // Only count images when not covered by already-created PBR textures or sharedTexture cache.
+    for (const gltf::Image& img : model->images) {
+      if (img.bytes.empty()) continue;
+      int w = 0, h = 0;
+      if (gltf::imageSize(img.bytes, w, h)) {
+        tmpl->imageFallbackBytes += static_cast<size_t>(w) * static_cast<size_t>(h) * 4u * 4u / 3u;
+      }
+    }
+  }
+  templateCache_[templateKey] = tmpl;
+  if (templateKey.rfind("tree:", 0) == 0 && persistentTemplates_.size() < 16) persistentTemplates_[templateKey] = tmpl;
+  return tmpl;
+}
+
+bool LandmarkRenderer::installSlotFromTemplate(BuildingSlot& slot, const std::shared_ptr<const TemplateData>& tmpl) {
+  if (!tmpl || !tmpl->prototype) return false;
+  auto root = make<Group>();
+  root->name = "landmark:" + slot.def.id;
+  root->visible = false;
+  for (const ObjectPtr& ch : tmpl->prototype->children) {
+    if (ch) root->add(cloneObjectShared(*ch));
+  }
+  disposeBuilding(slot);
+  slot.node = root;
+  slot.pbrMaps = tmpl->pbrMaps;
+  slot.localBox = tmpl->localBox;
+  slot.glbDrivableTris = tmpl->drivableTris;
+  slot.glbColliderBoxes = tmpl->colliderBoxes;
+  slot.tmpl = tmpl;
+  // Estimate this clone's incremental footprint: geometry/textures are shared via templates so count metadata only.
+  size_t cloneBytes = 0;
+  root->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    const auto& mesh = static_cast<const Mesh&>(o);
+    if (mesh.geometry) {
+      cloneBytes += 256u;
+      const long refs = std::max<long>(1, mesh.geometry.use_count() - 1);
+      if (refs == 1) {
+        if (const AttrPtr p = mesh.geometry->position()) cloneBytes += p->count() * 12u;
+        if (const AttrPtr n = mesh.geometry->normal()) cloneBytes += n->count() * 12u;
+        if (const AttrPtr u = mesh.geometry->uv()) cloneBytes += u->count() * 8u;
+        if (mesh.geometry->index) cloneBytes += mesh.geometry->index->count() * 4u;
+      }
+    }
+    if (mesh.material) {
+      auto addT = [&](const TexturePtr& t) {
+        if (!t) return;
+        const long refs = std::max<long>(1, t.use_count() - 1);
+        if (refs == 1) {
+          if (t->width > 0 && t->height > 0) cloneBytes += static_cast<size_t>(t->width) * static_cast<size_t>(t->height) * 4u * 4u / 3u;
+          else cloneBytes += 512u * 512u * 4u;
+        }
+      };
+      addT(mesh.material->map);
+      addT(mesh.material->emissiveMap);
+      addT(mesh.material->alphaMap);
+    }
+  });
+  slot.estimatedBytes = std::max<size_t>(cloneBytes, 32u * 1024u);
+  slot.lastUsedTick = ++lruClock_;
+  slot.loaded = true;
+  slot.placed = false;
+  slot.failed = false;
+  slot.pendingParse = false;
+  drivableDirty_ = true;
+  collisionRev_++;
+  group->add(root);
+  return true;
+}
+
+void LandmarkRenderer::cancelPendingSlot(size_t index) {
+  for (auto it = pendingBodies_.begin(); it != pendingBodies_.end();) {
+    auto& w = it->waiters;
+    w.erase(std::remove(w.begin(), w.end(), index), w.end());
+    if (w.empty() && !it->tmpl) it = pendingBodies_.erase(it);
+    else ++it;
+  }
+  for (auto it = pendingInstalls_.begin(); it != pendingInstalls_.end();) {
+    if (it->index == index) it = pendingInstalls_.erase(it);
+    else ++it;
+  }
+  if (index < buildings_.size()) buildings_[index].pendingParse = false;
+}
+
 bool LandmarkRenderer::registerBuildingGlb(const std::string& id, const Bytes& glb, TileManager* tiles) {
-  for (BuildingSlot& slot : buildings_) {
+  for (size_t idx = 0; idx < buildings_.size(); idx++) {
+    BuildingSlot& slot = buildings_[idx];
     if (slot.def.id != id) continue;
+    cancelPendingSlot(idx);
     slot.loading = false;
     if (!buildSlotFromGlb(slot, glb)) {
       slot.failed = true;
@@ -1991,6 +2348,13 @@ bool LandmarkRenderer::registerBuildingGlb(const std::string& id, const Bytes& g
     return true;
   }
   return false;
+}
+
+std::string LandmarkRenderer::canonicalTemplateKey(const BuildingSlot& slot) const {
+  if (!slot.isTree) return slot.def.glb;
+  const size_t slash = slot.def.glb.find_last_of("/\\");
+  const std::string base = slash == std::string::npos ? slot.def.glb : slot.def.glb.substr(slash + 1);
+  return "tree:" + base;
 }
 
 Task<void> LandmarkRenderer::fetchBuildingAsync(size_t index, std::string url, std::string rawGlb, uint64_t gen) {
@@ -2014,13 +2378,275 @@ Task<void> LandmarkRenderer::fetchBuildingAsync(size_t index, std::string url, s
 #endif
   inflightFetches_ = std::max(0, inflightFetches_ - 1);
   if (index >= buildings_.size()) co_return;
-  BuildingSlot& slot = buildings_[index];
-  slot.loading = false;
-  if (!lastActive_) co_return;
-  if (bytes.empty() || !buildSlotFromGlb(slot, bytes)) {
-    slot.failed = true;
+  if (gen != manifestGen_ || !lastActive_) {
+    auto it = inflightUrls_.find(url);
+    if (it != inflightUrls_.end()) {
+      for (size_t wi : it->second.waiters) {
+        if (wi < buildings_.size()) {
+          buildings_[wi].loading = false;
+          buildings_[wi].pendingParse = false;
+        }
+      }
+      if (it != inflightUrls_.end()) inflightUrls_.erase(it);
+    } else if (index < buildings_.size()) {
+      buildings_[index].loading = false;
+    }
     co_return;
   }
+  // Collect all slot indices waiting on this same URL (shared tree GLB dedup).
+  std::vector<size_t> waiters;
+  if (auto it = inflightUrls_.find(url); it != inflightUrls_.end()) {
+    waiters = std::move(it->second.waiters);
+    inflightUrls_.erase(it);
+  }
+  if (std::find(waiters.begin(), waiters.end(), index) == waiters.end()) waiters.push_back(index);
+  for (size_t wi : waiters) {
+    if (wi < buildings_.size()) {
+      buildings_[wi].loading = false;
+      buildings_[wi].pendingParse = true;
+    }
+  }
+  if (bytes.empty()) {
+    for (size_t wi : waiters) {
+      if (wi < buildings_.size()) {
+        buildings_[wi].pendingParse = false;
+        buildings_[wi].failed = true;
+      }
+    }
+    co_return;
+  }
+  // Interactive driving: NEVER parse synchronously in the fetch coroutine; enqueue raw bytes
+  // so update() parses at most maxParsesPerFrame_ within the frame time budget.
+  if (interactive_) {
+    PendingBody pb;
+    pb.bytes = std::move(bytes);
+    // Fixed manifest trees (e.g. 1,936 entries sharing 5 GLB files) share one template key; unique
+    // custom buildings remain keyed by their exact slot GLB.  This guarantees shared tree GLBs are
+    // parsed once and keep their template alive while any tree instance is loaded.
+    const BuildingSlot& first = buildings_[waiters.front()];
+    pb.glbKey = canonicalTemplateKey(first);
+    pb.waiters = std::move(waiters);
+    pb.gen = gen;
+    pb.isTree = first.isTree;
+    pb.px = first.def.x;
+    pb.pz = first.def.z;
+    pb.radius = first.def.radius;
+    // Keep pending raw-body count and total raw bytes strictly bounded even under a fast 8+ MiB/s
+    // network burst: drop the far-back queued body rather than letting WASM memory grow unbounded.
+    constexpr size_t MAX_PENDING_BODY_BYTES = 128ull * 1024ull * 1024ull;
+    size_t pendingBytes = pb.bytes.size();
+    for (const PendingBody& other : pendingBodies_) pendingBytes += other.bytes.size();
+    while (!pendingBodies_.empty() &&
+           (pendingBodies_.size() >= MAX_PENDING_BODIES || pendingBytes > MAX_PENDING_BODY_BYTES)) {
+      // Remove the farthest body from the player (use the first waiter's placement); its slots
+      // reset to unloaded so they can be refetched later if still near.
+      size_t worst = 0;
+      double worstDist = -1.0;
+      for (size_t k = 0; k < pendingBodies_.size(); k++) {
+        const PendingBody& cand = pendingBodies_[k];
+        const double d = std::hypot(cand.px - pb.px, cand.pz - pb.pz);
+        if (d > worstDist) { worstDist = d; worst = k; }
+      }
+      const PendingBody& drop = pendingBodies_[worst];
+      pendingBytes -= drop.bytes.size();
+      for (size_t wi : drop.waiters) {
+        if (wi < buildings_.size()) {
+          buildings_[wi].pendingParse = false;
+          buildings_[wi].loading = false;
+        }
+      }
+      pendingBodies_.erase(pendingBodies_.begin() + static_cast<long>(worst));
+    }
+    pendingBodies_.push_back(std::move(pb));
+    co_return;
+  }
+  // Settle/QA mode: parse once and install immediately on every waiter slot (deduped via template cache).
+  for (size_t wi : waiters) {
+    if (wi >= buildings_.size()) continue;
+    BuildingSlot& slot = buildings_[wi];
+    if (!slot.loaded && !slot.failed) {
+      const std::string tkey = canonicalTemplateKey(slot);
+      auto tmpl = buildTemplateFromGlb(tkey, bytes, slot.def);
+      if (!tmpl || !installSlotFromTemplate(slot, tmpl)) buildSlotFromGlb(slot, bytes);
+    }
+    if (!slot.loaded) slot.failed = true;
+  }
+}
+
+void LandmarkRenderer::drainPendingStreaming(double camX, double camZ, TileManager& tiles, double rScale,
+                                             double vx, double vz, bool budgeted, double frameStartMs,
+                                             double& spentMs, size_t& parsesThisFrame) {
+  (void)tiles;
+  (void)rScale;
+  parsesThisFrame = 0;
+  if (!budgeted) {
+    // Settle mode: drain everything synchronously, preserving offline QA behavior.
+    for (auto& pb : pendingBodies_) {
+      if (pb.gen != manifestGen_) continue;
+      for (size_t wi : pb.waiters) {
+        if (wi >= buildings_.size()) continue;
+        BuildingSlot& slot = buildings_[wi];
+        slot.pendingParse = false;
+        if (slot.loading || slot.loaded || slot.failed) continue;
+        if (!buildSlotFromGlb(slot, pb.bytes)) slot.failed = true;
+      }
+    }
+    pendingBodies_.clear();
+    for (auto& pi : pendingInstalls_) {
+      if (pi.gen != manifestGen_) continue;
+      if (pi.index >= buildings_.size()) continue;
+      BuildingSlot& slot = buildings_[pi.index];
+      slot.pendingParse = false;
+      if (slot.loading || slot.loaded || slot.failed) continue;
+      if (!installSlotFromTemplate(slot, pi.tmpl)) slot.failed = true;
+    }
+    pendingInstalls_.clear();
+    (void)camX; (void)camZ; (void)vx; (void)vz; (void)frameStartMs; (void)spentMs;
+    return;
+  }
+
+  auto prioritized = [&](double px, double pz, double radius, bool isTree) {
+    return prefetchPriority(camX, camZ, px, pz, radius, rScale, vx, vz, isTree);
+  };
+  size_t rawParses = 0;
+  // Highest-priority queued template clones (shared trees/props) perform NO raw GLB parse; they
+  // only shallow-clone the already-parsed template, so up to MAX_CLONES_PER_FRAME are installed
+  // per frame within the wall-clock budget. Raw GLB parses below remain strictly 1/frame.
+  constexpr size_t MAX_CLONES_PER_FRAME = 12;
+  size_t clonesThisFrame = 0;
+  while (!pendingInstalls_.empty()) {
+    if (clonesThisFrame >= MAX_CLONES_PER_FRAME) break;
+    if (plat::nowMs() - frameStartMs >= frameBudgetMs_) break;
+    size_t best = pendingInstalls_.size();
+    double bestScore = 1e30;
+    for (size_t k = 0; k < pendingInstalls_.size(); k++) {
+      const PendingInstall& pi = pendingInstalls_[k];
+      const double sc = prioritized(pi.px, pi.pz, pi.radius, pi.isTree);
+      if (sc < bestScore) { bestScore = sc; best = k; }
+    }
+    if (best >= pendingInstalls_.size()) break;
+    PendingInstall pi = std::move(pendingInstalls_[best]);
+    pendingInstalls_.erase(pendingInstalls_.begin() + static_cast<long>(best));
+    if (pi.gen != manifestGen_ || pi.index >= buildings_.size()) continue;
+    BuildingSlot& slot = buildings_[pi.index];
+    slot.pendingParse = false;
+    if (slot.loading || slot.loaded || slot.failed) continue;
+    const double d = std::hypot(slot.def.x - camX, slot.def.z - camZ);
+    const double effR = slot.def.radius * rScale;
+    if (d > effR * 1.5 && !inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz)) continue;
+    const double t0 = plat::nowMs();
+    if (!installSlotFromTemplate(slot, pi.tmpl)) slot.failed = true;
+    spentMs += plat::nowMs() - t0;
+    clonesThisFrame++;
+  }
+
+  // Raw GLB bodies awaiting parse: pick best priority slot, parse once into a shared template.
+  if (parseCooldownFrames_ > 0) parseCooldownFrames_--;
+  while (!pendingBodies_.empty()) {
+    if (rawParses >= maxParsesPerFrame_) break;
+    if (parseCooldownFrames_ > 0) break;
+    if (plat::nowMs() - frameStartMs >= frameBudgetMs_) break;
+    size_t best = pendingBodies_.size();
+    double bestScore = 1e30;
+    for (size_t k = 0; k < pendingBodies_.size(); k++) {
+      const PendingBody& pb = pendingBodies_[k];
+      const double sc = prioritized(pb.px, pb.pz, pb.radius, pb.isTree);
+      if (sc < bestScore) { bestScore = sc; best = k; }
+    }
+    if (best >= pendingBodies_.size()) break;
+    PendingBody pb = std::move(pendingBodies_[best]);
+    pendingBodies_.erase(pendingBodies_.begin() + static_cast<long>(best));
+    if (pb.gen != manifestGen_) continue;
+    // Filter waiters still active and in range; remove far ones to avoid wasted parse work.
+    std::vector<size_t> activeWaiters;
+    for (size_t wi : pb.waiters) {
+      if (wi >= buildings_.size()) continue;
+      BuildingSlot& slot = buildings_[wi];
+      if (slot.loaded || slot.failed) { slot.pendingParse = false; continue; }
+      const double d = std::hypot(slot.def.x - camX, slot.def.z - camZ);
+      const double effR = slot.def.radius * rScale;
+      if (d > effR * 1.5 && !inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz)) {
+        slot.pendingParse = false;
+        slot.loading = false;
+        continue;
+      }
+      activeWaiters.push_back(wi);
+    }
+    if (activeWaiters.empty()) continue;
+    const double t0 = plat::nowMs();
+    // Check template cache first: already-parsed shared GLB only needs cheap clone installs.
+    const std::string tkey = canonicalTemplateKey(buildings_[activeWaiters.front()]);
+    auto tmpl = lookupTemplate(tkey);
+    if (!tmpl) {
+      tmpl = buildTemplateFromGlb(tkey, pb.bytes, buildings_[activeWaiters.front()].def);
+    }
+    const double parseMs = plat::nowMs() - t0;
+    spentMs += parseMs;
+    rawParses++;
+    if (parseMs > frameBudgetMs_) {
+      // Space out the next raw GLB parse proportionally to how far over budget this one ran.
+      const double overFrames = std::ceil(parseMs / std::max(0.5, frameBudgetMs_));
+      parseCooldownFrames_ = std::max(parseCooldownFrames_, static_cast<size_t>(std::clamp(overFrames, 1.0, 24.0)));
+    }
+    if (!tmpl) {
+      for (size_t wi : activeWaiters) {
+        buildings_[wi].pendingParse = false;
+        buildings_[wi].failed = true;
+      }
+      continue;
+    }
+    // Install first waiter immediately (already paid the parse cost), queue additional waiters as cheap installs.
+    bool firstInstalled = false;
+    for (size_t wi : activeWaiters) {
+      BuildingSlot& slot = buildings_[wi];
+      if (slot.loaded || slot.failed) { slot.pendingParse = false; continue; }
+      if (!firstInstalled) {
+        if (!installSlotFromTemplate(slot, tmpl)) slot.failed = true;
+        firstInstalled = true;
+        slot.pendingParse = false;
+      } else {
+        PendingInstall pi;
+        pi.index = wi;
+        pi.gen = pb.gen;
+        pi.isTree = slot.isTree;
+        pi.px = slot.def.x;
+        pi.pz = slot.def.z;
+        pi.radius = slot.def.radius;
+        pi.tmpl = tmpl;
+        pendingInstalls_.push_back(std::move(pi));
+      }
+    }
+  }
+  parsesThisFrame = rawParses + clonesThisFrame;
+}
+
+bool LandmarkRenderer::slotTouchesGround(const BuildingSlot& slot) const {
+  if (!maskState_) return false;
+  if (!slot.def.groundMasks.empty()) {
+    for (const LandmarkMaskBox& gb : slot.def.groundMasks)
+      if (gb.valid()) return true;
+  } else if (slot.def.groundMask.valid()) {
+    return true;
+  }
+  if (maskState_->groundBoxes.empty()) return false;
+  double x0 = slot.def.x - slot.def.radius, x1 = slot.def.x + slot.def.radius;
+  double z0 = slot.def.z - slot.def.radius, z1 = slot.def.z + slot.def.radius;
+  if (slot.def.mask.valid()) {
+    x0 = slot.def.mask.minX; x1 = slot.def.mask.maxX;
+    z0 = slot.def.mask.minZ; z1 = slot.def.mask.maxZ;
+  } else if (!slot.def.masks.empty()) {
+    x0 = 1e30; x1 = -1e30; z0 = 1e30; z1 = -1e30;
+    for (const LandmarkMaskBox& mb : slot.def.masks) {
+      if (!mb.valid()) continue;
+      x0 = std::min(x0, mb.minX); x1 = std::max(x1, mb.maxX);
+      z0 = std::min(z0, mb.minZ); z1 = std::max(z1, mb.maxZ);
+    }
+    if (x0 > x1) { x0 = slot.def.x - slot.def.radius; x1 = slot.def.x + slot.def.radius; z0 = slot.def.z - slot.def.radius; z1 = slot.def.z + slot.def.radius; }
+  }
+  for (const LandmarkMaskBox& gb : maskState_->groundBoxes) {
+    if (gb.valid() && gb.overlaps(x0, z0, x1, z1)) return true;
+  }
+  return false;
 }
 
 bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) {
@@ -2086,13 +2712,14 @@ bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) 
   slot.placedBaseY = groundY + d.yOffset;
   const bool newlyPlaced = !slot.placed;
   slot.placed = true;
+  const bool touchesGround = slotTouchesGround(slot);
   if (newlyPlaced) {
     masksDirty_ = true;
     drivableDirty_ = true;
     collisionRev_++;
   }
   if (posChanged) {
-    groundSurfacesDirty_ = true;
+    if (touchesGround) groundSurfacesDirty_ = true;
     drivableDirty_ = true;
     collisionRev_++;
   }
@@ -2102,6 +2729,7 @@ bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) 
 void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
   std::vector<GeometryPtr> geos;
   std::vector<TexturePtr> texs;
+  slot.tmpl.reset();
   if (slot.node) {
     group->remove(slot.node);
     collectLandmarkResources(*slot.node, slot.pbrMaps, geos, texs);
@@ -2111,6 +2739,9 @@ void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
   slot.glbDrivableTris.clear();
   slot.glbColliderBoxes.clear();
   slot.placedBaseY = 0.0;
+  slot.covers.clear();
+  slot.coversOf = {};
+  slot.coversPending = false;
   for (GeometryPtr& g : geos) {
     if (g && g.use_count() == 1) g->dispose();
   }
@@ -2120,9 +2751,10 @@ void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
   if (slot.estimatedBytes > 0) slot.lastEstimatedBytes = slot.estimatedBytes;
   slot.estimatedBytes = 0;
   slot.loaded = false;
+  slot.pendingParse = false;
   if (slot.placed) {
     masksDirty_ = true;
-    groundSurfacesDirty_ = true;
+    if (slotTouchesGround(slot)) groundSurfacesDirty_ = true;
     drivableDirty_ = true;
     collisionRev_++;
   }
@@ -2139,36 +2771,50 @@ void LandmarkRenderer::disposeDecal(DecalSlot& slot) {
 }
 
 void LandmarkRenderer::evictExcess(double camX, double camZ) {
-  auto measure = [&]() -> std::pair<size_t, size_t> {
-    size_t count = 0, bytes = 0;
-    for (const BuildingSlot& s : buildings_) {
-      if (s.loaded) {
-        count++;
-        bytes += s.estimatedBytes;
-      }
+  size_t loadedCount = 0, totalBytes = 0;
+  for (const BuildingSlot& s : buildings_) {
+    if (s.loaded) {
+      loadedCount++;
+      totalBytes += s.estimatedBytes;
     }
-    return {count, bytes};
-  };
+  }
+  if (loadedCount <= maxActive_ && totalBytes <= maxBytes_) return;
+  // Hysteresis: when over budget, evict down to ~87.5% of the cap so the next few loads do not
+  // immediately trigger another eviction/re-download cycle (prevents LRU thrash on WASM).
+  const size_t hysteresis = std::max<size_t>(1, maxActive_ / EVICT_HYSTERESIS_DIV);
+  const size_t targetCount = maxActive_ > hysteresis ? maxActive_ - hysteresis : 1;
+  const size_t byteHysteresis = maxBytes_ / EVICT_HYSTERESIS_DIV;
+  const size_t targetBytes = maxBytes_ > byteHysteresis ? maxBytes_ - byteHysteresis : 0;
 
-  auto [loadedCount, totalBytes] = measure();
-  while (loadedCount > maxActive_ || (totalBytes > maxBytes_ && loadedCount > 1)) {
-    size_t victim = buildings_.size();
-    uint64_t oldestTick = UINT64_MAX;
-    double farthestDist = -1.0;
-    for (size_t i = 0; i < buildings_.size(); i++) {
-      const BuildingSlot& s = buildings_[i];
-      if (!s.loaded) continue;
-      const double dist = std::hypot(s.def.x - camX, s.def.z - camZ);
-      // Evict farthest landmarks first (breaking ties by oldest LRU tick) so the hero building right in front of the player is never evicted.
-      if (dist > farthestDist + 1.0 || (std::abs(dist - farthestDist) <= 1.0 && s.lastUsedTick < oldestTick)) {
-        oldestTick = s.lastUsedTick;
-        farthestDist = dist;
-        victim = i;
-      }
-    }
-    if (victim >= buildings_.size()) break;
-    disposeBuilding(buildings_[victim]);
-    std::tie(loadedCount, totalBytes) = measure();
+  // Single pass collect + sort by eviction score (O(K log K) instead of repeated O(N) rescans).
+  // Recently-used landmarks get a recency bonus so turning around does not immediately evict and
+  // re-download buildings just passed; custom buildings always outrank trees.
+  struct Victim { double score; size_t index; };
+  std::vector<Victim> victims;
+  victims.reserve(loadedCount);
+  for (size_t i = 0; i < buildings_.size(); i++) {
+    const BuildingSlot& s = buildings_[i];
+    if (!s.loaded) continue;
+    const double dist = std::hypot(s.def.x - camX, s.def.z - camZ);
+    const double age = static_cast<double>(lruClock_ >= s.lastUsedTick ? lruClock_ - s.lastUsedTick : 0);
+    const double recencyBonus = 220.0 * std::exp(-age / 140.0);  // ~140 updates (~2-3 s driving) decay
+    double score = dist - recencyBonus;
+    if (s.isTree) score += 100000.0;
+    victims.push_back({score, i});
+  }
+  std::sort(victims.begin(), victims.end(), [](const Victim& a, const Victim& b) { return a.score > b.score; });
+  for (const Victim& v : victims) {
+    if (loadedCount <= targetCount && (totalBytes <= targetBytes || loadedCount <= 1)) break;
+    if (loadedCount <= 1) break;
+    BuildingSlot& slot = buildings_[v.index];
+    if (!slot.loaded) continue;
+    // Never sacrifice a custom building below the active-slot cap when lightweight shared-GLB
+    // trees pushed the total past the cap (trees are always evicted first). Byte-cap overflow
+    // still evicts custom buildings as needed.
+    if (!slot.isTree && loadedCount <= maxActive_ && totalBytes <= maxBytes_) break;
+    totalBytes -= std::min(totalBytes, slot.estimatedBytes);
+    loadedCount--;
+    disposeBuilding(slot);
   }
 }
 
@@ -2197,6 +2843,10 @@ void LandmarkRenderer::updateDecals(double camX, double camZ, TileManager& tiles
 }
 
 void LandmarkRenderer::unmaskAll(TileManager& tiles) {
+  if (coverBatchActive_) {
+    coverBatchActive_ = false;
+    for (BuildingSlot& s : buildings_) s.coversPending = false;
+  }
   const std::vector<LandmarkSignMask> oldSignBoxes = maskState_ ? maskState_->signBoxes : std::vector<LandmarkSignMask>{};
   if (maskState_) {
     maskState_->boxes.clear();
@@ -2222,6 +2872,7 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     }
   }
   maskedTiles_.clear();
+  maskedTileRev_.clear();
 
   if (props_) {
     props_->treeSkip = {};
@@ -2262,6 +2913,7 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     }
   }
   groundSurfaces_.clear();
+  groundSurfacesBuilt_ = false;
   drivableDeckSurfaces_.clear();
   drivableDeckTriCount_ = 0;
   groundSurfacesDirty_ = false;
@@ -2299,7 +2951,7 @@ void LandmarkRenderer::rebuildDrivableDeckSurfaces(bool active) {
     }
     return;
   }
-  if (!drivableDirty_ && !drivableDeckSurfaces_.empty()) return;
+  if (!drivableDirty_) return;
   drivableDirty_ = false;
   drivableDeckSurfaces_.clear();
   drivableDeckTriCount_ = 0;
@@ -2479,6 +3131,22 @@ void LandmarkRenderer::collectCollisions(CollisionPrims& out) const {
       y0 += oy;
       y1 += oy;
     }
+    if (cb.isObb) {
+      const double obbRad = cb.obbYawDeg * DEG_TO_RAD;
+      const double ca = std::cos(obbRad), sa = std::sin(obbRad);
+      const double lu[4] = {-cb.obbHalfL, cb.obbHalfL, cb.obbHalfL, -cb.obbHalfL};
+      const double lv[4] = {-cb.obbHalfW, -cb.obbHalfW, cb.obbHalfW, cb.obbHalfW};
+      double wx[4], wz[4];
+      for (int i = 0; i < 4; i++) {
+        wx[i] = cb.obbCx + lu[i] * ca + lv[i] * sa;
+        wz[i] = cb.obbCz - lu[i] * sa + lv[i] * ca;
+      }
+      for (int i = 0; i < 4; i++) {
+        const int j = (i + 1) % 4;
+        out.tallWalls.insert(out.tallWalls.end(), {wx[i], wz[i], wx[j], wz[j], y0, y1});
+      }
+      return;
+    }
     if (!cb.hasY && std::abs(yaw) < 1e-6 && std::abs(sc - 1.0) < 1e-6) {
       const double x0 = cb.minX + ox, x1 = cb.maxX + ox;
       const double z0 = cb.minZ + oz, z1 = cb.maxZ + oz;
@@ -2563,9 +3231,15 @@ struct LandmarkRenderer::GroundSurface {
 };
 
 void LandmarkRenderer::rebuildGroundSurfaces(TileManager& tiles, bool active) {
-  groundSurfaces_.clear();
-  groundSurfacesDirty_ = false;
-  if (!active || !maskState_ || maskState_->groundBoxes.empty()) return;
+  if (!active || !maskState_ || maskState_->groundBoxes.empty()) {
+    if (!groundSurfaces_.empty()) {
+      groundSurfaces_.clear();
+      collisionRev_++;
+    }
+    groundSurfacesBuilt_ = false;
+    groundSurfacesDirty_ = false;
+    return;
+  }
 
   auto slotGroundBoxes = [](const LandmarkBuildingDef& def) {
     std::vector<LandmarkMaskBox> boxes;
@@ -2578,44 +3252,53 @@ void LandmarkRenderer::rebuildGroundSurfaces(TileManager& tiles, bool active) {
     return boxes;
   };
 
-  auto slotWorldBounds = [](const BuildingSlot& s, double& outMinX, double& outMaxX, double& outMinZ, double& outMaxZ) {
+  const size_t nSlots = buildings_.size();
+  struct Bounds { double minX, maxX, minZ, maxZ; bool ok; };
+  std::vector<Bounds> bounds(nSlots, Bounds{0, 0, 0, 0, false});
+  for (size_t i = 0; i < nSlots; i++) {
+    const BuildingSlot& s = buildings_[i];
+    if (!s.loaded || !s.placed || !s.node || !s.node->visible) continue;
     const double bx0 = s.localBox[0] * s.def.scale;
     const double bx1 = s.localBox[3] * s.def.scale;
     const double bz0 = s.localBox[2] * s.def.scale;
     const double bz1 = s.localBox[5] * s.def.scale;
     const double yaw = s.def.yawDeg * DEG_TO_RAD;
     const double c = std::cos(yaw), sn = std::sin(yaw);
-    outMinX = 1e18;
-    outMaxX = -1e18;
-    outMinZ = 1e18;
-    outMaxZ = -1e18;
+    double x0 = 1e18, x1 = -1e18, z0 = 1e18, z1 = -1e18;
     const std::array<std::pair<double, double>, 4> corners = {{{bx0, bz0}, {bx1, bz0}, {bx1, bz1}, {bx0, bz1}}};
     for (const auto& [lx, lz] : corners) {
       const double wx = s.def.x + lx * c + lz * sn;
       const double wz = s.def.z - lx * sn + lz * c;
-      outMinX = std::min(outMinX, wx);
-      outMaxX = std::max(outMaxX, wx);
-      outMinZ = std::min(outMinZ, wz);
-      outMaxZ = std::max(outMaxZ, wz);
+      x0 = std::min(x0, wx); x1 = std::max(x1, wx);
+      z0 = std::min(z0, wz); z1 = std::max(z1, wz);
     }
-    if (outMinX > outMaxX) {
-      outMinX = s.def.x - s.def.radius;
-      outMaxX = s.def.x + s.def.radius;
-      outMinZ = s.def.z - s.def.radius;
-      outMaxZ = s.def.z + s.def.radius;
+    if (x0 > x1) {
+      x0 = s.def.x - s.def.radius; x1 = s.def.x + s.def.radius;
+      z0 = s.def.z - s.def.radius; z1 = s.def.z + s.def.radius;
     }
-  };
+    bounds[i] = Bounds{x0, x1, z0, z1, true};
+  }
 
   constexpr double MARGIN = 0.6;
   constexpr double CELL = 2.0;
+  std::vector<std::shared_ptr<const GroundSurface>> built;
+  // Interactive driving: only index triangles near the player so a huge park/plaza ground mask
+  // never synchronously scans every sibling landmark triangle on the main thread.
+  constexpr double INTERACTIVE_LOCAL_RADIUS = 220.0;
 
-  for (size_t ownerIdx = 0; ownerIdx < buildings_.size(); ownerIdx++) {
+  for (size_t ownerIdx = 0; ownerIdx < nSlots; ownerIdx++) {
     BuildingSlot& ownerSlot = buildings_[ownerIdx];
     if (!ownerSlot.loaded || !ownerSlot.placed || !ownerSlot.node || !ownerSlot.node->visible) continue;
-    const std::vector<LandmarkMaskBox> gBoxes = slotGroundBoxes(ownerSlot.def);
+    std::vector<LandmarkMaskBox> gBoxes = slotGroundBoxes(ownerSlot.def);
     if (gBoxes.empty()) continue;
 
     for (const LandmarkMaskBox& box : gBoxes) {
+      if (interactive_) {
+        // Skip scheduling a far-away ground mask until the player actually approaches it.
+        const double dx = std::max({box.minX - lastCamX_, 0.0, lastCamX_ - box.maxX});
+        const double dz = std::max({box.minZ - lastCamZ_, 0.0, lastCamZ_ - box.maxZ});
+        if (dx > 900.0 || dz > 900.0) continue;
+      }
       auto surf = std::make_shared<GroundSurface>();
       surf->box = box;
       surf->cell = CELL;
@@ -2625,11 +3308,12 @@ void LandmarkRenderer::rebuildGroundSurfaces(TileManager& tiles, bool active) {
       const double z1 = box.maxZ + MARGIN;
       surf->nx = std::max(1, static_cast<int>(std::ceil((x1 - surf->x0) / CELL)));
       surf->nz = std::max(1, static_cast<int>(std::ceil((z1 - surf->z0) / CELL)));
+      // Guard against absurd boxes allocating gigabytes of empty cell vectors in interactive mode.
+      if (interactive_ && static_cast<size_t>(surf->nx) * static_cast<size_t>(surf->nz) > 60000u) continue;
       surf->cells.resize(static_cast<size_t>(surf->nx) * static_cast<size_t>(surf->nz));
 
       auto appendSlot = [&](BuildingSlot& s, bool isOwner) {
         if (!s.loaded || !s.placed || !s.node || !s.node->visible) return;
-        s.node->updateMatrixWorld(true);
         s.node->traverse([&](Object3D& obj) {
           if (obj.type != ObjectType::Mesh || !obj.visible) return;
           auto& mesh = static_cast<Mesh&>(obj);
@@ -2638,56 +3322,71 @@ void LandmarkRenderer::rebuildGroundSurfaces(TileManager& tiles, bool active) {
           const BufferAttribute* pos = mesh.geometry->positionRaw();
           if (!pos || pos->count() < 3) return;
           const Matrix4& mw = mesh.matrixWorld;
+          const double m00 = mw.elements[0], m01 = mw.elements[4], m02 = mw.elements[8], m03 = mw.elements[12];
+          const double m10 = mw.elements[1], m11 = mw.elements[5], m12 = mw.elements[9], m13 = mw.elements[13];
+          const double m20 = mw.elements[2], m21 = mw.elements[6], m22 = mw.elements[10], m23 = mw.elements[14];
           const AttrPtr idx = mesh.geometry->index;
           const size_t nIdx = idx ? idx->count() : pos->count();
           const size_t nTri = nIdx / 3;
+          const double minCamX = lastCamX_ - INTERACTIVE_LOCAL_RADIUS, maxCamX = lastCamX_ + INTERACTIVE_LOCAL_RADIUS;
+          const double minCamZ = lastCamZ_ - INTERACTIVE_LOCAL_RADIUS, maxCamZ = lastCamZ_ + INTERACTIVE_LOCAL_RADIUS;
+          const size_t pcount = pos->count();
           for (size_t t = 0; t < nTri; t++) {
             const size_t i0 = idx ? static_cast<size_t>(idx->at(t * 3 + 0)) : (t * 3 + 0);
             const size_t i1 = idx ? static_cast<size_t>(idx->at(t * 3 + 1)) : (t * 3 + 1);
             const size_t i2 = idx ? static_cast<size_t>(idx->at(t * 3 + 2)) : (t * 3 + 2);
-            if (i0 >= pos->count() || i1 >= pos->count() || i2 >= pos->count()) continue;
-            Vector3 a(pos->getX(i0), pos->getY(i0), pos->getZ(i0));
-            Vector3 b(pos->getX(i1), pos->getY(i1), pos->getZ(i1));
-            Vector3 c(pos->getX(i2), pos->getY(i2), pos->getZ(i2));
-            a.applyMatrix4(mw);
-            b.applyMatrix4(mw);
-            c.applyMatrix4(mw);
-            const double minX = std::min({a.x, b.x, c.x});
-            const double maxX = std::max({a.x, b.x, c.x});
-            const double minZ = std::min({a.z, b.z, c.z});
-            const double maxZ = std::max({a.z, b.z, c.z});
+            if (i0 >= pcount || i1 >= pcount || i2 >= pcount) continue;
+            const double l0x = pos->getX(i0), l0y = pos->getY(i0), l0z = pos->getZ(i0);
+            const double l1x = pos->getX(i1), l1y = pos->getY(i1), l1z = pos->getZ(i1);
+            const double l2x = pos->getX(i2), l2y = pos->getY(i2), l2z = pos->getZ(i2);
+            const double ax = m00 * l0x + m01 * l0y + m02 * l0z + m03;
+            const double ay = m10 * l0x + m11 * l0y + m12 * l0z + m13;
+            const double az = m20 * l0x + m21 * l0y + m22 * l0z + m23;
+            const double bx = m00 * l1x + m01 * l1y + m02 * l1z + m03;
+            const double by = m10 * l1x + m11 * l1y + m12 * l1z + m13;
+            const double bz = m20 * l1x + m21 * l1y + m22 * l1z + m23;
+            const double cx = m00 * l2x + m01 * l2y + m02 * l2z + m03;
+            const double cy = m10 * l2x + m11 * l2y + m12 * l2z + m13;
+            const double cz = m20 * l2x + m21 * l2y + m22 * l2z + m23;
+            const double minX = std::min({ax, bx, cx});
+            const double maxX = std::max({ax, bx, cx});
+            const double minZ = std::min({az, bz, cz});
+            const double maxZ = std::max({az, bz, cz});
             if (maxX < surf->x0 || minX > x1 || maxZ < surf->z0 || minZ > z1) continue;
+            if (interactive_ && (maxX < minCamX || minX > maxCamX || maxZ < minCamZ || minZ > maxCamZ)) continue;
 
-            const Vector3 v1 = b - a;
-            const Vector3 v0 = c - a;
-            const Vector3 n = v1.clone().cross(v0);
-            const double nLen = n.length();
+            const double v1x = bx - ax, v1y = by - ay, v1z = bz - az;
+            const double v0x = cx - ax, v0y = cy - ay, v0z = cz - az;
+            const double nx = v1y * v0z - v1z * v0y;
+            const double ny = v1z * v0x - v1x * v0z;
+            const double nz = v1x * v0y - v1y * v0x;
+            const double nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
             if (nLen < 1e-8) continue;
-            const double absNy = std::abs(n.y);
+            const double absNy = std::abs(ny);
             if (absNy < 0.72 * nLen) continue;
             if (0.5 * absNy < 0.004) continue;
 
-            const double cx = (a.x + b.x + c.x) * (1.0 / 3.0);
-            const double cz = (a.z + b.z + c.z) * (1.0 / 3.0);
-            const double th = tiles.heightAt(cx, cz);
+            const double tcx = (ax + bx + cx) * (1.0 / 3.0);
+            const double tcz = (az + bz + cz) * (1.0 / 3.0);
+            const double th = tiles.heightAt(tcx, tcz);
             if (std::isfinite(th)) {
-              const double minY = std::min({a.y, b.y, c.y});
-              const double maxY = std::max({a.y, b.y, c.y});
+              const double minY = std::min({ay, by, cy});
+              const double maxY = std::max({ay, by, cy});
               if (maxY > th + 1.80 || minY < th - 2.50) continue;
             }
 
-            const double den = v0.x * v1.z - v1.x * v0.z;
+            const double den = v0x * v1z - v1x * v0z;
             if (std::abs(den) < 1e-10) continue;
-            const double sgn = (n.y >= 0.0) ? 1.0 : -1.0;
+            const double sgn = (ny >= 0.0) ? 1.0 : -1.0;
             const double invN = sgn / nLen;
             const uint32_t tid = static_cast<uint32_t>(surf->tris.size());
             surf->tris.push_back(GroundSurface::Tri{
-                a.x, a.y, a.z,
-                v0.x, v0.y, v0.z,
-                v1.x, v1.y, v1.z,
+                ax, ay, az,
+                v0x, v0y, v0z,
+                v1x, v1y, v1z,
                 1.0 / den,
                 minX, maxX, minZ, maxZ,
-                n.x * invN, n.y * invN, n.z * invN,
+                nx * invN, ny * invN, nz * invN,
                 isOwner,
             });
 
@@ -2704,20 +3403,30 @@ void LandmarkRenderer::rebuildGroundSurfaces(TileManager& tiles, bool active) {
         });
       };
 
+      ownerSlot.node->updateMatrixWorld(true);
       appendSlot(ownerSlot, true);
-      for (size_t sibIdx = 0; sibIdx < buildings_.size(); sibIdx++) {
+      for (size_t sibIdx = 0; sibIdx < nSlots; sibIdx++) {
         if (sibIdx == ownerIdx) continue;
         BuildingSlot& sib = buildings_[sibIdx];
         if (!sib.loaded || !sib.placed || !sib.node || !sib.node->visible) continue;
-        double sMinX, sMaxX, sMinZ, sMaxZ;
-        slotWorldBounds(sib, sMinX, sMaxX, sMinZ, sMaxZ);
-        if (sMaxX < surf->x0 || sMinX > x1 || sMaxZ < surf->z0 || sMinZ > z1) continue;
+        const Bounds& sb = bounds[sibIdx];
+        if (!sb.ok) continue;
+        if (sb.maxX < surf->x0 || sb.minX > x1 || sb.maxZ < surf->z0 || sb.minZ > z1) continue;
+        if (interactive_) {
+          const double dx = std::max({sb.minX - lastCamX_, 0.0, lastCamX_ - sb.maxX});
+          const double dz = std::max({sb.minZ - lastCamZ_, 0.0, lastCamZ_ - sb.maxZ});
+          if (dx > INTERACTIVE_LOCAL_RADIUS || dz > INTERACTIVE_LOCAL_RADIUS) continue;
+        }
+        sib.node->updateMatrixWorld(true);
         appendSlot(sib, false);
       }
 
-      if (!surf->tris.empty()) groundSurfaces_.push_back(std::move(surf));
+      if (!surf->tris.empty()) built.push_back(std::move(surf));
     }
   }
+  groundSurfaces_.swap(built);
+  groundSurfacesDirty_ = false;
+  collisionRev_++;
 }
 
 bool LandmarkRenderer::inGroundMask(double x, double z) const {
@@ -2806,9 +3515,40 @@ bool LandmarkRenderer::sampleGround(double x, double z, double yRef, double base
 
 namespace {
 
-/** Where `node` (a placed landmark) has something standing over `box`: its triangles that rise 3 m and more above its ground, a house's width round them. */
-std::shared_ptr<const LandmarkCover> coverOf(Object3D& node, const LandmarkMaskBox& box) {
-  // (a box round a single building is drawn to the house it replaces: that one is taken at its word)
+bool triIntersectsRect2D(double x0, double z0, double x1, double z1, double x2, double z2,
+                         double rx0, double rz0, double rx1, double rz1) {
+  const double tminX = std::min({x0, x1, x2}), tmaxX = std::max({x0, x1, x2});
+  const double tminZ = std::min({z0, z1, z2}), tmaxZ = std::max({z0, z1, z2});
+  if (tmaxX < rx0 || tminX > rx1 || tmaxZ < rz0 || tminZ > rz1) return false;
+  const double px[3] = {x0, x1, x2};
+  const double pz[3] = {z0, z1, z2};
+  const double qx[4] = {rx0, rx1, rx1, rx0};
+  const double qz[4] = {rz0, rz0, rz1, rz1};
+  for (int i = 0; i < 3; i++) {
+    const int j = (i + 1) % 3;
+    const double ex = px[j] - px[i], ez = pz[j] - pz[i];
+    const double nx = ez, nz = -ex;
+    if (std::abs(nx) < 1e-12 && std::abs(nz) < 1e-12) continue;
+    double tmin = px[i] * nx + pz[i] * nz;
+    double tmax = tmin;
+    for (int k = 0; k < 3; k++) {
+      const double p = px[k] * nx + pz[k] * nz;
+      tmin = std::min(tmin, p);
+      tmax = std::max(tmax, p);
+    }
+    double rmin = 1e300, rmax = -1e300;
+    for (int k = 0; k < 4; k++) {
+      const double p = qx[k] * nx + qz[k] * nz;
+      rmin = std::min(rmin, p);
+      rmax = std::max(rmax, p);
+    }
+    if (tmax < rmin || rmax < tmin) return false;
+  }
+  return true;
+}
+
+std::shared_ptr<const LandmarkCover> computeCoverForBox(const std::vector<std::array<double, 7>>& tris, double floorY,
+                                                        const LandmarkMaskBox& box) {
   if (box.maxX - box.minX <= 60.0 && box.maxZ - box.minZ <= 60.0) return nullptr;
   auto cover = std::make_shared<LandmarkCover>();
   LandmarkCover& c = *cover;
@@ -2818,58 +3558,31 @@ std::shared_ptr<const LandmarkCover> coverOf(Object3D& node, const LandmarkMaskB
   c.nx = std::max(1, static_cast<int>(std::ceil((box.maxX - box.minX) / c.cell)));
   c.nz = std::max(1, static_cast<int>(std::ceil((box.maxZ - box.minZ) / c.cell)));
   std::vector<uint8_t> raw(static_cast<size_t>(c.nx) * static_cast<size_t>(c.nz), 0);
-  node.updateMatrixWorld(true);
-  // (the model's ground: the lowest it reaches)
-  double floorY = 1e18;
-  node.traverse([&](Object3D& o) {
-    if (o.type != ObjectType::Mesh) return;
-    auto& m = static_cast<Mesh&>(o);
-    const AttrPtr p = m.geometry ? m.geometry->getAttribute("position") : nullptr;
-    if (!p) return;
-    Vector3 v;
-    for (size_t i = 0; i < p->count(); i++) floorY = std::min(floorY, v.set(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(m.matrixWorld).y);
-  });
-  const auto mark = [&](double x, double z) {
-    const int cx = static_cast<int>(std::floor((x - c.x0) / c.cell)), cz = static_cast<int>(std::floor((z - c.z0) / c.cell));
-    if (cx < 0 || cz < 0 || cx >= c.nx || cz >= c.nz) return;
-    raw[static_cast<size_t>(cz) * static_cast<size_t>(c.nx) + static_cast<size_t>(cx)] = 1;
-  };
-  node.traverse([&](Object3D& o) {
-    if (o.type != ObjectType::Mesh) return;
-    auto& m = static_cast<Mesh&>(o);
-    const AttrPtr p = m.geometry ? m.geometry->getAttribute("position") : nullptr;
-    if (!p) return;
-    const AttrPtr idx = m.geometry->index;
-    const size_t n = idx ? idx->count() : p->count();
-    Vector3 a, b, d;
-    for (size_t k = 0; k + 2 < n; k += 3) {
-      const auto corner = [&](size_t j, Vector3& out) {
-        const size_t vi = idx ? static_cast<size_t>(idx->getX(k + j)) : k + j;
-        out.set(p->getX(vi), p->getY(vi), p->getZ(vi)).applyMatrix4(m.matrixWorld);
-      };
-      corner(0, a);
-      corner(1, b);
-      corner(2, d);
-      if (std::max({a.y, b.y, d.y}) < floorY + 3.0) continue;
-      // (points over the triangle, a half cell apart)
-      const double span = std::max({a.distanceTo(b), b.distanceTo(d), d.distanceTo(a)});
-      const int steps = std::clamp(static_cast<int>(std::ceil(span / (c.cell * 0.5))), 1, 64);
-      for (int i = 0; i <= steps; i++) {
-        for (int j = 0; i + j <= steps; j++) {
-          const double u = static_cast<double>(i) / steps, w = static_cast<double>(j) / steps;
-          mark(a.x + (b.x - a.x) * u + (d.x - a.x) * w, a.z + (b.z - a.z) * u + (d.z - a.z) * w);
+  for (const auto& t : tris) {
+    if (t[6] < floorY + 3.0) continue;
+    const double x0 = t[0], z0 = t[1], x1 = t[2], z1 = t[3], x2 = t[4], z2 = t[5];
+    if (std::max({x0, x1, x2}) < box.minX || std::min({x0, x1, x2}) > box.maxX ||
+        std::max({z0, z1, z2}) < box.minZ || std::min({z0, z1, z2}) > box.maxZ)
+      continue;
+    const int cx0 = std::clamp(static_cast<int>(std::floor((std::min({x0, x1, x2}) - c.x0) / c.cell)), 0, c.nx - 1);
+    const int cx1 = std::clamp(static_cast<int>(std::floor((std::max({x0, x1, x2}) - c.x0) / c.cell)), 0, c.nx - 1);
+    const int cz0 = std::clamp(static_cast<int>(std::floor((std::min({z0, z1, z2}) - c.z0) / c.cell)), 0, c.nz - 1);
+    const int cz1 = std::clamp(static_cast<int>(std::floor((std::max({z0, z1, z2}) - c.z0) / c.cell)), 0, c.nz - 1);
+    for (int cz = cz0; cz <= cz1; cz++) {
+      const double rz0 = c.z0 + cz * c.cell, rz1 = rz0 + c.cell;
+      for (int cx = cx0; cx <= cx1; cx++) {
+        const double rx0 = c.x0 + cx * c.cell, rx1 = rx0 + c.cell;
+        if (triIntersectsRect2D(x0, z0, x1, z1, x2, z2, rx0, rz0, rx1, rz1)) {
+          raw[static_cast<size_t>(cz) * static_cast<size_t>(c.nx) + static_cast<size_t>(cx)] = 1;
         }
       }
     }
-  });
-  // a house's width round what stands (15 m): the baked house that the model's one replaces goes whole, though the
-  // two are not drawn to the same outline
-  // (a model with nothing standing – a square, a car park: the whole box, as it was drawn)
+  }
   if (std::find(raw.begin(), raw.end(), uint8_t{1}) == raw.end()) return nullptr;
   constexpr int GROW = 3;
   c.on.assign(raw.size(), 0);
-  for (int z = 0; z < c.nz; z++) {
-    for (int x = 0; x < c.nx; x++) {
+  for (int z = c.nz - 1; z >= 0; z--) {
+    for (int x = c.nx - 1; x >= 0; x--) {
       if (!raw[static_cast<size_t>(z) * static_cast<size_t>(c.nx) + static_cast<size_t>(x)]) continue;
       for (int dz = -GROW; dz <= GROW; dz++) {
         for (int dx = -GROW; dx <= GROW; dx++) {
@@ -2883,9 +3596,146 @@ std::shared_ptr<const LandmarkCover> coverOf(Object3D& node, const LandmarkMaskB
   return cover;
 }
 
+/** Collect tall world-space triangles (above floorY + 3 m) once for all mask boxes of a placed landmark. */
+void collectCoverTris(Object3D& node, double& floorYOut, std::vector<std::array<double, 7>>& trisOut) {
+  trisOut.clear();
+  node.updateMatrixWorld(true);
+  double floorY = 1e18;
+  node.traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    const auto& m = static_cast<const Mesh&>(o);
+    if (!m.geometry) return;
+    const AttrPtr p = m.geometry->getAttribute("position");
+    if (!p) return;
+    const Matrix4& mw = m.matrixWorld;
+    Vector3 v;
+    const size_t n = p->count();
+    for (size_t i = 0; i < n; i++) {
+      v.set(p->getX(i), p->getY(i), p->getZ(i)).applyMatrix4(mw);
+      floorY = std::min(floorY, v.y);
+    }
+  });
+  floorYOut = std::isfinite(floorY) ? floorY : 0.0;
+  const double minY = floorYOut + 3.0;
+  node.traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh) return;
+    const auto& m = static_cast<const Mesh&>(o);
+    if (!m.geometry) return;
+    const AttrPtr p = m.geometry->getAttribute("position");
+    if (!p) return;
+    const AttrPtr idx = m.geometry->index;
+    const size_t n = idx ? idx->count() : p->count();
+    const Matrix4& mw = m.matrixWorld;
+    Vector3 a, b, d;
+    for (size_t k = 0; k + 2 < n; k += 3) {
+      const size_t vi0 = idx ? static_cast<size_t>(idx->at(k)) : k;
+      const size_t vi1 = idx ? static_cast<size_t>(idx->at(k + 1)) : k + 1;
+      const size_t vi2 = idx ? static_cast<size_t>(idx->at(k + 2)) : k + 2;
+      a.set(p->getX(vi0), p->getY(vi0), p->getZ(vi0)).applyMatrix4(mw);
+      b.set(p->getX(vi1), p->getY(vi1), p->getZ(vi1)).applyMatrix4(mw);
+      d.set(p->getX(vi2), p->getY(vi2), p->getZ(vi2)).applyMatrix4(mw);
+      const double maxY = std::max({a.y, b.y, d.y});
+      if (maxY < minY) continue;
+      trisOut.push_back({a.x, a.z, b.x, b.z, d.x, d.z, maxY});
+    }
+  });
+}
+
 }  // namespace
 
+void LandmarkRenderer::advanceCoverBatch(double budgetMs, bool& refined) {
+  refined = false;
+  if (!coverBatchActive_) return;
+  if (coverBatch_.of.expired() || coverBatch_.slotIndex >= buildings_.size()) {
+    coverBatchActive_ = false;
+    coverBatch_.meshNodes.clear();
+    coverBatch_.tris.clear();
+    return;
+  }
+  BuildingSlot& slot = buildings_[coverBatch_.slotIndex];
+  if (!slot.loaded || !slot.node || slot.node != coverBatch_.of.lock()) {
+    slot.coversPending = false;
+    coverBatchActive_ = false;
+    coverBatch_.meshNodes.clear();
+    coverBatch_.tris.clear();
+    return;
+  }
+  const double t0 = plat::nowMs();
+  if (!coverBatch_.floorReady) {
+    if (coverBatch_.meshNodes.empty()) {
+      slot.node->updateMatrixWorld(true);
+      slot.node->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        const auto& m = static_cast<const Mesh&>(o);
+        if (!m.geometry || !m.geometry->getAttribute("position")) return;
+        coverBatch_.meshNodes.push_back(o.shared_from_this());
+      });
+    }
+    while (coverBatch_.meshIdx < coverBatch_.meshNodes.size()) {
+      const auto& m = static_cast<const Mesh&>(*coverBatch_.meshNodes[coverBatch_.meshIdx]);
+      const AttrPtr p = m.geometry->getAttribute("position");
+      const AttrPtr idx = m.geometry->index;
+      const size_t n = idx ? idx->count() : p->count();
+      const size_t nTri = n / 3;
+      const Matrix4& mw = m.matrixWorld;
+      const size_t pcount = p->count();
+      while (coverBatch_.triIdx < nTri) {
+        const size_t k = coverBatch_.triIdx;
+        const size_t vi0 = idx ? static_cast<size_t>(idx->at(k * 3)) : k * 3;
+        const size_t vi1 = idx ? static_cast<size_t>(idx->at(k * 3 + 1)) : k * 3 + 1;
+        const size_t vi2 = idx ? static_cast<size_t>(idx->at(k * 3 + 2)) : k * 3 + 2;
+        coverBatch_.triIdx++;
+        if (vi0 >= pcount || vi1 >= pcount || vi2 >= pcount) continue;
+        Vector3 a, b, d;
+        a.set(p->getX(vi0), p->getY(vi0), p->getZ(vi0)).applyMatrix4(mw);
+        b.set(p->getX(vi1), p->getY(vi1), p->getZ(vi1)).applyMatrix4(mw);
+        d.set(p->getX(vi2), p->getY(vi2), p->getZ(vi2)).applyMatrix4(mw);
+        coverBatch_.minY = std::min({coverBatch_.minY, a.y, b.y, d.y});
+        const double maxY = std::max({a.y, b.y, d.y});
+        // Store all triangles during collection; floor filter applies in computeCoverForBox.
+        coverBatch_.tris.push_back({a.x, a.z, b.x, b.z, d.x, d.z, maxY});
+        if ((coverBatch_.triIdx & 0x3FFu) == 0u && plat::nowMs() - t0 >= budgetMs) break;
+      }
+      if (coverBatch_.triIdx < nTri) break;
+      coverBatch_.meshIdx++;
+      coverBatch_.triIdx = 0;
+      if (plat::nowMs() - t0 >= budgetMs) break;
+    }
+    if (coverBatch_.meshIdx >= coverBatch_.meshNodes.size()) {
+      coverBatch_.floorY = std::isfinite(coverBatch_.minY) ? coverBatch_.minY : 0.0;
+      coverBatch_.floorReady = true;
+    }
+  }
+  if (!coverBatch_.floorReady) {
+    refined = true;
+    return;
+  }
+  while (coverBatch_.next < coverBatch_.boxes.size()) {
+    const size_t k = coverBatch_.next;
+    auto cov = computeCoverForBox(coverBatch_.tris, coverBatch_.floorY, coverBatch_.boxes[k]);
+    if (k < slot.covers.size()) slot.covers[k] = cov;
+    if (k < coverBatch_.covers.size()) coverBatch_.covers[k] = std::move(cov);
+    coverBatch_.next++;
+    refined = true;
+    if (plat::nowMs() - t0 >= budgetMs) break;
+  }
+  if (coverBatch_.next >= coverBatch_.boxes.size()) {
+    slot.covers = coverBatch_.covers;
+    slot.coversOf = slot.node;
+    slot.coversPending = false;
+    coverBatch_.ready = true;
+    coverBatchActive_ = false;
+    coverBatch_.meshNodes.clear();
+    coverBatch_.tris.clear();
+    masksDirty_ = true;
+  }
+}
+
+
+
 void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
+  if (interactive_) ++lruClock_;
+  bool treeDeferred = false;
   std::vector<LandmarkMaskBox> activeBoxes;
   std::vector<LandmarkMaskBox> activeGroundBoxes;
   std::vector<LandmarkMaskBox> activeTreeBoxes;
@@ -2904,10 +3754,50 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
         } else if (slot.def.mask.valid()) {
           own.push_back(slot.def.mask);
         }
-        if (slot.coversOf.lock() != slot.node || slot.covers.size() != own.size()) {
-          slot.covers.clear();
-          for (const LandmarkMaskBox& mb : own) slot.covers.push_back(coverOf(*slot.node, mb));
-          slot.coversOf = slot.node;
+        if (slot.coversPending) {
+          // Incremental cover batch still running; preserve covers refined so far (null = full box).
+          if (slot.covers.size() != own.size()) slot.covers.assign(own.size(), nullptr);
+        } else if (slot.coversOf.lock() != slot.node || slot.covers.size() != own.size()) {
+          size_t largeCount = 0;
+          for (const LandmarkMaskBox& mb : own)
+            if (mb.valid() && (mb.maxX - mb.minX > 60.0 || mb.maxZ - mb.minZ > 60.0)) largeCount++;
+          if (interactive_ && largeCount >= 1) {
+            // Giant single/multi-box landmarks: rasterize covers incrementally across frames
+            // instead of blocking one frame on the main thread.
+            if (!coverBatchActive_) {
+              coverBatchActive_ = true;
+              coverBatch_ = CoverBatch{};
+              coverBatch_.slotIndex = &slot - buildings_.data();
+              coverBatch_.of = slot.node;
+              coverBatch_.boxes = own;
+              coverBatch_.covers.assign(own.size(), nullptr);
+              coverBatch_.next = 0;
+              slot.coversPending = true;
+              slot.covers.assign(own.size(), nullptr);
+              slot.coversOf = {};
+            } else if (!slot.coversPending) {
+              // Another landmark's cover batch is active: keep simple full boxes for now and
+              // retry this landmark's incremental batch when the current one finishes.
+              slot.covers.assign(own.size(), nullptr);
+              slot.coversOf = {};
+            }
+          } else if (largeCount > 0) {
+            // Compute world-space tall triangles once for all masks of this landmark instead of
+            // re-traversing every triangle per mask box (prevents O(masks * triangles) spikes).
+            double floorY = 0.0;
+            std::vector<std::array<double, 7>> tris;
+            collectCoverTris(*slot.node, floorY, tris);
+            slot.covers.clear();
+            slot.covers.reserve(own.size());
+            for (const LandmarkMaskBox& mb : own) {
+              if (mb.maxX - mb.minX <= 60.0 && mb.maxZ - mb.minZ <= 60.0) slot.covers.push_back(nullptr);
+              else slot.covers.push_back(computeCoverForBox(tris, floorY, mb));
+            }
+            slot.coversOf = slot.node;
+          } else {
+            slot.covers.assign(own.size(), nullptr);
+            slot.coversOf = slot.node;
+          }
         }
         const bool replacesCollision = slot.def.hasOwnCollision() || !slot.glbColliderBoxes.empty();
         for (size_t i = 0; i < own.size(); i++) {
@@ -2960,6 +3850,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
         tiles.maskAlso = std::move(prev);
       }
       groundSurfaces_.clear();
+      groundSurfacesBuilt_ = false;
       groundSurfacesDirty_ = false;
       rebuildDrivableDeckSurfaces(active);
       masksDirty_ = false;
@@ -2982,6 +3873,10 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   maskState_->structBoxes = std::move(activeStructBoxes);
   maskState_->replacementBoxes = std::move(activeReplacementBoxes);
   maskState_->signBoxes = std::move(activeSignBoxes);
+  if (boxesChanged) {
+    maskState_->rebuildGrid();
+    maskRev_++;
+  }
   if (repChanged) collisionRev_++;
 
   // Ensure our non-destructive MaskHook is chained onto TileManager::maskAlso
@@ -2991,7 +3886,6 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   if (!hookValid) {
     auto prev = std::move(tiles.maskAlso);
     tiles.maskAlso = MaskHook{std::move(prev), maskState_};
-    masksDirty_ = true;
   }
 
   // Drop stale entries for unloaded tiles.
@@ -3063,9 +3957,15 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
       }
     }
     maskedTiles_.erase(key);
+    maskedTileRev_.erase(key);
   }
 
   // 2. Mask newly loaded, reloaded, or dirty tiles overlapped by active landmarks.
+  // In interactive driving, cap per-frame tile remasks to 1 tile so a burst of tile loads
+  // or landmark placements never synchronously remeshes multiple tiles in one frame.
+  size_t remasksDone = 0;
+  bool remaskDeferred = false;
+  const bool globalChanged = boxesChanged || groundChanged || structChanged;
   for (const std::string& key : wantTiles) {
     const auto it = tiles.tiles.find(key);
     if (it == tiles.tiles.end() || !it->second) continue;
@@ -3074,8 +3974,16 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     const bool tileNewOrReloaded = (prevEntry == maskedTiles_.end() || prevEntry->second != &tile);
     const auto* dm = tile.detailGone.target<DetailMaskHook>();
     const bool detailHookMissing = !(dm && dm->state.lock() == maskState_);
+    const auto revIt = maskedTileRev_.find(key);
+    const bool revStale = tileNewOrReloaded || globalChanged || detailHookMissing ||
+                          revIt == maskedTileRev_.end() || revIt->second != maskRev_;
 
-    if (tileNewOrReloaded || boxesChanged || groundChanged || structChanged || masksDirty_ || detailHookMissing) {
+    if (revStale) {
+      if (interactive_ && remasksDone >= 1) {
+        remaskDeferred = true;
+        masksDirty_ = true;
+        break;
+      }
       tiles.remask(key, "bldg");
       if (wantGroundTiles.count(key) || groundChanged || tileNewOrReloaded) {
         tiles.remask(key, "ground");
@@ -3087,11 +3995,13 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
       if (detailHookMissing) {
         auto prevDetail = tile.detailGone;
         tiles.maskFaces(key, "fdet", DetailMaskHook{std::move(prevDetail), maskState_});
-      } else {
+      } else if (globalChanged && tile.detail) {
         auto copyFn = tile.detailGone;
         tiles.maskFaces(key, "fdet", copyFn);
       }
       maskedTiles_[key] = &tile;
+      maskedTileRev_[key] = maskRev_;
+      remasksDone++;
     }
   }
 
@@ -3117,6 +4027,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
       }
       treeMaskedTiles_.erase(key);
     }
+    size_t treeRebuilds = 0;
     for (const std::string& key : wantTreeTiles) {
       const auto it = tiles.tiles.find(key);
       if (it == tiles.tiles.end() || !it->second) continue;
@@ -3124,11 +4035,17 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
       const auto prev = treeMaskedTiles_.find(key);
       const bool tileNew = (prev == treeMaskedTiles_.end() || prev->second != &tile);
       if (tileNew || treesChanged) {
+        if (interactive_ && treeRebuilds >= 1) {
+          treeDeferred = true;
+          break;
+        }
         props_->remove(tile);
         props_->add(tile);
         treeMaskedTiles_[key] = &tile;
+        treeRebuilds++;
       }
     }
+    if (treeDeferred) masksDirty_ = true;
   }
 
   // 4. Synchronize TransitScene stop-furniture suppression inside active custom transit hubs.
@@ -3176,21 +4093,57 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     signRebuildNeeded_ = false;
   }
 
+  if (interactive_ && groundSurfacesBuilt_ && !maskState_->groundBoxes.empty() &&
+      std::hypot(lastCamX_ - groundBuiltX_, lastCamZ_ - groundBuiltZ_) > 140.0) {
+    groundSurfacesDirty_ = true;
+  }
+  bool deferredGround = false;
   if (maskState_->groundBoxes.empty()) {
-    groundSurfaces_.clear();
+    if (!groundSurfaces_.empty()) {
+      groundSurfaces_.clear();
+      collisionRev_++;
+    }
     groundSurfacesDirty_ = false;
-  } else if (groundChanged || groundSurfacesDirty_ || groundSurfaces_.empty()) {
-    rebuildGroundSurfaces(tiles, active);
+    groundSurfacesBuilt_ = false;
+  } else if (groundChanged || groundSurfacesDirty_ || !groundSurfacesBuilt_) {
+    if (interactive_ && groundSurfacesBuilt_ && plat::nowMs() > frameDeadlineMs_) {
+      groundSurfacesDirty_ = true;
+      deferredGround = true;
+    } else {
+      rebuildGroundSurfaces(tiles, active);
+      groundSurfacesBuilt_ = true;
+      groundBuiltX_ = lastCamX_;
+      groundBuiltZ_ = lastCamZ_;
+    }
   }
   rebuildDrivableDeckSurfaces(active);
 
-  masksDirty_ = false;
+  masksDirty_ = deferredGround || remaskDeferred || treeDeferred;
 }
 
-void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool active, double radiusScale) {
+void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool active, double radiusScale,
+                              double vx, double vz, std::optional<bool> budgeted) {
+  const bool effBudgeted = budgeted.value_or(interactive_);
+  const double frameStartMs = plat::nowMs();
+  double spentMs = 0.0;
+  size_t parsesThisFrame = 0;
   if (!active) {
     group->visible = false;
     rebuildDrivableDeckSurfaces(false);
+    if (coverBatchActive_) {
+      coverBatchActive_ = false;
+      if (coverBatch_.slotIndex < buildings_.size()) buildings_[coverBatch_.slotIndex].coversPending = false;
+    }
+    for (PendingBody& pb : pendingBodies_) {
+      for (size_t wi : pb.waiters) {
+        if (wi < buildings_.size()) buildings_[wi].pendingParse = false;
+      }
+    }
+    for (PendingInstall& pi : pendingInstalls_) {
+      if (pi.index < buildings_.size()) buildings_[pi.index].pendingParse = false;
+    }
+    pendingBodies_.clear();
+    pendingInstalls_.clear();
     if (lastActive_ || !maskedTiles_.empty() || !maskState_->boxes.empty() || !maskState_->signBoxes.empty()) {
       unmaskAll(tiles);
       for (BuildingSlot& slot : buildings_) {
@@ -3201,10 +4154,13 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
       }
     }
     lastActive_ = false;
+    parsesThisFrame_ = 0;
     return;
   }
 
   lastActive_ = true;
+  lastCamX_ = camX;
+  lastCamZ_ = camZ;
   group->visible = layerVisible_;
 
   // Fetch game_assets/landmarks.json once on first activation unless overridden.
@@ -3219,33 +4175,73 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
   }
 
   const double rScale = std::clamp(radiusScale, 0.25, 2.0);
+  const double la = lookAheadMeters(vx, vz);
+  const uint64_t nowTick = ++lruClock_;
   struct Candidate {
+    double score;
     double dist;
     size_t index;
+    bool isTree;
   };
   std::vector<Candidate> toLoad;
+  toLoad.reserve(32);
 
   for (size_t i = 0; i < buildings_.size(); i++) {
     BuildingSlot& slot = buildings_[i];
-    const double d = std::hypot(slot.def.x - camX, slot.def.z - camZ);
+    const double dx = slot.def.x - camX;
+    const double dz = slot.def.z - camZ;
+    const double d2 = dx * dx + dz * dz;
     const double effR = slot.def.radius * rScale;
+    // Quick reject for far-out slots before calling corridorDistance/hypot.
+    const double maxReach = std::max(effR * 1.5, effR + la) + 1.0;
+    const bool nearEnough = d2 <= maxReach * maxReach;
 
     if (slot.loaded) {
-      if (d > effR * 1.5) {
-        disposeBuilding(slot);
-        continue;
+      const bool aheadCorridor = inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz);
+      const bool tooFar = !nearEnough || (d2 > effR * effR * 2.25 && !aheadCorridor);
+      if (tooFar) {
+        // Hysteresis: keep recently used buildings within a compact behind-radius so turning
+        // around does not immediately unload and re-download them; LRU budget eviction frees
+        // them when active-slot/memory pressure actually requires it.
+        const uint64_t age = lruClock_ >= slot.lastUsedTick ? lruClock_ - slot.lastUsedTick : 0;
+        const double keepR = effR * 2.0;
+        const bool recentlyPassed = slot.placed && age <= 240 && d2 <= keepR * keepR;
+        if (!recentlyPassed) {
+          disposeBuilding(slot);
+          continue;
+        }
       }
-      if (d <= effR) slot.lastUsedTick = ++lruClock_;
+      const bool within = d2 <= effR * effR || aheadCorridor;
+      if (within) slot.lastUsedTick = nowTick;
       if (!slot.placed) tryPlaceBuilding(slot, tiles);
-    } else if (!slot.loading && !slot.failed && d <= effR) {
-      toLoad.push_back({d, i});
+    } else if (!slot.loading && !slot.failed && !slot.pendingParse) {
+      if (nearEnough) {
+        const double d = std::sqrt(d2);
+        if (d <= effR || inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz)) {
+          toLoad.push_back({prefetchPriority(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz, slot.isTree), d, i, slot.isTree});
+        }
+      }
     }
   }
 
-  // Stream nearest landmarks first within concurrent fetch cap and LRU memory/count budget
-  // (skip distant candidates that would immediately be evicted by evictExcess to prevent load/evict thrash).
-  if (!toLoad.empty() && inflightFetches_ < MAX_CONCURRENT_FETCHES) {
-    std::sort(toLoad.begin(), toLoad.end(), [](const Candidate& a, const Candidate& b) { return a.dist < b.dist; });
+  // Drain any queued raw GLB bodies / shared template clones under the strict per-frame budget.
+  drainPendingStreaming(camX, camZ, tiles, rScale, vx, vz, effBudgeted, frameStartMs, spentMs, parsesThisFrame);
+
+  // Stream nearest/upcoming buildings ahead of trees within concurrent fetch cap and LRU budget
+  // (skip distant candidates that would immediately be evicted by evictExcess to prevent thrash).
+  auto queueLimitReached = [&]() {
+    size_t nonTreeInstalls = 0;
+    for (const PendingInstall& pi : pendingInstalls_)
+      if (!pi.isTree) nonTreeInstalls++;
+    return inflightFetches_ >= MAX_CONCURRENT_FETCHES ||
+           pendingBodies_.size() >= MAX_PENDING_BODIES ||
+           nonTreeInstalls >= MAX_PENDING_INSTALLS;
+  };
+  if (!toLoad.empty() && !queueLimitReached()) {
+    std::sort(toLoad.begin(), toLoad.end(), [](const Candidate& a, const Candidate& b) {
+      if (std::abs(a.score - b.score) > 1e-3) return a.score < b.score;
+      return a.dist < b.dist;
+    });
     auto countLoaded = [&]() -> std::pair<size_t, size_t> {
       size_t cnt = 0, bytes = 0;
       for (const BuildingSlot& s : buildings_) {
@@ -3258,14 +4254,62 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
     };
     auto [loadedCount, loadedBytes] = countLoaded();
     for (const Candidate& c : toLoad) {
-      if (inflightFetches_ >= MAX_CONCURRENT_FETCHES) break;
+      if (queueLimitReached()) break;
+      if (effBudgeted && (plat::nowMs() - frameStartMs) >= frameBudgetMs_) break;
       BuildingSlot& slot = buildings_[c.index];
+      if (slot.loading || slot.loaded || slot.failed || slot.pendingParse) continue;
+
+      // Fast path: template already parsed for this GLB path (e.g. shared tree GLB): clone without network.
+      if (auto tmpl = lookupTemplate(canonicalTemplateKey(slot))) {
+        if (effBudgeted) {
+          if (slot.isTree && pendingInstalls_.size() >= 48) continue;
+          if ((pendingInstalls_.size() & 7u) == 0u && (plat::nowMs() - frameStartMs) >= frameBudgetMs_) break;
+          PendingInstall pi;
+          pi.index = c.index;
+          pi.gen = manifestGen_;
+          pi.isTree = slot.isTree;
+          pi.px = slot.def.x;
+          pi.pz = slot.def.z;
+          pi.radius = slot.def.radius;
+          pi.tmpl = std::move(tmpl);
+          slot.pendingParse = true;
+          pendingInstalls_.push_back(std::move(pi));
+        } else {
+          if (!installSlotFromTemplate(slot, tmpl)) slot.failed = true;
+        }
+        std::tie(loadedCount, loadedBytes) = countLoaded();
+        continue;
+      }
+
+      const std::string url = joinUrl(baseUrl_, slot.def.glb);
+      // URL dedup: if the exact GLB is already being fetched for another slot, piggyback on it.
+      if (auto it = inflightUrls_.find(url); it != inflightUrls_.end()) {
+        if (std::find(it->second.waiters.begin(), it->second.waiters.end(), c.index) == it->second.waiters.end()) {
+          it->second.waiters.push_back(c.index);
+          slot.loading = true;
+        }
+        continue;
+      }
+      // Also piggyback on an already-downloaded PendingBody for the same GLB path (e.g. native
+      // synchronous local fetch or previous frame's queued body) to avoid duplicate parses.
+      bool mergedPending = false;
+      for (PendingBody& pb : pendingBodies_) {
+        if (pb.glbKey != canonicalTemplateKey(slot) || pb.gen != manifestGen_) continue;
+        if (std::find(pb.waiters.begin(), pb.waiters.end(), c.index) == pb.waiters.end()) {
+          pb.waiters.push_back(c.index);
+          slot.pendingParse = true;
+        }
+        mergedPending = true;
+        break;
+      }
+      if (mergedPending) continue;
+
       size_t evictableFarCount = 0;
       size_t evictableFarBytes = 0;
       for (const BuildingSlot& s : buildings_) {
         if (!s.loaded) continue;
         const double sd = std::hypot(s.def.x - camX, s.def.z - camZ);
-        if (sd > c.dist + 20.0) {
+        if (sd > c.dist + 20.0 || s.isTree) {
           evictableFarCount++;
           evictableFarBytes += s.estimatedBytes;
         }
@@ -3279,29 +4323,88 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
       }
       slot.loading = true;
       inflightFetches_++;
-      const std::string url = joinUrl(baseUrl_, slot.def.glb);
+      InflightUrl& iu = inflightUrls_[url];
+      iu.waiters.push_back(c.index);
       fetchBuildingAsync(c.index, url, slot.def.glb, manifestGen_).detach();
+      // Settle mode / synchronous native local fetch installs immediately: place right away so
+      // terrain-snapped decals and masks are ready in the same update.
+      if (slot.loaded && !slot.placed) tryPlaceBuilding(slot, tiles);
       // Re-sample totals in case native local fetch completed synchronously.
       std::tie(loadedCount, loadedBytes) = countLoaded();
     }
   }
 
-  // Enforce active count & memory LRU budget.
+  // Newly installed/parsed slots from drainPendingStreaming need placement & masking immediately
+  // so prefetched landmarks snap to terrain before the player reaches them.
+  if (parsesThisFrame > 0) {
+    for (BuildingSlot& slot : buildings_) {
+      if (!slot.loaded || slot.placed || !slot.node) continue;
+      const double d = std::hypot(slot.def.x - camX, slot.def.z - camZ);
+      const double effR = slot.def.radius * rScale;
+      if (d <= effR * 1.5 || inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz)) {
+        tryPlaceBuilding(slot, tiles);
+      }
+    }
+  }
+
+  // Amortize LandmarkCover rasterization for huge multi-box landmarks within remaining frame budget.
+  if (coverBatchActive_ && effBudgeted) {
+    const double spentNow = spentMs + (plat::nowMs() - frameStartMs);
+    const double remaining = std::max(0.0, frameBudgetMs_ - spentNow);
+    bool refined = false;
+    advanceCoverBatch(std::max(0.25, remaining), refined);
+  } else if (coverBatchActive_ && !effBudgeted) {
+    bool refined = false;
+    do { advanceCoverBatch(1e9, refined); } while (coverBatchActive_);
+  }
+
+  // Enforce active count & memory LRU budget (with hysteresis and building-over-tree priority).
   evictExcess(camX, camZ);
 
-  // Build / maintain ground-conformed German street decals.
+  // Build / maintain ground-conformed German street decals only when dirty or near (keep frame cost low).
   updateDecals(camX, camZ, tiles, rScale);
 
-  // Synchronize stock "bldg" and "fdet" tile masks ONLY for ready & placed landmarks.
-  syncMasks(tiles, true);
+  // Interactive driving: refresh near-player ground surfaces when the vehicle moves >140 m.
+  if (interactive_ && groundSurfacesBuilt_ && !maskState_->groundBoxes.empty() &&
+      std::hypot(camX - groundBuiltX_, camZ - groundBuiltZ_) > 140.0) {
+    groundSurfacesDirty_ = true;
+    masksDirty_ = true;
+  }
+
+  // Synchronize stock "bldg" and "fdet" tile masks ONLY when masks/signs/tiles changed.
+  const double nowMs = plat::nowMs();
+  const bool maskSyncDirty = masksDirty_ || masksDirtyAll_ || tiles.tiles.size() != lastSyncTileCount_;
+  if (maskSyncDirty) {
+    const bool canDefer = effBudgeted && (nowMs - frameStartMs) >= frameBudgetMs_ * 0.75;
+    if (!canDefer) {
+      frameDeadlineMs_ = frameStartMs + frameBudgetMs_;
+      syncMasks(tiles, true);
+      lastSyncTileCount_ = tiles.tiles.size();
+      if (!masksDirty_) masksDirtyAll_ = false;
+    }
+  }
+  parsesThisFrame_ = parsesThisFrame;
 }
 
 void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool loaded) {
   if (!loaded) {
     maskedTiles_.erase(key);
+    maskedTileRev_.erase(key);
+    treeMaskedTiles_.erase(key);
+    masksDirtyAll_ = true;
     return;
   }
   if (!lastActive_ || !manifestLoaded_) return;
+  if (interactive_) {
+    // Interactive driving: never synchronously scan all 2530 slots and remesh tiles inside the
+    // tile-load callback.  Placement, tile remasking and sign/decal refresh are time-sliced in
+    // update() within the per-frame budget.
+    masksDirty_ = true;
+    masksDirtyAll_ = true;
+    signRebuildNeeded_ = true;
+    for (DecalSlot& slot : decals_) slot.dirty = true;
+    return;
+  }
 
   const auto it = tiles.tiles.find(key);
   if (it == tiles.tiles.end() || !it->second) return;
@@ -3377,17 +4480,43 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
       slot.dirty = true;
     }
   }
-  if (signTileHit) signRebuildNeeded_ = true;
-  if (needMaskSync || signTileHit) {
+  if (signTileHit) {
+    signRebuildNeeded_ = true;
     masksDirty_ = true;
-    syncMasks(tiles, true);
+  }
+  if (needMaskSync) masksDirty_ = true;
+  if (needMaskSync || signTileHit) {
+    if (interactive_) {
+      // Interactive driving: defer tile remeshing / prop rebuilds to update() so they are strictly
+      // time-sliced (<= 1 tile per frame within the frame budget) instead of spiking inside the
+      // tile-load callback.
+      masksDirty_ = true;
+      masksDirtyAll_ = true;
+    } else {
+      frameDeadlineMs_ = 1e300;
+      syncMasks(tiles, true);
+    }
   }
 }
 
 void LandmarkRenderer::clear(TileManager* tiles) {
   manifestGen_++;
   inflightFetches_ = 0;
-  for (BuildingSlot& slot : buildings_) disposeBuilding(slot);
+  pendingBodies_.clear();
+  pendingInstalls_.clear();
+  inflightUrls_.clear();
+  templateCache_.clear();
+  persistentTemplates_.clear();
+  coverBatchActive_ = false;
+  parsesThisFrame_ = 0;
+  parseCooldownFrames_ = 0;
+  maskedTileRev_.clear();
+  for (BuildingSlot& slot : buildings_) {
+    slot.loading = false;
+    slot.pendingParse = false;
+    slot.coversPending = false;
+    disposeBuilding(slot);
+  }
   for (DecalSlot& slot : decals_) disposeDecal(slot);
   if (tiles) unmaskAll(*tiles);
   else {
@@ -3399,7 +4528,9 @@ void LandmarkRenderer::clear(TileManager* tiles) {
     maskState_->replacementBoxes.clear();
     maskState_->signBoxes.clear();
     maskedTiles_.clear();
+    maskedTileRev_.clear();
     groundSurfaces_.clear();
+    groundSurfacesBuilt_ = false;
     drivableDeckSurfaces_.clear();
     drivableDeckTriCount_ = 0;
     groundSurfacesDirty_ = false;
@@ -3407,6 +4538,8 @@ void LandmarkRenderer::clear(TileManager* tiles) {
     collisionRev_++;
   }
   lastActive_ = false;
+  masksDirtyAll_ = true;
+  lastSyncTileCount_ = static_cast<size_t>(-1);
   group->visible = false;
 }
 
@@ -3414,11 +4547,15 @@ LandmarkRenderer::Stats LandmarkRenderer::stats() const {
   Stats st;
   st.manifestBuildings = buildingDefs_.size();
   st.manifestDecals = decalDefs_.size();
-  st.inflightFetches = static_cast<size_t>(std::max(0, inflightFetches_));
+  st.inflightFetches = static_cast<size_t>(std::max(0, inflightFetches_)) +
+                       pendingBodies_.size() + pendingInstalls_.size();
+  st.pendingParses = pendingBodies_.size() + pendingInstalls_.size();
+  st.parsesThisFrame = parsesThisFrame_;
   st.maskedTiles = maskedTiles_.size();
   for (const BuildingSlot& s : buildings_) {
     if (s.loaded) {
-      st.loadedBuildings++;
+      if (s.isTree) st.loadedTrees++;
+      else st.loadedBuildings++;
       st.estimatedBytes += s.estimatedBytes;
       if (s.placed && s.node && s.node->visible) st.visibleBuildings++;
     }

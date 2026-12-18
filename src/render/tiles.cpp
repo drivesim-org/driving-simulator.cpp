@@ -645,6 +645,7 @@ void TileManager::addBuilding2D(LoadedTile& tile) {
 }
 
 void TileManager::update(double x, double z) {
+  drainPendingTiles();
   const double minX = grid_.x0, minZ = grid_.z0, tileSize = grid_.size;
   const double r = viewRadius;
   const int ix0 = static_cast<int>(std::floor((x - r - minX) / tileSize));
@@ -738,51 +739,82 @@ bool TileManager::mayLoad(const std::string& key) {
   return f == failed_.end() || (f->second.n < 5 && plat::nowMs() - f->second.at > 1500 * std::pow(2.0, f->second.n - 1));
 }
 
+bool TileManager::buildFetchedTile(const std::string& key, const Bytes& buf) {
+  try {
+    failed_.erase(key);
+    UnpackedTile unpacked = unpackTile(buf);
+    std::unique_ptr<LoadedTile::Base> base;
+    if (patchTile) {
+      base = std::make_unique<LoadedTile::Base>();
+      base->signs = unpacked.header.signs;
+      base->objects = unpacked.header.objects;
+      if (const SectionArray* trees = unpacked.get("trees")) base->trees = trees->f32;
+      base->cars = unpacked.parkedCars();
+      patchTile(unpacked);
+    }
+    std::unique_ptr<LoadedTile> tile = build(key, std::move(unpacked));
+    tile->base = std::move(base);
+    tile->ownParts = tile->group->children.size();
+    LoadedTile& t = *tile;
+    tiles[key] = std::move(tile);
+    forgetLast();
+    group->add(t.group);
+    for (const TileListener& l : listeners_) l(t, true);
+    return true;
+  } catch (const std::exception& err) {
+    plat::warn("tile failed " + key + " " + err.what());
+    Failed& f = failed_[key];
+    f.n++;
+    f.at = plat::nowMs();
+    return false;
+  }
+}
+
+void TileManager::drainPendingTiles() {
+  if (pendingTiles_.empty()) return;
+  if (!interactiveBudget_) {
+    // Settle/QA mode: complete every fetched tile immediately (preserves existing settle behavior).
+    while (!pendingTiles_.empty()) {
+      PendingTile pt = std::move(pendingTiles_.front());
+      pendingTiles_.erase(pendingTiles_.begin());
+      buildFetchedTile(pt.key, pt.bytes);
+      loading_.erase(pt.key);
+    }
+    return;
+  }
+  // Interactive driving: unpack/build at most one fetched tile per update call so multiple
+  // tile responses completing together never stall one frame with synchronous mesh/prop work.
+  PendingTile pt = std::move(pendingTiles_.front());
+  pendingTiles_.erase(pendingTiles_.begin());
+  buildFetchedTile(pt.key, pt.bytes);
+  loading_.erase(pt.key);
+}
+
 Task<void> TileManager::load(std::string key) {
   loading_.insert(key);
   std::shared_ptr<bool> alive = alive_;
   bool ok = false;
-  std::string why;
   Bytes buf;
   try {
     buf = co_await fetchTile(fetch, baseUrl_ + "tiles/" + key + ".fsb" + query_, fetchTimeoutMs);
     ok = true;
   } catch (const std::exception& err) {
-    why = err.what();
+    if (*alive) {
+      plat::warn("tile failed " + key + " " + err.what());
+      Failed& f = failed_[key];
+      f.n++;
+      f.at = plat::nowMs();
+    }
+    loading_.erase(key);
+    co_return;
   }
   if (!*alive) co_return;
-  if (ok) {
-    try {
-      failed_.erase(key);
-      UnpackedTile unpacked = unpackTile(buf);
-      std::unique_ptr<LoadedTile::Base> base;
-      if (patchTile) {
-        base = std::make_unique<LoadedTile::Base>();
-        base->signs = unpacked.header.signs;
-        base->objects = unpacked.header.objects;
-        if (const SectionArray* trees = unpacked.get("trees")) base->trees = trees->f32;
-        base->cars = unpacked.parkedCars();
-        patchTile(unpacked);
-      }
-      std::unique_ptr<LoadedTile> tile = build(key, std::move(unpacked));
-      tile->base = std::move(base);
-      tile->ownParts = tile->group->children.size();
-      LoadedTile& t = *tile;
-      tiles[key] = std::move(tile);
-      forgetLast();
-      group->add(t.group);
-      for (const TileListener& l : listeners_) l(t, true);
-    } catch (const std::exception& err) {
-      ok = false;
-      why = err.what();
-    }
+  if (interactiveBudget_) {
+    // Never unpack/build a tile synchronously inside the fetch completion callback in live play.
+    pendingTiles_.push_back(PendingTile{std::move(key), std::move(buf)});
+    co_return;
   }
-  if (!ok) {
-    plat::warn("tile failed " + key + " " + why);
-    Failed& f = failed_[key];
-    f.n++;
-    f.at = plat::nowMs();
-  }
+  buildFetchedTile(key, buf);
   loading_.erase(key);
 }
 

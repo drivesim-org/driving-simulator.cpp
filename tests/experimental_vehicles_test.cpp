@@ -214,7 +214,7 @@ int main() {
                 "Passat side mirror '%s' binds live reflection onto GLB Mirror_Glass without protruding procedural quad", m->spec.name.c_str());
         }
       }
-      // Verify factory VW steering wheel clones onto passenger dual controls!
+      // Verify passenger side has NO second steering wheel (Driving school = dual pedals + instructor mirror only)
       {
         CabinCrewState cs;
         cs.showDriver = false;
@@ -223,19 +223,21 @@ int main() {
         cs.showInstructor = false;
         cs.steerWheel = 0.45;
         player.updateCrew("car", cs, 0.016, 1.2, true);
-        CHECK(player.dualControlsVisible(), "Passat dual controls active");
-        bool hasFactoryDualWheel = false;
+        CHECK(player.dualControlsVisible(), "Passat dual controls active (dual pedals + instructor mirror)");
+        bool hasPassengerWheel = false;
         bool hasInstMirrorGlass = false;
         if (const CabinCrew* crew = player.cabinCrew()) {
           crew->root->traverse([&](Object3D& o) {
-            if (o.name == "dual:factory_wheel") hasFactoryDualWheel = true;
+            if (o.name == "dual:factory_wheel" || o.name == "dual:wheel" || o.name == "dual:wheel_proc" || o.name == "dual:column") {
+              hasPassengerWheel = hasPassengerWheel || o.visible;
+            }
             if (o.name == "dual:instructor_mirror_glass") {
               const auto& gm = static_cast<const Mesh&>(o);
               if (gm.material && gm.material->map == player.instructorMirror()->target->texture) hasInstMirrorGlass = true;
             }
           });
         }
-        CHECK(hasFactoryDualWheel, "Dual controls mount cloned factory GLB VW steering wheel");
+        CHECK(!hasPassengerWheel, "No duplicate passenger steering wheel mounted in driving-school cockpit");
         CHECK(hasInstMirrorGlass, "Instructor mirror glass binds independent instructorMirror render target");
       }
       if (hitTarget) {

@@ -1812,10 +1812,13 @@ void Game::editorFrame() {
   }
   // (lane C, S7) how much traffic and how many people there are where the player is: the setting times what the
   // area there says (looked at every second; the traffic thins out or fills up by itself)
-  if (traffic && app.patches && nowMs - editorAreaAt > 1000) {
-    editorAreaAt = nowMs;
+  bool areasNew = false;
+  if (traffic && app.patches) {
     if (!areaRules) areaRules = std::make_shared<patch::AreaRules>();
-    const bool areasNew = areaRules->sync(*app.patches);
+    areasNew = areaRules->sync(*app.patches);
+  }
+  if (traffic && app.patches && (areasNew || nowMs - editorAreaAt > 1000)) {
+    editorAreaAt = nowMs;
     // --- 2.6.x lane editor: the bays for the disabled of the parking areas in use, for the rule monitor ---
     if (rules && (areasNew || !rules->disabledBayAt)) {
       auto bays = std::make_shared<std::vector<std::vector<double>>>();

@@ -13,9 +13,16 @@ namespace fs {
 namespace {
 
 bool callMatchesPlace(const Timetable& tt, const StopCall& c, const BoardPlace& place) {
-  if (!c.pattern || c.k < 0 || c.k >= static_cast<int>(c.pattern->places.size())) return true;
+  if (!c.pattern || c.k < 0 || c.k >= static_cast<int>(c.pattern->places.size())) return false;
   const int pl = c.pattern->places[static_cast<size_t>(c.k)];
-  if (pl < 0) return true;
+  if (pl < 0) {
+    // No place id on this call: accept only when the stop itself has no metadata to disambiguate.
+    if (place.id >= 0 && (place.hasCoord || !place.town.empty() || !tt.placeInfo.empty())) return false;
+    if (!c.pattern->stops.empty() && static_cast<size_t>(c.k) < c.pattern->stops.size() && !place.name.empty() &&
+        c.pattern->stops[static_cast<size_t>(c.k)] != place.name)
+      return false;
+    return true;
+  }
   if (place.id >= 0 && pl == place.id) return true;
   return sameStopPlace(tt, pl, place.id, place.name, place.town, place.x, place.z, place.hasCoord);
 }

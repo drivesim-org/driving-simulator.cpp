@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -520,8 +521,21 @@ void drawSymbols(const Ctx2D& c, StopKind kind) {
   }
 }
 
-/** A timetable page: hours down the side, minutes beside them (made-up times). */
-void drawTimetable(const Ctx2D& c) {
+/** The official KVG Kassel line colours (for the timetable legend). */
+const char* kvgColour(const std::string& ref) {
+  if (ref == "1") return "#00954b";
+  if (ref == "2") return "#0069b4";
+  if (ref == "3") return "#95c11f";
+  if (ref == "4") return "#f08100";
+  if (ref == "5") return "#7f5ca3";
+  if (ref == "6") return "#8a4f38";
+  if (ref == "7") return "#fbba00";
+  if (ref == "8") return "#00a5df";
+  return "#2c3e57";
+}
+
+/** A timetable page: the real lines serving this stop (never invented times). */
+void drawTimetable(const Ctx2D& c, const std::vector<std::string>& lines = {}) {
   const Rect& r = TIMETABLE_RECT;
   c.fillStyle("#f6f6f2");
   c.fillRect(r.x, r.y, r.w, r.h);
@@ -531,29 +545,37 @@ void drawTimetable(const Ctx2D& c) {
   c.font(std::string("bold 24px ") + FONT);
   c.textBaseline("middle");
   c.textAlign("left");
-  c.fillText("Fahrplan", r.x + 12, r.y + 21);
-  c.fillStyle("#d4a017");
-  c.fillRect(r.x + r.w - 52, r.y + 6, 40, 28);
-  c.fillStyle("#141414");
-  c.textAlign("center");
-  c.fillText("4", r.x + r.w - 32, r.y + 21);
-  c.font(std::string("14px ") + FONT);
-  for (int i = 0; i < 18; i++) {
-    const double y = r.y + 54 + i * 17.5;
+  c.fillText("Linien", r.x + 12, r.y + 21);
+  c.font(std::string("13px ") + FONT);
+  c.textAlign("right");
+  c.fillText("NVV / KVG", r.x + r.w - 10, r.y + 21);
+  std::vector<std::string> shown = lines;
+  if (shown.empty()) {
+    // Neutral legend of the real Kassel tram network (no per-stop data known for this sign).
+    shown = {"1", "2", "3", "4", "5", "6", "7", "8", "RT1", "RT4", "RT5"};
+  }
+  const int maxRows = 15;
+  for (int i = 0; i < static_cast<int>(shown.size()) && i < maxRows; i++) {
+    const double y = r.y + 60 + i * 21.0;
     if (i % 2 == 0) {
       c.fillStyle("#e4e6ea");
-      c.fillRect(r.x + 6, y - 8, r.w - 12, 17);
+      c.fillRect(r.x + 6, y - 9, r.w - 12, 18);
     }
+    const std::string& ref = shown[static_cast<size_t>(i)];
+    const std::string colour = kvgColour(ref);
+    c.fillStyle(colour);
+    c.beginPath();
+    c.roundRect(r.x + 12, y - 8, 54, 16, 4);
+    c.fill();
+    c.fillStyle("#ffffff");
+    c.font(std::string("bold 12px ") + FONT);
+    c.textAlign("center");
+    c.fillText(ref.size() > 3 ? ref.substr(0, 3) : ref, r.x + 39, y + 1);
     c.fillStyle("#141414");
-    c.textAlign("right");
-    c.font(std::string("bold 14px ") + FONT);
-    c.fillText(std::to_string(5 + i), r.x + 30, y);
-    c.font(std::string("14px ") + FONT);
+    c.font(std::string("13px ") + FONT);
     c.textAlign("left");
-    const int every = i < 2 || i > 14 ? 30 : 15;
-    std::string text;
-    for (int m = (i * 7) % every; m < 60; m += every) text += (m < 10 ? "0" : "") + std::to_string(m) + "  ";
-    c.fillText(text, r.x + 40, y);
+    const bool rt = ref == "RT1" || ref == "RT4" || ref == "RT5";
+    c.fillText(rt ? "RegioTram Kassel" : "KVG Linie " + ref, r.x + 78, y + 1);
   }
 }
 
@@ -621,12 +643,12 @@ class SignPage {
   /** free places for names, the next one last */
   std::vector<int> free;
 
-  SignPage() : canvas_(PAGE, PAGE) {
+  explicit SignPage(const std::vector<std::string>& lines = {}) : canvas_(PAGE, PAGE) {
     ctx_ = canvas_.getContext2D();
     ctx_.fillStyle("#8d9296");
     ctx_.fillRect(0, 0, PAGE, PAGE);
     for (const StopKind kind : {StopKind::Bus, StopKind::Tram, StopKind::Both}) drawSymbols(ctx_, kind);
-    drawTimetable(ctx_);
+    drawTimetable(ctx_, lines);
     texture_ = pageTexture(canvas_);
     material = basic({.map = texture_});
     const int n = static_cast<int>(NAME_RECTS().size());
@@ -651,9 +673,15 @@ struct NameSlot {
   int users;
 };
 
+std::string linesSignature(const std::vector<std::string>& lines) {
+  std::string key;
+  for (const std::string& l : lines) key += l + "\x1f";
+  return key;
+}
+
 /** (the pages live as long as the program: their materials stand in MERGEABLE) */
-std::vector<std::unique_ptr<SignPage>>& pages() {
-  static std::vector<std::unique_ptr<SignPage>> p;
+std::map<std::string, std::vector<std::unique_ptr<SignPage>>>& pages() {
+  static std::map<std::string, std::vector<std::unique_ptr<SignPage>>> p;
   return p;
 }
 std::unordered_map<std::string, NameSlot>& names() {
@@ -661,30 +689,34 @@ std::unordered_map<std::string, NameSlot>& names() {
   return n;
 }
 
-NameSlot& takeName(const std::string& name) {
-  auto it = names().find(name);
+NameSlot& takeName(const std::string& name, const std::vector<std::string>& lines = {}) {
+  const std::string sig = linesSignature(lines);
+  const std::string cacheKey = sig + "\x1e" + name;
+  auto it = names().find(cacheKey);
   if (it == names().end()) {
+    std::vector<std::unique_ptr<SignPage>>& pool = pages()[sig];
     SignPage* page = nullptr;
-    for (const std::unique_ptr<SignPage>& p : pages())
+    for (const std::unique_ptr<SignPage>& p : pool)
       if (!p->free.empty()) {
         page = p.get();
         break;
       }
     if (!page) {
-      pages().push_back(std::make_unique<SignPage>());
-      page = pages().back().get();
+      pool.push_back(std::make_unique<SignPage>(lines));
+      page = pool.back().get();
     }
     const int slot = page->free.back();
     page->free.pop_back();
     page->write(slot, name);
-    it = names().emplace(name, NameSlot{page, slot, 0}).first;
+    it = names().emplace(cacheKey, NameSlot{page, slot, 0}).first;
   }
   it->second.users++;
   return it->second;
 }
 
-void releaseName(const std::string& name) {
-  const auto it = names().find(name);
+void releaseName(const std::string& name, const std::vector<std::string>& lines = {}) {
+  const std::string cacheKey = linesSignature(lines) + "\x1e" + name;
+  const auto it = names().find(cacheKey);
   if (it == names().end() || --it->second.users > 0) return;
   it->second.page->free.push_back(it->second.slot);
   names().erase(it);
@@ -730,37 +762,48 @@ void drawNetworkMap(const Ctx2D& c, double x0) {
   c.translate(x0, 0);
   c.fillStyle("#f3f2ec");
   c.fillRect(0, 0, POSTER_W, POSTER_H);
-  // a river and a park
+  // Fulda river in Kassel and parks
   c.strokeStyle("#a9cbe0");
-  c.lineWidth(30);
+  c.lineWidth(28);
   c.beginPath();
-  c.moveTo(-10, 640);
-  c.bezierCurveTo(160, 560, 300, 700, 530, 470);
+  c.moveTo(-10, 300);
+  c.bezierCurveTo(180, 380, 360, 250, 530, 340);
   c.stroke();
   c.fillStyle("#cfe3c0");
   c.beginPath();
-  c.roundRect(300, 170, 170, 130, 36);
+  c.roundRect(330, 90, 140, 110, 30);
   c.fill();
-  c.beginPath();
-  c.roundRect(40, 760, 140, 90, 30);
-  c.fill();
+  // Real KVG Kassel tram network schematic: 1-8 and RegioTram RT1/RT4/RT5.
   struct Line {
+    const char* ref;
     const char* colour;
     std::vector<std::array<double, 2>> pts;
   };
+  // Shared spine: Holländische Straße, Königsplatz, Rathaus, Auestadion, Mattenberg, Baunsberg, VW-Werk, Stadtmitte, Großenritte.
   const std::vector<Line> lines = {
-      {"#d23b2f", {{40, 150}, {170, 270}, {256, 420}, {256, 700}, {400, 880}}},
-      {"#2f6fc4", {{470, 160}, {360, 330}, {256, 420}, {120, 560}, {60, 900}}},
-      {"#e0a01f", {{20, 420}, {256, 420}, {480, 420}}},
-      {"#2f9a55", {{150, 120}, {170, 270}, {330, 560}, {470, 760}}},
-      {"#8a4fb0", {{60, 300}, {170, 270}, {360, 330}, {440, 600}, {300, 930}}},
-      {"#1f9aa0", {{256, 120}, {256, 420}}},
+      {"1", "#00954b", {{90, 60}, {110, 250}, {160, 430}, {250, 600}, {250, 780}}},
+      {"2", "#0069b4", {{250, 600}, {290, 700}, {330, 780}, {410, 860}}},
+      {"3", "#95c11f", {{250, 130}, {250, 400}, {250, 600}, {330, 780}}},
+      {"4", "#f08100", {{420, 60}, {300, 300}, {250, 600}, {170, 820}, {80, 920}}},
+      {"5", "#7f5ca3", {{250, 130}, {250, 400}, {250, 600}, {330, 780}, {410, 860}, {460, 930}}},
+      {"6", "#8a4f38", {{110, 250}, {250, 400}, {250, 600}, {170, 820}}},
+      {"7", "#fbba00", {{60, 130}, {250, 400}, {330, 500}, {420, 600}, {460, 700}}},
+      {"8", "#00a5df", {{380, 60}, {330, 250}, {250, 400}, {170, 520}, {110, 640}}},
+      {"RT1", "#e3000f", {{420, 60}, {330, 250}, {250, 400}, {250, 600}, {170, 820}}},
+      {"RT4", "#7a2fb0", {{460, 700}, {330, 500}, {250, 400}, {160, 250}}},
+      {"RT5", "#0069b4", {{250, 130}, {250, 400}, {330, 500}}},
   };
   c.lineJoin("round");
   c.lineCap("round");
   for (const Line& l : lines) {
+    if (std::string(l.ref).rfind("RT", 0) == 0) {
+      c.setLineDash({12, 8});
+      c.lineWidth(6);
+    } else {
+      c.setLineDash({});
+      c.lineWidth(10);
+    }
     c.strokeStyle(l.colour);
-    c.lineWidth(11);
     c.beginPath();
     for (size_t i = 0; i < l.pts.size(); i++) {
       if (i == 0) c.moveTo(l.pts[i][0], l.pts[i][1]);
@@ -768,49 +811,47 @@ void drawNetworkMap(const Ctx2D& c, double x0) {
     }
     c.stroke();
   }
-  for (const Line& l : lines) {
-    for (size_t i = 0; i + 1 < l.pts.size(); i++) {
-      const auto [ax, ay] = l.pts[i];
-      const auto [bx, by] = l.pts[i + 1];
-      const int n = std::max(1, static_cast<int>(jsRound(std::hypot(bx - ax, by - ay) / 60)));
-      for (int k = 0; k <= n; k++) {
-        c.fillStyle("#ffffff");
-        c.strokeStyle("#222");
-        c.lineWidth(3);
-        c.beginPath();
-        c.arc(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n, 7, 0, PI_ * 2);
-        c.fill();
-        c.stroke();
-      }
-    }
-  }
-  // the changes between lines
-  for (const auto& [x, y] : std::vector<std::array<double, 2>>{{256, 420}, {170, 270}, {360, 330}}) {
+  c.setLineDash({});
+  // Real key stops with names.
+  struct Stop {
+    const char* name;
+    double x, y;
+  };
+  const std::vector<Stop> stops = {
+      {"Holländische Str.", 250, 130}, {"Königsplatz", 250, 400}, {"Rathaus", 330, 500}, {"Auestadion", 420, 600},
+      {"Mattenberg", 250, 600}, {"Baunsberg", 330, 780}, {"VW-Werk", 410, 860}, {"Stadtmitte", 350, 800},
+      {"Großenritte", 460, 930}, {"Vellmar", 90, 60}, {"Wilhelmshöhe", 420, 60}, {"Hess. Lichtenau", 80, 920},
+  };
+  c.font(std::string("bold 17px ") + FONT);
+  c.textBaseline("middle");
+  for (const Stop& st : stops) {
     c.fillStyle("#ffffff");
     c.strokeStyle("#222");
-    c.lineWidth(4);
+    c.lineWidth(3);
     c.beginPath();
-    c.roundRect(x - 16, y - 16, 32, 32, 10);
+    c.arc(st.x, st.y, 9, 0, PI_ * 2);
     c.fill();
     c.stroke();
+    c.fillStyle("#141414");
+    c.textAlign(st.x > 330 ? "right" : "left");
+    c.fillText(st.name, st.x + (st.x > 330 ? -13 : 13), st.y);
   }
-  // the head and the key
+  // Header and legend with real line numbers/colours.
   c.fillStyle("#2c3e57");
-  c.fillRect(0, 0, POSTER_W, 86);
+  c.fillRect(0, 0, POSTER_W, 58);
   c.fillStyle("#ffffff");
-  c.font(std::string("bold 46px ") + FONT);
-  c.textBaseline("middle");
+  c.font(std::string("bold 38px ") + FONT);
   c.textAlign("left");
-  c.fillText("Liniennetz", 28, 45);
-  c.font(std::string("bold 26px ") + FONT);
-  const int numbers[] = {1, 2, 3, 4, 5, 7};
+  c.fillText("Liniennetz Kassel / Baunatal", 20, 31);
+  c.font(std::string("bold 20px ") + FONT);
   for (size_t i = 0; i < lines.size(); i++) {
-    const double x = 28 + static_cast<double>(i) * 78;
+    const double x = 18 + static_cast<double>(i % 6) * 82;
+    const double y = 955 + static_cast<double>(i / 6) * 26;
     c.fillStyle(lines[i].colour);
-    c.fillRect(x, 940, 56, 38);
+    c.fillRect(x, y, 64, 20);
     c.fillStyle("#ffffff");
     c.textAlign("center");
-    c.fillText(std::to_string(numbers[i]), x + 28, 960);
+    c.fillText(lines[i].ref, x + 32, y + 10);
   }
   c.restore();
 }
@@ -1489,20 +1530,20 @@ std::shared_ptr<Group> pantographSign(bool raise) {
   return g;
 }
 
-std::shared_ptr<Group> stopSign(StopKind kind, const std::string& name) {
+std::shared_ptr<Group> stopSign(StopKind kind, const std::string& name, const std::vector<std::string>& lines) {
   const std::shared_ptr<Group> g = make<Group>();
   g->name = "stop sign " + name;
   g->add(meshOf(sharedGeometry(std::string("sign-post:") + kindName(kind), [kind] { return signPost(kind); }), PAINT()));
   g->add(meshOf(sharedGeometry("sign-224", sign224), FACE(), false, false));
-  const NameSlot& n = takeName(name);
+  const NameSlot& n = takeName(name, lines);
   const int slot = n.slot;
-  g->add(meshOf(sharedGeometry(std::string("sign-pictures:") + kindName(kind) + ":" + std::to_string(slot), [kind, slot] { return signPictures(kind, slot); }),
-                n.page->material, false, false));
+  const std::string materialKey = std::string("sign-pictures:") + kindName(kind) + ":" + std::to_string(slot) + ":" + std::to_string(reinterpret_cast<uintptr_t>(n.page));
+  g->add(meshOf(sharedGeometry(materialKey, [kind, slot] { return signPictures(kind, slot); }), n.page->material, false, false));
   const std::shared_ptr<bool> released = std::make_shared<bool>(false);
-  onRelease(*g, [released, name] {
+  onRelease(*g, [released, name, lines] {
     if (*released) return;
     *released = true;
-    releaseName(name);
+    releaseName(name, lines);
   });
   return g;
 }

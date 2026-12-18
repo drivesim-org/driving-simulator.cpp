@@ -31,6 +31,13 @@ namespace fs {
 
 struct CarDims;
 
+/**
+ * Resolves the real GLB fleet asset id rendered for an AI traffic car of `style` and `id`.
+ * Real catalog models map to their car GLB; generic traffic styles (0 compact, 1 estate/van,
+ * 2 saloon) map deterministically to an appropriate real GLB from `carModels()`.
+ */
+std::string trafficCarAssetIdFor(int style, int64_t id);
+
 // ------------------------------------------------------------------ cyclists ----
 //
 // The cyclists' model (render/cyclist.ts) is made by render/cyclist.h's makeCyclistModel; the

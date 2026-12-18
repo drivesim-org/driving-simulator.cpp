@@ -271,6 +271,29 @@ void traffic() {
   CHECK(carModelOfStyle(BUS_STYLE) < 0 && carModelOfStyle(1) < 0 && carModelOfStyle(CAR_MODEL_STYLE + static_cast<int>(all.size())) < 0, "other styles are no real car");
 }
 
+void drivetrains() {
+  std::printf("drivetrains\n");
+  const std::vector<std::string> rwd = {"e39", "e39t", "e39m5", "e38", "w202", "w210", "w140", "omegab", "omegabc", "kastenwagen"};
+  for (const std::string& id : rwd) {
+    const CarModel* m = findCarModel(id);
+    CHECK(m != nullptr, "%s exists in catalog", id.c_str());
+    if (!m) continue;
+    CHECK(m->spec.rearDrive && !m->spec.awd, "%s catalog spec is RWD (rearDrive=%d awd=%d)", id.c_str(), m->spec.rearDrive, m->spec.awd);
+    for (const std::string& trans : {"manual", "automatic"}) {
+      const VehicleSpec sp = carModelSpec(*m, trans, m->power);
+      CHECK(sp.rearDrive && !sp.awd, "%s (%s) runtime VehicleSpec is RWD", id.c_str(), trans.c_str());
+    }
+  }
+  const std::vector<std::string> fwd = {"golf4", "golf4v", "passat3b", "passat3bg", "polo3", "bora", "a4", "a3"};
+  for (const std::string& id : fwd) {
+    const CarModel* m = findCarModel(id);
+    CHECK(m != nullptr, "%s exists in catalog", id.c_str());
+    if (!m) continue;
+    const VehicleSpec sp = carModelSpec(*m, "manual", m->power);
+    CHECK(!sp.rearDrive && !sp.awd, "%s remains FWD (rearDrive=%d awd=%d)", id.c_str(), sp.rearDrive, sp.awd);
+  }
+}
+
 void game() {
   std::printf("game\n");
   const VehicleDef& car = VEHICLES.at("car");
@@ -313,6 +336,7 @@ int main() {
   parts();
   physics();
   traffic();
+  drivetrains();
   game();
   if (failures) {
     std::printf("%d failure(s)\n", failures);

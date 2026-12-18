@@ -152,18 +152,23 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 
 // one layer of drops: cells of 'cell' metres, a drop in a cell when its number is under the density
-// returns the slope of the drop's surface (xy) and how much of a drop is there (z)
-vec3 drops(vec2 p, float cell, float den, float gen, vec2 stretch, float seed) {
+// returns the slope of the drop's surface (xy), coverage (z) and normalized radius squared (w)
+vec4 drops(vec2 p, float cell, float den, float gen, vec2 stretch, float seed) {
   vec2 id = floor(p / cell);
   vec2 f = fract(p / cell) - 0.5;
   vec2 h = hash2(id + seed + gen * 7.13);
   float there = step(hash(id * 1.37 + seed + gen * 3.71), den);
-  float r = mix(0.16, 0.4, h.x * h.x);
+  float r = mix(0.14, 0.38, h.x * h.x);
   vec2 c = (hash2(id + 11.0 + gen) - 0.5) * (1.0 - 2.0 * r);
   vec2 d = (f - c) / stretch;
   float q = dot(d, d) / (r * r);
-  float m = there * (1.0 - smoothstep(0.7, 1.0, q));
-  return vec3(d / r * m, m);
+  float body = 1.0 - smoothstep(0.78, 1.0, q);
+  float m = there * body;
+  // Subtle gravity-drawn tail below each drop: elongated vertical smear beneath the bead
+  vec2 tailD = d + vec2(0.0, 0.55);
+  float tailQ = dot(tailD / vec2(0.32, 1.0), tailD / vec2(0.32, 1.0)) / (r * r);
+  float tail = there * (1.0 - smoothstep(0.05, 1.0, tailQ)) * smoothstep(0.25, 0.75, h.y) * 0.35;
+  return vec4(d / r * max(m, tail * 0.5), clamp(m + tail, 0.0, 1.0), q);
 }
 
 vec3 behind(vec2 sp, float rad) {
@@ -204,23 +209,36 @@ void main() {
   // Gravity drainage: at standstill every drop runs strictly downward (-Y). When driving fast the
   // airflow tears drops upward/sideways along uFlow instead.
   vec2 grav = vec2(0.0, uGravity * (1.0 - uRun));
-  vec3 a = drops(p + grav, 0.009, den * still, gen, vec2(1.0), 0.0);
-  vec3 b = drops(p + vec2(0.0031, 0.0047) + grav * 0.8, 0.0055, den * 0.8 * still, gen, vec2(1.0), 5.0);
-  vec3 c = drops(p + grav * 1.15 - uFlow * uRun, 0.012, den * mix(0.45, 1.0, uRun), gen, vec2(0.75, 1.0 + 1.6 * uRun), 9.0);
+  // Three layers: medium beads (9 mm), tiny mist beads (5.5 mm), and fast gravity/airflow streaks (12 mm).
+  vec4 a = drops(p + grav, 0.009, den * still, gen, vec2(1.0), 0.0);
+  vec4 b = drops(p + vec2(0.0031, 0.0047) + grav * 0.8, 0.0055, den * 0.72 * still, gen, vec2(1.0), 5.0);
+  vec4 c = drops(p + grav * 1.2 - uFlow * uRun, 0.013, den * mix(0.30, 1.0, uRun), gen, vec2(0.62, 1.0 + 2.2 * uRun), 9.0);
   vec2 n = a.xy + b.xy + c.xy;
   float dm = clamp(a.z + b.z + c.z, 0.0, 1.0);
+  float dropQ = min(min(a.w, b.w), c.w);
   vec2 sp = gl_FragCoord.xy / uRes;
-  // water blurs, a drop is a little lens that turns the picture behind it over
-  float rad = (film * 16.0 + grime * 7.0 + snow * 10.0 + dm * 2.0) / uRes.y;
-  vec3 col = behind(sp - n * 0.022, rad);
-  // a grey veil of water and dirt; the dirt wiped dry lies in arcs
+  // water film blurs softly; a drop is a small clear lens that flips/refracts the scene behind it
+  float rad = (film * 11.0 + grime * 6.0 + snow * 10.0 + dm * 0.8) / uRes.y;
+  vec3 col = behind(sp - n * 0.017, rad);
+  // subtle grey veil of water and dirt; the dirt wiped dry lies in arcs
   float streak = 0.7 + 0.3 * sin(length(p - uArm0.xy) * 1500.0);
   float g = clamp(grime * streak, 0.0, 1.0);
-  col = mix(col, col * 0.8 + vec3(0.11) * uLight, film * 0.4);
-  col = mix(col, vec3(0.42, 0.39, 0.33) * uLight, g * 0.5);
-  // the light in a drop: bright on its lower edge, a glint up top
-  col += dm * (smoothstep(0.3, 1.0, -n.y) * 0.18 + smoothstep(0.6, 1.0, n.y) * 0.1) * (0.3 + 0.7 * uLight);
-  float alpha = max(max(film * 0.9, dm * 0.95), g * 0.85);
+  col = mix(col, col * 0.86 + vec3(0.055, 0.065, 0.075) * uLight, film * 0.32);
+  col = mix(col, col * 0.82 + vec3(0.07, 0.065, 0.055) * uLight, g * 0.45);
+  // Realistic translucent droplet optics:
+  //  - lower meniscus: subtle dark refractive crescent along the bottom rim
+  //  - upper/outer rim: faint cool caustic brightening
+  //  - crisp small white specular highlight near the upper-left/top of the bead
+  float lowerDark = smoothstep(0.15, 0.95, -n.y);
+  float rimEdge = smoothstep(0.55, 1.0, sqrt(min(dropQ, 1.0)));
+  float upperGlint = smoothstep(0.55, 0.98, n.y) * smoothstep(0.65, 0.15, abs(n.x));
+  float sideSheen = smoothstep(0.45, 0.95, abs(n.x)) * smoothstep(0.75, 0.15, abs(n.y - 0.25));
+  col *= 1.0 - 0.42 * lowerDark * dm - 0.18 * rimEdge * dm;
+  col += vec3(0.75, 0.85, 0.95) * uLight * (0.10 * upperGlint + 0.14 * sideSheen) * dm;
+  col += vec3(1.0, 1.0, 1.02) * (0.85 * upperGlint + 0.20 * upperGlint * rimEdge) * (0.35 + 0.65 * uLight) * dm;
+  // Core is mostly clear (world shows through); only the meniscus/edge is more opaque.
+  float dropAlpha = dm * (0.16 + 0.26 * rimEdge + 0.16 * lowerDark);
+  float alpha = max(max(film * 0.34, dropAlpha), g * 0.42);
   // snow: single flakes first, then a cover that grows together in patches
   vec2 fid = floor(p / 0.006);
   vec2 fh = hash2(fid + gen * 2.1);
@@ -416,9 +434,23 @@ double WindscreenView::frame(const WindscreenFrame& f) {
   const ScreenWeather w = {.rain = f.rain, .snow = f.snow, .temperature = f.temperature, .roadWet = f.roadWet, .speed = speed, .crossWind = cross, .heater = f.heater};
   s->wipers.set(mode);
   s->step(f.dt, w, f.washer);
+  // Dry weather (no rain, no snow, no washer jet): never leave stale water beads or film on the
+  // glass.  A real windscreen left in dry air clears its remaining drops long before the next
+  // drive; here we clear them immediately so no water is drawn when there is no precipitation.
+  const bool dry = f.rain <= 0.001 && f.snow <= 0.001 && !f.washer;
+  if (dry) {
+    std::fill(s->drops.begin(), s->drops.end(), 0.0f);
+    std::fill(s->film.begin(), s->film.end(), 0.0f);
+    std::fill(s->snow.begin(), s->snow.end(), 0.0f);
+    std::fill(s->dirt.begin(), s->dirt.end(), 0.0f);
+    std::fill(s->smear.begin(), s->smear.end(), 0.0f);
+  }
   const double ob = s->obscured();
   blindFor = f.cockpit && ob > 0.6 && speed > 2 ? blindFor + f.dt : 0;
-  mesh->visible = f.cockpit;
+  // Hide the weather overlay entirely when the glass is dry and the wipers are parked: no
+  // droplets, veil, grime or wiper arms to blend over the clean cockpit render.
+  const bool hasWeather = ob > 0.0005 || s->wipers.running();
+  mesh->visible = f.cockpit && (!dry || hasWeather);
   if (!f.cockpit) return speed;
   upload(*s);
   u_.uLight->value = std::max(0.05, std::min(1.0, f.light));

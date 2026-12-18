@@ -285,7 +285,11 @@ constexpr double samePlace = 300;
 /** Whether that stop place (its number in stops.json.gz, −1 where none) is the one asked about. */
 /** Whether that stop place (its number in stops.json.gz, −1 where none) is the one asked about: same place, or a neighbouring one within `samePlace` m; if the timetable knows stop info even without the world stops, coordinates keep same-name stops in other towns apart. */
 bool isHere(const StopPlace& place, int id, const Stops* stops, const Timetable* tt = nullptr) {
-  if (id < 0) return true;
+  if (id < 0) {
+    // A call without a stop place is never trusted for a stop whose metadata is known (no same-name other town).
+    if (tt && stopPlaceInfoOf(*tt, place.id)) return false;
+    return true;
+  }
   if (id == place.id) return true;
   if (tt) {
     if (const StopPlaceInfo* info = stopPlaceInfoOf(*tt, id)) {

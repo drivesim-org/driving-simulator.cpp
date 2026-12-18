@@ -30,6 +30,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -37,6 +38,9 @@
 
 namespace fs {
 
+class RailNetwork;
+struct StopsJson;
+struct RailJson;
 /** The newest version of timetable.json.gz this reads (1: the trams alone; 2: with the buses, the lines' colours and the stop places of the trams' stops). */
 inline constexpr int TIMETABLE_VERSION = 2;
 
@@ -145,6 +149,12 @@ struct Timetable {
   /** the bus lines the buses' timetables belong to: their build (buslines.json.gz `map`) and how many stop places they count on – '' and 0 without buses */
   std::string busMap;
   int busPlaces = 0;
+  /** the stop places of the trams' stops as the timetable file gives them (kept for rebuilding call indices after real corridor stops are added) */
+  std::unordered_map<std::string, std::vector<int>> fileTramPlaces;
+  /** how many stops each tram line of lines.json.gz has (empty where no line file was given) */
+  std::vector<int> lineStopCounts;
+  /** whether the real Baunatal corridor (lines 2 and 5) has been added to the patterns */
+  bool corridorDone = false;
   /** lines that came twice in the file: the first, which the calls may still name, kept alive here */
   std::vector<std::unique_ptr<TimetableLine>> retired;
 
@@ -235,17 +245,42 @@ struct BusLinesRef {
 };
 
 /**
+ * The real KVG lines 2 and 5 track stop marks along the Baunatal corridor, found by stop name
+ * and coordinates in the (augmented) rail data – independent of path indices that differ between
+ * map builds.
+ */
+struct RealCorridorStops {
+  bool ok = false;
+  std::pair<int, double> kleingarten{-1, 0};
+  std::pair<int, double> stadtmitte{-1, 0};
+  std::pair<int, double> albertEinstein{-1, 0};
+  std::pair<int, double> huenstein{-1, 0};
+  std::pair<int, double> groessenritte{-1, 0};
+  std::pair<int, double> vwWerk{-1, 0};
+  std::pair<int, double> baunsberg{-1, 0};
+  /** the Baunsberg stop of the other (inbound) track, if any */
+  std::pair<int, double> baunsbergIn{-1, 0};
+  std::vector<std::pair<int, double>> ordered() const { return {kleingarten, stadtmitte, albertEinstein, huenstein, groessenritte, vwWerk, baunsberg}; }
+};
+RealCorridorStops findRealCorridorStops(const std::vector<RailJson>& rails, const StopsJson* stops);
+
+/**
  * Reads timetable.json.gz (version 1 or 2).  With the lines given
  * (lines.json.gz), drops the timetables of tram lines that do not match;
  * with the bus lines given (buslines.json.gz, or BusLines), those of bus
- * lines that do not match – files of different builds.  (Throws on a version it does not know.)
+ * lines that do not match – files of different builds.  With stopInfo and
+ * corridor given, the real Baunatal corridor stops of lines 2 and 5 are
+ * resolved by name/town/coordinates (never by fixed stop numbers).
+ * (Throws on a version it does not know.)
  */
-std::unique_ptr<Timetable> parseTimetable(const TimetableJson& json, const LinesJson* lines = nullptr, const BusLinesRef* buslines = nullptr);
+std::unique_ptr<Timetable> parseTimetable(const TimetableJson& json, const LinesJson* lines = nullptr, const BusLinesRef* buslines = nullptr,
+                                          const std::vector<StopPlaceInfo>* stopInfo = nullptr, const RealCorridorStops* corridor = nullptr);
 
 /** Attach stop-place coordinates, towns and names (from Stops/stops.json.gz) to a timetable so same-name stops in different towns can be told apart. */
 void attachStopInfo(Timetable& tt, const std::vector<StopPlaceInfo>& places);
 /** Look up metadata of a stop place by id (null where unknown). */
 const StopPlaceInfo* stopPlaceInfoOf(const Timetable& tt, int placeId);
+
 /** Whether stop place `id` lies at or near the query stop (matching id, or within `maxDist` metres; town disambiguates same-name places when no coordinates are known). */
 bool sameStopPlace(const Timetable& tt, int id, int queryId, const std::string& queryName = "", const std::string& queryTown = "", double queryX = 0, double queryZ = 0,
                    bool hasCoord = false, double maxDist = SAME_STOP_METRES);
@@ -304,6 +339,32 @@ std::optional<ScheduledStop> scheduledAtPlace(const Timetable& tt, int line, con
 
 /** The same for a bus of a bus line (by its place in buslines.json.gz) standing at a stop place (its number in stops.json.gz). */
 std::optional<ScheduledStop> busScheduledAt(const Timetable& tt, int line, int place, const ServiceTime& at, double window = 600);
+
+// ---- real-world NVV / KVG transit data grounding ----
+
+/**
+ * Grounds the map's tram lines and rail data in the real KVG lines 2 and 5 corridor
+ * (Baunatal Großenritte Bahnhof - Hünstein - Albert-Einstein-Straße - Baunatal Stadtmitte -
+ * Kleingartenverein - VW-Werk - Baunsberg - Kassel).  The map data tags the tram corridor
+ * between Bf. Großenritte and VW-Werk as railway (k = 2) and leaves a 73 m link gap between
+ * two dead-end pieces; adds the missing wooden bridge track and marks the corridor pieces
+ * as tram tracks (RAIL_TRAM), returning the bridge piece index (–1 if not found).
+ */
+int augmentRealRails(std::vector<RailJson>& rails);
+
+/**
+ * Returns a copy of the tram lines with the real Baunatal corridor stops and track pieces
+ * appended to lines 2 and 5 (outbound and inbound), or the original pointer where the map is
+ * not the real Kassel/Baunatal map.
+ */
+std::shared_ptr<const LinesJson> augmentRealTramLines(std::shared_ptr<const LinesJson> base, const StopsJson* stops, const std::vector<RailJson>* rails);
+
+/**
+ * Adds the missing real Baunatal Stadtmitte tram stop mark to the corridor track of a
+ * loaded rail network (so stop boards, platforms and scheduled tram stops find it).
+ * Returns true when a stop mark was added.
+ */
+bool patchRealRailStops(RailNetwork& net, const std::vector<StopPlaceInfo>& stops);
 
 // ---- the clock in Kassel ----
 

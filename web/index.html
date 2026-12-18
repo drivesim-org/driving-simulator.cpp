@@ -33,38 +33,180 @@
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="3D view"></canvas>
-    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.0</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">…</span><progress id="boot-bar" max="1"></progress></div></div></div>
+    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.0</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">Starting engine loader…</span><progress id="boot-bar" value="0.03" max="1"></progress><span id="boot-meta" class="boot-meta">Stage 1/2 · Preparing runtime</span></div></div></div>
     <noscript>This simulator needs JavaScript, WebAssembly and WebGL 2.</noscript>
     <script>
-      // The page only fetches the program (fahrsim.wasm) and says how far that is; everything else is the program's.
+      // Stage-1 boot loader: streams fahrsim.wasm with live byte/speed progress before C++ main() starts.
       (function () {
         var text = document.getElementById('boot-text');
         var bar = document.getElementById('boot-bar');
-        var say = function (s) {
+        var meta = document.getElementById('boot-meta');
+        var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        var say = function (s, d) {
           if (text) text.textContent = s;
+          if (meta && d !== undefined) meta.textContent = d;
+        };
+        var setProgress = function (v) {
+          if (!bar) return;
+          if (v === null || v === undefined || isNaN(v)) {
+            bar.removeAttribute('value');
+          } else {
+            bar.value = Math.max(0.02, Math.min(1, v));
+          }
+        };
+        var fmtBytes = function (n) {
+          if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+          if (n >= 1024) return Math.round(n / 1024) + ' KB';
+          return n + ' B';
+        };
+        var fmtSpeed = function (bps) {
+          if (!bps || !isFinite(bps) || bps <= 0) return '';
+          return ' · ' + fmtBytes(bps) + '/s';
+        };
+        var elapsedStr = function () {
+          var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+          return ((now - t0) / 1000).toFixed(1) + ' s';
         };
         window.__fs = { ready: false, info: function () { return {}; } };
         if (typeof WebAssembly !== 'object') {
-          say('This browser has no WebAssembly. / Dieser Browser kann kein WebAssembly.');
+          say('This browser has no WebAssembly. / Dieser Browser kann kein WebAssembly.', '');
           return;
         }
+        setProgress(0.04);
+        say('Loading runtime script (fahrsim.js)…', 'Stage 1/2 · Connecting · 0.0 s');
+        var scriptTimer = window.setInterval(function () {
+          if (window.__fs.ready || !document.getElementById('boot')) {
+            window.clearInterval(scriptTimer);
+            return;
+          }
+          if (bar && bar.value <= 0.05) {
+            say('Loading runtime script (fahrsim.js)…', 'Stage 1/2 · Fetching JS · ' + elapsedStr());
+          }
+        }, 250);
+
+        var resolveWasmUrl = function () {
+          var url = (window.Module && window.Module.locateFile) ? window.Module.locateFile('fahrsim.wasm', '') : 'fahrsim.wasm';
+          var sc = document.getElementById('fahrsim-script');
+          if (sc && sc.src && url.indexOf('?') === -1) {
+            var q = sc.src.indexOf('?');
+            if (q !== -1) url += sc.src.slice(q);
+          }
+          return url;
+        };
+
         window.Module = {
           canvas: document.getElementById('view'),
           print: function (s) { console.log(s); },
           printErr: function (s) { console.warn(s); },
           setStatus: function (s) {
-            var m = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(s || '');
-            if (m && bar) bar.value = Number(m[1]) / Number(m[2]);
+            if (!s) return;
+            var m = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(s);
+            if (m) {
+              var frac = Number(m[1]) / Math.max(1, Number(m[2]));
+              setProgress(0.88 + 0.11 * frac);
+              say(s, 'Stage 1/2 · Initializing · ' + elapsedStr());
+            } else if (!/Running/.test(s)) {
+              say(s, 'Stage 1/2 · ' + elapsedStr());
+            }
+          },
+          instantiateWasm: function (imports, receiveInstance) {
+            window.clearInterval(scriptTimer);
+            var url = resolveWasmUrl();
+            var dlStart = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            setProgress(0.06);
+            say('Downloading WebAssembly engine…', 'Stage 1/2 · Requesting fahrsim.wasm · ' + elapsedStr());
+            fetch(url, { credentials: 'same-origin' })
+              .then(function (res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status + ' fetching ' + url);
+                var lenHeader = Number(res.headers.get('content-length') || '0');
+                var enc = (res.headers.get('content-encoding') || '').toLowerCase();
+                var compressed = enc.length > 0 && enc !== 'identity';
+                var exactTotal = (!compressed && lenHeader > 0) ? lenHeader : 0;
+                var estTotal = exactTotal || (lenHeader > 0 ? lenHeader * 3.1 : 18 * 1048576);
+                if (!res.body || !res.body.getReader) {
+                  setProgress(0.45);
+                  say('Downloading WebAssembly engine…', 'Stage 1/2 · Buffering binary · ' + elapsedStr());
+                  return res.arrayBuffer();
+                }
+                var reader = res.body.getReader();
+                var chunks = [];
+                var loaded = 0;
+                var lastUi = 0;
+                var paint = function (force) {
+                  var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+                  if (!force && now - lastUi < 80) return;
+                  lastUi = now;
+                  var dt = Math.max(0.05, (now - dlStart) / 1000);
+                  var bps = loaded / dt;
+                  var ratio;
+                  if (exactTotal > 0) {
+                    ratio = Math.min(1, loaded / exactTotal);
+                    setProgress(0.06 + 0.80 * ratio);
+                    var pct = Math.min(100, Math.round(ratio * 100));
+                    say('Downloading WebAssembly engine… ' + pct + '%',
+                        fmtBytes(loaded) + ' / ' + fmtBytes(exactTotal) + fmtSpeed(bps) + ' · ' + elapsedStr());
+                  } else {
+                    if (loaded > estTotal * 0.92) estTotal = loaded * 1.15;
+                    ratio = Math.min(0.95, loaded / Math.max(1, estTotal));
+                    setProgress(0.06 + 0.80 * ratio);
+                    var estPct = Math.min(95, Math.round(ratio * 100));
+                    say('Downloading WebAssembly engine… ~' + estPct + '%',
+                        fmtBytes(loaded) + ' loaded' + fmtSpeed(bps) + ' · ' + elapsedStr());
+                  }
+                };
+                var pump = function () {
+                  return reader.read().then(function (step) {
+                    if (step.done) {
+                      paint(true);
+                      var out = new Uint8Array(loaded);
+                      var off = 0;
+                      for (var i = 0; i < chunks.length; i++) {
+                        out.set(chunks[i], off);
+                        off += chunks[i].byteLength;
+                      }
+                      return out.buffer;
+                    }
+                    chunks.push(step.value);
+                    loaded += step.value.byteLength;
+                    paint(false);
+                    return pump();
+                  });
+                };
+                return pump();
+              })
+              .then(function (buf) {
+                setProgress(0.90);
+                say('Compiling WebAssembly module…', fmtBytes(buf.byteLength) + ' · Preparing WebGL 2 · ' + elapsedStr());
+                return new Promise(function (resolve) {
+                  var next = function () { resolve(buf); };
+                  if (window.requestAnimationFrame) window.requestAnimationFrame(next);
+                  else window.setTimeout(next, 16);
+                });
+              })
+              .then(function (buf) {
+                return WebAssembly.instantiate(buf, imports);
+              })
+              .then(function (result) {
+                setProgress(0.97);
+                say('Starting DriveSim 3.0.0…', 'Stage 1/2 complete · Launching world loader · ' + elapsedStr());
+                receiveInstance(result.instance, result.module);
+              })
+              .catch(function (err) {
+                say('Failed to load WebAssembly: ' + (err && err.message ? err.message : err), elapsedStr());
+                console.error(err);
+              });
+            return {};
           },
           onAbort: function (what) {
-            say('The program stopped: ' + what);
+            window.clearInterval(scriptTimer);
+            say('The program stopped: ' + what, elapsedStr());
           },
         };
         window.addEventListener('error', function (e) {
-          if (!window.__fs.ready && document.getElementById('boot')) say('Error: ' + (e.message || e));
+          if (!window.__fs.ready && document.getElementById('boot')) say('Error: ' + (e.message || e), elapsedStr());
         });
       })();
     </script>
-    <script async src="fahrsim.js"></script>
+    <script id="fahrsim-script" async src="fahrsim.js"></script>
   </body>
 </html>

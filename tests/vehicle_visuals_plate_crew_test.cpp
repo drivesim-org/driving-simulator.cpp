@@ -33,6 +33,7 @@
 #include "platform/json.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
+#include "render/actors.h"
 #include "render/cabincrew.h"
 #include "render/car.h"
 #include "render/carshapes.h"
@@ -268,6 +269,260 @@ void testWindscreenFlow() {
     CHECK(flowHigh.y > 0.0, "high-speed flow advects drops upward (%.4f)", flowHigh.y);
   }
   view.dispose();
+}
+
+void testCockpitDualControlsNoSecondWheel() {
+  // LIVE-10a: driving-school cars have dual pedals + instructor mirror only — no passenger steering wheel.
+  CabinLayout base = cabinLayoutFor("car", Vector3(-0.36, 1.2, 0.2), true);
+  const CabinLayout layout = cabinLayoutWithSteering(base, Vector3(-0.36, 0.867, -0.382), 0.185, -0.36);
+  CabinCrewState st;
+  st.showDriver = true;
+  st.driverPresent = true;
+  st.showDualControls = true;
+  st.showInstructor = true;
+  st.showExaminer = false;
+  st.automatic = true;
+  st.gear = 1;
+  st.seatbelt = true;
+  st.steerWheel = -0.35;
+  CabinCrew crew(layout);
+  crew.update(st, 0.016, 1.0);
+  crew.update(st, 0.016, 1.2);
+  crew.root->updateMatrixWorld(true);
+  CHECK(crew.dualControlsVisible(), "dual controls visible (pedals + instructor mirror)");
+  int passengerWheels = 0;
+  int dualPedalMeshes = 0;
+  int instMirror = 0;
+  Object3D* dualRoot = crew.root->getObjectByName("fahrschule:dualControls");
+  crew.root->traverse([&](Object3D& o) {
+    if (!o.visible) return;
+    if (o.name == "dual:wheel" || o.name == "dual:wheel_proc" || o.name == "dual:column" || o.name == "dual:factory_wheel") passengerWheels++;
+    if (o.name == "dual:instructor_mirror") instMirror++;
+  });
+  if (dualRoot) {
+    dualRoot->traverse([&](Object3D& o) {
+      if (!o.visible || o.type != ObjectType::Mesh) return;
+      for (const Object3D* p = &o; p; p = p->parent) {
+        if (p->name == "dual:instructor_mirror") return;
+        if (p == dualRoot) { dualPedalMeshes++; break; }
+      }
+    });
+  }
+  CHECK(passengerWheels == 0, "no duplicate passenger steering wheel in cabin (found %d)", passengerWheels);
+  CHECK(dualPedalMeshes >= 5, "instructor dual pedals present (%d meshes)", dualPedalMeshes);
+  CHECK(instMirror >= 1, "instructor mirror present (%d)", instMirror);
+  // Automatic gearbox shift must keep driver's right hand on the wheel rim (no drop to manual shifter).
+  Object3D* drv = crew.root->getObjectByName("crew:driver");
+  Object3D* rightHand = nullptr;
+  if (drv) {
+    drv->traverse([&](Object3D& o) {
+      if (o.name == "anatomicalDriverHand" && o.parent && o.parent->name.find("_R") != std::string::npos) rightHand = &o;
+    });
+  }
+  if (rightHand) {
+    const Matrix4 invRoot = crew.root->matrixWorld.clone().invert();
+    const Vector3 gripLocal(-0.023, -0.339, 0.001);
+    Vector3 wp = gripLocal;
+    wp.applyMatrix4(rightHand->parent->matrixWorld);
+    wp.applyMatrix4(invRoot);
+    // Must remain near the steering wheel rim (hub z ~ -0.382, y ~ 0.867+~0.13, within ~0.35 m of hub in y/z).
+    const Vector3 hub(layout.wheelHub.x, layout.wheelHub.y, layout.wheelHub.z);
+    const double distHub = wp.distanceTo(hub);
+    CHECK(distHub < layout.wheelRadius + 0.16, "automatic shift keeps right hand on wheel rim (dist hub %.3f)", distHub);
+  }
+  // Instructor hands rest on lap/thighs, far from steering wheel hub.
+  Object3D* inst = crew.root->getObjectByName("crew:instructor");
+  if (inst) {
+    const Matrix4 invRoot = crew.root->matrixWorld.clone().invert();
+    inst->traverse([&](Object3D& o) {
+      if (o.name == "anatomicalDriverHand" && o.parent && o.parent->name.find("Forearm_") != std::string::npos) {
+        const bool isLeft = o.parent->name.find("_L") != std::string::npos;
+        const Vector3 gripLocal(isLeft ? 0.023 : -0.023, -0.339, 0.001);
+        Vector3 wp = gripLocal;
+        wp.applyMatrix4(o.parent->matrixWorld);
+        wp.applyMatrix4(invRoot);
+        const double dWheel = std::fabs(wp.x - layout.wheelHub.x);
+        CHECK(dWheel > layout.wheelRadius * 1.5, "instructor hand stays away from driver steering wheel (dx=%.3f)", dWheel);
+        CHECK(wp.z > layout.wheelHub.z + 0.25, "instructor hand rests near lap, not at wheel plane (z=%.3f vs hub %.3f)", wp.z, layout.wheelHub.z);
+      }
+    });
+  }
+}
+
+void testTrafficAllStylesUseGLB() {
+  // LIVE-03: every AI traffic vehicle class/style maps to a real GLB fleet asset when available.
+  expvehicle::setEnabled(true);
+  for (int style = 0; style < 3; style++) {
+    for (int64_t id = 1; id <= 50; id += 7) {
+      const std::string asset = trafficCarAssetIdFor(style, id);
+      CHECK(!asset.empty(), "generic traffic style %d id %lld resolves real GLB asset", style, static_cast<long long>(id));
+      CHECK(findCarModel(asset) != nullptr, "resolved asset '%s' is a real catalog car", asset.c_str());
+    }
+  }
+  for (size_t i = 0; i < carModels().size(); i++) {
+    if (carModels()[i].traffic <= 0) continue;
+    const std::string asset = trafficCarAssetIdFor(CAR_MODEL_STYLE + static_cast<int>(i), static_cast<int64_t>(i + 1));
+    CHECK(asset == VehicleStream::carAssetId(carModels()[i].id), "catalog traffic %s maps to its GLB (%s)", carModels()[i].id.c_str(), asset.c_str());
+  }
+  const std::string assets = assetsDir();
+  if (assets.empty()) {
+    std::printf("SKIP: local game_assets absent; skipping traffic GLB integration check\n");
+    expvehicle::setEnabled(false);
+    return;
+  }
+  VehicleStream::get().setLocalDir(assets);
+  static const int styles[] = {0, 1, 2, CAR_MODEL_STYLE + carModelIndex("kastenwagen"), CAR_MODEL_STYLE + carModelIndex("e39"),
+                               CAR_MODEL_STYLE + carModelIndex("golf4"), CAR_MODEL_STYLE + carModelIndex("passat3bg")};
+  std::vector<TrafficCar> store(std::size(styles));
+  std::vector<TrafficCar*> ptrs;
+  for (size_t i = 0; i < std::size(styles); i++) {
+    store[i].id = static_cast<int64_t>(1000 + i * 13);
+    store[i].style = styles[i];
+    store[i].color = 0x994422;
+    store[i].x = static_cast<double>(i) * 4.0;
+    store[i].z = -12.0;
+    ptrs.push_back(&store[i]);
+  }
+  TrafficRenderer tr;
+  tr.update(ptrs, {}, 1.0);
+  int glbCars = 0;
+  for (const ObjectPtr& carGroup : tr.group->children) {
+    if (!carGroup) continue;
+    Object3D* holder = carGroup->getObjectByName("exp_vehicle_rig");
+    Object3D* procBody = carGroup->getObjectByName("detail by distance");
+    if (!holder) continue;
+    if (holder->visible) {
+      glbCars++;
+      int meshes = 0;
+      holder->traverse([&](Object3D& o) {
+        if (o.visible && o.type == ObjectType::Mesh) meshes++;
+      });
+      CHECK(meshes >= 10, "traffic GLB holder has real mesh geometry (%d meshes)", meshes);
+      if (procBody) CHECK(!procBody->visible, "procedural traffic body hidden while GLB active");
+    }
+  }
+  CHECK(glbCars >= static_cast<int>(std::size(styles)), "all traffic styles rendered with active GLB fleet (%d/%zu)", glbCars, std::size(styles));
+  expvehicle::setEnabled(false);
+}
+
+void testBrandingDecalsInsideBody() {
+  // LIVE-18: DriveSim.org decals/lettering/overlays on GLB cars must sit flush inside the car's body bounds (never floating).
+  const std::string assets = assetsDir();
+  if (assets.empty()) {
+    std::printf("SKIP: local game_assets absent; skipping branding bounds test\n");
+    return;
+  }
+  expvehicle::setEnabled(true);
+  VehicleStream::get().setLocalDir(assets);
+  const std::vector<std::string> ids = {"e39", "e39t", "e39m5", "passat3bg", "golf4", "w202", "w210", "e38"};
+  for (const std::string& id : ids) {
+    PlayerCar car(carModelDims(id.c_str()));
+    CarVisualState vs;
+    vs.wheelSteer = {0, 0, 0, 0};
+    vs.wheelSpin = {0, 0, 0, 0};
+    vs.wheelY = {0.32, 0.32, 0.32, 0.32};
+    car.update(vs, 0.016, 1.0);
+    car.root->updateMatrixWorld(true);
+    ExpVehicleRig* rig = car.exterior.expRig();
+    if (!rig || !rig->active()) {
+      CHECK(false, "%s GLB active for branding test", id.c_str());
+      continue;
+    }
+    Vector3 blo, bhi;
+    CHECK(rig->localBounds(blo, bhi), "%s has local body bounds", id.c_str());
+    // Body bounds are in holder space; check visible branding meshes in the same holder space.
+    Matrix4 invHolder = rig->holder->matrixWorld.clone().invert();
+    int brandingMeshes = 0;
+    bool rawLetteringVisible = false;
+    car.exterior.group->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh) return;
+      const std::string nm = plate::detail::lowerAscii(o.name);
+      const std::string mn = (static_cast<Mesh&>(o).material) ? plate::detail::lowerAscii(static_cast<Mesh&>(o).material->name) : "";
+      if (nm.find("lettering") != std::string::npos && o.visible) rawLetteringVisible = true;
+      const bool isBrand = nm.find("decal_drivesim") != std::string::npos || mn.find("decal_drivesim") != std::string::npos ||
+                           nm.find("drivesim_branding") != std::string::npos || (o.parent && o.parent->name == "exp:drivesim_branding");
+      if (!isBrand) return;
+      // Check ancestor visibility.
+      bool vis = o.visible;
+      for (const Object3D* p = o.parent; p && vis; p = p->parent) vis = vis && p->visible;
+      if (!vis) return;
+      Mesh& m = static_cast<Mesh&>(o);
+      if (!m.geometry) return;
+      const AttrPtr pos = m.geometry->position();
+      if (!pos || pos->count() == 0) return;
+      brandingMeshes++;
+      Matrix4 rel;
+      rel.multiplyMatrices(invHolder, m.matrixWorld);
+      const double margin = 0.10;
+      for (size_t i = 0; i < pos->count(); i++) {
+        Vector3 p(pos->getX(i), pos->getY(i), pos->getZ(i));
+        p.applyMatrix4(rel);
+        if (p.x < blo.x - margin || p.x > bhi.x + margin || p.y < blo.y - margin || p.y > bhi.y + margin || p.z < blo.z - margin || p.z > bhi.z + margin) {
+          CHECK(false, "%s: branding mesh '%s' vertex (%.3f, %.3f, %.3f) floats outside body bounds [%.3f..%.3f, %.3f..%.3f, %.3f..%.3f]",
+                id.c_str(), o.name.c_str(), p.x, p.y, p.z, blo.x, bhi.x, blo.y, bhi.y, blo.z, bhi.z);
+          return;
+        }
+      }
+    });
+    CHECK(!rawLetteringVisible, "%s: raw procedural lettering hidden while GLB car active", id.c_str());
+    if (id == "e39m5") CHECK(brandingMeshes > 0, "e39m5 (no embedded decals) gets flush fitted DriveSim.org overlay planes");
+    if (id == "e39" || id == "e39t") CHECK(brandingMeshes > 0, "%s keeps flush embedded DriveSim.org decal meshes", id.c_str());
+  }
+  expvehicle::setEnabled(false);
+}
+
+void testWindscreenDryNoDrops() {
+  // LIVE-22: no rain, no snow, no washer => zero water drops and hidden overlay mesh,
+  // even immediately after a rain-soaked frame with wet-road spray.
+  expvehicle::setEnabled(false);
+  PlayerCar car;
+  car.setDetail(true);
+  car.root->updateMatrixWorld(true);
+  WindscreenView view;
+  WindscreenFrame f;
+  f.model = &car;
+  f.detail = true;
+  f.cockpit = true;
+  f.dt = 0.05;
+  f.rain = 0.9;
+  f.snow = 0.0;
+  f.temperature = 10.0;
+  f.roadWet = 0.8;
+  f.light = 1.0;
+  for (int i = 0; i < 20; i++) view.frame(f);
+  CHECK(view.screen != nullptr, "Windscreen attached for dry test");
+  CHECK(view.glassMesh()->visible, "swept rain shows weather overlay");
+  bool wetDrops = false;
+  for (float d : view.screen->drops) wetDrops = wetDrops || d > 0.01f;
+  CHECK(wetDrops, "rain builds drops on the windscreen");
+  // Clear weather: rain == 0, snow == 0, no washer, even with roadWet > 0 at driving speed.
+  f.rain = 0.0;
+  f.snow = 0.0;
+  f.roadWet = 0.8;
+  for (int i = 0; i < 2; i++) {
+    car.root->position.z -= 12.0 * f.dt;
+    car.root->updateMatrixWorld(true);
+    view.frame(f);
+  }
+  CHECK(!view.glassMesh()->visible, "dry weather (rain==0) hides windscreen water overlay mesh");
+  bool anyWater = false;
+  for (size_t i = 0; i < view.screen->drops.size(); i++) {
+    anyWater = anyWater || view.screen->drops[i] > 1e-5f || view.screen->film[i] > 1e-5f || view.screen->snow[i] > 1e-5f;
+  }
+  CHECK(!anyWater, "dry weather leaves zero visible water drops/film/snow on glass");
+  CHECK(view.obscured() <= 1e-6, "dry windscreen has zero obscuration (got %.6f)", view.obscured());
+  // Fresh dry frame from scratch stays hidden and dry.
+  WindscreenView fresh;
+  CHECK(fresh.frame(f) >= 0.0, "fresh dry frame returns speed");
+  CHECK(fresh.glassMesh() && !fresh.glassMesh()->visible, "fresh dry windscreen overlay hidden");
+  bool freshWater = false;
+  if (fresh.screen) {
+    for (size_t i = 0; i < fresh.screen->drops.size(); i++)
+      freshWater = freshWater || fresh.screen->drops[i] > 1e-5f || fresh.screen->film[i] > 1e-5f;
+  }
+  CHECK(!freshWater, "fresh dry windscreen starts with zero water drops");
+  view.dispose();
+  fresh.dispose();
 }
 
 double minVisibleMeshY(Object3D& figure, const Matrix4& invRoot) {
@@ -652,8 +907,12 @@ void testSettingsAndPlateEditor() {
 int main() {
   testPlateBrightness();
   testWindscreenFlow();
+  testWindscreenDryNoDrops();
+  testCockpitDualControlsNoSecondWheel();
   testCrewFeetClamp();
   testDriverHandsAndGrip();
+  testTrafficAllStylesUseGLB();
+  testBrandingDecalsInsideBody();
   testSettingsAndPlateEditor();
   if (fails) {
     std::printf("%d FAILED\n", fails);

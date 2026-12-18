@@ -50,6 +50,36 @@ const CarDims* dimsOfStyle(int style) {
 }
 // --- lane cars: end ---
 
+}  // namespace
+
+std::string trafficCarAssetIdFor(int style, int64_t id) {
+  const auto& allModels = carModels();
+  const int modIdx = carModelOfStyle(style);
+  if (modIdx >= 0 && static_cast<size_t>(modIdx) < allModels.size()) {
+    return VehicleStream::carAssetId(allModels[static_cast<size_t>(modIdx)].id);
+  }
+  static const char* const COMPACT[] = {"golf4", "polo3", "corsab", "a3", "astrag", "lupo", "bora"};
+  static const char* const ESTATE[] = {"golf4v", "a4avant", "t4", "sharan", "zafira", "astragc"};
+  static const char* const SALOON[] = {"passat3bg", "passat3b", "e39", "w202", "w210", "vectrab", "a4"};
+  const char* const* list = COMPACT;
+  size_t count = std::size(COMPACT);
+  if (style == 1) {
+    list = ESTATE;
+    count = std::size(ESTATE);
+  } else if (style == 2) {
+    list = SALOON;
+    count = std::size(SALOON);
+  }
+  uint64_t h = static_cast<uint64_t>(id);
+  h ^= h >> 33;
+  h *= 0xff51afd7ed558ccdULL;
+  h ^= h >> 33;
+  const size_t pick = static_cast<size_t>(h % count);
+  return VehicleStream::carAssetId(list[pick]);
+}
+
+namespace {
+
 // --- 2.6 lane n ---
 /** The sign on the roof of a taxi of the traffic (sim/traffic.h TrafficCar::taxi): a yellow box across the roof, `roof` metres up. */
 ObjectPtr taxiSign(double roof) {
@@ -356,16 +386,31 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
     if (!primitive && expvehicle::enabled()) {
       auto ait = carAssetCache_.find(c->id);
       if (ait == carAssetCache_.end()) {
-        const auto& allModels = carModels();
-        const int modIdx = carModelOfStyle(c->style);
-        const std::string resolved = modIdx >= 0 && static_cast<size_t>(modIdx) < allModels.size()
-                                         ? VehicleStream::carAssetId(allModels[static_cast<size_t>(modIdx)].id)
-                                         : (!allModels.empty() ? VehicleStream::carAssetId(allModels[static_cast<size_t>(std::llabs(c->id)) % allModels.size()].id) : std::string("passat3bg"));
-        ait = carAssetCache_.emplace(c->id, resolved).first;
+        ait = carAssetCache_.emplace(c->id, trafficCarAssetIdFor(c->style, c->id)).first;
       }
-      m->syncExperimental(ait->second, VehicleStream::pickLod(dist, false), c->color);
-    } else if (m->experimentalActive()) {
-      m->syncExperimental("", ModelLod::Far);
+      const ModelLod wantedLod = VehicleStream::pickLod(dist, false);
+      const bool glbActive = m->syncExperimental(ait->second, wantedLod, c->color);
+      // Never draw the old procedural boxy traffic body while the GLB fleet asset is loading:
+      // hide the procedural children until the real GLB is active; fall back only if loading permanently failed.
+      if (!glbActive) {
+        const bool loadFailed = VehicleStream::get().failed(ait->second, wantedLod);
+        const bool expFailedFallback = loadFailed && !m->experimentalActive();
+        for (const ObjectPtr& ch : m->group->children) {
+          if (!ch || (m->expRig() && ch == m->expRig()->holder)) continue;
+          if (ch->name == "taxiSign" || ch->name == "trafficDamage" || ch->name == "car:primitive") continue;
+          ch->visible = expFailedFallback;
+        }
+      }
+    } else {
+      if (m->experimentalActive()) m->syncExperimental("", ModelLod::Far);
+      if (!primitive && m->expRig()) {
+        // Restore procedural body if it was hidden while waiting for a GLB and experimental models were then turned off.
+        for (const ObjectPtr& ch : m->group->children) {
+          if (!ch || ch == m->expRig()->holder) continue;
+          if (ch->name == "trafficDamage" || ch->name == "car:primitive") continue;
+          ch->visible = true;
+        }
+      }
     }
     // Skip shadow casting on distant traffic cars (>70 m) to cut shadow-map draw calls in dense cities.
     if (view) {

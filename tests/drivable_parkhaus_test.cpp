@@ -676,8 +676,8 @@ void testRealZobParkhausManifest() {
   // South street -> Portal -> Central EG -> N-EG -> West Ramp -> West Landing -> SW-EG -> SE Ramp 1 -> N-OG1 -> West Ramp OG1 -> SW-OG1 -> SE Ramp 2 -> N-Roof -> SW-Roof
   struct WP { double x, z, yRef, expY; const char* name; };
   const WP wps[] = {
-      {650.90, -45.00, 209.30, 209.15, "south_entry_ramp_top"},
-      {650.90, -48.50, 208.95, 208.85, "south_entry_ramp_mid"},
+      {650.90, -45.00, 209.50, 209.42, "south_entry_ramp_top"},
+      {650.90, -48.50, 209.20, 209.10, "south_entry_ramp_mid"},
       {650.90, -52.20, 208.70, EG, "south_portal_eg"},
       {650.90, -58.00, 208.70, EG, "central_lane_eg"},
       {650.90, -81.00, 208.70, EG, "north_eg_aisle"},

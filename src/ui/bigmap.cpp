@@ -1201,23 +1201,69 @@ std::vector<LineSource> BigMap::lineSources() {
   TransitSource* src = host.transit ? host.transit() : nullptr;
   const Timetable* tt = src ? src->timetable() : nullptr;
   if (!src || !tt) return {};
-  const std::vector<StopSource>* stopList = host.stops ? host.stops() : nullptr;
-  const auto at = [stopList](const std::string& name) -> const StopSource* {
-    if (!stopList) return nullptr;
-    for (const StopSource& p : *stopList)
-      if (p.name == name) return &p;
-    return nullptr;
+  const BigMapHost::Car car = host.car();
+  const auto stopPos = [&](const TimetablePattern& p, double& x, double& z) -> bool {
+    // Prefer the exact stop place (tram lineStops / pattern places), never a bare first same-name match.
+    const int pl = !p.places.empty() ? p.places[0] : -1;
+    if (pl >= 0) {
+      if (const StopPlaceInfo* info = stopPlaceInfoOf(*tt, pl)) {
+        x = info->x;
+        z = info->z;
+        return true;
+      }
+    }
+    if (src->stops() && pl >= 0 && pl < static_cast<int>(src->stops()->places.size())) {
+      x = src->stops()->places[static_cast<size_t>(pl)].x;
+      z = src->stops()->places[static_cast<size_t>(pl)].z;
+      return true;
+    }
+    return false;
   };
-  std::vector<LineSource> out;
+  struct Cand {
+    LineSource src;
+    double dist;
+  };
+  std::vector<Cand> cands;
   const auto add = [&](const char* kind, const std::vector<std::unique_ptr<TimetableLine>>& list) {
     for (const std::unique_ptr<TimetableLine>& l : list) {
-      if (!l) continue;
-      const StopSource* p = !l->patterns.empty() && !l->patterns[0].stops.empty() ? at(l->patterns[0].stops[0]) : nullptr;
-      out.push_back({l->ref, kind, p ? p->x : 0, p ? p->z : 0, l->index});
+      if (!l || l->patterns.empty()) continue;
+      double x = 0, z = 0;
+      bool has = false;
+      for (const TimetablePattern& p : l->patterns) {
+        if (!p.stops.empty() && stopPos(p, x, z)) {
+          has = true;
+          break;
+        }
+      }
+      if (!has) {
+        if (const std::vector<StopSource>* stopList = host.stops ? host.stops() : nullptr) {
+          if (!l->patterns.empty() && !l->patterns[0].stops.empty()) {
+            for (const StopSource& st : *stopList)
+              if (st.name == l->patterns[0].stops[0]) {
+                x = st.x;
+                z = st.z;
+                has = true;
+                break;
+              }
+          }
+        }
+      }
+      cands.push_back(Cand{LineSource{l->ref, kind, has ? x : 0, has ? z : 0, l->index}, has ? std::hypot(x - car.x, z - car.z) : 1e18});
     }
   };
   add("tram", tt->lines);
   add("bus", tt->buses);
+  // Real local lines first (near the player/map centre), then by tram before bus, so searching "5"
+  // in Baunatal finds the KVG tram 5 / city bus near here, not a distant regional line of another town.
+  std::stable_sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
+    const bool at = a.dist < 60000.0, bt = b.dist < 60000.0;
+    if (at != bt) return at;
+    if ((a.src.kind == "tram") != (b.src.kind == "tram")) return a.src.kind == "tram";
+    return a.dist < b.dist;
+  });
+  std::vector<LineSource> out;
+  out.reserve(cands.size());
+  for (const Cand& c : cands) out.push_back(c.src);
   return out;
 }
 

@@ -160,6 +160,100 @@ int main() {
   assert(layerOf(tile, "struct") == wall && wall->geometry->index->length() == 18);
   assert(!tiles.retile("1_1"));
 
+  // --- whole-building masking: a mask box crossing a single 2-triangle wall quad must NEVER
+  //     leave a diagonal half-wall (either both triangles stay or both are removed) ---
+  {
+    TileHeader h;
+    h.v = 2;
+    h.ix = IX;
+    h.iz = IZ;
+    h.cx = gridStart(IX, TILE) + 250;
+    h.cz = gridStart(IZ, TILE) + 250;
+    h.yBase = 50;
+    h.size = 500;
+    h.terrainN = 5;
+    h.terrainMin = 50;
+    h.terrainScale = 0.04;
+    h.coverN = 2;
+    SectionList sections;
+    sections.emplace_back("hgt", SectionData(SectionArray(std::vector<uint16_t>(25, 0))));
+    sections.emplace_back("cov", SectionData(SectionArray(std::vector<uint8_t>(4, 0))));
+    std::vector<int16_t> bpos, buvd;
+    std::vector<uint16_t> bidx;
+    std::vector<uint8_t> ba8;
+    const auto qv = [](double metres, double scale) { return static_cast<int16_t>(std::round(metres / scale)); };
+    // Quad A (wall: 2 triangles sharing 4 corners): world x=[100..104], z=100, y=0..3 above yBase.
+    // Triangle centroids at x = 102.667 (base,1,2) and x = 101.333 (base,2,3).
+    // Quad B (separate building outside the mask, separate z): world x=[110..114], z=80.
+    const auto addBldgQuad = [&](double x0, double x1, double z) {
+      const uint16_t base = static_cast<uint16_t>(bpos.size() / 3);
+      const double wx0 = x0 - h.cx, wx1 = x1 - h.cx, wz = z - h.cz;
+      for (const auto& [x, y] : {std::pair{wx0, 0.0}, std::pair{wx1, 0.0}, std::pair{wx1, 3.0}, std::pair{wx0, 3.0}}) {
+        bpos.insert(bpos.end(), {qv(x, POS_XZ_SCALE), qv(y, POS_Y_SCALE), qv(wz, POS_XZ_SCALE)});
+        ba8.insert(ba8.end(), {1, 180, 180, 180});
+        buvd.insert(buvd.end(), {0, 0, qv(4.0, 0.1), qv(3.0, 0.1)});
+      }
+      bidx.insert(bidx.end(), {base, static_cast<uint16_t>(base + 1), static_cast<uint16_t>(base + 2),
+                               base, static_cast<uint16_t>(base + 2), static_cast<uint16_t>(base + 3)});
+    };
+    addBldgQuad(100.0, 104.0, 100.0);
+    addBldgQuad(110.0, 114.0, 80.0);
+    sections.emplace_back("bldg_pos", SectionData(SectionArray(bpos)));
+    sections.emplace_back("bldg_idx", SectionData(SectionArray(bidx)));
+    sections.emplace_back("bldg_a8", SectionData(SectionArray(ba8)));
+    sections.emplace_back("bldg_a16", SectionData(SectionArray(buvd)));
+    const Bytes btile = packTile(h, sections);
+
+    TileGrid gridB;
+    gridB.x0 = -GRID_OFFSET;
+    gridB.z0 = -GRID_OFFSET;
+    gridB.size = TILE;
+    gridB.has = [](int ix, int iz) { return ix == IX && iz == IZ; };
+    TileManager tilesB(gridB, "http://test/map/");
+    tilesB.fetch = [btile](std::string) -> Task<plat::Response> {
+      plat::Response res;
+      res.body = btile;
+      res.status = 200;
+      co_await plat::sleep(0);
+      co_return res;
+    };
+    tilesB.viewRadius = 100;
+    for (int i = 0; i < 200 && !tilesB.tiles.count(key); i++) {
+      tilesB.update(gridStart(IX, TILE) + 250, gridStart(IZ, TILE) + 250);
+      plat::native::wait(plat::sleep(1));
+    }
+    assert(tilesB.tiles.count(key));
+    LoadedTile& tb = *tilesB.tiles.at(key);
+    std::shared_ptr<Mesh> bm = layerOf(tb, "bldg");
+    assert(bm && bm->geometry && bm->geometry->index && bm->geometry->index->length() == 12);
+    const std::vector<uint16_t> wholeB = bm->geometry->index->u16;
+
+    // Mask box at x > 102.0 catches ONLY one triangle centroid of quad A (102.667), NOT the other (101.333).
+    // Whole-component masking must drop the entire connected wall quad A (both triangles), leaving quad B intact.
+    size_t takenB = tilesB.mask(key, "bldg", [](double x, double y, double z) {
+      return std::abs(z - 100.0) < 0.1 && y > 50.0 && y < 53.0 && x > 102.0;
+    });
+    assert(takenB == 2 && bm->geometry->index->length() == 6);
+    // Remaining triangles must be quad B whole (indices 4,5,6, 4,6,7), never a lone diagonal triangle.
+    assert(bm->geometry->index->u16 == (std::vector<uint16_t>{4, 5, 6, 4, 6, 7}));
+
+    // A mask box that catches only the other triangle centroid (x < 102.0) must likewise drop whole quad A.
+    takenB = tilesB.mask(key, "bldg", [](double x, double y, double z) {
+      return std::abs(z - 100.0) < 0.1 && y > 50.0 && y < 53.0 && x < 102.0 && x > 95.0;
+    });
+    assert(takenB == 2 && bm->geometry->index->length() == 6);
+    assert(bm->geometry->index->u16 == (std::vector<uint16_t>{4, 5, 6, 4, 6, 7}));
+
+    // Mask hitting quad B fully drops quad B whole too.
+    takenB = tilesB.mask(key, "bldg", [](double x, double, double) { return x > 110.0; });
+    assert(takenB == 2 && bm->geometry->index->length() == 6);
+    assert(bm->geometry->index->u16 == (std::vector<uint16_t>{0, 1, 2, 0, 2, 3}));
+
+    // No mask restores the original 4-triangle index verbatim.
+    takenB = tilesB.mask(key, "bldg", nullptr);
+    assert(takenB == 0 && bm->geometry->index->u16 == wholeB);
+  }
+
   std::puts("tile_mask_test: ok");
   return 0;
 }

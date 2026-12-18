@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <initializer_list>
 #include <map>
+#include <numeric>
+#include <unordered_map>
+#include <vector>
 
 #include "core/geom.h"
 #include "render/assetmodels.h"
@@ -104,6 +107,129 @@ AttrPtr maskedFaces(const BufferAttribute& position, const BufferAttribute& inde
   return std::make_shared<BufferAttribute>(std::move(kept), 1);
 }
 
+/**
+ * Connected wall/quad component roots for every vertex of a baked building or facade-detail mesh.
+ * Vertices are joined strictly by triangle index connectivity (never by XZ proximity across
+ * distinct opposing party walls), so every 2-triangle rectangular wall quad stays whole while
+ * adjacent terraced buildings keep independent faces.
+ */
+std::vector<uint32_t> buildVertexComponents(const BufferAttribute& position, const BufferAttribute& index) {
+  const size_t nv = position.count();
+  std::vector<uint32_t> parent(nv);
+  std::iota(parent.begin(), parent.end(), 0u);
+  auto findRoot = [&](uint32_t x) -> uint32_t {
+    while (parent[x] != x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+  auto unite = [&](uint32_t a, uint32_t b) {
+    if (a >= nv || b >= nv) return;
+    a = findRoot(a);
+    b = findRoot(b);
+    if (a != b) parent[b] = a;
+  };
+  const size_t n = index.length() / 3;
+  for (size_t t = 0; t < n; t++) {
+    const uint32_t a = static_cast<uint32_t>(index.at(t * 3));
+    const uint32_t b = static_cast<uint32_t>(index.at(t * 3 + 1));
+    const uint32_t c = static_cast<uint32_t>(index.at(t * 3 + 2));
+    if (a < nv && b < nv && c < nv) {
+      unite(a, b);
+      unite(b, c);
+    }
+  }
+  std::vector<uint32_t> roots(nv);
+  for (size_t i = 0; i < nv; i++) roots[i] = findRoot(static_cast<uint32_t>(i));
+  return roots;
+}
+
+/** Whole-component triangle mask: every connected wall/building component is either kept completely or
+ *  removed completely, never leaving a diagonally sliced half-wall when a mask box crosses a quad.
+ *  A component is removed when at least half of its triangles (ceil for odd sizes) evaluate `gone`. */
+AttrPtr maskedWholeComponents(const BufferAttribute& position, const BufferAttribute& index,
+                              const std::vector<uint32_t>& vertRoots,
+                              const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& gone,
+                              size_t* taken) {
+  const size_t n = index.length() / 3;
+  if (n == 0) {
+    if (taken) *taken = 0;
+    return std::make_shared<BufferAttribute>(std::vector<uint32_t>{}, 1);
+  }
+  std::vector<uint32_t> compId(n, 0);
+  std::vector<int32_t> rootComp(vertRoots.size(), -1);
+  std::unordered_map<uint32_t, int32_t> extraRoots;
+  std::vector<size_t> compTotal;
+  std::vector<size_t> compHit;
+  for (size_t t = 0; t < n; t++) {
+    const uint32_t ia = static_cast<uint32_t>(index.at(t * 3));
+    const uint32_t ib = static_cast<uint32_t>(index.at(t * 3 + 1));
+    const uint32_t ic = static_cast<uint32_t>(index.at(t * 3 + 2));
+    uint32_t root = ia;
+    if (ia < vertRoots.size()) root = vertRoots[ia];
+    else if (ib < vertRoots.size()) root = vertRoots[ib];
+    else if (ic < vertRoots.size()) root = vertRoots[ic];
+    int32_t cid = -1;
+    if (root < rootComp.size()) {
+      cid = rootComp[root];
+      if (cid < 0) {
+        cid = static_cast<int32_t>(compTotal.size());
+        rootComp[root] = cid;
+        compTotal.push_back(0);
+        compHit.push_back(0);
+      }
+    } else {
+      auto [it, inserted] = extraRoots.emplace(root, static_cast<int32_t>(compTotal.size()));
+      cid = it->second;
+      if (inserted) {
+        compTotal.push_back(0);
+        compHit.push_back(0);
+      }
+    }
+    compId[t] = static_cast<uint32_t>(cid);
+    compTotal[static_cast<size_t>(cid)]++;
+    const double ax = position.at(static_cast<size_t>(ia) * 3), ay = position.at(static_cast<size_t>(ia) * 3 + 1), az = position.at(static_cast<size_t>(ia) * 3 + 2);
+    const double bx = position.at(static_cast<size_t>(ib) * 3), by = position.at(static_cast<size_t>(ib) * 3 + 1), bz = position.at(static_cast<size_t>(ib) * 3 + 2);
+    const double cx = position.at(static_cast<size_t>(ic) * 3), cy = position.at(static_cast<size_t>(ic) * 3 + 1), cz = position.at(static_cast<size_t>(ic) * 3 + 2);
+    const double ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    if (gone((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3,
+             uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)) {
+      compHit[static_cast<size_t>(cid)]++;
+    }
+  }
+  std::vector<uint8_t> drop(compTotal.size(), 0);
+  for (size_t c = 0; c < compTotal.size(); c++) {
+    if (compHit[c] > 0 && compHit[c] * 2 >= compTotal[c]) drop[c] = 1;
+  }
+  std::vector<uint32_t> kept;
+  kept.reserve(n * 3);
+  size_t out = 0;
+  for (size_t t = 0; t < n; t++) {
+    const uint32_t ia = static_cast<uint32_t>(index.at(t * 3));
+    const uint32_t ib = static_cast<uint32_t>(index.at(t * 3 + 1));
+    const uint32_t ic = static_cast<uint32_t>(index.at(t * 3 + 2));
+    if (drop[compId[t]]) {
+      out++;
+      continue;
+    }
+    kept.insert(kept.end(), {ia, ib, ic});
+  }
+  if (taken) *taken = out;
+  if (index.type == AttrType::U16) return std::make_shared<BufferAttribute>(std::vector<uint16_t>(kept.begin(), kept.end()), 1);
+  return std::make_shared<BufferAttribute>(std::move(kept), 1);
+}
+
+const std::vector<uint32_t>& cachedComponents(LoadedTile& tile, const std::string& cacheKey,
+                                              const BufferAttribute& position, const AttrPtr& whole) {
+  auto& entry = tile.maskCompCache[cacheKey];
+  if (entry.whole.get() != whole.get() || entry.roots.empty()) {
+    entry.whole = whole;
+    entry.roots = buildVertexComponents(position, *whole);
+  }
+  return entry.roots;
+}
+
 }  // namespace
 
 namespace {
@@ -133,9 +259,10 @@ size_t maskDetail(LoadedTile& tile, const std::function<bool(double x, double y,
     if (!gone) continue;
     if (full == tile.fullIndex.end()) tile.fullIndex.emplace_back(name, g.index);
     size_t out = 0;
-    // (the squares' meshes are placed so that their corners are those of the tile's other meshes: round its middle)
-    AttrPtr kept = maskedFaces(
-        *g.position(), *g.index,
+    // Whole-component masking per facade square prevents diagonal half-cuts of individual 2-triangle quads.
+    const std::vector<uint32_t>& roots = cachedComponents(tile, name, *g.position(), g.index);
+    AttrPtr kept = maskedWholeComponents(
+        *g.position(), *g.index, roots,
         [&](double x, double y, double z, double nx, double ny, double nz) {
           return gone(h.cx + x * POS_XZ_SCALE, h.yBase + y * POS_Y_SCALE, h.cz + z * POS_XZ_SCALE, nx * POS_Y_SCALE * POS_XZ_SCALE, ny * POS_XZ_SCALE * POS_XZ_SCALE, nz * POS_XZ_SCALE * POS_Y_SCALE);
         },
@@ -247,12 +374,17 @@ size_t TileManager::maskFaces(const std::string& key, const std::string& layer, 
   if (gone) {
     // (the mesh's corners are whole numbers round the tile's middle: tilefmt.h POS_XZ_SCALE, POS_Y_SCALE)
     // (the normal in metres too: the scales of x, z and y differ)
-    kept = maskedFaces(
-        *g.position(), *whole,
-        [&](double x, double y, double z, double nx, double ny, double nz) {
-          return gone(h.cx + x * POS_XZ_SCALE, h.yBase + y * POS_Y_SCALE, h.cz + z * POS_XZ_SCALE, nx * POS_Y_SCALE * POS_XZ_SCALE, ny * POS_XZ_SCALE * POS_XZ_SCALE, nz * POS_XZ_SCALE * POS_Y_SCALE);
-        },
-        &taken);
+    auto judge = [&](double x, double y, double z, double nx, double ny, double nz) {
+      return gone(h.cx + x * POS_XZ_SCALE, h.yBase + y * POS_Y_SCALE, h.cz + z * POS_XZ_SCALE, nx * POS_Y_SCALE * POS_XZ_SCALE, ny * POS_XZ_SCALE * POS_XZ_SCALE, nz * POS_XZ_SCALE * POS_Y_SCALE);
+    };
+    if (layer == "bldg") {
+      // Native OSM buildings are suppressed per whole connected building/wall footprint so a mask
+      // box or cover grid boundary never slices a rectangular wall diagonally in half.
+      const std::vector<uint32_t>& roots = cachedComponents(tile, layer, *g.position(), whole);
+      kept = maskedWholeComponents(*g.position(), *whole, roots, judge, &taken);
+    } else {
+      kept = maskedFaces(*g.position(), *whole, judge, &taken);
+    }
     if (taken == 0) kept = whole;
   }
   // (2.4, lane t: what this mask left is kept – `remask` puts the second mask over it again)
@@ -275,8 +407,16 @@ size_t TileManager::maskAlsoOver(LoadedTile& tile, const std::string& layer, Buf
   if (maskAlso) {
     const TileHeader& h = tile.header;
     const std::function<bool(const std::string&, double, double, double)>& also = maskAlso;
-    AttrPtr more = maskedFaces(
-        *g.position(), *left, [&](double x, double y, double z, double, double, double) { return also(layer, h.cx + x * POS_XZ_SCALE, h.yBase + y * POS_Y_SCALE, h.cz + z * POS_XZ_SCALE); }, &taken);
+    auto judge = [&](double x, double y, double z, double, double, double) {
+      return also(layer, h.cx + x * POS_XZ_SCALE, h.yBase + y * POS_Y_SCALE, h.cz + z * POS_XZ_SCALE);
+    };
+    AttrPtr more;
+    if (layer == "bldg") {
+      const std::vector<uint32_t>& roots = cachedComponents(tile, layer, *g.position(), whole);
+      more = maskedWholeComponents(*g.position(), *left, roots, judge, &taken);
+    } else {
+      more = maskedFaces(*g.position(), *left, judge, &taken);
+    }
     if (taken > 0) now = more;
   }
   if (now == whole) {

@@ -171,7 +171,8 @@ CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& whee
   L.wheelHub.copy(wheelHub);
   L.wheelRadius = std::clamp(wheelRadius, 0.13, 0.28);
   if (std::isfinite(wheelTilt) && std::abs(wheelTilt) > 0.01) L.wheelTilt = wheelTilt;
-  L.driverSeat.set(wheelHub.x, wheelHub.y - 0.38, wheelHub.z + 0.45);
+  // Seat positioned so both bent arms comfortably reach the upper steering rim; too far back caused straight-arm stretching.
+  L.driverSeat.set(wheelHub.x, wheelHub.y - 0.34, wheelHub.z + 0.40);
   if (!L.isTram && !L.isPlane) {
     L.shifter.set(0.0, wheelHub.y - 0.24, wheelHub.z + 0.26);
   }
@@ -219,43 +220,11 @@ void CabinCrew::buildDualControls() {
   MaterialPtr chrome = phong({.color = Color(0xc8cfd6), .specular = Color(0xffffff), .shininess = 70});
   MaterialPtr pedalPad = lambert({.color = Color(0x1b1d20)});
 
-  // Passenger dual steering wheel (Fahrschule Doppelbedienung)
-  auto col = make<Group>();
-  col->name = "dual:column";
-  dualWheel_ = make<Group>();
-  dualWheel_->name = "dual:wheel";
-  dualWheelProc_ = make<Group>();
-  dualWheelProc_->name = "dual:wheel_proc";
-  const double R = std::max(0.14, layout_.wheelRadius * 0.94);
-  dualWheelProc_->add(make<Mesh>(torusGeometry(R, 0.015, 10, 32), leather));
-  dualWheelProc_->add(make<Mesh>(cylinderGeometry(0.050, 0.054, 0.036, 16)->rotateX(PI / 2).shared_from_this(), leather));
-  auto badge = make<Mesh>(cylinderGeometry(0.018, 0.018, 0.004, 16)->rotateX(PI / 2).shared_from_this(), chrome);
-  badge->position.set(0, 0, 0.019);
-  dualWheelProc_->add(badge);
-  for (const double ang : {0.0, PI, -PI * 0.5}) {
-    auto sp = make<Mesh>(boxGeometry(R * 0.88, 0.026, 0.015), leather);
-    sp->position.set(std::cos(ang) * R * 0.44, std::sin(ang) * R * 0.44, -0.008);
-    sp->rotation.z = ang;
-    dualWheelProc_->add(sp);
-  }
-  dualWheel_->add(dualWheelProc_);
-  if (dualWheelCustom_) {
-    dualWheel_->add(dualWheelCustom_);
-    dualWheelProc_->visible = false;
-  }
-  col->add(dualWheel_);
-  auto shaft = make<Mesh>(cylinderGeometry(0.022, 0.028, 0.34, 10)->rotateX(PI / 2).shared_from_this(), leather);
-  shaft->position.set(0, 0, -0.18);
-  col->add(shaft);
-  col->position.copy(layout_.dualWheelHub);
-  col->rotation.x = layout_.wheelTilt;
-  dualGroup_->add(col);
-
-  // Cross-cabin steering linkage shaft tucked under the dashboard
-  const double spanX = std::abs(layout_.dualWheelHub.x - layout_.wheelHub.x);
-  auto linkRod = make<Mesh>(cylinderGeometry(0.011, 0.011, std::max(0.4, spanX), 8)->rotateZ(PI / 2).shared_from_this(), chrome);
-  linkRod->position.set(0.5 * (layout_.wheelHub.x + layout_.dualWheelHub.x), layout_.dualWheelHub.y - 0.16, layout_.dualWheelHub.z - 0.24);
-  dualGroup_->add(linkRod);
+  // Driving-school car: dual pedals (Doppelpedalerie) and instructor mirror only — NO second steering wheel.
+  dualWheel_.reset();
+  dualWheelProc_.reset();
+  dualWheelCustom_.reset();
+  const double spanX = std::abs(layout_.dualPedals.x - layout_.pedals.x);
 
   // Instructor dual pedals (clutch, brake, accelerator + cross shaft)
   auto makePedal = [&](double dx, int padHex, double w, double h) {
@@ -800,7 +769,8 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
 
   if (s.gear != lastGear_) {
     lastGear_ = s.gear;
-    shiftTimer_ = 0.65;
+    // Automatic gearbox shifts itself: the right hand stays on the wheel rim instead of dropping to the manual shifter.
+    if (!s.automatic) shiftTimer_ = 0.65;
   }
   if (shiftTimer_ > 0.0) shiftTimer_ = std::max(0.0, shiftTimer_ - d);
 
@@ -822,7 +792,6 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
   if (dualGroup_) {
     dualGroup_->visible = dualOn;
     if (dualOn) {
-      if (dualWheel_) dualWheel_->rotation.z = -s.steerWheel;
       if (dualPedalClutch_) {
         dualPedalClutch_->visible = !s.automatic;
         dualPedalClutch_->rotation.x = -s.clutch * 0.36;
@@ -1052,8 +1021,9 @@ void CabinCrew::update(const CabinCrewState& s, double dt, double now) {
     const double scan = std::sin(now * 0.55) * 0.18 + (std::sin(now * 0.17) > 0.72 ? -0.35 : 0.0);
     const double headPitch = -0.04 + std::sin(now * 0.8) * 0.03;
     const double alert = std::clamp(std::abs(s.steerWheel) * 0.35 + s.brake * 0.5, 0.0, 1.0);
-    Vector3 iHandL(layout_.passengerSeat.x - 0.15, layout_.passengerSeat.y + 0.22 + alert * 0.12, layout_.passengerSeat.z - 0.26 - alert * 0.12);
-    Vector3 iHandR(layout_.passengerSeat.x + 0.15, layout_.passengerSeat.y + 0.22 + alert * 0.12, layout_.passengerSeat.z - 0.26 - alert * 0.12);
+    // Instructor keeps both hands naturally on the lap/thighs (or slightly raised near the brake when alert), never on a phantom wheel.
+    Vector3 iHandL(layout_.passengerSeat.x - 0.15, layout_.passengerSeat.y + 0.17 + alert * 0.06, layout_.passengerSeat.z - 0.12 - alert * 0.05);
+    Vector3 iHandR(layout_.passengerSeat.x + 0.15, layout_.passengerSeat.y + 0.17 + alert * 0.06, layout_.passengerSeat.z - 0.12 - alert * 0.05);
     const double cl = s.automatic ? 0.0 : clamp01(s.clutch);
     const double br = clamp01(s.brake);
 
@@ -1144,18 +1114,13 @@ void CabinCrew::setInstructorMirrorTexture(const TexturePtr& tex) {
 }
 
 void CabinCrew::setDualWheelMesh(ObjectPtr clonedWheel) {
+  // German driving-school cars have dual pedals only, never a passenger steering wheel: drop the clone.
+  (void)clonedWheel;
   if (dualWheelCustom_ && dualWheel_) {
     dualWheel_->remove(dualWheelCustom_);
   }
-  dualWheelCustom_ = std::move(clonedWheel);
-  if (dualWheel_) {
-    if (dualWheelCustom_) {
-      dualWheel_->add(dualWheelCustom_);
-      if (dualWheelProc_) dualWheelProc_->visible = false;
-    } else if (dualWheelProc_) {
-      dualWheelProc_->visible = true;
-    }
-  }
+  dualWheelCustom_.reset();
+  if (dualWheel_) dualWheel_->visible = false;
 }
 
 bool CabinCrew::driverVisible() const { return root->visible && driver_.group && driver_.group->visible; }

@@ -68,6 +68,12 @@ struct LoadedTile {
   std::vector<std::pair<std::string, AttrPtr>> fullIndex;
   /** 2.2 (R1): the meshes made anew for a layer ("ground", "mark", "struct") – drawn beside the baked one, with its material and under its name */
   std::vector<std::pair<std::string, std::shared_ptr<Mesh>>> overlays;
+  /** Cached per-vertex connected building/wall component roots for whole-component masking of "bldg"/"fdet". */
+  struct MaskCompCache {
+    AttrPtr whole;
+    std::vector<uint32_t> roots;
+  };
+  std::unordered_map<std::string, MaskCompCache> maskCompCache;
 };
 
 /**
@@ -154,7 +160,10 @@ class TileManager {
   void setFacades(bool on);
   void onTile(TileListener l) { listeners_.push_back(std::move(l)); }
   /** True when every tile wanted for the current position has arrived. */
-  bool settled() const { return loading_.empty() && wantCount_ == 0; }
+  bool settled() const { return loading_.empty() && wantCount_ == 0 && pendingTiles_.empty(); }
+  /** Interactive driving: defer fetched tile unpack/mesh build to update() (max 1 tile per frame). */
+  void setInteractiveBudget(bool on) { interactiveBudget_ = on; }
+  bool interactiveBudget() const { return interactiveBudget_; }
   void update(double x, double z);
   /** 2.6 lane perf: the layers' level of detail for a camera there (render/tilelod.h) */
   void detailFor(double x, double z, bool mirror = false);
@@ -296,6 +305,15 @@ class TileManager {
   int lastIx_ = 0, lastIz_ = 0;
   LoadedTile* lastTile_ = nullptr;
   std::unordered_set<std::string> loading_;
+  /** Interactive streaming: raw fetched tile bytes awaiting time-sliced unpack/build in update() (max 1/frame). */
+  struct PendingTile {
+    std::string key;
+    Bytes bytes;
+  };
+  std::vector<PendingTile> pendingTiles_;
+  bool interactiveBudget_ = false;
+  bool buildFetchedTile(const std::string& key, const Bytes& buf);
+  void drainPendingTiles();
   /** tiles that could not be fetched: how often it was tried, and when last (they are asked for again a few times) */
   struct Failed {
     int n = 0;
