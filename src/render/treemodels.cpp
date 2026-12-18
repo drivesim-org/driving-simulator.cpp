@@ -940,8 +940,9 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
       else if (!m.picture) m.pictureFailed = !renderer->available();
     }
   }
-  const bool turned = hasDir && (fx * lastFx_ + fz * lastFz_ < 0.85);
-  const bool optsChanged = nearReach != lastNear_ || midReach != lastMid_ || density != lastDensity_ || simplified != lastSimplified_;
+  const bool turned = !cinemaMode && hasDir && (fx * lastFx_ + fz * lastFz_ < 0.85);
+  const bool optsChanged = nearReach != lastNear_ || midReach != lastMid_ || density != lastDensity_ ||
+                           simplified != lastSimplified_ || cinemaMode != lastCinemaMode_ || fullCapOverride != lastFullCapOverride_;
   if (!made && !dirty_ && !turned && !optsChanged && std::hypot(x - lastX_, z - lastZ_) < 4) return;
   dirty_ = false;
   lastX_ = x;
@@ -950,6 +951,8 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
   lastMid_ = midReach;
   lastDensity_ = density;
   lastSimplified_ = simplified;
+  lastCinemaMode_ = cinemaMode;
+  lastFullCapOverride_ = fullCapOverride;
   if (hasDir) lastFx_ = fx, lastFz_ = fz;
   struct Near {
     double d;
@@ -965,9 +968,9 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
       else {
         const double dx = t.x - x, dz = t.z - z;
         const double d = std::hypot(dx, dz);
-        // Trees behind the viewer are deprioritized so the limited 3D budget stays in front of the camera.
+        // Trees behind the viewer are deprioritized in realtime gameplay; in cinemaMode keep radial symmetry to eliminate pan pop-in.
         double score = d;
-        if (hasDir && d > 4.0) {
+        if (!cinemaMode && hasDir && d > 4.0) {
           const double dot = (dx * fx + dz * fz) / d;
           if (dot < -0.15) score = d * 2.5;
         }
@@ -986,20 +989,24 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
     m.full_ = m.mid_ = m.far_ = 0;
     std::vector<Near>& list = by[a];
     std::sort(list.begin(), list.end(), [](const Near& p, const Near& r) { return p.score < r.score; });
-    const size_t fullCap = static_cast<size_t>(treeFullCount(m.triangles, phone, simplified));
+    const size_t fullCap = fullCapOverride > 0
+                               ? fullCapOverride
+                               : (cinemaMode ? size_t(20000) : static_cast<size_t>(treeFullCount(m.triangles, phone, simplified)));
     // (without the picture the lighter copy is drawn far off too – within 400 m, at most 400 of them)
     const bool pictures = m.far != nullptr;
-    const size_t midBudgetCap = (phone || simplified) ? TREE_MID_CAP_HIGH : TREE_MID_CAP_DESKTOP;
+    const size_t midBudgetCap = cinemaMode ? size_t(20000) : ((phone || simplified) ? TREE_MID_CAP_HIGH : TREE_MID_CAP_DESKTOP);
     const size_t midCap = pictures ? std::min(midCount, midBudgetCap) : std::max<size_t>(midCount, 400);
-    const double midFar = pictures ? midReach : 400;
+    const double midFar = pictures ? midReach : (cinemaMode ? std::max(midReach, 3500.0) : 400.0);
     std::vector<const Tree*> full, mid, far;
     for (const Near& n : list) {
       if (n.d < nearReach && full.size() < fullCap) full.push_back(n.t);
       else if (!m.mid.empty() && n.d < midFar && mid.size() < midCap) mid.push_back(n.t);
       else if (pictures) {
-        // (far off, a share of them – as the stock trees: render/props.cpp PropRenderer::update – the same ones each time)
-        const double share = (n.d < 420 ? 1 : n.d < 800 ? 0.55 : n.d < 1200 ? 0.3 : 0.16) * density;
-        if (share < 1 && hash01(std::floor(n.t->x * 4) * 7919 + std::floor(n.t->z * 4)) >= share) continue;
+        // (far off, a share of them – as the stock trees: render/props.cpp PropRenderer::update – disabled in cinemaMode)
+        if (!cinemaMode) {
+          const double share = (n.d < 420 ? 1 : n.d < 800 ? 0.55 : n.d < 1200 ? 0.3 : 0.16) * density;
+          if (share < 1 && hash01(std::floor(n.t->x * 4) * 7919 + std::floor(n.t->z * 4)) >= share) continue;
+        }
         far.push_back(n.t);
       } else if (m.mid.empty()) {
         // (a heavy model without its lighter copy, its picture not made yet: the stock tree stands in meanwhile)
@@ -1047,9 +1054,11 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
       std::vector<const Tree*> trees;
       trees.reserve(stockBy[static_cast<size_t>(k)].size());
       for (const Tree* t : stockBy[static_cast<size_t>(k)]) {
-        const double d = std::hypot(t->x - x, t->z - z);
-        const double share = (d < 420 ? 1 : d < 800 ? 0.55 : d < 1200 ? 0.3 : 0.16) * density;
-        if (share < 1 && hash01(std::floor(t->x * 4) * 7919 + std::floor(t->z * 4)) >= share) continue;
+        if (!cinemaMode) {
+          const double d = std::hypot(t->x - x, t->z - z);
+          const double share = (d < 420 ? 1 : d < 800 ? 0.55 : d < 1200 ? 0.3 : 0.16) * density;
+          if (share < 1 && hash01(std::floor(t->x * 4) * 7919 + std::floor(t->z * 4)) >= share) continue;
+        }
         trees.push_back(t);
       }
       std::shared_ptr<InstancedMesh>& mesh = stock_[static_cast<size_t>(k)];

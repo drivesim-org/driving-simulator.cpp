@@ -1394,6 +1394,7 @@ void Game::updateWaterReflection() {
     if (waterReflActive_) {
       outdoors->water.uniforms.uFsWtrSkip->value = 0.0;
       outdoors->water.setReflection(nullptr, Matrix4(), false);
+      outdoors->water.setGpuSimulation(nullptr, nullptr, Vector4(), nullptr, Vector4(), nullptr, Vector4(), false);
       waterReflActive_ = false;
     }
     return;
@@ -1426,17 +1427,18 @@ void Game::updateWaterReflection() {
     if (waterReflActive_) {
       outdoors->water.uniforms.uFsWtrSkip->value = 0.0;
       outdoors->water.setReflection(nullptr, Matrix4(), false);
+      outdoors->water.setGpuSimulation(nullptr, nullptr, Vector4(), nullptr, Vector4(), nullptr, Vector4(), false);
       planarRefl->invalidate();
       waterReflActive_ = false;
     }
     return;
   }
+  const bool ultra = settings.quality == "ultra" || settings.quality == "nomercy" ||
+                     (settings.quality == "custom" && settings.graphics.water && settings.graphics.vehicleDetail);
   if (reflOverrideW_ > 0 && reflOverrideH_ > 0) {
     planarRefl->resize(reflOverrideW_, reflOverrideH_);
   } else {
     // Resolution tier: Ultra/NoMercy 768x480, High 512x320.
-    const bool ultra = settings.quality == "ultra" || settings.quality == "nomercy" ||
-                       (settings.quality == "custom" && settings.graphics.water && settings.graphics.vehicleDetail);
     planarRefl->setTier(ultra ? SierraPlanarReflection::Tier::Ultra : SierraPlanarReflection::Tier::High);
   }
   planarRefl->setTimeSeconds(time);
@@ -1445,6 +1447,27 @@ void Game::updateWaterReflection() {
   if (planarRefl->ready()) {
     outdoors->water.setReflection(planarRefl->texture(), planarRefl->reflectionMatrix(), true);
     waterReflActive_ = true;
+  }
+  // Drive live 128x128 GPU Stockham FFT wave spectrum + capillary rain ripples on Ultra/NoMercy!
+  if (ultra && !reflOverrideHasWaterY_) {
+    if (!waterGpu) {
+      waterGpu = std::make_unique<fs::sierra::gpu::SierraWaterGPU>(128, 256, 128, 256);
+    }
+    const double waterClock = std::get<double>(outdoors->water.uniforms.uFsWtrTime->value);
+    waterGpu->spectrum.update(app.renderer, waterClock, 0.0);
+    const double rainAmt = (outdoors->weather &&
+                            (outdoors->weather->kind == "rain" || outdoors->weather->kind == "storm"))
+                               ? std::clamp(outdoors->weather->intensity, 0.0, 1.0)
+                               : 0.0;
+    waterGpu->rain.update(app.renderer, waterClock, app.camera->position.x, app.camera->position.z, rainAmt);
+    outdoors->water.setGpuSimulation(
+        waterGpu->spectrum.gradientTexture(),
+        nullptr, Vector4(1e5, 1e5, 0.0, 0.0),
+        nullptr, Vector4(1e5, 1e5, 0.0, 0.0),
+        waterGpu->rain.texture(), waterGpu->rain.area(),
+        true);
+  } else if (!reflOverrideHasWaterY_) {
+    outdoors->water.setGpuSimulation(nullptr, nullptr, Vector4(), nullptr, Vector4(), nullptr, Vector4(), false);
   }
 }
 

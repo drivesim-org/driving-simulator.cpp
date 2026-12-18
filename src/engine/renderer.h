@@ -53,6 +53,10 @@ class Renderer {
 
   /** draw the scene (to the screen, or to the target set) */
   void render(Scene& scene, Camera& camera);
+  /** run a fullscreen GPU shader pass (e.g. ping-pong wave/wake/foam PDE or meniscus post-pass) into `target` (null = screen) */
+  void renderFullscreen(const MaterialPtr& material, const RenderTargetPtr& target = nullptr);
+  /** blit current framebuffer color + depth into `dst` (which must have depthTexture = true) for scene refraction/underwater depth */
+  bool copyColorDepth(const RenderTargetPtr& dst, const RenderTargetPtr& src = nullptr);
   /** draw to this target from now on (null: the screen) */
   void setRenderTarget(const RenderTargetPtr& target);
   const RenderTargetPtr& getRenderTarget() const { return target_; }

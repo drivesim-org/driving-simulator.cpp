@@ -283,17 +283,19 @@ using GeometryPtr = std::shared_ptr<BufferGeometry>;
 
 enum class Wrapping { ClampToEdge, Repeat, MirroredRepeat };
 enum class Filter { Nearest, Linear, NearestMipmapNearest, LinearMipmapNearest, NearestMipmapLinear, LinearMipmapLinear };
-enum class PixelFormat { RGBA, RGB, Red, Depth };
+enum class PixelFormat { RGBA, RGB, RG, Red, Depth };
 enum class PixelType { UnsignedByte, HalfFloat, Float };
+enum class TextureTarget { Tex2D, Tex2DArray, Tex3D };
 
 class Texture {
  public:
   const uint32_t id;
   std::string name;
-  int width = 0, height = 0;
+  int width = 0, height = 0, depth = 1;
+  TextureTarget target = TextureTarget::Tex2D;
   PixelFormat format = PixelFormat::RGBA;
   PixelType type = PixelType::UnsignedByte;
-  Wrapping wrapS = Wrapping::ClampToEdge, wrapT = Wrapping::ClampToEdge;
+  Wrapping wrapS = Wrapping::ClampToEdge, wrapT = Wrapping::ClampToEdge, wrapR = Wrapping::ClampToEdge;
   Filter magFilter = Filter::Linear, minFilter = Filter::LinearMipmapLinear;
   bool generateMipmaps = true;
   int anisotropy = 1;
@@ -308,6 +310,10 @@ class Texture {
 
   /** where the pixels come from: bytes (DataTexture) … */
   std::shared_ptr<std::vector<uint8_t>> data;
+  /** optional IEEE-754 float32 pixels (used when type == PixelType::Float) */
+  std::shared_ptr<std::vector<float>> floatData;
+  /** optional IEEE-754 float16 pixels (used when type == PixelType::HalfFloat) */
+  std::shared_ptr<std::vector<uint16_t>> halfData;
   /** … a canvas (CanvasTexture) … */
   Canvas canvas;
   /** … or a picture the host has decoded (see plat images) */
@@ -327,7 +333,7 @@ class Texture {
   mutable uint32_t gpu = 0;
   mutable uint32_t gpuVersion = 0xffffffffu;
   /** allocated GPU texture dimensions and internal format (0: not allocated yet) */
-  mutable int gpuW = 0, gpuH = 0;
+  mutable int gpuW = 0, gpuH = 0, gpuD = 0;
   mutable uint32_t gpuInternalFormat = 0;
   /** cached hash of applied glTexParameter state */
   mutable bool gpuParamsSet = false;
@@ -344,12 +350,20 @@ using TexturePtr = std::shared_ptr<Texture>;
 TexturePtr canvasTexture(const Canvas& canvas);
 /** `new THREE.DataTexture(data, width, height, format)` */
 TexturePtr dataTexture(std::vector<uint8_t> data, int width, int height, PixelFormat format = PixelFormat::RGBA);
+TexturePtr dataTextureFloat(std::vector<float> data, int width, int height, PixelFormat format = PixelFormat::RGBA);
+TexturePtr dataTextureHalf(std::vector<uint16_t> data, int width, int height, PixelFormat format = PixelFormat::RGBA);
+TexturePtr dataTexture2DArray(std::vector<uint16_t> data, int width, int height, int layers, PixelFormat format = PixelFormat::RGBA);
+TexturePtr dataTexture2DArrayFloat(std::vector<float> data, int width, int height, int layers, PixelFormat format = PixelFormat::RGBA);
+TexturePtr dataTexture3D(std::vector<uint8_t> data, int width, int height, int depth, PixelFormat format = PixelFormat::RGBA);
+TexturePtr dataTexture3DHalf(std::vector<uint16_t> data, int width, int height, int depth, PixelFormat format = PixelFormat::RGBA);
 
-/** `new THREE.WebGLRenderTarget(width, height, { depthBuffer })` */
+/** `new THREE.WebGLRenderTarget(width, height, { depthBuffer, count })` */
 class RenderTarget {
  public:
   int width, height;
   bool depthBuffer;
+  /** number of MRT color attachments (1..4); textures[0] aliases `texture` */
+  int colorCount = 1;
   /** antialiasing of the target (0: none) */
   int samples = 0;
   /** generate mipmaps after rendering to this target with GL_LINEAR_MIPMAP_LINEAR sampling */
@@ -362,9 +376,11 @@ class RenderTarget {
   PixelFormat colorFormat = PixelFormat::RGBA;
   PixelType colorType = PixelType::UnsignedByte;
   TexturePtr texture;
+  /** all MRT color attachments (size == colorCount; textures[0] == texture) */
+  std::vector<TexturePtr> textures;
   /** sampleable depth texture attachment populated when depthTexture == true */
   TexturePtr depthMap;
-  RenderTarget(int w, int h, bool depth = true);
+  RenderTarget(int w, int h, bool depth = true, int colorAttachments = 1);
   ~RenderTarget();
   void setSize(int w, int h);
   void dispose();

@@ -133,30 +133,127 @@ TexturePtr dataTexture(std::vector<uint8_t> data, int width, int height, PixelFo
   return texture;
 }
 
+TexturePtr dataTextureFloat(std::vector<float> data, int width, int height, PixelFormat format) {
+  auto t = std::make_shared<Texture>();
+  t->floatData = std::make_shared<std::vector<float>>(std::move(data));
+  t->width = width;
+  t->height = height;
+  t->depth = 1;
+  t->target = TextureTarget::Tex2D;
+  t->format = format;
+  t->type = PixelType::Float;
+  t->magFilter = Filter::Linear;
+  t->minFilter = Filter::Linear;
+  t->generateMipmaps = false;
+  t->flipY = false;
+  return t;
+}
+
+TexturePtr dataTextureHalf(std::vector<uint16_t> data, int width, int height, PixelFormat format) {
+  auto t = std::make_shared<Texture>();
+  t->halfData = std::make_shared<std::vector<uint16_t>>(std::move(data));
+  t->width = width;
+  t->height = height;
+  t->depth = 1;
+  t->target = TextureTarget::Tex2D;
+  t->format = format;
+  t->type = PixelType::HalfFloat;
+  t->magFilter = Filter::Linear;
+  t->minFilter = Filter::Linear;
+  t->generateMipmaps = false;
+  t->flipY = false;
+  return t;
+}
+
+TexturePtr dataTexture2DArray(std::vector<uint16_t> data, int width, int height, int layers, PixelFormat format) {
+  auto t = std::make_shared<Texture>();
+  t->halfData = std::make_shared<std::vector<uint16_t>>(std::move(data));
+  t->width = width;
+  t->height = height;
+  t->depth = std::max(1, layers);
+  t->target = TextureTarget::Tex2DArray;
+  t->format = format;
+  t->type = PixelType::HalfFloat;
+  t->magFilter = Filter::Linear;
+  t->minFilter = Filter::Linear;
+  t->generateMipmaps = false;
+  t->flipY = false;
+  return t;
+}
+
+TexturePtr dataTexture2DArrayFloat(std::vector<float> data, int width, int height, int layers, PixelFormat format) {
+  auto t = std::make_shared<Texture>();
+  t->floatData = std::make_shared<std::vector<float>>(std::move(data));
+  t->width = width;
+  t->height = height;
+  t->depth = std::max(1, layers);
+  t->target = TextureTarget::Tex2DArray;
+  t->format = format;
+  t->type = PixelType::Float;
+  t->magFilter = Filter::Linear;
+  t->minFilter = Filter::Linear;
+  t->generateMipmaps = false;
+  t->flipY = false;
+  return t;
+}
+
+TexturePtr dataTexture3D(std::vector<uint8_t> data, int width, int height, int depth, PixelFormat format) {
+  auto t = std::make_shared<Texture>();
+  t->data = std::make_shared<std::vector<uint8_t>>(std::move(data));
+  t->width = width;
+  t->height = height;
+  t->depth = std::max(1, depth);
+  t->target = TextureTarget::Tex3D;
+  t->format = format;
+  t->type = PixelType::UnsignedByte;
+  t->magFilter = Filter::Linear;
+  t->minFilter = Filter::Linear;
+  t->generateMipmaps = false;
+  t->flipY = false;
+  return t;
+}
+
+TexturePtr dataTexture3DHalf(std::vector<uint16_t> data, int width, int height, int depth, PixelFormat format) {
+  auto t = std::make_shared<Texture>();
+  t->halfData = std::make_shared<std::vector<uint16_t>>(std::move(data));
+  t->width = width;
+  t->height = height;
+  t->depth = std::max(1, depth);
+  t->target = TextureTarget::Tex3D;
+  t->format = format;
+  t->type = PixelType::HalfFloat;
+  t->magFilter = Filter::Linear;
+  t->minFilter = Filter::Linear;
+  t->generateMipmaps = false;
+  t->flipY = false;
+  return t;
+}
+
 // ---------------------------------------------------------------------------
 // RenderTarget
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Creates an off-screen `RenderTarget` of size `(w, h)` with a linear, non-mipmapped `texture`.
+ * @brief Creates an off-screen `RenderTarget` of size `(w, h)` with 1..4 linear, non-mipmapped color textures.
  *
  * Actual OpenGL FBO, color/depth texture, and depth renderbuffer allocation is deferred until
  * `Renderer::Impl::setupTarget()` first binds this target (allowing `RenderTarget`s to be
  * constructed before a GL context exists or resized cheaply before first render).
- *
- * @param w     Target width in pixels.
- * @param h     Target height in pixels.
- * @param depth True to attach a `GL_DEPTH_COMPONENT24` renderbuffer (false for depth-only shadow maps).
  */
-RenderTarget::RenderTarget(int w, int h, bool depth) : width(w), height(h), depthBuffer(depth) {
-  texture = std::make_shared<Texture>();
-  texture->width = w;
-  texture->height = h;
-  texture->isRenderTarget = true;
-  // _setTextureOptions
-  texture->minFilter = Filter::Linear;
-  texture->generateMipmaps = false;
-  texture->flipY = false;
+RenderTarget::RenderTarget(int w, int h, bool depth, int colorAttachments)
+    : width(w), height(h), depthBuffer(depth), colorCount(std::clamp(colorAttachments, 1, 4)) {
+  textures.reserve(static_cast<size_t>(colorCount));
+  for (int i = 0; i < colorCount; i++) {
+    auto tex = std::make_shared<Texture>();
+    tex->width = w;
+    tex->height = h;
+    tex->isRenderTarget = true;
+    tex->minFilter = Filter::Linear;
+    tex->generateMipmaps = false;
+    tex->flipY = false;
+    textures.push_back(std::move(tex));
+  }
+  texture = textures[0];
 }
 
 /** @brief Defers deletion of all associated GL framebuffer and renderbuffer handles (`texture` frees itself via `~Texture()`). */
@@ -169,26 +266,31 @@ RenderTarget::~RenderTarget() {
 
 /**
  * @brief Resizes the render target if `(w, h)` differs from its current dimensions, disposing stale GPU attachments.
- *
- * No-op when dimensions are unchanged so per-frame callers (such as `render/mirrorzoom.cpp`
- * and `render/windscreen.cpp`) can call `setSize()` unconditionally without churning FBOs.
  */
 void RenderTarget::setSize(int w, int h) {
   if (width != w || height != h) {
     width = w;
     height = h;
+    for (auto& t : textures) {
+      if (t) {
+        t->width = w;
+        t->height = h;
+      }
+    }
     if (texture) {
       texture->width = w;
       texture->height = h;
+    }
+    if (depthMap) {
+      depthMap->width = w;
+      depthMap->height = h;
     }
     dispose();
   }
 }
 
 /**
- * @brief Defers deletion of all FBOs, renderbuffers, and the target color/depth texture, resetting GPU state to `0`.
- *
- * `Renderer::Impl::setupTarget()` lazily recreates all GPU objects on the next render pass.
+ * @brief Defers deletion of all FBOs, renderbuffers, and the target color/depth textures, resetting GPU state to `0`.
  */
 void RenderTarget::dispose() {
   gpu::release(gpu::Kind::Framebuffer, gpuFbo);
@@ -197,7 +299,10 @@ void RenderTarget::dispose() {
   gpu::release(gpu::Kind::Renderbuffer, gpuMsColor);
   gpuFbo = gpuMsFbo = gpuDepth = gpuMsColor = 0;
   gpuW = gpuH = 0;
-  if (texture) texture->dispose();
+  for (auto& t : textures)
+    if (t) t->dispose();
+  if (texture && (textures.empty() || textures[0] != texture)) texture->dispose();
+  if (depthMap) depthMap->dispose();
 }
 
 // ---------------------------------------------------------------------------

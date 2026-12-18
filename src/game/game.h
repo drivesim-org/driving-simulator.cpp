@@ -51,6 +51,7 @@
 #include "sim/racing.h"          // (3.0.0 Pillar 9: Nürburgring racing, AI bots & drift scoring)
 #include "render/racetrack.h"    // (3.0.0 Pillar 9: 3D Nürburgring circuit, gantry & smoke)
 #include "render/sierra_water_targets.h"  // (3.0.0 WP3B: planar water reflection target)
+#include "render/sierra_water_gpu.h"      // (3.0.0: 100% GPU Stockham FFT + PDE wake/foam + rain)
 #include "game/wading.h"
 #include "game/walkmodes.h"
 #include "game/vehicles.h"
@@ -1211,6 +1212,8 @@ class Game {
   std::unique_ptr<Outdoors> outdoors;
   /** 3.0.0 WP3B: planar water reflection target manager (enabled on High/Ultra/NoMercy when water is nearby) */
   std::unique_ptr<SierraPlanarReflection> planarRefl;
+  /** 3.0.0: live GPU Stockham FFT + persistent foam + rain ripples (lazily enabled on Ultra/NoMercy near water) */
+  std::unique_ptr<fs::sierra::gpu::SierraWaterGPU> waterGpu;
   /** 3.0.0 WP4 QA: number of planar reflection passes rendered so far (0 when disabled/dry). */
   uint64_t waterReflectionPasses() const { return planarRefl ? planarRefl->renderCount() : 0; }
   /** 3.0.0 WP4 QA: true when the latest planar reflection texture is valid for sampling. */

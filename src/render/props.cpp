@@ -735,18 +735,19 @@ void PropRenderer::update(double x, double z, double fx, double fz) {
   parked.update(x, z);
   const double sdx = x - stockLodX_;
   const double sdz = z - stockLodZ_;
-  if (stockLodRev_ != propTileRev_ || stockLodPrimitive_ != primitive ||
+  if (stockLodRev_ != propTileRev_ || stockLodPrimitive_ != primitive || stockLodCinema_ != cinemaNoThinning ||
       std::abs(stockLodDensity_ - density) > 1e-6 || (sdx * sdx + sdz * sdz) > 16.0) {
     stockLodRev_ = propTileRev_;
     stockLodPrimitive_ = primitive;
+    stockLodCinema_ = cinemaNoThinning;
     stockLodDensity_ = density;
     stockLodX_ = x;
     stockLodZ_ = z;
     for (auto& entry : perTile_) {
       TileProps& p = entry.second;
       const double d = std::hypot(p.cx - x, p.cz - z);
-      const bool near = d < 420;
-      const double frac = (d < 420 ? 1 : d < 800 ? 0.55 : d < 1200 ? 0.3 : 0.16) * density;
+      const bool near = cinemaNoThinning || d < 420;
+      const double frac = cinemaNoThinning ? density : (d < 420 ? 1 : d < 800 ? 0.55 : d < 1200 ? 0.3 : 0.16) * density;
       for (TreeMesh& t : p.trees) {
         const GeometryPtr& geo = near ? geos_.hi[static_cast<size_t>(t.kind)] : geos_.lo[static_cast<size_t>(t.kind)];
         if (t.mesh->geometry != geo) t.mesh->geometry = geo;
@@ -1004,9 +1005,12 @@ void PropRenderer::setLookTrees(const std::array<std::string, 4>& assets, double
   const bool assetsChanged = assets != lookTreeAssets_;
   lookTreeRadius_ = clamped;
   // Drive foreground full-3D reach, mid-LOD reach/budget, and street furniture reach directly from the radius slider
-  treeModels.nearReach = std::clamp(clamped * 0.45, 16.0, 110.0);
-  treeModels.midReach = std::clamp(clamped * 1.15, 40.0, 260.0);
-  treeModels.midCount = static_cast<size_t>(std::clamp(std::round(clamped * 1.1), 32.0, 160.0));
+  // unless uncapped cinema mode is explicitly enabled (eliminating tree LOD pop-in).
+  if (!treeModels.cinemaMode) {
+    treeModels.nearReach = std::clamp(clamped * 0.45, 16.0, 110.0);
+    treeModels.midReach = std::clamp(clamped * 1.15, 40.0, 260.0);
+    treeModels.midCount = static_cast<size_t>(std::clamp(std::round(clamped * 1.1), 32.0, 160.0));
+  }
   if (radiusChanged) {
     // Do not overwrite lookNear / lookRadius if they were explicitly configured earlier for lamps/benches
     if (!st.explicitConfig) {
@@ -1030,6 +1034,16 @@ void PropRenderer::setLookTrees(const std::array<std::string, 4>& assets, double
     }
   }
   syncAllLookTrees();
+}
+
+void PropRenderer::setCinemaTreeRange(double nearReach, double midReach, size_t fullCap, size_t midCap) {
+  cinemaNoThinning = true;
+  treeModels.cinemaMode = true;
+  treeModels.nearReach = std::max(30.0, nearReach);
+  treeModels.midReach = std::max(treeModels.nearReach, midReach);
+  treeModels.fullCapOverride = fullCap;
+  treeModels.midCount = std::max<size_t>(1, midCap);
+  stockLodCinema_ = false;  // force immediate resync on next update()
 }
 
 void PropRenderer::setLookBroadleafVariants(std::vector<std::string> variants) {
