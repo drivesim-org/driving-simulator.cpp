@@ -31,6 +31,18 @@ std::vector<PedPole> pedPoles(const World& world) {
       // left of the edge direction is (tz, −tx)
       const double x = tmp.x + tmp.tz * out1 * side;
       const double z = tmp.z - tmp.tx * out1 * side;
+      // Never place a pedestrian signal pole inside another drivable carriageway (e.g. opposite
+      // direction of a dual carriageway or an intersecting road/turn lane).
+      bool inCarriageway = false;
+      world.edgesInBox(x - 16.0, z - 16.0, x + 16.0, z + 16.0, [&](const Edge& other) {
+        if (inCarriageway || &other == e) return;
+        if (other.lanesF + other.lanesB <= 0 || other.layer != e->layer) return;
+        PolyProjection pr;
+        projectOnPolyline(other.pl, x, z, pr);
+        const double clear = other.width * 0.5 + 0.50;
+        if (pr.d2 < clear * clear) inCarriageway = true;
+      });
+      if (inCarriageway) continue;
       const double y = world.edgeY(*e, s, x, z) + (sw > 0 ? KERB_H : -0.1);
       // the head looks across the road, to the other kerb
       const double fx = -tmp.tz * side;

@@ -594,17 +594,30 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   poles.clear();
   PolySample tmp = newPolySample();
   std::vector<HeadSpot> placements;
-  const auto place = [&](const Edge& edge, double s, double dir, int controller, int grp, double side, const Arm* arrow = nullptr) {
+  const auto place = [&](const Edge& edge, double s, double dir, int controller, int grp, double side, const Arm* arrow = nullptr) -> bool {
     samplePolyline(edge.pl, jsMax(0.2, jsMin(edge.len - 0.2, s)), tmp);
     const double lat = -dir * side;   // driver's right when side = 1
     const double sw = lat > 0 ? edge.swL : edge.swR;
     const double out = edge.width / 2 + (sw > 0 ? 0.55 : 0.9);
     const double x = tmp.x + tmp.tz * out * lat;
     const double z = tmp.z - tmp.tx * out * lat;
+    // Never place a traffic signal pole inside another drivable carriageway (e.g. left repeater on
+    // a narrow dual-carriageway divider landing in the opposite lanes, or inside a cross-street lane).
+    bool inCarriageway = false;
+    world.edgesInBox(x - 16.0, z - 16.0, x + 16.0, z + 16.0, [&](const Edge& other) {
+      if (inCarriageway || &other == &edge) return;
+      if (other.lanesF + other.lanesB <= 0 || other.layer != edge.layer) return;
+      PolyProjection pr;
+      projectOnPolyline(other.pl, x, z, pr);
+      const double clear = (side < 0.0) ? (other.width * 0.5 + 0.50) : std::max(0.2, other.width * 0.5 - 0.15);
+      if (pr.d2 < clear * clear) inCarriageway = true;
+    });
+    if (inCarriageway) return false;
     const double y = world.edgeY(edge, s, x, z) + (sw > 0 ? KERB_H : -0.1);
     const double fx = -tmp.tx * dir;
     const double fz = -tmp.tz * dir;
     placements.push_back({x, y, z, std::atan2(-fx, -fz), controller, grp, arrow});
+    return true;
   };
   for (const Node* node : world.allNodes) {
     // (lights that are out of order stand there all the same – and flash)
@@ -616,6 +629,7 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
       // the pole stands a little beyond the stop line so the first car can still see it
       const double d = jsMax(arm->cut + 0.3, arm->stopS - 2.6);
       const double s = arm->out ? d : e.len - d;
+      const size_t before = placements.size();
       // (the arrow for turning right hangs beside the head at the right-hand kerb)
       place(e, s, dir, node->sc, arm->lamp, 1, signals && signals->arrows.has(arm) ? arm : nullptr);
       const int lanesIn = arm->out ? e.lanesB : e.lanesF;
@@ -623,10 +637,10 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
       if (both) place(e, s, dir, node->sc, arm->lamp, -1);
       // (2.4, N5: an arrow signal of its own for a turn – a head of three arrow lamps beside each main head of the
       // approach: the right turn's on its right, the left turn's on its left, straight on's left of that)
-      if (arm->turnLamps()) {
-        const size_t heads = both ? 2 : 1;
+      const size_t heads = placements.size() - before;
+      if (arm->turnLamps() && heads > 0) {
         for (size_t h = 0; h < heads; h++) {
-          const HeadSpot main = placements[placements.size() - heads + h];
+          const HeadSpot main = placements[before + h];
           double left = 0.34;
           for (const int t : {TURN_RIGHT, TURN_LEFT, TURN_STRAIGHT}) {
             if (arm->turnLamp[t] < 0) continue;
