@@ -13,7 +13,6 @@
 #include "platform/frame.h"
 #include "platform/geolocation.h"
 #include "platform/sensors.h"
-#include "ui/hud_parts.h"
 
 extern "C" {
 int fsx_raf(int id);

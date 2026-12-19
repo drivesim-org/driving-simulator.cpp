@@ -24,7 +24,24 @@
 
 namespace fs {
 
-struct Settings;   // game/settings.h
+struct WheelMapping {
+  int steerAxis = 0;
+  int throttleAxis = 2;
+  int brakeAxis = 5;
+  int clutchAxis = 1;
+  bool pedalsInverted = true;
+  double wheelRange = 900;
+  std::vector<int> shifter = {12, 13, 14, 15, 16, 17, 18};
+};
+
+/** Engine-facing input settings (game/settings.h inherits/embeds this). */
+struct InputSettings {
+  double steerSensitivity = 1;
+  bool speedGentle = true;
+  WheelMapping wheel;
+  bool invertLookY = false;
+  bool freeMouseLook = false;
+};
 
 struct Controls {
   double steer = 0;
@@ -147,7 +164,7 @@ class Input {
   /** how far the camera behind the vehicle goes back as usual (the vehicle's own measure) – scrolled on, ZOOM_FAR times that */
   double zoomMax = 18;
 
-  Input(dom::El canvas, const Settings& settings);
+  Input(dom::El canvas, const InputSettings& settings);
   ~Input();
   // (the page's listeners name this object: it stays where it is)
   Input(const Input&) = delete;
@@ -312,7 +329,7 @@ class Input {
   };
 
   std::unordered_set<std::string> keys;
-  const Settings& settings;
+  const InputSettings& settings;
   std::vector<std::function<void(const Action& a)>> actions;
   double mouseLookYaw = 0;
   double mouseLookPitch = 0;

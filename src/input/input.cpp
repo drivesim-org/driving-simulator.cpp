@@ -7,7 +7,6 @@
 #include <numbers>
 
 #include "core/js.h"
-#include "game/settings.h"
 #include "platform/plat.h"
 #include "platform/sensors.h"
 
@@ -50,7 +49,7 @@ bool wheelName(const std::string& id) {
 
 }  // namespace
 
-Input::Input(dom::El canvas, const Settings& settings_)
+Input::Input(dom::El canvas, const InputSettings& settings_)
     : mode(plat::matchMedia("(pointer: coarse)") ? "touch" : "keys"), settings(settings_), canvas_(canvas), freeMouseLook_(settings_.freeMouseLook) {
   winKeyDownId_ = dom::window().on("keydown", [this](dom::Event& e) { onKey(e, true, plat::isTrusted(e)); });
   winKeyUpId_ = dom::window().on("keyup", [this](dom::Event& e) { onKey(e, false, plat::isTrusted(e)); });
