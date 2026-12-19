@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <numeric>
 #include <unordered_set>
@@ -118,6 +119,7 @@ TexturePtr getOrMakeSharedTex(const std::shared_ptr<SharedTexMap>& cache, const 
     t->srgb = srgb;
     t->anisotropy = 4;
     t->releaseSourceAfterUpload = true;
+    t->allowDeferredUpload = true;
     (*cache)[key] = t;
   }
   return t;
@@ -1467,6 +1469,8 @@ double windowAtlasGlassMask(double u, double v, int* cellKindOut) {
 LandmarkRenderer::LandmarkRenderer() {
   group->name = "landmarks";
   group->visible = false;
+  // Adaptive default streamed-memory cap: weaker devices (<= 3 GB) start well below the 1.5 GiB ceiling.
+  if (plat::deviceMemory() <= 3.0) maxBytes_ = 512ull * 1024ull * 1024ull;
 }
 
 LandmarkRenderer::~LandmarkRenderer() {
@@ -2078,6 +2082,7 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
         if (t) {
           t->anisotropy = 4;
           t->releaseSourceAfterUpload = true;
+          t->allowDeferredUpload = true;
         }
       }
     }
@@ -2144,10 +2149,52 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
 }
 
 std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::lookupTemplate(const std::string& key) {
-  if (const auto pit = persistentTemplates_.find(key); pit != persistentTemplates_.end()) return pit->second;
+  if (const auto pit = persistentTemplates_.find(key); pit != persistentTemplates_.end()) {
+    if (pit->second) pit->second->lastUsedTick = ++templateClock_;
+    return pit->second;
+  }
   const auto it = templateCache_.find(key);
-  if (it == templateCache_.end()) return nullptr;
-  return it->second.lock();
+  if (it == templateCache_.end() || !it->second) return nullptr;
+  it->second->lastUsedTick = ++templateClock_;
+  return it->second;
+}
+
+size_t LandmarkRenderer::templateCacheBytes() const {
+  size_t total = 0;
+  for (const auto& [key, tmpl] : templateCache_) {
+    if (!tmpl) continue;
+    if (persistentTemplates_.count(key)) continue;
+    total += tmpl->baseBytes + tmpl->imageFallbackBytes;
+  }
+  return total;
+}
+
+void LandmarkRenderer::evictTemplates() {
+  // Parsed templates are strongly cached so returning to an already-seen landmark
+  // clones instantly instead of re-downloading/re-parsing a 2-3 MB GLB. Bound them
+  // to a share of the unified keep-memory budget, evicting least-recently-used
+  // templates that are not backing any currently installed slot.
+  const size_t budget = std::max<size_t>(32ull * 1024ull * 1024ull, maxBytes_ * 3ull / 4ull);
+  size_t total = templateCacheBytes();
+  if (total <= budget) return;
+  struct Cand { uint64_t tick; const std::string* key; size_t bytes; };
+  std::vector<Cand> cands;
+  cands.reserve(templateCache_.size());
+  for (const auto& [key, tmpl] : templateCache_) {
+    if (!tmpl || persistentTemplates_.count(key)) continue;
+    bool inUse = false;
+    for (const BuildingSlot& s : buildings_) {
+      if (s.loaded && s.tmpl == tmpl) { inUse = true; break; }
+    }
+    if (inUse) continue;
+    cands.push_back({tmpl->lastUsedTick, &key, tmpl->baseBytes + tmpl->imageFallbackBytes});
+  }
+  std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.tick < b.tick; });
+  for (const Cand& c : cands) {
+    if (total <= budget) break;
+    templateCache_.erase(*c.key);
+    total = total > c.bytes ? total - c.bytes : 0;
+  }
 }
 
 std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::buildTemplateFromGlb(
@@ -2194,6 +2241,7 @@ std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::buildTem
         if (t) {
           t->anisotropy = 4;
           t->releaseSourceAfterUpload = true;
+          t->allowDeferredUpload = true;
         }
       }
     }
@@ -2204,6 +2252,7 @@ std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::buildTem
   protoRoot->add(built);
   protoRoot->updateMatrixWorld(true);
   tmpl->prototype = protoRoot;
+  tmpl->lastUsedTick = ++templateClock_;
 
   auto deckSurfFromName = [](const std::string& raw) -> int {
     const std::string lo = lowerMatAscii(raw);
@@ -2259,6 +2308,7 @@ std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::buildTem
   }
   templateCache_[templateKey] = tmpl;
   if (templateKey.rfind("tree:", 0) == 0 && persistentTemplates_.size() < 16) persistentTemplates_[templateKey] = tmpl;
+  evictTemplates();
   return tmpl;
 }
 
@@ -2818,8 +2868,10 @@ void LandmarkRenderer::evictExcess(double camX, double camZ) {
   }
 }
 
-void LandmarkRenderer::updateDecals(double camX, double camZ, TileManager& tiles, double radiusScale) {
+void LandmarkRenderer::updateDecals(double camX, double camZ, TileManager& tiles, double radiusScale, double deadlineMs) {
   const double scale = std::clamp(radiusScale, 0.25, 2.0);
+  int builtThisFrame = 0;
+  const bool budgeted = deadlineMs < 1e299;
   for (DecalSlot& slot : decals_) {
     const double d = std::hypot(slot.def.x - camX, slot.def.z - camZ);
     const double effR = slot.def.radius * scale;
@@ -2829,6 +2881,7 @@ void LandmarkRenderer::updateDecals(double camX, double camZ, TileManager& tiles
     }
     if (d > effR) continue;
     if (slot.mesh && !slot.dirty) continue;
+    if (budgeted && (builtThisFrame >= 1 || plat::nowMs() > deadlineMs)) continue;
 
     std::shared_ptr<Mesh> built;
     if (slot.def.kind == "zigzag299") built = buildZigzag299Mesh(slot.def, tiles, surfaceHeight_);
@@ -2839,6 +2892,7 @@ void LandmarkRenderer::updateDecals(double camX, double camZ, TileManager& tiles
     slot.mesh = std::move(built);
     slot.dirty = false;
     group->add(slot.mesh);
+    builtThisFrame++;
   }
 }
 
@@ -2856,6 +2910,9 @@ void LandmarkRenderer::unmaskAll(TileManager& tiles) {
     maskState_->structBoxes.clear();
     maskState_->replacementBoxes.clear();
     maskState_->signBoxes.clear();
+    maskState_->boxesHash = 0;
+    maskState_->groundHash = 0;
+    maskState_->structHash = 0;
   }
 
   for (const auto& [key, ptr] : maskedTiles_) {
@@ -3866,6 +3923,47 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   const bool repChanged = (activeReplacementBoxes != maskState_->replacementBoxes);
   const std::vector<LandmarkSignMask> oldSignBoxes = maskState_->signBoxes;
   const bool signsChanged = (activeSignBoxes != maskState_->signBoxes);
+  auto hashBoxes = [](const std::vector<LandmarkMaskBox>& boxes) -> uint64_t {
+    uint64_t h = 14695981039346656037ull;
+    auto mix = [&](uint64_t v) { h ^= v; h *= 1099511628211ull; };
+    for (const LandmarkMaskBox& b : boxes) {
+      uint64_t a, c, d, e;
+      std::memcpy(&a, &b.minX, sizeof a);
+      std::memcpy(&c, &b.maxX, sizeof c);
+      std::memcpy(&d, &b.minZ, sizeof d);
+      std::memcpy(&e, &b.maxZ, sizeof e);
+      mix(a); mix(c); mix(d); mix(e);
+      mix(b.hasY ? 1u : 0u);
+    }
+    return h;
+  };
+  // Incremental mask revision: only bump when overlapping mask boxes actually differ,
+  // so adding/removing a distant landmark does not force every overlapped tile to remesh.
+  uint64_t boxesHash = maskState_->boxesHash;
+  if (boxesChanged) {
+    boxesHash = hashBoxes(maskState_->boxes);
+    if (boxesHash != maskState_->boxesHash) {
+      maskState_->boxesHash = boxesHash;
+      maskState_->rebuildGrid();
+      maskRev_++;
+    }
+  }
+  uint64_t groundHash = maskState_->groundHash;
+  if (groundChanged) {
+    groundHash = hashBoxes(maskState_->groundBoxes);
+    if (groundHash != maskState_->groundHash) {
+      maskState_->groundHash = groundHash;
+      maskRev_++;
+    }
+  }
+  uint64_t structHash = maskState_->structHash;
+  if (structChanged) {
+    structHash = hashBoxes(maskState_->structBoxes);
+    if (structHash != maskState_->structHash) {
+      maskState_->structHash = structHash;
+      maskRev_++;
+    }
+  }
   maskState_->boxes = std::move(activeBoxes);
   maskState_->groundBoxes = std::move(activeGroundBoxes);
   maskState_->treeBoxes = std::move(activeTreeBoxes);
@@ -3873,10 +3971,6 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   maskState_->structBoxes = std::move(activeStructBoxes);
   maskState_->replacementBoxes = std::move(activeReplacementBoxes);
   maskState_->signBoxes = std::move(activeSignBoxes);
-  if (boxesChanged) {
-    maskState_->rebuildGrid();
-    maskRev_++;
-  }
   if (repChanged) collisionRev_++;
 
   // Ensure our non-destructive MaskHook is chained onto TileManager::maskAlso
@@ -3965,7 +4059,7 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
   // or landmark placements never synchronously remeshes multiple tiles in one frame.
   size_t remasksDone = 0;
   bool remaskDeferred = false;
-  const bool globalChanged = boxesChanged || groundChanged || structChanged;
+  // Interactive driving: allow at most 1 tile remesh per frame and stop at the frame deadline.
   for (const std::string& key : wantTiles) {
     const auto it = tiles.tiles.find(key);
     if (it == tiles.tiles.end() || !it->second) continue;
@@ -3975,34 +4069,35 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     const auto* dm = tile.detailGone.target<DetailMaskHook>();
     const bool detailHookMissing = !(dm && dm->state.lock() == maskState_);
     const auto revIt = maskedTileRev_.find(key);
-    const bool revStale = tileNewOrReloaded || globalChanged || detailHookMissing ||
+    const bool revStale = tileNewOrReloaded || boxesChanged || groundChanged || structChanged || detailHookMissing ||
                           revIt == maskedTileRev_.end() || revIt->second != maskRev_;
-
-    if (revStale) {
-      if (interactive_ && remasksDone >= 1) {
-        remaskDeferred = true;
-        masksDirty_ = true;
-        break;
-      }
-      tiles.remask(key, "bldg");
-      if (wantGroundTiles.count(key) || groundChanged || tileNewOrReloaded) {
-        tiles.remask(key, "ground");
-        tiles.remask(key, "mark");
-      }
-      if (wantStructTiles.count(key) || structChanged || tileNewOrReloaded) {
-        tiles.remask(key, "struct");
-      }
-      if (detailHookMissing) {
-        auto prevDetail = tile.detailGone;
-        tiles.maskFaces(key, "fdet", DetailMaskHook{std::move(prevDetail), maskState_});
-      } else if (globalChanged && tile.detail) {
-        auto copyFn = tile.detailGone;
-        tiles.maskFaces(key, "fdet", copyFn);
-      }
-      maskedTiles_[key] = &tile;
-      maskedTileRev_[key] = maskRev_;
-      remasksDone++;
+    if (!revStale) continue;
+    // If this tile already carries the current mask revision and we are only seeing a
+    // redundant change flag, skip an unnecessary index rebuild.
+    if (!tileNewOrReloaded && !detailHookMissing && revIt != maskedTileRev_.end() && revIt->second == maskRev_) continue;
+    if (interactive_ && (remasksDone >= 1 || (frameDeadlineMs_ < 1e299 && plat::nowMs() > frameDeadlineMs_))) {
+      remaskDeferred = true;
+      masksDirty_ = true;
+      break;
     }
+    tiles.remask(key, "bldg");
+    if (wantGroundTiles.count(key) || groundChanged || tileNewOrReloaded) {
+      tiles.remask(key, "ground");
+      tiles.remask(key, "mark");
+    }
+    if (wantStructTiles.count(key) || structChanged || tileNewOrReloaded) {
+      tiles.remask(key, "struct");
+    }
+    if (detailHookMissing) {
+      auto prevDetail = tile.detailGone;
+      tiles.maskFaces(key, "fdet", DetailMaskHook{std::move(prevDetail), maskState_});
+    } else if ((boxesChanged || groundChanged || structChanged) && tile.detail) {
+      auto copyFn = tile.detailGone;
+      tiles.maskFaces(key, "fdet", copyFn);
+    }
+    maskedTiles_[key] = &tile;
+    maskedTileRev_[key] = maskRev_;
+    remasksDone++;
   }
 
   // 3. Synchronize PropRenderer tree suppression inside active custom plazas/turning islands.
@@ -4088,9 +4183,26 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
           }
         }
       }
-      if (hit) signs_->rebuildTile(*tilePtr);
+      if (hit && std::find(pendingSignTiles_.begin(), pendingSignTiles_.end(), key) == pendingSignTiles_.end()) {
+        pendingSignTiles_.push_back(key);
+      }
     }
     signRebuildNeeded_ = false;
+  }
+  // Interactive driving: rebuild at most 1 sign tile per frame within the frame budget;
+  // keep pending tiles queued so a landmark placement burst never rebuilds many tiles at once.
+  if (signs_ && !pendingSignTiles_.empty()) {
+    size_t signDone = 0;
+    while (!pendingSignTiles_.empty()) {
+      if (interactive_ && (signDone >= 1 || (frameDeadlineMs_ < 1e299 && plat::nowMs() > frameDeadlineMs_))) break;
+      const std::string key = pendingSignTiles_.back();
+      pendingSignTiles_.pop_back();
+      if (const auto it = tiles.tiles.find(key); it != tiles.tiles.end() && it->second) {
+        signs_->rebuildTile(*it->second);
+      }
+      signDone++;
+    }
+    if (!pendingSignTiles_.empty()) masksDirty_ = true;
   }
 
   if (interactive_ && groundSurfacesBuilt_ && !maskState_->groundBoxes.empty() &&
@@ -4360,9 +4472,10 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
 
   // Enforce active count & memory LRU budget (with hysteresis and building-over-tree priority).
   evictExcess(camX, camZ);
+  evictTemplates();
 
   // Build / maintain ground-conformed German street decals only when dirty or near (keep frame cost low).
-  updateDecals(camX, camZ, tiles, rScale);
+  updateDecals(camX, camZ, tiles, rScale, effBudgeted ? (frameStartMs + frameBudgetMs_) : 1e300);
 
   // Interactive driving: refresh near-player ground surfaces when the vehicle moves >140 m.
   if (interactive_ && groundSurfacesBuilt_ && !maskState_->groundBoxes.empty() &&
@@ -4527,6 +4640,9 @@ void LandmarkRenderer::clear(TileManager* tiles) {
     maskState_->structBoxes.clear();
     maskState_->replacementBoxes.clear();
     maskState_->signBoxes.clear();
+    maskState_->boxesHash = 0;
+    maskState_->groundHash = 0;
+    maskState_->structHash = 0;
     maskedTiles_.clear();
     maskedTileRev_.clear();
     groundSurfaces_.clear();

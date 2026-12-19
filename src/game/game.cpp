@@ -1555,6 +1555,14 @@ void Game::syncLandmarkColliders() {
   if (!landmarks || !collider) return;
   const uint64_t rev = landmarks->collisionRevision();
   if (rev == landmarkCollisionRev) return;
+  // Interactive driving: installing landmarks bumps the collision revision every frame;
+  // rebuild the landmark collision source at most every ~150 ms so the per-frame full
+  // remove+add of all landmark wall primitives never stalls the main thread.
+  if (looping) {
+    const double nowMs = plat::nowMs();
+    if (nowMs - lastLandmarkColliderSyncMs < 150.0) return;
+    lastLandmarkColliderSyncMs = nowMs;
+  }
   landmarkCollisionRev = rev;
   collider->remove("landmarks");
   LandmarkRenderer::CollisionPrims prims;
@@ -1661,6 +1669,18 @@ void Game::applySettings() {
     rail->far = std::min(900.0, app.tiles->viewRadius * 1.1);
   }
   applyDevMap();  // 2.4 (lane p): the developer mode's map parts (game_devmap.cpp)
+  // Unified "Keep in memory" budget: landmarks/templates, regional/macro tile caches and PartCache
+  // all derive from settings.devMapRam (MiB) with sane clamps so low-RAM devices stay bounded.
+  {
+    const double keepMb = std::clamp(s.devMapRam, 64.0, 2048.0);
+    const size_t keepBytes = static_cast<size_t>(keepMb) * 1024ull * 1024ull;
+    if (landmarks) landmarks->setMaxMemoryBytes(keepBytes);
+    if (app.regionTiles) app.regionTiles->maxCacheBytes = std::max<size_t>(32ull * 1024ull * 1024ull, keepBytes / 2u);
+    if (app.mapSource && app.mapSource->macroWorld()) {
+      app.mapSource->macroWorld()->maxCacheBytes = std::max<size_t>(32ull * 1024ull * 1024ull, keepBytes / 2u);
+      app.mapSource->macroWorld()->pruneCache();
+    }
+  }
   // (issue #4 item 3: the full-screen button beside the ⋯ button follows its setting at once)
   hud->refreshFsButton();
   if (input) {

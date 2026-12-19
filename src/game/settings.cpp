@@ -38,6 +38,8 @@ const Settings& DEFAULT_SETTINGS() {
     s.render3d = low ? 0.75 : 1;
     s.mirrors = low ? "off" : "alternate";
     s.traffic = low ? 0.4 : 0.6;
+    // Adaptive default keep-memory budget (MiB): weak devices keep less streamed geometry/textures in RAM.
+    s.devMapRam = low ? 128 : 256;
     return s;
   }();
   return defaults;

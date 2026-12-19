@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -707,20 +708,65 @@ bool splitGlb(const Bytes& bytes, std::string_view& json, Bytes& bin, std::strin
  * halving browser RAM/VRAM residency), updates `(width, height)`, and increments `t->version`
  * via `t->needsUpdate()` so the next render frame uploads the newly decoded texture.
  */
-Task<void> decodeInto(TexturePtr t, Bytes bytes, std::string mime) {
-  fs::Image img = co_await decodeImage(std::move(bytes), mime.empty() ? "image/png" : mime);
-  if (!img) co_return;
-  if (t->ownsImage && t->image > 0) {
-    fs::Image old;
-    old.handle = t->image;
-    freeImage(old);
+/** Global decode throttle: prevents a single multi-texture GLB from launching
+ *  dozens of concurrent createImageBitmap decompressions on the main thread. */
+struct DecodeThrottle {
+  int active = 0;
+  int maxConcurrent = 2;
+  std::deque<Resolver<void>> waiters;
+};
+DecodeThrottle& decodeThrottle() {
+  static DecodeThrottle* q = new DecodeThrottle();
+  return *q;
+}
+
+Task<void> acquireDecodeSlot() {
+  DecodeThrottle& q = decodeThrottle();
+  if (q.active < q.maxConcurrent) {
+    q.active++;
+    co_return;
   }
-  t->image = img.handle;
-  t->ownsImage = true;
-  t->releaseSourceAfterUpload = true;
-  t->width = img.width;
-  t->height = img.height;
-  t->needsUpdate();
+  Resolver<void> r;
+  q.waiters.push_back(r);
+  co_await r.task();
+  // The releaser hands its slot directly to this waiter (active stays unchanged).
+}
+
+void releaseDecodeSlot() {
+  DecodeThrottle& q = decodeThrottle();
+  if (!q.waiters.empty()) {
+    Resolver<void> next = q.waiters.front();
+    q.waiters.pop_front();
+    next.resolve();
+  } else if (q.active > 0) {
+    q.active--;
+  }
+}
+
+Task<void> decodeInto(TexturePtr t, Bytes bytes, std::string mime) {
+  if (!t) co_return;
+  co_await acquireDecodeSlot();
+  fs::Image img;
+  try {
+    img = co_await decodeImage(std::move(bytes), mime.empty() ? "image/png" : mime);
+  } catch (...) {
+    releaseDecodeSlot();
+    throw;
+  }
+  if (img) {
+    if (t->ownsImage && t->image > 0) {
+      fs::Image old;
+      old.handle = t->image;
+      freeImage(old);
+    }
+    t->image = img.handle;
+    t->ownsImage = true;
+    t->releaseSourceAfterUpload = true;
+    t->width = img.width;
+    t->height = img.height;
+    t->needsUpdate();
+  }
+  releaseDecodeSlot();
 }
 
 }  // namespace

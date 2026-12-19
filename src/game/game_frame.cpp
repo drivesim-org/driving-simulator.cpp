@@ -753,6 +753,9 @@ void Game::frameStep(double now) {
       // Interactive live rendering (looping=true) enforces the strict 4.5/6.0 ms parse/upload
       // budget; offline QA/film tools run with looping=false to preserve synchronous settle.
       landmarks->setInteractive(looping);
+      // Interactive driving: cap GPU texture uploads per frame so multi-texture GLBs stream in smoothly.
+      app.renderer.maxTextureUploadsPerFrame = looping ? 3 : 0;
+      app.renderer.maxTextureUploadBytesPerFrame = looping ? (16ull * 1024ull * 1024ull) : 0ull;
       if (app.tiles) app.tiles->setInteractiveBudget(looping);
       const double radiusScale = (tier == PolyHavenTier::Simplified) ? 1.15 : 1.50;
       double lx = cam.x, lz = cam.z;

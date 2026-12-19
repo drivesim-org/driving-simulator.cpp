@@ -350,6 +350,12 @@ void Hud::showSettings(std::function<void()> back) {
       settingsLook(look);
     }
     // --- lane t: end ---
+    // Unified keep-in-memory budget for streamed landmarks/templates and map tile caches.
+    {
+      Options rams;
+      for (const int mb : {128, 256, 512, 1024}) rams.emplace_back(std::to_string(mb), std::to_string(mb) + " MB");
+      select(t("devMapRam"), jsStr(s.devMapRam), rams, [sp](const std::string& v) { sp->devMapRam = jsNumber(v); });
+    }
     // (the rows were added to the panel: into the folded box with them)
     while (target.childElementCount() > at) box.append(target.child(at));
     target.append(box);

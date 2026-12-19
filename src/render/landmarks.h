@@ -376,6 +376,9 @@ class LandmarkRenderer {
     std::vector<LandmarkSignMask> signBoxes;
     /** `mask`/`masks` boxes of landmarks supplying their own 3D collision/decks (suppresses stock FSB building rings). */
     std::vector<LandmarkMaskBox> replacementBoxes;
+    uint64_t boxesHash = 0;
+    uint64_t groundHash = 0;
+    uint64_t structHash = 0;
     /** Coarse spatial grid over `boxes` (50 m cells) so per-triangle MaskHook queries do not scan hundreds of boxes. */
     double gridMinX = 0.0, gridMinZ = 0.0;
     int gridNx = 0, gridNz = 0;
@@ -469,6 +472,8 @@ class LandmarkRenderer {
     size_t baseBytes = 0;
     size_t imageFallbackBytes = 0;
     bool isFoliageHeavy = false;
+    /** LRU clock for strongly cached parsed GLB templates. */
+    mutable uint64_t lastUsedTick = 0;
   };
 
   /** Downloaded GLB bytes waiting to be parsed under the per-frame time budget (shared by URL waiters). */
@@ -570,7 +575,9 @@ class LandmarkRenderer {
   void disposeBuilding(BuildingSlot& slot);
   void disposeDecal(DecalSlot& slot);
   void evictExcess(double camX, double camZ);
-  void updateDecals(double camX, double camZ, TileManager& tiles, double radiusScale);
+  void evictTemplates();
+  size_t templateCacheBytes() const;
+  void updateDecals(double camX, double camZ, TileManager& tiles, double radiusScale, double deadlineMs);
   void syncMasks(TileManager& tiles, bool active);
   void unmaskAll(TileManager& tiles);
   void rebuildGroundSurfaces(TileManager& tiles, bool active);
@@ -597,6 +604,9 @@ class LandmarkRenderer {
   size_t lastSyncTileCount_ = static_cast<size_t>(-1);
   uint64_t maskRev_ = 1;
   std::unordered_map<std::string, uint64_t> maskedTileRev_;
+  std::unordered_map<std::string, uint64_t> maskedTileHash_;
+  uint64_t templateClock_ = 0;
+  std::vector<std::string> pendingSignTiles_;
   double frameDeadlineMs_ = 1e300;
   bool groundSurfacesDirty_ = false;
   bool groundSurfacesBuilt_ = false;
@@ -618,7 +628,7 @@ class LandmarkRenderer {
 
   std::vector<PendingBody> pendingBodies_;
   std::vector<PendingInstall> pendingInstalls_;
-  std::unordered_map<std::string, std::weak_ptr<const TemplateData>> templateCache_;
+  std::unordered_map<std::string, std::shared_ptr<const TemplateData>> templateCache_;
   /** Strong cache for the handful of shared tree GLBs (e.g. 5 lod1 species) so eviction never re-downloads them. */
   std::unordered_map<std::string, std::shared_ptr<const TemplateData>> persistentTemplates_;
   /** Active URL dedup: URL -> one or more slot indices waiting for the same GLB body. */

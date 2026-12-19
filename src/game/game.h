@@ -1215,6 +1215,7 @@ class Game {
   /** Sync active landmark 3D collisionBoxes / FS_COLLIDER* boxes into SceneryCollider when revision changes. */
   void syncLandmarkColliders();
   uint64_t landmarkCollisionRev = 0;
+  double lastLandmarkColliderSyncMs = 0.0;
   /** 2.6 lane perf (part C): the mirrors drawn with less detail (game_frame.cpp; false: as up to 2.6.0 – for comparisons) */
   bool mirrorDetailCut = true;
   /** the weather and the season (game/outdoors.h): made once the map is read (game.ts:443) */
