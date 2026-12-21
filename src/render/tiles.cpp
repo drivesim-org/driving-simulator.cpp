@@ -29,8 +29,18 @@ namespace {
 /** Fetches raw tile bytes (gzip decompression runs on the ThreadPool worker during tile build). */
 Task<Bytes> fetchTile(std::function<Task<plat::Response>(std::string)> fetch, std::string url, double timeoutMs) {
   // (from a map stored in this browser, if one is in use: world/mappack)
-  // (the port's, 2.1.3: one that does not answer is given up after a while – and asked for again, as one that failed)
-  plat::Response res = co_await plat::within(fetch ? fetch(url) : plat::fetch(url), timeoutMs);
+  // (the port's, 2.1.3 / 3.0.0: one that does not answer aborts cleanly and retries instead of holding loading forever)
+  Task<plat::Response> asked;
+  if (fetch) {
+    asked = fetch(url);
+  } else {
+    plat::Request req;
+    req.url = url;
+    req.timeoutMs = timeoutMs;
+    asked = plat::fetch(std::move(req));
+  }
+  plat::Response res = co_await plat::within(std::move(asked), timeoutMs + 500);
+  if (res.status == 0) throw std::runtime_error(url + ": timeout or network error");
   if (!res.ok()) throw std::runtime_error(url + ": HTTP " + std::to_string(res.status));
   co_return std::move(res.body);
 }
@@ -748,6 +758,35 @@ bool TileManager::lost(double x, double z) const {
   if (tiles.count(key)) return false;
   const auto f = failed_.find(key);
   return f != failed_.end() && f->second.n >= 5;
+}
+
+std::vector<std::string> TileManager::diagnosticLines(double x, double z, double radius) const {
+  std::vector<std::string> out;
+  const double s = grid_.size;
+  if (!(s > 0.0)) return out;
+  const int ix0 = static_cast<int>(std::floor((x - radius - grid_.x0) / s));
+  const int ix1 = static_cast<int>(std::floor((x + radius - grid_.x0) / s));
+  const int iz0 = static_cast<int>(std::floor((z - radius - grid_.z0) / s));
+  const int iz1 = static_cast<int>(std::floor((z + radius - grid_.z0) / s));
+  for (int iz = iz0; iz <= iz1; iz++) {
+    for (int ix = ix0; ix <= ix1; ix++) {
+      if (!grid_.has(ix, iz)) continue;
+      const double cx = grid_.x0 + (ix + 0.5) * s;
+      const double cz = grid_.z0 + (iz + 0.5) * s;
+      if (std::hypot(cx - x, cz - z) > radius + s * 0.72) continue;
+      const std::string key = tileKey(ix, iz);
+      if (tiles.count(key)) continue;
+      if (loading_.count(key)) {
+        out.push_back("tiles/" + key + ".fsb: downloading/building");
+      } else if (const auto f = failed_.find(key); f != failed_.end()) {
+        out.push_back("tiles/" + key + ".fsb: failed " + std::to_string(f->second.n) + "/5");
+      } else {
+        out.push_back("tiles/" + key + ".fsb: queued");
+      }
+      if (out.size() >= 8) return out;
+    }
+  }
+  return out;
 }
 
 bool TileManager::mayLoad(const std::string& key) {

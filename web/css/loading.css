@@ -439,6 +439,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+.loading-screen .load-drawer-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.loading-screen .load-copy-btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 204, 51, 0.42);
+  background: rgba(255, 204, 51, 0.14);
+  color: #ffe38a;
+  cursor: pointer;
+}
+
+.loading-screen .load-copy-btn:hover {
+  background: rgba(255, 204, 51, 0.24);
+}
+
+.loading-screen .load-diag {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(6, 12, 22, 0.82);
+  border: 1px solid rgba(255, 204, 51, 0.22);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.42;
+  color: #e2ecf8;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 145px;
+  overflow-y: auto;
+}
+
 .loading-screen .load-log {
   flex: 1 1 0;
   min-height: 0;
@@ -576,4 +615,69 @@
   font-variant-numeric: tabular-nums;
   color: #9ab3c9;
   letter-spacing: 0.02em;
+}
+#boot .boot-diag {
+  width: 100%;
+  margin-top: 6px;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+#boot .boot-diag[hidden] {
+  display: none;
+}
+#boot .boot-diag pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(4, 8, 14, 0.86);
+  border: 1px solid rgba(255, 176, 32, 0.35);
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #dbe8f6;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#boot .boot-diag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Stage-2 initial map boot screen ("Loading map ...") matching #boot and drive loading screen */
+.overlay.loading-screen.map-boot-screen .load-content {
+  position: relative;
+  z-index: 4;
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 84px 20px 32px;
+}
+.overlay.loading-screen.map-boot-screen .load-card {
+  width: min(540px, 92vw);
+  text-align: center;
+  justify-items: center;
+}
+.overlay.loading-screen.map-boot-screen .load-card h1 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  color: #ffffff;
+}
+.overlay.loading-screen.map-boot-screen .load-card h1 span {
+  color: #ffcc00;
+}
+.overlay.loading-screen.map-boot-screen .load-progress-wrap {
+  width: 100%;
+}
+.overlay.loading-screen.map-boot-screen .load-stats-row {
+  width: 100%;
+  justify-content: space-between;
+}
+.overlay.loading-screen.map-boot-screen .load-substep {
+  margin: 0;
+  font-size: 12.5px;
+  color: #b8cde2;
+  letter-spacing: 0.01em;
 }

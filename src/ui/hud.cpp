@@ -367,6 +367,30 @@ void Hud::setLoadingTelemetry(const std::string& gpu, double fps, int activeRequ
   refreshLoadingDom();
 }
 
+void Hud::setLoadingDiagnostics(const std::string& diag) {
+  if (!loadingDom.overlay || !loadingDom.overlay.isConnected()) return;
+  loadingState.setDiagnostics(diag);
+  refreshLoadingDom();
+}
+
+std::string Hud::loadingReport() const {
+  return loading::formatLoadingDebugReport(loadingState.snapshot());
+}
+
+void Hud::openLoadingDrawer() {
+  if (!loadingDom.overlay || !loadingDom.overlay.isConnected() || !loadingDom.drawer) return;
+  loadingDom.drawer.hidden(false);
+  if (loadingDom.drawerOpen) *loadingDom.drawerOpen = true;
+  loadingDom.overlay.addClass("debug-open");
+  loadingDom.drawer.addClass("open");
+  if (loadingDom.toggleBtn) {
+    loadingDom.toggleBtn.addClass("on");
+    loadingDom.toggleBtn.setAttribute("aria-expanded", "true");
+    loadingDom.toggleBtn.textContent("Telemetry / Details ▾");
+  }
+  refreshLoadingDom();
+}
+
 void Hud::loadingStuck(const std::string& text, const std::vector<std::pair<std::string, std::function<void()>>>& actions) {
   if (loadingDom.overlay && loadingDom.overlay.isConnected()) {
     loading::setLoadingStuckDom(loadingDom, text, actions);

@@ -161,6 +161,28 @@ class MapLoader : public std::enable_shared_from_this<MapLoader> {
   bool ready(double x, double z) { return ready(x, z, loadRadius); }
   bool ready(double x, double z, double radius);
 
+  /** Live diagnostic snapshot for chunks around `(x, z)` within `radius` (for loading screen telemetry & stall reports). */
+  struct ChunkDiag {
+    int total = 0;
+    int ready = 0;
+    int fetching = 0;
+    int ingesting = 0;
+    int failed = 0;
+    int gaveUp = 0;
+    int workBatches = 0;
+    std::string chipDetail;
+    std::vector<std::string> pendingLines;
+  };
+  ChunkDiag diagnostics(double x, double z, double radius) const;
+
+  /** Clear failure backoff and attempt counts so failed/timed-out road chunks retry immediately. */
+  void retry();
+
+  /** True while parsed road-chunk batches still await ingestion into `World`. */
+  bool hasPendingWork() const { return !work_.empty() || !pending_.empty(); }
+  /** Number of road-chunk network fetches currently in flight. */
+  size_t inflightCount() const { return fetching_.size(); }
+
   /**
    * Keep the road network around (x, z) loaded: asks for the chunks that are
    * missing, adds what has arrived (for `budgetMs` at most) and drops what
@@ -213,6 +235,7 @@ class MapLoader : public std::enable_shared_from_this<MapLoader> {
   struct Failed {
     int n = 0;
     double at = 0;
+    std::string lastError;
   };
   struct Work {
     std::string key;
@@ -225,11 +248,13 @@ class MapLoader : public std::enable_shared_from_this<MapLoader> {
   /** the junctions of each chunk that is loaded or being added (in the order they came: the first that lies far away is dropped first) */
   std::vector<std::pair<std::string, std::vector<int>>> loaded_;
   std::unordered_set<std::string> fetching_;
-  /** chunks that could not be fetched: how often it was tried, and when last (they are asked for again a few times) */
+  std::unordered_map<std::string, double> fetchingSince_;
+  /** chunks that could not be fetched: how often it was tried, when last, and the last failure reason */
   std::unordered_map<std::string, Failed> failed_;
   /** what has arrived and waits to be added, in small portions */
   std::deque<Work> work_;
   std::unordered_map<std::string, int> pending_;
+  std::unordered_map<std::string, int> pendingTotal_;
   std::vector<MapListener> listeners_;
   Task<std::shared_ptr<const NetData>> netData_;
   Task<std::shared_ptr<const std::vector<RailJson>>> railData_;

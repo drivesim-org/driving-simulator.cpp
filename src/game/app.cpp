@@ -36,8 +36,8 @@ std::string searchParam(const std::string& name, bool* has = nullptr) {
   return "";
 }
 
-/** (the port's, 2.1.3) how long a chunk of the roads may take to come before it counts as failed (and is asked for again) */
-constexpr double CHUNK_TIMEOUT_MS = 45000;
+/** (the port's, 2.1.3 / 3.0.0) how long a 150-450 KB road chunk may take before it aborts and retries (well below the 40 s stall watch) */
+constexpr double CHUNK_TIMEOUT_MS = 15000;
 
 /** The files of the map the site serves, by their path under `base` (and the map's build once it is known). */
 class SiteFiles : public MapFiles {
@@ -55,14 +55,19 @@ class SiteFiles : public MapFiles {
     }
     plat::Request req;
     req.url = base_ + path + (version.empty() ? "" : "?v=" + version);
-    if (path == "map.json") req.cache = "no-cache";
-    // (the port's, 2.1.3: a chunk of the roads – small – whose answer does not come within 45 s counts as not there: it
-    //  is asked for again then; the large files, the whole network, take the time they take)
+    if (path == "map.json") {
+      req.cache = "no-cache";
+      req.timeoutMs = 20000;
+    }
+    const bool isChunk = path.rfind("w/", 0) == 0;
+    if (isChunk) req.timeoutMs = CHUNK_TIMEOUT_MS;
+    // (the port's, 2.1.3 / 3.0.0: a road chunk whose answer does not come within 15 s aborts cleanly and is retried)
     Task<plat::Response> asked = plat::fetch(std::move(req));
-    if (path.rfind("w/", 0) == 0) asked = plat::within(std::move(asked), CHUNK_TIMEOUT_MS);
+    if (isChunk) asked = plat::within(std::move(asked), CHUNK_TIMEOUT_MS + 500);
     plat::Response res = co_await std::move(asked);
     // (a server that answers every unknown address with its start page: that is "not there")
     if (res.status == 404 || res.contentType.find("text/html") != std::string::npos) co_return std::nullopt;
+    if (res.status == 0) throw std::runtime_error(path + ": timeout or network error");
     if (!res.ok()) throw std::runtime_error(path + ": HTTP " + std::to_string(res.status));
     if (plat::isGzip(res.body)) co_return plat::gunzip(res.body);
     co_return std::move(res.body);
@@ -81,9 +86,14 @@ class RegionFiles : public MapFiles {
   RegionFiles(std::string root, std::string id) : root_(std::move(root)), id_(std::move(id)) {}
 
   Task<std::optional<Bytes>> bytes(std::string path) override {
-    Task<plat::Response> asked = plat::fetch(root_ + std::string(REGIONS_DIR) + "/" + id_ + "/" + path);
-    if (path.rfind("w/", 0) == 0) asked = plat::within(std::move(asked), CHUNK_TIMEOUT_MS);
+    plat::Request req;
+    req.url = root_ + std::string(REGIONS_DIR) + "/" + id_ + "/" + path;
+    const bool isChunk = path.rfind("w/", 0) == 0;
+    if (isChunk) req.timeoutMs = CHUNK_TIMEOUT_MS;
+    Task<plat::Response> asked = plat::fetch(std::move(req));
+    if (isChunk) asked = plat::within(std::move(asked), CHUNK_TIMEOUT_MS + 500);
     plat::Response res = co_await std::move(asked);
+    if (res.status == 0) throw std::runtime_error(path + ": timeout or network error");
     if (!res.ok()) co_return std::nullopt;
     if (plat::isGzip(res.body)) {
       // (a file that only looks like gzip is given as it is, as the original does)

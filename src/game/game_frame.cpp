@@ -10,6 +10,7 @@
 #include "audio/speech.h"
 #include "core/geom.h"
 #include "core/js.h"
+#include "core/threadpool.h"
 #include "game/game_openables.h"
 #include "game/game_placedpeds.h"  // (2.6 lane g)
 #include "game/game_placedvehs.h"  // (3.0.0 Pillar 2)
@@ -438,7 +439,7 @@ void Game::frameStep(double now) {
     }
   } else {
   if (state == "placing") {
-    app.map->update(spawn->x, spawn->z, 40);
+    app.map->update(spawn->x, spawn->z, 55);
     if (app.mapSource && app.mapSource->isSeamless()) app.mapSource->update(spawn->x, spawn->z);
   } else if (vehicle && state != "menu" && state != "loading") {
     const std::array<double, 2> f = focus();
@@ -447,7 +448,8 @@ void Game::frameStep(double now) {
     app.map->update(f[0], f[1], mapBudget);
     if (app.mapSource && app.mapSource->isSeamless()) app.mapSource->update(f[0], f[1]);
   }
-  if (signalsDirty && time - signalsBuilt > 0.6) {
+  const bool placingRoadBusy = state == "placing" && app.map && app.map->pieces && app.map->hasPendingWork();
+  if (signalsDirty && !placingRoadBusy && time - signalsBuilt > 0.6) {
     signalsDirty = false;
     signalsBuilt = time;
     signalHeads->rebuild(*app.world, signals.get());
@@ -692,100 +694,108 @@ void Game::frameStep(double now) {
       } else c->bus.reset();
     }
   }
-  signalHeads->update(*signals, app.camera->position.x, app.camera->position.z);
-  pedHeads->update(*signals, app.camera->position.x, app.camera->position.z);
-  if (rp) {
-    const std::vector<TrafficCar*> cars(rp->carList.begin(), rp->carList.end());
-    static const std::vector<TrafficCar*> noCars;
-    static const std::vector<Pedestrian*> noPeds;
-    static const std::vector<Cyclist*> noCyclists;
-    const bool showVeh = !devTools || devTools->toggles().renderTrafficVehicles;
-    const bool showPeds = !devTools || devTools->toggles().renderPedestrians;
-    actors->update(showVeh ? cars : noCars, showPeds ? rp->pedList : noPeds, time, showVeh ? rp->cyclistList : noCyclists);
-    lap(frameTimes.scene);
-    const std::vector<const RailVehicle*> trains(rp->railList.begin(), rp->railList.end());
-    railActors->player = nullptr;
-    railActors->update(trains, rail->lines);
-  } else {
-    static const std::vector<TrafficCar*> noCars;
-    static const std::vector<Pedestrian*> noPeds;
-    static const std::vector<Cyclist*> noCyclists;
-    const bool showVeh = !devTools || devTools->toggles().renderTrafficVehicles;
-    const bool showPeds = !devTools || devTools->toggles().renderPedestrians;
-    actors->update(showVeh ? traffic->cars : noCars, showPeds ? traffic->peds() : noPeds, time,
-                   showVeh && traffic->cyclists ? traffic->cyclists->list : noCyclists);
-    lap(frameTimes.scene);
-    static const std::vector<WildAnimal> noAnimals;
-    if (wildView) wildView->update(traffic->wild ? traffic->wild->animals : noAnimals);
-    railTrace("frame: trams drawn");  // (2.4, lane t)
-    railActors->player = tram ? &tram->v : nullptr;
-    railActors->update(rail->vehicles, rail->lines);
+  if (state != "placing") {
+    signalHeads->update(*signals, app.camera->position.x, app.camera->position.z);
+    pedHeads->update(*signals, app.camera->position.x, app.camera->position.z);
+    if (rp) {
+      const std::vector<TrafficCar*> cars(rp->carList.begin(), rp->carList.end());
+      static const std::vector<TrafficCar*> noCars;
+      static const std::vector<Pedestrian*> noPeds;
+      static const std::vector<Cyclist*> noCyclists;
+      const bool showVeh = !devTools || devTools->toggles().renderTrafficVehicles;
+      const bool showPeds = !devTools || devTools->toggles().renderPedestrians;
+      actors->update(showVeh ? cars : noCars, showPeds ? rp->pedList : noPeds, time, showVeh ? rp->cyclistList : noCyclists);
+      lap(frameTimes.scene);
+      const std::vector<const RailVehicle*> trains(rp->railList.begin(), rp->railList.end());
+      railActors->player = nullptr;
+      railActors->update(trains, rail->lines);
+    } else {
+      static const std::vector<TrafficCar*> noCars;
+      static const std::vector<Pedestrian*> noPeds;
+      static const std::vector<Cyclist*> noCyclists;
+      const bool showVeh = !devTools || devTools->toggles().renderTrafficVehicles;
+      const bool showPeds = !devTools || devTools->toggles().renderPedestrians;
+      actors->update(showVeh ? traffic->cars : noCars, showPeds ? traffic->peds() : noPeds, time,
+                     showVeh && traffic->cyclists ? traffic->cyclists->list : noCyclists);
+      lap(frameTimes.scene);
+      static const std::vector<WildAnimal> noAnimals;
+      if (wildView) wildView->update(traffic->wild ? traffic->wild->animals : noAnimals);
+      railTrace("frame: trams drawn");  // (2.4, lane t)
+      railActors->player = tram ? &tram->v : nullptr;
+      railActors->update(rail->vehicles, rail->lines);
+    }
+    // [stops lane] the stops, the people at the stops – around the camera (game.ts:6686)
+    if (transit) transit->setRail(rail.get());
+    // the lines: the trams run them (later: roadworks, crossingView, explosion – game.ts:6685)
+    railTrace("frame: lines");
+    updateLines();
+    railTrace("frame: lines done");
   }
-  // [stops lane] the stops, the people at the stops – around the camera (game.ts:6686)
-  if (transit) transit->setRail(rail.get());
-  // the lines: the trams run them (later: roadworks, crossingView, explosion – game.ts:6685)
-  railTrace("frame: lines");
-  updateLines();
-  railTrace("frame: lines done");
   {
     const Vector3& cam = app.camera->position;
-    // (the player's bus says on its display which line it runs – none: the maker's lettering)
-    if (auto* pb = dynamic_cast<PlayerBus*>(&model)) pb->setLine(busLineRef, busLineTo);
-    // [stops lane] (the player's bus on its line, its doors open at a stop: the people there get on it like on any other – game.ts:6697)
-    if (transit) {
-      if (auto* pb = dynamic_cast<PlayerBus*>(&model)) pb->setDoors(busService && busService->doorsOpen ? 1.0 : 0.0);
-      std::vector<const TrafficCar*> buses(traffic->cars.begin(), traffic->cars.end());
-      TrafficCar own;
-      if (busService && busService->doorsOpen && vehicle && !rp) {
-        const Vehicle& v = *vehicle;
-        const double mid = (def->outline.rear - def->outline.front) / 2;
-        own.id = -7;
-        own.x = mpos[0] + std::sin(v.yaw) * mid;
-        own.z = mpos[2] + std::cos(v.yaw) * mid;
-        own.yaw = v.yaw;
-        own.length = v.spec.length.value_or(12);
-        own.width = v.spec.width.value_or(2.55);
-        own.bus = TrafficCar::Bus{};
-        own.bus->doors = true;
-        buses.push_back(&own);
-      }
-      railTrace("frame: stops");
-      transit->update(cam.x, cam.z, time, dt, *signals, buses);
-      railTrace("# frame: stops done");
-    }
-    // the roadworks and the demonstrations of the day around the camera
-    if (roadworks) {
-      roadworks->crowdCap = settings.quality == "primitive" ? 10 : settings.quality == "verylow" ? 30 : settings.quality == "low" ? 70 : settings.quality == "medium" ? 140 : 220;
-      roadworks->update(roadEvents.get(), signs.get(), cam.x, cam.z, time, dt);
-    }
-    // the level crossings around the camera: their lights, barriers and bells
-    if (crossingView && levelCrossings) {
-      if (signs && app.tiles && levelCrossings->revision != levelCrossingSignRev) {
-        levelCrossingSignRev = levelCrossings->revision;
-        for (auto& [key, tilePtr] : app.tiles->tiles) {
-          (void)key;
-          if (!tilePtr || tilePtr->header.signs.empty()) continue;
-          const TileHeader& th = tilePtr->header;
-          const double reach = th.size * 0.5 + 32.0;
-          bool nearActive = false;
-          for (const auto& cp : levelCrossings->list) {
-            if (!cp || passive(*cp)) continue;
-            if (std::abs(cp->x - th.cx) <= reach && std::abs(cp->z - th.cz) <= reach) {
-              nearActive = true;
-              break;
-            }
-          }
-          if (nearActive) signs->rebuildTile(*tilePtr);
+    if (state != "placing") {
+      // (the player's bus says on its display which line it runs – none: the maker's lettering)
+      if (auto* pb = dynamic_cast<PlayerBus*>(&model)) pb->setLine(busLineRef, busLineTo);
+      // [stops lane] (the player's bus on its line, its doors open at a stop: the people there get on it like on any other – game.ts:6697)
+      if (transit) {
+        if (auto* pb = dynamic_cast<PlayerBus*>(&model)) pb->setDoors(busService && busService->doorsOpen ? 1.0 : 0.0);
+        std::vector<const TrafficCar*> buses(traffic->cars.begin(), traffic->cars.end());
+        TrafficCar own;
+        if (busService && busService->doorsOpen && vehicle && !rp) {
+          const Vehicle& v = *vehicle;
+          const double mid = (def->outline.rear - def->outline.front) / 2;
+          own.id = -7;
+          own.x = mpos[0] + std::sin(v.yaw) * mid;
+          own.z = mpos[2] + std::cos(v.yaw) * mid;
+          own.yaw = v.yaw;
+          own.length = v.spec.length.value_or(12);
+          own.width = v.spec.width.value_or(2.55);
+          own.bus = TrafficCar::Bus{};
+          own.bus->doors = true;
+          buses.push_back(&own);
         }
+        railTrace("frame: stops");
+        transit->update(cam.x, cam.z, time, dt, *signals, buses);
+        railTrace("# frame: stops done");
       }
-      crossingView->update(*levelCrossings, signs.get(), cam.x, cam.z, time);
+      // the roadworks and the demonstrations of the day around the camera
+      if (roadworks) {
+        roadworks->crowdCap = settings.quality == "primitive" ? 10 : settings.quality == "verylow" ? 30 : settings.quality == "low" ? 70 : settings.quality == "medium" ? 140 : 220;
+        roadworks->update(roadEvents.get(), signs.get(), cam.x, cam.z, time, dt);
+      }
+      // the level crossings around the camera: their lights, barriers and bells
+      if (crossingView && levelCrossings) {
+        if (signs && app.tiles && levelCrossings->revision != levelCrossingSignRev) {
+          levelCrossingSignRev = levelCrossings->revision;
+          for (auto& [key, tilePtr] : app.tiles->tiles) {
+            (void)key;
+            if (!tilePtr || tilePtr->header.signs.empty()) continue;
+            const TileHeader& th = tilePtr->header;
+            const double reach = th.size * 0.5 + 32.0;
+            bool nearActive = false;
+            for (const auto& cp : levelCrossings->list) {
+              if (!cp || passive(*cp)) continue;
+              if (std::abs(cp->x - th.cx) <= reach && std::abs(cp->z - th.cz) <= reach) {
+                nearActive = true;
+                break;
+              }
+            }
+            if (nearActive) signs->rebuildTile(*tilePtr);
+          }
+        }
+        crossingView->update(*levelCrossings, signs.get(), cam.x, cam.z, time);
+      }
+      // 3.0.0: international border checkpoints (KPP / Customs) within 650 m streaming radius
+      if (borderKppView && borderKpp) {
+        borderKppView->update(*borderKpp, cam.x, cam.z, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
+      }
     }
-    // 3.0.0: international border checkpoints (KPP / Customs) within 650 m streaming radius
-    if (borderKppView && borderKpp) {
-      borderKppView->update(*borderKpp, cam.x, cam.z, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
-    }
-    // 3.0.0: streamed 3D landmarks & German street details (active on High / Ultra / No Mercy)
-    if (landmarks && app.tiles && state != "loading" && state != "theory") {
+    // 3.0.0: streamed 3D landmarks & German street details (active on High / Ultra / No Mercy).
+    // While placing a drive and waiting for road chunks, defer heavy multi-MB GLB streaming until
+    // the 4 nearby road chunks (~1 MB total) finish so GLBs never starve network or worker threads.
+    const bool placingWaitingRoads = state == "placing" && looping && app.map && app.map->pieces && spawn &&
+                                     !app.map->ready(spawn->x, spawn->z, 1500);
+    if (landmarks && app.tiles && state != "loading" && state != "theory" && !placingWaitingRoads) {
       const PolyHavenTier tier = effectivePolyHavenTier(settings);
       const bool active = tier >= PolyHavenTier::Simplified;
       // Raised active/tree streaming budget (650 slots / 1.5 GiB) prevents eviction thrash and
@@ -1252,7 +1262,8 @@ void Game::frameStep(double now) {
         drivetrainBadgeText.clear();
       }
     }
-  } else {
+  } else if (state != "placing" || !looping) {
+    // Skip 3D world/shadow/reflection passes while the opaque full-screen loading overlay covers the viewport.
     app.render(state == "theory" && theory ? theory->focus : menuFocus);
   }
   // --- 2.6 lane c: a saved view's picture, a movie's frame – of the picture just drawn ---
@@ -2393,6 +2404,40 @@ std::string Game::debugInfo() {
   } else {
     w.null();
   }
+  w.key("loading");
+  w.beginObject();
+  w.key("stuck");
+  w.string(loadStuck);
+  w.key("frameFailures");
+  w.number(frameFailures);
+  w.key("threads");
+  w.number(threadPoolWorkers());
+  w.key("inflightTiles");
+  w.number(app.tiles ? static_cast<double>(app.tiles->inflightCount()) : 0);
+  w.key("pendingTileBuilds");
+  w.number(app.tiles ? static_cast<double>(app.tiles->pendingBuildCount()) : 0);
+  if (app.map && app.map->pieces && spawn) {
+    const MapLoader::ChunkDiag rdiag = app.map->diagnostics(spawn->x, spawn->z, 1500);
+    w.key("roadReady");
+    w.boolean(app.map->ready(spawn->x, spawn->z, 1500));
+    w.key("roadProgress");
+    w.number(fixed1(app.map->progress(spawn->x, spawn->z, 1500) * 100.0));
+    w.key("roadChip");
+    w.string(rdiag.chipDetail);
+    w.key("roadWorkBatches");
+    w.number(rdiag.workBatches);
+    w.key("roadPending");
+    w.beginArray();
+    for (const std::string& ln : rdiag.pendingLines) w.string(ln);
+    w.endArray();
+  }
+  if (app.tiles && spawn) {
+    w.key("tilePending");
+    w.beginArray();
+    for (const std::string& ln : app.tiles->diagnosticLines(spawn->x, spawn->z, std::min(app.tiles->viewRadius, 650.0))) w.string(ln);
+    w.endArray();
+  }
+  w.endObject();
   w.key("trip");
   if (demo) {
     w.beginObject();

@@ -377,6 +377,15 @@ class Hud {
   /** Rich loading telemetry: feed live GPU renderer / FPS / queue / cache telemetry to the drawer. */
   void setLoadingTelemetry(const std::string& gpu, double fps, int activeRequests = -1, double cacheRatio = -1.0);
 
+  /** Rich loading telemetry: update live pending road/tile/network blocker lines for the drawer & stall reports. */
+  void setLoadingDiagnostics(const std::string& diag);
+
+  /** Plain-text debug report for the current loading run (for clipboard copy & console logging). */
+  std::string loadingReport() const;
+
+  /** Open the loading telemetry drawer programmatically (e.g. when a loading stall occurs). */
+  void openLoadingDrawer();
+
   /** Whether a loading screen is currently shown and connected. */
   bool loadingActive() const { return loadingDom.overlay && loadingDom.overlay.isConnected(); }
 

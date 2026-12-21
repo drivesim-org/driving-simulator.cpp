@@ -287,9 +287,16 @@ Task<void> giveUp(std::string key, TrParams params = {}) {
 
 std::unique_ptr<Game> game;
 
+EM_JS(void, noteBootStage, (const char* phase, const char* detail), {
+  try {
+    if (typeof window !== 'undefined' && typeof window.__fsBootStage === 'function') {
+      window.__fsBootStage(UTF8ToString(phase), UTF8ToString(detail));
+    }
+  } catch (e) {}
+});
+
 Task<void> bootGame() {
-  // (the page's own screen while the program was downloaded: the game shows its own from here)
-  if (dom::El boot = dom::getElementById("boot")) boot.remove();
+  noteBootStage("boot_game", "Checking online profile");
   std::string why;
   // (a server set by the player – or ?server= –: the ?tk= token taken out of the address, and the progress kept there
   // pulled before the game reads it – at most 2.5 s; without a server at once: net/online.h – lane m)
@@ -298,6 +305,9 @@ Task<void> bootGame() {
   } catch (const std::exception& e) {
     plat::warn(e.what());
   }
+  noteBootStage("game_ctor", "Creating 3D engine & scene");
+  // Remove #boot right before Game::boot mounts its styled Stage-2 map-loading screen.
+  if (dom::El boot = dom::getElementById("boot")) boot.remove();
   try {
     game = std::make_unique<Game>(dom::getElementById("view"), dom::getElementById("ui"));
   } catch (const std::exception& e) {
@@ -309,6 +319,7 @@ Task<void> bootGame() {
     co_return;
   }
   try {
+    noteBootStage("world_boot", "Loading map index & assets");
     co_await game->boot(URLSearchParams(plat::locationSearch()));
     // 3.0.0: enforce effective pixelCap limit (1.0 on high and below)
     game->app.pixelRatioCap = effectivePixelCap(game->settings);
@@ -362,6 +373,7 @@ EM_JS(void, hookPage, (), {
 });
 
 int main() {
+  noteBootStage("main", "C++ main() entered · creating WebGL 2 context");
   // 2.4 (lane r): back from an earlier version of this site – the settings as they were before it (game/versions.h)
   restoreAfterOldVersion(plat::locationBase());
   // (does this browser draw the 3D picture at all? – the WebGL 2 context is made on the page's canvas)
@@ -376,9 +388,11 @@ int main() {
   else if (qaa == "0" || qaa == "off" || qaa == "false") contextOptions.antialias = false;
   else contextOptions.antialias = effectiveWebglAntialias(startup);
   if (!plat::gl::createContext("view", plat::innerWidth(), plat::innerHeight(), contextOptions)) {
+    noteBootStage("webgl_missing", "WebGL 2 context creation failed");
     giveUp("webglMissing").detach();
     return 0;
   }
+  noteBootStage("webgl_ok", "WebGL 2 ready · starting world loader");
   hookPage();
   const std::string q = plat::locationSearch();
   if (q.find("viewer") != std::string::npos) viewer().detach();

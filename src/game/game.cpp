@@ -21,6 +21,7 @@
 #include "render/debugdraw.h"
 #include "ui/crashinspector.h"
 #include "ui/devtools.h"
+#include "ui/loading_details.h"
 #include "render/drillyard.h"
 #include "game/forkliftplay.h"
 #include "render/forklift.h"
@@ -377,19 +378,53 @@ Task<void> Game::boot(URLSearchParams q) {
   }
   applyLanguage();
   const std::string lang = settings.lang;
-  // a first, world-less HUD only for the loading screen
-  dom::El loading = dom::el("div");
-  loading.className("overlay solid");
-  dom::El panel = dom::el("div");
-  panel.className("panel narrow");
-  panel.innerHTML("<h1>" + gameNameHtml(lang) + "</h1><p></p><div class=\"progress known\"><i style=\"width:0%\"></i></div><small class=\"progress-pct\">0 %</small>");
-  panel.querySelector("p").textContent(tr("loading", lang));
-  loading.append(panel);
+  // Stage-2 initial map boot screen with full-bleed Baunatal showcase backdrop matching #boot and drive loading.
+  dom::El loading = dom::el("div", "overlay loading-screen map-boot-screen");
+  {
+    dom::El bg = dom::el("div", "load-bg");
+    const loading::LoadingSlide& hero = loading::slideAt(0);
+    dom::El img = dom::el("img", "load-slide is-active");
+    img.setAttribute("src", hero.image);
+    img.setAttribute("alt", hero.location);
+    img.setAttribute("draggable", "false");
+    bg.append(img, dom::el("div", "load-scrim"));
+    loading.append(bg);
+  }
+  {
+    dom::El top = dom::el("div", "load-top");
+    dom::El brand = dom::el("div", "load-brand");
+    brand.innerHTML("<span class=\"load-eyebrow\">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.0</span><h1>" + gameNameHtml(lang) + "</h1>");
+    top.append(brand);
+    loading.append(top);
+  }
+  dom::El content = dom::el("div", "load-content");
+  dom::El panel = dom::el("div", "load-card");
+  dom::El titleEl = dom::el("p", "load-stage", tr("loading", lang));
+  dom::El substepEl = dom::el("p", "load-substep", "Stage 2/2 · Opening region & map index…");
+  dom::El progressWrap = dom::el("div", "load-progress-wrap");
+  dom::El barWrap = dom::el("div", "progress known");
+  dom::El barFill = dom::el("i");
+  barFill.style("width", "0%");
+  barWrap.append(barFill);
+  progressWrap.append(barWrap);
+  dom::El statsRow = dom::el("div", "load-stats-row");
+  dom::El pctEl = dom::el("b", "load-pct", "0 %");
+  dom::El elapsedEl = dom::el("span", "load-elapsed", "00:00.0");
+  dom::El bytesEl = dom::el("span", "load-bytes", "0 kB");
+  statsRow.append(pctEl, elapsedEl, bytesEl);
+  panel.append(titleEl, substepEl, progressWrap, statsRow);
+  content.append(panel);
+  loading.append(content);
   ui.append(loading);
   // how far it is: each step's share is reached when it is done – meanwhile the bar creeps on towards it
   struct Progress {
     dom::El bar;
     dom::El pct;
+    dom::El elapsed;
+    dom::El bytes;
+    dom::El substep;
+    std::string locale;
+    double startedAt = plat::nowMs();
     double shown = 0;
     double from = 0.05;
     double to = 0.45;
@@ -399,19 +434,25 @@ Task<void> Game::boot(URLSearchParams q) {
     void show(double p) {
       shown = std::max(shown, std::min(1.0, p));
       bar.style("width", jsStr(jsRound(shown * 100)) + "%");
-      // (later: formatBytes(downloaded()) beside it – game/netstats.ts startNetStats, game.ts:602)
       pct.textContent(jsStr(jsRound(shown * 100)) + " %");
+      if (elapsed) elapsed.textContent(loading::formatElapsed((plat::nowMs() - startedAt) / 1000.0));
+      if (bytes) bytes.textContent(formatBytes(downloaded(), locale));
     }
-    void step(double done, double next) {
+    void step(double done, double next, const std::string& label = "") {
       show(done);
+      if (substep && !label.empty()) substep.textContent(label);
       from = done;
       to = next;
       since = plat::nowMs();
     }
   };
   const std::shared_ptr<Progress> progress = std::make_shared<Progress>();
-  progress->bar = panel.querySelector(".progress i");
-  progress->pct = panel.querySelector(".progress-pct");
+  progress->bar = barFill;
+  progress->pct = pctEl;
+  progress->elapsed = elapsedEl;
+  progress->bytes = bytesEl;
+  progress->substep = substepEl;
+  progress->locale = localeOf(lang);
   {
     // setInterval(…, 120)
     auto creep = std::make_shared<std::function<void()>>();
@@ -442,7 +483,7 @@ Task<void> Game::boot(URLSearchParams q) {
     if (!app.world) progress->creeping = false;
     if (failed) std::rethrow_exception(failed);
   }
-  progress->step(0.45, 0.75);
+  progress->step(0.45, 0.75, "Stage 2/2 · Initializing road signs & weather…");
   World& world = *app.world;
   // Rural / Nordic regions (such as norwegen-gjesdal) may have spawns: [] in map.json.
   // Synthesize a rough fallback spawn inside the region's covered tiles & populated road chunks
@@ -631,7 +672,7 @@ Task<void> Game::boot(URLSearchParams q) {
     // ("bei Nässe": while the road is wet – the weather of game/weather, real or chosen)
     timedRules->wet = [] { return weatherNow().wet > 0.3; };
   }
-  progress->step(0.75, 0.98);
+  progress->step(0.75, 0.98, "Stage 2/2 · Loading transit, services & menu…");
   signalHeads = std::make_unique<SignalRenderer>(world, signals.get());
   collider->add({.key = "signals", .rings = nullptr, .ringCounts = nullptr, .segments = nullptr, .discs = signalHeads->poles});
   buildPedLights();

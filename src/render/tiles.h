@@ -275,8 +275,10 @@ class TileManager {
   bool lost(double x, double z) const;
   /** The tiles that failed are asked for again (a "Try again" of the loading screen). */
   void retry() { failed_.clear(); }
+  /** Live diagnostic lines for any non-loaded tiles within `radius` metres of `(x, z)`. */
+  std::vector<std::string> diagnosticLines(double x, double z, double radius) const;
   /** a fetch that does not answer in this time (ms) counts as failed – and is tried again – instead of holding the loading for ever */
-  double fetchTimeoutMs = 45000;
+  double fetchTimeoutMs = 20000;
 
  private:
   /** (2.4, lane t) what the last `mask` of a tile's layer left ("key\nlayer"): the whole index it was made of, and the index left */

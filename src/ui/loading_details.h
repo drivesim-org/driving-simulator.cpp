@@ -22,6 +22,7 @@
 #endif
 
 #include "platform/dom.h"
+#include "platform/plat.h"
 
 namespace fs::loading {
 
@@ -232,10 +233,44 @@ struct LoadingTelemetry {
   double stageMs[STAGE_COUNT] = {};
   std::string gpu;
   std::string stageText;
+  std::string diagnostics;
   int slideIndex = 0;
   std::vector<SubsystemChip> chips;
   std::vector<LogEntry> log;
 };
+
+/** Format a plain-text copyable debug report from a live `LoadingTelemetry` snapshot. */
+inline std::string formatLoadingDebugReport(const LoadingTelemetry& t) {
+  std::string out = "DriveSim 3.0.0 Loading Diagnostics\n";
+  char hdr[192];
+  std::snprintf(hdr, sizeof hdr, "Elapsed: %s | Progress: %.1f%% | Downloaded: %.2f MB | Speed: %s | Active reqs: %d | FPS: %.1f\n",
+                formatElapsed(t.elapsedSec).c_str(), clamp01(t.share) * 100.0, t.downloadedBytes / 1e6,
+                formatSpeedLine(t.speedMbPerSec).c_str(), t.activeRequests, t.fps);
+  out += hdr;
+  if (!t.stageText.empty()) out += "Stage: " + t.stageText + "\n";
+  if (!t.gpu.empty()) out += "GPU: " + t.gpu + "\n";
+  if (t.rssMb > 0.0) {
+    char rbuf[48];
+    std::snprintf(rbuf, sizeof rbuf, "RAM (RSS): %.0f MB\n", t.rssMb);
+    out += rbuf;
+  }
+  out += "Subsystems:\n";
+  for (const SubsystemChip& c : t.chips) {
+    char cbuf[192];
+    std::snprintf(cbuf, sizeof cbuf, "  - %s: %d%% (%s)\n", c.label.c_str(),
+                  static_cast<int>(std::lround(clamp01(c.share) * 100.0)), c.detail.c_str());
+    out += cbuf;
+  }
+  if (!t.diagnostics.empty()) {
+    out += "Blockers / Queues:\n" + t.diagnostics;
+    if (out.back() != '\n') out += '\n';
+  }
+  if (!t.log.empty()) {
+    out += "Milestones:\n";
+    for (const LogEntry& e : t.log) out += "  " + formatLogLine(e) + "\n";
+  }
+  return out;
+}
 
 /**
  * Tracks one loading run: monotonic clamped progress, subsystem percentages,
@@ -275,6 +310,7 @@ class LoadingState {
       chips_.push_back(SubsystemChip{stageKey(id), stageLabel(id), 0.0, "Waiting…", i == 0, false});
     }
     gpu_.clear();
+    diagnostics_.clear();
     logEntry("INIT", initialStage.empty() ? std::string("Loading…") : initialStage, 0.0);
   }
 
@@ -397,6 +433,9 @@ class LoadingState {
     if (rssMb >= 0.0 && std::isfinite(rssMb)) rssMb_ = rssMb;
   }
 
+  void setDiagnostics(const std::string& diag) { diagnostics_ = diag; }
+  const std::string& diagnostics() const { return diagnostics_; }
+
   void advanceSlide() {
     const size_t base = slideCursor();
     manualSlide_ = true;
@@ -429,6 +468,7 @@ class LoadingState {
     for (size_t i = 0; i < STAGE_COUNT; ++i) t.stageMs[i] = stageMs_[i];
     t.gpu = gpu_;
     t.stageText = currentStage_;
+    t.diagnostics = diagnostics_;
     t.slideIndex = static_cast<int>(slideCursor());
     t.chips = chips_;
     t.log = log_;
@@ -471,6 +511,7 @@ class LoadingState {
   size_t activeStage_ = 0;
   std::string currentStage_;
   std::string gpu_;
+  std::string diagnostics_;
   std::vector<SubsystemChip> chips_;
   std::vector<LogEntry> log_;
 };
@@ -495,6 +536,8 @@ struct LoadingDom {
   dom::El toggleBtn;
   dom::El drawer;
   dom::El drawerStats;
+  dom::El diagBox;
+  dom::El copyBtn;
   dom::El logBox;
   dom::El gpuVal;
   dom::El ramVal;
@@ -504,6 +547,7 @@ struct LoadingDom {
   dom::El stagesVal;
   dom::El stuckBox;
   std::shared_ptr<bool> drawerOpen;
+  std::shared_ptr<std::string> lastReport;
 };
 
 /** Build the complete full-bleed loading screen DOM tree. */
@@ -512,6 +556,7 @@ inline LoadingDom buildLoadingDom(bool debugOpen, const std::string& initialText
   using dom::el;
   LoadingDom d;
   d.drawerOpen = std::make_shared<bool>(debugOpen);
+  d.lastReport = std::make_shared<std::string>();
 
   El overlay = el("div", std::string("overlay loading-screen") + (debugOpen ? " debug-open" : ""));
   d.overlay = overlay;
@@ -603,7 +648,12 @@ inline LoadingDom buildLoadingDom(bool debugOpen, const std::string& initialText
   El drawer = el("div", std::string("load-drawer") + (debugOpen ? " open" : ""));
   if (!debugOpen) drawer.hidden(true);
   d.drawer = drawer;
-  El dHead = el("div", "load-drawer-head", "LIVE LOADING TELEMETRY & STAGE TIMING");
+  El dHeadRow = el("div", "load-drawer-head-row");
+  dHeadRow.append(el("div", "load-drawer-head", "LIVE LOADING TELEMETRY & DIAGNOSTICS"));
+  El copyBtn = el("button", "btn ghost load-copy-btn", "Copy report");
+  copyBtn.type("button");
+  d.copyBtn = copyBtn;
+  dHeadRow.append(copyBtn);
   El grid = el("div", "load-drawer-stats");
   auto addStat = [&grid](const char* label, const char* initial, El& outVal) {
     El cell = el("div", "load-dstat");
@@ -620,10 +670,25 @@ inline LoadingDom buildLoadingDom(bool debugOpen, const std::string& initialText
   addStat("Cache vs Network", "0 % cache", d.cacheVal);
   addStat("Stage Breakdown", "—", d.stagesVal);
   d.drawerStats = grid;
+  El diagBox = el("pre", "load-diag", "All queues healthy");
+  d.diagBox = diagBox;
   El logBox = el("div", "load-log");
   d.logBox = logBox;
-  drawer.append(dHead, grid, el("div", "load-drawer-sub", "MILESTONE LOG (RING BUFFER)"), logBox);
+  drawer.append(dHeadRow, grid, el("div", "load-drawer-sub", "ACTIVE QUEUES & BLOCKERS"), diagBox,
+                el("div", "load-drawer-sub", "MILESTONE LOG (RING BUFFER)"), logBox);
   overlay.append(drawer);
+
+  const std::shared_ptr<std::string> reportRef = d.lastReport;
+  copyBtn.onclick([copyBtn, reportRef]() mutable {
+    if (reportRef && !reportRef->empty()) {
+      plat::copyText(*reportRef);
+      plat::log(*reportRef);
+      copyBtn.textContent("Copied!");
+      plat::setTimeout([copyBtn]() mutable {
+        if (copyBtn && copyBtn.isConnected()) copyBtn.textContent("Copy report");
+      }, 1800);
+    }
+  });
 
   // Wire toggle button (toggles drawer visibility directly on captured Els).
   const std::shared_ptr<bool> openState = d.drawerOpen;
@@ -699,7 +764,8 @@ inline void applyLoadingSnapshot(const LoadingDom& d, const LoadingTelemetry& t)
     if (detEl && detEl.textContent() != det) detEl.textContent(det);
   }
 
-  // Debug drawer stats + milestone log (shared flag follows manual toggle).
+  // Debug drawer stats + live blockers + milestone log (shared flag follows manual toggle).
+  if (d.lastReport) *d.lastReport = formatLoadingDebugReport(t);
   if (d.drawerOpen && *d.drawerOpen) {
     const std::string fpsStr = t.fps > 0.0 ? std::to_string(static_cast<int>(std::lround(t.fps))) + " FPS" : "—";
     if (d.fpsVal.textContent() != fpsStr) d.fpsVal.textContent(fpsStr);
@@ -716,6 +782,8 @@ inline void applyLoadingSnapshot(const LoadingDom& d, const LoadingTelemetry& t)
     for (size_t i = 0; i < STAGE_COUNT; ++i) ms[i] = t.stageMs[i];
     const std::string stagesStr = formatStageBreakdown(ms);
     if (d.stagesVal.textContent() != stagesStr) d.stagesVal.textContent(stagesStr);
+    const std::string diagStr = t.diagnostics.empty() ? std::string("All queues healthy") : t.diagnostics;
+    if (d.diagBox && d.diagBox.textContent() != diagStr) d.diagBox.textContent(diagStr);
     d.logBox.replaceChildren();
     for (const LogEntry& entry : t.log) {
       d.logBox.append(dom::el("div", "load-log-line", formatLogLine(entry)));

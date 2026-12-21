@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <exception>
 
 #include "core/geom.h"
@@ -174,12 +175,25 @@ std::vector<std::string> MapLoader::around(double x, double z, double radius) co
 
 double MapLoader::progress(double x, double z, double radius) {
   int n = 0;
-  int have = 0;
+  double have = 0.0;
   for (const std::string& key : around(x, z, radius)) {
     n++;
-    if (gaveUp(key) || (isLoaded(key) && !pending_.count(key))) have++;
+    if (gaveUp(key)) {
+      have += 1.0;
+    } else if (isLoaded(key)) {
+      const auto p = pending_.find(key);
+      if (p == pending_.end() || p->second <= 0) {
+        have += 1.0;
+      } else {
+        const auto totIt = pendingTotal_.find(key);
+        const int tot = (totIt != pendingTotal_.end() && totIt->second > 0) ? totIt->second : p->second;
+        const int done = std::max(0, tot - p->second);
+        // Smooth fractional credit during multi-batch ingestion so large chunks report live progress.
+        have += std::clamp(static_cast<double>(done) / static_cast<double>(tot), 0.0, 0.99);
+      }
+    }
   }
-  return n > 0 ? static_cast<double>(have) / n : 1;
+  return n > 0 ? have / static_cast<double>(n) : 1.0;
 }
 
 bool MapLoader::ready(double x, double z, double radius) {
@@ -188,6 +202,91 @@ bool MapLoader::ready(double x, double z, double radius) {
     if (!isLoaded(key) || pending_.count(key)) return false;
   }
   return true;
+}
+
+MapLoader::ChunkDiag MapLoader::diagnostics(double x, double z, double radius) const {
+  ChunkDiag d;
+  d.workBatches = static_cast<int>(work_.size());
+  const double now = plat::nowMs();
+  std::string firstActive;
+  for (const std::string& key : around(x, z, radius)) {
+    d.total++;
+    const auto failIt = failed_.find(key);
+    const bool gu = failIt != failed_.end() && failIt->second.n >= TRIES;
+    if (gu) {
+      d.ready++;
+      d.gaveUp++;
+      char buf[160];
+      std::snprintf(buf, sizeof buf, "w/%s.json.gz: gave up after %d tries (%s)", key.c_str(), failIt->second.n,
+                    failIt->second.lastError.empty() ? "error" : failIt->second.lastError.c_str());
+      d.pendingLines.push_back(buf);
+      continue;
+    }
+    if (isLoaded(key)) {
+      const auto pendIt = pending_.find(key);
+      if (pendIt == pending_.end() || pendIt->second <= 0) {
+        d.ready++;
+      } else {
+        d.ingesting++;
+        const auto totIt = pendingTotal_.find(key);
+        const int tot = (totIt != pendingTotal_.end() && totIt->second > 0) ? totIt->second : pendIt->second;
+        const int done = std::max(0, tot - pendIt->second);
+        char buf[160];
+        std::snprintf(buf, sizeof buf, "w/%s.json.gz: ingesting %d/%d batches", key.c_str(), done, tot);
+        d.pendingLines.push_back(buf);
+        if (firstActive.empty()) {
+          std::snprintf(buf, sizeof buf, "parsing %s (%d/%d)", key.c_str(), done, tot);
+          firstActive = buf;
+        }
+      }
+      continue;
+    }
+    if (fetching_.count(key)) {
+      d.fetching++;
+      const auto sinceIt = fetchingSince_.find(key);
+      const double ageS = sinceIt != fetchingSince_.end() ? std::max(0.0, (now - sinceIt->second) / 1000.0) : 0.0;
+      const int attempt = (failIt != failed_.end() ? failIt->second.n : 0) + 1;
+      char buf[200];
+      if (failIt != failed_.end() && !failIt->second.lastError.empty()) {
+        std::snprintf(buf, sizeof buf, "w/%s.json.gz: fetching %.1fs (attempt %d/%d, prev: %s)", key.c_str(), ageS, attempt, TRIES,
+                      failIt->second.lastError.c_str());
+      } else {
+        std::snprintf(buf, sizeof buf, "w/%s.json.gz: fetching %.1fs (attempt %d/%d)", key.c_str(), ageS, attempt, TRIES);
+      }
+      d.pendingLines.push_back(buf);
+      if (firstActive.empty()) {
+        std::snprintf(buf, sizeof buf, "fetching %s (%.1fs)", key.c_str(), ageS);
+        firstActive = buf;
+      }
+      continue;
+    }
+    if (failIt != failed_.end()) {
+      d.failed++;
+      const double waitMs = std::max(0.0, 1500.0 * std::pow(2.0, failIt->second.n - 1) - (now - failIt->second.at));
+      char buf[200];
+      std::snprintf(buf, sizeof buf, "w/%s.json.gz: failed %d/%d (%s, retry in %.1fs)", key.c_str(), failIt->second.n, TRIES,
+                    failIt->second.lastError.empty() ? "error" : failIt->second.lastError.c_str(), waitMs / 1000.0);
+      d.pendingLines.push_back(buf);
+      if (firstActive.empty()) {
+        std::snprintf(buf, sizeof buf, "retrying %s (%d/%d)", key.c_str(), failIt->second.n, TRIES);
+        firstActive = buf;
+      }
+      continue;
+    }
+    d.pendingLines.push_back("w/" + key + ".json.gz: queued");
+    if (firstActive.empty()) firstActive = "queued " + key;
+  }
+  if (d.total == 0 || d.ready >= d.total) {
+    d.chipDetail = "Road graph & signs ready";
+  } else {
+    d.chipDetail = "Chunks " + std::to_string(d.ready) + "/" + std::to_string(d.total);
+    if (!firstActive.empty()) d.chipDetail += " · " + firstActive;
+  }
+  return d;
+}
+
+void MapLoader::retry() {
+  failed_.clear();
 }
 
 bool MapLoader::gaveUp(const std::string& key) const {
@@ -210,6 +309,7 @@ Task<void> MapLoader::fetchChunk(std::string key) {
   // (the loader lives on while a chunk is on its way)
   std::shared_ptr<MapLoader> self = shared_from_this();
   fetching_.insert(key);
+  fetchingSince_[key] = plat::nowMs();
   std::string failure;
   bool failedNow = false;
   try {
@@ -249,7 +349,10 @@ Task<void> MapLoader::fetchChunk(std::string key) {
       work_.push_back(std::move(w));
       parts++;
     }
-    if (parts > 0) pending_[key] = parts;
+    if (parts > 0) {
+      pending_[key] += parts;
+      pendingTotal_[key] += parts;
+    }
   } catch (const std::exception& err) {
     failedNow = true;
     failure = err.what();
@@ -262,8 +365,10 @@ Task<void> MapLoader::fetchChunk(std::string key) {
     Failed& f = failed_[key];
     f.n = f.n + 1;
     f.at = plat::nowMs();
+    f.lastError = failure;
   }
   fetching_.erase(key);
+  fetchingSince_.erase(key);
 }
 
 void MapLoader::addWork(double budgetMs) {
@@ -273,17 +378,45 @@ void MapLoader::addWork(double budgetMs) {
     work_.pop_front();
     // (a chunk that was dropped again before it was all in)
     if (isLoaded(w.key)) {
-      const WorldChange change = world.add(w.part);
-      if (!change.edges.empty() || !change.nodes.empty()) {
-        for (const MapListener& l : listeners_)
-          if (l.added) l.added(change);
+      WorldChange change;
+      bool addedOk = false;
+      try {
+        change = world.add(w.part);
+        addedOk = true;
+      } catch (const std::exception& err) {
+        plat::error("[map] world.add failed on chunk " + w.key + ": " + err.what());
+      } catch (...) {
+        plat::error("[map] world.add failed on chunk " + w.key + ": unknown error");
+      }
+      if (addedOk && (!change.edges.empty() || !change.nodes.empty())) {
+        for (const MapListener& l : listeners_) {
+          if (!l.added) continue;
+          try {
+            l.added(change);
+          } catch (const std::exception& err) {
+            plat::error("[map] listener failed on chunk " + w.key + ": " + err.what());
+          } catch (...) {
+            plat::error("[map] listener failed on chunk " + w.key + ": unknown error");
+          }
+        }
       }
     }
+    // Always decrement pending_ for the popped work batch so an exception can never wedge ready().
     auto p = pending_.find(w.key);
     const int left = (p == pending_.end() ? 1 : p->second) - 1;
-    if (left > 0) pending_[w.key] = left;
-    else pending_.erase(w.key);
+    if (left > 0) {
+      pending_[w.key] = left;
+    } else {
+      pending_.erase(w.key);
+      pendingTotal_.erase(w.key);
+    }
     if (plat::nowMs() >= until) break;
+  }
+  // Self-heal invariant: if no work items remain, no chunk may stay marked pending forever.
+  if (work_.empty() && !pending_.empty()) {
+    plat::warn("[map] clearing orphaned pending chunk entries (" + std::to_string(pending_.size()) + ")");
+    pending_.clear();
+    pendingTotal_.clear();
   }
 }
 
@@ -311,10 +444,15 @@ WorldChange MapLoader::edit(const WorldChunkJson& put, const std::vector<int>& d
 void MapLoader::update(double x, double z, double budgetMs) {
   if (!chunks_) return;
   for (const std::string& key : around(x, z, loadRadius)) {
-    if (!isLoaded(key) && !fetching_.count(key) && mayFetch(key) && fetching_.size() < 3) fetchChunk(key).detach();
+    if (!isLoaded(key) && !fetching_.count(key) && mayFetch(key) && fetching_.size() < 4) fetchChunk(key).detach();
   }
   if (!work_.empty()) addWork(budgetMs);
   else {
+    if (!pending_.empty()) {
+      plat::warn("[map] clearing orphaned pending chunk entries (" + std::to_string(pending_.size()) + ")");
+      pending_.clear();
+      pendingTotal_.clear();
+    }
     // far behind: away with it (one chunk per call)
     for (size_t i = 0; i < loaded_.size(); i++) {
       const std::string& key = loaded_[i].first;

@@ -9,6 +9,7 @@
 #include "audio/profiles.h"
 #include "core/geom.h"
 #include "core/js.h"
+#include "core/threadpool.h"
 #include "engine/geometries.h"
 #include "render/cabincrew.h"
 #include "render/emblem.h"
@@ -509,9 +510,11 @@ void Game::tryPlace() {
 
     const int inflightTiles = static_cast<int>(app.tiles->inflightCount());
     const int pendingBuilds = static_cast<int>(app.tiles->pendingBuildCount());
+    const int roadInflight = app.map->pieces ? static_cast<int>(app.map->inflightCount()) : 0;
     const int lmInflight = lmActive ? static_cast<int>(landmarks->stats().inflightFetches) : 0;
     const int vehInflight = VehicleStream::get().inflightCount();
-    const int activeReqs = inflightTiles + lmInflight + vehInflight + (!roadReady ? 1 : 0);
+    const int activeReqs = inflightTiles + roadInflight + lmInflight + vehInflight;
+    const MapLoader::ChunkDiag rdiag = app.map->pieces ? app.map->diagnostics(sx, sz, 1500) : MapLoader::ChunkDiag{};
 
     hud->setLoadingTelemetry("", 0.0, activeReqs, -1.0);
     hud->setLoadingSubsystem("engine", 1.0, "Runtime ready");
@@ -522,16 +525,16 @@ void Game::tryPlace() {
       if (pendingBuilds > 0) det += " · building " + std::to_string(pendingBuilds);
       hud->setLoadingSubsystem("terrain", tileProg, det);
     }
-    hud->setLoadingSubsystem(
-        "roads", roadReady ? 1.0 : roadProg,
-        roadReady ? "Road graph & signs ready" : ("Road chunks " + std::to_string(static_cast<int>(std::lround(roadProg * 100.0))) + "%"));
+    hud->setLoadingSubsystem("roads", roadReady ? 1.0 : roadProg,
+                             roadReady ? "Road graph & signs ready" : rdiag.chipDetail);
     if (!lmActive) {
       hud->setLoadingSubsystem("landmarks", 1.0, "Standard preset");
     } else if (!landmarks->isManifestLoaded()) {
       hud->setLoadingSubsystem("landmarks", 0.25, "Fetching manifest…");
     } else {
       const auto st = landmarks->stats();
-      const std::string det = st.loadedBuildings > 0 ? ("Loaded " + std::to_string(st.loadedBuildings) + " nearby") : "Manifest ready";
+      const std::string det = st.loadedBuildings > 0 ? ("Loaded " + std::to_string(st.loadedBuildings) + " nearby")
+                                                     : (!roadReady ? "Manifest ready (waiting for roads)" : "Manifest ready");
       hud->setLoadingSubsystem("landmarks", st.loadedBuildings > 0 ? 1.0 : 0.75, det);
     }
     if (!expvehicle::enabled() || playerAsset.empty()) {
@@ -543,8 +546,38 @@ void Game::tryPlace() {
     }
     hud->setLoadingSubsystem("transit", (stops || rail) ? 1.0 : 0.5, (stops || rail) ? "Live transit ready" : "Connecting live transit");
 
+    // Populate structured live diagnostics for the Telemetry drawer and Copy Report button.
+    {
+      std::string diag;
+      diag += "Spawn: (" + jsStr(jsRound(sx)) + ", " + jsStr(jsRound(sz)) + ") · Workers: " + std::to_string(threadPoolWorkers()) +
+              " · Frame errors: " + std::to_string(frameFailures) + "\n";
+      if (!roadReady && app.map->pieces) {
+        diag += "Roads (" + std::to_string(rdiag.ready) + "/" + std::to_string(rdiag.total) + ", work batches=" +
+                std::to_string(rdiag.workBatches) + "):\n";
+        for (const std::string& ln : rdiag.pendingLines) diag += "  " + ln + "\n";
+      } else {
+        diag += "Roads: ready (" + std::to_string(app.world->allEdges.size()) + " edges, " +
+                std::to_string(app.world->allNodes.size()) + " nodes)\n";
+      }
+      const std::vector<std::string> tileLines = app.tiles->diagnosticLines(sx, sz, nearR);
+      if (!tileLines.empty()) {
+        diag += "Terrain tiles (inflight=" + std::to_string(inflightTiles) + ", building=" + std::to_string(pendingBuilds) + "):\n";
+        for (const std::string& ln : tileLines) diag += "  " + ln + "\n";
+      } else {
+        diag += "Terrain tiles: nearby ready (" + std::to_string(app.tiles->tiles.size()) + " loaded)\n";
+      }
+      if (lmActive) {
+        const auto st = landmarks->stats();
+        diag += "Landmarks: manifest=" + std::string(landmarks->isManifestLoaded() ? "ok" : "pending") +
+                ", loaded=" + std::to_string(st.loadedBuildings) + ", inflight=" + std::to_string(st.inflightFetches) + "\n";
+      }
+      hud->setLoadingDiagnostics(diag);
+    }
+
     if (!forPlane && !roadReady) {
-      hud->setLoadingStage("Streaming road network (" + std::to_string(static_cast<int>(std::lround(roadProg * 100.0))) + "%)…");
+      std::string stageMsg = "Streaming road network (" + std::to_string(static_cast<int>(std::lround(roadProg * 100.0))) + "%)";
+      if (!rdiag.chipDetail.empty()) stageMsg += " — " + rdiag.chipDetail;
+      hud->setLoadingStage(stageMsg);
     } else if (tileProg < 0.999) {
       const int shownHave = looping ? haveNear : app.tiles->loadedInView();
       const int shownTot = std::max(1, looping ? totalNear : app.tiles->wantedTotal());
@@ -739,24 +772,31 @@ void Game::loadWatch(double share, double x, double z) {
     }
   }
   TileManager& tiles = *app.tiles;
+  const MapLoader::ChunkDiag rdiag = app.map && app.map->pieces ? app.map->diagnostics(x, z, 1500) : MapLoader::ChunkDiag{};
   const std::string why = !tiles.covers(x, z) ? "outside" : tiles.lost(x, z) ? "failed" : time - loadSince > LOAD_STALL_S ? "slow" : "";
   if (why.empty() || why == loadStuck) return;
   loadStuck = why;
   const std::string lang = settings.lang;
   std::vector<std::pair<std::string, std::function<void()>>> ways;
+  if (why == "slow" || why == "failed")
+    ways.push_back({tr("loadStuck.retry", lang), [this] {
+                      app.tiles->retry();
+                      if (app.map) app.map->retry();
+                      loadSince = time;
+                      loadStuck = "";
+                      hud->loadingStuck("", {});
+                    }});
   if (why == "slow")
     ways.push_back({tr("loadStuck.wait", lang), [this] {
                       loadSince = time;
                       loadStuck = "";
                       hud->loadingStuck("", {});
                     }});
-  if (why == "failed")
-    ways.push_back({tr("loadStuck.retry", lang), [this] {
-                      app.tiles->retry();
-                      loadSince = time;
-                      loadStuck = "";
-                      hud->loadingStuck("", {});
-                    }});
+  ways.push_back({"Copy debug report", [this] {
+                    const std::string rep = hud->loadingReport();
+                    plat::copyText(rep);
+                    plat::warn(rep);
+                  }});
   // (the map's own start place lies on it; a lesson begins anew there, its place asked again)
   if (!app.world->json.spawns.empty())
     ways.push_back({tr("loadStuck.home", lang), [this] {
@@ -765,8 +805,16 @@ void Game::loadWatch(double share, double x, double z) {
                       begin(mode, 0, true);
                     }});
   ways.push_back({tr("loadStuck.menu", lang), [this] { toMenu(); }});
-  hud->loadingStuck(tr("loadStuck." + why, lang, {{"s", static_cast<int>(LOAD_STALL_S)}}), ways);
-  plat::warn("[loading] the surroundings of " + jsStr(jsRound(x)) + ", " + jsStr(jsRound(z)) + " do not come: " + why);
+  std::string msg = tr("loadStuck." + why, lang, {{"s", static_cast<int>(LOAD_STALL_S)}});
+  if (!rdiag.pendingLines.empty()) {
+    msg += " (" + rdiag.pendingLines.front() + ")";
+  } else {
+    const std::vector<std::string> tl = tiles.diagnosticLines(x, z, std::min(tiles.viewRadius, 650.0));
+    if (!tl.empty()) msg += " (" + tl.front() + ")";
+  }
+  hud->loadingStuck(msg, ways);
+  hud->openLoadingDrawer();
+  plat::warn("[loading] the surroundings of " + jsStr(jsRound(x)) + ", " + jsStr(jsRound(z)) + " do not come: " + why + "\n" + hud->loadingReport());
 }
 
 void Game::resume() {

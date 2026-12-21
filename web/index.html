@@ -33,18 +33,113 @@
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="3D view"></canvas>
-    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.0</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">Starting engine loader…</span><progress id="boot-bar" value="0.03" max="1"></progress><span id="boot-meta" class="boot-meta">Stage 1/2 · Preparing runtime</span></div></div></div>
+    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.0</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">Starting engine loader…</span><progress id="boot-bar" value="0.03" max="1"></progress><span id="boot-meta" class="boot-meta">Stage 1/2 · Preparing runtime</span><div id="boot-diag" class="boot-diag" hidden><pre id="boot-diag-text"></pre><div class="boot-diag-actions"><button type="button" id="boot-reload" class="btn ghost">Reload page</button><button type="button" id="boot-copy" class="btn ghost">Copy boot report</button></div></div></div></div></div>
     <noscript>This simulator needs JavaScript, WebAssembly and WebGL 2.</noscript>
     <script>
-      // Stage-1 boot loader: streams fahrsim.wasm with live byte/speed progress before C++ main() starts.
+      // Stage-1 boot loader: handles COI/COEP service worker recovery (including hard reload),
+      // streams fahrsim.wasm with live byte/speed progress, and tracks Stage 1->2 handoff.
       (function () {
         var text = document.getElementById('boot-text');
         var bar = document.getElementById('boot-bar');
         var meta = document.getElementById('boot-meta');
+        var diagBox = document.getElementById('boot-diag');
+        var diagText = document.getElementById('boot-diag-text');
+        var reloadBtn = document.getElementById('boot-reload');
+        var copyBtn = document.getElementById('boot-copy');
         var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        var bootState = {
+          phase: 'init',
+          detail: 'Preparing runtime',
+          startedAt: Date.now(),
+          runDeps: 0,
+          wasmBytes: 0,
+          errors: [],
+          log: [],
+        };
+        var elapsedSec = function () {
+          var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+          return (now - t0) / 1000;
+        };
+        var elapsedStr = function () {
+          return elapsedSec().toFixed(1) + ' s';
+        };
+        var pushLog = function (tag, msg) {
+          bootState.log.push('[+' + elapsedSec().toFixed(2) + 's] [' + tag + '] ' + msg);
+          if (bootState.log.length > 40) bootState.log.shift();
+        };
         var say = function (s, d) {
           if (text) text.textContent = s;
           if (meta && d !== undefined) meta.textContent = d;
+        };
+        var buildBootReport = function () {
+          var swCtrl = ('serviceWorker' in navigator && navigator.serviceWorker.controller)
+            ? navigator.serviceWorker.controller.scriptURL : 'none';
+          var lines = [
+            'DriveSim 3.0.0 Boot Diagnostics',
+            'URL: ' + location.href,
+            'Elapsed: ' + elapsedStr(),
+            'Phase: ' + bootState.phase + ' — ' + bootState.detail,
+            'crossOriginIsolated: ' + String(!!window.crossOriginIsolated),
+            'SharedArrayBuffer: ' + typeof SharedArrayBuffer,
+            'ServiceWorker controller: ' + swCtrl,
+            'WASM runDependencies: ' + bootState.runDeps,
+            'WASM bytes: ' + bootState.wasmBytes,
+          ];
+          if (bootState.errors.length) {
+            lines.push('Errors:');
+            for (var i = 0; i < bootState.errors.length; i++) lines.push('  - ' + bootState.errors[i]);
+          }
+          if (bootState.log.length) {
+            lines.push('Timeline:');
+            for (var j = 0; j < bootState.log.length; j++) lines.push('  ' + bootState.log[j]);
+          }
+          return lines.join('\n');
+        };
+        var showDiag = function (reason) {
+          if (reason) pushLog('DIAG', reason);
+          if (diagText) diagText.textContent = buildBootReport();
+          if (diagBox) diagBox.hidden = false;
+        };
+        var noteError = function (src, msg) {
+          var s = src + ': ' + String(msg || 'unknown error');
+          bootState.errors.push(s);
+          if (bootState.errors.length > 12) bootState.errors.shift();
+          pushLog('ERR', s);
+          if (!window.__fs || !window.__fs.ready) {
+            if (document.getElementById('boot')) {
+              say('Startup error: ' + String(msg || 'unknown error'), 'Stage 1/2 · ' + elapsedStr());
+              showDiag();
+            }
+          }
+        };
+        if (reloadBtn) {
+          reloadBtn.addEventListener('click', function () {
+            try { sessionStorage.removeItem('fs_coi_reloaded_at'); } catch (_) {}
+            location.replace(location.href);
+          });
+        }
+        if (copyBtn) {
+          copyBtn.addEventListener('click', function () {
+            var report = buildBootReport();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(report).then(function () {
+                copyBtn.textContent = 'Copied!';
+                window.setTimeout(function () { copyBtn.textContent = 'Copy boot report'; }, 1800);
+              }).catch(function () {});
+            }
+            console.log(report);
+          });
+        }
+        window.__fsBoot = bootState;
+        window.__fsBootReport = buildBootReport;
+        window.__fsBootStage = function (phase, detail) {
+          bootState.phase = phase || bootState.phase;
+          if (detail !== undefined) bootState.detail = detail;
+          pushLog('BOOT', bootState.phase + (detail ? ': ' + detail : ''));
+          if (document.getElementById('boot') && detail) {
+            say('Starting DriveSim 3.0.0…', detail + ' · ' + elapsedStr());
+          }
+          if (diagBox && !diagBox.hidden && diagText) diagText.textContent = buildBootReport();
         };
         var setProgress = function (v) {
           if (!bar) return;
@@ -63,69 +158,132 @@
           if (!bps || !isFinite(bps) || bps <= 0) return '';
           return ' · ' + fmtBytes(bps) + '/s';
         };
-        var elapsedStr = function () {
-          var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-          return ((now - t0) / 1000).toFixed(1) + ' s';
+        window.__fs = {
+          ready: false,
+          info: function () { return {}; },
+          bootReport: buildBootReport,
+          loadingDebug: function () {
+            var info = {};
+            try { info = window.__fs.info ? window.__fs.info() : {}; } catch (_) {}
+            var fetches = null;
+            try { fetches = window.__fsFetchSummary ? window.__fsFetchSummary() : null; } catch (_) {}
+            return {
+              url: location.href,
+              crossOriginIsolated: !!window.crossOriginIsolated,
+              sharedArrayBuffer: typeof SharedArrayBuffer,
+              boot: bootState,
+              game: info,
+              fetches: fetches,
+            };
+          },
         };
-        window.__fs = { ready: false, info: function () { return {}; } };
         if (typeof WebAssembly !== 'object') {
           say('This browser has no WebAssembly. / Dieser Browser kann kein WebAssembly.', '');
+          showDiag('WebAssembly unavailable');
           return;
         }
         var engineScriptLoaded = false;
+        var launchStartedAt = 0;
         var loadEngineScript = function () {
           if (engineScriptLoaded) return;
           engineScriptLoaded = true;
+          // Emscripten -pthread builds require cross-origin isolation (SharedArrayBuffer).
+          // If COI failed to activate, report clearly instead of deadlocking inside PThread worker init.
+          if (!window.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
+            bootState.phase = 'coi_missing';
+            bootState.detail = 'Cross-origin isolation (SharedArrayBuffer) is inactive';
+            say('Cross-origin isolation required for multithreaded WebAssembly',
+                'Click "Reload page" (normal reload, not Shift+Reload) · ' + elapsedStr());
+            showDiag('SharedArrayBuffer unavailable without crossOriginIsolated');
+            return;
+          }
+          bootState.phase = 'script';
+          bootState.detail = 'Loading fahrsim.js';
+          pushLog('BOOT', 'Loading fahrsim.js (COI active)');
           var s = document.createElement('script');
           s.id = 'fahrsim-script';
           s.async = true;
           s.src = 'fahrsim.js';
+          s.onerror = function () { noteError('script', 'Failed to load fahrsim.js'); };
           document.body.appendChild(s);
         };
         // Register the COI/COEP service worker so SharedArrayBuffer (WASM pthreads) is available.
+        // Note: Chrome hard reload (Ctrl+Shift+R) bypasses the active SW so controller is null while
+        // reg.active is already set. Detecting reg.active and doing location.replace() re-engages SW.
         var waitingForCoiReload = false;
         if (window.crossOriginIsolated) {
-          try { sessionStorage.removeItem('fs_coi_reloaded'); } catch (_) {}
+          pushLog('COI', 'Document is crossOriginIsolated');
+          try { sessionStorage.removeItem('fs_coi_reloaded_at'); } catch (_) {}
         } else if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-          var alreadyReloaded = false;
-          try { alreadyReloaded = sessionStorage.getItem('fs_coi_reloaded') === '1'; } catch (_) {}
-          if (!alreadyReloaded) {
+          var lastReloadAt = 0;
+          try { lastReloadAt = Number(sessionStorage.getItem('fs_coi_reloaded_at') || '0') || 0; } catch (_) {}
+          var recentlyReloaded = lastReloadAt > 0 && (Date.now() - lastReloadAt) < 12000;
+          if (!recentlyReloaded) {
             waitingForCoiReload = true;
+            bootState.phase = 'sw_coi';
+            bootState.detail = 'Enabling cross-origin isolation';
+            pushLog('COI', 'Not isolated; registering sw.js');
+            say('Enabling multithreaded WebAssembly…', 'Stage 1/2 · Activating isolation worker · ' + elapsedStr());
             var fallbackTimer = window.setTimeout(function () {
+              pushLog('COI', 'SW activation timed out after 3.5 s');
               loadEngineScript();
-            }, 1500);
-            var triggerReload = function () {
-              try { sessionStorage.setItem('fs_coi_reloaded', '1'); } catch (_) {}
+            }, 3500);
+            var reloaded = false;
+            var triggerReload = function (why) {
+              if (reloaded) return;
+              reloaded = true;
+              pushLog('COI', 'Reloading with SW active (' + why + ')');
+              try { sessionStorage.setItem('fs_coi_reloaded_at', String(Date.now())); } catch (_) {}
               window.clearTimeout(fallbackTimer);
-              location.reload();
+              // location.replace() performs a normal navigation that engages the active SW
+              // even when the user triggered Ctrl+Shift+R (which bypasses SW on reload).
+              location.replace(location.href);
             };
-            navigator.serviceWorker.register('sw.js').then(function (reg) {
-              if (navigator.serviceWorker.controller) {
-                triggerReload();
+            navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+              if (navigator.serviceWorker.controller || reg.active) {
+                triggerReload(navigator.serviceWorker.controller ? 'controller' : 'reg.active');
                 return reg;
               }
-              var once = false;
               navigator.serviceWorker.addEventListener('controllerchange', function () {
-                if (once) return;
-                once = true;
-                triggerReload();
+                triggerReload('controllerchange');
               });
+              var sw = reg.installing || reg.waiting;
+              if (sw) {
+                sw.addEventListener('statechange', function () {
+                  if (sw.state === 'activated') triggerReload('sw.activated');
+                });
+              }
               return reg;
-            }).catch(function () {
+            }).catch(function (err) {
+              pushLog('COI', 'SW registration failed: ' + (err && err.message ? err.message : err));
               window.clearTimeout(fallbackTimer);
               loadEngineScript();
             });
+          } else {
+            pushLog('COI', 'Still not isolated after recent reload; skipping loop');
           }
         }
         setProgress(0.04);
-        say('Loading runtime script (fahrsim.js)…', 'Stage 1/2 · Connecting · 0.0 s');
-        var scriptTimer = window.setInterval(function () {
+        if (!waitingForCoiReload) {
+          say('Loading runtime script (fahrsim.js)…', 'Stage 1/2 · Connecting · ' + elapsedStr());
+        }
+        var bootTimer = window.setInterval(function () {
           if (window.__fs.ready || !document.getElementById('boot')) {
-            window.clearInterval(scriptTimer);
+            window.clearInterval(bootTimer);
             return;
           }
-          if (bar && bar.value <= 0.05) {
+          if (bootState.phase === 'script' && bar && bar.value <= 0.05) {
             say('Loading runtime script (fahrsim.js)…', 'Stage 1/2 · Fetching JS · ' + elapsedStr());
+          } else if (launchStartedAt > 0) {
+            var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            var stuckSec = (now - launchStartedAt) / 1000;
+            say('Starting DriveSim 3.0.0…',
+                'Stage 1/2 · ' + bootState.detail + (bootState.runDeps > 0 ? ' (deps: ' + bootState.runDeps + ')' : '') + ' · ' + elapsedStr());
+            if (stuckSec >= 8 && diagBox && diagBox.hidden) {
+              showDiag('World loader startup exceeded 8 s (' + bootState.phase + ', deps=' + bootState.runDeps + ')');
+            } else if (diagBox && !diagBox.hidden && diagText) {
+              diagText.textContent = buildBootReport();
+            }
           }
         }, 250);
 
@@ -142,7 +300,19 @@
         window.Module = {
           canvas: document.getElementById('view'),
           print: function (s) { console.log(s); },
-          printErr: function (s) { console.warn(s); },
+          printErr: function (s) {
+            console.warn(s);
+            if (typeof s === 'string' && /worker|error|abort|exception/i.test(s)) {
+              pushLog('STDERR', s.slice(0, 200));
+            }
+          },
+          monitorRunDependencies: function (left) {
+            bootState.runDeps = left;
+            pushLog('DEPS', 'runDependencies=' + left);
+            if (launchStartedAt > 0 && left > 0) {
+              bootState.detail = 'Initializing WASM worker pool (' + left + ' pending)';
+            }
+          },
           setStatus: function (s) {
             if (!s) return;
             var m = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(s);
@@ -155,9 +325,11 @@
             }
           },
           instantiateWasm: function (imports, receiveInstance) {
-            window.clearInterval(scriptTimer);
             var url = resolveWasmUrl();
             var dlStart = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            bootState.phase = 'wasm_fetch';
+            bootState.detail = 'Downloading fahrsim.wasm';
+            pushLog('WASM', 'Fetching ' + url);
             setProgress(0.06);
             say('Downloading WebAssembly engine…', 'Stage 1/2 · Requesting fahrsim.wasm · ' + elapsedStr());
             fetch(url, { credentials: 'same-origin' })
@@ -220,6 +392,10 @@
                 return pump();
               })
               .then(function (buf) {
+                bootState.wasmBytes = buf.byteLength;
+                bootState.phase = 'wasm_compile';
+                bootState.detail = 'Compiling WebAssembly (' + fmtBytes(buf.byteLength) + ')';
+                pushLog('WASM', 'Downloaded ' + fmtBytes(buf.byteLength) + '; instantiating');
                 setProgress(0.90);
                 say('Compiling WebAssembly module…', fmtBytes(buf.byteLength) + ' · Preparing WebGL 2 · ' + elapsedStr());
                 return new Promise(function (resolve) {
@@ -232,23 +408,31 @@
                 return WebAssembly.instantiate(buf, imports);
               })
               .then(function (result) {
+                bootState.phase = 'workers';
+                bootState.detail = 'Launching worker pool & world loader';
+                launchStartedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+                pushLog('WASM', 'Instantiated; calling receiveInstance');
                 setProgress(0.97);
                 say('Starting DriveSim 3.0.0…', 'Stage 1/2 complete · Launching world loader · ' + elapsedStr());
                 receiveInstance(result.instance, result.module);
               })
               .catch(function (err) {
-                say('Failed to load WebAssembly: ' + (err && err.message ? err.message : err), elapsedStr());
+                noteError('instantiateWasm', err && err.message ? err.message : err);
                 console.error(err);
               });
             return {};
           },
           onAbort: function (what) {
-            window.clearInterval(scriptTimer);
-            say('The program stopped: ' + what, elapsedStr());
+            window.clearInterval(bootTimer);
+            noteError('onAbort', what);
           },
         };
         window.addEventListener('error', function (e) {
-          if (!window.__fs.ready && document.getElementById('boot')) say('Error: ' + (e.message || e), elapsedStr());
+          noteError('window.error', e && e.message ? e.message : e);
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e && e.reason;
+          noteError('unhandledrejection', r && r.message ? r.message : r);
         });
         if (!waitingForCoiReload) loadEngineScript();
       })();

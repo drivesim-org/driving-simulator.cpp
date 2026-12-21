@@ -31,6 +31,8 @@
 #include "platform/native/native.h"
 #include "ui/hud.h"
 #include "ui/loading_details.h"
+#include "world/grid.h"
+#include "world/loader.h"
 #include "world/world.h"
 
 using namespace fs;
@@ -345,7 +347,16 @@ void testHudIntegration() {
   hud.setLoadingSubsystem("terrain", 0.75, "FSB tiles 15/20");
   hud.setLoadingStage("Streaming FSB tile 401/399…");
   hud.setLoadingTelemetry("TestGPU", 60.0, 3, 0.80);
+  hud.setLoadingDiagnostics("Roads (3/4, work batches=12):\n  w/50_49.json.gz: fetching 3.2s (attempt 1/4)\n");
   hud.setLoadingProgress(0.55);
+
+  const std::string rep = hud.loadingReport();
+  assert(hasSubstr(rep, "DriveSim 3.0.0 Loading Diagnostics"));
+  assert(hasSubstr(rep, "w/50_49.json.gz: fetching 3.2s"));
+  hud.openLoadingDrawer();
+  assert(static_cast<bool>(root.querySelector(".overlay .load-diag")));
+  assert(hasSubstr(root.querySelector(".overlay .load-diag").textContent(), "w/50_49.json.gz"));
+  assert(static_cast<bool>(root.querySelector(".overlay .load-copy-btn")));
 
   const dom::El pct = root.querySelector(".overlay .load-pct");
   assert(pct.textContent() == "55 %");
@@ -372,12 +383,22 @@ void testAssetsAndWebWiring() {
   const std::string html = readTextFile("web/index.html");
   assert(!html.empty());
   assert(hasSubstr(html, "css/loading.css"));
+  assert(hasSubstr(html, "reg.active"));
+  assert(hasSubstr(html, "unhandledrejection"));
+  assert(hasSubstr(html, "__fsBootStage"));
+  assert(hasSubstr(html, "loadingDebug"));
+
+  const std::string sw = readTextFile("web/sw.js");
+  assert(!sw.empty());
+  assert(hasSubstr(sw, "req.mode === 'navigate'"));
+  assert(hasSubstr(sw, "url.origin !== self.location.origin"));
 
   const std::string css = readTextFile("web/css/loading.css");
   assert(!css.empty());
   for (const char* token : {"loading-screen", "load-bg", "load-slide", "load-scrim", "load-top",
                             "load-card", "load-stage", "load-subsystems", "load-chip", "load-caption",
-                            "load-slide-dots", "load-drawer", "load-dstat", "load-log", "load-stuck"}) {
+                            "load-slide-dots", "load-drawer", "load-dstat", "load-log", "load-stuck",
+                            "load-diag", "load-copy-btn", "boot-diag", "map-boot-screen"}) {
     assert(hasSubstr(css, token));
   }
 
@@ -398,6 +419,72 @@ void testAssetsAndWebWiring() {
   }
 }
 
+void testMapLoaderDiagnosticsAndResilience() {
+  struct StubMapFiles : MapFiles {
+    std::string mapJson;
+    std::string chunkJson;
+    bool failChunk = true;
+    int chunkCalls = 0;
+
+    Task<std::optional<Bytes>> bytes(std::string path) override {
+      if (path == "map.json") {
+        co_return Bytes(mapJson.begin(), mapJson.end());
+      }
+      if (path == "w/50_49.json.gz") {
+        chunkCalls++;
+        if (failChunk) throw std::runtime_error("w/50_49.json.gz: timeout or network error");
+        co_return Bytes(chunkJson.begin(), chunkJson.end());
+      }
+      co_return std::nullopt;
+    }
+  };
+
+  auto files = std::make_shared<StubMapFiles>();
+  GridSet cg(50, 49, 1, 1);
+  cg.add(50, 49);
+  const GridBits cb = cg.toJSON();
+  files->mapJson = "{\"version\":2,\"meta\":{\"name\":\"Test\",\"tileSize\":500},\"tiles\":{\"x0\":0,\"z0\":0,\"w\":1,\"h\":1,\"bits\":\"AA==\"},"
+                   "\"chunks\":{\"x0\":50,\"z0\":49,\"w\":1,\"h\":1,\"bits\":\"" + cb.bits + "\"},\"nodes\":2,\"edges\":1}";
+  files->chunkJson = "{\"nodes\":[[0,{\"x\":10,\"z\":-10}],[1,{\"x\":30,\"z\":-10}]],"
+                     "\"edges\":[[0,{\"a\":0,\"b\":1,\"pts\":[10,0,-10,30,0,-10],\"w\":6}]],\"signals\":[]}";
+
+  std::shared_ptr<MapLoader> loader = plat::native::wait(MapLoader::open(files));
+  assert(loader && loader->pieces);
+
+  // Attach a throwing listener to verify addWork() never leaks pending_ or wedges ready().
+  int listenerCalls = 0;
+  loader->listen(MapListener{.added = [&listenerCalls](const WorldChange&) {
+                               listenerCalls++;
+                               throw std::runtime_error("simulated listener failure");
+                             },
+                             .removed = nullptr});
+
+  // 1) Initial fetch fails -> diagnostics reports exact chunk error, retry() clears backoff immediately.
+  loader->update(500.0, -500.0, 20.0);
+  plat::native::pump();
+  const MapLoader::ChunkDiag dFail = loader->diagnostics(500.0, -500.0, 1500.0);
+  assert(dFail.total == 1 && dFail.ready == 0 && dFail.failed == 1);
+  assert(!dFail.pendingLines.empty() && hasSubstr(dFail.pendingLines[0], "w/50_49.json.gz"));
+  assert(hasSubstr(dFail.pendingLines[0], "timeout or network error"));
+  assert(!loader->ready(500.0, -500.0, 1500.0));
+
+  // 2) After retry() + network recovery, chunk loads and finishes ready() despite the throwing listener.
+  files->failChunk = false;
+  loader->retry();
+  loader->update(500.0, -500.0, 20.0);
+  plat::native::pump();
+  for (int i = 0; i < 8 && !loader->ready(500.0, -500.0, 1500.0); ++i) {
+    loader->update(500.0, -500.0, 20.0);
+    plat::native::pump();
+  }
+  assert(files->chunkCalls == 2);
+  assert(listenerCalls > 0);
+  assert(loader->ready(500.0, -500.0, 1500.0));
+  assert(std::abs(loader->progress(500.0, -500.0, 1500.0) - 1.0) < 1e-9);
+  const MapLoader::ChunkDiag dOk = loader->diagnostics(500.0, -500.0, 1500.0);
+  assert(dOk.total == 1 && dOk.ready == 1 && dOk.pendingLines.empty());
+}
+
 }  // namespace
 
 int main() {
@@ -406,6 +493,7 @@ int main() {
   testLoadingDom();
   testHudIntegration();
   testAssetsAndWebWiring();
+  testMapLoaderDiagnosticsAndResilience();
   std::printf("loading_screen_telemetry_test: ok\n");
   return 0;
 }
