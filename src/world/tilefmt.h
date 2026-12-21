@@ -396,6 +396,9 @@ class UnpackedSections {
   /** The section of that name, or null if the container has none. */
   SectionArray* get(std::string_view name);
 
+  /** Decode every stored section now, in parallel across the ThreadPool (no-op for single-thread builds). */
+  void prewarm();
+
   /** The header read into a struct that fromJson knows (false: it does not fit). */
   template <class H>
   bool header(H& out) const {

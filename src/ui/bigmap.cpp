@@ -1579,7 +1579,13 @@ void BigMap::draw() {
   const El c = canvas.el();
   const Ctx2D g = canvas.getContext2D();
   if (!g || !node) return;
-  const double dpr = std::min(2.0, plat::devicePixelRatio() > 0 ? plat::devicePixelRatio() : 1.0);
+#ifdef __EMSCRIPTEN__
+  const double dprCap = 2.0;
+#else
+  // Match the native pageview overlay DPR cap (1.5) to avoid a full-screen CPU downsample on every map frame.
+  const double dprCap = 1.5;
+#endif
+  const double dpr = std::min(dprCap, plat::devicePixelRatio() > 0 ? plat::devicePixelRatio() : 1.0);
   const double W = c.clientWidth();
   const double H = c.clientHeight();
   if (canvas.width() != jsRound(W * dpr) || canvas.height() != jsRound(H * dpr)) {

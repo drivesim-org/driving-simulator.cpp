@@ -22,6 +22,7 @@
 
 // What the player set for the voice of one language: audio/voicepick.h (SpeechPref)
 #include "audio/voicepick.h"
+#include "input/input.h"
 
 namespace fs {
 
@@ -126,19 +127,6 @@ inline const std::vector<double> RUN_SPEEDS = {8, 10, 12, 15, 18, 22, 26};
 /** the camera a drive starts with: behind the car, or at the driver's eyes ('chase' | 'cockpit') */
 using View = std::string;
 
-struct WheelMapping {
-  int steerAxis = 0;
-  int throttleAxis = 2;
-  int brakeAxis = 5;
-  int clutchAxis = 1;
-  /** pedal axes rest at +1 and go to -1 when pressed (typical for wheels) */
-  bool pedalsInverted = true;
-  /** degrees of wheel rotation lock to lock as configured in the wheel's driver */
-  double wheelRange = 900;
-  /** button indices of an H-shifter: [1st … 6th, reverse] */
-  std::vector<int> shifter = {12, 13, 14, 15, 16, 17, 18};
-};
-
 /**
  * An address a drive begins at: "Am Stadtpark 5, Baunatal", its street, where the house (or the street) is in
  * world coordinates, and whether the house number asked for was found.  (What the search of game/address.h
@@ -155,7 +143,7 @@ struct StartAddress {
 /** 2 (1.4.0): the map on the vehicle's screen became the default – before, a stored `false` was only the old default */
 inline constexpr int SETTINGS_VERSION = 3;
 
-struct Settings {
+struct Settings : InputSettings {
   /** language code, one of LANGS in src/i18n */
   std::string lang = "en";
   /** a car (class B) or the truck with trailer (class CE) */
@@ -246,17 +234,6 @@ struct Settings {
   double musicVolume = 1;
   /** how fast one runs on foot (km/h), one of RUN_SPEEDS */
   double runSpeed = 12;
-  /**
-   * how sharply A/D turn for a given speed (settings: a slider):
-   * 1 the feel as built, above 1 sharper, below 1 gentler (input/steerfeel.ts).
-   * Applies to every input (keys, the steering bar and a gamepad's stick).
-   */
-  double steerSensitivity = 1;
-  /**
-   * the steering asks for less lock the faster the vehicle goes (the gentle feel of a road
-   * car; input/steerfeel.ts lockFor).  Off: full lock at every speed.  Issue #4 items 8, 9.
-   */
-  bool speedGentle = true;
   /** on foot: through one's own eyes, or seen from behind (the camera key switches) ('eyes' | 'behind') */
   std::string footView = "eyes";
   /** how one walks (game/walkmodes.ts): 'auto' – the classic way on a touch screen, as before with keys –, the classic way (stick or W A S D, look by dragging), as before 1.7.0 (pedals and bar, A D turn), or tap to walk ('auto' | 'classic' | 'tank' | 'tap') */
@@ -319,6 +296,8 @@ struct Settings {
   std::string mirrors = "alternate";
   /** 2.6 lane perf (part C): smooth edges – the browser's multisampling of the picture (from the next start of the page on; natively: none yet) */
   bool antialias = true;
+  /** 3.0.0: pause 3D world updates & rendering while fullscreen menus (Settings, What's New, Pause, Map) are open */
+  bool pause3dInMenus = true;
   /** show the current speed limit and the next priority sign in the HUD */
   bool hudRules = true;
   /** small timers over the traffic lights near by (a tap switches the light on; not in lessons and tests) */
@@ -335,10 +314,6 @@ struct Settings {
   /** traffic density 0 … 1 */
   double traffic = 0.6;
   double drawDistance = 1300;
-  WheelMapping wheel;
-  bool invertLookY = false;
-  /** 3.0.0: Free Mouse-Look – mouse movement rotates camera without holding LMB; hold Alt to show OS cursor for HUD/menus */
-  bool freeMouseLook = false;
   /**
    * Reality view: which street-level imagery services may be asked for
    * pictures of the place the car is at.  All off until the player says so –

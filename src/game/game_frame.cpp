@@ -387,17 +387,26 @@ void Game::frameStep(double now) {
   frames++;
   // (a watcher that ended in its own step is let go now)
   watchGone = nullptr;
+  // 3.0.0: Pause 3D world updates & rendering while fullscreen menus (Settings, What's New, Pause, Map, etc.)
+  // are open (configurable via settings.pause3dInMenus, default ON). Stage/Carousel 3D previews (.overlay.clear),
+  // loading/placing, theory lessons, 360 reality panoramas, and offline movie recording remain active.
+  const bool movieRecording = c26 && c26->movie.on;
+  const bool bootReady = ready || (state != "menu" && state != "loading" && state != "placing");
+  const bool pause3dMenu = settings.pause3dInMenus && !movieRecording && bootReady &&
+                           state != "loading" && state != "placing" && state != "theory" && state != "reality" &&
+                           (state == "map" || (hud && hud->opaqueOverlayOpen()));
   // pictures a second, for whoever asked for the display (twice a second, from the clock of the pictures)
   fpsFrames++;
   if (now - fpsSince >= 500) {
     // (the world's moment, when the arcade mode set another one or runs the time faster – and the sun of it)
     // (2.1.3: wired – issue #2 item 6)
     hud->setClock(gameClock.real() || state != "drive" ? std::nullopt : std::optional<std::string>(clockBadge(gameClock.ms(), gameClock.rate(), localeOf(settings.lang))));
-    updateSun();
+    if (!pause3dMenu) updateSun();
     // (the triangles drawn in the picture beside it: issue #4 item 4)
-    hud->setFps(fpsSince > 0 && state == "drive" ? (fpsFrames * 1000) / (now - fpsSince) : -1,
-                fpsSince > 0 && state == "drive" ? static_cast<double>(this->app.renderer.info.frameTriangles()) : -1);   // (2.6 lane perf: the mirrors' too)
-    if (state == "drive" && vehicle) syncCountryAt(mpos[0], mpos[2], true);
+    const bool showDriveFps = fpsSince > 0 && state == "drive" && !pause3dMenu;
+    hud->setFps(showDriveFps ? (fpsFrames * 1000) / (now - fpsSince) : -1,
+                showDriveFps ? static_cast<double>(this->app.renderer.info.frameTriangles()) : -1);   // (2.6 lane perf: the mirrors' too)
+    if (state == "drive" && !pause3dMenu && vehicle) syncCountryAt(mpos[0], mpos[2], true);
     fpsSince = now;
     fpsFrames = 0;
   }
@@ -411,13 +420,23 @@ void Game::frameStep(double now) {
     }
   }
   TileManager& tiles = *app.tiles;
-  if (spawnCars) spawnCars->frame();
+  if (spawnCars && !pause3dMenu) spawnCars->frame();
   footFlyFrame();
-  openablesFrame(*this, dt);  // (2.6 lane g: the doors move on; in a replay they stand as they did)
-  placedPedsFrame(*this, dt, now);  // (2.8.0: placed posed / periodic / zone / timeline pedestrians)
-  placedVehsFrame(*this, dt, now);  // (3.0.0: placed vehicles with openable doors & cargo)
+  if (!pause3dMenu) {
+    openablesFrame(*this, dt);  // (2.6 lane g: the doors move on; in a replay they stand as they did)
+    placedPedsFrame(*this, dt, now);  // (2.8.0: placed posed / periodic / zone / timeline pedestrians)
+    placedVehsFrame(*this, dt, now);  // (3.0.0: placed vehicles with openable doors & cargo)
+  }
 
   // the road network around where things happen (it may come in pieces), and the signal heads of what is loaded
+  std::map<std::string, std::pair<int, int>> devByName;
+  if (pause3dMenu) {
+    // Keep multiplayer session alive and allow 360 photo viewer inside BigMap while 3D world rendering is paused.
+    if (online) {
+      online->frame(dt, nullptr);
+      if (state == "map") online->renderViewer(app.renderer, app.canvas);
+    }
+  } else {
   if (state == "placing") {
     app.map->update(spawn->x, spawn->z, 40);
     if (app.mapSource && app.mapSource->isSeamless()) app.mapSource->update(spawn->x, spawn->z);
@@ -805,7 +824,6 @@ void Game::frameStep(double now) {
   // 3.0.0 Pro: DevTools renderer sync, fog & subsystem visibility kill-switches + 3D DebugDraw
   static const DevToolsToggles kDefaultDevToggles;
   const DevToolsToggles& devTog = devTools ? devTools->toggles() : kDefaultDevToggles;
-  std::map<std::string, std::pair<int, int>> devByName;
   if (devTools) devTools->syncRenderer(app.renderer);
   // Fog kill-switch: temporarily remove scene->fog while disabled, restore exact shared_ptr when enabled.
   {
@@ -1299,6 +1317,7 @@ void Game::frameStep(double now) {
     }
     if (haveCar) app.renderer.skipMatrixUpdate = false;
   }
+  }  // !pause3dMenu
   // 2.4 (lane r)
   if (state == "reality") {
     // (the page is ready once a panorama shows, a picture is chosen, or nothing comes)

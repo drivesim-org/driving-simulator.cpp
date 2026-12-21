@@ -38,11 +38,11 @@ FetchContent_Declare(sdl3
   URL https://github.com/j4niwzis/SDL/archive/91c08de87b43fdecc824464fcce15499ccbc7101.tar.gz)
 FetchContent_MakeAvailable(sdl3)
 
-# the host: src/platform/sdl (with android_net.cpp), as on the desktop
-file(GLOB FS_SDL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/sdl/*.cpp")
+# the host: platform/sdl (with android_net.cpp) from Progressive Engine, as on the desktop
+file(GLOB FS_SDL_SOURCES CONFIGURE_DEPENDS "${PE_SDL_DIR}/*.cpp")
 add_library(fs_sdl STATIC ${FS_SDL_SOURCES})
-target_precompile_headers(fs_sdl REUSE_FROM fs_pch)
-target_link_libraries(fs_sdl PUBLIC SDL3::SDL3)
+target_precompile_headers(fs_sdl REUSE_FROM pe_pch)
+target_link_libraries(fs_sdl PUBLIC SDL3::SDL3 pe_platform)
 
 # The program as the library the activity loads: android.app.lib_name "main" in the manifest,
 # and the dex's NativeActivity loads it by that name (its JNI_OnLoad is SDL's, linked in here).

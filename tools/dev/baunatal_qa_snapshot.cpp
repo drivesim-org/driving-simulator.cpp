@@ -403,7 +403,7 @@ bool resolvePaths(const Options& o, DataPaths& p) {
       break;
     }
   }
-  for (const std::string& d : std::vector<std::string>{p.root + "/fonts", repoRoot + "/third_party/fonts"}) {
+  for (const std::string& d : std::vector<std::string>{p.root + "/fonts", repoRoot + "/external/progressive-engine/third_party/fonts", repoRoot + "/third_party/fonts"}) {
     if (isFile(d + "/NotoSans-400.ttf")) {
       p.fontsDir = d;
       break;

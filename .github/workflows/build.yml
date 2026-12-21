@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Repository language check (EN/DE only)
         run: node tools/check-lang.mjs
       - name: Packages
@@ -93,6 +95,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Emscripten
         uses: mymindstorm/setup-emsdk@v14
         with:

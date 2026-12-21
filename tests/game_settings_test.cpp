@@ -174,6 +174,17 @@ int main() {
       assert(stored().at("fuelSim").isBool() && stored().at("fuelSim").boolean);
       assert(loadSettings().fuelSim);
     }
+    // 3.0.0: pause3dInMenus – default true (omitted when default), written when false and read back
+    {
+      assert(DEFAULT_SETTINGS().pause3dInMenus == true);
+      Settings p = s;
+      assert(p.pause3dInMenus == true);
+      p.pause3dInMenus = false;
+      storage();
+      saveSettings(p);
+      assert(stored().at("pause3dInMenus").isBool() && !stored().at("pause3dInMenus").boolean);
+      assert(!loadSettings().pause3dInMenus);
+    }
     // ("Reset settings" is this version's settings alone)
     assert(resetSettings(s).unknown.empty());
   }

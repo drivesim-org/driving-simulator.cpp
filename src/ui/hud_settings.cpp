@@ -294,6 +294,14 @@ void Hud::showSettings(std::function<void()> back) {
   select(t("perf.antialias"), s.antialias ? "on" : "off", {{"on", t("perf.antialiasOn")}, {"off", t("perf.antialiasOff")}}, [sp](const std::string& v) { sp->antialias = v == "on"; });
   // --- lane perf: end ---
 #endif
+  // 3.0.0: pause 3D world rendering while fullscreen menus (Settings, What's New, Pause, Map) are open (default ON)
+  {
+    const bool de = lang() == "de";
+    check(de ? "3D-Rendering in Men\xC3\xBCs pausieren" : "Pause 3D rendering in menus", s.pause3dInMenus, [sp](bool v) { sp->pause3dInMenus = v; });
+    target.append(el("p", "note",
+                     de ? "Pausiert das 3D-Rendering der Welt, solange Vollbildmen\xC3\xBCs (Einstellungen, Neuigkeiten, Pause, Karte) ge\xC3\xB6""ffnet sind, f\xC3\xBCr fl\xC3\xBCssigere Men\xC3\xBCs und weniger Akkuverbrauch."
+                        : "Stops 3D world rendering while fullscreen menus (Settings, What's New, Pause, Map) are open for smoother menus and lower battery use."));
+  }
   {
     // the advanced graphics settings, folded away; changing one makes the preset "custom"
     El box = el("details", "advanced");

@@ -7,7 +7,7 @@
 # in, the archive lined up and signed with a key made for it.  Run in CI (.github/workflows/android.yml).
 #
 #   tools/android/apk.sh --out drivesim.apk --dex classes.dex --lib arm64-v8a:build/libmain.so [--lib …]
-#                        [--version-name 2.1.0-dev] [--version-code 1] [--keystore dev.p12 --ks-alias drivesim-dev]
+#                        [--version-name 3.0.0] [--version-code 30000] [--keystore dev.p12 --ks-alias drivesim-dev]
 #
 # --keystore: a PKCS12 keystore to sign with (its password in the environment, APK_KS_PASS; the key's
 # the same).  Without it a key is made for this one build (password "android") – an APK signed so is
@@ -17,7 +17,7 @@
 # keytool, zip, and llvm-strip (STRIP=…; the NDK's).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-out="" dex="" libs=() versionName="2.1.0-dev" versionCode=1 keystore="" alias=androiddebugkey
+out="" dex="" libs=() versionName="3.0.0" versionCode=30000 keystore="" alias=androiddebugkey
 minSdk=26 targetSdk=35
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -47,11 +47,11 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/assets"
 cp -r "$root/web" "$work/assets/web"
 mkdir -p "$work/assets/fonts"
-cp "$root"/third_party/fonts/*.ttf "$root"/third_party/fonts/OFL-*.txt "$work/assets/fonts/"
+cp "$root"/external/progressive-engine/third_party/fonts/*.ttf "$root"/external/progressive-engine/third_party/fonts/OFL-*.txt "$work/assets/fonts/"
 # (2.5: the licences of the shaping and bidi libraries linked in – HarfBuzz, SheenBidi)
 mkdir -p "$work/assets/licences"
-cp "$root/third_party/harfbuzz/COPYING" "$work/assets/licences/harfbuzz-COPYING"
-cp "$root/third_party/sheenbidi/LICENSE" "$work/assets/licences/sheenbidi-LICENSE"
+cp "$root/external/progressive-engine/third_party/harfbuzz/COPYING" "$work/assets/licences/harfbuzz-COPYING"
+cp "$root/external/progressive-engine/third_party/sheenbidi/LICENSE" "$work/assets/licences/sheenbidi-LICENSE"
 
 # the resources (the icon, the app's name in the phone's language), compiled, and linked with the manifest against the platform's own
 "$tools/aapt2" compile --dir "$root/android/res" -o "$work/res.zip"

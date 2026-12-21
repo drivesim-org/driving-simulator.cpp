@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/geom.h"
+#include "core/threadpool.h"
 #include "render/assetmodels.h"
 #include "render/coveredge.h"
 #include "render/facadedetail.h"
@@ -44,7 +45,10 @@ bool TileManager::retile(const std::string& key) {
     tile.data.treeIds.clear();
     tile.data.parkedCars() = tile.base->cars;
     tile.data.carIds.clear();
-    if (patchTile) patchTile(tile.data);
+    if (patchTile) {
+      std::lock_guard<std::mutex> pl(patchMutex_);
+      patchTile(tile.data);
+    }
     reheightTile(tile);  // (lane C, R5: the ground's heights may be others now – the terrain follows)
     tile.header.signs = tile.data.header.signs;
     tile.header.objects = tile.data.header.objects;
@@ -84,23 +88,48 @@ bool TileManager::retile(const std::string& key) {
 
 namespace {
 
+constexpr size_t PARALLEL_MASK_TRIS = 2048;
+
 /** (lane B) the triangles that stay: `gone(x, y, z, nx, ny, nz)` asked with each one's middle and its normal (by its winding, not of unit length) */
 AttrPtr maskedFaces(const BufferAttribute& position, const BufferAttribute& index, const std::function<bool(double x, double y, double z, double nx, double ny, double nz)>& gone, size_t* taken) {
   const size_t n = index.length() / 3;
   std::vector<uint32_t> kept;
   kept.reserve(n * 3);
   size_t out = 0;
-  for (size_t t = 0; t < n; t++) {
+  auto evalTri = [&](size_t t) -> bool {
     const size_t a = static_cast<size_t>(index.at(t * 3)), b = static_cast<size_t>(index.at(t * 3 + 1)), c = static_cast<size_t>(index.at(t * 3 + 2));
     const double ax = position.at(a * 3), ay = position.at(a * 3 + 1), az = position.at(a * 3 + 2);
     const double bx = position.at(b * 3), by = position.at(b * 3 + 1), bz = position.at(b * 3 + 2);
     const double cx = position.at(c * 3), cy = position.at(c * 3 + 1), cz = position.at(c * 3 + 2);
     const double ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
-    if (gone((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)) {
-      out++;
-      continue;
+    return gone((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  };
+  if (n >= PARALLEL_MASK_TRIS && threadsAvailable() && !ThreadPool::inWorkerThread()) {
+    std::vector<uint8_t> hit(n, 0);
+    // Evaluate triangle 0 on the calling thread first to warm any lazy read-only caches (e.g. RoadRegen::masked).
+    hit[0] = evalTri(0) ? 1u : 0u;
+    parallelFor(n - 1, [&](size_t i) { hit[i + 1] = evalTri(i + 1) ? 1u : 0u; }, 512);
+    for (size_t t = 0; t < n; t++) {
+      if (hit[t]) {
+        out++;
+        continue;
+      }
+      const uint32_t a = static_cast<uint32_t>(index.at(t * 3));
+      const uint32_t b = static_cast<uint32_t>(index.at(t * 3 + 1));
+      const uint32_t c = static_cast<uint32_t>(index.at(t * 3 + 2));
+      kept.insert(kept.end(), {a, b, c});
     }
-    kept.insert(kept.end(), {static_cast<uint32_t>(a), static_cast<uint32_t>(b), static_cast<uint32_t>(c)});
+  } else {
+    for (size_t t = 0; t < n; t++) {
+      if (evalTri(t)) {
+        out++;
+        continue;
+      }
+      const uint32_t a = static_cast<uint32_t>(index.at(t * 3));
+      const uint32_t b = static_cast<uint32_t>(index.at(t * 3 + 1));
+      const uint32_t c = static_cast<uint32_t>(index.at(t * 3 + 2));
+      kept.insert(kept.end(), {a, b, c});
+    }
   }
   if (taken) *taken = out;
   if (index.type == AttrType::U16) return std::make_shared<BufferAttribute>(std::vector<uint16_t>(kept.begin(), kept.end()), 1);
@@ -162,6 +191,24 @@ AttrPtr maskedWholeComponents(const BufferAttribute& position, const BufferAttri
   std::unordered_map<uint32_t, int32_t> extraRoots;
   std::vector<size_t> compTotal;
   std::vector<size_t> compHit;
+  auto evalTri = [&](size_t t) -> bool {
+    const size_t ia = static_cast<size_t>(index.at(t * 3));
+    const size_t ib = static_cast<size_t>(index.at(t * 3 + 1));
+    const size_t ic = static_cast<size_t>(index.at(t * 3 + 2));
+    const double ax = position.at(ia * 3), ay = position.at(ia * 3 + 1), az = position.at(ia * 3 + 2);
+    const double bx = position.at(ib * 3), by = position.at(ib * 3 + 1), bz = position.at(ib * 3 + 2);
+    const double cx = position.at(ic * 3), cy = position.at(ic * 3 + 1), cz = position.at(ic * 3 + 2);
+    const double ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    return gone((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3,
+                uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  };
+  std::vector<uint8_t> hit;
+  const bool useParallel = n >= PARALLEL_MASK_TRIS && threadsAvailable() && !ThreadPool::inWorkerThread();
+  if (useParallel) {
+    hit.assign(n, 0);
+    hit[0] = evalTri(0) ? 1u : 0u;
+    parallelFor(n - 1, [&](size_t i) { hit[i + 1] = evalTri(i + 1) ? 1u : 0u; }, 512);
+  }
   for (size_t t = 0; t < n; t++) {
     const uint32_t ia = static_cast<uint32_t>(index.at(t * 3));
     const uint32_t ib = static_cast<uint32_t>(index.at(t * 3 + 1));
@@ -189,12 +236,7 @@ AttrPtr maskedWholeComponents(const BufferAttribute& position, const BufferAttri
     }
     compId[t] = static_cast<uint32_t>(cid);
     compTotal[static_cast<size_t>(cid)]++;
-    const double ax = position.at(static_cast<size_t>(ia) * 3), ay = position.at(static_cast<size_t>(ia) * 3 + 1), az = position.at(static_cast<size_t>(ia) * 3 + 2);
-    const double bx = position.at(static_cast<size_t>(ib) * 3), by = position.at(static_cast<size_t>(ib) * 3 + 1), bz = position.at(static_cast<size_t>(ib) * 3 + 2);
-    const double cx = position.at(static_cast<size_t>(ic) * 3), cy = position.at(static_cast<size_t>(ic) * 3 + 1), cz = position.at(static_cast<size_t>(ic) * 3 + 2);
-    const double ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
-    if (gone((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3,
-             uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)) {
+    if (useParallel ? (hit[t] != 0) : evalTri(t)) {
       compHit[static_cast<size_t>(cid)]++;
     }
   }
@@ -280,16 +322,38 @@ AttrPtr maskedIndex(const BufferAttribute& position, const BufferAttribute& inde
   std::vector<uint32_t> kept;
   kept.reserve(n * 3);
   size_t out = 0;
-  for (size_t t = 0; t < n; t++) {
+  auto evalTri = [&](size_t t) -> bool {
     const size_t a = static_cast<size_t>(index.at(t * 3)), b = static_cast<size_t>(index.at(t * 3 + 1)), c = static_cast<size_t>(index.at(t * 3 + 2));
     const double x = (position.at(a * 3) + position.at(b * 3) + position.at(c * 3)) / 3;
     const double y = (position.at(a * 3 + 1) + position.at(b * 3 + 1) + position.at(c * 3 + 1)) / 3;
     const double z = (position.at(a * 3 + 2) + position.at(b * 3 + 2) + position.at(c * 3 + 2)) / 3;
-    if (gone(x, y, z)) {
-      out++;
-      continue;
+    return gone(x, y, z);
+  };
+  if (n >= PARALLEL_MASK_TRIS && threadsAvailable() && !ThreadPool::inWorkerThread()) {
+    std::vector<uint8_t> hit(n, 0);
+    hit[0] = evalTri(0) ? 1u : 0u;
+    parallelFor(n - 1, [&](size_t i) { hit[i + 1] = evalTri(i + 1) ? 1u : 0u; }, 512);
+    for (size_t t = 0; t < n; t++) {
+      if (hit[t]) {
+        out++;
+        continue;
+      }
+      const uint32_t a = static_cast<uint32_t>(index.at(t * 3));
+      const uint32_t b = static_cast<uint32_t>(index.at(t * 3 + 1));
+      const uint32_t c = static_cast<uint32_t>(index.at(t * 3 + 2));
+      kept.insert(kept.end(), {a, b, c});
     }
-    kept.insert(kept.end(), {static_cast<uint32_t>(a), static_cast<uint32_t>(b), static_cast<uint32_t>(c)});
+  } else {
+    for (size_t t = 0; t < n; t++) {
+      if (evalTri(t)) {
+        out++;
+        continue;
+      }
+      const uint32_t a = static_cast<uint32_t>(index.at(t * 3));
+      const uint32_t b = static_cast<uint32_t>(index.at(t * 3 + 1));
+      const uint32_t c = static_cast<uint32_t>(index.at(t * 3 + 2));
+      kept.insert(kept.end(), {a, b, c});
+    }
   }
   if (taken) *taken = out;
   if (index.type == AttrType::U16) return std::make_shared<BufferAttribute>(std::vector<uint16_t>(kept.begin(), kept.end()), 1);
@@ -2442,11 +2506,15 @@ void TileManager::lookOn(const MaterialPtr& material, int kind) {
 }
 
 void TileManager::setLook(std::shared_ptr<const TileLook> look) {
-  look_ = std::move(look);
+  {
+    std::unique_lock<std::shared_mutex> cfgLock(configMutex_);
+    look_ = std::move(look);
+  }
   lookFollow();
 }
 
 void TileManager::lookFollow() {
+  std::shared_lock<std::shared_mutex> cfgLock(configMutex_);
   refreshMeanBindings();
   if (!look_ && looked_.empty()) return;
   std::erase_if(looked_, [](const Looked& l) { return l.material.expired(); });
@@ -2538,30 +2606,32 @@ void TileManager::lookAo(double x, double z) {
       }
     }
   }
-  // (a box of 2 cells either side, twice, along x and z: a soft shade about two metres wide)
+  // Two-pass separable box blur across rows and columns (independent per row/column via parallelFor).
   std::vector<float> tmp(in.size());
   const int R = 2;
   for (int pass = 0; pass < 2; pass++) {
-    for (int j = 0; j < N; j++) {
+    parallelFor(static_cast<size_t>(N), [&](size_t j) {
       float sum = 0;
-      const size_t row = static_cast<size_t>(j) * static_cast<size_t>(N);
+      const size_t row = j * static_cast<size_t>(N);
       for (int i = -R; i <= R; i++) sum += in[row + static_cast<size_t>(std::clamp(i, 0, N - 1))];
       for (int i = 0; i < N; i++) {
         tmp[row + static_cast<size_t>(i)] = sum / (2 * R + 1);
         sum += in[row + static_cast<size_t>(std::min(N - 1, i + R + 1))] - in[row + static_cast<size_t>(std::max(0, i - R))];
       }
-    }
-    for (int i = 0; i < N; i++) {
+    }, 32);
+    parallelFor(static_cast<size_t>(N), [&](size_t i) {
       float sum = 0;
-      for (int j = -R; j <= R; j++) sum += tmp[static_cast<size_t>(std::clamp(j, 0, N - 1)) * static_cast<size_t>(N) + static_cast<size_t>(i)];
+      for (int j = -R; j <= R; j++) sum += tmp[static_cast<size_t>(std::clamp(j, 0, N - 1)) * static_cast<size_t>(N) + i];
       for (int j = 0; j < N; j++) {
-        in[static_cast<size_t>(j) * static_cast<size_t>(N) + static_cast<size_t>(i)] = sum / (2 * R + 1);
-        sum += tmp[static_cast<size_t>(std::min(N - 1, j + R + 1)) * static_cast<size_t>(N) + static_cast<size_t>(i)] - tmp[static_cast<size_t>(std::max(0, j - R)) * static_cast<size_t>(N) + static_cast<size_t>(i)];
+        in[static_cast<size_t>(j) * static_cast<size_t>(N) + i] = sum / (2 * R + 1);
+        sum += tmp[static_cast<size_t>(std::min(N - 1, j + R + 1)) * static_cast<size_t>(N) + i] - tmp[static_cast<size_t>(std::max(0, j - R)) * static_cast<size_t>(N) + i];
       }
-    }
+    }, 32);
   }
   std::vector<uint8_t> bytes(in.size());
-  for (size_t i = 0; i < in.size(); i++) bytes[i] = static_cast<uint8_t>(std::clamp(in[i], 0.0f, 1.0f) * 255.0f + 0.5f);
+  parallelFor(in.size(), [&](size_t i) {
+    bytes[i] = static_cast<uint8_t>(std::clamp(in[i], 0.0f, 1.0f) * 255.0f + 0.5f);
+  }, 4096);
   if (!aoTex_ || aoTex_->width != N) {
     aoTex_ = dataTexture(std::move(bytes), N, N, PixelFormat::Red);
     aoTex_->magFilter = Filter::Linear;

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -10,6 +11,7 @@
 #include <numeric>
 #include <unordered_set>
 
+#include "core/threadpool.h"
 #include "engine/gltf.h"
 #include "platform/json.h"
 #include "render/props.h"
@@ -1476,6 +1478,7 @@ LandmarkRenderer::LandmarkRenderer() {
 LandmarkRenderer::~LandmarkRenderer() {
   *alive_ = false;
   if (maskState_) maskState_->boxes.clear();
+  cancelAllAsyncParses();
   pendingBodies_.clear();
   pendingInstalls_.clear();
   inflightUrls_.clear();
@@ -1547,6 +1550,7 @@ bool LandmarkRenderer::setManifestJson(const std::string& json, const std::strin
   manifestAsked_ = true;
   manifestGen_++;
   inflightFetches_ = 0;
+  cancelAllAsyncParses();
   pendingBodies_.clear();
   pendingInstalls_.clear();
   inflightUrls_.clear();
@@ -2197,18 +2201,78 @@ void LandmarkRenderer::evictTemplates() {
   }
 }
 
-std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::buildTemplateFromGlb(
-    const std::string& templateKey, const Bytes& bytes, const LandmarkBuildingDef& seedDef) {
-  if (auto existing = lookupTemplate(templateKey)) return existing;
+std::shared_ptr<LandmarkRenderer::PreparedGlb> LandmarkRenderer::prepareGlbCpu(const Bytes& bytes) {
   if (!gltf::isGlb(bytes)) return nullptr;
   auto model = std::make_shared<gltf::Model>();
   if (!gltf::parseGlb(bytes, *model)) return nullptr;
+
+  auto prepared = std::make_shared<PreparedGlb>();
+  prepared->model = model;
+  prepared->geos = gltf::buildGeometries(*model);
+
+  auto deckSurfFromName = [](const std::string& raw) -> int {
+    const std::string lo = lowerMatAscii(raw);
+    if (lo.find("asphalt") != std::string::npos || lo.find("tarmac") != std::string::npos) return 0;
+    if (lo.find("paving") != std::string::npos || lo.find("pflaster") != std::string::npos ||
+        lo.find("paver") != std::string::npos || lo.find("pav") != std::string::npos)
+      return 2;
+    if (lo.find("concrete") != std::string::npos || lo.find("beton") != std::string::npos) return 1;
+    return 1;
+  };
+  for (const gltf::Primitive& pr : model->prims) {
+    const size_t nv = pr.pos.size() / 3;
+    if (pr.drivableTag) {
+      int surf = 1;
+      if (pr.material >= 0 && static_cast<size_t>(pr.material) < model->materials.size()) {
+        surf = deckSurfFromName(model->materials[static_cast<size_t>(pr.material)].name);
+      }
+      for (size_t k = 0; k + 2 < pr.index.size(); k += 3) {
+        const uint32_t i0 = pr.index[k], i1 = pr.index[k + 1], i2 = pr.index[k + 2];
+        if (i0 >= nv || i1 >= nv || i2 >= nv) continue;
+        prepared->drivableTris.push_back(LandmarkDrivableTri{
+            pr.pos[i0 * 3], pr.pos[i0 * 3 + 1], pr.pos[i0 * 3 + 2],
+            pr.pos[i1 * 3], pr.pos[i1 * 3 + 1], pr.pos[i1 * 3 + 2],
+            pr.pos[i2 * 3], pr.pos[i2 * 3 + 1], pr.pos[i2 * 3 + 2],
+            surf,
+        });
+      }
+    }
+    if (pr.colliderTag && nv > 0) {
+      double x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18, z0 = 1e18, z1 = -1e18;
+      for (size_t i = 0; i < nv; i++) {
+        const double x = pr.pos[i * 3], y = pr.pos[i * 3 + 1], z = pr.pos[i * 3 + 2];
+        x0 = std::min(x0, x); x1 = std::max(x1, x);
+        y0 = std::min(y0, y); y1 = std::max(y1, y);
+        z0 = std::min(z0, z); z1 = std::max(z1, z);
+      }
+      LandmarkMaskBox cb;
+      cb.minX = x0; cb.maxX = x1; cb.minZ = z0; cb.maxZ = z1;
+      cb.hasY = true; cb.minY = y0; cb.maxY = y1;
+      if (cb.valid()) prepared->colliderBoxes.push_back(cb);
+    }
+  }
+  for (const gltf::Image& img : model->images) {
+    if (img.bytes.empty()) continue;
+    int w = 0, h = 0;
+    if (gltf::imageSize(img.bytes, w, h)) {
+      prepared->imageFallbackBytes += static_cast<size_t>(w) * static_cast<size_t>(h) * 4u * 4u / 3u;
+    }
+  }
+  return prepared;
+}
+
+std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::finalizeTemplateFromPrepared(
+    const std::string& templateKey, const std::shared_ptr<PreparedGlb>& prepared, const LandmarkBuildingDef& seedDef) {
+  if (auto existing = lookupTemplate(templateKey)) return existing;
+  if (!prepared || !prepared->model) return nullptr;
+  const std::shared_ptr<gltf::Model>& model = prepared->model;
 
   auto maps = std::make_shared<std::vector<TexturePtr>>(model->images.size());
   auto winInfoMats = std::make_shared<std::unordered_set<const Material*>>();
   const double buildingSeed = hashBuildingSeed(seedDef);
   ObjectPtr built = gltf::buildObject(
-      *model, makeLandmarkMaterialMaker(model, maps, sharedTextures_, uNight_, uSkyZenith_, uSkyHorizon_, buildingSeed, winInfoMats));
+      *model, prepared->geos,
+      makeLandmarkMaterialMaker(model, maps, sharedTextures_, uNight_, uSkyZenith_, uSkyHorizon_, buildingSeed, winInfoMats));
   if (!built) return nullptr;
 
   auto tmpl = std::make_shared<TemplateData>();
@@ -2253,63 +2317,116 @@ std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::buildTem
   protoRoot->updateMatrixWorld(true);
   tmpl->prototype = protoRoot;
   tmpl->lastUsedTick = ++templateClock_;
-
-  auto deckSurfFromName = [](const std::string& raw) -> int {
-    const std::string lo = lowerMatAscii(raw);
-    if (lo.find("asphalt") != std::string::npos || lo.find("tarmac") != std::string::npos) return 0;
-    if (lo.find("paving") != std::string::npos || lo.find("pflaster") != std::string::npos ||
-        lo.find("paver") != std::string::npos || lo.find("pav") != std::string::npos)
-      return 2;
-    if (lo.find("concrete") != std::string::npos || lo.find("beton") != std::string::npos) return 1;
-    return 1;
-  };
-  for (const gltf::Primitive& pr : model->prims) {
-    const size_t nv = pr.pos.size() / 3;
-    if (pr.drivableTag) {
-      int surf = 1;
-      if (pr.material >= 0 && static_cast<size_t>(pr.material) < model->materials.size()) {
-        surf = deckSurfFromName(model->materials[static_cast<size_t>(pr.material)].name);
-      }
-      for (size_t k = 0; k + 2 < pr.index.size(); k += 3) {
-        const uint32_t i0 = pr.index[k], i1 = pr.index[k + 1], i2 = pr.index[k + 2];
-        if (i0 >= nv || i1 >= nv || i2 >= nv) continue;
-        tmpl->drivableTris.push_back(LandmarkDrivableTri{
-            pr.pos[i0 * 3], pr.pos[i0 * 3 + 1], pr.pos[i0 * 3 + 2],
-            pr.pos[i1 * 3], pr.pos[i1 * 3 + 1], pr.pos[i1 * 3 + 2],
-            pr.pos[i2 * 3], pr.pos[i2 * 3 + 1], pr.pos[i2 * 3 + 2],
-            surf,
-        });
-      }
-    }
-    if (pr.colliderTag && nv > 0) {
-      double x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18, z0 = 1e18, z1 = -1e18;
-      for (size_t i = 0; i < nv; i++) {
-        const double x = pr.pos[i * 3], y = pr.pos[i * 3 + 1], z = pr.pos[i * 3 + 2];
-        x0 = std::min(x0, x); x1 = std::max(x1, x);
-        y0 = std::min(y0, y); y1 = std::max(y1, y);
-        z0 = std::min(z0, z); z1 = std::max(z1, z);
-      }
-      LandmarkMaskBox cb;
-      cb.minX = x0; cb.maxX = x1; cb.minZ = z0; cb.maxZ = z1;
-      cb.hasY = true; cb.minY = y0; cb.maxY = y1;
-      if (cb.valid()) tmpl->colliderBoxes.push_back(cb);
-    }
-  }
+  tmpl->drivableTris = prepared->drivableTris;
+  tmpl->colliderBoxes = prepared->colliderBoxes;
   tmpl->baseBytes = estimateLandmarkBytes(*tmpl->prototype, maps, *model);
-  if (maps && !maps->empty()) {
-    // Only count images when not covered by already-created PBR textures or sharedTexture cache.
-    for (const gltf::Image& img : model->images) {
-      if (img.bytes.empty()) continue;
-      int w = 0, h = 0;
-      if (gltf::imageSize(img.bytes, w, h)) {
-        tmpl->imageFallbackBytes += static_cast<size_t>(w) * static_cast<size_t>(h) * 4u * 4u / 3u;
-      }
-    }
-  }
+  if (maps && !maps->empty()) tmpl->imageFallbackBytes = prepared->imageFallbackBytes;
   templateCache_[templateKey] = tmpl;
   if (templateKey.rfind("tree:", 0) == 0 && persistentTemplates_.size() < 16) persistentTemplates_[templateKey] = tmpl;
   evictTemplates();
   return tmpl;
+}
+
+std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::buildTemplateFromGlb(
+    const std::string& templateKey, const Bytes& bytes, const LandmarkBuildingDef& seedDef) {
+  if (auto existing = lookupTemplate(templateKey)) return existing;
+  return finalizeTemplateFromPrepared(templateKey, prepareGlbCpu(bytes), seedDef);
+}
+
+void LandmarkRenderer::cancelAllAsyncParses() {
+  for (AsyncParseJob& job : asyncParses_) {
+    if (job.cancel) job.cancel->store(true, std::memory_order_release);
+  }
+  asyncParses_.clear();
+}
+
+void LandmarkRenderer::dispatchAsyncParses(double camX, double camZ, double rScale, double vx, double vz) {
+  if (!threadsAvailable()) return;
+  auto prioritized = [&](double px, double pz, double radius, bool isTree) {
+    return prefetchPriority(camX, camZ, px, pz, radius, rScale, vx, vz, isTree);
+  };
+  while (!pendingBodies_.empty() && asyncParses_.size() < MAX_ASYNC_PARSES) {
+    size_t best = pendingBodies_.size();
+    double bestScore = 1e30;
+    for (size_t k = 0; k < pendingBodies_.size(); k++) {
+      const PendingBody& pb = pendingBodies_[k];
+      const double sc = prioritized(pb.px, pb.pz, pb.radius, pb.isTree);
+      if (sc < bestScore) { bestScore = sc; best = k; }
+    }
+    if (best >= pendingBodies_.size()) break;
+    PendingBody pb = std::move(pendingBodies_[best]);
+    pendingBodies_.erase(pendingBodies_.begin() + static_cast<long>(best));
+    if (pb.gen != manifestGen_) continue;
+    std::vector<size_t> activeWaiters;
+    for (size_t wi : pb.waiters) {
+      if (wi >= buildings_.size()) continue;
+      BuildingSlot& slot = buildings_[wi];
+      if (slot.loaded || slot.failed) { slot.pendingParse = false; continue; }
+      const double d = std::hypot(slot.def.x - camX, slot.def.z - camZ);
+      const double effR = slot.def.radius * rScale;
+      if (d > effR * 1.5 && !inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz)) {
+        slot.pendingParse = false;
+        slot.loading = false;
+        continue;
+      }
+      activeWaiters.push_back(wi);
+    }
+    if (activeWaiters.empty()) continue;
+    const std::string tkey = canonicalTemplateKey(buildings_[activeWaiters.front()]);
+    // If the template is already cached, skip worker parsing and enqueue cheap clone installs directly.
+    if (auto existing = lookupTemplate(tkey)) {
+      for (size_t wi : activeWaiters) {
+        const BuildingSlot& slot = buildings_[wi];
+        PendingInstall pi;
+        pi.index = wi;
+        pi.gen = pb.gen;
+        pi.isTree = slot.isTree;
+        pi.px = slot.def.x;
+        pi.pz = slot.def.z;
+        pi.radius = slot.def.radius;
+        pi.tmpl = existing;
+        pendingInstalls_.push_back(std::move(pi));
+      }
+      continue;
+    }
+    // If the same template key is already being parsed off-thread, piggyback the waiters on it.
+    bool mergedAsync = false;
+    for (AsyncParseJob& job : asyncParses_) {
+      if (job.glbKey == tkey && job.gen == pb.gen) {
+        for (size_t wi : activeWaiters) {
+          if (std::find(job.waiters.begin(), job.waiters.end(), wi) == job.waiters.end()) job.waiters.push_back(wi);
+        }
+        mergedAsync = true;
+        break;
+      }
+    }
+    if (mergedAsync) continue;
+
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
+    auto promise = std::make_shared<std::promise<std::shared_ptr<PreparedGlb>>>();
+    AsyncParseJob job;
+    job.glbKey = tkey;
+    job.seedDef = buildings_[activeWaiters.front()].def;
+    job.waiters = std::move(activeWaiters);
+    job.gen = pb.gen;
+    job.isTree = pb.isTree;
+    job.px = pb.px;
+    job.pz = pb.pz;
+    job.radius = pb.radius;
+    job.cancel = cancel;
+    job.future = promise->get_future();
+    asyncParses_.push_back(std::move(job));
+    // Worker never captures `this`: cancellation and destruction are lock-free and race-free.
+    ThreadPool::get().submit([bytes = std::move(pb.bytes), cancel, promise]() mutable {
+      std::shared_ptr<PreparedGlb> out;
+      try {
+        if (!cancel->load(std::memory_order_acquire)) out = prepareGlbCpu(bytes);
+      } catch (...) {
+        out.reset();
+      }
+      promise->set_value(std::move(out));
+    });
+  }
 }
 
 bool LandmarkRenderer::installSlotFromTemplate(BuildingSlot& slot, const std::shared_ptr<const TemplateData>& tmpl) {
@@ -2374,6 +2491,16 @@ void LandmarkRenderer::cancelPendingSlot(size_t index) {
     w.erase(std::remove(w.begin(), w.end(), index), w.end());
     if (w.empty() && !it->tmpl) it = pendingBodies_.erase(it);
     else ++it;
+  }
+  for (auto it = asyncParses_.begin(); it != asyncParses_.end();) {
+    auto& w = it->waiters;
+    w.erase(std::remove(w.begin(), w.end(), index), w.end());
+    if (w.empty()) {
+      if (it->cancel) it->cancel->store(true, std::memory_order_release);
+      it = asyncParses_.erase(it);
+    } else {
+      ++it;
+    }
   }
   for (auto it = pendingInstalls_.begin(); it != pendingInstalls_.end();) {
     if (it->index == index) it = pendingInstalls_.erase(it);
@@ -2530,7 +2657,24 @@ void LandmarkRenderer::drainPendingStreaming(double camX, double camZ, TileManag
   (void)rScale;
   parsesThisFrame = 0;
   if (!budgeted) {
-    // Settle mode: drain everything synchronously, preserving offline QA behavior.
+    // Settle/QA mode: wait for any in-flight async parses and drain all pending queues synchronously.
+    for (AsyncParseJob& job : asyncParses_) {
+      std::shared_ptr<PreparedGlb> prepared;
+      if (job.future.valid()) {
+        job.future.wait();
+        try { prepared = job.future.get(); } catch (...) { prepared.reset(); }
+      }
+      if (job.gen != manifestGen_) continue;
+      auto tmpl = finalizeTemplateFromPrepared(job.glbKey, prepared, job.seedDef);
+      for (size_t wi : job.waiters) {
+        if (wi >= buildings_.size()) continue;
+        BuildingSlot& slot = buildings_[wi];
+        slot.pendingParse = false;
+        if (slot.loading || slot.loaded || slot.failed) continue;
+        if (!tmpl || !installSlotFromTemplate(slot, tmpl)) slot.failed = true;
+      }
+    }
+    asyncParses_.clear();
     for (auto& pb : pendingBodies_) {
       if (pb.gen != manifestGen_) continue;
       for (size_t wi : pb.waiters) {
@@ -2590,9 +2734,86 @@ void LandmarkRenderer::drainPendingStreaming(double camX, double camZ, TileManag
     clonesThisFrame++;
   }
 
-  // Raw GLB bodies awaiting parse: pick best priority slot, parse once into a shared template.
+  // Raw GLB bodies awaiting parse: parse off-thread on the ThreadPool and finalize ready results on the main thread.
   if (parseCooldownFrames_ > 0) parseCooldownFrames_--;
-  while (!pendingBodies_.empty()) {
+  if (threadsAvailable()) {
+    while (!asyncParses_.empty()) {
+      if (rawParses >= maxParsesPerFrame_) break;
+      if (parseCooldownFrames_ > 0) break;
+      if (plat::nowMs() - frameStartMs >= frameBudgetMs_) break;
+      // Pick the highest-priority background parse that has already finished.
+      size_t best = asyncParses_.size();
+      double bestScore = 1e30;
+      for (size_t k = 0; k < asyncParses_.size(); k++) {
+        AsyncParseJob& job = asyncParses_[k];
+        if (job.future.valid() && job.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+        const double sc = prioritized(job.px, job.pz, job.radius, job.isTree);
+        if (sc < bestScore) { bestScore = sc; best = k; }
+      }
+      if (best >= asyncParses_.size()) break;
+      AsyncParseJob job = std::move(asyncParses_[best]);
+      asyncParses_.erase(asyncParses_.begin() + static_cast<long>(best));
+      std::shared_ptr<PreparedGlb> prepared;
+      if (job.future.valid()) {
+        try { prepared = job.future.get(); } catch (...) { prepared.reset(); }
+      }
+      if (job.gen != manifestGen_) continue;
+      std::vector<size_t> activeWaiters;
+      for (size_t wi : job.waiters) {
+        if (wi >= buildings_.size()) continue;
+        BuildingSlot& slot = buildings_[wi];
+        if (slot.loaded || slot.failed) { slot.pendingParse = false; continue; }
+        const double d = std::hypot(slot.def.x - camX, slot.def.z - camZ);
+        const double effR = slot.def.radius * rScale;
+        if (d > effR * 1.5 && !inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz)) {
+          slot.pendingParse = false;
+          slot.loading = false;
+          continue;
+        }
+        activeWaiters.push_back(wi);
+      }
+      if (activeWaiters.empty()) continue;
+      const double t0 = plat::nowMs();
+      const std::string tkey = canonicalTemplateKey(buildings_[activeWaiters.front()]);
+      auto tmpl = lookupTemplate(tkey);
+      if (!tmpl) tmpl = finalizeTemplateFromPrepared(tkey, prepared, buildings_[activeWaiters.front()].def);
+      const double parseMs = plat::nowMs() - t0;
+      spentMs += parseMs;
+      rawParses++;
+      if (parseMs > frameBudgetMs_) {
+        const double overFrames = std::ceil(parseMs / std::max(0.5, frameBudgetMs_));
+        parseCooldownFrames_ = std::max(parseCooldownFrames_, static_cast<size_t>(std::clamp(overFrames, 1.0, 24.0)));
+      }
+      if (!tmpl) {
+        for (size_t wi : activeWaiters) {
+          buildings_[wi].pendingParse = false;
+          buildings_[wi].failed = true;
+        }
+        continue;
+      }
+      bool firstInstalled = false;
+      for (size_t wi : activeWaiters) {
+        BuildingSlot& slot = buildings_[wi];
+        if (slot.loaded || slot.failed) { slot.pendingParse = false; continue; }
+        if (!firstInstalled) {
+          if (!installSlotFromTemplate(slot, tmpl)) slot.failed = true;
+          firstInstalled = true;
+          slot.pendingParse = false;
+        } else {
+          PendingInstall pi;
+          pi.index = wi;
+          pi.gen = job.gen;
+          pi.isTree = slot.isTree;
+          pi.px = slot.def.x;
+          pi.pz = slot.def.z;
+          pi.radius = slot.def.radius;
+          pi.tmpl = tmpl;
+          pendingInstalls_.push_back(std::move(pi));
+        }
+      }
+    }
+    dispatchAsyncParses(camX, camZ, rScale, vx, vz);
+  } else while (!pendingBodies_.empty()) {
     if (rawParses >= maxParsesPerFrame_) break;
     if (parseCooldownFrames_ > 0) break;
     if (plat::nowMs() - frameStartMs >= frameBudgetMs_) break;
@@ -4251,9 +4472,15 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
         if (wi < buildings_.size()) buildings_[wi].pendingParse = false;
       }
     }
+    for (AsyncParseJob& job : asyncParses_) {
+      for (size_t wi : job.waiters) {
+        if (wi < buildings_.size()) buildings_[wi].pendingParse = false;
+      }
+    }
     for (PendingInstall& pi : pendingInstalls_) {
       if (pi.index < buildings_.size()) buildings_[pi.index].pendingParse = false;
     }
+    cancelAllAsyncParses();
     pendingBodies_.clear();
     pendingInstalls_.clear();
     if (lastActive_ || !maskedTiles_.empty() || !maskState_->boxes.empty() || !maskState_->signBoxes.empty()) {
@@ -4346,7 +4573,7 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
     for (const PendingInstall& pi : pendingInstalls_)
       if (!pi.isTree) nonTreeInstalls++;
     return inflightFetches_ >= MAX_CONCURRENT_FETCHES ||
-           pendingBodies_.size() >= MAX_PENDING_BODIES ||
+           (pendingBodies_.size() + asyncParses_.size()) >= MAX_PENDING_BODIES ||
            nonTreeInstalls >= MAX_PENDING_INSTALLS;
   };
   if (!toLoad.empty() && !queueLimitReached()) {
@@ -4405,14 +4632,26 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
       // Also piggyback on an already-downloaded PendingBody for the same GLB path (e.g. native
       // synchronous local fetch or previous frame's queued body) to avoid duplicate parses.
       bool mergedPending = false;
+      const std::string wantKey = canonicalTemplateKey(slot);
       for (PendingBody& pb : pendingBodies_) {
-        if (pb.glbKey != canonicalTemplateKey(slot) || pb.gen != manifestGen_) continue;
+        if (pb.glbKey != wantKey || pb.gen != manifestGen_) continue;
         if (std::find(pb.waiters.begin(), pb.waiters.end(), c.index) == pb.waiters.end()) {
           pb.waiters.push_back(c.index);
           slot.pendingParse = true;
         }
         mergedPending = true;
         break;
+      }
+      if (!mergedPending) {
+        for (AsyncParseJob& job : asyncParses_) {
+          if (job.glbKey != wantKey || job.gen != manifestGen_) continue;
+          if (std::find(job.waiters.begin(), job.waiters.end(), c.index) == job.waiters.end()) {
+            job.waiters.push_back(c.index);
+            slot.pendingParse = true;
+          }
+          mergedPending = true;
+          break;
+        }
       }
       if (mergedPending) continue;
 
@@ -4444,6 +4683,10 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
       // Re-sample totals in case native local fetch completed synchronously.
       std::tie(loadedCount, loadedBytes) = countLoaded();
     }
+  }
+  // Kick off background parses for newly fetched bodies so they are ready by the next frame.
+  if (effBudgeted && threadsAvailable() && !pendingBodies_.empty()) {
+    dispatchAsyncParses(camX, camZ, rScale, vx, vz);
   }
 
   // Newly installed/parsed slots from drainPendingStreaming need placement & masking immediately
@@ -4615,6 +4858,7 @@ void LandmarkRenderer::onTile(TileManager& tiles, const std::string& key, bool l
 void LandmarkRenderer::clear(TileManager* tiles) {
   manifestGen_++;
   inflightFetches_ = 0;
+  cancelAllAsyncParses();
   pendingBodies_.clear();
   pendingInstalls_.clear();
   inflightUrls_.clear();
@@ -4664,8 +4908,8 @@ LandmarkRenderer::Stats LandmarkRenderer::stats() const {
   st.manifestBuildings = buildingDefs_.size();
   st.manifestDecals = decalDefs_.size();
   st.inflightFetches = static_cast<size_t>(std::max(0, inflightFetches_)) +
-                       pendingBodies_.size() + pendingInstalls_.size();
-  st.pendingParses = pendingBodies_.size() + pendingInstalls_.size();
+                       pendingBodies_.size() + asyncParses_.size() + pendingInstalls_.size();
+  st.pendingParses = pendingBodies_.size() + asyncParses_.size() + pendingInstalls_.size();
   st.parsesThisFrame = parsesThisFrame_;
   st.maskedTiles = maskedTiles_.size();
   for (const BuildingSlot& s : buildings_) {

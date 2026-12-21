@@ -72,6 +72,51 @@
           say('This browser has no WebAssembly. / Dieser Browser kann kein WebAssembly.', '');
           return;
         }
+        var engineScriptLoaded = false;
+        var loadEngineScript = function () {
+          if (engineScriptLoaded) return;
+          engineScriptLoaded = true;
+          var s = document.createElement('script');
+          s.id = 'fahrsim-script';
+          s.async = true;
+          s.src = 'fahrsim.js';
+          document.body.appendChild(s);
+        };
+        // Register the COI/COEP service worker so SharedArrayBuffer (WASM pthreads) is available.
+        var waitingForCoiReload = false;
+        if (window.crossOriginIsolated) {
+          try { sessionStorage.removeItem('fs_coi_reloaded'); } catch (_) {}
+        } else if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+          var alreadyReloaded = false;
+          try { alreadyReloaded = sessionStorage.getItem('fs_coi_reloaded') === '1'; } catch (_) {}
+          if (!alreadyReloaded) {
+            waitingForCoiReload = true;
+            var fallbackTimer = window.setTimeout(function () {
+              loadEngineScript();
+            }, 1500);
+            var triggerReload = function () {
+              try { sessionStorage.setItem('fs_coi_reloaded', '1'); } catch (_) {}
+              window.clearTimeout(fallbackTimer);
+              location.reload();
+            };
+            navigator.serviceWorker.register('sw.js').then(function (reg) {
+              if (navigator.serviceWorker.controller) {
+                triggerReload();
+                return reg;
+              }
+              var once = false;
+              navigator.serviceWorker.addEventListener('controllerchange', function () {
+                if (once) return;
+                once = true;
+                triggerReload();
+              });
+              return reg;
+            }).catch(function () {
+              window.clearTimeout(fallbackTimer);
+              loadEngineScript();
+            });
+          }
+        }
         setProgress(0.04);
         say('Loading runtime script (fahrsim.js)…', 'Stage 1/2 · Connecting · 0.0 s');
         var scriptTimer = window.setInterval(function () {
@@ -205,8 +250,8 @@
         window.addEventListener('error', function (e) {
           if (!window.__fs.ready && document.getElementById('boot')) say('Error: ' + (e.message || e), elapsedStr());
         });
+        if (!waitingForCoiReload) loadEngineScript();
       })();
     </script>
-    <script id="fahrsim-script" async src="fahrsim.js"></script>
   </body>
 </html>

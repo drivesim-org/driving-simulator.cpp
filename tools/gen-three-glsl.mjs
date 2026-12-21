@@ -90,6 +90,6 @@ const int LIB_COUNT = ${LIBS.length};
 
 }  // namespace fs::three
 `;
-const target = join(here, '../src/engine/three_glsl.cpp');
+const target = join(here, '../external/progressive-engine/src/engine/three_glsl.cpp');
 writeFileSync(target, out);
 console.log(`three.js ${version}: ${names.length} chunks, ${LIBS.length} shaders, ${out.length} bytes → ${target}`);

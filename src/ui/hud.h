@@ -360,6 +360,8 @@ class Hud {
   void showPanel(const dom::El& node);
 
   bool menuOpen() const { return static_cast<bool>(overlay); }
+  /** True when a non-transparent modal menu (Settings, What's New, Pause, Blog, etc.) covers the 3D view. */
+  bool opaqueOverlayOpen() const { return overlay && overlay.isConnected() && !overlay.hasClass("clear") && !loadingActive(); }
 
   void showLoading(const std::string& text);
 

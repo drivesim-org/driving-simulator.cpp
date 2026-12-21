@@ -9,6 +9,7 @@
 #include <fstream>
 
 #include "core/js.h"
+#include "core/threadpool.h"
 #include "platform/canvas.h"
 #include "platform/plat.h"
 #include "render/assetmodels.h"
@@ -24,13 +25,12 @@ namespace fs {
 
 namespace {
 
-/** The bytes of a tile (gunzipped where the server did not do it for us). */
+/** Fetches raw tile bytes (gzip decompression runs on the ThreadPool worker during tile build). */
 Task<Bytes> fetchTile(std::function<Task<plat::Response>(std::string)> fetch, std::string url, double timeoutMs) {
   // (from a map stored in this browser, if one is in use: world/mappack)
   // (the port's, 2.1.3: one that does not answer is given up after a while – and asked for again, as one that failed)
   plat::Response res = co_await plat::within(fetch ? fetch(url) : plat::fetch(url), timeoutMs);
   if (!res.ok()) throw std::runtime_error(url + ": HTTP " + std::to_string(res.status));
-  if (plat::isGzip(res.body)) co_return plat::gunzip(res.body);
   co_return std::move(res.body);
 }
 
@@ -514,7 +514,17 @@ TileManager::TileManager(const TileGrid& grid, const std::string& baseUrl, const
   group->name = "tiles";
 }
 
+TileManager::~TileManager() {
+  shuttingDown_ = true;
+  for (AsyncTileJob& job : asyncTileJobs_) {
+    if (job.future.valid()) job.future.wait();
+  }
+  asyncTileJobs_.clear();
+  *alive_ = false;
+}
+
 void TileManager::setMaterialHook(std::function<void(Material&, TileMaterialKind)> hook) {
+  std::unique_lock<std::shared_mutex> cfgLock(configMutex_);
   materialHook_ = std::move(hook);
   materialHook_(*groundMat_, TileMaterialKind::Ground);
   materialHook_(*paintMat_, TileMaterialKind::Paint);
@@ -526,6 +536,7 @@ void TileManager::setMaterialHook(std::function<void(Material&, TileMaterialKind
 }
 
 void TileManager::setFacades(bool on) {
+  std::unique_lock<std::shared_mutex> cfgLock(configMutex_);
   if (on == facades_) return;
   facades_ = on;
   const MaterialPtr& mat = on ? bldgMat_ : plainMat_;
@@ -540,6 +551,7 @@ void TileManager::setFacades(bool on) {
 }
 
 void TileManager::setPrimitive(bool on) {
+  std::unique_lock<std::shared_mutex> cfgLock(configMutex_);
   if (on == primitive_) return;
   primitive_ = on;
   for (auto& [key, tile] : tiles) {
@@ -741,25 +753,26 @@ bool TileManager::mayLoad(const std::string& key) {
 
 bool TileManager::buildFetchedTile(const std::string& key, const Bytes& buf) {
   try {
-    failed_.erase(key);
-    UnpackedTile unpacked = unpackTile(buf);
+    UnpackedTile unpacked = unpackTile(plat::isGzip(buf) ? plat::gunzip(buf) : buf);
     std::unique_ptr<LoadedTile::Base> base;
-    if (patchTile) {
-      base = std::make_unique<LoadedTile::Base>();
-      base->signs = unpacked.header.signs;
-      base->objects = unpacked.header.objects;
-      if (const SectionArray* trees = unpacked.get("trees")) base->trees = trees->f32;
-      base->cars = unpacked.parkedCars();
-      patchTile(unpacked);
+    {
+      std::lock_guard<std::mutex> pl(patchMutex_);
+      if (patchTile) {
+        base = std::make_unique<LoadedTile::Base>();
+        base->signs = unpacked.header.signs;
+        base->objects = unpacked.header.objects;
+        if (const SectionArray* trees = unpacked.get("trees")) base->trees = trees->f32;
+        base->cars = unpacked.parkedCars();
+        patchTile(unpacked);
+      }
     }
-    std::unique_ptr<LoadedTile> tile = build(key, std::move(unpacked));
+    std::unique_ptr<LoadedTile> tile;
+    {
+      std::shared_lock<std::shared_mutex> cfgLock(configMutex_);
+      tile = build(key, std::move(unpacked));
+    }
     tile->base = std::move(base);
-    tile->ownParts = tile->group->children.size();
-    LoadedTile& t = *tile;
-    tiles[key] = std::move(tile);
-    forgetLast();
-    group->add(t.group);
-    for (const TileListener& l : listeners_) l(t, true);
+    finishBuiltTile(key, std::move(tile));
     return true;
   } catch (const std::exception& err) {
     plat::warn("tile failed " + key + " " + err.what());
@@ -770,10 +783,96 @@ bool TileManager::buildFetchedTile(const std::string& key, const Bytes& buf) {
   }
 }
 
+void TileManager::finishBuiltTile(const std::string& key, std::unique_ptr<LoadedTile> tile) {
+  failed_.erase(key);
+  // Main-thread post steps that touch shared material/asset state (the material hook, skins,
+  // 2D footprints and measured facade details) and the scene graph installation.
+  if (tile->terrainMaterial && materialHook_) materialHook_(*tile->terrainMaterial, TileMaterialKind::Terrain);
+  addSkins(*tile->group, tile->data);
+  if (primitive_) addBuilding2D(*tile);
+  else if (facades_) addDetail(*tile);
+  tile->ownParts = tile->group->children.size();
+  LoadedTile& t = *tile;
+  tiles[key] = std::move(tile);
+  forgetLast();
+  group->add(t.group);
+  for (const TileListener& l : listeners_) l(t, true);
+}
+
+void TileManager::startAsyncTileBuild(const std::string& key, Bytes buf) {
+  auto promise = std::make_shared<std::promise<std::unique_ptr<LoadedTile>>>();
+  auto error = std::make_shared<std::string>();
+  asyncTileJobs_.push_back(AsyncTileJob{key, promise->get_future(), error});
+  ThreadPool::get().submit([this, key, buf = std::move(buf), promise, error]() mutable {
+    std::unique_ptr<LoadedTile> tile;
+    try {
+      if (!shuttingDown_.load()) {
+        if (plat::isGzip(buf)) buf = plat::gunzip(buf);
+        UnpackedTile unpacked = unpackTile(std::move(buf));
+        std::unique_ptr<LoadedTile::Base> base;
+        {
+          std::lock_guard<std::mutex> pl(patchMutex_);
+          if (patchTile && !shuttingDown_.load()) {
+            base = std::make_unique<LoadedTile::Base>();
+            base->signs = unpacked.header.signs;
+            base->objects = unpacked.header.objects;
+            if (const SectionArray* trees = unpacked.get("trees")) base->trees = trees->f32;
+            base->cars = unpacked.parkedCars();
+            patchTile(unpacked);
+          }
+        }
+        if (!shuttingDown_.load()) {
+          {
+            std::shared_lock<std::shared_mutex> cfgLock(configMutex_);
+            tile = build(key, std::move(unpacked));
+          }
+          if (tile) tile->base = std::move(base);
+        }
+      }
+    } catch (const std::exception& err) {
+      if (error) *error = err.what();
+      tile.reset();
+    }
+    promise->set_value(std::move(tile));
+  });
+}
+
+void TileManager::pollAsyncTiles(bool waitAll) {
+  size_t installed = 0;
+  for (size_t i = 0; i < asyncTileJobs_.size();) {
+    if (!waitAll && interactiveBudget_ && installed > 0) break;
+    if (waitAll) {
+      if (asyncTileJobs_[i].future.valid()) asyncTileJobs_[i].future.wait();
+    } else if (asyncTileJobs_[i].future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      ++i;
+      continue;
+    }
+    AsyncTileJob job = std::move(asyncTileJobs_[i]);
+    asyncTileJobs_.erase(asyncTileJobs_.begin() + static_cast<long>(i));
+    installed++;
+    std::unique_ptr<LoadedTile> tile;
+    try {
+      tile = job.future.get();
+    } catch (...) {
+      tile.reset();
+    }
+    loading_.erase(job.key);
+    if (tile) {
+      finishBuiltTile(job.key, std::move(tile));
+    } else if (!shuttingDown_.load()) {
+      const std::string why = job.error ? *job.error : std::string("build failed");
+      plat::warn("tile failed " + job.key + " " + why);
+      Failed& f = failed_[job.key];
+      f.n++;
+      f.at = plat::nowMs();
+    }
+  }
+}
+
 void TileManager::drainPendingTiles() {
-  if (pendingTiles_.empty()) return;
   if (!interactiveBudget_) {
-    // Settle/QA mode: complete every fetched tile immediately (preserves existing settle behavior).
+    // Settle/QA mode: wait for any in-flight worker builds and drain pending tiles immediately.
+    pollAsyncTiles(true);
     while (!pendingTiles_.empty()) {
       PendingTile pt = std::move(pendingTiles_.front());
       pendingTiles_.erase(pendingTiles_.begin());
@@ -782,8 +881,15 @@ void TileManager::drainPendingTiles() {
     }
     return;
   }
-  // Interactive driving: unpack/build at most one fetched tile per update call so multiple
-  // tile responses completing together never stall one frame with synchronous mesh/prop work.
+  pollAsyncTiles(false);
+  if (pendingTiles_.empty()) return;
+  while (!pendingTiles_.empty() && threadsAvailable() && asyncTileJobs_.size() < MAX_ASYNC_TILE_BUILDS) {
+    PendingTile pt = std::move(pendingTiles_.front());
+    pendingTiles_.erase(pendingTiles_.begin());
+    startAsyncTileBuild(pt.key, std::move(pt.bytes));
+  }
+  if (pendingTiles_.empty() || threadsAvailable()) return;
+  // Single-threaded fallback: unpack and build at most one tile per update call.
   PendingTile pt = std::move(pendingTiles_.front());
   pendingTiles_.erase(pendingTiles_.begin());
   buildFetchedTile(pt.key, pt.bytes);
@@ -793,22 +899,25 @@ void TileManager::drainPendingTiles() {
 Task<void> TileManager::load(std::string key) {
   loading_.insert(key);
   std::shared_ptr<bool> alive = alive_;
-  bool ok = false;
   Bytes buf;
   try {
     buf = co_await fetchTile(fetch, baseUrl_ + "tiles/" + key + ".fsb" + query_, fetchTimeoutMs);
-    ok = true;
   } catch (const std::exception& err) {
     if (*alive) {
       plat::warn("tile failed " + key + " " + err.what());
       Failed& f = failed_[key];
       f.n++;
       f.at = plat::nowMs();
+      loading_.erase(key);
     }
-    loading_.erase(key);
     co_return;
   }
   if (!*alive) co_return;
+  if (interactiveBudget_ && threadsAvailable() && asyncTileJobs_.size() < MAX_ASYNC_TILE_BUILDS) {
+    // Live play with the ThreadPool: unpack, patch, decode and mesh the tile off the main thread.
+    startAsyncTileBuild(key, std::move(buf));
+    co_return;
+  }
   if (interactiveBudget_) {
     // Never unpack/build a tile synchronously inside the fetch completion callback in live play.
     pendingTiles_.push_back(PendingTile{std::move(key), std::move(buf)});
@@ -947,7 +1056,6 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   coverTex->generateMipmaps = true;
   coverTex->needsUpdate();
   MaterialPtr terrainMat = makeTerrainMaterial(coverTex);
-  if (materialHook_) materialHook_(*terrainMat, TileMaterialKind::Terrain);
   auto lod = make<LOD>();
   const std::vector<int> strides = (n - 1) % 4 == 0 ? std::vector<int>{1, 2, 4} : std::vector<int>{1};
   const double dists[3] = {0, 650, 1150};
@@ -1254,8 +1362,6 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
     bldg->receiveShadow = true;
     if (primitive_) bldg->visible = false;
   }
-  addSkins(*group, data);
-
   group->matrixAutoUpdate = false;
   auto tile = std::make_unique<LoadedTile>();
   tile->key = key;
@@ -1264,8 +1370,7 @@ std::unique_ptr<LoadedTile> TileManager::build(const std::string& key, UnpackedT
   tile->heights = std::move(heights);
   tile->cover = std::move(cov);
   tile->data = std::move(data);
-  if (primitive_) addBuilding2D(*tile);
-  else if (facades_) addDetail(*tile);
+  tile->terrainMaterial = terrainMat;
   return tile;
 }
 

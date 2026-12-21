@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 let lib = null;
 globalThis.addToLibrary = (o) => { lib = o; };
-const src = readFileSync(join(ROOT, 'src/platform/web/library_movie.js'), 'utf8');
+const src = readFileSync(join(ROOT, 'external/progressive-engine/src/platform/web/library_movie.js'), 'utf8');
 globalThis.FSMOVIE = null;
 new Function(src)();
 globalThis.FSMOVIE = lib.$FSMOVIE;

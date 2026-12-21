@@ -9,8 +9,12 @@
  */
 #pragma once
 
+#include <atomic>
 #include <functional>
+#include <future>
 #include <memory>
+#include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -38,6 +42,8 @@ struct LoadedTile {
    * bldg: those are the attributes of the meshes named so in `group`)
    */
   UnpackedTile data;
+  /** the terrain's material (its hook runs on the main thread when the tile is installed) */
+  MaterialPtr terrainMaterial;
   /** the measured details of its walls (render/facadedetail): not built (yet) while `detailBuilt` is false */
   std::shared_ptr<Group> detail;
   bool detailBuilt = false;
@@ -160,7 +166,7 @@ class TileManager {
   void setFacades(bool on);
   void onTile(TileListener l) { listeners_.push_back(std::move(l)); }
   /** True when every tile wanted for the current position has arrived. */
-  bool settled() const { return loading_.empty() && wantCount_ == 0 && pendingTiles_.empty(); }
+  bool settled() const { return loading_.empty() && wantCount_ == 0 && pendingTiles_.empty() && asyncTileJobs_.empty(); }
   /** Interactive driving: defer fetched tile unpack/mesh build to update() (max 1 tile per frame). */
   void setInteractiveBudget(bool on) { interactiveBudget_ = on; }
   bool interactiveBudget() const { return interactiveBudget_; }
@@ -314,6 +320,23 @@ class TileManager {
   bool interactiveBudget_ = false;
   bool buildFetchedTile(const std::string& key, const Bytes& buf);
   void drainPendingTiles();
+  // --- Multithreading: tiles are unpacked, patched and meshed on the ThreadPool; only the
+  // --- scene-graph finishing (materials hook, skins, details) and installation happen on the main thread.
+  struct AsyncTileJob {
+    std::string key;
+    std::future<std::unique_ptr<LoadedTile>> future;
+    std::shared_ptr<std::string> error;
+  };
+  std::vector<AsyncTileJob> asyncTileJobs_;
+  /** serializes patchTile() calls between worker builds and main-thread retile/remask */
+  std::mutex patchMutex_;
+  std::atomic<bool> shuttingDown_{false};
+  /** guards the material/hook/facade/primitive configuration read by worker builds */
+  mutable std::shared_mutex configMutex_;
+  void startAsyncTileBuild(const std::string& key, Bytes buf);
+  void pollAsyncTiles(bool waitAll = false);
+  void finishBuiltTile(const std::string& key, std::unique_ptr<LoadedTile> tile);
+  static constexpr size_t MAX_ASYNC_TILE_BUILDS = 2;
   /** tiles that could not be fetched: how often it was tried, and when last (they are asked for again a few times) */
   struct Failed {
     int n = 0;
@@ -361,7 +384,7 @@ class TileManager {
   bool primitive() const { return primitive_; }
   /** 2.4 (N6): the material of the walls' details (the editor's buildings made anew are drawn with it too) */
   const MaterialPtr& detailMaterial() const { return detailMat_; }
-  ~TileManager() { *alive_ = false; }
+  ~TileManager();
 };
 
 }  // namespace fs

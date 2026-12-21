@@ -5,6 +5,7 @@
  * foliage alpha-test shadow discipline, and CMake WASM memory ceilings.
  */
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "engine/engine.h"
@@ -265,15 +267,25 @@ int main() {
     lr.setInteractive(true);
     lr.setMaxParsesPerFrame(1);
     lr.setFrameBudgetMs(1000.0);
+    auto stepLandmarkInstall = [&](LandmarkRenderer& r, double vx) {
+      const size_t before = r.stats().loadedBuildings + r.stats().loadedTrees;
+      for (int tries = 0; tries < 200; tries++) {
+        r.update(250.0, 250.0, tiles, true, 1.0, vx, 0.0, true);
+        const size_t after = r.stats().loadedBuildings + r.stats().loadedTrees;
+        CHECK(after <= before + 1, "interactive frame installs at most 1 building (before=%zu after=%zu)", before, after);
+        if (after > before) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+    };
     lr.update(250.0, 250.0, tiles, true, 1.0, 20.0, 0.0, true);
     CHECK(lr.stats().pendingParses == 5, "all 5 requested slots queued as raw bodies (got %zu)", lr.stats().pendingParses);
     // One parse/install per frame; ahead landmarks (lower corridor score) must come out first.
-    for (int i = 0; i < 4; i++) lr.update(250.0, 250.0, tiles, true, 1.0, 20.0, 0.0, true);
+    for (int i = 0; i < 4; i++) stepLandmarkInstall(lr, 20.0);
     CHECK(lr.isBuildingReady("ahead_0") && lr.isBuildingReady("ahead_1") &&
               lr.isBuildingReady("ahead_2") && lr.isBuildingReady("ahead_3"),
           "four ahead landmarks parsed & installed first");
     CHECK(!lr.isBuildingReady("behind_0"), "behind landmark deferred until ahead landmarks finish");
-    lr.update(250.0, 250.0, tiles, true, 1.0, 20.0, 0.0, true);
+    stepLandmarkInstall(lr, 20.0);
     CHECK(lr.isBuildingReady("behind_0"), "behind landmark installed on next budgeted frame");
 
     // Interactive budget caps installs to 1/frame while settle mode loads all in one frame.
@@ -286,10 +298,10 @@ int main() {
     CHECK(lrI.stats().loadedBuildings == 0 && lrI.stats().pendingParses == 5,
           "interactive fetch completion queues raw bytes without synchronous parsing (loaded=%zu pending=%zu)",
           lrI.stats().loadedBuildings, lrI.stats().pendingParses);
-    lrI.update(250.0, 250.0, tiles, true, 1.0, 20.0, 0.0, true);
+    stepLandmarkInstall(lrI, 20.0);
     CHECK(lrI.stats().loadedBuildings == 1 && lrI.stats().parsesThisFrame == 1,
           "interactive frame installs at most 1 GLB (got %zu)", lrI.stats().loadedBuildings);
-    lrI.update(250.0, 250.0, tiles, true, 1.0, 20.0, 0.0, true);
+    stepLandmarkInstall(lrI, 20.0);
     CHECK(lrI.stats().loadedBuildings == 2, "next interactive frame installs second GLB (got %zu)", lrI.stats().loadedBuildings);
 
     LandmarkRenderer lrS;
@@ -321,7 +333,7 @@ int main() {
     lrMove.setFrameBudgetMs(1000.0);
     lrMove.update(250.0, 250.0, tiles, true, 1.0, 20.0, 0.0, true);
     CHECK(lrMove.stats().pendingParses == 1, "moving vehicle prefetches 150 m ahead into pending queue (got %zu)", lrMove.stats().pendingParses);
-    lrMove.update(250.0, 250.0, tiles, true, 1.0, 20.0, 0.0, true);
+    stepLandmarkInstall(lrMove, 20.0);
     CHECK(lrMove.isBuildingReady("far_ahead"), "prefetched landmark parsed and placed ahead of vehicle");
   }
 
@@ -347,7 +359,10 @@ int main() {
     lr.setFrameBudgetMs(1000.0);
     lr.update(250.0, 250.0, tiles, true, 1.0);
     CHECK(lr.stats().pendingParses == 1, "three shared-URL trees dedup into one fetch/parse body (got %zu)", lr.stats().pendingParses);
-    for (int i = 0; i < 4; i++) lr.update(250.0, 250.0, tiles, true, 1.0);
+    for (int i = 0; i < 200 && (lr.stats().loadedTrees < 3 || lr.stats().pendingParses > 0); i++) {
+      lr.update(250.0, 250.0, tiles, true, 1.0);
+      if (lr.stats().loadedTrees < 3 || lr.stats().pendingParses > 0) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
     CHECK(lr.stats().loadedTrees == 3 && lr.stats().pendingParses == 0,
           "all three shared trees installed across frames (trees=%zu pending=%zu)", lr.stats().loadedTrees, lr.stats().pendingParses);
     std::vector<GeometryPtr> geos;
@@ -472,9 +487,19 @@ int main() {
     ptrI->update(h.cx, h.cz);
     // Both tile fetches completed synchronously, but interactive mode must NOT build them in the fetch callback.
     CHECK(ptrI->tiles.empty(), "interactive TileManager defers unpack/build out of fetch callback");
-    ptrI->update(h.cx, h.cz);
+    auto stepTileInstall = [&]() {
+      const size_t before = ptrI->tiles.size();
+      for (int tries = 0; tries < 200; tries++) {
+        ptrI->update(h.cx, h.cz);
+        const size_t after = ptrI->tiles.size();
+        CHECK(after <= before + 1, "interactive TileManager installs at most one tile per update (before=%zu after=%zu)", before, after);
+        if (after > before) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+    };
+    stepTileInstall();
     CHECK(ptrI->tiles.size() == 1, "interactive TileManager builds at most one tile per update (got %zu)", ptrI->tiles.size());
-    ptrI->update(h.cx, h.cz);
+    stepTileInstall();
     CHECK(ptrI->tiles.size() == 2, "second tile built on the next update (got %zu)", ptrI->tiles.size());
     CHECK(ptrI->settled(), "TileManager settles after pending builds drain");
 

@@ -20,7 +20,7 @@ FPV_BINARY_SRC = REPO / "build" / "baunatal_fpv_drone_tour"
 MAP_SRC = Path("/home/user/.cache/drivesim-map")
 ASSETS_SRC = Path("/home/user/Documents/driving-simulator.blend/docs/game_assets")
 WEB_SRC = REPO / "web"
-FONTS_SRC = REPO / "third_party" / "fonts"
+FONTS_SRC = REPO / "external" / "progressive-engine" / "third_party" / "fonts"
 FFMPEG_SRC = Path("/home/user/.local/bin/ffmpeg")
 OUT_DEFAULT = Path("/home/user/baunatal_offline_nvidia_tour")
 

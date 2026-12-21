@@ -43,6 +43,8 @@ jobs:
       mapkey: ${{ steps.key.outputs.mapkey }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: The map's version (the cache key)
         id: key
         run: echo "mapkey=realmap-$(tools/ci/fetch-map.sh key)" | tee -a "$GITHUB_OUTPUT"
@@ -83,6 +85,8 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - run: echo "MAP_DIR=$HOME/map" >> "$GITHUB_ENV"
       - name: "Packages (OpenGL ES off screen, Mesa llvmpipe)"
         # (bounded: an apt mirror that does not answer once held two shards for two hours – tried three times, 30 min at most)

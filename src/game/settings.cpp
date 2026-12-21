@@ -128,7 +128,7 @@ const char* const KNOWN[] = {"carModel", "licensePlate", "lang",         "vehicl
                              "invertLookY",  "freeMouseLook",  "reality",        "touchControls", "touchOpacity", "tiltSteer",   "keyHints",        "showFps",          "fullscreenButton", "confirmBack", "edgePrompt", "startOutside",
                              "startHere",    "placeExact",     "mapOnScreen",  "mapPack",      "region",       "worldSeed",       "screenTap",       "zoomRelease",      "insideMirror",
                              "lessonPlace",  "lessonPlaceAsked", "regionAsked", "lessonArea", "lessonWatch",  "wasm",         "server",          "version",          "speech",
-                             "power",        "antialias"};
+                             "power",        "antialias",      "pause3dInMenus"};
 
 /** Defaults, overlaid with what was stored – whatever is missing or implausible keeps its default. */
 Settings merge(const Json& parsed) {
@@ -240,6 +240,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "mirrors", s.mirrors);
   take(parsed, "hudRules", s.hudRules);
   take(parsed, "antialias", s.antialias);   // (2.6 lane perf)
+  take(parsed, "pause3dInMenus", s.pause3dInMenus);
   take(parsed, "signalTimers", s.signalTimers);
   take(parsed, "queueLabels", s.queueLabels);
   take(parsed, "hudGear", s.hudGear);
@@ -600,6 +601,7 @@ std::string textOf(const Settings& s) {
   num("render3d", s.render3d);
   str("mirrors", s.mirrors);
   flag("antialias", s.antialias);   // (2.6 lane perf)
+  if (!s.pause3dInMenus) flag("pause3dInMenus", s.pause3dInMenus);   // (3.0.0: default true, omit when default to keep 1.7.7 JSON compatible)
   flag("hudRules", s.hudRules);
   flag("signalTimers", s.signalTimers);
   flag("queueLabels", s.queueLabels);

@@ -11,8 +11,10 @@
 
 #include <bit>
 #include <cstring>
+#include <exception>
 #include <stdexcept>
 
+#include "core/threadpool.h"
 #include "world/facade.h"
 
 namespace fs {
@@ -461,10 +463,68 @@ SectionArray* UnpackedSections::get(std::string_view name) {
   return made_.back().second.get();
 }
 
+void UnpackedSections::prewarm() {
+  if (!threadsAvailable()) return;
+  // Collect the stored sections that are not decoded yet; their decode is a pure function of
+  // (buf_, infos), so every one of them can run on a worker thread at the same time.
+  struct Pending {
+    std::string name;
+    const SectionInfo* info = nullptr;
+  };
+  std::vector<Pending> todo;
+  todo.reserve(sections.size());
+  for (const auto& kv : sections) {
+    bool done = false;
+    for (const auto& made : made_) {
+      if (made.first == kv.first) { done = true; break; }
+    }
+    if (!done) todo.push_back({std::string(kv.first), &kv.second});
+  }
+  if (todo.size() < 2) return;
+  std::vector<std::unique_ptr<SectionArray>> results(todo.size());
+  std::vector<std::exception_ptr> errors(todo.size());
+  const uint8_t* base = buf_.data();
+  const size_t size = buf_.size();
+  parallelFor(todo.size(), [&](size_t i) {
+    const Pending& p = todo[i];
+    try {
+      const size_t o = base_ + p.info->off;
+      const size_t length = p.info->n * sectionBytes(p.info->t);
+      if (o > size || length > size - o) {
+        throw std::runtime_error("map tile: section \"" + p.name + "\" reaches beyond the end of the file");
+      }
+      auto a = std::make_unique<SectionArray>();
+      const uint8_t* bytes = base + o;
+      if (p.info->c) {
+        *a = decodeSection(bytes, *p.info);
+      } else {
+        a->type = p.info->t;
+        switch (p.info->t) {
+          case SectionType::U8: rawInto(bytes, p.info->n, a->u8); break;
+          case SectionType::I8: rawInto(bytes, p.info->n, a->i8); break;
+          case SectionType::U16: rawInto(bytes, p.info->n, a->u16); break;
+          case SectionType::I16: rawInto(bytes, p.info->n, a->i16); break;
+          case SectionType::U32: rawInto(bytes, p.info->n, a->u32); break;
+          case SectionType::I32: rawInto(bytes, p.info->n, a->i32); break;
+          default: rawInto(bytes, p.info->n, a->f32); break;
+        }
+      }
+      results[i] = std::move(a);
+    } catch (...) {
+      errors[i] = std::current_exception();
+    }
+  }, 1);
+  for (size_t i = 0; i < todo.size(); i++) {
+    if (errors[i]) std::rethrow_exception(errors[i]);
+    made_.emplace_back(todo[i].name, std::move(results[i]));
+  }
+}
+
 UnpackedTile unpackTile(std::vector<uint8_t> buf) {
   UnpackedTile tile;
   tile.u_ = unpackSections(std::move(buf));
   if (!tile.u_.header(tile.header)) throw std::runtime_error("not a map tile (its header is not JSON)");
+  tile.u_.prewarm();
   return tile;
 }
 

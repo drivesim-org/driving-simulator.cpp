@@ -370,8 +370,8 @@ bool resolvePaths(const Options& o, DataPaths& p) {
       break;
     }
   }
-  for (const std::string& d : std::vector<std::string>{p.root + "/fonts", repoRoot + "/third_party/fonts", repoRoot + "/web/third_party/fonts",
-                                                         "/home/user/Documents/driving-simulator.cpp/third_party/fonts"}) {
+  for (const std::string& d : std::vector<std::string>{p.root + "/fonts", repoRoot + "/external/progressive-engine/third_party/fonts", repoRoot + "/third_party/fonts", repoRoot + "/web/third_party/fonts",
+                                                         "/home/user/Documents/driving-simulator.cpp/external/progressive-engine/third_party/fonts"}) {
     if (isFile(d + "/NotoSans-400.ttf")) {
       p.fontsDir = d;
       break;
@@ -561,8 +561,8 @@ void drawHudOverlayBgra(std::vector<uint8_t>& bgra, int w, int h, const FpvSampl
   }
   plutovg_font_face_t* faceBold = plutovg_font_face_load_from_file("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 0);
   plutovg_font_face_t* faceReg = plutovg_font_face_load_from_file("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 0);
-  if (!faceBold) faceBold = plutovg_font_face_load_from_file("/home/user/Documents/driving-simulator.cpp/third_party/fonts/NotoSans-600.ttf", 0);
-  if (!faceReg) faceReg = plutovg_font_face_load_from_file("/home/user/Documents/driving-simulator.cpp/third_party/fonts/NotoSans-400.ttf", 0);
+  if (!faceBold) faceBold = plutovg_font_face_load_from_file("/home/user/Documents/driving-simulator.cpp/external/progressive-engine/third_party/fonts/NotoSans-600.ttf", 0);
+  if (!faceReg) faceReg = plutovg_font_face_load_from_file("/home/user/Documents/driving-simulator.cpp/external/progressive-engine/third_party/fonts/NotoSans-400.ttf", 0);
 
   const float scale = static_cast<float>(h) / 720.0f;
   const float fsBig = 22.0f * scale;

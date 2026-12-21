@@ -16,9 +16,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -31,6 +33,10 @@
 #include "world/tilefmt.h"
 
 namespace fs {
+
+namespace gltf {
+struct Model;
+}
 
 struct LoadedTile;
 class TileManager;
@@ -489,6 +495,31 @@ class LandmarkRenderer {
     double radius = 0.0;
   };
 
+  /** Pure-CPU GLB parse output produced on a ThreadPool worker (geometry, normals, colliders). */
+  struct PreparedGlb {
+    std::shared_ptr<gltf::Model> model;
+    std::vector<GeometryPtr> geos;
+    std::vector<LandmarkDrivableTri> drivableTris;
+    std::vector<LandmarkMaskBox> colliderBoxes;
+    size_t imageFallbackBytes = 0;
+  };
+
+  /** Background GLB parse job; material creation and scene installation stay on the main thread. */
+  struct AsyncParseJob {
+    std::string glbKey;
+    std::vector<size_t> waiters;
+    LandmarkBuildingDef seedDef;
+    uint64_t gen = 0;
+    bool isTree = false;
+    double px = 0.0;
+    double pz = 0.0;
+    double radius = 0.0;
+    std::shared_ptr<std::atomic<bool>> cancel;
+    std::future<std::shared_ptr<PreparedGlb>> future;
+  };
+
+  static constexpr size_t MAX_ASYNC_PARSES = 2;
+
   /** Cheap template clone waiting to be installed into a landmark slot. */
   struct PendingInstall {
     size_t index = 0;
@@ -564,6 +595,12 @@ class LandmarkRenderer {
   std::string canonicalTemplateKey(const BuildingSlot& slot) const;
   std::shared_ptr<const TemplateData> buildTemplateFromGlb(const std::string& templateKey, const Bytes& bytes,
                                                           const LandmarkBuildingDef& seedDef);
+  static std::shared_ptr<PreparedGlb> prepareGlbCpu(const Bytes& bytes);
+  std::shared_ptr<const TemplateData> finalizeTemplateFromPrepared(const std::string& templateKey,
+                                                                   const std::shared_ptr<PreparedGlb>& prepared,
+                                                                   const LandmarkBuildingDef& seedDef);
+  void dispatchAsyncParses(double camX, double camZ, double rScale, double vx, double vz);
+  void cancelAllAsyncParses();
   std::shared_ptr<const TemplateData> lookupTemplate(const std::string& key);
   bool installSlotFromTemplate(BuildingSlot& slot, const std::shared_ptr<const TemplateData>& tmpl);
   void drainPendingStreaming(double camX, double camZ, TileManager& tiles, double rScale, double vx, double vz,
@@ -627,6 +664,7 @@ class LandmarkRenderer {
   size_t maxBytes_ = DEFAULT_MAX_BYTES;
 
   std::vector<PendingBody> pendingBodies_;
+  std::vector<AsyncParseJob> asyncParses_;
   std::vector<PendingInstall> pendingInstalls_;
   std::unordered_map<std::string, std::shared_ptr<const TemplateData>> templateCache_;
   /** Strong cache for the handful of shared tree GLBs (e.g. 5 lod1 species) so eviction never re-downloads them. */
