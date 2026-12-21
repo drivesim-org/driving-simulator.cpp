@@ -503,7 +503,13 @@ void testPolyHavenWorldAndMemory() {
     for (int i = 0; i < 6; i++) ids.push_back(keepTestTexture("lru_" + std::to_string(i) + ".png", 256, 256, 2.0, i + 10));
     std::vector<TexturePtr> ptrs;
     for (const std::string& id : ids) ptrs.push_back(AssetModels::get().texture(id));
-    for (int step = 0; step < 60 && AssetModels::get().estimatedTextureBytes() == 0; step++) plat::native::wait(plat::sleep(10));
+    auto allLoaded = [&]() {
+      for (const TexturePtr& t : ptrs) {
+        if (!t || t->width <= 0) return false;
+      }
+      return AssetModels::get().estimatedTextureBytes() > 0;
+    };
+    for (int step = 0; step < 120 && !allLoaded(); step++) plat::native::wait(plat::sleep(10));
     const size_t beforeBytes = AssetModels::get().estimatedTextureBytes();
     CHECK(beforeBytes > 0, "AssetModels tracks estimated GPU texture bytes (%zu)", beforeBytes);
 

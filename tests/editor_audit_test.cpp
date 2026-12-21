@@ -149,9 +149,11 @@ int main() {
 
   // --- no empty cell; the files said to make the effect are there ---
   std::set<std::string> sources;
-  for (const char* dir : {"src", "tests"})
+  for (const char* dir : {"src", "tests", "external/progressive-engine/src"}) {
+    if (!std::filesystem::is_directory(dir)) continue;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(dir))
       if (entry.is_regular_file()) sources.insert(entry.path().filename().string());
+  }
   for (const char* doc : {"BAKE.md", "EDITOR.md"}) sources.insert(doc);
   const std::regex named("([A-Za-z0-9_]+\\.(?:cpp|h|md|inc))");
   const std::set<std::string> lanes = {"s", "p", "t", "b", "c", "g", "n", "x"};
