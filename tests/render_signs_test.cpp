@@ -191,6 +191,8 @@ static void testSizes() {
       {"325.1", 1.5, false, 0.9, 0.6},
       {"331.1", 1, false, 0.9, 0.9},
       {"201-50", 1.5, false, 1, 0.6666666666666666},
+      // Standing StVO Zeichen 201-50 (831 x 1259, aspect ~0.66) clamps its tall axis to 1.0 m.
+      {"201-50", 0.66, false, 0.66, 1.0},
       {"350", 1, false, 0.6, 0.6},
       {"x", 1, false, 0.6, 0.6},
       {"101", std::nan(""), true, 1.305, 1.305},

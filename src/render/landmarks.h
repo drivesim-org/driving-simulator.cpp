@@ -474,7 +474,12 @@ class LandmarkRenderer {
     std::shared_ptr<std::vector<TexturePtr>> pbrMaps;
     std::array<double, 6> localBox{0, 0, 0, 0, 0, 0};
     std::vector<LandmarkDrivableTri> drivableTris;
+    std::vector<LandmarkDrivableTri> autoDrivableTris;
     std::vector<LandmarkMaskBox> colliderBoxes;
+    /** Auto-extracted local-space vertical obstacle wall segments `{x0, z0, x1, z1, y0, y1}` for GLBs lacking explicit colliders. */
+    std::vector<std::array<double, 6>> autoColliderWalls;
+    /** Auto-extracted local-space narrow vertical posts/bollards `{x, z, r, y0, y1}` for GLBs lacking explicit colliders. */
+    std::vector<std::array<double, 5>> autoColliderPosts;
     size_t baseBytes = 0;
     size_t imageFallbackBytes = 0;
     bool isFoliageHeavy = false;
@@ -500,7 +505,10 @@ class LandmarkRenderer {
     std::shared_ptr<gltf::Model> model;
     std::vector<GeometryPtr> geos;
     std::vector<LandmarkDrivableTri> drivableTris;
+    std::vector<LandmarkDrivableTri> autoDrivableTris;
     std::vector<LandmarkMaskBox> colliderBoxes;
+    std::vector<std::array<double, 6>> autoColliderWalls;
+    std::vector<std::array<double, 5>> autoColliderPosts;
     size_t imageFallbackBytes = 0;
   };
 
@@ -559,8 +567,14 @@ class LandmarkRenderer {
     double placedBaseY = 0.0;
     /** Drivable triangles extracted from `FS_DRIVABLE*` GLB nodes/meshes (in landmark model space). */
     std::vector<LandmarkDrivableTri> glbDrivableTris;
+    /** Auto-extracted drivable curb/sidewalk/median/plaza top triangles (in landmark model space). */
+    std::vector<LandmarkDrivableTri> glbAutoDrivableTris;
     /** Local-space collision boxes extracted from `FS_COLLIDER*` GLB nodes/meshes (minX..maxZ, minY..maxY). */
     std::vector<LandmarkMaskBox> glbColliderBoxes;
+    /** Auto-extracted local-space solid obstacle walls `{x0, z0, x1, z1, y0, y1}` for GLBs without explicit colliders. */
+    std::vector<std::array<double, 6>> glbAutoColliderWalls;
+    /** Auto-extracted local-space narrow obstacle posts `{x, z, r, y0, y1}` for GLBs without explicit colliders. */
+    std::vector<std::array<double, 5>> glbAutoColliderPosts;
     size_t estimatedBytes = 0;
     size_t lastEstimatedBytes = 0;
     uint64_t lastUsedTick = 0;
@@ -596,8 +610,8 @@ class LandmarkRenderer {
   /** Parse/build once per unique GLB path and return a cached template (null when invalid GLB). */
   std::string canonicalTemplateKey(const BuildingSlot& slot) const;
   std::shared_ptr<const TemplateData> buildTemplateFromGlb(const std::string& templateKey, const Bytes& bytes,
-                                                          const LandmarkBuildingDef& seedDef);
-  static std::shared_ptr<PreparedGlb> prepareGlbCpu(const Bytes& bytes);
+                                                          const LandmarkBuildingDef& seedDef, bool isTree = false);
+  static std::shared_ptr<PreparedGlb> prepareGlbCpu(const Bytes& bytes, bool isTree = false);
   std::shared_ptr<const TemplateData> finalizeTemplateFromPrepared(const std::string& templateKey,
                                                                    const std::shared_ptr<PreparedGlb>& prepared,
                                                                    const LandmarkBuildingDef& seedDef);
@@ -644,7 +658,13 @@ class LandmarkRenderer {
   CoverBatch coverBatch_;
   size_t lastSyncTileCount_ = static_cast<size_t>(-1);
   uint64_t maskRev_ = 1;
+  uint64_t groundMaskRev_ = 1;
+  uint64_t structMaskRev_ = 1;
+  uint64_t treeMaskRev_ = 1;
   std::unordered_map<std::string, uint64_t> maskedTileRev_;
+  std::unordered_map<std::string, uint64_t> maskedGroundRev_;
+  std::unordered_map<std::string, uint64_t> maskedStructRev_;
+  std::unordered_map<std::string, uint64_t> maskedTreeRev_;
   std::unordered_map<std::string, uint64_t> maskedTileHash_;
   uint64_t templateClock_ = 0;
   std::vector<std::string> pendingSignTiles_;

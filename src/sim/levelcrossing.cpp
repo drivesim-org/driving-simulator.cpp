@@ -136,7 +136,10 @@ void LevelCrossings::refresh() {
     changed = true;
   }
   known = static_cast<int>(all.size());
-  if (changed) indexTracks();
+  if (changed) {
+    indexTracks();
+    revision++;
+  }
 }
 
 void LevelCrossings::equip(LevelCrossing& c) {
@@ -415,9 +418,29 @@ std::optional<SignPost> LevelCrossings::editPost(const SignPost& p) {
   for (const auto& c : list) {
     if (std::abs(c->x - p.x) > 200 || std::abs(c->z - p.z) > 200) continue;
     projectOnPolyline(c->edge->pl, p.x, p.z, proj);
-    if (std::abs(proj.off) > c->edge->width / 2 + 4) continue;
-    if (cross && !passive(*c) && proj.s > c->s0 - 8 && proj.s < c->s1 + 8) drop.push_back("201-50");
-    if (warn && c->beacons && (std::abs(proj.s - (c->s0 - LX.WARNING)) < 8 || std::abs(proj.s - (c->s1 + LX.WARNING)) < 8)) drop.push_back("151");
+    const bool nearRoad = std::abs(proj.off) <= c->edge->width / 2 + 4;
+    if (cross && !passive(*c)) {
+      bool matchActive = nearRoad && proj.s > c->s0 - 8 && proj.s < c->s1 + 8;
+      // Also drop map-baked 201-50 signs that sit right next to an active crossing's mast
+      // on an adjacent split edge or shifted roadside verge (prevents double-stacked crosses).
+      if (!matchActive && std::hypot(p.x - c->x, p.z - c->z) <= 10.0) {
+        matchActive = true;
+      }
+      if (!matchActive && c->edge) {
+        const Edge& e = *c->edge;
+        const auto flatY = [](double, double, double) { return 0.0; };
+        for (const int dir : {1, -1}) {
+          if ((dir > 0 ? e.lanesF : e.lanesB) == 0) continue;
+          const SignPost mast = postAt(e, entryOf(*c, dir), dir, {}, flatY);
+          if (std::hypot(p.x - mast.x, p.z - mast.z) <= 6.0) {
+            matchActive = true;
+            break;
+          }
+        }
+      }
+      if (matchActive) drop.push_back("201-50");
+    }
+    if (nearRoad && warn && c->beacons && (std::abs(proj.s - (c->s0 - LX.WARNING)) < 8 || std::abs(proj.s - (c->s1 + LX.WARNING)) < 8)) drop.push_back("151");
   }
   if (drop.empty()) return p;
   std::vector<std::string> left;

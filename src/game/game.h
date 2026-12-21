@@ -1275,6 +1275,8 @@ class Game {
   /** the level crossings: lights, barriers and bells, driven by the trains (src/sim/levelcrossing), and how they are drawn */
   std::unique_ptr<LevelCrossings> levelCrossings;
   std::unique_ptr<LevelCrossingRenderer> crossingView;
+  /** Last `LevelCrossings::revision` synced into loaded tiles' SignRenderer groups. */
+  uint64_t levelCrossingSignRev = 0;
   // [stops lane] the stops around the camera: their furniture and the people waiting there (render/transit – game.ts:409)
   std::unique_ptr<TransitScene> transit;
   /** (what `roadEvents.list()` gave the big map last: it keeps a pointer to it) */

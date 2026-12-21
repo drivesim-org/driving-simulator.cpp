@@ -1975,6 +1975,22 @@ void settleWorld(Game& game, double cx, double cz, double dirX, double dirZ, int
     game.landmarks->update(cx, cz, *app.tiles, true, 1.25);
     st = game.landmarks->stats();
   }
+  // Wait for asynchronous glTF image decodes on worker threads (landmarks, trams, vehicles) before rendering.
+  for (int w = 0; w < 200; w++) {
+    size_t pendingTex = 0;
+    if (app.scene) {
+      app.scene->traverse([&pendingTex](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        const auto& m = static_cast<const Mesh&>(o);
+        if (!m.material) return;
+        for (const TexturePtr& t : {m.material->map, m.material->emissiveMap, m.material->alphaMap}) {
+          if (t && !t->image && !t->canvas && (!t->data || t->data->empty()) && t->width == 0) pendingTex++;
+        }
+      });
+    }
+    if (pendingTex == 0) break;
+    plat::native::wait(plat::sleep(15));
+  }
   if (game.props) game.props->update(cx, cz, dirX, dirZ);
   app.tiles->lookFollow(cx, cz);
   if (game.far) {
@@ -2026,6 +2042,21 @@ void updateCrossingState(Game& game, const ShotCfg& cfg) {
   if (cfg.crossingTime <= 0.0 || !game.levelCrossings || !game.crossingView) return;
   const int steps = std::max(1, static_cast<int>(std::lround(cfg.crossingTime / 0.1)));
   for (int i = 0; i < steps; i++) game.levelCrossings->update(0.1, cfg.carX, cfg.carZ);
+  if (game.signs && game.app.tiles) {
+    for (auto& [key, tilePtr] : game.app.tiles->tiles) {
+      (void)key;
+      if (!tilePtr || tilePtr->header.signs.empty()) continue;
+      const TileHeader& th = tilePtr->header;
+      const double reach = th.size * 0.5 + 32.0;
+      for (const auto& cp : game.levelCrossings->list) {
+        if (!cp || passive(*cp)) continue;
+        if (std::abs(cp->x - th.cx) <= reach && std::abs(cp->z - th.cz) <= reach) {
+          game.signs->rebuildTile(*tilePtr);
+          break;
+        }
+      }
+    }
+  }
   for (const auto& cp : game.levelCrossings->list) {
     if (!cp) continue;
     const double dd = std::hypot(cp->x - cfg.carX, cp->z - cfg.carZ);

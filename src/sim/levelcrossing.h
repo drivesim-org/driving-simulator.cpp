@@ -189,6 +189,8 @@ class LevelCrossings {
   const PlayerState* player = nullptr;
   /** the game's time (s): the flashing lights blink by it */
   double time = 0;
+  /** Increments whenever `refresh()` adds, removes, or re-equips an installation. */
+  uint64_t revision = 0;
 
   LevelCrossings(World& world, Traffic& road);
   virtual ~LevelCrossings();

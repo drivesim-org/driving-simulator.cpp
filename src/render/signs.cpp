@@ -242,7 +242,12 @@ std::pair<double, double> signSize(const std::string& code, double aspect, bool 
   else if (base == "206") w = 0.9;
   else if (base == "306" || base == "307") w = 0.84;
   else if (startsWith(base, "325") || startsWith(base, "330") || startsWith(base, "331")) w = 0.9;
-  else if (startsWith(base, "201")) w = 1.0;
+  else if (startsWith(base, "201")) {
+    // StVO Zeichen 201: standing 201-50 (~0.68 x 1.03 m) and lying 201-52 (~1.00 x 0.67 m).
+    // Clamp the longer dimension to 1.0 m so tall standing crosses do not balloon to 1.52 m.
+    if (a < 1.0) return {1.0 * a * k, 1.0 * k};
+    w = 1.0;
+  }
   else w = 0.6;
   return {w * k, (w * k) / a};
 }
@@ -749,7 +754,7 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
     const double rx = -c;
     const double rz = s;
     double y = p.y + p.h;
-    double maxPlateTop = p.y + 0.10;
+    double poleCap = p.y + p.h + 0.05;
     for (size_t k = p.s.size(); k-- > 0;) {
       const std::string& code = p.s[k];
       Slot& slot = this->slot(code);
@@ -760,7 +765,10 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
       const auto [w, h] = signSize(code, slot.aspect, p.big == 1);
       const double y0 = y;
       const double y1 = y + h;
-      maxPlateTop = std::max(maxPlateTop, y1);
+      // X-shaped St. Andrew's crosses (201-*) have an open V-notch above their hub;
+      // stop the post behind the white center hub so bare metal never pokes into the gap.
+      const bool isCross201 = startsWith(signBaseCode(code), "201");
+      poleCap = std::max(poleCap, isCross201 ? (y0 + h * 0.56) : (y1 - 0.08));
       const double hw = w / 2;
       // Offset plate front (5.5 cm) and bare-metal back (4.8 cm) strictly outside the r = 3.0 cm pole cylinder
       // so the galvanized tube never pierces or Z-fights through sign faces at grazing distances.
@@ -794,7 +802,8 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
         const auto [w, h] = signSize(code, slot.aspect, p.big == 1);
         const double y0 = yb;
         const double y1 = yb + h;
-        maxPlateTop = std::max(maxPlateTop, y1);
+        const bool isCross201 = startsWith(signBaseCode(code), "201");
+        poleCap = std::max(poleCap, isCross201 ? (y0 + h * 0.56) : (y1 - 0.08));
         const double hw = w / 2;
         const double fx = s * 0.055;
         const double fz = c * 0.055;
@@ -812,8 +821,8 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
         yb = y1 + 0.03;
       }
     }
-    // Clamp the pole top cleanly behind the highest sign plate so it never pokes above the sign top.
-    const double poleTop = std::max(p.y + p.h + 0.05, maxPlateTop - 0.08);
+    // Clamp the pole top cleanly behind the highest sign plate (or center hub for X-shaped 201-* crosses).
+    const double poleTop = poleCap;
     quat.identity();
     m4.compose(Vector3(p.x - cx, p.y - 0.3 - yBase, p.z - cz), quat, Vector3(1, poleTop - p.y + 0.3, 1));
     postMesh->setMatrixAt(static_cast<int>(pi), m4);

@@ -738,11 +738,233 @@ void testRealZobParkhausManifest() {
   CHECK(lr.inCollisionReplacement(650.0, -80.0), "zob_visviva_sports collisionBoxes suppress stock rings");
 }
 
+/** Build a minimal untagged streetscape GLB with a solid brick wall, an overhead canopy, and a raised granite curb. */
+Bytes makeAutoStreetscapeGlb() {
+  std::vector<std::vector<float>> posList = {
+      // [0] Solid wall along z = 5, x in [-4, 4], y in [0, 2.4] (BrickWall material)
+      {-4.0f, 0.0f, 5.0f, 4.0f, 0.0f, 5.0f, 4.0f, 2.4f, 5.0f, -4.0f, 2.4f, 5.0f},
+      // [1] Overhead canopy fascia along z = -5, x in [-4, 4], y in [2.7, 3.3] (ShelterRed material)
+      {-4.0f, 2.7f, -5.0f, 4.0f, 2.7f, -5.0f, 4.0f, 3.3f, -5.0f, -4.0f, 3.3f, -5.0f},
+      // [2] Raised granite curb top at y = 0.14, x in [-4, 4], z in [-1, 1] (UF2_WestGraniteCurb material, CCW upward +Y)
+      {-4.0f, 0.14f, -1.0f, 4.0f, 0.14f, -1.0f, 4.0f, 0.14f, 1.0f, -4.0f, 0.14f, 1.0f},
+  };
+  std::vector<std::vector<uint16_t>> idxList = {
+      {0, 1, 2, 0, 2, 3},
+      {0, 1, 2, 0, 2, 3},
+      {0, 2, 1, 0, 3, 2},
+  };
+  Bytes bin;
+  std::vector<size_t> posOff(posList.size()), posLen(posList.size()), idxOff(idxList.size()), idxLen(idxList.size());
+  for (size_t i = 0; i < posList.size(); i++) {
+    while (bin.size() % 4 != 0) bin.push_back(0);
+    posOff[i] = bin.size();
+    posLen[i] = posList[i].size() * sizeof(float);
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(posList[i].data());
+    bin.insert(bin.end(), p, p + posLen[i]);
+    while (bin.size() % 4 != 0) bin.push_back(0);
+    idxOff[i] = bin.size();
+    idxLen[i] = idxList[i].size() * sizeof(uint16_t);
+    const uint8_t* q = reinterpret_cast<const uint8_t*>(idxList[i].data());
+    bin.insert(bin.end(), q, q + idxLen[i]);
+  }
+  while (bin.size() % 4 != 0) bin.push_back(0);
+  std::string bvs, accs;
+  for (size_t i = 0; i < posList.size(); i++) {
+    if (i) { bvs += ","; accs += ","; }
+    bvs += R"({"buffer":0,"byteOffset":)" + std::to_string(posOff[i]) + R"(,"byteLength":)" + std::to_string(posLen[i]) + R"(,"target":34962})";
+    bvs += R"(,{"buffer":0,"byteOffset":)" + std::to_string(idxOff[i]) + R"(,"byteLength":)" + std::to_string(idxLen[i]) + R"(,"target":34963})";
+    float minx = 1e9f, miny = 1e9f, minz = 1e9f, maxx = -1e9f, maxy = -1e9f, maxz = -1e9f;
+    for (size_t k = 0; k + 2 < posList[i].size(); k += 3) {
+      minx = std::min(minx, posList[i][k]); maxx = std::max(maxx, posList[i][k]);
+      miny = std::min(miny, posList[i][k + 1]); maxy = std::max(maxy, posList[i][k + 1]);
+      minz = std::min(minz, posList[i][k + 2]); maxz = std::max(maxz, posList[i][k + 2]);
+    }
+    accs += R"({"bufferView":)" + std::to_string(i * 2) + R"(,"componentType":5126,"count":)" +
+            std::to_string(posList[i].size() / 3) + R"(,"type":"VEC3","min":[)" +
+            std::to_string(minx) + "," + std::to_string(miny) + "," + std::to_string(minz) +
+            R"(],"max":[)" + std::to_string(maxx) + "," + std::to_string(maxy) + "," + std::to_string(maxz) + R"(]})";
+    accs += R"(,{"bufferView":)" + std::to_string(i * 2 + 1) + R"(,"componentType":5123,"count":)" +
+            std::to_string(idxList[i].size()) + R"(,"type":"SCALAR"})";
+  }
+  std::string json =
+      R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,1,2]}],)"
+      R"("nodes":[{"name":"GardenWall","mesh":0},{"name":"CanopyFascia","mesh":1},{"name":"GraniteCurb","mesh":2}],)"
+      R"("materials":[{"name":"BrickWall"},{"name":"ShelterRed"},{"name":"UF2_WestGraniteCurb"}],)"
+      R"("meshes":[)"
+      R"({"name":"WallM","primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]},)"
+      R"({"name":"CanopyM","primitives":[{"attributes":{"POSITION":2},"indices":3,"material":1}]},)"
+      R"({"name":"CurbM","primitives":[{"attributes":{"POSITION":4},"indices":5,"material":2}]}],)"
+      R"("buffers":[{"byteLength":)" + std::to_string(bin.size()) + R"(}],)"
+      R"("bufferViews":[)" + bvs + R"(],"accessors":[)" + accs + R"(]})";
+  while (json.size() % 4 != 0) json.push_back(' ');
+  const uint32_t totalLen = static_cast<uint32_t>(12 + 8 + json.size() + 8 + bin.size());
+  Bytes glb;
+  glb.reserve(totalLen);
+  auto pushU32 = [&](uint32_t v) {
+    glb.push_back(static_cast<uint8_t>(v & 0xFF));
+    glb.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    glb.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
+    glb.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
+  };
+  pushU32(0x46546C67u);
+  pushU32(2u);
+  pushU32(totalLen);
+  pushU32(static_cast<uint32_t>(json.size()));
+  pushU32(0x4E4F534Au);
+  glb.insert(glb.end(), json.begin(), json.end());
+  pushU32(static_cast<uint32_t>(bin.size()));
+  pushU32(0x004E4942u);
+  glb.insert(glb.end(), bin.begin(), bin.end());
+  return glb;
+}
+
+void testAutoGlbPhysicsAndMaskGrid() {
+  std::printf("[drivable_parkhaus_test] auto GLB hitboxes, curb surfaces, tree trunks, and sequential mask grid\n");
+  auto makeFlatTileBytes = [](double cx, double cz) -> Bytes {
+    TileHeader th;
+    th.cx = cx;
+    th.cz = cz;
+    th.size = 100.0;
+    th.yBase = 200.0;
+    th.terrainN = 5;
+    th.terrainMin = 200.0;
+    th.terrainScale = 0.04;
+    th.coverN = 2;
+    std::vector<uint16_t> hgt(static_cast<size_t>(th.terrainN * th.terrainN), 0);
+    SectionList secs;
+    secs.emplace_back("hgt", SectionData(SectionArray(std::move(hgt))));
+    secs.emplace_back("cov", SectionData(SectionArray(std::vector<uint8_t>(4, 0))));
+    return packTile(th, secs);
+  };
+  const Bytes tile0Bytes = makeFlatTileBytes(0.0, 0.0);
+  const Bytes tile1Bytes = makeFlatTileBytes(100.0, 0.0);
+
+  TileGrid grid;
+  grid.x0 = -50.0;
+  grid.z0 = -50.0;
+  grid.size = 100.0;
+  grid.has = [](int x, int z) { return z == 0 && (x == 0 || x == 1); };
+  TileManager tiles(grid, "http://test/map/");
+  tiles.fetch = [tile0Bytes, tile1Bytes](std::string url) -> Task<plat::Response> {
+    plat::Response r;
+    r.status = 200;
+    r.body = (url.find("1_0") != std::string::npos) ? tile1Bytes : tile0Bytes;
+    co_return r;
+  };
+  tiles.update(50.0, 0.0);
+  for (int i = 0; i < 40 && (!tiles.tiles.count("0_0") || !tiles.tiles.count("1_0")); i++) {
+    plat::native::wait(plat::sleep(5));
+  }
+  CHECK(tiles.tiles.count("0_0") && tiles.tiles.count("1_0"), "both synthetic tiles loaded");
+
+  auto attachProcBuilding = [](LoadedTile& tile) -> std::pair<std::shared_ptr<Mesh>, std::shared_ptr<Mesh>> {
+    auto mkTri = [](const char* name) {
+      auto g = make<BufferGeometry>();
+      std::vector<float> p = {-1.0f, 0.0f, -1.0f, 1.0f, 0.0f, -1.0f, 0.0f, 3.0f, 1.0f};
+      g->setAttribute("position", attr(std::move(p), 3));
+      g->setIndex(std::vector<uint32_t>{0, 1, 2});
+      auto m = make<Mesh>(g, basic({.color = Color(0xffffff)}));
+      m->name = name;
+      return m;
+    };
+    auto bldg = mkTri("bldg");
+    tile.group->add(bldg);
+    auto fdet = mkTri("fdet");
+    auto lod = make<LOD>();
+    lod->addLevel(fdet, 0.0);
+    auto detGrp = make<Group>();
+    detGrp->name = "fdet";
+    detGrp->add(lod);
+    tile.detail = detGrp;
+    tile.group->add(detGrp);
+    return {bldg, fdet};
+  };
+  auto [bldg0, fdet0] = attachProcBuilding(*tiles.tiles["0_0"]);
+  auto [bldg1, fdet1] = attachProcBuilding(*tiles.tiles["1_0"]);
+
+  const std::string manifest = R"JSON({
+    "version": 1,
+    "buildings": [
+      {
+        "id": "auto_streetscape",
+        "glb": "auto_streetscape.glb",
+        "x": 0.0,
+        "z": 0.0,
+        "radius": 240.0,
+        "mask": { "minX": -10.0, "maxX": 10.0, "minZ": -10.0, "maxZ": 10.0 }
+      },
+      {
+        "id": "second_landmark",
+        "glb": "second_landmark.glb",
+        "x": 100.0,
+        "z": 0.0,
+        "radius": 240.0,
+        "mask": { "minX": 90.0, "maxX": 110.0, "minZ": -10.0, "maxZ": 10.0 }
+      },
+      {
+        "id": "tree_oak_01",
+        "glb": "tree_oak_lod1.glb",
+        "x": 20.0,
+        "z": 0.0,
+        "radius": 180.0
+      }
+    ]
+  })JSON";
+
+  LandmarkRenderer lr;
+  lr.setInteractive(true);
+  CHECK(lr.setManifestJson(manifest, ""), "auto-physics manifest parsed");
+  CHECK(lr.registerBuildingGlb("auto_streetscape", makeAutoStreetscapeGlb(), &tiles), "streetscape GLB registered");
+  lr.update(0.0, 0.0, tiles, true, 1.0);
+  // Register second landmark sequentially: gridCells MUST immediately include second_landmark's mask (no 1-gen lag)
+  // AND deferred interactive frame MUST remask BOTH `bldg` AND `fdet` on 1_0.
+  CHECK(lr.registerBuildingGlb("second_landmark", makeDummyBuildingGlb(), &tiles), "second landmark GLB registered");
+  CHECK(lr.registerBuildingGlb("tree_oak_01", makeDummyBuildingGlb(), &tiles), "tree GLB registered");
+  for (int f = 0; f < 4; f++) lr.update(50.0, 0.0, tiles, true, 1.0);
+
+  // Verify Bug B fix: both tiles have 0 visible procedural `bldg` AND `fdet` indices after sequential + deferred sync.
+  CHECK(bldg0->geometry->index->count() == 0, "0_0 procedural bldg masked by first landmark (got %zu)", bldg0->geometry->index->count());
+  CHECK(fdet0->geometry->index->count() == 0, "0_0 procedural fdet masked by first landmark (got %zu)", fdet0->geometry->index->count());
+  CHECK(bldg1->geometry->index->count() == 0,
+        "1_0 procedural bldg masked immediately by second landmark (got %zu)",
+        bldg1->geometry->index->count());
+  CHECK(fdet1->geometry->index->count() == 0,
+        "1_0 procedural fdet masked after deferred interactive frame (got %zu)",
+        fdet1->geometry->index->count());
+
+  // Verify Bug C fix: auto-extracted wall blocks, overhead canopy allows passage under, tree emits trunk post,
+  // and raised granite curb lifts wheels smoothly without emitting a blocking wall.
+  LandmarkRenderer::CollisionPrims prims;
+  lr.collectCollisions(prims);
+  CHECK(!prims.tallWalls.empty(), "untagged GLB auto-extracted solid wall segments (%zu)", prims.tallWalls.size());
+  CHECK(!prims.tallPosts.empty(), "landmark tree emitted trunk collider post (%zu)", prims.tallPosts.size());
+
+  SceneryCollider coll;
+  coll.bodyHeight = 1.6;
+  coll.add({.key = "landmarks",
+            .rings = nullptr,
+            .ringCounts = nullptr,
+            .ringSkip = nullptr,
+            .segments = nullptr,
+            .discs = {},
+            .tallWalls = prims.tallWalls,
+            .tallPosts = prims.tallPosts});
+  CHECK(coll.blocked(0.0, 200.0, 5.0, 0.0, 0.0), "auto-extracted brick wall at z=5 blocks vehicle");
+  CHECK(!coll.blocked(0.0, 200.0, -5.0, 0.0, 0.0), "overhead canopy fascia at y=2.7..3.3 allows vehicle underneath");
+  CHECK(!coll.blocked(0.0, 200.0, 0.0, 0.0, 0.0), "raised granite curb at z=0 is drivable, not a blocking wall");
+  CHECK(coll.blocked(20.0, 200.0, 0.0, 0.0, 0.0), "landmark tree trunk at (20, 0) blocks vehicle");
+
+  LandmarkRenderer::GroundHit curbHit;
+  CHECK(lr.sampleGround(0.0, 0.0, 200.3, 200.0, curbHit) && std::abs(curbHit.y - 200.14) < 1e-3,
+        "raised granite curb auto-extracted as drivable surface at y=200.14 (got %.3f)", curbHit.y);
+}
+
 }  // namespace
 
 int main() {
   testSyntheticThreeStoryParkhaus();
   testRealZobParkhausManifest();
+  testAutoGlbPhysicsAndMaskGrid();
   if (gFails > 0) {
     std::fprintf(stderr, "FAILED: %d check(s)\n", gFails);
     return 1;

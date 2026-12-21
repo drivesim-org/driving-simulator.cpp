@@ -759,7 +759,27 @@ void Game::frameStep(double now) {
       roadworks->update(roadEvents.get(), signs.get(), cam.x, cam.z, time, dt);
     }
     // the level crossings around the camera: their lights, barriers and bells
-    if (crossingView && levelCrossings) crossingView->update(*levelCrossings, signs.get(), cam.x, cam.z, time);
+    if (crossingView && levelCrossings) {
+      if (signs && app.tiles && levelCrossings->revision != levelCrossingSignRev) {
+        levelCrossingSignRev = levelCrossings->revision;
+        for (auto& [key, tilePtr] : app.tiles->tiles) {
+          (void)key;
+          if (!tilePtr || tilePtr->header.signs.empty()) continue;
+          const TileHeader& th = tilePtr->header;
+          const double reach = th.size * 0.5 + 32.0;
+          bool nearActive = false;
+          for (const auto& cp : levelCrossings->list) {
+            if (!cp || passive(*cp)) continue;
+            if (std::abs(cp->x - th.cx) <= reach && std::abs(cp->z - th.cz) <= reach) {
+              nearActive = true;
+              break;
+            }
+          }
+          if (nearActive) signs->rebuildTile(*tilePtr);
+        }
+      }
+      crossingView->update(*levelCrossings, signs.get(), cam.x, cam.z, time);
+    }
     // 3.0.0: international border checkpoints (KPP / Customs) within 650 m streaming radius
     if (borderKppView && borderKpp) {
       borderKppView->update(*borderKpp, cam.x, cam.z, time, [this](double gx, double gz) { return groundHeight(gx, gz); });

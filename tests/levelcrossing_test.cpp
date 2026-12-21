@@ -510,6 +510,13 @@ void signs() {
   FS_OK(left && left->s == std::vector<std::string>{"1000-10"});
   own.s = {"201-50"};
   FS_OK(!s.lx.editPost(own));
+  // Map-baked 201-50 on an adjacent verge near an active crossing mast is also stripped (no double-stacked crosses).
+  SignPost shifted;
+  shifted.x = AT - 4.2;
+  shifted.z = 8.5;
+  shifted.s = {"201-50"};
+  FS_OK(!s.lx.editPost(shifted));
+  FS_OK(s.lx.revision > 0);
 }
 
 }  // namespace
