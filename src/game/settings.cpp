@@ -407,7 +407,9 @@ Settings merge(const Json& parsed) {
   if (!(g.propDensity >= 0 && g.propDensity <= 1)) g.propDensity = d.graphics.propDensity;
   // (stored before there were finer vehicles: as the preset of then gives them – on "very high" only)
   if (!isBoolean(graphics.at("vehicleDetail"))) g.vehicleDetail = s.quality == "ultra";
-  if (!isBoolean(graphics.at("water"))) g.water = s.quality == "ultra";
+  if (!isBoolean(graphics.at("water")) || s.quality == "high" || s.quality == "ultra" || s.quality == "nomercy") {
+    g.water = s.quality == "high" || s.quality == "ultra" || s.quality == "nomercy";
+  }
   // (before 1.7.1 "very high" had the weather on the vehicle and the roads; now only "No mercy" – a custom choice of before keeps it)
   if (!isBoolean(graphics.at("weatherFx"))) g.weatherFx = s.quality == "nomercy" || (s.quality == "custom" && g.vehicleDetail);
   if (!(s.uiScale >= 0.7 && s.uiScale <= 1.6)) s.uiScale = d.uiScale;

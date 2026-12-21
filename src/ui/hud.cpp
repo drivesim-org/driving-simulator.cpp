@@ -281,6 +281,7 @@ void Hud::showLoading(const std::string& text) {
   loadingActiveReq = 0;
   loadingCacheRatio = 0.0;
   loadingStageExplicit = false;
+  loadingExplicitSubsystems.clear();
   netTelemetryReset();
   netTelemetrySample(loadLastBytes, loadStartMs, 0);
   loadingState.begin(loadingRun, loadStartMs, text.empty() ? std::string("Loading…") : text);
@@ -312,8 +313,8 @@ void Hud::setLoadingProgress(double share) {
   const double cache = loadingCacheRatio > 0.0 ? loadingCacheRatio : nt.cacheRatio;
   loadingState.setNet(shownBytes, nt.speedMbPerSec, loadingActiveReq > 0 ? loadingActiveReq : nt.activeRequests, cache);
 
-  // Derive subsystem chips from the overall monotonic loading share; callers can
-  // refine any chip with exact counters via setLoadingSubsystem().
+  // Derive fallback subsystem chips from overall monotonic share ONLY for chips not explicitly
+  // updated with real counters by the caller via setLoadingSubsystem().
   const double p = loadShown;
   auto clamp01 = [](double v) { return std::max(0.0, std::min(1.0, v)); };
   const double engineShare = p > 0.0 ? 1.0 : 0.0;
@@ -322,15 +323,18 @@ void Hud::setLoadingProgress(double share) {
   const double lmShare = clamp01((p - 0.28) / 0.66);
   const double vehShare = clamp01((p - 0.45) / 0.55);
   const double transitShare = clamp01((p - 0.62) / 0.38);
-  loadingState.setSubsystem("engine", engineShare, engineShare >= 1.0 ? "Runtime ready" : "Booting engine");
-  loadingState.setSubsystem("terrain", terrainShare,
-                           terrainShare >= 1.0 ? "FSB tiles 20/20" : ("FSB tiles " + std::to_string(static_cast<int>(std::lround(terrainShare * 20.0))) + "/20"));
-  loadingState.setSubsystem("roads", roadsShare, roadsShare >= 1.0 ? "Road graph & signs ready" : "Streaming lanes & signs");
-  loadingState.setSubsystem("landmarks", lmShare,
-                            lmShare >= 1.0 ? "Landmarks 16/16" : ("Landmarks " + std::to_string(static_cast<int>(std::lround(lmShare * 16.0))) + "/16"));
-  loadingState.setSubsystem("vehicles", vehShare,
-                            vehShare >= 1.0 ? "Models 3/3" : ("Models " + std::to_string(static_cast<int>(std::lround(vehShare * 3.0))) + "/3"));
-  loadingState.setSubsystem("transit", transitShare, transitShare >= 1.0 ? "Live transit ready" : "Connecting live transit");
+  auto setIfImplicit = [&](const char* key, double sh, const std::string& det) {
+    if (!loadingExplicitSubsystems.count(key)) loadingState.setSubsystem(key, sh, det);
+  };
+  setIfImplicit("engine", engineShare, engineShare >= 1.0 ? "Runtime ready" : "Booting engine");
+  setIfImplicit("terrain", terrainShare,
+                terrainShare >= 1.0 ? "FSB tiles 20/20" : ("FSB tiles " + std::to_string(static_cast<int>(std::lround(terrainShare * 20.0))) + "/20"));
+  setIfImplicit("roads", roadsShare, roadsShare >= 1.0 ? "Road graph & signs ready" : "Streaming lanes & signs");
+  setIfImplicit("landmarks", lmShare,
+                lmShare >= 1.0 ? "Landmarks 16/16" : ("Landmarks " + std::to_string(static_cast<int>(std::lround(lmShare * 16.0))) + "/16"));
+  setIfImplicit("vehicles", vehShare,
+                vehShare >= 1.0 ? "Models 3/3" : ("Models " + std::to_string(static_cast<int>(std::lround(vehShare * 3.0))) + "/3"));
+  setIfImplicit("transit", transitShare, transitShare >= 1.0 ? "Live transit ready" : "Connecting live transit");
 
   if (!loadingStageExplicit) {
     if (p >= 1.0) loadingState.setCurrentStage("Ready — entering the city", now);
@@ -343,6 +347,7 @@ void Hud::setLoadingProgress(double share) {
 
 void Hud::setLoadingSubsystem(const std::string& key, double share, const std::string& detail) {
   if (!loadingDom.overlay || !loadingDom.overlay.isConnected()) return;
+  loadingExplicitSubsystems.insert(key);
   loadingState.setSubsystem(key, share, detail, plat::nowMs());
   refreshLoadingDom();
 }

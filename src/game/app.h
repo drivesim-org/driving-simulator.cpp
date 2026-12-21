@@ -87,6 +87,13 @@ class App {
    */
   void setShadows(int mapSize, double reach);
   void render(const Vector3& focus);
+  /**
+   * 3.0.0 Sierra Water: optional hook invoked by `render()` right after the
+   * main scene pass (used to refresh the planar water reflection target with
+   * the freshly rendered shadow map from this frame – zero extra shadow pass
+   * and zero feedback loop, with the new reflection visible next frame).
+   */
+  std::function<void()> onAfterMainRender;
 
  private:
   int resizeListener_ = 0;

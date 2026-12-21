@@ -310,7 +310,11 @@ Task<size_t> lookFetch(bool phone, bool maps, std::function<void(size_t, size_t,
     //  asks the API for the files' sizes first; the normal map only, the look draws no ARM map.  A second try at 1k
     //  only for a file larger than the API said)
     const std::string first = fitted(e.bytes, res, 900000, phone);
-    for (const std::string& r : first == "1k" ? std::vector<std::string>{"1k"} : std::vector<std::string>{first, "1k"}) {
+    std::vector<std::string> tries;
+    if (first == "1k") tries.push_back("1k");
+    else { tries.push_back(first); tries.push_back("1k"); }
+    for (size_t ri = 0; ri < tries.size(); ri++) {
+      const std::string& r = tries[ri];
       PolyOptions how;
       how.phone = phone;
       how.res = r;

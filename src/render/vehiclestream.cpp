@@ -494,6 +494,8 @@ void VehicleStream::clear() {
   cache_.clear();
   loading_.clear();
   failed_.clear();
+  failCounts_.clear();
+  nextRetryMs_.clear();
   queue_.clear();
   cacheBytes_ = 0;
   lruClock_ = 0;
@@ -577,6 +579,8 @@ bool VehicleStream::parseAndStore(const std::string& id, ModelLod lod, const Byt
   cacheBytes_ += tpl->estimatedBytes;
   cache_[k] = std::move(tpl);
   failed_.erase(k);
+  failCounts_.erase(k);
+  nextRetryMs_.erase(k);
   evictIfNeeded(k);
   version_++;
   return true;
@@ -699,6 +703,7 @@ gltf::BuiltHierarchy VehicleStream::instantiate(const std::string& id, ModelLod 
 void VehicleStream::enqueueLoad(const std::string& id, ModelLod lod, bool highPriority) {
   const Key k{id, static_cast<int>(lod)};
   if (cache_.count(k) || failed_.count(k)) return;
+  if (auto rit = nextRetryMs_.find(k); rit != nextRetryMs_.end() && plat::nowMs() < rit->second) return;
   if (loading_.count(k)) {
     if (highPriority) {
       for (QueueEntry& e : queue_)
@@ -766,7 +771,15 @@ Task<void> VehicleStream::loadAsync(std::string id, ModelLod lod) {
   }
 
   loading_.erase(k);
-  if (!ok && cache_.count(k) == 0) failed_.insert(k);
+  if (!ok && cache_.count(k) == 0) {
+    const int n = ++failCounts_[k];
+    if (n >= 3) {
+      failed_.insert(k);
+      nextRetryMs_.erase(k);
+    } else {
+      nextRetryMs_[k] = plat::nowMs() + (n == 1 ? 6000.0 : 15000.0);
+    }
+  }
   inflight_ = std::max(0, inflight_ - 1);
   pumpQueue();
   co_return;

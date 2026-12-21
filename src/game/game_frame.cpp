@@ -458,6 +458,8 @@ void Game::frameStep(double now) {
     laneStops.clear();
   }
   if (state == "placing") {
+    tiles.setInteractiveBudget(looping);
+    tiles.setLoadingBurst(looping);
     tiles.update(spawn->x, spawn->z);
     tryPlace();
   } else if (state == "drive") {
@@ -775,7 +777,10 @@ void Game::frameStep(double now) {
       // Interactive driving: cap GPU texture uploads per frame so multi-texture GLBs stream in smoothly.
       app.renderer.maxTextureUploadsPerFrame = looping ? 3 : 0;
       app.renderer.maxTextureUploadBytesPerFrame = looping ? (16ull * 1024ull * 1024ull) : 0ull;
-      if (app.tiles) app.tiles->setInteractiveBudget(looping);
+      if (app.tiles) {
+        app.tiles->setInteractiveBudget(looping);
+        app.tiles->setLoadingBurst(looping && state == "placing");
+      }
       const double radiusScale = (tier == PolyHavenTier::Simplified) ? 1.15 : 1.50;
       double lx = cam.x, lz = cam.z;
       double vx = 0.0, vz = 0.0;
@@ -1379,6 +1384,135 @@ void Game::frameStep(double now) {
     const bool showBtn = crashTest && crashTest->active && crashInspector && crashInspector->frameCount() > 0 && !crashInspector->isInspecting() &&
                          !(crashInspectorPanel && crashInspectorPanel->isOpen());
     if (crashInspectorBtn.hidden() == showBtn) crashInspectorBtn.hidden(!showBtn);
+  }
+}
+
+void Game::setWaterReflectionOverride(int width, int height, bool forceEveryFrame, double fixedWaterY) {
+  reflOverrideW_ = std::max(0, width);
+  reflOverrideH_ = std::max(0, height);
+  reflOverrideForce_ = forceEveryFrame;
+  reflOverrideHasWaterY_ = std::isfinite(fixedWaterY);
+  reflOverrideWaterY_ = reflOverrideHasWaterY_ ? fixedWaterY : 0.0;
+  if (planarRefl && reflOverrideW_ > 0 && reflOverrideH_ > 0) {
+    planarRefl->resize(reflOverrideW_, reflOverrideH_);
+    planarRefl->invalidate();
+  }
+}
+
+void Game::clearWaterReflectionOverride() {
+  reflOverrideW_ = 0;
+  reflOverrideH_ = 0;
+  reflOverrideForce_ = false;
+  reflOverrideHasWaterY_ = false;
+  reflOverrideWaterY_ = 0.0;
+  reflSkipNextAfterMain_ = false;
+  if (planarRefl) planarRefl->invalidate();
+}
+
+void Game::setCinemaShadowMapSize(int mapSize, double reach) {
+  app.setShadows(std::clamp(mapSize, 512, 4096), std::max(60.0, reach));
+}
+
+void Game::refreshWaterReflectionNow(const Vector3& focus) {
+  if (!outdoors || !planarRefl || !app.tiles || !app.camera) return;
+  app.sky.follow(*app.camera, focus);
+  app.renderer.setWorldOrigin(app.camera->position.x, app.camera->position.z);
+  app.tiles->detailFor(app.camera->position.x, app.camera->position.z);
+  app.camera->updateMatrixWorld(true);
+  app.scene->updateMatrixWorld(true);
+  const bool prevForce = reflOverrideForce_;
+  reflOverrideForce_ = true;
+  reflSkipNextAfterMain_ = false;
+  updateWaterReflection();
+  reflOverrideForce_ = prevForce;
+  // Avoid a redundant duplicate reflection pass inside App::onAfterMainRender on this exact frame.
+  reflSkipNextAfterMain_ = true;
+}
+
+void Game::updateWaterReflection() {
+  if (reflSkipNextAfterMain_) {
+    reflSkipNextAfterMain_ = false;
+    return;
+  }
+  if (!outdoors || !planarRefl || !app.tiles || !app.camera) return;
+  if (!outdoors->water.enabled()) {
+    if (waterReflActive_) {
+      outdoors->water.uniforms.uFsWtrSkip->value = 0.0;
+      outdoors->water.setReflection(nullptr, Matrix4(), false);
+      outdoors->water.setGpuSimulation(nullptr, nullptr, Vector4(), nullptr, Vector4(), nullptr, Vector4(), false);
+      waterReflActive_ = false;
+    }
+    return;
+  }
+  if (reflOverrideHasWaterY_) {
+    reflWaterY_ = reflOverrideWaterY_;
+    reflHaveWater_ = true;
+  } else {
+    const Vector3 camPos = app.camera->position;
+    const bool moved = std::hypot(camPos.x - reflSearchX_, camPos.z - reflSearchZ_) > 6.0;
+    if (moved || !reflSearched_ || time - reflSearchTime_ > 0.75) {
+      reflSearched_ = true;
+      reflSearchX_ = camPos.x;
+      reflSearchZ_ = camPos.z;
+      reflSearchTime_ = time;
+      double y = 0.0;
+      // Only pay for a planar water reflection when water is near enough to show
+      // visible mirrored scene details (bridge, trees, banks); distant or dry
+      // sectors skip the offscreen pass entirely (< 0.01 ms).
+      if (app.tiles->waterSurfaceNear(camPos.x, camPos.z, 130.0, y)) {
+        // Smooth small hop between shoreline samples (river level is nearly flat per tile).
+        reflWaterY_ = reflHaveWater_ ? reflWaterY_ + (y - reflWaterY_) * 0.5 : y;
+        reflHaveWater_ = true;
+      } else {
+        reflHaveWater_ = false;
+      }
+    }
+  }
+  if (!reflHaveWater_) {
+    if (waterReflActive_) {
+      outdoors->water.uniforms.uFsWtrSkip->value = 0.0;
+      outdoors->water.setReflection(nullptr, Matrix4(), false);
+      outdoors->water.setGpuSimulation(nullptr, nullptr, Vector4(), nullptr, Vector4(), nullptr, Vector4(), false);
+      planarRefl->invalidate();
+      waterReflActive_ = false;
+    }
+    return;
+  }
+  const bool ultra = settings.quality == "ultra" || settings.quality == "nomercy" ||
+                     (settings.quality == "custom" && settings.graphics.water && settings.graphics.vehicleDetail);
+  if (reflOverrideW_ > 0 && reflOverrideH_ > 0) {
+    planarRefl->resize(reflOverrideW_, reflOverrideH_);
+  } else {
+    // Resolution tier: Ultra/NoMercy 768x480, High 512x320.
+    planarRefl->setTier(ultra ? SierraPlanarReflection::Tier::Ultra : SierraPlanarReflection::Tier::High);
+  }
+  planarRefl->setTimeSeconds(time);
+  const Vector3 sunDir = std::get<Vector3>(app.sky.uSunDir->value);
+  (void)planarRefl->update(app.renderer, *app.scene, *app.camera, reflWaterY_, sunDir, reflOverrideForce_);
+  if (planarRefl->ready()) {
+    outdoors->water.setReflection(planarRefl->texture(), planarRefl->reflectionMatrix(), true);
+    waterReflActive_ = true;
+  }
+  // Drive live 128x128 GPU Stockham FFT wave spectrum + capillary rain ripples on Ultra/NoMercy!
+  if (ultra && !reflOverrideHasWaterY_) {
+    if (!waterGpu) {
+      waterGpu = std::make_unique<fs::sierra::gpu::SierraWaterGPU>(128, 256, 128, 256);
+    }
+    const double waterClock = std::get<double>(outdoors->water.uniforms.uFsWtrTime->value);
+    waterGpu->spectrum.update(app.renderer, waterClock, 0.0);
+    const double rainAmt = (outdoors->weather &&
+                            (outdoors->weather->kind == "rain" || outdoors->weather->kind == "storm"))
+                               ? std::clamp(outdoors->weather->intensity, 0.0, 1.0)
+                               : 0.0;
+    waterGpu->rain.update(app.renderer, waterClock, app.camera->position.x, app.camera->position.z, rainAmt);
+    outdoors->water.setGpuSimulation(
+        waterGpu->spectrum.gradientTexture(),
+        nullptr, Vector4(1e5, 1e5, 0.0, 0.0),
+        nullptr, Vector4(1e5, 1e5, 0.0, 0.0),
+        waterGpu->rain.texture(), waterGpu->rain.area(),
+        true);
+  } else if (!reflOverrideHasWaterY_) {
+    outdoors->water.setGpuSimulation(nullptr, nullptr, Vector4(), nullptr, Vector4(), nullptr, Vector4(), false);
   }
 }
 

@@ -557,8 +557,9 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
       root->add(expRig_->holder);
     }
     const std::string assetId = body_.long_ ? "bus_citaro" : "minibus_sprinter";
-    const bool ok = expRig_->sync(assetId, ModelLod::Full, -1);
-    if (ok != expHidden_) {
+    const bool ok = expRig_->sync(assetId, wantedLod_, -1);
+    const bool wantHide = ok || !VehicleStream::get().failed(assetId, wantedLod_);
+    if (wantHide != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
         if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial" || ch->name == "cabin:crew") return true;
         if (ch->name == "display") return true;   // (the line's display: placed and shown by placePlates)
@@ -568,9 +569,9 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
       };
       for (const ObjectPtr& ch : root->children) {
         if (!ch || keepInExp(ch)) continue;
-        ch->visible = !ok;
+        ch->visible = !wantHide;
       }
-      expHidden_ = ok;
+      expHidden_ = wantHide;
       placePlates();
       const bool want = fleetDetailWanted().count(this) ? fleetDetailWanted()[this] : false;
       if (detail_) detail_->show(want && !expHidden_);

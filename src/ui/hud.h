@@ -748,6 +748,7 @@ class Hud {
   int loadingActiveReq = 0;
   double loadingCacheRatio = 0.0;
   bool loadingStageExplicit = false;
+  std::unordered_set<std::string> loadingExplicitSubsystems;
   void refreshLoadingDom();
   /** the largest share shown on the loading screen, and behind the menu, since each loading began */
   double loadShown = 0;

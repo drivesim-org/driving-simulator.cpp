@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "engine/engine.h"
+#include "render/vehiclestream.h"
 #include "platform/canvas.h"
 #include "render/fleetdetail.h"
 #include "render/instruments.h"
@@ -146,6 +147,8 @@ class PlayerBus : public VehicleModel {
 
   /** 2.7.0: Animate 3D bus folding/sliding doors [0..1] and wheelchair ramp [0..1]. */
   void setDoors(double open, double ramp = 0.0);
+  /** Desired 3D GLB LOD (AI traffic buses pass distance-based LOD for rapid streaming). */
+  void setExpLod(ModelLod lod) { wantedLod_ = lod; }
 
  private:
   std::unique_ptr<NavScreen> screen_;
@@ -173,6 +176,7 @@ class PlayerBus : public VehicleModel {
   /** the finer model of the "very high" graphics (render/fleetdetail.ts): made the first time it is asked for */
   std::unique_ptr<FleetDetail> detail_;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  ModelLod wantedLod_ = ModelLod::Full;
   bool expHidden_ = false;
   double doorsOpen_ = 0;
   double rampOpen_ = 0;

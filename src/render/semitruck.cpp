@@ -312,7 +312,8 @@ void PlayerSemi::update(const CarVisualState& s, double dt, double now) {
       }
     }
     const bool ok = expRig_->sync("semi_tractor", ModelLod::Full, -1);
-    if (ok != expHidden_) {
+    const bool wantHide = ok || !VehicleStream::get().failed("semi_tractor", ModelLod::Full);
+    if (wantHide != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
         if (ch == expRig_->holder || ch->name == "cabin:crew") return true;
         for (const auto& m : mirrors)
@@ -321,9 +322,9 @@ void PlayerSemi::update(const CarVisualState& s, double dt, double now) {
       };
       for (const ObjectPtr& ch : root->children) {
         if (!ch || keepInExp(ch)) continue;
-        ch->visible = !ok;
+        ch->visible = !wantHide;
       }
-      expHidden_ = ok;
+      expHidden_ = wantHide;
     }
     if (ok) {
       // 2.7.3: Seat driver cleanly in front of the Actros MP1 sleeper headrest with working gauge cluster, center-dash sat-nav & door mirrors
@@ -483,7 +484,8 @@ void PlayerRigid::update(const CarVisualState& s, double dt, double now) {
       }
     }
     const bool ok = expRig_->sync("box_truck_26t", ModelLod::Full, -1);
-    if (ok != expHidden_) {
+    const bool wantHide = ok || !VehicleStream::get().failed("box_truck_26t", ModelLod::Full);
+    if (wantHide != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
         if (ch == expRig_->holder || ch->name == "cabin:crew") return true;
         for (const auto& m : mirrors)
@@ -492,9 +494,9 @@ void PlayerRigid::update(const CarVisualState& s, double dt, double now) {
       };
       for (const ObjectPtr& ch : root->children) {
         if (!ch || keepInExp(ch)) continue;
-        ch->visible = !ok;
+        ch->visible = !wantHide;
       }
-      expHidden_ = ok;
+      expHidden_ = wantHide;
     }
     if (ok) {
       // 2.7.3: Seat driver cleanly in front of the 26t Actros backrest with working gauge cluster, center-dash sat-nav & door mirrors
@@ -697,12 +699,13 @@ void SemiTrailerModel::place(double x, double y, double z, double yaw, double pi
       group->add(expRig_->holder);
     }
     const bool ok = expRig_->sync("semi_trailer", ModelLod::Full, -1);
-    if (ok != expHidden_) {
+    const bool wantHide = ok || !VehicleStream::get().failed("semi_trailer", ModelLod::Full);
+    if (wantHide != expHidden_) {
       for (const ObjectPtr& ch : group->children) {
         if (!ch || ch == expRig_->holder) continue;
-        ch->visible = !ok;
+        ch->visible = !wantHide;
       }
-      expHidden_ = ok;
+      expHidden_ = wantHide;
     }
     if (ok) {
       expRig_->setWheels({}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin, wheelSpin, wheelSpin});

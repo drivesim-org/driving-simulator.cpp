@@ -7,6 +7,8 @@
 
 #include <cstring>
 
+#include "render/sierra_water_shaders.h"
+
 namespace fs {
 
 const GameShader GAME_SHADERS[] = {
@@ -5542,6 +5544,24 @@ specularStrength *= 1.0 - 0.85 * dirtMask;
 const int GAME_SHADER_COUNT = 28;
 
 const GameShader* gameShader(const char* name) {
+  if (!std::strcmp(name, "fs-terrain|fs-season-terrain|fs-water-terrain")) {
+    static const GameShader kWtrTerrain = {
+        "fs-terrain|fs-season-terrain|fs-water-terrain",
+        "fs-terrain|fs-season-terrain|fs-water-terrain",
+        sierra::sierraWaterTerrainVertex(),
+        sierra::sierraWaterTerrainFragment(),
+        sierra::sierraWaterUniformNames()};
+    return &kWtrTerrain;
+  }
+  if (!std::strcmp(name, "fs-far|fs-season-far|fs-water-far")) {
+    static const GameShader kWtrFar = {
+        "fs-far|fs-season-far|fs-water-far",
+        "fs-far|fs-season-far|fs-water-far",
+        sierra::sierraWaterFarVertex(),
+        sierra::sierraWaterFarFragment(),
+        sierra::sierraWaterUniformNames()};
+    return &kWtrFar;
+  }
   for (int i = 0; i < GAME_SHADER_COUNT; i++)
     if (!std::strcmp(GAME_SHADERS[i].name, name)) return &GAME_SHADERS[i];
   return nullptr;

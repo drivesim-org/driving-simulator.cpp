@@ -568,6 +568,8 @@ class LandmarkRenderer {
     bool loaded = false;
     bool placed = false;
     bool failed = false;
+    int failCount = 0;
+    double nextRetryMs = 0.0;
     /** True for lightweight shared-GLB tree entries (fetched/evicted after custom buildings). */
     bool isTree = false;
     /** True while work is queued in `pendingBodies_` or `pendingInstalls_`. */
@@ -632,6 +634,8 @@ class LandmarkRenderer {
   bool manifestAsked_ = false;
   bool manifestOverride_ = false;
   bool manifestLoaded_ = false;
+  int manifestRetries_ = 0;
+  double manifestNextRetryMs_ = 0.0;
   bool layerVisible_ = true;
   bool lastActive_ = false;
   bool masksDirty_ = false;

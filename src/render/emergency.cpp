@@ -453,13 +453,16 @@ void EmergencyModel::syncExp() {
     expRig_ = std::make_unique<ExpVehicleRig>();
     group->add(expRig_->holder);
   }
-  const bool ok = expRig_->sync(ASSETS[kind], ModelLod::Full, -1);
-  if (ok != expHidden_) {
+  const bool ok = expRig_->sync(ASSETS[kind], wantedLod_, -1);
+  // Never flash the primitive procedural box fire engine / ambulance while the 3D GLB is downloading;
+  // fall back to procedural geometry only if loading permanently failed.
+  const bool wantHide = ok || !VehicleStream::get().failed(ASSETS[kind], wantedLod_);
+  if (wantHide != expHidden_) {
     for (const ObjectPtr& ch : group->children) {
       if (!ch || ch == expRig_->holder) continue;
-      ch->visible = !ok;
+      ch->visible = !wantHide;
     }
-    expHidden_ = ok;
+    expHidden_ = wantHide;
   }
 }
 
@@ -702,7 +705,7 @@ std::shared_ptr<EmergencyModel> buildPoliceCar() { return std::make_shared<Emerg
 
 EmergencyFleet::EmergencyFleet() { group->name = "emergency vehicles"; }
 
-void EmergencyFleet::update(const std::vector<TrafficCar*>& cars, double time) {
+void EmergencyFleet::update(const std::vector<TrafficCar*>& cars, double time, const Camera* view) {
   const bool blinkOn = static_cast<int64_t>(std::floor(time * 3)) % 2 == 0;
   seen.clear();
   for (const TrafficCar* c : cars) {
@@ -734,6 +737,8 @@ void EmergencyFleet::update(const std::vector<TrafficCar*>& cars, double time) {
     const double dyaw = c->drawn ? c->drawn->yaw : c->yaw;
     m->group->position.set(dx, c->y, dz);
     m->group->rotation.set(c->pitch, dyaw, 0, Euler::YXZ);
+    const double dist = view ? std::hypot(dx - view->position.x, dz - view->position.z) : 35.0;
+    m->setExpLod(VehicleStream::pickLod(dist, false));
     m->setMotion(c->wheelSpin, c->braking, blinkOn && c->blinker < 0, blinkOn && c->blinker > 0, c->drawn && c->drawn->steer ? *c->drawn->steer : 0);
     // (each in a rhythm of its own)
     m->setLights(emLit(c->style), time + static_cast<double>(c->id % 7) * 0.13);

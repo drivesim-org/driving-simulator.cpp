@@ -13,6 +13,7 @@
 #include "render/cabincrew.h"
 #include "render/emblem.h"
 #include "render/expvehicle.h"
+#include "render/vehiclestream.h"
 #include "game/game_openables.h"  // (2.6 lane g)
 #include "game/address.h"
 #include "game/arcadedrive.h"
@@ -487,25 +488,99 @@ void Game::tryPlace() {
       return;
     }
   }
+  auto updateLoadingHud = [&](double sx, double sz, double nearR, double roadProg, bool roadReady, bool forPlane) {
+    int haveNear = 0, totalNear = 0;
+    const double nearTileProg = app.tiles->progressAround(sx, sz, nearR, &haveNear, &totalNear);
+    const double tileProg = looping ? nearTileProg : app.tiles->progress;
+    const double overall = (!forPlane && app.map->pieces) ? (0.35 * roadProg + 0.65 * tileProg) : tileProg;
+
+    // Warm landmark manifest and player 3D vehicle GLB in parallel during placement so they are ready sooner.
+    const PolyHavenTier tier = effectivePolyHavenTier(settings);
+    const bool lmActive = landmarks && tier >= PolyHavenTier::Simplified;
+    if (lmActive && !landmarks->isManifestLoaded()) {
+      landmarks->setInteractive(looping);
+      landmarks->update(sx, sz, *app.tiles, true, (tier == PolyHavenTier::Simplified) ? 1.15 : 1.50, 0.0, 0.0, looping);
+    }
+    std::string playerAsset;
+    if (expvehicle::enabled() && def) {
+      playerAsset = VehicleStream::fleetAssetId(def->model, settings.carModel);
+      if (!playerAsset.empty()) VehicleStream::get().request(playerAsset, ModelLod::Full);
+    }
+
+    const int inflightTiles = static_cast<int>(app.tiles->inflightCount());
+    const int pendingBuilds = static_cast<int>(app.tiles->pendingBuildCount());
+    const int lmInflight = lmActive ? static_cast<int>(landmarks->stats().inflightFetches) : 0;
+    const int vehInflight = VehicleStream::get().inflightCount();
+    const int activeReqs = inflightTiles + lmInflight + vehInflight + (!roadReady ? 1 : 0);
+
+    hud->setLoadingTelemetry("", 0.0, activeReqs, -1.0);
+    hud->setLoadingSubsystem("engine", 1.0, "Runtime ready");
+    {
+      const int shownHave = looping ? haveNear : app.tiles->loadedInView();
+      const int shownTot = std::max(1, looping ? totalNear : app.tiles->wantedTotal());
+      std::string det = "FSB tiles " + std::to_string(shownHave) + "/" + std::to_string(shownTot);
+      if (pendingBuilds > 0) det += " · building " + std::to_string(pendingBuilds);
+      hud->setLoadingSubsystem("terrain", tileProg, det);
+    }
+    hud->setLoadingSubsystem(
+        "roads", roadReady ? 1.0 : roadProg,
+        roadReady ? "Road graph & signs ready" : ("Road chunks " + std::to_string(static_cast<int>(std::lround(roadProg * 100.0))) + "%"));
+    if (!lmActive) {
+      hud->setLoadingSubsystem("landmarks", 1.0, "Standard preset");
+    } else if (!landmarks->isManifestLoaded()) {
+      hud->setLoadingSubsystem("landmarks", 0.25, "Fetching manifest…");
+    } else {
+      const auto st = landmarks->stats();
+      const std::string det = st.loadedBuildings > 0 ? ("Loaded " + std::to_string(st.loadedBuildings) + " nearby") : "Manifest ready";
+      hud->setLoadingSubsystem("landmarks", st.loadedBuildings > 0 ? 1.0 : 0.75, det);
+    }
+    if (!expvehicle::enabled() || playerAsset.empty()) {
+      hud->setLoadingSubsystem("vehicles", 1.0, "Vehicle ready");
+    } else if (VehicleStream::get().hasCached(playerAsset, ModelLod::Full) || VehicleStream::get().hasCached(playerAsset, ModelLod::Mid)) {
+      hud->setLoadingSubsystem("vehicles", 1.0, "3D vehicle ready");
+    } else {
+      hud->setLoadingSubsystem("vehicles", 0.45, "Streaming 3D vehicle…");
+    }
+    hud->setLoadingSubsystem("transit", (stops || rail) ? 1.0 : 0.5, (stops || rail) ? "Live transit ready" : "Connecting live transit");
+
+    if (!forPlane && !roadReady) {
+      hud->setLoadingStage("Streaming road network (" + std::to_string(static_cast<int>(std::lround(roadProg * 100.0))) + "%)…");
+    } else if (tileProg < 0.999) {
+      const int shownHave = looping ? haveNear : app.tiles->loadedInView();
+      const int shownTot = std::max(1, looping ? totalNear : app.tiles->wantedTotal());
+      if (pendingBuilds > 0) {
+        hud->setLoadingStage("Building 3D terrain tiles (" + std::to_string(shownHave) + "/" + std::to_string(shownTot) + ", " +
+                             std::to_string(pendingBuilds) + " meshing)…");
+      } else {
+        hud->setLoadingStage("Downloading nearby FSB tiles (" + std::to_string(shownHave) + "/" + std::to_string(shownTot) + ")…");
+      }
+    } else {
+      hud->setLoadingStage("Placing vehicle & entering the city…");
+    }
+    hud->setLoadingProgress(overall);
+    loadWatch(overall, sx, sz);
+  };
+
   if (planePending) {
     // the aeroplane: on its wheels at the end of the runway, once the ground there is there
     const SpawnJson p = *spawn;
-    hud->setLoadingProgress(app.tiles->progress);
-    loadWatch(app.tiles->progress, p.x, p.z);
-    if (std::isnan(app.tiles->heightAt(p.x, p.z)) || !app.tiles->settled()) return;
+    const double nearR = std::min(app.tiles->viewRadius, 900.0);
+    updateLoadingHud(p.x, p.z, nearR, 1.0, true, true);
+    const bool ready = looping ? (!std::isnan(app.tiles->heightAt(p.x, p.z)) && app.tiles->readyAround(p.x, p.z, nearR))
+                               : (!std::isnan(app.tiles->heightAt(p.x, p.z)) && app.tiles->settled());
+    if (!ready) return;
     planePending = false;
     if (airAgl > 0) startPlaneAir(p, airAgl);
     else startPlane(p);
     return;
   }
   SpawnJson sp = *spawn;
-  // how far the loading is: the roads around the place, then the tiles (the bar of the loading screen)
-  const double loaded = app.map->pieces ? 0.35 * app.map->progress(sp.x, sp.z, 1500) + 0.65 * app.tiles->progress : app.tiles->progress;
-  hud->setLoadingProgress(loaded);
-  // (the port's, 2.1.3: and when it does not come, why – with ways on)
-  loadWatch(loaded, sp.x, sp.z);
+  const double nearR = std::min(app.tiles->viewRadius, 650.0);
+  const double roadProg = app.map->pieces ? app.map->progress(sp.x, sp.z, 1500) : 1.0;
+  const bool roadReady = app.map->ready(sp.x, sp.z, 1500);
+  updateLoadingHud(sp.x, sp.z, nearR, roadProg, roadReady, false);
   // (the roads around the place: without them there is no lane to stand in, and nothing to drive on)
-  if (!app.map->ready(sp.x, sp.z, 1500)) return;
+  if (!roadReady) return;
   // a lesson in a real place: now that the roads round the district are there, the place itself (game/lessonplaces.ts)
   if (placeSearch && !task) {
     const LessonStart ps = *placeSearch;
@@ -544,7 +619,9 @@ void Game::tryPlace() {
     spawn = sp;
   }
   const double ty = app.tiles->heightAt(sp.x, sp.z);
-  if (std::isnan(ty) || !app.tiles->settled()) return;
+  const bool tilesReady = looping ? (!std::isnan(ty) && app.tiles->readyAround(sp.x, sp.z, nearR))
+                                  : (!std::isnan(ty) && app.tiles->settled());
+  if (!tilesReady) return;
   // "place precisely": at the very place chosen, facing along the road nearest – or the nearest free place round it
   if (isExactSpot(sp)) {
     const Place fit = fitExact(Place{sp.x, sp.z, sp.yaw}, def->outline);

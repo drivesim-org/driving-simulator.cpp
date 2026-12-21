@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "engine/engine.h"
+#include "render/vehiclestream.h"
 
 namespace fs {
 
@@ -76,6 +77,8 @@ class EmergencyModel {
   void setSign(bool on);
   /** The wheels turned by `spin` (rolled spin × 0.31 m, as the traffic counts it), the brake lamps, the indicators as they blink now. */
   void setMotion(double spin, bool braking, bool left, bool right, double steer = 0);
+  /** Desired 3D GLB LOD for this emergency vehicle (traffic sets distance-based LOD). */
+  void setExpLod(ModelLod lod) { wantedLod_ = lod; }
 
  private:
   Flashers flash;
@@ -92,6 +95,7 @@ class EmergencyModel {
   /** the police's "STOP POLIZEI" sign on the roof (raised while shown) */
   ObjectPtr sign;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  ModelLod wantedLod_ = ModelLod::Full;
   bool expHidden_ = false;
   bool signOn_ = false;
 
@@ -115,7 +119,7 @@ class EmergencyFleet {
   EmergencyFleet(const EmergencyFleet&) = delete;
   EmergencyFleet& operator=(const EmergencyFleet&) = delete;
 
-  void update(const std::vector<TrafficCar*>& cars, double time);
+  void update(const std::vector<TrafficCar*>& cars, double time, const Camera* view = nullptr);
 
  private:
   /** (gone through in the order they came, as JavaScript's Map) */

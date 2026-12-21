@@ -17,6 +17,7 @@
 
 #include <array>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <set>
 #include <string>
@@ -99,8 +100,12 @@ class TransitScene {
   void setStops(const Stops* stops);
   /** 3.0.0: Optional predicate suppressing procedural stop shelters/signs/platforms inside custom 3D landmark hubs (passengers still wait & board normally). */
   std::function<bool(double x, double z)> skipStopFurniture = nullptr;
+  /** Optional predicate verifying the terrain tile at `(x, z)` is loaded before building stop furniture (prevents road-only fallback hovering). */
+  std::function<bool(double x, double z)> terrainReady = nullptr;
   /** Drop cached stop meshes so active stops rebuild on the next update() (used when landmark stop masks change). */
   void rebuildStops();
+  /** Rebuild any built stops overlapping a newly loaded terrain tile so shelters/poles/passengers re-snap to real terrain. */
+  void onTile(double cx, double cz, double size);
   /** Refresh departure-board stop context after stop metadata (town/coordinates) was attached to the timetable. */
   void refreshStops();
 
@@ -206,6 +211,7 @@ class TransitScene {
     double x = 0;
     double z = 0;
     double yaw = 0;
+    double y = std::numeric_limits<double>::quiet_NaN();
   };
   struct PlaceView {
     const StopPlace* place = nullptr;

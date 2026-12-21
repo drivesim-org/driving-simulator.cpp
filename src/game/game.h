@@ -50,6 +50,8 @@
 #include "render/offroad.h"      // (3.0.0 Pillar 8: deformable rut terrain, water & winch visuals)
 #include "sim/racing.h"          // (3.0.0 Pillar 9: Nürburgring racing, AI bots & drift scoring)
 #include "render/racetrack.h"    // (3.0.0 Pillar 9: 3D Nürburgring circuit, gantry & smoke)
+#include "render/sierra_water_targets.h"  // (3.0.0 WP3B: planar water reflection target)
+#include "render/sierra_water_gpu.h"      // (3.0.0: 100% GPU Stockham FFT + PDE wake/foam + rain)
 #include "game/wading.h"
 #include "game/walkmodes.h"
 #include "game/vehicles.h"
@@ -1220,6 +1222,39 @@ class Game {
   bool mirrorDetailCut = true;
   /** the weather and the season (game/outdoors.h): made once the map is read (game.ts:443) */
   std::unique_ptr<Outdoors> outdoors;
+  /** 3.0.0 WP3B: planar water reflection target manager (enabled on High/Ultra/NoMercy when water is nearby) */
+  std::unique_ptr<SierraPlanarReflection> planarRefl;
+  /** 3.0.0: live GPU Stockham FFT + persistent foam + rain ripples (lazily enabled on Ultra/NoMercy near water) */
+  std::unique_ptr<fs::sierra::gpu::SierraWaterGPU> waterGpu;
+  /** 3.0.0 WP4 QA: number of planar reflection passes rendered so far (0 when disabled/dry). */
+  uint64_t waterReflectionPasses() const { return planarRefl ? planarRefl->renderCount() : 0; }
+  /** 3.0.0 WP4 QA: true when the latest planar reflection texture is valid for sampling. */
+  bool waterReflectionReady() const { return planarRefl && planarRefl->ready(); }
+  /** cached nearest-water surface lookup so dry Kassel sectors skip the reflection pass in < 0.01 ms */
+  bool reflSearched_ = false;
+  bool reflHaveWater_ = false;
+  bool waterReflActive_ = false;
+  bool savedReflGrass_ = false;
+  bool savedReflWadingVis_ = true;
+  double reflSearchX_ = 0.0, reflSearchZ_ = 0.0, reflSearchTime_ = -1.0e9;
+  double reflWaterY_ = 0.0;
+  /** 3.0.0 Cinema / 8K showcase overrides: custom reflection target resolution, per-frame force & fixed lake plane. */
+  int reflOverrideW_ = 0;
+  int reflOverrideH_ = 0;
+  bool reflOverrideForce_ = false;
+  double reflOverrideWaterY_ = 0.0;
+  bool reflOverrideHasWaterY_ = false;
+  bool reflSkipNextAfterMain_ = false;
+  /** Override planar water reflection resolution (e.g. 2048x1152 for 8K cinema), per-frame force, and optional fixed water Y plane. */
+  void setWaterReflectionOverride(int width, int height, bool forceEveryFrame = true, double fixedWaterY = std::numeric_limits<double>::quiet_NaN());
+  /** Restore automatic quality-tier planar reflection settings. */
+  void clearWaterReflectionOverride();
+  /** Immediately execute the planar water reflection pass at the exact current camera & scene pose BEFORE the main render (zero 1-frame lag). */
+  void refreshWaterReflectionNow(const Vector3& focus);
+  /** Upgrade directional shadow map resolution (e.g. 4096) and reach for ultra-sharp cinema rendering. */
+  void setCinemaShadowMapSize(int mapSize, double reach = 190.0);
+  /** run the planar water reflection pass after the main render (called from App::onAfterMainRender) */
+  void updateWaterReflection();
   /** what the rain is kept out of now: the vehicle's model, a crane's cab (the camera), nothing (game.ts:445) */
   Object3D* shelterOf = nullptr;
   /** the windscreen in rain and snow, and the wiper stalk (render/windscreen.h, game/wipers.h; game.ts:466) */

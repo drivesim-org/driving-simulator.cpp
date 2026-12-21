@@ -243,6 +243,12 @@ void Wading::wake(const Body& v, double d, double h) {
   const size_t a = v.count >= 4 ? (v.speed >= 0 ? 2 : 0) : 0;
   const double bx = v.count >= 2 ? (ws[a].hx + ws[a + 1].hx) / 2 : v.x;
   const double bz = v.count >= 2 ? (ws[a].hz + ws[a + 1].hz) / 2 : v.z;
+  // 3.0.0 Sierra Water: notify the live Kelvin V-wake shader field with the craft/vehicle's
+  // forward motion vector `(-sy, -cy) * sgn` (shader `aft = -dot(rel, dir)` trails behind).
+  if (onWake) {
+    const double sgn = v.speed >= 0 ? 1.0 : -1.0;
+    onWake(bx, bz, -sy * sgn, -cy * sgn, sp, d);
+  }
   SprayParticle& p = p_;
   while (wakeT_ >= 1) {
     wakeT_ -= 1;

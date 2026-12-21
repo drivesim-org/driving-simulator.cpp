@@ -26,6 +26,7 @@
 
 namespace fs {
 
+class ExpVehicleRig;
 class YardFrame;
 struct OBox;
 struct Pallet;
@@ -49,6 +50,7 @@ class ForkYardScene {
   const std::shared_ptr<Group> group = make<Group>();
 
   ForkYardScene();
+  ~ForkYardScene();
 
   /** Lay the place out (once for a yard) on the floor `y0`; `low`: the low graphics preset. */
   void show(const YardFrame& frame, double y0, bool low);
@@ -69,6 +71,8 @@ class ForkYardScene {
   const std::shared_ptr<Group> zoneMark = make<Group>();
   const std::shared_ptr<Group> bedMark = make<Group>();
   const std::shared_ptr<Group> slotMark = make<Group>();
+  std::shared_ptr<Group> procTruck_;
+  std::unique_ptr<ExpVehicleRig> expTruck_;
   std::string builtFor;
   Quaternion q;
   Quaternion q2;
@@ -76,6 +80,7 @@ class ForkYardScene {
 
   void clearFixed();
   void build(bool low);
+  void syncExpTruck();
   /** A pallet's drawing (made the first time it is seen). */
   Group& palletOf(const Pallet& p);
 };

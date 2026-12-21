@@ -170,6 +170,17 @@ class TileManager {
   /** Interactive driving: defer fetched tile unpack/mesh build to update() (max 1 tile per frame). */
   void setInteractiveBudget(bool on) { interactiveBudget_ = on; }
   bool interactiveBudget() const { return interactiveBudget_; }
+  /** Behind the loading screen: allow higher concurrency and up to 4 tile installs per frame. */
+  void setLoadingBurst(bool on) { loadingBurst_ = on; }
+  bool loadingBurst() const { return loadingBurst_; }
+  /** True when every non-failed map tile within `radius` metres of `(x, z)` is loaded. */
+  bool readyAround(double x, double z, double radius) const;
+  /** Fraction (0..1) of map tiles within `radius` metres of `(x, z)` that are loaded. */
+  double progressAround(double x, double z, double radius, int* outHave = nullptr, int* outTotal = nullptr) const;
+  size_t inflightCount() const { return loading_.size(); }
+  size_t pendingBuildCount() const { return pendingTiles_.size() + asyncTileJobs_.size(); }
+  int wantedTotal() const { return lastKeepTotal_; }
+  int loadedInView() const { return lastKeepHave_; }
   void update(double x, double z);
   /** 2.6 lane perf: the layers' level of detail for a camera there (render/tilelod.h) */
   void detailFor(double x, double z, bool mirror = false);
@@ -179,6 +190,13 @@ class TileManager {
   int coverAt(double x, double z);
   /** Terrain height at a world position, or NaN if that tile is not loaded. */
   double heightAt(double x, double z);
+  /**
+   * 3.0.0 Sierra Water: find the nearest COVER_WATER cell to (x, z) within
+   * `radius` metres among loaded tiles and return the rendered water surface
+   * elevation (`terrain height at the water cell - WATER_DROP`).  Scans at a
+   * coarse cell stride; cheap (< 0.05 ms) and returns false on dry sectors.
+   */
+  bool waterSurfaceNear(double x, double z, double radius, double& waterY);
   /** how a tile's bytes are fetched (the game sets it: a stored map pack, a region's part – world/mappack) */
   std::function<Task<plat::Response>(std::string url)> fetch;
   /**
@@ -318,6 +336,9 @@ class TileManager {
   };
   std::vector<PendingTile> pendingTiles_;
   bool interactiveBudget_ = false;
+  bool loadingBurst_ = false;
+  int lastKeepTotal_ = 0;
+  int lastKeepHave_ = 0;
   bool buildFetchedTile(const std::string& key, const Bytes& buf);
   void drainPendingTiles();
   // --- Multithreading: tiles are unpacked, patched and meshed on the ThreadPool; only the

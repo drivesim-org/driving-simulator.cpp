@@ -307,6 +307,27 @@ void TransitScene::rebuildStops() {
   scanDirty_ = true;
 }
 
+void TransitScene::onTile(double cx, double cz, double size) {
+  const double half = size * 0.5 + 45.0;
+  bool dropped = false;
+  for (auto it = places.begin(); it != places.end();) {
+    const StopPlace* p = it->second.place;
+    if (p && std::abs(p->x - cx) <= half && std::abs(p->z - cz) <= half) {
+      placeIds_.erase(it->first);
+      dropPlace(it->second);
+      it = places.erase(it);
+      dropped = true;
+    } else {
+      ++it;
+    }
+  }
+  if (dropped) {
+    poses.clear();
+    people.update(poses, 0);
+  }
+  scanDirty_ = true;
+}
+
 void TransitScene::refreshStops() { rebuildStops(); }
 
 void TransitScene::setTimetable(const Timetable* tt) {
@@ -364,8 +385,18 @@ void TransitScene::update(double x, double z, double time, double dt, const Sign
       if (std::hypot(p->x - x, p->z - z) > radius) continue;
       want.insert(p->id);
       if (!placeIds_.contains(p->id)) {
-        // (built once the ground under it is there: the tile loaded)
-        if (budget > 0 && std::isfinite(ground(p->x, p->z, 400))) {
+        // Require the terrain tile under the stop and its poles to be loaded before building so
+        // shelters, poles and waiting people never fall back to road-only elevation and float.
+        bool ready = (!terrainReady || terrainReady(p->x, p->z)) && std::isfinite(ground(p->x, p->z, 400));
+        if (ready && terrainReady) {
+          for (const StopPole& pole : p->poles) {
+            if (!terrainReady(pole.x, pole.z)) {
+              ready = false;
+              break;
+            }
+          }
+        }
+        if (budget > 0 && ready) {
           places.emplace_back(p->id, buildPlace(*p, time));
           placeIds_.insert(p->id);
           budget--;
@@ -601,16 +632,30 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
       }
       if (pole.flags & STOP_FLAG_SHELTER) {
         const double w = 3.6;
-        put(shelter(w), 2.6, 1.6);
+        const auto [px, pz] = at(2.6, 1.6);
+        const double yc = groundOr(px, pz, y + 2, y);
+        // Anchor horizontal shelter to the lower ground contact across its footprint so downhill legs never hover on slopes.
+        const auto [lx, lz] = at(2.6 - w * 0.45, 1.6);
+        const auto [rx, rz] = at(2.6 + w * 0.45, 1.6);
+        const auto [bx, bz] = at(2.6, 2.3);
+        const double yMin = std::min({yc, groundOr(lx, lz, y + 2, yc), groundOr(rx, rz, y + 2, yc), groundOr(bx, bz, y + 2, yc)});
+        const double shelterY = std::max(yc - 0.35, yMin);
+        auto sh = shelter(w);
+        sh->position.set(px, shelterY, pz);
+        sh->rotation.y = yaw;
+        statics->add(sh);
+        view.placed.emplace_back(sh->name, std::array<double, 3>{sh->position.x, sh->position.y, sh->position.z});
         for (const auto& [sx, sz] : shelterSeats(w)) {
-          const auto [px, pz] = at(2.6 + sx, 1.6 + sz);
-          view.seats.push_back(Spot{px, pz, yaw});
+          const auto [spx, spz] = at(2.6 + sx, 1.6 + sz);
+          view.seats.push_back(Spot{spx, spz, yaw, shelterY});
         }
       } else if (pole.flags & STOP_FLAG_BENCH) {
+        const auto [bpx, bpz] = at(-1.8, 1.4);
+        const double benchY = groundOr(bpx, bpz, y + 2, y);
         put(bench(), -1.8, 1.4);
         for (const auto& [sx, sz] : benchSeats()) {
-          const auto [px, pz] = at(-1.8 + sx, 1.4 + sz);
-          view.seats.push_back(Spot{px, pz, yaw});
+          const auto [spx, spz] = at(-1.8 + sx, 1.4 + sz);
+          view.seats.push_back(Spot{spx, spz, yaw, benchY});
         }
       }
       if (pole.flags & STOP_FLAG_BIN) put(bin(), 0.9, 0.5);
@@ -657,13 +702,13 @@ TransitScene::PlaceView TransitScene::buildPlace(const StopPlace& place, double 
     for (int k = -2; k <= 2; k++) {
       const auto [px, pz] = at(k * 1.1, 1.2 + (k & 1) * 0.5);
       if (customHub && !clearPavement(px, pz)) continue;
-      view.spots.push_back(Spot{px, pz, yaw});
+      view.spots.push_back(Spot{px, pz, yaw, groundOr(px, pz, y + 2, y)});
     }
     if (customHub && view.spots.empty()) {
       for (double back : {1.2, 0.8, 0.4, 2.0, 2.8}) {
         const auto [px, pz] = at(0.0, back);
         if (!clearPavement(px, pz)) continue;
-        view.spots.push_back(Spot{px, pz, yaw});
+        view.spots.push_back(Spot{px, pz, yaw, groundOr(px, pz, y + 2, y)});
         break;
       }
     }
@@ -1124,7 +1169,8 @@ void TransitScene::arrive(PlaceView& v, int i, double time, bool already) {
   const double z = spot->z - std::sin(spot->yaw) * jitter;
   Waiter w;
   w.x = x;
-  w.y = groundOr(x, z, 400, ground(v.place->x, v.place->z, 400));
+  const double refY = std::isfinite(spot->y) ? spot->y : ground(v.place->x, v.place->z, 400);
+  w.y = seat && std::isfinite(spot->y) ? spot->y : groundOr(x, z, std::isfinite(refY) ? refY + 1.5 : 400.0, refY);
   w.z = z;
   w.yaw = spot->yaw + (seat ? 0 : (hash01(look + 3) - 0.5) * 0.8);
   w.look = look;
@@ -1317,16 +1363,20 @@ void TransitScene::movePeople(double time, double dt, const std::vector<const Tr
             p.walk = -1;
             p.yaw = !v.spots.empty() ? v.spots[0].yaw : p.yaw;
             bool seatExists = false;
+            double seatY = std::numeric_limits<double>::quiet_NaN();
             if (p.seat) {
               for (const Spot& st : v.seats) {
                 if (std::hypot(st.x - p.tx, st.z - p.tz) < 0.6) {
                   seatExists = true;
+                  seatY = st.y;
                   break;
                 }
               }
             }
             p.sit = seatExists;
             if (!seatExists) p.seat = false;
+            if (p.sit && std::isfinite(seatY)) p.y = seatY;
+            else p.y = groundOr(p.x, p.z, p.y + 1.5, p.y);
           } else {
             v.people.erase(v.people.begin() + i);
             continue;
@@ -1336,6 +1386,18 @@ void TransitScene::movePeople(double time, double dt, const std::vector<const Tr
           p.z += (dz / d) * step;
           p.yaw = std::atan2(-dx, -dz);
           p.walk = (p.walk < 0 ? 0.0 : p.walk) + step;
+          p.y = groundOr(p.x, p.z, p.y + 1.5, p.y);
+        }
+      } else {
+        // Keep waiting passengers glued to live terrain/landmark ground (or their bench seat height).
+        if (p.sit) {
+          for (const Spot& st : v.seats) {
+            if (std::hypot(st.x - p.x, st.z - p.z) < 0.6 && std::isfinite(st.y)) {
+              p.y = st.y;
+              break;
+            }
+          }
+        } else {
           p.y = groundOr(p.x, p.z, p.y + 1.5, p.y);
         }
       }

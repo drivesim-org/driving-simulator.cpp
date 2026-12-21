@@ -10,6 +10,7 @@
 #include "game/forklifttasks.h"
 #include "platform/canvas.h"
 #include "platform/intl.h"
+#include "render/expvehicle.h"
 #include "render/loading.h"
 #include "sim/forklift.h"
 
@@ -91,6 +92,8 @@ ForkYardScene::ForkYardScene() {
   group->visible = false;
 }
 
+ForkYardScene::~ForkYardScene() = default;
+
 void ForkYardScene::show(const YardFrame& frame, double y0, bool low) {
   char y0s[32];
   std::snprintf(y0s, sizeof y0s, "%.2f", y0);
@@ -110,6 +113,8 @@ void ForkYardScene::hide() { group->visible = false; }
 void ForkYardScene::clearFixed() {
   // (the geometries are given back with their last reference)
   fixed->clear();
+  procTruck_.reset();
+  expTruck_.reset();
   // (the arrows hang in the group, not in the fixed parts: forgotten here, as in the original, and made anew)
   arrows.clear();
   zoneMark->clear();
@@ -158,35 +163,49 @@ void ForkYardScene::build(bool low) {
   }
   // ---- the truck: its cab, chassis, wheels and its floor, the headboard; the side towards the rack open
   const TruckPlan& T = FORK_TRUCK;
-  box(g, K.chassis, T.chassis.u0, T.chassis.y0, T.chassis.w0, T.chassis.u1 + 2.4, T.chassis.y1, T.chassis.w1);
-  box(g, K.floor, T.bed.u0, T.bed.y - 0.12, T.bed.w0, T.bed.u1, T.bed.y, T.bed.w1);
-  box(g, K.chassis, T.bed.u0, T.bed.y - 0.22, T.bed.w0, T.bed.u1, T.bed.y - 0.12, T.bed.w0 + 0.06);
-  box(g, K.chassis, T.bed.u0, T.bed.y - 0.22, T.bed.w1 - 0.06, T.bed.u1, T.bed.y - 0.12, T.bed.w1);
-  box(g, K.cabStripe, T.head.u0, T.head.y0, T.head.w0, T.head.u1, T.head.y1, T.head.w1);
+  auto pt = make<Group>();
+  pt->name = "forklift yard truck proc";
+  box(*pt, K.chassis, T.chassis.u0, T.chassis.y0, T.chassis.w0, T.chassis.u1 + 2.4, T.chassis.y1, T.chassis.w1);
+  box(*pt, K.floor, T.bed.u0, T.bed.y - 0.12, T.bed.w0, T.bed.u1, T.bed.y, T.bed.w1);
+  box(*pt, K.chassis, T.bed.u0, T.bed.y - 0.22, T.bed.w0, T.bed.u1, T.bed.y - 0.12, T.bed.w0 + 0.06);
+  box(*pt, K.chassis, T.bed.u0, T.bed.y - 0.22, T.bed.w1 - 0.06, T.bed.u1, T.bed.y - 0.12, T.bed.w1);
+  box(*pt, K.cabStripe, T.head.u0, T.head.y0, T.head.w0, T.head.u1, T.head.y1, T.head.w1);
   // (the curtain's frame: the posts along the far side, the roof rail – the near side is open)
   if (!low) {
-    for (double u = T.bed.u0 + 0.05; u <= T.bed.u1; u += 1.85) box(g, K.chassis, u - 0.04, T.bed.y, T.bed.w1 - 0.08, u + 0.04, T.bed.y + 2.5, T.bed.w1);
-    box(g, K.chassis, T.bed.u0, T.bed.y + 2.5, T.bed.w1 - 0.1, T.bed.u1, T.bed.y + 2.58, T.bed.w1);
-    box(g, K.chassis, T.bed.u0, T.bed.y, T.bed.w0, T.bed.u0 + 0.08, T.bed.y + 0.5, T.bed.w1);
+    for (double u = T.bed.u0 + 0.05; u <= T.bed.u1; u += 1.85) box(*pt, K.chassis, u - 0.04, T.bed.y, T.bed.w1 - 0.08, u + 0.04, T.bed.y + 2.5, T.bed.w1);
+    box(*pt, K.chassis, T.bed.u0, T.bed.y + 2.5, T.bed.w1 - 0.1, T.bed.u1, T.bed.y + 2.58, T.bed.w1);
+    box(*pt, K.chassis, T.bed.u0, T.bed.y, T.bed.w0, T.bed.u0 + 0.08, T.bed.y + 0.5, T.bed.w1);
   }
-  box(g, K.cab, T.cab.u0, T.cab.y0 + 0.5, T.cab.w0, T.cab.u1, T.cab.y1, T.cab.w1);
-  box(g, K.cabStripe, T.cab.u0, T.cab.y0 + 0.5, T.cab.w0 - 0.01, T.cab.u1, T.cab.y0 + 0.75, T.cab.w1 + 0.01);
-  box(g, K.glass, T.cab.u1 - 0.02, 1.85, T.cab.w0 + 0.15, T.cab.u1 + 0.01, 2.7, T.cab.w1 - 0.15, false);
-  for (double w : {T.cab.w0 - 0.01, T.cab.w1 + 0.01}) box(g, K.glass, T.cab.u1 - 1.0, 1.9, w - 0.005, T.cab.u1 - 0.2, 2.65, w + 0.005, false);
-  box(g, K.chassis, T.cab.u1 - 0.1, 0.45, T.cab.w0, T.cab.u1 + 0.12, 0.85, T.cab.w1);
+  box(*pt, K.cab, T.cab.u0, T.cab.y0 + 0.5, T.cab.w0, T.cab.u1, T.cab.y1, T.cab.w1);
+  box(*pt, K.cabStripe, T.cab.u0, T.cab.y0 + 0.5, T.cab.w0 - 0.01, T.cab.u1, T.cab.y0 + 0.75, T.cab.w1 + 0.01);
+  box(*pt, K.glass, T.cab.u1 - 0.02, 1.85, T.cab.w0 + 0.15, T.cab.u1 + 0.01, 2.7, T.cab.w1 - 0.15, false);
+  for (double w : {T.cab.w0 - 0.01, T.cab.w1 + 0.01}) box(*pt, K.glass, T.cab.u1 - 1.0, 1.9, w - 0.005, T.cab.u1 - 0.2, 2.65, w + 0.005, false);
+  box(*pt, K.chassis, T.cab.u1 - 0.1, 0.45, T.cab.w0, T.cab.u1 + 0.12, 0.85, T.cab.w1);
   for (double u : T.wheels) {
     for (double w : {T.bed.w0 + 0.25, T.bed.w1 - 0.25}) {
       auto t = make<Mesh>(cylinderGeometry(T.wheelR, T.wheelR, 0.4, low ? 12 : 20), K.tyre);
       t->rotation.x = PI / 2;
       t->position.set(u, T.wheelR, w);
       t->castShadow = true;
-      g.add(t);
+      pt->add(t);
       auto r = make<Mesh>(cylinderGeometry(T.wheelR * 0.55, T.wheelR * 0.55, 0.42, 12), K.rim);
       r->rotation.x = PI / 2;
       r->position.copy(t->position);
-      g.add(r);
+      pt->add(r);
     }
   }
+  g.add(pt);
+  procTruck_ = pt;
+
+  // 3.0.0: Detailed 3D Actros flatbed truck aligned directly onto FORK_TRUCK cab & open bed
+  auto ea = make<Group>();
+  ea->name = "forklift yard truck exp";
+  ea->position.set(0.95, 0.0, (T.bed.w0 + T.bed.w1) * 0.5);
+  ea->rotation.y = -PI / 2;
+  g.add(ea);
+  expTruck_ = std::make_unique<ExpVehicleRig>();
+  ea->add(expTruck_->holder);
+  syncExpTruck();
   // ---- the marks shown when they are wanted: the green place, the truck's floor, the slot up in the rack
   const GuideZone& Z = GUIDE_ZONE;
   frameLines(*zoneMark, K.green, Z.u - Z.hu, Z.w - Z.hw, Z.u + Z.hu, Z.w + Z.hw, 0.12);
@@ -228,7 +247,20 @@ Group& ForkYardScene::palletOf(const Pallet& p) {
   return *it->second;
 }
 
+void ForkYardScene::syncExpTruck() {
+  if (!procTruck_ || !expTruck_) return;
+  if (expvehicle::enabled()) {
+    const bool ready = expTruck_->sync("loader_crane_truck", ModelLod::Full, 0x1f5fa8);
+    if (ready) expTruck_->setCraneAttachmentVisible(false);
+    procTruck_->visible = !ready && VehicleStream::get().failed("loader_crane_truck", ModelLod::Full);
+  } else {
+    if (expTruck_->active()) expTruck_->clear();
+    procTruck_->visible = true;
+  }
+}
+
 void ForkYardScene::update(const std::deque<Pallet>& pallets, const std::optional<ForkLean>& fork, const ForkYardTargets& targets, double now) {
+  syncExpTruck();
   for (const Pallet& p : pallets) {
     Group& m = palletOf(p);
     m.position.set(p.x, p.y, p.z);

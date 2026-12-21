@@ -384,7 +384,8 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
       }
     }
     const bool ok = expRig_->sync(assetId, ModelLod::Full, -1);
-    if (ok != expHidden_) {
+    const bool wantHide = ok || !VehicleStream::get().failed(assetId, ModelLod::Full);
+    if (wantHide != expHidden_) {
       const auto isMirror = [&](const ObjectPtr& ch) {
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
@@ -392,9 +393,9 @@ void PlayerTruck::update(const CarVisualState& s, double dt, double now) {
       };
       for (const ObjectPtr& ch : root->children) {
         if (!ch || ch == expRig_->holder || ch->name == "cabin:crew" || isMirror(ch)) continue;
-        ch->visible = !ok;
+        ch->visible = !wantHide;
       }
-      expHidden_ = ok;
+      expHidden_ = wantHide;
       if (detail_) detail_->show(detailWanted_ && !expHidden_);
       else if (!expHidden_ && detailWanted_) setDetail(true);
     }
@@ -513,12 +514,13 @@ void PlayerTruck::setTrailer(double x, double y, double z, double yaw, double pi
       t.add(expTrailerRig_->holder);
     }
     const bool ok = expTrailerRig_->sync("drawbar_trailer", ModelLod::Full, -1);
-    if (ok != expTrailerHidden_) {
+    const bool wantHide = ok || !VehicleStream::get().failed("drawbar_trailer", ModelLod::Full);
+    if (wantHide != expTrailerHidden_) {
       for (const ObjectPtr& ch : t.children) {
         if (!ch || ch == expTrailerRig_->holder) continue;
-        ch->visible = !ok;
+        ch->visible = !wantHide;
       }
-      expTrailerHidden_ = ok;
+      expTrailerHidden_ = wantHide;
     }
     if (ok) {
       expTrailerRig_->setWheels({}, {wheelSpin, wheelSpin, wheelSpin, wheelSpin});

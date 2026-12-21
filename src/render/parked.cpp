@@ -99,8 +99,8 @@ GeometryPtr detailedCar(double len, double wid, double hgt, bool van) {
   return g;
 }
 
-constexpr size_t MAX_EXP_PARKED = 48;
-constexpr double EXP_PARKED_RADIUS = 120.0;
+constexpr size_t MAX_EXP_PARKED = 72;
+constexpr double EXP_PARKED_RADIUS = 150.0;
 constexpr double EXP_PARKED_SHADOW_RADIUS = 65.0;
 constexpr double REBUILD_MOVE_DIST = 8.0;
 

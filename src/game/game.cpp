@@ -593,6 +593,28 @@ Task<void> Game::boot(URLSearchParams q) {
   wading = std::make_unique<Wading>(CoverSource{[this](double x, double z) { return this->app.tiles->coverAt(x, z); }, [this](double x, double z) { return this->app.tiles->heightAt(x, z); }});
   ground->waterDepth = [this](double x, double z) { return wading->depth.at(x, z); };
   app.scene->add(wading->group);
+  // 3.0.0 WP3B: wire wading wake stamps into the Sierra Water Kelvin wake field,
+  // and the post-main-render planar reflection pass into App::render.
+  wading->onWake = [this](double x, double z, double dx, double dz, double speed, double depth) {
+    if (outdoors) outdoors->water.pushWake(x, z, dx, dz, speed, depth);
+  };
+  planarRefl = std::make_unique<SierraPlanarReflection>();
+  planarRefl->generateMipmaps = true;
+  planarRefl->halfFloat = true;
+  planarRefl->useDepthTexture = false;
+  planarRefl->visibilityHook = [this](bool reflPass) {
+    if (outdoors) outdoors->water.uniforms.uFsWtrSkip->value = reflPass ? 1.0 : 0.0;
+    if (reflPass) {
+      savedReflGrass_ = grass && grass->enabled();
+      if (savedReflGrass_) grass->setEnabled(false);
+      savedReflWadingVis_ = wading && wading->group ? wading->group->visible : true;
+      if (wading && wading->group) wading->group->visible = false;
+    } else {
+      if (savedReflGrass_ && grass) grass->setEnabled(true);
+      if (wading && wading->group) wading->group->visible = savedReflWadingVis_;
+    }
+  };
+  app.onAfterMainRender = [this] { updateWaterReflection(); };
   signs = std::make_unique<SignRenderer>(plat::locationBase() + "signs/", app.renderer.getMaxAnisotropy());
   // (and the signs the map was built without – with the rules of those with a time on them, by the game's clock)
   co_await signs->init();
@@ -615,6 +637,7 @@ Task<void> Game::boot(URLSearchParams q) {
   buildPedLights();
   // [stops lane] the stops, their furniture and their people (render/transit – game.ts:659)
   transit = std::make_unique<TransitScene>(world, [this](double x, double z, double yRef) { return footGround(x, z, yRef); });
+  transit->terrainReady = [this](double x, double z) { return std::isfinite(this->app.tiles->heightAt(x, z)); };
   if (landmarks) landmarks->setTransit(transit.get());
   // the people on foot in the town (sim/pedestrians): posts and walls in their way, the stops they go to and get off at – and the hour of the game's clock in Kassel
   traffic->crowd->blocked = [this](double x, double y, double z, double r) { return collider->circleBlocked(x, y, z, r); };
@@ -1510,6 +1533,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     editorBakedTile(*this, tile);
     railEditTile(*this, tile.key);  // (2.4, lane t: the tracks patches made or took away – game/railedit.h)
     if (landmarks && app.tiles) landmarks->onTile(*app.tiles, tile.key, true);
+    if (transit) transit->onTile(tile.header.cx, tile.header.cz, tile.header.size);
     const std::vector<uint8_t>* ringSkip = u8("collSkip");
     std::vector<float> keptRings;
     std::vector<uint16_t> keptCounts;
@@ -1674,7 +1698,10 @@ void Game::applySettings() {
   {
     const double keepMb = std::clamp(s.devMapRam, 64.0, 2048.0);
     const size_t keepBytes = static_cast<size_t>(keepMb) * 1024ull * 1024ull;
-    if (landmarks) landmarks->setMaxMemoryBytes(keepBytes);
+    // Dense 1:1 city zones (e.g. Baunatal roundabouts + streetscapes + trees) easily exceed 256 MiB;
+    // enforce a 640 MiB desktop floor so custom roundabout/building GLBs are never skipped or thrashed.
+    const size_t lmFloor = lowDevice() ? (256ull * 1024ull * 1024ull) : (640ull * 1024ull * 1024ull);
+    if (landmarks) landmarks->setMaxMemoryBytes(std::max(keepBytes, lmFloor));
     if (app.regionTiles) app.regionTiles->maxCacheBytes = std::max<size_t>(32ull * 1024ull * 1024ull, keepBytes / 2u);
     if (app.mapSource && app.mapSource->macroWorld()) {
       app.mapSource->macroWorld()->maxCacheBytes = std::max<size_t>(32ull * 1024ull * 1024ull, keepBytes / 2u);

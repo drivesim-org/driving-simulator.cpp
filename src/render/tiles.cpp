@@ -16,6 +16,7 @@
 #include "render/coveredge.h"
 #include "render/facadedetail.h"
 #include "render/materials.h"
+#include "render/water.h"
 #include "world/cover.h"
 #ifndef __EMSCRIPTEN__
 #include "platform/native/canvas_native.h"
@@ -687,9 +688,12 @@ void TileManager::update(double x, double z) {
   int have = 0;
   for (const std::string& key : keep)
     if (tiles.count(key)) have++;
+  lastKeepTotal_ = static_cast<int>(keep.size());
+  lastKeepHave_ = have;
   progress = keep.empty() ? 1 : static_cast<double>(have) / static_cast<double>(keep.size());
+  const int effMaxConcurrent = loadingBurst_ ? std::max(maxConcurrent, 6) : maxConcurrent;
   for (const Want& w : wanted) {
-    if (static_cast<int>(loading_.size()) >= maxConcurrent) break;
+    if (static_cast<int>(loading_.size()) >= effMaxConcurrent) break;
     wantCount_--;
     load(w.key).detach();
   }
@@ -837,10 +841,59 @@ void TileManager::startAsyncTileBuild(const std::string& key, Bytes buf) {
   });
 }
 
+bool TileManager::readyAround(double x, double z, double radius) const {
+  const double minX = grid_.x0, minZ = grid_.z0, tileSize = grid_.size;
+  const double r = std::max(0.0, radius);
+  const int ix0 = static_cast<int>(std::floor((x - r - minX) / tileSize));
+  const int ix1 = static_cast<int>(std::floor((x + r - minX) / tileSize));
+  const int iz0 = static_cast<int>(std::floor((z - r - minZ) / tileSize));
+  const int iz1 = static_cast<int>(std::floor((z + r - minZ) / tileSize));
+  for (int iz = iz0; iz <= iz1; iz++) {
+    for (int ix = ix0; ix <= ix1; ix++) {
+      if (!grid_.has(ix, iz)) continue;
+      const double cx = minX + (ix + 0.5) * tileSize;
+      const double cz = minZ + (iz + 0.5) * tileSize;
+      if (std::hypot(cx - x, cz - z) > r + tileSize * 0.75) continue;
+      const std::string key = tileKey(ix, iz);
+      if (tiles.count(key)) continue;
+      if (loading_.count(key)) return false;
+      auto fit = failed_.find(key);
+      if (fit != failed_.end() && fit->second.n >= 3) continue;
+      return false;
+    }
+  }
+  return true;
+}
+
+double TileManager::progressAround(double x, double z, double radius, int* outHave, int* outTotal) const {
+  const double minX = grid_.x0, minZ = grid_.z0, tileSize = grid_.size;
+  const double r = std::max(0.0, radius);
+  const int ix0 = static_cast<int>(std::floor((x - r - minX) / tileSize));
+  const int ix1 = static_cast<int>(std::floor((x + r - minX) / tileSize));
+  const int iz0 = static_cast<int>(std::floor((z - r - minZ) / tileSize));
+  const int iz1 = static_cast<int>(std::floor((z + r - minZ) / tileSize));
+  int have = 0;
+  int total = 0;
+  for (int iz = iz0; iz <= iz1; iz++) {
+    for (int ix = ix0; ix <= ix1; ix++) {
+      if (!grid_.has(ix, iz)) continue;
+      const double cx = minX + (ix + 0.5) * tileSize;
+      const double cz = minZ + (iz + 0.5) * tileSize;
+      if (std::hypot(cx - x, cz - z) > r + tileSize * 0.75) continue;
+      total++;
+      if (tiles.count(tileKey(ix, iz))) have++;
+    }
+  }
+  if (outHave) *outHave = have;
+  if (outTotal) *outTotal = total;
+  return total == 0 ? 1.0 : static_cast<double>(have) / static_cast<double>(total);
+}
+
 void TileManager::pollAsyncTiles(bool waitAll) {
   size_t installed = 0;
+  const size_t installBudget = loadingBurst_ ? 4u : 1u;
   for (size_t i = 0; i < asyncTileJobs_.size();) {
-    if (!waitAll && interactiveBudget_ && installed > 0) break;
+    if (!waitAll && interactiveBudget_ && installed >= installBudget) break;
     if (waitAll) {
       if (asyncTileJobs_[i].future.valid()) asyncTileJobs_[i].future.wait();
     } else if (asyncTileJobs_[i].future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
@@ -883,17 +936,21 @@ void TileManager::drainPendingTiles() {
   }
   pollAsyncTiles(false);
   if (pendingTiles_.empty()) return;
-  while (!pendingTiles_.empty() && threadsAvailable() && asyncTileJobs_.size() < MAX_ASYNC_TILE_BUILDS) {
+  const size_t maxAsync = loadingBurst_ ? 4u : MAX_ASYNC_TILE_BUILDS;
+  while (!pendingTiles_.empty() && threadsAvailable() && asyncTileJobs_.size() < maxAsync) {
     PendingTile pt = std::move(pendingTiles_.front());
     pendingTiles_.erase(pendingTiles_.begin());
     startAsyncTileBuild(pt.key, std::move(pt.bytes));
   }
   if (pendingTiles_.empty() || threadsAvailable()) return;
-  // Single-threaded fallback: unpack and build at most one tile per update call.
-  PendingTile pt = std::move(pendingTiles_.front());
-  pendingTiles_.erase(pendingTiles_.begin());
-  buildFetchedTile(pt.key, pt.bytes);
-  loading_.erase(pt.key);
+  // Single-threaded fallback: unpack and build up to 1 tile/frame while driving (or 2 behind loading screen).
+  const size_t syncBudget = loadingBurst_ ? 2u : 1u;
+  for (size_t built = 0; built < syncBudget && !pendingTiles_.empty(); ++built) {
+    PendingTile pt = std::move(pendingTiles_.front());
+    pendingTiles_.erase(pendingTiles_.begin());
+    buildFetchedTile(pt.key, pt.bytes);
+    loading_.erase(pt.key);
+  }
 }
 
 Task<void> TileManager::load(std::string key) {
@@ -913,7 +970,8 @@ Task<void> TileManager::load(std::string key) {
     co_return;
   }
   if (!*alive) co_return;
-  if (interactiveBudget_ && threadsAvailable() && asyncTileJobs_.size() < MAX_ASYNC_TILE_BUILDS) {
+  const size_t maxAsync = loadingBurst_ ? 4u : MAX_ASYNC_TILE_BUILDS;
+  if (interactiveBudget_ && threadsAvailable() && asyncTileJobs_.size() < maxAsync) {
     // Live play with the ThreadPool: unpack, patch, decode and mesh the tile off the main thread.
     startAsyncTileBuild(key, std::move(buf));
     co_return;
@@ -1450,6 +1508,62 @@ double TileManager::heightAt(double x, double z) {
   const double h01 = hh[k + static_cast<size_t>(n)];
   const double h11 = hh[k + static_cast<size_t>(n) + 1];
   return tx + tz <= 1 ? h00 + (h10 - h00) * tx + (h01 - h00) * tz : h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
+}
+
+bool TileManager::waterSurfaceNear(double x, double z, double radius, double& waterY) {
+  if (!std::isfinite(x) || !std::isfinite(z) || grid_.size <= 0.0) return false;
+  const double minX = grid_.x0, minZ = grid_.z0, tileSize = grid_.size;
+  const int ix0 = static_cast<int>(std::floor((x - radius - minX) / tileSize));
+  const int ix1 = static_cast<int>(std::floor((x + radius - minX) / tileSize));
+  const int iz0 = static_cast<int>(std::floor((z - radius - minZ) / tileSize));
+  const int iz1 = static_cast<int>(std::floor((z + radius - minZ) / tileSize));
+  const double r2 = radius * radius;
+  double bestD2 = r2;
+  bool found = false;
+  double bestX = 0.0, bestZ = 0.0;
+  for (int iz = iz0; iz <= iz1; iz++) {
+    for (int ix = ix0; ix <= ix1; ix++) {
+      LoadedTile* tile = tileAt(ix, iz);
+      if (!tile) continue;
+      const int cn = tile->header.coverN;
+      if (cn <= 1 || tile->cover.size() < static_cast<size_t>(cn) * static_cast<size_t>(cn)) continue;
+      const double tx0 = minX + ix * tileSize;
+      const double tz0 = minZ + iz * tileSize;
+      const double cell = tileSize / cn;
+      // Restrict cell bounds to the search disk bounding box.
+      const double bx0 = std::max(tx0, x - radius), bx1 = std::min(tx0 + tileSize, x + radius);
+      const double bz0 = std::max(tz0, z - radius), bz1 = std::min(tz0 + tileSize, z + radius);
+      if (bx0 > bx1 || bz0 > bz1) continue;
+      int cx0 = std::max(0, static_cast<int>(std::floor((bx0 - tx0) / cell)));
+      int cx1 = std::min(cn - 1, static_cast<int>(std::floor((bx1 - tx0) / cell)));
+      int cz0 = std::max(0, static_cast<int>(std::floor((bz0 - tz0) / cell)));
+      int cz1 = std::min(cn - 1, static_cast<int>(std::floor((bz1 - tz0) / cell)));
+      // Coarse 4 m stride (2 cover cells) is plenty for a flat water plane and keeps this O(1k) ops.
+      const int stride = 2;
+      for (int cz = cz0; cz <= cz1; cz += stride) {
+        const uint8_t* row = tile->cover.data() + static_cast<size_t>(cz) * static_cast<size_t>(cn);
+        for (int cx = cx0; cx <= cx1; cx += stride) {
+          if (row[cx] != COVER_WATER) continue;
+          const double wx = tx0 + (cx + 0.5) * cell;
+          const double wz = tz0 + (cz + 0.5) * cell;
+          const double dx = wx - x, dz = wz - z;
+          const double d2 = dx * dx + dz * dz;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestX = wx;
+            bestZ = wz;
+            found = true;
+          }
+        }
+      }
+    }
+  }
+  if (!found) return false;
+  const double y = heightAt(bestX, bestZ);
+  if (!std::isfinite(y)) return false;
+  // Match the rendered water surface: terrain vertex shader drops water cells by WATER_DROP (0.15 m).
+  waterY = y - WATER_DROP;
+  return true;
 }
 
 namespace {

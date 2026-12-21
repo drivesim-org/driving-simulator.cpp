@@ -2023,23 +2023,47 @@ Task<void> LandmarkRenderer::fetchManifestAsync(uint64_t gen) {
     }
   }
 #endif
-  // Try site-local game_assets/ first, then the landmark dataset on Hugging Face (the models are ~1 GB: more than a
-  // GitHub Pages site may hold), then VehicleStream's configured CDN baseUrl.
-  std::vector<std::string> bases = {plat::locationBase() + "game_assets/", LANDMARKS_HF_BASE};
+  // Try site-local game_assets/ first, then Hugging Face (canonical host of landmarks/*.glb),
+  // then VehicleStream's CDN mirror for the gzipped manifest (routing GLBs to Hugging Face so
+  // mirrors that only carry vehicles/trees never cause HTTP 404s on landmarks/*.glb).
+  struct ManifestCandidate {
+    std::string manifestBase;
+    std::string assetBase;
+    int timeoutMs;
+  };
+  std::vector<ManifestCandidate> candidates;
+  const std::string localBase = plat::locationBase() + "game_assets/";
+  candidates.push_back({localBase, localBase, 8000});
   const std::string cdn = ensureTrailingSlash(VehicleStream::get().baseUrl());
-  if (!cdn.empty() && cdn != bases[0]) bases.push_back(cdn);
+  const bool cdnIsBlendMirror = cdn.find("driving-simulator.blend") != std::string::npos;
+  // Hugging Face hosts the canonical landmarks.json (~27 MB uncompressed) plus all landmarks/*.glb.
+  // Give it a generous 45s timeout; if it fails/times out, fetch the gzipped mirror from cdn while
+  // keeping assetBase pinned to LANDMARKS_HF_BASE when cdn is driving-simulator.blend.
+  candidates.push_back({LANDMARKS_HF_BASE, LANDMARKS_HF_BASE, 45000});
+  if (!cdn.empty() && cdn != localBase && cdn != LANDMARKS_HF_BASE) {
+    candidates.push_back({cdn, cdnIsBlendMirror ? std::string(LANDMARKS_HF_BASE) : cdn, 25000});
+  }
 
-  for (const std::string& base : bases) {
-    const plat::Response res = co_await plat::within(plat::fetch(base + "landmarks.json"), 15000);
+  for (const ManifestCandidate& cand : candidates) {
+    const plat::Response res = co_await plat::within(plat::fetch(cand.manifestBase + "landmarks.json"), cand.timeoutMs);
     if (!*alive || gen != manifestGen_) co_return;
     if (res.ok() && !res.body.empty()) {
-      baseUrl_ = base;
+      baseUrl_ = cand.assetBase;
       if (parseManifest(res.text())) {
         manifestLoaded_ = true;
+        manifestRetries_ = 0;
+        manifestNextRetryMs_ = 0.0;
         masksDirty_ = true;
+        co_return;
       }
-      co_return;
     }
+  }
+  // Transient failure/timeout: allow bounded retries with exponential backoff instead of staying disabled forever.
+  if (manifestRetries_ < 3) {
+    const double backoffMs = 5000.0 * static_cast<double>(1 << manifestRetries_);
+    manifestRetries_++;
+    manifestNextRetryMs_ = plat::nowMs() + backoffMs;
+    manifestAsked_ = false;
   }
 }
 
@@ -2544,10 +2568,20 @@ Task<void> LandmarkRenderer::fetchBuildingAsync(size_t index, std::string url, s
   }
 #endif
   if (bytes.empty()) {
-    const plat::Response res = co_await plat::within(plat::fetch(url), 25000);
+    const plat::Response res = co_await plat::within(plat::fetch(url), 45000);
     if (!*alive || gen != manifestGen_) co_return;
     if (res.ok() && !res.body.empty()) {
       bytes = res.body;
+    } else if (!rawGlb.empty() && !isAbsoluteUrl(rawGlb) && baseUrl_ != LANDMARKS_HF_BASE) {
+      // Fallback to canonical Hugging Face dataset if a local/CDN mirror lacked this landmark GLB.
+      const std::string hfUrl = joinUrl(LANDMARKS_HF_BASE, rawGlb);
+      if (hfUrl != url) {
+        const plat::Response hfRes = co_await plat::within(plat::fetch(hfUrl), 45000);
+        if (!*alive || gen != manifestGen_) co_return;
+        if (hfRes.ok() && !hfRes.body.empty()) {
+          bytes = hfRes.body;
+        }
+      }
     }
   }
 #ifdef __EMSCRIPTEN__
@@ -2584,10 +2618,17 @@ Task<void> LandmarkRenderer::fetchBuildingAsync(size_t index, std::string url, s
     }
   }
   if (bytes.empty()) {
+    const double nowMs = plat::nowMs();
     for (size_t wi : waiters) {
       if (wi < buildings_.size()) {
-        buildings_[wi].pendingParse = false;
-        buildings_[wi].failed = true;
+        BuildingSlot& s = buildings_[wi];
+        s.pendingParse = false;
+        s.failCount++;
+        if (s.failCount >= 3) {
+          s.failed = true;
+        } else {
+          s.nextRetryMs = nowMs + (s.failCount == 1 ? 6000.0 : 18000.0);
+        }
       }
     }
     co_return;
@@ -4364,14 +4405,14 @@ void LandmarkRenderer::syncMasks(TileManager& tiles, bool active) {
     if (treeDeferred) masksDirty_ = true;
   }
 
-  // 4. Synchronize TransitScene stop-furniture suppression inside active custom transit hubs.
+  // 4. Synchronize TransitScene stop-furniture suppression & ground re-snapping inside active custom landmarks.
   const bool needTransitAttach = transit_ && !maskState_->stopBoxes.empty() && !static_cast<bool>(transit_->skipStopFurniture);
-  if (transit_ && (stopsChanged || needTransitAttach)) {
+  if (transit_ && (stopsChanged || groundChanged || needTransitAttach)) {
     const std::weak_ptr<MaskState> wState = maskState_;
     if (maskState_->stopBoxes.empty()) {
       const bool hadSkip = static_cast<bool>(transit_->skipStopFurniture);
       transit_->skipStopFurniture = {};
-      if (hadSkip) transit_->rebuildStops();
+      if (hadSkip || groundChanged) transit_->rebuildStops();
     } else {
       transit_->skipStopFurniture = [wState](double x, double z) {
         if (const std::shared_ptr<MaskState> s = wState.lock()) return s->containsStop(x, z);
@@ -4502,10 +4543,12 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
   lastCamZ_ = camZ;
   group->visible = layerVisible_;
 
-  // Fetch game_assets/landmarks.json once on first activation unless overridden.
-  if (!manifestAsked_ && !manifestOverride_) {
-    manifestAsked_ = true;
-    fetchManifestAsync(manifestGen_).detach();
+  // Fetch game_assets/landmarks.json once on first activation unless overridden (with bounded retry backoff).
+  if (!manifestAsked_ && !manifestOverride_ && !manifestLoaded_) {
+    if (manifestNextRetryMs_ <= 0.0 || plat::nowMs() >= manifestNextRetryMs_) {
+      manifestAsked_ = true;
+      fetchManifestAsync(manifestGen_).detach();
+    }
   }
 
   if (!manifestLoaded_) {
@@ -4516,6 +4559,7 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
   const double rScale = std::clamp(radiusScale, 0.25, 2.0);
   const double la = lookAheadMeters(vx, vz);
   const uint64_t nowTick = ++lruClock_;
+  const double retryNowMs = plat::nowMs();
   struct Candidate {
     double score;
     double dist;
@@ -4530,13 +4574,15 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
     const double dx = slot.def.x - camX;
     const double dz = slot.def.z - camZ;
     const double d2 = dx * dx + dz * dz;
-    const double effR = slot.def.radius * rScale;
+    // Guarantee compact streetscape/roundabout GLBs (e.g. radius=130 m) start streaming well before arrival.
+    const double baseRadius = slot.isTree ? slot.def.radius : std::max(slot.def.radius, 220.0);
+    const double effR = baseRadius * rScale;
     // Quick reject for far-out slots before calling corridorDistance/hypot.
     const double maxReach = std::max(effR * 1.5, effR + la) + 1.0;
     const bool nearEnough = d2 <= maxReach * maxReach;
 
     if (slot.loaded) {
-      const bool aheadCorridor = inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz);
+      const bool aheadCorridor = inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, baseRadius, rScale, vx, vz);
       const bool tooFar = !nearEnough || (d2 > effR * effR * 2.25 && !aheadCorridor);
       if (tooFar) {
         // Hysteresis: keep recently used buildings within a compact behind-radius so turning
@@ -4554,10 +4600,16 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
       if (within) slot.lastUsedTick = nowTick;
       if (!slot.placed) tryPlaceBuilding(slot, tiles);
     } else if (!slot.loading && !slot.failed && !slot.pendingParse) {
+      if (slot.nextRetryMs > 0.0 && retryNowMs < slot.nextRetryMs) continue;
       if (nearEnough) {
         const double d = std::sqrt(d2);
-        if (d <= effR || inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz)) {
-          toLoad.push_back({prefetchPriority(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz, slot.isTree), d, i, slot.isTree});
+        if (d <= effR || inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, baseRadius, rScale, vx, vz)) {
+          double prio = prefetchPriority(camX, camZ, slot.def.x, slot.def.z, baseRadius, rScale, vx, vz, slot.isTree);
+          if (!slot.isTree && (slot.def.id.find("roundabout") != std::string::npos ||
+                               slot.def.id.find("streetscape") != std::string::npos)) {
+            prio -= 80.0;
+          }
+          toLoad.push_back({prio, d, i, slot.isTree});
         }
       }
     }

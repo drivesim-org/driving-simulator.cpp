@@ -89,6 +89,8 @@ class VehicleStream {
   size_t cacheBytes() const { return cacheBytes_; }
   /** Check whether template `(id, lod)` is currently resident in the LRU cache. */
   bool hasCached(const std::string& id, ModelLod lod) const;
+  int inflightCount() const { return inflight_; }
+  size_t loadingCount() const { return loading_.size(); }
   /** Pin the player's primary asset so LRU eviction does not unload its detail on cache overflow. */
   void setPinnedAsset(const std::string& id);
 
@@ -151,6 +153,8 @@ class VehicleStream {
   std::unordered_map<Key, std::unique_ptr<LoadedTemplate>, KeyHash> cache_;
   std::unordered_set<Key, KeyHash> loading_;
   std::unordered_set<Key, KeyHash> failed_;
+  std::unordered_map<Key, int, KeyHash> failCounts_;
+  std::unordered_map<Key, double, KeyHash> nextRetryMs_;
   std::vector<QueueEntry> queue_;
 };
 

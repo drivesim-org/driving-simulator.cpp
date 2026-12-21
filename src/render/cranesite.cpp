@@ -541,7 +541,7 @@ void CraneSiteScene::syncDeliveryTruck() {
   if (expvehicle::enabled()) {
     const bool ready = deliveryExp_->sync("loader_crane_truck", ModelLod::Full, 0x2b6ca8);
     if (ready) deliveryExp_->setCraneAttachmentVisible(false);
-    deliveryProc_->visible = !ready;
+    deliveryProc_->visible = !ready && VehicleStream::get().failed("loader_crane_truck", ModelLod::Full);
   } else {
     if (deliveryExp_->active()) deliveryExp_->clear();
     deliveryProc_->visible = true;

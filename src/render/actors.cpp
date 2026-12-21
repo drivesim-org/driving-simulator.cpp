@@ -307,7 +307,7 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
   const bool blinkOn = std::fmod(std::floor(time * 3), 2) == 0;
   std::unordered_set<int64_t> seenB;
   // (the emergency vehicles have their own models: render/emergency.ts)
-  if (emergency_) emergency_->update(cars, time);
+  if (emergency_) emergency_->update(cars, time, view);
   for (const TrafficCar* c : cars) {
     if (emKind(c->style) >= 0) continue;
     if (c->style == BUS_STYLE) {
@@ -344,6 +344,8 @@ void TrafficRenderer::update(const std::vector<TrafficCar*>& cars, const std::ve
       st.blinkOn = blinkOn;
       st.braking = c->braking || c->damage.disabled;
       st.speedKmh = c->v * 3.6;
+      const double busDist = view ? std::hypot(d.x - view->position.x, d.z - view->position.z) : 35.0;
+      b->setExpLod(VehicleStream::pickLod(busDist, false));
       b->setDoors(c->bus && c->bus->doors ? 1.0 : 0.0);
       b->update(st, 0, time);
       continue;

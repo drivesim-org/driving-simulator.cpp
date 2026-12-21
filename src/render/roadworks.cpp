@@ -245,8 +245,9 @@ void RoadworksRenderer::update(RoadEvents* ev, SignRenderer* signs, double camX,
           ms.expRig->holder->rotation.y = ms.yaw;
           site.local->add(ms.expRig->holder);
         }
-        const bool ready = ms.expRig->sync(ms.assetId, VehicleStream::pickLod(siteDist, false));
-        if (ms.procGroup) ms.procGroup->visible = !ready;
+        const ModelLod lod = VehicleStream::pickLod(siteDist, false);
+        const bool ready = ms.expRig->sync(ms.assetId, lod);
+        if (ms.procGroup) ms.procGroup->visible = !ready && VehicleStream::get().failed(ms.assetId, lod);
       } else if (ms.expRig && ms.expRig->active()) {
         ms.expRig->clear();
         if (ms.procGroup) ms.procGroup->visible = true;

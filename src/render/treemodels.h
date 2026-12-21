@@ -87,6 +87,10 @@ class TreeModelRenderer {
   bool phone = false;
   /** Lightweight High / iGPU mode: stricter full/mid LOD budgets */
   bool simplified = false;
+  /** Cinema / showcase mode: disables 48/160 LOD caps, rear-camera deprioritization, and 420/800/1200 m far thinning (zero pop-in). */
+  bool cinemaMode = false;
+  /** Optional explicit cap override for full-detail 3D trees per model (0: use default budget). */
+  size_t fullCapOverride = 0;
   /** the full models throw shadows (the game's graphics setting for its trees; mid LOD never casts shadows) */
   bool shadows = true;
   /** how many of the far trees are drawn (the graphics setting, as PropRenderer::density: beyond 420 m a share of them, as of the stock trees) */
@@ -172,6 +176,8 @@ class TreeModelRenderer {
   double lastFx_ = 0, lastFz_ = 0;
   double lastNear_ = -1, lastMid_ = -1, lastDensity_ = -1;
   bool lastSimplified_ = false;
+  bool lastCinemaMode_ = false;
+  size_t lastFullCapOverride_ = 0;
   TreeSeasonTint season_{};
   UniformPtr sunDir_;
   UniformPtr sunColor_;
