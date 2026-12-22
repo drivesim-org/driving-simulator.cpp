@@ -119,6 +119,22 @@ html, body {
   pointer-events: auto; max-height: 100%; width: min(360px, 100%); overflow-y: auto; overscroll-behavior: contain;
   display: grid; gap: 8px; align-content: start; padding: 12px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 12px;
 }
+/* 3.0.2: dedicated flex shell for route/tour planning so header & bottom action buttons stay pinned on landscape phones without sticky */
+.bm-plan.bm-plan-shell {
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.bm-plan.bm-plan-shell > .bm-head { flex: none; }
+.bm-plan.bm-plan-shell > .bm-plan-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; gap: 8px; align-content: start; padding-right: 2px;
+}
+.bm-plan.bm-plan-shell > .bm-go {
+  flex: none; position: static; margin: 0; padding: 8px 0 0; border-radius: 0; border-top: 1px solid var(--line);
+}
+.bm-plan .bm-tour-status { display: grid; gap: 4px; }
+.bm-plan .bm-tour-status:empty { display: none; }
+.bm-plan .bm-tour-opts { margin-top: 2px; }
+.bm-plan .bm-tour-opts > .bm-wishes { margin-top: 6px; }
 .bm-plan[hidden] { display: none; }
 .bm-plan small { color: var(--muted); line-height: 1.35; }
 .bm-plan .bm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -134,11 +150,22 @@ html, body {
 .bm-plan .bm-go .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
 .bm-plan .bm-clear { justify-self: start; min-height: 34px; padding: 6px 12px; font-size: 13px; }
 /* on a low screen the panel keeps to what is needed: the explanation at its top goes */
-@media (max-height: 700px) { .bm-plan > small { display: none; } }
+@media (max-height: 700px) { .bm-plan > small, .bm-plan-body > small { display: none; } }
 /* … and on a phone held sideways there is room for little more than the fields and buttons themselves */
 @media (max-height: 480px) {
-  .bm-plan .bm-go { position: static; }
+  .bm-plan:not(.bm-plan-shell) .bm-go { position: static; }
   .bm-plan .bm-tour > small:not(.bm-result) { display: none; }
+  .bm-plan.bm-plan-shell { padding: 8px 10px; gap: 4px; }
+  .bm-plan.bm-plan-shell > .bm-plan-body { gap: 5px; }
+  .bm-plan.bm-plan-shell > .bm-go { padding-top: 6px; }
+  .bm-plan.bm-plan-shell .bm-x { width: 30px; height: 30px; }
+  .bm-plan.bm-plan-shell .addr input { padding: 6px 10px; min-height: 34px; font-size: 13.5px; }
+  .bm-plan.bm-plan-shell .bm-presets { padding-top: 4px; }
+  .bm-plan.bm-plan-shell .bm-tour { padding-top: 5px; gap: 4px; }
+  .bm-plan.bm-plan-shell .bm-tour-presets { gap: 5px; margin: 0; }
+  .bm-plan.bm-plan-shell .bm-chip { padding: 3px 9px; min-height: 28px; font-size: 12.5px; }
+  .bm-plan.bm-plan-shell .bm-km input { padding: 4px 8px; min-height: 32px; width: 66px; }
+  .bm-plan.bm-plan-shell .btn { padding: 5px 10px; min-height: 32px; font-size: 13px; }
 }
 .bm-plan .btn { padding: 9px 14px; font-size: 14px; min-height: 40px; }
 .bm-plan .btn:disabled { opacity: 0.45; cursor: default; }
@@ -161,7 +188,7 @@ html, body {
   .bm-bottom { gap: 6px; }
   .bm-bottom .btn.ghost, .bm-check { padding: 6px 10px; font-size: 13px; }
   .bm-plan { padding: 10px; gap: 6px; }
-  .bm-plan .bm-go { bottom: -10px; margin: 0 -10px -10px; padding: 6px 10px 10px; }
+  .bm-plan:not(.bm-plan-shell) .bm-go { bottom: -10px; margin: 0 -10px -10px; padding: 6px 10px 10px; }
 }
 @media (max-width: 640px) {
   .bm-plan { width: 100%; }
@@ -1276,6 +1303,11 @@ button.x-close.x-close.x-close:hover, .bm-tools .btn.ghost.bm-close:hover, butto
 body:has(.overlay.bigmap) .view-btns { display: none !important; }
 body:has(.hud.touchmode) .view-btns { display: none; }
 body:has(.hud.touchmode) .hud-off .view-btns { display: flex; }
+/* Non-:has() fallbacks for native PageView (Android/Desktop SDL) */
+#ui.has-overlay .view-btns { display: none !important; }
+#ui.touch-ui .view-btns { display: none; }
+#ui.touch-ui.hud-off .view-btns { display: flex; }
+.view-btns[hidden] { display: none !important; }
 
 /* the server's panels and the viewer of its pictures (ui/netpanels.ts, ui/photoviewer.ts) */
 .net-panel h2 { font-size: 15px; margin: 18px 0 6px; }

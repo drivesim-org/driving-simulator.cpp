@@ -38,6 +38,8 @@ dom::El foldButton(const dom::El& panel, const dom::El& head, std::function<std:
 }
 
 std::function<void()> addGrip(const dom::El& panel_, const std::string& label, GripMin min) {
+  // On touch screens a corner drag grip steals taps from bottom-right action buttons.
+  if (plat::matchMedia("(pointer: coarse)")) return [] {};
   const El panel = panel_;
   const El box = panel.parentElement();
   if (!box) return [] {};

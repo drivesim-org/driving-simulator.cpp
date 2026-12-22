@@ -884,7 +884,7 @@ void Hud::showPause() {
     const std::function<void()> go = onReplay;
     tile("⏪", t("replay"), go);
   }
-  if (onGetOut) {
+  if (onGetOut && !(last && (last->onFoot || last->autopilotDriving))) {
     const std::function<void()> go = onGetOut;
     tile("🚪", t("getOut"), go);
   }

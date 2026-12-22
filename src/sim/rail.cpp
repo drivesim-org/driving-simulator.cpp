@@ -1088,7 +1088,10 @@ void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<
           // where its trip is now, if the player sees neither place close up
           const RailCar& f = had->cars[0];
           const double off = std::hypot(f.x - tmp.x, f.z - tmp.z);
-          if (had->player || off < MISPLACED || std::hypot(f.x - player.x, f.z - player.z) < ringMin || std::hypot(tmp.x - player.x, tmp.z - player.z) < ringMin) continue;
+          const bool liveNvv = d.trip.rfind("nvv:", 0) == 0;
+          const double misp = liveNvv ? 140.0 : MISPLACED;
+          const double safe = liveNvv ? std::min(ringMin, 140.0) : ringMin;
+          if (had->player || off < misp || std::hypot(f.x - player.x, f.z - player.z) < safe || std::hypot(tmp.x - player.x, tmp.z - player.z) < safe) continue;
           remove(had);
         }
         if (vehicles.size() >= cap) break;

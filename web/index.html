@@ -33,7 +33,7 @@
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="3D view"></canvas>
-    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.1</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">Starting engine loader…</span><progress id="boot-bar" value="0.03" max="1"></progress><span id="boot-meta" class="boot-meta">Stage 1/2 · Preparing runtime</span><div id="boot-diag" class="boot-diag" hidden><pre id="boot-diag-text"></pre><div class="boot-diag-actions"><button type="button" id="boot-reload" class="btn ghost">Reload page</button><button type="button" id="boot-copy" class="btn ghost">Copy boot report</button></div></div></div></div></div>
+    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.2</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">Starting engine loader…</span><progress id="boot-bar" value="0.03" max="1"></progress><span id="boot-meta" class="boot-meta">Stage 1/2 · Preparing runtime</span><div id="boot-diag" class="boot-diag" hidden><pre id="boot-diag-text"></pre><div class="boot-diag-actions"><button type="button" id="boot-reload" class="btn ghost">Reload page</button><button type="button" id="boot-copy" class="btn ghost">Copy boot report</button></div></div></div></div></div>
     <noscript>This simulator needs JavaScript, WebAssembly and WebGL 2.</noscript>
     <script>
       // Stage-1 boot loader: handles COI/COEP service worker recovery (including hard reload),
@@ -75,7 +75,7 @@
           var swCtrl = ('serviceWorker' in navigator && navigator.serviceWorker.controller)
             ? navigator.serviceWorker.controller.scriptURL : 'none';
           var lines = [
-            'DriveSim 3.0.1 Boot Diagnostics',
+            'DriveSim 3.0.2 Boot Diagnostics',
             'URL: ' + location.href,
             'Elapsed: ' + elapsedStr(),
             'Phase: ' + bootState.phase + ' — ' + bootState.detail,
@@ -137,7 +137,7 @@
           if (detail !== undefined) bootState.detail = detail;
           pushLog('BOOT', bootState.phase + (detail ? ': ' + detail : ''));
           if (document.getElementById('boot') && detail) {
-            say('Starting DriveSim 3.0.1…', detail + ' · ' + elapsedStr());
+            say('Starting DriveSim 3.0.2…', detail + ' · ' + elapsedStr());
           }
           if (diagBox && !diagBox.hidden && diagText) diagText.textContent = buildBootReport();
         };
@@ -277,7 +277,7 @@
           } else if (launchStartedAt > 0) {
             var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
             var stuckSec = (now - launchStartedAt) / 1000;
-            say('Starting DriveSim 3.0.1…',
+            say('Starting DriveSim 3.0.2…',
                 'Stage 1/2 · ' + bootState.detail + (bootState.runDeps > 0 ? ' (deps: ' + bootState.runDeps + ')' : '') + ' · ' + elapsedStr());
             if (stuckSec >= 8 && diagBox && diagBox.hidden) {
               showDiag('World loader startup exceeded 8 s (' + bootState.phase + ', deps=' + bootState.runDeps + ')');
@@ -413,7 +413,7 @@
                 launchStartedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
                 pushLog('WASM', 'Instantiated; calling receiveInstance');
                 setProgress(0.97);
-                say('Starting DriveSim 3.0.1…', 'Stage 1/2 complete · Launching world loader · ' + elapsedStr());
+                say('Starting DriveSim 3.0.2…', 'Stage 1/2 complete · Launching world loader · ' + elapsedStr());
                 receiveInstance(result.instance, result.module);
               })
               .catch(function (err) {

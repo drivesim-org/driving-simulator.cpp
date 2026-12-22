@@ -337,6 +337,29 @@ int main() {
     extraLayers.pick = nullptr;
   }
 
+  // ---- v3.0.2: main-menu route planning (canTeleport false, canPlan true) and pinned shell ----
+  {
+    host.canTeleport = [] { return false; };
+    host.canPlan = [] { return true; };
+    map.open(dom::body());
+    El c3 = dom::body().querySelector(".bigmap canvas");
+    dom::native::setRect(c3, {0, 0, W, H});
+    settle();
+    El planBtn = dom::native::find(dom::body(), tr("planTitle", "de"), "button");
+    check(static_cast<bool>(planBtn), "main menu map shows Plan a drive button when canPlan is true");
+    if (planBtn) planBtn.click();
+    settle();
+    El shell = dom::body().querySelector(".bm-plan.bm-plan-shell");
+    El body = dom::body().querySelector(".bm-plan-body");
+    El goBar = dom::body().querySelector(".bm-plan .bm-go");
+    check(static_cast<bool>(shell) && !shell.hidden(), "planning panel uses bm-plan-shell");
+    check(static_cast<bool>(body) && static_cast<bool>(goBar), "planning panel separates scrollable body from pinned footer");
+    map.refreshPlan();
+    settle();
+    check(!shell.hidden(), "refreshPlan keeps open planning panel visible");
+    map.close();
+  }
+
   if (failures) {
     std::fprintf(stderr, "bigmap_test: %d failed\n", failures);
     return 1;

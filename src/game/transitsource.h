@@ -34,6 +34,9 @@ struct TransitGetters {
   std::function<const NetIndex*()> net;
   World* world = nullptr;
   std::function<Stops*()> stops;
+  /** 3.0.2: live NVV real-time transit feed & real-clock indicator */
+  std::function<NvvLiveFeed*()> nvvLive = nullptr;
+  std::function<bool()> realClock = nullptr;
 };
 
 /** The trams and buses for the big map: positions along their lines, at the game's clock. */

@@ -65,6 +65,7 @@ void Hud::showSettings(std::function<void()> back) {
       {"drive", t("settingsTab.drive")}, {"graphics", t("settingsTab.graphics")}, {"sound", t("settingsTab.sound")}, {"display", t("settingsTab.display")}, {"map", t("settingsTab.map")},
   };
   El bar = el("div", "settings-tabs");
+  p.append(bar);
   std::vector<std::pair<std::string, El>> pages;
   for (const auto& [id, label] : tabs) {
     El page = el("div", "settings-tab");
@@ -96,7 +97,6 @@ void Hud::showSettings(std::function<void()> back) {
     btn.onclick([showTab, id = id] { showTab(id); });
     bar.append(btn);
   }
-  p.append(bar);
   goTab("drive");
   using Options = std::vector<std::pair<std::string, std::string>>;
   auto select = [&](const std::string& label, const std::string& value, const Options& options, std::function<void(const std::string& v)> set) {
@@ -117,8 +117,8 @@ void Hud::showSettings(std::function<void()> back) {
     row.append(el("label", "", label), sel);
     target.append(row);
   };
-  auto check = [&](const std::string& label, bool value, std::function<void(bool v)> set) {
-    El row = el("div", "row");
+  auto check = [&](const std::string& label, bool value, std::function<void(bool v)> set) -> El {
+    El row = el("label", "row check-row");
     El c = el("input");
     c.type("checkbox");
     c.checked(value);
@@ -127,11 +127,10 @@ void Hud::showSettings(std::function<void()> back) {
       saveSettings(settings);
       run(onSettingsChanged);
     });
-    El l = el("label", "", label);
-    l.style("minWidth", "0");
-    l.style("flex", "1");
+    El l = el("span", "", label);
     row.append(c, l);
     target.append(row);
+    return c;
   };
   auto range = [&](const std::string& label, double value, std::function<void(double v)> set) {
     El row = el("div", "row");
@@ -372,7 +371,7 @@ void Hud::showSettings(std::function<void()> back) {
   range(t("traffic"), s.traffic, [sp](double v) { sp->traffic = v; });
   // 2.7.0 / 3.0.0: detailed 3D vehicles & European pedestrians (default ON for High/Ultra/No Mercy; never active on Low/Very Low/Primitive)
   const bool lowPreset = lowGraphics(s.quality);
-  check(t("experimentalModels"), effectiveExperimentalModels(s), [this, sp, back, lowPreset](bool v) {
+  El expCb = check(t("experimentalModels"), effectiveExperimentalModels(s), [this, sp, back, lowPreset](bool v) {
     if (lowPreset) {
       plat::soon([this, back] { showSettings(back); });
       return;
@@ -380,12 +379,13 @@ void Hud::showSettings(std::function<void()> back) {
     sp->experimentalModels = v;
     sp->experimentalModelsSet = true;
   });
+  if (lowPreset) expCb.disabled(true);
   target.append(el("p", "note", t("experimentalModelsNote")));
   select(t("drivetrainView"), s.drivetrainView, {{"shift", t("drivetrainShift")}, {"always", t("drivetrainAlways")}, {"never", t("drivetrainNever")}},
          [sp](const std::string& v) { sp->drivetrainView = v; });
   // 2.8.0 / 3.0.0: Poly Haven world mode (default ON for High/Ultra/No Mercy, selective on Medium, never on Low/Very Low/Primitive)
   const PolyHavenTier phTier = effectivePolyHavenTier(s);
-  check(t("polyhavenWorld"), phTier != PolyHavenTier::None, [this, sp, back, lowPreset](bool v) {
+  El phCb = check(t("polyhavenWorld"), phTier != PolyHavenTier::None, [this, sp, back, lowPreset](bool v) {
     if (lowPreset) {
       plat::soon([this, back] { showSettings(back); });
       return;
@@ -393,6 +393,7 @@ void Hud::showSettings(std::function<void()> back) {
     sp->polyhavenWorld = v;
     sp->polyhavenWorldSet = true;
   });
+  if (lowPreset) phCb.disabled(true);
   target.append(el("p", "note", t("polyhavenWorldNote")));
   {
     El row = el("div", "row");
@@ -454,18 +455,18 @@ void Hud::showSettings(std::function<void()> back) {
   range(t("touchOpacity"), s.touchOpacity, [sp](double v) { sp->touchOpacity = std::max(0.15, v); });
   // steer by tilting the phone: the toggle's change is the gesture iOS asks its permission on
   {
-    El row = el("div", "row");
+    El row = el("label", "row check-row");
     El c = el("input");
     c.type("checkbox");
     c.checked(s.tiltSteer);
     c.onchange([this, sp, c] { tiltSteerSwitched(this, sp, c.checked()).detach(); });
-    row.append(c, el("label", "", t("tiltSteer")));
+    row.append(c, el("span", "", t("tiltSteer")));
     target.append(row);
   }
   check(t("keyHints"), s.keyHints, [sp](bool v) { sp->keyHints = v; });
   check(t("showFps"), s.showFps, [sp](bool v) { sp->showFps = v; });
-  // (issue #4 item 1: a HID joystick through WebHID – the gesture the browser asks its permission on)
-  {
+  // (issue #4 item 1: a HID joystick through WebHID – shown only where the host supports WebHID)
+  if (plat::hidAvailable()) {
     El b = el("button", "btn ghost", t("hidConnect"));
     b.type("button");
     const std::string okText = t("hidConnected");
@@ -473,8 +474,10 @@ void Hud::showSettings(std::function<void()> back) {
     b.onclick([this, okText, failText] { hidConnect(this, okText, failText).detach(); });
     target.append(b);
   }
-  // (issue #4 item 3: a full-screen button beside the ⋯ button on a touch screen)
-  check(t("fullscreenButton"), s.fullscreenButton, [sp](bool v) { sp->fullscreenButton = v; });
+  // (issue #4 item 3: a full-screen button beside the ⋯ button on a touch screen – shown only when Fullscreen API exists)
+  if (dom::root().flag("requestFullscreen")) {
+    check(t("fullscreenButton"), s.fullscreenButton, [sp](bool v) { sp->fullscreenButton = v; });
+  }
   // (issue #4 item 2: the back button asks before it leaves the drive)
   check(t("confirmBack"), s.confirmBack, [sp](bool v) { sp->confirmBack = v; });
   // (issue #4 item 10: at the map's edge, ask before driving into the region that lies next)
@@ -550,6 +553,8 @@ void Hud::showSettings(std::function<void()> back) {
     acc.onclick([this, go, back] { go([this, back] { showSettings(back); }); });
     target.append(acc);
   }
+  // always open Settings on the Driving tab (building the other tabs moved `target` through them)
+  showTab("drive");
   // settings live in the browser's storage; say so if this browser keeps none
   if (!saveSettings(s)) p.append(el("p", "note warn", t("settingsNotSaved")));
   El b = el("div", "buttons");

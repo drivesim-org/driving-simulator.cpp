@@ -37,6 +37,7 @@
 #include <functional>
 #include <memory>
 
+#include "sim/nvv_live.h"
 #include "sim/rail.h"
 #include "sim/stopboards.h"
 #include "sim/timetable.h"
@@ -65,6 +66,9 @@ struct TramScheduleHost {
   std::function<RailTraffic&()> rail;
   /** the world's moment (the game's clock), ms since 1970 */
   std::function<double()> nowMs;
+  /** 3.0.2: live NVV real-time vehicle feed and real-clock check */
+  std::function<const NvvLiveFeed*()> nvvLive = nullptr;
+  std::function<bool()> realClock = nullptr;
 };
 
 /** The timetable as the trams of the traffic keep to it (RailTraffic.schedule). */
@@ -79,6 +83,9 @@ struct BusScheduleHost {
   std::function<TransitSource*()> source;
   std::function<Traffic&()> traffic;
   std::function<double()> nowMs;
+  /** 3.0.2: live NVV real-time vehicle feed and real-clock check */
+  std::function<const NvvLiveFeed*()> nvvLive = nullptr;
+  std::function<bool()> realClock = nullptr;
 };
 
 /**

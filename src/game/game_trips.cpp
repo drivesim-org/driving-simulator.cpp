@@ -126,8 +126,10 @@ void Game::wantNet() {
       if (index) {
         // (the index is the game's alone from here on: what `build` made moves into the game's own)
         self->netIndex = std::make_unique<NetIndex>(std::move(*index));
+        self->routeGraph.reset();
         self->nav->net = &self->netIndex->graph;
         self->editorNetReady();
+        if (self->state == "map" && self->bigMap) self->bigMap->refreshPlan();
         co_return;
       }
       why = "no network in the map";
@@ -203,9 +205,16 @@ std::function<bool(const Lane& l)> Game::usableLane() {
   return [set](const Lane& l) { return set->count(l.id) > 0; };
 }
 
-/** The road network for planning ways: that of the whole map if it comes in pieces (null until it is read). */
+/** The road network for planning ways: that of the whole map if it comes in pieces (or loaded local roads when offline/fallback). */
 RouteGraph* Game::routeGraphNow() {
-  if (app.map->pieces) return netIndex ? &netIndex->graph : nullptr;
+  if (app.map->pieces) {
+    if (netIndex) return &netIndex->graph;
+    if (netGaveUp && lanes && app.world->edges.count() > 0) {
+      if (!routeGraph || routeGraph->n != static_cast<int>(app.world->edges.size() * 2)) routeGraph = routeGraphOf(*lanes, true);
+      return &*routeGraph;
+    }
+    return nullptr;
+  }
   if (!routeGraph) routeGraph = routeGraphOf(*lanes);
   return &*routeGraph;
 }
@@ -308,22 +317,68 @@ Lane* Game::laneAt(double x, double z, double yaw) {
  * from where the car stands back to there, or on to `end`.
  */
 Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<SpawnJson> end, std::function<void(double share)> progress) {
+  if (netRetryAt > plat::nowMs()) netRetryAt = 0;
   wantNet();
   lastRouteFail = RouteFailReason::None;
-  vehicle->getModelPosition(mpos.data());
-  Lane* from = currentLane();
-  if (!from) from = laneAt(mpos[0], mpos[2], vehicle->yaw);
-  if (!from) {
-    lastRouteFail = RouteFailReason::OffRoad;
-    co_return std::nullopt;
+  // Wait briefly for net.bin.gz if it is still downloading (common right after opening the map on mobile).
+  if (app.map->pieces && !routeGraphNow() && !netGaveUp) {
+    const double waitStart = plat::nowMs();
+    constexpr double MAX_WAIT_MS = 15000.0;
+    while (!routeGraphNow() && !netGaveUp && bigMap && bigMap->isOpen()) {
+      const double elapsed = plat::nowMs() - waitStart;
+      if (elapsed >= MAX_WAIT_MS) break;
+      if (progress) progress(0.02 + 0.08 * std::min(1.0, elapsed / MAX_WAIT_MS));
+      co_await plat::sleep(150);
+    }
   }
   const RouteGraph* gNow = routeGraphNow();
+  // Fallback to currently loaded local road chunks if net.bin.gz is slow or unavailable (e.g. offline).
+  if (!gNow && app.map->pieces && lanes && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    gNow = &*routeGraph;
+  }
   if (!gNow) {
     lastRouteFail = netGaveUp ? RouteFailReason::NetFailed : RouteFailReason::NetLoading;
     co_return std::nullopt;
   }
   const RouteGraph& g = *gNow;
-  const int start = wayOf(*from);
+  double startX = mpos[0], startZ = mpos[2], startYaw = 0;
+  Lane* from = nullptr;
+  if (mapFrom != "menu" && vehicle) {
+    vehicle->getModelPosition(mpos.data());
+    startX = mpos[0];
+    startZ = mpos[2];
+    startYaw = vehicle->yaw;
+    from = currentLane();
+    if (!from) from = laneAt(startX, startZ, startYaw);
+  } else {
+    startYaw = menuPreview ? menuPreview->yaw : 0;
+    from = laneAt(startX, startZ, startYaw);
+  }
+  int start = -1;
+  if (from && static_cast<size_t>(wayOf(*from)) < g.len.size() && g.len[static_cast<size_t>(wayOf(*from))] > 0) {
+    start = wayOf(*from);
+  } else {
+    // When planning from Main Menu or slightly off-lane (car park), snap directly to the nearest drivable road way in g.
+    const std::vector<int> nearEdges = edgesNear(startX, startZ, 8);
+    for (const int e : nearEdges) {
+      const int base = e * 2;
+      if (base >= 0 && static_cast<size_t>(base + 1) < g.len.size()) {
+        if (g.len[static_cast<size_t>(base)] > 0) {
+          start = base;
+          break;
+        }
+        if (g.len[static_cast<size_t>(base + 1)] > 0) {
+          start = base + 1;
+          break;
+        }
+      }
+    }
+  }
+  if (start < 0) {
+    lastRouteFail = RouteFailReason::OffRoad;
+    co_return std::nullopt;
+  }
   // It ends on the road it is meant to end on – whichever way that road is then driven: back
   // into a car park with one way in and out, the tour arrives facing the other way.
   std::vector<int> endEdges;
@@ -523,7 +578,7 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
     co_return std::nullopt;
   }
   // its line on the map: from the car along the roads, each in the direction it is driven
-  std::vector<double> line{mpos[0], mpos[2]};
+  std::vector<double> line{startX, startZ};
   const Sparse<Edge>& edges = app.world->edges;
   const NetData* net = netIndex ? netIndex->net.get() : nullptr;
   const auto add = [&](int w, double fromS) {
@@ -556,15 +611,19 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   };
   // (the road the car stands on, looked up anew by its number: the planning took a while, and what the
   // original keeps alive by holding `from` may have been dropped and loaded again here meanwhile)
-  if (const Edge* fromEdge = edges[start >> 1]) projectOnPolyline(fromEdge->pl, mpos[0], mpos[2], proj);
-  add(start, proj.s);
+  double startS = -1;
+  if (const Edge* fromEdge = edges[start >> 1]) {
+    projectOnPolyline(fromEdge->pl, startX, startZ, proj);
+    startS = proj.s;
+  }
+  add(start, startS);
   for (const int w : plan->ways) add(w, -1);
   TourPreview out;
   out.plan = std::move(*plan);
   // (`Float32Array.from(line)`)
   out.line.assign(line.begin(), line.end());
   out.from = start;
-  out.end = end ? *end : streetSpot("", mpos[0], mpos[2], vehicle->yaw);
+  out.end = end ? *end : streetSpot("", startX, startZ, startYaw);
   co_return out;
 }
 
@@ -580,6 +639,14 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
   // (what was handed in may be the map's own, which closing the map clears: held here for as long as it is read)
   const std::vector<SpawnJson> stops = stops_;
   const std::optional<TourPreview> tour = tour_ ? std::optional<TourPreview>(*tour_) : std::nullopt;
+  if (state == "map" && mapFrom == "menu") {
+    // Launched from the Main Menu map: begin a free drive at the chosen start spot and engage the planned trip once placed.
+    closeMap();
+    const Settings::LastStart ls = settings.lastStart;
+    begin("free", ls.spawn, true, ls.address ? &*ls.address : nullptr);
+    afterPlace = [this, stops, self, tour] { startTrip(stops, self, tour ? &*tour : nullptr); };
+    return;
+  }
   endWatch();
   routeWatch = nullptr;
   // (on foot beside the vehicle: back into the seat first; a tram is driven by hand only)
@@ -700,6 +767,13 @@ void Game::startPreset(const std::string& id) {
   const RoutePreset* preset = routePreset(id);
   const std::string lang = settings.lang;
   if (!preset || lesson) return;
+  if (state == "map" && mapFrom == "menu") {
+    closeMap();
+    const Settings::LastStart ls = settings.lastStart;
+    begin("free", ls.spawn, true, ls.address ? &*ls.address : nullptr);
+    afterPlace = [this, id] { startPreset(id); };
+    return;
+  }
   lastRouteFail = RouteFailReason::None;
   Lane* lane = currentLane();
   const RouteGraph* g = routeGraphNow();

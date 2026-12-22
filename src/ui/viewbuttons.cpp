@@ -10,7 +10,7 @@ namespace fs {
 
 static const char* const HIDE_KEY = "fahrsim.hudHidden";
 
-ViewButtons viewButtons(const dom::El& root, std::function<std::string(const std::string& k)> t) {
+ViewButtons viewButtons(const dom::El& root, std::function<std::string(const std::string& k)> t, std::function<void()> onChange) {
   using dom::El;
   El box = dom::el("div");
   box.className("view-btns");
@@ -40,11 +40,12 @@ ViewButtons viewButtons(const dom::El& root, std::function<std::string(const std
     if (dom::fullscreenElement()) dom::exitFullscreen();
     else dom::root().call("requestFullscreen");
   };
-  auto setHidden = [root, hideIcon](bool on) {
+  auto setHidden = [root, hideIcon, onChange = std::move(onChange)](bool on) {
     root.toggleClass("hud-off", on);
     // (a convenience: a store that keeps nothing says so by its answer, which is not asked for)
     plat::sessionStorage().setItem(HIDE_KEY, on ? "1" : "");
     hideIcon();
+    if (onChange) onChange();
   };
   std::function<void()> toggleHud = [setHidden, hidden] { setHidden(!hidden()); };
   fs.onclick([toggleFullscreen](dom::Event& e) {

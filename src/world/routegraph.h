@@ -94,7 +94,7 @@ int wayOf(const Lane& lane);
  * multi-lane junction connectors into one turn per target way, preferring `TURN_STRAIGHT`
  * when any lane on the approach continues straight into that target way.
  */
-RouteGraph routeGraphOf(const LaneGraph& lanes);
+RouteGraph routeGraphOf(const LaneGraph& lanes, bool allowGaps = false);
 
 /** A binary heap of (id, key) pairs, smallest key first. */
 class MinHeap {

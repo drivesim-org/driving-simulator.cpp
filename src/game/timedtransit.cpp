@@ -254,8 +254,14 @@ class TramSchedule : public RailSchedule {
     const LinesJson* lines = h_.lines();
     RailTraffic& rail = h_.rail();
     std::vector<RailDue> out;
-    if (!tt || !lines) return out;
     const double ms = h_.nowMs();
+    const NvvLiveFeed* nvv = (h_.realClock && h_.realClock() && h_.nvvLive) ? h_.nvvLive() : nullptr;
+    const bool useLive = nvv && nvv->fresh(ms);
+    if (useLive != liveMode_) {
+      liveMode_ = useLive;
+      rail.resync();
+      return out;
+    }
     const bool jumped = lastMs_ > 0 && std::abs(ms - lastMs_) > JUMP_MS;
     lastMs_ = ms;
     if (jumped) {
@@ -263,6 +269,29 @@ class TramSchedule : public RailSchedule {
       rail.resync();
       return out;
     }
+    if (useLive) {
+      for (const NvvLiveVehicle& lv : nvv->vehiclesAt(ms)) {
+        if (lv.kind != "tram") continue;
+        if (std::hypot(lv.x - x, lv.z - z) > r1 + 150.0) continue;
+        const std::optional<NvvTramMatch> m = matchNvvTramToRail(lv, rail, 120.0);
+        if (!m) continue;
+        const double d = std::hypot(m->x - x, m->z - z);
+        if (d > r1 || (!all && !lv.standing && d < r0)) continue;
+        RailDue due;
+        due.trip = "nvv:" + lv.jid;
+        due.line = m->line;
+        due.path = m->path;
+        due.s = m->s;
+        due.dir = m->dir;
+        due.k = m->k;
+        due.speed = lv.standing ? 0.0 : 9.0;
+        due.dest = !lv.dest.empty() ? lv.dest : (m->line >= 0 && static_cast<size_t>(m->line) < rail.lines.size() ? rail.lines[static_cast<size_t>(m->line)].to : "");
+        if (lv.standing) due.dwell = 10.0;
+        out.push_back(std::move(due));
+      }
+      return out;
+    }
+    if (!tt || !lines) return out;
     book_.prune(ms);
     const ServiceTime now = serviceTime(ms);
     const double day = ms - now.s * 1000;
@@ -306,6 +335,15 @@ class TramSchedule : public RailSchedule {
   }
 
   double wait(const RailVehicle& v, int path, double mark) override {
+    if (startsWith(v.trip, "nvv:")) {
+      const NvvLiveFeed* nvv = (h_.realClock && h_.realClock() && h_.nvvLive) ? h_.nvvLive() : nullptr;
+      if (nvv && nvv->fresh(h_.nowMs())) {
+        if (const std::optional<NvvLiveVehicle> lv = nvv->findAt(v.trip.substr(4), h_.nowMs())) {
+          return lv->standing ? 10.0 : 0.0;
+        }
+      }
+      return 0.0;
+    }
     TripEntry* e = entry(v);
     if (!e) return 0;
     seenBy(*e, v.id, h_.nowMs());   // [2.2.3 issue #6 item 1]
@@ -323,6 +361,7 @@ class TramSchedule : public RailSchedule {
   }
 
   bool hasService() const override {
+    if (h_.realClock && h_.realClock() && h_.nvvLive && h_.nvvLive() && h_.nvvLive()->fresh(h_.nowMs())) return true;
     const Timetable* tt = h_.timetable();
     if (!tt) return false;
     for (const auto& line : tt->lines)
@@ -339,6 +378,22 @@ class TramSchedule : public RailSchedule {
 
   bool hasPace() const override { return true; }
   double pace(const RailVehicle& v, int path, double mark, double dist) override {
+    if (startsWith(v.trip, "nvv:")) {
+      const NvvLiveFeed* nvv = (h_.realClock && h_.realClock() && h_.nvvLive) ? h_.nvvLive() : nullptr;
+      if (nvv && nvv->fresh(h_.nowMs()) && !v.cars.empty()) {
+        if (const std::optional<NvvLiveVehicle> lv = nvv->findAt(v.trip.substr(4), h_.nowMs())) {
+          const RailCar& f = v.cars[0];
+          const double fx = -std::sin(f.yaw);
+          const double fz = -std::cos(f.yaw);
+          const double ahead = (lv->x - f.x) * fx + (lv->z - f.z) * fz;
+          // If simulated tram ran ahead of real NVV GPS position, gently pace down to stay in sync.
+          if (ahead < -60.0) return 0.5;
+          if (ahead < -20.0) return std::clamp(6.0 + ahead * 0.08, 1.2, 6.0);
+          return INF;
+        }
+      }
+      return INF;
+    }
     TripEntry* e = entry(v);
     const std::optional<std::vector<int>> ks = e ? callsAt(*e, path, mark) : std::nullopt;
     if (!e || !ks || ks->empty()) return INF;
@@ -389,6 +444,7 @@ class TramSchedule : public RailSchedule {
 
   bool hasEnds() const override { return true; }
   bool ends(const RailVehicle& v) override {
+    if (startsWith(v.trip, "nvv:")) return false;
     TripEntry* e = entry(v);
     if (!e || e->last != static_cast<int>(e->pattern->stops.size()) - 1 || e->pattern->post) return false;
     e->done = true;
@@ -401,6 +457,7 @@ class TramSchedule : public RailSchedule {
   RailSample smp_;
   /** the world's moment at the last look for trips: when the clock ran on while the world stood still (a pause, the big map open), the trams are put anew */
   double lastMs_ = 0;
+  bool liveMode_ = false;
 
   Marks marksOf(const TimetablePattern& p) const {
     const LinesJson* lines = h_.lines();
@@ -467,18 +524,124 @@ class TimedBuses : public BusSchedule {
     TransitSource* src = h_.source();
     BusLines* lines = src ? src->busLines() : nullptr;
     Traffic& traffic = h_.traffic();
-    if (!tt || !src || !lines || traffic.targetCount <= 0) return;
+    if (!src || !lines || traffic.targetCount <= 0) return;
     const double ms = h_.nowMs();
+    const NvvLiveFeed* nvv = (h_.realClock && h_.realClock() && h_.nvvLive) ? h_.nvvLive() : nullptr;
+    const bool useLive = nvv && nvv->fresh(ms);
+    if (useLive != liveMode_) {
+      liveMode_ = useLive;
+      resyncBuses(traffic);
+      return;
+    }
     // (the clock ran on while the world stood still – a pause, the big map open: the buses are put anew where their trips are now)
     if (lastMs_ > 0 && std::abs(ms - lastMs_) > JUMP_MS) resyncBuses(traffic);
     lastMs_ = ms;
     const bool all = fresh_;
     fresh_ = false;
+    const double r0 = 170;
+    const double r1 = traffic.spawnRadius;
+
+    if (useLive) {
+      struct LiveBusFound {
+        std::string name;
+        double d;
+        int line;
+        int k;
+        double x, z;
+        bool standing;
+        std::string ref;
+        std::string dest;
+      };
+      std::vector<LiveBusFound> liveFound;
+      for (const NvvLiveVehicle& lv : nvv->vehiclesAt(ms)) {
+        if (lv.kind != "bus") continue;
+        if (std::hypot(lv.x - player.x, lv.z - player.z) > r1 + 150.0) continue;
+        const std::optional<NvvBusMatch> m = matchNvvBusToLine(lv, *lines, [src](int w) { return src->wayCourse(w); }, 120.0);
+        if (!m) continue;
+        const double d = std::hypot(m->x - player.x, m->z - player.z);
+        if (d > r1 || (!all && !lv.standing && d < r0)) continue;
+        liveFound.push_back(LiveBusFound{"nvv:" + lv.jid, d, m->line, m->k, m->x, m->z, lv.standing, lv.ref, lv.dest});
+      }
+      std::stable_sort(liveFound.begin(), liveFound.end(), [](const LiveBusFound& a, const LiveBusFound& b) { return a.d < b.d; });
+      int n = 0;
+      for (const TrafficCar* c : traffic.cars)
+        if (c->bus && !c->bus->trip.empty()) n++;
+      for (const LiveBusFound& f : liveFound) {
+        TrafficCar* had = nullptr;
+        for (TrafficCar* c : traffic.cars)
+          if (c->bus && c->bus->trip == f.name) {
+            had = c;
+            break;
+          }
+        if (had) {
+          const double safeR = 140.0;
+          if ((traffic.keepId != 0 && had->id == traffic.keepId) || (had->bus && had->bus->dwell > 0) ||
+              std::hypot(had->x - f.x, had->z - f.z) < 130.0 || std::hypot(had->x - player.x, had->z - player.z) < safeR || f.d < safeR)
+            continue;
+          traffic.removeCar(had);
+          n--;
+        }
+        if (n >= BUS_CAP) break;
+        const BusLine& line = *lines->lines[static_cast<size_t>(f.line)];
+        const std::string to = !f.dest.empty() ? f.dest : line.to;
+        Lane* lane = nullptr;
+        double along = 6.0;
+        int spawnK = f.k;
+        const int nWays = static_cast<int>(line.ways.size());
+        for (int off : {0, -1, 1, -2, 2}) {
+          const int ck = f.k + off;
+          if (ck < 0 || ck >= nWays) continue;
+          const int w = line.ways[static_cast<size_t>(ck)];
+          if (w < 0) continue;
+          const int eid = w >> 1;
+          if (eid < 0) continue;
+          const LaneGraph::EdgeLanes* el = traffic.graph.edgeLanes[eid];
+          const std::vector<Lane*>* laneList = el ? ((w & 1) == 0 ? &el->fwd : &el->back) : nullptr;
+          Lane* cand = nullptr;
+          if (laneList && !laneList->empty()) {
+            cand = (*laneList)[0];
+            for (Lane* l : *laneList)
+              if (l->idx == 0) {
+                cand = l;
+                break;
+              }
+            if (cand && laneList->size() > 1) cand = traffic.busLaneFor(*cand, BusOnLine{f.ref, to, f.line, ck, 0});
+          }
+          if (!cand || cand->len < 12.5) continue;
+          double candAlong = 6.0;
+          if (off == 0) {
+            projectOnPolyline(cand->edge->pl, f.x, f.z, proj_);
+            const double projAlong = cand->dir > 0 ? proj_.s - cand->s0 : cand->s0 - proj_.s;
+            candAlong = std::clamp(projAlong, 6.0, std::max(6.0, cand->len - 6.0));
+          } else if (off < 0) candAlong = std::max(6.0, cand->len - 6.5);
+          else candAlong = std::min(cand->len - 6.0, 6.5);
+          bool full = false;
+          if (const std::vector<TrafficCar*>* on = traffic.carsOn(*cand))
+            for (const TrafficCar* o : *on)
+              if (std::abs(o->s - candAlong) < 20.0) full = true;
+          if (full) continue;
+          lane = cand;
+          along = candAlong;
+          spawnK = ck;
+          break;
+        }
+        if (!lane) continue;
+        TrafficCar* car = traffic.addCar(*lane, along, true, BusOnLine{f.ref, to, f.line, spawnK, 0});
+        if (!car || !car->bus) continue;
+        car->bus->trip = f.name;
+        if (f.standing) {
+          car->v = 0;
+          car->bus->dwell = BUS_DWELL;
+        }
+        n++;
+      }
+      return;
+    }
+
+    if (!tt) return;
     book_.prune(ms);
     const ServiceTime now = serviceTime(ms);
     const double day = ms - now.s * 1000;
-    const double r0 = 170;
-    const double r1 = traffic.spawnRadius;
     Stops* stops = src->stops();
     struct Found {
       std::string name;
@@ -664,6 +827,20 @@ class TimedBuses : public BusSchedule {
 
   double pace(const TrafficCar& car) override {
     if (!car.bus || car.bus->trip.empty() || car.bus->retired) return INF;
+    if (startsWith(car.bus->trip, "nvv:")) {
+      const NvvLiveFeed* nvv = (h_.realClock && h_.realClock() && h_.nvvLive) ? h_.nvvLive() : nullptr;
+      if (nvv && nvv->fresh(h_.nowMs())) {
+        if (const std::optional<NvvLiveVehicle> lv = nvv->findAt(car.bus->trip.substr(4), h_.nowMs())) {
+          const double fx = -std::sin(car.yaw);
+          const double fz = -std::cos(car.yaw);
+          const double ahead = (lv->x - car.x) * fx + (lv->z - car.z) * fz;
+          if (ahead < -55.0) return 1.0;
+          if (ahead < -20.0) return std::clamp(6.5 + ahead * 0.08, 1.5, 6.5);
+          return INF;
+        }
+      }
+      return INF;
+    }
     TripEntry* e = book_.get(car.bus->trip, h_.nowMs(), [](const TimetablePattern&) { return Marks(); });
     if (!e || e->done || !e->pattern) return INF;
     const TimetablePattern& p = *e->pattern;
@@ -729,6 +906,7 @@ class TimedBuses : public BusSchedule {
   double timer_ = 0;
   bool fresh_ = true;
   double lastMs_ = 0;
+  bool liveMode_ = false;
   PolyProjection proj_;
 };
 

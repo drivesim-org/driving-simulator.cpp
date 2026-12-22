@@ -100,6 +100,7 @@
 #include "sim/levelcrossing.h"
 #include "sim/borderkpp.h"
 #include "sim/narrowings.h"
+#include "sim/nvv_live.h"
 #include "sim/roadevents.h"
 #include "sim/ground.h"
 #include "sim/rules.h"
@@ -592,6 +593,11 @@ Task<void> Game::boot(URLSearchParams q) {
   markArrows(world, *lanes, *signals, world.allNodes);
   traffic = std::make_unique<Traffic>(world, *lanes, *signals);
   traffic->realCars = true;   // (2.6 lane cars: the real cars of the late 1990s among the traffic)
+  // 3.0.2: live NVV real-time transit sync (polls HAFAS in real-clock mode over Kassel/Baunatal)
+  nvvLive = std::make_unique<NvvLiveFeed>();
+  nvvLive->onUpdate = [this] {
+    if (state == "map" && bigMap && bigMap->isOpen()) bigMap->redraw();
+  };
   // the buses of the lines with timetables come where and when their trips are (src/game/timedtransit.ts)
   {
     BusScheduleHost h;
@@ -599,6 +605,8 @@ Task<void> Game::boot(URLSearchParams q) {
     h.source = [this] { return transitData(); };
     h.traffic = [this]() -> Traffic& { return *traffic; };
     h.nowMs = [] { return gameClock.ms(); };
+    h.nvvLive = [this]() -> const NvvLiveFeed* { return nvvLive.get(); };
+    h.realClock = [] { return gameClock.real(); };
     busTimes = busSchedule(std::move(h));
     traffic->busSchedule = busTimes.get();
   }
@@ -875,16 +883,28 @@ Task<void> Game::boot(URLSearchParams q) {
     begin(req.mode, req.spawn, false, req.address ? &*req.address : nullptr, req.stop ? &*req.stop : nullptr, req.runway ? &*req.runway : nullptr);
   };
   hud->onMenuPreview = [this](const MenuPreview* p) { setMenuPreview(p); };
-  // [stops lane] the departure boards: what the timetables say leaves next (by the clock of the day – game.ts:789)
+  // [stops lane] the departure boards: what the timetables say leaves next (adjusted by live NVV delays when in real-clock mode)
   transit->departuresFor = [this](const std::string& name) -> std::optional<std::vector<DepartureRow>> {
     const Timetable* tt = timetable.get();
     if (!tt) return std::nullopt;
-    const std::vector<Departure> list = departures(*tt, StopKey(name), serviceTime(gameNow()), 4);
+    const double nowMs = gameNow();
+    const std::vector<Departure> list = departures(*tt, StopKey(name), serviceTime(nowMs), 4);
     if (list.empty()) return tt->calls.contains(name) ? std::optional<std::vector<DepartureRow>>(std::vector<DepartureRow>{}) : std::nullopt;
+    const bool liveOn = gameClock.real() && nvvLive && nvvLive->fresh(nowMs);
+    const std::vector<NvvLiveVehicle>* liveRaw = liveOn ? &nvvLive->rawVehicles() : nullptr;
     std::vector<DepartureRow> rows;
     for (const Departure& d : list) {
-      DepartureRow r{d.ref, d.to, std::floor(d.wait / 60), std::nullopt};
-      if (d.wait < 60) r.text = "sofort";
+      double wait = d.wait;
+      if (liveRaw) {
+        for (const NvvLiveVehicle& lv : *liveRaw) {
+          if (lv.hasRealtime && lv.kind == d.kind && lv.ref == d.ref && lv.delaySec != 0) {
+            wait = std::max(0.0, wait + static_cast<double>(lv.delaySec));
+            break;
+          }
+        }
+      }
+      DepartureRow r{d.ref, d.to, std::floor(wait / 60), std::nullopt};
+      if (wait < 60) r.text = "sofort";
       rows.push_back(r);
     }
     return rows;
@@ -953,7 +973,7 @@ Task<void> Game::boot(URLSearchParams q) {
   hud->arcade = arcadeHost.get();
   hud->arcadePanel = [](ArcadeHost& h) { return arcadePanel(h); };
   hud->onChangeVehicle = [this](const VehicleKind& kind) { changeVehicle(kind); };
-  // (later: hud.onLiveLocation, toggleLiveGeo – game.ts:844)
+  hud->onLiveLocation = [this] { toggleLiveGeo(); };
   // (later: hud.onNewVehicle, a new vehicle after one went up in flames – game.ts:848)
   hud->onArcade = [this] {
     pause();
@@ -1027,7 +1047,11 @@ Task<void> Game::boot(URLSearchParams q) {
     }
     if (walker || (demo && demo->active) || task || crane || forklift) return;
     // (later: the tram: standing, not driving by itself – out of the cab and on foot beside it – game.ts:865)
-    if (std::abs(vehicle->speed) > 0.3) return;
+    if (std::abs(vehicle->speed) > 0.3) {
+      resume();
+      hud->message(tr("stopFirst", settings.lang));
+      return;
+    }
     resume();
     getOut();
   };
@@ -1086,6 +1110,7 @@ Task<void> Game::boot(URLSearchParams q) {
       spawnCars->spawnAt(x, z);
     };
     host.canTeleport = [this] { return mapFrom != "menu" && !lesson && !crane; };
+    host.canPlan = [this] { return !lesson && !crane; };
     host.teleport = [this](const SpawnJson& spot) {
       if (mapFrom != "menu") return teleportSpot(spot);
       hud->menuStartAt(spot);

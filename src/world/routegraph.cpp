@@ -62,9 +62,9 @@ double turnSeconds(const RouteGraph& g, int w, uint32_t k) {
 
 }  // namespace
 
-RouteGraph routeGraphOf(const LaneGraph& lanes) {
+RouteGraph routeGraphOf(const LaneGraph& lanes, bool allowGaps) {
   const Sparse<Edge>& edges = lanes.world.edges;
-  if (edges.count() != edges.size()) throw std::runtime_error("routeGraphOf: the road network has gaps (it is loaded in pieces)");
+  if (!allowGaps && edges.count() != edges.size()) throw std::runtime_error("routeGraphOf: the road network has gaps (it is loaded in pieces)");
   const size_t n = edges.size() * 2;
   RouteGraph g;
   g.n = static_cast<int>(n);
@@ -80,12 +80,22 @@ RouteGraph routeGraphOf(const LaneGraph& lanes) {
   std::vector<uint32_t>& to = g.to;
   std::vector<uint8_t>& turn = g.turn;
   std::vector<float>& across = g.across;
-  for (const Edge* edge : edges) {
-    // (a network with gaps is not what this is for: the original fails at the first one)
-    if (!edge) throw std::runtime_error("routeGraphOf: the road network has gaps (it is loaded in pieces)");
+  for (size_t eid = 0; eid < edges.size(); eid++) {
+    const Edge* edge = edges[static_cast<int>(eid)];
+    if (!edge) {
+      if (!allowGaps) throw std::runtime_error("routeGraphOf: the road network has gaps (it is loaded in pieces)");
+      g.first[eid * 2] = static_cast<uint32_t>(to.size());
+      g.first[eid * 2 + 1] = static_cast<uint32_t>(to.size());
+      continue;
+    }
     const Edge& e = *edge;
     const LaneGraph::EdgeLanes* el = lanes.edgeLanes[e.id];
-    if (!el) throw std::runtime_error("routeGraphOf: a road without lanes");
+    if (!el) {
+      if (!allowGaps) throw std::runtime_error("routeGraphOf: a road without lanes");
+      g.first[eid * 2] = static_cast<uint32_t>(to.size());
+      g.first[eid * 2 + 1] = static_cast<uint32_t>(to.size());
+      continue;
+    }
     for (int d = 0; d < 2; d++) {
       const size_t w = static_cast<size_t>(e.id) * 2 + static_cast<size_t>(d);
       const std::vector<Lane*>& list = d == 0 ? el->fwd : el->back;
@@ -115,6 +125,7 @@ RouteGraph routeGraphOf(const LaneGraph& lanes) {
       for (const Lane* lane : list) {
         for (const Connector* c : lane->out) {
           const int t = wayOf(*c->to);
+          if (t < 0 || static_cast<size_t>(t) >= n || !edges[t >> 1]) continue;
           auto at = seen.find(t);
           if (at == seen.end()) {
             seen[t] = to.size();

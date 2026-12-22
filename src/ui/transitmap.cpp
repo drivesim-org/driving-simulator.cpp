@@ -8,6 +8,7 @@
 #include <limits>
 
 #include "core/js.h"
+#include "geo/utm.h"
 #include "platform/plat.h"
 
 namespace fs {
@@ -435,20 +436,135 @@ std::string TransitLayer::colourOf(const TransitKind& kind, int line, const std:
 bool TransitLayer::anyInView() {
   TransitSource* src = host_.source();
   const Timetable* tt = src ? src->timetable() : nullptr;
-  if (!src || !tt) return false;
+  const bool liveOn = src && src->realClock() && src->nvvLive() && src->nvvLive()->fresh(plat::dateMs());
+  if (!src || (!tt && !liveOn)) return false;
   if (line_) return true;
   const double hw = view_.W / 2 / view_.s + 30;
   const double hh = view_.H / 2 / view_.s + 30;
-  for (const MapVehicle& v : vehicles(*src, *tt))
+  const Timetable emptyTt;
+  for (const MapVehicle& v : vehicles(*src, tt ? *tt : emptyTt))
     if (std::abs(v.x - view_.cx) < hw && std::abs(v.z - view_.cz) < hh) return true;
   return false;
 }
 
+namespace {
+
+std::string normLineRef(const std::string& raw) {
+  std::string out;
+  for (char c : raw)
+    if (!std::isspace(static_cast<unsigned char>(c))) out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+  return out;
+}
+
+std::string normText(const std::string& raw) {
+  std::string out;
+  for (unsigned char c : raw) {
+    if (std::isalnum(c)) out.push_back(static_cast<char>(std::tolower(c)));
+    else if (c >= 0x80) out.push_back(static_cast<char>(c));
+  }
+  return out;
+}
+
+}  // namespace
+
 const std::vector<MapVehicle>& TransitLayer::vehicles(TransitSource& src, const Timetable& tt) {
   const double now = plat::nowMs();
-  if (now - listAt_ > 900) {
+  const double wallMs = plat::dateMs();
+  NvvLiveFeed* nvv = src.realClock() ? src.nvvLive() : nullptr;
+  const bool liveOk = nvv && nvv->fresh(wallMs);
+  const uint64_t gen = liveOk ? nvv->generation() : 0;
+  const double interval = liveOk ? 400.0 : 900.0;
+  if (now - listAt_ > interval || gen != nvvGen_) {
     listAt_ = now;
-    list_ = vehiclesAt(src, tt, src.now(), [this](const TransitKind& k, int l, const std::string& r, const std::string& o) { return colourOf(k, l, r, o); });
+    nvvGen_ = gen;
+    if (liveOk) {
+      std::vector<MapVehicle> out;
+      const std::vector<NvvLiveVehicle> live = nvv->vehiclesAt(wallMs);
+      out.reserve(live.size());
+      const double nowSec = src.now().s;
+      for (const NvvLiveVehicle& lv : live) {
+        MapVehicle v;
+        v.trip = "nvv:" + lv.jid;
+        v.x = lv.x;
+        v.z = lv.z;
+        v.yaw = lv.yaw;
+        v.realtime = true;
+        v.hasRealtime = lv.hasRealtime;
+        v.delaySec = lv.delaySec;
+        v.run.kind = lv.kind;
+        v.run.ref = lv.ref;
+        v.run.dest = lv.dest;
+        v.run.fromName = lv.fromStop;
+        v.run.toName = lv.nextStop;
+        v.run.standing = lv.standing;
+        v.run.until = lv.nextStopSec >= 0 ? lv.nextStopSec : nowSec;
+        v.run.line = -1;
+        // Match to local timetable/map line so "Show line" and line colours work seamlessly.
+        const std::string wantRef = normLineRef(lv.ref);
+        const std::string wantDest = normText(lv.dest);
+        const auto& lineVec = lv.kind == "tram" ? tt.lines : tt.buses;
+        int bestLine = -1;
+        const TimetablePattern* bestPat = nullptr;
+        std::string ownCol;
+        int bestScore = -1;
+        for (const auto& tl : lineVec) {
+          if (!tl || normLineRef(tl->ref) != wantRef) continue;
+          int score = 1;
+          const TimetablePattern* pat = !tl->patterns.empty() ? &tl->patterns[0] : nullptr;
+          for (const TimetablePattern& p : tl->patterns) {
+            const std::string pto = normText(p.to);
+            if (!wantDest.empty() && !pto.empty() && (wantDest.find(pto) != std::string::npos || pto.find(wantDest) != std::string::npos)) {
+              score = 10;
+              pat = &p;
+              break;
+            }
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestLine = tl->index;
+            bestPat = pat;
+            ownCol = tl->colour;
+          }
+        }
+        // Fallback: match against map's raw tram/bus lines when static timetable lacks this line
+        if (bestLine < 0) {
+          if (lv.kind == "tram") {
+            const int cnt = src.tramLineCount();
+            for (int i = 0; i < cnt; i++) {
+              const LineJson* lj = src.tramLine(i);
+              if (!lj || normLineRef(lj->ref) != wantRef) continue;
+              const std::string lto = normText(lj->to);
+              const int sc = (!wantDest.empty() && !lto.empty() && (wantDest.find(lto) != std::string::npos || lto.find(wantDest) != std::string::npos)) ? 10 : 1;
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestLine = i;
+                ownCol = lj->colour;
+              }
+            }
+          } else if (BusLines* bl = src.busLines()) {
+            for (size_t i = 0; i < bl->lines.size(); i++) {
+              const BusLine* b = bl->lines[i];
+              if (!b || normLineRef(b->ref) != wantRef) continue;
+              const std::string lto = normText(b->to);
+              const int sc = (!wantDest.empty() && !lto.empty() && (wantDest.find(lto) != std::string::npos || lto.find(wantDest) != std::string::npos)) ? 10 : 1;
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestLine = static_cast<int>(i);
+                ownCol = b->colour;
+              }
+            }
+          }
+        }
+        v.run.line = bestLine;
+        v.run.pattern = bestPat;
+        v.run.colour = ownCol;
+        v.colour = colourOf(lv.kind, bestLine, lv.ref, ownCol);
+        out.push_back(std::move(v));
+      }
+      list_ = std::move(out);
+    } else {
+      list_ = vehiclesAt(src, tt, src.now(), [this](const TransitKind& k, int l, const std::string& r, const std::string& o) { return colourOf(k, l, r, o); });
+    }
   }
   return list_;
 }
@@ -532,8 +648,10 @@ void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx,
   }
   // the vehicles
   const Timetable* tt = src->timetable();
-  if (tt) {
-    const std::vector<MapVehicle>& list = vehicles(*src, *tt);
+  const bool liveOn = src->realClock() && src->nvvLive() && src->nvvLive()->fresh(plat::dateMs());
+  if (tt || liveOn) {
+    const Timetable emptyTt;
+    const std::vector<MapVehicle>& list = vehicles(*src, tt ? *tt : emptyTt);
     const bool small = s < SMALL_BELOW;
     const std::string chosen = sel_ && sel_->kind == "vehicle" ? sel_->trip : "";
     const MapVehicle* top = nullptr;
@@ -592,6 +710,16 @@ void TransitLayer::drawVehicle(const Ctx2D& g, const MapVehicle& v, double x, do
   g.textAlign("center");
   g.textBaseline("middle");
   g.fillText(ref, x, y + 0.5);
+  // Subtle real-time indicator dot on live NVV vehicles (green = on time, amber = delayed)
+  if (v.realtime) {
+    g.beginPath();
+    g.arc(x + r * 0.72, y - r * 0.72, 3.2, 0, M_PI * 2);
+    g.fillStyle(v.delaySec >= 120 ? "#ff9f1a" : "#2ee66b");
+    g.fill();
+    g.lineWidth(1.2);
+    g.strokeStyle("#0c1218");
+    g.stroke();
+  }
   g.globalAlpha(1);
 }
 
@@ -748,17 +876,29 @@ void TransitLayer::render() {
     const double now = src->now().s;
     const double mins = std::max(0.0, jsRound((run.until - now) / 60));
     const std::string line = run.standing ? t("transitAt", {{"stop", !run.fromName.empty() ? run.fromName : "?"}}) : t("transitNext", {{"stop", !run.toName.empty() ? run.toName : "?"}, {"min", mins}});
-    pop.append(el("small", "", t(run.kind == "tram" ? "transitTram" : "transitBus") + " " + run.ref + " · " + line));
+    std::string meta = t(run.kind == "tram" ? "transitTram" : "transitBus") + " " + run.ref + " · " + line;
+    if (v.realtime) {
+      const int dm = static_cast<int>(std::lround(v.delaySec / 60.0));
+      meta += " · " + t("transitLive");
+      if (v.hasRealtime) {
+        if (dm == 0) meta += " (" + t("transitOnTime") + ")";
+        else meta += " (" + std::string(dm > 0 ? "+" : "") + std::to_string(dm) + " min)";
+      }
+    }
+    pop.append(el("small", "", meta));
     // the two things to do with it, side by side: its line's whole way on the map, the camera on it
     const El row = el("div", "bm-row bm-ctx-row");
-    const bool isShown = line_ && line_->kind == run.kind && line_->index == run.line;
+    const bool hasLine = run.line >= 0;
+    const bool isShown = hasLine && line_ && line_->kind == run.kind && line_->index == run.line;
     const El lineBtn = el("button", isShown ? "btn" : "btn ghost", t(isShown ? "transitLineHide" : "transitLine"));
     lineBtn.type("button");
+    lineBtn.disabled(!hasLine);
     lineBtn.setAttribute("aria-pressed", isShown ? "true" : "false");
     const TransitKind kind = run.kind;
     const int lineIndex = run.line;
     const std::string colour = v.colour;
-    lineBtn.onclick([this, isShown, kind, lineIndex, colour] {
+    lineBtn.onclick([this, isShown, hasLine, kind, lineIndex, colour] {
+      if (!hasLine) return;
       if (isShown) line_.reset();
       else line_ = LineShown{kind, lineIndex, colour};
       render();
@@ -788,7 +928,46 @@ void TransitLayer::render() {
   if (!p.town.empty()) title.append(el("small", "", p.town));
   head.append(title, close);
   pop.append(head);
-  if (!tt || !src) {
+  if (!src) {
+    pop.append(el("small", "", t("transitNoTimetable")));
+    return;
+  }
+  // 3.0.2: real-time NVV stop departure board when running on real clock
+  if (src->realClock() && src->nvvLive()) {
+    const double wallMs = plat::dateMs();
+    const auto liveDeps = src->nvvLive()->cachedStopDepartures(p.id, wallMs);
+    if (liveDeps && !liveDeps->empty()) {
+      pop.append(el("small", "", "● " + t("transitLive")));
+      const El ul = el("ul", "bm-deps");
+      const size_t lim = std::min<size_t>(liveDeps->size(), 6);
+      for (size_t i = 0; i < lim; i++) {
+        const NvvLiveDeparture& d = (*liveDeps)[i];
+        const El li = el("li");
+        const std::string colour = colourOf(d.kind, -1, d.ref, "");
+        std::string when = d.waitSec < 60 ? t("transitNow") : d.waitSec < 3600 ? formatUnit(std::floor(d.waitSec / 60), Unit::Minute, host_.lang()) : clock(d.rtSec);
+        if (d.cancelled) {
+          when = "✕";
+        } else if (d.realtime && std::abs(d.delaySec) >= 60) {
+          const int dm = static_cast<int>(std::lround(d.delaySec / 60.0));
+          when += " (" + std::string(dm > 0 ? "+" : "") + std::to_string(dm) + ")";
+        }
+        const El destEl = el("span", "", d.dest);
+        if (d.cancelled) destEl.style("textDecoration", "line-through");
+        const El timeEl = el("i", "", when);
+        if (d.cancelled || d.delaySec >= 180) timeEl.style("color", "#ff9f1a");
+        else if (d.realtime) timeEl.style("color", "#2ee66b");
+        li.append(badge(d.kind, d.ref, colour), destEl, timeEl);
+        ul.append(li);
+      }
+      pop.append(ul);
+      return;
+    }
+    if (!liveDeps && stopFetchId_ != p.id) {
+      stopFetchId_ = p.id;
+      fetchLiveStop(p.id, p.x, p.z, p.name).detach();
+    }
+  }
+  if (!tt) {
     pop.append(el("small", "", t("transitNoTimetable")));
     return;
   }
@@ -841,6 +1020,20 @@ El TransitLayer::badge(const TransitKind& kind, const std::string& ref, const st
   b.style("background", colour);
   b.style("color", textOn(colour));
   return b;
+}
+
+Task<void> TransitLayer::fetchLiveStop(int placeId, double x, double z, std::string name) {
+  std::weak_ptr<int> alive = timer_;
+  TransitSource* src = host_.source();
+  NvvLiveFeed* nvv = src && src->realClock() ? src->nvvLive() : nullptr;
+  if (!nvv) co_return;
+  const auto [lat, lon] = worldToLatLon(x, z);
+  const std::vector<NvvLiveDeparture> deps = co_await nvv->fetchStopDepartures(placeId, lat, lon, name, plat::dateMs());
+  if (!alive.lock()) co_return;
+  if (stopFetchId_ == placeId) stopFetchId_ = -1;
+  if (!deps.empty() && sel_ && sel_->kind == "stop" && sel_->place && sel_->place->id == placeId) {
+    render();
+  }
 }
 
 // ---------------------------------------------------------------- [2.2.3 issue #6 item 9] the list of the lines

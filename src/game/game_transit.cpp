@@ -148,6 +148,8 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
         h.source = [g] { return g->transitData(); };
         h.traffic = [g]() -> Traffic& { return *g->traffic; };
         h.nowMs = [] { return gameClock.ms(); };
+        h.nvvLive = [g]() -> const NvvLiveFeed* { return g->nvvLive.get(); };
+        h.realClock = [] { return gameClock.real(); };
         self->busTimes = busSchedule(std::move(h));
         self->traffic->busSchedule = self->busTimes.get();
         self->transitSrc.reset();
@@ -312,6 +314,8 @@ TransitSource* Game::transitData() {
     get.net = [this]() -> const NetIndex* { return netIndex.get(); };
     get.world = app.world;
     get.stops = [this] { return stops.get(); };
+    get.nvvLive = [this] { return nvvLive.get(); };
+    get.realClock = [] { return gameClock.real(); };
     transitSrc = transitSource(std::move(get));
   }
   return transitSrc.get();
@@ -431,6 +435,8 @@ void Game::updateLines() {
     h.lines = [this] { return lines.get(); };
     h.rail = [this]() -> RailTraffic& { return *rail; };
     h.nowMs = [] { return gameClock.ms(); };
+    h.nvvLive = [this]() -> const NvvLiveFeed* { return nvvLive.get(); };
+    h.realClock = [] { return gameClock.real(); };
     railSchedule = tramSchedule(std::move(h));
   } else railSchedule.reset();
   rail->schedule = railSchedule.get();

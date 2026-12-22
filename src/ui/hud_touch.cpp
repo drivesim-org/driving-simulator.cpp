@@ -234,10 +234,14 @@ void Hud::attachInput(Input& inputRef) {
 void Hud::setInputMode(const std::string& modeNow) {
   const std::string o = jsStr(std::max(0.15, std::min(1.0, settings.touchOpacity)));
   if (hud.style("--touch-opacity") != o) hud.style("--touch-opacity", o);
-  if (modeNow == mode) return;
+  if (modeNow == mode) {
+    syncViewButtons();
+    return;
+  }
   mode = modeNow;
   hud.toggleClass("touchmode", mode == "touch");
   if (moreBox) moreBox.hidden(true);
+  syncViewButtons();
 }
 
 std::vector<El> Hud::keyReminder() {

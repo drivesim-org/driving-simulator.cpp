@@ -85,6 +85,8 @@ struct BigMapHost {
   std::function<std::optional<SpawnJson>(double x, double z)> spotAt;
   /** may the car be put somewhere else (a free drive)? */
   std::function<bool()> canTeleport;
+  /** ? may a route or tour be planned from this map (defaults to canTeleport; true from Main Menu too)? */
+  std::function<bool()> canPlan = nullptr;
   std::function<void(const SpawnJson& spot)> teleport;
   /** ? opened from the main menu, before a drive: a place tapped is offered as where the drive is to begin (`teleport`) – nothing to plan there yet */
   std::function<bool()> menu = nullptr;
@@ -232,6 +234,10 @@ class BigMap {
 
   /** Open the panel for planning a drive (the map must be open). */
   void plan();
+  /** Rebuild the planning panel if it is open (e.g. once net.bin.gz finishes loading). */
+  void refreshPlan();
+  /** Request an animation-frame repaint of the map canvas (e.g. when live NVV transit updates arrive). */
+  void redraw();
 
   void close();
 
@@ -330,12 +336,13 @@ class BigMap {
   dom::El planInput;
 
   std::string t(const std::string& key, const TrParams& params = {}) const;
+  bool canPlanNow() const;
   Pointer* pointer(int id);
   Task<AddressSearchOf<PlaceHit>> loadSearch();
   Task<AddressSearchOf<AddressHit>> loadPlanSearch();
   void fillPlan();
   void planChanged();
-  Task<void> planIt(dom::El km, dom::El planBtn, dom::El tourBox);
+  Task<void> planIt(dom::El km, dom::El planBtn, dom::El statusBox);
   Task<void> locateMe(dom::El me);
   /** Move and zoom the map so that a line (x, z, x, z, …) is in view. */
   void showAll(const std::vector<float>& line);
@@ -360,7 +367,6 @@ class BigMap {
   std::vector<BigMapHost::RemotePlayer> remoteList() const;
   void showRemote(const BigMapHost::RemotePlayer& p);
   std::string selectedRemote;
-  void redraw();
   void draw();
   void drawScale(double W, double s, bool aerial);
 

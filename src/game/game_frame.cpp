@@ -43,6 +43,7 @@
 #include "game/track.h"
 #include "game/yardtask.h"
 #include "i18n/index.h"
+#include "platform/geolocation.h"
 #include "input/input.h"
 #include "platform/frame.h"
 #include "platform/json.h"
@@ -77,6 +78,7 @@
 #include "sim/autodriver.h"
 #include "sim/autopilot.h"
 #include "sim/flight.h"
+#include "sim/nvv_live.h"
 #include "sim/collision.h"
 #include "sim/follow.h"
 #include "sim/ground.h"
@@ -388,6 +390,8 @@ void Game::frameStep(double now) {
   frames++;
   // (a watcher that ended in its own step is let go now)
   watchGone = nullptr;
+  // 3.0.2: keep live NVV real-time transit synchronized in real-clock mode (also while in menu or map)
+  if (nvvLive && app.world) nvvLive->tick(gameNow(), gameClock.real(), app.world->json.meta);
   // 3.0.0: Pause 3D world updates & rendering while fullscreen menus (Settings, What's New, Pause, Map, etc.)
   // are open (configurable via settings.pause3dInMenus, default ON). Stage/Carousel 3D previews (.overlay.clear),
   // loading/placing, theory lessons, 360 reality panoramas, and offline movie recording remain active.
@@ -502,7 +506,9 @@ void Game::frameStep(double now) {
     } else {
       stepDrive(dt);
       gameClock.tick(dt);
-      // (later: faceBoard, stepLiveGeo, hud.liveOffer, hud.liveOn – game.ts:6518)
+      stepLiveGeo(dt);
+      hud->liveOffer = walker != nullptr && plat::geolocation() != nullptr;
+      hud->liveOn = liveGeoOn;
     }
     frameTimes.sim += plat::nowMs() - tSim;
     if (!autoNotice.empty() && time - startTime > 0.3) {

@@ -736,6 +736,8 @@ class Hud {
   dom::El dashRpmBox;
   /** shows or hides what a tram has not (railNow) */
   void showRail();
+  /** keeps .view-btns hidden over overlays and touch HUD (also where CSS :has() is unsupported) */
+  void syncViewButtons();
   /** the stops trams call at, by town and name – null until the map's list of stops is read */
   std::optional<std::vector<TramStopChoice>> tramStops;
   /** draws the menu again (while it is open) */

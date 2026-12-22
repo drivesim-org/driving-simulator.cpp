@@ -154,6 +154,7 @@ struct BusStopOnLane;
 struct HudState;
 struct ReplayState;
 struct Timetable;
+class NvvLiveFeed;
 class TerrainSource;
 class WildView;
 class Wildlife;
@@ -953,6 +954,8 @@ class Game {
   const RailTraffic* linesFor = nullptr;
   /** the timetables of the trams and buses (null: none for this map) – the trams and buses of the traffic keep to them (src/game/timedtransit.ts) */
   std::unique_ptr<Timetable> timetable;
+  /** 3.0.2: live NVV real-time transit feed (trams, buses & stop departure prognoses when realClock is active) */
+  std::unique_ptr<NvvLiveFeed> nvvLive;
   /** what rail.schedule points to (tramSchedule), and traffic.busSchedule (busSchedule) */
   std::unique_ptr<RailSchedule> railSchedule;
   std::unique_ptr<BusSchedule> busTimes;
@@ -1120,6 +1123,12 @@ class Game {
   void stepDoor(double dt);
   /** On foot and well away from the vehicle (not riding a tram or bus): the world is to come and go round the person. */
   bool walkerAway();
+  /** on foot: live GPS tracking (following the phone's real-world location) */
+  bool liveGeoOn = false;
+  bool liveGeoBusy = false;
+  double liveGeoNext = 0;
+  void toggleLiveGeo();
+  void stepLiveGeo(double dt);
   /** Tap to walk (game/walkmodes.ts): off to the place tapped, along the pavements of the roads round there. */
   void tapToWalk(double x, double z);
   void stepWalk(double dt);

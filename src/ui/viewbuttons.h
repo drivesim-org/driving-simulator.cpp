@@ -23,6 +23,6 @@ struct ViewButtons {
   std::function<void()> toggleFullscreen;
 };
 
-ViewButtons viewButtons(const dom::El& root, std::function<std::string(const std::string& k)> t);
+ViewButtons viewButtons(const dom::El& root, std::function<std::string(const std::string& k)> t, std::function<void()> onChange = nullptr);
 
 }  // namespace fs

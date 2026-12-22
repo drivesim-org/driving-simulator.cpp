@@ -7,7 +7,7 @@
 # in, the archive lined up and signed with a key made for it.  Run in CI (.github/workflows/android.yml).
 #
 #   tools/android/apk.sh --out drivesim.apk --dex classes.dex --lib arm64-v8a:build/libmain.so [--lib …]
-#                        [--version-name 3.0.1] [--version-code 30001] [--keystore dev.p12 --ks-alias drivesim-dev]
+#                        [--version-name 3.0.2] [--version-code 30002] [--keystore dev.p12 --ks-alias drivesim-dev]
 #
 # --keystore: a PKCS12 keystore to sign with (its password in the environment, APK_KS_PASS; the key's
 # the same).  Without it a key is made for this one build (password "android") – an APK signed so is
@@ -17,7 +17,7 @@
 # keytool, zip, and llvm-strip (STRIP=…; the NDK's).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-out="" dex="" libs=() versionName="3.0.1" versionCode=30001 keystore="" alias=androiddebugkey
+out="" dex="" libs=() versionName="3.0.2" versionCode=30002 keystore="" alias=androiddebugkey
 minSdk=26 targetSdk=35
 while [ $# -gt 0 ]; do
   case "$1" in

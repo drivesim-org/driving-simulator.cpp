@@ -88,9 +88,15 @@ void Watcher::update(double dt) {
   // 3.0.0: while following the timetable phantom (!haveVehicle), refresh every frame for silky 60 FPS motion instead of 2 Hz snaps
   if (!haveVehicle || clock_ - tripAt_ > 0.5 || tripAt_ < 0) {
     tripAt_ = clock_;
-    trip_ = timetableTrip();
-    const std::optional<Spot> s = trip_ ? spotOfTrip(*trip_) : std::nullopt;
-    if (s) spot_ = s;
+    if (startsWith(req.trip, "nvv:") && h_.source->realClock() && h_.source->nvvLive()) {
+      if (const std::optional<NvvLiveVehicle> lv = h_.source->nvvLive()->findAt(req.trip.substr(4), plat::dateMs())) {
+        spot_ = Spot{lv->x, lv->z, lv->yaw, std::nullopt};
+      }
+    } else {
+      trip_ = timetableTrip();
+      const std::optional<Spot> s = trip_ ? spotOfTrip(*trip_) : std::nullopt;
+      if (s) spot_ = s;
+    }
   }
   RailTraffic& rail = h_.rail();
   Traffic& traffic = h_.traffic();

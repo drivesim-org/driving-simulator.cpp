@@ -105,6 +105,8 @@ class Source : public TransitSource {
   }
 
   Stops* stops() override { return get_.stops(); }
+  NvvLiveFeed* nvvLive() override { return get_.nvvLive ? get_.nvvLive() : nullptr; }
+  bool realClock() override { return get_.realClock ? get_.realClock() : false; }
 
  private:
   TransitGetters get_;

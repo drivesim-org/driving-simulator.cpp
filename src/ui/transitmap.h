@@ -36,6 +36,7 @@
 #include "i18n/index.h"
 #include "platform/canvas.h"
 #include "platform/dom.h"
+#include "sim/nvv_live.h"
 #include "sim/timetable.h"
 #include "world/buslines.h"
 #include "world/stops.h"
@@ -103,17 +104,25 @@ class TransitSource {
   virtual Stops* stops() = 0;
   /** [2.2.3 issue #6 item 9] how many tram lines lines.json.gz has (0: none, or not known) */
   virtual int tramLineCount() { return 0; }
+  /** 3.0.2: live NVV real-time vehicle & departure feed (null when unavailable) */
+  virtual NvvLiveFeed* nvvLive() { return nullptr; }
+  /** 3.0.2: true when the game clock is running in real time (not arcade time-travel) */
+  virtual bool realClock() { return false; }
 };
 
 /** A tram or bus under way, with where it is now. */
 struct MapVehicle {
   Running run;
-  /** the trip by name: for a tram as the trams of the traffic know it ("line:pattern:t0"), a bus's with "b:" before */
+  /** the trip by name: for a tram as the trams of the traffic know it ("line:pattern:t0"), a bus's with "b:" before, or "nvv:<jid>" when live */
   std::string trip;
   double x = 0;
   double z = 0;
   double yaw = 0;
   std::string colour;
+  /** 3.0.2: live real-time telemetry from NVV HAFAS */
+  bool realtime = false;
+  bool hasRealtime = false;
+  int delaySec = 0;
 };
 
 /** Metres along a course (x, z, …) to a point: the point and the heading there – null for a course without length. */
@@ -350,7 +359,11 @@ class TransitLayer {
   /** the stops of the line shown (worked out once for it) */
   std::string stopsKey_;
   std::vector<std::pair<double, double>> stopsAt_;
+  /** 3.0.2: live NVV tracking state (generation + async stop board fetch guard) */
+  uint64_t nvvGen_ = 0;
+  int stopFetchId_ = -1;
   void fillLines();
+  Task<void> fetchLiveStop(int placeId, double x, double z, std::string name);
 };
 
 }  // namespace fs

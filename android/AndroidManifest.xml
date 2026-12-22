@@ -10,8 +10,13 @@ libmain.so (cmake/android.cmake).
     package="org.drivesim.app">
     <!-- the map and the regions come from the network -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- smartphone GPS / network geolocation ("My location", "Start where I am", live foot tracking) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
     <!-- the name: res/values*/strings.xml, in the phone's language (tools/android/strings.mjs writes them from the game's texts) -->
     <application android:label="@string/app_name" android:allowBackup="false"
         android:hasCode="true" android:extractNativeLibs="true"

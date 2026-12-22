@@ -34,6 +34,7 @@
 #include "sim/traffic.h"
 #include "sim/trailer.h"
 #include "sim/vehicle/vehicle.h"
+#include "ui/geolocate.h"
 #include "ui/hud.h"
 #include "world/lanes.h"
 #include "world/loader.h"
@@ -343,6 +344,8 @@ void Game::enterWalk() {
 }
 
 void Game::leaveWalk() {
+  liveGeoOn = false;
+  if (hud) hud->liveOn = false;
   if (footRiding()) {
     if (footRide.kind == FootRide::Kind::Tram && rail && rail->keepId == footRide.tramId) rail->keepId = 0;
     if (footRide.kind == FootRide::Kind::Bus && traffic && traffic->keepId == footRide.busId) traffic->keepId = 0;
@@ -1462,6 +1465,67 @@ void Game::footAction() {
     }
     tipUntil = time + 4;
   }
+}
+
+void Game::toggleLiveGeo() {
+  if (liveGeoOn) {
+    liveGeoOn = false;
+    if (hud) {
+      hud->liveOn = false;
+      hud->message(tr("liveLocationOff", settings.lang));
+    }
+    if (state == "pause") resume();
+    return;
+  }
+  if (!walker || !plat::geolocation()) {
+    if (hud) hud->message(tr("myLocationNone", settings.lang));
+    return;
+  }
+  liveGeoOn = true;
+  liveGeoNext = 0;
+  if (hud) hud->liveOn = true;
+  if (state == "pause") resume();
+  stepLiveGeo(0);
+}
+
+void Game::stepLiveGeo(double /*dt*/) {
+  if (!liveGeoOn) return;
+  if (!walker || footRiding()) {
+    liveGeoOn = false;
+    if (hud) hud->liveOn = false;
+    return;
+  }
+  if (liveGeoBusy || time < liveGeoNext) return;
+  liveGeoBusy = true;
+  liveGeoNext = time + 3.0;
+  [](Game* self) -> Task<void> {
+    const WorldMetaJson& m = self->app.world->json.meta;
+    const LocateResult r = co_await locate(MapBounds{m.minX, m.maxX, m.minZ, m.maxZ});
+    self->liveGeoBusy = false;
+    if (!self->liveGeoOn || !self->walker) co_return;
+    if (!r.ok) {
+      self->liveGeoOn = false;
+      if (self->hud) {
+        self->hud->liveOn = false;
+        self->hud->message(tr(r.why == "outside" ? "myLocationOutside" : r.why == "denied" ? "myLocationDenied" : "myLocationNone", self->settings.lang));
+      }
+      co_return;
+    }
+    OnFoot& w = *self->walker;
+    const double d = std::hypot(r.x - w.x, r.z - w.z);
+    if (d > 80.0) {
+      const double y = self->footGround(r.x, r.z, w.y + 4.0);
+      if (std::isfinite(y)) {
+        w.x = r.x;
+        w.y = y;
+        w.z = r.z;
+        w.resetKinematics();
+        self->walkCtl.cancel();
+      }
+    } else if (d > 1.5) {
+      self->walkCtl.goTo({{r.x, r.z}});
+    }
+  }(this).detach();
 }
 
 }  // namespace fs

@@ -170,6 +170,11 @@ BigMap::~BigMap() {
 
 std::string BigMap::t(const std::string& key, const TrParams& params) const { return tr(key, host.lang(), params); }
 
+bool BigMap::canPlanNow() const {
+  if (host.canPlan) return host.canPlan();
+  return host.canTeleport && host.canTeleport();
+}
+
 BigMap::Pointer* BigMap::pointer(int id) {
   for (auto& p : pointers)
     if (p.first == id) return &p.second;
@@ -500,9 +505,9 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     exportCard.append(exHead, el("small", "", t("mapExport.hint")), exPresets, exportStatsEl, exportWarnEl, exActs, exportStatusEl);
   }
   // a drive is planned here: places by a tap on the map or by their address, or a tour of the streets
-  planBox = el("div", "bm-plan");
+  planBox = el("div", "bm-plan bm-plan-shell");
   planBox.hidden(true);
-  if (host.canTeleport()) {
+  if (canPlanNow()) {
     scaleBox.after(button(
         t("planTitle"), t("planTitle"),
         [this] {
@@ -650,8 +655,13 @@ Task<void> BigMap::locateMe(dom::El me) {
 }
 
 void BigMap::plan() {
-  if (!node || !host.canTeleport()) return;
+  if (!node || !canPlanNow()) return;
   planBox.hidden(false);
+  fillPlan();
+}
+
+void BigMap::refreshPlan() {
+  if (!node || !planBox || planBox.hidden() || planning) return;
   fillPlan();
 }
 
@@ -676,7 +686,9 @@ void BigMap::fillPlan() {
   El head = el("div", "bm-head");
   head.append(el("b", "", t("planTitle")), closeBtn);
   foldButton(box, head, [this](bool folded) { return t(folded ? "winUnfold" : "winFold"); });
-  box.append(head, el("small", "", t("planHint")));
+  box.append(head);
+  El body = el("div", "bm-plan-body");
+  body.append(el("small", "", t("planHint")));
   if (host.tripActive()) {
     // a drive is under way: it can be ended here (starting another one ends it, too)
     El end = el("button", "btn ghost", t("tripEnd"));
@@ -685,7 +697,7 @@ void BigMap::fillPlan() {
       host.endTrip();
       fillPlan();
     });
-    box.append(end);
+    body.append(end);
   }
   AddressPickerOptions<AddressHit> po;
   po.placeholder = t("addressPlaceholder");
@@ -710,7 +722,7 @@ void BigMap::fillPlan() {
   };
   const AddressPicker picker = addressPicker<AddressHit>(std::move(po));
   planInput = picker.input;
-  box.append(picker.node);
+  body.append(picker.node);
   /** a place kept (a favourite, one looked for before) as a stop of the drive */
   const auto stopOf = [](const std::string& name, double x, double z, double yaw) {
     SpawnJson s;
@@ -723,12 +735,12 @@ void BigMap::fillPlan() {
     return s;
   };
   if (stops.empty()) {
-    box.append(el("small", "bm-none", t("demoNone")));
+    body.append(el("small", "bm-none", t("demoNone")));
     // the favourite places: a tap adds one to the drive
     const std::vector<FavouriteRecord> favs = loadFavourites();
     if (!favs.empty()) {
       El list = el("details", "bm-tours");
-      list.set("open", true);
+      if (plat::innerHeight() > 540) list.set("open", true);
       list.append(el("summary", "", "★ " + t("favourites")));
       for (const FavouriteRecord& f : favs) {
         El b = el("button", "bm-tour", f.name);
@@ -742,7 +754,7 @@ void BigMap::fillPlan() {
         });
         list.append(b);
       }
-      box.append(list);
+      body.append(list);
     }
     // what was looked for before: the places picked, the ways driven – a tap sets them again
     const std::vector<PlaceRecord> places = loadPlaces();
@@ -762,7 +774,7 @@ void BigMap::fillPlan() {
         });
         recent.append(b);
       }
-      box.append(recent);
+      body.append(recent);
     }
     if (!ways.empty()) {
       El recent = el("details", "bm-tours");
@@ -780,7 +792,7 @@ void BigMap::fillPlan() {
         });
         recent.append(b);
       }
-      box.append(recent);
+      body.append(recent);
     }
   } else {
     El list = el("ol");
@@ -799,12 +811,12 @@ void BigMap::fillPlan() {
       li.append(del);
       list.append(li);
     }
-    box.append(list);
+    body.append(list);
   }
 
-  // --- the set routes (game/routepresets.ts): driven from where the vehicle stands (not from the menu's map: no vehicle yet) ---
-  if (host.startPreset && !(host.menu && host.menu()))
-    box.append(routePresetSection([this](const std::string& k, const TrParams& v) { return t(k, v); }, [this](const std::string& id) {
+  // --- the set routes (game/routepresets.ts) ---
+  if (host.startPreset && canPlanNow())
+    body.append(routePresetSection([this](const std::string& k, const TrParams& v) { return t(k, v); }, [this](const std::string& id) {
       if (host.startPreset) host.startPreset(id);
     }, host.lang ? host.lang() : std::string() /* 2.6 lane x */));
   // --- a tour of the streets: as long as asked for, through as many different streets as possible ---
@@ -832,9 +844,10 @@ void BigMap::fillPlan() {
   km.setAttribute("aria-label", t("tourLength"));
   El kmLabel = el("label", "bm-km");
   kmLabel.append(el("span", "", t("tourLength")), km, el("span", "", "km"));
+  El statusBox = el("div", "bm-tour-status");
   El planBtn = el("button", "btn ghost", t("tourPlan"));
   planBtn.type("button");
-  planBtn.onclick([this, km, planBtn, tourBox] { planIt(km, planBtn, tourBox).detach(); });
+  planBtn.onclick([this, km, planBtn, statusBox] { planIt(km, planBtn, statusBox).detach(); });
   km.onchange([this, km] {
     const double v = jsNumber(km.value());
     tourKm = std::max(1.0, std::min(300.0, jsRound(v == v && v != 0 ? v : 10)));
@@ -897,7 +910,6 @@ void BigMap::fillPlan() {
   El ml = el("label", "bm-check");
   ml.append(el("span", "", t("tourMostly")), mostly);
   wishes.append(ml);
-  tourBox.append(wishes, presets, row);
   const auto f = [&lang](double m) { return formatUnit(m / 1000, Unit::Kilometer, lang, 1); };
   if (tour) {
     const TourPlan& tp = tour->plan;
@@ -905,17 +917,23 @@ void BigMap::fillPlan() {
     const double mins = std::max(1.0, jsRound(tp.estSeconds / 60.0));
     const int streets = tp.uniqueStreets > 0 ? tp.uniqueStreets : tp.uniqueEdges;
     if (streets > 0 && tp.estSeconds > 0) {
-      tourBox.append(el("small", "bm-result",
-                        t("tourResultRich", {{"km", f(tp.metres)},
-                                             {"pct", pct},
-                                             {"streets", streets},
-                                             {"fresh", f(tp.fresh)},
-                                             {"again", f(tp.again)},
-                                             {"min", mins}})));
+      statusBox.append(el("small", "bm-result",
+                          t("tourResultRich", {{"km", f(tp.metres)},
+                                               {"pct", pct},
+                                               {"streets", streets},
+                                               {"fresh", f(tp.fresh)},
+                                               {"again", f(tp.again)},
+                                               {"min", mins}})));
     } else {
-      tourBox.append(el("small", "bm-result", t("tourResult", {{"km", f(tp.metres)}, {"fresh", f(tp.fresh)}, {"again", f(tp.again)}})));
+      statusBox.append(el("small", "bm-result", t("tourResult", {{"km", f(tp.metres)}, {"fresh", f(tp.fresh)}, {"again", f(tp.again)}})));
     }
-  } else if (!tourNote.empty()) tourBox.append(el("small", "bm-result", tourNote));
+  } else if (!tourNote.empty()) statusBox.append(el("small", "bm-result", tourNote));
+  // Put distance presets, Plan button and result/progress FIRST so they are immediately reachable on landscape phones;
+  // fold the optional road filters into a collapsible details block on compact screens.
+  El opts = el("details", "bm-tours bm-tour-opts");
+  if (plat::innerHeight() > 540) opts.set("open", true);
+  opts.append(el("summary", "", t("tourOptions")), wishes);
+  tourBox.append(presets, row, statusBox, opts);
   // the tours driven before, with their dates: each shown on the map at a tap
   const std::vector<TourRecord> driven = loadTours();
   if (!driven.empty()) {
@@ -939,12 +957,12 @@ void BigMap::fillPlan() {
     }
     tourBox.append(list);
   }
-  box.append(tourBox);
+  body.append(tourBox);
   // --- a way drawn on the map with a finger or the mouse, laid onto the roads ---
-  if (host.roads) box.append(drawer->section());
+  if (host.roads) body.append(drawer->section());
 
   // --- go: the car drives, or the player ---
-  // (what the panel is for stays in view however long the list above it grows)
+  // (stays pinned at the foot of .bm-plan-shell while .bm-plan-body scrolls above it)
   El go = el("div", "bm-row bm-go");
   const bool ready = !stops.empty() || tour.has_value();
   const std::function<void(bool)> start = [this](bool self) {
@@ -976,13 +994,13 @@ void BigMap::fillPlan() {
       stops.clear();
       planChanged();
     });
-    box.append(clear);
+    body.append(clear);
   }
-  box.append(go);
+  box.append(body, go);
 }
 
 /** (the button "plan a tour" of fillPlan) */
-Task<void> BigMap::planIt(dom::El km, dom::El planBtn, dom::El tourBox) {
+Task<void> BigMap::planIt(dom::El km, dom::El planBtn, dom::El statusBox) {
   if (planning) co_return;
   const std::shared_ptr<bool> guard = alive;
   const double v = jsNumber(km.value());
@@ -990,11 +1008,12 @@ Task<void> BigMap::planIt(dom::El km, dom::El planBtn, dom::El tourBox) {
   // a long tour takes a while to work out: a bar shows how far it is, the button waits
   planning = true;
   planBtn.disabled(true);
+  statusBox.replaceChildren();
   El bar = el("div", "bm-progress");
   El fill = el("i");
   El label = el("small", "", t("tourPlanning", {{"p", 0}}));
   bar.append(fill);
-  tourBox.append(bar, label);
+  statusBox.append(bar, label);
   std::optional<TourPreview> planned;
   std::exception_ptr failed;
   try {
@@ -1427,11 +1446,33 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       });
       bar.append(autoBtn);
     } else if (host.menu && host.menu()) {
-      // (from the main menu: the drive is to begin there)
+      // (from the main menu: start here, add as a destination, or drive straight there)
       El go = el("button", "btn", t("mapTeleport"));
       go.type("button");
       go.onclick([this, s] { host.teleport(s); });
       bar.append(go);
+      if (canPlanNow()) {
+        El add = el("button", "btn ghost", t("planAdd"));
+        add.type("button");
+        add.onclick([this, s, bar] {
+          stops.push_back(s);
+          spot.reset();
+          tour.reset();
+          tourNote = "";
+          bar.hidden(true);
+          planBox.hidden(false);
+          fillPlan();
+          redraw();
+        });
+        El autoBtn = el("button", "btn", t("autoDriveHere"));
+        autoBtn.type("button");
+        autoBtn.onclick([this, s] {
+          stops.clear();
+          tour.reset();
+          host.startTrip({s}, false, nullptr);
+        });
+        bar.append(add, autoBtn);
+      }
     }
     // a car put down here (on foot, at a crane): only on the area in memory, inside the dashed line
     const std::string can = host.canSpawnCar ? host.canSpawnCar(x, z) : "no";

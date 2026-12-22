@@ -135,6 +135,7 @@ Hud::Hud(const El& root, Settings& settings, World& world)
       layout(hud, [this](const std::string& k) { return t(k); }, [this](const std::string& text) { message(text); }) {
   this->root.append(hud);
   setHudVisible(false);
+  syncViewButtons();
   // 2.1.3: the card of a sign's meaning, among the HUD's parts (it keeps clear of them)
   signCard = std::make_unique<SignInfoCard>(hud, [](const std::string& code) { return signPicture(code, plat::locationBase() + "signs/", 56); });
 }
@@ -263,11 +264,22 @@ void Hud::setTramStops(std::vector<TramStopChoice> list) {
 
 void Hud::showPanel(const El& node) { setOverlay(node); }
 
+void Hud::syncViewButtons() {
+  const bool hasOverlay = (static_cast<bool>(overlay) && overlay.isConnected()) || (hud && hud.style("display") == "none");
+  root.toggleClass("has-overlay", hasOverlay);
+  root.toggleClass("touch-ui", mode == "touch");
+  if (view) {
+    const bool hudOff = root.hasClass("hud-off");
+    view->node.hidden(hasOverlay || (mode == "touch" && !hudOff));
+  }
+}
+
 void Hud::setOverlay(const El& node) {
   menuRedraw = nullptr;
   overlay.remove();
   overlay = node;
   if (node) root.append(node);
+  syncViewButtons();
 }
 
 void Hud::showLoading(const std::string& text) {
@@ -691,8 +703,9 @@ El Hud::buildHud() {
   h.append(side, assist, dash, tip, map, score, keysBox, fpsBox, clockBox, semiAutoBox, semiAutoRadarBox, drivetrainBox, wreckBtn, onlineBar, raceBoard);
   // full screen and hiding the display, in the top middle (ui/viewbuttons.ts)
   if (!view) {
-    view = viewButtons(root, [this](const std::string& k) { return t(k); });
+    view = viewButtons(root, [this](const std::string& k) { return t(k); }, [this] { syncViewButtons(); });
     root.append(view->node);
+    syncViewButtons();
   }
   return h;
 }
@@ -737,7 +750,10 @@ void Hud::setChoices(const std::vector<Choice>& items, std::function<void(const 
   }
 }
 
-void Hud::setHudVisible(bool v) { hud.style("display", v ? "" : "none"); }
+void Hud::setHudVisible(bool v) {
+  hud.style("display", v ? "" : "none");
+  syncViewButtons();
+}
 
 void Hud::toast(const Violation& v) { toast(v, v.severity == "hint" ? 5.5 : 8); }
 

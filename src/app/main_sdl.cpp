@@ -449,6 +449,8 @@ int main(int argc, char** argv) {
   }
   // (2.3, editor B4; 2.5, G5: files chosen, saved and shared through the system's dialogs and share sheet – sdl_files.cpp)
   sdl::installFiles();
+  // 3.0.2: native GPS geolocation provider (Android LocationManager + runtime permission prompt)
+  sdl::installGeolocation();
   plat::native::setLanguages(deviceLanguages());
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
   touch = true;
@@ -463,103 +465,119 @@ int main(int argc, char** argv) {
     saveSettings(s);
   }
 
-  dom::El canvas = dom::el("canvas"), ui = dom::el("div");
-  canvas.id("view");
-  ui.id("ui");
-  dom::body().append(canvas, ui);
-  sdl::attach(canvas);
-  // (2.4, lane n: the page – menus, the HUD, the touch controls – laid out with the site's sheets and painted over the
-  //  3D view; a finger or the mouse on it is the page's)
-  pageview::install(canvas, plat::locationBase());
-
   int status = 0;
-  {
-    std::unique_ptr<Game> game;
-    UiScript run(script, shot);
-    try {
-      game = std::make_unique<Game>(canvas, ui);
-    } catch (const std::exception& e) {
-      std::fprintf(stderr, "fahrsim-sdl: the game could not be made: %s\n", e.what());
-      sdl::close();
-      return 1;
-    }
-    std::string failed;
-    boot(game.get(), search, &failed).detach();
-    long readyAt = -1;
-    std::string titleLang;
-    while (sdl::frame()) {
-      // the window is named as the page is: the game's name in the player's language
-      if (game->settings.lang != titleLang) {
-        titleLang = game->settings.lang;
-        sdl::setTitle(gameName(titleLang));
+  bool wantReload = false;
+  plat::native::reloadHook = [&wantReload] { wantReload = true; };
+
+  for (;;) {
+    wantReload = false;
+    dom::El canvas = dom::el("canvas"), ui = dom::el("div");
+    canvas.id("view");
+    ui.id("ui");
+    dom::body().append(canvas, ui);
+    sdl::attach(canvas);
+    // (2.4, lane n: the page – menus, the HUD, the touch controls – laid out with the site's sheets and painted over the
+    //  3D view; a finger or the mouse on it is the page's)
+    pageview::install(canvas, plat::locationBase());
+
+    {
+      std::unique_ptr<Game> game;
+      UiScript run(script, shot);
+      try {
+        game = std::make_unique<Game>(canvas, ui);
+      } catch (const std::exception& e) {
+        std::fprintf(stderr, "fahrsim-sdl: the game could not be made: %s\n", e.what());
+        pageview::uninstall();
+        plat::native::reloadHook = nullptr;
+        plat::native::forgetPage();
+        dom::native::reset();
+        sdl::close();
+        gpu::forgetContext();
+        return 1;
       }
-      if (!failed.empty()) {
-        std::fprintf(stderr, "fahrsim-sdl: the game did not start: %s\n", failed.c_str());
-        status = 1;
-        break;
-      }
-      if (game->ready && readyAt < 0) {
-        readyAt = sdl::picturesShown();
-        std::printf("fahrsim-sdl: ready after %ld pictures (%s)\n", readyAt, game->state.c_str());
-      }
-      if (readyAt >= 0 && run.active()) {
-        const int said = run.step(*game);
-        if (said >= 0) {
-          status = said;
-#if defined(SDL_PLATFORM_ANDROID)
-          // (on a phone the app goes on: the run's end is a line in the log)
-          if (said != 0) break;
-#else
-          break;
-#endif
+      std::string failed;
+      boot(game.get(), plat::locationSearch(), &failed).detach();
+      long readyAt = -1;
+      std::string titleLang;
+      while (!wantReload && sdl::frame()) {
+        if (wantReload) break;
+        // the window is named as the page is: the game's name in the player's language
+        if (game->settings.lang != titleLang) {
+          titleLang = game->settings.lang;
+          sdl::setTitle(gameName(titleLang));
         }
-      }
-      // --- 2.6 lane c: a scene rendered as pictures (two seconds after the game is ready: the world round the start is there) ---
-      if (!sceneFile.empty() && readyAt >= 0 && !sceneBegun && game->state == "drive" && sdl::picturesShown() - readyAt >= 120) {
-        sceneBegun = true;
-        MovieJob job;
-        if (sceneFile == "demo") job.scene = movieDemoScene(*game, 4, options.width, options.height, 30);
-        else {
-          std::ifstream f(sceneFile, std::ios::binary);
-          std::stringstream text;
-          text << f.rdbuf();
-          job.scene = text.str();
-        }
-        job.out = sceneOut;
-        job.maxFrames = sceneFrames;
-        job.finished = [&sceneOver, &sceneOk, &sceneSaid](bool ok, const std::string& what) {
-          sceneOver = true;
-          sceneOk = ok;
-          sceneSaid = what;
-        };
-        std::string why;
-        if (!game->renderMovie(job, &why)) {
-          std::fprintf(stderr, "fahrsim-sdl: the scene cannot be rendered: %s\n", why.c_str());
+        if (!failed.empty()) {
+          std::fprintf(stderr, "fahrsim-sdl: the game did not start: %s\n", failed.c_str());
           status = 1;
           break;
         }
+        if (game->ready && readyAt < 0) {
+          readyAt = sdl::picturesShown();
+          std::printf("fahrsim-sdl: ready after %ld pictures (%s)\n", readyAt, game->state.c_str());
+        }
+        if (readyAt >= 0 && run.active()) {
+          const int said = run.step(*game);
+          if (said >= 0) {
+            status = said;
+#if defined(SDL_PLATFORM_ANDROID)
+            // (on a phone the app goes on: the run's end is a line in the log)
+            if (said != 0) break;
+#else
+            break;
+#endif
+          }
+        }
+        // --- 2.6 lane c: a scene rendered as pictures (two seconds after the game is ready: the world round the start is there) ---
+        if (!sceneFile.empty() && readyAt >= 0 && !sceneBegun && game->state == "drive" && sdl::picturesShown() - readyAt >= 120) {
+          sceneBegun = true;
+          MovieJob job;
+          if (sceneFile == "demo") job.scene = movieDemoScene(*game, 4, options.width, options.height, 30);
+          else {
+            std::ifstream f(sceneFile, std::ios::binary);
+            std::stringstream text;
+            text << f.rdbuf();
+            job.scene = text.str();
+          }
+          job.out = sceneOut;
+          job.maxFrames = sceneFrames;
+          job.finished = [&sceneOver, &sceneOk, &sceneSaid](bool ok, const std::string& what) {
+            sceneOver = true;
+            sceneOk = ok;
+            sceneSaid = what;
+          };
+          std::string why;
+          if (!game->renderMovie(job, &why)) {
+            std::fprintf(stderr, "fahrsim-sdl: the scene cannot be rendered: %s\n", why.c_str());
+            status = 1;
+            break;
+          }
+        }
+        if (sceneOver) {
+          if (sceneOk) std::printf("fahrsim-sdl: scene: %d pictures in %s\n%s\n", game->c26 ? game->c26->movie.written : 0, sceneSaid.c_str(), ffmpegLine(sceneSaid, 30).c_str());
+          else std::fprintf(stderr, "fahrsim-sdl: the scene was not rendered: %s\n", sceneSaid.c_str());
+          status = sceneOk ? 0 : 1;
+          break;
+        }
+        // --- end 2.6 lane c ---
+        if (frames >= 0 && readyAt >= 0 && sdl::picturesShown() - readyAt >= frames && !run.active()) {
+          if (!shot.empty()) std::printf("fahrsim-sdl: %s %s\n", sdl::screenshot(shot) ? "wrote" : "could not write", shot.c_str());
+          break;
+        }
       }
-      if (sceneOver) {
-        if (sceneOk) std::printf("fahrsim-sdl: scene: %d pictures in %s\n%s\n", game->c26 ? game->c26->movie.written : 0, sceneSaid.c_str(), ffmpegLine(sceneSaid, 30).c_str());
-        else std::fprintf(stderr, "fahrsim-sdl: the scene was not rendered: %s\n", sceneSaid.c_str());
-        status = sceneOk ? 0 : 1;
-        break;
-      }
-      // --- end 2.6 lane c ---
-      if (frames >= 0 && readyAt >= 0 && sdl::picturesShown() - readyAt >= frames && !run.active()) {
-        if (!shot.empty()) std::printf("fahrsim-sdl: %s %s\n", sdl::screenshot(shot) ? "wrote" : "could not write", shot.c_str());
-        break;
-      }
+      // (the game's GL objects go while the context is still there)
+      pageview::uninstall();
+      game.reset();
     }
-    // (the game's GL objects go while the context is still there)
-    pageview::uninstall();
-    game.reset();
+    plat::native::flushLocalStorage();
+    // (2.2.3: the page goes with the game.  On Android main runs again in the same process when the activity is
+    //  made anew – the screen turned: what the old game left on the page and in the host's queues – handlers on
+    //  window and document, timers, answers still on the network, animation frames – would run into it, gone)
+    plat::native::forgetPage();
+    dom::native::reset();
+    if (!wantReload) break;
+    std::printf("fahrsim-sdl: reloading game in-process\n");
   }
-  // (2.2.3: the page goes with the game.  On Android main runs again in the same process when the activity is
-  //  made anew – the screen turned: what the old game left on the page and in the host's queues – handlers on
-  //  window and document, timers, answers still on the network, animation frames – would run into it, gone)
-  plat::native::forgetPage();
-  dom::native::reset();
+  plat::native::reloadHook = nullptr;
   sdl::close();
   // (… and the OpenGL context has gone with the window: what objects that outlive the game – static geometries and
   //  materials – hold of it is made anew in the next one, and what waited to be freed is not freed there)
