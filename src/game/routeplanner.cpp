@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <queue>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -448,6 +449,32 @@ BikeSafetyConfig bikeSafetyFromJson(const Json& o) {
   return b;
 }
 
+Json homeConfigToJson(const HomeConfig& h) {
+  Json o = Json::makeObject();
+  o.set("hasHome", h.hasHome);
+  if (h.hasHome) o.set("spot", spawnToJson(h.spot));
+  o.set("priority", h.priority);
+  o.set("uniqueWeight", h.uniqueWeight);
+  o.set("safetyWeight", h.safetyWeight);
+  o.set("maxDetourFactor", h.maxDetourFactor);
+  return o;
+}
+
+HomeConfig homeConfigFromJson(const Json& o) {
+  HomeConfig h;
+  if (!o.isObject()) return h;
+  h.hasHome = jBool(o, "hasHome", false);
+  if (o.has("spot") && o.at("spot").isObject()) h.spot = spawnFromJson(o.at("spot"));
+  h.priority = jStr(o, "priority", h.priority);
+  if (h.priority != "fastest" && h.priority != "shortest" && h.priority != "balanced" && h.priority != "unique") {
+    h.priority = "balanced";
+  }
+  h.uniqueWeight = std::clamp(jNum(o, "uniqueWeight", h.uniqueWeight), 0.0, 10.0);
+  h.safetyWeight = std::clamp(jNum(o, "safetyWeight", h.safetyWeight), 0.0, 10.0);
+  h.maxDetourFactor = std::clamp(jNum(o, "maxDetourFactor", h.maxDetourFactor), 1.05, 2.0);
+  return h;
+}
+
 Json zoneToJson(const PlanZone& z) {
   Json o = Json::makeObject();
   o.set("kind", z.kind);
@@ -459,6 +486,29 @@ Json zoneToJson(const PlanZone& z) {
   o.set("minZ", z.minZ);
   o.set("maxX", z.maxX);
   o.set("maxZ", z.maxZ);
+  if (!z.adminLevel.empty()) o.set("adminLevel", z.adminLevel);
+  if (!z.boundarySource.empty()) o.set("boundarySource", z.boundarySource);
+  if (z.areaSqKm > 0) o.set("areaSqKm", jsRound(z.areaSqKm * 100.0) / 100.0);
+  if (!z.polygons.empty()) {
+    Json pArr = Json::makeArray();
+    for (const ZonePolygon& poly : z.polygons) {
+      Json po = Json::makeObject();
+      Json outArr = Json::makeArray();
+      for (double v : poly.outer) outArr.push(jsRound(v * 10.0) * 0.1);
+      po.set("outer", std::move(outArr));
+      if (!poly.holes.empty()) {
+        Json hArr = Json::makeArray();
+        for (const auto& hole : poly.holes) {
+          Json ring = Json::makeArray();
+          for (double v : hole) ring.push(jsRound(v * 10.0) * 0.1);
+          hArr.push(std::move(ring));
+        }
+        po.set("holes", std::move(hArr));
+      }
+      pArr.push(std::move(po));
+    }
+    o.set("polygons", std::move(pArr));
+  }
   return o;
 }
 
@@ -474,14 +524,206 @@ PlanZone zoneFromJson(const Json& o) {
   z.minZ = jNum(o, "minZ");
   z.maxX = jNum(o, "maxX");
   z.maxZ = jNum(o, "maxZ");
+  z.adminLevel = jStr(o, "adminLevel");
+  z.boundarySource = jStr(o, "boundarySource");
+  z.areaSqKm = jNum(o, "areaSqKm");
+  if (o.has("polygons") && o.at("polygons").isArray()) {
+    for (const Json& po : o.at("polygons").array) {
+      if (!po.isObject()) continue;
+      ZonePolygon zp;
+      if (po.has("outer") && po.at("outer").isArray()) {
+        for (const Json& v : po.at("outer").array)
+          if (v.isNumber() && std::isfinite(v.number)) zp.outer.push_back(v.number);
+      }
+      if (po.has("holes") && po.at("holes").isArray()) {
+        for (const Json& hj : po.at("holes").array) {
+          if (!hj.isArray()) continue;
+          std::vector<double> ring;
+          for (const Json& v : hj.array)
+            if (v.isNumber() && std::isfinite(v.number)) ring.push_back(v.number);
+          if (ring.size() >= 6) zp.holes.push_back(std::move(ring));
+        }
+      }
+      if (zp.outer.size() >= 6) z.polygons.push_back(std::move(zp));
+    }
+  }
+  if (z.kind == "polygon" && !z.polygons.empty()) finalizePolygonZone(z);
   return z;
+}
+
+bool pointInRing(const std::vector<double>& ring, double x, double z) {
+  const size_t n = ring.size() / 2;
+  if (n < 3) return false;
+  bool inside = false;
+  for (size_t i = 0, j = n - 1; i < n; j = i++) {
+    const double xi = ring[i * 2], zi = ring[i * 2 + 1];
+    const double xj = ring[j * 2], zj = ring[j * 2 + 1];
+    const bool intersect = ((zi > z) != (zj > z)) &&
+                           (x < (xj - xi) * (z - zi) / (zj - zi + 1e-18) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+double ringAreaM2(const std::vector<double>& ring) {
+  const size_t n = ring.size() / 2;
+  if (n < 3) return 0.0;
+  double sum = 0.0;
+  for (size_t i = 0, j = n - 1; i < n; j = i++) {
+    sum += ring[j * 2] * ring[i * 2 + 1] - ring[i * 2] * ring[j * 2 + 1];
+  }
+  return std::abs(sum) * 0.5;
+}
+
+int placeRankLocal(const std::string& kind) {
+  if (kind == "city") return 5;
+  if (kind == "town" || kind == "municipality") return 4;
+  if (kind == "borough" || kind == "suburb" || kind == "quarter") return 3;
+  if (kind == "village") return 2;
+  return 1;
+}
+
+/** Sutherland-Hodgman clip of flat [x, z, ...] polygon against half-plane nx*(x-px) + nz*(z-pz) <= 0. */
+std::vector<double> clipPolyHalfPlane(const std::vector<double>& poly, double px, double pz, double nx, double nz) {
+  const size_t n = poly.size() / 2;
+  if (n < 3) return {};
+  std::vector<double> out;
+  out.reserve((n + 1) * 2);
+  auto side = [&](double x, double z) { return (x - px) * nx + (z - pz) * nz; };
+  for (size_t i = 0; i < n; i++) {
+    const size_t j = (i + 1) % n;
+    const double ax = poly[i * 2], az = poly[i * 2 + 1];
+    const double bx = poly[j * 2], bz = poly[j * 2 + 1];
+    const double da = side(ax, az), db = side(bx, bz);
+    const bool inA = da <= 1e-6, inB = db <= 1e-6;
+    if (inA && inB) {
+      out.push_back(bx);
+      out.push_back(bz);
+    } else if (inA && !inB) {
+      const double t = da / (da - db);
+      out.push_back(ax + (bx - ax) * t);
+      out.push_back(az + (bz - az) * t);
+    } else if (!inA && inB) {
+      const double t = da / (da - db);
+      out.push_back(ax + (bx - ax) * t);
+      out.push_back(az + (bz - az) * t);
+      out.push_back(bx);
+      out.push_back(bz);
+    }
+  }
+  return out;
 }
 
 }  // namespace
 
+void finalizePolygonZone(PlanZone& z) {
+  if (z.polygons.empty()) return;
+  double minX = std::numeric_limits<double>::infinity();
+  double minZ = std::numeric_limits<double>::infinity();
+  double maxX = -std::numeric_limits<double>::infinity();
+  double maxZ = -std::numeric_limits<double>::infinity();
+  double areaSum = 0.0;
+  double cxSum = 0.0, czSum = 0.0, wSum = 0.0;
+  for (const ZonePolygon& poly : z.polygons) {
+    if (poly.outer.size() < 6) continue;
+    double pCx = 0.0, pCz = 0.0;
+    const size_t n = poly.outer.size() / 2;
+    for (size_t i = 0; i < n; i++) {
+      const double x = poly.outer[i * 2], y = poly.outer[i * 2 + 1];
+      minX = std::min(minX, x);
+      maxX = std::max(maxX, x);
+      minZ = std::min(minZ, y);
+      maxZ = std::max(maxZ, y);
+      pCx += x;
+      pCz += y;
+    }
+    double a = ringAreaM2(poly.outer);
+    for (const auto& h : poly.holes) a -= ringAreaM2(h);
+    a = std::max(0.0, a);
+    areaSum += a;
+    const double w = std::max(1.0, a);
+    cxSum += (pCx / static_cast<double>(n)) * w;
+    czSum += (pCz / static_cast<double>(n)) * w;
+    wSum += w;
+  }
+  if (!std::isfinite(minX) || !std::isfinite(maxX)) return;
+  z.minX = minX;
+  z.minZ = minZ;
+  z.maxX = maxX;
+  z.maxZ = maxZ;
+  z.cx = wSum > 0 ? (cxSum / wSum) : 0.5 * (minX + maxX);
+  z.cz = wSum > 0 ? (czSum / wSum) : 0.5 * (minZ + maxZ);
+  z.areaSqKm = areaSum * 1e-6;
+  z.radiusM = std::max(250.0, 0.5 * std::hypot(maxX - minX, maxZ - minZ));
+}
+
+PlanZone buildOfflineCityBoundary(const PlaceJson& target, const std::vector<PlaceJson>& allPlaces) {
+  PlanZone z;
+  z.kind = "polygon";
+  z.name = target.name;
+  z.adminLevel = target.kind.empty() ? "estimated" : target.kind;
+  z.boundarySource = "offline";
+
+  const int tRank = placeRankLocal(target.kind);
+  double baseR = 1400.0;
+  if (tRank >= 5) baseR = 6000.0;
+  else if (tRank == 4) baseR = 3500.0;
+  else if (tRank == 3) baseR = 1900.0;
+  else if (tRank == 2) baseR = 1500.0;
+
+  // Start with a 16-gon around the settlement centre and clip against neighbouring places (Voronoi cell).
+  constexpr int kSides = 16;
+  std::vector<double> poly;
+  poly.reserve(kSides * 2);
+  for (int i = 0; i < kSides; i++) {
+    const double ang = (2.0 * PI_VAL * static_cast<double>(i)) / static_cast<double>(kSides);
+    poly.push_back(target.x + std::cos(ang) * baseR);
+    poly.push_back(target.z + std::sin(ang) * baseR);
+  }
+
+  for (const PlaceJson& other : allPlaces) {
+    if (other.name == target.name && std::hypot(other.x - target.x, other.z - target.z) < 50.0) continue;
+    const double dx = other.x - target.x;
+    const double dz = other.z - target.z;
+    const double dist = std::hypot(dx, dz);
+    if (dist < 250.0 || dist > baseR * 2.4) continue;
+    const int oRank = placeRankLocal(other.kind);
+    // Avoid slicing a major city in half because of its own inner suburbs/hamlets.
+    if (tRank >= 4 && oRank < tRank - 1) continue;
+    const double nx = dx / dist, nz = dz / dist;
+    const double share = std::clamp(0.5 + 0.1 * static_cast<double>(tRank - oRank), 0.35, 0.65);
+    const double px = target.x + dx * share;
+    const double pz = target.z + dz * share;
+    std::vector<double> clipped = clipPolyHalfPlane(poly, px, pz, nx, nz);
+    if (clipped.size() >= 6) poly = std::move(clipped);
+  }
+
+  ZonePolygon zp;
+  zp.outer = std::move(poly);
+  z.polygons.push_back(std::move(zp));
+  finalizePolygonZone(z);
+  return z;
+}
+
 bool zoneContains(const PlanZone& zone, double x, double z) {
   if (zone.kind == "box") {
     return x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ;
+  }
+  if (zone.kind == "polygon") {
+    if (zone.polygons.empty()) return false;
+    if (x < zone.minX || x > zone.maxX || z < zone.minZ || z > zone.maxZ) return false;
+    for (const ZonePolygon& poly : zone.polygons) {
+      if (!pointInRing(poly.outer, x, z)) continue;
+      bool inHole = false;
+      for (const auto& hole : poly.holes) {
+        if (pointInRing(hole, x, z)) {
+          inHole = true;
+          break;
+        }
+      }
+      if (!inHole) return true;
+    }
+    return false;
   }
   const double dx = x - zone.cx;
   const double dz = z - zone.cz;
@@ -1224,6 +1466,243 @@ Task<std::optional<SavedPlan>> recalculatePlanFrom(
   co_return updated;
 }
 
+Task<std::optional<HomeRouteResult>> planRouteHome(
+    const RouteGraph& origG,
+    const World* world,
+    const NetData* net,
+    const std::vector<std::vector<float>>* tramTracks,
+    HomeRouteRequest req) {
+  RouteGraph tramG;
+  const bool isTram = (req.transport == "tram");
+  if (isTram && tramTracks) tramG = buildTramRouteGraph(*tramTracks);
+  const RouteGraph& g = isTram ? tramG : origG;
+  const size_t numWays = static_cast<size_t>(std::max(0, g.n));
+  const size_t numEdges = numWays >> 1;
+  if (numEdges == 0) co_return std::nullopt;
+
+  std::vector<uint8_t> known = req.knownEdges;
+  if (known.size() < numEdges) known.resize(numEdges, 0);
+  if (req.actualTrackLine.size() >= 4) {
+    markEdgesNearLine(g, req.actualTrackLine, 16.0, known);
+  }
+
+  // Build transport- and safety-aware routing options (reuses full Cyclist Safety Mode weights).
+  TourOptions opt = buildTransportTourOptions(
+      g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict", &known, nullptr);
+
+  auto findBestWayNear = [&](double x, double z) -> int {
+    int w = findNearestAllowedWay(g, x, z, opt.allow);
+    if (w < 0) w = findNearestAllowedWay(g, x, z, nullptr);
+    return w;
+  };
+  const int startW = findBestWayNear(req.from.x, req.from.z);
+  const int goalW = findBestWayNear(req.home.x, req.home.z);
+  if (startW < 0 || goalW < 0) co_return std::nullopt;
+
+  const double nomSpd = nominalSpeedMs(req.transport);
+  const double refSpeed = nomSpd > 0.0 ? nomSpd : 11.5;
+  const std::string prio = (req.homeCfg.priority == "fastest" || req.homeCfg.priority == "shortest" ||
+                            req.homeCfg.priority == "balanced" || req.homeCfg.priority == "unique")
+                               ? req.homeCfg.priority
+                               : std::string("balanced");
+  const double safetyScale = std::clamp(req.homeCfg.safetyWeight, 0.0, 10.0) / 8.0;
+  const double maxDetour = std::clamp(req.homeCfg.maxDetourFactor, 1.05, 2.0);
+  const int goalEdge = goalW >> 1;
+
+  struct SolvedPath {
+    std::vector<int> ways;
+    double metres = 0;
+    double secs = 0;
+    double fresh = 0;
+    double again = 0;
+    double risk = 0;
+    int majorCrossings = 0;
+  };
+
+  auto waySecs = [&](int w) -> double {
+    const double lv = static_cast<double>(g.len[static_cast<size_t>(w)]);
+    if (nomSpd > 0.0) return lv / nomSpd;
+    const double s = static_cast<double>(g.secs[static_cast<size_t>(w)]);
+    return s > 0.0 ? s : (lv / 11.5);
+  };
+
+  auto runDijkstra = [&](double uniqueW, bool strictAllow) -> std::optional<SolvedPath> {
+    constexpr double INF = std::numeric_limits<double>::infinity();
+    std::vector<double> dist(numWays, INF);
+    std::vector<int> prev(numWays, -1);
+    using QItem = std::pair<double, int>;
+    std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
+
+    auto wayCost = [&](int w) -> double {
+      const size_t wu = static_cast<size_t>(w);
+      const double lv = std::max(0.5, static_cast<double>(g.len[wu]));
+      const double sv = waySecs(w);
+      double base = lv;
+      if (prio == "fastest") base = sv * refSpeed;
+      else if (prio == "shortest") base = lv;
+      else base = 0.5 * lv + 0.5 * sv * refSpeed;
+
+      const size_t e = wu >> 1;
+      const bool isKnown = e < known.size() && known[e] != 0;
+      const bool safeBridge = opt.freeRepeat && opt.freeRepeat(static_cast<int>(e));
+      if (uniqueW > 0.01) {
+        if (isKnown && !safeBridge) {
+          double mult = 1.0;
+          if (prio == "unique") mult = 1.0 + 0.45 * uniqueW;
+          else if (prio == "balanced") mult = 1.0 + 0.24 * uniqueW;
+          else mult = 1.0 + 0.09 * uniqueW;
+          base *= mult;
+        } else if (!isKnown) {
+          // Gentle positive discount for unexplored streets keeps Dijkstra weights strictly positive.
+          const double disc = (prio == "unique") ? 0.84 : (prio == "balanced" ? 0.91 : 0.96);
+          base *= disc;
+        }
+      }
+
+      if (opt.wayRisk && safetyScale > 0.01) {
+        base += opt.wayRisk(w) * safetyScale;
+      }
+      if (!strictAllow && opt.allow && !opt.allow(w)) {
+        // Fallback pass may use restricted connectors only with a strong penalty.
+        base += lv * 8.0 + 400.0;
+      }
+      return std::max(0.1, base);
+    };
+
+    dist[static_cast<size_t>(startW)] = 0.0;
+    pq.emplace(0.0, startW);
+    int reached = -1;
+
+    while (!pq.empty()) {
+      const auto [d, u] = pq.top();
+      pq.pop();
+      if (d > dist[static_cast<size_t>(u)] + 1e-9) continue;
+      if (u == goalW || (u >> 1) == goalEdge) {
+        reached = u;
+        break;
+      }
+      const uint32_t beg = g.first[static_cast<size_t>(u)];
+      const uint32_t end = g.first[static_cast<size_t>(u) + 1];
+      for (uint32_t k = beg; k < end; k++) {
+        const int v = static_cast<int>(g.to[k]);
+        if (v < 0 || static_cast<size_t>(v) >= numWays) continue;
+        if (g.len[static_cast<size_t>(v)] <= 0) continue;
+        if (strictAllow && opt.allow && !opt.allow(v) && (v >> 1) != goalEdge) continue;
+
+        double step = wayCost(v);
+        const uint8_t tk = g.turn[k];
+        if (tk == TURN_UTURN) step += 60.0;
+        else if (tk == TURN_LEFT) step += (prio == "fastest" ? 18.0 : 8.0);
+        else if (tk == TURN_RIGHT) step += (prio == "fastest" ? 8.0 : 4.0);
+        if (opt.turnRisk && safetyScale > 0.01) {
+          step += opt.turnRisk(u, v, tk) * safetyScale;
+        }
+        const double nd = d + step;
+        if (nd < dist[static_cast<size_t>(v)]) {
+          dist[static_cast<size_t>(v)] = nd;
+          prev[static_cast<size_t>(v)] = u;
+          pq.emplace(nd, v);
+        }
+      }
+    }
+
+    if (reached < 0) return std::nullopt;
+    std::vector<int> rev;
+    for (int cur = reached; cur >= 0 && cur != startW; cur = prev[static_cast<size_t>(cur)]) {
+      rev.push_back(cur);
+      if (rev.size() > numWays) return std::nullopt;
+    }
+    std::reverse(rev.begin(), rev.end());
+
+    SolvedPath sp;
+    sp.ways = std::move(rev);
+    std::unordered_set<int> seenE;
+    int prevW = startW;
+    for (int w : sp.ways) {
+      const size_t wu = static_cast<size_t>(w);
+      const double lv = static_cast<double>(g.len[wu]);
+      sp.metres += lv;
+      sp.secs += waySecs(w);
+      const int eId = w >> 1;
+      const bool already = (static_cast<size_t>(eId) < known.size() && known[static_cast<size_t>(eId)] != 0) ||
+                           (seenE.count(eId) > 0);
+      if (already) sp.again += lv;
+      else sp.fresh += lv;
+      seenE.insert(eId);
+      if (opt.wayRisk) sp.risk += opt.wayRisk(w);
+      if (opt.turnRisk) {
+        // Find matching turn kind from prevW -> w
+        uint8_t tk = TURN_STRAIGHT;
+        const uint32_t beg = g.first[static_cast<size_t>(prevW)];
+        const uint32_t end = g.first[static_cast<size_t>(prevW) + 1];
+        for (uint32_t k = beg; k < end; k++) {
+          if (static_cast<int>(g.to[k]) == w) {
+            tk = g.turn[k];
+            break;
+          }
+        }
+        const double tr = opt.turnRisk(prevW, w, tk);
+        sp.risk += tr;
+        if (tr >= 140.0) sp.majorCrossings++;
+      }
+      prevW = w;
+    }
+    return sp;
+  };
+
+  // 1. Reference direct/fastest safe route (without uniqueness penalty)
+  bool strict = true;
+  std::optional<SolvedPath> ref = runDijkstra(0.0, true);
+  if (!ref) {
+    strict = false;
+    ref = runDijkstra(0.0, false);
+  }
+  if (!ref) co_return std::nullopt;
+
+  // 2. Uniqueness- & safety-weighted route home
+  const double wantUniqueW = std::clamp(req.homeCfg.uniqueWeight, 0.0, 10.0);
+  std::optional<SolvedPath> chosen = ref;
+  if (wantUniqueW > 0.05) {
+    auto exceedsDetour = [&](const SolvedPath& cand) -> bool {
+      if (prio == "fastest") {
+        return ref->secs > 1.0 && (cand.secs / ref->secs) > maxDetour + 0.02;
+      }
+      return ref->metres > 1.0 && (cand.metres / ref->metres) > maxDetour + 0.02;
+    };
+    if (auto cand = runDijkstra(wantUniqueW, strict)) {
+      if (!exceedsDetour(*cand)) {
+        chosen = std::move(cand);
+      } else if (auto soft = runDijkstra(wantUniqueW * 0.35, strict)) {
+        if (!exceedsDetour(*soft)) chosen = std::move(soft);
+      }
+    }
+  }
+
+  HomeRouteResult res;
+  res.referenceMetres = ref->metres;
+  res.referenceSeconds = ref->secs;
+  res.detourRatio = (ref->metres > 1.0) ? (chosen->metres / ref->metres) : 1.0;
+  res.uniqueShare = (chosen->metres > 1.0) ? std::clamp(chosen->fresh / chosen->metres, 0.0, 1.0) : 1.0;
+
+  DayPlan dp;
+  dp.dayIndex = 0;
+  dp.title = !req.home.name.empty() ? req.home.name : "Home";
+  dp.ways = chosen->ways;
+  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, startW, chosen->ways);
+  dp.metres = chosen->metres;
+  dp.fresh = chosen->fresh;
+  dp.again = chosen->again;
+  std::unordered_set<int> uniqE;
+  for (int w : chosen->ways) uniqE.insert(w >> 1);
+  dp.uniqueStreets = static_cast<int>(uniqE.size());
+  dp.estSeconds = chosen->secs;
+  dp.riskScore = chosen->risk;
+  dp.majorCrossings = chosen->majorCrossings;
+  dp.safeShare = computeSafeShare(g, isTram ? nullptr : world, chosen->ways, req.bikeSafety);
+  res.route = std::move(dp);
+  co_return res;
+}
+
 GpxDocument savedPlanToGpx(
     const SavedPlan& plan,
     int dayIndex,
@@ -1424,12 +1903,17 @@ PlannerSettings loadPlannerSettings() {
   s.transport = jStr(o, "transport", s.transport);
   if (o.has("filters")) s.filters = filtersFromJson(o.at("filters"));
   if (o.has("bikeSafety")) s.bikeSafety = bikeSafetyFromJson(o.at("bikeSafety"));
+  if (o.has("home")) s.home = homeConfigFromJson(o.at("home"));
   s.defaultDays = std::clamp(static_cast<int>(jNum(o, "defaultDays", s.defaultDays)), 1, 30);
   s.targetKmPerDay = std::clamp(jNum(o, "targetKmPerDay", s.targetKmPerDay), 1.0, 200.0);
   s.splitByKm = jBool(o, "splitByKm", s.splitByKm);
   s.roundTrip = jBool(o, "roundTrip", s.roundTrip);
   s.syncToAccount = jBool(o, "syncToAccount", s.syncToAccount);
   s.rainLockHoldSec = std::clamp(jNum(o, "rainLockHoldSec", s.rainLockHoldSec), 1.0, 5.0);
+  s.panelVertical = jBool(o, "panelVertical", s.panelVertical);
+  s.panelScale = std::clamp(jNum(o, "panelScale", s.panelScale), 0.70, 1.60);
+  s.panelTransparent = jBool(o, "panelTransparent", s.panelTransparent);
+  s.panelBgOpacity = std::clamp(jNum(o, "panelBgOpacity", s.panelBgOpacity), 0.20, 0.95);
   return s;
 }
 
@@ -1438,12 +1922,17 @@ void savePlannerSettings(const PlannerSettings& s) {
   o.set("transport", s.transport);
   o.set("filters", filtersToJson(s.filters));
   o.set("bikeSafety", bikeSafetyToJson(s.bikeSafety));
+  o.set("home", homeConfigToJson(s.home));
   o.set("defaultDays", s.defaultDays);
   o.set("targetKmPerDay", s.targetKmPerDay);
   o.set("splitByKm", s.splitByKm);
   o.set("roundTrip", s.roundTrip);
   o.set("syncToAccount", s.syncToAccount);
   o.set("rainLockHoldSec", s.rainLockHoldSec);
+  o.set("panelVertical", s.panelVertical);
+  o.set("panelScale", std::clamp(s.panelScale, 0.70, 1.60));
+  o.set("panelTransparent", s.panelTransparent);
+  o.set("panelBgOpacity", std::clamp(s.panelBgOpacity, 0.20, 0.95));
   plat::localStorage().setItem(PLANNER_SETTINGS_KEY, o.stringify());
 }
 

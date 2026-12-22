@@ -654,6 +654,7 @@ class Game {
   Task<std::optional<SavedPlan>> recalculatePlanForMap(
       const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
       const std::vector<double>& actualTrack, std::function<void(double share)> progress = nullptr);
+  Task<std::optional<HomeRouteResult>> planHomeRouteForMap(HomeRouteRequest req);
   void startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self);
 
   // ---- game.cpp ----

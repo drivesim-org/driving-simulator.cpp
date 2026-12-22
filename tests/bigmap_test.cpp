@@ -30,9 +30,11 @@
 #include "platform/native/dom_native.h"
 #include "platform/native/maps_native.h"
 #include "platform/native/native.h"
+#include "platform/native/sensors_native.h"
 #include "platform/plat.h"
 #include "tests/town.h"
 #include "ui/bigmap.h"
+#include "ui/onlinesearch.h"
 #include "ui/maplayers.h"
 
 using namespace fs;
@@ -386,7 +388,148 @@ int main() {
         check(rainOverlay.hidden(), "double Escape unlocks Rain Lock cleanly");
       }
     }
-    map.close();
+    // ---- v3.0.4: Nominatim administrative boundary parser, vertical mode, panel scale, GPS permission button ----
+    {
+      // 1. Nominatim GeoJSON Polygon & MultiPolygon parsing + prioritization
+      const std::string nomJson = R"([
+        {"name":"Baunatal Road","display_name":"Baunatal Road, Hessen","class":"highway","type":"residential","lat":"51.25","lon":"9.41","geojson":{"type":"LineString","coordinates":[[9.40,51.25],[9.42,51.25]]}},
+        {"name":"Baunatal","display_name":"Baunatal, Landkreis Kassel, Hessen, Deutschland","class":"boundary","type":"administrative","addresstype":"municipality","lat":"51.257","lon":"9.416","geojson":{"type":"Polygon","coordinates":[[[9.38,51.23],[9.45,51.23],[9.45,51.28],[9.38,51.28],[9.38,51.23]]]}}
+      ])";
+      const std::vector<AdminBoundaryHit> hits = parseNominatimBoundaries(nomJson);
+      check(hits.size() == 1 && hits[0].name == "Baunatal" && hits[0].adminType == "municipality",
+            "parseNominatimBoundaries extracts administrative polygon and skips non-polygon hits");
+      if (!hits.empty()) {
+        const PlanZone z = zoneFromAdminBoundary(hits[0], [](double lat, double lon) {
+          return std::pair<double, double>{(lon - 9.4) * 70000.0, (51.25 - lat) * 111000.0};
+        });
+        check(z.valid() && z.kind == "polygon" && z.areaSqKm > 10.0 && z.boundarySource == "osm",
+              "zoneFromAdminBoundary builds valid world-coordinate city boundary polygon");
+      }
+
+      // 2. Forced vertical mode & panel scaling buttons in Plan a Drive header
+      El zoomIn = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-in");
+      El zoomOut = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-out");
+      El zoomVal = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-val");
+      El vertBtn = dom::body().querySelector(".bm-plan .bm-head .bm-portrait-btn");
+      check(static_cast<bool>(zoomIn) && static_cast<bool>(zoomOut) && static_cast<bool>(zoomVal) && static_cast<bool>(vertBtn),
+            "Plan a drive header exposes scale (- / % / +) and forced vertical mode controls");
+      if (zoomIn) zoomIn.click();
+      settle();
+      El zoomValAfter = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-val");
+      check(zoomValAfter && zoomValAfter.textContent() == "110%", "clicking + scales Plan a drive panel to 110%");
+      check(shell.style("font-size") == "15.40px", "panel font-size updates proportionally to 110% scale");
+      if (zoomValAfter) zoomValAfter.click();
+      settle();
+      El zoomValReset = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-val");
+      check(zoomValReset && zoomValReset.textContent() == "100%", "clicking scale badge resets panel to 100%");
+
+      El vertBtnNow = dom::body().querySelector(".bm-plan .bm-head .bm-portrait-btn");
+      if (vertBtnNow) vertBtnNow.click();
+      settle();
+      check(shell.hasClass("bm-portrait"), "vertical mode button enables .bm-portrait on Plan a drive panel");
+      check(plat::native::lastRequestedOrientation() == "portrait", "vertical mode requests portrait screen orientation");
+      El vertBtnBack = dom::body().querySelector(".bm-plan .bm-head .bm-portrait-btn");
+      if (vertBtnBack) vertBtnBack.click();
+      settle();
+      check(!shell.hasClass("bm-portrait"), "clicking vertical mode button again restores normal layout");
+      check(plat::native::lastRequestedOrientation() == "landscape", "turning off vertical mode restores landscape orientation");
+
+      // 2b. Optional transparent panel background toggle
+      El alphaBtn = dom::body().querySelector(".bm-plan .bm-head .bm-alpha-btn");
+      check(static_cast<bool>(alphaBtn), "Plan a drive header exposes optional background transparency toggle");
+      if (alphaBtn) alphaBtn.click();
+      settle();
+      check(shell.hasClass("bm-transparent"), "clicking transparency toggle enables .bm-transparent on panel");
+      check(shell.style("background-color").find("rgba(") == 0, "transparent mode sets translucent rgba background-color");
+      El alphaBtnOff = dom::body().querySelector(".bm-plan .bm-head .bm-alpha-btn");
+      if (alphaBtnOff) alphaBtnOff.click();
+      settle();
+      check(!shell.hasClass("bm-transparent"), "clicking transparency toggle again restores solid panel background");
+      check(shell.style("background-color").empty(), "solid mode clears inline rgba background-color");
+
+      // 3. Zone tab -> City boundary shape chip
+      const std::vector<El> tabs4 = dom::body().querySelectorAll(".bm-plan .bm-plan-tab");
+      if (tabs4.size() >= 2) {
+        tabs4[1].click();  // Zone tab
+        settle();
+        El cityChip = dom::native::find(dom::body().querySelector(".bm-plan"), tr("zone.shapeCity", "de"), "button");
+        check(static_cast<bool>(cityChip), "Zone tab exposes City boundary selector chip");
+        if (cityChip) {
+          cityChip.click();
+          settle();
+          El findBtn = dom::native::find(dom::body().querySelector(".bm-plan"), tr("zone.findCityBtn", "de"), "button");
+          check(static_cast<bool>(findBtn), "City boundary mode shows Find boundary search button");
+        }
+      }
+
+      // 4. GPS Nav tab -> one-tap GPS permission request button + smart Go Home button
+      map.close();
+      plat::native::clearGeolocation();
+      plat::native::setGeolocationPermission("prompt", "granted");
+      int retryCalls = 0;
+      int homeRouteCalls = 0;
+      int navRouteUpdates = 0;
+      LiveNavState mockGps;
+      mockGps.active = true;
+      mockGps.errorCode = 1;
+      BigMapHost gpsHost = host;
+      gpsHost.gpsNavState = [&] { return mockGps; };
+      gpsHost.retryGpsNav = [&] {
+        retryCalls++;
+        mockGps.errorCode = 0;
+      };
+      gpsHost.updateGpsNavRoute = [&](const std::vector<double>&, const std::string&, int) { navRouteUpdates++; };
+      gpsHost.planHomeRoute = [&](HomeRouteRequest req) -> Task<std::optional<HomeRouteResult>> {
+        homeRouteCalls++;
+        HomeRouteResult hr;
+        hr.route.metres = 1250.0;
+        hr.route.fresh = 1100.0;
+        hr.route.estSeconds = 250.0;
+        hr.route.safeShare = 0.94;
+        hr.route.line = {req.from.x, req.from.z, req.home.x, req.home.z};
+        hr.uniqueShare = 0.88;
+        hr.detourRatio = 1.12;
+        co_return hr;
+      };
+      BigMap gpsMap(gpsHost);
+      gpsMap.open(dom::body());
+      El c4 = dom::body().querySelector(".bigmap canvas");
+      dom::native::setRect(c4, {0, 0, W, H});
+      gpsMap.plan();
+      settle();
+      const std::vector<El> tabsGps = dom::body().querySelectorAll(".bm-plan .bm-plan-tab");
+      if (tabsGps.size() >= 4) {
+        tabsGps[3].click();  // GPS Nav tab
+        settle();
+        El permCard = dom::body().querySelector(".bm-plan .bm-perm-card");
+        El permBtn = dom::body().querySelector(".bm-plan .bm-gps-perm-btn");
+        check(static_cast<bool>(permCard) && static_cast<bool>(permBtn),
+              "GPS Nav tab shows permission card and grant button when GPS permission is not granted");
+        if (permBtn) {
+          permBtn.click();
+          settle();
+          check(plat::native::geoPermissionRequests() == 1, "clicking GPS permission button triggers platform requestPermission()");
+          check(retryCalls == 1, "granting GPS permission immediately retries active navigator sensors");
+          El permCardAfter = dom::body().querySelector(".bm-plan .bm-perm-card");
+          check(!static_cast<bool>(permCardAfter), "permission prompt card disappears once GPS permission is granted");
+        }
+        // Set Home from address picker / current location & press Home button to route home
+        El homeAddrIn = dom::body().querySelector(".bm-plan .bm-home-addr input");
+        check(static_cast<bool>(homeAddrIn), "GPS Nav tab exposes address search input for setting Home");
+        El useHereBtn = dom::native::find(dom::body().querySelector(".bm-plan"), tr("home.useHere", "de"), "button");
+        check(static_cast<bool>(useHereBtn), "GPS Nav tab exposes Use current location as Home button");
+        if (useHereBtn) useHereBtn.click();
+        settle();
+        El goHomeBtn = dom::body().querySelector(".bm-plan .bm-go-home-btn");
+        check(static_cast<bool>(goHomeBtn), "GPS Nav tab exposes Go Home button");
+        if (goHomeBtn) goHomeBtn.click();
+        settle();
+        check(homeRouteCalls == 1 && navRouteUpdates == 1,
+              "clicking Go Home computes a home route and updates active GPS navigation seamlessly");
+      }
+      gpsMap.close();
+      plat::native::clearGeolocation();
+    }
   }
 
   if (failures) {

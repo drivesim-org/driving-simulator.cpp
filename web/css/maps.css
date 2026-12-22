@@ -5,90 +5,191 @@
 /* ---------- the windows of the big map: no scrollbars to be seen (they still scroll), as large as their contents ---------- */
 .bigmap, .bigmap * { scrollbar-width: none; }
 .bigmap ::-webkit-scrollbar { display: none; width: 0; height: 0; }
-.bigmap .bm-plan { width: fit-content; min-width: min(300px, 100%); max-width: min(400px, 100%); box-sizing: border-box; }
+.bigmap .bm-plan {
+  font-size: 14px;
+  width: fit-content; min-width: min(21.5em, 100%); max-width: min(28.5em, 100%);
+  padding: 0.85em; gap: 0.55em; border-radius: 0.85em; box-sizing: border-box;
+}
+.bigmap .bm-plan.bm-plan-shell > .bm-plan-body { gap: 0.55em; }
+.bigmap .bm-plan.bm-plan-shell > .bm-go { padding-top: 0.55em; }
+.bigmap .bm-plan .bm-head { gap: 0.35em; flex-wrap: wrap; }
+.bigmap .bm-plan .bm-head > b { font-size: 1.07em; flex: 1 1 6.5em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bigmap .bm-head-tools { display: inline-flex; align-items: center; gap: 0.25em; margin-inline-start: auto; flex: none; }
 /* folded up to its title row */
 .bigmap .bm-folded { overflow: hidden; }
 .bigmap .bm-folded > :not(.bm-head) { display: none !important; }
-.bigmap .bm-head .bm-expand { margin-inline-start: auto; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.bigmap .bm-head .bm-expand { margin-inline-start: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .bigmap .bm-head .bm-expand + .bm-fold { margin-inline-start: 0; }
-.bigmap .bm-head .bm-fold { margin-inline-start: auto; }
+.bigmap .bm-head .bm-fold { margin-inline-start: 0; }
 .bigmap .bm-head .bm-fold + .bm-x { margin-inline-start: 0; }
-/* Keep Expand and Fold as neutral dark window controls so only Close (✕) is red */
+.bigmap .bm-plan .bm-x,
+.bigmap .bm-plan .bm-tool {
+  flex: none; width: 2.25em; height: 2.25em; border-radius: 0.55em; font-size: 1.0em;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.08); color: var(--text); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; font-family: inherit;
+}
+.bigmap .bm-plan .bm-tool.bm-zoom-val { width: auto; min-width: 3.1em; padding: 0 0.35em; font-size: 0.82em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bigmap .bm-plan .bm-x svg,
+.bigmap .bm-plan .bm-tool svg { width: 1.05em; height: 1.05em; }
+/* Keep header tools (scale, vertical mode, Expand, Fold) neutral dark so only Close (✕) is red */
 .bigmap .bm-head button.bm-x.bm-expand,
-.bigmap .bm-head button.bm-x.bm-fold {
+.bigmap .bm-head button.bm-x.bm-fold,
+.bigmap .bm-head button.bm-tool {
   background: rgba(255, 255, 255, 0.08); border-color: var(--line); color: var(--text);
 }
 .bigmap .bm-head button.bm-x.bm-expand:hover,
-.bigmap .bm-head button.bm-x.bm-fold:hover {
+.bigmap .bm-head button.bm-x.bm-fold:hover,
+.bigmap .bm-head button.bm-tool:hover {
   background: rgba(255, 255, 255, 0.16); border-color: var(--accent);
 }
+.bigmap .bm-head button.bm-tool.bm-portrait-btn.on,
+.bigmap .bm-head button.bm-tool.bm-alpha-btn.on {
+  background: rgba(56, 182, 255, 0.28); border-color: rgba(56, 182, 255, 0.85); color: #fff;
+}
+.bigmap .bm-head button.bm-x:disabled,
+.bigmap .bm-head button.bm-tool:disabled { opacity: 0.38; cursor: default; }
 /* 3.0.3: full-screen expanded Plan a Drive panel (GitHub issue #12) */
 .bigmap .bm-plan.bm-expanded {
   position: fixed; inset: 0; width: 100%; min-width: 100%; max-width: 100%; height: 100%; max-height: 100%;
   border-radius: 0; border: 0; z-index: 40; box-sizing: border-box;
-  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  padding: max(0.85em, env(safe-area-inset-top)) max(1em, env(safe-area-inset-right)) max(0.85em, env(safe-area-inset-bottom)) max(1em, env(safe-area-inset-left));
 }
+/* 3.0.4: optional translucent panel background so the map remains visible underneath */
+.bigmap .bm-plan.bm-transparent {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+.bigmap .bm-plan.bm-transparent > .bm-go {
+  background: transparent;
+}
+.bigmap .bm-plan.bm-transparent .bm-sec {
+  background: rgba(8, 16, 24, 0.28);
+}
+.bigmap .bm-plan.bm-transparent .bm-gps-banner {
+  background: rgba(16, 36, 56, 0.62);
+}
+.bigmap .bm-plan.bm-transparent .bm-gps-banner.offroute {
+  background: rgba(74, 24, 18, 0.72);
+}
+/* 3.0.4: forced vertical (portrait) display mode for Plan a Drive panel */
+.bigmap .bm-plan.bm-portrait:not(.bm-expanded) {
+  width: min(23em, 100%); min-width: min(19em, 100%); max-width: min(24em, 100%);
+  height: 100%; max-height: 100%;
+}
+.bigmap .bm-plan.bm-portrait .bm-plan-cols {
+  display: grid; grid-template-columns: 1fr; gap: 0.65em;
+}
+.bigmap .bm-plan.bm-expanded.bm-portrait > .bm-head,
+.bigmap .bm-plan.bm-expanded.bm-portrait > .bm-plan-tabs,
+.bigmap .bm-plan.bm-expanded.bm-portrait > .bm-plan-body,
+.bigmap .bm-plan.bm-expanded.bm-portrait > .bm-go {
+  width: min(32em, 100%); margin-inline: auto; box-sizing: border-box;
+}
+/* Proportional em scaling for every control inside Plan a Drive */
+.bigmap .bm-plan small { font-size: 0.86em; }
+.bigmap .bm-plan .btn { padding: 0.55em 0.9em; font-size: 0.95em; min-height: 2.55em; border-radius: 0.55em; }
+.bigmap .bm-plan .bm-chip { padding: 0.35em 0.7em; min-height: 2.15em; font-size: 0.9em; }
+.bigmap .bm-plan .bm-row { gap: 0.45em; }
+.bigmap .bm-plan .bm-tour-presets { gap: 0.4em; }
+.bigmap .bm-plan .bm-check { font-size: 0.93em; gap: 0.45em; padding: 0.25em 0.4em; }
+.bigmap .bm-plan .bm-km { font-size: 0.95em; gap: 0.45em; }
+.bigmap .bm-plan .bm-km input { width: 5.2em; padding: 0.45em; min-height: 2.4em; font-size: 0.95em; }
+.bigmap .bm-plan .addr input { padding: 0.5em 0.7em; min-height: 2.5em; font-size: 0.95em; }
+.bigmap .bm-plan li { font-size: 0.95em; padding: 0.42em 0.55em; gap: 0.5em; border-radius: 0.55em; }
+.bigmap .bm-plan li::before { width: 1.55em; height: 1.55em; font-size: 0.9em; }
+.bigmap .bm-plan li button { width: 2.25em; height: 2.25em; font-size: 0.95em; }
 /* 3.0.3: planner tab bar, transport chips, zone stats, multi-day cards, live GPS & IMU HUD, Rain Lock */
 .bm-plan-tabs {
-  flex: none; display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px;
+  flex: none; display: flex; gap: 0.3em; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.3em;
   border-bottom: 1px solid var(--line);
 }
 .bm-plan-tab {
-  flex: 1 0 auto; padding: 6px 9px; min-height: 34px; border-radius: 8px;
+  flex: 1 0 auto; padding: 0.42em 0.65em; min-height: 2.35em; border-radius: 0.55em;
   border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); color: var(--muted);
-  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: 0.89em; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .bm-plan-tab:hover { background: rgba(255, 255, 255, 0.12); color: var(--text); }
 .bm-plan-tab.on { background: rgba(56, 182, 255, 0.24); border-color: rgba(56, 182, 255, 0.8); color: #fff; }
 .bm-plan-tab.gps-live { border-color: #2ee66b; color: #aefcc5; }
 .bm-sec {
-  display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px;
+  display: grid; gap: 0.45em; padding: 0.6em 0.72em; border-radius: 0.7em;
   background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line);
 }
-.bm-sec > b { font-size: 13.5px; }
-.bm-field { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
-.bm-field > span { color: var(--muted); flex: 1 1 110px; min-width: 0; }
+.bm-sec > b { font-size: 0.97em; }
+.bm-field { display: flex; gap: 0.45em; align-items: center; flex-wrap: wrap; font-size: 0.93em; }
+.bm-field > span { color: var(--muted); flex: 1 1 7.5em; min-width: 0; }
 .bm-field input[type="text"], .bm-field input[type="date"], .bm-field input[type="number"], .bm-field select {
-  padding: 6px 8px; min-height: 34px; border-radius: 8px; border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.08); color: var(--text); font: inherit; font-size: 13px; box-sizing: border-box;
+  padding: 0.42em 0.55em; min-height: 2.35em; border-radius: 0.55em; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08); color: var(--text); font: inherit; font-size: 0.93em; box-sizing: border-box;
 }
-.bm-field input[type="text"], .bm-field input[type="date"] { flex: 1 1 140px; min-width: 0; }
-.bm-field input[type="number"] { width: 78px; }
-.bm-field input[type="range"] { flex: 1 1 110px; accent-color: #38b6ff; }
+.bm-field input[type="text"], .bm-field input[type="date"] { flex: 1 1 9.5em; min-width: 0; }
+.bm-field input[type="number"] { width: 5.4em; }
+.bm-field input[type="range"] { flex: 1 1 7.5em; accent-color: #38b6ff; }
+/* 3.0.4: Administrative city boundary search results & summary card */
+.bm-city-info {
+  display: grid; gap: 0.2em; padding: 0.5em 0.65em; border-radius: 0.55em;
+  background: rgba(46, 230, 107, 0.11); border: 1px solid rgba(46, 230, 107, 0.45);
+}
+.bm-city-info b { font-size: 0.96em; }
+.bm-city-list { display: grid; gap: 0.3em; }
+.bm-city-hit {
+  text-align: start; padding: 0.45em 0.65em; border-radius: 0.55em;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--text);
+  font: inherit; font-size: 0.86em; cursor: pointer; overflow-wrap: anywhere;
+}
+.bm-city-hit:hover { background: rgba(255, 255, 255, 0.13); border-color: var(--accent); }
+.bm-city-hit.on { background: rgba(46, 230, 107, 0.18); border-color: rgba(46, 230, 107, 0.72); color: #fff; font-weight: 600; }
+/* 3.0.4: GPS permission prompt banner inside GPS Nav tab */
+.bm-perm-card {
+  display: grid; gap: 0.55em; padding: 0.7em 0.85em; border-radius: 0.7em;
+  background: rgba(255, 196, 61, 0.12); border: 1px solid rgba(255, 196, 61, 0.65);
+}
+.bm-perm-card.denied {
+  background: rgba(255, 107, 74, 0.14); border-color: rgba(255, 107, 74, 0.75);
+}
+.bm-perm-text { display: grid; gap: 0.2em; }
+.bm-perm-text b { font-size: 0.98em; color: #fff; }
+/* 3.0.4: Smart "Go Home" navigator card & accent button */
+.bm-home-sec { border-color: rgba(46, 230, 107, 0.35); background: rgba(46, 230, 107, 0.06); }
+.bigmap .bm-plan .bm-go-home-btn {
+  background: rgba(46, 230, 107, 0.24); border-color: rgba(46, 230, 107, 0.8); color: #eafff0; font-weight: 700;
+}
+.bigmap .bm-plan .bm-go-home-btn:hover { background: rgba(46, 230, 107, 0.36); }
 .bm-zone-stats {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(8.2em, 1fr)); gap: 0.42em;
 }
 .bm-stat-pill {
-  display: grid; gap: 2px; padding: 6px 8px; border-radius: 8px;
+  display: grid; gap: 0.15em; padding: 0.42em 0.55em; border-radius: 0.55em;
   background: rgba(56, 182, 255, 0.09); border: 1px solid rgba(56, 182, 255, 0.24);
 }
-.bm-stat-pill b { font-size: 14px; font-variant-numeric: tabular-nums; }
-.bm-stat-pill small { font-size: 11.5px; color: var(--muted); }
+.bm-stat-pill b { font-size: 1.0em; font-variant-numeric: tabular-nums; }
+.bm-stat-pill small { font-size: 0.82em; color: var(--muted); }
 .bm-day-card {
-  display: grid; gap: 5px; padding: 8px 10px; border-radius: 9px;
+  display: grid; gap: 0.35em; padding: 0.55em 0.7em; border-radius: 0.65em;
   background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line);
   border-inline-start: 4px solid #38b6ff;
 }
 .bm-day-card.on { border-color: rgba(56, 182, 255, 0.85); background: rgba(56, 182, 255, 0.12); }
 .bm-day-card.done { opacity: 0.78; }
-.bm-day-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.bm-day-head b { font-size: 13.5px; flex: 1 1 auto; min-width: 0; }
-.bm-day-acts { display: flex; gap: 5px; flex-wrap: wrap; }
-.bm-day-acts .btn { padding: 4px 8px; min-height: 30px; font-size: 12px; }
+.bm-day-head { display: flex; align-items: center; gap: 0.42em; flex-wrap: wrap; }
+.bm-day-head b { font-size: 0.96em; flex: 1 1 auto; min-width: 0; }
+.bm-day-acts { display: flex; gap: 0.35em; flex-wrap: wrap; }
+.bm-day-acts .btn { padding: 0.3em 0.58em; min-height: 2.1em; font-size: 0.86em; }
 .bm-gps-banner {
-  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
+  display: flex; align-items: center; gap: 0.7em; padding: 0.7em 0.85em; border-radius: 0.7em;
   background: rgba(20, 44, 66, 0.9); border: 1px solid rgba(56, 182, 255, 0.65);
 }
 .bm-gps-banner b, .bm-gps-banner small { display: block; }
 .bm-gps-banner.offroute { background: rgba(74, 24, 18, 0.92); border-color: #ff6b4a; }
-.bm-gps-arrow { font-size: 30px; line-height: 1; font-weight: 800; min-width: 36px; text-align: center; }
-.bm-gps-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.bm-imu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; font-variant-numeric: tabular-nums; }
+.bm-gps-arrow { font-size: 2.15em; line-height: 1; font-weight: 800; min-width: 1.2em; text-align: center; }
+.bm-gps-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.42em; }
+.bm-imu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35em; font-variant-numeric: tabular-nums; }
 .bm-imu-cell {
-  padding: 5px 7px; border-radius: 7px; background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--line); font-size: 12px;
+  padding: 0.36em 0.5em; border-radius: 0.5em; background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line); font-size: 0.86em;
 }
-.bm-imu-cell b { display: block; font-size: 13px; }
+.bm-imu-cell b { display: block; font-size: 1.08em; }
 .bm-zonebar {
   align-self: center; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center;
   max-width: 100%; box-sizing: border-box; pointer-events: auto;
@@ -99,8 +200,8 @@
 .bm-zonebar b { font-size: 13.5px; }
 .bm-zonebar .btn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 .bm-badge {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
-  font-size: 11.5px; font-weight: 600; background: rgba(46, 230, 107, 0.18); border: 1px solid rgba(46, 230, 107, 0.6); color: #b8ffd0;
+  display: inline-flex; align-items: center; gap: 0.3em; padding: 0.16em 0.52em; border-radius: 999px;
+  font-size: 0.82em; font-weight: 600; background: rgba(46, 230, 107, 0.18); border: 1px solid rgba(46, 230, 107, 0.6); color: #b8ffd0;
 }
 .bm-badge.warn { background: rgba(255, 138, 61, 0.2); border-color: rgba(255, 138, 61, 0.7); color: #ffd7bd; }
 /* 3.0.3: Rain / Touch Screen Lock shield */
@@ -112,7 +213,8 @@
 }
 .bm-rain-lock[hidden] { display: none; }
 .bm-rain-hud {
-  width: min(520px, 100%); display: grid; gap: 8px; padding: 14px 16px; border-radius: 14px;
+  font-size: 14px;
+  width: min(37em, 100%); display: grid; gap: 0.55em; padding: 1em 1.15em; border-radius: 1em;
   background: rgba(11, 20, 30, 0.92); border: 2px solid rgba(56, 182, 255, 0.75);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6); color: #fff;
 }
@@ -128,13 +230,20 @@
 }
 .bm-rain-unlock > span { position: relative; z-index: 1; }
 @media (min-width: 700px) {
-  .bigmap .bm-plan.bm-expanded .bm-plan-cols {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start;
+  .bigmap .bm-plan.bm-expanded:not(.bm-portrait) .bm-plan-cols {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.72em; align-items: start;
   }
 }
 @media (max-height: 480px) {
-  .bm-plan-tab { min-height: 28px; padding: 4px 7px; font-size: 11.5px; }
-  .bm-plan.bm-expanded .bm-plan-tabs { padding-bottom: 3px; }
+  .bm-plan-tab { min-height: 2.0em; padding: 0.3em 0.5em; font-size: 0.84em; }
+  .bm-plan.bm-expanded .bm-plan-tabs { padding-bottom: 0.22em; }
+  .bigmap .bm-plan.bm-plan-shell { padding: 0.58em 0.72em; gap: 0.32em; }
+  .bigmap .bm-plan.bm-plan-shell > .bm-plan-body { gap: 0.38em; }
+  .bigmap .bm-plan.bm-plan-shell .bm-x,
+  .bigmap .bm-plan.bm-plan-shell .bm-tool { width: 2.05em; height: 2.05em; }
+  .bigmap .bm-plan.bm-plan-shell .bm-tool.bm-zoom-val { width: auto; min-width: 2.9em; }
+  .bigmap .bm-plan.bm-plan-shell .btn { padding: 0.38em 0.7em; min-height: 2.2em; font-size: 0.92em; }
+  .bigmap .bm-plan.bm-plan-shell .bm-chip { padding: 0.25em 0.6em; min-height: 1.95em; font-size: 0.88em; }
 }
 /* the grip at a window's lower corner: drag to make it smaller */
 .bigmap .bm-griphost { position: relative; }

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -15,7 +16,9 @@
 #include "core/js.h"
 #include "geo/utm.h"
 #include "platform/frame.h"
+#include "platform/geolocation.h"
 #include "platform/plat.h"
+#include "platform/sensors.h"
 
 namespace fs {
 
@@ -101,6 +104,12 @@ std::vector<float> toFloatLine(const std::vector<double>& d) {
   return std::vector<float>(d.begin(), d.end());
 }
 
+std::string asciiLower(const std::string& s) {
+  std::string out = s;
+  for (char& ch : out) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  return out;
+}
+
 }  // namespace
 
 void BigMap::ensureZoneInit() {
@@ -118,6 +127,233 @@ void BigMap::ensureZoneInit() {
   zoneSpec.maxZ = c.z + 1500.0;
   if (zoneDateInput.empty()) zoneDateInput = todayYmd();
   if (saveDateInput.empty()) saveDateInput = todayYmd();
+}
+
+void BigMap::applyPlanViewPrefs() {
+  const double sc = std::clamp(plannerCfg.panelScale, 0.70, 1.60);
+  const std::string fsPx = toFixed(14.0 * sc, 2) + "px";
+  const double bgAlpha = std::clamp(plannerCfg.panelBgOpacity, 0.20, 0.95);
+  if (planBox) {
+    planBox.toggleClass("bm-portrait", plannerCfg.panelVertical);
+    planBox.toggleClass("bm-transparent", plannerCfg.panelTransparent);
+    planBox.style("font-size", fsPx);
+    if (plannerCfg.panelTransparent) {
+      planBox.style("background-color", "rgba(14, 22, 32, " + toFixed(bgAlpha, 2) + ")");
+    } else {
+      planBox.style("background-color", "");
+    }
+  }
+  if (rainHudBox) {
+    rainHudBox.style("font-size", fsPx);
+  }
+  if (planBox && !planBox.hidden()) {
+    plat::setScreenOrientation(plannerCfg.panelVertical ? "portrait" : "landscape");
+  }
+}
+
+void BigMap::setPlanVertical(bool on) {
+  plannerCfg.panelVertical = on;
+  savePlannerSettings(plannerCfg);
+  applyPlanViewPrefs();
+  fillPlan();
+  redraw();
+}
+
+void BigMap::setPlanScale(double nextScale) {
+  const double clamped = std::clamp(std::round(nextScale * 20.0) / 20.0, 0.70, 1.60);
+  plannerCfg.panelScale = clamped;
+  savePlannerSettings(plannerCfg);
+  applyPlanViewPrefs();
+  fillPlan();
+}
+
+void BigMap::setPlanTransparent(bool on) {
+  plannerCfg.panelTransparent = on;
+  savePlannerSettings(plannerCfg);
+  applyPlanViewPrefs();
+  fillPlan();
+}
+
+void BigMap::setPlanBgOpacity(double opacity) {
+  plannerCfg.panelBgOpacity = std::clamp(opacity, 0.20, 0.95);
+  plannerCfg.panelTransparent = true;
+  savePlannerSettings(plannerCfg);
+  applyPlanViewPrefs();
+}
+
+void BigMap::fitZoneOnMap() {
+  ensureZoneInit();
+  std::vector<float> pts;
+  if (zoneSpec.kind == "polygon" && !zoneSpec.polygons.empty()) {
+    for (const ZonePolygon& poly : zoneSpec.polygons) {
+      for (double v : poly.outer) pts.push_back(static_cast<float>(v));
+    }
+  } else {
+    pts = {
+        static_cast<float>(zoneSpec.minX), static_cast<float>(zoneSpec.minZ),
+        static_cast<float>(zoneSpec.maxX), static_cast<float>(zoneSpec.maxZ),
+    };
+  }
+  if (pts.size() >= 4) {
+    showAll(pts);
+    redraw();
+  }
+}
+
+void BigMap::applyAdminBoundaryHit(const AdminBoundaryHit& hit) {
+  auto toWorld = [this](double lat, double lon) -> std::pair<double, double> {
+    if (host.worldFromLatLon) return host.worldFromLatLon(lat, lon);
+    return latLonToWorld(lat, lon);
+  };
+  PlanZone z = zoneFromAdminBoundary(hit, toWorld);
+  if (!z.valid()) return;
+  zoneSpec = std::move(z);
+  zoneInit = true;
+  citySearchInput = zoneSpec.name;
+  cityBoundaryStatus = t("zone.cityLoadedOsm", {
+      {"name", zoneSpec.name},
+      {"area", toFixed(zoneSpec.areaSqKm, 1)},
+  });
+  fitZoneOnMap();
+  fillPlan();
+  redraw();
+}
+
+Task<void> BigMap::fetchCityBoundary(std::string query, std::optional<PlaceJson> fallbackPlace) {
+  const std::string trimmed = trim(query);
+  if (trimmed.empty()) co_return;
+  const std::shared_ptr<bool> guard = alive;
+  citySearching = true;
+  citySearchInput = trimmed;
+  cityBoundaryStatus = t("zone.citySearching");
+  fillPlan();
+
+  std::optional<std::pair<double, double>> near;
+  if (host.latLon) {
+    const double refX = fallbackPlace ? fallbackPlace->x : cx;
+    const double refZ = fallbackPlace ? fallbackPlace->z : cz;
+    near = host.latLon(refX, refZ);
+  }
+
+  std::vector<AdminBoundaryHit> hits;
+  try {
+    hits = co_await searchAdminBoundaries(trimmed, near, 6, host.lang());
+  } catch (...) {
+    hits.clear();
+  }
+  if (!*guard) co_return;
+  citySearching = false;
+  cityCandidates = hits;
+
+  if (!hits.empty()) {
+    applyAdminBoundaryHit(hits[0]);
+    co_return;
+  }
+
+  // Offline / no-polygon fallback: find matching local settlement and build clipped Voronoi boundary.
+  std::optional<PlaceJson> match = fallbackPlace;
+  if (!match && host.world) {
+    const std::string lowQ = asciiLower(trimmed);
+    for (const PlaceJson& p : host.world->json.places) {
+      if (asciiLower(p.name) == lowQ) {
+        match = p;
+        break;
+      }
+    }
+    if (!match) {
+      for (const PlaceJson& p : host.world->json.places) {
+        if (asciiLower(p.name).find(lowQ) != std::string::npos) {
+          match = p;
+          break;
+        }
+      }
+    }
+  }
+  if (match && host.world) {
+    zoneSpec = buildOfflineCityBoundary(*match, host.world->json.places);
+    zoneInit = true;
+    cityBoundaryStatus = t("zone.cityLoadedOffline", {
+        {"name", zoneSpec.name},
+        {"area", toFixed(zoneSpec.areaSqKm, 1)},
+    });
+    fitZoneOnMap();
+  } else {
+    cityBoundaryStatus = t("zone.cityNotFound");
+  }
+  fillPlan();
+  redraw();
+}
+
+void BigMap::refreshGpsPermission() {
+  gpsPermQueried = true;
+  const plat::Geolocation* geo = plat::geolocation();
+  if (!geo) {
+    gpsPermState = "unsupported";
+    if (planBox && !planBox.hidden() && planTab == "gps") fillPlan();
+    return;
+  }
+  if (!geo->queryPermission) {
+    if (host.gpsNavState && host.gpsNavState().hasFix) gpsPermState = "granted";
+    else if (host.gpsNavState && host.gpsNavState().errorCode == 1) gpsPermState = "denied";
+    else if (gpsPermState == "unknown") gpsPermState = "prompt";
+    return;
+  }
+  const std::shared_ptr<bool> guard = alive;
+  geo->queryPermission([this, guard](const std::string& state) {
+    if (!*guard) return;
+    const bool changed = (gpsPermState != state);
+    gpsPermState = state;
+    if (state == "granted" && host.gpsNavState && host.gpsNavState().active && host.gpsNavState().errorCode == 1 && host.retryGpsNav) {
+      host.retryGpsNav();
+    }
+    if (changed && planBox && !planBox.hidden() && planTab == "gps") fillPlan();
+  });
+}
+
+void BigMap::requestGpsPermission() {
+  if (gpsPermRequesting) return;
+  const plat::Geolocation* geo = plat::geolocation();
+  if (!geo) {
+    gpsPermState = "unsupported";
+    fillPlan();
+    return;
+  }
+  const std::shared_ptr<bool> guard = alive;
+  gpsPermRequesting = true;
+  fillPlan();
+
+  auto onDone = [this, guard](const std::string& state) {
+    if (!*guard) return;
+    gpsPermRequesting = false;
+    gpsPermQueried = true;
+    gpsPermState = state;
+    if (state == "granted") {
+      planStatusMsg = t("gpsNav.permGranted");
+      if (host.gpsNavState && host.gpsNavState().active && host.retryGpsNav) {
+        host.retryGpsNav();
+      }
+    } else if (state == "denied") {
+      planStatusMsg = t("gpsNav.permDeniedHint");
+    }
+    if (planBox && !planBox.hidden() && planTab == "gps") fillPlan();
+  };
+
+  if (geo->requestPermission) {
+    geo->requestPermission(onDone);
+    return;
+  }
+  if (geo->getCurrentPosition) {
+    plat::GeoOptions opt;
+    opt.enableHighAccuracy = true;
+    opt.timeout = 15000.0;
+    opt.maximumAge = 60000.0;
+    geo->getCurrentPosition(
+        [onDone](const plat::GeoPosition&) { onDone("granted"); },
+        [onDone](const plat::GeoError& e) { onDone(e.code == 1 ? "denied" : "prompt"); },
+        opt);
+    return;
+  }
+  onDone("unsupported");
 }
 
 void BigMap::fillPlanTabs(const dom::El& box) {
@@ -143,6 +379,7 @@ void BigMap::fillPlanTabs(const dom::El& box) {
     b.onclick([this, tabId] {
       planTab = tabId;
       planStatusMsg.clear();
+      if (tabId == "gps") gpsPermQueried = false;
       if (tabId != "zone" && zoneSelectMode) setZoneSelectMode(false);
       fillPlan();
       redraw();
@@ -325,12 +562,12 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
     secTrans.append(bikeRow);
   }
 
-  // Zone definition section: shape + interactive map selection + settlement/place + radius
+  // Zone definition section: shape (circle / box / administrative city boundary) + interactive map selection
   El secZone = el("div", "bm-sec");
   secZone.append(el("b", "", t("zone.title")));
   El shapeRow = el("div", "bm-row");
-  for (const auto& [kind, key] : std::array<std::pair<const char*, const char*>, 2>{
-           {{"circle", "zone.shapeCircle"}, {"box", "zone.shapeBox"}}}) {
+  for (const auto& [kind, key] : std::array<std::pair<const char*, const char*>, 3>{
+           {{"circle", "zone.shapeCircle"}, {"box", "zone.shapeBox"}, {"polygon", "zone.shapeCity"}}}) {
     const std::string k = kind;
     El b = el("button", zoneSpec.kind == k ? "bm-chip on" : "bm-chip", t(key));
     b.type("button");
@@ -346,20 +583,130 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
         zoneSpec.cx = 0.5 * (zoneSpec.minX + zoneSpec.maxX);
         zoneSpec.cz = 0.5 * (zoneSpec.minZ + zoneSpec.maxZ);
         zoneSpec.radiusM = std::max(300.0, 0.25 * ((zoneSpec.maxX - zoneSpec.minX) + (zoneSpec.maxZ - zoneSpec.minZ)));
+      } else if (k == "polygon" && zoneSpec.polygons.empty() && host.world && !host.world->json.places.empty()) {
+        // Pre-fill search with the map's primary town/city name when entering City Boundary mode
+        if (citySearchInput.empty()) {
+          const PlaceJson* best = nullptr;
+          for (const PlaceJson& p : host.world->json.places) {
+            if (p.name.empty()) continue;
+            if (!best || MapOverview::placeRank(p.kind) > MapOverview::placeRank(best->kind)) best = &p;
+          }
+          if (best) citySearchInput = best->name;
+        }
       }
       fillPlan();
       redraw();
     });
     shapeRow.append(b);
   }
-  El drawZoneBtn = el("button", "btn ghost", t("zone.pickOnMap"));
-  drawZoneBtn.type("button");
-  drawZoneBtn.onclick([this] { setZoneSelectMode(true); });
-  shapeRow.append(drawZoneBtn);
+  if (zoneSpec.kind != "polygon") {
+    El drawZoneBtn = el("button", "btn ghost", t("zone.pickOnMap"));
+    drawZoneBtn.type("button");
+    drawZoneBtn.onclick([this] { setZoneSelectMode(true); });
+    shapeRow.append(drawZoneBtn);
+  } else if (zoneSpec.valid()) {
+    El fitBtn = el("button", "btn ghost", t("zone.fitCityOnMap"));
+    fitBtn.type("button");
+    fitBtn.onclick([this] {
+      if (planExpanded) {
+        planExpanded = false;
+        planBox.removeClass("bm-expanded");
+      }
+      fitZoneOnMap();
+      fillPlan();
+    });
+    shapeRow.append(fitBtn);
+  }
   secZone.append(shapeRow);
 
-  // Place / settlement picker + radius
-  if (host.world && !host.world->json.places.empty()) {
+  // 3.0.4: Administrative city / municipality boundary search + local town quick-picks
+  if (zoneSpec.kind == "polygon") {
+    El searchRow = el("div", "bm-field");
+    El cityIn = el("input");
+    cityIn.type("text");
+    cityIn.set("placeholder", t("zone.cityPlaceholder"));
+    cityIn.value(citySearchInput);
+    cityIn.on("input", [this, cityIn](dom::Event&) { citySearchInput = cityIn.value(); });
+    cityIn.on("keydown", [this, cityIn](dom::Event& e) {
+      if (e.key == "Enter" || e.code == "Enter") {
+        e.preventDefault();
+        fetchCityBoundary(cityIn.value(), std::nullopt).detach();
+      }
+    });
+    El findBtn = el("button", "btn", citySearching ? t("zone.citySearching") : t("zone.findCityBtn"));
+    findBtn.type("button");
+    findBtn.disabled(citySearching);
+    findBtn.onclick([this, cityIn] { fetchCityBoundary(cityIn.value(), std::nullopt).detach(); });
+    searchRow.append(cityIn, findBtn);
+    secZone.append(searchRow);
+
+    // Quick-pick cities / towns / districts present on the loaded map
+    if (host.world && !host.world->json.places.empty()) {
+      std::vector<const PlaceJson*> sorted;
+      for (const PlaceJson& p : host.world->json.places) {
+        if (!p.name.empty()) sorted.push_back(&p);
+      }
+      std::stable_sort(sorted.begin(), sorted.end(), [](const PlaceJson* a, const PlaceJson* b) {
+        return MapOverview::placeRank(a->kind) > MapOverview::placeRank(b->kind);
+      });
+      El pField = el("label", "bm-field");
+      pField.append(el("span", "", t("zone.cityFromMap")));
+      El sel = el("select");
+      El ph = el("option", "", t("zone.chooseCityOption"));
+      ph.value("");
+      sel.append(ph);
+      for (size_t i = 0; i < sorted.size() && i < 80; ++i) {
+        El op = el("option", "", sorted[i]->name);
+        op.value(std::to_string(i));
+        if (zoneSpec.name == sorted[i]->name) op.set("selected", true);
+        sel.append(op);
+      }
+      sel.onchange([this, sel, sorted] {
+        const std::string v = sel.value();
+        if (v.empty()) return;
+        const size_t idx = static_cast<size_t>(std::max(0, std::atoi(v.c_str())));
+        if (idx < sorted.size()) {
+          PlaceJson copy = *sorted[idx];
+          fetchCityBoundary(copy.name, copy).detach();
+        }
+      });
+      pField.append(sel);
+      secZone.append(pField);
+    }
+
+    // Multiple Nominatim candidates (lets user pick municipality vs city vs district)
+    if (cityCandidates.size() > 1) {
+      El candList = el("div", "bm-city-list");
+      for (size_t i = 0; i < cityCandidates.size() && i < 5; ++i) {
+        const AdminBoundaryHit hit = cityCandidates[i];
+        const std::string lbl = hit.name + " (" + hit.adminType + ")" +
+                                (!hit.displayName.empty() && hit.displayName != hit.name ? (" · " + hit.displayName) : "");
+        El cb = el("button", zoneSpec.name == hit.name && zoneSpec.adminLevel == hit.adminType ? "bm-city-hit on" : "bm-city-hit", lbl);
+        cb.type("button");
+        cb.onclick([this, hit] { applyAdminBoundaryHit(hit); });
+        candList.append(cb);
+      }
+      secZone.append(candList);
+    }
+
+    if (zoneSpec.valid()) {
+      size_t ptsCount = 0;
+      for (const ZonePolygon& zp : zoneSpec.polygons) ptsCount += zp.outer.size() / 2;
+      El info = el("div", "bm-city-info");
+      info.append(
+          el("b", "", zoneSpec.name + (zoneSpec.adminLevel.empty() ? "" : (" (" + zoneSpec.adminLevel + ")"))),
+          el("small", "",
+             toFixed(zoneSpec.areaSqKm, 1) + " km² · " +
+                 std::to_string(zoneSpec.polygons.size()) + " poly · " +
+                 std::to_string(ptsCount) + " pts · " +
+                 (zoneSpec.boundarySource == "osm" ? "OSM" : t("zone.citySourceOffline"))));
+      secZone.append(info);
+    }
+    if (!cityBoundaryStatus.empty()) {
+      secZone.append(el("small", "bm-result", cityBoundaryStatus));
+    }
+  } else if (host.world && !host.world->json.places.empty()) {
+    // Place / settlement picker + radius (circle / box modes)
     El pField = el("label", "bm-field");
     pField.append(el("span", "", t("zone.place")));
     El sel = el("select");
@@ -1197,15 +1544,292 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
   }
 }
 
+void BigMap::setHomeFromCurrentPosition() {
+  SpawnJson sp;
+  if (host.gpsNavState) {
+    const LiveNavState st = host.gpsNavState();
+    if (st.active && st.hasFix) {
+      sp.x = st.x;
+      sp.z = st.z;
+      sp.kind = "street";
+    }
+  }
+  if (sp.kind.empty()) {
+    const BigMapHost::Car c = host.car();
+    if (host.spotAt) {
+      if (auto snapped = host.spotAt(c.x, c.z)) sp = *snapped;
+    }
+    if (sp.kind.empty()) {
+      sp.x = c.x;
+      sp.z = c.z;
+      sp.yaw = c.yaw;
+      sp.kind = "street";
+    }
+  }
+  if (sp.name.empty()) sp.name = t("home.defaultName");
+  plannerCfg.home.hasHome = true;
+  plannerCfg.home.spot = sp;
+  savePlannerSettings(plannerCfg);
+  planStatusMsg = t("home.savedOk", {{"name", sp.name}});
+  fillPlan();
+  redraw();
+}
+
+Task<void> BigMap::runRouteHome() {
+  if (homeRouting || !host.planHomeRoute) co_return;
+
+  // Resolve target Home spot: saved Home -> active plan start -> zone start -> ask user to tap Home on map.
+  std::optional<SpawnJson> homeTarget;
+  if (plannerCfg.home.hasHome) {
+    homeTarget = plannerCfg.home.spot;
+  } else if (previewPlan && !previewPlan->start.kind.empty()) {
+    homeTarget = previewPlan->start;
+    if (homeTarget->name.empty()) homeTarget->name = t("home.defaultName");
+  } else if (zoneStartSpot) {
+    homeTarget = *zoneStartSpot;
+  } else {
+    mapPickPurpose = "setHomeAndGo";
+    planBox.hidden(true);
+    note(t("home.tapMapPrompt"));
+    co_return;
+  }
+
+  // Resolve origin: live GPS fix when available, else current vehicle position.
+  SpawnJson fromSpot;
+  const LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
+  if (st.active && st.hasFix) {
+    fromSpot.x = st.x;
+    fromSpot.z = st.z;
+    fromSpot.kind = "street";
+  } else {
+    const BigMapHost::Car c = host.car();
+    fromSpot.x = c.x;
+    fromSpot.z = c.z;
+    fromSpot.yaw = c.yaw;
+    fromSpot.kind = "street";
+  }
+
+  const std::shared_ptr<bool> guard = alive;
+  homeRouting = true;
+  planStatusMsg = t("home.planning");
+  fillPlan();
+
+  HomeRouteRequest req;
+  req.from = fromSpot;
+  req.home = *homeTarget;
+  req.transport = plannerCfg.transport;
+  req.filters = plannerCfg.filters;
+  req.bikeSafety = plannerCfg.bikeSafety;
+  req.homeCfg = plannerCfg.home;
+  if (host.gpsRecordedLine) req.actualTrackLine = host.gpsRecordedLine();
+
+  std::optional<HomeRouteResult> res;
+  try {
+    res = co_await host.planHomeRoute(std::move(req));
+  } catch (...) {
+    res.reset();
+  }
+  if (!*guard) co_return;
+  homeRouting = false;
+
+  if (!res || res->route.line.size() < 4) {
+    planStatusMsg = t("home.routeNone");
+    fillPlan();
+    co_return;
+  }
+
+  SavedPlan hp;
+  hp.id = makeLocalPlanId();
+  hp.title = t("home.routeTitle") + (homeTarget->name.empty() ? "" : (" → " + homeTarget->name));
+  hp.createdIso = nowIsoStr();
+  hp.scheduledDate = todayYmd();
+  hp.transport = plannerCfg.transport;
+  hp.kind = "tour";
+  hp.start = fromSpot;
+  hp.roundTrip = false;
+  hp.filters = plannerCfg.filters;
+  hp.bikeSafety = plannerCfg.bikeSafety;
+  hp.days.push_back(res->route);
+  hp.totalZoneM = res->route.metres;
+  hp.coveredZoneM = res->route.fresh;
+  previewPlan = hp;
+  previewDayIndex = 0;
+
+  const std::string lang = host.lang();
+  planStatusMsg = t("home.routeReady", {
+      {"dist", fmtKm(res->route.metres, lang)},
+      {"time", fmtDuration(res->route.estSeconds)},
+      {"uniq", std::to_string(static_cast<int>(std::lround(res->uniqueShare * 100.0)))},
+      {"safe", std::to_string(static_cast<int>(std::lround(res->route.safeShare * 100.0)))},
+  });
+
+  // Switch active GPS navigator to the route home seamlessly (keeping track/IMU recording), or start it right away.
+  if (host.gpsNavState && host.gpsNavState().active && host.updateGpsNavRoute) {
+    host.updateGpsNavRoute(res->route.line, hp.id, 0);
+    showAll(toFloatLine(res->route.line));
+    fillPlan();
+    redraw();
+  } else if (host.startGpsNav) {
+    startGpsForLine(res->route.line, plannerCfg.transport, hp.title, hp.id, 0);
+  } else {
+    showAll(toFloatLine(res->route.line));
+    fillPlan();
+    redraw();
+  }
+}
+
 void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
   const LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
   GpsTrackerConfig gcfg = host.gpsConfig ? host.gpsConfig() : loadGpsConfig();
+
+  // 3.0.4: Explicit GPS permission card + one-tap grant button when permission has not been granted yet
+  const plat::Geolocation* geo = plat::geolocation();
+  if (geo && gpsPermState == "unsupported") {
+    gpsPermState = "prompt";
+    gpsPermQueried = false;
+  }
+  if (!gpsPermQueried) refreshGpsPermission();
+  if (st.hasFix) gpsPermState = "granted";
+  else if (st.errorCode == 1) gpsPermState = "denied";
+
+  const bool permGranted = (gpsPermState == "granted") && (st.errorCode != 1);
+  if (!permGranted) {
+    const bool isDenied = (gpsPermState == "denied" || st.errorCode == 1);
+    const bool isUnsupported = (!geo || gpsPermState == "unsupported");
+    El permCard = el("div", isDenied ? "bm-perm-card denied" : "bm-perm-card");
+    El pText = el("div", "bm-perm-text");
+    pText.append(
+        el("b", "",
+           isUnsupported ? t("gpsNav.permUnsupported")
+                         : (isDenied ? t("gpsNav.permDeniedTitle") : t("gpsNav.permNotGranted"))),
+        el("small", "",
+           isUnsupported ? t("myLocationNone")
+                         : (isDenied ? t("gpsNav.permDeniedHint") : t("gpsNav.permHint"))));
+    permCard.append(pText);
+    if (!isUnsupported) {
+      El pActs = el("div", "bm-row");
+      El grantBtn = el("button", "btn bm-gps-perm-btn",
+                       gpsPermRequesting ? t("gpsNav.permRequesting") : t("gpsNav.requestPermBtn"));
+      grantBtn.type("button");
+      grantBtn.disabled(gpsPermRequesting);
+      grantBtn.onclick([this] { requestGpsPermission(); });
+      pActs.append(grantBtn);
+      if (isDenied && geo && geo->openAppSettings) {
+        El openSetBtn = el("button", "btn ghost bm-gps-settings-btn", t("gpsNav.openSettingsBtn"));
+        openSetBtn.type("button");
+        openSetBtn.onclick([geo] { geo->openAppSettings(); });
+        pActs.append(openSetBtn);
+      }
+      permCard.append(pActs);
+    }
+    body.append(permCard);
+  } else {
+    El grantedRow = el("div", "bm-row");
+    grantedRow.append(el("span", "bm-badge", "✓ " + t("gpsNav.permGranted")));
+    body.append(grantedRow);
+  }
 
   gpsHudBox = el("div");
   gpsHudBox.style("display", "grid");
   gpsHudBox.style("gap", "8px");
   renderGpsHudInto(gpsHudBox, false);
   body.append(gpsHudBox);
+
+  // 3.0.4: Smart "Go Home" navigator card (unique, safe, fast/short flexible route back home)
+  El secHome = el("div", "bm-sec bm-home-sec");
+  {
+    El hHead = el("div", "bm-day-head");
+    hHead.append(el("b", "", "🏠 " + t("home.title")));
+    const std::string homeDesc =
+        plannerCfg.home.hasHome
+            ? (!plannerCfg.home.spot.name.empty() ? plannerCfg.home.spot.name : t("home.defaultName"))
+            : (previewPlan && !previewPlan->start.kind.empty() ? t("home.usingPlanStart") : t("home.notSet"));
+    hHead.append(el("span", plannerCfg.home.hasHome ? "bm-badge" : "bm-badge warn", homeDesc));
+    secHome.append(hHead);
+
+    // Quick priority mode chips (Fastest / Shortest / Balanced / Unique)
+    El prioChips = el("div", "bm-tour-presets");
+    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 4>{
+             {{"fastest", "home.prioFastest"},
+              {"shortest", "home.prioShortest"},
+              {"balanced", "home.prioBalanced"},
+              {"unique", "home.prioUnique"}}}) {
+      const std::string pm = pId;
+      El ch = el("button", plannerCfg.home.priority == pm ? "bm-chip on" : "bm-chip", t(pKey));
+      ch.type("button");
+      ch.onclick([this, pm] {
+        plannerCfg.home.priority = pm;
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      prioChips.append(ch);
+    }
+    secHome.append(prioChips);
+
+    // 3.0.4: Address input with autocomplete (map streets/houses + online Photon search) to set Home by address
+    {
+      AddressPickerOptions<PlaceHit> ho;
+      ho.placeholder = t("home.addrPlaceholder");
+      ho.loading = t("realityLoading");
+      ho.none = t("addressNone");
+      ho.load = [this] { return loadSearch(); };
+      ho.near = [this]() -> std::optional<AddressIndex::Near> {
+        const BigMapHost::Car c = host.car();
+        return AddressIndex::Near{c.x, c.z};
+      };
+      ho.online = [this](std::string q) { return searchOnline(std::move(q)); };
+      ho.onlineOn = [this] { return prefs.online; };
+      ho.onlineNote = t("map2.onlineCredit");
+      ho.searching = t("map2.searching");
+      ho.dim = [](const PlaceHit& h) { return h.what == "far" || h.what == "region" || h.what == "line"; };
+      ho.pick = [this](const PlaceHit& hit) {
+        if (hit.what == "far" || hit.what == "region" || hit.what == "line") return;
+        SpawnJson sp;
+        if (host.spotAt) {
+          if (auto snapped = host.spotAt(hit.x, hit.z)) sp = *snapped;
+        }
+        if (sp.kind.empty()) {
+          sp.x = hit.x;
+          sp.z = hit.z;
+          sp.kind = "street";
+        }
+        if (!hit.label.empty()) sp.name = hit.label;
+        else if (sp.name.empty()) sp.name = t("home.defaultName");
+        plannerCfg.home.hasHome = true;
+        plannerCfg.home.spot = sp;
+        savePlannerSettings(plannerCfg);
+        cx = sp.x;
+        cz = sp.z;
+        if (scale < 0.4) scale = 0.4;
+        planStatusMsg = t("home.savedOk", {{"name", sp.name}});
+        fillPlan();
+        redraw();
+      };
+      const AddressPicker homePick = addressPicker<PlaceHit>(std::move(ho));
+      homePick.node.addClass("bm-home-addr");
+      secHome.append(homePick.node);
+    }
+
+    El hActs = el("div", "bm-row");
+    El goHomeBtn = el("button", "btn bm-go-home-btn",
+                      homeRouting ? t("home.planning") : ("🏠 " + t("home.goBtn")));
+    goHomeBtn.type("button");
+    goHomeBtn.disabled(homeRouting || !host.planHomeRoute);
+    goHomeBtn.onclick([this] { runRouteHome().detach(); });
+    El pickHomeBtn = el("button", "btn ghost", t("home.pickOnMap"));
+    pickHomeBtn.type("button");
+    pickHomeBtn.onclick([this] {
+      mapPickPurpose = "setHome";
+      planBox.hidden(true);
+      note(t("home.tapMapPrompt"));
+    });
+    El hereHomeBtn = el("button", "btn ghost", t("home.useHere"));
+    hereHomeBtn.type("button");
+    hereHomeBtn.onclick([this] { setHomeFromCurrentPosition(); });
+    hActs.append(goHomeBtn, pickHomeBtn, hereHomeBtn);
+    secHome.append(hActs);
+  }
+  body.append(secHome);
 
   // Quick polling precision presets (Battery -> Continuous Max + 50Hz IMU)
   El secPrec = el("div", "bm-sec");
@@ -1327,15 +1951,29 @@ void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
       fillPlan();
       redraw();
     });
+    El homeFoot = el("button", "btn ghost bm-go-home-foot", "🏠 " + t("home.short"));
+    homeFoot.type("button");
+    homeFoot.disabled(homeRouting || !host.planHomeRoute);
+    homeFoot.onclick([this] { runRouteHome().detach(); });
     El lockNow = el("button", "btn ghost", "🔒 " + t("rainLock.short"));
     lockNow.type("button");
     lockNow.onclick([this] { setRainLocked(true); });
-    go.append(stopBtn, lockNow);
+    go.append(stopBtn, homeFoot, lockNow);
   }
 }
 
 void BigMap::refreshGpsHud() {
   if (!node) return;
+  // Sync permission state with live navigator status (e.g. if fix arrived or OS reported PERMISSION_DENIED)
+  if (host.gpsNavState) {
+    const LiveNavState st = host.gpsNavState();
+    const std::string prevPerm = gpsPermState;
+    if (st.hasFix) gpsPermState = "granted";
+    else if (st.errorCode == 1) gpsPermState = "denied";
+    if (prevPerm != gpsPermState && !planBox.hidden() && planTab == "gps") {
+      fillPlan();
+    }
+  }
   if (rainLocked && rainHudBox) renderGpsHudInto(rainHudBox, true);
   if (!planBox.hidden() && planTab == "gps" && gpsHudBox) renderGpsHudInto(gpsHudBox, false);
   // Follow live GPS position on map when enabled
@@ -1505,8 +2143,136 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
   addGpsToggle(&GpsTrackerConfig::voiceGuidance, t("gpsNav.voice"));
   addGpsToggle(&GpsTrackerConfig::followOnMap, t("gpsNav.followMap"));
 
-  // 3. Rain Lock & Account Sync
+  // 3. Panel display (forced vertical mode & scale), Rain Lock & Account Sync
   El secSync = el("div", "bm-sec");
+  secSync.append(el("b", "", t("planView.title")));
+  {
+    El l = el("label", "bm-check");
+    El cb = el("input");
+    cb.type("checkbox");
+    cb.checked(plannerCfg.panelVertical);
+    cb.onchange([this, cb] { setPlanVertical(cb.checked()); });
+    l.append(cb, el("span", "", t("planView.vertical")));
+    secSync.append(l);
+  }
+  addSlider(secSync, t("planView.scaleLabel"), std::round(plannerCfg.panelScale * 100.0), 70, 160, 5, [this](double pct) {
+    plannerCfg.panelScale = std::clamp(pct / 100.0, 0.70, 1.60);
+    savePlannerSettings(plannerCfg);
+    applyPlanViewPrefs();
+  });
+  {
+    El l = el("label", "bm-check");
+    El cb = el("input");
+    cb.type("checkbox");
+    cb.checked(plannerCfg.panelTransparent);
+    cb.onchange([this, cb] { setPlanTransparent(cb.checked()); });
+    l.append(cb, el("span", "", t("planView.transparent")));
+    secSync.append(l);
+  }
+  addSlider(secSync, t("planView.bgOpacity"), std::round(plannerCfg.panelBgOpacity * 100.0), 25, 95, 5, [this](double pct) {
+    setPlanBgOpacity(pct / 100.0);
+  });
+  // 3.0.4: Flexible "Go Home" navigator settings
+  secSync.append(el("b", "", "🏠 " + t("home.settingsTitle")));
+  {
+    AddressPickerOptions<PlaceHit> ho;
+    ho.placeholder = t("home.addrPlaceholder");
+    ho.loading = t("realityLoading");
+    ho.none = t("addressNone");
+    ho.load = [this] { return loadSearch(); };
+    ho.near = [this]() -> std::optional<AddressIndex::Near> {
+      const BigMapHost::Car c = host.car();
+      return AddressIndex::Near{c.x, c.z};
+    };
+    ho.online = [this](std::string q) { return searchOnline(std::move(q)); };
+    ho.onlineOn = [this] { return prefs.online; };
+    ho.onlineNote = t("map2.onlineCredit");
+    ho.searching = t("map2.searching");
+    ho.dim = [](const PlaceHit& h) { return h.what == "far" || h.what == "region" || h.what == "line"; };
+    ho.pick = [this](const PlaceHit& hit) {
+      if (hit.what == "far" || hit.what == "region" || hit.what == "line") return;
+      SpawnJson sp;
+      if (host.spotAt) {
+        if (auto snapped = host.spotAt(hit.x, hit.z)) sp = *snapped;
+      }
+      if (sp.kind.empty()) {
+        sp.x = hit.x;
+        sp.z = hit.z;
+        sp.kind = "street";
+      }
+      if (!hit.label.empty()) sp.name = hit.label;
+      else if (sp.name.empty()) sp.name = t("home.defaultName");
+      plannerCfg.home.hasHome = true;
+      plannerCfg.home.spot = sp;
+      savePlannerSettings(plannerCfg);
+      planStatusMsg = t("home.savedOk", {{"name", sp.name}});
+      fillPlan();
+      redraw();
+    };
+    const AddressPicker homePick = addressPicker<PlaceHit>(std::move(ho));
+    homePick.node.addClass("bm-home-addr");
+    secSync.append(homePick.node);
+  }
+  {
+    El hRow = el("div", "bm-row");
+    El pBtn = el("button", "btn ghost", t("home.pickOnMap"));
+    pBtn.type("button");
+    pBtn.onclick([this] {
+      mapPickPurpose = "setHome";
+      planBox.hidden(true);
+      note(t("home.tapMapPrompt"));
+    });
+    El uBtn = el("button", "btn ghost", t("home.useHere"));
+    uBtn.type("button");
+    uBtn.onclick([this] { setHomeFromCurrentPosition(); });
+    hRow.append(pBtn, uBtn);
+    if (plannerCfg.home.hasHome) {
+      El clrBtn = el("button", "btn ghost", t("home.clearBtn"));
+      clrBtn.type("button");
+      clrBtn.onclick([this] {
+        plannerCfg.home.hasHome = false;
+        plannerCfg.home.spot = SpawnJson{};
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+        redraw();
+      });
+      hRow.append(clrBtn);
+    }
+    secSync.append(hRow);
+  }
+  {
+    El f = el("label", "bm-field");
+    f.append(el("span", "", t("home.priorityLabel")));
+    El sel = el("select");
+    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 4>{
+             {{"fastest", "home.prioFastest"},
+              {"shortest", "home.prioShortest"},
+              {"balanced", "home.prioBalanced"},
+              {"unique", "home.prioUnique"}}}) {
+      El op = el("option", "", t(pKey));
+      op.value(pId);
+      if (plannerCfg.home.priority == pId) op.set("selected", true);
+      sel.append(op);
+    }
+    sel.onchange([this, sel] {
+      plannerCfg.home.priority = sel.value();
+      savePlannerSettings(plannerCfg);
+    });
+    f.append(sel);
+    secSync.append(f);
+  }
+  addSlider(secSync, t("home.uniqueWeight"), plannerCfg.home.uniqueWeight, 0, 10, 1, [this](double v) {
+    plannerCfg.home.uniqueWeight = v;
+    savePlannerSettings(plannerCfg);
+  });
+  addSlider(secSync, t("home.safetyWeight"), plannerCfg.home.safetyWeight, 0, 10, 1, [this](double v) {
+    plannerCfg.home.safetyWeight = v;
+    savePlannerSettings(plannerCfg);
+  });
+  addSlider(secSync, t("home.maxDetour"), plannerCfg.home.maxDetourFactor, 1.05, 2.0, 0.05, [this](double v) {
+    plannerCfg.home.maxDetourFactor = std::clamp(v, 1.05, 2.0);
+    savePlannerSettings(plannerCfg);
+  });
   secSync.append(el("b", "", t("rainLock.syncTitle")));
   addSlider(secSync, t("rainLock.holdSec"), plannerCfg.rainLockHoldSec, 1.0, 4.0, 0.5, [this](double v) {
     plannerCfg.rainLockHoldSec = v;
@@ -1541,6 +2307,7 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
     plannerCfg = PlannerSettings{};
     savePlannerSettings(plannerCfg);
     saveGps(GpsTrackerConfig{});
+    applyPlanViewPrefs();
     fillPlan();
   });
   go.append(resetBtn);
@@ -1577,10 +2344,13 @@ void BigMap::updateZoneBar() {
   const ZoneRoadStats st = host.analyzeZone
                                ? host.analyzeZone(zoneSpec, plannerCfg.filters, plannerCfg.transport)
                                : ZoneRoadStats{};
-  const std::string summary = zoneSpec.kind == "circle"
-                                  ? ("R = " + toFixed(zoneSpec.radiusM * 0.001, 1) + " km · " + fmtKm(st.remainingM, host.lang()))
-                                  : (toFixed((zoneSpec.maxX - zoneSpec.minX) * 0.001, 1) + "×" +
-                                     toFixed((zoneSpec.maxZ - zoneSpec.minZ) * 0.001, 1) + " km · " + fmtKm(st.remainingM, host.lang()));
+  const std::string summary =
+      zoneSpec.kind == "circle"
+          ? ("R = " + toFixed(zoneSpec.radiusM * 0.001, 1) + " km · " + fmtKm(st.remainingM, host.lang()))
+          : (zoneSpec.kind == "polygon"
+                 ? (zoneSpec.name + " · " + toFixed(zoneSpec.areaSqKm, 1) + " km² · " + fmtKm(st.remainingM, host.lang()))
+                 : (toFixed((zoneSpec.maxX - zoneSpec.minX) * 0.001, 1) + "×" +
+                    toFixed((zoneSpec.maxZ - zoneSpec.minZ) * 0.001, 1) + " km · " + fmtKm(st.remainingM, host.lang())));
   zoneBar.append(el("b", "", t("zone.dragHint")), el("small", "", summary));
   El doneBtn = el("button", "btn", t("zone.donePick"));
   doneBtn.type("button");
@@ -1590,6 +2360,7 @@ void BigMap::updateZoneBar() {
 
 int BigMap::hitZoneHandle(double px, double py) const {
   if (!zoneSelectMode || !canvas) return 0;
+  if (zoneSpec.kind == "polygon") return 0;
   const dom::Rect r = canvas.el().getBoundingClientRect();
   if (zoneSpec.kind == "circle") {
     const double scx = r.left + r.width / 2.0 + (zoneSpec.cx - cx) * scale;
@@ -1644,6 +2415,49 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
     g.stroke();
     g.beginPath();
     g.arc(rx + rp, ry, 7, 0, M_PI * 2);
+    g.fill();
+    g.stroke();
+  } else if (zoneSpec.kind == "polygon" && !zoneSpec.polygons.empty()) {
+    for (const ZonePolygon& poly : zoneSpec.polygons) {
+      if (poly.outer.size() < 6) continue;
+      g.beginPath();
+      for (size_t i = 0; i + 1 < poly.outer.size(); i += 2) {
+        const double px = sx(poly.outer[i]), py = sy(poly.outer[i + 1]);
+        if (i == 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.fillStyle("rgba(46, 230, 107, 0.14)");
+      g.fill();
+      g.strokeStyle("#2ee66b");
+      g.lineWidth(2.75);
+      g.setLineDash({10, 5});
+      g.stroke();
+      g.setLineDash({});
+      // Draw inner holes (enclaves excluded from the city boundary)
+      for (const auto& hole : poly.holes) {
+        if (hole.size() < 6) continue;
+        g.beginPath();
+        for (size_t i = 0; i + 1 < hole.size(); i += 2) {
+          const double px = sx(hole[i]), py = sy(hole[i + 1]);
+          if (i == 0) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.closePath();
+        g.strokeStyle("#ff8a3d");
+        g.lineWidth(2.0);
+        g.setLineDash({6, 4});
+        g.stroke();
+        g.setLineDash({});
+      }
+    }
+    // Centroid pin & city name badge
+    const double rx = sx(zoneSpec.cx), ry = sy(zoneSpec.cz);
+    g.fillStyle("#ffffff");
+    g.strokeStyle("#0a1929");
+    g.lineWidth(2);
+    g.beginPath();
+    g.arc(rx, ry, 5, 0, M_PI * 2);
     g.fill();
     g.stroke();
   } else {
@@ -1758,6 +2572,32 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
       g.stroke();
       g.restore();
     }
+  }
+  // 4. Saved Home marker pin on the map
+  if (plannerCfg.home.hasHome) {
+    const double hx = sx(plannerCfg.home.spot.x);
+    const double hy = sy(plannerCfg.home.spot.z);
+    g.save();
+    g.fillStyle("#2ee66b");
+    g.strokeStyle("#ffffff");
+    g.lineWidth(2.5);
+    g.beginPath();
+    g.arc(hx, hy, 10.0, 0, M_PI * 2);
+    g.fill();
+    g.stroke();
+    // Simple crisp house roof + base inside the pin
+    g.fillStyle("#06131c");
+    g.beginPath();
+    g.moveTo(hx, hy - 5.5);
+    g.lineTo(hx + 5.5, hy);
+    g.lineTo(hx + 3.5, hy);
+    g.lineTo(hx + 3.5, hy + 4.5);
+    g.lineTo(hx - 3.5, hy + 4.5);
+    g.lineTo(hx - 3.5, hy);
+    g.lineTo(hx - 5.5, hy);
+    g.closePath();
+    g.fill();
+    g.restore();
   }
 }
 

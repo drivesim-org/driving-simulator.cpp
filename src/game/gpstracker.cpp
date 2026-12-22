@@ -193,6 +193,14 @@ void RealWorldNavigator::applyConfig(const GpsTrackerConfig& config) {
   }
 }
 
+void RealWorldNavigator::retrySensors() {
+  if (!state_.active) return;
+  state_.errorCode = 0;
+  stopSensors();
+  startSensors();
+  if (cb_.onUpdate) cb_.onUpdate(state_);
+}
+
 void RealWorldNavigator::updateActiveRoute(const std::vector<double>& routeLine, const std::string& planId, int dayIndex) {
   routeLine_ = routeLine;
   if (!planId.empty()) {
@@ -603,7 +611,7 @@ GpxDocument RealWorldNavigator::toGpx(const GpsTrackRecord& rec) {
   doc.name = rec.title.empty() ? "DriveSim GPS Track" : rec.title;
   char desc[160];
   std::snprintf(desc, sizeof(desc),
-                "DriveSim 3.0.3 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
+                "DriveSim 3.0.4 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
                 rec.transport.c_str(), rec.distanceM * 0.001,
                 static_cast<int>(rec.points.size()),
                 std::max(rec.totalImuSamples, static_cast<int>(rec.imuLog.size())));

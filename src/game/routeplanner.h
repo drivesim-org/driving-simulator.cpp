@@ -40,9 +40,15 @@ namespace fs {
 /** Supported transport modes: "car" | "bicycle" | "foot" | "tram" | "motorcycle" | "bus" */
 using TransportMode = std::string;
 
-/** Geographic zone on the map: either a circle (center + radius) or an axis-aligned box. */
+/** One polygon (outer ring + optional enclave/hole rings) in local world coordinates [x0, z0, ...]. */
+struct ZonePolygon {
+  std::vector<double> outer;
+  std::vector<std::vector<double>> holes;
+};
+
+/** Geographic zone on the map: circle (center + radius), axis-aligned box, or administrative polygon(s). */
 struct PlanZone {
-  /** "circle" | "box" */
+  /** "circle" | "box" | "polygon" */
   std::string kind = "circle";
   std::string name;
   double cx = 0;
@@ -52,9 +58,23 @@ struct PlanZone {
   double minZ = 0;
   double maxX = 0;
   double maxZ = 0;
+  /** Administrative boundary polygon(s) in local world coordinates (used when kind == "polygon"). */
+  std::vector<ZonePolygon> polygons;
+  /** OSM administrative class/type (e.g. "city", "municipality", "town", "village", "suburb", "estimated"). */
+  std::string adminLevel;
+  /** Boundary origin ("osm" | "offline"). */
+  std::string boundarySource;
+  /** Polygon area in square kilometres (computed by finalizePolygonZone). */
+  double areaSqKm = 0;
 
   bool valid() const {
     if (kind == "box") return maxX > minX + 10.0 && maxZ > minZ + 10.0;
+    if (kind == "polygon") {
+      if (polygons.empty() || maxX <= minX + 10.0 || maxZ <= minZ + 10.0) return false;
+      for (const ZonePolygon& p : polygons)
+        if (p.outer.size() >= 6) return true;
+      return false;
+    }
     return radiusM >= 50.0;
   }
 };
@@ -89,17 +109,40 @@ struct BikeSafetyConfig {
   double maxSafeSpeedKmh = 50.0;
 };
 
+/** 3.0.4: Configurable "Go Home" navigator settings (saved home location + routing flexibility). */
+struct HomeConfig {
+  bool hasHome = false;
+  SpawnJson spot;
+  /** "fastest" | "shortest" | "balanced" | "unique" */
+  std::string priority = "balanced";
+  /** 0..10 preference for new / not-yet-driven streets on the way home. */
+  double uniqueWeight = 6.0;
+  /** 0..10 weight for cyclist & road safety scoring on the way home. */
+  double safetyWeight = 8.0;
+  /** Maximum allowed detour ratio over the direct/fastest safe route (1.05 .. 2.0). */
+  double maxDetourFactor = 1.35;
+};
+
 /** Persisted planner configuration editable directly inside the Plan-a-Drive panel. */
 struct PlannerSettings {
   TransportMode transport = "car";
   ZoneFilters filters;
   BikeSafetyConfig bikeSafety;
+  HomeConfig home;
   int defaultDays = 3;
   double targetKmPerDay = 15.0;
   bool splitByKm = false;
   bool roundTrip = true;
   bool syncToAccount = true;
   double rainLockHoldSec = 2.0;
+  /** 3.0.4: Force vertical (portrait) layout & orientation for the Plan a Drive panel. */
+  bool panelVertical = false;
+  /** 3.0.4: Visual scale factor for the Plan a Drive panel (0.70 .. 1.60, default 1.0). */
+  double panelScale = 1.0;
+  /** 3.0.4: Optional translucent panel background so the map stays visible underneath. */
+  bool panelTransparent = false;
+  /** 3.0.4: Background opacity when panelTransparent is enabled (0.20 .. 0.95, default 0.72). */
+  double panelBgOpacity = 0.72;
 };
 
 /** Road-length breakdown inside a PlanZone (all distances in metres). */
@@ -185,8 +228,17 @@ struct MultiDayRequest {
   double seed = 1.0;
 };
 
-/** Check whether world point `(x, z)` lies inside `zone`. */
+/** Check whether world point `(x, z)` lies inside `zone` (supports circle, box, and polygon/multipolygon with holes). */
 bool zoneContains(const PlanZone& zone, double x, double z);
+
+/** Recompute bounding box, centroid, equivalent radius, and areaSqKm for a polygon PlanZone. */
+void finalizePolygonZone(PlanZone& zone);
+
+/**
+ * Offline fallback boundary for a city/town/suburb when online OSM administrative boundaries are
+ * unavailable: builds a clipped Voronoi polygon bounded by neighbouring settlements.
+ */
+PlanZone buildOfflineCityBoundary(const PlaceJson& target, const std::vector<PlaceJson>& allPlaces);
 
 /** Return default filters tailored to a transport mode (e.g. bicycle enables cycleways/tracks, disables motorways). */
 ZoneFilters defaultFiltersForTransport(const TransportMode& transport);
@@ -255,6 +307,40 @@ Task<std::optional<SavedPlan>> recalculatePlanFrom(
     const NetData* net,
     const std::vector<std::vector<float>>* tramTracks,
     std::function<void(double share)> progress = nullptr);
+
+/** 3.0.4: Request parameters for smart "Go Home" routing from live GPS or current spot. */
+struct HomeRouteRequest {
+  SpawnJson from;
+  SpawnJson home;
+  TransportMode transport = "car";
+  ZoneFilters filters;
+  BikeSafetyConfig bikeSafety;
+  HomeConfig homeCfg;
+  /** Pre-covered edge mask (past tours / GPS history). */
+  std::vector<uint8_t> knownEdges;
+  /** Current session GPS breadcrumb [x0, z0, ...] so the return avoids retracing the outbound path. */
+  std::vector<double> actualTrackLine;
+};
+
+/** 3.0.4: Planned "Go Home" route with uniqueness, safety, and detour metrics. */
+struct HomeRouteResult {
+  DayPlan route;
+  double referenceMetres = 0;
+  double referenceSeconds = 0;
+  double detourRatio = 1.0;
+  double uniqueShare = 1.0;
+};
+
+/**
+ * 3.0.4: Compute a flexible, safe, and unique route home from `req.from` to `req.home`,
+ * respecting transport mode, safety weights, already-covered streets, and `maxDetourFactor`.
+ */
+Task<std::optional<HomeRouteResult>> planRouteHome(
+    const RouteGraph& g,
+    const World* world,
+    const NetData* net,
+    const std::vector<std::vector<float>>* tramTracks,
+    HomeRouteRequest req);
 
 /** Convert a SavedPlan (single day when `dayIndex >= 0`, or all days when `dayIndex < 0`) to a GPX 1.1 document. */
 GpxDocument savedPlanToGpx(

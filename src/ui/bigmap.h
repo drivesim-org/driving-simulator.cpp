@@ -214,10 +214,12 @@ struct BigMapHost {
   std::function<ZoneRoadStats(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport)> analyzeZone = nullptr;
   std::function<Task<std::optional<SavedPlan>>(MultiDayRequest req, std::function<void(double share)> progress)> planMultiDay = nullptr;
   std::function<Task<std::optional<SavedPlan>>(const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot, const std::vector<double>& actualTrack, std::function<void(double share)> progress)> recalculatePlan = nullptr;
+  std::function<Task<std::optional<HomeRouteResult>>(HomeRouteRequest req)> planHomeRoute = nullptr;
   std::function<LiveNavState()> gpsNavState = nullptr;
   std::function<std::vector<double>()> gpsRecordedLine = nullptr;
   std::function<bool(const std::vector<double>& routeLine, const std::string& transport, const std::string& title, const std::string& planId, int dayIndex)> startGpsNav = nullptr;
   std::function<std::optional<GpsTrackRecord>(bool save)> stopGpsNav = nullptr;
+  std::function<void()> retryGpsNav = nullptr;
   std::function<void(const std::vector<double>& routeLine, const std::string& planId, int dayIndex)> updateGpsNavRoute = nullptr;
   std::function<std::optional<GpsTrackRecord>()> currentGpsRecord = nullptr;
   std::function<GpsTrackerConfig()> gpsConfig = nullptr;
@@ -346,9 +348,10 @@ class BigMap {
   std::function<void()> ungrip;
   /** the height the aeroplane is put at (m above the ground) */
   double airHeight = 600;
-  /** the listeners on the window (resize, keydown), to take them away again */
+  /** the listeners on the window (resize, keydown, focus), to take them away again */
   int onResize = 0;
   int onKey = 0;
+  int onFocus = 0;
   /** (what waits for something – a tour being planned, the player's position – looks here whether the map is still there) */
   std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
@@ -545,7 +548,27 @@ class BigMap {
   int rainHoldRaf = 0;
   double lastRainEscMs = 0;
 
+  // 3.0.4: Administrative city boundaries, forced vertical mode + scale, GPS permission button
+  std::string citySearchInput;
+  bool citySearching = false;
+  std::string cityBoundaryStatus;
+  std::vector<AdminBoundaryHit> cityCandidates;
+  std::string gpsPermState = "unknown";
+  bool gpsPermQueried = false;
+  bool gpsPermRequesting = false;
+  bool homeRouting = false;
+
   void ensureZoneInit();
+  void applyPlanViewPrefs();
+  void setPlanVertical(bool on);
+  void setPlanScale(double nextScale);
+  void setPlanTransparent(bool on);
+  void setPlanBgOpacity(double opacity);
+  void fitZoneOnMap();
+  Task<void> fetchCityBoundary(std::string query, std::optional<PlaceJson> fallbackPlace);
+  void applyAdminBoundaryHit(const AdminBoundaryHit& hit);
+  void refreshGpsPermission();
+  void requestGpsPermission();
   void fillPlanTabs(const dom::El& box);
   void fillPlanZone(const dom::El& body, const dom::El& go);
   void fillPlanSaved(const dom::El& body, const dom::El& go);
@@ -559,6 +582,8 @@ class BigMap {
   int hitZoneHandle(double px, double py) const;
   Task<void> runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn);
   Task<void> runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fromSpot);
+  Task<void> runRouteHome();
+  void setHomeFromCurrentPosition();
   void setRainLocked(bool on);
   void startRainHold(int pointerId, double px, double py);
   void cancelRainHold();

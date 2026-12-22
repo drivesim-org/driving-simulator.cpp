@@ -174,7 +174,7 @@ std::vector<GpxTrackPoint> gpxPointsFromWorldLine(
 std::string serializeGpx(const GpxDocument& doc) {
   std::ostringstream o;
   o << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-    << "<gpx version=\"1.1\" creator=\"DriveSim: Your Streets 3.0.3\" "
+    << "<gpx version=\"1.1\" creator=\"DriveSim: Your Streets 3.0.4\" "
     << "xmlns=\"http://www.topografix.com/GPX/1/1\" "
     << "xmlns:drivesim=\"https://drivesim.org/ns/gpx/1\">\n";
 

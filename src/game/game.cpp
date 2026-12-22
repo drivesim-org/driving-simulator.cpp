@@ -1262,6 +1262,9 @@ Task<void> Game::boot(URLSearchParams q) {
                                   const std::vector<double>& actualTrack, std::function<void(double share)> progress) {
       return recalculatePlanForMap(plan, activeDayIndex, fromSpot, actualTrack, std::move(progress));
     };
+    host.planHomeRoute = [this](HomeRouteRequest req) {
+      return planHomeRouteForMap(std::move(req));
+    };
     host.gpsNavState = [this]() -> LiveNavState {
       return gpsNav ? gpsNav->state() : LiveNavState{};
     };
@@ -1333,6 +1336,9 @@ Task<void> Game::boot(URLSearchParams q) {
     };
     host.stopGpsNav = [this](bool save) -> std::optional<GpsTrackRecord> {
       return gpsNav ? gpsNav->stop(save) : std::nullopt;
+    };
+    host.retryGpsNav = [this]() {
+      if (gpsNav) gpsNav->retrySensors();
     };
     host.updateGpsNavRoute = [this](const std::vector<double>& routeLine, const std::string& planId, int dayIndex) {
       if (gpsNav) gpsNav->updateActiveRoute(routeLine, planId, dayIndex);

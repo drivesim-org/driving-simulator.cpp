@@ -10,16 +10,19 @@
  */
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "core/task.h"
+#include "game/routeplanner.h"
 
 namespace fs {
 
 inline constexpr const char* PHOTON_API = "https://photon.komoot.io/api/";
+inline constexpr const char* NOMINATIM_API = "https://nominatim.openstreetmap.org/search";
 
 /** A place the online search found. */
 struct OnlinePlace {
@@ -33,6 +36,18 @@ struct OnlinePlace {
   std::string kind;
 };
 
+/** 3.0.4: Administrative city/municipality boundary polygon(s) returned by OSM Nominatim. */
+struct AdminBoundaryHit {
+  std::string name;
+  std::string displayName;
+  /** e.g. "city", "municipality", "town", "village", "suburb", "borough", "administrative" */
+  std::string adminType;
+  double lat = 0;
+  double lon = 0;
+  /** Polygons in WGS84: polygonsLatLon[p][r] is flat [lat0, lon0, lat1, lon1, ...] (r == 0 outer, r > 0 holes). */
+  std::vector<std::vector<std::vector<double>>> polygonsLatLon;
+};
+
 /** The address of a search: `q`, the place to prefer hits near (lat, lon), how many, the language of the names (only those Photon knows: de, en, fr, it). */
 std::string photonUrl(const std::string& q, std::optional<std::pair<double, double>> near, int limit, const std::string& lang);
 
@@ -41,5 +56,17 @@ std::vector<OnlinePlace> parsePhoton(const std::string& text);
 
 /** Ask Photon (nothing when it does not answer). */
 Task<std::vector<OnlinePlace>> searchPhoton(std::string q, std::optional<std::pair<double, double>> near, int limit, std::string lang);
+
+/** Build a Nominatim administrative boundary search URL with GeoJSON polygon output. */
+std::string nominatimBoundaryUrl(const std::string& q, std::optional<std::pair<double, double>> near, int limit, const std::string& lang);
+
+/** Parse Nominatim JSONv2 output with polygon_geojson into prioritized administrative boundary hits. */
+std::vector<AdminBoundaryHit> parseNominatimBoundaries(const std::string& text);
+
+/** Query Nominatim for administrative city/municipality boundaries (empty if offline or none found). */
+Task<std::vector<AdminBoundaryHit>> searchAdminBoundaries(std::string q, std::optional<std::pair<double, double>> near, int limit, std::string lang);
+
+/** Convert a WGS84 AdminBoundaryHit into a local-world PlanZone (kind == "polygon"). */
+PlanZone zoneFromAdminBoundary(const AdminBoundaryHit& hit, const std::function<std::pair<double, double>(double lat, double lon)>& worldFromLatLon);
 
 }  // namespace fs

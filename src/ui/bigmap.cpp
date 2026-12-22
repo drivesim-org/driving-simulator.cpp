@@ -13,9 +13,11 @@
 #include "game/netstats.h"
 #include "i18n/unicode.h"
 #include "platform/frame.h"
+#include "platform/geolocation.h"
 #include "platform/intl.h"
 #include "platform/json.h"
 #include "platform/plat.h"
+#include "platform/sensors.h"
 #include "geo/utm.h"
 #include "ui/geolocate.h"
 #include "ui/mapwindow.h"
@@ -511,9 +513,15 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     scaleBox.after(button(
         t("planTitle"), t("planTitle"),
         [this] {
-          planBox.hidden(!planBox.hidden());
-          if (transit && !planBox.hidden()) transit->showLines(false);   // [2.2.3 issue #6 item 9]
-          fillPlan();
+          const bool opening = planBox.hidden();
+          planBox.hidden(!opening);
+          if (transit && opening) transit->showLines(false);   // [2.2.3 issue #6 item 9]
+          if (opening) {
+            applyPlanViewPrefs();
+            fillPlan();
+          } else if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
+            plat::setScreenOrientation("landscape");
+          }
         },
         "bm-demo"));
   }
@@ -628,7 +636,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
           zoneSpec.maxX = zoneSpec.cx + zoneSpec.radiusM;
           zoneSpec.minZ = zoneSpec.cz - zoneSpec.radiusM;
           zoneSpec.maxZ = zoneSpec.cz + zoneSpec.radiusM;
-        } else {
+        } else if (zoneSpec.kind == "box") {
           constexpr double MIN_SPAN = 300.0;
           if (zoneDrag == 5) {
             zoneSpec.minX += wx;
@@ -704,6 +712,9 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
       dom::ListenOptions{.passive = false});
   onResize = dom::window().on("resize", [this] { redraw(); });
   onKey = dom::window().on("keydown", [this](dom::Event& e) { key(e); }, dom::ListenOptions{.capture = true});
+  onFocus = dom::window().on("focus", [this] {
+    if (planTab == "gps" && planBox && !planBox.hidden()) refreshGpsPermission();
+  });
   // places chosen earlier and not driven to yet: go on planning where it was left
   if (!stops.empty()) plan();
   // 2.0: the world may still be on its way: the map draws itself again when it is there
@@ -729,6 +740,7 @@ Task<void> BigMap::locateMe(dom::El me) {
 void BigMap::plan() {
   if (!node || !canPlanNow()) return;
   planBox.hidden(false);
+  applyPlanViewPrefs();
   fillPlan();
 }
 
@@ -751,6 +763,7 @@ void BigMap::fillPlan() {
   box.replaceChildren();
   if (box.hidden()) return;
   box.toggleClass("bm-expanded", planExpanded);
+  applyPlanViewPrefs();
   const std::string lang = host.lang();
   El closeBtn = el("button", "bm-x", "✕");
   closeBtn.type("button");
@@ -759,15 +772,70 @@ void BigMap::fillPlan() {
     planExpanded = false;
     box.removeClass("bm-expanded");
     box.hidden(true);
+    if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
+      plat::setScreenOrientation("landscape");
+    }
   });
   El head = el("div", "bm-head");
-  head.append(el("b", "", t("planTitle")), closeBtn);
+  // 3.0.4: Panel scale (- / % / +) and forced vertical layout toggle right beside Expand / Fold / Close
+  const int scalePct = static_cast<int>(std::lround(plannerCfg.panelScale * 100.0));
+  El zoomOut = el("button", "bm-tool bm-zoom-out", "−");
+  zoomOut.type("button");
+  zoomOut.title(t("planView.scaleDown") + " (" + std::to_string(scalePct) + "%)");
+  zoomOut.setAttribute("aria-label", t("planView.scaleDown"));
+  zoomOut.disabled(plannerCfg.panelScale <= 0.71);
+  zoomOut.onclick([this] { setPlanScale(plannerCfg.panelScale - 0.10); });
+
+  El zoomVal = el("button", "bm-tool bm-zoom-val", std::to_string(scalePct) + "%");
+  zoomVal.type("button");
+  zoomVal.title(t("planView.scaleReset"));
+  zoomVal.setAttribute("aria-label", t("planView.scaleReset"));
+  zoomVal.onclick([this] { setPlanScale(1.0); });
+
+  El zoomIn = el("button", "bm-tool bm-zoom-in", "+");
+  zoomIn.type("button");
+  zoomIn.title(t("planView.scaleUp") + " (" + std::to_string(scalePct) + "%)");
+  zoomIn.setAttribute("aria-label", t("planView.scaleUp"));
+  zoomIn.disabled(plannerCfg.panelScale >= 1.59);
+  zoomIn.onclick([this] { setPlanScale(plannerCfg.panelScale + 0.10); });
+
+  El vertBtn = el("button", plannerCfg.panelVertical ? "bm-tool bm-portrait-btn on" : "bm-tool bm-portrait-btn");
+  vertBtn.type("button");
+  vertBtn.innerHTML(
+      plannerCfg.panelVertical
+          ? "<svg viewBox=\"0 0 20 20\" width=\"15\" height=\"15\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"5\" width=\"16\" height=\"10\" rx=\"2\"/><path d=\"M6 10h8\"/></svg>"
+          : "<svg viewBox=\"0 0 20 20\" width=\"15\" height=\"15\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"2\" width=\"10\" height=\"16\" rx=\"2\"/><path d=\"M10 6v8\"/></svg>");
+  const std::string vertLbl = t(plannerCfg.panelVertical ? "planView.verticalOff" : "planView.verticalOn");
+  vertBtn.title(vertLbl);
+  vertBtn.setAttribute("aria-label", vertLbl);
+  vertBtn.setAttribute("aria-pressed", plannerCfg.panelVertical ? "true" : "false");
+  vertBtn.onclick([this] { setPlanVertical(!plannerCfg.panelVertical); });
+
+  El alphaBtn = el("button", plannerCfg.panelTransparent ? "bm-tool bm-alpha-btn on" : "bm-tool bm-alpha-btn");
+  alphaBtn.type("button");
+  alphaBtn.innerHTML(
+      "<svg viewBox=\"0 0 20 20\" width=\"15\" height=\"15\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+      "<rect x=\"3\" y=\"3\" width=\"14\" height=\"14\" rx=\"2.5\"/>"
+      "<path d=\"M3 10h7v7H3zM10 3h7v7h-7z\" fill=\"currentColor\" fill-opacity=\"0.42\" stroke=\"none\"/></svg>");
+  const std::string alphaLbl = t(plannerCfg.panelTransparent ? "planView.transparentOff" : "planView.transparentOn");
+  alphaBtn.title(alphaLbl);
+  alphaBtn.setAttribute("aria-label", alphaLbl);
+  alphaBtn.setAttribute("aria-pressed", plannerCfg.panelTransparent ? "true" : "false");
+  alphaBtn.onclick([this] { setPlanTransparent(!plannerCfg.panelTransparent); });
+
+  El headTools = el("div", "bm-head-tools");
+  headTools.append(zoomOut, zoomVal, zoomIn, alphaBtn, vertBtn);
+
+  head.append(el("b", "", t("planTitle")), headTools, closeBtn);
   foldButton(box, head, [this](bool folded) { return t(folded ? "winUnfold" : "winFold"); });
   // 3.0.3 (GitHub issue #12): full-screen expand / restore button beside Fold and Close
   expandButton(
       box, head,
       [this](bool expanded) { return t(expanded ? "planRestore" : "planExpand"); },
-      [this](bool expanded) { planExpanded = expanded; });
+      [this](bool expanded) {
+        planExpanded = expanded;
+        applyPlanViewPrefs();
+      });
   box.append(head);
   fillPlanTabs(box);
   El body = el("div", "bm-plan-body");
@@ -1243,7 +1311,9 @@ void BigMap::close() {
   if (!node) return;
   dom::window().off("resize", onResize);
   dom::window().off("keydown", onKey, true);
-  onResize = onKey = 0;
+  dom::window().off("focus", onFocus);
+  onResize = onKey = onFocus = 0;
+  if (plannerCfg.panelVertical) plat::setScreenOrientation("landscape");
   if (transit) transit->detach();
   drawer->detach();
   if (ungrip) ungrip();
@@ -1357,6 +1427,19 @@ void BigMap::choose(double px, double py) {
       planBox.hidden(false);
       fillPlan();
       redraw();
+      return;
+    }
+    if (purpose == "setHome" || purpose == "setHomeAndGo") {
+      plannerCfg.home.hasHome = true;
+      plannerCfg.home.spot = picked;
+      if (plannerCfg.home.spot.name.empty()) plannerCfg.home.spot.name = t("home.defaultName");
+      savePlannerSettings(plannerCfg);
+      planTab = "gps";
+      planBox.hidden(false);
+      planStatusMsg = t("home.savedOk", {{"name", plannerCfg.home.spot.name}});
+      fillPlan();
+      redraw();
+      if (purpose == "setHomeAndGo") runRouteHome().detach();
       return;
     }
     if (purpose == "recalcPoint") {

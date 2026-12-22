@@ -160,6 +160,9 @@ class RealWorldNavigator {
   /** Update tracker settings dynamically (restarts watch / IMU cleanly if rate changed). */
   void applyConfig(const GpsTrackerConfig& config);
 
+  /** Restart GPS & IMU sensors cleanly (e.g. immediately after location permission is granted). */
+  void retrySensors();
+
   /** Swap the guided route polyline mid-trip (e.g. after dynamic recalculation) without interrupting recording. */
   void updateActiveRoute(const std::vector<double>& routeLine, const std::string& planId = "", int dayIndex = -1);
 

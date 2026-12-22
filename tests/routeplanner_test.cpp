@@ -224,12 +224,118 @@ int main() {
     cfg.bikeSafety.avoidMultiLaneCrossings = 9.0;
     cfg.rainLockHoldSec = 2.5;
     cfg.syncToAccount = false;
+    cfg.panelVertical = true;
+    cfg.panelScale = 1.35;
+    cfg.panelTransparent = true;
+    cfg.panelBgOpacity = 0.55;
+    cfg.home.hasHome = true;
+    cfg.home.spot.name = "My Home";
+    cfg.home.spot.x = 12.0;
+    cfg.home.spot.z = 34.0;
+    cfg.home.priority = "unique";
+    cfg.home.uniqueWeight = 9.0;
+    cfg.home.safetyWeight = 10.0;
+    cfg.home.maxDetourFactor = 1.5;
     savePlannerSettings(cfg);
     const PlannerSettings back = loadPlannerSettings();
     check(back.transport == "bicycle" && back.defaultDays == 5 &&
               std::fabs(back.bikeSafety.avoidMultiLaneCrossings - 9.0) < 1e-6 &&
-              std::fabs(back.rainLockHoldSec - 2.5) < 1e-6 && !back.syncToAccount,
-          "PlannerSettings persists cleanly");
+              std::fabs(back.rainLockHoldSec - 2.5) < 1e-6 && !back.syncToAccount &&
+              back.panelVertical && std::fabs(back.panelScale - 1.35) < 1e-6 &&
+              back.panelTransparent && std::fabs(back.panelBgOpacity - 0.55) < 1e-6 &&
+              back.home.hasHome && back.home.spot.name == "My Home" &&
+              back.home.priority == "unique" && std::fabs(back.home.maxDetourFactor - 1.5) < 1e-6,
+          "PlannerSettings persists cleanly (including HomeConfig, panelVertical, panelScale & transparency)");
+  }
+
+  std::printf("  6. Smart Go Home route (unique, safe, flexible detour limit)\n");
+  {
+    HomeRouteRequest req;
+    req.from.x = 360.0;
+    req.from.z = 360.0;
+    req.from.kind = "street";
+    req.home.x = 0.0;
+    req.home.z = 0.0;
+    req.home.name = "Home";
+    req.home.kind = "street";
+    req.transport = "bicycle";
+    req.filters = defaultFiltersForTransport("bicycle");
+    req.bikeSafety.enabled = true;
+    // Simulate outbound path along top-right edges so the return avoids retracing them
+    req.actualTrackLine = {0.0, 0.0, 120.0, 0.0, 240.0, 0.0, 360.0, 0.0, 360.0, 120.0, 360.0, 240.0, 360.0, 360.0};
+
+    req.homeCfg.priority = "shortest";
+    req.homeCfg.uniqueWeight = 0.0;
+    req.homeCfg.maxDetourFactor = 1.2;
+    const auto shortRes = plat::native::wait(planRouteHome(g, world, nullptr, nullptr, req));
+    check(shortRes.has_value() && shortRes->route.metres > 200.0 && shortRes->route.line.size() >= 4,
+          "planRouteHome finds a valid shortest route back home");
+
+    req.homeCfg.priority = "unique";
+    req.homeCfg.uniqueWeight = 9.0;
+    req.homeCfg.safetyWeight = 9.0;
+    req.homeCfg.maxDetourFactor = 1.6;
+    const auto uniqRes = plat::native::wait(planRouteHome(g, world, nullptr, nullptr, req));
+    check(uniqRes.has_value() && uniqRes->route.metres > 200.0 && uniqRes->route.line.size() >= 4,
+          "planRouteHome finds a valid unique & safe route back home");
+    if (shortRes && uniqRes) {
+      check(uniqRes->uniqueShare >= 0.70, "unique route home avoids retracing outbound streets (>= 70% fresh)");
+      check(uniqRes->detourRatio <= 1.65, "unique route home respects maxDetourFactor bound");
+      check(shortRes->route.metres <= uniqRes->route.metres + 5.0, "shortest home mode is no longer than unique mode");
+    }
+  }
+
+  std::printf("  5. Administrative city boundary polygons (with holes, exclaves & offline Voronoi fallback)\n");
+  {
+    PlanZone city;
+    city.kind = "polygon";
+    city.name = "TestStadt";
+    city.adminLevel = "municipality";
+    city.boundarySource = "osm";
+    ZonePolygon mainPoly;
+    mainPoly.outer = {-50.0, -50.0, 500.0, -50.0, 500.0, 500.0, -50.0, 500.0};
+    // Enclave hole in the middle [180..300] x [180..300]
+    mainPoly.holes.push_back({180.0, 180.0, 300.0, 180.0, 300.0, 300.0, 180.0, 300.0});
+    city.polygons.push_back(std::move(mainPoly));
+    // Disconnected exclave [700..900] x [0..200]
+    ZonePolygon exclave;
+    exclave.outer = {700.0, 0.0, 900.0, 0.0, 900.0, 200.0, 700.0, 200.0};
+    city.polygons.push_back(std::move(exclave));
+    finalizePolygonZone(city);
+
+    check(city.valid(), "multi-polygon city zone is valid");
+    check(zoneContains(city, 60.0, 60.0), "point inside main city polygon is contained");
+    check(!zoneContains(city, 240.0, 240.0), "point inside enclave hole is excluded");
+    check(zoneContains(city, 800.0, 100.0), "point inside city exclave is contained");
+    check(!zoneContains(city, 600.0, 100.0), "point outside all city polygons is excluded");
+    // Area: 550*550 - 120*120 + 200*200 = 302500 - 14400 + 40000 = 328100 m^2 = 0.3281 km^2
+    check(std::fabs(city.areaSqKm - 0.3281) < 0.005, "polygon area subtracts holes and sums exclaves");
+
+    const ZoneRoadStats polyStats = analyzeZoneRoads(g, world, nullptr, city, defaultFiltersForTransport("car"), "car");
+    check(polyStats.totalM > 500.0, "analyzeZoneRoads counts roads inside polygon boundary");
+
+    // Round-trip through SavedPlan JSON
+    SavedPlan sp;
+    sp.id = "city_poly_test";
+    sp.title = "TestStadt";
+    sp.kind = "multiday";
+    sp.zone = city;
+    const Json serialized = savedPlanToJson(sp);
+    const std::optional<SavedPlan> restored = savedPlanFromJson(serialized);
+    check(restored.has_value() && restored->zone.has_value() && restored->zone->kind == "polygon" &&
+              restored->zone->polygons.size() == 2 && restored->zone->polygons[0].holes.size() == 1 &&
+              restored->zone->boundarySource == "osm" && zoneContains(*restored->zone, 60.0, 60.0) &&
+              !zoneContains(*restored->zone, 240.0, 240.0) && zoneContains(*restored->zone, 800.0, 100.0),
+          "polygon PlanZone (with holes & exclaves) roundtrips through JSON cleanly");
+
+    // Offline Voronoi city boundary fallback against neighbouring towns
+    PlaceJson target{"Baunatal", "town", 0.0, 0.0};
+    PlaceJson neighbor{"Kassel", "city", 3000.0, 0.0};
+    const PlanZone off = buildOfflineCityBoundary(target, {target, neighbor});
+    check(off.valid() && off.kind == "polygon" && off.boundarySource == "offline",
+          "buildOfflineCityBoundary produces a valid offline polygon");
+    check(zoneContains(off, 0.0, 0.0), "offline city polygon contains target centre");
+    check(!zoneContains(off, 2800.0, 0.0), "offline city polygon is clipped away from neighbouring city");
   }
 
   if (failures) {
