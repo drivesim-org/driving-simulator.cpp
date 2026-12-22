@@ -471,7 +471,7 @@ void testSettingsAndHudToggle() {
 
   dom::El lbl = dom::native::find(ui, tr("freeMouseLook", "en"), "label");
   assert(static_cast<bool>(lbl));
-  dom::El row = lbl.parentElement();
+  dom::El row = lbl.hasClass("row") ? lbl : lbl.parentElement();
   assert(static_cast<bool>(row));
   assert(row.get("title") == tr("freeMouseLookHint", "en"));
   dom::El cb = row.querySelector("input");

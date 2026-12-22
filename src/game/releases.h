@@ -80,7 +80,7 @@ inline const std::vector<Release> RELEASES = {
         .at = "",
         .intro = "news.3_0_2.intro",
         .items = {"news.3_0_2.nvv", "news.3_0_2.plan", "news.3_0_2.buttons", "news.3_0_2.geo"},
-        .size = std::nullopt,
+        .size = ReleaseSize{.lines = 804824, .code = 400312, .tests = 137306, .i18n = 192570, .bytes = 127214011},
     },
     {
         .version = "3.0.1",
