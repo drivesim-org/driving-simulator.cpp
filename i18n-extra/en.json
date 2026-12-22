@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Strategy",
+  "tourModeBalanced": "Balanced",
+  "tourModeStrict": "Max unique streets",
+  "tourModeExplore": "Explore new areas",
+  "tourModeScenic": "Scenic backroads",
+  "tourAvoidDriven": "Avoid previously driven streets",
+  "tourResultRich": "{km} ({pct}% unique · {streets} streets · ~{min} min) · {fresh} new · {again} repeated",
+  "news.3_0_1.intro": "Public transit realism, Android UI fixes, and an upgraded unique-streets tour planner.",
+  "news.3_0_1.transit": "Realistic public transit: scheduled buses no longer spawn on non-bus streets or serve unscheduled intermediate stops, update destination displays live per trip segment, and dwell properly at terminus bays; trams show real short-turn destinations, spawn on exact track positions without duplicates, and park calmly at terminals.",
+  "news.3_0_1.apk": "Android APK UI polish: fixed 2:1 horizontal squishing of SVG icons and traffic signs, restored the missing tram icon and top-center menu icon, fixed circular minimap clipping and pill border-radius calculations, and hid inactive health lamps in touch mode.",
+  "news.3_0_1.tour": "Upgraded unique-streets route finder: cluster-aware frontier bridging, street-name grouping, local side-loop splicing, parallel multi-start search, strategy presets (Balanced, Max unique streets, Explore new areas, Scenic backroads), option to avoid previously driven tours, quick 5–60 km chips, and detailed uniqueness & ETA stats."
 }

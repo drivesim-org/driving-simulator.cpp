@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "core/task.h"
@@ -40,6 +41,14 @@ struct TourPlan {
   double again = 0;
   /** the new metres weighed by how welcome each street was (the wishes, see TourOptions.like) */
   double valued = 0;
+  /** distinct road edges visited for the first time on this tour */
+  int uniqueEdges = 0;
+  /** distinct street groups / named streets covered (falls back to distinct fresh edges when streetGroup is unset) */
+  int uniqueStreets = 0;
+  /** fraction of total metres along fresh streets (0 .. 1) */
+  double uniqueShare = 0;
+  /** estimated driving time along the planned route in seconds */
+  double estSeconds = 0;
 };
 
 struct TourOptions {
@@ -53,6 +62,10 @@ struct TourOptions {
   std::function<bool(int way)> avoid = nullptr;
   /** how welcome a road (by edge) is as a new street of the tour: 1 as any, 0 not looked for, 2 twice as welcome */
   std::function<double(int edge)> like = nullptr;
+  /** planning strategy: 'balanced' | 'strict' | 'explore' | 'scenic' */
+  std::string mode = "balanced";
+  /** optional street-name / corridor group ID per edge (< 0 for unnamed) used for street-level uniqueness */
+  std::function<int(int edge)> streetGroup = nullptr;
 };
 
 /** … and, planned a slice at a time: who is told how far it is, and how long a slice may take (ms; 30 unless said) */

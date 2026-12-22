@@ -3382,5 +3382,16 @@
 "tunClusterMotorsport":"Motorsport Race (9000 RPM)",
 "tunBumperSportRLine":"Sport R-Line",
 "tunBumperGtAero":"GT Aero + Intercooler",
-"tunBumperDriftBash":"Drift Bash Bar"
+"tunBumperDriftBash":"Drift Bash Bar",
+"tourMode":"Strategia",
+"tourModeBalanced":"Bilanciata",
+"tourModeStrict":"Max strade uniche",
+"tourModeExplore":"Esplora nuove zone",
+"tourModeScenic":"Strade secondarie panoramiche",
+"tourAvoidDriven":"Evita strade già percorse",
+"tourResultRich":"{km} ({pct}% uniche · {streets} strade · ~{min} min) · {fresh} nuove · {again} ripetute",
+"news.3_0_1.intro":"Trasporto pubblico più realistico, correzioni dell’interfaccia Android e pianificatore migliorato di percorsi su strade uniche.",
+"news.3_0_1.transit":"Trasporto pubblico realistico: gli autobus di linea non compaiono più su strade senza linea né servono fermate non previste, aggiornano la destinazione in tempo reale e sostano correttamente ai capolinea; i tram mostrano le reali destinazioni delle corse brevi, compaiono sul binario esatto senza duplicati e sostano tranquilli ai capolinea.",
+"news.3_0_1.apk":"Rifinitura UI Android APK: risolto lo schiacciamento orizzontale 2:1 di icone SVG e segnali stradali, ripristinate le icone mancanti del tram e del menu superiore, corretti il ritaglio circolare della minimappa e calc() su border-radius, e nascoste le spie inattive in modalità touch.",
+"news.3_0_1.tour":"Ricerca percorsi su strade uniche potenziata: collegamenti intelligenti verso aree inesplorate, raggruppamento per nome via, inserimento di deviazioni locali, ricerca parallela multi-avvio, strategie dedicate, esclusione dei tour già guidati, scelte rapide 5–60 km e statistiche complete."
 }

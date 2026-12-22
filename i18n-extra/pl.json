@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Strategia",
+  "tourModeBalanced": "Zrównoważona",
+  "tourModeStrict": "Maks. unikalnych ulic",
+  "tourModeExplore": "Odkrywaj nowe okolice",
+  "tourModeScenic": "Malownicze boczne drogi",
+  "tourAvoidDriven": "Unikaj wcześniej przejechanych ulic",
+  "tourResultRich": "{km} ({pct}% unikalnych · {streets} ulic · ~{min} min) · {fresh} nowych · {again} powtórzonych",
+  "news.3_0_1.intro": "Bardziej realistyczna komunikacja miejska, poprawki interfejsu Android i ulepszony planer tras po unikalnych ulicach.",
+  "news.3_0_1.transit": "Realistyczny transport publiczny: rozkładowe autobusy nie pojawiają się już poza swoimi liniami i omijają nieobsługiwane przystanki, na bieżąco aktualizują kierunek i poprawnie czekają na pętlach; tramwaje wyświetlają rzeczywiste cele kursów skróconych, pojawiają się dokładnie na torze bez duplikatów i spokojnie stoją na krańcówkach.",
+  "news.3_0_1.apk": "Poprawki UI w Android APK: usunięto poziome spłaszczenie 2:1 ikon SVG i znaków drogowych, przywrócono brakującą ikonę tramwaju i górnego menu, naprawiono okrągłe przycinanie minimapy oraz border-radius z calc(), a w trybie dotykowym ukryto nieaktywne kontrolki.",
+  "news.3_0_1.tour": "Ulepszony wyszukiwacz tras po unikalnych ulicach: inteligentne przejścia do nowych skupisk ulic, grupowanie po nazwach ulic, wplatanie lokalnych pętli bocznych, równoległe wyszukiwanie wielostartowe, wybory strategii, unikanie poprzednich tras, szybkie przyciski 5–60 km i szczegółowe statystyki."
 }

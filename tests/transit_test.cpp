@@ -666,6 +666,143 @@ int main() {
     assert(fallbackBus && fallbackBus->bus && fallbackBus->bus->line && fallbackBus->bus->line->k == 1);
   }
 
+  // ---- 3.0.1 transit realism: no off-line ghost buses with schedule, partial-pattern stop skipping, dynamic headsigns,
+  //      and tram short-turn destinations + calm terminus parking instead of buffer reversal
+  {
+    TownOptions o;
+    o.cols = 4;
+    o.rows = 3;
+    o.block = 120;
+    const Town town = makeTown(o);
+    const auto way = [&](int i0, int j0, int i1, int j1) {
+      const int e = town.street(i0, j0, i1, j1);
+      return e * 2 + (town.json.edges[static_cast<size_t>(e)].a == town.node(i0, j0) ? 0 : 1);
+    };
+    const std::vector<int32_t> ways = {way(0, 1, 1, 1), way(1, 1, 2, 1), way(2, 1, 3, 1)};
+    BusLinesJson blj;
+    blj.v = 1;
+    blj.places = 30;
+    BusLineJson bl;
+    bl.ref = "60";
+    bl.name = "Bus 60";
+    bl.to = "DefaultDest";
+    bl.w = encodeWays(ways);
+    // BusLine has 3 stops (places 10, 11, 12), but the express/partial pattern only calls at 10 and 12 (skipping 11!)
+    // and switches destination from "Baunsberg" at stop 10 to "Stadtmitte" at stop 12.
+    bl.st = {10, 0, 50, 11, 1, 60, 12, 2, 70};
+    blj.lines.push_back(bl);
+    BusLines lines(blj);
+    SignalSystem signals(town.world->signals, town.world->lightsOut);
+    Traffic traffic(*town.world, *town.lanes, signals);
+    traffic.setBusLines(&lines);
+    traffic.busStops = [](const Lane&) { return std::vector<BusStopOnLane>(); };
+    traffic.busShare = 1.0;
+    traffic.targetCount = 12;
+
+    TimetableJson json = baseJson(2);
+    TimetableBusJson bus;
+    bus.places = 30;
+    bus.stops = {{10, "Stadtmitte"}, {11, "SkippedMid"}, {12, "Hainbuchenstraße"}};
+    bus.dests = {"Baunsberg", "Stadtmitte"};
+    TimetableBusLineJson tbl;
+    tbl.line = 0;
+    tbl.ref = "60";
+    tbl.s = {10, 11, 12};
+    TimetableBusPatternJson bp;
+    bp.j = {0, 2};   // calls at index 0 (place 10) and index 2 (place 12), skipping index 1 (place 11)!
+    bp.d = {0, 90};
+    bp.to = {0, 0, 1, 1};
+    bp.t = {std::vector<double>{8 * 3600 + 60}, {}, {}};
+    tbl.patterns.push_back(bp);
+    bus.lines.push_back(tbl);
+    json.bus = bus;
+    const std::unique_ptr<Timetable> tt = parseTimetable(json);
+    double clock = START;
+    TownSource src(*tt, lines, *town.world, clock);
+    BusScheduleHost h;
+    h.timetable = [&] { return tt.get(); };
+    h.source = [&]() -> TransitSource* { return &src; };
+    h.traffic = [&]() -> Traffic& { return traffic; };
+    h.nowMs = [&] { return clock; };
+    const std::unique_ptr<BusSchedule> sch = busSchedule(h);
+    traffic.busSchedule = sch.get();
+
+    PlayerState player{.x = 180, .y = 160, .z = 120, .yaw = 0, .speed = 0, .length = 0.5, .width = 0.5};
+    std::set<int> servedPlaces;
+    bool sawDynamicHeadsign = false;
+    bool sawGhostOffLineBus = false;
+    for (double t = 0; t < 240; t += 1.0 / 15) {
+      traffic.update(1.0 / 15, player);
+      clock += 1000.0 / 15;
+      for (const TrafficCar* c : traffic.cars) {
+        if (!c->bus) continue;
+        // Every spawned bus with active timetable must belong to a scheduled trip (no random off-line ghost buses!)
+        if (c->bus->trip.empty() && !c->bus->retired) sawGhostOffLineBus = true;
+        if (c->bus->served >= 0) servedPlaces.insert(stopPlaceOf(c->bus->served));
+        if (c->bus->line && c->bus->line->to == "Stadtmitte") sawDynamicHeadsign = true;
+      }
+    }
+    assert(!sawGhostOffLineBus);
+    assert(servedPlaces.count(10) > 0 && servedPlaces.count(12) > 0);
+    assert(servedPlaces.count(11) == 0);  // unserved stop on the BusLine must be skipped by partial pattern
+    assert(sawDynamicHeadsign);           // live headsign updated from p.dests[k]
+
+    // Short-turn tram: pattern destination overrides line->to, and retired terminus tram stays parked instead of reversing.
+    RailJson r;
+    r.k = RAIL_TRAM;
+    r.p = {0, 100, 0, 200, 100, 0, 400, 100, 0};
+    r.st = {80, 260};
+    RailTraffic rail({r}, [] { return 0.5; });
+    LinesJson rlines;
+    rlines.v = 1;
+    LineJson lj;
+    lj.ref = "5";
+    lj.name = "Tram 5";
+    lj.to = "Holländische Straße";
+    lj.paths = {{0, 1}};
+    lj.stops = {{0, 80}, {0, 260}};
+    rlines.lines.push_back(lj);
+    rail.setLines({RailLine{"5", "Baunatal", "Holländische Straße", "", 0, {PathDir{0, 1}}}});
+    TimetableJson tjson = baseJson(2);
+    tjson.stops = {"Start", "Königsplatz"};
+    TimetableLineJson tl;
+    tl.line = 0;
+    tl.ref = "5";
+    TimetablePatternJson tp;
+    tp.s = {0, 1};
+    tp.j = {0, 1};
+    tp.d = {0, 40};
+    tp.to = "Königsplatz";  // short-turn destination != line->to!
+    tp.t = {std::vector<double>{8 * 3600 + 10}, {}, {}};
+    tl.patterns.push_back(tp);
+    tjson.lines.push_back(tl);
+    const std::unique_ptr<Timetable> ttt = parseTimetable(tjson, &rlines);
+    double rclock = START + 25000;
+    TramScheduleHost th;
+    th.timetable = [&] { return ttt.get(); };
+    th.lines = [&] { return &rlines; };
+    th.rail = [&]() -> RailTraffic& { return rail; };
+    th.nowMs = [&] { return rclock; };
+    const std::unique_ptr<RailSchedule> rsch = tramSchedule(th);
+    rail.schedule = rsch.get();
+    rail.target = 2;
+    const RailPlayer rp{240, 100, 25, 0, 4.5, 1.8};  // beside the track, within RETIRE_NEAR of s=260 so retired tram stays visible at terminus
+    rail.update(0.1, rp, {});
+    assert(!rail.vehicles.empty());
+    assert(rail.vehicles[0]->dest == "Königsplatz");
+    // Advance until it reaches terminus at s=260, finishes dwell, and stays parked calmly at s≈260 (never reversing to dir=-1!)
+    bool retired = false;
+    for (int i = 0; i < 600; i++) {
+      rail.update(0.2, rp, {});
+      rclock += 200;
+      if (!rail.vehicles.empty() && rail.vehicles[0]->retire) retired = true;
+    }
+    assert(retired && !rail.vehicles.empty());
+    assert(rail.vehicles[0]->dir == 1);
+    assert(rail.vehicles[0]->speed == 0);
+    assert(std::abs(rail.vehicles[0]->s - 260.0) < 3.0);
+  }
+
   std::printf("transit: all checks passed\n");
   return 0;
 }

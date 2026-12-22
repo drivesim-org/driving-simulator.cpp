@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Strateji",
+  "tourModeBalanced": "Dengeli",
+  "tourModeStrict": "Maks. benzersiz sokak",
+  "tourModeExplore": "Yeni bölgeler keşfet",
+  "tourModeScenic": "Manzaralı ara yollar",
+  "tourAvoidDriven": "Daha önce geçilen sokaklardan kaçın",
+  "tourResultRich": "{km} (%{pct} benzersiz · {streets} sokak · ~{min} dk) · {fresh} yeni · {again} tekrar",
+  "news.3_0_1.intro": "Gerçekçi toplu taşıma, Android arayüz düzeltmeleri ve geliştirilmiş benzersiz sokak rota planlayıcısı.",
+  "news.3_0_1.transit": "Gerçekçi toplu taşıma: tarifeli otobüsler artık hat dışı sokaklarda belirmiyor veya hizmet vermedikleri duraklarda durmuyor, yön tabelasını sefer boyunca canlı güncelliyor ve son duraklarda düzgün bekliyor; tramvaylar gerçek kısa hat varış noktalarını gösteriyor, ray üzerinde kopyasız doğru konumda beliriyor ve son duraklarda sakin şekilde park ediyor.",
+  "news.3_0_1.apk": "Android APK arayüz iyileştirmeleri: SVG simgelerinin ve trafik işaretlerinin 2:1 yatay sıkışması düzeltildi, eksik tramvay ve üst menü simgesi geri getirildi, dairesel mini harita kırpma ve border-radius calc() düzeltildi, dokunmatik modda etkin olmayan uyarı lambaları gizlendi.",
+  "news.3_0_1.tour": "Geliştirilmiş benzersiz sokak rota bulucu: küme odaklı geçişler, sokak adına göre gruplama, yerel yan sokak döngüleri ekleme, paralel çoklu başlangıç araması, strateji seçenekleri, önceki turlardan kaçınma, 5–60 km hızlı seçimi ve ayrıntılı benzersizlik ile süre istatistikleri."
 }

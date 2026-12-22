@@ -940,9 +940,12 @@ void Hud::update(const HudState& s, double now) {
       lampBelt.className(std::string("lamp") + (s.seatbelt ? "" : " on"));
       fuelGauge->update(s.fuel, s.fuelLow, s.fuelSim);
       const bool showHealthLamps = !s.rail && s.health != nullptr;
-      hlampsBox.hidden(!showHealthLamps);
       if (showHealthLamps) {
         const HealthLampStates hl = evaluateHealthLamps(*s.health);
+        const bool anyActive = hl.coolant != LampLevel::Off || hl.oil != LampLevel::Off || hl.brake != LampLevel::Off || hl.engine != LampLevel::Off || hl.tyre != LampLevel::Off ||
+                               hl.airbag != LampLevel::Off;
+        // On compact touch HUDs, hide the health lamp strip unless at least one warning is active so it never overlaps the brake pedal.
+        hlampsBox.hidden(mode == "touch" && !anyActive);
         auto applyHlamp = [this](const El& elLamp, const char* baseCls, LampLevel lvl, const char* tipKey) {
           std::string cls = std::string("hlamp ") + baseCls;
           if (lvl == LampLevel::Amber) cls += " amber";
@@ -958,6 +961,8 @@ void Hud::update(const HudState& s, double now) {
         applyHlamp(hlampEngine, "hlamp-engine", hl.engine, "health.lamp.engine");
         applyHlamp(hlampTyre, "hlamp-tyre", hl.tyre, "health.lamp.tyre");
         applyHlamp(hlampAirbag, "hlamp-airbag", hl.airbag, "health.lamp.airbag");
+      } else {
+        hlampsBox.hidden(true);
       }
     }
     tip.style("display", !s.tip.empty() ? "" : "none");

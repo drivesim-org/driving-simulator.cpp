@@ -320,6 +320,28 @@ int main() {
     assert(resetSettings(custom).damageMode == "wear");
   }
 
+  // --- 3.0.1: tourPrefs.mode and tourPrefs.avoidDriven persist when non-default and sanitize invalid modes ---
+  {
+    for (const char* m : {"balanced", "strict", "explore", "scenic"}) {
+      Settings s = DEFAULT_SETTINGS();
+      s.tourPrefs.mode = m;
+      s.tourPrefs.avoidDriven = (std::string(m) == "explore");
+      storage();
+      assert(saveSettings(s));
+      const Json tp = stored().at("tourPrefs");
+      if (std::string(m) == "balanced") assert(!tp.has("mode"));
+      else assert(tp.has("mode") && tp.at("mode").str == m);
+      if (!s.tourPrefs.avoidDriven) assert(!tp.has("avoidDriven"));
+      else assert(tp.has("avoidDriven") && tp.at("avoidDriven").boolean == true);
+      const Settings back = loadSettings();
+      assert(back.tourPrefs.mode == m);
+      assert(back.tourPrefs.avoidDriven == s.tourPrefs.avoidDriven);
+    }
+    storage(KEY, R"({"version":3,"tourPrefs":{"mode":"bogus","avoidDriven":true}})");
+    const Settings bad = loadSettings();
+    assert(bad.tourPrefs.mode == "balanced" && bad.tourPrefs.avoidDriven);
+  }
+
   storage();
   std::printf("game_settings_test: ok\n");
   return 0;

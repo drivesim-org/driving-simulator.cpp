@@ -3382,5 +3382,16 @@
 "tunClusterMotorsport":"Motorsport Race (9000 RPM)",
 "tunBumperSportRLine":"Sport R-Line",
 "tunBumperGtAero":"GT Aero + Intercooler",
-"tunBumperDriftBash":"Drift Bash Bar"
+"tunBumperDriftBash":"Drift Bash Bar",
+"tourMode":"Strategie",
+"tourModeBalanced":"Gebalanceerd",
+"tourModeStrict":"Max. unieke straten",
+"tourModeExplore":"Nieuwe gebieden verkennen",
+"tourModeScenic":"Schilderachtige zijwegen",
+"tourAvoidDriven":"Eerder gereden straten vermijden",
+"tourResultRich":"{km} ({pct}% uniek · {streets} straten · ~{min} min) · {fresh} nieuw · {again} herhaald",
+"news.3_0_1.intro":"Realistischer openbaar vervoer, Android-UI-oplossingen en een verbeterde routeplanner voor unieke straten.",
+"news.3_0_1.transit":"Realistisch openbaar vervoer: lijn-bussen verschijnen niet langer op straten zonder buslijn en slaan niet-bediende haltes over, werken hun koersbord live per ritdeel bij en wachten netjes op eindpunten; trams tonen echte korte bestemmingen, verschijnen op exacte spoorposities zonder duplicaten en parkeren rustig op eindhaltes.",
+"news.3_0_1.apk":"Android APK-interface verbeterd: 2:1 horizontale vervorming van SVG-iconen en verkeersborden opgelost, ontbrekend tram- en menu-icoon hersteld, ronde minimap-uitsnede en calc()-afronding gefixt en inactieve waarschuwingslampjes in touch-modus verborgen.",
+"news.3_0_1.tour":"Verbeterde routeplanner voor unieke straten: clusterbewuste doorsteken, groepering op straatnaam, lokale zijstraat-lussen invoegen, parallelle multi-start zoekopdracht, strategie-keuzes, eerdere ritten vermijden, 5–60 km snelknoppen en uitgebreide statistieken."
 }

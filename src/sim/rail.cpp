@@ -563,35 +563,34 @@ std::unique_ptr<RailVehicle> RailTraffic::remove(const RailVehicle* v) {
 std::optional<LineSpot> RailTraffic::lineSpot(int line, const PathMark& a, const PathMark& b, double frac) const {
   if (line < 0 || line >= static_cast<int>(lines.size())) return std::nullopt;
   const std::vector<PathDir>& seq = lines[static_cast<size_t>(line)].seq;
-  int ka = -1;
-  for (size_t k = 0; k < seq.size(); k++)
-    if (seq[k].path == a.path) {
-      ka = static_cast<int>(k);
-      break;
-    }
-  if (ka < 0) return std::nullopt;
-  int kb = -1;
-  for (int k = ka; k < static_cast<int>(seq.size()); k++) {
-    if (seq[static_cast<size_t>(k)].path != b.path) continue;
-    // (on the same piece the second stop must lie ahead of the first)
-    if (k == ka && (b.mark - a.mark) * seq[static_cast<size_t>(k)].dir < 0) continue;
-    kb = k;
-    break;
-  }
-  if (kb < 0) return std::nullopt;
   const auto len = [&](int k) -> double {
     const int p = seq[static_cast<size_t>(k)].path;
     return p >= 0 && p < static_cast<int>(net.paths.size()) ? net.paths[static_cast<size_t>(p)].len : 0;
   };
   /** metres from the start of seq[k] (in its direction) to a mark on it */
   const auto into = [&](int k, double mark) { return seq[static_cast<size_t>(k)].dir > 0 ? mark : len(k) - mark; };
-  double total = 0;
-  if (ka == kb) total = into(kb, b.mark) - into(ka, a.mark);
-  else {
-    total = len(ka) - into(ka, a.mark);
-    for (int k = ka + 1; k < kb; k++) total += len(k);
-    total += into(kb, b.mark);
+  // Lines with loops or shared stretches may contain a path multiple times: pick the shortest valid (ka, kb) span.
+  int bestKa = -1, bestKb = -1;
+  double bestTotal = INF;
+  for (int ka = 0; ka < static_cast<int>(seq.size()); ka++) {
+    if (seq[static_cast<size_t>(ka)].path != a.path) continue;
+    double acc = 0;
+    for (int kb = ka; kb < static_cast<int>(seq.size()); kb++) {
+      if (kb > ka) acc += (kb == ka + 1 ? len(ka) - into(ka, a.mark) : len(kb - 1));
+      if (seq[static_cast<size_t>(kb)].path != b.path) continue;
+      if (ka == kb && (b.mark - a.mark) * seq[static_cast<size_t>(ka)].dir < -1.0) continue;
+      const double total = ka == kb ? std::max(0.0, into(kb, b.mark) - into(ka, a.mark)) : acc + into(kb, b.mark);
+      if (total < bestTotal) {
+        bestTotal = total;
+        bestKa = ka;
+        bestKb = kb;
+      }
+      break;
+    }
   }
+  if (bestKa < 0 || bestKb < 0) return std::nullopt;
+  const int ka = bestKa, kb = bestKb;
+  const double total = bestTotal;
   double left = std::max(0.0, std::min(1.0, frac)) * std::max(0.0, total);
   int k = ka;
   double at = into(ka, a.mark);
@@ -1111,6 +1110,7 @@ void RailTraffic::update(double dt, const RailPlayer& player, const std::vector<
         RailVehicle* v = spawnAt(d.path, d.s, d.dir, 0, random_() < doubleShare ? "double" : "single");
         if (!v) continue;
         v->trip = d.trip;
+        v->dest = d.dest;
         v->line = RailLineAt{d.line, d.k};
         v->speed = std::min({d.speed, v->consist->vmax * 0.6, tmp.cap});
         if (d.dwell && *d.dwell > 0) {
@@ -1252,6 +1252,13 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
     v.dwell -= dt;
     v.speed = 0;
     // (standing at a stop: it asks for no crossing ahead – another may go over it meanwhile)
+    v.crossingsAhead.clear();
+    place(v);
+    return;
+  }
+  // A timetable tram whose trip ended at its terminus waits calmly at the platform until replaced by the return trip or despawned out of sight.
+  if (v.retire && !v.trip.empty()) {
+    v.speed = 0;
     v.crossingsAhead.clear();
     place(v);
     return;

@@ -37,6 +37,19 @@ int main() {
   assert(list.size() == 1);
   assert(list[0].date == t.date && list[0].planned == 5200 && list[0].driven == 3417 && list[0].fresh == 2980 && !list[0].done);
   assert(list[0].line == t.line && list[0].prefs.noMotorway && !list[0].prefs.noExpress && list[0].prefs.noMain && list[0].prefs.mostly == "small");
+  assert(list[0].prefs.mode == "balanced" && !list[0].prefs.avoidDriven && list[0].uniqueStreets == 0);
+
+  // 3.0.1: non-default strategy, avoidDriven, and uniqueStreets round-trip cleanly
+  TourRecord t2 = t;
+  t2.date = "2026-12-22T12:00:00.000Z";
+  t2.prefs.mode = "explore";
+  t2.prefs.avoidDriven = true;
+  t2.uniqueStreets = 37;
+  saveTour(t2);
+  list = loadTours();
+  assert(list.size() == 2);
+  assert(list[0].date == t2.date && list[0].prefs.mode == "explore" && list[0].prefs.avoidDriven && list[0].uniqueStreets == 37);
+  assert(list[1].date == t.date && list[1].prefs.mode == "balanced" && !list[1].prefs.avoidDriven && list[1].uniqueStreets == 0);
 
   // the newest first; forty are kept
   for (int i = 0; i < 45; i++) {

@@ -37,6 +37,13 @@ TourRecord recordOf(const Json& t) {
   flag("noExpress", r.prefs.noExpress);
   flag("noMain", r.prefs.noMain);
   if (p.at("mostly").kind == Json::Kind::String) r.prefs.mostly = p.at("mostly").str;
+  if (p.at("mode").kind == Json::Kind::String) {
+    const std::string& m = p.at("mode").str;
+    if (m == "balanced" || m == "strict" || m == "explore" || m == "scenic") r.prefs.mode = m;
+  }
+  flag("avoidDriven", r.prefs.avoidDriven);
+  const Json& us = t.at("uniqueStreets");
+  if (us.kind == Json::Kind::Number && std::isfinite(us.number) && us.number > 0) r.uniqueStreets = static_cast<int>(us.number);
   return r;
 }
 
@@ -66,7 +73,19 @@ void write(JsonOut& o, const TourRecord& t) {
   o.boolean(t.prefs.noMain);
   o.key("mostly");
   o.string(t.prefs.mostly);
+  if (!t.prefs.mode.empty() && t.prefs.mode != "balanced") {
+    o.key("mode");
+    o.string(t.prefs.mode);
+  }
+  if (t.prefs.avoidDriven) {
+    o.key("avoidDriven");
+    o.boolean(true);
+  }
   o.endObject();
+  if (t.uniqueStreets > 0) {
+    o.key("uniqueStreets");
+    o.number(t.uniqueStreets);
+  }
   o.endObject();
 }
 

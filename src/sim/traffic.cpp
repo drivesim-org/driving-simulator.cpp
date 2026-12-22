@@ -302,8 +302,9 @@ void Traffic::spawn(const PlayerState& player) {
     const std::vector<TrafficCar*>* others = listOf(onLane, lane->id);
     if (someNear(others, s, 14)) continue;
     // now and then a city bus – on a street through the town, where stops are, or on the way of a line
+    // (when real bus lines + timetables are active, never spawn unscheduled ghost buses off real bus routes)
     const bool lineHere = lines != nullptr && lines->has(wayOf(*lane));
-    bool bus = (busStops != nullptr || lineHere) && rand() < busShare && (lineHere || (lane->edge->cls >= PRIMARY && lane->edge->cls <= RESIDENTIAL)) && lane->len > 30;
+    bool bus = (busStops != nullptr || lineHere) && rand() < busShare && (lineHere || (!busSchedule && lane->edge->cls >= PRIMARY && lane->edge->cls <= RESIDENTIAL)) && lane->len > 30;
     if (bus) {
       for (const TrafficCar* o : cars) {
         if (o->bus && jsHypot(o->x - tmp.x, o->z - tmp.z) < 250) {
@@ -330,8 +331,8 @@ void Traffic::spawn(const PlayerState& player) {
         if (at != lane && someNear(there, s, 22)) continue;
       }
     }
-    // (where only lines of the timetables run, no bus by chance: a car)
-    addCar(*at, s, bus && (line.has_value() || !lineHere || !busSchedule), line);
+    // (where real timetables run, only spawn ambient buses for untimed lines actually running on this lane)
+    addCar(*at, s, bus && (!busSchedule || (lineHere && line.has_value())), line);
     return;
   }
 }
@@ -418,6 +419,7 @@ void Traffic::setBusLines(BusLines* lines_) {
     if (!car->lane) continue;
     car->bus->line = pickLine(*car->lane);
     if (car->bus->line) car->next = nextFor(&*car->bus->line, *car->lane, car);
+    else if (busSchedule && car->bus->trip.empty()) retireBus(car);
   }
 }
 
@@ -552,7 +554,7 @@ std::optional<std::vector<Connector*>> Traffic::wayBack(Lane& lane, const BusOnL
   const BusLine* line = lines->lines[static_cast<size_t>(on.index)];
   std::unordered_set<int> goal;
   const int nWays = static_cast<int>(line->ways.size());
-  for (int j = on.k + 1; j < std::min(nWays, on.k + 13); j++) goal.insert(line->ways[static_cast<size_t>(j)]);
+  for (int j = on.k + 1; j < std::min(nWays, on.k + 25); j++) goal.insert(line->ways[static_cast<size_t>(j)]);
   if (line->back && on.k >= nWays - 3)
     for (int j = 0; j < std::min(static_cast<int>(line->back->ways.size()), 6); j++) goal.insert(line->back->ways[static_cast<size_t>(j)]);
   goal.erase(wayOf(lane));
@@ -738,10 +740,10 @@ void Traffic::busOnLane(TrafficCar* car, Lane& lane) {
     }
   }
   if (on.off == 0 && on.k >= nWays - 1) {
-    // the end of its line, and none goes on from here: on without a line
+    // the end of its line, and none goes on from here: on without a line (retire when timetables are active)
     bus.line = std::nullopt;
     bus.free = 0;
-    if (!bus.trip.empty()) retireBus(car);
+    if (!bus.trip.empty() || busSchedule) retireBus(car);
     return;
   }
   // off its way: on along the way back if it has one (looked for anew now and then), else it gives up after a while
@@ -752,7 +754,7 @@ void Traffic::busOnLane(TrafficCar* car, Lane& lane) {
     bus.line = std::nullopt;
     bus.free = 0;
     car->detour = std::nullopt;
-    if (!bus.trip.empty()) retireBus(car);
+    if (!bus.trip.empty() || busSchedule) retireBus(car);
   }
 }
 
@@ -767,8 +769,12 @@ std::optional<Traffic::StopAhead> Traffic::stopAhead(TrafficCar* car, Lane* lane
   if (!car->bus || car->bus->retired) return std::nullopt;
   const TrafficCar::Bus& bus = *car->bus;
   const BusOnLine* line = bus.line ? &*bus.line : nullptr;
-  // (a bus on a line calls once at a stop place, at whichever of its poles)
-  const auto skip = [&](int id) { return line ? stopPlaceOf(id) == stopPlaceOf(bus.served) : id == bus.served; };
+  // (a bus on a line calls once at a stop place, at whichever of its poles; a scheduled bus only calls at stops in its pattern)
+  const auto skip = [&](int id) {
+    if (line ? stopPlaceOf(id) == stopPlaceOf(bus.served) : id == bus.served) return true;
+    if (!bus.trip.empty() && busSchedule && !busSchedule->calls(*car, stopPlaceOf(id))) return true;
+    return false;
+  };
   const double front = car->s + car->length / 2;
   if (lane) {
     for (const BusStopOnLane& st : stopsFor(*lane, line)) {

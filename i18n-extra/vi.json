@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Chiến lược",
+  "tourModeBalanced": "Cân bằng",
+  "tourModeStrict": "Tối đa đường mới",
+  "tourModeExplore": "Khám phá khu vực mới",
+  "tourModeScenic": "Đường nhỏ ngắm cảnh",
+  "tourAvoidDriven": "Tránh các đường đã đi trước đây",
+  "tourResultRich": "{km} ({pct}% mới · {streets} tuyến đường · ~{min} phút) · {fresh} mới · {again} lặp lại",
+  "news.3_0_1.intro": "Giao thông công cộng chân thực hơn, sửa lỗi giao diện Android và nâng cấp bộ lập lộ trình qua các con đường độc nhất.",
+  "news.3_0_1.transit": "Giao thông công cộng chân thực: xe buýt theo lịch trình không còn xuất hiện trên đường không có tuyến hay dừng ở trạm không phục vụ, cập nhật biển điểm đến trực tiếp theo chặng và dừng đỗ đúng tại bến cuối; xe điện hiển thị đúng đích chuyến ngắn, xuất hiện chính xác trên ray không trùng lặp và đỗ gọn tại trạm cuối.",
+  "news.3_0_1.apk": "Hoàn thiện giao diện Android APK: sửa lỗi biểu tượng SVG và biển báo bị dẹt ngang 2:1, khôi phục biểu tượng xe điện và nút menu trên cùng bị thiếu, sửa cắt vòng tròn bản đồ nhỏ và border-radius calc(), đồng thời ẩn đèn báo không hoạt động ở chế độ cảm ứng.",
+  "news.3_0_1.tour": "Nâng cấp tìm đường độc nhất: cầu nối thông minh tới cụm đường mới, gom nhóm theo tên đường, chèn vòng rẽ đường nhánh cục bộ, tìm kiếm đa khởi điểm song song, bộ chiến lược đa dạng, tùy chọn tránh lộ trình cũ, chọn nhanh 5–60 km cùng thống kê độ mới và thời gian ước tính."
 }

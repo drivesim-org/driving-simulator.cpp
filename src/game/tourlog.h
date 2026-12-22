@@ -22,9 +22,13 @@ struct TourPrefs {
   bool noMain = false;
   /** mostly along: any streets, small houses, blocks and town centres, the open country ('any' | 'small' | 'town' | 'country') */
   std::string mostly = "any";
+  /** 3.0.1: route-finding strategy ('balanced' | 'strict' | 'explore' | 'scenic') */
+  std::string mode = "balanced";
+  /** 3.0.1: mark streets from previously saved tours as already driven so new tours explore untouched streets */
+  bool avoidDriven = false;
 };
 
-inline const TourPrefs DEFAULT_TOUR_PREFS = {.noMotorway = false, .noExpress = false, .noMain = false, .mostly = "any"};
+inline const TourPrefs DEFAULT_TOUR_PREFS = {.noMotorway = false, .noExpress = false, .noMain = false, .mostly = "any", .mode = "balanced", .avoidDriven = false};
 
 struct TourRecord {
   /** when it was driven (ISO time) */
@@ -38,6 +42,8 @@ struct TourRecord {
   /** its line (x, z, … whole metres) */
   std::vector<double> line;
   TourPrefs prefs;
+  /** 3.0.1: distinct streets covered on this tour (optional, omitted when 0 for backwards-compatible JSON) */
+  int uniqueStreets = 0;
 };
 
 /** The tours kept, the newest first. */

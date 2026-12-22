@@ -215,6 +215,8 @@ struct RailVehicle {
   double panto = 1;
   /** the trip of the timetable it runs (the schedule's own name for it), if it runs one ('' : none) */
   std::string trip;
+  /** per-trip destination headsign override from the active timetable pattern ('' : use line->to) */
+  std::string dest;
   /** its passenger doors: 0 shut … 1 open (shut if not said) – they take DOOR_TIME to open or close */
   double doors = 0;
   /** 3.0.0: which side's doors open (+1 = right side default at normal stops, -1 = left island platform, 0 = both sides) */
@@ -263,6 +265,7 @@ struct RailDue {
   int k = 0;
   double speed = 0;
   std::optional<double> dwell;
+  std::string dest;
 };
 
 /** A stop of a piece of track: the piece and the mark on it. */

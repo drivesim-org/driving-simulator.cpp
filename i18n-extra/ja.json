@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "モータースポーツ (9000 RPM)",
   "tunBumperSportRLine": "スポーツ R-Line",
   "tunBumperGtAero": "GT Aero + インタークーラー",
-  "tunBumperDriftBash": "ドリフトバッシュバー"
+  "tunBumperDriftBash": "ドリフトバッシュバー",
+  "tourMode": "戦略",
+  "tourModeBalanced": "バランス",
+  "tourModeStrict": "未走行道路を最大化",
+  "tourModeExplore": "新しいエリアを開拓",
+  "tourModeScenic": "景観の良い脇道",
+  "tourAvoidDriven": "過去に走行した道路を避ける",
+  "tourResultRich": "{km}（新規 {pct}% · {streets} 路線 · 約 {min} 分）· 新規 {fresh} · 重複 {again}",
+  "news.3_0_1.intro": "公共交通のリアリズム強化、Android UIの修正、ユニーク道路ツアープランナーの大幅強化。",
+  "news.3_0_1.transit": "リアルな公共交通：時刻表バスが路線外の道路に出現したり非停車バス停に止まったりする問題を解消し、区間ごとに行先表示をリアルタイム更新して終点で正しく待機。路面電車は区間便の実際の行先を表示し、重複なく正確な軌道位置に出現して終点で静かに停車します。",
+  "news.3_0_1.apk": "Android APK UIの改善：SVGアイコンや標識の2:1横潰れを修正し、欠落していた路面電車アイコンと上部メニューアイコンを復元。円形ミニマップのクリッピングとcalc()角丸を修正し、タッチモードでは非点灯の警告灯を非表示にしました。",
+  "news.3_0_1.tour": "ユニーク道路ルート探索の強化：未踏クラスターへの賢い接続、道路名グルーピング、局所的な脇道ループ挿入、並列マルチスタート探索、戦略プリセット、過去ツアー回避オプション、5〜60kmクイック選択、詳細な重複率・所要時間統計を追加。"
 }

@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Estratégia",
+  "tourModeBalanced": "Equilibrada",
+  "tourModeStrict": "Máx. ruas únicas",
+  "tourModeExplore": "Explorar novas zonas",
+  "tourModeScenic": "Estradas secundárias cénicas",
+  "tourAvoidDriven": "Evitar ruas já percorridas",
+  "tourResultRich": "{km} ({pct}% únicas · {streets} ruas · ~{min} min) · {fresh} novas · {again} repetidas",
+  "news.3_0_1.intro": "Realismo nos transportes públicos, correções de interface Android e um planeador melhorado de rotas por ruas únicas.",
+  "news.3_0_1.transit": "Transportes públicos realistas: os autocarros de horário deixam de aparecer fora das suas linhas ou parar em paragens não servidas, atualizam o letreiro em tempo real e aguardam corretamente nos terminais; os elétricos mostram destinos reais de trajetos curtos, surgem na posição exata sem duplicados e estacionam calmamente nos terminais.",
+  "news.3_0_1.apk": "Interface Android APK polida: corrigido o esmagamento horizontal 2:1 de ícones SVG e sinais de trânsito, restaurados os ícones em falta do elétrico e do menu superior, corrigido o recorte circular do minimapa e calc() em border-radius, e ocultados os avisos inativos no modo tátil.",
+  "news.3_0_1.tour": "Planeador melhorado de ruas únicas: ligações inteligentes a novas áreas, agrupamento por nome de rua, inserção local de desvios secundários, pesquisa paralela multi-início, estratégias de rota, opção para evitar passeios anteriores, atalhos de 5–60 km e estatísticas detalhadas."
 }

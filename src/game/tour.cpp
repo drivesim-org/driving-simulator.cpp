@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Origin: src/game/tour.ts @ v1.7.7
+// Origin: src/game/tour.ts @ v1.7.7 (upgraded in 3.0.1 with cluster-aware frontier bridges,
+// street-group novelty, smart fresh-return leg, local side-loop splicing & parallel multi-start search)
 #include "game/tour.h"
 
 #include <algorithm>
@@ -8,11 +9,13 @@
 #include <cstdint>
 #include <exception>
 #include <limits>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
 #include "core/geom.h"
 #include "core/js.h"
+#include "core/threadpool.h"
 #include "platform/plat.h"
 #include "world/lanes.h"
 #include "world/types.h"
@@ -65,17 +68,20 @@ class Generator {
 };
 
 /** small deterministic generator of numbers in 0 … 1 */
-std::function<double()> chance(double seed) {
-  uint32_t a = jsUint32(seed);
-  if (a == 0) a = 1;
-  return [a]() mutable {
+struct Rng32 {
+  uint32_t a = 1;
+  explicit Rng32(double seed) {
+    a = jsUint32(seed);
+    if (a == 0) a = 1;
+  }
+  double operator()() {
     a = a + 0x6d2b79f5u;
     uint32_t t = a;
     t = (t ^ (t >> 15)) * (t | 1u);
     t ^= t + (t ^ (t >> 7)) * (t | 61u);
     return static_cast<double>(t ^ (t >> 14)) / 4294967296.0;
-  };
-}
+  }
+};
 
 /** May a tour lead along this way? */
 bool tourable(const RouteGraph& g, size_t w) {
@@ -84,25 +90,551 @@ bool tourable(const RouteGraph& g, size_t w) {
   return g.len[w] > 0 && (g.kind[w] & (RG_NO_ENTRY | RG_ACCESS_ONLY | RG_MINOR)) == 0;
 }
 
-/** how much a walk is drawn to streets with few ways on, to staying near the start, to turning right; `depth`: how far it looks ahead */
+enum class TourStrategy : uint8_t { Balanced = 0, Strict, Explore, Scenic };
+
+TourStrategy parseStrategy(const std::string& mode) {
+  if (mode == "strict") return TourStrategy::Strict;
+  if (mode == "explore") return TourStrategy::Explore;
+  if (mode == "scenic") return TourStrategy::Scenic;
+  return TourStrategy::Balanced;
+}
+
+/** how much a walk is drawn to streets with few ways on, to staying near/far from start, turning bias, street variety, and lookahead depth */
 struct Lean {
-  double few;
-  double near;
-  double right;
-  double noise;
-  double depth;
+  double few = 0.5;
+  double near = 0.35;
+  double right = 0.05;
+  double noise = 0.02;
+  int depth = 6;
+  double streetNovelty = 0.20;
+  double turnVariety = 0.0;
 };
+
+/** Precomputed immutable graph context shared safely across parallel worker walks. */
+struct TourContext {
+  const RouteGraph* g = nullptr;
+  size_t n = 0;
+  size_t edges = 0;
+  size_t start = 0;
+  size_t goal = 0;
+  double metres = 0;
+  double sx = 0;
+  double sz = 0;
+  TourStrategy strat = TourStrategy::Balanced;
+  std::vector<uint8_t> ok;
+  std::vector<double> home;
+  std::vector<uint8_t> fresh0;
+  std::vector<float> worthOf;
+  /** street group id per edge (0..groupCount-1, or -1 if unnamed/ungrouped) */
+  std::vector<int32_t> groupOf;
+  int32_t groupCount = 0;
+
+  double len(size_t w) const { return static_cast<double>(g->len[w]); }
+  double across(size_t k) const { return static_cast<double>(g->across[k]); }
+  double worth(size_t e) const { return static_cast<double>(worthOf[e]); }
+};
+
+/** Scratch buffers kept per worker / single-threaded walk to avoid heap churn. */
+struct WalkScratch {
+  std::vector<double> dist;
+  std::vector<uint32_t> stamp;
+  std::vector<int32_t> prev;
+  std::vector<uint8_t> fresh;
+  std::vector<uint8_t> visited;
+  std::vector<uint32_t> groupSeen;
+  std::vector<size_t> touched;
+  MinHeap heap;
+  uint32_t round = 0;
+  uint32_t groupStamp = 0;
+
+  explicit WalkScratch(size_t n, size_t edges, size_t groups)
+      : dist(n), stamp(n, 0), prev(n, -1), fresh(edges), visited(edges), groupSeen(groups, 0), heap(4096) {}
+};
+
+/** Find connector index from way `u` to way `v` (non-U-turn); returns SIZE_MAX if none. */
+size_t findTurn(const RouteGraph& g, size_t u, size_t v) {
+  for (size_t k = g.first[u]; k < g.first[u + 1]; k++)
+    if (g.to[k] == v && g.turn[k] != TURN_UTURN) return k;
+  return std::numeric_limits<size_t>::max();
+}
+
+/** Recompute exact TourPlan metrics (length, fresh, again, valued, uniqueEdges, uniqueStreets, uniqueShare, estSeconds) from `ways`. */
+TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
+  TourPlan out;
+  const RouteGraph& g = *ctx.g;
+  std::vector<uint8_t> fresh = ctx.fresh0;
+  std::unordered_set<int32_t> seenGroups;
+  size_t cur = ctx.start;
+  double used = 0;
+  double gain = 0;
+  double valued = 0;
+  double estSec = 0;
+  int uniqueEdges = 0;
+  int unnamedFresh = 0;
+  for (int wi : ways) {
+    const size_t v = static_cast<size_t>(wi);
+    const size_t k = findTurn(g, cur, v);
+    const double ac = k != std::numeric_limits<size_t>::max() ? ctx.across(k) : 0.0;
+    const double lv = ctx.len(v);
+    used += ac + lv;
+    const double segSec = (v < g.secs.size() && g.secs[v] > 0.0f) ? static_cast<double>(g.secs[v]) * 1.15 : lv / 11.0;
+    estSec += segSec + ac / 8.0;
+    if (k != std::numeric_limits<size_t>::max() && g.turn[k] != TURN_STRAIGHT) estSec += 2.5;
+    const size_t e = v >> 1;
+    if (fresh[e]) {
+      gain += lv;
+      valued += lv * ctx.worth(e);
+      fresh[e] = 0;
+      uniqueEdges++;
+      const int32_t grp = ctx.groupCount > 0 ? ctx.groupOf[e] : -1;
+      if (grp >= 0) seenGroups.insert(grp);
+      else unnamedFresh++;
+    }
+    cur = v;
+  }
+  out.ways = std::move(ways);
+  out.metres = used;
+  out.fresh = gain;
+  out.again = std::max(0.0, used - gain);
+  out.valued = valued;
+  out.uniqueEdges = uniqueEdges;
+  out.uniqueStreets = static_cast<int>(seenGroups.size()) + unnamedFresh;
+  out.uniqueShare = used > 0 ? std::clamp(gain / used, 0.0, 1.0) : 0.0;
+  out.estSeconds = estSec;
+  return out;
+}
+
+/** Objective score used to compare candidate tours under the selected strategy. */
+double tourObjective(const TourPlan& p, TourStrategy strat) {
+  switch (strat) {
+    case TourStrategy::Strict:
+      return p.valued - 1.35 * p.again + p.uniqueShare * 140.0;
+    case TourStrategy::Explore:
+      return p.valued + static_cast<double>(p.uniqueStreets) * 18.0 - 0.25 * p.again;
+    case TourStrategy::Scenic:
+      return p.valued + static_cast<double>(p.uniqueStreets) * 10.0 - 0.30 * p.again;
+    case TourStrategy::Balanced:
+    default:
+      return p.valued - 0.12 * p.again;
+  }
+}
+
+bool betterPlan(const TourPlan& a, const TourPlan& b, TourStrategy strat) {
+  const double sa = tourObjective(a, strat);
+  const double sb = tourObjective(b, strat);
+  if (sa > sb + 1.0) return true;
+  if (sb > sa + 1.0) return false;
+  return a.metres < b.metres;
+}
+
+/** Quick 2-hop estimate of fresh street value accessible starting from `entry` (used by cluster-aware bridge search). */
+double quickClusterValue(const TourContext& ctx, const std::vector<uint8_t>& fresh, size_t entry, double remainAfter) {
+  const RouteGraph& g = *ctx.g;
+  double best1 = 0;
+  int deg1 = 0;
+  const size_t entryEdge = entry >> 1;
+  for (size_t k = g.first[entry]; k < g.first[entry + 1]; k++) {
+    const size_t u = g.to[k];
+    if (!ctx.ok[u] || g.turn[k] == TURN_UTURN) continue;
+    const size_t ue = u >> 1;
+    if (ue == entryEdge || !fresh[ue]) continue;
+    const double c1 = ctx.across(k) + ctx.len(u);
+    if (c1 + ctx.home[u] > remainAfter) continue;
+    deg1++;
+    double val = ctx.len(u) * ctx.worth(ue);
+    double best2 = 0;
+    for (size_t k2 = g.first[u]; k2 < g.first[u + 1]; k2++) {
+      const size_t u2 = g.to[k2];
+      if (!ctx.ok[u2] || g.turn[k2] == TURN_UTURN) continue;
+      const size_t u2e = u2 >> 1;
+      if (u2e == entryEdge || u2e == ue || !fresh[u2e]) continue;
+      const double c2 = c1 + ctx.across(k2) + ctx.len(u2);
+      if (c2 + ctx.home[u2] > remainAfter) continue;
+      best2 = std::max(best2, ctx.len(u2) * ctx.worth(u2e));
+    }
+    best1 = std::max(best1, val + best2);
+  }
+  return best1 + static_cast<double>(deg1) * 35.0;
+}
+
+/** Cluster-aware frontier bridge: evaluates up to K reachable fresh entries and picks the best value/bridge-cost trade-off. */
+std::optional<std::vector<size_t>> toBestFreshCluster(const TourContext& ctx, WalkScratch& sc, size_t from, double left) {
+  const RouteGraph& g = *ctx.g;
+  sc.round++;
+  sc.heap.clear();
+  sc.dist[from] = 0;
+  sc.stamp[from] = sc.round;
+  sc.prev[from] = -1;
+  sc.heap.push(static_cast<uint32_t>(from), 0);
+
+  constexpr int MAX_CANDS = 8;
+  size_t bestWay = std::numeric_limits<size_t>::max();
+  double bestScore = -JS_INF;
+  double firstDist = JS_INF;
+  int found = 0;
+  const double bridgeWeight = ctx.strat == TourStrategy::Strict ? 2.2 : ctx.strat == TourStrategy::Explore ? 0.9 : 1.2;
+
+  while (sc.heap.size > 0) {
+    const double key = sc.heap.topKey();
+    const size_t w = sc.heap.pop();
+    if (key > sc.dist[w]) continue;
+    if (found > 0 && key > firstDist * 2.2 + 250.0) break;
+    if (w != from && sc.fresh[w >> 1]) {
+      if (found == 0) firstDist = key;
+      const double bridgeCost = std::max(0.0, key - ctx.len(w));
+      const double ownVal = ctx.len(w) * ctx.worth(w >> 1);
+      const double clVal = quickClusterValue(ctx, sc.fresh, w, left - key);
+      const double groupBonus = (ctx.groupCount > 0 && ctx.groupOf[w >> 1] >= 0 && sc.groupSeen[static_cast<size_t>(ctx.groupOf[w >> 1])] != sc.groupStamp) ? 55.0 : 0.0;
+      const double score = (ownVal + clVal + groupBonus) / (bridgeCost * bridgeWeight + 65.0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestWay = w;
+      }
+      if (++found >= MAX_CANDS) break;
+      continue;
+    }
+    for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
+      const size_t v = g.to[k];
+      if (!ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
+      const double nd = sc.dist[w] + ctx.across(k) + ctx.len(v);
+      if (nd + ctx.home[v] > left) continue;
+      if (sc.stamp[v] != sc.round || nd < sc.dist[v]) {
+        sc.stamp[v] = sc.round;
+        sc.dist[v] = nd;
+        sc.prev[v] = static_cast<int32_t>(w);
+        sc.heap.push(static_cast<uint32_t>(v), nd);
+      }
+    }
+  }
+  if (bestWay == std::numeric_limits<size_t>::max()) return std::nullopt;
+  std::vector<size_t> path;
+  for (size_t v = bestWay; v != from; v = static_cast<size_t>(sc.prev[v])) path.push_back(v);
+  std::reverse(path.begin(), path.end());
+  return path;
+}
+
+/**
+ * Post-construction local improvement on a valid chained tour:
+ *  1. Prune zero-fresh repeated sub-loops (i -> ... -> j where ways[i] == ways[j] and no fresh edges inside).
+ *  2. Splice short unvisited side-street loops (depth 2..6) at consecutive junctions while total length <= target metres.
+ */
+TourPlan optimizeTour(const TourContext& ctx, TourPlan plan) {
+  if (plan.ways.size() < 2) return plan;
+  const RouteGraph& g = *ctx.g;
+
+  // --- Pass 1: prune redundant zero-fresh sub-loops ---
+  {
+    std::vector<uint8_t> isFreshStep(plan.ways.size(), 0);
+    std::vector<uint8_t> seen = ctx.fresh0;
+    for (size_t i = 0; i < plan.ways.size(); i++) {
+      const size_t e = static_cast<size_t>(plan.ways[i]) >> 1;
+      if (seen[e]) {
+        isFreshStep[i] = 1;
+        seen[e] = 0;
+      }
+    }
+    bool changed = true;
+    while (changed && plan.ways.size() >= 3) {
+      changed = false;
+      std::unordered_map<int, size_t> lastAt;
+      for (size_t i = 0; i < plan.ways.size(); i++) {
+        const int w = plan.ways[i];
+        auto it = lastAt.find(w);
+        if (it != lastAt.end()) {
+          const size_t a = it->second;
+          // Check if sub-loop (a+1 .. i) contains zero fresh edges and does not remove the goal end.
+          bool anyFresh = false;
+          for (size_t k = a + 1; k <= i; k++)
+            if (isFreshStep[k]) {
+              anyFresh = true;
+              break;
+            }
+          if (!anyFresh && i < plan.ways.size() - 1) {
+            plan.ways.erase(plan.ways.begin() + static_cast<long>(a + 1), plan.ways.begin() + static_cast<long>(i + 1));
+            isFreshStep.erase(isFreshStep.begin() + static_cast<long>(a + 1), isFreshStep.begin() + static_cast<long>(i + 1));
+            changed = true;
+            break;
+          }
+        }
+        lastAt[w] = i;
+      }
+    }
+    plan = evaluatePlan(ctx, std::move(plan.ways));
+  }
+
+  // --- Pass 2: splice short unvisited side-street detours when budget remains ---
+  double slack = ctx.metres - plan.metres;
+  if (slack < 40.0 || plan.ways.size() < 2) return plan;
+
+  std::vector<uint8_t> fresh = ctx.fresh0;
+  for (int wi : plan.ways) fresh[static_cast<size_t>(wi) >> 1] = 0;
+
+  constexpr int MAX_SPLICES = 14;
+  constexpr int MAX_DEPTH = 6;
+  struct Node {
+    size_t w;
+    int parent;
+    double addedLen;
+    double freshVal;
+    int depth;
+  };
+  std::vector<Node> q;
+  q.reserve(96);
+
+  int splices = 0;
+  for (size_t idx = 0; idx < plan.ways.size() && splices < MAX_SPLICES && slack >= 40.0; idx++) {
+    const size_t u = idx == 0 ? ctx.start : static_cast<size_t>(plan.ways[idx - 1]);
+    const size_t target = static_cast<size_t>(plan.ways[idx]);
+    const size_t directK = findTurn(g, u, target);
+    if (directK == std::numeric_limits<size_t>::max()) continue;
+    const double directAcross = ctx.across(directK);
+
+    // Bounded BFS from u to target through unused fresh ways (no U-turns, added distance <= slack).
+    q.clear();
+    std::unordered_set<size_t> visitedWay;
+    for (size_t k = g.first[u]; k < g.first[u + 1]; k++) {
+      const size_t v = g.to[k];
+      if (v == target || !ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
+      if (!fresh[v >> 1]) continue;
+      const double add = ctx.across(k) + ctx.len(v) - directAcross;
+      if (add > slack) continue;
+      q.push_back(Node{v, -1, add, ctx.len(v) * ctx.worth(v >> 1), 1});
+      visitedWay.insert(v);
+    }
+    int bestEnd = -1;
+    double bestGain = 20.0;
+    double bestAdd = 0.0;
+    for (size_t qi = 0; qi < q.size() && q.size() < 160; qi++) {
+      const Node cur = q[qi];
+      // Check if cur connects directly to `target` (non-U-turn).
+      const size_t toTarget = findTurn(g, cur.w, target);
+      if (toTarget != std::numeric_limits<size_t>::max()) {
+        const double totalAdd = cur.addedLen + ctx.across(toTarget);
+        if (totalAdd <= slack && cur.freshVal > bestGain) {
+          bestGain = cur.freshVal;
+          bestEnd = static_cast<int>(qi);
+          bestAdd = totalAdd;
+        }
+      }
+      if (cur.depth >= MAX_DEPTH) continue;
+      for (size_t k = g.first[cur.w]; k < g.first[cur.w + 1]; k++) {
+        const size_t v = g.to[k];
+        if (v == target || !ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
+        if (!fresh[v >> 1] || visitedWay.count(v)) continue;
+        // Avoid reusing an edge already on this candidate detour path.
+        bool edgeUsed = false;
+        for (int p = static_cast<int>(qi); p >= 0; p = q[static_cast<size_t>(p)].parent)
+          if ((q[static_cast<size_t>(p)].w >> 1) == (v >> 1)) {
+            edgeUsed = true;
+            break;
+          }
+        if (edgeUsed) continue;
+        const double add = cur.addedLen + ctx.across(k) + ctx.len(v);
+        if (add > slack) continue;
+        visitedWay.insert(v);
+        q.push_back(Node{v, static_cast<int>(qi), add, cur.freshVal + ctx.len(v) * ctx.worth(v >> 1), cur.depth + 1});
+      }
+    }
+    if (bestEnd >= 0) {
+      std::vector<int> detour;
+      for (int p = bestEnd; p >= 0; p = q[static_cast<size_t>(p)].parent) detour.push_back(static_cast<int>(q[static_cast<size_t>(p)].w));
+      std::reverse(detour.begin(), detour.end());
+      for (int dw : detour) fresh[static_cast<size_t>(dw) >> 1] = 0;
+      plan.ways.insert(plan.ways.begin() + static_cast<long>(idx), detour.begin(), detour.end());
+      slack -= bestAdd;
+      idx += detour.size();
+      splices++;
+    }
+  }
+  if (splices > 0) plan = evaluatePlan(ctx, std::move(plan.ways));
+  return plan;
+}
+
+/** Run a single deterministic candidate walk synchronously (safe to call from any worker thread). */
+TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const Lean& lean) {
+  const RouteGraph& g = *ctx.g;
+  sc.fresh = ctx.fresh0;
+  std::fill(sc.visited.begin(), sc.visited.end(), 0);
+  sc.visited[ctx.start >> 1] = 1;
+  sc.groupStamp++;
+  if (ctx.groupCount > 0 && ctx.groupOf[ctx.start >> 1] >= 0) sc.groupSeen[static_cast<size_t>(ctx.groupOf[ctx.start >> 1])] = sc.groupStamp;
+
+  std::vector<int> ways;
+  double used = 0;
+  size_t w = ctx.start;
+  sc.touched.clear();
+
+  const auto onward = [&](size_t v, double left, int depth) {
+    double got = 0;
+    size_t cur = v;
+    for (int step = 0; step < depth; step++) {
+      std::ptrdiff_t best = -1;
+      double bl = 0;
+      size_t bk = 0;
+      for (size_t k = g.first[cur]; k < g.first[cur + 1]; k++) {
+        const size_t u = g.to[k];
+        if (!ctx.ok[u] || !sc.fresh[u >> 1] || g.turn[k] == TURN_UTURN) continue;
+        const double cost = ctx.across(k) + ctx.len(u);
+        if (cost + ctx.home[u] > left) continue;
+        double val = ctx.len(u) * ctx.worth(u >> 1);
+        if (ctx.groupCount > 0) {
+          const int32_t grp = ctx.groupOf[u >> 1];
+          if (grp >= 0 && sc.groupSeen[static_cast<size_t>(grp)] != sc.groupStamp) val *= 1.15;
+        }
+        if (val > bl) {
+          bl = val;
+          best = static_cast<std::ptrdiff_t>(u);
+          bk = k;
+        }
+      }
+      if (best < 0) break;
+      got += bl;
+      left -= ctx.across(bk) + ctx.len(static_cast<size_t>(best));
+      sc.fresh[static_cast<size_t>(best) >> 1] = 0;
+      sc.touched.push_back(static_cast<size_t>(best) >> 1);
+      cur = static_cast<size_t>(best);
+    }
+    for (size_t e : sc.touched) sc.fresh[e] = 1;
+    sc.touched.clear();
+    return got;
+  };
+
+  const auto take = [&](size_t v, double cost) {
+    ways.push_back(static_cast<int>(v));
+    used += cost;
+    const size_t e = v >> 1;
+    sc.visited[e] = 1;
+    if (sc.fresh[e]) sc.fresh[e] = 0;
+    if (ctx.groupCount > 0 && ctx.groupOf[e] >= 0) sc.groupSeen[static_cast<size_t>(ctx.groupOf[e])] = sc.groupStamp;
+    w = v;
+  };
+
+  for (int guard = 0; guard < 400000; guard++) {
+    const double left = ctx.metres - used;
+    std::ptrdiff_t best = -1;
+    double bestCost = 0;
+    double bestScore = -JS_INF;
+    for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
+      const size_t v = g.to[k];
+      if (!ctx.ok[v] || !sc.fresh[v >> 1] || g.turn[k] == TURN_UTURN) continue;
+      const double cost = ctx.across(k) + ctx.len(v);
+      if (cost + ctx.home[v] > left) continue;
+      double exits = 0;
+      for (size_t k2 = g.first[v]; k2 < g.first[v + 1]; k2++)
+        if (ctx.ok[g.to[k2]] && sc.fresh[g.to[k2] >> 1] && g.turn[k2] != TURN_UTURN && (g.to[k2] >> 1) != (v >> 1)) exits++;
+      sc.fresh[v >> 1] = 0;
+      const double ahead = onward(v, left - cost, lean.depth);
+      sc.fresh[v >> 1] = 1;
+      const double far = jsHypot(static_cast<double>(g.x1[v]) - ctx.sx, static_cast<double>(g.z1[v]) - ctx.sz);
+      double score = (ctx.len(v) * ctx.worth(v >> 1) + ahead) / (cost + ahead + 1.0) + lean.few / (1.0 + exits) -
+                     (lean.near * far) / std::max(400.0, ctx.metres * 0.25) + (g.turn[k] == TURN_RIGHT ? lean.right : 0.0) + rand() * lean.noise;
+      // Street-group novelty bonus: prefer discovering a genuinely new named street over staying on segments of the same road.
+      if (ctx.groupCount > 0 && lean.streetNovelty > 0) {
+        const int32_t grp = ctx.groupOf[v >> 1];
+        if (grp >= 0 && sc.groupSeen[static_cast<size_t>(grp)] != sc.groupStamp) score += lean.streetNovelty;
+      }
+      // Strict mode avoids stepping into 0-exit bottlenecks early unless close to finishing.
+      if (ctx.strat == TourStrategy::Strict && exits == 0 && v != ctx.goal && left - cost > ctx.home[v] + 150.0) score -= 0.45;
+      // Scenic mode rewards gentle turn variety and non-arterial streets.
+      if (lean.turnVariety > 0 && g.turn[k] != TURN_STRAIGHT) score += lean.turnVariety;
+      if (score > bestScore) {
+        bestScore = score;
+        best = static_cast<std::ptrdiff_t>(v);
+        bestCost = cost;
+      }
+    }
+    if (best >= 0) {
+      take(static_cast<size_t>(best), bestCost);
+      continue;
+    }
+    const std::optional<std::vector<size_t>> path = toBestFreshCluster(ctx, sc, w, left);
+    if (path) {
+      for (size_t v : *path) {
+        const size_t k = findTurn(g, w, v);
+        const double cost = ctx.len(v) + (k != std::numeric_limits<size_t>::max() ? ctx.across(k) : 0.0);
+        take(v, cost);
+      }
+      continue;
+    }
+    break;
+  }
+
+  // --- smart return leg to goal: prefer unvisited / unrepeated ways that still fit within target length ---
+  for (int guard = 0; guard < 100000 && !(w == ctx.goal && !ways.empty() && ctx.home[w] == 0 && used > 0); guard++) {
+    if (w == ctx.goal && !ways.empty()) break;
+    const double left = ctx.metres - used;
+    std::ptrdiff_t best = -1;
+    double bestCost = 0;
+    double bestRank = JS_INF;
+    double minHome = JS_INF;
+    for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
+      const size_t v = g.to[k];
+      if (!ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
+      const double d = ctx.across(k) + ctx.len(v) + ctx.home[v];
+      if (d < minHome) minHome = d;
+    }
+    for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
+      const size_t v = g.to[k];
+      if (!ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
+      const double cost = ctx.across(k) + ctx.len(v);
+      const double totalToGoal = cost + ctx.home[v];
+      if (!std::isfinite(totalToGoal)) continue;
+      // Only take a non-shortest fresh return hop if it strictly decreases distance to goal and stays inside target budget.
+      double rank = totalToGoal;
+      if (totalToGoal <= left && ctx.home[v] < ctx.home[w] - 1.0 && totalToGoal <= minHome + 260.0) {
+        if (sc.fresh[v >> 1]) rank -= std::min(160.0, ctx.len(v) * 0.65);
+        else if (!sc.visited[v >> 1]) rank -= std::min(70.0, ctx.len(v) * 0.30);
+      }
+      if (rank < bestRank) {
+        bestRank = rank;
+        best = static_cast<std::ptrdiff_t>(v);
+        bestCost = cost;
+      }
+    }
+    if (best < 0) break;
+    take(static_cast<size_t>(best), bestCost);
+  }
+  return evaluatePlan(ctx, std::move(ways));
+}
+
+Lean makeLean(int i, Rng32& rand, TourStrategy strat) {
+  if (i == 0) {
+    switch (strat) {
+      case TourStrategy::Strict:
+        return Lean{.few = 0.75, .near = 0.25, .right = 0.04, .noise = 0.015, .depth = 8, .streetNovelty = 0.28, .turnVariety = 0.0};
+      case TourStrategy::Explore:
+        return Lean{.few = 0.35, .near = -0.25, .right = 0.02, .noise = 0.03, .depth = 7, .streetNovelty = 0.45, .turnVariety = 0.04};
+      case TourStrategy::Scenic:
+        return Lean{.few = 0.45, .near = 0.10, .right = 0.0, .noise = 0.04, .depth = 7, .streetNovelty = 0.32, .turnVariety = 0.16};
+      case TourStrategy::Balanced:
+      default:
+        return Lean{.few = 0.5, .near = 0.35, .right = 0.05, .noise = 0.02, .depth = 6, .streetNovelty = 0.20, .turnVariety = 0.0};
+    }
+  }
+  Lean l;
+  l.few = rand() * 1.25;
+  l.near = strat == TourStrategy::Explore ? (rand() * 0.9 - 0.55) : (rand() * 0.95 - (strat == TourStrategy::Scenic ? 0.25 : 0.0));
+  l.right = rand() * 0.2 - 0.05;
+  l.noise = 0.02 + rand() * 0.25;
+  l.depth = 3 + static_cast<int>(std::floor(rand() * 8));
+  l.streetNovelty = strat == TourStrategy::Explore ? (0.25 + rand() * 0.45) : (0.10 + rand() * 0.30);
+  l.turnVariety = strat == TourStrategy::Scenic ? (0.08 + rand() * 0.18) : 0.0;
+  return l;
+}
 
 /** The planning itself: it stops now and then to say how far it is (a share of 0 … 1). */
 Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int startWay, int goalWay, double metres, const TourOptions& opt) {
-  const size_t n = static_cast<size_t>(g.n);
-  const size_t start = static_cast<size_t>(startWay);
-  const size_t goal = static_cast<size_t>(goalWay);
-  // (the network keeps its metres as 32-bit numbers: reckoned with as the 64-bit numbers they are in the original)
-  const auto len = [&g](size_t w) { return static_cast<double>(g.len[w]); };
-  const auto across = [&g](size_t k) { return static_cast<double>(g.across[k]); };
-  std::vector<uint8_t> ok(n);
-  for (size_t w = 0; w < n; w++) ok[w] = tourable(g, w) && !(opt.avoid && opt.avoid(static_cast<int>(w))) ? 1 : 0;
+  TourContext ctx;
+  ctx.g = &g;
+  ctx.n = static_cast<size_t>(g.n);
+  ctx.edges = ctx.n >> 1;
+  ctx.start = static_cast<size_t>(startWay);
+  ctx.goal = static_cast<size_t>(goalWay);
+  ctx.metres = metres;
+  ctx.strat = parseStrategy(opt.mode);
+  ctx.ok.assign(ctx.n, 0);
+  for (size_t w = 0; w < ctx.n; w++) ctx.ok[w] = tourable(g, w) && !(opt.avoid && opt.avoid(static_cast<int>(w))) ? 1 : 0;
+
   // A tour may begin and end where a tour does not otherwise lead – on a car park, in a yard, on a
   // private road, in a traffic-calmed street: the ways from the start out to the streets, and from
   // the streets in to the end, may be driven (they are not what the tour is after).
@@ -113,7 +645,7 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
       const size_t w = stack.back();
       stack.pop_back();
       if (w != first && tourable(g, w)) continue;
-      if (g.len[w] > 0) ok[w] = 1;
+      if (g.len[w] > 0) ctx.ok[w] = 1;
       if (forward) {
         for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
           const size_t v = g.to[k];
@@ -133,226 +665,135 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
       }
     }
   };
-  open(start, true);
-  open(goal, false);
-  ok[goal] = g.len[goal] > 0 ? 1 : 0;
+  open(ctx.start, true);
+  open(ctx.goal, false);
+  ctx.ok[ctx.goal] = g.len[ctx.goal] > 0 ? 1 : 0;
 
   // --- how far it is from the end of each way to the end of the tour (metres, without turning round) ---
-  std::vector<double> home(n, JS_INF);
+  ctx.home.assign(ctx.n, JS_INF);
   MinHeap heap(4096);
-  home[goal] = 0;
-  heap.push(static_cast<uint32_t>(goal), 0);
+  ctx.home[ctx.goal] = 0;
+  heap.push(static_cast<uint32_t>(ctx.goal), 0);
   size_t settled = 0;
   while (heap.size > 0) {
     const double key = heap.topKey();
     const size_t w = heap.pop();
-    if (key > home[w]) continue;
-    if ((++settled & 1023) == 0) co_yield std::min(0.1, (static_cast<double>(settled) / static_cast<double>(n)) * 0.1);
+    if (key > ctx.home[w]) continue;
+    if ((++settled & 1023) == 0) co_yield std::min(0.1, (static_cast<double>(settled) / static_cast<double>(ctx.n)) * 0.1);
     for (size_t p = g.firstIn[w]; p < g.firstIn[w + 1]; p++) {
       const size_t v = g.from[p];
       const size_t k = g.inTurn[p];
-      if (g.turn[k] == TURN_UTURN || (!ok[v] && v != start)) continue;
-      const double nd = home[w] + across(k) + len(w);
-      if (nd < home[v]) {
-        home[v] = nd;
+      if (g.turn[k] == TURN_UTURN || (!ctx.ok[v] && v != ctx.start)) continue;
+      const double nd = ctx.home[w] + ctx.across(k) + ctx.len(w);
+      if (nd < ctx.home[v]) {
+        ctx.home[v] = nd;
         heap.push(static_cast<uint32_t>(v), nd);
       }
     }
   }
-  if (!std::isfinite(home[start])) co_return std::nullopt;
+  if (!std::isfinite(ctx.home[ctx.start])) co_return std::nullopt;
 
   // --- what is new: every road once, whichever way it is driven; motorways are not what a tour is for ---
-  const size_t edges = n >> 1;
-  std::vector<uint8_t> fresh0(edges);
-  /** how welcome each road is as a new street (the wishes of the driver) */
-  std::vector<float> worthOf(edges, 1.0f);
-  const auto worth = [&worthOf](size_t e) { return static_cast<double>(worthOf[e]); };
-  for (size_t e = 0; e < edges; e++) {
+  ctx.fresh0.assign(ctx.edges, 0);
+  ctx.worthOf.assign(ctx.edges, 1.0f);
+  if (opt.streetGroup) {
+    ctx.groupOf.assign(ctx.edges, -1);
+    std::unordered_map<int, int32_t> remap;
+    for (size_t e = 0; e < ctx.edges; e++) {
+      const int raw = opt.streetGroup(static_cast<int>(e));
+      if (raw >= 0) {
+        auto it = remap.find(raw);
+        if (it == remap.end()) {
+          const int32_t id = ctx.groupCount++;
+          remap.emplace(raw, id);
+          ctx.groupOf[e] = id;
+        } else {
+          ctx.groupOf[e] = it->second;
+        }
+      }
+    }
+  }
+  for (size_t e = 0; e < ctx.edges; e++) {
     const std::ptrdiff_t w = tourable(g, e * 2) ? static_cast<std::ptrdiff_t>(e * 2) : tourable(g, e * 2 + 1) ? static_cast<std::ptrdiff_t>(e * 2 + 1) : -1;
     if (w < 0 || g.cls[static_cast<size_t>(w)] <= TRUNK_LINK) continue;
     if (opt.known && opt.known(static_cast<int>(e))) continue;
-    if (opt.like) worthOf[e] = static_cast<float>(jsMax(0, opt.like(static_cast<int>(e))));
-    if (worth(e) < 0.05) continue;
-    fresh0[e] = 1;
-  }
-  fresh0[start >> 1] = 0;
-  const double sx = static_cast<double>(g.x1[start]);
-  const double sz = static_cast<double>(g.z1[start]);
-
-  // --- searching for the nearest new street from a way (metres) ---
-  std::vector<double> dist(n);
-  std::vector<uint32_t> stamp(n);
-  std::vector<int32_t> prev(n);
-  uint32_t round = 0;
-  const auto toNearestFresh = [&](size_t from, double left, const std::vector<uint8_t>& fresh) -> std::optional<std::vector<size_t>> {
-    round++;
-    heap.clear();
-    dist[from] = 0;
-    stamp[from] = round;
-    prev[from] = -1;
-    heap.push(static_cast<uint32_t>(from), 0);
-    while (heap.size > 0) {
-      const double key = heap.topKey();
-      const size_t w = heap.pop();
-      if (key > dist[w]) continue;
-      if (w != from && fresh[w >> 1]) {
-        std::vector<size_t> path;
-        for (size_t v = w; v != from; v = static_cast<size_t>(prev[v])) path.push_back(v);
-        std::reverse(path.begin(), path.end());
-        return path;
-      }
-      for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
-        const size_t v = g.to[k];
-        if (!ok[v] || g.turn[k] == TURN_UTURN) continue;
-        const double nd = dist[w] + across(k) + len(v);
-        // (only what leaves enough to get to the end from there)
-        if (nd + home[v] > left) continue;
-        if (stamp[v] != round || nd < dist[v]) {
-          stamp[v] = round;
-          dist[v] = nd;
-          prev[v] = static_cast<int32_t>(w);
-          heap.push(static_cast<uint32_t>(v), nd);
-        }
-      }
+    if (opt.like) ctx.worthOf[e] = static_cast<float>(jsMax(0, opt.like(static_cast<int>(e))));
+    if (ctx.strat == TourStrategy::Scenic) {
+      const int c = g.cls[static_cast<size_t>(w)];
+      if (c >= SECONDARY && c <= RESIDENTIAL) ctx.worthOf[e] *= 1.35f;
+      else if (c == PRIMARY || c == PRIMARY_LINK) ctx.worthOf[e] *= 0.65f;
     }
-    return std::nullopt;
-  };
+    if (ctx.worth(e) < 0.05) continue;
+    ctx.fresh0[e] = 1;
+  }
+  ctx.fresh0[ctx.start >> 1] = 0;
+  ctx.sx = static_cast<double>(g.x1[ctx.start]);
+  ctx.sz = static_cast<double>(g.z1[ctx.start]);
 
-  /** how far the planning is: the first walk is most of it, the further ones fill the time it may take */
-  double share = 0.1;
-  bool first = true;
+  const double baseSeed = opt.seed.value_or(1);
+  const double budgetMs = opt.budgetMs.value_or(350);
   const double t0 = plat::dateMs();
-  /** One walk.  `lean`: how much it is drawn to streets with few ways on, to staying near the start, to turning right; `depth`: how far it looks ahead. */
-  const auto walk = [&](const std::function<double()>& rand, Lean lean) -> Generator<double, TourPlan> {
-    std::vector<uint8_t> fresh = fresh0;
-    std::vector<int> ways;
-    double used = 0;
-    double gain = 0;
-    size_t w = start;
-    std::vector<size_t> touched;
-    /** new metres a simple walk on from way v gathers within `depth` streets (v itself not counted) */
-    const auto onward = [&](size_t v, double left, double depth) {
-      double got = 0;
-      size_t cur = v;
-      for (double step = 0; step < depth; step++) {
-        std::ptrdiff_t best = -1;
-        double bl = 0;
-        size_t bk = 0;
-        for (size_t k = g.first[cur]; k < g.first[cur + 1]; k++) {
-          const size_t u = g.to[k];
-          if (!ok[u] || !fresh[u >> 1] || g.turn[k] == TURN_UTURN) continue;
-          const double cost = across(k) + len(u);
-          if (cost + home[u] > left) continue;
-          if (len(u) * worth(u >> 1) > bl) {
-            bl = len(u) * worth(u >> 1);
-            best = static_cast<std::ptrdiff_t>(u);
-            bk = k;
-          }
-        }
-        if (best < 0) break;
-        got += bl;
-        left -= across(bk) + len(static_cast<size_t>(best));
-        fresh[static_cast<size_t>(best) >> 1] = 0;
-        touched.push_back(static_cast<size_t>(best) >> 1);
-        cur = static_cast<size_t>(best);
-      }
-      for (size_t e : touched) fresh[e] = 1;
-      touched.clear();
-      return got;
-    };
-    double valued = 0;
-    const auto take = [&](size_t v, double cost) {
-      ways.push_back(static_cast<int>(v));
-      used += cost;
-      if (fresh[v >> 1]) {
-        gain += len(v);
-        valued += len(v) * worth(v >> 1);
-        fresh[v >> 1] = 0;
-      }
-      w = v;
-    };
-    for (int guard = 0; guard < 400000; guard++) {
-      if ((guard & 15) == 0) co_yield first ? 0.1 + 0.75 * std::min(1.0, used / std::max(metres, 1.0)) : share;
-      const double left = metres - used;
-      std::ptrdiff_t best = -1;
-      double bestCost = 0;
-      double bestScore = -JS_INF;
-      for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
-        const size_t v = g.to[k];
-        if (!ok[v] || !fresh[v >> 1] || g.turn[k] == TURN_UTURN) continue;
-        const double cost = across(k) + len(v);
-        if (cost + home[v] > left) continue;
-        // how many new streets lead on from it: one that is nearly closed in is taken while we are here
-        double exits = 0;
-        for (size_t k2 = g.first[v]; k2 < g.first[v + 1]; k2++)
-          if (ok[g.to[k2]] && fresh[g.to[k2] >> 1] && g.turn[k2] != TURN_UTURN && g.to[k2] >> 1 != v >> 1) exits++;
-        fresh[v >> 1] = 0;
-        const double ahead = onward(v, left - cost, lean.depth);
-        fresh[v >> 1] = 1;
-        const double far = jsHypot(static_cast<double>(g.x1[v]) - sx, static_cast<double>(g.z1[v]) - sz);
-        const double score = (len(v) * worth(v >> 1) + ahead) / (cost + ahead + 1) + lean.few / (1 + exits) - (lean.near * far) / std::max(400.0, metres * 0.25) +
-                             (g.turn[k] == TURN_RIGHT ? lean.right : 0) + rand() * lean.noise;
-        if (score > bestScore) {
-          bestScore = score;
-          best = static_cast<std::ptrdiff_t>(v);
-          bestCost = cost;
-        }
-      }
-      if (best >= 0) {
-        take(static_cast<size_t>(best), bestCost);
-        continue;
-      }
-      const std::optional<std::vector<size_t>> path = toNearestFresh(w, left, fresh);
-      if (path) {
-        for (size_t v : *path) {
-          double cost = len(v);
-          for (size_t k = g.first[w]; k < g.first[w + 1]; k++)
-            if (g.to[k] == v) cost += across(k);
-          take(v, cost);
-        }
-        continue;
-      }
-      break;
-    }
-    // --- to the end: always downhill in the distance still to go ---
-    for (int guard = 0; guard < 100000 && !(w == goal && !ways.empty() && home[w] == 0 && used > 0); guard++) {
-      if (w == goal && !ways.empty()) break;
-      std::ptrdiff_t best = -1;
-      double bestCost = 0;
-      double bd = JS_INF;
-      for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
-        const size_t v = g.to[k];
-        if (!ok[v] || g.turn[k] == TURN_UTURN) continue;
-        const double cost = across(k) + len(v);
-        if (cost + home[v] < bd) {
-          bd = cost + home[v];
-          best = static_cast<std::ptrdiff_t>(v);
-          bestCost = cost;
-        }
-      }
-      if (best < 0) break;
-      take(static_cast<size_t>(best), bestCost);
-    }
-    co_return TourPlan{.ways = std::move(ways), .metres = used, .fresh = gain, .again = used - gain, .valued = valued};
-  };
+  const double until = t0 + budgetMs;
 
-  const std::function<double()> rand = chance(opt.seed.value_or(1));
-  const double until = plat::dateMs() + opt.budgetMs.value_or(350);
   std::optional<TourPlan> bestPlan;
-  for (int i = 0; i < 400; i++) {
-    const Lean lean = i == 0 ? Lean{0.5, 0.35, 0.05, 0.02, 6} : Lean{rand() * 1.2, rand() * 0.9, rand() * 0.2 - 0.05, 0.02 + rand() * 0.25, 2 + std::floor(rand() * 9)};
-    // (`yield* walk(rand, lean)`: what the walk says on its way is passed on)
-    Generator<double, TourPlan> steps = walk(rand, lean);
-    while (steps.next()) co_yield steps.value();
-    TourPlan plan = std::move(steps.result());
-    first = false;
-    share = std::max(share, 0.85 + 0.15 * std::min(1.0, (plat::dateMs() - t0) / std::max(opt.budgetMs.value_or(350), 1.0)));
-    // must end where it is meant to
-    if (!plan.ways.empty() && static_cast<size_t>(plan.ways.back()) != goal) continue;
-    // (the best: the most of what was wished for – new streets, and of the kind asked for)
-    if (!bestPlan || plan.valued > bestPlan->valued + 1 || (std::fabs(plan.valued - bestPlan->valued) <= 1 && plan.metres < bestPlan->metres)) bestPlan = std::move(plan);
-    if (plat::dateMs() > until) break;
+  // Walk 0 runs deterministically on the calling thread first (guarantees identical results for budgetMs == 0).
+  {
+    WalkScratch sc(ctx.n, ctx.edges, static_cast<size_t>(std::max<int32_t>(1, ctx.groupCount)));
+    Rng32 r0(baseSeed);
+    const Lean l0 = makeLean(0, r0, ctx.strat);
+    TourPlan plan = runWalkSync(ctx, sc, r0, l0);
+    if (!plan.ways.empty() && static_cast<size_t>(plan.ways.back()) == ctx.goal) {
+      plan = optimizeTour(ctx, std::move(plan));
+      bestPlan = std::move(plan);
+    }
+    co_yield 0.35;
   }
+
+  if (budgetMs > 0 && plat::dateMs() <= until) {
+    const int workers = ThreadPool::get().workers();
+    const bool usePool = workers > 0 && !ThreadPool::inWorkerThread();
+    constexpr int MAX_WALKS = 480;
+    const int batchSize = usePool ? std::min(16, std::max(2, workers * 2)) : 1;
+    WalkScratch singleScratch(usePool ? 0 : ctx.n, usePool ? 0 : ctx.edges, usePool ? 0 : static_cast<size_t>(std::max<int32_t>(1, ctx.groupCount)));
+    for (int i = 1; i < MAX_WALKS && plat::dateMs() <= until; i += batchSize) {
+      const int count = std::min(batchSize, MAX_WALKS - i);
+      std::vector<std::optional<TourPlan>> batch(static_cast<size_t>(count));
+      if (usePool && count > 1) {
+        ThreadPool::get().parallelFor(
+            static_cast<size_t>(count),
+            [&](size_t idx) {
+              const int walkIdx = i + static_cast<int>(idx);
+              WalkScratch sc(ctx.n, ctx.edges, static_cast<size_t>(std::max<int32_t>(1, ctx.groupCount)));
+              Rng32 r(baseSeed + static_cast<double>(walkIdx) * 7919.0);
+              const Lean lean = makeLean(walkIdx, r, ctx.strat);
+              TourPlan p = runWalkSync(ctx, sc, r, lean);
+              if (!p.ways.empty() && static_cast<size_t>(p.ways.back()) == ctx.goal) batch[idx] = std::move(p);
+            },
+            1);
+      } else {
+        for (int b = 0; b < count; b++) {
+          const int walkIdx = i + b;
+          Rng32 r(baseSeed + static_cast<double>(walkIdx) * 7919.0);
+          const Lean lean = makeLean(walkIdx, r, ctx.strat);
+          TourPlan p = runWalkSync(ctx, singleScratch, r, lean);
+          if (!p.ways.empty() && static_cast<size_t>(p.ways.back()) == ctx.goal) batch[static_cast<size_t>(b)] = std::move(p);
+        }
+      }
+      // Deterministic reduction in ascending walk index order; locally optimize each new champion.
+      for (int b = 0; b < count; b++) {
+        if (!batch[static_cast<size_t>(b)]) continue;
+        TourPlan& cand = *batch[static_cast<size_t>(b)];
+        if (!bestPlan || betterPlan(cand, *bestPlan, ctx.strat) ||
+            tourObjective(cand, ctx.strat) > tourObjective(*bestPlan, ctx.strat) - 120.0) {
+          TourPlan optCand = optimizeTour(ctx, std::move(cand));
+          if (!bestPlan || betterPlan(optCand, *bestPlan, ctx.strat)) bestPlan = std::move(optCand);
+        }
+      }
+      const double share = 0.35 + 0.62 * std::min(1.0, (plat::dateMs() - t0) / std::max(budgetMs, 1.0));
+      co_yield share;
+    }
+  }
+
   // (nowhere to go from the start but by turning round: no tour)
   if (bestPlan && !bestPlan->ways.empty()) co_return bestPlan;
   co_return std::nullopt;

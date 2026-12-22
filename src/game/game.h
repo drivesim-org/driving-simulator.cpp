@@ -355,6 +355,7 @@ class Game {
       int from = 0;
       double metres = 0;
       double fresh = 0;
+      int uniqueStreets = 0;
       double odo = 0;
       bool set = false;
       std::vector<float> line;

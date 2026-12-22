@@ -3382,5 +3382,16 @@
 "tunClusterMotorsport":"모터스포츠 (9000 RPM)",
 "tunBumperSportRLine":"스포츠 R-Line",
 "tunBumperGtAero":"GT Aero + 인터쿨러",
-"tunBumperDriftBash":"드리프트 배시 바"
+"tunBumperDriftBash":"드리프트 배시 바",
+"tourMode":"전략",
+"tourModeBalanced":"균형",
+"tourModeStrict":"최대 고유 도로",
+"tourModeExplore":"새 지역 탐험",
+"tourModeScenic":"풍경 좋은 이면도로",
+"tourAvoidDriven":"이전에 주행한 도로 피하기",
+"tourResultRich":"{km} ({pct}% 고유 · {streets}개 도로 · 약 {min}분) · 신규 {fresh} · 중복 {again}",
+"news.3_0_1.intro":"대중교통 현실성 개선, Android UI 수정, 업그레이드된 고유 도로 투어 플래너.",
+"news.3_0_1.transit":"현실적인 대중교통: 시간표 버스가 노선 외 도로에 생성되거나 미정차 정류장에 서지 않으며 구간별 행선지를 실시간 갱신하고 종점에서 올바르게 정차합니다. 트램은 단축 운행의 실제 행선지를 표시하고 중복 없이 정확한 선로 위치에 생성되며 종점에서 차분히 정차합니다.",
+"news.3_0_1.apk":"Android APK UI 다듬기: SVG 아이콘과 표지판의 2:1 가로 찌그러짐을 수정하고 누락된 트램·상단 메뉴 아이콘을 복구했으며, 원형 미니맵 클리핑과 calc() 모서리 반경을 수정하고 터치 모드에서 비활성 경고등을 숨겼습니다.",
+"news.3_0_1.tour":"고유 도로 경로 탐색 업그레이드: 미탐험 구역 연결 최적화, 도로명 그룹화, 국소 우회 루프 삽입, 병렬 멀티스타트 탐색, 전략 프리셋, 이전 투어 회피 옵션, 5–60km 빠른 선택 칩, 상세 고유율 및 예상 시간 통계를 제공합니다."
 }

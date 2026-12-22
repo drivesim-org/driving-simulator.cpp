@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "赛车仪表 (9000 RPM)",
   "tunBumperSportRLine": "运动 R-Line",
   "tunBumperGtAero": "GT Aero + 中冷器",
-  "tunBumperDriftBash": "漂移防撞杠"
+  "tunBumperDriftBash": "漂移防撞杠",
+  "tourMode": "策略",
+  "tourModeBalanced": "均衡",
+  "tourModeStrict": "最多不重复街道",
+  "tourModeExplore": "探索新区域",
+  "tourModeScenic": "风景支路",
+  "tourAvoidDriven": "避开曾行驶过的街道",
+  "tourResultRich": "{km}（{pct}% 不重复 · {streets} 条街道 · 约 {min} 分钟）· 新路 {fresh} · 重复 {again}",
+  "news.3_0_1.intro": "更真实的公共交通、Android 界面修复与升级版不重复街道巡游规划器。",
+  "news.3_0_1.transit": "更真实的公共交通：时刻表公交车不再出现在无公交线路的街道上，也不再停靠未服务站点，按路段实时更新目的地显示并在终点站规范停靠；有轨电车显示短途区间真实终点，按准确轨道位置无重复生成并在终点站平稳停放。",
+  "news.3_0_1.apk": "Android APK 界面优化：修复 SVG 图标与交通标志 2:1 横向压扁问题，恢复缺失的电车图标和顶部菜单按钮图标，修复圆形小地图裁剪与 calc() 圆角计算，并在触控模式下隐藏未激活状态灯。",
+  "news.3_0_1.tour": "升级版不重复街道寻路模式：簇感知前沿衔接、按路名分组去重、局部支路环线拼接、并行多起点搜索、四种策略预设、避开历史行程街道、5–60 公里快捷按钮以及详细的唯一率与预计用时统计。"
 }

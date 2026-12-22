@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 tr/min)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Stratégie",
+  "tourModeBalanced": "Équilibrée",
+  "tourModeStrict": "Max. de rues uniques",
+  "tourModeExplore": "Explorer de nouvelles zones",
+  "tourModeScenic": "Routes secondaires pittoresques",
+  "tourAvoidDriven": "Éviter les rues déjà parcourues",
+  "tourResultRich": "{km} ({pct}% uniques · {streets} rues · ~{min} min) · {fresh} nouvelles · {again} répétées",
+  "news.3_0_1.intro": "Réalisme des transports en commun, corrections d’interface sur Android et planificateur amélioré d’itinéraires à rues uniques.",
+  "news.3_0_1.transit": "Transports en commun réalistes : les bus programmés n’apparaissent plus hors de leurs lignes ni ne s’arrêtent aux arrêts non desservis, mettent à jour leur girouette en direct par tronçon et patientent correctement aux terminus ; les tramways affichent les vraies destinations partielles, apparaissent exactement sur la voie sans doublons et stationnent calmement aux terminus.",
+  "news.3_0_1.apk": "Interface Android APK peaufinée : correction de l’écrasement horizontal 2:1 des icônes SVG et panneaux, restauration des icônes de tramway et de menu supérieur, correction du découpage circulaire de la minicarte et du border-radius calc(), et masquage des voyants inactifs en mode tactile.",
+  "news.3_0_1.tour": "Planificateur d’itinéraires à rues uniques amélioré : liaisons intelligentes vers les quartiers inexplorés, regroupement par nom de rue, insertion locale de boucles secondaires, recherche parallèle multi-départs, stratégies dédiées, évitement des circuits déjà parcourus, raccourcis 5–60 km et statistiques détaillées."
 }

@@ -237,6 +237,12 @@ class BusSchedule {
     (void)car;
     return JS_INF;
   }
+  /** does this scheduled trip actually call at stop `place` (false: express / partial pattern skips it)? */
+  virtual bool calls(const TrafficCar& car, int place) {
+    (void)car;
+    (void)place;
+    return true;
+  }
 };
 
 /**
@@ -556,6 +562,9 @@ class Traffic {
 
   /** The lanes cars may appear on in the cell of the spawn grid at (x, z) – what the original hands the cyclists as `lanesAt`. */
   const std::vector<Lane*>* lanesAt(double x, double z) const;
+
+  /** Of the lanes of `lane`'s road in its direction, the one from which a bus on `on` can follow its upcoming route. */
+  Lane* busLaneFor(Lane& lane, const BusOnLine& on) { return laneFor(lane, on); }
 
  private:
   // (2.6 lane n: busLaneNow's moment, made anew once a second of the clock)

@@ -644,7 +644,8 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
     }
     // the line and its destination over the windscreen (and at the back of the last car)
     const RailLine* line = v.line && v.line->index >= 0 && v.line->index < static_cast<int>(lines.size()) ? &lines[static_cast<size_t>(v.line->index)] : nullptr;
-    const std::string text = line ? line->ref + "\n" + line->to : "";
+    const std::string& dest = !v.dest.empty() ? v.dest : (line ? line->to : std::string());
+    const std::string text = line ? line->ref + "\n" + dest : "";
     auto sh = showing_.find(v.id);
     if (sh == showing_.end() || sh->second != text) {
       showing_[v.id] = text;

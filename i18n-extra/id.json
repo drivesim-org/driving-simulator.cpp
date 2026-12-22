@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Strategi",
+  "tourModeBalanced": "Seimbang",
+  "tourModeStrict": "Jalan unik maksimal",
+  "tourModeExplore": "Jelajahi area baru",
+  "tourModeScenic": "Jalan kecil indah",
+  "tourAvoidDriven": "Hindari jalan yang pernah dilalui",
+  "tourResultRich": "{km} ({pct}% unik · {streets} jalan · ~{min} mnt) · {fresh} baru · {again} berulang",
+  "news.3_0_1.intro": "Realisme transportasi umum, perbaikan antarmuka Android, dan perencana tur jalan unik yang ditingkatkan.",
+  "news.3_0_1.transit": "Transportasi umum realistis: bus terjadwal tidak lagi muncul di jalan non-bus atau berhenti di halte yang tidak dilayani, memperbarui papan tujuan langsung per segmen, dan berhenti tepat di terminal; trem menampilkan tujuan pendek asli, muncul di posisi rel yang tepat tanpa duplikat, dan parkir tenang di terminal.",
+  "news.3_0_1.apk": "Penyempurnaan UI APK Android: memperbaiki ikon SVG dan rambu yang tertekan 2:1, mengembalikan ikon trem dan tombol menu atas yang hilang, memperbaiki kliping peta mini melingkar dan border-radius calc(), serta menyembunyikan lampu status nonaktif pada mode sentuh.",
+  "news.3_0_1.tour": "Pencari rute jalan unik yang ditingkatkan: penghubung klaster baru, pengelompokan nama jalan, penyisipan putaran jalan samping, pencarian multi-awal paralel, pilihan strategi, opsi menghindari tur sebelumnya, tombol cepat 5–60 km, serta statistik keunikan dan perkiraan waktu."
 }

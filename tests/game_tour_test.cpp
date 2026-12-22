@@ -263,6 +263,69 @@ int main() {
     assert(share(*liked) > share(*plain) + 0.4);
   }
 
+  // 3.0.1: upgraded unique-streets planner metrics, strategies, street-group novelty, and known-street avoidance
+  {
+    TownOptions opt;
+    opt.cols = 6;
+    opt.rows = 6;
+    const Town town = makeTown(opt);
+    const RouteGraph g = routeGraphOf(*town.lanes);
+    const int start = town.street(2, 2, 3, 2) * 2;
+
+    // 1. Rich plan metrics are populated and consistent
+    const std::optional<TourPlan> balanced = planTour(g, start, start, 3000, {.budgetMs = 150, .seed = 11, .mode = "balanced"});
+    assert(balanced);
+    assert(chained(g, start, balanced->ways));
+    assert(balanced->uniqueEdges > 8);
+    assert(balanced->uniqueStreets == balanced->uniqueEdges);
+    assert(balanced->uniqueShare > 0.75 && balanced->uniqueShare <= 1.0);
+    assert(balanced->estSeconds > 60.0);
+
+    // 2. Strict, explore, and scenic strategies produce valid chained high-uniqueness tours
+    for (const char* m : {"strict", "explore", "scenic"}) {
+      const std::optional<TourPlan> p = planTour(g, start, start, 2800, {.budgetMs = 150, .seed = 11, .mode = m});
+      assert(p && !p->ways.empty());
+      assert(p->ways.back() == start);
+      assert(chained(g, start, p->ways));
+      assert(p->metres <= 2800 + 1 && p->metres >= 2000);
+      assert(p->uniqueShare > 0.75);
+      assert(p->estSeconds > 60.0);
+    }
+
+    // 3. Strict mode minimizes repeats (high uniqueShare)
+    const std::optional<TourPlan> strictPlan = planTour(g, start, start, 3000, {.budgetMs = 180, .seed = 11, .mode = "strict"});
+    assert(strictPlan && strictPlan->uniqueShare >= 0.85);
+
+    // 4. Street-name grouping counts distinct named streets rather than raw edge segments
+    const auto rowColGroup = [&g](int e) -> int {
+      const double x0 = g.x0[static_cast<size_t>(e) * 2];
+      const double z0 = g.z0[static_cast<size_t>(e) * 2];
+      const double x1 = g.x1[static_cast<size_t>(e) * 2];
+      const double z1 = g.z1[static_cast<size_t>(e) * 2];
+      const bool horiz = std::fabs(x1 - x0) >= std::fabs(z1 - z0);
+      const int laneIdx = static_cast<int>(std::llround((horiz ? z0 : x0) / 100.0));
+      return horiz ? (laneIdx + 10) : (laneIdx + 100);
+    };
+    const std::optional<TourPlan> grouped = planTour(g, start, start, 3000, {.budgetMs = 150, .seed = 11, .mode = "explore", .streetGroup = rowColGroup});
+    assert(grouped && grouped->uniqueEdges > 8);
+    assert(grouped->uniqueStreets > 0 && grouped->uniqueStreets <= grouped->uniqueEdges);
+    assert(grouped->uniqueStreets < grouped->uniqueEdges);
+
+    // 5. Marking a previous tour's edges as known steers a follow-up explore tour onto untouched streets
+    std::set<int> firstEdges;
+    for (int w : balanced->ways) firstEdges.insert(w >> 1);
+    const std::optional<TourPlan> followUp = planTour(
+        g, start, start, 2600,
+        {.known = [&firstEdges](int e) { return firstEdges.count(e) > 0; }, .budgetMs = 180, .seed = 12, .mode = "explore"});
+    assert(followUp && chained(g, start, followUp->ways));
+    int untouchedCount = 0;
+    for (int w : followUp->ways) {
+      if (!firstEdges.count(w >> 1)) untouchedCount++;
+    }
+    assert(untouchedCount >= 6);
+    assert(followUp->fresh >= 600.0);
+  }
+
   std::printf("game_tour_test: ok\n");
   return 0;
 }

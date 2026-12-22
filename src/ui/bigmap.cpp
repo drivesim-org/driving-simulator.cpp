@@ -810,6 +810,17 @@ void BigMap::fillPlan() {
   // --- a tour of the streets: as long as asked for, through as many different streets as possible ---
   El tourBox = el("div", "bm-tour");
   tourBox.append(el("b", "", t("tourTitle")), el("small", "", t(!stops.empty() ? "tourHintTo" : "tourHintRound")));
+  El presets = el("div", "bm-tour-presets");
+  for (const double pk : {5.0, 15.0, 30.0, 60.0}) {
+    El chip = el("button", std::fabs(tourKm - pk) < 0.5 ? "bm-chip on" : "bm-chip", jsStr(pk) + " km");
+    chip.type("button");
+    chip.onclick([this, pk] {
+      tourKm = pk;
+      if (tour) planChanged();
+      else fillPlan();
+    });
+    presets.append(chip);
+  }
   El row = el("div", "bm-row");
   El km = el("input");
   km.type("number");
@@ -848,6 +859,28 @@ void BigMap::fillPlan() {
   wish(&TourPrefs::noMotorway, t("tourNoMotorway"));
   wish(&TourPrefs::noExpress, t("tourNoExpress"));
   wish(&TourPrefs::noMain, t("tourNoMain"));
+  wish(&TourPrefs::avoidDriven, t("tourAvoidDriven"));
+  El modeSel = el("select");
+  const std::pair<const char*, const char*> modes[4] = {
+      {"balanced", "tourModeBalanced"},
+      {"strict", "tourModeStrict"},
+      {"explore", "tourModeExplore"},
+      {"scenic", "tourModeScenic"},
+  };
+  for (const auto& [v, k] : modes) {
+    El op = el("option");
+    op.value(v);
+    op.textContent(t(k));
+    modeSel.append(op);
+  }
+  modeSel.value(prefs->mode);
+  modeSel.onchange([this, prefs, modeSel] {
+    prefs->mode = modeSel.value();
+    host.setTourPrefs(*prefs);
+  });
+  El modeLbl = el("label", "bm-check");
+  modeLbl.append(el("span", "", t("tourMode")), modeSel);
+  wishes.append(modeLbl);
   El mostly = el("select");
   const std::pair<const char*, const char*> kinds[4] = {{"any", "tourAny"}, {"small", "tourSmall"}, {"town", "tourTown"}, {"country", "tourCountry"}};
   for (const auto& [v, k] : kinds) {
@@ -864,11 +897,24 @@ void BigMap::fillPlan() {
   El ml = el("label", "bm-check");
   ml.append(el("span", "", t("tourMostly")), mostly);
   wishes.append(ml);
-  tourBox.append(wishes, row);
+  tourBox.append(wishes, presets, row);
   const auto f = [&lang](double m) { return formatUnit(m / 1000, Unit::Kilometer, lang, 1); };
   if (tour) {
     const TourPlan& tp = tour->plan;
-    tourBox.append(el("small", "bm-result", t("tourResult", {{"km", f(tp.metres)}, {"fresh", f(tp.fresh)}, {"again", f(tp.again)}})));
+    const double pct = jsRound((tp.metres > 0 ? tp.uniqueShare : 0.0) * 100.0);
+    const double mins = std::max(1.0, jsRound(tp.estSeconds / 60.0));
+    const int streets = tp.uniqueStreets > 0 ? tp.uniqueStreets : tp.uniqueEdges;
+    if (streets > 0 && tp.estSeconds > 0) {
+      tourBox.append(el("small", "bm-result",
+                        t("tourResultRich", {{"km", f(tp.metres)},
+                                             {"pct", pct},
+                                             {"streets", streets},
+                                             {"fresh", f(tp.fresh)},
+                                             {"again", f(tp.again)},
+                                             {"min", mins}})));
+    } else {
+      tourBox.append(el("small", "bm-result", t("tourResult", {{"km", f(tp.metres)}, {"fresh", f(tp.fresh)}, {"again", f(tp.again)}})));
+    }
   } else if (!tourNote.empty()) tourBox.append(el("small", "bm-result", tourNote));
   // the tours driven before, with their dates: each shown on the map at a tap
   const std::vector<TourRecord> driven = loadTours();
@@ -881,7 +927,8 @@ void BigMap::fillPlan() {
       El b = el("button", "bm-tour");
       b.type("button");
       const double d = dateOfIso(tr_.date);
-      b.textContent(dateText(d, loc) + " " + timeText(d, loc) + " · " + f(tr_.driven) + " / " + f(tr_.planned) + (tr_.done ? " ✓" : ""));
+      const std::string pctStr = tr_.planned > 0 && tr_.fresh > 0 ? (" · " + jsStr(jsRound(std::min(100.0, 100.0 * tr_.fresh / tr_.planned))) + "%") : "";
+      b.textContent(dateText(d, loc) + " " + timeText(d, loc) + " · " + f(tr_.driven) + " / " + f(tr_.planned) + pctStr + (tr_.done ? " ✓" : ""));
       const std::vector<double> line = tr_.line;
       b.onclick([this, line] {
         pastTour = std::vector<float>(line.begin(), line.end());

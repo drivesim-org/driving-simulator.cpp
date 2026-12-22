@@ -3382,5 +3382,16 @@
 "tunClusterMotorsport":"Motorsport Race (9000 ot/min)",
 "tunBumperSportRLine":"Sport R-Line",
 "tunBumperGtAero":"GT Aero + Intercooler",
-"tunBumperDriftBash":"Drift Bash Bar"
+"tunBumperDriftBash":"Drift Bash Bar",
+"tourMode":"Strategie",
+"tourModeBalanced":"Vyvážená",
+"tourModeStrict":"Max. jedinečných ulic",
+"tourModeExplore":"Objevovat nové oblasti",
+"tourModeScenic":"Malebné vedlejší silnice",
+"tourAvoidDriven":"Vyhnout se již projetým ulicím",
+"tourResultRich":"{km} ({pct}% unikátní · {streets} ulic · ~{min} min) · {fresh} nové · {again} opakované",
+"news.3_0_1.intro":"Realističtější MHD, opravy rozhraní v Android APK a vylepšený plánovač tras po jedinečných ulicích.",
+"news.3_0_1.transit":"Realističtější MHD: autobusy podle jízdního řádu se už neobjevují mimo své linky ani nezastavují na neobsluhovaných zastávkách, živě aktualizují cíl cesty a správně stojí na konečných; tramvaje zobrazují skutečné cíle zkrácených spojů, objevují se přesně na kolejích bez duplicit a klidně čekají na konečné.",
+"news.3_0_1.apk":"Opravy UI v Android APK: odstraněno vodorovné zploštění ikon SVG a dopravních značek 2:1, obnoveny chybějící ikony tramvaje a horního menu, opraveno kruhové oříznutí minimapy i výpočet calc() u zaoblení a skryty neaktivní kontrolky v dotykovém režimu.",
+"news.3_0_1.tour":"Vylepšený vyhledávač tras po jedinečných ulicích: přechody ke shlukům nových ulic, seskupování podle názvů ulic, vkládání bočních smyček, paralelní vícestartové hledání, volba strategie, vyhýbání se dříve projetým trasám, rychlé předvolby 5–60 km a detailní statistiky."
 }

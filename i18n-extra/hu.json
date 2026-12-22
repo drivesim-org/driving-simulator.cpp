@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Stratégia",
+  "tourModeBalanced": "Kiegyensúlyozott",
+  "tourModeStrict": "Max. egyedi utca",
+  "tourModeExplore": "Új területek felfedezése",
+  "tourModeScenic": "Látványos mellékutak",
+  "tourAvoidDriven": "Korábban bejárt utcák kerülése",
+  "tourResultRich": "{km} ({pct}% egyedi · {streets} utca · ~{min} perc) · {fresh} új · {again} ismételt",
+  "news.3_0_1.intro": "Valósághűbb tömegközlekedés, Android felületi javítások és továbbfejlesztett egyedi utcás túratervező.",
+  "news.3_0_1.transit": "Valósághű tömegközlekedés: a menetrend szerinti buszok már nem jelennek meg buszjárat nélküli utcákon és nem állnak meg kihagyott megállókban, élőben frissítik a célállomást és szabályosan várakoznak a végállomásokon; a villamosok valódi rövidített célokat mutatnak, pontosan a vágányra kerülnek duplikálás nélkül, és nyugodtan parkolnak a végállomáson.",
+  "news.3_0_1.apk": "Android APK felület javítások: javítva az SVG ikonok és táblák 2:1 arányú vízszintes összenyomódása, visszaállítva a hiányzó villamos- és menüikon, javítva a kerek minitérkép vágása és a calc() lekerekítés, valamint elrejtve az inaktív visszajelzők érintőmódban.",
+  "news.3_0_1.tour": "Továbbfejlesztett egyedi utcás útvonalkereső: klaszter-tudatos átvezetés, utcanév-csoportosítás, helyi mellékutcás hurkok beillesztése, párhuzamos többszörös keresés, választható stratégiák, korábbi túrák elkerülése, 5–60 km gyorsgombok és részletes statisztikák."
 }

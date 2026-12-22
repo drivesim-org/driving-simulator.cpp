@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Estrategia",
+  "tourModeBalanced": "Equilibrada",
+  "tourModeStrict": "Máx. calles únicas",
+  "tourModeExplore": "Explorar zonas nuevas",
+  "tourModeScenic": "Carreteras secundarias",
+  "tourAvoidDriven": "Evitar calles ya recorridas",
+  "tourResultRich": "{km} ({pct}% único · {streets} calles · ~{min} min) · {fresh} nuevas · {again} repetidas",
+  "news.3_0_1.intro": "Realismo del transporte público, mejoras de interfaz en Android y un planificador mejorado de rutas por calles únicas.",
+  "news.3_0_1.transit": "Transporte público realista: los autobuses programados ya no aparecen fuera de sus líneas ni paran en paradas no servidas, actualizan su letrero de destino por tramo y esperan correctamente en cabeceras; los tranvías muestran destinos reales de recorridos cortos, aparecen en la vía exacta sin duplicados y aguardan con calma en las terminales.",
+  "news.3_0_1.apk": "Mejoras de UI en Android APK: corregido el aplastamiento horizontal 2:1 de iconos SVG y señales de tráfico, restaurados los iconos faltantes de tranvía y menú superior, corregido el recorte circular del minimapa y calc() en border-radius, y ocultados los testigos inactivos en modo táctil.",
+  "news.3_0_1.tour": "Buscador mejorado de rutas por calles únicas: enlaces inteligentes hacia zonas sin recorrer, agrupación por nombre de calle, inserción local de bucles secundarios, búsqueda paralela multi-inicio, estrategias de ruta, opción para evitar recorridos anteriores, accesos rápidos de 5–60 km y estadísticas detalladas."
 }

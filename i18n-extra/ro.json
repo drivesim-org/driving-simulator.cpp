@@ -904,5 +904,16 @@
   "tunClusterMotorsport": "Motorsport Race (9000 RPM)",
   "tunBumperSportRLine": "Sport R-Line",
   "tunBumperGtAero": "GT Aero + Intercooler",
-  "tunBumperDriftBash": "Drift Bash Bar"
+  "tunBumperDriftBash": "Drift Bash Bar",
+  "tourMode": "Strategie",
+  "tourModeBalanced": "Echilibrată",
+  "tourModeStrict": "Max. străzi unice",
+  "tourModeExplore": "Explorează zone noi",
+  "tourModeScenic": "Drumuri secundare pitorești",
+  "tourAvoidDriven": "Evită străzile deja parcurse",
+  "tourResultRich": "{km} ({pct}% unice · {streets} străzi · ~{min} min) · {fresh} noi · {again} repetate",
+  "news.3_0_1.intro": "Transport public realist, remedieri pentru interfața Android și planificator îmbunătățit de trasee pe străzi unice.",
+  "news.3_0_1.transit": "Transport public realist: autobuzele programate nu mai apar pe străzi fără linie și nu opresc în stațiile nedeservite, actualizează afișajul destinației pe fiecare segment și staționează corect la capete; tramvaiele afișează destinațiile reale ale curselor scurte, apar exact pe șină fără duplicate și așteaptă liniștit la capăt.",
+  "news.3_0_1.apk": "Finisări UI Android APK: corectată turtirea orizontală 2:1 a pictogramelor SVG și indicatoarelor, restaurate pictogramele lipsă pentru tramvai și meniul de sus, corectate decuparea circulară a minihărții și border-radius calc(), iar martorii inactivi sunt ascunși în modul tactil.",
+  "news.3_0_1.tour": "Planificator îmbunătățit de rute pe străzi unice: legături inteligente către grupuri noi de străzi, grupare după numele străzii, inserare locală de bucle laterale, căutare paralelă multi-start, strategii selectabile, evitarea traseelor anterioare, scurtături 5–60 km și statistici detaliate."
 }

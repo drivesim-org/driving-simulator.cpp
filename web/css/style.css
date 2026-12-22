@@ -146,7 +146,11 @@ html, body {
 .bm-plan .bm-tour { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 .bm-plan .bm-km { display: flex; gap: 6px; align-items: center; font-size: 14px; }
 .bm-plan .bm-km input { width: 76px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; min-height: 40px; box-sizing: border-box; }
-.bm-plan .bm-result { color: var(--text); }
+.bm-plan .bm-tour-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.bm-plan .bm-chip { padding: 5px 10px; min-height: 32px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.bm-plan .bm-chip:hover { background: rgba(255, 255, 255, 0.14); }
+.bm-plan .bm-chip.on { background: rgba(77, 163, 255, 0.24); border-color: rgba(77, 163, 255, 0.72); color: #fff; font-weight: 600; }
+.bm-plan .bm-result { color: var(--text); line-height: 1.4; overflow-wrap: anywhere; }
 #ui[dir='rtl'] .bm-plan { direction: rtl; text-align: right; }
 /* a small screen: no explanation under the title, smaller tools, the panel as wide as the screen */
 @media (max-width: 640px), (max-height: 480px) {
@@ -430,9 +434,11 @@ kbd {
 .touch .gear-dn { right: calc(3vw + 62px); bottom: calc(43vh + 8px); }
 .touch .gear-up { right: 3vw; bottom: calc(43vh + 8px); }
 .touch .hb { right: calc(3vw + 124px); bottom: calc(43vh + 8px); }
-.touch .more-btn { left: 50%; top: 10px; transform: translateX(-50%); width: 64px; height: 44px; border-radius: 22px; font-size: 22px; line-height: 1; }
-/* (issue #4 item 3: the full-screen button beside the ⋯ button – a little to its left, same pill shape) */
-.touch .fs-btn { left: calc(50% + 38px); top: 10px; width: 40px; height: 34px; border-radius: 17px; font-size: 18px; line-height: 1; padding: 0; }
+.touch .more-btn { left: 50%; top: 10px; transform: translateX(-50%); width: 64px; height: 44px; border-radius: 22px; font-size: 22px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.touch .more-btn svg { display: block; width: 24px; height: 24px; }
+/* (issue #4 item 3: the full-screen button beside the more button – a little to its left, same pill shape) */
+.touch .fs-btn { left: calc(50% + 38px); top: 10px; width: 40px; height: 34px; border-radius: 17px; font-size: 18px; line-height: 1; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.touch .fs-btn svg { display: block; width: 18px; height: 18px; }
 .touch .fs-btn[hidden] { display: none; }
 .touch .more { left: 50%; top: 52px; transform: translateX(-50%); width: min(92vw, 520px); display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; padding: 10px; border-radius: 14px; background: rgba(16, 24, 32, 0.96); border: 1px solid var(--line); opacity: 1; z-index: 2; }
 .touch .more[hidden] { display: none; }
@@ -982,6 +988,7 @@ span.st-cls { cursor: default; }
   .st-mb-btn { --st-ico: 30px; }
   .st-mb-label { font-size: 13px; }
   .st-mp-btn { padding: 0 8px; font-size: 12px; }
+  .st-kinds { margin: -4px 0; padding: 4px 2px; }
   .st-kinds > :first-child { margin-inline-start: 0; }
   .st-place, .st-mode { justify-self: stretch; max-width: 170px; }
   .st-pill { height: 44px; }
@@ -1441,6 +1448,7 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
 .hud .dash .hlamp.urgent { animation: lampflash 0.55s steps(2, jump-none) infinite; }
 .hud.touchmode .dash .hlamps { gap: 3px; padding: 1px 4px; }
 .hud.touchmode .dash .hlamp { width: 20px; height: 18px; padding: 1px 2px; }
+.hud.touchmode .dash .hlamp:not(.amber):not(.red) { display: none; }
 
 /* ---------- Live 3D license plate editor modal ---------- */
 .plate-backdrop {

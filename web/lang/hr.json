@@ -3382,5 +3382,16 @@
 "tunClusterMotorsport":"Motorsport Race (9000 RPM)",
 "tunBumperSportRLine":"Sport R-Line",
 "tunBumperGtAero":"GT Aero + Intercooler",
-"tunBumperDriftBash":"Drift Bash Bar"
+"tunBumperDriftBash":"Drift Bash Bar",
+"tourMode":"Strategija",
+"tourModeBalanced":"Uravnoteženo",
+"tourModeStrict":"Maks. jedinstvenih ulica",
+"tourModeExplore":"Istraži nova područja",
+"tourModeScenic":"Slikovite sporedne ceste",
+"tourAvoidDriven":"Izbjegavaj već odvezene ulice",
+"tourResultRich":"{km} ({pct}% novo · {streets} ulica · ~{min} min) · {fresh} novih · {again} ponovljenih",
+"news.3_0_1.intro":"Realističniji javni prijevoz, ispravci Android sučelja i unaprijeđeni planer ruta po jedinstvenim ulicama.",
+"news.3_0_1.transit":"Realističan javni prijevoz: linijski autobusi više se ne pojavljuju izvan svojih linija niti staju na nepredviđenim stanicama, uživo mijenjaju odredište i pravilno čekaju na okretištima; tramvaji prikazuju stvarna odredišta skraćenih vožnji, pojavljuju se točno na tračnicama bez duplikata i mirno stoje na krajnjim stanicama.",
+"news.3_0_1.apk":"Dorađeno Android APK sučelje: ispravljeno vodoravno sabijanje 2:1 SVG ikona i prometnih znakova, vraćene nedostajuće ikone tramvaja i gornjeg izbornika, ispravljeno kružno izrezivanje minimape i calc() zaobljenja te sakrivene neaktivne lampice u dodirnom načinu.",
+"news.3_0_1.tour":"Unaprijeđeni pronalazač ruta po jedinstvenim ulicama: pametni prijelazi do neistraženih četvrti, grupiranje po imenima ulica, umetanje lokalnih sporednih petlji, paralelna pretraga s više početaka, strategije vožnje, izbjegavanje prijašnjih ruta, brzi gumbi 5–60 km i detaljna statistika."
 }

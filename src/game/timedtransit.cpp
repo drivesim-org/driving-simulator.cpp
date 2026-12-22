@@ -271,6 +271,8 @@ class TramSchedule : public RailSchedule {
       const std::vector<std::pair<int, double>>& stops = lines->lines[static_cast<size_t>(line->index)].stops;
       for (const TripState& trip : tripsAt(*tt, line->index, now, LEAD)) {
         const TimetablePattern& p = *trip.pattern;
+        // Skip trips already finished at their final terminus (they should not freshly spawn just to sit retired).
+        if (trip.standing && trip.from == static_cast<int>(p.stops.size()) - 1 && !p.post) continue;
         const auto stopAt = [&](int k) -> const std::pair<int, double>* {
           const int j = k >= 0 && k < static_cast<int>(p.lineStops.size()) ? p.lineStops[static_cast<size_t>(k)] : -1;
           return j >= 0 && j < static_cast<int>(stops.size()) ? &stops[static_cast<size_t>(j)] : nullptr;
@@ -295,6 +297,7 @@ class TramSchedule : public RailSchedule {
         due.dir = spot->dir;
         due.k = spot->k;
         due.speed = trip.standing ? 0 : 9;
+        due.dest = static_cast<size_t>(trip.from) < p.dests.size() && !p.dests[static_cast<size_t>(trip.from)].empty() ? p.dests[static_cast<size_t>(trip.from)] : p.to;
         if (trip.standing) due.dwell = trip.until - now.s;
         out.push_back(std::move(due));
       }
@@ -407,10 +410,11 @@ class TramSchedule : public RailSchedule {
     std::unordered_map<int, std::vector<std::pair<double, int>>> out;
     for (size_t k = 0; k < p.lineStops.size(); k++) {
       const int j = p.lineStops[k];
-      if (j < 0 || j >= static_cast<int>(stops.size())) return std::nullopt;
+      if (j < 0 || j >= static_cast<int>(stops.size())) continue;
       const std::pair<int, double>& st = stops[static_cast<size_t>(j)];
       out[st.first].emplace_back(st.second, static_cast<int>(k));
     }
+    if (out.empty()) return std::nullopt;
     return out;
   }
 
@@ -491,6 +495,8 @@ class TimedBuses : public BusSchedule {
       if (!tl || !line) continue;
       for (const TripState& trip : busTripsAt(*tt, static_cast<int>(li), now, LEAD)) {
         const TimetablePattern& p = *trip.pattern;
+        // Skip trips already at their final stop (nobody boards there).
+        if (trip.standing && trip.from == static_cast<int>(p.stops.size()) - 1 && !p.post) continue;
         const auto at = [](const std::vector<int>& v, int k) { return k >= 0 && k < static_cast<int>(v.size()) ? v[static_cast<size_t>(k)] : -1; };
         // (far off by its stops: not worked out further)
         const int pf = at(p.places, trip.from);
@@ -527,10 +533,13 @@ class TimedBuses : public BusSchedule {
       }
       if (n >= BUS_CAP) break;
       const BusLine& line = *lines->lines[static_cast<size_t>(f.line)];
+      const TimetablePattern& p = *f.trip.pattern;
+      const std::string to = static_cast<size_t>(f.trip.from) < p.dests.size() && !p.dests[static_cast<size_t>(f.trip.from)].empty() ? p.dests[static_cast<size_t>(f.trip.from)] : line.to;
       // Probe the exact timetable way first; if it is a short intersection link (< 12.5 m) or occupied, fall back to adjacent line ways.
       Lane* lane = nullptr;
       double along = 6.0;
       int spawnK = f.k;
+      bool standAtStop = false;
       const int nWays = static_cast<int>(line.ways.size());
       for (int off : {0, -1, 1, -2, 2}) {
         const int ck = f.k + off;
@@ -542,20 +551,31 @@ class TimedBuses : public BusSchedule {
         const LaneGraph::EdgeLanes* el = traffic.graph.edgeLanes[eid];
         const std::vector<Lane*>* lanes = el ? ((w & 1) == 0 ? &el->fwd : &el->back) : nullptr;
         Lane* cand = nullptr;
-        if (lanes) {
+        if (lanes && !lanes->empty()) {
+          cand = (*lanes)[0];
           for (Lane* l : *lanes)
             if (l->idx == 0) {
               cand = l;
               break;
             }
-          if (!cand && !lanes->empty()) cand = (*lanes)[0];
+          if (cand && lanes->size() > 1) cand = traffic.busLaneFor(*cand, BusOnLine{line.ref, to, f.line, ck, 0});
         }
         if (!cand || cand->len < 12.5) continue;
         double candAlong = 6.0;
+        bool candStand = false;
         if (off == 0) {
           projectOnPolyline(cand->edge->pl, f.x, f.z, proj_);
-          // (its front a few metres short of where the timetable has it: one standing at its stop pulls up to the pole)
-          candAlong = std::max(6.0, std::min(cand->len - 6.0, (cand->dir > 0 ? proj_.s - cand->s0 : cand->s0 - proj_.s) - 10.0));
+          const double projAlong = cand->dir > 0 ? proj_.s - cand->s0 : cand->s0 - proj_.s;
+          if (f.trip.standing && projAlong < 14.0) {
+            // Short bay / stop right near lane start: spawning 10 m back would clamp past the pole and depart early.
+            // Place the bus directly at the stop platform in standing dwell instead.
+            const double stopFront = std::clamp(projAlong + 1.5, std::min(12.0, cand->len - 0.5), cand->len - 0.5);
+            candAlong = std::clamp(stopFront - 6.0, 6.0, std::max(6.0, cand->len - 6.0));
+            candStand = true;
+          } else {
+            // (its front a few metres short of where the timetable has it: one standing at its stop pulls up to the pole)
+            candAlong = std::max(6.0, std::min(cand->len - 6.0, projAlong - 10.0));
+          }
         } else if (off < 0) {
           candAlong = std::max(6.0, cand->len - 6.5);
         } else {
@@ -569,15 +589,27 @@ class TimedBuses : public BusSchedule {
         lane = cand;
         along = candAlong;
         spawnK = ck;
+        standAtStop = candStand;
         break;
       }
       if (!lane) continue;
-      const TimetablePattern& p = *f.trip.pattern;
-      const std::string to = static_cast<size_t>(f.trip.from) < p.dests.size() && !p.dests[static_cast<size_t>(f.trip.from)].empty() ? p.dests[static_cast<size_t>(f.trip.from)] : line.to;
       TrafficCar* car = traffic.addCar(*lane, along, true, BusOnLine{line.ref, to, f.line, spawnK, 0});
       if (!car || !car->bus) continue;
       car->bus->trip = f.name;
-      if (f.trip.standing && spawnK == f.k) car->v = 0;
+      if (f.trip.standing && spawnK == f.k) {
+        car->v = 0;
+        if (standAtStop) {
+          const int fromPlace = f.trip.from >= 0 && f.trip.from < static_cast<int>(p.places.size()) ? p.places[static_cast<size_t>(f.trip.from)] : -1;
+          if (fromPlace >= 0) car->bus->served = fromPlace * 64 + 63;
+          car->bus->doors = true;
+          car->bus->dwell = std::clamp(f.trip.until - now.s, BUS_DWELL, 600.0);
+          if (TripEntry* e = book_.get(f.name, ms, [](const TimetablePattern&) { return Marks(); })) {
+            seenBy(*e, car->id, ms);
+            bind(*e);
+            e->last = f.trip.from;
+          }
+        }
+      }
       n++;
     }
   }
@@ -607,6 +639,9 @@ class TimedBuses : public BusSchedule {
     if (k < 0) return std::min(least, BUS_DWELL * 1.5);
     e->last = k;
     noteLate(*e, k, now);   // [2.2.3 issue #6 item 1]
+    // Update the bus headsign to match the timetable pattern's live destination at stop k (same as stop departure boards).
+    if (bus.line && static_cast<size_t>(k) < p.dests.size() && !p.dests[static_cast<size_t>(k)].empty())
+      bus.line->to = p.dests[static_cast<size_t>(k)];
     if (k == static_cast<int>(p.stops.size()) - 1 && !p.post) {
       // the end of its trip: everybody gets off, and it goes
       bus.retired = true;
@@ -614,6 +649,17 @@ class TimedBuses : public BusSchedule {
       return BUS_DWELL * 1.5;
     }
     return std::max(BUS_DWELL, std::min(600.0, e->t0 + p.dep[static_cast<size_t>(k)] - now));
+  }
+
+  bool calls(const TrafficCar& car, int place) override {
+    if (!car.bus || car.bus->trip.empty()) return true;
+    TripEntry* e = book_.get(car.bus->trip, h_.nowMs(), [](const TimetablePattern&) { return Marks(); });
+    if (!e || !e->pattern || e->pattern->places.empty()) return true;
+    const TimetablePattern& p = *e->pattern;
+    const int startK = e->bound ? std::max(0, e->last + 1) : std::max(0, e->from);
+    for (int k = startK; k < static_cast<int>(p.places.size()); k++)
+      if (p.places[static_cast<size_t>(k)] == place) return true;
+    return false;
   }
 
   double pace(const TrafficCar& car) override {
@@ -702,7 +748,7 @@ void resyncBuses(Traffic& traffic) {
   for (size_t i = traffic.cars.size(); i-- > 0;) {
     TrafficCar* c = traffic.cars[i];
     if (traffic.keepId != 0 && c->id == traffic.keepId) continue;
-    if (c->bus && !c->bus->trip.empty()) traffic.removeCar(c);
+    if (c->bus && (!c->bus->trip.empty() || !c->bus->line)) traffic.removeCar(c);
   }
   if (traffic.busSchedule) traffic.busSchedule->reset();
 }

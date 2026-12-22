@@ -12,6 +12,7 @@
  * (apPhaseKey, what the aeroplane's autopilot is doing – game.ts:216 –, is in game_plane.cpp)
  */
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -19,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -352,11 +354,111 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   // what the driver wishes: roads to leave out, the kind of street to look for
   const TourWishes wish = tourWishes(g);
   TourSliceOptions opt;
-  opt.budgetMs = 500;
+  opt.budgetMs = 600;
   opt.seed = seed;
   opt.progress = progress;
   opt.avoid = wish.avoid;
   opt.like = wish.like;
+  opt.mode = settings.tourPrefs.mode;
+
+  // 3.0.1: group road edges sharing the same street name so the planner favours genuinely distinct streets.
+  const size_t numEdges = static_cast<size_t>(g.n) >> 1;
+  {
+    auto groups = std::make_shared<std::vector<int>>(numEdges, -1);
+    std::unordered_map<std::string, int> byName;
+    int nextGroup = 0;
+    const Sparse<Edge>& worldEdges = app.world->edges;
+    for (size_t e = 0; e < numEdges; e++) {
+      const Edge* edge = worldEdges[static_cast<int>(e)];
+      if (!edge) continue;
+      const std::string& raw = !edge->name.empty() ? edge->name : edge->ref;
+      if (raw.empty()) continue;
+      std::string norm;
+      norm.reserve(raw.size());
+      for (unsigned char ch : raw) {
+        if (!std::isspace(ch)) norm.push_back(static_cast<char>(std::tolower(ch)));
+      }
+      if (norm.empty()) continue;
+      auto it = byName.find(norm);
+      if (it == byName.end()) {
+        byName.emplace(std::move(norm), nextGroup);
+        (*groups)[e] = nextGroup++;
+      } else {
+        (*groups)[e] = it->second;
+      }
+    }
+    if (nextGroup > 0) {
+      opt.streetGroup = [groups](int e) -> int {
+        return (e >= 0 && static_cast<size_t>(e) < groups->size()) ? (*groups)[static_cast<size_t>(e)] : -1;
+      };
+    }
+  }
+
+  // 3.0.1: when requested (or in Explore mode), mark roads covered by previously saved tours as known.
+  if (settings.tourPrefs.avoidDriven || settings.tourPrefs.mode == "explore") {
+    const std::vector<TourRecord> past = loadTours();
+    if (!past.empty()) {
+      constexpr double CELL = 16.0;
+      const auto cellKey = [](int cx, int cz) -> int64_t {
+        return (static_cast<int64_t>(cx) << 32) ^ static_cast<uint32_t>(cz);
+      };
+      std::unordered_map<int64_t, std::vector<std::pair<float, float>>> grid;
+      const auto addPt = [&](double px, double pz) {
+        const int cx = static_cast<int>(std::floor(px / CELL));
+        const int cz = static_cast<int>(std::floor(pz / CELL));
+        grid[cellKey(cx, cz)].emplace_back(static_cast<float>(px), static_cast<float>(pz));
+      };
+      for (const TourRecord& rec : past) {
+        const std::vector<double>& ln = rec.line;
+        for (size_t i = 0; i + 1 < ln.size(); i += 2) {
+          addPt(ln[i], ln[i + 1]);
+          if (i + 3 < ln.size()) {
+            const double dx = ln[i + 2] - ln[i];
+            const double dz = ln[i + 3] - ln[i + 1];
+            const double dist = std::hypot(dx, dz);
+            if (dist > CELL && dist <= 400.0) {
+              const int steps = static_cast<int>(std::ceil(dist / CELL));
+              for (int s = 1; s < steps; s++) {
+                const double t = static_cast<double>(s) / static_cast<double>(steps);
+                addPt(ln[i] + dx * t, ln[i + 1] + dz * t);
+              }
+            }
+          }
+        }
+      }
+      if (!grid.empty()) {
+        auto driven = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
+        constexpr double R2 = 14.0 * 14.0;
+        for (size_t e = 0; e < numEdges; e++) {
+          const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
+          if (w >= g.len.size() || g.len[w] <= 0) continue;
+          const double mx = (static_cast<double>(g.x0[w]) + static_cast<double>(g.x1[w])) * 0.5;
+          const double mz = (static_cast<double>(g.z0[w]) + static_cast<double>(g.z1[w])) * 0.5;
+          const int cx = static_cast<int>(std::floor(mx / CELL));
+          const int cz = static_cast<int>(std::floor(mz / CELL));
+          bool hit = false;
+          for (int dz = -1; dz <= 1 && !hit; dz++) {
+            for (int dx = -1; dx <= 1 && !hit; dx++) {
+              auto it = grid.find(cellKey(cx + dx, cz + dz));
+              if (it == grid.end()) continue;
+              for (const auto& [px, pz] : it->second) {
+                const double ddx = static_cast<double>(px) - mx;
+                const double ddz = static_cast<double>(pz) - mz;
+                if (ddx * ddx + ddz * ddz <= R2) {
+                  hit = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (hit) (*driven)[e] = 1;
+        }
+        opt.known = [driven](int e) -> bool {
+          return e >= 0 && static_cast<size_t>(e) < driven->size() && (*driven)[static_cast<size_t>(e)] != 0;
+        };
+      }
+    }
+  }
   const double startLen = static_cast<double>(g.len[static_cast<size_t>(start)]);
   // (a slice at a time: a long tour takes a while, and the map shows how far the planning is)
   for (const int goal : ends) {
@@ -378,6 +480,13 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
       turned.fresh = back->fresh;
       turned.again = back->again + startLen;
       turned.valued = back->valued;
+      turned.uniqueEdges = back->uniqueEdges;
+      turned.uniqueStreets = back->uniqueStreets;
+      turned.uniqueShare = turned.metres > 0 ? std::clamp(turned.fresh / turned.metres, 0.0, 1.0) : 0.0;
+      const double startSec = (static_cast<size_t>(start ^ 1) < g.secs.size() && g.secs[static_cast<size_t>(start ^ 1)] > 0.0f)
+                                  ? static_cast<double>(g.secs[static_cast<size_t>(start ^ 1)]) * 1.15
+                                  : startLen / 11.0;
+      turned.estSeconds = back->estSeconds + startSec;
       plan = std::move(turned);
       break;
     }
@@ -576,7 +685,7 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
   demo->rescues = 0;
   demo->rescuedAt = -100;
   demo->autoTurned = false;
-  if (tour) demo->tour = Demo::Tour{.ways = tour->plan.ways, .from = tour->from, .metres = tour->plan.metres, .fresh = tour->plan.fresh, .odo = vehicle->odometer, .set = false, .line = tour->line};
+  if (tour) demo->tour = Demo::Tour{.ways = tour->plan.ways, .from = tour->from, .metres = tour->plan.metres, .fresh = tour->plan.fresh, .uniqueStreets = tour->plan.uniqueStreets, .odo = vehicle->odometer, .set = false, .line = tour->line};
   else demo->tour = std::nullopt;
   hud->clearNotices();
 }
@@ -694,6 +803,7 @@ void Game::endDemo(const std::string& why_, const std::string& detailKey) {
       record.done = why == "arrived";
       record.line = thinLine(demo->tour->line);
       record.prefs = settings.tourPrefs;
+      record.uniqueStreets = demo->tour->uniqueStreets;
       saveTour(record);
     }
   }

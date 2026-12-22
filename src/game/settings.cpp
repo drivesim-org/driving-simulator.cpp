@@ -368,8 +368,11 @@ Settings merge(const Json& parsed) {
     take(t, "noExpress", s.tourPrefs.noExpress);
     take(t, "noMain", s.tourPrefs.noMain);
     take(t, "mostly", s.tourPrefs.mostly);
+    take(t, "mode", s.tourPrefs.mode);
+    take(t, "avoidDriven", s.tourPrefs.avoidDriven);
   }
   if (!oneOf(s.tourPrefs.mostly, {"any", "small", "town", "country"})) s.tourPrefs.mostly = "any";
+  if (!oneOf(s.tourPrefs.mode, {"balanced", "strict", "explore", "scenic"})) s.tourPrefs.mode = "balanced";
   const Json& graphics = parsed.at("graphics");
   // (stored before there was a far view: the one of the preset chosen then)
   if (truthy(graphics) && !isNumber(graphics.at("farView"))) {
@@ -565,6 +568,8 @@ std::string textOf(const Settings& s) {
   flag("noExpress", s.tourPrefs.noExpress);
   flag("noMain", s.tourPrefs.noMain);
   str("mostly", s.tourPrefs.mostly);
+  if (!s.tourPrefs.mode.empty() && s.tourPrefs.mode != "balanced") str("mode", s.tourPrefs.mode);
+  if (s.tourPrefs.avoidDriven) flag("avoidDriven", true);
   o.endObject();
   str("view", s.view);
   num("cabinOpacity", s.cabinOpacity);

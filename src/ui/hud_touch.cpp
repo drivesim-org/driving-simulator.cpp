@@ -183,13 +183,19 @@ void Hud::attachInput(Input& inputRef) {
   close.onclick([more] { more.hidden(true); });
   more.append(close);
   moreBox = more;
-  El dots = el("button", "tb more-btn", "⋯");
+  El dots = el("button", "tb more-btn");
+  dots.type("button");
+  dots.innerHTML(R"(<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5.5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18.5" cy="12" r="2" fill="currentColor"/></svg>)");
   dots.title(t("tbMore"));
+  dots.setAttribute("aria-label", t("tbMore"));
   dots.onclick([more] { more.hidden(!more.hidden()); });
-  // (full screen beside the ⋯ button (issue #4 item 3): the sheet's own one stays for the mouse and for when
+  // (full screen beside the more button (issue #4 item 3): the sheet's own one stays for the mouse and for when
   //  this is switched off; hidden unless the setting and the browser's Fullscreen API both allow it)
-  fsBtn = el("button", "tb fs-btn", "⛶");
+  fsBtn = el("button", "tb fs-btn");
+  fsBtn.type("button");
+  fsBtn.innerHTML(R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>)");
   fsBtn.title(t("view.fullscreen"));
+  fsBtn.setAttribute("aria-label", t("view.fullscreen"));
   fsBtn.onclick([this](dom::Event& e) {
     e.stopPropagation();
     if (view) run(view->toggleFullscreen);

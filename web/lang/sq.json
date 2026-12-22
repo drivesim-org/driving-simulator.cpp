@@ -3382,5 +3382,16 @@
 "tunClusterMotorsport":"Motorsport Race (9000 RPM)",
 "tunBumperSportRLine":"Sport R-Line",
 "tunBumperGtAero":"GT Aero + Intercooler",
-"tunBumperDriftBash":"Drift Bash Bar"
+"tunBumperDriftBash":"Drift Bash Bar",
+"tourMode":"Strategjia",
+"tourModeBalanced":"E balancuar",
+"tourModeStrict":"Maks. rrugë unike",
+"tourModeExplore":"Eksploro zona të reja",
+"tourModeScenic":"Rrugë dytësore piktoreske",
+"tourAvoidDriven":"Shmang rrugët e kaluara më parë",
+"tourResultRich":"{km} ({pct}% unike · {streets} rrugë · ~{min} min) · {fresh} të reja · {again} të përsëritura",
+"news.3_0_1.intro":"Transport publik më realist, rregullime të ndërfaqes Android dhe planifikues i përmirësuar i tureve me rrugë unike.",
+"news.3_0_1.transit":"Transport publik realist: autobusët me orar nuk shfaqen më jashtë linjave të tyre dhe nuk ndalojnë në stacione të pashërbyera, përditësojnë tabelën e destinacionit drejtpërdrejt dhe qëndrojnë saktë në terminale; tramvajet shfaqin destinacionet reale të linjave të shkurtra, shfaqen saktë në shina pa dublikime dhe parkojnë qetë në fundstacione.",
+"news.3_0_1.apk":"Përmirësime UI në Android APK: u rregullua shtypja horizontale 2:1 e ikonave SVG dhe tabelave të trafikut, u rikthyen ikonat e munguara të tramvajit dhe menusë lart, u rregullua prerja rrethore e minihartës dhe calc() në border-radius, dhe u fshehën llambat joaktive në modalitetin me prekje.",
+"news.3_0_1.tour":"Kërkues i përmirësuar rrugësh unike: lidhje inteligjente drejt zonave të reja, grupim sipas emrit të rrugës, futje lokale e unazave anësore, kërkim paralel me shumë nisje, strategji të zgjedhshme, shmangie e tureve të mëparshme, butona të shpejtë 5–60 km dhe statistika të detajuara."
 }
