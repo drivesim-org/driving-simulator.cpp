@@ -27,7 +27,13 @@ on_vm() {
 }
 to_vm() {
   if [ -n "$SSH_HOST" ]; then
-    scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "$1" "[$SSH_HOST]:$2"
+    local target="$SSH_HOST"
+    case "$target" in
+      *\[*\]) ;;
+      *@*:*) target="${target%%@*}@[${target#*@}]" ;;
+      *:*)   target="[$target]" ;;
+    esac
+    scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "$1" "$target:$2"
   else
     gcloud compute scp "$1" "$VM:$2" --project "$PROJECT" --zone "$ZONE" --quiet --tunnel-through-iap
   fi
