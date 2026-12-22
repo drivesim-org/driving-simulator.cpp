@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "cs",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Představujeme Progressive Engine — 1.0.0 Alpha vychází 1. ledna",
-  "summary": "Do konce prosince zbývají jen dva týdny. Engine z DriveSim se vyděluje do samostatného projektu: Progressive Engine s vydáním 1.0.0 Alpha 1. ledna a ukázkovými hrami.",
+  "title": "Progressive Engine — 0.1.0 pohání DriveSim 3.0.0; další milník (předběžně 0.2.0) vyjde 1. ledna",
+  "summary": "Jádro DriveSim už bylo odděleno do samostatného open-source projektu: Progressive Engine. Verze 0.1.0 pohání DriveSim 3.0.0 již dnes a další veřejný milník — předběžně verze 0.2.0 — míří na 1. ledna spolu s ukázkovými hrami.",
   "tags": [
     "Progressive Engine",
     "Oznámení",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "Do konce prosince zbývají už jen dva týdny — a budou to dva přelomové týdny. Během nich se jádro, které pohání DriveSim, odděluje od hry a vzniká z něj samostatný projekt."
+      "text": "Hlavní engine z DriveSim byl oficiálně vyčleněn do vlastního open-source projektu. Progressive Engine 0.1.0 je již na GitHubu a pohání DriveSim 3.0.0 ve WebAssembly, na počítačích i na Androidu."
     },
     {
       "type": "paragraph",
-      "text": "Tento projekt má nyní oficiální jméno: Progressive Engine. Najdete ho na vlastním webu progressiveengine.org a v open-source repozitářích na GitHubu github.com/progressiveengine-org."
+      "text": "Projekt má vlastní web progressiveengine.org a otevřené repozitáře na github.com/progressiveengine-org."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 1. ledna 2027",
-      "text": "Pracujeme na plné obrátky, aby byla verze Progressive Engine 1.0.0 Alpha hotová během těchto dvou týdnů. Veřejné vydání je naplánováno na 1. ledna.",
+      "title": "Progressive Engine 0.2.0 (předběžně) — 1. ledna 2027",
+      "text": "Necelých deset dní před 1. lednem pracujeme naplno na dalším veřejném vydání. Přesné číslo verze pro 1. ledna ještě není pevně dané — zatím cílíme na 0.2.0.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,27 +38,27 @@
     },
     {
       "type": "paragraph",
-      "text": "Abychom hned první den předvedli, co engine umí, vyjdou společně s 1.0.0 Alpha 1. ledna jedna nebo více ukázkových her. Představí hlavní přednosti Progressive Engine a ukážou, v čem překonává konkurenční enginy."
+      "text": "Aby bylo od prvního dne vidět, co Progressive Engine zvládne i mimo DriveSim, vyjde 1. ledna jedna nebo více samostatných ukázkových her, které předvedou silné stránky enginu."
     },
     {
       "type": "heading",
-      "text": "Stvořený pro další generaci vývoje"
+      "text": "Navržen pro novou generaci vývoje"
     },
     {
       "type": "paragraph",
-      "text": "1. leden je jen začátek. Progressive Engine bude intenzivně vyvíjen i dlouho po fázi Alpha podle jasné technické vize:"
+      "text": "1. leden je jen dalším krokem. Progressive Engine se bude dál rychle vyvíjet podle jasné technické vize:"
     },
     {
       "type": "list",
       "items": [
-        "LLM-native vývoj: architektura a dokumentace navržené pro maximální spolupráci AI kódovacích agentů a lidských vývojářů.",
-        "Špičkové fyzikální, grafické a optimalizační technologie přímo v jádru enginu.",
-        "Plně multiplatformní: Web/WebAssembly, Linux, Windows, macOS a Android."
+        "LLM-native vývoj: architektura i dokumentace navržené pro maximálně efektivní spolupráci AI agentů a lidských vývojářů.",
+        "Špičková fyzika, grafika, vícevláknové zpracování a optimalizace vestavěné přímo do jádra enginu.",
+        "Plně multiplatformní od základů: Web/WebAssembly, Linux, Windows, macOS a Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Do konce prosince zbývají dva týdny. Sledujte vydání na progressiveengine.org a repozitáře na github.com/progressiveengine-org — a poznamenejte si 1. leden do kalendáře."
+      "text": "Do 1. ledna zbývá jen něco přes týden. Sledujte cestu k 0.2.0 na progressiveengine.org, projděte si kód 0.1.0 na github.com/progressiveengine-org a poznamenejte si 1. leden."
     }
   ],
   "links": [

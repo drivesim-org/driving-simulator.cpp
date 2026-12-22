@@ -200,8 +200,8 @@ Task<void> updateBringsThePiecesInPortions() {
   l.added = [&addedCalls](const WorldChange&) { addedCalls++; };
   map.listen(l);
   map.update(12000, 2000, 0);
-  // (nothing has arrived yet: the answers come with the next turn of the loop – and no more than three pieces are on their way at a time)
-  assert(map.world.allEdges.size() == 0 && files->asked == 3 && !map.ready(12000, 2000) && map.progress(12000, 2000) == 0);
+  // (nothing has arrived yet: the answers come with the next turn of the loop – and no more than four pieces are on their way at a time)
+  assert(map.world.allEdges.size() == 0 && files->asked == 4 && !map.ready(12000, 2000) && map.progress(12000, 2000) == 0);
   int frames = 0;
   while (!map.ready(12000, 2000) && frames < 2000) {
     co_await plat::sleep(0);

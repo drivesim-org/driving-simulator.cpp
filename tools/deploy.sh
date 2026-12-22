@@ -15,8 +15,23 @@ REPO="${FS_REPO:-drivesim-org/driving-simulator.cpp}"
 PROJECT="${FS_GCP_PROJECT:-project-74234dd4-fca1-4743-ab0}"
 ZONE="${FS_GCP_ZONE:-us-central1-b}"
 VM="${FS_GCP_VM:-instance-20260330-175230}"
+SSH_HOST="${FS_SSH_HOST:-}"
+SSH_KEY="${FS_SSH_KEY:-$HOME/.ssh/google_compute_engine}"
 ROOT=/var/www/drivesim
-on_vm() { gcloud compute ssh "$VM" --project "$PROJECT" --zone "$ZONE" --quiet --tunnel-through-iap --command "$1"; }
+on_vm() {
+  if [ -n "$SSH_HOST" ]; then
+    ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "$SSH_HOST" "$1"
+  else
+    gcloud compute ssh "$VM" --project "$PROJECT" --zone "$ZONE" --quiet --tunnel-through-iap --command "$1"
+  fi
+}
+to_vm() {
+  if [ -n "$SSH_HOST" ]; then
+    scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "$1" "[$SSH_HOST]:$2"
+  else
+    gcloud compute scp "$1" "$VM:$2" --project "$PROJECT" --zone "$ZONE" --quiet --tunnel-through-iap
+  fi
+}
 
 if [ "${1:-}" = "--back" ]; then
   on_vm "set -e; test -d $ROOT.before; sudo mv $ROOT $ROOT.next && sudo mv $ROOT.before $ROOT && sudo mv $ROOT.next $ROOT.before; grep -o 'fahrsim-version\" content=\"[^\"]*' $ROOT/index.html || true"
@@ -37,14 +52,18 @@ test -s "$work/site/fahrsim.wasm"
 # the server lets browsers keep the program for a week and the page's files for an hour: each version asks for its
 # own addresses (?v=<commit>), so nobody runs a new page with an old program
 v=${sha:0:12}
-sed -i "s|src=\"fahrsim.js\"|src=\"fahrsim.js?v=$v\"|; s|\(href=\"css/[a-z]*\.css\)\"|\1?v=$v\"|" "$work/site/index.html"
-sed -i "s|var f=\"fahrsim.wasm\"|var f=\"fahrsim.wasm?v=$v\"|" "$work/site/fahrsim.js"
-grep -q "fahrsim.js?v=$v" "$work/site/index.html"
-grep -q "fahrsim.wasm?v=$v" "$work/site/fahrsim.js"
+sed -i \
+  -e "s|src=\"fahrsim\.js\"|src=\"fahrsim.js?v=$v\"|" \
+  -e "s|s\.src = 'fahrsim\.js'|s.src = 'fahrsim.js?v=$v'|" \
+  -e "s|\(href=\"css/[a-z0-9-]*\.css\)\"|\1?v=$v\"|g" \
+  "$work/site/index.html"
+sed -i "s|var f=\"fahrsim\.wasm\"|var f=\"fahrsim.wasm?v=$v\"|" "$work/site/fahrsim.js"
+grep -q "fahrsim\.js?v=$v" "$work/site/index.html"
+grep -q "fahrsim\.wasm?v=$v" "$work/site/fahrsim.js"
 echo "$tag $sha (run $run)" > "$work/site/version.txt"
 tar -C "$work/site" -czf "$work/site.tgz" .
 echo "$tag: $(du -sh "$work/site" | cut -f1) unpacked, $(du -h "$work/site.tgz" | cut -f1) to send"
-gcloud compute scp "$work/site.tgz" "$VM:/tmp/drivesim-site.tgz" --project "$PROJECT" --zone "$ZONE" --quiet --tunnel-through-iap
+to_vm "$work/site.tgz" "/tmp/drivesim-site.tgz"
 on_vm "set -e; owner=\$(stat -c %U:%G $ROOT); sudo rm -rf $ROOT.next; sudo mkdir $ROOT.next; sudo tar -xzf /tmp/drivesim-site.tgz -C $ROOT.next; rm /tmp/drivesim-site.tgz; sudo chown -R \$owner $ROOT.next; sudo chmod -R u=rwX,go=rX $ROOT.next; test -s $ROOT.next/fahrsim.wasm; cat $ROOT.next/version.txt; df -h / | tail -1"
 if [ "$stage" = "--stage" ]; then echo "staged at $ROOT.next – not live"; exit 0; fi
 on_vm "set -e; sudo rm -rf $ROOT.before; sudo mv $ROOT $ROOT.before; sudo mv $ROOT.next $ROOT"

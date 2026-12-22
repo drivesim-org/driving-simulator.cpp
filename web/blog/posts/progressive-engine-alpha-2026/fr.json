@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "fr",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Présentation de Progressive Engine — la 1.0.0 Alpha arrive le 1er janvier",
-  "summary": "Il ne reste que deux semaines avant la fin décembre. Le moteur de DriveSim est extrait dans son propre projet autonome : Progressive Engine, dont la 1.0.0 Alpha sortira le 1er janvier avec des jeux de démonstration.",
+  "title": "Progressive Engine — la 0.1.0 propulse DriveSim 3.0.0 ; prochain jalon (provisoirement 0.2.0) le 1er janvier",
+  "summary": "Le moteur de DriveSim a été extrait dans son propre projet open source : Progressive Engine. La version 0.1.0 fait déjà tourner DriveSim 3.0.0 aujourd’hui, et le prochain jalon public — provisoirement la version 0.2.0 — est prévu pour le 1er janvier avec des jeux de démonstration.",
   "tags": [
     "Progressive Engine",
     "Annonce",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "Il ne reste que deux semaines avant la fin du mois de décembre — et ces deux semaines seront décisives. Durant cette période, le moteur qui anime DriveSim est extrait du jeu pour devenir un projet autonome à part entière."
+      "text": "Le cœur moteur de DriveSim a officiellement été extrait en un projet open source autonome. Progressive Engine 0.1.0 est déjà en ligne sur GitHub et propulse DriveSim 3.0.0 sur WebAssembly, ordinateur et Android."
     },
     {
       "type": "paragraph",
-      "text": "Ce projet porte désormais un nom officiel : Progressive Engine. Il dispose de son site dédié sur progressiveengine.org et de son propre dépôt open source sur GitHub à l’adresse github.com/progressiveengine-org."
+      "text": "Le projet dispose de son propre site à progressiveengine.org et de ses dépôts open source sur GitHub à github.com/progressiveengine-org."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 1er janvier 2027",
-      "text": "Nous travaillons d’arrache-pied pour que Progressive Engine 1.0.0 Alpha soit prêt dans ces deux semaines, avec une sortie publique fixée au 1er janvier.",
+      "title": "Progressive Engine 0.2.0 (provisoire) — 1er janvier 2027",
+      "text": "À un peu plus d’une semaine du 1er janvier, nous travaillons à plein régime sur la prochaine version publique. Le numéro de version définitif du 1er janvier n’est pas encore figé — pour l’instant nous visons la 0.2.0.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,7 +38,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Pour montrer dès le premier jour ce dont le moteur est capable, un ou plusieurs jeux de démonstration seront lancés en même temps que la version 1.0.0 Alpha le 1er janvier. Ces titres vitrines mettront en avant ses atouts majeurs et montreront concrètement là où Progressive Engine dépasse les moteurs concurrents."
+      "text": "Pour prouver ce que Progressive Engine sait faire au-delà de DriveSim dès le premier jour, un ou plusieurs jeux de démonstration autonomes sortiront le 1er janvier afin de mettre en valeur ses atouts face aux moteurs concurrents."
     },
     {
       "type": "heading",
@@ -46,19 +46,19 @@
     },
     {
       "type": "paragraph",
-      "text": "Le 1er janvier n’est qu’un début. Progressive Engine continuera d’être activement développé bien au-delà de l’Alpha, porté par une vision technique claire :"
+      "text": "Le 1er janvier n’est qu’une étape. Progressive Engine poursuivra son évolution rapide autour d’une vision technique claire :"
     },
     {
       "type": "list",
       "items": [
-        "Développement LLM-native : une architecture et une documentation pensées pour que les agents de codage IA et les développeurs humains collaborent à pleine puissance.",
-        "Technologies de pointe en physique, graphismes et optimisation intégrées au cœur du moteur.",
-        "Entièrement multiplateforme : Web/WebAssembly, Linux, Windows, macOS et Android."
+        "Développement LLM-native : conçu et documenté pour que les agents de code IA et les développeurs travaillent ensemble avec un maximum d’efficacité.",
+        "Technologies de physique, de rendu, de multithreading et d’optimisation de premier ordre intégrées au cœur du moteur.",
+        "Entièrement multiplateforme dès la conception : Web/WebAssembly, Linux, Windows, macOS et Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Deux semaines nous séparent de la fin décembre. Suivez le lancement sur progressiveengine.org et découvrez les dépôts sur github.com/progressiveengine-org — et réservez le 1er janvier dans votre agenda."
+      "text": "Plus qu’une petite semaine avant le 1er janvier. Suivez la route vers la 0.2.0 sur progressiveengine.org, explorez le code 0.1.0 sur github.com/progressiveengine-org et notez le 1er janvier dans votre agenda."
     }
   ],
   "links": [

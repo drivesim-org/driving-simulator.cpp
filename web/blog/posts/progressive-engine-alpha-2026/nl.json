@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "nl",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Introductie van Progressive Engine — 1.0.0 Alpha verschijnt op 1 januari",
-  "summary": "Er zijn nog maar twee weken tot het einde van december. De engine van DriveSim wordt uitgewerkt tot een eigen zelfstandig project: Progressive Engine, met 1.0.0 Alpha op 1 januari en demonstratiespellen.",
+  "title": "Progressive Engine — 0.1.0 drijft DriveSim 3.0.0 aan; volgende mijlpaal (voorlopig 0.2.0) op 1 januari",
+  "summary": "De kernengine van DriveSim is afgesplitst in een zelfstandig open-sourceproject: Progressive Engine. Versie 0.1.0 draait vandaag al onder DriveSim 3.0.0 en de volgende publieke mijlpaal — voorlopig versie 0.2.0 — staat gepland voor 1 januari met demonstratiespellen.",
   "tags": [
     "Progressive Engine",
     "Aankondiging",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "Er zijn nog maar twee weken tot het einde van december — en die twee weken worden bepalend. In deze periode wordt de engine achter DriveSim uit het spel gehaald en omgebouwd tot een zelfstandig project."
+      "text": "De engine van DriveSim is officieel ondergebracht in een eigen open-sourceproject. Progressive Engine 0.1.0 staat al op GitHub en drijft DriveSim 3.0.0 aan op WebAssembly, desktop en Android."
     },
     {
       "type": "paragraph",
-      "text": "Dat project heeft nu een officiële naam: Progressive Engine. Het heeft een eigen website op progressiveengine.org en een eigen opensource-thuis op GitHub op github.com/progressiveengine-org."
+      "text": "Het project heeft een eigen website op progressiveengine.org en open-sourcerepositories op github.com/progressiveengine-org."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 1 januari 2027",
-      "text": "We werken op volle kracht om Progressive Engine 1.0.0 Alpha binnen deze twee weken klaar te hebben, met de openbare release op 1 januari.",
+      "title": "Progressive Engine 0.2.0 (voorlopig) — 1 januari 2027",
+      "text": "Met nog ruim een week tot 1 januari werken we op volle toeren aan de volgende publieke release. Het definitieve versienummer voor 1 januari ligt nog niet vast — voorlopig mikken we op 0.2.0.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,7 +38,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Om vanaf dag één te laten zien wat de engine al kan, verschijnen samen met de 1.0.0 Alpha-release op 1 januari een of meer demonstratiespellen. Deze showcasegames benadrukken de kernsterktes en laten concreet zien waar Progressive Engine concurrerende engines overtreft."
+      "text": "Om direct te laten zien wat Progressive Engine buiten DriveSim aankan, verschijnen op 1 januari een of meerdere op zichzelf staande demonstratiespellen die de sterke punten van de engine tonen."
     },
     {
       "type": "heading",
@@ -46,19 +46,19 @@
     },
     {
       "type": "paragraph",
-      "text": "1 januari is pas het begin. Progressive Engine wordt ruim voorbij de Alpha-fase actief doorontwikkeld, met een heldere technische visie:"
+      "text": "1 januari is slechts de volgende stap. Progressive Engine blijft zich snel ontwikkelen vanuit een heldere technische visie:"
     },
     {
       "type": "list",
       "items": [
-        "LLM-native ontwikkeling: architectuur en documentatie ontworpen zodat AI-codeeragenten en menselijke ontwikkelaars optimaal samenwerken.",
-        "Toonaangevende fysica-, grafische en optimalisatietechnologieën rechtstreeks in de enginekern.",
-        "Volledig platformonafhankelijk: Web/WebAssembly, Linux, Windows, macOS en Android."
+        "LLM-native ontwikkeling: opgezet en gedocumenteerd zodat AI-codeeragenten en menselijke ontwikkelaars optimaal kunnen samenwerken.",
+        "Eersteklas fysica, graphics, multithreading en optimalisaties rechtstreeks in de kern van de engine.",
+        "Van de grond af volledig cross-platform: Web/WebAssembly, Linux, Windows, macOS en Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Nog twee weken tot eind december. Volg de release op progressiveengine.org en bekijk de repositories op github.com/progressiveengine-org — en zet 1 januari in je agenda."
+      "text": "Nog ruim een week tot 1 januari. Volg de weg naar 0.2.0 op progressiveengine.org, bekijk de 0.1.0-broncode op github.com/progressiveengine-org en zet 1 januari in je agenda."
     }
   ],
   "links": [

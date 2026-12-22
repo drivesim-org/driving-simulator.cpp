@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "zh",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "隆重推出 Progressive Engine — 1.0.0 Alpha 将于 1 月 1 日发布",
-  "summary": "距离十二月底只剩最后两周。DriveSim 的引擎正在被抽离为独立项目：Progressive Engine，将于 1 月 1 日携 1.0.0 Alpha 版本及演示游戏一同发布。",
+  "title": "Progressive Engine — 0.1.0 已驱动 DriveSim 3.0.0，下一里程碑（暂定 0.2.0）将于 1 月 1 日发布",
+  "summary": "DriveSim 的核心引擎已抽离为独立的开源项目 Progressive Engine。0.1.0 版本今日已正式驱动 DriveSim 3.0.0，下一个公开里程碑（暂定 0.2.0）计划于 1 月 1 日携演示游戏一同亮相。",
   "tags": [
     "Progressive Engine",
     "公告",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "距离十二月底仅剩最后两周——而这两周将意义非凡。在这两周内，驱动 DriveSim 的核心引擎正在从游戏中被抽离出来，打造为一个完全独立的项目。"
+      "text": "DriveSim 的核心引擎已正式独立为开源项目。Progressive Engine 0.1.0 现已上线 GitHub，并在 WebAssembly、桌面端与 Android 上为 DriveSim 3.0.0 提供动力。"
     },
     {
       "type": "paragraph",
-      "text": "该项目现已拥有正式名称：Progressive Engine。它拥有专属官网 progressiveengine.org，以及位于 github.com/progressiveengine-org 的 GitHub 开源组织主页。"
+      "text": "该项目拥有专属网站 progressiveengine.org，并在 github.com/progressiveengine-org 托管全部开源代码仓库。"
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 2027 年 1 月 1 日",
-      "text": "我们正全力以赴确保 Progressive Engine 1.0.0 Alpha 在这两周内准备就绪，并于 1 月 1 日正式公开发布。",
+      "title": "Progressive Engine 0.2.0（暂定）— 2027 年 1 月 1 日",
+      "text": "距离 1 月 1 日仅剩一周多时间，我们正全力推进下一个公开版本。由于迭代迅速，1 月 1 日的最终版本号尚未完全敲定——目前暂定目标为 0.2.0。",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,27 +38,27 @@
     },
     {
       "type": "paragraph",
-      "text": "为了在发布首日就证明这款引擎已经具备的实力，1 月 1 日与 1.0.0 Alpha 同步推出的还有一款或多款演示游戏。这些展示作品将全面检验并展现 Progressive Engine 的核心优势，并明确展示它在哪些方面超越了竞品引擎。"
+      "text": "为了在第一时间展示 Progressive Engine 在 DriveSim 之外的实力，1 月 1 日还将同步推出一款或多款独立演示游戏，直观呈现其相较同类引擎的核心优势。"
     },
     {
       "type": "heading",
-      "text": "为下一代开发而生"
+      "text": "面向下一代游戏开发而打造"
     },
     {
       "type": "paragraph",
-      "text": "1 月 1 日只是起点。Progressive Engine 在 Alpha 阶段之后仍将持续积极迭代，围绕清晰的技术愿景不断进化："
+      "text": "1 月 1 日只是下一个起点。Progressive Engine 将围绕清晰的技术愿景持续高速演进："
     },
     {
       "type": "list",
       "items": [
-        "LLM 原生开发（LLM-native development）：架构与文档专为 AI 编程智能体与人类开发者高效协同而设计。",
-        "内置业界顶尖的物理、图形渲染与优化技术。",
-        "真正全平台支持：Web/WebAssembly、Linux、Windows、macOS 与 Android。"
+        "LLM-native 开发：专为 AI 编程代理与人类开发者高效协作而设计的架构与文档。",
+        "直接内置于引擎核心的一流物理、图形、多线程与性能优化技术。",
+        "从底层原生支持全跨平台：Web/WebAssembly、Linux、Windows、macOS 与 Android。"
       ]
     },
     {
       "type": "paragraph",
-      "text": "距离年底只有两周时间。欢迎前往 progressiveengine.org 关注发布动态，访问 github.com/progressiveengine-org 浏览开源仓库，并在日历上标记 1 月 1 日。"
+      "text": "距离 1 月 1 日只剩一周多时间。欢迎前往 progressiveengine.org 关注 0.2.0 进展，在 github.com/progressiveengine-org 探索 0.1.0 源码，并把 1 月 1 日记在日历上。"
     }
   ],
   "links": [

@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "ro",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Prezentăm Progressive Engine — 1.0.0 Alpha apare pe 1 ianuarie",
-  "summary": "Mai sunt doar două săptămâni până la finalul lunii decembrie. Motorul din DriveSim este extras într-un proiect independent: Progressive Engine, lansat în 1.0.0 Alpha pe 1 ianuarie alături de jocuri demonstrative.",
+  "title": "Progressive Engine — 0.1.0 rulează deja în DriveSim 3.0.0; următorul prag (provizoriu 0.2.0) vine pe 1 ianuarie",
+  "summary": "Motorul DriveSim a fost extras într-un proiect open-source independent: Progressive Engine. Versiunea 0.1.0 alimentează deja DriveSim 3.0.0 astăzi, iar următorul reper public — provizoriu versiunea 0.2.0 — este planificat pentru 1 ianuarie alături de jocuri demonstrative.",
   "tags": [
     "Progressive Engine",
     "Anunț",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "Mai sunt doar două săptămâni până la finalul lunii decembrie — și vor fi două săptămâni hotărâtoare. În acest interval, motorul care alimentează DriveSim este extras din joc pentru a deveni un proiect autonom."
+      "text": "Nucleul DriveSim a fost separat oficial într-un proiect open-source de sine stătător. Progressive Engine 0.1.0 este deja publicat pe GitHub și susține DriveSim 3.0.0 pe WebAssembly, desktop și Android."
     },
     {
       "type": "paragraph",
-      "text": "Proiectul are acum un nume oficial: Progressive Engine. Are propriul site la progressiveengine.org și propria casă open-source pe GitHub la github.com/progressiveengine-org."
+      "text": "Proiectul are propriul site la progressiveengine.org și repozitorii open-source la github.com/progressiveengine-org."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 1 ianuarie 2027",
-      "text": "Lucrăm la capacitate maximă pentru ca Progressive Engine 1.0.0 Alpha să fie gata în aceste două săptămâni, cu lansarea publică stabilită pe 1 ianuarie.",
+      "title": "Progressive Engine 0.2.0 (provizoriu) — 1 ianuarie 2027",
+      "text": "Cu puțin peste o săptămână rămasă până pe 1 ianuarie, lucrăm intens la următoarea versiune publică. Numărul exact al versiunii pentru 1 ianuarie nu este încă bătut în cuie — deocamdată țintim 0.2.0.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,7 +38,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Pentru a arăta încă din prima zi ce poate face motorul, unul sau mai multe jocuri demonstrative vor fi lansate odată cu versiunea 1.0.0 Alpha pe 1 ianuarie. Aceste titluri pun în valoare punctele forte majore ale Progressive Engine și arată concret unde depășește motoarele concurente."
+      "text": "Pentru a demonstra din prima zi ce poate Progressive Engine dincolo de DriveSim, unul sau mai multe jocuri demonstrative independente vor fi lansate pe 1 ianuarie, evidențiind avantajele motorului."
     },
     {
       "type": "heading",
@@ -46,19 +46,19 @@
     },
     {
       "type": "paragraph",
-      "text": "1 ianuarie este doar începutul. Progressive Engine va continua să fie dezvoltat activ mult după etapa Alpha, urmând o viziune tehnică clară:"
+      "text": "1 ianuarie este doar următorul pas. Progressive Engine va continua să evolueze rapid după o viziune tehnică clară:"
     },
     {
       "type": "list",
       "items": [
-        "Dezvoltare LLM-native: arhitectură și documentație gândite pentru ca agenții de programare AI și dezvoltatorii umani să conlucreze la eficiență maximă.",
-        "Tehnologii de vârf în fizică, grafică și optimizare integrate direct în nucleul motorului.",
-        "Complet multiplatformă: Web/WebAssembly, Linux, Windows, macOS și Android."
+        "Dezvoltare LLM-native: arhitectură și documentație gândite pentru colaborarea eficientă dintre agenții AI și dezvoltatori.",
+        "Fizică, grafică, multithreading și optimizări de top integrate direct în nucleul motorului.",
+        "Complet multiplatformă de la bază: Web/WebAssembly, Linux, Windows, macOS și Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Au rămas două săptămâni până la finalul lui decembrie. Urmărește lansarea pe progressiveengine.org și explorează depozitele pe github.com/progressiveengine-org — și notează 1 ianuarie în calendar."
+      "text": "Mai este puțin peste o săptămână până pe 1 ianuarie. Urmărește drumul spre 0.2.0 pe progressiveengine.org, explorează codul 0.1.0 pe github.com/progressiveengine-org și notează data de 1 ianuarie."
     }
   ],
   "links": [

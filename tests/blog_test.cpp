@@ -96,7 +96,7 @@ void testDynamicFetchAndLanguageFallback() {
   assert(idx.has_value());
   assert(idx->posts.size() >= 2);
   assert(idx->posts[0].slug == SLUG);
-  assert(idx->posts[0].date == "2026-12-14");
+  assert(idx->posts[0].date == "2026-12-22");
   assert(idx->posts[0].languages.size() == 28);
   assert(idx->posts[1].slug == MULTIPLAYER_SLUG);
   assert(idx->posts[1].date == "2026-12-15");
@@ -240,7 +240,8 @@ void testReaderDomAndLinks() {
 
   const std::string artText = dn::text(panel);
   assert(artText.find("Progressive Engine") != std::string::npos);
-  assert(artText.find("1.0.0 Alpha") != std::string::npos);
+  assert(artText.find("0.2.0") != std::string::npos);
+  assert(artText.find("0.1.0") != std::string::npos);
   assert(artText.find("January 1") != std::string::npos);
   assert(artText.find("LLM-native") != std::string::npos);
   assert(artText.find("Web/WebAssembly") != std::string::npos);
@@ -328,7 +329,7 @@ void testReaderDomAndLinks() {
   El deCard = panel.querySelector(".blog-card");
   assert(deCard && deCard.hasClass("unread"));
   const std::string deListText = dn::text(deCard);
-  assert(deListText.find("offiziell vorgestellt") != std::string::npos);
+  assert(deListText.find("0.2.0") != std::string::npos);
 
   // Language picker in list view switches to French
   El sel = panel.querySelector("select.blog-lang");
@@ -383,7 +384,7 @@ void testAllLanguagesHaveValidLocalizedPost() {
   assert(parseBlogIndex(readFile("web/blog/index.json"), "en", blogIndex));
   assert(blogIndex.posts.size() >= 2);
   assert(blogIndex.posts[0].slug == SLUG);
-  assert(blogIndex.posts[0].date == "2026-12-14");
+  assert(blogIndex.posts[0].date == "2026-12-22");
   assert(blogIndex.posts[0].languages.size() == langs.size());
   assert(blogIndex.posts[1].slug == MULTIPLAYER_SLUG);
   assert(blogIndex.posts[1].date == "2026-12-15");
@@ -429,7 +430,8 @@ void testAllLanguagesHaveValidLocalizedPost() {
         assert(all.find("Progressive Engine") != std::string::npos);
         assert(all.find("progressiveengine.org") != std::string::npos);
         assert(all.find("github.com/progressiveengine-org") != std::string::npos);
-        assert(all.find("1.0.0 Alpha") != std::string::npos);
+        assert(all.find("0.1.0") != std::string::npos);
+        assert(all.find("0.2.0") != std::string::npos);
       } else if (meta.slug == MULTIPLAYER_SLUG) {
         // Multiplayer guide must cover drivesim.org, guest invite links, 3D sync, map, emotes, and racing
         assert(hasDriveSim);

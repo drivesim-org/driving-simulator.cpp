@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "hr",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Predstavljamo Progressive Engine — 1.0.0 Alpha izlazi 1. siječnja",
-  "summary": "Do kraja prosinca preostala su samo dva tjedna. Motor iz DriveSima izdvaja se u vlastiti samostalni projekt: Progressive Engine, čije izdanje 1.0.0 Alpha stiže 1. siječnja uz pokazne igre.",
+  "title": "Progressive Engine — 0.1.0 pokreće DriveSim 3.0.0; sljedeća prekretnica (zasad 0.2.0) stiže 1. siječnja",
+  "summary": "Jezgra DriveSima već je izdvojena u samostalni open-source projekt: Progressive Engine. Verzija 0.1.0 već danas pokreće DriveSim 3.0.0, a sljedeće javno izdanje — zasad verzija 0.2.0 — planirano je za 1. siječnja uz pokazne igre.",
   "tags": [
     "Progressive Engine",
     "Najava",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "Do kraja prosinca preostala su samo dva tjedna — i to će biti presudna dva tjedna. Tijekom njih motor koji pokreće DriveSim izdvaja se iz igre i oblikuje u samostalan projekt."
+      "text": "Glavni pokretač DriveSima službeno je izdvojen u samostalni projekt otvorenog koda. Progressive Engine 0.1.0 već je na GitHubu i pokreće DriveSim 3.0.0 na WebAssemblyju, računalima i Androidu."
     },
     {
       "type": "paragraph",
-      "text": "Taj projekt sada ima službeno ime: Progressive Engine. Ima vlastito web sjedište na progressiveengine.org i vlastiti open-source dom na GitHubu na github.com/progressiveengine-org."
+      "text": "Projekt ima vlastitu web-stranicu na progressiveengine.org i otvorene repozitorije na github.com/progressiveengine-org."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 1. siječnja 2027.",
-      "text": "Radimo punom parom kako bi Progressive Engine 1.0.0 Alpha bio spreman u ova dva tjedna, s javnim izdanjem zakazanim za 1. siječnja.",
+      "title": "Progressive Engine 0.2.0 (okvirno) — 1. siječnja 2027.",
+      "text": "Nešto više od tjedan dana prije 1. siječnja radimo punom parom na sljedećem javnom izdanju. Točan broj verzije za 1. siječnja još nije konačan — zasad ciljamo na 0.2.0.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,27 +38,27 @@
     },
     {
       "type": "paragraph",
-      "text": "Kako bi se već prvog dana pokazalo što motor može, uz izdanje 1.0.0 Alpha 1. siječnja izlazi jedna ili više pokaznih igara. One ističu glavne prednosti Progressive Enginea i pokazuju gdje nadmašuje konkurentske motore."
+      "text": "Kako bismo odmah pokazali što Progressive Engine može i izvan DriveSima, 1. siječnja izaći će jedna ili više samostalnih pokaznih igara koje ističu njegove ključne prednosti."
     },
     {
       "type": "heading",
-      "text": "Stvoren za novu generaciju razvoja"
+      "text": "Izgrađen za novu generaciju razvoja"
     },
     {
       "type": "paragraph",
-      "text": "1. siječnja samo je početak. Progressive Engine nastavit će se aktivno razvijati daleko nakon Alpha faze, prema jasnoj tehničkoj viziji:"
+      "text": "1. siječnja samo je sljedeći korak. Progressive Engine nastavit će se ubrzano razvijati uz jasnu tehničku viziju:"
     },
     {
       "type": "list",
       "items": [
-        "LLM-native razvoj: arhitektura i dokumentacija osmišljeni za najbolju suradnju AI agenata za kodiranje i ljudskih programera.",
-        "Vrhunske tehnologije fizike, grafike i optimizacije ugrađene izravno u jezgru motora.",
-        "Potpuno višeplatformski: Web/WebAssembly, Linux, Windows, macOS i Android."
+        "LLM-native razvoj: arhitektura i dokumentacija osmišljene kako bi AI agenti i ljudski programeri surađivali maksimalno učinkovito.",
+        "Vrhunska fizika, grafika, višenitnost i optimizacija ugrađene izravno u jezgru motora.",
+        "Potpuno višeplatformski iz temelja: Web/WebAssembly, Linux, Windows, macOS i Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Preostala su dva tjedna do kraja prosinca. Pratite lansiranje na progressiveengine.org i pogledajte repozitorije na github.com/progressiveengine-org — i zapišite 1. siječnja u kalendar."
+      "text": "Do 1. siječnja ostalo je tek nešto više od tjedan dana. Pratite put prema 0.2.0 na progressiveengine.org, istražite kod 0.1.0 na github.com/progressiveengine-org i zabilježite 1. siječnja."
     }
   ],
   "links": [

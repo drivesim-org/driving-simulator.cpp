@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "ko",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Progressive Engine 공개 — 1.0.0 Alpha, 1월 1일 출시",
-  "summary": "12월 말까지 단 2주가 남았습니다. DriveSim의 엔진이 독립 프로젝트 Progressive Engine으로 분리되어 1월 1일 1.0.0 Alpha와 데모 게임을 선보입니다.",
+  "title": "Progressive Engine — 0.1.0이 DriveSim 3.0.0을 구동 중이며 다음 마일스톤(잠정 0.2.0)은 1월 1일 예정",
+  "summary": "DriveSim의 핵심 엔진이 독립 오픈소스 프로젝트 Progressive Engine으로 분리되었습니다. 버전 0.1.0은 오늘 이미 DriveSim 3.0.0을 구동하고 있으며, 다음 공개 마일스톤(잠정 0.2.0)은 데모 게임과 함께 1월 1일 출시를 목표로 합니다.",
   "tags": [
     "Progressive Engine",
     "발표",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "12월 말까지 이제 단 2주가 남았습니다. 그리고 이 2주는 결정적인 전환점이 될 것입니다. 이 기간 동안 DriveSim을 구동하는 핵심 엔진이 게임에서 분리되어 독립적인 프로젝트로 재탄생합니다."
+      "text": "DriveSim의 핵심 엔진이 공식적으로 독립 오픈소스 프로젝트로 분리되었습니다. Progressive Engine 0.1.0은 이미 GitHub에 공개되어 WebAssembly, 데스크톱, Android에서 DriveSim 3.0.0을 구동하고 있습니다."
     },
     {
       "type": "paragraph",
-      "text": "이 프로젝트의 공식 이름은 Progressive Engine입니다. 전용 웹사이트 progressiveengine.org와 GitHub 오픈소스 조직 github.com/progressiveengine-org를 운영합니다."
+      "text": "전용 웹사이트 progressiveengine.org와 오픈소스 저장소 github.com/progressiveengine-org에서 프로젝트를 확인할 수 있습니다."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 2027년 1월 1일",
-      "text": "이번 2주 안에 Progressive Engine 1.0.0 Alpha를 완성하기 위해 최선을 다하고 있으며, 1월 1일 공개 출시를 목표로 하고 있습니다.",
+      "title": "Progressive Engine 0.2.0(잠정) — 2027년 1월 1일",
+      "text": "1월 1일까지 일주일 남짓 남은 지금, 다음 공개 릴리스를 향해 전속력으로 개발 중입니다. 빠른 개발 속도 때문에 1월 1일의 최종 버전 번호는 아직 확정하지 않았으며 현재는 0.2.0을 목표로 하고 있습니다.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,27 +38,27 @@
     },
     {
       "type": "paragraph",
-      "text": "첫날부터 엔진의 역량을 입증하기 위해 1월 1일 1.0.0 Alpha 출시와 함께 한 개 이상의 시연 게임이 공개됩니다. 이 쇼케이스 게임들은 Progressive Engine의 핵심 강점을 보여주고, 경쟁 엔진보다 어느 부분에서 앞서는지 구체적으로 증명합니다."
+      "text": "DriveSim 너머에서 Progressive Engine이 보여 줄 역량을 첫날부터 증명하기 위해 1월 1일 릴리스와 함께 하나 이상의 독립 데모 게임도 공개될 예정입니다."
     },
     {
       "type": "heading",
-      "text": "차세대 개발을 위해 설계"
+      "text": "차세대 개발 방식을 위한 설계"
     },
     {
       "type": "paragraph",
-      "text": "1월 1일은 시작일 뿐입니다. Progressive Engine은 Alpha 단계 이후에도 명확한 기술 비전 아래 지속적으로 활발히 개발됩니다:"
+      "text": "1월 1일은 다음 단계일 뿐입니다. Progressive Engine은 명확한 기술 비전을 바탕으로 계속 빠르게 진화합니다."
     },
     {
       "type": "list",
       "items": [
-        "LLM-native 개발: AI 코딩 에이전트와 인간 개발자가 최고의 효율로 협업할 수 있도록 설계된 아키텍처와 문서.",
-        "엔진 코어에 직접 통합된 최고 수준의 물리, 그래픽, 최적화 기술.",
-        "완전한 크로스 플랫폼 지원: Web/WebAssembly, Linux, Windows, macOS, Android."
+        "LLM-native 개발: AI 코딩 에이전트와 인간 개발자가 최고의 시너지로 협업할 수 있도록 설계된 아키텍처와 문서.",
+        "엔진 코어에 직접 내장된 최상급 물리, 그래픽, 멀티스레딩 및 최적화 기술.",
+        "처음부터 완벽한 크로스 플랫폼: Web/WebAssembly, Linux, Windows, macOS, Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "12월 말까지 2주가 남았습니다. progressiveengine.org에서 출시 소식을 확인하고 github.com/progressiveengine-org의 저장소를 살펴보며, 1월 1일을 캘린더에 표시해 두세요."
+      "text": "1월 1일까지 이제 일주일 남짓 남았습니다. progressiveengine.org에서 0.2.0 여정을 지켜보고 github.com/progressiveengine-org에서 0.1.0 코드를 살펴보며 1월 1일을 기대해 주세요."
     }
   ],
   "links": [

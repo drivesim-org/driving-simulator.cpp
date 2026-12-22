@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "tr",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Progressive Engine tanıtıldı — 1.0.0 Alpha 1 Ocak’ta yayınlanıyor",
-  "summary": "Aralık ayının bitmesine yalnızca iki hafta kaldı. DriveSim’in motoru kendi bağımsız projesine ayrılıyor: Progressive Engine, 1 Ocak’ta 1.0.0 Alpha sürümü ve tanıtım oyunlarıyla geliyor.",
+  "title": "Progressive Engine — 0.1.0 artık DriveSim 3.0.0’a güç veriyor; sonraki sürüm (şimdilik 0.2.0) 1 Ocak’ta",
+  "summary": "DriveSim’in çekirdek motoru bağımsız bir açık kaynak projeye ayrıldı: Progressive Engine. 0.1.0 sürümü bugün DriveSim 3.0.0’a güç veriyor; bir sonraki halka açık sürüm — şimdilik 0.2.0 hedefleniyor — 1 Ocak’ta tanıtım oyunlarıyla birlikte geliyor.",
   "tags": [
     "Progressive Engine",
     "Duyuru",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "Aralık ayının bitmesine yalnızca iki hafta kaldı — ve bu iki hafta dönüştürücü olacak. Bu süre boyunca DriveSim’i çalıştıran çekirdek motor oyundan ayrılarak kendi bağımsız projesine dönüştürülüyor."
+      "text": "DriveSim’in çekirdek motoru resmen bağımsız bir açık kaynak proje olarak ayrıştırıldı. Progressive Engine 0.1.0 şimdiden GitHub’da yayında ve WebAssembly, masaüstü ile Android üzerinde DriveSim 3.0.0’a güç veriyor."
     },
     {
       "type": "paragraph",
-      "text": "Bu projenin artık resmi bir adı var: Progressive Engine. Kendi web sitesi progressiveengine.org adresinde, açık kaynak deposu ise GitHub’da github.com/progressiveengine-org adresinde yer alıyor."
+      "text": "Projenin progressiveengine.org adresinde kendi web sitesi ve github.com/progressiveengine-org altında açık kaynak depoları bulunuyor."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 1 Ocak 2027",
-      "text": "Progressive Engine 1.0.0 Alpha’yı bu iki hafta içinde hazır hale getirmek için tam hızla çalışıyoruz; halka açık yayın tarihi 1 Ocak.",
+      "title": "Progressive Engine 0.2.0 (geçici) — 1 Ocak 2027",
+      "text": "1 Ocak’a bir haftadan biraz fazla süre kalmışken bir sonraki halka açık sürüm üzerinde tam hızla çalışıyoruz. 1 Ocak için kesin sürüm numarası henüz netleşmedi — şimdilik 0.2.0 sürümünü hedefliyoruz.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,27 +38,27 @@
     },
     {
       "type": "paragraph",
-      "text": "Motorun ilk günden neler yapabildiğini kanıtlamak için 1 Ocak’ta 1.0.0 Alpha sürümüyle birlikte bir veya birkaç tanıtım oyunu yayınlanacak. Bu vitrin oyunları Progressive Engine’in temel güçlü yanlarını öne çıkaracak ve rakip motorlardan hangi alanlarda üstün olduğunu somut olarak gösterecek."
+      "text": "Progressive Engine’in DriveSim dışında neler yapabildiğini ilk günden göstermek için 1 Ocak sürümüyle birlikte bir veya birkaç bağımsız tanıtım oyunu da yayınlanacak."
     },
     {
       "type": "heading",
-      "text": "Yeni nesil geliştirme için tasarlandı"
+      "text": "Yeni nesil oyun geliştirme için tasarlandı"
     },
     {
       "type": "paragraph",
-      "text": "1 Ocak yalnızca başlangıç. Progressive Engine, Alpha aşamasının çok ötesinde de aktif olarak geliştirilmeye devam edecek; net bir teknik vizyonla ilerliyoruz:"
+      "text": "1 Ocak sadece bir sonraki aşama. Progressive Engine net bir teknik vizyonla hızla gelişmeye devam edecek:"
     },
     {
       "type": "list",
       "items": [
-        "LLM-native geliştirme: yapay zeka kodlama ajanları ile insan geliştiricilerin en yüksek verimle birlikte çalışması için tasarlanmış mimari ve dokümantasyon.",
-        "Motor çekirdeğine doğrudan entegre sınıfının en iyisi fizik, grafik ve optimizasyon teknolojileri.",
-        "Tamamen platformlar arası: Web/WebAssembly, Linux, Windows, macOS ve Android."
+        "LLM-native geliştirme: yapay zekâ kodlama ajanlarının ve insan geliştiricilerin en yüksek verimle birlikte çalışması için mimari ve belgelendirme.",
+        "Doğrudan motor çekirdeğine yerleşik sınıfının en iyisi fizik, grafik, çoklu iş parçacığı ve optimizasyon teknolojileri.",
+        "Temelden tam çapraz platform: Web/WebAssembly, Linux, Windows, macOS ve Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Aralık bitmeden iki hafta var. Lütfen lansmanı progressiveengine.org üzerinden takip edin, depoları github.com/progressiveengine-org adresinden inceleyin ve 1 Ocak’ı takviminize not edin."
+      "text": "1 Ocak’a bir haftadan biraz fazla kaldı. 0.2.0 yolculuğunu progressiveengine.org üzerinden takip edin, 0.1.0 kod tabanını github.com/progressiveengine-org adresinde inceleyin ve 1 Ocak’ı takviminize işaretleyin."
     }
   ],
   "links": [

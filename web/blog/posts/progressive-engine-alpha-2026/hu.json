@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "hu",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Bemutatjuk a Progressive Engine-t — 1.0.0 Alpha január 1-jén érkezik",
-  "summary": "Már csak két hét van hátra december végéig. A DriveSim motorja önálló projektté válik: Progressive Engine, amely január 1-jén jelenik meg 1.0.0 Alpha változatban bemutató játékokkal együtt.",
+  "title": "Progressive Engine — a 0.1.0 már a DriveSim 3.0.0 alapja; a következő mérföldkő (egyelőre 0.2.0) január 1-jén érkezik",
+  "summary": "A DriveSim motorja önálló nyílt forráskódú projektté vált: Progressive Engine. A 0.1.0 már ma a DriveSim 3.0.0-t hajtja, a következő nyilvános kiadás — egyelőre 0.2.0 — pedig január 1-jére várható bemutató játékokkal együtt.",
   "tags": [
     "Progressive Engine",
     "Bejelentés",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "Már csak két hét van hátra december végéig — és ez a két hét meghatározó lesz. Ebben az időszakban a DriveSimet működtető motorsmag kiválik a játékból, és saját, önálló projektté alakul."
+      "text": "A DriveSim alapmotorja hivatalosan külön nyílt forráskódú projektbe került. A Progressive Engine 0.1.0 már elérhető a GitHubon, és ez hajtja a DriveSim 3.0.0-t WebAssembly-n, asztali rendszereken és Androidon."
     },
     {
       "type": "paragraph",
-      "text": "A projekt hivatalos neve mostantól: Progressive Engine. Saját weboldala a progressiveengine.org címen, nyílt forráskódú otthona a GitHubon pedig a github.com/progressiveengine-org címen található."
+      "text": "A projektnek saját weboldala van a progressiveengine.org címen, és nyílt tárolói a github.com/progressiveengine-org oldalon."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 2027. január 1.",
-      "text": "Teljes erővel dolgozunk, hogy a Progressive Engine 1.0.0 Alpha elkészüljön ebben a két hétben, a nyilvános megjelenés pedig január 1-re van kitűzve.",
+      "title": "Progressive Engine 0.2.0 (előzetes) — 2027. január 1.",
+      "text": "Alig több mint egy héttel január 1. előtt teljes erővel dolgozunk a következő nyilvános kiadáson. A január 1-jei pontos verziószám még nem végleges — egyelőre a 0.2.0 a cél.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,27 +38,27 @@
     },
     {
       "type": "paragraph",
-      "text": "Hogy már az első naptól lássa mindenki, mire képes a motor, január 1-jén a 1.0.0 Alpha kiadás mellett egy vagy több bemutató játék is megjelenik. Ezek kiemelik a Progressive Engine fő erősségeit, és megmutatják, hol előzi meg a konkurens motorokat."
+      "text": "Hogy már az első napon megmutassuk, mire képes a Progressive Engine a DriveSimen túl is, január 1-jén egy vagy több önálló bemutató játék is megjelenik mellette."
     },
     {
       "type": "heading",
-      "text": "A következő generáció fejlesztésére tervezve"
+      "text": "A fejlesztés következő generációjára tervezve"
     },
     {
       "type": "paragraph",
-      "text": "Január 1. csak a kezdet. A Progressive Engine az Alpha után is folyamatosan, aktívan fejlődik majd egy világos technikai elképzelés mentén:"
+      "text": "Január 1. csak a következő állomás. A Progressive Engine világos műszaki jövőképpel fejlődik tovább:"
     },
     {
       "type": "list",
       "items": [
-        "LLM-native fejlesztés: olyan architektúra és dokumentáció, amely maximálisan támogatja az AI-kódoló ügynökök és a humán fejlesztők együttműködését.",
-        "Csúcskategóriás fizikai, grafikai és optimalizációs technológiák a motor magjában.",
-        "Teljesen többplatformos felépítés: Web/WebAssembly, Linux, Windows, macOS és Android."
+        "LLM-native fejlesztés: olyan felépítés és dokumentáció, amelyben az MI-ügynökök és az emberi fejlesztők maximális hatékonysággal dolgoznak együtt.",
+        "Csúcsszintű fizika, grafika, többszálúság és optimalizálás közvetlenül a motor magjában.",
+        "Alapjaitól teljesen többplatformos: Web/WebAssembly, Linux, Windows, macOS és Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Két hét maradt december végéig. Kövesd a rajtra a progressiveengine.org oldalon, nézd meg a tárolókat a github.com/progressiveengine-org címen — és jegyezd fel január 1-jét a naptáradba."
+      "text": "Már csak alig több mint egy hét van január 1-jéig. Kövesd a 0.2.0 felé vezető utat a progressiveengine.org oldalon, nézd meg a 0.1.0 forráskódját a github.com/progressiveengine-org címen, és írd be január 1-jét a naptárba."
     }
   ],
   "links": [

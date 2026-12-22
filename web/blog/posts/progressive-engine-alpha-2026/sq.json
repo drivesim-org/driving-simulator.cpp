@@ -2,10 +2,10 @@
   "id": "progressive-engine-alpha-2026",
   "slug": "progressive-engine-alpha-2026",
   "lang": "sq",
-  "date": "2026-12-14",
+  "date": "2026-12-22",
   "readTime": 3,
-  "title": "Po prezantojmë Progressive Engine — 1.0.0 Alpha vjen më 1 janar",
-  "summary": "Kanë mbetur vetëm dy javë deri në fund të dhjetorit. Motori i DriveSim po nxirret në projektin e vet të pavarur: Progressive Engine, me publikimin 1.0.0 Alpha më 1 janar bashkë me lojëra demonstrative.",
+  "title": "Progressive Engine — 0.1.0 fuqizon DriveSim 3.0.0; versioni i radhës (paraprakisht 0.2.0) vjen më 1 janar",
+  "summary": "Motori bërthamë i DriveSim është nxjerrë tashmë në projektin e vet të pavarur me kod të hapur: Progressive Engine. Versioni 0.1.0 fuqizon DriveSim 3.0.0 sot, ndërsa publikimi i radhës — paraprakisht 0.2.0 — planifikohet për 1 janar bashkë me lojëra demonstrative.",
   "tags": [
     "Progressive Engine",
     "Njoftim",
@@ -14,17 +14,17 @@
   "blocks": [
     {
       "type": "paragraph",
-      "text": "Kanë mbetur vetëm dy javë deri në fund të dhjetorit — dhe këto dy javë do të jenë vendimtare. Gjatë tyre, motori që drejton DriveSim po nxirret nga loja dhe po shndërrohet në një projekt autonom."
+      "text": "Motori i DriveSim është ndarë zyrtarisht në projektin e vet të pavarur me kod të hapur. Progressive Engine 0.1.0 është tashmë në GitHub dhe fuqizon DriveSim 3.0.0 në WebAssembly, kompjuter dhe Android."
     },
     {
       "type": "paragraph",
-      "text": "Ky projekt tani ka një emër zyrtar: Progressive Engine. Ai ka faqen e vet në progressiveengine.org dhe shtëpinë e kodit të hapur në GitHub tek github.com/progressiveengine-org."
+      "text": "Projekti ka faqen e vet në progressiveengine.org dhe depot me kod të hapur në github.com/progressiveengine-org."
     },
     {
       "type": "callout",
       "variant": "highlight",
-      "title": "Progressive Engine 1.0.0 Alpha — 1 janar 2027",
-      "text": "Po punojmë me ritëm të lartë që Progressive Engine 1.0.0 Alpha të jetë gati brenda këtyre dy javëve, me publikimin publik më 1 janar.",
+      "title": "Progressive Engine 0.2.0 (paraprak) — 1 janar 2027",
+      "text": "Me pak më shumë se një javë deri më 1 janar, po punojmë me ritëm maksimal për publikimin e radhës. Numri përfundimtar i versionit për 1 janar nuk është vendosur ende — për momentin synojmë 0.2.0.",
       "links": [
         {
           "label": "progressiveengine.org",
@@ -38,27 +38,27 @@
     },
     {
       "type": "paragraph",
-      "text": "Për të treguar që nga dita e parë çfarë mund të bëjë motori, një ose disa lojëra demonstrative do të dalin bashkë me publikimin 1.0.0 Alpha më 1 janar. Këto tituj theksojnë forcat kryesore të Progressive Engine dhe tregojnë konkretisht ku ai i kalon motorët konkurrues."
+      "text": "Për të treguar menjëherë çfarë mund të bëjë Progressive Engine përtej DriveSim, më 1 janar do të dalin edhe një ose disa lojëra demonstrative të pavarura që vënë në pah pikat e forta të motorit."
     },
     {
       "type": "heading",
-      "text": "Ndërtuar për gjeneratën e radhës të zhvillimit"
+      "text": "Ndërtuar për brezin e ri të zhvillimit"
     },
     {
       "type": "paragraph",
-      "text": "1 janari është vetëm fillimi. Progressive Engine do të vazhdojë të zhvillohet aktivisht shumë përtej fazës Alpha, sipas një vizioni të qartë teknik:"
+      "text": "1 janari është vetëm hapi i radhës. Progressive Engine do të vazhdojë të zhvillohet shpejt me një vizion të qartë teknik:"
     },
     {
       "type": "list",
       "items": [
-        "Zhvillim LLM-native: arkitekturë dhe dokumentacion të ndërtuara që agjentët e kodimit me AI dhe zhvilluesit njerëzorë të bashkëpunojnë me efikasitet maksimal.",
-        "Teknologji të nivelit më të lartë për fizikën, grafikën dhe optimizimin brenda bërthamës së motorit.",
-        "Plotësisht ndër-platformë: Web/WebAssembly, Linux, Windows, macOS dhe Android."
+        "Zhvillim LLM-native: i arkitekturuar dhe dokumentuar që agjentët AI dhe zhvilluesit të punojnë krah për krah me efikasitet maksimal.",
+        "Fizikë, grafikë, shumëfijëzim dhe optimizime të nivelit më të lartë të integruara drejtpërdrejt në bërthamë.",
+        "Plotësisht ndërplatformor që në themel: Web/WebAssembly, Linux, Windows, macOS dhe Android."
       ]
     },
     {
       "type": "paragraph",
-      "text": "Kanë mbetur dy javë deri në fund të dhjetorit. Ndiqni nisjen në progressiveengine.org dhe shikoni depo-t në github.com/progressiveengine-org — dhe shënoni 1 janarin në kalendar."
+      "text": "Ka mbetur pak më shumë se një javë deri më 1 janar. Ndiq rrugën drejt 0.2.0 në progressiveengine.org, shiko kodin e 0.1.0 në github.com/progressiveengine-org dhe shëno 1 janarin."
     }
   ],
   "links": [
