@@ -592,13 +592,28 @@ void TreeModelRenderer::setShadows(bool on) {
   if (shadows == on) return;
   shadows = on;
   dirty_ = true;
+  const bool trunkOnly = phone || simplified;
   for (auto& [a, m] : models_) {
-    // Only near full LOD casts shadows; mid LOD never casts shadows.
-    for (Part& p : m.full) p.mesh->castShadow = on;
+    // Only near full LOD casts shadows; on High/iGPU and phone only opaque trunks cast shadows
+    // (skipping alpha-tested leaf-card shadow discard overdraw); mid LOD never casts shadows.
+    for (Part& p : m.full) p.mesh->castShadow = on && (!trunkOnly || !p.foliage);
     for (Part& p : m.mid) p.mesh->castShadow = false;
   }
   for (const auto& s : stock_)
     if (s) s->castShadow = on;
+}
+
+void TreeModelRenderer::setReflectionMode(bool on) {
+  for (auto& [a, m] : models_) {
+    // Skip full-detail crowns in planar water reflections; on High/phone also skip mid-LOD crowns
+    // so the 512x320 rippled reflection renders impostor cards / low-poly stock trees without spiking GPU load.
+    const bool hideFull = on && (!m.mid.empty() || m.far != nullptr || !stock_.empty());
+    const bool hideMid = on && (phone || simplified);
+    for (Part& p : m.full)
+      if (p.mesh) p.mesh->visible = !hideFull;
+    for (Part& p : m.mid)
+      if (p.mesh) p.mesh->visible = !hideMid;
+  }
 }
 
 void TreeModelRenderer::setSky(const UniformPtr& sunDir, const UniformPtr& sunColor) {
@@ -739,7 +754,7 @@ bool TreeModelRenderer::build(Model& m) {
       ? Vector3((fx0 + fx1) * 0.5, fy0 + (fy1 - fy0) * 0.45, (fz0 + fz1) * 0.5)
       : Vector3((m.x0 + m.x1) * 0.5, m.y0 + (m.y1 - m.y0) * 0.55, (m.z0 + m.z1) * 0.5);
   // the lighter copy: opaque trunks kept whole when they fit budget (else spatially clustered cleanly), foliage thinned & grown
-  const double target = phone ? TREE_MID_TRIANGLES_PHONE : TREE_MID_TRIANGLES_DESKTOP;
+  const double target = phone ? TREE_MID_TRIANGLES_PHONE : (simplified ? TREE_MID_TRIANGLES_HIGH : TREE_MID_TRIANGLES_DESKTOP);
   double opaqueSmall = 0, rest = 0;
   for (const auto& mesh : meshes) {
     const double t = static_cast<double>(trianglesOf(*mesh->geometry));
@@ -762,7 +777,8 @@ bool TreeModelRenderer::build(Model& m) {
     // Smooth canopy normals spherically for foliage and disable receiveShadow (eliminates black self-shadowing).
     const GeometryPtr fullGeo = foliage ? blendCrownNormals(*mesh->geometry, mesh->matrixWorld, crownCenter) : mesh->geometry;
     const bool recvShad = !foliage;
-    m.full.push_back({instanced(fullGeo, mat, 4, "trees:model:full", shadows, recvShad), mesh->matrixWorld, baseCol, foliage});
+    const bool castShad = shadows && (!(phone || simplified) || !foliage);
+    m.full.push_back({instanced(fullGeo, mat, 4, "trees:model:full", castShad, recvShad), mesh->matrixWorld, baseCol, foliage});
     group->add(m.full.back().mesh);
     if (!lighter) continue;
     const bool whole = keep >= 1.0 || (!growThin && (t <= target * 0.35 || t < 0.12 * m.triangles));
@@ -798,7 +814,7 @@ bool TreeModelRenderer::makePicture(Model& m) {
   if (m.picture) {
     if (!m.pictureUntextured || !decoded) return false;
   } else {
-    if (!decoded && ++m.pictureWaits < 600) return false;
+    if (!decoded && ++m.pictureWaits < 30) return false;
   }
 
   const int side = phone ? 128 : 256;
@@ -958,8 +974,10 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
     double d;
     double score;
     const Tree* t;
+    Model* m;
   };
-  std::unordered_map<std::string, std::vector<Near>> by;
+  std::vector<Near> allNear;
+  std::unordered_map<std::string, std::vector<const Tree*>> fullBy, midBy, farBy;
   std::vector<std::vector<const Tree*>> stockBy(patch::TREE_KINDS);
   for (const auto& [key, list] : perTile_)
     for (const Tree& t : list) {
@@ -974,9 +992,57 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
           const double dot = (dx * fx + dz * fz) / d;
           if (dot < -0.15) score = d * 2.5;
         }
-        by[t.asset].push_back({d, score, &t});
+        allNear.push_back({d, score, &t, &it->second});
       }
     }
+  // Global cross-model sorting & triangle budgeting: nearest visible trees across all species share a single
+  // triangle budget instead of multiplying per-model budgets by 4-5x.
+  std::sort(allNear.begin(), allNear.end(), [](const Near& p, const Near& r) { return p.score < r.score; });
+  const bool useGlobalBudget = !cinemaMode && fullCapOverride == 0;
+  const double globalFullBudget = phone ? TREE_GLOBAL_FULL_BUDGET_PHONE : (simplified ? TREE_GLOBAL_FULL_BUDGET_HIGH : TREE_GLOBAL_FULL_BUDGET_DESKTOP);
+  const double globalMidBudget = phone ? TREE_GLOBAL_MID_BUDGET_PHONE : (simplified ? TREE_GLOBAL_MID_BUDGET_HIGH : TREE_GLOBAL_MID_BUDGET_DESKTOP);
+  double usedFullTris = 0.0;
+  double usedMidTris = 0.0;
+  std::unordered_map<const Model*, std::pair<size_t, size_t>> caps;
+  for (auto& [a, m] : models_) {
+    m.full_ = m.mid_ = m.far_ = 0;
+    const size_t fullCap = fullCapOverride > 0
+                               ? fullCapOverride
+                               : (cinemaMode ? size_t(20000) : static_cast<size_t>(treeFullCount(m.triangles, phone, simplified)));
+    const size_t midBudgetCap = cinemaMode ? size_t(20000) : ((phone || simplified) ? TREE_MID_CAP_HIGH : TREE_MID_CAP_DESKTOP);
+    const size_t midCap = std::min(midCount, midBudgetCap);
+    caps[&m] = {fullCap, midCap};
+  }
+  for (const Near& n : allNear) {
+    Model& m = *n.m;
+    const auto [fullCap, midCap] = caps[&m];
+    const bool pictures = m.far != nullptr;
+    const double midFar = pictures ? midReach : (cinemaMode ? std::max(midReach, 3500.0) : 400.0);
+    auto& full = fullBy[m.asset];
+    auto& mid = midBy[m.asset];
+    auto& far = farBy[m.asset];
+    const double triFull = std::max(1.0, m.triangles);
+    const double triMid = std::max(1.0, m.midTriangles);
+    const bool fullFits = !useGlobalBudget || full.empty() || (usedFullTris + triFull <= globalFullBudget);
+    const bool midFits = !useGlobalBudget || (usedMidTris + triMid <= globalMidBudget);
+    if (n.d < nearReach && full.size() < fullCap && fullFits) {
+      full.push_back(n.t);
+      usedFullTris += triFull;
+    } else if (!m.mid.empty() && n.d < midFar && mid.size() < midCap && midFits) {
+      mid.push_back(n.t);
+      usedMidTris += triMid;
+    } else if (pictures) {
+      // (far off, a share of them – as the stock trees: render/props.cpp PropRenderer::update – disabled in cinemaMode)
+      if (!cinemaMode) {
+        const double share = (n.d < 420 ? 1 : n.d < 800 ? 0.55 : n.d < 1200 ? 0.3 : 0.16) * density;
+        if (share < 1 && hash01(std::floor(n.t->x * 4) * 7919 + std::floor(n.t->z * 4)) >= share) continue;
+      }
+      far.push_back(n.t);
+    } else {
+      // Fall back to low-poly stock tree while impostor picture is pending so triangle budgets stay bounded.
+      stockBy[static_cast<size_t>(std::clamp(n.t->kind, 0, patch::TREE_KINDS - 1))].push_back(n.t);
+    }
+  }
   Matrix4 inst, out;
   Quaternion q;
   const Vector3 up(0, 1, 0);
@@ -985,35 +1051,12 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
     else q.setFromAxisAngle(up, t.yaw);
     inst.compose(Vector3(t.x, t.y + yOffset * t.sy, t.z), q, Vector3(t.sx, t.sy, t.sz));
   };
+  const bool trunkOnlyShadows = phone || simplified;
   for (auto& [a, m] : models_) {
-    m.full_ = m.mid_ = m.far_ = 0;
-    std::vector<Near>& list = by[a];
-    std::sort(list.begin(), list.end(), [](const Near& p, const Near& r) { return p.score < r.score; });
-    const size_t fullCap = fullCapOverride > 0
-                               ? fullCapOverride
-                               : (cinemaMode ? size_t(20000) : static_cast<size_t>(treeFullCount(m.triangles, phone, simplified)));
-    // (without the picture the lighter copy is drawn far off too – within 400 m, at most 400 of them)
-    const bool pictures = m.far != nullptr;
-    const size_t midBudgetCap = cinemaMode ? size_t(20000) : ((phone || simplified) ? TREE_MID_CAP_HIGH : TREE_MID_CAP_DESKTOP);
-    const size_t midCap = pictures ? std::min(midCount, midBudgetCap) : std::max<size_t>(midCount, 400);
-    const double midFar = pictures ? midReach : (cinemaMode ? std::max(midReach, 3500.0) : 400.0);
-    std::vector<const Tree*> full, mid, far;
-    for (const Near& n : list) {
-      if (n.d < nearReach && full.size() < fullCap) full.push_back(n.t);
-      else if (!m.mid.empty() && n.d < midFar && mid.size() < midCap) mid.push_back(n.t);
-      else if (pictures) {
-        // (far off, a share of them – as the stock trees: render/props.cpp PropRenderer::update – disabled in cinemaMode)
-        if (!cinemaMode) {
-          const double share = (n.d < 420 ? 1 : n.d < 800 ? 0.55 : n.d < 1200 ? 0.3 : 0.16) * density;
-          if (share < 1 && hash01(std::floor(n.t->x * 4) * 7919 + std::floor(n.t->z * 4)) >= share) continue;
-        }
-        far.push_back(n.t);
-      } else if (m.mid.empty()) {
-        // (a heavy model without its lighter copy, its picture not made yet: the stock tree stands in meanwhile)
-        stockBy[static_cast<size_t>(std::clamp(n.t->kind, 0, patch::TREE_KINDS - 1))].push_back(n.t);
-      }
-    }
     if (!m.made) continue;
+    const auto& full = fullBy[a];
+    const auto& mid = midBy[a];
+    const auto& far = farBy[a];
     // Ground models whose geometry floats above local y = 0.
     const double yOff = m.y0 > 0.02 ? -m.y0 : 0.0;
     grow(m.full, full.size());
@@ -1025,7 +1068,7 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
           p.mesh->setMatrixAt(static_cast<int>(i), out.multiplyMatrices(inst, p.at));
         }
         p.mesh->count = static_cast<int>(trees.size());
-        p.mesh->castShadow = castShad;
+        p.mesh->castShadow = castShad && (!trunkOnlyShadows || !p.foliage);
         p.mesh->instanceMatrix->needsUpdate();
         p.mesh->computeBoundingSphere();
       }

@@ -40,16 +40,24 @@ inline constexpr double TREE_FULL_BUDGET_DESKTOP = 1.5e6;
 /** Lightweight budget of full 3D trees for High / iGPU preset */
 inline constexpr double TREE_FULL_BUDGET_HIGH = 6.0e5;
 inline constexpr double TREE_FULL_BUDGET_PHONE = 3e5;
+/** Global cross-model triangle budgets so 4-5 registered tree species cannot multiply GPU load. */
+inline constexpr double TREE_GLOBAL_FULL_BUDGET_DESKTOP = 6.5e5;
+inline constexpr double TREE_GLOBAL_FULL_BUDGET_HIGH = 2.8e5;
+inline constexpr double TREE_GLOBAL_FULL_BUDGET_PHONE = 1.6e5;
+inline constexpr double TREE_GLOBAL_MID_BUDGET_DESKTOP = 4.8e5;
+inline constexpr double TREE_GLOBAL_MID_BUDGET_HIGH = 2.4e5;
+inline constexpr double TREE_GLOBAL_MID_BUDGET_PHONE = 1.4e5;
 /** Mid-LOD instance limits for desktop and High/iGPU */
 inline constexpr size_t TREE_MID_CAP_DESKTOP = 96;
 inline constexpr size_t TREE_MID_CAP_HIGH = 64;
 /**
- * the lighter copy's triangles at most (3.0.x: 6 000 on a computer – the Poly Haven leaf-card trees have 6 … 13 000
- * triangles in full, and up to ~100 lighter copies of each model stand between 40 and 100 m: at 12 000 the lighter
- * copy was the full model again, the bulk of the trees' triangles on an Iris Xe at 1080p)
+ * the lighter copy's triangles at most (3.0.x: 4 000 on Ultra, 2 400 on High/iGPU, 2 000 on phone – the
+ * Poly Haven leaf-card trees have 6 … 13 000 triangles in full, and across 4-5 species a 6 000-tri mid LOD
+ * consumed 2.5-3.5M triangles every frame on an Iris Xe at 1080p)
  */
-inline constexpr double TREE_MID_TRIANGLES_DESKTOP = 6000;
-inline constexpr double TREE_MID_TRIANGLES_PHONE = 3000;
+inline constexpr double TREE_MID_TRIANGLES_DESKTOP = 4000;
+inline constexpr double TREE_MID_TRIANGLES_HIGH = 2400;
+inline constexpr double TREE_MID_TRIANGLES_PHONE = 2000;
 /** How many trees of a model of `triangles` are drawn in full near the viewer (1 … 48). */
 int treeFullCount(double triangles, bool phone);
 /** Full-tree budget accounting for the lightweight High/iGPU mode (`simplified`). */
@@ -103,6 +111,8 @@ class TreeModelRenderer {
 
   /** Toggle shadow casting immediately (marks dirty and updates live instanced meshes). */
   void setShadows(bool on);
+  /** Hide heavy full-detail 3D crowns during secondary planar reflection passes (keeps mid/far LOD visible). */
+  void setReflectionMode(bool on);
   /** Apply seasonal tinting (spring freshness, autumn warmth, winter frost) to replaced tree foliage & impostors. */
   void setSeason(const TreeSeasonTint& tint);
   /** Upload current sky/sun uniforms to synchronize LOOK_FOG haze on foliage and impostors. */

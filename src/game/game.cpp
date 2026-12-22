@@ -650,7 +650,23 @@ Task<void> Game::boot(URLSearchParams q) {
       if (savedReflGrass_) grass->setEnabled(false);
       savedReflWadingVis_ = wading && wading->group ? wading->group->visible : true;
       if (wading && wading->group) wading->group->visible = false;
+      savedReflSignalsVis_ = signalHeads && signalHeads->group ? signalHeads->group->visible : true;
+      if (signalHeads && signalHeads->group) signalHeads->group->visible = false;
+      savedReflLookVis_ = props && props->lookGroup ? props->lookGroup->visible : true;
+      if (props && props->lookGroup) props->lookGroup->visible = false;
+      savedReflParkedExpVis_ = props && props->parked.expGroup ? props->parked.expGroup->visible : true;
+      if (props && props->parked.expGroup) props->parked.expGroup->visible = false;
+      if (this->app.tiles) this->app.tiles->showFacadeDetail(false);
+      if (props) props->treeModels.setReflectionMode(true);
+      const bool ultraRefl = settings.quality == "ultra" || settings.quality == "nomercy";
+      if (landmarks) landmarks->setReflectionMode(true, !ultraRefl);
     } else {
+      if (landmarks) landmarks->setReflectionMode(false, true);
+      if (props) props->treeModels.setReflectionMode(false);
+      if (this->app.tiles) this->app.tiles->showFacadeDetail(true);
+      if (props && props->parked.expGroup) props->parked.expGroup->visible = savedReflParkedExpVis_;
+      if (props && props->lookGroup) props->lookGroup->visible = savedReflLookVis_;
+      if (signalHeads && signalHeads->group) signalHeads->group->visible = savedReflSignalsVis_;
       if (savedReflGrass_ && grass) grass->setEnabled(true);
       if (wading && wading->group) wading->group->visible = savedReflWadingVis_;
     }

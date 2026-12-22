@@ -319,6 +319,8 @@ class LandmarkRenderer {
   /** Toggle visibility for the editor's "buildings" layer toggle without discarding cached landmarks. */
   void setLayerVisible(bool on);
   bool layerVisible() const { return layerVisible_; }
+  /** Temporarily hide non-building micro-detail landmark layers during planar water reflection passes. */
+  void setReflectionMode(bool on, bool aggressive = false);
 
   /**
    * Update shared dusk/night lighting uniforms for all streamed 3D landmarks in O(1) per frame.
@@ -469,8 +471,17 @@ class LandmarkRenderer {
 
   /** Parsed-once GLB template so shared tree/prop GLBs reuse geometry, materials and textures. */
   struct TemplateData {
+    struct InstancedPart {
+      GeometryPtr geo;
+      MaterialPtr mat;
+      Matrix4 localMatrix;
+      bool castShadow = false;
+      bool receiveShadow = true;
+      std::string name;
+    };
     std::string key;
     ObjectPtr prototype;
+    std::vector<InstancedPart> parts;
     std::shared_ptr<std::vector<TexturePtr>> pbrMaps;
     std::array<double, 6> localBox{0, 0, 0, 0, 0, 0};
     std::vector<LandmarkDrivableTri> drivableTris;
@@ -586,8 +597,12 @@ class LandmarkRenderer {
     double nextRetryMs = 0.0;
     /** True for lightweight shared-GLB tree entries (fetched/evicted after custom buildings). */
     bool isTree = false;
+    /** True when rendered via batched InstancedMesh (`treeBatches_`) instead of a per-slot cloned Group node. */
+    bool isInstancedTree = false;
     /** True while work is queued in `pendingBodies_` or `pendingInstalls_`. */
     bool pendingParse = false;
+    /** Saved visibility across temporary planar water reflection passes. */
+    bool savedReflVisible = true;
     /** Parsed-once template backing shared geometry/materials (keeps cache entry alive while slot lives). */
     std::shared_ptr<const TemplateData> tmpl;
     /** where the model stands, one grid per mask box of `def` – measured once it is placed (for the node it was measured on) */
@@ -626,6 +641,8 @@ class LandmarkRenderer {
   bool slotTouchesGround(const BuildingSlot& slot) const;
   bool tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles);
   void disposeBuilding(BuildingSlot& slot);
+  void clearTreeBatches();
+  void rebuildTreeBatches();
   void disposeDecal(DecalSlot& slot);
   void evictExcess(double camX, double camZ);
   void evictTemplates();
@@ -703,6 +720,9 @@ class LandmarkRenderer {
   std::vector<LandmarkDecalDef> decalDefs_;
   std::vector<BuildingSlot> buildings_;
   std::vector<DecalSlot> decals_;
+  /** Batched GPU instanced meshes for shared-GLB landmark trees, grouped by (template, 128 m cell). */
+  std::vector<std::shared_ptr<InstancedMesh>> treeBatches_;
+  bool treeBatchesDirty_ = false;
   std::vector<std::shared_ptr<const GroundSurface>> groundSurfaces_;
   std::vector<std::shared_ptr<const DrivableDeckSurface>> drivableDeckSurfaces_;
 

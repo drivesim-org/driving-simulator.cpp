@@ -86,7 +86,7 @@ void SierraPlanarReflection::dispose() {
   dirty_ = true;
 }
 
-double SierraPlanarReflection::reflectCamera(const Camera& mainCam, double waterY, Camera& mirrorCam, Matrix4& reflMatrix, bool below) {
+double SierraPlanarReflection::reflectCamera(const Camera& mainCam, double waterY, Camera& mirrorCam, Matrix4& reflMatrix, bool below, double maxFar) {
   // Mirror the camera position and orientation across the horizontal water plane y = waterY.
   Vector3 camPos;
   camPos.setFromMatrixPosition(mainCam.matrixWorld);
@@ -110,7 +110,7 @@ double SierraPlanarReflection::reflectCamera(const Camera& mainCam, double water
   mirrorCam.fov = mainCam.fov;
   mirrorCam.aspect = mainCam.aspect;
   mirrorCam.near = mainCam.near;
-  mirrorCam.far = mainCam.far;
+  mirrorCam.far = (maxFar > 0.0 && mainCam.isPerspective && mainCam.far > maxFar) ? maxFar : mainCam.far;
   mirrorCam.zoom = mainCam.zoom;
   mirrorCam.left = mainCam.left;
   mirrorCam.right = mainCam.right;
@@ -219,7 +219,7 @@ bool SierraPlanarReflection::update(Renderer& r, Scene& s, const Camera& mainCam
     }
   }
 
-  double clipY = reflectCamera(mainCam, waterY, mirrorCam_, reflectionMatrix_, below);
+  const double clipY = reflectCamera(mainCam, waterY, mirrorCam_, reflectionMatrix_, below, maxFar);
 
   // Save render target state, clear color, and autoClear/tone mapping settings.
   RenderTargetPtr prevTarget = r.getRenderTarget();
@@ -229,6 +229,7 @@ bool SierraPlanarReflection::update(Renderer& r, Scene& s, const Camera& mainCam
   const bool prevToneMapping = r.toneMapping;
   const double prevExposure = r.toneMappingExposure;
   const bool prevSkipMatrix = r.skipMatrixUpdate;
+  const double prevSmallCull = r.smallCull;
 
   // Extract scene clear / background color if configured.
   Color reflClear = prevClearColor;
@@ -251,11 +252,13 @@ bool SierraPlanarReflection::update(Renderer& r, Scene& s, const Camera& mainCam
   r.toneMapping = prevToneMapping;
   r.toneMappingExposure = prevExposure;
   r.skipMatrixUpdate = true;  // scene matrices were already updated for the main frame
+  if (smallCull > 0.0) r.smallCull = std::max(prevSmallCull, smallCull);
 
   r.setRenderTarget(target_);
   r.render(s, mirrorCam_);
 
   // Restore renderer state cleanly.
+  r.smallCull = prevSmallCull;
   r.skipMatrixUpdate = prevSkipMatrix;
   r.toneMapping = prevToneMapping;
   r.toneMappingExposure = prevExposure;

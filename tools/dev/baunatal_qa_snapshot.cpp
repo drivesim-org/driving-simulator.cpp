@@ -82,6 +82,7 @@ struct Options {
   int maxMemoryMb = 1536;
   int settle = 90;
   int maxFrames = 1200;
+  std::string quality = "ultra";
   bool quiet = false;
 };
 
@@ -99,6 +100,7 @@ void printHelp() {
       "  --max-memory-mb=N    Landmark LRU GPU memory cap in MB (default 1536).\n"
       "  --settle=N           Max settle iterations per shot (default 90).\n"
       "  --max-frames=N       Max concurrent landmark/tile fetch iterations (default 1200).\n"
+      "  --quality=PRESET     Graphics quality preset: high or ultra (default ultra).\n"
       "  --quiet              Reduce progress output.\n"
       "  --help               Show this help.\n"
       "\n"
@@ -140,6 +142,8 @@ bool parseCli(int argc, char** argv, Options& o) {
       o.settle = std::max(1, std::atoi(v.c_str()));
     } else if (k == "--max-frames") {
       o.maxFrames = std::max(10, std::atoi(v.c_str()));
+    } else if (k == "--quality") {
+      if (!v.empty()) o.quality = v;
     } else if (k == "--quiet") {
       o.quiet = true;
     } else {
@@ -749,8 +753,9 @@ int main(int argc, char** argv) {
     s.vehicle = "car";
     s.carModel = "e39";
     s.transmission = "automatic";
-    s.quality = "ultra";
-    s.graphics = GRAPHICS_PRESETS.ultra;
+    s.quality = opt.quality;
+    if (const Graphics* g = GRAPHICS_PRESETS.find(opt.quality)) s.graphics = *g;
+    else s.graphics = GRAPHICS_PRESETS.ultra;
     s.pixelCap = 1.0;
     s.render3d = 1.0;
     s.traffic = 0.0;
@@ -822,7 +827,7 @@ int main(int argc, char** argv) {
 
   plat::native::manualClock(true, plat::dateMs());
   Game game(dom::el("canvas"), dom::el("div"));
-  plat::native::wait(game.boot(URLSearchParams("?start=free&vehicle=car&quality=ultra&traffic=0&lang=en&view=chase&at=801,198,-90")));
+  plat::native::wait(game.boot(URLSearchParams("?start=free&vehicle=car&quality=" + opt.quality + "&traffic=0&lang=en&view=chase&at=801,198,-90")));
   if (game.landmarks && game.signs) game.landmarks->attachSignRenderer(*game.signs);
   game.looping = false;
   double now = plat::nowMs();
@@ -848,8 +853,9 @@ int main(int argc, char** argv) {
   // Enforce full-fidelity settings after boot.
   {
     Settings& s = game.settings;
-    s.quality = "ultra";
-    s.graphics = GRAPHICS_PRESETS.ultra;
+    s.quality = opt.quality;
+    if (const Graphics* g = GRAPHICS_PRESETS.find(opt.quality)) s.graphics = *g;
+    else s.graphics = GRAPHICS_PRESETS.ultra;
     s.pixelCap = 1.0;
     s.render3d = 1.0;
     s.traffic = 0.0;
@@ -1110,9 +1116,15 @@ int main(int argc, char** argv) {
 
     r.shadowMap.autoUpdate = true;
     r.info.reset();
+    std::map<std::string, std::pair<int, int>> byName;
+    r.info.byName = &byName;
+    const double prevSmallCull = r.smallCull;
+    r.smallCull = (opt.quality == "high") ? 0.0038 : 0.0012;
 
     const double tRender0 = nowMs();
     app.render(focus);
+    r.smallCull = prevSmallCull;
+    r.info.byName = nullptr;
     std::vector<uint8_t> rgba(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
     r.readPixels(0, 0, w, h, rgba.data());
     const double tRenderMs = nowMs() - tRender0;
@@ -1177,6 +1189,18 @@ int main(int argc, char** argv) {
     js.set("triangles", Json(triangles));
     js.set("main_triangles", Json(mainTriangles));
     js.set("shadow_triangles", Json(shadowTriangles));
+    js.set("offscreen_draw_calls", Json(r.info.offscreen.calls));
+    js.set("offscreen_triangles", Json(r.info.offscreen.triangles));
+    {
+      Json bn = Json::makeObject();
+      for (const auto& [k, v] : byName) {
+        Json pair = Json::makeArray();
+        pair.push(Json(v.first));
+        pair.push(Json(v.second));
+        bn.set(k, pair);
+      }
+      js.set("by_name", bn);
+    }
     js.set("tiles_view_radius", Json(app.tiles->viewRadius));
     js.set("shadow_box_reach", Json(140.0));
     js.set("fog_near", Json(app.sky.fog->near));

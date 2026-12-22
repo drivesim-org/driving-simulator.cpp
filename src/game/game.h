@@ -1236,6 +1236,9 @@ class Game {
   bool waterReflActive_ = false;
   bool savedReflGrass_ = false;
   bool savedReflWadingVis_ = true;
+  bool savedReflSignalsVis_ = true;
+  bool savedReflLookVis_ = true;
+  bool savedReflParkedExpVis_ = true;
   double reflSearchX_ = 0.0, reflSearchZ_ = 0.0, reflSearchTime_ = -1.0e9;
   double reflWaterY_ = 0.0;
   /** 3.0.0 Cinema / 8K showcase overrides: custom reflection target resolution, per-frame force & fixed lake plane. */

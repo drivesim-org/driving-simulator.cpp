@@ -365,17 +365,20 @@ int main() {
     }
     CHECK(lr.stats().loadedTrees == 3 && lr.stats().pendingParses == 0,
           "all three shared trees installed across frames (trees=%zu pending=%zu)", lr.stats().loadedTrees, lr.stats().pendingParses);
-    std::vector<GeometryPtr> geos;
+    std::vector<std::shared_ptr<InstancedMesh>> batches;
     for (const ObjectPtr& ch : lr.group->children) {
-      if (!ch || ch->name.rfind("landmark:tree_", 0) != 0) continue;
-      ch->traverse([&](Object3D& o) {
-        if (o.type == ObjectType::Mesh) {
-          if (auto m = std::dynamic_pointer_cast<Mesh>(o.shared_from_this()); m && m->geometry) geos.push_back(m->geometry);
-        }
-      });
+      if (!ch || ch->name != "landmark:tree-batch") continue;
+      if (ch->type == ObjectType::InstancedMesh) {
+        if (auto im = std::dynamic_pointer_cast<InstancedMesh>(ch); im && im->geometry) batches.push_back(im);
+      }
     }
-    CHECK(geos.size() == 3 && geos[0] == geos[1] && geos[1] == geos[2],
-          "shared tree slots share one BufferGeometry (count=%zu)", geos.size());
+    CHECK(batches.size() == 1 && batches[0]->count == 3,
+          "three nearby shared tree slots collapse into one InstancedMesh batch of 3 (batches=%zu count=%d)",
+          batches.size(), batches.empty() ? 0 : batches[0]->count);
+    LandmarkRenderer::CollisionPrims treeCp;
+    lr.collectCollisions(treeCp);
+    CHECK(treeCp.tallPosts.size() == 15, "batched InstancedMesh trees preserve all 3 trunk post colliders (got %zu doubles)",
+          treeCp.tallPosts.size());
   }
 
   // 4. Foliage MASK material & shadow optimization.
@@ -563,6 +566,85 @@ int main() {
       CHECK(std::abs(cp.tallWalls[4] - 99.5) < 1e-4 && std::abs(cp.tallWalls[5] - 108.0) < 1e-4,
             "OBB wall edge preserves minY/maxY bounds");
     }
+  }
+
+  // 7. Strict groundAnchor deferral prevents floating placement before anchor tile loads,
+  //    plus non-shadow-caster material filtering and planar reflection micro-detail hiding.
+  {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "fs_wasm_anchor_gpu_test";
+    std::filesystem::create_directories(dir);
+    const Bytes glb = buildGlb({
+        { -2, 0, 2, 3, "WallPlaster", "OPAQUE", false, 0.85 },
+        { -2, 0, 2, 3, "THA7WindowAtlasDE", "OPAQUE", false, 0.25 },
+        { -2, 0, 2, 3, "CourtyardAsphaltDE", "OPAQUE", false, 0.90 },
+    });
+    writeFile(dir / "streetscape.glb", glb);
+    // Anchor lies in neighboring tile (ix+1, iz) at (750, 250) while origin is in (ix, iz) at (250, 250).
+    const std::string anchorManifest = R"JSON({
+      "buildings": [
+        {
+          "id": "bz_z4_streetscape_roundabouts",
+          "glb": "streetscape.glb",
+          "x": 250.0,
+          "z": 250.0,
+          "groundAnchor": [750.0, 250.0],
+          "radius": 600.0
+        }
+      ]
+    })JSON";
+    auto tiles = makeTilesPtr();
+    insertFlatTile(*tiles);  // Only tile (250, 250) at y = 100.0 is loaded; anchor tile (750, 250) is still missing.
+    LandmarkRenderer lr;
+    CHECK(lr.setManifestJson(anchorManifest, dir.string() + "/"), "anchor manifest parsed");
+    lr.setInteractive(false);
+    lr.update(250.0, 250.0, *tiles, true, 1.0, 0.0, 0.0, false);
+    CHECK(!lr.isBuildingReady("bz_z4_streetscape_roundabouts"),
+          "groundAnchor landmark waits for anchor tile instead of placing at wrong corner elevation");
+
+    // Now load the anchor tile at y = 112.0 m and verify exact elevation placement.
+    {
+      const int ix = gridIndex(750.0, TILE);
+      const int iz = gridIndex(250.0, TILE);
+      TileHeader h;
+      h.v = 2; h.ix = ix; h.iz = iz;
+      h.cx = gridStart(ix, TILE) + TILE * 0.5;
+      h.cz = gridStart(iz, TILE) + TILE * 0.5;
+      h.yBase = 112.0; h.size = TILE; h.terrainN = 2; h.terrainMin = 112.0; h.terrainScale = 0.01; h.coverN = 1;
+      auto tile = std::make_unique<LoadedTile>();
+      tile->key = tileKey(ix, iz);
+      tile->header = h;
+      tile->group = make<Group>();
+      tile->heights.assign(4, 112.0f);
+      tiles->tiles[tile->key] = std::move(tile);
+    }
+    lr.update(250.0, 250.0, *tiles, true, 1.0, 0.0, 0.0, false);
+    CHECK(lr.isBuildingReady("bz_z4_streetscape_roundabouts"),
+          "groundAnchor landmark places immediately once anchor tile is loaded");
+
+    ObjectPtr placedNode;
+    int shadowWall = 0, nonShadowWin = 0, nonShadowAsph = 0;
+    for (const ObjectPtr& ch : lr.group->children) {
+      if (!ch || ch->name != "landmark:bz_z4_streetscape_roundabouts") continue;
+      placedNode = ch;
+      CHECK(std::abs(ch->position.y - 112.0) < 1e-3,
+            "groundAnchor landmark placed at exact anchor elevation 112.0 m (got %.3f)", ch->position.y);
+      ch->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        const auto& m = static_cast<const Mesh&>(o);
+        if (!m.material) return;
+        if (m.material->name == "WallPlaster" && m.castShadow) shadowWall++;
+        if (m.material->name == "THA7WindowAtlasDE" && !m.castShadow) nonShadowWin++;
+        if (m.material->name == "CourtyardAsphaltDE" && !m.castShadow) nonShadowAsph++;
+      });
+    }
+    CHECK(shadowWall == 1 && nonShadowWin == 1 && nonShadowAsph == 1,
+          "wall keeps castShadow while flush window/asphalt skip shadow pass (%d/%d/%d)",
+          shadowWall, nonShadowWin, nonShadowAsph);
+    CHECK(placedNode && placedNode->visible, "streetscape node visible in main pass");
+    lr.setReflectionMode(true, true);
+    CHECK(placedNode && !placedNode->visible, "micro-detail streetscape node hidden during planar reflection pass");
+    lr.setReflectionMode(false, true);
+    CHECK(placedNode && placedNode->visible, "micro-detail streetscape node restored after planar reflection pass");
   }
 
   std::printf("wasm_stream_budget_test: %s (failures=%d)\n", failures ? "FAILED" : "ok", failures);

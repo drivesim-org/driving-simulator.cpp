@@ -138,6 +138,10 @@ class SierraPlanarReflection {
   double minIntervalSeconds = 0.0;
   /** Refresh interval in seconds for stationary cameras (0 = keep cached indefinitely). */
   double stationaryRefreshSeconds = 0.0;
+  /** Optional far-plane cap in metres for the reflection camera (0 = inherit mainCam.far). */
+  double maxFar = 0.0;
+  /** Optional angular small-object culling threshold applied during the reflection pass (0 = inherit). */
+  double smallCull = 0.0;
 
   /** Optional hook to hide/show water & spray objects during the reflection pass. */
   VisibilityHook visibilityHook;
@@ -161,7 +165,7 @@ class SierraPlanarReflection {
    * @param below      True if camera is submerged (mirrors plane orientation).
    * @return Effective near-clip plane world Y (`waterY - clipMargin`) when valid, or NaN if degenerate.
    */
-  static double reflectCamera(const Camera& mainCam, double waterY, Camera& mirrorCam, Matrix4& reflMatrix, bool below = false);
+  static double reflectCamera(const Camera& mainCam, double waterY, Camera& mirrorCam, Matrix4& reflMatrix, bool below = false, double maxFar = 0.0);
 
   /**
    * @brief Render the reflected scene into the off-screen planar reflection target.

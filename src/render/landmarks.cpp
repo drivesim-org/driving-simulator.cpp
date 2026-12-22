@@ -158,6 +158,34 @@ bool isFoliageMaterialName(const std::string& raw) {
                           "autumn", "lush", "darkmask", "groundcover", "canopy"});
 }
 
+/** True for flat ground/road/paving/curb/marking/wire/flush-window/micro-decal submeshes that should not cast shadows. */
+bool isNonShadowCasterMaterialName(const std::string& raw) {
+  const std::string lo = lowerMatAscii(raw);
+  return containsAny(lo, {"asphalt", "asph_", "road_", "paving", "paver", "pave_", "cobble",
+                          "bogenpflaster", "pflaster", "sidewalk", "radweg", "footpath",
+                          "walkway", "forecourt", "driveway", "apron", "curb", "kerb",
+                          "bordstein", "sonderbord", "gutter", "rinne", "tactile", "marking",
+                          "stripe", "zebra", "crosswalk", "decal", "lawn", "grass", "verge",
+                          "meadow", "soil", "mulch", "dirt", "gravel", "ballast", "sleeper",
+                          "railhead", "railweb", "kabelkanal", "catenary", "wire", "dropper",
+                          "gully", "grate", "manhole", "drain", "hatch", "lens", "signback",
+                          "stvosign", "streetsign", "wegweiser", "housenum", "plaque",
+                          "concjoint", "jointdark", "plaza_ground", "platslab", "platpaving",
+                          "tgfloor", "medianblock", "median_block", "window", "spandrel",
+                          "garagedoor", "entrancedoor", "reveal", "sill", "skylight", "glass",
+                          "shopsign", "lampled", "flower", "hedge", "foliage", "leaf"});
+}
+
+/** True for city-wide streetscape/marking/interior micro-detail GLB slots that add draw calls without visible reflection value. */
+bool isReflectionMicroDetailSlot(const std::string& id) {
+  const std::string lo = lowerMatAscii(id);
+  return containsAny(lo, {"road_markings", "junction_microdetails", "street_furniture",
+                          "traffic_signals", "wayfinding", "garages_bins", "waste_bins",
+                          "tram_catenary", "nvv_bus_stops", "shopfronts_plazas",
+                          "stadtpark_paths", "glass_interiors", "_interior",
+                          "arterial_edges", "streetscape"});
+}
+
 /** True for manifest tree placements that share a small set of GLB templates. */
 bool isTreeGlbPath(const std::string& glb) {
   const std::string lo = lowerMatAscii(glb);
@@ -1537,6 +1565,24 @@ void LandmarkRenderer::setLayerVisible(bool on) {
   group->visible = lastActive_ && layerVisible_;
 }
 
+void LandmarkRenderer::setReflectionMode(bool on, bool aggressive) {
+  for (BuildingSlot& slot : buildings_) {
+    if (!slot.node || !slot.placed || slot.isInstancedTree) continue;
+    if (!isReflectionMicroDetailSlot(slot.def.id)) continue;
+    if (on) {
+      slot.savedReflVisible = slot.node->visible;
+      slot.node->visible = false;
+    } else {
+      slot.node->visible = slot.savedReflVisible;
+    }
+  }
+  if (aggressive) {
+    for (DecalSlot& d : decals_) {
+      if (d.mesh) d.mesh->visible = on ? false : true;
+    }
+  }
+}
+
 void LandmarkRenderer::setNight(double nightFactor, const Vector3& sunDir, const Color& zenith, const Color& horizon) {
   (void)sunDir;
   nightFactor_ = std::clamp(nightFactor, 0.0, 1.0);
@@ -2431,9 +2477,10 @@ bool LandmarkRenderer::buildSlotFromGlb(BuildingSlot& slot, const Bytes& bytes) 
     }
     const bool foliage = mesh.material && isFoliageMaterialName(mesh.material->name) &&
                          (mesh.material->alphaTest > 0.0 || mesh.material->side == Side::Double);
-    // Alpha-tested double-sided foliage cards cripple the shadow depth pass with per-fragment
-    // discard overdraw and self-shadow PCF; match tree/shrub LOD shadow discipline instead.
-    mesh.castShadow = !foliage;
+    const bool nonShadow = mesh.material && (mesh.material->transparent || isNonShadowCasterMaterialName(mesh.material->name));
+    // Alpha-tested double-sided foliage cards and flat ground/curb/marking/wire submeshes should
+    // not render into the shadow depth map (saves 50%+ shadow draw calls & avoids surface acne).
+    mesh.castShadow = !foliage && !nonShadow;
     mesh.receiveShadow = !foliage && !(mesh.material && mesh.material->transparent);
     mesh.frustumCulled = true;
     if (mesh.material && mesh.geometry && winInfoMats->count(mesh.material.get())) {
@@ -2570,8 +2617,9 @@ std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::finalize
     }
     const bool foliage = mesh.material && isFoliageMaterialName(mesh.material->name) &&
                          (mesh.material->alphaTest > 0.0 || mesh.material->side == Side::Double);
+    const bool nonShadow = mesh.material && (mesh.material->transparent || isNonShadowCasterMaterialName(mesh.material->name));
     if (foliage) anyFoliage = true;
-    mesh.castShadow = !foliage;
+    mesh.castShadow = !foliage && !nonShadow;
     mesh.receiveShadow = !foliage && !(mesh.material && mesh.material->transparent);
     mesh.frustumCulled = true;
     if (mesh.material && mesh.geometry && winInfoMats->count(mesh.material.get())) {
@@ -2592,6 +2640,21 @@ std::shared_ptr<const LandmarkRenderer::TemplateData> LandmarkRenderer::finalize
   protoRoot->name = "landmark-template";
   protoRoot->add(built);
   protoRoot->updateMatrixWorld(true);
+  if (templateKey.rfind("tree:", 0) == 0) {
+    protoRoot->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh || !o.visible) return;
+      const auto& mesh = static_cast<const Mesh&>(o);
+      if (!mesh.geometry || !mesh.material) return;
+      TemplateData::InstancedPart part;
+      part.geo = mesh.geometry;
+      part.mat = mesh.material;
+      part.localMatrix = mesh.matrixWorld;
+      part.castShadow = mesh.castShadow;
+      part.receiveShadow = mesh.receiveShadow;
+      part.name = mesh.name;
+      tmpl->parts.push_back(std::move(part));
+    });
+  }
   tmpl->prototype = protoRoot;
   tmpl->lastUsedTick = ++templateClock_;
   tmpl->drivableTris = prepared->drivableTris;
@@ -2712,6 +2775,25 @@ void LandmarkRenderer::dispatchAsyncParses(double camX, double camZ, double rSca
 
 bool LandmarkRenderer::installSlotFromTemplate(BuildingSlot& slot, const std::shared_ptr<const TemplateData>& tmpl) {
   if (!tmpl || !tmpl->prototype) return false;
+  // Shared tree GLBs render through spatially batched InstancedMesh groups instead of per-tree
+  // cloned scene nodes (reduces ~1,000 individual tree draw calls to ~20 instanced batches).
+  if (slot.isTree && !tmpl->parts.empty()) {
+    disposeBuilding(slot);
+    slot.node.reset();
+    slot.isInstancedTree = true;
+    slot.pbrMaps = tmpl->pbrMaps;
+    slot.localBox = tmpl->localBox;
+    slot.tmpl = tmpl;
+    slot.estimatedBytes = 512u;
+    slot.lastUsedTick = ++lruClock_;
+    slot.loaded = true;
+    slot.placed = false;
+    slot.failed = false;
+    slot.pendingParse = false;
+    collisionRev_++;
+    treeBatchesDirty_ = true;
+    return true;
+  }
   auto root = make<Group>();
   root->name = "landmark:" + slot.def.id;
   root->visible = false;
@@ -3223,7 +3305,7 @@ bool LandmarkRenderer::slotTouchesGround(const BuildingSlot& slot) const {
 }
 
 bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) {
-  if (!slot.loaded || !slot.node) return false;
+  if (!slot.loaded || (!slot.node && !slot.isInstancedTree)) return false;
   const LandmarkBuildingDef& d = slot.def;
   std::vector<double> ys;
   ys.reserve(5);
@@ -3264,50 +3346,128 @@ bool LandmarkRenderer::tryPlaceBuilding(BuildingSlot& slot, TileManager& tiles) 
 
   double groundY = std::numeric_limits<double>::quiet_NaN();
   if (d.hasGroundAnchor) {
+    // Anchor-referenced GLBs (e.g. multi-tile streetscapes) MUST wait until the anchor tile is loaded;
+    // falling back to a distant corner tile floats the entire mesh by metres until reload.
     groundY = tiles.heightAt(d.groundAnchorX, d.groundAnchorZ);
+    if (!std::isfinite(groundY)) return false;
   }
   if (!std::isfinite(groundY)) {
+    if (glbSpan >= 100.0 && !std::isfinite(tiles.heightAt(d.x, d.z))) return false;
     if (ys.empty()) return false;
     std::sort(ys.begin(), ys.end());
     // Use median footprint elevation (not minY) so uphill entrance stairs never sink underground on sloped streets.
     groundY = ys[ys.size() / 2];
   }
 
+  const double targetY = groundY + d.yOffset;
   const bool posChanged = !slot.placed ||
-                          std::abs(slot.node->position.x - d.x) > 1e-4 ||
-                          std::abs(slot.node->position.y - (groundY + d.yOffset)) > 1e-4 ||
-                          std::abs(slot.node->position.z - d.z) > 1e-4;
-  slot.node->position.set(d.x, groundY + d.yOffset, d.z);
-  slot.node->rotation.set(0.0, d.yawDeg * DEG_TO_RAD, 0.0);
-  slot.node->scale.set(d.scale, d.scale, d.scale);
-  slot.node->visible = true;
-  slot.node->updateMatrixWorld(true);
-  slot.placedBaseY = groundY + d.yOffset;
+                          std::abs(slot.placedBaseY - targetY) > 1e-4 ||
+                          (slot.node && (std::abs(slot.node->position.x - d.x) > 1e-4 ||
+                                         std::abs(slot.node->position.z - d.z) > 1e-4));
+  if (slot.node) {
+    slot.node->position.set(d.x, targetY, d.z);
+    slot.node->rotation.set(0.0, d.yawDeg * DEG_TO_RAD, 0.0);
+    slot.node->scale.set(d.scale, d.scale, d.scale);
+    slot.node->visible = true;
+    slot.node->updateMatrixWorld(true);
+  } else if (slot.isInstancedTree && posChanged) {
+    treeBatchesDirty_ = true;
+  }
+  slot.placedBaseY = targetY;
   const bool newlyPlaced = !slot.placed;
   slot.placed = true;
   const bool touchesGround = slotTouchesGround(slot);
   if (newlyPlaced) {
-    masksDirty_ = true;
-    drivableDirty_ = true;
+    if (!slot.isInstancedTree) {
+      masksDirty_ = true;
+      drivableDirty_ = true;
+    }
     collisionRev_++;
   }
   if (posChanged) {
-    if (touchesGround) groundSurfacesDirty_ = true;
-    drivableDirty_ = true;
+    if (!slot.isInstancedTree) {
+      if (touchesGround) groundSurfacesDirty_ = true;
+      drivableDirty_ = true;
+    }
     collisionRev_++;
   }
   return true;
 }
 
+void LandmarkRenderer::clearTreeBatches() {
+  for (std::shared_ptr<InstancedMesh>& m : treeBatches_) {
+    if (!m) continue;
+    group->remove(m);
+    m->dispose();
+  }
+  treeBatches_.clear();
+  treeBatchesDirty_ = false;
+}
+
+void LandmarkRenderer::rebuildTreeBatches() {
+  clearTreeBatches();
+  struct BatchKey {
+    const TemplateData* tmpl = nullptr;
+    int64_t cx = 0;
+    int64_t cz = 0;
+    bool operator==(const BatchKey& o) const { return tmpl == o.tmpl && cx == o.cx && cz == o.cz; }
+  };
+  struct BatchKeyHash {
+    size_t operator()(const BatchKey& k) const {
+      size_t h = std::hash<const void*>{}(k.tmpl);
+      h ^= static_cast<size_t>(k.cx) * 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+      h ^= static_cast<size_t>(k.cz) * 0xbf58476d1ce4e5b9ull + (h << 6) + (h >> 2);
+      return h;
+    }
+  };
+  constexpr double CELL_M = 128.0;
+  std::unordered_map<BatchKey, std::vector<const BuildingSlot*>, BatchKeyHash> groups;
+  for (const BuildingSlot& s : buildings_) {
+    if (!s.loaded || !s.placed || !s.isInstancedTree || !s.tmpl || s.tmpl->parts.empty()) continue;
+    const int64_t cx = static_cast<int64_t>(std::floor(s.def.x / CELL_M));
+    const int64_t cz = static_cast<int64_t>(std::floor(s.def.z / CELL_M));
+    groups[{s.tmpl.get(), cx, cz}].push_back(&s);
+  }
+  Matrix4 worldMat, partMat;
+  Quaternion q;
+  const Vector3 up(0, 1, 0);
+  for (const auto& [key, list] : groups) {
+    if (list.empty() || !key.tmpl) continue;
+    const int count = static_cast<int>(list.size());
+    for (const TemplateData::InstancedPart& part : key.tmpl->parts) {
+      auto im = make<InstancedMesh>(part.geo, part.mat, count);
+      im->name = "landmark:tree-batch";
+      im->castShadow = part.castShadow;
+      im->receiveShadow = part.receiveShadow;
+      im->frustumCulled = true;
+      for (int i = 0; i < count; i++) {
+        const BuildingSlot& s = *list[static_cast<size_t>(i)];
+        q.setFromAxisAngle(up, s.def.yawDeg * DEG_TO_RAD);
+        worldMat.compose(Vector3(s.def.x, s.placedBaseY, s.def.z), q, Vector3(s.def.scale, s.def.scale, s.def.scale));
+        im->setMatrixAt(i, partMat.multiplyMatrices(worldMat, part.localMatrix));
+      }
+      im->count = count;
+      im->instanceMatrix->needsUpdate();
+      im->computeBoundingSphere();
+      group->add(im);
+      treeBatches_.push_back(std::move(im));
+    }
+  }
+  treeBatchesDirty_ = false;
+}
+
 void LandmarkRenderer::disposeBuilding(BuildingSlot& slot) {
   std::vector<GeometryPtr> geos;
   std::vector<TexturePtr> texs;
+  const bool wasInstancedTree = slot.isInstancedTree;
+  slot.isInstancedTree = false;
   slot.tmpl.reset();
   if (slot.node) {
     group->remove(slot.node);
     collectLandmarkResources(*slot.node, slot.pbrMaps, geos, texs);
     slot.node.reset();
   }
+  if (wasInstancedTree) treeBatchesDirty_ = true;
   slot.pbrMaps.reset();
   slot.glbDrivableTris.clear();
   slot.glbAutoDrivableTris.clear();
@@ -3772,13 +3932,14 @@ void LandmarkRenderer::collectCollisions(CollisionPrims& out) const {
     }
   };
   for (const BuildingSlot& slot : buildings_) {
-    if (!slot.loaded || !slot.placed || !slot.node || !slot.node->visible) continue;
+    const bool visible = slot.isInstancedTree || (slot.node && slot.node->visible);
+    if (!slot.loaded || !slot.placed || !visible) continue;
     const double yaw = slot.def.yawDeg * DEG_TO_RAD;
     const double c = std::cos(yaw), sn = std::sin(yaw);
     const double sc = slot.def.scale;
-    const double ox = slot.node->position.x;
-    const double oy = slot.node->position.y;
-    const double oz = slot.node->position.z;
+    const double ox = slot.node ? slot.node->position.x : slot.def.x;
+    const double oy = slot.node ? slot.node->position.y : slot.placedBaseY;
+    const double oz = slot.node ? slot.node->position.z : slot.def.z;
     if (slot.isTree) {
       out.tallPosts.insert(out.tallPosts.end(), {ox, oz, 0.22 * sc, oy - 0.5, oy + 4.0 * sc});
       continue;
@@ -4828,6 +4989,7 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
       for (BuildingSlot& slot : buildings_) {
         if (slot.loaded) disposeBuilding(slot);
       }
+      clearTreeBatches();
       for (DecalSlot& slot : decals_) {
         if (slot.mesh) disposeDecal(slot);
       }
@@ -5044,7 +5206,7 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
   // so prefetched landmarks snap to terrain before the player reaches them.
   if (parsesThisFrame > 0) {
     for (BuildingSlot& slot : buildings_) {
-      if (!slot.loaded || slot.placed || !slot.node) continue;
+      if (!slot.loaded || slot.placed || (!slot.node && !slot.isInstancedTree)) continue;
       const double d = std::hypot(slot.def.x - camX, slot.def.z - camZ);
       const double effR = slot.def.radius * rScale;
       if (d <= effR * 1.5 || inPrefetchCorridor(camX, camZ, slot.def.x, slot.def.z, slot.def.radius, rScale, vx, vz)) {
@@ -5067,6 +5229,7 @@ void LandmarkRenderer::update(double camX, double camZ, TileManager& tiles, bool
   // Enforce active count & memory LRU budget (with hysteresis and building-over-tree priority).
   evictExcess(camX, camZ);
   evictTemplates();
+  if (treeBatchesDirty_) rebuildTreeBatches();
 
   // Build / maintain ground-conformed German street decals only when dirty or near (keep frame cost low).
   updateDecals(camX, camZ, tiles, rScale, effBudgeted ? (frameStartMs + frameBudgetMs_) : 1e300);
@@ -5228,6 +5391,7 @@ void LandmarkRenderer::clear(TileManager* tiles) {
     slot.coversPending = false;
     disposeBuilding(slot);
   }
+  clearTreeBatches();
   for (DecalSlot& slot : decals_) disposeDecal(slot);
   if (tiles) unmaskAll(*tiles);
   else {
@@ -5275,7 +5439,7 @@ LandmarkRenderer::Stats LandmarkRenderer::stats() const {
       if (s.isTree) st.loadedTrees++;
       else st.loadedBuildings++;
       st.estimatedBytes += s.estimatedBytes;
-      if (s.placed && s.node && s.node->visible) st.visibleBuildings++;
+      if (s.placed && (s.isInstancedTree || (s.node && s.node->visible))) st.visibleBuildings++;
     }
   }
   for (const DecalSlot& d : decals_) {
@@ -5286,7 +5450,7 @@ LandmarkRenderer::Stats LandmarkRenderer::stats() const {
 
 bool LandmarkRenderer::isBuildingReady(const std::string& id) const {
   for (const BuildingSlot& s : buildings_) {
-    if (s.def.id == id) return s.loaded && s.placed && s.node && s.node->visible;
+    if (s.def.id == id) return s.loaded && s.placed && (s.isInstancedTree || (s.node && s.node->visible));
   }
   return false;
 }

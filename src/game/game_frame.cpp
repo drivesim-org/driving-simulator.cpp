@@ -1186,7 +1186,13 @@ void Game::frameStep(double now) {
       app.renderer.skipMatrixUpdate = false;
       sceneMatricesUpdated = false;
     }
+    // 3.0.0: gentle angular culling of sub-2px distant micro-props keeps GPU load uniform across dense city zones
+    const double prevMainSmallCull = app.renderer.smallCull;
+    const bool ultraMain = settings.quality == "ultra" || settings.quality == "nomercy";
+    const bool highMain = settings.quality == "high";
+    app.renderer.smallCull = ultraMain ? 0.0012 : (highMain ? 0.0038 : 0.0055);
     app.render(mainFocus);
+    app.renderer.smallCull = prevMainSmallCull;
     if (sceneMatricesUpdated) app.renderer.skipMatrixUpdate = false;
     lap(frameTimes.render);
     // rain and snow on the windscreen, the wipers ("No mercy" graphics – 1.7.0: "very high" –, from the driver's seat): after the picture, which it keeps for its blur
@@ -1513,9 +1519,17 @@ void Game::updateWaterReflection() {
                      (settings.quality == "custom" && settings.graphics.water && settings.graphics.vehicleDetail);
   if (reflOverrideW_ > 0 && reflOverrideH_ > 0) {
     planarRefl->resize(reflOverrideW_, reflOverrideH_);
+    planarRefl->minIntervalSeconds = 0.0;
+    planarRefl->halfFloat = true;
+    planarRefl->maxFar = 0.0;
+    planarRefl->smallCull = 0.0;
   } else {
-    // Resolution tier: Ultra/NoMercy 768x480, High 512x320.
+    // Resolution & cost-control tier: Ultra/NoMercy 768x480 HDR; High 512x320 RGBA8 @ <=30 Hz with tight culling.
     planarRefl->setTier(ultra ? SierraPlanarReflection::Tier::Ultra : SierraPlanarReflection::Tier::High);
+    planarRefl->minIntervalSeconds = ultra ? 0.016 : 0.033;
+    planarRefl->halfFloat = ultra;
+    planarRefl->maxFar = ultra ? 950.0 : 380.0;
+    planarRefl->smallCull = ultra ? 0.010 : 0.024;
   }
   planarRefl->setTimeSeconds(time);
   const Vector3 sunDir = std::get<Vector3>(app.sky.uSunDir->value);
