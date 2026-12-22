@@ -392,6 +392,8 @@ void Game::frameStep(double now) {
   watchGone = nullptr;
   // 3.0.2: keep live NVV real-time transit synchronized in real-clock mode (also while in menu or map)
   if (nvvLive && app.world) nvvLive->tick(gameNow(), gameClock.real(), app.world->json.meta);
+  // 3.0.3: advance real-world GPS navigator & high-rate 3D IMU telemetry tracker
+  if (gpsNav && gpsNav->active()) gpsNav->step(dt);
   // 3.0.0: Pause 3D world updates & rendering while fullscreen menus (Settings, What's New, Pause, Map, etc.)
   // are open (configurable via settings.pause3dInMenus, default ON). Stage/Carousel 3D previews (.overlay.clear),
   // loading/placing, theory lessons, 360 reality panoramas, and offline movie recording remain active.

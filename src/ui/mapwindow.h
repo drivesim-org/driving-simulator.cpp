@@ -22,6 +22,11 @@ namespace fs {
 /** A button in the window's title row that folds it up to that row, and unfolds it again. */
 dom::El foldButton(const dom::El& panel, const dom::El& head, std::function<std::string(bool folded)> label);
 
+/** A button in the window's title row that expands the window to full screen and restores it. */
+dom::El expandButton(const dom::El& panel, const dom::El& head,
+                     std::function<std::string(bool expanded)> label,
+                     std::function<void(bool expanded)> onToggle = nullptr);
+
 /** the least a window can be made (px) */
 struct GripMin {
   double w = 220;

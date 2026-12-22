@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * DriveSim 3.0.3 Zone Analyzer, Transport-Aware & Cyclist-Safe Multi-Day Route Planner,
+ * Dynamic Recalculator, and Saved Plans Store.
+ *
+ * Capabilities:
+ *  - Zone definition via map bounding box or place/center + radius, with instant road-km
+ *    breakdown by road class (motorway, main, residential, cycleways, footpaths/tracks, tramways)
+ *    and remaining uncovered km.
+ *  - Multi-day partitioning of a zone's road network from a fixed departure point into D daily
+ *    tours with minimal inter-day overlap and maximum unique-street coverage.
+ *  - Transport-aware routing profiles: car, bicycle, foot, tram, motorcycle, bus.
+ *  - Configurable Cyclist Safety Mode: penalizes multi-lane arterial crossings and high-speed
+ *    roads while explicitly preferring safe bridges/underpasses/signals/cycle infrastructure
+ *    (allowing safe bridges to be reused without penalty instead of dangerous crossings).
+ *  - Dynamic mid-trip recalculation from the user's actual GPS or chosen map point that marks
+ *    already-covered streets and re-optimizes both the active day and all remaining future days.
+ *  - Offline-first device persistence (localStorage) with optional DriveSim account sync.
+ */
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "core/task.h"
+#include "game/gpx.h"
+#include "game/tour.h"
+#include "platform/json.h"
+#include "world/netfile.h"
+#include "world/routegraph.h"
+#include "world/types.h"
+#include "world/world.h"
+
+namespace fs {
+
+/** Supported transport modes: "car" | "bicycle" | "foot" | "tram" | "motorcycle" | "bus" */
+using TransportMode = std::string;
+
+/** Geographic zone on the map: either a circle (center + radius) or an axis-aligned box. */
+struct PlanZone {
+  /** "circle" | "box" */
+  std::string kind = "circle";
+  std::string name;
+  double cx = 0;
+  double cz = 0;
+  double radiusM = 2000;
+  double minX = 0;
+  double minZ = 0;
+  double maxX = 0;
+  double maxZ = 0;
+
+  bool valid() const {
+    if (kind == "box") return maxX > minX + 10.0 && maxZ > minZ + 10.0;
+    return radiusM >= 50.0;
+  }
+};
+
+/** Configurable road-category inclusion filters for zone analysis and planning. */
+struct ZoneFilters {
+  bool includeMotorway = false;
+  bool includeExpress = false;
+  bool includeMain = true;
+  bool includeResidential = true;
+  bool includeCycleways = true;
+  bool includeFootpaths = false;
+  bool includeService = false;
+  bool includeTracks = false;
+  bool excludeAlreadyDriven = true;
+};
+
+/** Configurable cyclist safety scoring weights (0..10 scale). */
+struct BikeSafetyConfig {
+  bool enabled = true;
+  /** Penalty weight for crossing or turning across multi-lane / major arterials (0..10). */
+  double avoidMultiLaneCrossings = 8.0;
+  /** Preference weight for safe bridges, tunnels/underpasses, signals, and roundabouts (0..10). */
+  double preferSafeCrossings = 8.0;
+  /** Preference weight for bicycle roads, cycle lanes, calm residential & living streets (0..10). */
+  double preferCycleInfra = 7.0;
+  /** Penalty weight for high-speed rural/arterial roads without cycle infrastructure (0..10). */
+  double avoidHighSpeed = 7.0;
+  /** Allow reusing safe bridges/underpasses across days or loops without repetition penalty. */
+  bool allowSafeBridgeRepeat = true;
+  /** Roads above this posted speed (km/h) without cycle infrastructure incur high-speed risk. */
+  double maxSafeSpeedKmh = 50.0;
+};
+
+/** Persisted planner configuration editable directly inside the Plan-a-Drive panel. */
+struct PlannerSettings {
+  TransportMode transport = "car";
+  ZoneFilters filters;
+  BikeSafetyConfig bikeSafety;
+  int defaultDays = 3;
+  double targetKmPerDay = 15.0;
+  bool splitByKm = false;
+  bool roundTrip = true;
+  bool syncToAccount = true;
+  double rainLockHoldSec = 2.0;
+};
+
+/** Road-length breakdown inside a PlanZone (all distances in metres). */
+struct ZoneRoadStats {
+  double totalM = 0;
+  double motorwayM = 0;
+  double expressM = 0;
+  double mainM = 0;
+  double residentialM = 0;
+  double cyclewayM = 0;
+  double footpathM = 0;
+  double serviceM = 0;
+  double trackM = 0;
+  double tramM = 0;
+  double coveredM = 0;
+  double remainingM = 0;
+  int eligibleEdges = 0;
+  int remainingEdges = 0;
+};
+
+/** One day's planned (and optionally completed) route inside a SavedPlan. */
+struct DayPlan {
+  int dayIndex = 0;
+  std::string title;
+  std::string scheduledDate;  // YYYY-MM-DD (optional)
+  std::vector<int> ways;
+  /** Flat world polyline [x0, z0, x1, z1, ...] */
+  std::vector<double> line;
+  double metres = 0;
+  double fresh = 0;
+  double again = 0;
+  int uniqueStreets = 0;
+  double estSeconds = 0;
+  double riskScore = 0;
+  int majorCrossings = 0;
+  /** 0..1 share of metres along calm/safe roads (especially meaningful in bicycle mode). */
+  double safeShare = 1.0;
+  bool completed = false;
+  /** Optional actual GPS / driven breadcrumb polyline for this day [x0, z0, ...]. */
+  std::vector<double> actualLine;
+};
+
+/** A saved single-day route, stop-to-stop plan, or multi-day zone coverage campaign. */
+struct SavedPlan {
+  std::string id;
+  std::string title;
+  std::string createdIso;
+  std::string scheduledDate;  // YYYY-MM-DD (optional)
+  TransportMode transport = "car";
+  /** "stops" | "tour" | "multiday" */
+  std::string kind = "tour";
+  SpawnJson start;
+  bool roundTrip = true;
+  std::vector<SpawnJson> stops;
+  std::optional<PlanZone> zone;
+  ZoneFilters filters;
+  BikeSafetyConfig bikeSafety;
+  std::vector<DayPlan> days;
+  double totalZoneM = 0;
+  double coveredZoneM = 0;
+};
+
+/** Input parameters for multi-day zone coverage planning. */
+struct MultiDayRequest {
+  std::string title;
+  std::string scheduledDate;
+  TransportMode transport = "car";
+  PlanZone zone;
+  ZoneFilters filters;
+  BikeSafetyConfig bikeSafety;
+  SpawnJson start;
+  bool roundTrip = true;
+  /** Desired number of days (1..30); ignored when splitByKm is true and targetKmPerDay > 0. */
+  int numDays = 3;
+  bool splitByKm = false;
+  double targetKmPerDay = 15.0;
+  /** Strategy: "balanced" | "strict" | "explore" | "scenic" */
+  std::string strategy = "strict";
+  /** Optional pre-covered edge mask (from past tours / GPS tracks). */
+  std::vector<uint8_t> knownEdges;
+  /** Per-day solver budget in ms (defaults to 220 ms). */
+  double budgetPerDayMs = 220.0;
+  double seed = 1.0;
+};
+
+/** Check whether world point `(x, z)` lies inside `zone`. */
+bool zoneContains(const PlanZone& zone, double x, double z);
+
+/** Return default filters tailored to a transport mode (e.g. bicycle enables cycleways/tracks, disables motorways). */
+ZoneFilters defaultFiltersForTransport(const TransportMode& transport);
+
+/** Return default nominal cruise speed (m/s) for ETA calculations by transport mode. */
+double nominalSpeedMs(const TransportMode& transport);
+
+/** Mark all edges in `g` whose midpoint or endpoints fall within `radiusM` of `line` ([x0, z0, ...]). */
+void markEdgesNearLine(const RouteGraph& g, const std::vector<double>& line, double radiusM, std::vector<uint8_t>& mask);
+
+/** Build a lightweight connected RouteGraph from tramway track polylines (for TransportMode == "tram"). */
+RouteGraph buildTramRouteGraph(const std::vector<std::vector<float>>& tracks);
+
+/**
+ * Compute road-kilometre breakdown inside `zone` according to `filters` and `transport`.
+ * Uses loaded `world` edges for fine-grained cycleway/sidewalk/bridge metadata when available,
+ * seamlessly falling back to `RouteGraph` classes/flags for unloaded regional edges.
+ */
+ZoneRoadStats analyzeZoneRoads(
+    const RouteGraph& g,
+    const World* world,
+    const std::vector<std::vector<float>>* tramTracks,
+    const PlanZone& zone,
+    const ZoneFilters& filters,
+    const TransportMode& transport,
+    const std::vector<uint8_t>* knownEdges = nullptr);
+
+/**
+ * Construct transport-aware and cyclist-safety-aware `TourOptions` over `g`.
+ * `sectorMask` (optional, size = edges): `2` = primary target sector, `1` = inside zone, `0` = connector outside zone.
+ */
+TourOptions buildTransportTourOptions(
+    const RouteGraph& g,
+    const World* world,
+    const ZoneFilters& filters,
+    const TransportMode& transport,
+    const BikeSafetyConfig& bikeSafety,
+    const std::string& strategy,
+    const std::vector<uint8_t>* knownEdges = nullptr,
+    const std::vector<uint8_t>* sectorMask = nullptr);
+
+/**
+ * Partition all uncovered eligible streets in `req.zone` into a minimal-overlap multi-day campaign
+ * starting from `req.start`, respecting `req.transport`, `req.filters`, and `req.bikeSafety`.
+ */
+Task<std::optional<SavedPlan>> planMultiDayZone(
+    const RouteGraph& g,
+    const World* world,
+    const NetData* net,
+    const std::vector<std::vector<float>>* tramTracks,
+    MultiDayRequest req,
+    std::function<void(double share)> progress = nullptr);
+
+/**
+ * Dynamically recalculate `plan` mid-trip starting from `fromSpot` (current GPS or user-picked map point):
+ * marks streets covered by `actualTrackLine` + completed days as known, replans the remainder of
+ * `activeDayIndex`, and re-optimizes all remaining future days (`activeDayIndex + 1 .. N-1`).
+ */
+Task<std::optional<SavedPlan>> recalculatePlanFrom(
+    const SavedPlan& plan,
+    int activeDayIndex,
+    const SpawnJson& fromSpot,
+    const std::vector<double>& actualTrackLine,
+    const RouteGraph& g,
+    const World* world,
+    const NetData* net,
+    const std::vector<std::vector<float>>* tramTracks,
+    std::function<void(double share)> progress = nullptr);
+
+/** Convert a SavedPlan (single day when `dayIndex >= 0`, or all days when `dayIndex < 0`) to a GPX 1.1 document. */
+GpxDocument savedPlanToGpx(
+    const SavedPlan& plan,
+    int dayIndex,
+    const std::function<std::pair<double, double>(double x, double z)>& latLon);
+
+// --- Local storage + JSON serialization (also used by net::ProgressSync) ---
+
+inline constexpr const char* SAVED_PLANS_KEY = "fahrsim.savedPlans.v1";
+inline constexpr const char* PLANNER_SETTINGS_KEY = "fahrsim.plannerSettings.v1";
+
+Json savedPlanToJson(const SavedPlan& p);
+std::optional<SavedPlan> savedPlanFromJson(const Json& j);
+
+std::vector<SavedPlan> loadSavedPlans();
+void saveSavedPlan(const SavedPlan& plan);
+void deleteSavedPlan(const std::string& id);
+
+PlannerSettings loadPlannerSettings();
+void savePlannerSettings(const PlannerSettings& cfg);
+
+}  // namespace fs

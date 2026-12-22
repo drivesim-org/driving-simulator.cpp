@@ -451,6 +451,8 @@ int main(int argc, char** argv) {
   sdl::installFiles();
   // 3.0.2: native GPS geolocation provider (Android LocationManager + runtime permission prompt)
   sdl::installGeolocation();
+  // 3.0.3: native 3D IMU / accelerometer / gyroscope provider (Android NDK ASensorManager)
+  sdl::installImu();
   plat::native::setLanguages(deviceLanguages());
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
   touch = true;

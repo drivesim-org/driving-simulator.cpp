@@ -7,6 +7,8 @@
 
 #include "core/js.h"
 #include "game/exam/learnstore.h"
+#include "game/gpstracker.h"
+#include "game/routeplanner.h"
 #include "net/client.h"
 
 namespace fs::net {
@@ -251,6 +253,98 @@ std::vector<KindDef> makeKinds() {
     };
     d.write = [](plat::Storage& s, const Json& v) { writeJson(s, LEARN_KEY, learnJson(cleanLearn(v))); };
     d.merge = [](const Json&, const Json& local, const Json& remote) { return learnJson(mergeLearn(local, remote)); };
+    out.push_back(std::move(d));
+  }
+  // saved planned routes & multi-day campaigns (game/routeplanner.h), synced only when opted in
+  {
+    KindDef d;
+    d.kind = "planned_routes";
+    const auto syncOn = [](plat::Storage& s) {
+      const Json cfg = readJson(s, PLANNER_SETTINGS_KEY);
+      if (cfg.isObject() && cfg.has("syncToAccount") && cfg.at("syncToAccount").isBool())
+        return cfg.at("syncToAccount").boolean;
+      return true;
+    };
+    d.read = [syncOn](plat::Storage& s) {
+      if (!syncOn(s)) return Json();
+      const Json v = readJson(s, SAVED_PLANS_KEY);
+      return v.isArray() ? v : Json();
+    };
+    d.write = [syncOn](plat::Storage& s, const Json& v) {
+      if (!syncOn(s) || !v.isArray()) return;
+      writeJson(s, SAVED_PLANS_KEY, v);
+    };
+    d.merge = [](const Json& base, const Json& local, const Json& remote) {
+      const Json b = arrJson(arr(base));
+      std::vector<Json> m = mergeLists(
+          base.isNull() ? nullptr : &b, arr(local), arr(remote),
+          [](const Json& p) { return str(objOf(p).at("id")); });
+      std::stable_sort(m.begin(), m.end(), [](const Json& a, const Json& b2) {
+        return str(objOf(b2).at("createdIso")) < str(objOf(a).at("createdIso"));
+      });
+      if (m.size() > 30) m.resize(30);
+      return arrJson(std::move(m));
+    };
+    out.push_back(std::move(d));
+  }
+  // real-world recorded GPS tracks (game/gpstracker.h): synced compactly (without raw 100Hz imuLog) when opted in
+  {
+    KindDef d;
+    d.kind = "gps_tracks";
+    const auto syncOn = [](plat::Storage& s) {
+      const Json cfg = readJson(s, GPS_CONFIG_KEY);
+      if (cfg.isObject() && cfg.has("syncToAccount") && cfg.at("syncToAccount").isBool())
+        return cfg.at("syncToAccount").boolean;
+      return true;
+    };
+    d.read = [syncOn](plat::Storage& s) {
+      if (!syncOn(s)) return Json();
+      const Json v = readJson(s, GPS_TRACKS_KEY);
+      if (!v.isArray()) return Json();
+      Json compact = Json::makeArray();
+      for (const Json& item : v.array) {
+        if (auto rec = gpsTrackFromJson(item)) compact.push(gpsTrackToJson(*rec, true));
+      }
+      return compact;
+    };
+    d.write = [syncOn](plat::Storage& s, const Json& v) {
+      if (!syncOn(s) || !v.isArray()) return;
+      // Preserve full local imuLog for tracks already present on this device
+      std::map<std::string, Json> localById;
+      const Json existing = readJson(s, GPS_TRACKS_KEY);
+      if (existing.isArray()) {
+        for (const Json& it : existing.array) {
+          const std::string id = str(objOf(it).at("id"));
+          if (!id.empty()) localById[id] = it;
+        }
+      }
+      Json merged = Json::makeArray();
+      for (const Json& it : v.array) {
+        const std::string id = str(objOf(it).at("id"));
+        auto found = localById.find(id);
+        if (found != localById.end() && found->second.isObject() && found->second.has("imuLog")) {
+          Json enriched = it;
+          if (enriched.isObject() && !enriched.has("imuLog")) {
+            enriched.set("imuLog", found->second.at("imuLog"));
+          }
+          merged.push(std::move(enriched));
+        } else {
+          merged.push(it);
+        }
+      }
+      writeJson(s, GPS_TRACKS_KEY, merged);
+    };
+    d.merge = [](const Json& base, const Json& local, const Json& remote) {
+      const Json b = arrJson(arr(base));
+      std::vector<Json> m = mergeLists(
+          base.isNull() ? nullptr : &b, arr(local), arr(remote),
+          [](const Json& t) { return str(objOf(t).at("id")); });
+      std::stable_sort(m.begin(), m.end(), [](const Json& a, const Json& b2) {
+        return str(objOf(b2).at("startIso")) < str(objOf(a).at("startIso"));
+      });
+      if (m.size() > 30) m.resize(30);
+      return arrJson(std::move(m));
+    };
     out.push_back(std::move(d));
   }
   return out;

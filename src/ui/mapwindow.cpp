@@ -14,6 +14,18 @@ namespace fs {
 
 using dom::El;
 
+namespace {
+
+const char* const EXPAND_SVG =
+    "<svg viewBox=\"0 0 20 20\" width=\"16\" height=\"16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+    "<path d=\"M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5\"/></svg>";
+
+const char* const RESTORE_SVG =
+    "<svg viewBox=\"0 0 20 20\" width=\"16\" height=\"16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
+    "<path d=\"M8 3v5H3M12 3v5h5M8 17v-5H3M12 17v-5h5\"/></svg>";
+
+}  // namespace
+
 dom::El foldButton(const dom::El& panel, const dom::El& head, std::function<std::string(bool folded)> label) {
   El b = dom::el("button");
   b.type("button");
@@ -25,14 +37,60 @@ dom::El foldButton(const dom::El& panel, const dom::El& head, std::function<std:
     b.setAttribute("aria-label", label(folded));
     b.setAttribute("aria-expanded", folded ? "false" : "true");
   };
-  b.onclick([panel, show] {
+  b.onclick([panel, head, show] {
+    if (!panel.hasClass("bm-folded") && panel.hasClass("bm-expanded")) {
+      panel.removeClass("bm-expanded");
+      El exp = head.querySelector(".bm-expand");
+      if (exp) {
+        exp.innerHTML(EXPAND_SVG);
+        exp.setAttribute("aria-pressed", "false");
+      }
+    }
     panel.toggleClass("bm-folded");
     show();
   });
   show();
   // (before the close button, if the row has one)
-  El close = head.querySelector(".bm-x:not(.bm-fold)");
+  El close = head.querySelector(".bm-x:not(.bm-fold):not(.bm-expand)");
   if (close) close.before(b);
+  else head.append(b);
+  return b;
+}
+
+dom::El expandButton(const dom::El& panel, const dom::El& head,
+                     std::function<std::string(bool expanded)> label,
+                     std::function<void(bool expanded)> onToggle) {
+  El b = dom::el("button");
+  b.type("button");
+  b.className("bm-x bm-expand");
+  const std::function<void()> show = [b, panel, label] {
+    const bool expanded = panel.hasClass("bm-expanded");
+    b.innerHTML(expanded ? RESTORE_SVG : EXPAND_SVG);
+    b.title(label(expanded));
+    b.setAttribute("aria-label", label(expanded));
+    b.setAttribute("aria-pressed", expanded ? "true" : "false");
+  };
+  b.onclick([panel, head, show, onToggle] {
+    const bool next = !panel.hasClass("bm-expanded");
+    panel.toggleClass("bm-expanded", next);
+    if (next) {
+      panel.removeClass("bm-folded");
+      panel.style("width", "");
+      panel.style("maxHeight", "");
+      El fold = head.querySelector(".bm-fold");
+      if (fold) {
+        fold.textContent("▾");
+        fold.setAttribute("aria-expanded", "true");
+      }
+    }
+    show();
+    if (onToggle) onToggle(next);
+  });
+  show();
+  // Place right before the fold button (or close button if there is no fold button)
+  El anchor = head.querySelector(".bm-fold");
+  if (!anchor) anchor = head.querySelector(".bm-x:not(.bm-expand)");
+  if (anchor) anchor.before(b);
   else head.append(b);
   return b;
 }
@@ -52,7 +110,7 @@ std::function<void()> addGrip(const dom::El& panel_, const std::string& label, G
   box.append(grip);
   const std::function<bool()> rtl = [panel] { return panel.computedStyle("direction") == "rtl"; };
   const std::function<void()> place = [panel, grip, rtl] {
-    const bool hidden = panel.hidden() || panel.offsetWidth() == 0 || panel.hasClass("bm-folded");
+    const bool hidden = panel.hidden() || panel.offsetWidth() == 0 || panel.hasClass("bm-folded") || panel.hasClass("bm-expanded");
     grip.hidden(hidden);
     if (hidden) return;
     // (at the corner away from the side the window stands at: the lower right one, the lower left one in a language written from the right)

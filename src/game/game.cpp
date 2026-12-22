@@ -32,6 +32,7 @@
 #include <exception>
 
 #include "audio/audio.h"
+#include "audio/speech.h"
 #include "audio/siren.h"
 #include "core/js.h"
 #include "game/address.h"
@@ -1248,6 +1249,99 @@ Task<void> Game::boot(URLSearchParams q) {
         src.fetchMapFile = [ml](std::string path) -> Task<std::optional<Bytes>> { co_return co_await ml->file(std::move(path)); };
       }
       return src;
+    };
+    // 3.0.3: Zone analyzer, multi-day transport/bike-safe planner & real-world live GPS+IMU navigator
+    gpsNav = std::make_unique<RealWorldNavigator>();
+    host.analyzeZone = [this](const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport) {
+      return analyzeZoneRoadsForMap(zone, filters, transport);
+    };
+    host.planMultiDay = [this](MultiDayRequest req, std::function<void(double share)> progress) {
+      return planMultiDayForMap(std::move(req), std::move(progress));
+    };
+    host.recalculatePlan = [this](const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
+                                  const std::vector<double>& actualTrack, std::function<void(double share)> progress) {
+      return recalculatePlanForMap(plan, activeDayIndex, fromSpot, actualTrack, std::move(progress));
+    };
+    host.gpsNavState = [this]() -> LiveNavState {
+      return gpsNav ? gpsNav->state() : LiveNavState{};
+    };
+    host.gpsRecordedLine = [this]() -> std::vector<double> {
+      return gpsNav ? gpsNav->recordedWorldLine() : std::vector<double>{};
+    };
+    host.gpsConfig = [this]() -> GpsTrackerConfig { return gpsNavCfg; };
+    host.setGpsConfig = [this](const GpsTrackerConfig& next) {
+      gpsNavCfg = next;
+      if (gpsNav) gpsNav->applyConfig(next);
+    };
+    host.worldFromLatLon = [this](double lat, double lon) -> std::pair<double, double> {
+      if (this->app.mapSource && this->app.mapSource->isSeamless()) {
+        return this->app.mapSource->latLonToWorld(lat, lon);
+      }
+      return latLonToWorld(lat, lon);
+    };
+    host.startGpsNav = [this](const std::vector<double>& routeLine, const std::string& transport,
+                              const std::string& title, const std::string& planId, int dayIndex) -> bool {
+      if (!gpsNav) gpsNav = std::make_unique<RealWorldNavigator>();
+      LiveNavCallbacks cbs;
+      cbs.worldFromLatLon = [this](double lat, double lon) -> std::pair<double, double> {
+        if (this->app.mapSource && this->app.mapSource->isSeamless()) {
+          return this->app.mapSource->latLonToWorld(lat, lon);
+        }
+        return latLonToWorld(lat, lon);
+      };
+      cbs.onUpdate = [this](const LiveNavState&) {
+        if (bigMap && bigMap->isOpen()) bigMap->refreshGpsHud();
+      };
+      cbs.onSpeak = [this](const std::string& turnKind, double distM) {
+        std::string text = tr("gpsNav.turn." + turnKind, settings.lang);
+        if (turnKind != "arrive" && distM >= 15.0) {
+          text += " " + formatUnit(std::round(distM / 10.0) * 10.0, Unit::Meter, settings.lang, 0);
+        }
+        speech.say(text, settings.lang, settings);
+      };
+      cbs.onAutoRecalc = [this](double wx, double wz, double) {
+        if (!gpsNav || !gpsNav->active()) return;
+        const LiveNavState st = gpsNav->state();
+        if (st.planId.empty()) return;
+        std::optional<SavedPlan> found;
+        for (const SavedPlan& sp : loadSavedPlans()) {
+          if (sp.id == st.planId) {
+            found = sp;
+            break;
+          }
+        }
+        if (!found) return;
+        SpawnJson from;
+        from.x = wx;
+        from.z = wz;
+        from.kind = "street";
+        const int dIdx = std::max(0, st.dayIndex);
+        const std::vector<double> actual = gpsNav->recordedWorldLine();
+        auto job = [this, plan = *found, dIdx, from, actual]() -> Task<void> {
+          auto updated = co_await recalculatePlanForMap(plan, dIdx, from, actual, nullptr);
+          if (updated && dIdx < static_cast<int>(updated->days.size())) {
+            saveSavedPlan(*updated);
+            if (gpsNav && gpsNav->active()) {
+              gpsNav->updateActiveRoute(updated->days[static_cast<size_t>(dIdx)].line, updated->id, dIdx);
+            }
+            if (bigMap && bigMap->isOpen()) bigMap->refreshGpsHud();
+          }
+        };
+        job().detach();
+      };
+      return gpsNav->start(gpsNavCfg, routeLine, transport, title, planId, dayIndex, std::move(cbs));
+    };
+    host.stopGpsNav = [this](bool save) -> std::optional<GpsTrackRecord> {
+      return gpsNav ? gpsNav->stop(save) : std::nullopt;
+    };
+    host.updateGpsNavRoute = [this](const std::vector<double>& routeLine, const std::string& planId, int dayIndex) {
+      if (gpsNav) gpsNav->updateActiveRoute(routeLine, planId, dayIndex);
+    };
+    host.currentGpsRecord = [this]() -> std::optional<GpsTrackRecord> {
+      return gpsNav ? gpsNav->currentRecordSnapshot() : std::nullopt;
+    };
+    host.startSavedDay = [this](const SavedPlan& plan, int dayIndex, bool self) {
+      startSavedPlanDay(plan, dayIndex, self);
     };
     bigMap = std::make_unique<BigMap>(std::move(host));
   }

@@ -49,6 +49,12 @@ struct TourPlan {
   double uniqueShare = 0;
   /** estimated driving time along the planned route in seconds */
   double estSeconds = 0;
+  /** 3.0.3: cumulative safety/risk penalty along the route (0 = completely calm/safe) */
+  double riskScore = 0;
+  /** 3.0.3: count of high-risk multi-lane / major arterial crossings along the route */
+  int majorCrossings = 0;
+  /** 3.0.3: metres repeated along explicitly marked safe connectors (bridges/underpasses) */
+  double safeRepeatMetres = 0;
 };
 
 struct TourOptions {
@@ -66,6 +72,16 @@ struct TourOptions {
   std::string mode = "balanced";
   /** optional street-name / corridor group ID per edge (< 0 for unnamed) used for street-level uniqueness */
   std::function<int(int edge)> streetGroup = nullptr;
+  /** 3.0.3: optional custom per-way allow predicate (overrides default tourable() for bicycle/foot/tram/zone modes) */
+  std::function<bool(int way)> allow = nullptr;
+  /** 3.0.3: optional extra risk penalty (equivalent metres) for traversing way `way` (e.g. high-speed road for cyclists) */
+  std::function<double(int way)> wayRisk = nullptr;
+  /** 3.0.3: optional extra risk penalty (equivalent metres) for a junction turn/crossing (fromWay -> toWay, turnKind) */
+  std::function<double(int fromWay, int toWay, int turnKind)> turnRisk = nullptr;
+  /** 3.0.3: edges whose repetition is not penalized (e.g. safe bridges/underpasses for cyclists) */
+  std::function<bool(int edge)> freeRepeat = nullptr;
+  /** 3.0.3: optional speed override in m/s for ETA estimation (0 = use RouteGraph::secs) */
+  double speedOverrideMs = 0;
 };
 
 /** … and, planned a slice at a time: who is told how far it is, and how long a slice may take (ms; 30 unless said) */

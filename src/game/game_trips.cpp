@@ -1220,4 +1220,149 @@ Game::TourWishes Game::tourWishes(const RouteGraph& g_) {
   return out;
 }
 
+// -----------------------------------------------------------------------------
+// 3.0.3: Zone Road-km Analyzer, Multi-Day Transport/Bike-Safe Planner & Recalculator
+// -----------------------------------------------------------------------------
+
+ZoneRoadStats Game::analyzeZoneRoadsForMap(
+    const PlanZone& zone,
+    const ZoneFilters& filters,
+    const TransportMode& transport) {
+  wantNet();
+  const RouteGraph* g = routeGraphNow();
+  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    g = &*routeGraph;
+  }
+  if (!g) return ZoneRoadStats{};
+
+  std::vector<uint8_t> known;
+  if (filters.excludeAlreadyDriven) {
+    const size_t nEdges = static_cast<size_t>(g->n) >> 1;
+    known.assign(nEdges, 0);
+    if (path && path->points.size() >= 4) {
+      markEdgesNearLine(*g, path->points, 14.0, known);
+    }
+    for (const TourRecord& tr : loadTours()) {
+      if (tr.line.size() >= 4) markEdgesNearLine(*g, tr.line, 14.0, known);
+    }
+    for (const GpsTrackRecord& rec : loadGpsTracks()) {
+      if (rec.points.size() >= 2) {
+        std::vector<double> line;
+        line.reserve(rec.points.size() * 2);
+        for (const GpxTrackPoint& pt : rec.points) {
+          const auto [wx, wz] = (app.mapSource && app.mapSource->isSeamless())
+                                    ? app.mapSource->latLonToWorld(pt.lat, pt.lon)
+                                    : latLonToWorld(pt.lat, pt.lon);
+          line.push_back(wx);
+          line.push_back(wz);
+        }
+        markEdgesNearLine(*g, line, 16.0, known);
+      }
+    }
+  }
+  const BigMapHost::Tramways* trams = tramways();
+  return analyzeZoneRoads(
+      *g, app.world, trams ? &trams->tracks : nullptr,
+      zone, filters, transport,
+      known.empty() ? nullptr : &known);
+}
+
+Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
+    MultiDayRequest req,
+    std::function<void(double share)> progress) {
+  if (netRetryAt > plat::nowMs()) netRetryAt = 0;
+  wantNet();
+  if (app.map && app.map->pieces && !routeGraphNow() && !netGaveUp) {
+    const double waitStart = plat::nowMs();
+    constexpr double MAX_WAIT_MS = 12000.0;
+    while (!routeGraphNow() && !netGaveUp && bigMap && bigMap->isOpen()) {
+      const double elapsed = plat::nowMs() - waitStart;
+      if (elapsed >= MAX_WAIT_MS) break;
+      if (progress) progress(0.02 + 0.08 * std::min(1.0, elapsed / MAX_WAIT_MS));
+      co_await plat::sleep(150);
+    }
+  }
+  const RouteGraph* g = routeGraphNow();
+  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    g = &*routeGraph;
+  }
+  if (!g) co_return std::nullopt;
+
+  if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
+    const size_t nEdges = static_cast<size_t>(g->n) >> 1;
+    req.knownEdges.assign(nEdges, 0);
+    if (path && path->points.size() >= 4) markEdgesNearLine(*g, path->points, 14.0, req.knownEdges);
+    for (const TourRecord& tr : loadTours()) {
+      if (tr.line.size() >= 4) markEdgesNearLine(*g, tr.line, 14.0, req.knownEdges);
+    }
+  }
+  req.seed = tourSeed++;
+  const BigMapHost::Tramways* trams = tramways();
+  const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
+  co_return co_await planMultiDayZone(
+      *g, app.world, netPtr, trams ? &trams->tracks : nullptr,
+      std::move(req), std::move(progress));
+}
+
+Task<std::optional<SavedPlan>> Game::recalculatePlanForMap(
+    const SavedPlan& plan,
+    int activeDayIndex,
+    const SpawnJson& fromSpot,
+    const std::vector<double>& actualTrack,
+    std::function<void(double share)> progress) {
+  wantNet();
+  const RouteGraph* g = routeGraphNow();
+  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    g = &*routeGraph;
+  }
+  if (!g) co_return std::nullopt;
+  const BigMapHost::Tramways* trams = tramways();
+  const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
+  co_return co_await recalculatePlanFrom(
+      plan, activeDayIndex, fromSpot, actualTrack,
+      *g, app.world, netPtr, trams ? &trams->tracks : nullptr,
+      std::move(progress));
+}
+
+void Game::startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self) {
+  if (dayIndex < 0 || dayIndex >= static_cast<int>(plan.days.size())) return;
+  const DayPlan& d = plan.days[static_cast<size_t>(dayIndex)];
+  if (!d.ways.empty()) {
+    TourPreview tp;
+    tp.plan.ways = d.ways;
+    tp.plan.metres = d.metres;
+    tp.plan.fresh = d.fresh;
+    tp.plan.again = d.again;
+    tp.plan.uniqueStreets = d.uniqueStreets;
+    tp.plan.estSeconds = d.estSeconds;
+    tp.plan.riskScore = d.riskScore;
+    tp.plan.majorCrossings = d.majorCrossings;
+    tp.line.assign(d.line.begin(), d.line.end());
+    tp.from = d.ways.front();
+    tp.end = plan.start;
+    if (d.line.size() >= 2) {
+      tp.end.x = d.line[d.line.size() - 2];
+      tp.end.z = d.line.back();
+      tp.end.kind = "street";
+    }
+    startTrip({}, self, &tp);
+    return;
+  }
+  if (!plan.stops.empty()) {
+    startTrip(plan.stops, self, nullptr);
+    return;
+  }
+  if (d.line.size() >= 4) {
+    SpawnJson dst;
+    dst.name = d.title;
+    dst.x = d.line[d.line.size() - 2];
+    dst.z = d.line.back();
+    dst.kind = "street";
+    startTrip({dst}, self, nullptr);
+  }
+}
+
 }  // namespace fs

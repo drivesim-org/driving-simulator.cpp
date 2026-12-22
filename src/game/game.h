@@ -34,9 +34,11 @@
 #include "game/app.h"
 #include "game/busline.h"
 #include "game/ce.h"
+#include "game/gpstracker.h"
 #include "game/lessonplaces.h"
 #include "game/openplay.h"
 #include "game/replay.h"
+#include "game/routeplanner.h"
 #include "game/showdrive.h"
 #include "game/spectate.h"
 #include "game/serviceworld.h"
@@ -643,6 +645,16 @@ class Game {
     std::function<double(int edge)> like = nullptr;
   };
   TourWishes tourWishes(const RouteGraph& g);
+
+  // 3.0.3: Zone analyzer, multi-day transport/bike-safe planner & real-world live GPS+IMU navigator
+  std::unique_ptr<RealWorldNavigator> gpsNav;
+  GpsTrackerConfig gpsNavCfg = loadGpsConfig();
+  ZoneRoadStats analyzeZoneRoadsForMap(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport);
+  Task<std::optional<SavedPlan>> planMultiDayForMap(MultiDayRequest req, std::function<void(double share)> progress = nullptr);
+  Task<std::optional<SavedPlan>> recalculatePlanForMap(
+      const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
+      const std::vector<double>& actualTrack, std::function<void(double share)> progress = nullptr);
+  void startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self);
 
   // ---- game.cpp ----
   // 2.4 (lane r): the reality view – real photographs of where the car is (ui/reality.h; game_reality.cpp)

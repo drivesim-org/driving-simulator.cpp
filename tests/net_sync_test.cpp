@@ -240,6 +240,31 @@ int main() {
     for (const Call& x : srv.calls) assert(x.url.find("/progress") == std::string::npos);
   }
 
+  std::printf("  3.0.3 progress: planned_routes and gps_tracks sync when opted in and stay local when opted out\n");
+  {
+    ProgressServer srv;
+    srv.docs["planned_routes"] = {1, parse(R"([{"id":"p_srv","title":"Server Plan","createdIso":"2026-12-22T10:00:00Z","transport":"bicycle","days":[]}])")};
+    MemStore store;
+    store.setItem("fahrsim.savedPlans.v1", R"([{"id":"p_loc","title":"Local Plan","createdIso":"2026-12-22T11:00:00Z","transport":"car","days":[]}])");
+    store.setItem("fahrsim.plannerSettings.v1", R"({"syncToAccount":true})");
+    store.setItem("fahrsim.gpsConfig.v1", R"({"syncToAccount":false})");
+    store.setItem("fahrsim.gpsTracks.v1", R"([{"id":"g_priv","title":"Private","startIso":"2026-12-22T12:00:00Z","points":[]}])");
+    ClientOptions o;
+    o.fetch = srv.fn();
+    o.store = &store;
+    ServerClient c(o);
+    c.setServer("https://s.org");
+    c.setToken(TOKEN);
+    assert(plat::native::wait(c.connect()));
+    ProgressSync sync(SyncOptions{&c, &store, nullptr, [] { return 20000.0; }, nullptr});
+    plat::native::wait(sync.sync());
+    assert(sync.lastError.empty());
+    assert(srv.docs["planned_routes"].second.array.size() == 2);
+    assert(parse(store.m["fahrsim.savedPlans.v1"]).array.size() == 2);
+    // gps_tracks opted out: never uploaded
+    assert(srv.docs.find("gps_tracks") == srv.docs.end());
+  }
+
   std::printf("ok\n");
   return 0;
 }

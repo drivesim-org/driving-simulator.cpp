@@ -536,10 +536,44 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     transit->showLines(false);
     mid.append(transit->linesPanel());
   }
-  ui.append(top, mid, spotBar, bottom);
+  // 3.0.3: interactive Zone selector banner + Rain / Touch Screen Lock shield
+  zoneBar = el("div", "bm-zonebar");
+  zoneBar.hidden(true);
+  rainLockOverlay = el("div", "bm-rain-lock");
+  rainLockOverlay.hidden(true);
+  rainLockOverlay.setAttribute("role", "dialog");
+  rainLockOverlay.setAttribute("aria-modal", "true");
+  rainHudBox = el("div", "bm-rain-hud");
+  El unlockBtn = el("button", "bm-rain-unlock");
+  unlockBtn.type("button");
+  rainFillEl = el("div", "bm-rain-fill");
+  unlockBtn.append(rainFillEl, el("span", "", "🔓 " + t("rainLock.holdUnlock")));
+  unlockBtn.on("pointerdown", [this, unlockBtn](dom::Event& e) {
+    e.preventDefault();
+    e.stopPropagation();
+    unlockBtn.setPointerCapture(e.pointerId);
+    startRainHold(e.pointerId, e.clientX, e.clientY);
+  });
+  unlockBtn.on("pointermove", [this](dom::Event& e) {
+    if (!rainHolding || e.pointerId != rainHoldPointerId) return;
+    if (std::hypot(e.clientX - rainHoldDownX, e.clientY - rainHoldDownY) > 28.0) cancelRainHold();
+  });
+  const dom::Handler endHold = [this](dom::Event& e) {
+    if (rainHolding && e.pointerId == rainHoldPointerId) cancelRainHold();
+  };
+  unlockBtn.on("pointerup", endHold);
+  unlockBtn.on("pointercancel", endHold);
+  // Absorb stray raindrop taps anywhere else on the rain shield
+  rainLockOverlay.on("pointerdown", [](dom::Event& e) {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  rainLockOverlay.append(rainHudBox, unlockBtn);
+
+  ui.append(top, zoneBar, mid, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   regionBar.after(exportCard);  // 3.0.0
-  o.append(canvas.el(), ui);
+  o.append(canvas.el(), ui, rainLockOverlay);
   parent.append(o);
   node = o;
   // the small window of a tram, a bus or a stop (before the switches); the bar for drawing a way (under the title)
@@ -561,8 +595,10 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     if (pointers.size() == 1) {
       moved = 0;
       exportDrag = (exportMode && !exporting) ? hitExportHandle(e.clientX, e.clientY) : 0;
+      zoneDrag = zoneSelectMode ? hitZoneHandle(e.clientX, e.clientY) : 0;
     } else {
       exportDrag = 0;
+      zoneDrag = 0;
     }
     pinch = 0;
   });
@@ -575,7 +611,41 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     p->y = e.clientY;
     if (pointers.size() == 1) {
       moved += std::abs(dx) + std::abs(dy);
-      if (exportMode && exportDrag != 0) {
+      if (zoneSelectMode && zoneDrag != 0) {
+        const double wx = dx / scale;
+        const double wz = dy / scale;
+        if (zoneSpec.kind == "circle") {
+          if (zoneDrag == 5) {
+            zoneSpec.cx += wx;
+            zoneSpec.cz += wz;
+          } else if (zoneDrag == 6) {
+            const dom::Rect r = canvas.el().getBoundingClientRect();
+            const double pxw = cx + (e.clientX - r.left - r.width / 2.0) / scale;
+            const double pzw = cz + (e.clientY - r.top - r.height / 2.0) / scale;
+            zoneSpec.radiusM = std::clamp(std::hypot(pxw - zoneSpec.cx, pzw - zoneSpec.cz), 200.0, 50000.0);
+          }
+          zoneSpec.minX = zoneSpec.cx - zoneSpec.radiusM;
+          zoneSpec.maxX = zoneSpec.cx + zoneSpec.radiusM;
+          zoneSpec.minZ = zoneSpec.cz - zoneSpec.radiusM;
+          zoneSpec.maxZ = zoneSpec.cz + zoneSpec.radiusM;
+        } else {
+          constexpr double MIN_SPAN = 300.0;
+          if (zoneDrag == 5) {
+            zoneSpec.minX += wx;
+            zoneSpec.maxX += wx;
+            zoneSpec.minZ += wz;
+            zoneSpec.maxZ += wz;
+          } else {
+            if (zoneDrag == 1 || zoneDrag == 3) zoneSpec.minX = std::min(zoneSpec.maxX - MIN_SPAN, zoneSpec.minX + wx);
+            if (zoneDrag == 2 || zoneDrag == 4) zoneSpec.maxX = std::max(zoneSpec.minX + MIN_SPAN, zoneSpec.maxX + wx);
+            if (zoneDrag == 1 || zoneDrag == 2) zoneSpec.minZ = std::min(zoneSpec.maxZ - MIN_SPAN, zoneSpec.minZ + wz);
+            if (zoneDrag == 3 || zoneDrag == 4) zoneSpec.maxZ = std::max(zoneSpec.minZ + MIN_SPAN, zoneSpec.maxZ + wz);
+          }
+          zoneSpec.cx = 0.5 * (zoneSpec.minX + zoneSpec.maxX);
+          zoneSpec.cz = 0.5 * (zoneSpec.minZ + zoneSpec.maxZ);
+        }
+        updateZoneBar();
+      } else if (exportMode && exportDrag != 0) {
         const double wx = dx / scale;
         const double wz = dy / scale;
         constexpr double MIN_SPAN = 500.0;
@@ -617,9 +687,11 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     if (!had) return;
     pinch = 0;
     const bool wasExportDrag = exportDrag != 0;
+    const bool wasZoneDrag = zoneDrag != 0;
     exportDrag = 0;
+    zoneDrag = 0;
     // a tap (not a drag): choose that place (a fingertip wobbles a little more than a mouse)
-    if (!wasExportDrag && !exportMode && pointers.empty() && moved < (e.pointerType == "mouse" ? 8 : 16) && e.type == "pointerup") choose(e.clientX, e.clientY);
+    if (!wasExportDrag && !wasZoneDrag && !exportMode && !zoneSelectMode && pointers.empty() && moved < (e.pointerType == "mouse" ? 8 : 16) && e.type == "pointerup") choose(e.clientX, e.clientY);
   };
   c.on("pointerup", up);
   c.on("pointercancel", up);
@@ -678,17 +750,75 @@ void BigMap::fillPlan() {
   const El box = planBox;
   box.replaceChildren();
   if (box.hidden()) return;
+  box.toggleClass("bm-expanded", planExpanded);
   const std::string lang = host.lang();
   El closeBtn = el("button", "bm-x", "✕");
   closeBtn.type("button");
   closeBtn.setAttribute("aria-label", t("realityClose"));
-  closeBtn.onclick([box] { box.hidden(true); });
+  closeBtn.onclick([this, box] {
+    planExpanded = false;
+    box.removeClass("bm-expanded");
+    box.hidden(true);
+  });
   El head = el("div", "bm-head");
   head.append(el("b", "", t("planTitle")), closeBtn);
   foldButton(box, head, [this](bool folded) { return t(folded ? "winUnfold" : "winFold"); });
+  // 3.0.3 (GitHub issue #12): full-screen expand / restore button beside Fold and Close
+  expandButton(
+      box, head,
+      [this](bool expanded) { return t(expanded ? "planRestore" : "planExpand"); },
+      [this](bool expanded) { planExpanded = expanded; });
   box.append(head);
+  fillPlanTabs(box);
   El body = el("div", "bm-plan-body");
+  El go = el("div", "bm-row bm-go");
+  if (planTab == "zone") {
+    fillPlanZone(body, go);
+    box.append(body, go);
+    return;
+  }
+  if (planTab == "saved") {
+    fillPlanSaved(body, go);
+    box.append(body, go);
+    return;
+  }
+  if (planTab == "gps") {
+    fillPlanGps(body, go);
+    box.append(body, go);
+    return;
+  }
+  if (planTab == "settings") {
+    fillPlanSettings(body, go);
+    box.append(body, go);
+    return;
+  }
+  // Tab 1: Route & Tour Planner (default)
   body.append(el("small", "", t("planHint")));
+  // Transport mode selector pills (car, bicycle, foot, tram, motorcycle, bus)
+  {
+    El tRow = el("div", "bm-tour-presets");
+    for (const auto& [mId, key] : std::array<std::pair<const char*, const char*>, 6>{{
+             {"car", "planTransport.car"},
+             {"bicycle", "planTransport.bicycle"},
+             {"foot", "planTransport.foot"},
+             {"tram", "planTransport.tram"},
+             {"motorcycle", "planTransport.motorcycle"},
+             {"bus", "planTransport.bus"},
+         }}) {
+      const std::string mode = mId;
+      El ch = el("button", plannerCfg.transport == mode ? "bm-chip on" : "bm-chip", t(key));
+      ch.type("button");
+      ch.onclick([this, mode] {
+        plannerCfg.transport = mode;
+        plannerCfg.filters = defaultFiltersForTransport(mode);
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      tRow.append(ch);
+    }
+    body.append(tRow);
+  }
+  if (!planStatusMsg.empty()) body.append(el("small", "bm-result", planStatusMsg));
   if (host.tripActive()) {
     // a drive is under way: it can be ended here (starting another one ends it, too)
     El end = el("button", "btn ghost", t("tripEnd"));
@@ -961,10 +1091,36 @@ void BigMap::fillPlan() {
   // --- a way drawn on the map with a finger or the mouse, laid onto the roads ---
   if (host.roads) body.append(drawer->section());
 
-  // --- go: the car drives, or the player ---
-  // (stays pinned at the foot of .bm-plan-shell while .bm-plan-body scrolls above it)
-  El go = el("div", "bm-row bm-go");
+  // --- Save for later & GPX export bar (without starting immediately) ---
   const bool ready = !stops.empty() || tour.has_value();
+  if (ready) {
+    El saveSec = el("div", "bm-sec");
+    saveSec.append(el("b", "", t("saved.saveForLater")));
+    El nameIn = el("input");
+    nameIn.type("text");
+    nameIn.set("placeholder", t("saved.planName"));
+    nameIn.value(saveTitleInput);
+    nameIn.on("input", [this, nameIn](dom::Event&) { saveTitleInput = nameIn.value(); });
+    El dateIn = el("input");
+    dateIn.type("date");
+    dateIn.value(saveDateInput);
+    dateIn.onchange([this, dateIn] { saveDateInput = dateIn.value(); });
+    El fRow = el("div", "bm-field");
+    fRow.append(nameIn, dateIn);
+    El bRow = el("div", "bm-row");
+    El saveBtn = el("button", "btn ghost", t("saved.saveBtn"));
+    saveBtn.type("button");
+    saveBtn.onclick([this] { saveCurrentRouteAsPlan(); });
+    El gpxBtn = el("button", "btn ghost", t("saved.exportGpx"));
+    gpxBtn.type("button");
+    gpxBtn.onclick([this] { exportCurrentRouteGpx(); });
+    bRow.append(saveBtn, gpxBtn);
+    saveSec.append(fRow, bRow);
+    body.append(saveSec);
+  }
+
+  // --- go: the car drives, or the player, or real-world live GPS navigator ---
+  // (stays pinned at the foot of .bm-plan-shell while .bm-plan-body scrolls above it)
   const std::function<void(bool)> start = [this](bool self) {
     const std::vector<SpawnJson> list = stops;
     const std::optional<TourPreview> planned = tour;
@@ -986,6 +1142,27 @@ void BigMap::fillPlan() {
   self.disabled(!ready);
   self.onclick([start] { start(true); });
   go.append(autoBtn, self);
+  if (host.startGpsNav) {
+    El gpsBtn = el("button", "btn ghost", t("gpsNav.startShort"));
+    gpsBtn.type("button");
+    gpsBtn.disabled(!ready);
+    gpsBtn.onclick([this] {
+      std::vector<double> line;
+      if (tour) {
+        line.assign(tour->line.begin(), tour->line.end());
+      } else {
+        const BigMapHost::Car c = host.car();
+        line.push_back(c.x);
+        line.push_back(c.z);
+        for (const SpawnJson& s : stops) {
+          line.push_back(s.x);
+          line.push_back(s.z);
+        }
+      }
+      startGpsForLine(line, plannerCfg.transport, !saveTitleInput.empty() ? saveTitleInput : t("planTitle"), "", -1);
+    });
+    go.append(gpsBtn);
+  }
   if (ready) {
     // (not among the buttons that start the drive: these stay in view and should not take half the panel)
     El clear = el("button", "btn ghost bm-clear", t("demoClear"));
@@ -1079,12 +1256,38 @@ void BigMap::close() {
   exportMode = false;
   exporting = false;
   exportDrag = 0;
+  zoneSelectMode = false;
+  zoneDrag = 0;
+  mapPickPurpose.clear();
+  setRainLocked(false);
   signMark.reset();  // (v223/b)
   node.remove();
   node = El();
 }
 
 void BigMap::key(dom::Event& e) {
+  if (rainLocked) {
+    if (e.code == "Escape" || e.key == "Escape") {
+      const double now = plat::nowMs();
+      if (now - lastRainEscMs < 1500.0) {
+        setRainLocked(false);
+        lastRainEscMs = 0;
+      } else {
+        lastRainEscMs = now;
+      }
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  if ((e.code == "Escape" || e.key == "Escape") && planExpanded && planBox && !planBox.hidden()) {
+    planExpanded = false;
+    planBox.removeClass("bm-expanded");
+    fillPlan();
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
   {
     const El target = e.target();
     if (target && target.matches("input") && target.get("type") != "checkbox") return;
@@ -1132,6 +1335,45 @@ void BigMap::showSign(double x, double z, const std::string& title) {
 void BigMap::choose(double px, double py) {
   const dom::Rect r = canvas.el().getBoundingClientRect();
   signMark.reset();  // (v223/b: a tap elsewhere – the sign's marker goes)
+  // 3.0.3: picking a departure point for a zone or a dynamic recalculation point
+  if (!mapPickPurpose.empty()) {
+    const double wx = cx + (px - r.left - r.width / 2.0) / scale;
+    const double wz = cz + (py - r.top - r.height / 2.0) / scale;
+    SpawnJson picked;
+    if (host.spotAt) {
+      if (auto sp = host.spotAt(wx, wz)) picked = *sp;
+    }
+    if (picked.kind.empty()) {
+      picked.x = wx;
+      picked.z = wz;
+      picked.kind = "street";
+    }
+    const std::string purpose = mapPickPurpose;
+    mapPickPurpose.clear();
+    spotBar.hidden(true);
+    if (purpose == "zoneStart") {
+      zoneStartSpot = picked;
+      planTab = "zone";
+      planBox.hidden(false);
+      fillPlan();
+      redraw();
+      return;
+    }
+    if (purpose == "recalcPoint") {
+      std::optional<SavedPlan> target;
+      for (const SavedPlan& sp : loadSavedPlans())
+        if (sp.id == recalcTargetPlanId) target = sp;
+      if (!target && previewPlan && previewPlan->id == recalcTargetPlanId) target = previewPlan;
+      if (target) {
+        runRecalculatePlan(*target, recalcTargetDayIdx, picked).detach();
+      } else {
+        planBox.hidden(false);
+        fillPlan();
+      }
+      redraw();
+      return;
+    }
+  }
   // a place asked for (the place of a photo to upload: net/online.ts): handed over, nothing else
   if (extraLayers.pick) {
     // (called on a copy: the one asked may clear extraLayers.pick – and close the map – while it runs)
@@ -1410,6 +1652,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         tour.reset();
         tourNote = "";
         bar.hidden(true);
+        planTab = "route";
         planBox.hidden(false);
         fillPlan();
         redraw();
@@ -1460,6 +1703,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
           tour.reset();
           tourNote = "";
           bar.hidden(true);
+          planTab = "route";
           planBox.hidden(false);
           fillPlan();
           redraw();
@@ -1953,6 +2197,8 @@ void BigMap::draw() {
   if (transit) transit->draw(g, W, H, s, cx, cz);
   drawer->draw(g, W, H, s, cx, cz);
   if (exportMode) drawExportBox(g, W, H, s);
+  drawZoneOverlay(g, W, H, s);
+  drawMultiDayAndGps(g, W, H, s);
   g.textAlign("center");
   g.textBaseline("middle");
 

@@ -128,10 +128,24 @@ struct TourContext {
   /** street group id per edge (0..groupCount-1, or -1 if unnamed/ungrouped) */
   std::vector<int32_t> groupOf;
   int32_t groupCount = 0;
+  /** 3.0.3: optional per-way risk penalty (equivalent metres), safe-repeat edge mask, and turn-risk callback */
+  std::vector<float> wayRiskOf;
+  std::vector<uint8_t> freeRepeatOf;
+  std::function<double(int, int, int)> turnRisk;
+  double speedOverrideMs = 0;
+  bool hasRisk = false;
 
   double len(size_t w) const { return static_cast<double>(g->len[w]); }
   double across(size_t k) const { return static_cast<double>(g->across[k]); }
   double worth(size_t e) const { return static_cast<double>(worthOf[e]); }
+  double risk(size_t fromW, size_t toW, size_t k) const {
+    if (!hasRisk) return 0.0;
+    double r = toW < wayRiskOf.size() ? static_cast<double>(wayRiskOf[toW]) : 0.0;
+    if (turnRisk && k != std::numeric_limits<size_t>::max()) {
+      r += std::max(0.0, turnRisk(static_cast<int>(fromW), static_cast<int>(toW), static_cast<int>(g->turn[k])));
+    }
+    return r;
+  }
 };
 
 /** Scratch buffers kept per worker / single-threaded walk to avoid heap churn. */
@@ -169,6 +183,9 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
   double gain = 0;
   double valued = 0;
   double estSec = 0;
+  double riskTotal = 0;
+  double safeRep = 0;
+  int majorCross = 0;
   int uniqueEdges = 0;
   int unnamedFresh = 0;
   for (int wi : ways) {
@@ -177,9 +194,23 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
     const double ac = k != std::numeric_limits<size_t>::max() ? ctx.across(k) : 0.0;
     const double lv = ctx.len(v);
     used += ac + lv;
-    const double segSec = (v < g.secs.size() && g.secs[v] > 0.0f) ? static_cast<double>(g.secs[v]) * 1.15 : lv / 11.0;
-    estSec += segSec + ac / 8.0;
+    double segSec = 0.0;
+    if (ctx.speedOverrideMs > 0.2) {
+      segSec = (lv + ac) / ctx.speedOverrideMs;
+    } else {
+      segSec = (v < g.secs.size() && g.secs[v] > 0.0f) ? static_cast<double>(g.secs[v]) * 1.15 : lv / 11.0;
+      segSec += ac / 8.0;
+    }
+    estSec += segSec;
     if (k != std::numeric_limits<size_t>::max() && g.turn[k] != TURN_STRAIGHT) estSec += 2.5;
+    if (ctx.hasRisk) {
+      const double tr = (ctx.turnRisk && k != std::numeric_limits<size_t>::max())
+                            ? std::max(0.0, ctx.turnRisk(static_cast<int>(cur), static_cast<int>(v), static_cast<int>(g.turn[k])))
+                            : 0.0;
+      const double wr = v < ctx.wayRiskOf.size() ? static_cast<double>(ctx.wayRiskOf[v]) : 0.0;
+      riskTotal += tr + wr;
+      if (tr >= 80.0) majorCross++;
+    }
     const size_t e = v >> 1;
     if (fresh[e]) {
       gain += lv;
@@ -189,6 +220,8 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
       const int32_t grp = ctx.groupCount > 0 ? ctx.groupOf[e] : -1;
       if (grp >= 0) seenGroups.insert(grp);
       else unnamedFresh++;
+    } else if (e < ctx.freeRepeatOf.size() && ctx.freeRepeatOf[e]) {
+      safeRep += lv;
     }
     cur = v;
   }
@@ -201,21 +234,26 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
   out.uniqueStreets = static_cast<int>(seenGroups.size()) + unnamedFresh;
   out.uniqueShare = used > 0 ? std::clamp(gain / used, 0.0, 1.0) : 0.0;
   out.estSeconds = estSec;
+  out.riskScore = riskTotal;
+  out.majorCrossings = majorCross;
+  out.safeRepeatMetres = safeRep;
   return out;
 }
 
 /** Objective score used to compare candidate tours under the selected strategy. */
 double tourObjective(const TourPlan& p, TourStrategy strat) {
+  const double penAgain = std::max(0.0, p.again - p.safeRepeatMetres);
+  const double riskPen = p.riskScore * 0.45;
   switch (strat) {
     case TourStrategy::Strict:
-      return p.valued - 1.35 * p.again + p.uniqueShare * 140.0;
+      return p.valued - 1.35 * penAgain + p.uniqueShare * 140.0 - riskPen;
     case TourStrategy::Explore:
-      return p.valued + static_cast<double>(p.uniqueStreets) * 18.0 - 0.25 * p.again;
+      return p.valued + static_cast<double>(p.uniqueStreets) * 18.0 - 0.25 * penAgain - riskPen;
     case TourStrategy::Scenic:
-      return p.valued + static_cast<double>(p.uniqueStreets) * 10.0 - 0.30 * p.again;
+      return p.valued + static_cast<double>(p.uniqueStreets) * 10.0 - 0.30 * penAgain - riskPen;
     case TourStrategy::Balanced:
     default:
-      return p.valued - 0.12 * p.again;
+      return p.valued - 0.12 * penAgain - riskPen;
   }
 }
 
@@ -296,8 +334,9 @@ std::optional<std::vector<size_t>> toBestFreshCluster(const TourContext& ctx, Wa
     for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
       const size_t v = g.to[k];
       if (!ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
-      const double nd = sc.dist[w] + ctx.across(k) + ctx.len(v);
-      if (nd + ctx.home[v] > left) continue;
+      const double geom = ctx.across(k) + ctx.len(v);
+      const double nd = sc.dist[w] + geom + ctx.risk(w, v, k);
+      if (sc.dist[w] + geom + ctx.home[v] > left) continue;
       if (sc.stamp[v] != sc.round || nd < sc.dist[v]) {
         sc.stamp[v] = sc.round;
         sc.dist[v] = nd;
@@ -537,6 +576,8 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
       if (ctx.strat == TourStrategy::Strict && exits == 0 && v != ctx.goal && left - cost > ctx.home[v] + 150.0) score -= 0.45;
       // Scenic mode rewards gentle turn variety and non-arterial streets.
       if (lean.turnVariety > 0 && g.turn[k] != TURN_STRAIGHT) score += lean.turnVariety;
+      // 3.0.3: Risk-aware penalty (e.g. cyclist safety avoiding multi-lane arterial crossings).
+      if (ctx.hasRisk) score -= ctx.risk(w, v, k) / 140.0;
       if (score > bestScore) {
         bestScore = score;
         best = static_cast<std::ptrdiff_t>(v);
@@ -580,7 +621,7 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
       const double totalToGoal = cost + ctx.home[v];
       if (!std::isfinite(totalToGoal)) continue;
       // Only take a non-shortest fresh return hop if it strictly decreases distance to goal and stays inside target budget.
-      double rank = totalToGoal;
+      double rank = totalToGoal + (ctx.hasRisk ? ctx.risk(w, v, k) : 0.0);
       if (totalToGoal <= left && ctx.home[v] < ctx.home[w] - 1.0 && totalToGoal <= minHome + 260.0) {
         if (sc.fresh[v >> 1]) rank -= std::min(160.0, ctx.len(v) * 0.65);
         else if (!sc.visited[v >> 1]) rank -= std::min(70.0, ctx.len(v) * 0.30);
@@ -632,8 +673,27 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
   ctx.goal = static_cast<size_t>(goalWay);
   ctx.metres = metres;
   ctx.strat = parseStrategy(opt.mode);
+  ctx.speedOverrideMs = opt.speedOverrideMs;
+  ctx.turnRisk = opt.turnRisk;
+  const auto wayAllowed = [&](size_t w) -> bool {
+    if (opt.allow) return g.len[w] > 0 && opt.allow(static_cast<int>(w));
+    return tourable(g, w);
+  };
   ctx.ok.assign(ctx.n, 0);
-  for (size_t w = 0; w < ctx.n; w++) ctx.ok[w] = tourable(g, w) && !(opt.avoid && opt.avoid(static_cast<int>(w))) ? 1 : 0;
+  for (size_t w = 0; w < ctx.n; w++) ctx.ok[w] = wayAllowed(w) && !(opt.avoid && opt.avoid(static_cast<int>(w))) ? 1 : 0;
+  if (opt.wayRisk) {
+    ctx.wayRiskOf.assign(ctx.n, 0.0f);
+    for (size_t w = 0; w < ctx.n; w++) {
+      const double r = std::max(0.0, opt.wayRisk(static_cast<int>(w)));
+      ctx.wayRiskOf[w] = static_cast<float>(r);
+      if (r > 0.0) ctx.hasRisk = true;
+    }
+  }
+  if (ctx.turnRisk) ctx.hasRisk = true;
+  if (opt.freeRepeat) {
+    ctx.freeRepeatOf.assign(ctx.edges, 0);
+    for (size_t e = 0; e < ctx.edges; e++) ctx.freeRepeatOf[e] = opt.freeRepeat(static_cast<int>(e)) ? 1 : 0;
+  }
 
   // A tour may begin and end where a tour does not otherwise lead – on a car park, in a yard, on a
   // private road, in a traffic-calmed street: the ways from the start out to the streets, and from
@@ -644,7 +704,7 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
     while (!stack.empty()) {
       const size_t w = stack.back();
       stack.pop_back();
-      if (w != first && tourable(g, w)) continue;
+      if (w != first && wayAllowed(w)) continue;
       if (g.len[w] > 0) ctx.ok[w] = 1;
       if (forward) {
         for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
@@ -714,8 +774,9 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
     }
   }
   for (size_t e = 0; e < ctx.edges; e++) {
-    const std::ptrdiff_t w = tourable(g, e * 2) ? static_cast<std::ptrdiff_t>(e * 2) : tourable(g, e * 2 + 1) ? static_cast<std::ptrdiff_t>(e * 2 + 1) : -1;
-    if (w < 0 || g.cls[static_cast<size_t>(w)] <= TRUNK_LINK) continue;
+    const std::ptrdiff_t w = wayAllowed(e * 2) ? static_cast<std::ptrdiff_t>(e * 2) : wayAllowed(e * 2 + 1) ? static_cast<std::ptrdiff_t>(e * 2 + 1) : -1;
+    if (w < 0) continue;
+    if (!opt.allow && g.cls[static_cast<size_t>(w)] <= TRUNK_LINK) continue;
     if (opt.known && opt.known(static_cast<int>(e))) continue;
     if (opt.like) ctx.worthOf[e] = static_cast<float>(jsMax(0, opt.like(static_cast<int>(e))));
     if (ctx.strat == TourStrategy::Scenic) {

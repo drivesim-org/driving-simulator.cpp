@@ -357,6 +357,35 @@ int main() {
     map.refreshPlan();
     settle();
     check(!shell.hidden(), "refreshPlan keeps open planning panel visible");
+
+    // ---- v3.0.3: Fullscreen expand button (GitHub issue #12), 5 tabs, and Rain Lock ----
+    El expBtn = dom::body().querySelector(".bm-plan .bm-head .bm-expand");
+    check(static_cast<bool>(expBtn), "Plan a drive panel has fullscreen expand button");
+    if (expBtn) expBtn.click();
+    settle();
+    check(shell.hasClass("bm-expanded"), "clicking expand button switches Plan a drive to fullscreen (.bm-expanded)");
+    dom::native::key("Escape", "Escape");
+    settle();
+    check(!shell.hasClass("bm-expanded"), "Escape restores fullscreen Plan a drive panel");
+    const std::vector<El> tabs = dom::body().querySelectorAll(".bm-plan .bm-plan-tab");
+    check(tabs.size() == 5, "Plan a drive exposes all 5 tabs (Route, Zone, Saved, GPS Nav, Settings)");
+    if (tabs.size() >= 4) {
+      tabs[3].click();  // GPS Nav tab
+      settle();
+      El rainBtn = dom::native::find(dom::body().querySelector(".bm-plan"), tr("rainLock.activate", "de"), "button");
+      check(static_cast<bool>(rainBtn), "GPS Nav tab exposes Rain / Touch Lock button");
+      if (rainBtn) {
+        rainBtn.click();
+        settle();
+        El rainOverlay = dom::body().querySelector(".bm-rain-lock");
+        check(rainOverlay && !rainOverlay.hidden(), "Rain Lock shield activates over the screen");
+        // Double Escape unlocks Rain Lock
+        dom::native::key("Escape", "Escape");
+        dom::native::key("Escape", "Escape");
+        settle();
+        check(rainOverlay.hidden(), "double Escape unlocks Rain Lock cleanly");
+      }
+    }
     map.close();
   }
 

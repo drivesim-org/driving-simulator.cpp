@@ -29,6 +29,9 @@
 
 #include "core/task.h"
 #include "game/address.h"
+#include "game/gpx.h"
+#include "game/gpstracker.h"
+#include "game/routeplanner.h"
 #include "game/tour.h"
 #include "game/tourlog.h"
 #include "game/track.h"
@@ -206,6 +209,22 @@ struct BigMapHost {
     std::string vehicleKind;
   };
   std::function<std::vector<RemotePlayer>()> remotePlayers = nullptr;
+
+  // 3.0.3: Zone analyzer, multi-day transport/bike-safe planner, live GPS+IMU navigator, GPX import
+  std::function<ZoneRoadStats(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport)> analyzeZone = nullptr;
+  std::function<Task<std::optional<SavedPlan>>(MultiDayRequest req, std::function<void(double share)> progress)> planMultiDay = nullptr;
+  std::function<Task<std::optional<SavedPlan>>(const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot, const std::vector<double>& actualTrack, std::function<void(double share)> progress)> recalculatePlan = nullptr;
+  std::function<LiveNavState()> gpsNavState = nullptr;
+  std::function<std::vector<double>()> gpsRecordedLine = nullptr;
+  std::function<bool(const std::vector<double>& routeLine, const std::string& transport, const std::string& title, const std::string& planId, int dayIndex)> startGpsNav = nullptr;
+  std::function<std::optional<GpsTrackRecord>(bool save)> stopGpsNav = nullptr;
+  std::function<void(const std::vector<double>& routeLine, const std::string& planId, int dayIndex)> updateGpsNavRoute = nullptr;
+  std::function<std::optional<GpsTrackRecord>()> currentGpsRecord = nullptr;
+  std::function<GpsTrackerConfig()> gpsConfig = nullptr;
+  std::function<void(const GpsTrackerConfig&)> setGpsConfig = nullptr;
+  std::function<std::pair<double, double>(double lat, double lon)> worldFromLatLon = nullptr;
+  std::function<void(const SavedPlan& plan, int dayIndex, bool self)> startSavedDay = nullptr;
+  std::function<Task<std::optional<std::string>>()> pickGpxFile = nullptr;
 };
 
 /** 3.0.0: process-level remote-player provider for the big map (registered by net/online while a session runs). */
@@ -236,6 +255,8 @@ class BigMap {
   void plan();
   /** Rebuild the planning panel if it is open (e.g. once net.bin.gz finishes loading). */
   void refreshPlan();
+  /** Refresh live GPS HUD / Rain Lock banner without rebuilding scrolling inputs (3.0.3). */
+  void refreshGpsHud();
   /** Request an animation-frame repaint of the map canvas (e.g. when live NVV transit updates arrive). */
   void redraw();
 
@@ -484,6 +505,67 @@ class BigMap {
   void drawExportBox(const Ctx2D& g, double W, double H, double s);
   int hitExportHandle(double px, double py) const;
   Task<void> runOfflineExport();
+
+  // 3.0.3: Fullscreen planner tabs, zone selection, multi-day campaigns, live GPS+IMU & Rain Lock -----
+  bool planExpanded = false;
+  /** "route" | "zone" | "saved" | "gps" | "settings" */
+  std::string planTab = "route";
+  PlannerSettings plannerCfg = loadPlannerSettings();
+  PlanZone zoneSpec;
+  bool zoneInit = false;
+  bool zoneSelectMode = false;
+  /** 0 = none, 1..4 = box corners, 5 = center/move, 6 = circle radius rim */
+  int zoneDrag = 0;
+  std::string zoneTitleInput;
+  std::string zoneDateInput;
+  std::string saveTitleInput;
+  std::string saveDateInput;
+  std::string planStatusMsg;
+  std::optional<SpawnJson> zoneStartSpot;
+  /** "" | "zoneStart" | "recalcPoint" */
+  std::string mapPickPurpose;
+  std::string recalcTargetPlanId;
+  int recalcTargetDayIdx = 0;
+  std::optional<SavedPlan> previewPlan;
+  int previewDayIndex = -1;  // -1 = show all days
+  std::optional<std::vector<float>> previewGpsLine;
+  bool multiDayPlanning = false;
+  dom::El zoneBar;
+  dom::El gpsHudBox;
+  dom::El rainLockOverlay;
+  dom::El rainHudBox;
+  dom::El rainFillEl;
+  bool rainLocked = false;
+  bool rainWasPlanOpen = false;
+  bool rainHolding = false;
+  double rainHoldStartMs = 0;
+  double rainHoldDownX = 0;
+  double rainHoldDownY = 0;
+  int rainHoldPointerId = -1;
+  int rainHoldRaf = 0;
+  double lastRainEscMs = 0;
+
+  void ensureZoneInit();
+  void fillPlanTabs(const dom::El& box);
+  void fillPlanZone(const dom::El& body, const dom::El& go);
+  void fillPlanSaved(const dom::El& body, const dom::El& go);
+  void fillPlanGps(const dom::El& body, const dom::El& go);
+  void fillPlanSettings(const dom::El& body, const dom::El& go);
+  void renderGpsHudInto(const dom::El& container, bool forRainLock);
+  void setZoneSelectMode(bool on);
+  void updateZoneBar();
+  void drawZoneOverlay(const Ctx2D& g, double W, double H, double s);
+  void drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s);
+  int hitZoneHandle(double px, double py) const;
+  Task<void> runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn);
+  Task<void> runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fromSpot);
+  void setRainLocked(bool on);
+  void startRainHold(int pointerId, double px, double py);
+  void cancelRainHold();
+  void tickRainHold();
+  void saveCurrentRouteAsPlan();
+  void exportCurrentRouteGpx();
+  void startGpsForLine(const std::vector<double>& line, const std::string& transport, const std::string& title, const std::string& planId, int dayIndex);
 };
 
 }  // namespace fs
