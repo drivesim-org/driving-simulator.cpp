@@ -962,7 +962,7 @@ int main() {
               if (m.material->map == liveTex && m.material->emissiveMap == liveTex) replaced++;
             }
           });
-          CHECK(replaced >= 1, std::string(tramAsset) + " replaces baked GLB destination board texture with live line texture");
+          CHECK(replaced >= 1, "%s replaces baked GLB destination board texture with live line texture", tramAsset);
         }
       }
     }
