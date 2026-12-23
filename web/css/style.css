@@ -2057,13 +2057,16 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   .hud.touchmode .mirrorbtn {
     bottom: max(180px, calc(180px + env(safe-area-inset-bottom)));
   }
-  .hud .dash {
+  .hud .dash,
+  .hud.touchmode .dash {
+    left: 50%;
     bottom: max(6px, env(safe-area-inset-bottom));
     max-width: calc(100vw - 16px);
     padding: 4px 10px;
     gap: 6px;
   }
-  .hud .dash .rpm { display: none; }
+  .hud .dash .rpm,
+  .hud.touchmode .dash .rpm { display: none; }
   .hud.touchmode .tip {
     bottom: max(136px, calc(136px + env(safe-area-inset-bottom)));
     max-width: calc(100vw - 24px);
