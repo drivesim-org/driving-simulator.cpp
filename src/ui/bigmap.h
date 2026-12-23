@@ -31,6 +31,7 @@
 #include "game/address.h"
 #include "game/gpx.h"
 #include "game/gpstracker.h"
+#include "game/history.h"
 #include "game/routeplanner.h"
 #include "game/spawnplace.h"
 #include "game/tour.h"
