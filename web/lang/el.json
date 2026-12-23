@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Ανά ώρες/ημέρα",
   "zone.splitByTotalHours": "Συνολική διάρκεια",
   "zone.hoursPerDay": "Στόχος ωρών/ημέρα",
-  "zone.totalHours": "Συνολικός χρόνος (όλες οι ημέρες)"
+  "zone.totalHours": "Συνολικός χρόνος (όλες οι ημέρες)",
+  "gpsNav.pauseCountBtn": "Να μη μετράει η συνέχεια της διαδρομής",
+  "gpsNav.resumeCountBtn": "Συνέχιση καταμέτρησης διαδρομής",
+  "gpsNav.pauseCountShort": "Μη μέτρηση",
+  "gpsNav.resumeCountShort": "Μέτρηση",
+  "gpsNav.countPausedBadge": "Δεν προσμετράται στους μοναδικούς δρόμους",
+  "gpsNav.countPausedHint": "Η πλοήγηση συνεχίζεται, αλλά οι δρόμοι από εδώ και πέρα δεν θα αφαιρούνται από μελλοντικές μοναδικές διαδρομές.",
+  "saved.uncountedBadge": "Μη καταμετρημένο",
+  "saved.excludeUnique": "Εξαίρεση από μοναδικούς",
+  "saved.includeUnique": "Μέτρηση στους μοναδικούς"
 }

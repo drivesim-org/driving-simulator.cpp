@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "По часове/ден",
   "zone.splitByTotalHours": "Общо време",
   "zone.hoursPerDay": "Целеви часове/ден",
-  "zone.totalHours": "Общо време (всички дни)"
+  "zone.totalHours": "Общо време (всички дни)",
+  "gpsNav.pauseCountBtn": "Не отчитай по-нататъшното пътуване",
+  "gpsNav.resumeCountBtn": "Възобнови отчитането",
+  "gpsNav.pauseCountShort": "Не отчитай",
+  "gpsNav.resumeCountShort": "Отчитай",
+  "gpsNav.countPausedBadge": "Не се отчита за уникални улици",
+  "gpsNav.countPausedHint": "Навигацията продължава, но улиците оттук нататък няма да се изразходват от бъдещите уникални маршрути.",
+  "saved.uncountedBadge": "Неотчетен",
+  "saved.excludeUnique": "Изключи от уникалните",
+  "saved.includeUnique": "Включи в уникалните"
 }

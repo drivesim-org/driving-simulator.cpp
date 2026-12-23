@@ -47,6 +47,8 @@ struct GpxTrackPoint {
   double gx = 0, gy = 0, gz = 0;
   double pitchDeg = 0, rollDeg = 0, yawDeg = 0;
   double qx = 0, qy = 0, qz = 0, qw = 1;
+  /** Whether this fix counts toward unique-street coverage (false when user paused counting). */
+  bool counted = true;
 };
 
 /** One track exported as <trk> (e.g. one day of a multi-day campaign or a recorded GPS session). */

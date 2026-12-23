@@ -188,6 +188,19 @@ void BigMap::setPlanBgOpacity(double opacity) {
   applyPlanViewPrefs();
 }
 
+void BigMap::setCountUnique(bool on) {
+  plannerCfg.countUniqueStreets = on;
+  savePlannerSettings(plannerCfg);
+  GpsTrackerConfig gcfg = host.gpsConfig ? host.gpsConfig() : loadGpsConfig();
+  gcfg.countForUnique = on;
+  saveGpsConfig(gcfg);
+  if (host.setGpsConfig) host.setGpsConfig(gcfg);
+  if (host.setCountUnique) host.setCountUnique(on);
+  planStatusMsg = t(on ? "gpsNav.resumeCountBtn" : "gpsNav.countPausedBadge");
+  fillPlan();
+  redraw();
+}
+
 void BigMap::fitZoneOnMap() {
   ensureZoneInit();
   std::vector<float> pts;
@@ -1428,10 +1441,11 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
   } else {
     for (const GpsTrackRecord& rec : tracks) {
       El card = el("div", "bm-day-card");
-      card.style("border-inline-start-color", "#2ee66b");
+      card.style("border-inline-start-color", rec.countForUnique ? "#2ee66b" : "#94a3b8");
       El head = el("div", "bm-day-head");
       head.append(el("b", "", rec.title));
       head.append(el("span", "bm-badge", fmtKm(rec.distanceM, lang)));
+      if (!rec.countForUnique) head.append(el("span", "bm-badge warn", t("saved.uncountedBadge")));
       card.append(head);
       card.append(el("small", "",
                      fmtDuration(rec.durationSec) + " · " +
@@ -1468,13 +1482,35 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
         planStatusMsg = t(ok ? "saved.gpxOk" : "saved.gpxFail");
         fillPlan();
       });
+      El cntTrk = el("button", "btn ghost bm-track-count-btn",
+                     t(rec.countForUnique ? "saved.excludeUnique" : "saved.includeUnique"));
+      cntTrk.type("button");
+      cntTrk.onclick([this, rec] {
+        GpsTrackRecord copy = rec;
+        copy.countForUnique = !copy.countForUnique;
+        if (copy.countForUnique) {
+          bool anyCounted = false;
+          for (const GpxTrackPoint& pt : copy.points) {
+            if (pt.counted) {
+              anyCounted = true;
+              break;
+            }
+          }
+          if (!anyCounted) {
+            for (GpxTrackPoint& pt : copy.points) pt.counted = true;
+          }
+        }
+        saveGpsTrack(copy);
+        fillPlan();
+        redraw();
+      });
       El delTrk = el("button", "btn ghost", t("saved.delete"));
       delTrk.type("button");
       delTrk.onclick([this, id = rec.id] {
         deleteGpsTrack(id);
         fillPlan();
       });
-      acts.append(showTrk, expBtn, shareBtn, delTrk);
+      acts.append(showTrk, cntTrk, expBtn, shareBtn, delTrk);
       card.append(acts);
       secTracks.append(card);
     }
@@ -1570,7 +1606,9 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
 Task<void> BigMap::runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fromSpot) {
   if (!host.recalculatePlan) co_return;
   const std::shared_ptr<bool> guard = alive;
-  std::vector<double> actual = host.gpsRecordedLine ? host.gpsRecordedLine() : std::vector<double>{};
+  std::vector<double> actual = host.gpsCountedLine
+                                   ? host.gpsCountedLine()
+                                   : (host.gpsRecordedLine ? host.gpsRecordedLine() : std::vector<double>{});
   planStatusMsg = t("saved.recalculating");
   fillPlan();
 
@@ -1631,6 +1669,11 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
   }
   banner.append(bText);
   container.append(banner);
+  if ((st.active && !st.countingUnique) || (!st.active && !plannerCfg.countUniqueStreets)) {
+    El pauseRow = el("div", "bm-row");
+    pauseRow.append(el("span", "bm-badge warn", "⏸ " + t("gpsNav.countPausedBadge")));
+    container.append(pauseRow);
+  }
 
   // Speed, distance done, distance left / ETA
   El metrics = el("div", "bm-gps-metrics");
@@ -1753,7 +1796,8 @@ Task<void> BigMap::runRouteHome() {
   req.homeCfg = plannerCfg.home;
   req.ebikeSpeedKmh = plannerCfg.ebikeSpeedKmh;
   req.customSpeedKmh = plannerCfg.customSpeedKmh;
-  if (host.gpsRecordedLine) req.actualTrackLine = host.gpsRecordedLine();
+  if (host.gpsCountedLine) req.actualTrackLine = host.gpsCountedLine();
+  else if (host.gpsRecordedLine) req.actualTrackLine = host.gpsRecordedLine();
 
   std::optional<HomeRouteResult> res;
   try {
@@ -1866,6 +1910,22 @@ void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
   gpsHudBox.style("gap", "8px");
   renderGpsHudInto(gpsHudBox, false);
   body.append(gpsHudBox);
+
+  // One-tap toggle: pause/resume counting further movement toward unique-street coverage
+  const bool countingNow = st.active ? st.countingUnique : plannerCfg.countUniqueStreets;
+  {
+    El secCnt = el("div", "bm-sec");
+    El cRow = el("div", "bm-row");
+    El cntBtn = el("button", countingNow ? "btn ghost bm-count-toggle-btn" : "btn bm-count-toggle-btn",
+                   countingNow ? ("⏸ " + t("gpsNav.pauseCountBtn")) : ("▶ " + t("gpsNav.resumeCountBtn")));
+    cntBtn.type("button");
+    cntBtn.onclick([this, countingNow] { setCountUnique(!countingNow); });
+    cRow.append(cntBtn);
+    if (!countingNow) cRow.append(el("span", "bm-badge warn", t("gpsNav.countPausedBadge")));
+    secCnt.append(cRow);
+    if (!countingNow) secCnt.append(el("small", "", t("gpsNav.countPausedHint")));
+    body.append(secCnt);
+  }
 
   // 3.0.4: Smart "Go Home" navigator card (unique, safe, fast/short flexible route back home)
   El secHome = el("div", "bm-sec bm-home-sec");
@@ -2087,10 +2147,14 @@ void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
     homeFoot.type("button");
     homeFoot.disabled(homeRouting || !host.planHomeRoute);
     homeFoot.onclick([this] { runRouteHome().detach(); });
+    El cntFoot = el("button", countingNow ? "btn ghost bm-count-toggle-foot" : "btn bm-count-toggle-foot",
+                    countingNow ? ("⏸ " + t("gpsNav.pauseCountShort")) : ("▶ " + t("gpsNav.resumeCountShort")));
+    cntFoot.type("button");
+    cntFoot.onclick([this, countingNow] { setCountUnique(!countingNow); });
     El lockNow = el("button", "btn ghost", "🔒 " + t("rainLock.short"));
     lockNow.type("button");
     lockNow.onclick([this] { setRainLocked(true); });
-    go.append(stopBtn, homeFoot, lockNow);
+    go.append(stopBtn, cntFoot, homeFoot, lockNow);
   }
 }
 
@@ -2663,22 +2727,37 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
     g.restore();
   }
 
-  // 3. Live real-world GPS breadcrumb trail + accuracy halo + directional blue puck
-  if (host.gpsRecordedLine) {
-    const std::vector<double> recLine = host.gpsRecordedLine();
-    if (recLine.size() >= 4) {
-      g.save();
-      g.strokeStyle("#00f0a8");
-      g.lineWidth(4.0);
-      g.globalAlpha(0.92);
-      g.beginPath();
-      for (size_t i = 0; i + 1 < recLine.size(); i += 2) {
-        if (i == 0) g.moveTo(sx(recLine[i]), sy(recLine[i + 1]));
-        else g.lineTo(sx(recLine[i]), sy(recLine[i + 1]));
+  // 3. Live real-world GPS breadcrumb trail (counted in bright teal, uncounted in dashed slate) + accuracy halo + puck
+  const auto drawSegmentedTrail = [&](const std::vector<double>& line, const char* color, double width, double alpha, bool dashed) {
+    if (line.size() < 4) return;
+    g.save();
+    g.strokeStyle(color);
+    g.lineWidth(width);
+    g.globalAlpha(alpha);
+    if (dashed) g.setLineDash({6, 6});
+    g.beginPath();
+    bool penDown = false;
+    for (size_t i = 0; i + 1 < line.size(); i += 2) {
+      if (!std::isfinite(line[i]) || !std::isfinite(line[i + 1])) {
+        penDown = false;
+        continue;
       }
-      g.stroke();
-      g.restore();
+      if (!penDown) {
+        g.moveTo(sx(line[i]), sy(line[i + 1]));
+        penDown = true;
+      } else {
+        g.lineTo(sx(line[i]), sy(line[i + 1]));
+      }
     }
+    g.stroke();
+    if (dashed) g.setLineDash({});
+    g.restore();
+  };
+  if (host.gpsCountedLine || host.gpsUncountedLine) {
+    if (host.gpsUncountedLine) drawSegmentedTrail(host.gpsUncountedLine(), "#94a3b8", 3.5, 0.78, true);
+    if (host.gpsCountedLine) drawSegmentedTrail(host.gpsCountedLine(), "#00f0a8", 4.0, 0.92, false);
+  } else if (host.gpsRecordedLine) {
+    drawSegmentedTrail(host.gpsRecordedLine(), "#00f0a8", 4.0, 0.92, false);
   }
   if (host.gpsNavState) {
     const LiveNavState st = host.gpsNavState();

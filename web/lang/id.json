@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Bagi per jam/hari",
   "zone.splitByTotalHours": "Total durasi",
   "zone.hoursPerDay": "Target jam/hari",
-  "zone.totalHours": "Total waktu (semua hari)"
+  "zone.totalHours": "Total waktu (semua hari)",
+  "gpsNav.pauseCountBtn": "Jangan hitung perjalanan berikutnya",
+  "gpsNav.resumeCountBtn": "Lanjutkan penghitungan perjalanan",
+  "gpsNav.pauseCountShort": "Jangan hitung",
+  "gpsNav.resumeCountShort": "Hitung",
+  "gpsNav.countPausedBadge": "Tidak dihitung ke jalan unik",
+  "gpsNav.countPausedHint": "Navigasi tetap berjalan, tetapi jalan yang dilewati mulai sekarang tidak akan menghabiskan rute unik berikutnya.",
+  "saved.uncountedBadge": "Tidak dihitung",
+  "saved.excludeUnique": "Kecualikan dari unik",
+  "saved.includeUnique": "Hitung ke unik"
 }

@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "حسب الساعات/اليوم",
   "zone.splitByTotalHours": "المدة الإجمالية",
   "zone.hoursPerDay": "الساعات المستهدفة/اليوم",
-  "zone.totalHours": "الوقت الإجمالي (كل الأيام)"
+  "zone.totalHours": "الوقت الإجمالي (كل الأيام)",
+  "gpsNav.pauseCountBtn": "عدم احتساب بقية الرحلة",
+  "gpsNav.resumeCountBtn": "استئناف احتساب الرحلة",
+  "gpsNav.pauseCountShort": "لا تحسب",
+  "gpsNav.resumeCountShort": "احتساب",
+  "gpsNav.countPausedBadge": "لا يُحتسب ضمن الشوارع الفريدة",
+  "gpsNav.countPausedHint": "يستمر التنقل، لكن الشوارع التي تسلكها من الآن فصاعدًا لن تُخصم من المسارات الفريدة المستقبلية.",
+  "saved.uncountedBadge": "غير محتسب",
+  "saved.excludeUnique": "استبعاد من الفريدة",
+  "saved.includeUnique": "احتساب في الفريدة"
 }

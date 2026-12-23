@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Günlük saate göre",
   "zone.splitByTotalHours": "Toplam süre",
   "zone.hoursPerDay": "Hedef saat/gün",
-  "zone.totalHours": "Toplam süre (tüm günler)"
+  "zone.totalHours": "Toplam süre (tüm günler)",
+  "gpsNav.pauseCountBtn": "Sonraki yolculuğu sayma",
+  "gpsNav.resumeCountBtn": "Yolculuğu saymaya devam et",
+  "gpsNav.pauseCountShort": "Sayma",
+  "gpsNav.resumeCountShort": "Say",
+  "gpsNav.countPausedBadge": "Benzersiz sokaklara sayılmıyor",
+  "gpsNav.countPausedHint": "Navigasyon devam eder, ancak bundan sonra gidilen sokaklar gelecekteki benzersiz rotalardan düşülmez.",
+  "saved.uncountedBadge": "Sayılmadı",
+  "saved.excludeUnique": "Benzersizden çıkar",
+  "saved.includeUnique": "Benzersize dahil et"
 }

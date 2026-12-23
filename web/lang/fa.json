@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "بر اساس ساعت/روز",
   "zone.splitByTotalHours": "مدت زمان کل",
   "zone.hoursPerDay": "ساعت هدف در روز",
-  "zone.totalHours": "زمان کل (همه روزها)"
+  "zone.totalHours": "زمان کل (همه روزها)",
+  "gpsNav.pauseCountBtn": "ادامه مسیر محاسبه نشود",
+  "gpsNav.resumeCountBtn": "ازسرگیری محاسبه مسیر",
+  "gpsNav.pauseCountShort": "محاسبه نشود",
+  "gpsNav.resumeCountShort": "محاسبه شود",
+  "gpsNav.countPausedBadge": "در خیابان‌های منحصربه‌فرد محاسبه نمی‌شود",
+  "gpsNav.countPausedHint": "مسیریابی ادامه دارد، اما خیابان‌هایی که از این پس طی می‌کنید از مسیرهای منحصربه‌فرد آینده کم نمی‌شود.",
+  "saved.uncountedBadge": "محاسبه‌نشده",
+  "saved.excludeUnique": "حذف از منحصربه‌فرد",
+  "saved.includeUnique": "محاسبه در منحصربه‌فرد"
 }

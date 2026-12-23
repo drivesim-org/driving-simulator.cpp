@@ -920,6 +920,18 @@ void BigMap::fillPlan() {
     }
   }
   if (!planStatusMsg.empty()) body.append(el("small", "bm-result", planStatusMsg));
+  // Toggle to pause/resume counting further driving toward unique-street coverage
+  {
+    El cntRow = el("div", "bm-row");
+    const bool counting = plannerCfg.countUniqueStreets;
+    El cntBtn = el("button", counting ? "btn ghost bm-count-toggle-btn" : "btn bm-count-toggle-btn",
+                   counting ? ("⏸ " + t("gpsNav.pauseCountBtn")) : ("▶ " + t("gpsNav.resumeCountBtn")));
+    cntBtn.type("button");
+    cntBtn.onclick([this, counting] { setCountUnique(!counting); });
+    cntRow.append(cntBtn);
+    if (!counting) cntRow.append(el("span", "bm-badge warn", t("gpsNav.countPausedBadge")));
+    body.append(cntRow);
+  }
   if (host.tripActive()) {
     // a drive is under way: it can be ended here (starting another one ends it, too)
     El end = el("button", "btn ghost", t("tripEnd"));

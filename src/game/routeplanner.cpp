@@ -817,8 +817,9 @@ void markEdgesNearLine(const RouteGraph& g, const std::vector<double>& line, dou
     grid[keyOf(cx, cz)].emplace_back(static_cast<float>(px), static_cast<float>(pz));
   };
   for (size_t i = 0; i + 1 < line.size(); i += 2) {
+    if (!std::isfinite(line[i]) || !std::isfinite(line[i + 1])) continue;
     addPt(line[i], line[i + 1]);
-    if (i + 3 < line.size()) {
+    if (i + 3 < line.size() && std::isfinite(line[i + 2]) && std::isfinite(line[i + 3])) {
       const double dx = line[i + 2] - line[i];
       const double dz = line[i + 3] - line[i + 1];
       const double d = std::hypot(dx, dz);
@@ -1961,6 +1962,7 @@ PlannerSettings loadPlannerSettings() {
   s.panelScale = std::clamp(jNum(o, "panelScale", s.panelScale), 0.70, 1.60);
   s.panelTransparent = jBool(o, "panelTransparent", s.panelTransparent);
   s.panelBgOpacity = std::clamp(jNum(o, "panelBgOpacity", s.panelBgOpacity), 0.20, 0.95);
+  s.countUniqueStreets = jBool(o, "countUniqueStreets", s.countUniqueStreets);
   return s;
 }
 
@@ -1987,6 +1989,7 @@ void savePlannerSettings(const PlannerSettings& s) {
   o.set("panelScale", std::clamp(s.panelScale, 0.70, 1.60));
   o.set("panelTransparent", s.panelTransparent);
   o.set("panelBgOpacity", std::clamp(s.panelBgOpacity, 0.20, 0.95));
+  o.set("countUniqueStreets", s.countUniqueStreets);
   plat::localStorage().setItem(PLANNER_SETTINGS_KEY, o.stringify());
 }
 

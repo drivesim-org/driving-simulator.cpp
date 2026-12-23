@@ -54,6 +54,8 @@ struct GpsTrackerConfig {
   bool syncToAccount = true;
   /** Automatically pan/center the map onto the live GPS dot during navigation. */
   bool followOnMap = true;
+  /** Count live GPS movement toward unique-street coverage (false = navigate without spending unique streets). */
+  bool countForUnique = true;
 };
 
 /** One recorded real-world GPS + IMU session. */
@@ -74,12 +76,16 @@ struct GpsTrackRecord {
   std::vector<plat::ImuSample> imuLog;
   /** Total IMU samples recorded during this session (even if thinned on disk). */
   int totalImuSamples = 0;
+  /** Whether this track counts toward unique-street coverage (false = excluded from spent streets). */
+  bool countForUnique = true;
 };
 
 /** Live snapshot of the active real-world navigator for HUD, BigMap canvas, and Rain Lock overlay. */
 struct LiveNavState {
   bool active = false;
   bool recording = false;
+  /** True while new movement is counted toward unique-street coverage; false when "Don't count further" is active. */
+  bool countingUnique = true;
   bool hasFix = false;
   double lat = 0;
   double lon = 0;
@@ -163,6 +169,9 @@ class RealWorldNavigator {
   /** Restart GPS & IMU sensors cleanly (e.g. immediately after location permission is granted). */
   void retrySensors();
 
+  /** Enable or pause counting further movement toward unique-street coverage without interrupting navigation. */
+  void setCountingUnique(bool count);
+
   /** Swap the guided route polyline mid-trip (e.g. after dynamic recalculation) without interrupting recording. */
   void updateActiveRoute(const std::vector<double>& routeLine, const std::string& planId = "", int dayIndex = -1);
 
@@ -175,6 +184,10 @@ class RealWorldNavigator {
 
   /** Recorded world breadcrumb polyline [x0, z0, x1, z1, ...] of the active session. */
   const std::vector<double>& recordedWorldLine() const { return worldLine_; }
+  /** World polyline of ONLY counted segments (NaN-separated breaks when counting was paused). */
+  const std::vector<double>& countedWorldLine() const { return countedWorldLine_; }
+  /** World polyline of ONLY uncounted segments (NaN-separated breaks) for dimmed visual display. */
+  const std::vector<double>& uncountedWorldLine() const { return uncountedWorldLine_; }
 
   /** Snapshot the active (or most recently finished) session as a GpsTrackRecord for immediate GPX export. */
   std::optional<GpsTrackRecord> currentRecordSnapshot() const;
@@ -208,6 +221,8 @@ class RealWorldNavigator {
   std::vector<double> routeLine_;
   std::vector<double> routeCumDist_;
   std::vector<double> worldLine_;
+  std::vector<double> countedWorldLine_;
+  std::vector<double> uncountedWorldLine_;
   plat::ImuSample latestImu_{};
   bool hasLatestImu_ = false;
   int geoWatchId_ = 0;

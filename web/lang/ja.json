@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "1日の時間で分割",
   "zone.splitByTotalHours": "合計時間",
   "zone.hoursPerDay": "1日の目標時間",
-  "zone.totalHours": "合計時間（全日程）"
+  "zone.totalHours": "合計時間（全日程）",
+  "gpsNav.pauseCountBtn": "以降の走行をカウントしない",
+  "gpsNav.resumeCountBtn": "走行カウントを再開",
+  "gpsNav.pauseCountShort": "カウント停止",
+  "gpsNav.resumeCountShort": "カウント再開",
+  "gpsNav.countPausedBadge": "ユニーク道路にカウントしない",
+  "gpsNav.countPausedHint": "ナビ案内は続行されますが、ここから走行した道路は今後のユニークルートから消費されません。",
+  "saved.uncountedBadge": "未カウント",
+  "saved.excludeUnique": "ユニーク対象外にする",
+  "saved.includeUnique": "ユニーク対象に含める"
 }

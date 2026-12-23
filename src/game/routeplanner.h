@@ -157,6 +157,8 @@ struct PlannerSettings {
   bool panelTransparent = false;
   /** 3.0.4: Background opacity when panelTransparent is enabled (0.20 .. 0.95, default 0.72). */
   double panelBgOpacity = 0.72;
+  /** Count further driving/GPS movement toward unique-street coverage (false = pause counting). */
+  bool countUniqueStreets = true;
 };
 
 /** Road-length breakdown inside a PlanZone (all distances in metres). */

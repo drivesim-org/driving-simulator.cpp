@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Sipas orëve/ditë",
   "zone.splitByTotalHours": "Koha totale",
   "zone.hoursPerDay": "Orë të synuara/ditë",
-  "zone.totalHours": "Koha totale (të gjitha ditët)"
+  "zone.totalHours": "Koha totale (të gjitha ditët)",
+  "gpsNav.pauseCountBtn": "Mos e numëro udhëtimin e mëtejshëm",
+  "gpsNav.resumeCountBtn": "Rifillo numërimin e udhëtimit",
+  "gpsNav.pauseCountShort": "Mos numëro",
+  "gpsNav.resumeCountShort": "Numëro",
+  "gpsNav.countPausedBadge": "Nuk llogaritet te rrugët unike",
+  "gpsNav.countPausedHint": "Navigimi vazhdon, por rrugët e përshkuara nga tani e tutje nuk do të harxhohen nga itineraret unike të ardhshme.",
+  "saved.uncountedBadge": "I panumëruar",
+  "saved.excludeUnique": "Përjashto nga unike",
+  "saved.includeUnique": "Numëro te unike"
 }

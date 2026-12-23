@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Po satima/dan",
   "zone.splitByTotalHours": "Ukupno trajanje",
   "zone.hoursPerDay": "Ciljni sati/dan",
-  "zone.totalHours": "Ukupno vrijeme (svi dani)"
+  "zone.totalHours": "Ukupno vrijeme (svi dani)",
+  "gpsNav.pauseCountBtn": "Ne računaj daljnju vožnju",
+  "gpsNav.resumeCountBtn": "Nastavi računati vožnju",
+  "gpsNav.pauseCountShort": "Ne računaj",
+  "gpsNav.resumeCountShort": "Računaj",
+  "gpsNav.countPausedBadge": "Ne uračunava se u jedinstvene ulice",
+  "gpsNav.countPausedHint": "Navigacija se nastavlja, ali ulice kojima sada prođete neće se potrošiti iz budućih jedinstvenih ruta.",
+  "saved.uncountedBadge": "Nije uračunato",
+  "saved.excludeUnique": "Isključi iz jedinstvenih",
+  "saved.includeUnique": "Uračunaj u jedinstvene"
 }

@@ -466,69 +466,21 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
     }
   }
 
-  // 3.0.1: when requested (or in Explore mode), mark roads covered by previously saved tours as known.
+  // 3.0.1: when requested (or in Explore mode), mark roads covered by previously counted tours & GPS tracks as known.
   if (settings.tourPrefs.avoidDriven || settings.tourPrefs.mode == "explore") {
-    const std::vector<TourRecord> past = loadTours();
-    if (!past.empty()) {
-      constexpr double CELL = 16.0;
-      const auto cellKey = [](int cx, int cz) -> int64_t {
-        return (static_cast<int64_t>(cx) << 32) ^ static_cast<uint32_t>(cz);
-      };
-      std::unordered_map<int64_t, std::vector<std::pair<float, float>>> grid;
-      const auto addPt = [&](double px, double pz) {
-        const int cx = static_cast<int>(std::floor(px / CELL));
-        const int cz = static_cast<int>(std::floor(pz / CELL));
-        grid[cellKey(cx, cz)].emplace_back(static_cast<float>(px), static_cast<float>(pz));
-      };
-      for (const TourRecord& rec : past) {
-        const std::vector<double>& ln = rec.line;
-        for (size_t i = 0; i + 1 < ln.size(); i += 2) {
-          addPt(ln[i], ln[i + 1]);
-          if (i + 3 < ln.size()) {
-            const double dx = ln[i + 2] - ln[i];
-            const double dz = ln[i + 3] - ln[i + 1];
-            const double dist = std::hypot(dx, dz);
-            if (dist > CELL && dist <= 400.0) {
-              const int steps = static_cast<int>(std::ceil(dist / CELL));
-              for (int s = 1; s < steps; s++) {
-                const double t = static_cast<double>(s) / static_cast<double>(steps);
-                addPt(ln[i] + dx * t, ln[i + 1] + dz * t);
-              }
-            }
-          }
-        }
+    auto driven = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
+    markKnownDrivenEdges(g, *driven);
+    bool anyKnown = false;
+    for (uint8_t v : *driven) {
+      if (v) {
+        anyKnown = true;
+        break;
       }
-      if (!grid.empty()) {
-        auto driven = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
-        constexpr double R2 = 14.0 * 14.0;
-        for (size_t e = 0; e < numEdges; e++) {
-          const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
-          if (w >= g.len.size() || g.len[w] <= 0) continue;
-          const double mx = (static_cast<double>(g.x0[w]) + static_cast<double>(g.x1[w])) * 0.5;
-          const double mz = (static_cast<double>(g.z0[w]) + static_cast<double>(g.z1[w])) * 0.5;
-          const int cx = static_cast<int>(std::floor(mx / CELL));
-          const int cz = static_cast<int>(std::floor(mz / CELL));
-          bool hit = false;
-          for (int dz = -1; dz <= 1 && !hit; dz++) {
-            for (int dx = -1; dx <= 1 && !hit; dx++) {
-              auto it = grid.find(cellKey(cx + dx, cz + dz));
-              if (it == grid.end()) continue;
-              for (const auto& [px, pz] : it->second) {
-                const double ddx = static_cast<double>(px) - mx;
-                const double ddz = static_cast<double>(pz) - mz;
-                if (ddx * ddx + ddz * ddz <= R2) {
-                  hit = true;
-                  break;
-                }
-              }
-            }
-          }
-          if (hit) (*driven)[e] = 1;
-        }
-        opt.known = [driven](int e) -> bool {
-          return e >= 0 && static_cast<size_t>(e) < driven->size() && (*driven)[static_cast<size_t>(e)] != 0;
-        };
-      }
+    }
+    if (anyKnown) {
+      opt.known = [driven](int e) -> bool {
+        return e >= 0 && static_cast<size_t>(e) < driven->size() && (*driven)[static_cast<size_t>(e)] != 0;
+      };
     }
   }
   const double startLen = static_cast<double>(g.len[static_cast<size_t>(start)]);
@@ -882,8 +834,8 @@ void Game::endDemo(const std::string& why_, const std::string& detailKey) {
   const std::unique_ptr<Demo> demo = std::move(this->demo);
   this->demo = nullptr;
   routeWatch = nullptr;
-  // a tour is kept with its date – also one given up half-way (but not one hardly begun)
-  if (demo->tour) {
+  // a tour is kept with its date – also one given up half-way (skipped when unique counting is paused)
+  if (demo->tour && countUniqueStreets) {
     const double driven = vehicle->odometer - demo->tour->odo;
     if (driven > 200) {
       TourRecord record;
@@ -1241,6 +1193,58 @@ Game::TourWishes Game::tourWishes(const RouteGraph& g_) {
 // 3.0.3: Zone Road-km Analyzer, Multi-Day Transport/Bike-Safe Planner & Recalculator
 // -----------------------------------------------------------------------------
 
+void Game::setCountUniqueStreets(bool on) {
+  const bool changed = (countUniqueStreets != on);
+  countUniqueStreets = on;
+  if (!on && path) path->breakLine();
+  gpsNavCfg.countForUnique = on;
+  saveGpsConfig(gpsNavCfg);
+  if (gpsNav) gpsNav->setCountingUnique(on);
+  if (changed) {
+    PlannerSettings ps = loadPlannerSettings();
+    if (ps.countUniqueStreets != on) {
+      ps.countUniqueStreets = on;
+      savePlannerSettings(ps);
+    }
+  }
+}
+
+void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known) const {
+  const size_t nEdges = static_cast<size_t>(g.n) >> 1;
+  if (known.size() < nEdges) known.resize(nEdges, 0);
+  if (path && path->points.size() >= 4) {
+    markEdgesNearLine(g, path->points, 14.0, known);
+  }
+  for (const TourRecord& tr : loadTours()) {
+    if (tr.line.size() >= 4) markEdgesNearLine(g, tr.line, 14.0, known);
+  }
+  const double qnan = std::numeric_limits<double>::quiet_NaN();
+  for (const GpsTrackRecord& rec : loadGpsTracks()) {
+    if (!rec.countForUnique || rec.points.size() < 2) continue;
+    std::vector<double> line;
+    line.reserve(rec.points.size() * 2);
+    for (const GpxTrackPoint& pt : rec.points) {
+      if (!pt.counted) {
+        if (!line.empty() && std::isfinite(line.back())) {
+          line.push_back(qnan);
+          line.push_back(qnan);
+        }
+        continue;
+      }
+      const auto [wx, wz] = (app.mapSource && app.mapSource->isSeamless())
+                                ? app.mapSource->latLonToWorld(pt.lat, pt.lon)
+                                : latLonToWorld(pt.lat, pt.lon);
+      line.push_back(wx);
+      line.push_back(wz);
+    }
+    if (line.size() >= 4) markEdgesNearLine(g, line, 16.0, known);
+  }
+  if (gpsNav && gpsNav->active()) {
+    const std::vector<double>& activeCounted = gpsNav->countedWorldLine();
+    if (activeCounted.size() >= 4) markEdgesNearLine(g, activeCounted, 16.0, known);
+  }
+}
+
 ZoneRoadStats Game::analyzeZoneRoadsForMap(
     const PlanZone& zone,
     const ZoneFilters& filters,
@@ -1255,28 +1259,8 @@ ZoneRoadStats Game::analyzeZoneRoadsForMap(
 
   std::vector<uint8_t> known;
   if (filters.excludeAlreadyDriven) {
-    const size_t nEdges = static_cast<size_t>(g->n) >> 1;
-    known.assign(nEdges, 0);
-    if (path && path->points.size() >= 4) {
-      markEdgesNearLine(*g, path->points, 14.0, known);
-    }
-    for (const TourRecord& tr : loadTours()) {
-      if (tr.line.size() >= 4) markEdgesNearLine(*g, tr.line, 14.0, known);
-    }
-    for (const GpsTrackRecord& rec : loadGpsTracks()) {
-      if (rec.points.size() >= 2) {
-        std::vector<double> line;
-        line.reserve(rec.points.size() * 2);
-        for (const GpxTrackPoint& pt : rec.points) {
-          const auto [wx, wz] = (app.mapSource && app.mapSource->isSeamless())
-                                    ? app.mapSource->latLonToWorld(pt.lat, pt.lon)
-                                    : latLonToWorld(pt.lat, pt.lon);
-          line.push_back(wx);
-          line.push_back(wz);
-        }
-        markEdgesNearLine(*g, line, 16.0, known);
-      }
-    }
+    known.assign(static_cast<size_t>(g->n) >> 1, 0);
+    markKnownDrivenEdges(*g, known);
   }
   const BigMapHost::Tramways* trams = tramways();
   return analyzeZoneRoads(
@@ -1308,12 +1292,8 @@ Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
   if (!g) co_return std::nullopt;
 
   if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
-    const size_t nEdges = static_cast<size_t>(g->n) >> 1;
-    req.knownEdges.assign(nEdges, 0);
-    if (path && path->points.size() >= 4) markEdgesNearLine(*g, path->points, 14.0, req.knownEdges);
-    for (const TourRecord& tr : loadTours()) {
-      if (tr.line.size() >= 4) markEdgesNearLine(*g, tr.line, 14.0, req.knownEdges);
-    }
+    req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
+    markKnownDrivenEdges(*g, req.knownEdges);
   }
   req.seed = tourSeed++;
   const BigMapHost::Tramways* trams = tramways();
@@ -1354,26 +1334,8 @@ Task<std::optional<HomeRouteResult>> Game::planHomeRouteForMap(HomeRouteRequest 
   if (!g) co_return std::nullopt;
 
   if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
-    const size_t nEdges = static_cast<size_t>(g->n) >> 1;
-    req.knownEdges.assign(nEdges, 0);
-    if (path && path->points.size() >= 4) markEdgesNearLine(*g, path->points, 14.0, req.knownEdges);
-    for (const TourRecord& tr : loadTours()) {
-      if (tr.line.size() >= 4) markEdgesNearLine(*g, tr.line, 14.0, req.knownEdges);
-    }
-    for (const GpsTrackRecord& rec : loadGpsTracks()) {
-      if (rec.points.size() >= 2) {
-        std::vector<double> line;
-        line.reserve(rec.points.size() * 2);
-        for (const GpxTrackPoint& pt : rec.points) {
-          const auto [wx, wz] = (app.mapSource && app.mapSource->isSeamless())
-                                    ? app.mapSource->latLonToWorld(pt.lat, pt.lon)
-                                    : latLonToWorld(pt.lat, pt.lon);
-          line.push_back(wx);
-          line.push_back(wz);
-        }
-        markEdgesNearLine(*g, line, 16.0, req.knownEdges);
-      }
-    }
+    req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
+    markKnownDrivenEdges(*g, req.knownEdges);
   }
   const BigMapHost::Tramways* trams = tramways();
   const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;

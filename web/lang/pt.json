@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Por horas/dia",
   "zone.splitByTotalHours": "Duração total",
   "zone.hoursPerDay": "Horas alvo/dia",
-  "zone.totalHours": "Tempo total (todos os dias)"
+  "zone.totalHours": "Tempo total (todos os dias)",
+  "gpsNav.pauseCountBtn": "Não contar o resto da viagem",
+  "gpsNav.resumeCountBtn": "Retomar contagem da viagem",
+  "gpsNav.pauseCountShort": "Não contar",
+  "gpsNav.resumeCountShort": "Contar",
+  "gpsNav.countPausedBadge": "Não conta para ruas únicas",
+  "gpsNav.countPausedHint": "A navegação continua, mas as ruas percorridas a partir de agora não serão gastas em futuras rotas únicas.",
+  "saved.uncountedBadge": "Não contado",
+  "saved.excludeUnique": "Excluir das únicas",
+  "saved.includeUnique": "Contar nas únicas"
 }

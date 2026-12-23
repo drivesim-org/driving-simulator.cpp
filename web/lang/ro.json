@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "După ore/zi",
   "zone.splitByTotalHours": "Durată totală",
   "zone.hoursPerDay": "Ore țintă/zi",
-  "zone.totalHours": "Timp total (toate zilele)"
+  "zone.totalHours": "Timp total (toate zilele)",
+  "gpsNav.pauseCountBtn": "Nu număra continuarea călătoriei",
+  "gpsNav.resumeCountBtn": "Reia numărarea călătoriei",
+  "gpsNav.pauseCountShort": "Nu număra",
+  "gpsNav.resumeCountShort": "Numără",
+  "gpsNav.countPausedBadge": "Nu se contorizează la străzile unice",
+  "gpsNav.countPausedHint": "Navigația continuă, dar străzile parcurse de acum înainte nu vor fi consumate din viitoarele trasee unice.",
+  "saved.uncountedBadge": "Necontorizat",
+  "saved.excludeUnique": "Exclude din unice",
+  "saved.includeUnique": "Include la unice"
 }

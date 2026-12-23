@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Óra/nap alapján",
   "zone.splitByTotalHours": "Teljes időtartam",
   "zone.hoursPerDay": "Cél óra/nap",
-  "zone.totalHours": "Teljes idő (összes nap)"
+  "zone.totalHours": "Teljes idő (összes nap)",
+  "gpsNav.pauseCountBtn": "További út ne számítson bele",
+  "gpsNav.resumeCountBtn": "Számlálás folytatása",
+  "gpsNav.pauseCountShort": "Ne számítsa",
+  "gpsNav.resumeCountShort": "Számítsa",
+  "gpsNav.countPausedBadge": "Nem számít bele az egyedi utcákba",
+  "gpsNav.countPausedHint": "A navigáció folytatódik, de az innen bejárt utcák nem fogynak el a jövőbeli egyedi útvonalakból.",
+  "saved.uncountedBadge": "Nem számított",
+  "saved.excludeUnique": "Kizárás az egyediekből",
+  "saved.includeUnique": "Beszámítás az egyediekbe"
 }

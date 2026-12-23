@@ -194,16 +194,34 @@ int main() {
     nav.updateActiveRoute({-60.0, -100.0, -60.0, -200.0}, "plan_1", 0);
     check(!nav.state().offRoute, "updateActiveRoute seamlessly re-locks onto new recalculated route");
 
+    // Pause unique-street counting mid-trip ("Don't count further"): navigation continues, but new fixes are uncounted
+    const size_t countedPtsBeforePause = nav.countedWorldLine().size();
+    nav.setCountingUnique(false);
+    check(!nav.state().countingUnique, "setCountingUnique(false) pauses unique-street counting");
+    emitWorld(-60.0, -160.0, 1766400145000.0, 5.0);
+    emitWorld(-60.0, -200.0, 1766400155000.0, 5.0);
+    check(nav.state().hasFix && nav.state().distanceLeftM < 15.0,
+          "live guidance continues accurately while unique counting is paused");
+    check(nav.countedWorldLine().size() <= countedPtsBeforePause + 2,
+          "uncounted fixes are not added to countedWorldLine");
+    check(nav.uncountedWorldLine().size() >= 4,
+          "uncounted fixes are stored separately in uncountedWorldLine");
+
     // Stop, save to localStorage, and export to GPX
     auto rec = nav.stop(true);
     check(rec.has_value(), "stop returns finalized GpsTrackRecord");
     if (rec) {
+      check(rec->countForUnique, "mixed track keeps countForUnique=true for its earlier counted segment");
+      check(!rec->points.empty() && rec->points.front().counted && !rec->points.back().counted,
+            "points before pause remain counted=true while points after pause are marked counted=false");
       check(rec->imuLog.size() == 10, "finalized record preserves full IMU log in memory");
       const GpxDocument gpx = RealWorldNavigator::toGpx(*rec);
       const std::string xml = serializeGpx(gpx);
       check(xml.find("<drivesim:imuLog") != std::string::npos, "exported GPX includes full IMU log");
       const std::vector<GpsTrackRecord> stored = loadGpsTracks();
-      check(stored.size() == 1 && stored[0].id == rec->id, "track persisted to localStorage");
+      check(stored.size() == 1 && stored[0].id == rec->id &&
+                !stored[0].points.empty() && stored[0].points.front().counted && !stored[0].points.back().counted,
+            "track persisted to localStorage with per-point counted flags preserved");
       deleteGpsTrack(rec->id);
       check(loadGpsTracks().empty(), "deleteGpsTrack deletes persisted track");
     }

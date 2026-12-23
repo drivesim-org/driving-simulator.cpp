@@ -9,6 +9,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -386,7 +387,7 @@ int main() {
             "ebike totalHours plan computes positive distance and duration");
     }
 
-    // PlannerSettings persistence of duration & ebike speed fields
+    // PlannerSettings persistence of duration, ebike speed & countUniqueStreets fields
     PlannerSettings cfg = loadPlannerSettings();
     cfg.transport = "ebike";
     cfg.splitMode = "totalHours";
@@ -396,6 +397,7 @@ int main() {
     cfg.tourHours = 2.5;
     cfg.ebikeSpeedKmh = 35.0;
     cfg.customSpeedKmh = 32.0;
+    cfg.countUniqueStreets = false;
     savePlannerSettings(cfg);
     const PlannerSettings back = loadPlannerSettings();
     check(back.transport == "ebike" && back.splitMode == "totalHours" &&
@@ -403,8 +405,16 @@ int main() {
               std::fabs(back.totalTargetHours - 2.5) < 1e-6 &&
               back.tourByDuration && std::fabs(back.tourHours - 2.5) < 1e-6 &&
               std::fabs(back.ebikeSpeedKmh - 35.0) < 1e-6 &&
-              std::fabs(back.customSpeedKmh - 32.0) < 1e-6,
-          "PlannerSettings persists duration-based routing and ebike/custom speed settings");
+              std::fabs(back.customSpeedKmh - 32.0) < 1e-6 && !back.countUniqueStreets,
+          "PlannerSettings persists duration-based routing, ebike/custom speed, and countUniqueStreets");
+
+    // NaN break markers in markEdgesNearLine must not mark edges across an uncounted gap
+    std::vector<uint8_t> gapMask(static_cast<size_t>(g.n >> 1), 0);
+    const double qnan = std::numeric_limits<double>::quiet_NaN();
+    markEdgesNearLine(g, {0.0, 0.0, 120.0, 0.0, qnan, qnan, 360.0, 0.0, 480.0, 0.0}, 15.0, gapMask);
+    const int midEdge = syn.town.street(1, 0, 2, 0);
+    check(midEdge >= 0 && static_cast<size_t>(midEdge) < gapMask.size() && gapMask[static_cast<size_t>(midEdge)] == 0,
+          "markEdgesNearLine respects NaN break markers so uncounted gaps do not spend skipped streets");
   }
 
   if (failures) {

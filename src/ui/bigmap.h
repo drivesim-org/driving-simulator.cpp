@@ -217,6 +217,9 @@ struct BigMapHost {
   std::function<Task<std::optional<HomeRouteResult>>(HomeRouteRequest req)> planHomeRoute = nullptr;
   std::function<LiveNavState()> gpsNavState = nullptr;
   std::function<std::vector<double>()> gpsRecordedLine = nullptr;
+  std::function<std::vector<double>()> gpsCountedLine = nullptr;
+  std::function<std::vector<double>()> gpsUncountedLine = nullptr;
+  std::function<void(bool count)> setCountUnique = nullptr;
   std::function<bool(const std::vector<double>& routeLine, const std::string& transport, const std::string& title, const std::string& planId, int dayIndex)> startGpsNav = nullptr;
   std::function<std::optional<GpsTrackRecord>(bool save)> stopGpsNav = nullptr;
   std::function<void()> retryGpsNav = nullptr;
@@ -564,6 +567,7 @@ class BigMap {
   void setPlanScale(double nextScale);
   void setPlanTransparent(bool on);
   void setPlanBgOpacity(double opacity);
+  void setCountUnique(bool on);
   void fitZoneOnMap();
   Task<void> fetchCityBoundary(std::string query, std::optional<PlaceJson> fallbackPlace);
   void applyAdminBoundaryHit(const AdminBoundaryHit& hit);

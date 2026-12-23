@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Według godzin/dzień",
   "zone.splitByTotalHours": "Łączny czas",
   "zone.hoursPerDay": "Docelowe godziny/dzień",
-  "zone.totalHours": "Łączny czas (wszystkie dni)"
+  "zone.totalHours": "Łączny czas (wszystkie dni)",
+  "gpsNav.pauseCountBtn": "Nie licz dalszej jazdy",
+  "gpsNav.resumeCountBtn": "Wznów liczenie jazdy",
+  "gpsNav.pauseCountShort": "Nie licz",
+  "gpsNav.resumeCountShort": "Licz",
+  "gpsNav.countPausedBadge": "Nie zalicza się do unikalnych ulic",
+  "gpsNav.countPausedHint": "Nawigacja działa dalej, ale ulice przejechane od tego momentu nie zużyją puli przyszłych unikalnych tras.",
+  "saved.uncountedBadge": "Niezaliczony",
+  "saved.excludeUnique": "Wyklucz z unikalnych",
+  "saved.includeUnique": "Zalicz do unikalnych"
 }

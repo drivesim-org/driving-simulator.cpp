@@ -479,6 +479,7 @@ int main() {
         mockGps.errorCode = 0;
       };
       gpsHost.updateGpsNavRoute = [&](const std::vector<double>&, const std::string&, int) { navRouteUpdates++; };
+      gpsHost.setCountUnique = [&](bool on) { mockGps.countingUnique = on; };
       gpsHost.planHomeRoute = [&](HomeRouteRequest req) -> Task<std::optional<HomeRouteResult>> {
         homeRouteCalls++;
         HomeRouteResult hr;
@@ -526,6 +527,21 @@ int main() {
         settle();
         check(homeRouteCalls == 1 && navRouteUpdates == 1,
               "clicking Go Home computes a home route and updates active GPS navigation seamlessly");
+
+        // Pause & resume counting further driving toward unique streets
+        El cntToggle = dom::body().querySelector(".bm-plan .bm-count-toggle-btn");
+        El cntFoot = dom::body().querySelector(".bm-plan .bm-count-toggle-foot");
+        check(static_cast<bool>(cntToggle) && static_cast<bool>(cntFoot),
+              "GPS Nav tab exposes Don't count further trip toggle in panel and active footer");
+        if (cntToggle) cntToggle.click();
+        settle();
+        check(!loadPlannerSettings().countUniqueStreets && !loadGpsConfig().countForUnique,
+              "clicking Don't count further persists paused unique-street counting");
+        El cntResume = dom::body().querySelector(".bm-plan .bm-count-toggle-btn");
+        if (cntResume) cntResume.click();
+        settle();
+        check(loadPlannerSettings().countUniqueStreets && loadGpsConfig().countForUnique,
+              "clicking Resume counting re-enables unique-street counting");
       }
 
       // 5. Duration-based tour planning & fast E-Bike mode (Route tab + Zone tab total duration)

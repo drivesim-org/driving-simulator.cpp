@@ -2345,7 +2345,7 @@ void Game::stepDrive(double dt) {
     }
   }
   d.brake = pedal;
-  if (!elevatedWorld) path->add(v.pos[0], v.pos[2]);
+  if (!elevatedWorld && countUniqueStreets) path->add(v.pos[0], v.pos[2]);
   // 3.0.0 Pro: record frame-by-frame crash timeline while JBeam is active
   if (jbeamActive && damageRig && crashInspector) {
     if (crashInspector->rig() != damageRig.get()) crashInspector->attachRig(damageRig.get());

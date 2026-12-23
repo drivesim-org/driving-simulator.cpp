@@ -649,6 +649,9 @@ class Game {
   // 3.0.3: Zone analyzer, multi-day transport/bike-safe planner & real-world live GPS+IMU navigator
   std::unique_ptr<RealWorldNavigator> gpsNav;
   GpsTrackerConfig gpsNavCfg = loadGpsConfig();
+  bool countUniqueStreets = loadPlannerSettings().countUniqueStreets;
+  void setCountUniqueStreets(bool on);
+  void markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known) const;
   ZoneRoadStats analyzeZoneRoadsForMap(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport);
   Task<std::optional<SavedPlan>> planMultiDayForMap(MultiDayRequest req, std::function<void(double share)> progress = nullptr);
   Task<std::optional<SavedPlan>> recalculatePlanForMap(

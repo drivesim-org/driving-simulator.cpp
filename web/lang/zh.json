@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "按每天小时数拆分",
   "zone.splitByTotalHours": "总时长",
   "zone.hoursPerDay": "每天目标小时数",
-  "zone.totalHours": "总时间（所有天数）"
+  "zone.totalHours": "总时间（所有天数）",
+  "gpsNav.pauseCountBtn": "不计入后续行程",
+  "gpsNav.resumeCountBtn": "恢复计入行程",
+  "gpsNav.pauseCountShort": "不计入",
+  "gpsNav.resumeCountShort": "计入",
+  "gpsNav.countPausedBadge": "不计入不重复街道",
+  "gpsNav.countPausedHint": "导航会继续运行，但从现在起经过的街道不会消耗未来不重复路线的配额。",
+  "saved.uncountedBadge": "未计入",
+  "saved.excludeUnique": "从不重复中排除",
+  "saved.includeUnique": "计入不重复"
 }

@@ -1271,6 +1271,15 @@ Task<void> Game::boot(URLSearchParams q) {
     host.gpsRecordedLine = [this]() -> std::vector<double> {
       return gpsNav ? gpsNav->recordedWorldLine() : std::vector<double>{};
     };
+    host.gpsCountedLine = [this]() -> std::vector<double> {
+      return gpsNav ? gpsNav->countedWorldLine() : std::vector<double>{};
+    };
+    host.gpsUncountedLine = [this]() -> std::vector<double> {
+      return gpsNav ? gpsNav->uncountedWorldLine() : std::vector<double>{};
+    };
+    host.setCountUnique = [this](bool on) {
+      setCountUniqueStreets(on);
+    };
     host.gpsConfig = [this]() -> GpsTrackerConfig { return gpsNavCfg; };
     host.setGpsConfig = [this](const GpsTrackerConfig& next) {
       gpsNavCfg = next;
@@ -1319,7 +1328,7 @@ Task<void> Game::boot(URLSearchParams q) {
         from.z = wz;
         from.kind = "street";
         const int dIdx = std::max(0, st.dayIndex);
-        const std::vector<double> actual = gpsNav->recordedWorldLine();
+        const std::vector<double> actual = gpsNav->countedWorldLine();
         auto job = [this, plan = *found, dIdx, from, actual]() -> Task<void> {
           auto updated = co_await recalculatePlanForMap(plan, dIdx, from, actual, nullptr);
           if (updated && dIdx < static_cast<int>(updated->days.size())) {
@@ -1332,6 +1341,7 @@ Task<void> Game::boot(URLSearchParams q) {
         };
         job().detach();
       };
+      gpsNavCfg.countForUnique = countUniqueStreets;
       return gpsNav->start(gpsNavCfg, routeLine, transport, title, planId, dayIndex, std::move(cbs));
     };
     host.stopGpsNav = [this](bool save) -> std::optional<GpsTrackRecord> {

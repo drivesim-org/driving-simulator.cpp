@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "일별 시간으로 분할",
   "zone.splitByTotalHours": "총 소요 시간",
   "zone.hoursPerDay": "일별 목표 시간",
-  "zone.totalHours": "총 시간 (전체 일수)"
+  "zone.totalHours": "총 시간 (전체 일수)",
+  "gpsNav.pauseCountBtn": "이후 주행 기록 제외",
+  "gpsNav.resumeCountBtn": "주행 기록 다시 포함",
+  "gpsNav.pauseCountShort": "기록 제외",
+  "gpsNav.resumeCountShort": "기록 포함",
+  "gpsNav.countPausedBadge": "고유 도로에 집계되지 않음",
+  "gpsNav.countPausedHint": "내비게이션은 계속되지만 지금부터 주행하는 도로는 향후 고유 경로에서 차감되지 않습니다.",
+  "saved.uncountedBadge": "미집계",
+  "saved.excludeUnique": "고유 집계 제외",
+  "saved.includeUnique": "고유 집계 포함"
 }

@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "گھنٹے/دن کے مطابق",
   "zone.splitByTotalHours": "کل دورانیہ",
   "zone.hoursPerDay": "ہدف گھنٹے/دن",
-  "zone.totalHours": "کل وقت (تمام دن)"
+  "zone.totalHours": "کل وقت (تمام دن)",
+  "gpsNav.pauseCountBtn": "مزید سفر شمار نہ کریں",
+  "gpsNav.resumeCountBtn": "سفر کا شمار دوبارہ شروع کریں",
+  "gpsNav.pauseCountShort": "شمار نہ کریں",
+  "gpsNav.resumeCountShort": "شمار کریں",
+  "gpsNav.countPausedBadge": "منفرد سڑکوں میں شمار نہیں ہو رہا",
+  "gpsNav.countPausedHint": "نیویگیشن جاری رہے گی، لیکن اب سے طے کی گئی سڑکیں آئندہ منفرد راستوں سے کم نہیں ہوں گی۔",
+  "saved.uncountedBadge": "غیر شمار شدہ",
+  "saved.excludeUnique": "منفرد سے نکالیں",
+  "saved.includeUnique": "منفرد میں شامل کریں"
 }

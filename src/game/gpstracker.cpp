@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <limits>
 
 #include "platform/plat.h"
 
@@ -127,6 +128,8 @@ bool RealWorldNavigator::start(
   cfg_ = config;
   cb_ = std::move(callbacks);
   worldLine_.clear();
+  countedWorldLine_.clear();
+  uncountedWorldLine_.clear();
   hasLatestImu_ = false;
   pollInFlight_ = false;
   pollAccumMs_ = 0;
@@ -140,6 +143,7 @@ bool RealWorldNavigator::start(
   state_ = LiveNavState{};
   state_.active = true;
   state_.recording = true;
+  state_.countingUnique = cfg_.countForUnique;
   state_.planId = planId;
   state_.dayIndex = dayIndex;
   state_.transport = transport.empty() ? "car" : transport;
@@ -151,6 +155,7 @@ bool RealWorldNavigator::start(
   rec_.transport = state_.transport;
   rec_.planId = planId;
   rec_.dayIndex = dayIndex;
+  rec_.countForUnique = cfg_.countForUnique;
 
   updateActiveRoute(routeLine, planId, dayIndex);
   startSensors();
@@ -168,6 +173,14 @@ std::optional<GpsTrackRecord> RealWorldNavigator::stop(bool save) {
   rec_.durationSec = state_.elapsedSec;
   rec_.distanceM = state_.distanceDoneM;
   rec_.avgSpeedMs = (rec_.durationSec > 1.0) ? (rec_.distanceM / rec_.durationSec) : 0.0;
+  bool anyCounted = false;
+  for (const GpxTrackPoint& pt : rec_.points) {
+    if (pt.counted) {
+      anyCounted = true;
+      break;
+    }
+  }
+  rec_.countForUnique = anyCounted;
 
   std::optional<GpsTrackRecord> result;
   if (!rec_.points.empty() || !rec_.imuLog.empty()) {
@@ -187,10 +200,36 @@ void RealWorldNavigator::applyConfig(const GpsTrackerConfig& config) {
        cfg_.highAccuracy != config.highAccuracy ||
        cfg_.logImu != config.logImu ||
        cfg_.imuRateHz != config.imuRateHz);
+  const bool prevCount = cfg_.countForUnique;
   cfg_ = config;
+  if (state_.active && prevCount != cfg_.countForUnique) {
+    setCountingUnique(cfg_.countForUnique);
+  }
   if (needRestart) {
     stopSensors();
     startSensors();
+  }
+}
+
+void RealWorldNavigator::setCountingUnique(bool count) {
+  cfg_.countForUnique = count;
+  if (!state_.active) {
+    state_.countingUnique = count;
+    return;
+  }
+  if (state_.countingUnique != count) {
+    const double qnan = std::numeric_limits<double>::quiet_NaN();
+    if (!countedWorldLine_.empty() && std::isfinite(countedWorldLine_.back())) {
+      countedWorldLine_.push_back(qnan);
+      countedWorldLine_.push_back(qnan);
+    }
+    if (!uncountedWorldLine_.empty() && std::isfinite(uncountedWorldLine_.back())) {
+      uncountedWorldLine_.push_back(qnan);
+      uncountedWorldLine_.push_back(qnan);
+    }
+    state_.countingUnique = count;
+    if (count) rec_.countForUnique = true;
+    if (cb_.onUpdate) cb_.onUpdate(state_);
   }
 }
 
@@ -400,10 +439,18 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
       worldLine_.push_back(wx);
       worldLine_.push_back(wz);
     }
+    std::vector<double>& bucket = state_.countingUnique ? countedWorldLine_ : uncountedWorldLine_;
+    const bool needAdd = bucket.size() < 2 || !std::isfinite(bucket.back()) ||
+                         std::hypot(wx - bucket[bucket.size() - 2], wz - bucket.back()) >= 0.5;
+    if (needAdd) {
+      bucket.push_back(wx);
+      bucket.push_back(wz);
+    }
   }
 
   // Append GPX track point with latest 3D attitude + accel/gyro snapshot
   GpxTrackPoint pt;
+  pt.counted = state_.countingUnique;
   pt.lat = c.latitude;
   pt.lon = c.longitude;
   pt.ele = c.altitude;
@@ -665,6 +712,7 @@ GpsTrackerConfig loadGpsConfig() {
   cfg.voiceGuidance = jbool(j, "voiceGuidance", cfg.voiceGuidance);
   cfg.syncToAccount = jbool(j, "syncToAccount", cfg.syncToAccount);
   cfg.followOnMap = jbool(j, "followOnMap", cfg.followOnMap);
+  cfg.countForUnique = jbool(j, "countForUnique", cfg.countForUnique);
   return cfg;
 }
 
@@ -680,6 +728,7 @@ void saveGpsConfig(const GpsTrackerConfig& cfg) {
   j.set("voiceGuidance", cfg.voiceGuidance);
   j.set("syncToAccount", cfg.syncToAccount);
   j.set("followOnMap", cfg.followOnMap);
+  j.set("countForUnique", cfg.countForUnique);
   plat::localStorage().setItem(GPS_CONFIG_KEY, j.stringify());
 }
 
@@ -697,6 +746,7 @@ Json gpsTrackToJson(const GpsTrackRecord& rec, bool compactForSync) {
   o.set("maxSpeedMs", rec.maxSpeedMs);
   o.set("avgSpeedMs", rec.avgSpeedMs);
   o.set("totalImuSamples", std::max(rec.totalImuSamples, static_cast<int>(rec.imuLog.size())));
+  if (!rec.countForUnique) o.set("countForUnique", false);
 
   // Thin GPS points slightly if huge (sync budget <= 600 pts/track; local <= 2500 pts/track)
   const size_t maxPts = compactForSync ? 600 : 2500;
@@ -712,6 +762,7 @@ Json gpsTrackToJson(const GpsTrackRecord& rec, bool compactForSync) {
     if (p.accuracy > 0) jp.set("acc", p.accuracy);
     if (p.hasSpeed) jp.set("spd", p.speedMs);
     if (p.hasHeading) jp.set("hdg", p.headingDeg);
+    if (!p.counted) jp.set("cnt", false);
     if (p.hasImu && !compactForSync) {
       jp.set("pit", p.pitchDeg);
       jp.set("rol", p.rollDeg);
@@ -732,6 +783,7 @@ Json gpsTrackToJson(const GpsTrackRecord& rec, bool compactForSync) {
     jp.set("lon", p.lon);
     if (p.hasEle) jp.set("ele", p.ele);
     if (p.timeMs > 0) jp.set("t", p.timeMs);
+    if (!p.counted) jp.set("cnt", false);
     pts.push(std::move(jp));
   }
   o.set("points", std::move(pts));
@@ -781,6 +833,7 @@ std::optional<GpsTrackRecord> gpsTrackFromJson(const Json& j) {
   rec.maxSpeedMs = jnum(j, "maxSpeedMs");
   rec.avgSpeedMs = jnum(j, "avgSpeedMs");
   rec.totalImuSamples = static_cast<int>(jnum(j, "totalImuSamples", 0));
+  rec.countForUnique = jbool(j, "countForUnique", true);
 
   if (j.has("points") && j.at("points").isArray()) {
     for (const Json& jp : j.at("points").array) {
@@ -802,6 +855,7 @@ std::optional<GpsTrackRecord> gpsTrackFromJson(const Json& j) {
         p.headingDeg = jnum(jp, "hdg");
         p.hasHeading = true;
       }
+      p.counted = jbool(jp, "cnt", true);
       if (jp.has("pit") || jp.has("ax")) {
         p.hasImu = true;
         p.pitchDeg = jnum(jp, "pit");

@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Podle hodin/den",
   "zone.splitByTotalHours": "Celkový čas",
   "zone.hoursPerDay": "Cílové hodiny/den",
-  "zone.totalHours": "Celkový čas (všechny dny)"
+  "zone.totalHours": "Celkový čas (všechny dny)",
+  "gpsNav.pauseCountBtn": "Nepočítat další jízdu",
+  "gpsNav.resumeCountBtn": "Obnovit počítání jízdy",
+  "gpsNav.pauseCountShort": "Nepočítat",
+  "gpsNav.resumeCountShort": "Počítat",
+  "gpsNav.countPausedBadge": "Nezapočítává se do unikátních ulic",
+  "gpsNav.countPausedHint": "Navigace pokračuje, ale ulice projeté od tohoto okamžiku se nevyčerpají z budoucích unikátních tras.",
+  "saved.uncountedBadge": "Nezapočítáno",
+  "saved.excludeUnique": "Vyřadit z unikátních",
+  "saved.includeUnique": "Započítat do unikátních"
 }

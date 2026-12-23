@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Op uur/dag",
   "zone.splitByTotalHours": "Totale duur",
   "zone.hoursPerDay": "Doel uur/dag",
-  "zone.totalHours": "Totale tijd (alle dagen)"
+  "zone.totalHours": "Totale tijd (alle dagen)",
+  "gpsNav.pauseCountBtn": "Verdere rit niet meetellen",
+  "gpsNav.resumeCountBtn": "Meetellen hervatten",
+  "gpsNav.pauseCountShort": "Niet tellen",
+  "gpsNav.resumeCountShort": "Tellen",
+  "gpsNav.countPausedBadge": "Telt niet mee voor unieke straten",
+  "gpsNav.countPausedHint": "De navigatie gaat door, maar straten die je vanaf nu rijdt worden niet verbruikt voor toekomstige unieke routes.",
+  "saved.uncountedBadge": "Niet geteld",
+  "saved.excludeUnique": "Uitsluiten van uniek",
+  "saved.includeUnique": "Meetellen voor uniek"
 }

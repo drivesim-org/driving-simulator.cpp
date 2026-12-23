@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "По часам в день",
   "zone.splitByTotalHours": "Суммарное время",
   "zone.hoursPerDay": "Часов в день",
-  "zone.totalHours": "Суммарное время (все дни)"
+  "zone.totalHours": "Суммарное время (все дни)",
+  "gpsNav.pauseCountBtn": "Не считать дальнейшую поездку",
+  "gpsNav.resumeCountBtn": "Снова считать поездку",
+  "gpsNav.pauseCountShort": "Не считать",
+  "gpsNav.resumeCountShort": "Считать",
+  "gpsNav.countPausedBadge": "Не засчитывается в уникальные улицы",
+  "gpsNav.countPausedHint": "Навигация продолжается, но проеханные с этого момента улицы не будут тратиться из будущих уникальных маршрутов.",
+  "saved.uncountedBadge": "Не учтён",
+  "saved.excludeUnique": "Не учитывать",
+  "saved.includeUnique": "Учитывать"
 }

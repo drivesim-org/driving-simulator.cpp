@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "ঘণ্টা/দিন অনুযায়ী",
   "zone.splitByTotalHours": "মোট সময়",
   "zone.hoursPerDay": "লক্ষ্য ঘণ্টা/দিন",
-  "zone.totalHours": "মোট সময় (সব দিন)"
+  "zone.totalHours": "মোট সময় (সব দিন)",
+  "gpsNav.pauseCountBtn": "পরবর্তী যাত্রা গণনা না করা",
+  "gpsNav.resumeCountBtn": "যাত্রা গণনা পুনরায় শুরু",
+  "gpsNav.pauseCountShort": "গণনা বন্ধ",
+  "gpsNav.resumeCountShort": "গণনা চালু",
+  "gpsNav.countPausedBadge": "অনন্য রাস্তায় গণনা হচ্ছে না",
+  "gpsNav.countPausedHint": "নেভিগেশন চলবে, তবে এখন থেকে চলা রাস্তাগুলো ভবিষ্যতের অনন্য রুট থেকে বাদ পড়বে না।",
+  "saved.uncountedBadge": "অগণিত",
+  "saved.excludeUnique": "অনন্য থেকে বাদ দিন",
+  "saved.includeUnique": "অনন্যে গণনা করুন"
 }

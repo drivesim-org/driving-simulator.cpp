@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "घंटे/दिन के अनुसार",
   "zone.splitByTotalHours": "कुल अवधि",
   "zone.hoursPerDay": "लक्ष्य घंटे/दिन",
-  "zone.totalHours": "कुल समय (सभी दिन)"
+  "zone.totalHours": "कुल समय (सभी दिन)",
+  "gpsNav.pauseCountBtn": "आगे की यात्रा न गिनें",
+  "gpsNav.resumeCountBtn": "यात्रा गिनना फिर शुरू करें",
+  "gpsNav.pauseCountShort": "न गिनें",
+  "gpsNav.resumeCountShort": "गिनें",
+  "gpsNav.countPausedBadge": "अनूठी सड़कों में नहीं गिना जा रहा",
+  "gpsNav.countPausedHint": "नेविगेशन जारी रहेगा, लेकिन अब से चली गई सड़कें भविष्य के अनूठे मार्गों में खर्च नहीं मानी जाएंगी।",
+  "saved.uncountedBadge": "नहीं गिना गया",
+  "saved.excludeUnique": "अनूठे से बाहर रखें",
+  "saved.includeUnique": "अनूठे में गिनें"
 }

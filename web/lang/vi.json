@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "Chia theo giờ/ngày",
   "zone.splitByTotalHours": "Tổng thời gian",
   "zone.hoursPerDay": "Mục tiêu giờ/ngày",
-  "zone.totalHours": "Tổng thời gian (tất cả các ngày)"
+  "zone.totalHours": "Tổng thời gian (tất cả các ngày)",
+  "gpsNav.pauseCountBtn": "Không tính chặng đi tiếp theo",
+  "gpsNav.resumeCountBtn": "Tiếp tục tính chuyến đi",
+  "gpsNav.pauseCountShort": "Không tính",
+  "gpsNav.resumeCountShort": "Tính chuyến",
+  "gpsNav.countPausedBadge": "Không tính vào đường mới",
+  "gpsNav.countPausedHint": "Dẫn đường vẫn tiếp tục, nhưng các con đường đi qua từ bây giờ sẽ không bị trừ khỏi lộ trình độc đáo sau này.",
+  "saved.uncountedBadge": "Không tính",
+  "saved.excludeUnique": "Loại khỏi độc đáo",
+  "saved.includeUnique": "Tính vào độc đáo"
 }

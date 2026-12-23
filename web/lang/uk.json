@@ -3630,5 +3630,14 @@
   "zone.splitByHoursDay": "За годинами/день",
   "zone.splitByTotalHours": "Загальний час",
   "zone.hoursPerDay": "Цільових годин/день",
-  "zone.totalHours": "Загальний час (усі дні)"
+  "zone.totalHours": "Загальний час (усі дні)",
+  "gpsNav.pauseCountBtn": "Не зараховувати подальшу поїздку",
+  "gpsNav.resumeCountBtn": "Знову зараховувати поїздку",
+  "gpsNav.pauseCountShort": "Не зараховувати",
+  "gpsNav.resumeCountShort": "Зараховувати",
+  "gpsNav.countPausedBadge": "Не зараховується до унікальних вулиць",
+  "gpsNav.countPausedHint": "Навігація триває, але пройдені з цього моменту вулиці не витрачатимуться з майбутніх унікальних маршрутів.",
+  "saved.uncountedBadge": "Не враховано",
+  "saved.excludeUnique": "Не враховувати",
+  "saved.includeUnique": "Враховувати"
 }
