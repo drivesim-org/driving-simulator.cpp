@@ -32,14 +32,21 @@ constexpr const char* DAY_COLORS[8] = {
     "#ffd43b", "#ff5c8a", "#4dd0e1", "#a3e635",
 };
 
-const std::pair<const char*, const char*> TRANSPORTS[6] = {
+const std::pair<const char*, const char*> TRANSPORTS[7] = {
     {"car", "planTransport.car"},
     {"bicycle", "planTransport.bicycle"},
+    {"ebike", "planTransport.ebike"},
     {"foot", "planTransport.foot"},
     {"tram", "planTransport.tram"},
     {"motorcycle", "planTransport.motorcycle"},
     {"bus", "planTransport.bus"},
 };
+
+std::string fmtHoursShort(double h) {
+  if (std::fabs(h - std::round(h)) < 0.01) return std::to_string(static_cast<int>(std::round(h)));
+  if (std::fabs(h * 10.0 - std::round(h * 10.0)) < 0.01) return toFixed(h, 1);
+  return toFixed(h, 2);
+}
 
 std::string todayYmd() {
   const std::time_t secs = static_cast<std::time_t>(plat::dateMs() / 1000.0);
@@ -450,7 +457,7 @@ void BigMap::saveCurrentRouteAsPlan() {
     }
     d.metres = total;
     d.fresh = total;
-    d.estSeconds = total / std::max(1.0, nominalSpeedMs(p.transport));
+    d.estSeconds = total / std::max(1.0, nominalSpeedMs(p.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh));
     p.days.push_back(std::move(d));
     p.totalZoneM = total;
     p.coveredZoneM = total;
@@ -540,7 +547,37 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
     tRow.append(chip);
   }
   secTrans.append(tRow);
-  if (plannerCfg.transport == "bicycle") {
+  if (plannerCfg.transport == "ebike") {
+    El spdChips = el("div", "bm-tour-presets");
+    for (const double sp : {25.0, 30.0, 35.0, 45.0}) {
+      El sch = el("button", std::fabs(plannerCfg.ebikeSpeedKmh - sp) < 1.0 ? "bm-chip on" : "bm-chip",
+                  std::to_string(static_cast<int>(sp)) + " km/h");
+      sch.type("button");
+      sch.onclick([this, sp] {
+        plannerCfg.ebikeSpeedKmh = sp;
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      spdChips.append(sch);
+    }
+    El spdField = el("label", "bm-field");
+    spdField.append(el("span", "", t("planSpeed.ebike")));
+    El spdIn = el("input");
+    spdIn.type("number");
+    spdIn.set("min", "12");
+    spdIn.set("max", "55");
+    spdIn.set("step", "1");
+    spdIn.value(toFixed(plannerCfg.ebikeSpeedKmh, 0));
+    spdIn.onchange([this, spdIn] {
+      const double v = jsNumber(spdIn.value());
+      plannerCfg.ebikeSpeedKmh = std::clamp(std::isfinite(v) && v > 0 ? v : 28.0, 12.0, 55.0);
+      savePlannerSettings(plannerCfg);
+      fillPlan();
+    });
+    spdField.append(spdIn, el("span", "", "km/h"));
+    secTrans.append(spdChips, spdField);
+  }
+  if (plannerCfg.transport == "bicycle" || plannerCfg.transport == "ebike") {
     El bikeRow = el("div", "bm-row");
     El bikeLbl = el("label", "bm-check");
     El bikeChk = el("input");
@@ -873,25 +910,30 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   startRow.append(pickStartBtn, resetStartBtn);
   secSplit.append(startRow);
 
-  El splitModeRow = el("div", "bm-row");
-  El byDaysChip = el("button", !plannerCfg.splitByKm ? "bm-chip on" : "bm-chip", t("zone.splitByDays"));
-  byDaysChip.type("button");
-  byDaysChip.onclick([this] {
-    plannerCfg.splitByKm = false;
-    savePlannerSettings(plannerCfg);
-    fillPlan();
-  });
-  El byKmChip = el("button", plannerCfg.splitByKm ? "bm-chip on" : "bm-chip", t("zone.splitByKm"));
-  byKmChip.type("button");
-  byKmChip.onclick([this] {
-    plannerCfg.splitByKm = true;
-    savePlannerSettings(plannerCfg);
-    fillPlan();
-  });
-  splitModeRow.append(byDaysChip, byKmChip);
+  const std::string curSplit = !plannerCfg.splitMode.empty()
+                                   ? plannerCfg.splitMode
+                                   : (plannerCfg.splitByKm ? std::string("kmPerDay") : std::string("days"));
+  El splitModeRow = el("div", "bm-tour-presets");
+  for (const auto& [sId, sKey] : std::array<std::pair<const char*, const char*>, 4>{
+           {{"days", "zone.splitByDays"},
+            {"kmPerDay", "zone.splitByKm"},
+            {"hoursPerDay", "zone.splitByHoursDay"},
+            {"totalHours", "zone.splitByTotalHours"}}}) {
+    const std::string sm = sId;
+    El ch = el("button", curSplit == sm ? "bm-chip on" : "bm-chip", t(sKey));
+    ch.type("button");
+    ch.onclick([this, sm] {
+      plannerCfg.splitMode = sm;
+      plannerCfg.splitByKm = (sm == "kmPerDay");
+      savePlannerSettings(plannerCfg);
+      fillPlan();
+    });
+    splitModeRow.append(ch);
+  }
   secSplit.append(splitModeRow);
 
-  if (!plannerCfg.splitByKm) {
+  const double effKmh = effectiveSpeedKmh(plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+  if (curSplit == "days") {
     El dField = el("label", "bm-field");
     dField.append(el("span", "", t("zone.numDays")));
     El dIn = el("input");
@@ -906,7 +948,7 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
     });
     dField.append(dIn);
     secSplit.append(dField);
-  } else {
+  } else if (curSplit == "kmPerDay") {
     El kField = el("label", "bm-field");
     kField.append(el("span", "", t("zone.kmPerDay")));
     El kIn = el("input");
@@ -922,6 +964,88 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
     });
     kField.append(kIn, el("span", "", "km"));
     secSplit.append(kField);
+  } else if (curSplit == "hoursPerDay") {
+    El hChips = el("div", "bm-tour-presets");
+    for (const double ph : {1.0, 1.5, 2.0, 2.5, 3.0, 4.0}) {
+      El ch = el("button", std::fabs(plannerCfg.targetHoursPerDay - ph) < 0.06 ? "bm-chip on" : "bm-chip", fmtHoursShort(ph) + " h");
+      ch.type("button");
+      ch.onclick([this, ph] {
+        plannerCfg.targetHoursPerDay = ph;
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      hChips.append(ch);
+    }
+    El hField = el("label", "bm-field");
+    hField.append(el("span", "", t("zone.hoursPerDay")));
+    El hIn = el("input");
+    hIn.type("number");
+    hIn.set("min", "0.25");
+    hIn.set("max", "16");
+    hIn.set("step", "0.25");
+    hIn.set("inputMode", "decimal");
+    hIn.value(fmtHoursShort(plannerCfg.targetHoursPerDay));
+    hIn.onchange([this, hIn] {
+      const double v = jsNumber(hIn.value());
+      plannerCfg.targetHoursPerDay = std::clamp(std::isfinite(v) && v > 0 ? v : 2.5, 0.25, 16.0);
+      savePlannerSettings(plannerCfg);
+      fillPlan();
+    });
+    hField.append(hIn, el("span", "", "h"));
+    const double dayM = durationHoursToTargetMetres(
+        plannerCfg.targetHoursPerDay, plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+    secSplit.append(hChips, hField,
+                    el("small", "bm-result",
+                       t("tourDurationEst", {{"km", fmtKm(dayM, lang)}, {"speed", toFixed(effKmh, 0)}})));
+  } else {
+    // totalHours: fixed total time budget (e.g. 2.5 h in total on a brisk e-bike across 1 or N days)
+    El hChips = el("div", "bm-tour-presets");
+    for (const double ph : {1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0}) {
+      El ch = el("button", std::fabs(plannerCfg.totalTargetHours - ph) < 0.06 ? "bm-chip on" : "bm-chip", fmtHoursShort(ph) + " h");
+      ch.type("button");
+      ch.onclick([this, ph] {
+        plannerCfg.totalTargetHours = ph;
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      hChips.append(ch);
+    }
+    El hField = el("label", "bm-field");
+    hField.append(el("span", "", t("zone.totalHours")));
+    El hIn = el("input");
+    hIn.type("number");
+    hIn.set("min", "0.25");
+    hIn.set("max", "100");
+    hIn.set("step", "0.25");
+    hIn.set("inputMode", "decimal");
+    hIn.value(fmtHoursShort(plannerCfg.totalTargetHours));
+    hIn.onchange([this, hIn] {
+      const double v = jsNumber(hIn.value());
+      plannerCfg.totalTargetHours = std::clamp(std::isfinite(v) && v > 0 ? v : 2.5, 0.25, 100.0);
+      savePlannerSettings(plannerCfg);
+      fillPlan();
+    });
+    hField.append(hIn, el("span", "", "h"));
+
+    El dField = el("label", "bm-field");
+    dField.append(el("span", "", t("zone.numDays")));
+    El dIn = el("input");
+    dIn.type("number");
+    dIn.set("min", "1");
+    dIn.set("max", "30");
+    dIn.value(std::to_string(plannerCfg.defaultDays));
+    dIn.onchange([this, dIn] {
+      plannerCfg.defaultDays = std::clamp(static_cast<int>(jsRound(jsNumber(dIn.value()))), 1, 30);
+      savePlannerSettings(plannerCfg);
+      fillPlan();
+    });
+    dField.append(dIn);
+
+    const double totM = durationHoursToTargetMetres(
+        plannerCfg.totalTargetHours, plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+    secSplit.append(hChips, hField, dField,
+                    el("small", "bm-result",
+                       t("tourDurationEst", {{"km", fmtKm(totM, lang)}, {"speed", toFixed(effKmh, 0)}})));
   }
 
   El rtLbl = el("label", "bm-check");
@@ -971,18 +1095,19 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   cols.append(colA, colB);
   body.append(cols);
 
-  // Generated multi-day preview cards
-  if (previewPlan && previewPlan->kind == "multiday" && !previewPlan->days.empty()) {
+  // Generated zone preview cards (both single-day and multi-day zone campaigns)
+  if (previewPlan && (previewPlan->kind == "multiday" || previewPlan->zone.has_value()) && !previewPlan->days.empty()) {
     El secPrev = el("div", "bm-sec");
-    double totM = 0, totFresh = 0;
+    double totM = 0, totFresh = 0, totSec = 0;
     for (const DayPlan& d : previewPlan->days) {
       totM += d.metres;
       totFresh += d.fresh;
+      totSec += d.estSeconds;
     }
     const double uniqPct = totM > 0 ? std::round(100.0 * totFresh / totM) : 0.0;
     secPrev.append(el("b", "", previewPlan->title + " (" + std::to_string(previewPlan->days.size()) + " " + t("zone.daysUnit") + ")"),
                    el("small", "bm-result",
-                      fmtKm(totM, lang) + " · " + std::to_string(static_cast<int>(uniqPct)) + "% " + t("zone.unique")));
+                      fmtKm(totM, lang) + " · " + fmtDuration(totSec) + " · " + std::to_string(static_cast<int>(uniqPct)) + "% " + t("zone.unique")));
     El allChip = el("button", previewDayIndex < 0 ? "bm-chip on" : "bm-chip", t("zone.showAllDays"));
     allChip.type("button");
     allChip.onclick([this] {
@@ -1017,7 +1142,7 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       card.style("border-inline-start-color", DAY_COLORS[i % 8]);
       El dh = el("div", "bm-day-head");
       dh.append(el("b", "", d.title + (d.scheduledDate.empty() ? "" : " · " + d.scheduledDate)));
-      if (previewPlan->transport == "bicycle") {
+      if (previewPlan->transport == "bicycle" || previewPlan->transport == "ebike") {
         El bdg = el("span", d.majorCrossings > 2 ? "bm-badge warn" : "bm-badge",
                     std::to_string(static_cast<int>(std::round(d.safeShare * 100.0))) + "% " + t("bikeSafe.safeShort"));
         dh.append(bdg);
@@ -1104,8 +1229,13 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn) {
   }
   req.roundTrip = plannerCfg.roundTrip;
   req.numDays = plannerCfg.defaultDays;
-  req.splitByKm = plannerCfg.splitByKm;
+  req.splitMode = !plannerCfg.splitMode.empty() ? plannerCfg.splitMode : (plannerCfg.splitByKm ? "kmPerDay" : "days");
+  req.splitByKm = (req.splitMode == "kmPerDay");
   req.targetKmPerDay = plannerCfg.targetKmPerDay;
+  req.targetHoursPerDay = plannerCfg.targetHoursPerDay;
+  req.totalTargetHours = plannerCfg.totalTargetHours;
+  req.ebikeSpeedKmh = plannerCfg.ebikeSpeedKmh;
+  req.customSpeedKmh = plannerCfg.customSpeedKmh;
   req.strategy = "strict";
 
   std::optional<SavedPlan> planned;
@@ -1400,7 +1530,7 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
         }
         dp.metres = total;
         dp.fresh = total;
-        dp.estSeconds = total / std::max(1.0, nominalSpeedMs(p.transport));
+        dp.estSeconds = total / std::max(1.0, nominalSpeedMs(p.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh));
         p.totalZoneM += total;
         p.days.push_back(std::move(dp));
       }
@@ -1621,6 +1751,8 @@ Task<void> BigMap::runRouteHome() {
   req.filters = plannerCfg.filters;
   req.bikeSafety = plannerCfg.bikeSafety;
   req.homeCfg = plannerCfg.home;
+  req.ebikeSpeedKmh = plannerCfg.ebikeSpeedKmh;
+  req.customSpeedKmh = plannerCfg.customSpeedKmh;
   if (host.gpsRecordedLine) req.actualTrackLine = host.gpsRecordedLine();
 
   std::optional<HomeRouteResult> res;
@@ -2064,6 +2196,15 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
     l.append(cb, el("span", "", t("bikeSafe.allowBridgeRepeat")));
     secBike.append(l);
   }
+  secBike.append(el("b", "", t("planSpeed.title")));
+  addSlider(secBike, t("planSpeed.ebike"), plannerCfg.ebikeSpeedKmh, 12, 55, 1, [this](double v) {
+    plannerCfg.ebikeSpeedKmh = std::clamp(v, 12.0, 55.0);
+    savePlannerSettings(plannerCfg);
+  });
+  addSlider(secBike, t("planSpeed.custom"), plannerCfg.customSpeedKmh, 0, 120, 1, [this](double v) {
+    plannerCfg.customSpeedKmh = std::clamp(v, 0.0, 120.0);
+    savePlannerSettings(plannerCfg);
+  });
 
   // 2. GPS & 3D IMU Telemetry Precision Settings
   El secGps = el("div", "bm-sec");

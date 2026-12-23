@@ -145,7 +145,8 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
   if ((no & NO_ALL) != 0) return false;
 
   // Hard transport restrictions
-  if (transport == "bicycle") {
+  const bool isBikeLike = (transport == "bicycle" || transport == "ebike");
+  if (isBikeLike) {
     if (cls <= TRUNK_LINK) return false;
     if ((no & NO_BICYCLE) != 0) return false;
   } else if (transport == "foot") {
@@ -160,9 +161,9 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
   if (cls <= MOTORWAY_LINK) return f.includeMotorway;
   if (cls <= TRUNK_LINK) return f.includeExpress;
   if (cls <= SECONDARY_LINK) return f.includeMain;
-  if (cls == TRACK) return f.includeTracks || f.includeFootpaths || (f.includeCycleways && (transport == "bicycle" || transport == "foot"));
+  if (cls == TRACK) return f.includeTracks || f.includeFootpaths || (f.includeCycleways && (isBikeLike || transport == "foot"));
   if (cls == SERVICE) {
-    if ((kind & RG_ACCESS_ONLY) != 0 && transport != "bicycle" && transport != "foot") return false;
+    if ((kind & RG_ACCESS_ONLY) != 0 && !isBikeLike && transport != "foot") return false;
     return f.includeService || (f.includeFootpaths && transport == "foot");
   }
   if (cls == LIVING_STREET) return f.includeResidential || f.includeCycleways || f.includeFootpaths;
@@ -732,7 +733,7 @@ bool zoneContains(const PlanZone& zone, double x, double z) {
 
 ZoneFilters defaultFiltersForTransport(const TransportMode& transport) {
   ZoneFilters f;
-  if (transport == "bicycle") {
+  if (transport == "bicycle" || transport == "ebike") {
     f.includeMotorway = false;
     f.includeExpress = false;
     f.includeMain = true;
@@ -772,13 +773,32 @@ ZoneFilters defaultFiltersForTransport(const TransportMode& transport) {
   return f;
 }
 
-double nominalSpeedMs(const TransportMode& transport) {
-  if (transport == "foot") return 1.35;        // ~4.9 km/h
-  if (transport == "bicycle") return 5.0;      // ~18 km/h
-  if (transport == "tram") return 7.5;         // ~27 km/h incl. stops
-  if (transport == "bus") return 7.0;          // ~25 km/h
-  if (transport == "motorcycle") return 12.5;  // ~45 km/h
-  return 0.0;                                  // car: use RouteGraph::secs
+double nominalSpeedMs(const TransportMode& transport, double ebikeSpeedKmh, double customSpeedKmh) {
+  if (customSpeedKmh >= 2.0) return std::clamp(customSpeedKmh, 2.0, 160.0) / 3.6;
+  if (transport == "foot") return 1.35;                                              // ~4.9 km/h
+  if (transport == "bicycle") return 5.0;                                            // ~18 km/h
+  if (transport == "ebike") return std::clamp(ebikeSpeedKmh, 12.0, 55.0) / 3.6;      // default 28 km/h brisk e-bike
+  if (transport == "tram") return 7.5;                                               // ~27 km/h incl. stops
+  if (transport == "bus") return 7.0;                                                // ~25 km/h
+  if (transport == "motorcycle") return 12.5;                                        // ~45 km/h
+  return 0.0;                                                                        // car: use RouteGraph::secs
+}
+
+double effectiveSpeedKmh(const TransportMode& transport, double ebikeSpeedKmh, double customSpeedKmh) {
+  if (customSpeedKmh >= 2.0) return std::clamp(customSpeedKmh, 2.0, 160.0);
+  const double ms = nominalSpeedMs(transport, ebikeSpeedKmh, 0.0);
+  if (ms > 0.1) return ms * 3.6;
+  return 40.0;  // typical mixed urban/suburban car average
+}
+
+double durationHoursToTargetMetres(double hours, const TransportMode& transport, double ebikeSpeedKmh, double customSpeedKmh) {
+  const double h = std::clamp(hours, 0.1, 100.0);
+  const double kmh = effectiveSpeedKmh(transport, ebikeSpeedKmh, customSpeedKmh);
+  // Real-world turn/junction cadence factor so estimated travel time matches requested hours closely.
+  double efficiency = 0.90;
+  if (transport == "car" || transport == "motorcycle" || transport == "bus") efficiency = 0.86;
+  else if (transport == "foot" || transport == "tram") efficiency = 0.95;
+  return std::clamp(h * kmh * 1000.0 * efficiency, 400.0, 500000.0);
 }
 
 void markEdgesNearLine(const RouteGraph& g, const std::vector<double>& line, double radiusM, std::vector<uint8_t>& mask) {
@@ -994,10 +1014,12 @@ TourOptions buildTransportTourOptions(
     const BikeSafetyConfig& bikeSafety,
     const std::string& strategy,
     const std::vector<uint8_t>* knownEdges,
-    const std::vector<uint8_t>* sectorMask) {
+    const std::vector<uint8_t>* sectorMask,
+    double ebikeSpeedKmh,
+    double customSpeedKmh) {
   TourOptions opt;
   opt.mode = strategy;
-  opt.speedOverrideMs = nominalSpeedMs(transport);
+  opt.speedOverrideMs = nominalSpeedMs(transport, ebikeSpeedKmh, customSpeedKmh);
 
   const size_t numWays = static_cast<size_t>(g.n);
   const size_t numEdges = numWays >> 1;
@@ -1008,7 +1030,7 @@ TourOptions buildTransportTourOptions(
   auto isMajorE = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
   auto isSafeCrossE = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
 
-  const bool bikeSafe = (transport == "bicycle" || transport == "foot") && bikeSafety.enabled;
+  const bool bikeSafe = (transport == "bicycle" || transport == "ebike" || transport == "foot") && bikeSafety.enabled;
   const double crossW = bikeSafe ? bikeSafety.avoidMultiLaneCrossings / 10.0 : 0.0;
   const double bridgeW = bikeSafe ? bikeSafety.preferSafeCrossings / 10.0 : 0.0;
   const double cycleW = bikeSafe ? bikeSafety.preferCycleInfra / 10.0 : 0.0;
@@ -1187,11 +1209,21 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   }
   if (zoneEdges.empty()) co_return std::nullopt;
 
+  const std::string effSplit = !req.splitMode.empty() ? req.splitMode : (req.splitByKm ? "kmPerDay" : "days");
   int numDays = std::clamp(req.numDays, 1, 30);
-  if (req.splitByKm && req.targetKmPerDay > 0.5) {
+  double fixedDayBudgetM = 0.0;
+  if (effSplit == "kmPerDay" && req.targetKmPerDay > 0.5) {
     // Account for ~25% transit/stem overhead when splitting by target km/day.
     const double estTotalM = uncoveredZoneM * 1.25;
-    numDays = std::clamp(static_cast<int>(std::ceil(estTotalM / (req.targetKmPerDay * 1000.0))), 1, 30);
+    fixedDayBudgetM = req.targetKmPerDay * 1000.0;
+    numDays = std::clamp(static_cast<int>(std::ceil(estTotalM / fixedDayBudgetM)), 1, 30);
+  } else if (effSplit == "hoursPerDay" && req.targetHoursPerDay > 0.1) {
+    const double estTotalM = uncoveredZoneM * 1.25;
+    fixedDayBudgetM = durationHoursToTargetMetres(req.targetHoursPerDay, req.transport, req.ebikeSpeedKmh, req.customSpeedKmh);
+    numDays = std::clamp(static_cast<int>(std::ceil(estTotalM / std::max(800.0, fixedDayBudgetM))), 1, 30);
+  } else if (effSplit == "totalHours" && req.totalTargetHours > 0.1) {
+    const double totalBudgetM = durationHoursToTargetMetres(req.totalTargetHours, req.transport, req.ebikeSpeedKmh, req.customSpeedKmh);
+    fixedDayBudgetM = std::max(800.0, totalBudgetM / static_cast<double>(numDays));
   }
   numDays = std::min(numDays, static_cast<int>(zoneEdges.size()));
 
@@ -1257,14 +1289,15 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     secCx /= static_cast<double>(secCount);
     secCz /= static_cast<double>(secCount);
 
-    // Distance budget for day d: outbound stem + sector length * 1.25 + return stem.
+    // Distance budget for day d: fixed budget (km/day, hours/day, or totalHours / D) or full sector coverage.
     const double stemDist = std::hypot(secCx - req.start.x, secCz - req.start.z);
-    double targetM = req.splitByKm && req.targetKmPerDay > 0.5
-                         ? req.targetKmPerDay * 1000.0
+    double targetM = fixedDayBudgetM > 100.0
+                         ? fixedDayBudgetM
                          : std::max(1200.0, secLenM * 1.35 + (req.roundTrip ? stemDist * 2.2 : stemDist * 1.2));
 
     TourOptions baseOpt = buildTransportTourOptions(
-        g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask);
+        g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask,
+        req.ebikeSpeedKmh, req.customSpeedKmh);
     TourSliceOptions sliceOpt;
     static_cast<TourOptions&>(sliceOpt) = std::move(baseOpt);
     sliceOpt.budgetMs = req.budgetPerDayMs;
@@ -1433,7 +1466,10 @@ Task<std::optional<SavedPlan>> recalculatePlanFrom(
 
   // Case B: Non-zone tour / stop route -> replan active day from `fromSpot` avoiding already-covered streets.
   const DayPlan& curDay = orig.days[static_cast<size_t>(clampedIdx)];
-  TourOptions baseOpt = buildTransportTourOptions(g, isTram ? nullptr : world, orig.filters, orig.transport, orig.bikeSafety, "strict", &known, nullptr);
+  const PlannerSettings pcfg = loadPlannerSettings();
+  TourOptions baseOpt = buildTransportTourOptions(
+      g, isTram ? nullptr : world, orig.filters, orig.transport, orig.bikeSafety, "strict", &known, nullptr,
+      pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh);
   const int startW = findNearestAllowedWay(g, fromSpot.x, fromSpot.z, baseOpt.allow);
   if (startW < 0) co_return std::nullopt;
   const int goalW = orig.roundTrip
@@ -1488,7 +1524,8 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
 
   // Build transport- and safety-aware routing options (reuses full Cyclist Safety Mode weights).
   TourOptions opt = buildTransportTourOptions(
-      g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict", &known, nullptr);
+      g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict", &known, nullptr,
+      req.ebikeSpeedKmh, req.customSpeedKmh);
 
   auto findBestWayNear = [&](double x, double z) -> int {
     int w = findNearestAllowedWay(g, x, z, opt.allow);
@@ -1499,7 +1536,7 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   const int goalW = findBestWayNear(req.home.x, req.home.z);
   if (startW < 0 || goalW < 0) co_return std::nullopt;
 
-  const double nomSpd = nominalSpeedMs(req.transport);
+  const double nomSpd = nominalSpeedMs(req.transport, req.ebikeSpeedKmh, req.customSpeedKmh);
   const double refSpeed = nomSpd > 0.0 ? nomSpd : 11.5;
   const std::string prio = (req.homeCfg.priority == "fastest" || req.homeCfg.priority == "shortest" ||
                             req.homeCfg.priority == "balanced" || req.homeCfg.priority == "unique")
@@ -1907,6 +1944,16 @@ PlannerSettings loadPlannerSettings() {
   s.defaultDays = std::clamp(static_cast<int>(jNum(o, "defaultDays", s.defaultDays)), 1, 30);
   s.targetKmPerDay = std::clamp(jNum(o, "targetKmPerDay", s.targetKmPerDay), 1.0, 200.0);
   s.splitByKm = jBool(o, "splitByKm", s.splitByKm);
+  s.splitMode = jStr(o, "splitMode", s.splitByKm ? "kmPerDay" : "days");
+  if (s.splitMode != "days" && s.splitMode != "kmPerDay" && s.splitMode != "hoursPerDay" && s.splitMode != "totalHours") {
+    s.splitMode = s.splitByKm ? "kmPerDay" : "days";
+  }
+  s.targetHoursPerDay = std::clamp(jNum(o, "targetHoursPerDay", s.targetHoursPerDay), 0.25, 16.0);
+  s.totalTargetHours = std::clamp(jNum(o, "totalTargetHours", s.totalTargetHours), 0.25, 100.0);
+  s.tourByDuration = jBool(o, "tourByDuration", s.tourByDuration);
+  s.tourHours = std::clamp(jNum(o, "tourHours", s.tourHours), 0.25, 24.0);
+  s.ebikeSpeedKmh = std::clamp(jNum(o, "ebikeSpeedKmh", s.ebikeSpeedKmh), 12.0, 55.0);
+  s.customSpeedKmh = std::clamp(jNum(o, "customSpeedKmh", s.customSpeedKmh), 0.0, 160.0);
   s.roundTrip = jBool(o, "roundTrip", s.roundTrip);
   s.syncToAccount = jBool(o, "syncToAccount", s.syncToAccount);
   s.rainLockHoldSec = std::clamp(jNum(o, "rainLockHoldSec", s.rainLockHoldSec), 1.0, 5.0);
@@ -1925,7 +1972,14 @@ void savePlannerSettings(const PlannerSettings& s) {
   o.set("home", homeConfigToJson(s.home));
   o.set("defaultDays", s.defaultDays);
   o.set("targetKmPerDay", s.targetKmPerDay);
-  o.set("splitByKm", s.splitByKm);
+  o.set("splitByKm", s.splitMode == "kmPerDay" || s.splitByKm);
+  o.set("splitMode", s.splitMode);
+  o.set("targetHoursPerDay", std::clamp(s.targetHoursPerDay, 0.25, 16.0));
+  o.set("totalTargetHours", std::clamp(s.totalTargetHours, 0.25, 100.0));
+  o.set("tourByDuration", s.tourByDuration);
+  o.set("tourHours", std::clamp(s.tourHours, 0.25, 24.0));
+  o.set("ebikeSpeedKmh", std::clamp(s.ebikeSpeedKmh, 12.0, 55.0));
+  o.set("customSpeedKmh", std::clamp(s.customSpeedKmh, 0.0, 160.0));
   o.set("roundTrip", s.roundTrip);
   o.set("syncToAccount", s.syncToAccount);
   o.set("rainLockHoldSec", s.rainLockHoldSec);

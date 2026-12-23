@@ -338,6 +338,75 @@ int main() {
     check(!zoneContains(off, 2800.0, 0.0), "offline city polygon is clipped away from neighbouring city");
   }
 
+  std::printf("  7. Fast E-Bike mode & duration-based route planning (2.5 h total / hoursPerDay)\n");
+  {
+    const double ebikeMs = nominalSpeedMs("ebike", 30.0, 0.0);
+    const double bikeMs = nominalSpeedMs("bicycle", 30.0, 0.0);
+    check(ebikeMs > bikeMs * 1.5 && std::fabs(ebikeMs * 3.6 - 30.0) < 0.05,
+          "fast ebike mode uses configurable cruise speed (30 km/h)");
+    const double target25h = durationHoursToTargetMetres(2.5, "ebike", 30.0, 0.0);
+    check(target25h > 60000.0 && target25h < 75000.0,
+          "2.5 h on a 30 km/h fast ebike converts to ~67.5 km target distance");
+    const double customMs = nominalSpeedMs("bicycle", 28.0, 40.0);
+    check(std::fabs(customMs * 3.6 - 40.0) < 0.05, "customSpeedKmh overrides transport cruise speed");
+
+    ZoneFilters ebFilters = defaultFiltersForTransport("ebike");
+    check(ebFilters.includeCycleways && !ebFilters.includeMotorway,
+          "ebike default filters include cycleways and exclude motorways");
+    BikeSafetyConfig ebSafe;
+    ebSafe.enabled = true;
+    TourOptions ebOpt = buildTransportTourOptions(g, world, ebFilters, "ebike", ebSafe, "strict", nullptr, nullptr, 32.0, 0.0);
+    check(static_cast<bool>(ebOpt.wayRisk) && std::fabs(ebOpt.speedOverrideMs * 3.6 - 32.0) < 0.05,
+          "ebike enables cyclist safety scoring and sets speedOverrideMs");
+
+    // Multi-day zone planning using splitMode == "totalHours" (total duration budget across days)
+    MultiDayRequest req;
+    req.title = "E-Bike 2.5h Total";
+    req.transport = "ebike";
+    req.ebikeSpeedKmh = 30.0;
+    req.splitMode = "totalHours";
+    req.totalTargetHours = 0.25;  // compact grid test: 0.25 h total across 2 days
+    req.numDays = 2;
+    req.zone.kind = "box";
+    req.zone.minX = -20.0;
+    req.zone.maxX = 500.0;
+    req.zone.minZ = -20.0;
+    req.zone.maxZ = 500.0;
+    req.filters = ebFilters;
+    req.bikeSafety = ebSafe;
+    req.start.x = 0.0;
+    req.start.z = 0.0;
+    req.roundTrip = true;
+    req.budgetPerDayMs = 120.0;
+    std::optional<SavedPlan> ebPlan = plat::native::wait(planMultiDayZone(g, world, nullptr, nullptr, req));
+    check(ebPlan.has_value() && ebPlan->transport == "ebike" && ebPlan->days.size() == 2,
+          "planMultiDayZone supports ebike with splitMode=totalHours");
+    if (ebPlan) {
+      check(ebPlan->days[0].estSeconds > 10.0 && ebPlan->days[0].metres > 200.0,
+            "ebike totalHours plan computes positive distance and duration");
+    }
+
+    // PlannerSettings persistence of duration & ebike speed fields
+    PlannerSettings cfg = loadPlannerSettings();
+    cfg.transport = "ebike";
+    cfg.splitMode = "totalHours";
+    cfg.targetHoursPerDay = 1.5;
+    cfg.totalTargetHours = 2.5;
+    cfg.tourByDuration = true;
+    cfg.tourHours = 2.5;
+    cfg.ebikeSpeedKmh = 35.0;
+    cfg.customSpeedKmh = 32.0;
+    savePlannerSettings(cfg);
+    const PlannerSettings back = loadPlannerSettings();
+    check(back.transport == "ebike" && back.splitMode == "totalHours" &&
+              std::fabs(back.targetHoursPerDay - 1.5) < 1e-6 &&
+              std::fabs(back.totalTargetHours - 2.5) < 1e-6 &&
+              back.tourByDuration && std::fabs(back.tourHours - 2.5) < 1e-6 &&
+              std::fabs(back.ebikeSpeedKmh - 35.0) < 1e-6 &&
+              std::fabs(back.customSpeedKmh - 32.0) < 1e-6,
+          "PlannerSettings persists duration-based routing and ebike/custom speed settings");
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;

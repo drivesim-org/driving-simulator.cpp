@@ -51,6 +51,7 @@ double wrapDeg180(double d) {
 double transportSpeedMs(const std::string& transport) {
   if (transport == "foot") return 1.35;
   if (transport == "bicycle") return 5.0;
+  if (transport == "ebike") return 7.8;
   if (transport == "tram") return 7.5;
   if (transport == "bus") return 8.0;
   if (transport == "motorcycle") return 13.0;

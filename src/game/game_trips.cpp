@@ -408,12 +408,29 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   std::optional<TourPlan> plan;
   // what the driver wishes: roads to leave out, the kind of street to look for
   const TourWishes wish = tourWishes(g);
+  const PlannerSettings pcfg = loadPlannerSettings();
   TourSliceOptions opt;
+  if (pcfg.transport != "car" || pcfg.customSpeedKmh >= 2.0) {
+    TourOptions tOpt = buildTransportTourOptions(
+        g, app.world, pcfg.filters, pcfg.transport, pcfg.bikeSafety, settings.tourPrefs.mode,
+        nullptr, nullptr, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh);
+    static_cast<TourOptions&>(opt) = std::move(tOpt);
+    if (wish.avoid) {
+      auto prevAllow = opt.allow;
+      auto wishAvoid = wish.avoid;
+      opt.allow = [prevAllow, wishAvoid](int w) {
+        if (prevAllow && !prevAllow(w)) return false;
+        return !wishAvoid(w);
+      };
+    }
+    if (wish.like) opt.like = wish.like;
+  } else {
+    opt.avoid = wish.avoid;
+    opt.like = wish.like;
+  }
   opt.budgetMs = 600;
   opt.seed = seed;
   opt.progress = progress;
-  opt.avoid = wish.avoid;
-  opt.like = wish.like;
   opt.mode = settings.tourPrefs.mode;
 
   // 3.0.1: group road edges sharing the same street name so the planner favours genuinely distinct streets.

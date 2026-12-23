@@ -527,7 +527,78 @@ int main() {
         check(homeRouteCalls == 1 && navRouteUpdates == 1,
               "clicking Go Home computes a home route and updates active GPS navigation seamlessly");
       }
-      gpsMap.close();
+
+      // 5. Duration-based tour planning & fast E-Bike mode (Route tab + Zone tab total duration)
+      {
+        double plannedMetres = 0.0;
+        MultiDayRequest capturedMultiReq;
+        bool multiCalled = false;
+        BigMapHost durHost = host;
+        durHost.planTour = [&](double metres, std::optional<SpawnJson>, std::function<void(double)>) -> Task<std::optional<TourPreview>> {
+          plannedMetres = metres;
+          co_return std::nullopt;
+        };
+        durHost.planMultiDay = [&](MultiDayRequest req, std::function<void(double)>) -> Task<std::optional<SavedPlan>> {
+          capturedMultiReq = req;
+          multiCalled = true;
+          co_return std::nullopt;
+        };
+        gpsMap.close();
+        BigMap durMap(durHost);
+        durMap.open(dom::body());
+        El c5 = dom::body().querySelector(".bigmap canvas");
+        dom::native::setRect(c5, {0, 0, W, H});
+        durMap.plan();
+        settle();
+
+        El ebChip = dom::native::find(dom::body().querySelector(".bm-plan"), tr("planTransport.ebike", "de"), "button");
+        check(static_cast<bool>(ebChip), "Route tab exposes fast E-Bike transport mode chip");
+        if (ebChip) ebChip.click();
+        settle();
+        El spd35 = dom::native::find(dom::body().querySelector(".bm-plan"), "35 km/h", "button");
+        check(static_cast<bool>(spd35), "selecting E-Bike reveals quick cruise speed chips (e.g. 35 km/h)");
+        if (spd35) spd35.click();
+        settle();
+        El byTime = dom::body().querySelector(".bm-plan .bm-tour-time-btn");
+        check(static_cast<bool>(byTime), "Route tab exposes By duration tour toggle");
+        if (byTime) byTime.click();
+        settle();
+        El chip25h = dom::native::find(dom::body().querySelector(".bm-plan"), "2.5 h", "button");
+        check(static_cast<bool>(chip25h), "duration mode exposes 2.5 h preset chip");
+        if (chip25h) chip25h.click();
+        settle();
+        El estLbl = dom::body().querySelector(".bm-plan .bm-tour-est");
+        check(static_cast<bool>(estLbl), "duration mode shows live distance estimate at chosen speed");
+        El planTourBtn = dom::native::find(dom::body().querySelector(".bm-plan"), tr("tourPlan", "de"), "button");
+        if (planTourBtn) planTourBtn.click();
+        settle();
+        const double expectedM = durationHoursToTargetMetres(2.5, "ebike", 35.0, 0.0);
+        check(std::fabs(plannedMetres - expectedM) < 10.0,
+              "planning a 2.5 h fast ebike tour passes duration-derived target metres to host.planTour");
+
+        // Switch to Zone tab -> Total duration split mode
+        const std::vector<El> zTabs = dom::body().querySelectorAll(".bm-plan .bm-plan-tab");
+        if (zTabs.size() >= 2) {
+          zTabs[1].click();
+          settle();
+          El totDurChip = dom::native::find(dom::body().querySelector(".bm-plan"), tr("zone.splitByTotalHours", "de"), "button");
+          check(static_cast<bool>(totDurChip), "Zone tab exposes Total duration split mode");
+          if (totDurChip) totDurChip.click();
+          settle();
+          El z25h = dom::native::find(dom::body().querySelector(".bm-plan"), "2.5 h", "button");
+          if (z25h) z25h.click();
+          settle();
+          El genBtn = dom::native::find(dom::body().querySelector(".bm-plan"), tr("zone.generateBtn", "de"), "button");
+          if (genBtn) genBtn.click();
+          settle();
+          check(multiCalled && capturedMultiReq.transport == "ebike" &&
+                    capturedMultiReq.splitMode == "totalHours" &&
+                    std::fabs(capturedMultiReq.totalTargetHours - 2.5) < 1e-6 &&
+                    std::fabs(capturedMultiReq.ebikeSpeedKmh - 35.0) < 1e-6,
+                "Zone tab submits ebike + splitMode=totalHours + 2.5 h + 35 km/h in MultiDayRequest");
+        }
+        durMap.close();
+      }
       plat::native::clearGeolocation();
     }
   }

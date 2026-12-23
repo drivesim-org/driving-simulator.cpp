@@ -862,12 +862,13 @@ void BigMap::fillPlan() {
   }
   // Tab 1: Route & Tour Planner (default)
   body.append(el("small", "", t("planHint")));
-  // Transport mode selector pills (car, bicycle, foot, tram, motorcycle, bus)
+  // Transport mode selector pills (car, bicycle, e-bike, foot, tram, motorcycle, bus)
   {
     El tRow = el("div", "bm-tour-presets");
-    for (const auto& [mId, key] : std::array<std::pair<const char*, const char*>, 6>{{
+    for (const auto& [mId, key] : std::array<std::pair<const char*, const char*>, 7>{{
              {"car", "planTransport.car"},
              {"bicycle", "planTransport.bicycle"},
+             {"ebike", "planTransport.ebike"},
              {"foot", "planTransport.foot"},
              {"tram", "planTransport.tram"},
              {"motorcycle", "planTransport.motorcycle"},
@@ -885,6 +886,38 @@ void BigMap::fillPlan() {
       tRow.append(ch);
     }
     body.append(tRow);
+    if (plannerCfg.transport == "ebike") {
+      El spdRow = el("div", "bm-row");
+      El spdChips = el("div", "bm-tour-presets");
+      for (const double sp : {25.0, 30.0, 35.0, 45.0}) {
+        El sch = el("button", std::fabs(plannerCfg.ebikeSpeedKmh - sp) < 1.0 ? "bm-chip on" : "bm-chip",
+                    std::to_string(static_cast<int>(sp)) + " km/h");
+        sch.type("button");
+        sch.onclick([this, sp] {
+          plannerCfg.ebikeSpeedKmh = sp;
+          savePlannerSettings(plannerCfg);
+          fillPlan();
+        });
+        spdChips.append(sch);
+      }
+      El spdIn = el("input");
+      spdIn.type("number");
+      spdIn.set("min", "12");
+      spdIn.set("max", "55");
+      spdIn.set("step", "1");
+      spdIn.value(toFixed(plannerCfg.ebikeSpeedKmh, 0));
+      spdIn.setAttribute("aria-label", t("planSpeed.ebike"));
+      spdIn.onchange([this, spdIn] {
+        const double v = jsNumber(spdIn.value());
+        plannerCfg.ebikeSpeedKmh = std::clamp(std::isfinite(v) && v > 0 ? v : 28.0, 12.0, 55.0);
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      El spdLbl = el("label", "bm-km");
+      spdLbl.append(el("span", "", t("planSpeed.ebikeShort")), spdIn, el("span", "", "km/h"));
+      spdRow.append(spdChips, spdLbl);
+      body.append(spdRow);
+    }
   }
   if (!planStatusMsg.empty()) body.append(el("small", "bm-result", planStatusMsg));
   if (host.tripActive()) {
@@ -1017,41 +1050,105 @@ void BigMap::fillPlan() {
     body.append(routePresetSection([this](const std::string& k, const TrParams& v) { return t(k, v); }, [this](const std::string& id) {
       if (host.startPreset) host.startPreset(id);
     }, host.lang ? host.lang() : std::string() /* 2.6 lane x */));
-  // --- a tour of the streets: as long as asked for, through as many different streets as possible ---
+  // --- a tour of the streets: by distance (km) or by total duration (hours), through as many different streets as possible ---
   El tourBox = el("div", "bm-tour");
   tourBox.append(el("b", "", t("tourTitle")), el("small", "", t(!stops.empty() ? "tourHintTo" : "tourHintRound")));
+  const auto fmtHours = [](double h) -> std::string {
+    if (std::fabs(h - std::round(h)) < 0.01) return std::to_string(static_cast<int>(std::round(h)));
+    if (std::fabs(h * 10.0 - std::round(h * 10.0)) < 0.01) return toFixed(h, 1);
+    return toFixed(h, 2);
+  };
+  El modeRow = el("div", "bm-row");
+  El byDistBtn = el("button", !plannerCfg.tourByDuration ? "bm-chip on bm-tour-dist-btn" : "bm-chip bm-tour-dist-btn", t("tourByDist"));
+  byDistBtn.type("button");
+  byDistBtn.onclick([this] {
+    plannerCfg.tourByDuration = false;
+    savePlannerSettings(plannerCfg);
+    fillPlan();
+  });
+  El byTimeBtn = el("button", plannerCfg.tourByDuration ? "bm-chip on bm-tour-time-btn" : "bm-chip bm-tour-time-btn", t("tourByTime"));
+  byTimeBtn.type("button");
+  byTimeBtn.onclick([this] {
+    plannerCfg.tourByDuration = true;
+    savePlannerSettings(plannerCfg);
+    fillPlan();
+  });
+  modeRow.append(byDistBtn, byTimeBtn);
+
   El presets = el("div", "bm-tour-presets");
-  for (const double pk : {5.0, 15.0, 30.0, 60.0}) {
-    El chip = el("button", std::fabs(tourKm - pk) < 0.5 ? "bm-chip on" : "bm-chip", jsStr(pk) + " km");
-    chip.type("button");
-    chip.onclick([this, pk] {
-      tourKm = pk;
-      if (tour) planChanged();
-      else fillPlan();
-    });
-    presets.append(chip);
-  }
   El row = el("div", "bm-row");
-  El km = el("input");
-  km.type("number");
-  km.set("min", "1");
-  km.set("max", "300");
-  km.set("step", "1");
-  km.set("inputMode", "numeric");
-  km.value(jsStr(tourKm));
-  km.setAttribute("aria-label", t("tourLength"));
-  El kmLabel = el("label", "bm-km");
-  kmLabel.append(el("span", "", t("tourLength")), km, el("span", "", "km"));
+  El targetIn = el("input");
+  targetIn.type("number");
   El statusBox = el("div", "bm-tour-status");
   El planBtn = el("button", "btn ghost", t("tourPlan"));
   planBtn.type("button");
-  planBtn.onclick([this, km, planBtn, statusBox] { planIt(km, planBtn, statusBox).detach(); });
-  km.onchange([this, km] {
-    const double v = jsNumber(km.value());
-    tourKm = std::max(1.0, std::min(300.0, jsRound(v == v && v != 0 ? v : 10)));
-    if (tour) planChanged();
-  });
-  row.append(kmLabel, planBtn);
+  planBtn.onclick([this, targetIn, planBtn, statusBox] { planIt(targetIn, planBtn, statusBox).detach(); });
+
+  El estHint;
+  if (plannerCfg.tourByDuration) {
+    for (const double ph : {0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0}) {
+      El chip = el("button", std::fabs(plannerCfg.tourHours - ph) < 0.06 ? "bm-chip on" : "bm-chip", fmtHours(ph) + " h");
+      chip.type("button");
+      chip.onclick([this, ph] {
+        plannerCfg.tourHours = ph;
+        savePlannerSettings(plannerCfg);
+        if (tour) planChanged();
+        else fillPlan();
+      });
+      presets.append(chip);
+    }
+    targetIn.addClass("bm-tour-hours-in");
+    targetIn.set("min", "0.25");
+    targetIn.set("max", "24");
+    targetIn.set("step", "0.25");
+    targetIn.set("inputMode", "decimal");
+    targetIn.value(fmtHours(plannerCfg.tourHours));
+    targetIn.setAttribute("aria-label", t("tourDuration"));
+    targetIn.onchange([this, targetIn] {
+      const double v = jsNumber(targetIn.value());
+      plannerCfg.tourHours = std::clamp(std::isfinite(v) && v > 0 ? v : 2.5, 0.25, 24.0);
+      savePlannerSettings(plannerCfg);
+      if (tour) planChanged();
+      else fillPlan();
+    });
+    El durLabel = el("label", "bm-km");
+    durLabel.append(el("span", "", t("tourDuration")), targetIn, el("span", "", "h"));
+    row.append(durLabel, planBtn);
+
+    const double estM = durationHoursToTargetMetres(
+        plannerCfg.tourHours, plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+    const double effKmh = effectiveSpeedKmh(plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+    estHint = el("small", "bm-result bm-tour-est",
+                 t("tourDurationEst", {
+                     {"km", formatUnit(estM / 1000.0, Unit::Kilometer, lang, 1)},
+                     {"speed", toFixed(effKmh, 0)},
+                 }));
+  } else {
+    for (const double pk : {5.0, 15.0, 30.0, 60.0}) {
+      El chip = el("button", std::fabs(tourKm - pk) < 0.5 ? "bm-chip on" : "bm-chip", jsStr(pk) + " km");
+      chip.type("button");
+      chip.onclick([this, pk] {
+        tourKm = pk;
+        if (tour) planChanged();
+        else fillPlan();
+      });
+      presets.append(chip);
+    }
+    targetIn.set("min", "1");
+    targetIn.set("max", "300");
+    targetIn.set("step", "1");
+    targetIn.set("inputMode", "numeric");
+    targetIn.value(jsStr(tourKm));
+    targetIn.setAttribute("aria-label", t("tourLength"));
+    targetIn.onchange([this, targetIn] {
+      const double v = jsNumber(targetIn.value());
+      tourKm = std::max(1.0, std::min(300.0, jsRound(v == v && v != 0 ? v : 10)));
+      if (tour) planChanged();
+    });
+    El kmLabel = el("label", "bm-km");
+    kmLabel.append(el("span", "", t("tourLength")), targetIn, el("span", "", "km"));
+    row.append(kmLabel, planBtn);
+  }
   // what the tour is to lead along: roads left out, the kind of street looked for
   const std::shared_ptr<TourPrefs> prefs = std::make_shared<TourPrefs>(host.tourPrefs());
   El wishes = el("div", "bm-wishes");
@@ -1131,7 +1228,9 @@ void BigMap::fillPlan() {
   El opts = el("details", "bm-tours bm-tour-opts");
   if (plat::innerHeight() > 540) opts.set("open", true);
   opts.append(el("summary", "", t("tourOptions")), wishes);
-  tourBox.append(presets, row, statusBox, opts);
+  tourBox.append(modeRow, presets, row);
+  if (estHint) tourBox.append(estHint);
+  tourBox.append(statusBox, opts);
   // the tours driven before, with their dates: each shown on the map at a tap
   const std::vector<TourRecord> driven = loadTours();
   if (!driven.empty()) {
@@ -1249,7 +1348,17 @@ Task<void> BigMap::planIt(dom::El km, dom::El planBtn, dom::El statusBox) {
   if (planning) co_return;
   const std::shared_ptr<bool> guard = alive;
   const double v = jsNumber(km.value());
-  tourKm = std::max(1.0, std::min(300.0, jsRound(v == v && v != 0 ? v : 10)));
+  double targetM = 10000.0;
+  if (plannerCfg.tourByDuration) {
+    plannerCfg.tourHours = std::clamp(std::isfinite(v) && v > 0 ? v : plannerCfg.tourHours, 0.25, 24.0);
+    savePlannerSettings(plannerCfg);
+    targetM = durationHoursToTargetMetres(
+        plannerCfg.tourHours, plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+    tourKm = std::clamp(std::round(targetM / 1000.0), 1.0, 300.0);
+  } else {
+    tourKm = std::max(1.0, std::min(300.0, jsRound(v == v && v != 0 ? v : 10)));
+    targetM = tourKm * 1000.0;
+  }
   // a long tour takes a while to work out: a bar shows how far it is, the button waits
   planning = true;
   planBtn.disabled(true);
@@ -1262,7 +1371,7 @@ Task<void> BigMap::planIt(dom::El km, dom::El planBtn, dom::El statusBox) {
   std::optional<TourPreview> planned;
   std::exception_ptr failed;
   try {
-    planned = co_await host.planTour(tourKm * 1000, stops.empty() ? std::nullopt : std::optional<SpawnJson>(stops.back()), [this, guard, fill, label](double share) {
+    planned = co_await host.planTour(targetM, stops.empty() ? std::nullopt : std::optional<SpawnJson>(stops.back()), [this, guard, fill, label](double share) {
       if (!*guard) return;
       const double p = jsRound(std::max(0.0, std::min(1.0, share)) * 100);
       fill.style("width", jsStr(p) + "%");

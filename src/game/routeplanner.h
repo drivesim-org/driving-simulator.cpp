@@ -37,7 +37,7 @@
 
 namespace fs {
 
-/** Supported transport modes: "car" | "bicycle" | "foot" | "tram" | "motorcycle" | "bus" */
+/** Supported transport modes: "car" | "bicycle" | "ebike" | "foot" | "tram" | "motorcycle" | "bus" */
 using TransportMode = std::string;
 
 /** One polygon (outer ring + optional enclave/hole rings) in local world coordinates [x0, z0, ...]. */
@@ -132,6 +132,20 @@ struct PlannerSettings {
   int defaultDays = 3;
   double targetKmPerDay = 15.0;
   bool splitByKm = false;
+  /** "days" | "kmPerDay" | "hoursPerDay" | "totalHours" */
+  std::string splitMode = "days";
+  /** Target riding/driving duration per day in hours (used when splitMode == "hoursPerDay"). */
+  double targetHoursPerDay = 2.5;
+  /** Total target duration across the whole trip/campaign in hours (used when splitMode == "totalHours"). */
+  double totalTargetHours = 2.5;
+  /** Single-tour planner (Route tab): plan by duration instead of km. */
+  bool tourByDuration = false;
+  /** Single-tour target duration in hours (e.g. 2.5 h). */
+  double tourHours = 2.5;
+  /** Cruise speed in km/h for fast e-bike / S-Pedelec mode (12 .. 55 km/h, default 28 km/h). */
+  double ebikeSpeedKmh = 28.0;
+  /** Optional custom cruise speed override in km/h for any mode (0 = use transport default). */
+  double customSpeedKmh = 0.0;
   bool roundTrip = true;
   bool syncToAccount = true;
   double rainLockHoldSec = 2.0;
@@ -215,10 +229,16 @@ struct MultiDayRequest {
   BikeSafetyConfig bikeSafety;
   SpawnJson start;
   bool roundTrip = true;
-  /** Desired number of days (1..30); ignored when splitByKm is true and targetKmPerDay > 0. */
+  /** Desired number of days (1..30); ignored when splitMode is "kmPerDay" or "hoursPerDay". */
   int numDays = 3;
   bool splitByKm = false;
   double targetKmPerDay = 15.0;
+  /** "days" | "kmPerDay" | "hoursPerDay" | "totalHours" (when empty, falls back to splitByKm ? "kmPerDay" : "days"). */
+  std::string splitMode;
+  double targetHoursPerDay = 2.5;
+  double totalTargetHours = 2.5;
+  double ebikeSpeedKmh = 28.0;
+  double customSpeedKmh = 0.0;
   /** Strategy: "balanced" | "strict" | "explore" | "scenic" */
   std::string strategy = "strict";
   /** Optional pre-covered edge mask (from past tours / GPS tracks). */
@@ -243,8 +263,14 @@ PlanZone buildOfflineCityBoundary(const PlaceJson& target, const std::vector<Pla
 /** Return default filters tailored to a transport mode (e.g. bicycle enables cycleways/tracks, disables motorways). */
 ZoneFilters defaultFiltersForTransport(const TransportMode& transport);
 
-/** Return default nominal cruise speed (m/s) for ETA calculations by transport mode. */
-double nominalSpeedMs(const TransportMode& transport);
+/** Return default nominal cruise speed (m/s) for ETA calculations by transport mode (0 for car = use RouteGraph::secs). */
+double nominalSpeedMs(const TransportMode& transport, double ebikeSpeedKmh = 28.0, double customSpeedKmh = 0.0);
+
+/** Return effective average travel speed in km/h (always > 0) for converting duration <-> distance. */
+double effectiveSpeedKmh(const TransportMode& transport, double ebikeSpeedKmh = 28.0, double customSpeedKmh = 0.0);
+
+/** Convert a target trip duration in hours into a realistic route target distance in metres (accounting for turns/stops). */
+double durationHoursToTargetMetres(double hours, const TransportMode& transport, double ebikeSpeedKmh = 28.0, double customSpeedKmh = 0.0);
 
 /** Mark all edges in `g` whose midpoint or endpoints fall within `radiusM` of `line` ([x0, z0, ...]). */
 void markEdgesNearLine(const RouteGraph& g, const std::vector<double>& line, double radiusM, std::vector<uint8_t>& mask);
@@ -278,7 +304,9 @@ TourOptions buildTransportTourOptions(
     const BikeSafetyConfig& bikeSafety,
     const std::string& strategy,
     const std::vector<uint8_t>* knownEdges = nullptr,
-    const std::vector<uint8_t>* sectorMask = nullptr);
+    const std::vector<uint8_t>* sectorMask = nullptr,
+    double ebikeSpeedKmh = 28.0,
+    double customSpeedKmh = 0.0);
 
 /**
  * Partition all uncovered eligible streets in `req.zone` into a minimal-overlap multi-day campaign
@@ -316,6 +344,8 @@ struct HomeRouteRequest {
   ZoneFilters filters;
   BikeSafetyConfig bikeSafety;
   HomeConfig homeCfg;
+  double ebikeSpeedKmh = 28.0;
+  double customSpeedKmh = 0.0;
   /** Pre-covered edge mask (past tours / GPS history). */
   std::vector<uint8_t> knownEdges;
   /** Current session GPS breadcrumb [x0, z0, ...] so the return avoids retracing the outbound path. */
