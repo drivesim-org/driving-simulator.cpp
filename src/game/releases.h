@@ -77,9 +77,10 @@ inline const std::vector<Release> RELEASES = {
     {
         .version = "3.0.9",
         .date = "2026-12-23",
-        .at = "",
+        .at = "2026-12-23T23:04:32Z",
         .intro = "news.3_0_9.intro",
         .items = {"news.3_0_9.tram", "news.3_0_9.imu", "news.3_0_9.perf", "news.3_0_9.map"},
+        .size = ReleaseSize{.lines = 841476, .code = 413332, .tests = 139263, .i18n = 213592, .bytes = 129331961},
     },
     {
         .version = "3.0.8",
