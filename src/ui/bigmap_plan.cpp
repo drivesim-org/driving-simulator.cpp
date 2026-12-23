@@ -200,6 +200,7 @@ void BigMap::setPlanTransparent(bool on) {
   savePlannerSettings(plannerCfg);
   applyPlanViewPrefs();
   fillPlan();
+  redraw();
 }
 
 void BigMap::setPlanBgOpacity(double opacity) {
@@ -329,11 +330,12 @@ void BigMap::updateNavAccessButton() {
 }
 
 bool BigMap::nav25dActive() const {
-  return navMapView && navCamMode == "25d" && !navFreePan;
+  // 3.0.8: Never silently flatten 2.5D to 2D while panning; only explicit user toggle changes 2.5D/2D.
+  return navMapView && navPitch25d;
 }
 
 double BigMap::activeMapRotationRad() const {
-  if (!navMapView || navFreePan || navCamMode == "north") return 0.0;
+  if (!navMapView || navNorthUp) return 0.0;
   return navSmoothHeadingDeg * (M_PI / 180.0);
 }
 
@@ -366,15 +368,246 @@ std::pair<double, double> BigMap::screenToWorld(double px, double py, double W, 
   return {cx + (rx * c - ry * sn) / scale, cz + (rx * sn + ry * c) / scale};
 }
 
-void BigMap::cycleNavCamMode() {
-  if (navCamMode == "25d") navCamMode = "heading";
-  else if (navCamMode == "heading") navCamMode = "north";
-  else navCamMode = "25d";
-  navFreePan = false;
+void BigMap::syncNavCamMode() {
+  if (navNorthUp) navCamMode = "north";
+  else navCamMode = navPitch25d ? "25d" : "heading";
+}
+
+void BigMap::showNavToast(const std::string& text, double durationMs) {
+  if (!navToastEl || text.empty()) return;
+  navToastEl.textContent(text);
+  navToastEl.hidden(false);
+  navToastUntilMs = plat::nowMs() + std::clamp(durationMs, 800.0, 8000.0);
+  if (!navToastRaf) tickNavToast();
+}
+
+void BigMap::tickNavToast() {
+  if (!navToastEl || navToastUntilMs <= 0.0) {
+    navToastRaf = 0;
+    return;
+  }
+  if (plat::nowMs() >= navToastUntilMs) {
+    navToastEl.hidden(true);
+    navToastUntilMs = 0.0;
+    navToastRaf = 0;
+    return;
+  }
+  const std::shared_ptr<bool> guard = alive;
+  navToastRaf = plat::requestAnimationFrame([this, guard](double) {
+    navToastRaf = 0;
+    if (*guard) tickNavToast();
+  });
+}
+
+void BigMap::toggleNav25d() {
+  navPitch25d = !navPitch25d;
+  syncNavCamMode();
   if (node) node.toggleClass("bm-nav-25d", nav25dActive());
   if (navHorizonEl) navHorizonEl.hidden(!nav25dActive());
+  showNavToast(t(navPitch25d ? "navView.toast25d" : "navView.toast2d"));
   renderNavMapOverlay();
   redraw();
+}
+
+void BigMap::toggleNavNorthUp() {
+  navNorthUp = !navNorthUp;
+  syncNavCamMode();
+  showNavToast(t(navNorthUp ? "navView.toastNorthUp" : "navView.toastHeadingUp"));
+  renderNavMapOverlay();
+  redraw();
+}
+
+void BigMap::cycleNavCamMode() {
+  toggleNav25d();
+}
+
+void BigMap::loadSpeedoPos() {
+  speedoCustomPos = false;
+  speedoPosX = 0.025;
+  speedoPosY = 0.18;
+  const auto raw = plat::localStorage().getItem("fahrsim.navSpeedoPos.v1");
+  Json j;
+  if (!raw || !Json::parse(*raw, j) || !j.isObject()) return;
+  if (j.has("custom") && j.at("custom").isBool() && j.at("custom").boolean &&
+      j.has("x") && j.at("x").isNumber() && j.has("y") && j.at("y").isNumber()) {
+    speedoCustomPos = true;
+    speedoPosX = std::clamp(j.at("x").number, 0.0, 0.95);
+    speedoPosY = std::clamp(j.at("y").number, 0.0, 0.95);
+  }
+}
+
+void BigMap::saveSpeedoPos() const {
+  Json j = Json::makeObject();
+  j.set("custom", speedoCustomPos);
+  j.set("x", speedoPosX);
+  j.set("y", speedoPosY);
+  plat::localStorage().setItem("fahrsim.navSpeedoPos.v1", j.stringify());
+}
+
+void BigMap::applySpeedoPosition() {
+  if (!navSpeedoBox || !node) return;
+  const dom::Rect mr = node.getBoundingClientRect();
+  const double mapW = mr.width > 10.0 ? mr.width : plat::innerWidth();
+  const double mapH = mr.height > 10.0 ? mr.height : plat::innerHeight();
+  const dom::Rect sr = navSpeedoBox.getBoundingClientRect();
+  const double spW = sr.width > 10.0 ? sr.width : 126.0;
+  const double spH = sr.height > 10.0 ? sr.height : 62.0;
+
+  double safeTop = 10.0;
+  if (navTopBar && !navTopBar.hidden()) {
+    const dom::Rect tr = navTopBar.getBoundingClientRect();
+    if (tr.height > 10.0) safeTop = std::max(safeTop, (tr.top - mr.top) + tr.height + 10.0);
+    else safeTop = 104.0;
+  }
+  double safeBottom = 76.0;
+  if (navDockBar && !navDockBar.hidden()) {
+    const dom::Rect dr = navDockBar.getBoundingClientRect();
+    if (dr.height > 10.0) safeBottom = std::max(safeBottom, dr.height + 16.0);
+  }
+  const double safeLeft = 10.0;
+  const double safeRight = 64.0;  // keep clear of right-edge FAB stack by default
+
+  if (!speedoCustomPos) {
+    navSpeedoBox.style("bottom", "auto");
+    navSpeedoBox.style("right", "auto");
+    navSpeedoBox.style("left", toFixed(safeLeft, 1) + "px");
+    const double defTop = std::clamp(safeTop, 10.0, std::max(10.0, mapH - spH - safeBottom));
+    navSpeedoBox.style("top", toFixed(defTop, 1) + "px");
+    return;
+  }
+
+  const double maxLeft = std::max(8.0, mapW - spW - 8.0);
+  const double maxTop = std::max(8.0, mapH - spH - 8.0);
+  double px = std::clamp(speedoPosX * mapW, 8.0, maxLeft);
+  double py = std::clamp(speedoPosY * mapH, 8.0, maxTop);
+  // Prevent the dial from landing directly underneath the right FAB column if viewport shrunk
+  if (px + spW > mapW - safeRight && py > mapH * 0.25 && py < mapH * 0.78 && mapW > spW + safeRight + 20.0) {
+    px = std::max(8.0, mapW - safeRight - spW);
+  }
+  navSpeedoBox.style("bottom", "auto");
+  navSpeedoBox.style("right", "auto");
+  navSpeedoBox.style("left", toFixed(px, 1) + "px");
+  navSpeedoBox.style("top", toFixed(py, 1) + "px");
+}
+
+void BigMap::bindSpeedoDrag() {
+  if (!navSpeedoBox) return;
+  navSpeedoBox.on("pointerdown", [this](dom::Event& e) {
+    e.preventDefault();
+    e.stopPropagation();
+    navSpeedoBox.setPointerCapture(e.pointerId);
+    speedoDragging = true;
+    speedoDragPointerId = e.pointerId;
+    speedoDragStartX = e.clientX;
+    speedoDragStartY = e.clientY;
+    speedoDragMoved = 0.0;
+    const dom::Rect mr = node ? node.getBoundingClientRect() : dom::Rect{};
+    const dom::Rect sr = navSpeedoBox.getBoundingClientRect();
+    speedoBoxStartLeft = sr.left - mr.left;
+    speedoBoxStartTop = sr.top - mr.top;
+    navSpeedoBox.addClass("dragging");
+  });
+  navSpeedoBox.on("pointermove", [this](dom::Event& e) {
+    if (!speedoDragging || e.pointerId != speedoDragPointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const double dx = e.clientX - speedoDragStartX;
+    const double dy = e.clientY - speedoDragStartY;
+    speedoDragMoved = std::max(speedoDragMoved, std::hypot(dx, dy));
+    if (speedoDragMoved < 4.0) return;
+    const dom::Rect mr = node ? node.getBoundingClientRect() : dom::Rect{};
+    const dom::Rect sr = navSpeedoBox.getBoundingClientRect();
+    const double mapW = mr.width > 10.0 ? mr.width : plat::innerWidth();
+    const double mapH = mr.height > 10.0 ? mr.height : plat::innerHeight();
+    const double spW = sr.width > 10.0 ? sr.width : 126.0;
+    const double spH = sr.height > 10.0 ? sr.height : 62.0;
+    const double nextLeft = std::clamp(speedoBoxStartLeft + dx, 8.0, std::max(8.0, mapW - spW - 8.0));
+    const double nextTop = std::clamp(speedoBoxStartTop + dy, 8.0, std::max(8.0, mapH - spH - 8.0));
+    speedoCustomPos = true;
+    speedoPosX = mapW > 1.0 ? (nextLeft / mapW) : 0.025;
+    speedoPosY = mapH > 1.0 ? (nextTop / mapH) : 0.18;
+    navSpeedoBox.style("bottom", "auto");
+    navSpeedoBox.style("right", "auto");
+    navSpeedoBox.style("left", toFixed(nextLeft, 1) + "px");
+    navSpeedoBox.style("top", toFixed(nextTop, 1) + "px");
+  });
+  const dom::Handler endDrag = [this](dom::Event& e) {
+    if (!speedoDragging || e.pointerId != speedoDragPointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    speedoDragging = false;
+    speedoDragPointerId = -1;
+    navSpeedoBox.removeClass("dragging");
+    if (speedoDragMoved >= 4.0) {
+      saveSpeedoPos();
+      speedoLastTapMs = 0.0;
+    } else {
+      const double now = plat::nowMs();
+      if (speedoCustomPos && speedoLastTapMs > 0.0 && (now - speedoLastTapMs) < 380.0) {
+        speedoCustomPos = false;
+        saveSpeedoPos();
+        applySpeedoPosition();
+        showNavToast(t("navView.speedoReset"));
+        speedoLastTapMs = 0.0;
+      } else {
+        speedoLastTapMs = now;
+      }
+    }
+  };
+  navSpeedoBox.on("pointerup", endDrag);
+  navSpeedoBox.on("pointercancel", endDrag);
+}
+
+Task<void> BigMap::startTestRouteNav() {
+  if (testRouteStarting || !host.startTestNav) co_return;
+  testRouteStarting = true;
+  const std::shared_ptr<bool> guard = alive;
+
+  std::vector<double> line;
+  std::string title = t("navView.testRouteTitle");
+  if (tour && tour->line.size() >= 4) {
+    line.assign(tour->line.begin(), tour->line.end());
+  } else if (previewPlan && !previewPlan->days.empty()) {
+    const int idx = std::clamp(previewDayIndex >= 0 ? previewDayIndex : 0, 0, static_cast<int>(previewPlan->days.size()) - 1);
+    line = previewPlan->days[static_cast<size_t>(idx)].line;
+  } else if (host.gpsActiveRouteLine) {
+    const auto active = host.gpsActiveRouteLine();
+    if (active.size() >= 4) line = active;
+  }
+
+  // If no route is planned yet, plan a quick ~1.6 km loop on real local roads (with clean synthetic loop fallback)
+  if (line.size() < 4 && host.planTour && host.roadsKnown && host.roadsKnown()) {
+    showNavToast(t("navView.testPreparing"));
+    auto res = co_await host.planTour(1600.0, std::nullopt, nullptr);
+    if (!*guard) co_return;
+    if (res && res->line.size() >= 4) {
+      tour = std::move(*res);
+      line.assign(tour->line.begin(), tour->line.end());
+    }
+  }
+  if (line.size() < 4) {
+    const BigMapHost::Car car = host.car();
+    const double ox = std::isfinite(car.x) ? car.x : cx;
+    const double oz = std::isfinite(car.z) ? car.z : cz;
+    // Crisp 720 m rectangular demo loop with 4 turns so turn arrows, speedo, and 2.5D rotation work immediately
+    line = {
+        ox, oz,
+        ox, oz - 180.0,
+        ox + 180.0, oz - 180.0,
+        ox + 180.0, oz,
+        ox, oz,
+    };
+  }
+
+  testRouteStarting = false;
+  if (!*guard || !host.startTestNav) co_return;
+  const bool ok = host.startTestNav(line, plannerCfg.transport, title);
+  if (ok) {
+    routePreviewOpen = false;
+    if (routePreviewBar) routePreviewBar.hidden(true);
+    setNavMapView(true);
+    showNavToast(t("navView.testStarted"));
+  }
 }
 
 void BigMap::recenterNavigator() {
@@ -457,6 +690,7 @@ void BigMap::setNavMapView(bool on) {
       node.toggleClass("bm-nav-25d", false);
     }
     if (navHorizonEl) navHorizonEl.hidden(true);
+    if (navToastEl) navToastEl.hidden(true);
     if (navTopBar) navTopBar.hidden(true);
     if (navDockBar) navDockBar.hidden(true);
     if (navFabBox) navFabBox.hidden(true);
@@ -479,10 +713,15 @@ void BigMap::renderNavSideControls(const LiveNavState& st) {
       b.onclick(std::move(fn));
       navFabBox.append(b);
     };
-    const std::string camLbl = (navCamMode == "25d") ? "2.5D" : (navCamMode == "heading" ? "2D↑" : "N↑");
-    const std::string camTip = t(navCamMode == "25d" ? "navView.cam25d" : (navCamMode == "heading" ? "navView.camHeading" : "navView.camNorth"));
-    addFab(camLbl, camTip, navCamMode != "north" ? "bm-fab-btn bm-nav-cam-btn on" : "bm-fab-btn bm-nav-cam-btn",
-           [this] { cycleNavCamMode(); });
+    const std::string camLbl = navPitch25d ? "2.5D" : "2D";
+    const std::string camTip = t(navPitch25d ? "navView.cam25d" : "navView.cam2d");
+    addFab(camLbl, camTip, navPitch25d ? "bm-fab-btn bm-nav-cam-btn on" : "bm-fab-btn bm-nav-cam-btn",
+           [this] { toggleNav25d(); });
+
+    // 3.0.8: Separate dedicated North-Up alignment button
+    const std::string northTip = t(navNorthUp ? "navView.camNorth" : "navView.camHeading");
+    addFab("N↑", northTip, navNorthUp ? "bm-fab-btn bm-nav-north-btn on" : "bm-fab-btn bm-nav-north-btn",
+           [this] { toggleNavNorthUp(); });
 
     const bool isLight = (prefs.style == "light");
     addFab(isLight ? "🌙" : "☀", t(isLight ? "navView.nightTheme" : "navView.dayTheme"),
@@ -522,12 +761,14 @@ void BigMap::renderNavSideControls(const LiveNavState& st) {
     });
   }
 
-  // 2. Bottom-left speedometer + European speed-limit sign + current street pill
+  // 2. Non-overlapping draggable speedometer + European speed-limit sign + current street pill
   if (navSpeedoBox) {
     navSpeedoBox.replaceChildren();
+    navSpeedoBox.title(t("navView.speedoDragHint"));
     const bool overLimit = (st.currentSpeedLimitKmh >= 5.0) && (st.speedKmh > st.currentSpeedLimitKmh + 5.0);
     El spdCard = el("div", overLimit ? "bm-speedo-dial over" : "bm-speedo-dial");
-    spdCard.append(el("b", "", std::to_string(static_cast<int>(std::lround(std::max(0.0, st.speedKmh))))),
+    spdCard.append(el("span", "bm-speedo-grip", "⋮⋮"),
+                   el("b", "", std::to_string(static_cast<int>(std::lround(std::max(0.0, st.speedKmh))))),
                    el("small", "", "km/h"));
     navSpeedoBox.append(spdCard);
 
@@ -539,6 +780,7 @@ void BigMap::renderNavSideControls(const LiveNavState& st) {
     if (!st.currentRoadName.empty()) {
       navSpeedoBox.append(el("div", "bm-nav-road-pill", st.currentRoadName));
     }
+    if (!speedoDragging) applySpeedoPosition();
   }
 }
 
@@ -575,6 +817,9 @@ void BigMap::renderNavMapOverlay() {
     txt.append(el("b", "", headLine));
 
     El subRow = el("div", "bm-nav-sub-row");
+    if (st.simulating) {
+      subRow.append(el("span", "bm-nav-test-badge", "🧪 " + t("navView.testBadge")));
+    }
     if (st.thenTurnKind != "none" && !st.thenTurnArrow.empty()) {
       subRow.append(el("span", "bm-nav-then", t("navView.thenTurn") + " " + st.thenTurnArrow));
     }
@@ -715,6 +960,11 @@ void BigMap::renderNavMapOverlay() {
     b.onclick(std::move(fn));
     navDockBar.append(b);
   };
+  if (host.startTestNav && (!st.active || (!st.hasFix && !st.simulating))) {
+    dockBtn("🧪 " + t("navView.testRouteBtn"), "btn bm-test-nav-btn", [this] {
+      startTestRouteNav().detach();
+    });
+  }
   dockBtn("🎯 " + t(navFreePan ? "navView.recenter" : "navView.centerMe"),
           navFreePan ? "btn bm-nav-recenter-btn" : "btn ghost bm-nav-recenter-btn",
           [this] { recenterNavigator(); });
@@ -741,8 +991,14 @@ void BigMap::renderNavMapOverlay() {
     redraw();
   });
   if (st.active) {
-    dockBtn("⏹ " + t("navView.stopShort"), "btn ghost", [this] {
-      if (host.stopGpsNav) host.stopGpsNav(true);
+    dockBtn("⏹ " + t("navView.stopShort"), "btn ghost", [this, sim = st.simulating] {
+      if (host.stopGpsNav) host.stopGpsNav(!sim);
+      if (sim) {
+        showNavToast(t("navView.testStopped"));
+        setNavMapView(false);
+        redraw();
+        return;
+      }
       setNavMapView(false);
       planStatusMsg = t("gpsNav.savedTrack");
       planTab = "saved";
@@ -1003,6 +1259,12 @@ void BigMap::renderRoutePreviewSheet() {
       startGpsForLine(line, transport, title, planId, dayIdx, estSec);
     });
     goRow.append(startNav);
+  }
+  if (host.startTestNav) {
+    El testNav = el("button", "btn ghost bm-test-nav-btn", "🧪 " + t("navView.testRouteBtn"));
+    testNav.type("button");
+    testNav.onclick([this] { startTestRouteNav().detach(); });
+    goRow.append(testNav);
   }
   if (previewPlan && dayIdx >= 0 && host.startSavedDay) {
     El simBtn = el("button", "btn ghost", "▶ " + t("saved.startSim"));
@@ -3935,6 +4197,13 @@ void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
       startGpsForLine(line, plannerCfg.transport, title, planId, dayIdx, plannedSec);
     });
     go.append(startBtn);
+    if (host.startTestNav) {
+      El testBtn = el("button", "btn ghost bm-test-nav-btn", "🧪 " + t("navView.testRouteBtn"));
+      testBtn.type("button");
+      testBtn.disabled(testRouteStarting);
+      testBtn.onclick([this] { startTestRouteNav().detach(); });
+      go.append(testBtn);
+    }
   } else {
     El stopBtn = el("button", "btn", t("gpsNav.stopSaveBtn"));
     stopBtn.type("button");

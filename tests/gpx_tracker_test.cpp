@@ -396,6 +396,65 @@ int main() {
       znav.stop(false);
     }
 
+    // 2d. 3.0.8: GPS teleport / jump anomalies must NOT count toward distanceDoneM or unique-street polylines
+    {
+      GpsTrackerConfig tcfg;
+      tcfg.voiceGuidance = false;
+      tcfg.maxAccuracyM = 0.0;
+      tcfg.countForUnique = true;
+      RealWorldNavigator tnav;
+      LiveNavCallbacks tcbs;
+      tcbs.worldFromLatLon = worldFromLL;
+      tnav.start(tcfg, {}, "bicycle", "Teleport Filter Test", "", -1, std::move(tcbs));
+
+      // Normal cycling: 0 -> 100 m in 20 s (~5 m/s = 18 km/h)
+      emitWorld(0.0, 0.0, 1766520000000.0, 5.0);
+      emitWorld(100.0, 0.0, 1766520020000.0, 5.0);
+      const double distBeforeJump = tnav.state().distanceDoneM;
+      check(distBeforeJump > 90.0 && distBeforeJump < 115.0 && tnav.state().teleportsIgnored == 0,
+            "normal cycling distance accumulated cleanly before GPS jump");
+
+      // Sudden 1200 m GPS teleport in 1 second (1200 m/s!) — MUST NOT add to distanceDoneM or connect line!
+      emitWorld(1300.0, 0.0, 1766520021000.0, 0.0);
+      check(std::fabs(tnav.state().distanceDoneM - distBeforeJump) < 0.01 && tnav.state().teleportsIgnored == 1,
+            "sudden GPS teleport jump is rejected from travelled distance and counted in teleportsIgnored");
+      bool hasNanBreak = false;
+      for (double v : tnav.recordedWorldLine()) {
+        if (!std::isfinite(v)) {
+          hasNanBreak = true;
+          break;
+        }
+      }
+      check(hasNanBreak, "GPS teleport inserts NaN polyline break so no straight jump line is drawn or credited");
+
+      // Resume normal cycling after teleport: 1300 -> 1350 m in 10 s (~5 m/s) -> adds ONLY ~50 m, never the 1200 m jump
+      emitWorld(1350.0, 0.0, 1766520031000.0, 5.0);
+      check(tnav.state().distanceDoneM > distBeforeJump + 40.0 && tnav.state().distanceDoneM < distBeforeJump + 65.0,
+            "normal movement resumes cleanly after GPS teleport without retroactively adding jump distance");
+      tnav.stop(false);
+    }
+
+    // 2e. 3.0.8: Built-in simulated test route runs smoothly through Live Navigator without hardware GPS
+    {
+      const std::vector<double> simRoute = {0.0, 0.0, 0.0, -150.0, 150.0, -150.0, 150.0, 0.0};
+      GpsTrackerConfig scfg;
+      scfg.voiceGuidance = false;
+      RealWorldNavigator snav;
+      LiveNavCallbacks scbs;
+      scbs.worldFromLatLon = worldFromLL;
+      auto llFromW = [](double wx, double wz) -> std::pair<double, double> {
+        return {51.2500 - wz / 111320.0, 9.4000 + wx / 69600.0};
+      };
+      const bool ok = snav.startTestSimulation(scfg, simRoute, "car", "Demo Loop", std::move(scbs), llFromW, 36.0);
+      check(ok && snav.state().active && snav.state().simulating && snav.state().hasFix && !snav.state().countingUnique,
+            "startTestSimulation initializes immediately with simulating=true, hasFix=true, and countingUnique=false");
+      for (int i = 0; i < 40; ++i) snav.step(0.25);  // 10 seconds at ~10 m/s -> ~100 m along first leg
+      check(snav.state().distanceDoneM > 60.0 && snav.state().speedKmh > 15.0 && snav.state().nextTurnKind == "right",
+            "simulated test route advances smoothly along route with live speed and upcoming turn guidance");
+      snav.stop(true);
+      check(!snav.state().active && !snav.state().simulating, "stopping simulated test route clears simulating flag cleanly");
+    }
+
     plat::native::clearGeolocation();
     plat::native::setImuAvailable(false);
   }

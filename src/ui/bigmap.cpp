@@ -523,8 +523,11 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
           if (opening) {
             applyPlanViewPrefs();
             fillPlan();
-          } else if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
-            plat::setScreenOrientation("auto");
+          } else {
+            if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
+              plat::setScreenOrientation("auto");
+            }
+            redraw();
           }
         },
         "bm-demo");
@@ -585,6 +588,10 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   navSpeedoBox.hidden(true);
   navHorizonEl = el("div", "bm-nav-horizon");
   navHorizonEl.hidden(true);
+  navToastEl = el("div", "bm-nav-toast");
+  navToastEl.hidden(true);
+  navToastEl.setAttribute("role", "status");
+  navToastEl.setAttribute("aria-live", "polite");
   routePreviewBar = el("div", "bm-preview-sheet");
   routePreviewBar.hidden(true);
   rainLockOverlay = el("div", "bm-rain-lock");
@@ -621,9 +628,12 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   regionBar.after(exportCard);  // 3.0.0
-  o.append(canvas.el(), navHorizonEl, navFabBox, navSpeedoBox, ui, rainLockOverlay);
+  o.append(canvas.el(), navHorizonEl, ui, navFabBox, navSpeedoBox, navToastEl, rainLockOverlay);
   parent.append(o);
   node = o;
+  drawLayoutRetries = 0;
+  loadSpeedoPos();
+  bindSpeedoDrag();
   updateNavAccessButton();
   // the small window of a tram, a bus or a stop (before the switches); the bar for drawing a way (under the title)
   if (transit) transit->attach(ui, bottom);
@@ -746,6 +756,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
         }
         if (navMapView && !navFreePan && moved > 12.0) {
           navFreePan = true;
+          showNavToast(t("navView.followPaused"));
           renderNavMapOverlay();
         }
       }
@@ -796,7 +807,10 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
         zoom(std::exp(-std::max(-120.0, std::min(120.0, e.deltaY)) * 0.004), e.clientX, e.clientY);
       },
       dom::ListenOptions{.passive = false});
-  onResize = dom::window().on("resize", [this] { redraw(); });
+  onResize = dom::window().on("resize", [this] {
+    if (navMapView) applySpeedoPosition();
+    redraw();
+  });
   onKey = dom::window().on("keydown", [this](dom::Event& e) { key(e); }, dom::ListenOptions{.capture = true});
   onFocus = dom::window().on("focus", [this] {
     if (planTab == "gps" && planBox && !planBox.hidden()) refreshGpsPermission();
@@ -831,8 +845,9 @@ void BigMap::plan() {
 }
 
 void BigMap::refreshPlan() {
-  if (!node || !planBox || planBox.hidden() || planning) return;
-  fillPlan();
+  if (!node) return;
+  if (planBox && !planBox.hidden() && !planning) fillPlan();
+  redraw();
 }
 
 /** (`changed` of fillPlan) */
@@ -861,6 +876,7 @@ void BigMap::fillPlan() {
     if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
       plat::setScreenOrientation("auto");
     }
+    redraw();
   });
   El head = el("div", "bm-head");
   // 3.0.4 / 3.0.6: Transparency and forced vertical toggles in header; UI scale controls moved to bottom-right (.bm-go)
@@ -1573,6 +1589,15 @@ void BigMap::close() {
   ungrip = nullptr;
   plat::cancelAnimationFrame(frame);
   frame = 0;
+  drawLayoutRetries = 0;
+  if (navToastRaf) {
+    plat::cancelAnimationFrame(navToastRaf);
+    navToastRaf = 0;
+  }
+  navToastUntilMs = 0.0;
+  speedoDragging = false;
+  speedoDragPointerId = -1;
+  testRouteStarting = false;
   pointers.clear();
   if (exportCancel) *exportCancel = true;
   exportCancel.reset();
@@ -1598,6 +1623,7 @@ void BigMap::close() {
   navFabBox = El();
   navSpeedoBox = El();
   navHorizonEl = El();
+  navToastEl = El();
   routePreviewBar = El();
   openNavTopBtn = El();
   cachedZoneStats.reset();
@@ -1627,6 +1653,7 @@ void BigMap::key(dom::Event& e) {
     planExpanded = false;
     planBox.removeClass("bm-expanded");
     fillPlan();
+    redraw();
     e.preventDefault();
     e.stopPropagation();
     return;
@@ -2650,6 +2677,15 @@ void BigMap::draw() {
   const double dpr = std::min(dprCap, plat::devicePixelRatio() > 0 ? plat::devicePixelRatio() : 1.0);
   const double W = c.clientWidth();
   const double H = c.clientHeight();
+  // 3.0.8: Wait for initial CSS layout to assign non-zero dimensions so the map never stays blank until interaction
+  if (W < 2.0 || H < 2.0) {
+    if (drawLayoutRetries < 30) {
+      drawLayoutRetries++;
+      redraw();
+    }
+    return;
+  }
+  drawLayoutRetries = 0;
   if (canvas.width() != jsRound(W * dpr) || canvas.height() != jsRound(H * dpr)) {
     canvas.width(static_cast<int>(jsRound(W * dpr)));
     canvas.height(static_cast<int>(jsRound(H * dpr)));

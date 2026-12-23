@@ -617,13 +617,16 @@ int main() {
         if (camBtn) camBtn.click();
         settle();
         El camBtn2 = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
-        check(static_cast<bool>(camBtn2) && camBtn2.textContent() == "2D↑" && !bigMapRoot.hasClass("bm-nav-25d"),
-              "tapping camera FAB switches from 2.5D to 2D heading-up");
-        if (camBtn2) camBtn2.click();
+        check(static_cast<bool>(camBtn2) && camBtn2.textContent() == "2D" && !bigMapRoot.hasClass("bm-nav-25d"),
+              "tapping camera FAB switches from 2.5D to 2D view");
+        El northFab1 = dom::body().querySelector(".bigmap .bm-nav-north-btn");
+        check(static_cast<bool>(northFab1) && northFab1.textContent() == "N↑" && !northFab1.hasClass("on"),
+              "dedicated North-Up FAB starts in Heading-Up mode");
+        if (northFab1) northFab1.click();
         settle();
-        El camBtn3 = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
-        check(static_cast<bool>(camBtn3) && camBtn3.textContent() == "N↑",
-              "tapping camera FAB again switches to 2D north-up");
+        El northFab2 = dom::body().querySelector(".bigmap .bm-nav-north-btn");
+        check(static_cast<bool>(northFab2) && northFab2.hasClass("on"),
+              "tapping dedicated North-Up FAB aligns map to North");
         if (themeBtn) {
           const bool wasLight = bigMapRoot.hasClass("bm-light");
           dom::body().querySelector(".bigmap .bm-nav-theme-btn").click();
@@ -895,10 +898,11 @@ int main() {
         if (openNav3) openNav3.click();
         settle();
         El camBtn = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
-        if (camBtn) camBtn.click();  // 2.5D -> 2D heading
+        if (camBtn) camBtn.click();  // 2.5D -> 2D
         settle();
-        camBtn = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
-        if (camBtn) camBtn.click();  // 2D heading -> North-Up
+        El northBtn = dom::body().querySelector(".bigmap .bm-nav-north-btn");
+        check(static_cast<bool>(northBtn), "3.0.8 Live Navigator exposes a dedicated separate North-Up button");
+        if (northBtn) northBtn.click();  // Heading-Up -> North-Up
         settle();
         // Center is (carX=100, carZ=150), scale=0.88 -> tap 50 m east = (150, 150) where host.spotAt returns nullopt!
         const double tapX = W * 0.5 + 50.0 * 0.88;
@@ -932,6 +936,100 @@ int main() {
                   std::hypot(startedNavLine[startedNavLine.size() - 2] - 150.0, startedNavLine.back() - 150.0) < 2.0,
               "Navigate here routes directly to the exact tapped off-road coordinates");
         mPin.close();
+
+        // 7. 3.0.8: 2.5D stays active when panning + toast, separate North-Up button, draggable speedo,
+        //           Start test route button, and blank 0x0 initial canvas auto-redraw recovery
+        {
+          bool testNavCalled = false;
+          std::vector<double> testNavLine;
+          LiveNavState simState;
+          simState.active = false;
+          BigMapHost h308 = h307;
+          h308.gpsNavState = [&]() -> LiveNavState { return simState; };
+          h308.gpsActiveRouteLine = [&]() -> std::vector<double> { return testNavLine; };
+          h308.startTestNav = [&](const std::vector<double>& line, const std::string&, const std::string&) -> bool {
+            testNavCalled = true;
+            testNavLine = line;
+            simState.active = true;
+            simState.simulating = true;
+            simState.hasFix = true;
+            simState.x = line.size() >= 2 ? line[0] : 100.0;
+            simState.z = line.size() >= 2 ? line[1] : 150.0;
+            simState.speedKmh = 38.0;
+            simState.hasHeading = true;
+            simState.headingDeg = 90.0;
+            simState.routeTotalM = 720.0;
+            simState.distanceLeftM = 720.0;
+            simState.nextTurnKind = "right";
+            simState.nextTurnArrow = "→";
+            simState.nextTurnDistM = 180.0;
+            return true;
+          };
+          h308.stopGpsNav = [&](bool) -> std::optional<GpsTrackRecord> {
+            simState.active = false;
+            simState.simulating = false;
+            return std::nullopt;
+          };
+          plat::localStorage().removeItem("fahrsim.navSpeedoPos.v1");
+
+          BigMap m308(h308);
+          m308.open(dom::body());
+          El root308 = dom::body().querySelector(".bigmap");
+          El c308 = dom::body().querySelector(".bigmap canvas");
+          // Simulate initial 0x0 pre-layout frame: draw() must retry automatically once real dimensions arrive!
+          dom::native::setRect(c308, {0, 0, 0, 0});
+          plat::native::runFrames();
+          check(c308.width() == 0, "0x0 canvas does not lock into a blank frame");
+          dom::native::setRect(root308, {0, 0, PW, PH});
+          dom::native::setRect(c308, {0, 0, PW, PH});
+          settle();
+          check(c308.width() > 0 && c308.height() > 0, "map canvas auto-paints as soon as CSS layout assigns real dimensions");
+
+          // Open Navigator -> opens GPS Nav tab -> click "Start test route" button
+          El openNavBtn = dom::body().querySelector(".bigmap .bm-open-nav-btn");
+          if (openNavBtn) openNavBtn.click();
+          settle();
+          El testBtn = dom::body().querySelector(".bigmap .bm-test-nav-btn");
+          check(static_cast<bool>(testBtn), "3.0.8 exposes Start test route button in GPS Nav tab");
+          if (testBtn) testBtn.click();
+          settle();
+          check(testNavCalled && testNavLine.size() >= 4 && root308.hasClass("bm-nav-mode") && root308.hasClass("bm-nav-25d"),
+                "Start test route launches simulated navigation straight into 2.5D Live Navigator");
+          El testBadge = dom::body().querySelector(".bigmap .bm-nav-test-badge");
+          check(static_cast<bool>(testBadge), "Live Navigator top bar displays TEST badge during simulated test route");
+
+          // Pan > 30px on the map: 2.5D MUST stay active (no silent drop to 2D) and toast must appear!
+          pointer(c308, "pointerdown", 180, 420);
+          pointer(c308, "pointermove", 240, 460);
+          pointer(c308, "pointerup", 240, 460);
+          settle();
+          El toast = dom::body().querySelector(".bigmap .bm-nav-toast");
+          check(root308.hasClass("bm-nav-25d"), "panning in Live Navigator keeps 2.5D active without silently switching to 2D");
+          check(toast && !toast.hidden() && !toast.textContent().empty(),
+                "panning shows visible follow-paused toast notification");
+
+          // Separate North-Up button toggles North-Up independently of 2.5D tilt
+          El northFab = dom::body().querySelector(".bigmap .bm-nav-north-btn");
+          check(northFab && !northFab.hasClass("on"), "North-Up button starts inactive in Heading-Up mode");
+          if (northFab) northFab.click();
+          settle();
+          northFab = dom::body().querySelector(".bigmap .bm-nav-north-btn");
+          check(northFab && northFab.hasClass("on") && root308.hasClass("bm-nav-25d"),
+                "toggling North-Up activates North-Up independently while preserving 2.5D tilt");
+
+          // Draggable speedometer moves cleanly on pointer drag and persists position
+          El speedo = dom::body().querySelector(".bigmap .bm-nav-speedo");
+          check(static_cast<bool>(speedo) && !speedo.hidden(), "speedometer visible in Live Navigator");
+          dom::native::setRect(speedo, {10, 120, 120, 62});
+          pointer(speedo, "pointerdown", 50, 145);
+          pointer(speedo, "pointermove", 190, 345);
+          pointer(speedo, "pointerup", 190, 345);
+          settle();
+          const auto savedSpeedo = plat::localStorage().getItem("fahrsim.navSpeedoPos.v1");
+          check(savedSpeedo.has_value() && savedSpeedo->find("\"custom\":true") != std::string::npos,
+                "dragging speedometer moves it and persists custom position in localStorage");
+          m308.close();
+        }
       }
       plat::native::clearGeolocation();
     }

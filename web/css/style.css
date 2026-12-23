@@ -983,12 +983,15 @@ span.st-cls { cursor: default; }
   .st-mb-label { font-size: 15px; }
   .st-mp-btn { font-size: 13px; padding: 0 12px; }
 }
-/* a phone held upright: the tools down the right edge, the arrows a little lower */
+/* a phone held upright: keep the top tools in a compact wrapping bar at the top edge so they never collide with the side vehicle arrows */
 @media (max-aspect-ratio: 1/1) {
-  .st-tools { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
-  .st-menupicker.stage-menupicker { flex-direction: column; height: auto; width: var(--st-ico); padding: 3px; border-radius: calc(var(--st-ico) / 2); }
-  .st-menupicker.stage-menupicker .st-mp-btn { width: calc(var(--st-ico) - 8px); height: calc(var(--st-ico) - 8px); padding: 0; }
+  .st { --st-ico: 38px; }
+  .st-top { flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .st-tools { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-inline-start: auto; max-width: 100%; }
+  .st-menupicker.stage-menupicker { flex-direction: row; height: var(--st-ico); width: auto; padding: 3px; border-radius: calc(var(--st-ico) / 2); }
+  .st-menupicker.stage-menupicker .st-mp-btn { width: calc(var(--st-ico) - 6px); height: calc(var(--st-ico) - 6px); padding: 0; }
   .st-menupicker.stage-menupicker .st-mp-lbl { display: none; }
+  .st-loading { top: calc(max(10px, env(safe-area-inset-top)) + var(--st-ico) * 2 + 22px); }
   .st-arrow { top: 52%; }
 }
 /* narrow: the foot takes the whole width; the two pills share it with the big button */
@@ -2082,11 +2085,31 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
     max-width: 100%;
   }
   .bigmap .bm-bottom {
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    padding-bottom: max(2px, env(safe-area-inset-bottom));
+    overflow: visible;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 5px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
   }
   .bigmap .bm-bottom > * { flex: 0 0 auto; }
+  .bigmap .bm-bottom .bm-scale {
+    flex: 1 1 100%;
+    margin-inline-end: 0;
+    margin-bottom: 2px;
+  }
+  .bigmap .bm-bottom .btn.ghost,
+  .bigmap .bm-bottom .btn.bm-lbtn,
+  .bigmap .bm-bottom .bm-check {
+    padding: 5px 9px;
+    font-size: 12.5px;
+    min-height: 36px;
+  }
+  .bigmap .bm-bottom .bm-layers {
+    flex: 1 1 100%;
+    width: 100%;
+    box-sizing: border-box;
+  }
 }
 
 

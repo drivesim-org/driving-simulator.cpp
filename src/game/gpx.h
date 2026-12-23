@@ -49,6 +49,8 @@ struct GpxTrackPoint {
   double qx = 0, qy = 0, qz = 0, qw = 1;
   /** Whether this fix counts toward unique-street coverage (false when user paused counting). */
   bool counted = true;
+  /** 3.0.8: True when this fix followed a rejected GPS teleport/jump (breaks polylines & excluded from distance). */
+  bool teleport = false;
 };
 
 /** One track exported as <trk> (e.g. one day of a multi-day campaign or a recorded GPS session). */

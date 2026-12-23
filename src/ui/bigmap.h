@@ -237,6 +237,8 @@ struct BigMapHost {
   std::function<void(bool hasHome, double hx, double hz, double cruiseKmh, double budgetSec, double bufferSec)> setGpsHomeBudget = nullptr;
   std::function<ElevationBatteryStats(const std::vector<double>& line, const TransportMode& transport, double ebikeKmh, double customKmh, double battWh)> estimateRouteElev = nullptr;
   std::function<bool(const std::vector<double>& routeLine, const std::string& transport, const std::string& title, const std::string& planId, int dayIndex)> startGpsNav = nullptr;
+  /** 3.0.8: Start a simulated test route in Live Navigator without needing hardware GPS. */
+  std::function<bool(const std::vector<double>& routeLine, const std::string& transport, const std::string& title)> startTestNav = nullptr;
   std::function<std::optional<GpsTrackRecord>(bool save)> stopGpsNav = nullptr;
   std::function<void()> retryGpsNav = nullptr;
   std::function<void(const std::vector<double>& routeLine, const std::string& planId, int dayIndex)> updateGpsNavRoute = nullptr;
@@ -357,6 +359,8 @@ class BigMap {
   dom::El scaleText;
   dom::El credit;
   int frame = 0;
+  /** 3.0.8: Bounded layout-wait retries when BigMap::draw runs before the canvas gets non-zero CSS dimensions. */
+  int drawLayoutRetries = 0;
   /** (in the order the fingers came down, as the original's Map keeps them) */
   std::vector<std::pair<int, Pointer>> pointers;
   double moved = 0;
@@ -596,11 +600,15 @@ class BigMap {
   bool navReplanDrawerOpen = false;
   bool routePreviewOpen = false;
   bool routePreviewStreetsOpen = false;
-  /** 3.0.6: Google-Maps-grade navigator camera & HUD state ("25d" | "heading" | "north"). */
+  /** 3.0.6/3.0.8: Google-Maps-grade navigator camera & HUD state. */
   std::string navCamMode = "25d";
+  /** 3.0.8: Independent 2.5D tilt vs 2D flat (never dropped silently on pan) and North-Up vs Heading-Up. */
+  bool navPitch25d = true;
+  bool navNorthUp = false;
   bool navFreePan = false;
   bool navAutoZoom = true;
   bool navHeadingInit = false;
+  bool testRouteStarting = false;
   double navSmoothHeadingDeg = 0.0;
   dom::El navTopBar;
   dom::El navDockBar;
@@ -608,18 +616,43 @@ class BigMap {
   dom::El navFabBox;
   dom::El navSpeedoBox;
   dom::El navHorizonEl;
+  dom::El navToastEl;
   dom::El routePreviewBar;
   dom::El openNavTopBtn;
+  double navToastUntilMs = 0.0;
+  int navToastRaf = 0;
+  /** 3.0.8: Draggable, non-overlapping speedometer position (normalized viewport ratio, persisted in localStorage). */
+  bool speedoCustomPos = false;
+  double speedoPosX = 0.025;
+  double speedoPosY = 0.18;
+  bool speedoDragging = false;
+  int speedoDragPointerId = -1;
+  double speedoDragStartX = 0.0;
+  double speedoDragStartY = 0.0;
+  double speedoBoxStartLeft = 0.0;
+  double speedoBoxStartTop = 0.0;
+  double speedoDragMoved = 0.0;
+  double speedoLastTapMs = 0.0;
 
   bool nav25dActive() const;
   bool isNavigatorOrPlanContext() const;
   Task<void> navigateToSpot(SpawnJson target);
+  Task<void> startTestRouteNav();
   double activeMapRotationRad() const;
   double activeAnchorYRatio() const;
   std::pair<double, double> worldToScreen(double wx, double wz, double W, double H) const;
   std::pair<double, double> screenToWorld(double px, double py, double W, double H) const;
+  void syncNavCamMode();
+  void toggleNav25d();
+  void toggleNavNorthUp();
   void cycleNavCamMode();
   void recenterNavigator();
+  void showNavToast(const std::string& text, double durationMs = 2600.0);
+  void tickNavToast();
+  void loadSpeedoPos();
+  void saveSpeedoPos() const;
+  void applySpeedoPosition();
+  void bindSpeedoDrag();
   void renderNavSideControls(const LiveNavState& st);
 
   void ensureZoneInit();

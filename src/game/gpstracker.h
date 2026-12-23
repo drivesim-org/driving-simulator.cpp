@@ -234,6 +234,10 @@ struct LiveNavState {
   int imuSamplesLogged = 0;
   /** Last geolocation error code (0 = ok, 1 = permission denied, 2 = unavailable, 3 = timeout). */
   int errorCode = 0;
+  /** 3.0.8: True while running a simulated test route instead of hardware GPS. */
+  bool simulating = false;
+  /** 3.0.8: Number of GPS teleport/jump anomalies rejected from distance & unique-street counting. */
+  int teleportsIgnored = 0;
   std::string planId;
   int dayIndex = -1;
   std::string transport = "car";
@@ -271,6 +275,16 @@ class RealWorldNavigator {
       const std::string& planId,
       int dayIndex,
       LiveNavCallbacks callbacks);
+
+  /** 3.0.8: Start a simulated test route that drives smoothly along `routeLine` without hardware GPS. */
+  bool startTestSimulation(
+      const GpsTrackerConfig& config,
+      const std::vector<double>& routeLine,
+      const std::string& transport,
+      const std::string& title,
+      LiveNavCallbacks callbacks,
+      std::function<std::pair<double, double>(double x, double z)> latLonFromWorld,
+      double speedKmh = 0.0);
 
   /** Stop tracking; returns the finalized track record (and saves it to localStorage when save == true). */
   std::optional<GpsTrackRecord> stop(bool save = true);
@@ -356,6 +370,8 @@ class RealWorldNavigator {
   void updateTimeBudgetAlert();
   void rebuildSplitWorldLines();
   void requestPollOnce();
+  void stepSimulation(double cdt);
+  void emitSimulatedFix(double distM, double speedMs, double clockMs);
 
   GpsTrackerConfig cfg_;
   LiveNavCallbacks cb_;
@@ -393,6 +409,13 @@ class RealWorldNavigator {
   double homeZ_ = 0;
   double customCruiseKmh_ = 0;
   double lastReturnAlertSpokenMs_ = 0;
+  // 3.0.8: Built-in test route simulator state (runs cleanly through onGeoFix without hardware GPS)
+  bool simulating_ = false;
+  double simDistM_ = 0.0;
+  double simSpeedMs_ = 8.0;
+  double simTickAccum_ = 0.0;
+  double simClockMs_ = 0.0;
+  std::function<std::pair<double, double>(double x, double z)> simLatLonFromWorld_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

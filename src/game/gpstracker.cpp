@@ -115,6 +115,38 @@ double RealWorldNavigator::bearingDeg(double lat1, double lon1, double lat2, dou
 
 namespace {
 
+double maxPlausibleSpeedMs(const std::string& transport) {
+  if (transport == "foot") return 10.0;       // 36 km/h sprint ceiling
+  if (transport == "bicycle") return 24.0;    // 86 km/h steep descent ceiling
+  if (transport == "ebike") return 28.0;      // 101 km/h steep descent ceiling
+  if (transport == "bus" || transport == "tram") return 40.0;  // 144 km/h
+  return 75.0;                                // 270 km/h car/motorcycle ceiling
+}
+
+double defaultSimSpeedMs(const std::string& transport) {
+  if (transport == "foot") return 1.6;        // ~5.8 km/h brisk walk
+  if (transport == "bicycle") return 5.5;     // ~19.8 km/h cycling
+  if (transport == "ebike") return 7.5;       // ~27.0 km/h e-bike
+  if (transport == "bus") return 9.5;         // ~34.2 km/h city bus
+  if (transport == "tram") return 10.5;       // ~37.8 km/h tram
+  return 12.5;                                // ~45.0 km/h urban driving
+}
+
+/**
+ * 3.0.8: Detect physically impossible GPS teleport / cell-tower / mock jumps so they are
+ * never added to travelled distance, unique-street coverage, or rider pace calibration.
+ */
+bool isGpsTeleport(double stepM, double dtSec, double accuracyM, const std::string& transport) {
+  if (!std::isfinite(stepM) || stepM <= 25.0) return false;
+  if (dtSec <= 0.05) return stepM > 25.0;
+  const double maxMs = maxPlausibleSpeedMs(transport);
+  const double impliedMs = stepM / dtSec;
+  if (stepM > 35.0 && impliedMs > maxMs) return true;
+  if (stepM > 250.0 && (dtSec < 5.0 || (accuracyM > 45.0 && dtSec < 30.0))) return true;
+  if (stepM > 1500.0 && (dtSec < 60.0 || impliedMs > maxMs * 0.75)) return true;
+  return false;
+}
+
 double maxSpeedKmhForTransport(const std::string& transport) {
   if (transport == "foot") return 14.0;
   if (transport == "bicycle") return 60.0;
@@ -281,6 +313,10 @@ bool RealWorldNavigator::start(
     int dayIndex,
     LiveNavCallbacks callbacks) {
   stopSensors();
+  simulating_ = false;
+  simDistM_ = 0.0;
+  simTickAccum_ = 0.0;
+  simLatLonFromWorld_ = nullptr;
   cfg_ = config;
   cb_ = std::move(callbacks);
   worldLine_.clear();
@@ -332,12 +368,129 @@ bool RealWorldNavigator::start(
   return true;
 }
 
+bool RealWorldNavigator::startTestSimulation(
+    const GpsTrackerConfig& config,
+    const std::vector<double>& routeLine,
+    const std::string& transport,
+    const std::string& title,
+    LiveNavCallbacks callbacks,
+    std::function<std::pair<double, double>(double x, double z)> latLonFromWorld,
+    double speedKmh) {
+  if (routeLine.size() < 4 || !latLonFromWorld) return false;
+  stopSensors();
+  cfg_ = config;
+  cfg_.countForUnique = false;
+  cb_ = std::move(callbacks);
+  simLatLonFromWorld_ = std::move(latLonFromWorld);
+  worldLine_.clear();
+  countedWorldLine_.clear();
+  uncountedWorldLine_.clear();
+  hasLatestImu_ = false;
+  pollInFlight_ = false;
+  pollAccumMs_ = 0;
+  uiNotifyAccum_ = 0;
+  lastFixMs_ = 0;
+  lastRecalcTriggerMs_ = 0;
+  lastSpokenDistBucket_ = -1;
+  lastSpokenTurn_.clear();
+  arrivedSpoken_ = false;
+  lowSpeedSec_ = 0;
+  lastReturnAlertSpokenMs_ = 0;
+  lastRouteSeg_ = 0;
+  lastRouteT_ = 0.0;
+  lastSpokenPaceStatus_.clear();
+  lastPaceAlertSpokenMs_ = 0.0;
+  lastPaceAdjustTriggerMs_ = 0.0;
+
+  state_ = LiveNavState{};
+  state_.active = true;
+  state_.recording = true;
+  state_.simulating = true;
+  state_.countingUnique = false;
+  state_.hasHomeTarget = hasHomeTarget_;
+  state_.timeBudgetSec = std::max(0.0, cfg_.tripTimeBudgetSec);
+  state_.timeBudgetLeftSec = state_.timeBudgetSec;
+  state_.transport = transport.empty() ? "car" : transport;
+  pace_ = RiderPaceProfile::makeDefault(state_.transport, customCruiseKmh_);
+  state_.paceProfile = pace_;
+
+  rec_ = GpsTrackRecord{};
+  rec_.id = makeTrackId();
+  rec_.title = title.empty() ? "Test Route" : title;
+  rec_.startIso = nowIsoUtc();
+  rec_.transport = state_.transport;
+  rec_.countForUnique = false;
+
+  updateActiveRoute(routeLine, "", -1);
+  simulating_ = true;
+  simDistM_ = 0.0;
+  simSpeedMs_ = (speedKmh > 1.0) ? (speedKmh / 3.6) : defaultSimSpeedMs(state_.transport);
+  simTickAccum_ = 0.0;
+  simClockMs_ = plat::dateMs();
+  if (simClockMs_ <= 0.0) simClockMs_ = 1766500000000.0;
+
+  emitSimulatedFix(0.0, simSpeedMs_, simClockMs_);
+  return true;
+}
+
+void RealWorldNavigator::emitSimulatedFix(double distM, double speedMs, double clockMs) {
+  const size_t n = routeLine_.size() / 2;
+  if (n < 2 || routeCumDist_.size() != n || !simLatLonFromWorld_) return;
+  const double total = routeCumDist_.back();
+  const double d = std::clamp(distM, 0.0, total);
+  size_t seg = 0;
+  while (seg + 1 < n - 1 && routeCumDist_[seg + 1] < d) ++seg;
+  const double segStart = routeCumDist_[seg];
+  const double segLen = std::max(1e-6, routeCumDist_[seg + 1] - segStart);
+  const double t = std::clamp((d - segStart) / segLen, 0.0, 1.0);
+  const double x0 = routeLine_[seg * 2], z0 = routeLine_[seg * 2 + 1];
+  const double x1 = routeLine_[(seg + 1) * 2], z1 = routeLine_[(seg + 1) * 2 + 1];
+  const double wx = x0 + (x1 - x0) * t;
+  const double wz = z0 + (z1 - z0) * t;
+  const double dx = x1 - x0, dz = z1 - z0;
+  double headingDeg = state_.headingDeg;
+  if (dx * dx + dz * dz > 1e-4) {
+    headingDeg = std::fmod(std::atan2(dx, -dz) * (180.0 / kPi) + 360.0, 360.0);
+  }
+  const auto [lat, lon] = simLatLonFromWorld_(wx, wz);
+  plat::GeoPosition pos;
+  pos.coords.latitude = lat;
+  pos.coords.longitude = lon;
+  pos.coords.accuracy = 4.0;
+  pos.coords.speed = std::max(0.0, speedMs);
+  pos.coords.hasSpeed = true;
+  pos.coords.heading = headingDeg;
+  pos.coords.hasHeading = true;
+  pos.coords.timestampMs = clockMs;
+  onGeoFix(pos);
+}
+
+void RealWorldNavigator::stepSimulation(double cdt) {
+  if (!simulating_ || routeCumDist_.size() < 2) return;
+  const double total = routeCumDist_.back();
+  const bool nearTurn = (state_.nextTurnKind != "none" && state_.nextTurnKind != "straight" &&
+                         state_.nextTurnDistM > 1.0 && state_.nextTurnDistM < 45.0);
+  const double effSpeed = (simDistM_ >= total) ? 0.0 : (nearTurn ? simSpeedMs_ * 0.62 : simSpeedMs_);
+  simDistM_ = std::min(total, simDistM_ + effSpeed * cdt);
+  simTickAccum_ += cdt;
+  if (simTickAccum_ >= 0.20) {
+    const double stepSec = simTickAccum_;
+    simTickAccum_ = 0.0;
+    simClockMs_ += stepSec * 1000.0;
+    emitSimulatedFix(simDistM_, effSpeed, simClockMs_);
+  }
+}
+
 std::optional<GpsTrackRecord> RealWorldNavigator::stop(bool save) {
   if (!state_.active) return std::nullopt;
+  const bool wasSimulating = simulating_;
+  simulating_ = false;
+  simLatLonFromWorld_ = nullptr;
   stopSensors();
   plat::setKeepScreenOn(false);
   state_.active = false;
   state_.recording = false;
+  state_.simulating = false;
   state_.autoPaused = false;
   state_.returnHomeAlert = false;
 
@@ -347,18 +500,18 @@ std::optional<GpsTrackRecord> RealWorldNavigator::stop(bool save) {
   rec_.avgSpeedMs = (rec_.durationSec > 1.0) ? (rec_.distanceM / rec_.durationSec) : 0.0;
   bool anyCounted = false;
   for (const GpxTrackPoint& pt : rec_.points) {
-    if (pt.counted) {
+    if (pt.counted && !pt.teleport) {
       anyCounted = true;
       break;
     }
   }
-  rec_.countForUnique = anyCounted;
+  rec_.countForUnique = !wasSimulating && anyCounted;
 
   std::optional<GpsTrackRecord> result;
   if (!rec_.points.empty() || !rec_.imuLog.empty()) {
     lastFinished_ = rec_;
     result = rec_;
-    if (save) saveGpsTrack(rec_);
+    if (save && !wasSimulating) saveGpsTrack(rec_);
   }
   if (cb_.onUpdate) cb_.onUpdate(state_);
   return result;
@@ -386,7 +539,7 @@ void RealWorldNavigator::applyConfig(const GpsTrackerConfig& config) {
     updatePaceMonitor();
     updateTimeBudgetAlert();
   }
-  if (needRestart) {
+  if (needRestart && !simulating_) {
     stopSensors();
     startSensors();
   }
@@ -422,7 +575,19 @@ void RealWorldNavigator::rebuildSplitWorldLines() {
   bool prevUncountedValid = false;
   for (const GpxTrackPoint& pt : rec_.points) {
     const auto [wx, wz] = cb_.worldFromLatLon(pt.lat, pt.lon);
-    if (pt.counted) {
+    if (pt.teleport) {
+      if (prevCountedValid) {
+        countedWorldLine_.push_back(qnan);
+        countedWorldLine_.push_back(qnan);
+        prevCountedValid = false;
+      }
+      if (prevUncountedValid) {
+        uncountedWorldLine_.push_back(qnan);
+        uncountedWorldLine_.push_back(qnan);
+        prevUncountedValid = false;
+      }
+    }
+    if (pt.counted && !pt.teleport) {
       if (prevUncountedValid) {
         uncountedWorldLine_.push_back(qnan);
         uncountedWorldLine_.push_back(qnan);
@@ -829,8 +994,10 @@ void RealWorldNavigator::step(double dt) {
   if (!state_.autoPaused) state_.movingSec += cdt;
   updateTimeBudgetAlert();
 
-  // Fallback polling when watchPosition is unavailable
-  if (geoWatchId_ <= 0) {
+  if (simulating_) {
+    stepSimulation(cdt);
+  } else if (geoWatchId_ <= 0) {
+    // Fallback polling when watchPosition is unavailable
     pollAccumMs_ += cdt * 1000.0;
     const double cadence = std::max(100.0, static_cast<double>(cfg_.pollIntervalMs));
     if (pollAccumMs_ >= cadence) {
@@ -867,7 +1034,9 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   double stepDtSec = 0;
   double stepEleDeltaM = 0;
   bool hasStepEle = false;
-  double speedMs = c.hasSpeed ? std::max(0.0, c.speed) : 0.0;
+  bool teleport = false;
+  const double maxPlausMs = maxPlausibleSpeedMs(state_.transport);
+  double speedMs = c.hasSpeed ? std::clamp(c.speed, 0.0, maxPlausMs) : 0.0;
   double headingDeg = c.hasHeading ? c.heading : state_.headingDeg;
   bool hasHeading = c.hasHeading || state_.hasHeading;
 
@@ -876,27 +1045,32 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
     stepM = haversineM(prev.lat, prev.lon, c.latitude, c.longitude);
     const double dtSec = (nowMs > prev.timeMs) ? (nowMs - prev.timeMs) * 0.001 : 0.0;
     stepDtSec = dtSec;
-    if (c.hasAltitude && prev.hasEle && std::isfinite(c.altitude) && std::isfinite(prev.ele)) {
-      stepEleDeltaM = c.altitude - prev.ele;
-      hasStepEle = true;
-    }
-    if (!c.hasSpeed && dtSec > 0.05 && stepM < 250.0) {
-      speedMs = stepM / dtSec;
-    }
-    if (!c.hasHeading && stepM >= 1.5) {
-      headingDeg = bearingDeg(prev.lat, prev.lon, c.latitude, c.longitude);
-      hasHeading = true;
-    }
-    // Respect minimum displacement filter for logging (still update live position)
-    if (cfg_.minDistanceM > 0 && stepM < cfg_.minDistanceM &&
-        (nowMs - lastFixMs_) < std::max(1000.0, static_cast<double>(cfg_.pollIntervalMs))) {
-      state_.accuracyM = c.accuracy;
-      state_.errorCode = 0;
-      return;
-    }
-    // Reject obvious GPS teleport spikes (> 120 m/s)
-    if (dtSec > 0.05 && stepM / dtSec <= 120.0) {
-      state_.distanceDoneM += stepM;
+    teleport = !simulating_ && isGpsTeleport(stepM, dtSec, c.accuracy, state_.transport);
+    if (teleport) {
+      state_.teleportsIgnored++;
+      if (!c.hasSpeed) speedMs = 0.0;
+    } else {
+      if (c.hasAltitude && prev.hasEle && std::isfinite(c.altitude) && std::isfinite(prev.ele)) {
+        stepEleDeltaM = c.altitude - prev.ele;
+        hasStepEle = true;
+      }
+      if (!c.hasSpeed && dtSec > 0.05 && stepM < 250.0) {
+        speedMs = std::min(stepM / dtSec, maxPlausMs);
+      }
+      if (!c.hasHeading && stepM >= 1.5) {
+        headingDeg = bearingDeg(prev.lat, prev.lon, c.latitude, c.longitude);
+        hasHeading = true;
+      }
+      // Respect minimum displacement filter for logging (still update live position)
+      if (cfg_.minDistanceM > 0 && stepM < cfg_.minDistanceM &&
+          (nowMs - lastFixMs_) < std::max(1000.0, static_cast<double>(cfg_.pollIntervalMs))) {
+        state_.accuracyM = c.accuracy;
+        state_.errorCode = 0;
+        return;
+      }
+      if (dtSec > 0.05) {
+        state_.distanceDoneM += stepM;
+      }
     }
   }
 
@@ -911,7 +1085,7 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   state_.speedMs = speedMs;
   state_.speedKmh = speedMs * 3.6;
   if (cfg_.autoPause) {
-    if (state_.speedKmh >= std::max(0.5, cfg_.autoPauseSpeedKmh) || stepM >= 3.0) {
+    if (state_.speedKmh >= std::max(0.5, cfg_.autoPauseSpeedKmh) || (!teleport && stepM >= 3.0)) {
       lowSpeedSec_ = 0.0;
       state_.autoPaused = false;
     }
@@ -920,18 +1094,34 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   }
   state_.headingDeg = headingDeg;
   state_.hasHeading = hasHeading;
-  if (speedMs > rec_.maxSpeedMs && speedMs < 120.0) rec_.maxSpeedMs = speedMs;
+  if (!teleport && speedMs > rec_.maxSpeedMs && speedMs <= maxPlausMs) rec_.maxSpeedMs = speedMs;
 
   if (cb_.worldFromLatLon) {
     const auto [wx, wz] = cb_.worldFromLatLon(c.latitude, c.longitude);
     state_.x = wx;
     state_.z = wz;
-    if (worldLine_.size() < 2 ||
+    const double qnan = std::numeric_limits<double>::quiet_NaN();
+    if (teleport) {
+      // Break every recorded trail with NaN so GPS teleports never draw or credit straight jumps
+      if (!worldLine_.empty() && std::isfinite(worldLine_.back())) {
+        worldLine_.push_back(qnan);
+        worldLine_.push_back(qnan);
+      }
+      if (!countedWorldLine_.empty() && std::isfinite(countedWorldLine_.back())) {
+        countedWorldLine_.push_back(qnan);
+        countedWorldLine_.push_back(qnan);
+      }
+      if (!uncountedWorldLine_.empty() && std::isfinite(uncountedWorldLine_.back())) {
+        uncountedWorldLine_.push_back(qnan);
+        uncountedWorldLine_.push_back(qnan);
+      }
+    }
+    if (worldLine_.size() < 2 || !std::isfinite(worldLine_.back()) ||
         std::hypot(wx - worldLine_[worldLine_.size() - 2], wz - worldLine_.back()) >= 0.5) {
       worldLine_.push_back(wx);
       worldLine_.push_back(wz);
     }
-    std::vector<double>& bucket = state_.countingUnique ? countedWorldLine_ : uncountedWorldLine_;
+    std::vector<double>& bucket = (!teleport && state_.countingUnique) ? countedWorldLine_ : uncountedWorldLine_;
     const bool needAdd = bucket.size() < 2 || !std::isfinite(bucket.back()) ||
                          std::hypot(wx - bucket[bucket.size() - 2], wz - bucket.back()) >= 0.5;
     if (needAdd) {
@@ -942,7 +1132,8 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
 
   // Append GPX track point with latest 3D attitude + accel/gyro snapshot
   GpxTrackPoint pt;
-  pt.counted = state_.countingUnique;
+  pt.counted = !teleport && state_.countingUnique;
+  pt.teleport = teleport;
   pt.lat = c.latitude;
   pt.lon = c.longitude;
   pt.ele = c.altitude;
@@ -976,7 +1167,7 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   state_.gpsPointsLogged = static_cast<int>(rec_.points.size());
 
   updateGuidance();
-  if (stepM >= 2.0 && stepDtSec >= 0.25 && !state_.autoPaused) {
+  if (!teleport && stepM >= 2.0 && stepDtSec >= 0.25 && !state_.autoPaused) {
     double obsGrade = 0.0;
     int obsBucket = 1;
     if (!state_.offRoute && lastRouteSeg_ < routeProfile_.size()) {
@@ -1257,8 +1448,17 @@ std::optional<GpsTrackRecord> RealWorldNavigator::fromGpx(
   double maxSpd = 0.0;
   for (size_t i = 1; i < pts.size(); ++i) {
     const double d = haversineM(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
-    if (std::isfinite(d) && d < 5000.0) dist += d;
-    if (pts[i].hasSpeed && pts[i].speedMs > maxSpd && pts[i].speedMs < 120.0) maxSpd = pts[i].speedMs;
+    const double dtSec = (pts[i].timeMs > pts[i - 1].timeMs) ? (pts[i].timeMs - pts[i - 1].timeMs) * 0.001 : 0.0;
+    const bool jump = (pts[i].timeMs > 0 && pts[i - 1].timeMs > 0)
+                          ? isGpsTeleport(d, dtSec, pts[i].accuracy, trkType)
+                          : (d > 1500.0);
+    if (jump) {
+      pts[i].teleport = true;
+      pts[i].counted = false;
+    } else if (std::isfinite(d)) {
+      dist += d;
+    }
+    if (!jump && pts[i].hasSpeed && pts[i].speedMs > maxSpd && pts[i].speedMs <= maxPlausibleSpeedMs(trkType)) maxSpd = pts[i].speedMs;
   }
   rec.distanceM = dist;
   if (pts.front().timeMs > 0 && pts.back().timeMs > pts.front().timeMs) {
@@ -1279,7 +1479,7 @@ GpxDocument RealWorldNavigator::toGpx(const GpsTrackRecord& rec) {
   doc.name = rec.title.empty() ? "DriveSim GPS Track" : rec.title;
   char desc[160];
   std::snprintf(desc, sizeof(desc),
-                "DriveSim 3.0.7 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
+                "DriveSim 3.0.8 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
                 rec.transport.c_str(), rec.distanceM * 0.001,
                 static_cast<int>(rec.points.size()),
                 std::max(rec.totalImuSamples, static_cast<int>(rec.imuLog.size())));
@@ -1399,6 +1599,7 @@ Json gpsTrackToJson(const GpsTrackRecord& rec, bool compactForSync) {
     if (p.hasSpeed) jp.set("spd", p.speedMs);
     if (p.hasHeading) jp.set("hdg", p.headingDeg);
     if (!p.counted) jp.set("cnt", false);
+    if (p.teleport) jp.set("tp", true);
     if (p.hasImu && !compactForSync) {
       jp.set("pit", p.pitchDeg);
       jp.set("rol", p.rollDeg);
@@ -1420,6 +1621,7 @@ Json gpsTrackToJson(const GpsTrackRecord& rec, bool compactForSync) {
     if (p.hasEle) jp.set("ele", p.ele);
     if (p.timeMs > 0) jp.set("t", p.timeMs);
     if (!p.counted) jp.set("cnt", false);
+    if (p.teleport) jp.set("tp", true);
     pts.push(std::move(jp));
   }
   o.set("points", std::move(pts));
@@ -1492,6 +1694,7 @@ std::optional<GpsTrackRecord> gpsTrackFromJson(const Json& j) {
         p.hasHeading = true;
       }
       p.counted = jbool(jp, "cnt", true);
+      p.teleport = jbool(jp, "tp", false);
       if (jp.has("pit") || jp.has("ax")) {
         p.hasImu = true;
         p.pitchDeg = jnum(jp, "pit");

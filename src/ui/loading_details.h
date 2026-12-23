@@ -21,10 +21,22 @@
 #include <unistd.h>
 #endif
 
+#include "game/releases.h"
 #include "platform/dom.h"
 #include "platform/plat.h"
 
 namespace fs::loading {
+
+/** Current release version string sourced directly from RELEASES so loading screens never drift. */
+inline const std::string& appVersion() {
+  static const std::string kFallback = "3.0.8";
+  return RELEASES.empty() ? kFallback : RELEASES.front().version;
+}
+
+/** Eyebrow label shown on both Stage-2 map-boot and drive loading screens. */
+inline std::string engineEyebrow() {
+  return "FAHRSCHULE · DRIVING SCHOOL ENGINE " + appVersion();
+}
 
 /** Read current process RSS in MB from /proc/self/statm on Linux (or -1.0 where unavailable). */
 inline double readProcessMemoryMb() {
@@ -241,7 +253,7 @@ struct LoadingTelemetry {
 
 /** Format a plain-text copyable debug report from a live `LoadingTelemetry` snapshot. */
 inline std::string formatLoadingDebugReport(const LoadingTelemetry& t) {
-  std::string out = "DriveSim 3.0.0 Loading Diagnostics\n";
+  std::string out = "DriveSim " + appVersion() + " Loading Diagnostics\n";
   char hdr[192];
   std::snprintf(hdr, sizeof hdr, "Elapsed: %s | Progress: %.1f%% | Downloaded: %.2f MB | Speed: %s | Active reqs: %d | FPS: %.1f\n",
                 formatElapsed(t.elapsedSec).c_str(), clamp01(t.share) * 100.0, t.downloadedBytes / 1e6,
@@ -580,9 +592,9 @@ inline LoadingDom buildLoadingDom(bool debugOpen, const std::string& initialText
   // Top brand bar + subtle telemetry toggle.
   El top = el("div", "load-top");
   El brand = el("div", "load-brand");
-  brand.innerHTML(
-      "<span class=\"load-eyebrow\">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.0</span>"
-      "<h1>DriveSim <span>Your Streets</span></h1>");
+  El h1 = el("h1");
+  h1.innerHTML("DriveSim <span>Your Streets</span>");
+  brand.append(el("span", "load-eyebrow", engineEyebrow()), h1);
   El toggle = el("button", std::string("btn ghost load-telemetry-toggle") + (debugOpen ? " on" : ""));
   toggle.type("button");
   toggle.textContent(debugOpen ? "Telemetry / Details ▾" : "Telemetry / Details ▸");

@@ -351,7 +351,9 @@ void testHudIntegration() {
   hud.setLoadingProgress(0.55);
 
   const std::string rep = hud.loadingReport();
-  assert(hasSubstr(rep, "DriveSim 3.0.0 Loading Diagnostics"));
+  const std::string curVer = RELEASES.front().version;
+  assert(hasSubstr(rep, "DriveSim " + curVer + " Loading Diagnostics"));
+  assert(hasSubstr(root.querySelector(".overlay .load-eyebrow").textContent(), curVer));
   assert(hasSubstr(rep, "w/50_49.json.gz: fetching 3.2s"));
   hud.openLoadingDrawer();
   assert(static_cast<bool>(root.querySelector(".overlay .load-diag")));

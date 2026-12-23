@@ -395,7 +395,7 @@ Task<void> Game::boot(URLSearchParams q) {
   {
     dom::El top = dom::el("div", "load-top");
     dom::El brand = dom::el("div", "load-brand");
-    brand.innerHTML("<span class=\"load-eyebrow\">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.0</span><h1>" + gameNameHtml(lang) + "</h1>");
+    brand.innerHTML("<span class=\"load-eyebrow\">" + loading::engineEyebrow() + "</span><h1>" + gameNameHtml(lang) + "</h1>");
     top.append(brand);
     loading.append(top);
   }
@@ -1488,6 +1488,45 @@ Task<void> Game::boot(URLSearchParams q) {
     };
     host.stopGpsNav = [this](bool save) -> std::optional<GpsTrackRecord> {
       return gpsNav ? gpsNav->stop(save) : std::nullopt;
+    };
+    host.startTestNav = [this](const std::vector<double>& routeLine, const std::string& transport,
+                               const std::string& title) -> bool {
+      if (routeLine.size() < 4) return false;
+      if (!gpsNav) gpsNav = std::make_unique<RealWorldNavigator>();
+      LiveNavCallbacks cbs;
+      cbs.worldFromLatLon = [this](double lat, double lon) -> std::pair<double, double> {
+        if (this->app.mapSource && this->app.mapSource->isSeamless()) {
+          return this->app.mapSource->latLonToWorld(lat, lon);
+        }
+        return latLonToWorld(lat, lon);
+      };
+      cbs.onUpdate = [this](const LiveNavState&) {
+        if (bigMap && bigMap->isOpen()) bigMap->refreshGpsHud();
+      };
+      cbs.onSpeak = [this](const std::string& turnKind, double distM) {
+        std::string text = tr("gpsNav.turn." + turnKind, settings.lang);
+        if (turnKind != "arrive" && distM >= 15.0) {
+          text += " " + formatUnit(std::round(distM / 10.0) * 10.0, Unit::Meter, settings.lang, 0);
+        }
+        speech.say(text, settings.lang, settings);
+      };
+      auto llFromWorld = [this](double wx, double wz) -> std::pair<double, double> {
+        if (this->app.mapSource && this->app.mapSource->isSeamless()) {
+          return this->app.mapSource->worldToLatLon(wx, wz);
+        }
+        return worldToLatLon(wx, wz);
+      };
+      const PlannerSettings pcfg = loadPlannerSettings();
+      const double simKmh = effectiveSpeedKmh(transport, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh);
+      GpsTrackerConfig simCfg = gpsNavCfg;
+      simCfg.countForUnique = false;
+      const bool ok = gpsNav->startTestSimulation(
+          simCfg, routeLine, transport, title, std::move(cbs), std::move(llFromWorld), simKmh);
+      if (ok) {
+        refreshGpsRouteProfile(routeLine, transport, 0.0);
+        if (bigMap && bigMap->isOpen()) bigMap->refreshGpsHud();
+      }
+      return ok;
     };
     host.retryGpsNav = [this]() {
       if (gpsNav) gpsNav->retrySensors();

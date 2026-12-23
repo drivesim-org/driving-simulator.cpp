@@ -364,17 +364,48 @@
 .bigmap .bm-fab-btn.on {
   background: rgba(26, 115, 232, 0.92); border-color: rgba(120, 195, 255, 0.95); color: #fff;
 }
-/* Bottom-left Speedometer + European speed-limit sign + current street pill */
+/* 3.0.8: Test-route badge & mode-change toast pill inside Live Navigator */
+.bigmap .bm-nav-test-badge {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(255, 196, 61, 0.24); border: 1px solid rgba(255, 196, 61, 0.82);
+  color: #ffe8a3; font-size: 11px; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap;
+}
+.bigmap .bm-nav-toast {
+  position: absolute; left: 50%; top: max(92px, calc(92px + env(safe-area-inset-top))); transform: translateX(-50%);
+  z-index: 18; pointer-events: none; max-width: min(88vw, 360px); text-align: center;
+  padding: 6px 14px; border-radius: 999px;
+  background: rgba(11, 20, 30, 0.94); border: 1.5px solid rgba(56, 182, 255, 0.85); color: #ffffff;
+  font-size: 12.5px; font-weight: 700; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+.bigmap .bm-nav-toast[hidden] { display: none; }
+.bigmap.bm-light .bm-nav-toast {
+  background: rgba(255, 255, 255, 0.96); border-color: rgba(26, 115, 232, 0.85); color: #0f172a;
+}
+.bigmap .bm-test-nav-btn {
+  background: rgba(255, 196, 61, 0.22); border-color: rgba(255, 196, 61, 0.82); color: #fff6d6; font-weight: 700;
+}
+.bigmap.bm-light .bm-test-nav-btn {
+  background: rgba(255, 196, 61, 0.28); border-color: rgba(180, 118, 0, 0.72); color: #3b2400;
+}
+/* Non-overlapping draggable Speedometer + European speed-limit sign + current street pill */
 .bigmap .bm-nav-speedo {
-  position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(68px, calc(68px + env(safe-area-inset-bottom)));
-  z-index: 6; display: flex; align-items: flex-end; gap: 7px; pointer-events: none;
+  position: absolute; left: max(10px, env(safe-area-inset-left)); top: max(108px, calc(108px + env(safe-area-inset-top)));
+  z-index: 15; display: flex; align-items: center; gap: 7px;
+  pointer-events: auto; cursor: grab; touch-action: none; user-select: none;
+}
+.bigmap .bm-nav-speedo.dragging {
+  cursor: grabbing; opacity: 0.96; filter: drop-shadow(0 6px 18px rgba(56, 182, 255, 0.45));
 }
 .bigmap .bm-nav-speedo[hidden] { display: none; }
 .bigmap .bm-speedo-dial {
-  min-width: 58px; height: 58px; padding: 4px 8px; box-sizing: border-box; border-radius: 14px;
+  position: relative;
+  min-width: 60px; height: 60px; padding: 5px 9px 4px; box-sizing: border-box; border-radius: 14px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: rgba(11, 20, 30, 0.92); border: 2px solid rgba(56, 182, 255, 0.72); color: #fff;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); font-variant-numeric: tabular-nums;
+}
+.bigmap .bm-speedo-grip {
+  position: absolute; top: 2px; right: 4px; font-size: 9px; line-height: 1; opacity: 0.52; pointer-events: none;
 }
 .bigmap .bm-speedo-dial b { font-size: 22px; line-height: 1.05; font-weight: 800; }
 .bigmap .bm-speedo-dial small { font-size: 10px; opacity: 0.78; line-height: 1; }
@@ -439,10 +470,10 @@
     margin-bottom: max(0px, env(safe-area-inset-bottom));
   }
   .bigmap .bm-nav-speedo {
-    bottom: max(72px, calc(72px + env(safe-area-inset-bottom)));
+    top: max(112px, calc(112px + env(safe-area-inset-top)));
   }
   .bigmap .bm-nav-fab {
-    top: 46%;
+    top: 52%;
   }
   .bigmap .bm-spot {
     width: min(100%, 440px);
