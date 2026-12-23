@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// three.js itself, asked what the engine is asked in tools/dev/three_x_dump.cpp: the two
+// three.js itself, asked what the engine is asked in external/progressive-engine/tools/three_x_dump.cpp: the two
 // print the same lines, tools/diff/compare.py compares them.
 //
 //   node tools/diff/three-x.mjs [math] [scene] [geom] > /tmp/a.txt      (no section named: all)
-//   FS_JOBS=1 tools/t.sh three_x_dump > /dev/null && build/three_x_dump [math] [scene] [geom] > /tmp/b.txt
+//   cmake -S external/progressive-engine -B build-pe -G Ninja -DPE_TOOLS=ON && cmake --build build-pe -t three_x_dump && build-pe/three_x_dump [math] [scene] [geom] > /tmp/b.txt
 //   tools/diff/compare.py /tmp/a.txt /tmp/b.txt
 //
 // three.js is taken from the original's node_modules (THREE_DIR names another place).

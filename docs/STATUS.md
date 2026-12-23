@@ -179,7 +179,7 @@ How it talks to the server:
   (Windows, since 2.4) or Java (Android).
   (2.4: the native `curl` fetch sends a request's body now – until 2.3 a POST/PUT/PATCH went out empty natively, so the
   server's JSON requests and the map reports failed there.)
-- **WebSocket** (`src/platform/websocket.h`): in the browser its own `WebSocket` (`library_websocket.js`) – players see
+- **WebSocket** (`external/progressive-engine/src/platform/websocket.h`): in the browser its own `WebSocket` (`library_websocket.js`) – players see
   each other drive in the browser build.  Natively (the SDL apps, the tests) the protocol is spoken by the game itself
   (`platform/native/websocket_native.cpp`, RFC 6455 on a thread of its own) over a byte stream – plain `ws://` a
   socket of its own; **`wss://` (the official server) with the system's TLS on every platform** (2.4, lane w:
@@ -302,8 +302,8 @@ The SDL desktop and Android apps (the page painted natively since 2.4) now write
 letters, right to left, and Hindi and Bengali with their conjuncts and vowel signs – as the browser does:
 
 * shaping: HarfBuzz 14.6.0 (MIT; fetched by CMake and built as one source, or the machine's on Linux), in
-  `src/platform/native/canvas_fonts.cpp` – used by the page and by every native canvas's `fillText`/`measureText`;
-* bidi: SheenBidi 2.9.0 (Apache-2.0, `third_party/sheenbidi`), `src/platform/native/bidi.*`; the page's lines are
+  `external/progressive-engine/src/platform/native/canvas_fonts.cpp` – used by the page and by every native canvas's `fillText`/`measureText`;
+* bidi: SheenBidi 2.9.0 (Apache-2.0, `third_party/sheenbidi`), `external/progressive-engine/src/platform/native/bidi.*`; the page's lines are
   ordered by rule L2 (`pagelayout.cpp`: `bidiLevels`, `reorderLine`), each word painted in its own direction;
 * fonts: Noto Sans Arabic, Devanagari, Bengali 400/700, subset (≈ 800 KB, OFL), preferred over the machine's;
 * tests: `pageview_test` (the game's "Settings" in ar, fa, ur, hi, bn = HarfBuzz's glyphs; bidi order of runs and
@@ -572,4 +572,4 @@ Compiled and tested in CI only (no local builds on the machine).
   `src/net/online.{h,cpp}`, `src/sim/rules.{h,cpp}`, `src/render/services.cpp`, `src/render/yard.cpp`, `src/game/ce.h`,
   `src/game/drillplay.*`, `src/game/routeextra.h`, `src/game/lessonextra.h`, `src/game/testplace.cpp`,
   `src/patch/content.*`, `src/world/fixedprices.h`, `src/world/services.cpp`, `src/editor/editor.cpp` (the price's
-  retile), `src/i18n/violations.cpp`; new `src/render/aerialdrape.*`.
+  retile), `external/progressive-engine/src/i18n/violations.cpp`; new `src/render/aerialdrape.*`.

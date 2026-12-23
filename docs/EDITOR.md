@@ -214,17 +214,17 @@ The original pipeline reads hand-made fact lists at build time – the editor is
 | Free camera | `FlyCam` with keys, mouse, stick, two-finger lift, pinch for speed | `src/game/flycam.h:35-76`, `game_frame.cpp:105-114` |
 | Big map, drawing on it | `BigMap`, layers panel, `matchStroke` (a drawn line laid onto the roads) | `src/ui/bigmap.h`, `src/ui/maplayers.h`, `src/ui/pathdraw.h:88` |
 | Aerial photographs | 14 German states' open DOP20 (0.2 m/px) by WMS in the map's frame, Sentinel-2 2016 elsewhere, tile cache, credits, the not-free list | `src/reality/aerial.{h,cpp}`, `docs/AERIAL.md`, `src/ui/bigmap_aerial.cpp` |
-| UI layer | `dom::El` – real elements in the browser, an in-memory tree natively that tests click on | `src/platform/dom.h`, `src/platform/native/dom_native.cpp` |
+| UI layer | `dom::El` – real elements in the browser, an in-memory tree natively that tests click on | `external/progressive-engine/src/platform/dom.h`, `external/progressive-engine/src/platform/native/dom_native.cpp` |
 | Sign graphics | 159 SVGs + manifest (title, shape) + drawn signs with values | `web/signs/{svg,manifest.json,signs.json}`, `src/render/signart.h` |
 | Containers, codings | `packSections`/`unpackSections`, `CODING_GRID` for rasters | `tilefmt.h:92-116`, `:245`, `:279` |
 | Test town, real-map harness | a grid town as `WorldJson`; tests on the real map | `tests/town.h`, `tests/game_realmap.h` |
 
 **Missing and needed** (new platform pieces): saving a file to the user (`plat` has only the clipboard,
-`src/platform/plat.h:109`), picking a file, a store for large blobs (localStorage is the only store; patches with
+`external/progressive-engine/src/platform/plat.h:109`), picking a file, a store for large blobs (localStorage is the only store; patches with
 assets do not fit), a model loader (there is none: every model in the game is code), image textures from user files
-(`loadImage`/decode exist, `src/platform/canvas.h:61-73`). **In the SDL/Android build the HTML menus are not painted
+(`loadImage`/decode exist, `external/progressive-engine/src/platform/canvas.h:61-73`). **In the SDL/Android build the HTML menus are not painted
 at all** (`docs/SDL.md` "Not yet") – only the small HUD of `src/ui/sdlhud.cpp`; an editor UI there needs the native
-DOM painter first (section 5.9, slice G5).  (2.4, lane n: that painter is built – `src/platform/native/pageview`
+DOM painter first (section 5.9, slice G5).  (2.4, lane n: that painter is built – `external/progressive-engine/src/platform/native/pageview`
 paints the whole page with the site's sheets, `docs/SDL.md` "The page without a browser"; `sdlhud` is gone.  2.5, G5:
 the editor is offered and used there – 5.9 "As built (G5, 2.5.0)".)
 
@@ -1454,7 +1454,7 @@ assets): `plat::blobs()` – named byte
 blobs, IndexedDB in the browser, files in the app's folder natively – for `ed/patches/<id>`, `ed/assets/<hash>`
 (imported files, shared by patches) and `ed/stamps/<name>`; localStorage then keeps only the list.
 
-As built (B4, lane G): `plat::blobs()` (`src/platform/plat.h` `Blobs`: get / put / remove / keys, each a task) – IndexedDB
+As built (B4, lane G): `plat::blobs()` (`external/progressive-engine/src/platform/plat.h` `Blobs`: get / put / remove / keys, each a task) – IndexedDB
 in the browser (database `fahrsim2`, store `blobs`; `library_fahrsim.js` `fsp_blob`), files in a folder natively
 (`plat::native::keepBlobs`; the SDL app keeps them beside its localStorage in its pref folder), memory in tests.  It
 holds the bytes of the player's imported assets under `ed/assets/<sha256>`; their list (meta, licence, a small
@@ -1691,7 +1691,7 @@ stamps) · **In this patch** · **Poly Haven**.
   source link; (2) a browse panel over Poly Haven's public API (categories, thumbnails, one-tap import at 1k) –
   **only if their API terms allow use from this game** (it may be used commercially; to be checked before the panel
   is built, open question 4). NOTICE.md gets a section listing embedded third-party assets per published patch.
-**As built (B4, lane G – `src/engine/gltf`, `src/patch/assets`, `src/render/assetmodels`, `src/editor/tools/{asset,
+**As built (B4, lane G – `external/progressive-engine/src/engine/gltf`, `src/patch/assets`, `src/render/assetmodels`, `src/editor/tools/{asset,
 polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_test`, `game_assets_realmap_test`).**
 
 - **Where:** "More" → "Assets" (a panel with the tabs *Mine*, *In this patch*, *Poly Haven*); "Add" has a tile
@@ -1709,7 +1709,7 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
   its page filled in.  A small picture is made for the card (a picture's middle; a model's triangles drawn from the
   front right, `thumbnail`).  The scale / up axis / ground offset of the design are not asked at import: the size of
   a placed model is set per thing (`s`), glTF is y-up in metres by its specification, and the origin is the foot.
-- **The glTF reader** (`src/engine/gltf.h`): meshes of mode 4 (triangles) with positions, normals, uv; indices of
+- **The glTF reader** (`external/progressive-engine/src/engine/gltf.h`): meshes of mode 4 (triangles) with positions, normals, uv; indices of
   8/16/32 bits; normalised integer attributes; nodes with matrix or TRS, nested, baked into the vertices (a mirrored
   node's triangles turned round); materials: base colour factor and texture (also `EXT_texture_webp`), normal and
   metallic-roughness textures (2.3: kept, not drawn; **2.6.0: drawn** where the detailed materials are on, with the
@@ -1742,7 +1742,7 @@ polyhaven}`, `src/ui/editor/assets`; tests `asset_import_test`, `editor_assets_t
 
 **As built (2.6.0, lane t – requests 5 and 6; "the main idea of the editor is to model with polyhaven.com";
 `src/editor/tools/{polyhaven,asset_import,surface}`, `src/ui/editor/{assets,surface}`, `src/render/{skinmat,
-assetmodels,tiles_patch}`, `src/engine/gltf`, `src/patch/assets`, `src/world/assets`; tests `polyhaven_link_test`,
+assetmodels,tiles_patch}`, `external/progressive-engine/src/engine/gltf`, `src/patch/assets`, `src/world/assets`; tests `polyhaven_link_test`,
 `asset_limits_test`, `gltf_pbr_test`, `editor_surface_test`, `game_surface_realmap_test`).**
 
 - **Paste a link.**  At the top of More → Assets, whatever the tab, is a field "Paste a link from polyhaven.com".  A
@@ -3207,7 +3207,7 @@ game sets them when a map is opened (`contentHooks`, `game_editor.cpp`) and they
   things; lessons can name it.
   **Lessons and test places as built (G1, 2.5.0;** `src/patch/content.{h,cpp}` – kinds `lesson` and `yard` –,
   `src/editor/tools/lesson.{h,cpp}`, `src/ui/editor/lessons.{h,cpp}`, `src/game/lessonextra.h`, `src/game/testplace.{h,cpp}`,
-  `src/i18n/lessonwords.h`, `tests/editor_lessons_test.cpp`, `tests/game_editor_lessons_test.cpp`**):**
+  `external/progressive-engine/src/i18n/lessonwords.h`, `tests/editor_lessons_test.cpp`, `tests/game_editor_lessons_test.cpp`**):**
   - *The data.* A lesson is `content` of kind `lesson`: `{id, title, intro, words: {<lang>: {title, intro}}, kind, targets,
     route, drills, tasks, yard, vehicles, replaces, off}` – `kind` 'route' (on the road), 'exam' (on the road, the rule
     monitor as strict as in the test), 'yard' (the basic tasks of class B – or the tasks of class CE on the map's own
@@ -3520,7 +3520,7 @@ steps that are plain models, assisted placing with a distance per axis, several 
   camera's place here again" (overwrite: the same id, name and place in the list), up / down, delete.  "Pictures of
   all n views" takes them one after the other.  A picture is the drawing buffer read back after the frame is drawn
   (`Renderer::readPixels` – in the browser too, where `plat::gl::savePng` has nothing), written as a PNG by the
-  game's own writer (`src/platform/pngwrite.*`: zlib, 8-bit RGB) and handed out by `plat::saveFile` as
+  game's own writer (`external/progressive-engine/src/platform/pngwrite.*`: zlib, 8-bit RGB) and handed out by `plat::saveFile` as
   `view-<name>.png`.  The editor's screen is the page's, not the canvas's: it is not in the picture.  Before a
   view's picture the camera is put there and the game waits until the tiles round it are loaded (at most half a
   minute).  **Compare** lays the view's last picture (kept while the game runs, and in `plat::blobs` as
@@ -3549,13 +3549,13 @@ steps that are plain models, assisted placing with a distance per axis, several 
   plays the scene with a small bar (name, seconds, Stop) and returns to the editor's panel.  While it plays, the
   camera at a view, on a path or round the vehicle is the game's developer camera put there every picture, so the
   world loads round it.  The traffic lives round the player's vehicle: a flight far from it shows empty streets.
-- **Movies** (`src/game/movie.h`, `game_movie.cpp`, `src/platform/movie.h`).  **Render movie** plays the scene with a
+- **Movies** (`src/game/movie.h`, `game_movie.cpp`, `external/progressive-engine/src/platform/movie.h`).  **Render movie** plays the scene with a
   fixed step – every picture exactly 1 / fps of the scene's and the world's time, the world's clock its own
   meanwhile – on a canvas of the size chosen (pixel ratio 1) and keeps every picture.  Natively: PNG files
   `frame-000001.png` … in a folder – the tool `fs_movie --scene=FILE|demo --out=DIR [--size=WxH] [--fps=N]
   [--frames=N]` (`tools/dev/fs_movie.cpp`; its clock is the tool's, so two runs give the same pictures) and the app
   `drivesim --scene=FILE|demo --out=DIR [--scene-frames=N]`; both print the ffmpeg line.  In the browser
-  (`src/platform/web/library_movie.js`): WebCodecs' `VideoEncoder` (VP9, else VP8) with a WebM writer of the game's
+  (`external/progressive-engine/src/platform/web/library_movie.js`): WebCodecs' `VideoEncoder` (VP9, else VP8) with a WebM writer of the game's
   own (EBML header, Info, Tracks, a Cluster of SimpleBlocks from each key frame, Cues – checked in Node by
   `tools/dev/webm-check.mjs`), every picture encoded once with its own time stamp while the game waits for the
   encoder's queue; where the browser has no WebCodecs, `canvas.captureStream(0)` + `MediaRecorder` with
@@ -3700,7 +3700,7 @@ SDL/Android build later (slice G5; until then the editor is a browser feature an
 offer).
 
 **As built (G5, 2.5.0): the editor in the desktop and Android apps.**  No painter of the kit's subset was needed: since
-2.4 (lane n) the apps lay out and paint the whole page with the site's own sheets (`src/platform/native/pageview`,
+2.4 (lane n) the apps lay out and paint the whole page with the site's own sheets (`external/progressive-engine/src/platform/native/pageview`,
 docs/SDL.md "The page without a browser"), the editor's screens with it – the bar, the panels, the inspectors, the
 wall view, the cross-section's strip, the programme's timeline (all of them DOM boxes, not 2D canvases) and the
 picture from the air (a canvas: painted as the corner map is).  What 2.5 added:
@@ -3713,7 +3713,7 @@ picture from the air (a canvas: painted as the corner map is).  What 2.5 added:
   lands on the interface is the page's until it is let go; pageview: `button`/`buttons` of the events, no click, a
   `contextmenu` for the right one), so the right button drags the place looked at as in a browser.  The wheel was
   the page's already (`sdlOverlayWheelHook`).
-- **Files** (`src/platform/sdl/sdl_files.cpp`, `sdl::installFiles`): choosing – SDL's open dialog (on Android the
+- **Files** (`external/progressive-engine/src/platform/sdl/sdl_files.cpp`, `sdl::installFiles`): choosing – SDL's open dialog (on Android the
   documents' picker, ACTION_OPEN_DOCUMENT, which the SDL fork's NativeActivity carries; the answer is a
   `content://` address that SDL reads; its name is asked of the ContentResolver, `_display_name`) – for patches,
   assets, photos and pictures from the air alike (they all call `plat::pickFile`).  Saving (`plat::saveFile`, new
@@ -4452,7 +4452,7 @@ the bake (the bake draws the world with the same code: `BakeWorld::open` sets th
    gizmo     (handles as data + hit tests)                       facade, terrain, rail, transit, parking, car, route, lesson
  src/ui/editor/    (in fs_ui)   screens on the kit: shell, inspector, layers, list, library, signs, programme,
                                 section strip, patches, settings, first use; web/css/editor.css
- src/engine/gltf.{h,cpp}        the .glb loader (static meshes) – built (B4), with render/assetmodels, patch/assets, editor/tools/{asset,polyhaven}, ui/editor/assets
+ external/progressive-engine/src/engine/gltf.{h,cpp}        the .glb loader (static meshes) – built (B4), with render/assetmodels, patch/assets, editor/tools/{asset,polyhaven}, ui/editor/assets
  src/game/game_editor.cpp       the hub's part: state `edit`, entering/leaving, frame, wiring of hooks
  tools/dev/patchtool.cpp        check · merge · refresh · add/remove (index) · convert (json ⇄ container) · to-observed
  tools/dev/fs_bake.cpp          map + patches → a modified part            tools/dev/maptool.cpp   segment · combine
@@ -4492,7 +4492,7 @@ headless; only `ui/editor` and `game_editor.cpp` see both sides.
 | `src/game/nav.h`, `routepresets`, `lessonplaces`, `ui/stage`, `ui/lessonroutes` | `LESSONS` and the set routes become registries = built-in + content ops | M; many readers of a `const` vector |
 | `src/render/signs`, `signart` | two-sided posts, shield/board templates, plates from SVG assets | M |
 | `src/render/props`, `parked` | new object kinds (mirror, bollard, bench, placed car, imported model), per-tile update of one list | M |
-| `src/platform/plat.h` (+ web, native, sdl) | `saveFile`, `pickFile`, `blobs()`, share on Android | M (three hosts; `library_fahrsim.js`) |
+| `external/progressive-engine/src/platform/plat.h` (+ web, native, sdl) | `saveFile`, `pickFile`, `blobs()`, share on Android | M (three hosts; `library_fahrsim.js`) |
 | `src/engine` | `.glb` loader; outline pass for the selection; aerial drape as a material patch (GLSL captured the project's way – `tools/glsl`, `gamePatch`) | M–L |
 | Original repository: `tools/`, `server/` | tile format v3 (owner runs, building ids) in the map build; `observed-terrain.json`; server endpoints | M each, other repo |
 
@@ -4573,7 +4573,7 @@ slice** that the shared file merely lists (`schema_road.cpp`, `tools/road.cpp`, 
 | Lane | Owns | 2.2.0 | 2.3.0 | 2.4.0 | 2.5.0 | 3.0.0 |
 | --- | --- | --- | --- | --- | --- | --- |
 | **A – roads and generation** | `src/worldgen/**`, `src/editor/tools/{road,section,junction,terrain,rail}*`, `src/ui/editor/{section,junction,strip}*`, `tools/diff/worldgen_*` | S2 | R1, R3, R5 | (R1 stage 2: buildings' generator for B1) | N1, N2, N3 | G6 |
-| **B – things** | `src/editor/tools/{sign,object,tree,building,facade,car,parking}*`, `src/ui/editor/{signs,library,facade}*`, `src/engine/gltf*`, `src/render/{signs,signart,props,parked}` edits | S1, S3 | R2 (UI on A's generator), R4 | B1, B2, B3, B4, B5 | N4 | G5 |
+| **B – things** | `src/editor/tools/{sign,object,tree,building,facade,car,parking}*`, `src/ui/editor/{signs,library,facade}*`, `external/progressive-engine/src/engine/gltf*`, `src/render/{signs,signart,props,parked}` edits | S1, S3 | R2 (UI on A's generator), R4 | B1, B2, B3, B4, B5 | N4 | G5 |
 | **C – patches, rules, game** | `src/patch/{store,content,arearules}*`, `src/editor/{validate,measure}*`, `src/editor/tools/{signal,area,route,lesson}*`, `src/ui/editor/{patches,programme,areas,lessons}*`, `tools/dev/{patchtool,fs_bake,maptool}.cpp`, the server branch | S4, S5, S6, S7 | R6, T1 | (T1 continues) | N5, N6, N7 | G1, G2, G3, G4 |
 
 ### 7.3 The slices

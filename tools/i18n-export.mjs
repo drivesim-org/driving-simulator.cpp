@@ -4,9 +4,10 @@
  * The texts of the original, made into the data the port ships and builds in.
  *
  *   node tools/i18n-export.mjs [original]            write the texts
+ *   node tools/i18n-export.mjs --sync                recompute stamp & sync web/lang -> Progressive Engine builtin/web/lang
  *   node tools/i18n-export.mjs --check [original]    write nothing: say what would change (exit 1 if anything would)
- *   node tools/i18n-export.mjs --unicode             src/i18n/unicode.inc from this node's Unicode data
- *   node tools/i18n-export.mjs --intl                the CLDR table in src/platform/native/intl_native.cpp from this node's ICU
+ *   node tools/i18n-export.mjs --unicode             external/progressive-engine/src/i18n/unicode.inc from this node's Unicode data
+ *   node tools/i18n-export.mjs --intl                the CLDR table in external/progressive-engine/src/platform/native/intl_native.cpp from this node's ICU
  *   node tools/i18n-export.mjs --answers dir [original]   what the original's src/i18n answers, for the port to be compared with
  *
  * `original` is the path of the driving-simulator repository (default /home/user/driving-simulator).
@@ -56,12 +57,16 @@ import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const PE_ROOT = 'external/progressive-engine';
+const PE_I18N_DIR = `${PE_ROOT}/src/i18n`;
+const PE_INTL_CPP = `${PE_ROOT}/src/platform/native/intl_native.cpp`;
+const PE_WEB_LANG_DIR = `${PE_ROOT}/web/lang`;
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith('--')));
 const paths = args.filter((a) => !a.startsWith('--'));
 const CHECK = flags.has('--check');
 for (const f of flags) {
-  if (!['--check', '--unicode', '--intl', '--answers'].includes(f)) {
+  if (!['--check', '--sync', '--unicode', '--intl', '--answers'].includes(f)) {
     console.error(`unknown option ${f}`);
     process.exit(2);
   }
@@ -154,7 +159,8 @@ async function exportTexts(original) {
     const json = jsonLines(dict, 1);
     checkData(dict, `${l.code}.ts`, json);
     data.set(`web/lang/${l.code}.json`, `${json}\n`);
-    if (l.builtin) out.set(`src/i18n/builtin_${l.code}.inc`, `// ${banner}: web/lang/${l.code}.json as one string.\n${rawString(json, `${l.code}.ts`)}\n`);
+    out.set(`${PE_WEB_LANG_DIR}/${l.code}.json`, `${json}\n`);
+    if (l.builtin) out.set(`${PE_I18N_DIR}/builtin_${l.code}.inc`, `// ${banner}: web/lang/${l.code}.json as one string.\n${rawString(json, `${l.code}.ts`)}\n`);
     if (l.code === 'en') keys = Object.keys(dict).length;
   }
 
@@ -169,7 +175,8 @@ async function exportTexts(original) {
     const json = jsonLines(texts, 2);
     checkData(texts, `exam/${code}.ts`, json);
     data.set(`web/lang/exam/${code}.json`, `${json}\n`);
-    if (code === 'en') out.set('src/i18n/exam/builtin_en.inc', `// ${banner}: web/lang/exam/en.json as one string.\n${rawString(json, 'exam/en.ts')}\n`);
+    out.set(`${PE_WEB_LANG_DIR}/exam/${code}.json`, `${json}\n`);
+    if (code === 'en') out.set(`${PE_I18N_DIR}/exam/builtin_en.inc`, `// ${banner}: web/lang/exam/en.json as one string.\n${rawString(json, 'exam/en.ts')}\n`);
   }
 
   // the stamp: every file of texts, by its path
@@ -182,12 +189,14 @@ async function exportTexts(original) {
   }
   const stamp = hash.digest('hex').slice(0, 12);
 
-  out.set('web/lang/index.json', `${['{', `"stamp":${JSON.stringify(stamp)},`, `"source":${JSON.stringify(`driving-simulator ${version}`)},`, `"keys":${keys},`, '"langs":[', langs.map((l) => JSON.stringify(l)).join(',\n'), '],', `"exam":${JSON.stringify(examLangs)}`, '}'].join('\n')}\n`);
+  const indexJson = `${['{', `"stamp":${JSON.stringify(stamp)},`, `"source":${JSON.stringify(`driving-simulator ${version}`)},`, `"keys":${keys},`, '"langs":[', langs.map((l) => JSON.stringify(l)).join(',\n'), '],', `"exam":${JSON.stringify(examLangs)}`, '}'].join('\n')}\n`;
+  out.set('web/lang/index.json', indexJson);
+  out.set(`${PE_WEB_LANG_DIR}/index.json`, indexJson);
 
   const builtin = langs.filter((l) => l.builtin);
   const id = (code) => code.toUpperCase();
   out.set(
-    'src/i18n/builtin.cpp',
+    `${PE_I18N_DIR}/builtin.cpp`,
     `// SPDX-License-Identifier: AGPL-3.0-only
 // ${banner}.
 /**
@@ -241,8 +250,10 @@ const BuiltinText BUILTIN_EXAM_EN = {"en", EXAM_EN_JSON, sizeof EXAM_EN_JSON - 1
   };
   sweep('web/lang', /^[a-z]{2,3}\.json$/);
   sweep('web/lang/exam', /^[a-z]{2,3}\.json$/);
-  sweep('src/i18n', /^builtin_[a-z]{2,3}\.inc$/);
-  sweep('src/i18n/exam', /^builtin_[a-z]{2,3}\.inc$/);
+  sweep(PE_WEB_LANG_DIR, /^[a-z]{2,3}\.json$/);
+  sweep(`${PE_WEB_LANG_DIR}/exam`, /^[a-z]{2,3}\.json$/);
+  sweep(PE_I18N_DIR, /^builtin_[a-z]{2,3}\.inc$/);
+  sweep(`${PE_I18N_DIR}/exam`, /^builtin_[a-z]{2,3}\.inc$/);
 
   // the sizes: as they lie on the disk, and as a server sends them
   const size = (filter) => {
@@ -262,9 +273,125 @@ const BuiltinText BUILTIN_EXAM_EN = {"en", EXAM_EN_JSON, sizeof EXAM_EN_JSON - 1
     `  web/lang/<code>.json       ${size((p) => /^web\/lang\/[a-z]+\.json$/.test(p) && !p.endsWith('index.json'))}`,
     `  web/lang/exam/<code>.json  ${size((p) => p.startsWith('web/lang/exam/'))}`,
     `  web/lang (all)             ${size((p) => p.startsWith('web/lang/'))}`,
-    `  src/i18n (built in)        ${size((p) => p.startsWith('src/i18n/'))}`,
+    `  ${PE_I18N_DIR} (built in)  ${size((p) => p.startsWith(`${PE_I18N_DIR}/`))}`,
   ];
   return { stale, summary };
+}
+
+/**
+ * Recompute stamp and regenerate builtin_*.inc / builtin.cpp / PE web/lang directly from the
+ * repository's current web/lang/*.json + web/lang/exam/*.json (without needing the 1.7.7 TS repo).
+ */
+function syncCurrentWebLang() {
+  const idxPath = join(ROOT, 'web/lang/index.json');
+  if (!existsSync(idxPath)) fail('web/lang/index.json is missing');
+  const idx = JSON.parse(readFileSync(idxPath, 'utf8'));
+  const langs = idx.langs;
+  const examLangs = idx.exam;
+  const version = String(idx.source || 'driving-simulator 1.7.7').replace(/^driving-simulator\s+/, '');
+  const banner = `GENERATED by tools/i18n-export.mjs from driving-simulator ${version} – do not edit (run the script again)`;
+
+  const data = new Map();
+  let keys = 0;
+  for (const l of langs) {
+    const rel = `web/lang/${l.code}.json`;
+    const dict = JSON.parse(readFileSync(join(ROOT, rel), 'utf8'));
+    const json = jsonLines(dict, 1);
+    checkData(dict, rel, json);
+    const text = `${json}\n`;
+    data.set(rel, text);
+    out.set(rel, text);
+    out.set(`${PE_WEB_LANG_DIR}/${l.code}.json`, text);
+    if (l.builtin) {
+      out.set(`${PE_I18N_DIR}/builtin_${l.code}.inc`, `// ${banner}: web/lang/${l.code}.json as one string.\n${rawString(json, rel)}\n`);
+    }
+    if (l.code === 'en') keys = Object.keys(dict).length;
+  }
+  for (const code of examLangs) {
+    const rel = `web/lang/exam/${code}.json`;
+    const texts = JSON.parse(readFileSync(join(ROOT, rel), 'utf8'));
+    const json = jsonLines(texts, 2);
+    checkData(texts, rel, json);
+    const text = `${json}\n`;
+    data.set(rel, text);
+    out.set(rel, text);
+    out.set(`${PE_WEB_LANG_DIR}/exam/${code}.json`, text);
+    if (code === 'en') {
+      out.set(`${PE_I18N_DIR}/exam/builtin_en.inc`, `// ${banner}: web/lang/exam/en.json as one string.\n${rawString(json, rel)}\n`);
+    }
+  }
+  // Also mirror editor dictionaries if present so standalone PE i18n_test sees identical editor files.
+  const editorDir = join(ROOT, 'web/lang/editor');
+  if (existsSync(editorDir)) {
+    for (const f of readdirSync(editorDir)) {
+      if (!f.endsWith('.json')) continue;
+      out.set(`${PE_WEB_LANG_DIR}/editor/${f}`, readFileSync(join(editorDir, f), 'utf8'));
+    }
+  }
+
+  const hash = createHash('sha256');
+  hash.update(`${JSON.stringify(langs)}\n${JSON.stringify(examLangs)}\n`);
+  for (const path of [...data.keys()].sort()) {
+    const text = data.get(path);
+    hash.update(`${path}\n${Buffer.byteLength(text)}\n${text}`);
+  }
+  const stamp = hash.digest('hex').slice(0, 12);
+
+  const indexJson = `${['{', `"stamp":${JSON.stringify(stamp)},`, `"source":${JSON.stringify(`driving-simulator ${version}`)},`, `"keys":${keys},`, '"langs":[', langs.map((l) => JSON.stringify(l)).join(',\n'), '],', `"exam":${JSON.stringify(examLangs)}`, '}'].join('\n')}\n`;
+  out.set('web/lang/index.json', indexJson);
+  out.set(`${PE_WEB_LANG_DIR}/index.json`, indexJson);
+
+  const builtin = langs.filter((l) => l.builtin);
+  const id = (code) => code.toUpperCase();
+  out.set(
+    `${PE_I18N_DIR}/builtin.cpp`,
+    `// SPDX-License-Identifier: AGPL-3.0-only
+// ${banner}.
+/**
+ * What the program knows before any language is fetched (src/i18n/builtin.h): the table LANGS of
+ * the original's src/i18n/index.ts, the languages of EXAM_LANGS (src/i18n/exam/index.ts), the
+ * stamp of the texts in web/lang (web/lang/index.json has the same), and the texts that are part
+ * of the program – the languages without a loader in LANGS, and the English words of the learning
+ * modes – each as the JSON of its file in web/lang, read when it is first asked for.
+ */
+#include "i18n/builtin.h"
+
+namespace fs::i18n {
+
+const char BUILTIN_STAMP[] = ${cString(stamp)};
+const char BUILTIN_SOURCE[] = ${cString(version)};
+
+const BuiltinLang BUILTIN_LANGS[] = {
+${langs.map((l) => `    {${cString(l.code)}, ${cString(l.name)}, ${cString(l.locale)}, ${l.rtl === true}, ${l.builtin === true}},`).join('\n')}
+};
+const size_t BUILTIN_LANG_COUNT = sizeof BUILTIN_LANGS / sizeof BUILTIN_LANGS[0];
+
+const char* const BUILTIN_EXAM_LANGS[] = {
+    ${examLangs.map((c) => cString(c)).join(', ')},
+};
+const size_t BUILTIN_EXAM_LANG_COUNT = sizeof BUILTIN_EXAM_LANGS / sizeof BUILTIN_EXAM_LANGS[0];
+
+namespace {
+${builtin.map((l) => `const char DICT_${id(l.code)}[] =\n#include "i18n/builtin_${l.code}.inc"\n    ;`).join('\n')}
+const char EXAM_EN_JSON[] =
+#include "i18n/exam/builtin_en.inc"
+    ;
+}  // namespace
+
+const BuiltinText BUILTIN_DICTS[] = {
+${builtin.map((l) => `    {${cString(l.code)}, DICT_${id(l.code)}, sizeof DICT_${id(l.code)} - 1},`).join('\n')}
+};
+const size_t BUILTIN_DICT_COUNT = sizeof BUILTIN_DICTS / sizeof BUILTIN_DICTS[0];
+
+const BuiltinText BUILTIN_EXAM_EN = {"en", EXAM_EN_JSON, sizeof EXAM_EN_JSON - 1};
+
+}  // namespace fs::i18n
+`,
+  );
+  return {
+    stale: [],
+    summary: [`synced ${langs.length} languages (${keys} keys), ${examLangs.length} exam languages -> stamp ${stamp} (web/lang + ${PE_ROOT})`],
+  };
 }
 
 // ------------------------------------------------------------------ the classes of characters
@@ -352,7 +479,7 @@ function exportUnicode() {
     wrap(several),
     '};',
   );
-  out.set('src/i18n/unicode.inc', `${text.join('\n')}\n`);
+  out.set(`${PE_I18N_DIR}/unicode.inc`, `${text.join('\n')}\n`);
 }
 
 // ------------------------------------------------------------------ the native host's Intl
@@ -392,7 +519,7 @@ function cVisible(s) {
  * of this node's own Intl (CLDR), which is what a browser answers too.
  */
 function exportIntl() {
-  const path = 'src/platform/native/intl_native.cpp';
+  const path = PE_INTL_CPP;
   const abs = join(ROOT, path);
   if (!existsSync(abs)) fail(`${path} is not there`);
   const source = readFileSync(abs, 'utf8');
@@ -687,6 +814,9 @@ function finish(stale, summary) {
 if (flags.has('--answers')) {
   if (paths.length < 1) fail('--answers: the folder to write to is missing');
   await exportAnswers(resolve(paths[0]), resolve(paths[1] ?? '/home/user/driving-simulator'));
+} else if (flags.has('--sync')) {
+  const { stale, summary } = syncCurrentWebLang();
+  finish(stale, summary);
 } else if (flags.has('--unicode') || flags.has('--intl')) {
   if (flags.has('--unicode')) exportUnicode();
   if (flags.has('--intl')) exportIntl();

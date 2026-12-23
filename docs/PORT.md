@@ -23,11 +23,11 @@ out as a whole, and the places that would call it keep a nullable hook of the or
 
 ## Layout
 
-    src/core/       geometry on the ground plane, the coroutine type (task.h), small helpers
-    src/platform/   what the host provides: files, storage, clock, DOM, 2D canvas, audio, input
+    external/progressive-engine/src/core/       geometry on the ground plane, the coroutine type (task.h), small helpers
+    external/progressive-engine/src/platform/   what the host provides: files, storage, clock, DOM, 2D canvas, audio, input
       web/          … in the browser (Emscripten, library_fahrsim.js)
       native/       … on this machine (files from disk, a DOM kept in memory, OpenGL ES off screen)
-    src/engine/     the renderer and the scene graph (the part of three.js the game uses)
+    external/progressive-engine/src/engine/     the renderer and the scene graph (the part of three.js the game uses)
     src/world/      road network, lanes, map loading, tile format        (origin: src/world)
     src/sim/        vehicle dynamics, traffic, signals, rules, autopilot (origin: src/sim)
     src/render/     what is drawn: tiles, sky, vehicles, signs …         (origin: src/render)
@@ -61,21 +61,21 @@ libraries it needs in a comment, so it builds even while another layer is being 
 | `interface` of plain data | `struct` with the same field names and default values |
 | `class` | `class`/`struct` with the same member names; `private` stays private where practical |
 | closures, callbacks | `std::function` (or a lambda parameter) |
-| `async`/`await`, `Promise<T>` | `Task<T>` with `co_await` (src/core/task.h) |
-| `Math.random()` | `fs::rnd()` (src/core/random.h): one stream, seedable for tests |
+| `async`/`await`, `Promise<T>` | `Task<T>` with `co_await` (external/progressive-engine/src/core/task.h) |
+| `Math.random()` | `fs::rnd()` (external/progressive-engine/src/core/random.h): one stream, seedable for tests |
 | `performance.now()`, `Date.now()` | `plat::nowMs()`, `plat::dateMs()` |
-| `new Date(ms).getHours()` … | `plat::localFields(ms).hours` …; `utcFields(ms)` for getUTC… (src/core/date.h) |
+| `new Date(ms).getHours()` … | `plat::localFields(ms).hours` …; `utcFields(ms)` for getUTC… (external/progressive-engine/src/core/date.h) |
 | `console.warn` | `plat::warn(...)` |
-| `fetch`, `localStorage` | `plat::fetch…`, `plat::storage()` (src/platform/plat.h) |
-| `new WebSocket(url)` | `plat::openWebSocket(url)` (src/platform/websocket.h; 2.4) |
-| DOM (`document.createElement`, `el(...)`) | `dom::El` (src/platform/dom.h): the same calls by nearly the same names |
-| `CanvasRenderingContext2D` | `Canvas` / `Ctx2D` (src/platform/canvas.h) |
-| `THREE.*` | the same names in `namespace fs` (src/engine/engine.h); objects are held by `std::shared_ptr`, made with `make<Mesh>(…)` |
+| `fetch`, `localStorage` | `plat::fetch…`, `plat::storage()` (external/progressive-engine/src/platform/plat.h) |
+| `new WebSocket(url)` | `plat::openWebSocket(url)` (external/progressive-engine/src/platform/websocket.h; 2.4) |
+| DOM (`document.createElement`, `el(...)`) | `dom::El` (external/progressive-engine/src/platform/dom.h): the same calls by nearly the same names |
+| `CanvasRenderingContext2D` | `Canvas` / `Ctx2D` (external/progressive-engine/src/platform/canvas.h) |
+| `THREE.*` | the same names in `namespace fs` (external/progressive-engine/src/engine/engine.h); objects are held by `std::shared_ptr`, made with `make<Mesh>(…)` |
 
 Numbers must come out the same as in the original: keep `double` arithmetic in the simulation,
 keep the order of operations, use `std::floor`/`std::round` exactly where the original uses
 `Math.floor`/`Math.round` (note: `Math.round(-2.5)` is `-2`: use `fs::jsRound`).
-`%` on negative numbers, `>>>`, `|0` and integer overflow follow JavaScript: see src/core/js.h.
+`%` on negative numbers, `>>>`, `|0` and integer overflow follow JavaScript: see external/progressive-engine/src/core/js.h.
 
 Everything is in `namespace fs`. Identifiers keep the original's spelling (camelCase functions and
 fields, PascalCase types, UPPER_CASE constants), so that a name seen in the TypeScript can be

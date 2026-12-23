@@ -10,24 +10,12 @@
 
 #include "core/task.h"
 #include "i18n/index.h"
-#include "ui/addresspicker.h"
 #include "platform/dom.h"
+#include "platform/plat.h"
 #include "sim/rules.h"
+#include "ui/addresspicker.h"
 
 namespace fs {
-
-// --- needs from the host -------------------------------------------------------------
-// Two things the original asks of the browser that no header of the port has yet.  They
-// are declared here as they should be, so that the Hud says what it means; the program
-// links once the host (and game/netstats.h, whose function the second is) has them.
-
-namespace plat {
-/** window.confirm(text): a question the player answers with OK (true) or Cancel */
-bool confirm(const std::string& text);
-}  // namespace plat
-
-/** game/netstats.ts `downloaded()`: the bytes fetched since the page opened (the browser's resource timing) */
-double downloaded();
 
 namespace hudParts {
 

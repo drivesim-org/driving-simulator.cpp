@@ -1,11 +1,11 @@
 # The game in a window of its own (SDL3): the desktop and Android apps
 
-`fahrsim-sdl` is the native build of the game (the same code the tests run: `src/platform/native`)
+`fahrsim-sdl` is the native build of the game (the same code the tests run: `external/progressive-engine/src/platform/native`)
 with a real window: SDL3 makes the window, an OpenGL ES 3.0 context, the loudspeakers and the
 hands.  It is off by default in the development build (`-DFS_SDL3=ON`); the tests and the browser
 build are not touched by it.  Since 2.2.0 CI builds and packages it as apps – Android (APK),
 Linux, Windows and macOS – and runs each once to prove that it draws the drive (see "The apps in CI"
-below).  `src/platform/sdl` uses only SDL's portable calls.
+below).  `external/progressive-engine/src/platform/sdl` uses only SDL's portable calls.
 
 ## Building
 
@@ -55,17 +55,17 @@ for pictures).
 
 ## How it fits
 
-* `src/platform/sdl/sdl_host.cpp` – the window, the context (`plat::gl::native::adoptCurrentContext`:
+* `external/progressive-engine/src/platform/sdl/sdl_host.cpp` – the window, the context (`plat::gl::native::adoptCurrentContext`:
   `gl_native.cpp` makes no EGL context of its own then, only the game's framebuffer), the loop
   (events → host queue `plat::native::pump()` → `plat::native::runFrames()`, which runs what
   `requestAnimationFrame` holds, the game's frame among it → sound → present), the hands.
 * The renderer draws unchanged into its framebuffer (the "canvas's drawing buffer", whose size
   the game sets from innerWidth × devicePixelRatio and its pixel-ratio cap); the window shows it
   stretched to the window (`glBlitFramebuffer`), as a browser stretches the canvas.
-* Over it, the interface: `src/platform/overlay.h` – `fs::sdlOverlayHook` hands back an RGBA
+* Over it, the interface: `external/progressive-engine/src/platform/overlay.h` – `fs::sdlOverlayHook` hands back an RGBA
   picture (premultiplied, top row first, with a version that changes with its pixels); the window
   draws it over the whole frame.  Since 2.4 the picture is the whole page – the menus, the HUD, the
-  touch controls and their "⋯" sheet – laid out and painted by `src/platform/native/pageview.*`
+  touch controls and their "⋯" sheet – laid out and painted by `external/progressive-engine/src/platform/native/pageview.*`
   ("The page without a browser" above; 2.2's `src/ui/sdlhud.*`, which painted the HUD and the touch
   controls by hand, is gone).  The window offers every finger and the left mouse button to
   `fs::sdlOverlayPointerHook` first: what lands on the interface is the page's (the touch controls feed
@@ -85,7 +85,7 @@ for pictures).
 
 ## The page without a browser (2.4)
 
-`src/platform/native/pageview.*` shows the whole page – the menus (the stage, the classic menu and the
+`external/progressive-engine/src/platform/native/pageview.*` shows the whole page – the menus (the stage, the classic menu and the
 carousel), the region and map choice, the settings, the pause menu, "What's new", the full map, the HUD,
 the touch controls and their "⋯" sheet – in the window, the same page the browser shows, built by the same
 code (`src/ui`).  Nothing is drawn by hand per menu:
@@ -123,7 +123,7 @@ code (`src/ui`).  Nothing is drawn by hand per menu:
   Bengali (ि and ে before their consonant, marks above and below), kerning and ligatures – in the bundled Noto Sans
   Arabic, Devanagari and Bengali (`third_party/fonts`, OFL; Chinese, Japanese and Korean still from the machine's
   fonts).  Right to left: `dir="rtl"` (the game sets it on `#ui` for ar, fa, ur) and `direction: rtl` resolve the
-  Unicode Bidirectional Algorithm (SheenBidi, `src/platform/native/bidi.*`) over each paragraph of a block's inline
+  Unicode Bidirectional Algorithm (SheenBidi, `external/progressive-engine/src/platform/native/bidi.*`) over each paragraph of a block's inline
   content; a line's words, spaces, inline boxes and atoms are put in the order rule L2 gives, each word's own letters
   laid by the canvas in its direction, so a Latin name or "3D" in an Arabic sentence reads left to right in its place,
   and the isolates (LRI … PDI) the texts carry hold.  `text-align: start/end`, flex rows and grids follow the
@@ -137,7 +137,7 @@ code (`src/ui`).  Nothing is drawn by hand per menu:
 **The world editor** (2.5, G5 – docs/EDITOR.md 5.9 "As built (G5, 2.5.0)") is offered and used in the apps as in
 the browser: a tap on the 3D view offers "Edit"; the editor's layer takes fingers (two fingers pinch, move and twist),
 the wheel and – since 2.5 – the right and the middle mouse button (`OverlayPointer::button`).  Files go through the
-system (`src/platform/sdl/sdl_files.cpp`): choosing – SDL's open dialog, on Android the documents' picker (a
+system (`external/progressive-engine/src/platform/sdl/sdl_files.cpp`): choosing – SDL's open dialog, on Android the documents' picker (a
 `content://` address, its name from the ContentResolver); saving – the desktop's save dialog in Downloads (no dialog
 possible: into Downloads), Android 10+ straight into `Download/DriveSim` (MediaStore; before 10: "save as");
 sharing (Android) – the share sheet with the saved file.  `FS_SAVE_DIR` still writes into a folder without asking.
@@ -164,7 +164,7 @@ Not yet:
   no curl.exe needed), Java's HttpURLConnection on Android – asked on up to four threads of its own: the
   picture goes on while a region's tiles download.  The WebSocket (playing together, `wss://` to the
   official server) works on every platform since 2.4 – each with the system's TLS
-  (`src/platform/native/netstream.h`); `--net-check[=URL]` checks both (HTTPS and `wss://`) and ends.
+  (`external/progressive-engine/src/platform/native/netstream.h`); `--net-check[=URL]` checks both (HTTPS and `wss://`) and ends.
 * No region is guessed from the IP address (the first start in the browser does that).
 * Pointer lock, fullscreen, vibration, tilt steering, geolocation: not wired.
 * The compressor is a simple one (no make-up gain); oscillators are not band-limited.
@@ -276,7 +276,7 @@ development key, not a release key for a store.
 site's files (`web/`) and the fonts are the APK's assets, read through SDL (`SDL_LoadFile`: a
 relative path is an asset there); localStorage is kept in the app's own folder; the map comes
 over the network (drivesim.org's, else the 1.7.7 site's – see "Running"; Java's `HttpURLConnection` through JNI –
-`src/platform/sdl/android_net.cpp`), so the first drive needs the internet and waits for the map.
+`external/progressive-engine/src/platform/sdl/android_net.cpp`), so the first drive needs the internet and waits for the map.
 The game starts straight into a free drive, with the touch controls; the window is laid out in
 CSS pixels of the display's scale, as a phone's browser does.  stdout and stderr go to logcat
 (tag `fahrsim`), and a crash says its signal there before Android's tombstone.
