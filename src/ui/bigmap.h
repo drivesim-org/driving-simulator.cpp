@@ -31,7 +31,6 @@
 #include "game/address.h"
 #include "game/gpx.h"
 #include "game/gpstracker.h"
-#include "game/history.h"
 #include "game/routeplanner.h"
 #include "game/spawnplace.h"
 #include "game/tour.h"
@@ -666,7 +665,10 @@ class BigMap {
   std::string lastScaleBarW;
   std::string lastNavFabKey;
   std::string lastNavSpeedoKey;
-  std::vector<FavouriteRecord> cachedFavs;
+  struct CachedFav {
+    double x = 0.0, z = 0.0;
+  };
+  std::vector<CachedFav> cachedFavs;
   bool cachedFavsValid = false;
   void markMapGesture(double holdMs = 150.0);
   void invalidateMapSnap() { mapSnapValid = false; }

@@ -3109,7 +3109,8 @@ void BigMap::draw() {
 
   // the favourite places: gold stars (always upright in screen space; cached to avoid localStorage JSON parse every frame)
   if (!cachedFavsValid) {
-    cachedFavs = loadFavourites();
+    cachedFavs.clear();
+    for (const FavouriteRecord& f : loadFavourites()) cachedFavs.push_back({f.x, f.z});
     cachedFavsValid = true;
   }
   if (!cachedFavs.empty()) {
@@ -3117,7 +3118,7 @@ void BigMap::draw() {
     g.textAlign("center");
     g.textBaseline("middle");
     g.font("700 18px system-ui, sans-serif");
-    for (const FavouriteRecord& fav : cachedFavs) {
+    for (const CachedFav& fav : cachedFavs) {
       const auto [fx, fy] = proj(fav.x, fav.z);
       if (fx < -12 || fy < -12 || fx > W + 12 || fy > H + 12) continue;
       g.lineWidth(3);
