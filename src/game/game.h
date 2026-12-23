@@ -653,12 +653,14 @@ class Game {
   void setCountUniqueStreets(bool on);
   void markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known) const;
   ZoneRoadStats analyzeZoneRoadsForMap(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport);
+  ZoneCoverageOverlay zoneCoverageOverlayForMap(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport);
   Task<std::optional<SavedPlan>> planMultiDayForMap(MultiDayRequest req, std::function<void(double share)> progress = nullptr);
   Task<std::optional<SavedPlan>> recalculatePlanForMap(
       const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
       const std::vector<double>& actualTrack, std::function<void(double share)> progress = nullptr);
   Task<std::optional<HomeRouteResult>> planHomeRouteForMap(HomeRouteRequest req);
   void startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self);
+  void startGpsTrackIn3d(const GpsTrackRecord& rec, bool self);
 
   // ---- game.cpp ----
   // 2.4 (lane r): the reality view – real photographs of where the car is (ui/reality.h; game_reality.cpp)

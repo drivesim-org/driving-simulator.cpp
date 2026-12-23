@@ -56,6 +56,15 @@ struct GpsTrackerConfig {
   bool followOnMap = true;
   /** Count live GPS movement toward unique-street coverage (false = navigate without spending unique streets). */
   bool countForUnique = true;
+  /** 3.0.5: Auto-pause moving timer when speed stays below `autoPauseSpeedKmh` (stops/traffic lights). */
+  bool autoPause = true;
+  double autoPauseSpeedKmh = 2.0;
+  /** 3.0.5: Keep display awake during live GPS navigation (Android FLAG_KEEP_SCREEN_ON / Web WakeLock). */
+  bool keepScreenOn = true;
+  /** 3.0.5: Total outing time budget in seconds including return home (0 = disabled). */
+  double tripTimeBudgetSec = 0.0;
+  /** 3.0.5: Safety margin before time budget deadline when return-home alert triggers (seconds). */
+  double returnBufferSec = 600.0;
 };
 
 /** One recorded real-world GPS + IMU session. */
@@ -104,6 +113,16 @@ struct LiveNavState {
   double progressPct = 0;
   double etaSec = 0;
   double elapsedSec = 0;
+  /** 3.0.5: Moving time excluding auto-paused stops, and current auto-pause flag. */
+  double movingSec = 0;
+  bool autoPaused = false;
+  /** 3.0.5: Live return-home time budget monitor (full trip including return home). */
+  bool hasHomeTarget = false;
+  double homeDistEstM = 0;
+  double etaHomeSec = 0;
+  double timeBudgetSec = 0;
+  double timeBudgetLeftSec = 0;
+  bool returnHomeAlert = false;
   double offRouteM = 0;
   bool offRoute = false;
   /** "none" | "straight" | "slight_left" | "left" | "sharp_left" | "slight_right" | "right" | "sharp_right" | "u_turn" | "arrive" */
@@ -172,6 +191,15 @@ class RealWorldNavigator {
   /** Enable or pause counting further movement toward unique-street coverage without interrupting navigation. */
   void setCountingUnique(bool count);
 
+  /** 3.0.5: Retroactively uncount the last `seconds` of recorded GPS points (rebuilds counted/uncounted trails). */
+  int uncountLastSeconds(double seconds);
+
+  /** 3.0.5: Configure Home coordinates and nominal cruise speed for return-home time budget alerts. */
+  void setHomeTarget(bool hasHome, double homeX, double homeZ, double cruiseSpeedKmh = 0.0);
+
+  /** 3.0.5: Configure total outing time budget (including return home) and warning buffer in seconds. */
+  void setTripTimeBudget(double budgetSec, double bufferSec = 600.0);
+
   /** Swap the guided route polyline mid-trip (e.g. after dynamic recalculation) without interrupting recording. */
   void updateActiveRoute(const std::vector<double>& routeLine, const std::string& planId = "", int dayIndex = -1);
 
@@ -198,6 +226,12 @@ class RealWorldNavigator {
   /** Build a GPX 1.1 document from any recorded track (including high-rate IMU telemetry). */
   static GpxDocument toGpx(const GpsTrackRecord& rec);
 
+  /** 3.0.5: Import an external GPX track (Strava/Komoot/OsmAnd) as a counted GpsTrackRecord for unique coverage. */
+  static std::optional<GpsTrackRecord> fromGpx(
+      const GpxDocument& doc,
+      const std::string& fallbackTitle = "Imported Track",
+      const std::string& fallbackTransport = "bicycle");
+
   /** Great-circle haversine distance in metres between two WGS84 coordinates. */
   static double haversineM(double lat1, double lon1, double lat2, double lon2);
 
@@ -211,6 +245,8 @@ class RealWorldNavigator {
   void onGeoError(const plat::GeoError& err);
   void onImuSample(const plat::ImuSample& s);
   void updateGuidance();
+  void updateTimeBudgetAlert();
+  void rebuildSplitWorldLines();
   void requestPollOnce();
 
   GpsTrackerConfig cfg_;
@@ -235,6 +271,12 @@ class RealWorldNavigator {
   double lastSpokenDistBucket_ = -1;
   std::string lastSpokenTurn_;
   bool arrivedSpoken_ = false;
+  double lowSpeedSec_ = 0;
+  bool hasHomeTarget_ = false;
+  double homeX_ = 0;
+  double homeZ_ = 0;
+  double customCruiseKmh_ = 0;
+  double lastReturnAlertSpokenMs_ = 0;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

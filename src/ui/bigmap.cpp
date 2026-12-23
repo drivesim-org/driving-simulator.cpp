@@ -602,11 +602,24 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     else pointers.emplace_back(e.pointerId, Pointer{e.clientX, e.clientY});
     if (pointers.size() == 1) {
       moved = 0;
-      exportDrag = (exportMode && !exporting) ? hitExportHandle(e.clientX, e.clientY) : 0;
-      zoneDrag = zoneSelectMode ? hitZoneHandle(e.clientX, e.clientY) : 0;
+      if (zoneDrawMode) {
+        const dom::Rect r = c.getBoundingClientRect();
+        const double wx = cx + (e.clientX - r.left - r.width / 2.0) / scale;
+        const double wz = cz + (e.clientY - r.top - r.height / 2.0) / scale;
+        lassoPoints.clear();
+        lassoPoints.push_back(wx);
+        lassoPoints.push_back(wz);
+        lassoDrawing = true;
+        exportDrag = 0;
+        zoneDrag = 0;
+      } else {
+        exportDrag = (exportMode && !exporting) ? hitExportHandle(e.clientX, e.clientY) : 0;
+        zoneDrag = zoneSelectMode ? hitZoneHandle(e.clientX, e.clientY) : 0;
+      }
     } else {
       exportDrag = 0;
       zoneDrag = 0;
+      lassoDrawing = false;
     }
     pinch = 0;
   });
@@ -619,7 +632,16 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     p->y = e.clientY;
     if (pointers.size() == 1) {
       moved += std::abs(dx) + std::abs(dy);
-      if (zoneSelectMode && zoneDrag != 0) {
+      if (zoneDrawMode && lassoDrawing) {
+        const dom::Rect r = canvas.el().getBoundingClientRect();
+        const double wx = cx + (e.clientX - r.left - r.width / 2.0) / scale;
+        const double wz = cz + (e.clientY - r.top - r.height / 2.0) / scale;
+        if (lassoPoints.size() < 2 ||
+            std::hypot(wx - lassoPoints[lassoPoints.size() - 2], wz - lassoPoints.back()) >= (10.0 / std::max(0.01, scale))) {
+          lassoPoints.push_back(wx);
+          lassoPoints.push_back(wz);
+        }
+      } else if (zoneSelectMode && zoneDrag != 0) {
         const double wx = dx / scale;
         const double wz = dy / scale;
         if (zoneSpec.kind == "circle") {
@@ -696,10 +718,16 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     pinch = 0;
     const bool wasExportDrag = exportDrag != 0;
     const bool wasZoneDrag = zoneDrag != 0;
+    const bool wasLasso = lassoDrawing;
     exportDrag = 0;
     zoneDrag = 0;
+    lassoDrawing = false;
+    if (zoneDrawMode && wasLasso && e.type == "pointerup" && lassoPoints.size() >= 6) {
+      finishLassoZone();
+      return;
+    }
     // a tap (not a drag): choose that place (a fingertip wobbles a little more than a mouse)
-    if (!wasExportDrag && !wasZoneDrag && !exportMode && !zoneSelectMode && pointers.empty() && moved < (e.pointerType == "mouse" ? 8 : 16) && e.type == "pointerup") choose(e.clientX, e.clientY);
+    if (!wasExportDrag && !wasZoneDrag && !wasLasso && !exportMode && !zoneSelectMode && !zoneDrawMode && pointers.empty() && moved < (e.pointerType == "mouse" ? 8 : 16) && e.type == "pointerup") choose(e.clientX, e.clientY);
   };
   c.on("pointerup", up);
   c.on("pointercancel", up);
@@ -917,6 +945,43 @@ void BigMap::fillPlan() {
       spdLbl.append(el("span", "", t("planSpeed.ebikeShort")), spdIn, el("span", "", "km/h"));
       spdRow.append(spdChips, spdLbl);
       body.append(spdRow);
+    }
+    // 3.0.5: Ride ambience profile (Normal / Chill farm tracks) + Elevation preference + one-tap 2.5h Chill E-Bike preset
+    {
+      El profRow = el("div", "bm-tour-presets");
+      for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 2>{
+               {{"normal", "planProfile.normal"}, {"chill", "planProfile.chill"}}}) {
+        const std::string pm = pId;
+        const bool on = (plannerCfg.rideProfile == pm) || (pm == "chill" && plannerCfg.rideProfile == "chillFirst");
+        El ch = el("button", on ? "bm-chip on" : "bm-chip", t(pKey));
+        ch.type("button");
+        ch.onclick([this, pm] {
+          plannerCfg.rideProfile = pm;
+          savePlannerSettings(plannerCfg);
+          fillPlan();
+        });
+        profRow.append(ch);
+      }
+      El chillPreset = el("button", "bm-chip bm-chill-preset-btn", "🌿 " + t("planProfile.chill25Preset"));
+      chillPreset.type("button");
+      chillPreset.onclick([this] { applyChill25Preset(); });
+      profRow.append(chillPreset);
+      body.append(profRow);
+
+      El hillRow = el("div", "bm-tour-presets");
+      for (const auto& [hId, hKey] : std::array<std::pair<const char*, const char*>, 3>{
+               {{"any", "planHill.any"}, {"flat", "planHill.flat"}, {"hilly", "planHill.hilly"}}}) {
+        const std::string hm = hId;
+        El ch = el("button", plannerCfg.hillMode == hm ? "bm-chip on" : "bm-chip", t(hKey));
+        ch.type("button");
+        ch.onclick([this, hm] {
+          plannerCfg.hillMode = hm;
+          savePlannerSettings(plannerCfg);
+          fillPlan();
+        });
+        hillRow.append(ch);
+      }
+      body.append(hillRow);
     }
   }
   if (!planStatusMsg.empty()) body.append(el("small", "bm-result", planStatusMsg));
@@ -1234,6 +1299,19 @@ void BigMap::fillPlan() {
     } else {
       statusBox.append(el("small", "bm-result", t("tourResult", {{"km", f(tp.metres)}, {"fresh", f(tp.fresh)}, {"again", f(tp.again)}})));
     }
+    if (host.estimateRouteElev && tour->line.size() >= 4) {
+      const std::vector<double> dline(tour->line.begin(), tour->line.end());
+      const ElevationBatteryStats eb = host.estimateRouteElev(
+          dline, plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh, plannerCfg.ebikeBatteryWh);
+      if (eb.climbM > 1.0 || plannerCfg.transport == "ebike") {
+        std::string extra = "⛰ +" + toFixed(eb.climbM, 0) + " m / −" + toFixed(eb.descentM, 0) + " m";
+        if (eb.maxGradePct > 0.5) extra += " (max " + toFixed(eb.maxGradePct, 0) + "%)";
+        if (plannerCfg.transport == "ebike" && eb.batteryWh > 1.0) {
+          extra += " · 🔋 ~" + toFixed(eb.batteryWh, 0) + " Wh (" + toFixed(eb.batteryPct, 0) + "%)";
+        }
+        statusBox.append(el("small", "bm-result", extra));
+      }
+    }
   } else if (!tourNote.empty()) statusBox.append(el("small", "bm-result", tourNote));
   // Put distance presets, Plan button and result/progress FIRST so they are immediately reachable on landscape phones;
   // fold the optional road filters into a collapsible details block on compact screens.
@@ -1448,6 +1526,9 @@ void BigMap::close() {
   exporting = false;
   exportDrag = 0;
   zoneSelectMode = false;
+  zoneDrawMode = false;
+  lassoDrawing = false;
+  lassoPoints.clear();
   zoneDrag = 0;
   mapPickPurpose.clear();
   setRainLocked(false);
@@ -1546,6 +1627,20 @@ void BigMap::choose(double px, double py) {
       zoneStartSpot = picked;
       planTab = "zone";
       planBox.hidden(false);
+      fillPlan();
+      redraw();
+      return;
+    }
+    if (purpose == "addAvoidArea") {
+      AvoidSpot sp;
+      sp.x = picked.x;
+      sp.z = picked.z;
+      sp.radiusM = 65.0;
+      sp.name = !picked.name.empty() ? picked.name : t("avoid.defaultName");
+      plannerCfg.avoidAreas.push_back(std::move(sp));
+      savePlannerSettings(plannerCfg);
+      planBox.hidden(false);
+      planStatusMsg = t("avoid.addedOk", {{"name", plannerCfg.avoidAreas.back().name}});
       fillPlan();
       redraw();
       return;

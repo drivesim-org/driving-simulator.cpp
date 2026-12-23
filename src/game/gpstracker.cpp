@@ -113,6 +113,7 @@ double RealWorldNavigator::bearingDeg(double lat1, double lon1, double lat2, dou
 
 RealWorldNavigator::~RealWorldNavigator() {
   *alive_ = false;
+  if (state_.active) plat::setKeepScreenOn(false);
   stopSensors();
 }
 
@@ -139,11 +140,16 @@ bool RealWorldNavigator::start(
   lastSpokenDistBucket_ = -1;
   lastSpokenTurn_.clear();
   arrivedSpoken_ = false;
+  lowSpeedSec_ = 0;
+  lastReturnAlertSpokenMs_ = 0;
 
   state_ = LiveNavState{};
   state_.active = true;
   state_.recording = true;
   state_.countingUnique = cfg_.countForUnique;
+  state_.hasHomeTarget = hasHomeTarget_;
+  state_.timeBudgetSec = std::max(0.0, cfg_.tripTimeBudgetSec);
+  state_.timeBudgetLeftSec = state_.timeBudgetSec;
   state_.planId = planId;
   state_.dayIndex = dayIndex;
   state_.transport = transport.empty() ? "car" : transport;
@@ -158,6 +164,7 @@ bool RealWorldNavigator::start(
   rec_.countForUnique = cfg_.countForUnique;
 
   updateActiveRoute(routeLine, planId, dayIndex);
+  if (cfg_.keepScreenOn) plat::setKeepScreenOn(true);
   startSensors();
   if (cb_.onUpdate) cb_.onUpdate(state_);
   return true;
@@ -166,11 +173,14 @@ bool RealWorldNavigator::start(
 std::optional<GpsTrackRecord> RealWorldNavigator::stop(bool save) {
   if (!state_.active) return std::nullopt;
   stopSensors();
+  plat::setKeepScreenOn(false);
   state_.active = false;
   state_.recording = false;
+  state_.autoPaused = false;
+  state_.returnHomeAlert = false;
 
   rec_.endIso = nowIsoUtc();
-  rec_.durationSec = state_.elapsedSec;
+  rec_.durationSec = (cfg_.autoPause && state_.movingSec > 1.0) ? state_.movingSec : state_.elapsedSec;
   rec_.distanceM = state_.distanceDoneM;
   rec_.avgSpeedMs = (rec_.durationSec > 1.0) ? (rec_.distanceM / rec_.durationSec) : 0.0;
   bool anyCounted = false;
@@ -201,13 +211,126 @@ void RealWorldNavigator::applyConfig(const GpsTrackerConfig& config) {
        cfg_.logImu != config.logImu ||
        cfg_.imuRateHz != config.imuRateHz);
   const bool prevCount = cfg_.countForUnique;
+  const bool prevWake = cfg_.keepScreenOn;
   cfg_ = config;
+  state_.timeBudgetSec = std::max(0.0, cfg_.tripTimeBudgetSec);
   if (state_.active && prevCount != cfg_.countForUnique) {
     setCountingUnique(cfg_.countForUnique);
   }
+  if (state_.active && prevWake != cfg_.keepScreenOn) {
+    plat::setKeepScreenOn(cfg_.keepScreenOn);
+  }
+  if (state_.active) updateTimeBudgetAlert();
   if (needRestart) {
     stopSensors();
     startSensors();
+  }
+}
+
+int RealWorldNavigator::uncountLastSeconds(double seconds) {
+  if (seconds <= 0.0 || rec_.points.empty()) return 0;
+  const double latestMs = rec_.points.back().timeMs > 0.0 ? rec_.points.back().timeMs : plat::dateMs();
+  const double cutoffMs = latestMs - seconds * 1000.0;
+  int uncounted = 0;
+  for (ptrdiff_t i = static_cast<ptrdiff_t>(rec_.points.size()) - 1; i >= 0; --i) {
+    GpxTrackPoint& pt = rec_.points[static_cast<size_t>(i)];
+    const double t = pt.timeMs > 0.0 ? pt.timeMs : latestMs;
+    if (t < cutoffMs) break;
+    if (pt.counted) {
+      pt.counted = false;
+      ++uncounted;
+    }
+  }
+  if (uncounted > 0) {
+    rebuildSplitWorldLines();
+    if (cb_.onUpdate) cb_.onUpdate(state_);
+  }
+  return uncounted;
+}
+
+void RealWorldNavigator::rebuildSplitWorldLines() {
+  countedWorldLine_.clear();
+  uncountedWorldLine_.clear();
+  if (!cb_.worldFromLatLon) return;
+  const double qnan = std::numeric_limits<double>::quiet_NaN();
+  bool prevCountedValid = false;
+  bool prevUncountedValid = false;
+  for (const GpxTrackPoint& pt : rec_.points) {
+    const auto [wx, wz] = cb_.worldFromLatLon(pt.lat, pt.lon);
+    if (pt.counted) {
+      if (prevUncountedValid) {
+        uncountedWorldLine_.push_back(qnan);
+        uncountedWorldLine_.push_back(qnan);
+        prevUncountedValid = false;
+      }
+      if (countedWorldLine_.size() < 2 || !std::isfinite(countedWorldLine_.back()) ||
+          std::hypot(wx - countedWorldLine_[countedWorldLine_.size() - 2], wz - countedWorldLine_.back()) >= 0.5) {
+        countedWorldLine_.push_back(wx);
+        countedWorldLine_.push_back(wz);
+      }
+      prevCountedValid = true;
+    } else {
+      if (prevCountedValid) {
+        countedWorldLine_.push_back(qnan);
+        countedWorldLine_.push_back(qnan);
+        prevCountedValid = false;
+      }
+      if (uncountedWorldLine_.size() < 2 || !std::isfinite(uncountedWorldLine_.back()) ||
+          std::hypot(wx - uncountedWorldLine_[uncountedWorldLine_.size() - 2], wz - uncountedWorldLine_.back()) >= 0.5) {
+        uncountedWorldLine_.push_back(wx);
+        uncountedWorldLine_.push_back(wz);
+      }
+      prevUncountedValid = true;
+    }
+  }
+}
+
+void RealWorldNavigator::setHomeTarget(bool hasHome, double homeX, double homeZ, double cruiseSpeedKmh) {
+  hasHomeTarget_ = hasHome;
+  homeX_ = homeX;
+  homeZ_ = homeZ;
+  if (cruiseSpeedKmh >= 2.0) customCruiseKmh_ = cruiseSpeedKmh;
+  state_.hasHomeTarget = hasHome;
+  if (state_.active) updateTimeBudgetAlert();
+}
+
+void RealWorldNavigator::setTripTimeBudget(double budgetSec, double bufferSec) {
+  cfg_.tripTimeBudgetSec = std::max(0.0, budgetSec);
+  cfg_.returnBufferSec = std::clamp(bufferSec, 60.0, 3600.0);
+  state_.timeBudgetSec = cfg_.tripTimeBudgetSec;
+  if (state_.active) updateTimeBudgetAlert();
+}
+
+void RealWorldNavigator::updateTimeBudgetAlert() {
+  state_.hasHomeTarget = hasHomeTarget_;
+  state_.timeBudgetSec = std::max(0.0, cfg_.tripTimeBudgetSec);
+  if (state_.timeBudgetSec > 0.0) {
+    state_.timeBudgetLeftSec = state_.timeBudgetSec - state_.elapsedSec;
+  } else {
+    state_.timeBudgetLeftSec = 0.0;
+  }
+  if (hasHomeTarget_ && state_.hasFix) {
+    // Real road network detour factor (~1.28x straight-line) + 0.90 junction cadence factor
+    const double straightM = std::hypot(state_.x - homeX_, state_.z - homeZ_);
+    state_.homeDistEstM = straightM * 1.28;
+    const double nomSpeed = (customCruiseKmh_ >= 2.0) ? (customCruiseKmh_ / 3.6) : transportSpeedMs(state_.transport);
+    const double effReturnSpeed = std::max(1.0, nomSpeed * 0.90);
+    state_.etaHomeSec = state_.homeDistEstM / effReturnSpeed;
+  } else {
+    state_.homeDistEstM = 0.0;
+    state_.etaHomeSec = 0.0;
+  }
+  const bool shouldAlert =
+      state_.active && state_.hasFix && hasHomeTarget_ && state_.timeBudgetSec > 60.0 &&
+      state_.homeDistEstM > 120.0 &&
+      (state_.timeBudgetLeftSec - state_.etaHomeSec) <= std::max(60.0, cfg_.returnBufferSec);
+  state_.returnHomeAlert = shouldAlert;
+  if (shouldAlert && cfg_.voiceGuidance && cb_.onSpeak) {
+    const double nowMs = plat::dateMs();
+    if (lastReturnAlertSpokenMs_ <= 0.0 || (nowMs - lastReturnAlertSpokenMs_) >= 180000.0) {
+      lastReturnAlertSpokenMs_ = nowMs;
+      cb_.onSpeak("return_home", state_.etaHomeSec);
+    }
   }
 }
 
@@ -353,6 +476,19 @@ void RealWorldNavigator::step(double dt) {
   if (!state_.active) return;
   const double cdt = std::clamp(dt, 0.0, 1.0);
   state_.elapsedSec += cdt;
+  if (cfg_.autoPause && state_.hasFix) {
+    if (state_.speedKmh < std::max(0.5, cfg_.autoPauseSpeedKmh)) {
+      lowSpeedSec_ += cdt;
+      if (lowSpeedSec_ >= 4.0) state_.autoPaused = true;
+    } else {
+      lowSpeedSec_ = 0.0;
+      state_.autoPaused = false;
+    }
+  } else {
+    state_.autoPaused = false;
+  }
+  if (!state_.autoPaused) state_.movingSec += cdt;
+  updateTimeBudgetAlert();
 
   // Fallback polling when watchPosition is unavailable
   if (geoWatchId_ <= 0) {
@@ -426,6 +562,14 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   state_.accuracyM = c.accuracy;
   state_.speedMs = speedMs;
   state_.speedKmh = speedMs * 3.6;
+  if (cfg_.autoPause) {
+    if (state_.speedKmh >= std::max(0.5, cfg_.autoPauseSpeedKmh) || stepM >= 3.0) {
+      lowSpeedSec_ = 0.0;
+      state_.autoPaused = false;
+    }
+  } else {
+    state_.autoPaused = false;
+  }
   state_.headingDeg = headingDeg;
   state_.hasHeading = hasHeading;
   if (speedMs > rec_.maxSpeedMs && speedMs < 120.0) rec_.maxSpeedMs = speedMs;
@@ -484,6 +628,7 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   state_.gpsPointsLogged = static_cast<int>(rec_.points.size());
 
   updateGuidance();
+  updateTimeBudgetAlert();
   if (cb_.onUpdate) cb_.onUpdate(state_);
 }
 
@@ -654,12 +799,73 @@ std::optional<GpsTrackRecord> RealWorldNavigator::currentRecordSnapshot() const 
   return lastFinished_;
 }
 
+std::optional<GpsTrackRecord> RealWorldNavigator::fromGpx(
+    const GpxDocument& doc,
+    const std::string& fallbackTitle,
+    const std::string& fallbackTransport) {
+  std::vector<GpxTrackPoint> pts;
+  std::vector<plat::ImuSample> imu;
+  std::string trkName = !doc.name.empty() ? doc.name : fallbackTitle;
+  std::string trkType = fallbackTransport.empty() ? "bicycle" : fallbackTransport;
+  for (const GpxTrack& t : doc.tracks) {
+    if (trkName.empty() && !t.name.empty()) trkName = t.name;
+    if (!t.type.empty()) trkType = t.type;
+    for (const GpxTrackPoint& p : t.points) {
+      GpxTrackPoint copy = p;
+      copy.counted = true;
+      pts.push_back(copy);
+    }
+    for (const plat::ImuSample& s : t.imuLog) {
+      if (imu.size() < kMaxStoredImuSamples) imu.push_back(s);
+    }
+  }
+  if (pts.size() < 2 && doc.waypoints.size() >= 2) {
+    for (const GpxWaypoint& w : doc.waypoints) {
+      GpxTrackPoint p;
+      p.lat = w.lat;
+      p.lon = w.lon;
+      p.ele = w.ele;
+      p.hasEle = w.hasEle;
+      p.counted = true;
+      pts.push_back(p);
+    }
+  }
+  if (pts.size() < 2) return std::nullopt;
+
+  GpsTrackRecord rec;
+  rec.id = makeTrackId();
+  rec.title = trkName.empty() ? "Imported Track" : trkName;
+  rec.startIso = nowIsoUtc();
+  rec.endIso = rec.startIso;
+  rec.transport = trkType;
+  rec.countForUnique = true;
+  double dist = 0.0;
+  double maxSpd = 0.0;
+  for (size_t i = 1; i < pts.size(); ++i) {
+    const double d = haversineM(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+    if (std::isfinite(d) && d < 5000.0) dist += d;
+    if (pts[i].hasSpeed && pts[i].speedMs > maxSpd && pts[i].speedMs < 120.0) maxSpd = pts[i].speedMs;
+  }
+  rec.distanceM = dist;
+  if (pts.front().timeMs > 0 && pts.back().timeMs > pts.front().timeMs) {
+    rec.durationSec = (pts.back().timeMs - pts.front().timeMs) * 0.001;
+  } else {
+    rec.durationSec = dist / std::max(1.0, transportSpeedMs(trkType));
+  }
+  rec.maxSpeedMs = maxSpd;
+  rec.avgSpeedMs = rec.durationSec > 1.0 ? (dist / rec.durationSec) : 0.0;
+  rec.points = std::move(pts);
+  rec.totalImuSamples = static_cast<int>(imu.size());
+  rec.imuLog = std::move(imu);
+  return rec;
+}
+
 GpxDocument RealWorldNavigator::toGpx(const GpsTrackRecord& rec) {
   GpxDocument doc;
   doc.name = rec.title.empty() ? "DriveSim GPS Track" : rec.title;
   char desc[160];
   std::snprintf(desc, sizeof(desc),
-                "DriveSim 3.0.4 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
+                "DriveSim 3.0.5 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
                 rec.transport.c_str(), rec.distanceM * 0.001,
                 static_cast<int>(rec.points.size()),
                 std::max(rec.totalImuSamples, static_cast<int>(rec.imuLog.size())));
@@ -713,6 +919,11 @@ GpsTrackerConfig loadGpsConfig() {
   cfg.syncToAccount = jbool(j, "syncToAccount", cfg.syncToAccount);
   cfg.followOnMap = jbool(j, "followOnMap", cfg.followOnMap);
   cfg.countForUnique = jbool(j, "countForUnique", cfg.countForUnique);
+  cfg.autoPause = jbool(j, "autoPause", cfg.autoPause);
+  cfg.autoPauseSpeedKmh = std::clamp(jnum(j, "autoPauseSpeedKmh", cfg.autoPauseSpeedKmh), 0.5, 10.0);
+  cfg.keepScreenOn = jbool(j, "keepScreenOn", cfg.keepScreenOn);
+  cfg.tripTimeBudgetSec = std::clamp(jnum(j, "tripTimeBudgetSec", cfg.tripTimeBudgetSec), 0.0, 86400.0);
+  cfg.returnBufferSec = std::clamp(jnum(j, "returnBufferSec", cfg.returnBufferSec), 60.0, 3600.0);
   return cfg;
 }
 
@@ -729,6 +940,11 @@ void saveGpsConfig(const GpsTrackerConfig& cfg) {
   j.set("syncToAccount", cfg.syncToAccount);
   j.set("followOnMap", cfg.followOnMap);
   j.set("countForUnique", cfg.countForUnique);
+  j.set("autoPause", cfg.autoPause);
+  j.set("autoPauseSpeedKmh", cfg.autoPauseSpeedKmh);
+  j.set("keepScreenOn", cfg.keepScreenOn);
+  j.set("tripTimeBudgetSec", cfg.tripTimeBudgetSec);
+  j.set("returnBufferSec", cfg.returnBufferSec);
   plat::localStorage().setItem(GPS_CONFIG_KEY, j.stringify());
 }
 

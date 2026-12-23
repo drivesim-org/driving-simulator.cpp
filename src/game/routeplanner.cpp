@@ -13,6 +13,9 @@
 #include "core/date.h"
 #include "core/geom.h"
 #include "core/js.h"
+#include "game/gpstracker.h"
+#include "game/history.h"
+#include "game/tourlog.h"
 #include "platform/plat.h"
 #include "world/lanes.h"
 #include "world/xsection.h"
@@ -658,6 +661,109 @@ void finalizePolygonZone(PlanZone& z) {
   z.radiusM = std::max(250.0, 0.5 * std::hypot(maxX - minX, maxZ - minZ));
 }
 
+namespace {
+
+double ptSegDist(double px, double pz, double ax, double az, double bx, double bz) {
+  const double dx = bx - ax, dz = bz - az;
+  const double l2 = dx * dx + dz * dz;
+  if (l2 < 1e-9) return std::hypot(px - ax, pz - az);
+  const double t = std::clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0.0, 1.0);
+  return std::hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+
+void dpSimplifyRec(const std::vector<double>& pts, size_t a, size_t b, double tol, std::vector<uint8_t>& keep) {
+  if (b <= a + 1) return;
+  const double ax = pts[a * 2], az = pts[a * 2 + 1];
+  const double bx = pts[b * 2], bz = pts[b * 2 + 1];
+  double maxD = -1.0;
+  size_t idx = a;
+  for (size_t i = a + 1; i < b; ++i) {
+    const double d = ptSegDist(pts[i * 2], pts[i * 2 + 1], ax, az, bx, bz);
+    if (d > maxD) {
+      maxD = d;
+      idx = i;
+    }
+  }
+  if (maxD > tol && idx > a && idx < b) {
+    keep[idx] = 1;
+    dpSimplifyRec(pts, a, idx, tol, keep);
+    dpSimplifyRec(pts, idx, b, tol, keep);
+  }
+}
+
+bool edgeInAvoid(const RouteGraph& g, size_t e, const std::vector<AvoidSpot>* avoidAreas) {
+  if (!avoidAreas || avoidAreas->empty()) return false;
+  const size_t w0 = e * 2;
+  const size_t w = (w0 < g.len.size() && g.len[w0] > 0) ? w0 : (w0 + 1);
+  if (w >= g.x0.size() || w >= g.x1.size() || g.len[w] <= 0) return false;
+  const double ax = static_cast<double>(g.x0[w]);
+  const double az = static_cast<double>(g.z0[w]);
+  const double bx = static_cast<double>(g.x1[w]);
+  const double bz = static_cast<double>(g.z1[w]);
+  const double dx = bx - ax, dz = bz - az;
+  const double l2 = dx * dx + dz * dz;
+  for (const AvoidSpot& sp : *avoidAreas) {
+    const double r = std::max(15.0, sp.radiusM);
+    double cx = ax, cz = az;
+    if (l2 > 1e-6) {
+      const double t = std::clamp(((sp.x - ax) * dx + (sp.z - az) * dz) / l2, 0.0, 1.0);
+      cx = ax + t * dx;
+      cz = az + t * dz;
+    }
+    const double ex = sp.x - cx, ez = sp.z - cz;
+    if (ex * ex + ez * ez <= r * r) return true;
+  }
+  return false;
+}
+
+bool sampleEdgeHeights(const RouteGraph& g, const Edge* we, size_t w, const FarGround* farGround, double& h0, double& h1) {
+  if (we && we->pl.pts.size() >= 6) {
+    const size_t n = we->pl.pts.size() / 3;
+    const double yA = static_cast<double>(we->pl.pts[1]);
+    const double yB = static_cast<double>(we->pl.pts[(n - 1) * 3 + 1]);
+    if (std::isfinite(yA) && std::isfinite(yB)) {
+      if ((w & 1) == 0) {
+        h0 = yA;
+        h1 = yB;
+      } else {
+        h0 = yB;
+        h1 = yA;
+      }
+      return true;
+    }
+  }
+  if (farGround && w < g.x0.size() && w < g.x1.size()) {
+    const double y0 = farHeight(*farGround, static_cast<double>(g.x0[w]), static_cast<double>(g.z0[w]));
+    const double y1 = farHeight(*farGround, static_cast<double>(g.x1[w]), static_cast<double>(g.z1[w]));
+    if (std::isfinite(y0) && std::isfinite(y1)) {
+      h0 = y0;
+      h1 = y1;
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+std::vector<double> simplifyPolygonRing(const std::vector<double>& ring, double toleranceM) {
+  const size_t n = ring.size() / 2;
+  if (n <= 4) return ring;
+  std::vector<uint8_t> keep(n, 0);
+  keep[0] = 1;
+  keep[n - 1] = 1;
+  dpSimplifyRec(ring, 0, n - 1, std::max(1.0, toleranceM), keep);
+  std::vector<double> out;
+  out.reserve(ring.size());
+  for (size_t i = 0; i < n; ++i) {
+    if (keep[i]) {
+      out.push_back(ring[i * 2]);
+      out.push_back(ring[i * 2 + 1]);
+    }
+  }
+  return out.size() >= 6 ? out : ring;
+}
+
 PlanZone buildOfflineCityBoundary(const PlaceJson& target, const std::vector<PlaceJson>& allPlaces) {
   PlanZone z;
   z.kind = "polygon";
@@ -1007,6 +1113,120 @@ ZoneRoadStats analyzeZoneRoads(
   return st;
 }
 
+ZoneCoverageOverlay buildZoneCoverageOverlay(
+    const RouteGraph& g,
+    const World* world,
+    const PlanZone& zone,
+    const ZoneFilters& filters,
+    const TransportMode& transport,
+    const std::vector<uint8_t>* knownEdges) {
+  ZoneCoverageOverlay ov;
+  if (!zone.valid()) return ov;
+  const size_t numEdges = static_cast<size_t>(g.n) >> 1;
+  for (size_t e = 0; e < numEdges; ++e) {
+    double mx = 0, mz = 0;
+    if (!edgeMidpoint(g, e, mx, mz)) continue;
+    if (!zoneContains(zone, mx, mz)) continue;
+    const size_t w0 = e * 2, w1 = w0 + 1;
+    const bool ok = wayEligibleFor(g, world, w0, filters, transport) || wayEligibleFor(g, world, w1, filters, transport);
+    if (!ok) continue;
+    const size_t wr = g.len[w0] > 0 ? w0 : w1;
+    const double lenM = static_cast<double>(g.len[wr]);
+    ov.totalM += lenM;
+    const bool covered = knownEdges && e < knownEdges->size() && (*knownEdges)[e] != 0;
+    std::vector<float>& dst = covered ? ov.coveredSegs : ov.remainingSegs;
+    if (covered) ov.coveredM += lenM;
+    dst.push_back(g.x0[wr]);
+    dst.push_back(g.z0[wr]);
+    dst.push_back(g.x1[wr]);
+    dst.push_back(g.z1[wr]);
+  }
+  ov.pct = ov.totalM > 1.0 ? std::clamp(100.0 * ov.coveredM / ov.totalM, 0.0, 100.0) : 0.0;
+  return ov;
+}
+
+ElevationBatteryStats estimateElevationAndBattery(
+    const std::vector<double>& line,
+    const World* world,
+    const FarGround* farGround,
+    const TransportMode& transport,
+    double ebikeSpeedKmh,
+    double customSpeedKmh,
+    double batteryWhCap) {
+  ElevationBatteryStats out;
+  if (line.size() < 4) return out;
+
+  double totalDistM = 0.0;
+  double prevH = std::numeric_limits<double>::quiet_NaN();
+  double segAccumM = 0.0;
+  double segStartH = std::numeric_limits<double>::quiet_NaN();
+
+  auto heightAt = [&](double x, double z) -> double {
+    if (farGround) {
+      const double fh = farHeight(*farGround, x, z);
+      if (std::isfinite(fh)) return fh;
+    }
+    if (world && !world->json.meta.name.empty()) {
+      // Fallback: zero flat terrain if farGround unavailable
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+  };
+
+  for (size_t i = 0; i + 1 < line.size(); i += 2) {
+    const double x = line[i], z = line[i + 1];
+    if (!std::isfinite(x) || !std::isfinite(z)) {
+      prevH = segStartH = std::numeric_limits<double>::quiet_NaN();
+      segAccumM = 0.0;
+      continue;
+    }
+    double stepM = 0.0;
+    if (i >= 2 && std::isfinite(line[i - 2]) && std::isfinite(line[i - 1])) {
+      stepM = std::hypot(x - line[i - 2], z - line[i - 1]);
+      totalDistM += stepM;
+    }
+    const double h = heightAt(x, z);
+    if (!std::isfinite(h)) continue;
+    if (!std::isfinite(prevH)) {
+      prevH = h;
+      segStartH = h;
+      segAccumM = 0.0;
+      continue;
+    }
+    segAccumM += stepM;
+    const double dh = h - prevH;
+    if (std::fabs(dh) >= 0.45) {
+      if (dh > 0) out.climbM += dh;
+      else out.descentM += -dh;
+      prevH = h;
+    }
+    if (segAccumM >= 25.0) {
+      const double gradePct = std::fabs((h - segStartH) / segAccumM) * 100.0;
+      if (gradePct < 35.0) out.maxGradePct = std::max(out.maxGradePct, gradePct);
+      segStartH = h;
+      segAccumM = 0.0;
+    }
+  }
+
+  const double km = totalDistM * 0.001;
+  const double kmh = effectiveSpeedKmh(transport, ebikeSpeedKmh, customSpeedKmh);
+  // Hill speed penalty: +100 m climb adds ~1.4 min on ebike, ~4.5 min on bicycle, ~6.0 min on foot
+  double secPerClimbM = 0.25;
+  if (transport == "ebike") secPerClimbM = 0.85;
+  else if (transport == "bicycle") secPerClimbM = 2.7;
+  else if (transport == "foot") secPerClimbM = 3.6;
+  out.adjustedSec = (kmh > 0.5 ? (totalDistM / (kmh / 3.6)) : 0.0) + out.climbM * secPerClimbM;
+
+  // Realistic e-bike energy draw (aero drag scales with v^2 + rolling resistance + climbing potential energy)
+  const double v = std::clamp(kmh, 12.0, 55.0);
+  const double flatWhPerKm = 4.2 + 0.0068 * v * v;  // ~8.5 Wh/km @ 25 km/h, ~12.5 Wh/km @ 35 km/h, ~18 Wh/km @ 45 km/h
+  const double climbWh = out.climbM * 0.36;         // ~95 kg rider+ebike at ~72% drivetrain/motor efficiency
+  const double regenCredit = std::min(climbWh * 0.22, out.descentM * 0.08);
+  out.batteryWh = std::max(0.0, km * flatWhPerKm + climbWh - regenCredit);
+  const double cap = std::clamp(batteryWhCap, 150.0, 2000.0);
+  out.batteryPct = std::clamp(100.0 * out.batteryWh / cap, 0.0, 999.0);
+  return out;
+}
+
 TourOptions buildTransportTourOptions(
     const RouteGraph& g,
     const World* world,
@@ -1017,7 +1237,12 @@ TourOptions buildTransportTourOptions(
     const std::vector<uint8_t>* knownEdges,
     const std::vector<uint8_t>* sectorMask,
     double ebikeSpeedKmh,
-    double customSpeedKmh) {
+    double customSpeedKmh,
+    const std::string& rideProfile,
+    const std::string& hillMode,
+    const std::vector<AvoidSpot>* avoidAreas,
+    const FarGround* farGround,
+    double chillStrength) {
   TourOptions opt;
   opt.mode = strategy;
   opt.speedOverrideMs = nominalSpeedMs(transport, ebikeSpeedKmh, customSpeedKmh);
@@ -1031,11 +1256,16 @@ TourOptions buildTransportTourOptions(
   auto isMajorE = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
   auto isSafeCrossE = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
 
-  const bool bikeSafe = (transport == "bicycle" || transport == "ebike" || transport == "foot") && bikeSafety.enabled;
-  const double crossW = bikeSafe ? bikeSafety.avoidMultiLaneCrossings / 10.0 : 0.0;
+  const bool isChill = (rideProfile == "chill" || rideProfile == "chillFirst") && chillStrength > 0.05;
+  const double chill = isChill ? std::clamp(chillStrength, 0.0, 1.0) : 0.0;
+  const bool bikeSafe = ((transport == "bicycle" || transport == "ebike" || transport == "foot") && bikeSafety.enabled) || isChill;
+  const double crossW = bikeSafe ? std::min(1.5, (bikeSafety.avoidMultiLaneCrossings / 10.0) + 0.45 * chill) : 0.0;
   const double bridgeW = bikeSafe ? bikeSafety.preferSafeCrossings / 10.0 : 0.0;
-  const double cycleW = bikeSafe ? bikeSafety.preferCycleInfra / 10.0 : 0.0;
-  const double speedW = bikeSafe ? bikeSafety.avoidHighSpeed / 10.0 : 0.0;
+  const double cycleW = bikeSafe ? std::min(1.5, (bikeSafety.preferCycleInfra / 10.0) + 0.55 * chill) : 0.0;
+  const double speedW = bikeSafe ? std::min(1.5, (bikeSafety.avoidHighSpeed / 10.0) + 0.45 * chill) : 0.0;
+  const bool wantFlat = (hillMode == "flat");
+  const bool wantHilly = (hillMode == "hilly");
+  const bool hasAvoid = (avoidAreas && !avoidAreas->empty());
 
   for (size_t e = 0; e < numEdges; e++) {
     const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
@@ -1049,6 +1279,17 @@ TourOptions buildTransportTourOptions(
     if (bikeSafe && bikeSafety.allowSafeBridgeRepeat && (bridge || (cycleInf && !major))) {
       (*freeRepE)[e] = 1;
     }
+
+    double mx = 0, mz = 0;
+    const bool hasMid = edgeMidpoint(g, e, mx, mz);
+    const bool avoided = hasAvoid && edgeInAvoid(g, e, avoidAreas);
+
+    const size_t wr0 = e * 2;
+    const size_t wr = (wr0 < g.len.size() && g.len[wr0] > 0) ? wr0 : (wr0 + 1);
+    const int eCls = wr < g.cls.size() ? static_cast<int>(g.cls[wr]) : static_cast<int>(RESIDENTIAL);
+    const bool isFarmTrack = (eCls == TRACK);
+    const bool isCalmLocal = (eCls == LIVING_STREET || eCls == SERVICE || cycleInf);
+    const bool isOpenCountry = (farGround && hasMid) ? (farBuilt(*farGround, mx, mz) == 0) : false;
 
     double like = 1.0;
     if (sectorMask && e < sectorMask->size()) {
@@ -1064,6 +1305,33 @@ TourOptions buildTransportTourOptions(
       else like *= std::max(0.15, 1.0 - 0.65 * crossW);
       if (bridge) like *= (1.0 + 0.45 * bridgeW);
     }
+
+    // 3.0.5: Chill / farm-track profile: strongly prefer farm tracks, cycleways, open nature; stay away from cars.
+    if (isChill) {
+      if (isFarmTrack) like *= (1.0 + 3.2 * chill);
+      else if (isCalmLocal) like *= (1.0 + 1.8 * chill);
+      if (isOpenCountry) like *= (1.0 + 1.4 * chill);
+      if (major) like *= std::max(0.05, 1.0 - 0.88 * chill);
+      else if (eCls <= TERTIARY_LINK && !cycleInf) like *= std::max(0.25, 1.0 - 0.55 * chill);
+    }
+
+    if (avoided) like *= 0.01;
+
+    // 3.0.5: Elevation preference ("flat" vs "hilly") using Edge 3D polylines / FarGround heights
+    double edgeDhAbs = 0.0;
+    double edgeGradePct = 0.0;
+    if ((wantFlat || wantHilly) && wr < g.len.size() && g.len[wr] > 1.0f) {
+      double h0 = 0, h1 = 0;
+      if (sampleEdgeHeights(g, we, wr, farGround, h0, h1)) {
+        edgeDhAbs = std::fabs(h1 - h0);
+        edgeGradePct = 100.0 * edgeDhAbs / std::max(10.0, static_cast<double>(g.len[wr]));
+        if (wantFlat) {
+          like *= std::max(0.15, 1.0 - std::min(0.85, edgeGradePct * 0.09));
+        } else if (wantHilly) {
+          like *= (1.0 + std::clamp(edgeDhAbs / 5.0 + edgeGradePct * 0.25, 0.0, 4.0));
+        }
+      }
+    }
     (*worthE)[e] = static_cast<float>(like);
 
     for (size_t d = 0; d < 2; d++) {
@@ -1074,10 +1342,10 @@ TourOptions buildTransportTourOptions(
       const bool outsideConnector = sectorMask && e < sectorMask->size() && (*sectorMask)[e] == 0 &&
                                     ((g.kind[w] & RG_NO_ENTRY) == 0) &&
                                     (transport == "car" || transport == "motorcycle" || transport == "bus" || g.cls[w] > TRUNK_LINK);
-      (*allowedW)[w] = (ok || outsideConnector) ? 1 : 0;
+      (*allowedW)[w] = ((ok || outsideConnector) && !avoided) ? 1 : 0;
 
+      double r = 0.0;
       if (bikeSafe) {
-        double r = 0.0;
         const double spd = estimateSpeedKmh(g, we, w);
         const int lanes = estimateLaneCount(g, we, e);
         if (!cycleInf && spd > bikeSafety.maxSafeSpeedKmh) {
@@ -1089,8 +1357,25 @@ TourOptions buildTransportTourOptions(
         if (transport == "foot" && !hasSidewalk(we) && spd >= 50.0) {
           r += 85.0 * speedW;
         }
-        (*wayRiskW)[w] = static_cast<float>(r);
+        if (isChill) {
+          if (major && !cycleInf) r += 160.0 * chill;
+          else if (!isFarmTrack && !isCalmLocal && spd >= 50.0) r += 55.0 * chill;
+        }
       }
+      if (wantFlat || wantHilly) {
+        double h0 = 0, h1 = 0;
+        if (sampleEdgeHeights(g, we, w, farGround, h0, h1)) {
+          const double climb = std::max(0.0, h1 - h0);
+          const double gradePct = 100.0 * climb / std::max(10.0, static_cast<double>(g.len[w]));
+          if (wantFlat && climb > 0.3) {
+            r += climb * 14.0 + (gradePct > 4.0 ? (gradePct - 4.0) * 28.0 : 0.0);
+          } else if (wantHilly && climb < 0.3) {
+            r += 18.0;
+          }
+        }
+      }
+      if (avoided) r += 5000.0;
+      (*wayRiskW)[w] = static_cast<float>(r);
     }
   }
 
@@ -1106,14 +1391,17 @@ TourOptions buildTransportTourOptions(
       return e >= 0 && static_cast<size_t>(e) < knownCopy->size() && (*knownCopy)[static_cast<size_t>(e)] != 0;
     };
   }
-  if (bikeSafe) {
+  if (bikeSafe || wantFlat || wantHilly || hasAvoid) {
     opt.wayRisk = [wayRiskW](int w) -> double {
       return (w >= 0 && static_cast<size_t>(w) < wayRiskW->size()) ? static_cast<double>((*wayRiskW)[static_cast<size_t>(w)]) : 0.0;
     };
+  }
+  if (bikeSafe) {
     opt.freeRepeat = [freeRepE](int e) -> bool {
       return e >= 0 && static_cast<size_t>(e) < freeRepE->size() && (*freeRepE)[static_cast<size_t>(e)] != 0;
     };
-    opt.turnRisk = [isMajorE, isSafeCrossE, crossW, bridgeW](int fromW, int toW, int turnKind) -> double {
+    const double chillTurnBoost = isChill ? (1.0 + 1.1 * chill) : 1.0;
+    opt.turnRisk = [isMajorE, isSafeCrossE, crossW, bridgeW, chillTurnBoost](int fromW, int toW, int turnKind) -> double {
       const size_t fe = static_cast<size_t>(fromW) >> 1;
       const size_t te = static_cast<size_t>(toW) >> 1;
       if (fe >= isMajorE->size() || te >= isMajorE->size()) return 0.0;
@@ -1131,7 +1419,7 @@ TourOptions buildTransportTourOptions(
         risk += (safeJct ? 30.0 : 95.0) * crossW;
       }
       if (safeJct && bridgeW > 0.0) risk *= std::max(0.15, 1.0 - 0.70 * bridgeW);
-      return risk;
+      return risk * chillTurnBoost;
     };
   }
 
@@ -1228,7 +1516,37 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   }
   numDays = std::min(numDays, static_cast<int>(zoneEdges.size()));
 
-  const std::vector<int> sectors = partitionEdgesIntoSectors(g, zoneEdges, numDays);
+  std::vector<int> sectors = partitionEdgesIntoSectors(g, zoneEdges, numDays);
+  // 3.0.5: When rideProfile == "chillFirst", order sectors so Day 1 covers the calmest farm-track / car-free sector first.
+  if (req.rideProfile == "chillFirst" && numDays > 1) {
+    std::vector<double> chillScore(static_cast<size_t>(numDays), 0.0);
+    std::vector<double> totalLen(static_cast<size_t>(numDays), 1.0);
+    for (size_t i = 0; i < zoneEdges.size(); i++) {
+      const size_t e = zoneEdges[i];
+      const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
+      const double lm = static_cast<double>(g.len[w]);
+      const int sec = sectors[i];
+      totalLen[static_cast<size_t>(sec)] += lm;
+      const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
+      const int cls = static_cast<int>(g.cls[w]);
+      double sc = 0.0;
+      if (cls == TRACK) sc += 3.0;
+      else if (cls == LIVING_STREET || hasCycleInfra(we)) sc += 1.6;
+      if (isMajorArterial(g, we, e)) sc -= 2.5;
+      double mx = 0, mz = 0;
+      if (req.farGround && edgeMidpoint(g, e, mx, mz) && farBuilt(*req.farGround, mx, mz) == 0) sc += 1.5;
+      chillScore[static_cast<size_t>(sec)] += lm * sc;
+    }
+    std::vector<int> order(static_cast<size_t>(numDays));
+    for (int i = 0; i < numDays; i++) order[static_cast<size_t>(i)] = i;
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+      return (chillScore[static_cast<size_t>(a)] / totalLen[static_cast<size_t>(a)]) >
+             (chillScore[static_cast<size_t>(b)] / totalLen[static_cast<size_t>(b)]);
+    });
+    std::vector<int> remap(static_cast<size_t>(numDays), 0);
+    for (int rank = 0; rank < numDays; rank++) remap[static_cast<size_t>(order[static_cast<size_t>(rank)])] = rank;
+    for (int& sec : sectors) sec = remap[static_cast<size_t>(sec)];
+  }
   std::vector<double> sectorKm(static_cast<size_t>(numDays), 0.0);
   for (size_t i = 0; i < zoneEdges.size(); i++) {
     const size_t e = zoneEdges[i];
@@ -1296,9 +1614,14 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
                          ? fixedDayBudgetM
                          : std::max(1200.0, secLenM * 1.35 + (req.roundTrip ? stemDist * 2.2 : stemDist * 1.2));
 
+    const double dayChill = (req.rideProfile == "chill")
+                                ? 1.0
+                                : (req.rideProfile == "chillFirst"
+                                       ? std::max(0.0, 1.0 - static_cast<double>(d) / std::max(1.0, static_cast<double>(numDays - 1)))
+                                       : 0.0);
     TourOptions baseOpt = buildTransportTourOptions(
         g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask,
-        req.ebikeSpeedKmh, req.customSpeedKmh);
+        req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, dayChill);
     TourSliceOptions sliceOpt;
     static_cast<TourOptions&>(sliceOpt) = std::move(baseOpt);
     sliceOpt.budgetMs = req.budgetPerDayMs;
@@ -1347,6 +1670,18 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     day.riskScore = tp->riskScore;
     day.majorCrossings = tp->majorCrossings;
     day.safeShare = computeSafeShare(g, isTram ? nullptr : world, tp->ways, req.bikeSafety);
+    const ElevationBatteryStats eb = estimateElevationAndBattery(
+        day.line, isTram ? nullptr : world, req.farGround, req.transport,
+        req.ebikeSpeedKmh, req.customSpeedKmh, req.ebikeBatteryWh);
+    day.climbM = eb.climbM;
+    day.descentM = eb.descentM;
+    day.maxGradePct = eb.maxGradePct;
+    day.batteryWh = eb.batteryWh;
+    day.batteryPct = eb.batteryPct;
+    if (eb.climbM > 10.0) {
+      const double hillSec = req.transport == "ebike" ? eb.climbM * 0.85 : (req.transport == "bicycle" ? eb.climbM * 2.5 : eb.climbM * 0.3);
+      day.estSeconds += hillSec;
+    }
     plan.days.push_back(std::move(day));
   }
 
@@ -1526,7 +1861,7 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   // Build transport- and safety-aware routing options (reuses full Cyclist Safety Mode weights).
   TourOptions opt = buildTransportTourOptions(
       g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict", &known, nullptr,
-      req.ebikeSpeedKmh, req.customSpeedKmh);
+      req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, 1.0);
 
   auto findBestWayNear = [&](double x, double z) -> int {
     int w = findNearestAllowedWay(g, x, z, opt.allow);
@@ -1737,6 +2072,16 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   dp.riskScore = chosen->risk;
   dp.majorCrossings = chosen->majorCrossings;
   dp.safeShare = computeSafeShare(g, isTram ? nullptr : world, chosen->ways, req.bikeSafety);
+  {
+    const ElevationBatteryStats eb = estimateElevationAndBattery(
+        dp.line, isTram ? nullptr : world, req.farGround, req.transport,
+        req.ebikeSpeedKmh, req.customSpeedKmh, req.ebikeBatteryWh);
+    dp.climbM = eb.climbM;
+    dp.descentM = eb.descentM;
+    dp.maxGradePct = eb.maxGradePct;
+    dp.batteryWh = eb.batteryWh;
+    dp.batteryPct = eb.batteryPct;
+  }
   res.route = std::move(dp);
   co_return res;
 }
@@ -1822,6 +2167,11 @@ Json savedPlanToJson(const SavedPlan& p) {
     dj.set("riskScore", jsRound(d.riskScore));
     dj.set("majorCrossings", d.majorCrossings);
     dj.set("safeShare", jsRound(d.safeShare * 1000.0) / 1000.0);
+    if (d.climbM > 0.5) dj.set("climbM", jsRound(d.climbM));
+    if (d.descentM > 0.5) dj.set("descentM", jsRound(d.descentM));
+    if (d.maxGradePct > 0.1) dj.set("maxGradePct", jsRound(d.maxGradePct * 10.0) * 0.1);
+    if (d.batteryWh > 0.5) dj.set("batteryWh", jsRound(d.batteryWh));
+    if (d.batteryPct > 0.1) dj.set("batteryPct", jsRound(d.batteryPct * 10.0) * 0.1);
     dj.set("completed", d.completed);
     Json wArr = Json::makeArray();
     for (int w : d.ways) wArr.push(w);
@@ -1875,6 +2225,11 @@ std::optional<SavedPlan> savedPlanFromJson(const Json& j) {
       d.riskScore = jNum(dj, "riskScore");
       d.majorCrossings = static_cast<int>(jNum(dj, "majorCrossings"));
       d.safeShare = jNum(dj, "safeShare", 1.0);
+      d.climbM = jNum(dj, "climbM", 0.0);
+      d.descentM = jNum(dj, "descentM", 0.0);
+      d.maxGradePct = jNum(dj, "maxGradePct", 0.0);
+      d.batteryWh = jNum(dj, "batteryWh", 0.0);
+      d.batteryPct = jNum(dj, "batteryPct", 0.0);
       d.completed = jBool(dj, "completed", false);
       if (dj.has("ways") && dj.at("ways").isArray()) {
         for (const Json& wj : dj.at("ways").array)
@@ -1963,6 +2318,24 @@ PlannerSettings loadPlannerSettings() {
   s.panelTransparent = jBool(o, "panelTransparent", s.panelTransparent);
   s.panelBgOpacity = std::clamp(jNum(o, "panelBgOpacity", s.panelBgOpacity), 0.20, 0.95);
   s.countUniqueStreets = jBool(o, "countUniqueStreets", s.countUniqueStreets);
+  s.rideProfile = jStr(o, "rideProfile", s.rideProfile);
+  if (s.rideProfile != "normal" && s.rideProfile != "chill" && s.rideProfile != "chillFirst") s.rideProfile = "normal";
+  s.hillMode = jStr(o, "hillMode", s.hillMode);
+  if (s.hillMode != "any" && s.hillMode != "flat" && s.hillMode != "hilly") s.hillMode = "any";
+  s.ebikeBatteryWh = std::clamp(jNum(o, "ebikeBatteryWh", s.ebikeBatteryWh), 150.0, 2000.0);
+  s.tripTimeBudgetHours = std::clamp(jNum(o, "tripTimeBudgetHours", s.tripTimeBudgetHours), 0.0, 24.0);
+  s.returnBufferMin = std::clamp(jNum(o, "returnBufferMin", s.returnBufferMin), 1.0, 60.0);
+  if (o.has("avoidAreas") && o.at("avoidAreas").isArray()) {
+    for (const Json& aj : o.at("avoidAreas").array) {
+      if (!aj.isObject()) continue;
+      AvoidSpot sp;
+      sp.x = jNum(aj, "x");
+      sp.z = jNum(aj, "z");
+      sp.radiusM = std::clamp(jNum(aj, "radiusM", 65.0), 15.0, 2000.0);
+      sp.name = jStr(aj, "name");
+      s.avoidAreas.push_back(std::move(sp));
+    }
+  }
   return s;
 }
 
@@ -1990,7 +2363,143 @@ void savePlannerSettings(const PlannerSettings& s) {
   o.set("panelTransparent", s.panelTransparent);
   o.set("panelBgOpacity", std::clamp(s.panelBgOpacity, 0.20, 0.95));
   o.set("countUniqueStreets", s.countUniqueStreets);
+  o.set("rideProfile", s.rideProfile);
+  o.set("hillMode", s.hillMode);
+  o.set("ebikeBatteryWh", std::clamp(s.ebikeBatteryWh, 150.0, 2000.0));
+  o.set("tripTimeBudgetHours", std::clamp(s.tripTimeBudgetHours, 0.0, 24.0));
+  o.set("returnBufferMin", std::clamp(s.returnBufferMin, 1.0, 60.0));
+  Json av = Json::makeArray();
+  for (const AvoidSpot& sp : s.avoidAreas) {
+    Json aj = Json::makeObject();
+    aj.set("x", jsRound(sp.x * 10.0) * 0.1);
+    aj.set("z", jsRound(sp.z * 10.0) * 0.1);
+    aj.set("radiusM", jsRound(sp.radiusM));
+    aj.set("name", sp.name);
+    av.push(std::move(aj));
+  }
+  o.set("avoidAreas", std::move(av));
   plat::localStorage().setItem(PLANNER_SETTINGS_KEY, o.stringify());
+}
+
+std::string exportPlannerBackupJson() {
+  Json root = Json::makeObject();
+  root.set("drivesimBackup", 1);
+  root.set("exportedIso", nowIsoUtc());
+  if (auto raw = plat::localStorage().getItem(PLANNER_SETTINGS_KEY)) {
+    Json j;
+    if (Json::parse(*raw, j) && j.isObject()) root.set("plannerSettings", std::move(j));
+  }
+  if (auto raw = plat::localStorage().getItem(GPS_CONFIG_KEY)) {
+    Json j;
+    if (Json::parse(*raw, j) && j.isObject()) root.set("gpsConfig", std::move(j));
+  }
+  Json plans = Json::makeArray();
+  for (const SavedPlan& p : loadSavedPlans()) plans.push(savedPlanToJson(p));
+  root.set("savedPlans", std::move(plans));
+
+  Json tracks = Json::makeArray();
+  for (const GpsTrackRecord& r : loadGpsTracks()) tracks.push(gpsTrackToJson(r, false));
+  root.set("gpsTracks", std::move(tracks));
+
+  Json tours = Json::makeArray();
+  for (const TourRecord& tr : loadTours()) {
+    Json tj = Json::makeObject();
+    tj.set("date", tr.date);
+    tj.set("planned", tr.planned);
+    tj.set("driven", tr.driven);
+    tj.set("fresh", tr.fresh);
+    tj.set("done", tr.done);
+    tj.set("uniqueStreets", tr.uniqueStreets);
+    Json ln = Json::makeArray();
+    for (double v : tr.line) ln.push(v);
+    tj.set("line", std::move(ln));
+    tours.push(std::move(tj));
+  }
+  root.set("tours", std::move(tours));
+
+  Json favs = Json::makeArray();
+  for (const FavouriteRecord& f : loadFavourites()) {
+    Json fj = Json::makeObject();
+    fj.set("name", f.name);
+    fj.set("x", f.x);
+    fj.set("z", f.z);
+    fj.set("yaw", f.yaw);
+    favs.push(std::move(fj));
+  }
+  root.set("favourites", std::move(favs));
+  return root.stringify();
+}
+
+BackupImportResult importPlannerBackupJson(const std::string& jsonText) {
+  BackupImportResult res;
+  Json root;
+  if (!Json::parse(jsonText, root) || !root.isObject()) return res;
+  if (!root.has("drivesimBackup") && !root.has("savedPlans") && !root.has("gpsTracks") && !root.has("plannerSettings")) {
+    return res;
+  }
+  res.ok = true;
+  if (root.has("plannerSettings") && root.at("plannerSettings").isObject()) {
+    plat::localStorage().setItem(PLANNER_SETTINGS_KEY, root.at("plannerSettings").stringify());
+    // Re-validate through load/save
+    savePlannerSettings(loadPlannerSettings());
+  }
+  if (root.has("gpsConfig") && root.at("gpsConfig").isObject()) {
+    plat::localStorage().setItem(GPS_CONFIG_KEY, root.at("gpsConfig").stringify());
+    saveGpsConfig(loadGpsConfig());
+  }
+  if (root.has("savedPlans") && root.at("savedPlans").isArray()) {
+    for (const Json& pj : root.at("savedPlans").array) {
+      if (auto sp = savedPlanFromJson(pj)) {
+        saveSavedPlan(*sp);
+        res.plansImported++;
+      }
+    }
+  }
+  if (root.has("gpsTracks") && root.at("gpsTracks").isArray()) {
+    for (const Json& tj : root.at("gpsTracks").array) {
+      if (auto tr = gpsTrackFromJson(tj)) {
+        saveGpsTrack(*tr);
+        res.tracksImported++;
+      }
+    }
+  }
+  if (root.has("tours") && root.at("tours").isArray()) {
+    std::unordered_set<std::string> haveDates;
+    for (const TourRecord& ex : loadTours()) haveDates.insert(ex.date);
+    for (const Json& tj : root.at("tours").array) {
+      if (!tj.isObject()) continue;
+      TourRecord tr;
+      tr.date = jStr(tj, "date");
+      if (tr.date.empty() || haveDates.count(tr.date)) continue;
+      tr.planned = jNum(tj, "planned");
+      tr.driven = jNum(tj, "driven");
+      tr.fresh = jNum(tj, "fresh");
+      tr.done = jBool(tj, "done");
+      tr.uniqueStreets = static_cast<int>(jNum(tj, "uniqueStreets"));
+      if (tj.has("line") && tj.at("line").isArray()) {
+        for (const Json& v : tj.at("line").array)
+          if (v.isNumber()) tr.line.push_back(v.number);
+      }
+      saveTour(tr);
+      haveDates.insert(tr.date);
+      res.toursImported++;
+    }
+  }
+  if (root.has("favourites") && root.at("favourites").isArray()) {
+    for (const Json& fj : root.at("favourites").array) {
+      if (!fj.isObject()) continue;
+      FavouriteRecord f;
+      f.name = jStr(fj, "name");
+      f.x = jNum(fj, "x");
+      f.z = jNum(fj, "z");
+      f.yaw = jNum(fj, "yaw");
+      if (!f.name.empty()) {
+        saveFavourite(f);
+        res.favsImported++;
+      }
+    }
+  }
+  return res;
 }
 
 }  // namespace fs

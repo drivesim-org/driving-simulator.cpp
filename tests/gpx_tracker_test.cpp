@@ -141,6 +141,7 @@ int main() {
     cbs.onAutoRecalc = [&](double, double, double) { offRouteCalls++; };
 
     check(nav.start(cfg, route, "bicycle", "Morning Ride", "plan_1", 0, std::move(cbs)), "navigator starts");
+    check(plat::native::isKeepScreenOn(), "starting GPS navigation enables Wake Lock (keepScreenOn)");
 
     // Emit 3D phone orientation + accelerometer samples
     for (int i = 0; i < 10; ++i) {
@@ -209,6 +210,7 @@ int main() {
 
     // Stop, save to localStorage, and export to GPX
     auto rec = nav.stop(true);
+    check(!plat::native::isKeepScreenOn(), "stopping GPS navigation releases Wake Lock");
     check(rec.has_value(), "stop returns finalized GpsTrackRecord");
     if (rec) {
       check(rec->countForUnique, "mixed track keeps countForUnique=true for its earlier counted segment");
@@ -218,12 +220,55 @@ int main() {
       const GpxDocument gpx = RealWorldNavigator::toGpx(*rec);
       const std::string xml = serializeGpx(gpx);
       check(xml.find("<drivesim:imuLog") != std::string::npos, "exported GPX includes full IMU log");
+      // 3.0.5: Import external GPX directly as a counted driven track
+      auto imported = RealWorldNavigator::fromGpx(parseGpx(xml), "External Ride", "ebike");
+      check(imported.has_value() && imported->countForUnique && imported->points.size() == rec->points.size() &&
+                imported->points.back().counted,
+            "RealWorldNavigator::fromGpx imports external GPX as a counted track for unique streets");
       const std::vector<GpsTrackRecord> stored = loadGpsTracks();
       check(stored.size() == 1 && stored[0].id == rec->id &&
                 !stored[0].points.empty() && stored[0].points.front().counted && !stored[0].points.back().counted,
             "track persisted to localStorage with per-point counted flags preserved");
       deleteGpsTrack(rec->id);
       check(loadGpsTracks().empty(), "deleteGpsTrack deletes persisted track");
+    }
+
+    // 3.0.5: Auto-pause, retroactive uncount rollback, and full-trip return-home time budget alert
+    {
+      GpsTrackerConfig bcfg;
+      bcfg.autoPause = true;
+      bcfg.autoPauseSpeedKmh = 2.0;
+      bcfg.tripTimeBudgetSec = 9000.0;  // 2.5 h total including return home
+      bcfg.returnBufferSec = 600.0;     // 10 min safety margin
+      bcfg.voiceGuidance = true;
+      int returnSpoken = 0;
+      RealWorldNavigator bnav;
+      LiveNavCallbacks bcbs;
+      bcbs.worldFromLatLon = worldFromLL;
+      bcbs.onSpeak = [&](const std::string& kind, double) {
+        if (kind == "return_home") returnSpoken++;
+      };
+      bnav.setHomeTarget(true, 0.0, 0.0, 25.0);  // Home at origin, 25 km/h e-bike
+      bnav.start(bcfg, {}, "ebike", "Chill 2.5h", "", -1, std::move(bcbs));
+
+      // Move 10 km away from Home -> ~12.8 km road return -> ~34 min return ETA
+      emitWorld(1000.0, 0.0, 1766401000000.0, 7.0);
+      emitWorld(5000.0, 0.0, 1766401600000.0, 7.0);
+      emitWorld(10000.0, 0.0, 1766402300000.0, 7.0);
+      // Retroactively uncount last 5 minutes (300 s) -> last point becomes uncounted, earlier points stay counted
+      const int rb = bnav.uncountLastSeconds(300.0);
+      check(rb == 1, "uncountLastSeconds retroactively uncounts fixes within the rollback window");
+
+      // Stand still for 5 s -> auto-pause engages
+      emitWorld(10000.0, 0.0, 1766402305000.0, 0.1);
+      for (int s = 0; s < 6; ++s) bnav.step(1.0);
+      check(bnav.state().autoPaused, "auto-pause triggers when stopped below speed threshold");
+
+      // Advance time until remaining budget (9000 - elapsed) <= etaHome (~2048 s) + 600 s buffer (~6400 s elapsed)
+      for (int s = 0; s < 6500; ++s) bnav.step(1.0);
+      check(bnav.state().returnHomeAlert && bnav.state().etaHomeSec > 1500.0 && returnSpoken >= 1,
+            "return-home alert fires in time to return Home within the 2.5 h total trip budget");
+      bnav.stop(false);
     }
 
     plat::native::clearGeolocation();

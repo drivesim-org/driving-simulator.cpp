@@ -30,6 +30,7 @@
 #include "game/gpx.h"
 #include "game/tour.h"
 #include "platform/json.h"
+#include "world/far.h"
 #include "world/netfile.h"
 #include "world/routegraph.h"
 #include "world/types.h"
@@ -123,6 +124,44 @@ struct HomeConfig {
   double maxDetourFactor = 1.35;
 };
 
+/** 3.0.5: User-marked area/street to avoid during route planning (blacklist). */
+struct AvoidSpot {
+  double x = 0;
+  double z = 0;
+  double radiusM = 65.0;
+  std::string name;
+};
+
+/** 3.0.5: Fog-of-War zone coverage overlay segments (covered vs remaining uncovered roads). */
+struct ZoneCoverageOverlay {
+  /** Flat world segments [x0, z0, x1, z1, ...] of already-covered eligible streets in the zone. */
+  std::vector<float> coveredSegs;
+  /** Flat world segments [x0, z0, x1, z1, ...] of uncovered remaining streets in the zone. */
+  std::vector<float> remainingSegs;
+  double totalM = 0;
+  double coveredM = 0;
+  double pct = 0;
+};
+
+/** 3.0.5: Terrain elevation profile & e-bike battery consumption summary for a route polyline. */
+struct ElevationBatteryStats {
+  double climbM = 0;
+  double descentM = 0;
+  double maxGradePct = 0;
+  double batteryWh = 0;
+  double batteryPct = 0;
+  double adjustedSec = 0;
+};
+
+/** 3.0.5: Result of importing a unified DriveSim planner/tracks JSON backup. */
+struct BackupImportResult {
+  bool ok = false;
+  int plansImported = 0;
+  int tracksImported = 0;
+  int toursImported = 0;
+  int favsImported = 0;
+};
+
 /** Persisted planner configuration editable directly inside the Plan-a-Drive panel. */
 struct PlannerSettings {
   TransportMode transport = "car";
@@ -159,6 +198,18 @@ struct PlannerSettings {
   double panelBgOpacity = 0.72;
   /** Count further driving/GPS movement toward unique-street coverage (false = pause counting). */
   bool countUniqueStreets = true;
+  /** 3.0.5: Ride ambience profile ("normal" | "chill" | "chillFirst" - farm tracks & car-free first). */
+  std::string rideProfile = "normal";
+  /** 3.0.5: Elevation preference ("any" | "flat" | "hilly"). */
+  std::string hillMode = "any";
+  /** 3.0.5: E-bike battery capacity in Wh for range/drain estimation (200..1500 Wh). */
+  double ebikeBatteryWh = 500.0;
+  /** 3.0.5: Total real-world outing time budget in hours including return home (0 = disabled). */
+  double tripTimeBudgetHours = 0.0;
+  /** 3.0.5: Safety margin in minutes before deadline when "Time to head home" fires. */
+  double returnBufferMin = 10.0;
+  /** 3.0.5: User-blacklisted spots/streets to avoid during planning. */
+  std::vector<AvoidSpot> avoidAreas;
 };
 
 /** Road-length breakdown inside a PlanZone (all distances in metres). */
@@ -196,6 +247,12 @@ struct DayPlan {
   int majorCrossings = 0;
   /** 0..1 share of metres along calm/safe roads (especially meaningful in bicycle mode). */
   double safeShare = 1.0;
+  /** 3.0.5: Elevation gain/loss, steepest grade, and estimated e-bike battery usage. */
+  double climbM = 0;
+  double descentM = 0;
+  double maxGradePct = 0;
+  double batteryWh = 0;
+  double batteryPct = 0;
   bool completed = false;
   /** Optional actual GPS / driven breadcrumb polyline for this day [x0, z0, ...]. */
   std::vector<double> actualLine;
@@ -241,6 +298,12 @@ struct MultiDayRequest {
   double totalTargetHours = 2.5;
   double ebikeSpeedKmh = 28.0;
   double customSpeedKmh = 0.0;
+  /** 3.0.5: Ride profile ("normal" | "chill" | "chillFirst"), elevation preference ("any" | "flat" | "hilly"), battery, blacklist & terrain. */
+  std::string rideProfile = "normal";
+  std::string hillMode = "any";
+  double ebikeBatteryWh = 500.0;
+  std::vector<AvoidSpot> avoidAreas;
+  const FarGround* farGround = nullptr;
   /** Strategy: "balanced" | "strict" | "explore" | "scenic" */
   std::string strategy = "strict";
   /** Optional pre-covered edge mask (from past tours / GPS tracks). */
@@ -255,6 +318,9 @@ bool zoneContains(const PlanZone& zone, double x, double z);
 
 /** Recompute bounding box, centroid, equivalent radius, and areaSqKm for a polygon PlanZone. */
 void finalizePolygonZone(PlanZone& zone);
+
+/** 3.0.5: Simplify a freehand-drawn world polygon ring [x0, z0, ...] using Douglas-Peucker. */
+std::vector<double> simplifyPolygonRing(const std::vector<double>& ring, double toleranceM = 12.0);
 
 /**
  * Offline fallback boundary for a city/town/suburb when online OSM administrative boundaries are
@@ -294,6 +360,25 @@ ZoneRoadStats analyzeZoneRoads(
     const TransportMode& transport,
     const std::vector<uint8_t>* knownEdges = nullptr);
 
+/** 3.0.5: Build covered vs remaining street segments inside `zone` for the Fog-of-War map overlay. */
+ZoneCoverageOverlay buildZoneCoverageOverlay(
+    const RouteGraph& g,
+    const World* world,
+    const PlanZone& zone,
+    const ZoneFilters& filters,
+    const TransportMode& transport,
+    const std::vector<uint8_t>* knownEdges = nullptr);
+
+/** 3.0.5: Compute elevation gain/loss, max grade, hill-adjusted duration, and e-bike battery usage along `line`. */
+ElevationBatteryStats estimateElevationAndBattery(
+    const std::vector<double>& line,
+    const World* world,
+    const FarGround* farGround,
+    const TransportMode& transport,
+    double ebikeSpeedKmh = 28.0,
+    double customSpeedKmh = 0.0,
+    double batteryWhCap = 500.0);
+
 /**
  * Construct transport-aware and cyclist-safety-aware `TourOptions` over `g`.
  * `sectorMask` (optional, size = edges): `2` = primary target sector, `1` = inside zone, `0` = connector outside zone.
@@ -308,7 +393,12 @@ TourOptions buildTransportTourOptions(
     const std::vector<uint8_t>* knownEdges = nullptr,
     const std::vector<uint8_t>* sectorMask = nullptr,
     double ebikeSpeedKmh = 28.0,
-    double customSpeedKmh = 0.0);
+    double customSpeedKmh = 0.0,
+    const std::string& rideProfile = "normal",
+    const std::string& hillMode = "any",
+    const std::vector<AvoidSpot>* avoidAreas = nullptr,
+    const FarGround* farGround = nullptr,
+    double chillStrength = 1.0);
 
 /**
  * Partition all uncovered eligible streets in `req.zone` into a minimal-overlap multi-day campaign
@@ -348,6 +438,11 @@ struct HomeRouteRequest {
   HomeConfig homeCfg;
   double ebikeSpeedKmh = 28.0;
   double customSpeedKmh = 0.0;
+  std::string rideProfile = "normal";
+  std::string hillMode = "any";
+  double ebikeBatteryWh = 500.0;
+  std::vector<AvoidSpot> avoidAreas;
+  const FarGround* farGround = nullptr;
   /** Pre-covered edge mask (past tours / GPS history). */
   std::vector<uint8_t> knownEdges;
   /** Current session GPS breadcrumb [x0, z0, ...] so the return avoids retracing the outbound path. */
@@ -394,5 +489,10 @@ void deleteSavedPlan(const std::string& id);
 
 PlannerSettings loadPlannerSettings();
 void savePlannerSettings(const PlannerSettings& cfg);
+
+/** 3.0.5: Export all plans, GPS tracks, simulated tours, favourites, home & settings into one JSON backup. */
+std::string exportPlannerBackupJson();
+/** 3.0.5: Import and safely merge a DriveSim JSON backup without overwriting unrelated existing items. */
+BackupImportResult importPlannerBackupJson(const std::string& jsonText);
 
 }  // namespace fs

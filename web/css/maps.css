@@ -215,10 +215,21 @@
 .bm-rain-hud {
   font-size: 14px;
   width: min(37em, 100%); display: grid; gap: 0.55em; padding: 1em 1.15em; border-radius: 1em;
-  background: rgba(11, 20, 30, 0.92); border: 2px solid rgba(56, 182, 255, 0.75);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6); color: #fff;
+  background: rgba(11, 20, 30, 0.94); border: 2px solid rgba(56, 182, 255, 0.85);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65); color: #fff;
 }
+.bm-rain-hud.bm-rain-lg .bm-gps-arrow { font-size: 3.35em; min-width: 1.3em; }
+.bm-rain-hud.bm-rain-lg .bm-gps-banner b { font-size: 1.32em; }
+.bm-rain-hud.bm-rain-lg .bm-stat-pill b { font-size: 1.24em; }
 .bm-rain-hud.offroute { border-color: #ff6b4a; }
+/* 3.0.5: City coverage progress bar & Return-Home time budget alert banner */
+.bm-city-progress { display: grid; gap: 0.3em; }
+.bm-city-progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5em; font-size: 0.9em; }
+.bm-return-alert {
+  display: grid; gap: 0.45em; padding: 0.65em 0.8em; border-radius: 0.7em;
+  background: rgba(255, 138, 61, 0.18); border: 2px solid rgba(255, 138, 61, 0.88); color: #fff;
+}
+.bm-return-alert b { font-size: 0.98em; color: #ffe3cc; }
 .bm-rain-unlock {
   position: relative; overflow: hidden; min-width: min(280px, 86vw); min-height: 56px;
   padding: 12px 20px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, 0.65);

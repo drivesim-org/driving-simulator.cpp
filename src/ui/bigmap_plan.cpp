@@ -201,6 +201,127 @@ void BigMap::setCountUnique(bool on) {
   redraw();
 }
 
+void BigMap::refreshCoverageCache() {
+  ensureZoneInit();
+  if (showCoverageOverlay && host.zoneCoverageOverlay && zoneSpec.valid()) {
+    coverageCache = host.zoneCoverageOverlay(zoneSpec, plannerCfg.filters, plannerCfg.transport);
+  } else {
+    coverageCache.reset();
+  }
+}
+
+void BigMap::syncGpsHomeAndBudget() {
+  if (!host.setGpsHomeBudget) return;
+  const bool hasHome = plannerCfg.home.hasHome;
+  const double hx = hasHome ? plannerCfg.home.spot.x : 0.0;
+  const double hz = hasHome ? plannerCfg.home.spot.z : 0.0;
+  const double cruise = effectiveSpeedKmh(plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+  host.setGpsHomeBudget(hasHome, hx, hz, cruise, plannerCfg.tripTimeBudgetHours * 3600.0, plannerCfg.returnBufferMin * 60.0);
+}
+
+void BigMap::applyChill25Preset() {
+  plannerCfg.transport = "ebike";
+  plannerCfg.filters = defaultFiltersForTransport("ebike");
+  plannerCfg.filters.includeTracks = true;
+  plannerCfg.filters.includeCycleways = true;
+  plannerCfg.ebikeSpeedKmh = 25.0;
+  plannerCfg.bikeSafety.enabled = true;
+  plannerCfg.rideProfile = (planTab == "zone") ? "chillFirst" : "chill";
+  plannerCfg.tourByDuration = true;
+  plannerCfg.tourHours = 2.5;
+  plannerCfg.splitMode = "totalHours";
+  plannerCfg.splitByKm = false;
+  plannerCfg.totalTargetHours = 2.5;
+  plannerCfg.defaultDays = 1;
+  plannerCfg.tripTimeBudgetHours = 2.5;
+  savePlannerSettings(plannerCfg);
+  syncGpsHomeAndBudget();
+  fillPlan();
+  redraw();
+}
+
+void BigMap::setZoneDrawMode(bool on) {
+  ensureZoneInit();
+  zoneDrawMode = on;
+  lassoDrawing = false;
+  lassoPoints.clear();
+  if (on) {
+    zoneSelectMode = false;
+    planBox.hidden(true);
+    spot.reset();
+    spotBar.hidden(true);
+    if (zoneBar) {
+      zoneBar.hidden(false);
+      zoneBar.replaceChildren();
+      zoneBar.append(el("b", "", t("zone.drawHint")));
+      El cancelBtn = el("button", "btn ghost", t("realityClose"));
+      cancelBtn.type("button");
+      cancelBtn.onclick([this] { setZoneDrawMode(false); });
+      zoneBar.append(cancelBtn);
+    }
+  } else {
+    if (zoneBar) zoneBar.hidden(true);
+    planBox.hidden(false);
+    planTab = "zone";
+    refreshCoverageCache();
+    fillPlan();
+  }
+  redraw();
+}
+
+void BigMap::finishLassoZone() {
+  if (lassoPoints.size() < 6) {
+    setZoneDrawMode(false);
+    return;
+  }
+  const std::vector<double> ring = simplifyPolygonRing(lassoPoints, std::max(8.0, 12.0 / std::max(0.05, scale)));
+  PlanZone z;
+  z.kind = "polygon";
+  z.name = t("zone.shapeDraw");
+  z.adminLevel = "drawn";
+  z.boundarySource = "drawn";
+  ZonePolygon zp;
+  zp.outer = ring;
+  z.polygons.push_back(std::move(zp));
+  finalizePolygonZone(z);
+  if (z.valid()) {
+    zoneSpec = std::move(z);
+    zoneInit = true;
+    planStatusMsg = t("zone.drawDone");
+  }
+  setZoneDrawMode(false);
+}
+
+void BigMap::exportBackupNow() {
+  const std::string data = exportPlannerBackupJson();
+  const std::vector<uint8_t> bytes(data.begin(), data.end());
+  const bool ok = plat::saveFile("drivesim-backup-" + todayYmd() + ".json", "application/json", bytes);
+  planStatusMsg = t(ok ? "saved.backupExported" : "saved.backupFail");
+  fillPlan();
+}
+
+void BigMap::importBackupNow() {
+  const std::shared_ptr<bool> guard = alive;
+  auto task = [this, guard]() -> Task<void> {
+    auto picked = co_await plat::pickFile(".json,application/json");
+    if (!*guard || !picked || picked->bytes.empty()) co_return;
+    const std::string text(picked->bytes.begin(), picked->bytes.end());
+    const BackupImportResult res = importPlannerBackupJson(text);
+    if (res.ok) {
+      plannerCfg = loadPlannerSettings();
+      if (host.setGpsConfig) host.setGpsConfig(loadGpsConfig());
+      syncGpsHomeAndBudget();
+      refreshCoverageCache();
+      planStatusMsg = t("saved.backupImported", {{"plans", static_cast<double>(res.plansImported)}, {"tracks", static_cast<double>(res.tracksImported)}});
+    } else {
+      planStatusMsg = t("saved.backupFail");
+    }
+    fillPlan();
+    redraw();
+  };
+  task().detach();
+}
+
 void BigMap::fitZoneOnMap() {
   ensureZoneInit();
   std::vector<float> pts;
@@ -611,18 +732,56 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
     bikeRow.append(bikeLbl, tuneBtn);
     secTrans.append(bikeRow);
   }
+  // 3.0.5: Ride style (Normal / Chill / Chill-first) + Elevation mode (Any / Min / Max hills) + Chill 2.5h preset
+  {
+    El profRow = el("div", "bm-tour-presets");
+    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 3>{
+             {{"normal", "planProfile.normal"}, {"chill", "planProfile.chill"}, {"chillFirst", "planProfile.chillFirst"}}}) {
+      const std::string pm = pId;
+      El ch = el("button", plannerCfg.rideProfile == pm ? "bm-chip on" : "bm-chip", t(pKey));
+      ch.type("button");
+      ch.onclick([this, pm] {
+        plannerCfg.rideProfile = pm;
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      profRow.append(ch);
+    }
+    El chillPreset = el("button", "bm-chip bm-chill-preset-btn", "🌿 " + t("planProfile.chill25Preset"));
+    chillPreset.type("button");
+    chillPreset.onclick([this] { applyChill25Preset(); });
+    profRow.append(chillPreset);
+    secTrans.append(profRow);
 
-  // Zone definition section: shape (circle / box / administrative city boundary) + interactive map selection
+    El hillRow = el("div", "bm-tour-presets");
+    for (const auto& [hId, hKey] : std::array<std::pair<const char*, const char*>, 3>{
+             {{"any", "planHill.any"}, {"flat", "planHill.flat"}, {"hilly", "planHill.hilly"}}}) {
+      const std::string hm = hId;
+      El ch = el("button", plannerCfg.hillMode == hm ? "bm-chip on" : "bm-chip", t(hKey));
+      ch.type("button");
+      ch.onclick([this, hm] {
+        plannerCfg.hillMode = hm;
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      hillRow.append(ch);
+    }
+    secTrans.append(hillRow);
+  }
+
+  // Zone definition section: shape (circle / box / city boundary / freehand drawn polygon)
   El secZone = el("div", "bm-sec");
   secZone.append(el("b", "", t("zone.title")));
   El shapeRow = el("div", "bm-row");
   for (const auto& [kind, key] : std::array<std::pair<const char*, const char*>, 3>{
            {{"circle", "zone.shapeCircle"}, {"box", "zone.shapeBox"}, {"polygon", "zone.shapeCity"}}}) {
     const std::string k = kind;
-    El b = el("button", zoneSpec.kind == k ? "bm-chip on" : "bm-chip", t(key));
+    const bool active = zoneSpec.kind == k && !(k == "polygon" && zoneSpec.boundarySource == "drawn");
+    El b = el("button", active ? "bm-chip on" : "bm-chip", t(key));
     b.type("button");
     b.onclick([this, k] {
       zoneSpec.kind = k;
+      if (k == "polygon" && zoneSpec.boundarySource == "drawn") zoneSpec.boundarySource.clear();
       if (k == "box" && (zoneSpec.maxX <= zoneSpec.minX + 100.0)) {
         const double r = std::max(500.0, zoneSpec.radiusM);
         zoneSpec.minX = zoneSpec.cx - r;
@@ -644,11 +803,16 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
           if (best) citySearchInput = best->name;
         }
       }
+      refreshCoverageCache();
       fillPlan();
       redraw();
     });
     shapeRow.append(b);
   }
+  El drawPolyBtn = el("button", (zoneSpec.kind == "polygon" && zoneSpec.boundarySource == "drawn") ? "bm-chip on bm-draw-poly-btn" : "bm-chip bm-draw-poly-btn", "✏️ " + t("zone.shapeDraw"));
+  drawPolyBtn.type("button");
+  drawPolyBtn.onclick([this] { setZoneDrawMode(true); });
+  shapeRow.append(drawPolyBtn);
   if (zoneSpec.kind != "polygon") {
     El drawZoneBtn = el("button", "btn ghost", t("zone.pickOnMap"));
     drawZoneBtn.type("button");
@@ -851,6 +1015,35 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   const ZoneRoadStats st = host.analyzeZone
                                ? host.analyzeZone(zoneSpec, plannerCfg.filters, plannerCfg.transport)
                                : ZoneRoadStats{};
+  // 3.0.5: Live city/zone coverage progress bar + Fog-of-War map overlay toggle
+  if (st.totalM > 10.0) {
+    const double covPct = std::clamp(100.0 * st.coveredM / st.totalM, 0.0, 100.0);
+    El progWrap = el("div", "bm-city-progress");
+    El pHead = el("div", "bm-city-progress-head");
+    pHead.append(
+        el("b", "", !zoneSpec.name.empty() ? zoneSpec.name : t("zone.title")),
+        el("small", "", t("zone.cityProgress", {{"pct", toFixed(covPct, 1)}, {"done", fmtKm(st.coveredM, lang)}, {"total", fmtKm(st.totalM, lang)}})));
+    El pBar = el("div", "bm-progress");
+    El pFill = el("i");
+    pFill.style("width", toFixed(covPct, 1) + "%");
+    pBar.append(pFill);
+    progWrap.append(pHead, pBar);
+    secStats.append(progWrap);
+  }
+  {
+    El covRow = el("div", "bm-row");
+    El covBtn = el("button", showCoverageOverlay ? "btn bm-coverage-btn" : "btn ghost bm-coverage-btn",
+                   "🗺 " + t(showCoverageOverlay ? "zone.hideCoverage" : "zone.showCoverage"));
+    covBtn.type("button");
+    covBtn.onclick([this] {
+      showCoverageOverlay = !showCoverageOverlay;
+      refreshCoverageCache();
+      fillPlan();
+      redraw();
+    });
+    covRow.append(covBtn);
+    secStats.append(covRow);
+  }
   El grid = el("div", "bm-zone-stats");
   const auto addStat = [&](const std::string& val, const std::string& lbl) {
     El p = el("div", "bm-stat-pill");
@@ -897,6 +1090,39 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   addFilter(&ZoneFilters::excludeAlreadyDriven, t("zone.excludeDriven"));
   filtDet.append(filtBox);
   secStats.append(filtDet);
+
+  // 3.0.5: Blacklisted areas / streets to avoid during planning
+  {
+    El avRow = el("div", "bm-row");
+    avRow.append(el("small", "", "🚫 " + t("avoid.title") + " (" + std::to_string(plannerCfg.avoidAreas.size()) + ")"));
+    El addAvBtn = el("button", "btn ghost bm-avoid-add-btn", t("avoid.addBtn"));
+    addAvBtn.type("button");
+    addAvBtn.onclick([this] {
+      mapPickPurpose = "addAvoidArea";
+      planBox.hidden(true);
+      note(t("avoid.tapHint"));
+    });
+    avRow.append(addAvBtn);
+    secStats.append(avRow);
+    if (!plannerCfg.avoidAreas.empty()) {
+      El avList = el("div", "bm-tour-presets");
+      for (size_t ai = 0; ai < plannerCfg.avoidAreas.size(); ++ai) {
+        const AvoidSpot& sp = plannerCfg.avoidAreas[ai];
+        El chip = el("button", "bm-chip", "🚫 " + (!sp.name.empty() ? sp.name : t("avoid.defaultName")) + " ✕");
+        chip.type("button");
+        chip.onclick([this, ai] {
+          if (ai < plannerCfg.avoidAreas.size()) {
+            plannerCfg.avoidAreas.erase(plannerCfg.avoidAreas.begin() + static_cast<long>(ai));
+            savePlannerSettings(plannerCfg);
+            fillPlan();
+            redraw();
+          }
+        });
+        avList.append(chip);
+      }
+      secStats.append(avList);
+    }
+  }
 
   // Departure point + multi-day split configuration
   El secSplit = el("div", "bm-sec");
@@ -1161,9 +1387,16 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
         dh.append(bdg);
       }
       card.append(dh);
-      card.append(el("small", "",
-                     fmtKm(d.metres, lang) + " · " + fmtDuration(d.estSeconds) +
-                         " · " + std::to_string(d.uniqueStreets) + " " + t("zone.streets")));
+      std::string dayLine = fmtKm(d.metres, lang) + " · " + fmtDuration(d.estSeconds) +
+                            " · " + std::to_string(d.uniqueStreets) + " " + t("zone.streets");
+      if (d.climbM > 1.0) {
+        dayLine += " · ⛰ +" + toFixed(d.climbM, 0) + " m";
+        if (d.maxGradePct > 0.5) dayLine += " (" + toFixed(d.maxGradePct, 0) + "%)";
+      }
+      if (previewPlan->transport == "ebike" && d.batteryWh > 1.0) {
+        dayLine += " · 🔋 ~" + toFixed(d.batteryPct, 0) + "%";
+      }
+      card.append(el("small", "", dayLine));
       El da = el("div", "bm-day-acts");
       const int idx = static_cast<int>(i);
       El showBtn = el("button", "btn ghost", t("zone.previewDay"));
@@ -1249,6 +1482,10 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn) {
   req.totalTargetHours = plannerCfg.totalTargetHours;
   req.ebikeSpeedKmh = plannerCfg.ebikeSpeedKmh;
   req.customSpeedKmh = plannerCfg.customSpeedKmh;
+  req.rideProfile = plannerCfg.rideProfile;
+  req.hillMode = plannerCfg.hillMode;
+  req.ebikeBatteryWh = plannerCfg.ebikeBatteryWh;
+  req.avoidAreas = plannerCfg.avoidAreas;
   req.strategy = "strict";
 
   std::optional<SavedPlan> planned;
@@ -1510,6 +1747,14 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
         deleteGpsTrack(id);
         fillPlan();
       });
+      if (host.startGpsTrackIn3d) {
+        El drive3dBtn = el("button", "btn ghost bm-track-3d-btn", "▶ " + t("saved.driveIn3d"));
+        drive3dBtn.type("button");
+        drive3dBtn.onclick([this, rec] {
+          if (host.startGpsTrackIn3d) host.startGpsTrackIn3d(rec, true);
+        });
+        acts.append(drive3dBtn);
+      }
       acts.append(showTrk, cntTrk, expBtn, shareBtn, delTrk);
       card.append(acts);
       secTracks.append(card);
@@ -1601,6 +1846,46 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
     task().detach();
   });
   go.append(importBtn);
+  // 3.0.5: Import external GPX (Strava / Komoot / OsmAnd) directly as a counted driven track
+  El importTrkBtn = el("button", "btn ghost bm-import-gpx-track-btn", t("saved.importGpxTrack"));
+  importTrkBtn.type("button");
+  importTrkBtn.onclick([this] {
+    const std::shared_ptr<bool> guard = alive;
+    auto task = [this, guard]() -> Task<void> {
+      std::optional<std::string> xml;
+      std::string fname = "Imported Track";
+      if (host.pickGpxFile) {
+        xml = co_await host.pickGpxFile();
+      } else {
+        auto picked = co_await plat::pickFile(".gpx,application/gpx+xml,text/xml");
+        if (picked && !picked->bytes.empty()) {
+          fname = picked->name;
+          xml = std::string(picked->bytes.begin(), picked->bytes.end());
+        }
+      }
+      if (!*guard || !xml || xml->empty()) co_return;
+      const GpxDocument doc = parseGpx(*xml);
+      auto rec = RealWorldNavigator::fromGpx(doc, fname, plannerCfg.transport);
+      if (!rec) {
+        planStatusMsg = t("saved.gpxFail");
+        fillPlan();
+        co_return;
+      }
+      saveGpsTrack(*rec);
+      refreshCoverageCache();
+      planStatusMsg = t("saved.gpxTrackImported", {{"name", rec->title}});
+      fillPlan();
+      redraw();
+    };
+    task().detach();
+  });
+  El expBackupBtn = el("button", "btn ghost bm-backup-export-btn", "💾 " + t("saved.exportBackup"));
+  expBackupBtn.type("button");
+  expBackupBtn.onclick([this] { exportBackupNow(); });
+  El impBackupBtn = el("button", "btn ghost bm-backup-import-btn", "📂 " + t("saved.importBackup"));
+  impBackupBtn.type("button");
+  impBackupBtn.onclick([this] { importBackupNow(); });
+  go.append(importTrkBtn, expBackupBtn, impBackupBtn);
 }
 
 Task<void> BigMap::runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fromSpot) {
@@ -1642,6 +1927,7 @@ Task<void> BigMap::runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fr
 
 void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
   container.replaceChildren();
+  container.toggleClass("bm-rain-lg", forRainLock);
   const std::string lang = host.lang();
   const LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
 
@@ -1669,10 +1955,42 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
   }
   banner.append(bText);
   container.append(banner);
-  if ((st.active && !st.countingUnique) || (!st.active && !plannerCfg.countUniqueStreets)) {
+  if ((st.active && !st.countingUnique) || (!st.active && !plannerCfg.countUniqueStreets) || st.autoPaused) {
     El pauseRow = el("div", "bm-row");
-    pauseRow.append(el("span", "bm-badge warn", "⏸ " + t("gpsNav.countPausedBadge")));
+    if ((st.active && !st.countingUnique) || (!st.active && !plannerCfg.countUniqueStreets)) {
+      pauseRow.append(el("span", "bm-badge warn", "⏸ " + t("gpsNav.countPausedBadge")));
+    }
+    if (st.autoPaused) {
+      pauseRow.append(el("span", "bm-badge warn", "⏸ " + t("gpsNav.autoPausedBadge")));
+    }
     container.append(pauseRow);
+  }
+  // 3.0.5: Outing time-budget monitor (total trip including return home) + "Time to head home" alert banner
+  if (st.active && st.timeBudgetSec > 60.0) {
+    const double leftClamped = std::max(0.0, st.timeBudgetLeftSec);
+    if (st.returnHomeAlert) {
+      El alertBox = el("div", "bm-return-alert");
+      const int homeMin = std::max(1, static_cast<int>(std::lround(st.etaHomeSec / 60.0)));
+      alertBox.append(el("b", "", "🏠 " + t("gpsNav.returnHomeAlert", {
+                                              {"min", static_cast<double>(homeMin)},
+                                              {"budget", fmtDuration(st.timeBudgetSec)},
+                                          })));
+      if (!forRainLock && host.planHomeRoute) {
+        El nowHome = el("button", "btn bm-go-home-btn", "🏠 " + t("home.goBtn"));
+        nowHome.type("button");
+        nowHome.onclick([this] { runRouteHome().detach(); });
+        alertBox.append(nowHome);
+      }
+      container.append(alertBox);
+    } else {
+      El budRow = el("div", "bm-row");
+      budRow.append(el("span", "bm-badge",
+                       "⏱ " + t("gpsNav.budgetStatus", {
+                                  {"left", fmtDuration(leftClamped)},
+                                  {"home", st.etaHomeSec > 5.0 ? fmtDuration(st.etaHomeSec) : "—"},
+                              })));
+      container.append(budRow);
+    }
   }
 
   // Speed, distance done, distance left / ETA
@@ -1743,6 +2061,7 @@ void BigMap::setHomeFromCurrentPosition() {
   plannerCfg.home.hasHome = true;
   plannerCfg.home.spot = sp;
   savePlannerSettings(plannerCfg);
+  syncGpsHomeAndBudget();
   planStatusMsg = t("home.savedOk", {{"name", sp.name}});
   fillPlan();
   redraw();
@@ -1796,6 +2115,10 @@ Task<void> BigMap::runRouteHome() {
   req.homeCfg = plannerCfg.home;
   req.ebikeSpeedKmh = plannerCfg.ebikeSpeedKmh;
   req.customSpeedKmh = plannerCfg.customSpeedKmh;
+  req.rideProfile = plannerCfg.rideProfile;
+  req.hillMode = plannerCfg.hillMode;
+  req.ebikeBatteryWh = plannerCfg.ebikeBatteryWh;
+  req.avoidAreas = plannerCfg.avoidAreas;
   if (host.gpsCountedLine) req.actualTrackLine = host.gpsCountedLine();
   else if (host.gpsRecordedLine) req.actualTrackLine = host.gpsRecordedLine();
 
@@ -1924,7 +2247,49 @@ void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
     if (!countingNow) cRow.append(el("span", "bm-badge warn", t("gpsNav.countPausedBadge")));
     secCnt.append(cRow);
     if (!countingNow) secCnt.append(el("small", "", t("gpsNav.countPausedHint")));
+    // 3.0.5: Retroactively uncount last 5 / 10 / 15 min if user forgot to pause earlier
+    if (st.active && host.uncountLastSeconds) {
+      El rbRow = el("div", "bm-tour-presets");
+      rbRow.append(el("small", "", t("gpsNav.rollbackLabel")));
+      for (const int mins : {5, 10, 15}) {
+        El rb = el("button", "bm-chip bm-rollback-btn", "↩ −" + std::to_string(mins) + " min");
+        rb.type("button");
+        rb.onclick([this, mins] {
+          if (!host.uncountLastSeconds) return;
+          const int n = host.uncountLastSeconds(static_cast<double>(mins) * 60.0);
+          planStatusMsg = t("gpsNav.rollbackDone", {{"min", static_cast<double>(mins)}, {"n", static_cast<double>(n)}});
+          fillPlan();
+          redraw();
+        });
+        rbRow.append(rb);
+      }
+      secCnt.append(rbRow);
+    }
     body.append(secCnt);
+  }
+  // 3.0.5: Outing total time budget selector (full trip including return home)
+  {
+    El secBud = el("div", "bm-sec");
+    secBud.append(el("b", "", "⏱ " + t("gpsNav.budgetTitle")));
+    El bChips = el("div", "bm-tour-presets");
+    for (const double bh : {0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0}) {
+      const bool on = std::fabs(plannerCfg.tripTimeBudgetHours - bh) < 0.06;
+      El ch = el("button", on ? "bm-chip on" : "bm-chip", bh <= 0.01 ? t("gpsNav.budgetOff") : (fmtHoursShort(bh) + " h"));
+      ch.type("button");
+      ch.onclick([this, bh] {
+        plannerCfg.tripTimeBudgetHours = bh;
+        savePlannerSettings(plannerCfg);
+        GpsTrackerConfig next = host.gpsConfig ? host.gpsConfig() : loadGpsConfig();
+        next.tripTimeBudgetSec = bh * 3600.0;
+        saveGpsConfig(next);
+        if (host.setGpsConfig) host.setGpsConfig(next);
+        syncGpsHomeAndBudget();
+        fillPlan();
+      });
+      bChips.append(ch);
+    }
+    secBud.append(bChips);
+    body.append(secBud);
   }
 
   // 3.0.4: Smart "Go Home" navigator card (unique, safe, fast/short flexible route back home)
@@ -2269,6 +2634,15 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
     plannerCfg.customSpeedKmh = std::clamp(v, 0.0, 120.0);
     savePlannerSettings(plannerCfg);
   });
+  addSlider(secBike, t("planSpeed.batteryWh"), plannerCfg.ebikeBatteryWh, 200, 1500, 50, [this](double v) {
+    plannerCfg.ebikeBatteryWh = std::clamp(v, 200.0, 1500.0);
+    savePlannerSettings(plannerCfg);
+  });
+  addSlider(secBike, t("gpsNav.returnBufferMin"), plannerCfg.returnBufferMin, 2, 30, 1, [this](double v) {
+    plannerCfg.returnBufferMin = std::clamp(v, 2.0, 30.0);
+    savePlannerSettings(plannerCfg);
+    syncGpsHomeAndBudget();
+  });
 
   // 2. GPS & 3D IMU Telemetry Precision Settings
   El secGps = el("div", "bm-sec");
@@ -2347,6 +2721,8 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
   addGpsToggle(&GpsTrackerConfig::logImu, t("gpsNav.logImu"));
   addGpsToggle(&GpsTrackerConfig::voiceGuidance, t("gpsNav.voice"));
   addGpsToggle(&GpsTrackerConfig::followOnMap, t("gpsNav.followMap"));
+  addGpsToggle(&GpsTrackerConfig::autoPause, t("gpsNav.autoPause"));
+  addGpsToggle(&GpsTrackerConfig::keepScreenOn, t("gpsNav.keepScreenOn"));
 
   // 3. Panel display (forced vertical mode & scale), Rain Lock & Account Sync
   El secSync = el("div", "bm-sec");
@@ -2496,6 +2872,17 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
     secSync.append(l);
   }
   addGpsToggle(&GpsTrackerConfig::syncToAccount, t("saved.syncTracks"));
+  {
+    El bkRow = el("div", "bm-row");
+    El bkExp = el("button", "btn ghost", "💾 " + t("saved.exportBackup"));
+    bkExp.type("button");
+    bkExp.onclick([this] { exportBackupNow(); });
+    El bkImp = el("button", "btn ghost", "📂 " + t("saved.importBackup"));
+    bkImp.type("button");
+    bkImp.onclick([this] { importBackupNow(); });
+    bkRow.append(bkExp, bkImp);
+    secSync.append(bkRow);
+  }
   // Also attach sync section into colB
   El cols = el("div", "bm-plan-cols");
   El colB = el("div");
@@ -2689,6 +3076,72 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
 void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
   const auto sx = [&](double x) { return W / 2.0 + (x - cx) * s; };
   const auto sy = [&](double z) { return H / 2.0 + (z - cz) * s; };
+
+  // 0. 3.0.5: Fog-of-War Zone Coverage overlay (remaining uncovered streets in orange, covered in green)
+  if (showCoverageOverlay) {
+    if (!coverageCache) refreshCoverageCache();
+    if (coverageCache) {
+      const auto drawSegs = [&](const std::vector<float>& segs, const char* col, double width, double alpha) {
+        if (segs.size() < 4) return;
+        g.save();
+        g.strokeStyle(col);
+        g.lineWidth(width);
+        g.globalAlpha(alpha);
+        g.lineCap("round");
+        g.beginPath();
+        for (size_t i = 0; i + 3 < segs.size(); i += 4) {
+          g.moveTo(sx(segs[i]), sy(segs[i + 1]));
+          g.lineTo(sx(segs[i + 2]), sy(segs[i + 3]));
+        }
+        g.stroke();
+        g.restore();
+      };
+      drawSegs(coverageCache->remainingSegs, "#ff8a3d", 3.4, 0.86);
+      drawSegs(coverageCache->coveredSegs, "#2ee66b", 2.8, 0.78);
+    }
+  }
+
+  // 0b. 3.0.5: Live freehand lasso polygon while user outlines a custom zone
+  if (zoneDrawMode && lassoPoints.size() >= 4) {
+    g.save();
+    g.fillStyle("rgba(56, 182, 255, 0.16)");
+    g.strokeStyle("#38b6ff");
+    g.lineWidth(3.0);
+    g.setLineDash({8, 5});
+    g.beginPath();
+    for (size_t i = 0; i + 1 < lassoPoints.size(); i += 2) {
+      if (i == 0) g.moveTo(sx(lassoPoints[i]), sy(lassoPoints[i + 1]));
+      else g.lineTo(sx(lassoPoints[i]), sy(lassoPoints[i + 1]));
+    }
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.setLineDash({});
+    g.restore();
+  }
+
+  // 0c. 3.0.5: User-blacklisted avoid areas (red crossed circles)
+  if (!plannerCfg.avoidAreas.empty()) {
+    g.save();
+    for (const AvoidSpot& sp : plannerCfg.avoidAreas) {
+      const double ax = sx(sp.x), ay = sy(sp.z);
+      const double rp = std::max(10.0, sp.radiusM * s);
+      g.fillStyle("rgba(255, 92, 92, 0.22)");
+      g.strokeStyle("#ff5c5c");
+      g.lineWidth(2.2);
+      g.beginPath();
+      g.arc(ax, ay, rp, 0, M_PI * 2);
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      g.moveTo(ax - 5.5, ay - 5.5);
+      g.lineTo(ax + 5.5, ay + 5.5);
+      g.moveTo(ax + 5.5, ay - 5.5);
+      g.lineTo(ax - 5.5, ay + 5.5);
+      g.stroke();
+    }
+    g.restore();
+  }
 
   // 1. Multi-day campaign preview lines (color-coded per day)
   if (previewPlan && !previewPlan->days.empty()) {

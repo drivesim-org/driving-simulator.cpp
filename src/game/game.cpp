@@ -1255,6 +1255,9 @@ Task<void> Game::boot(URLSearchParams q) {
     host.analyzeZone = [this](const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport) {
       return analyzeZoneRoadsForMap(zone, filters, transport);
     };
+    host.zoneCoverageOverlay = [this](const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport) {
+      return zoneCoverageOverlayForMap(zone, filters, transport);
+    };
     host.planMultiDay = [this](MultiDayRequest req, std::function<void(double share)> progress) {
       return planMultiDayForMap(std::move(req), std::move(progress));
     };
@@ -1279,6 +1282,22 @@ Task<void> Game::boot(URLSearchParams q) {
     };
     host.setCountUnique = [this](bool on) {
       setCountUniqueStreets(on);
+    };
+    host.uncountLastSeconds = [this](double seconds) -> int {
+      return gpsNav ? gpsNav->uncountLastSeconds(seconds) : 0;
+    };
+    host.setGpsHomeBudget = [this](bool hasHome, double hx, double hz, double cruiseKmh, double budgetSec, double bufferSec) {
+      if (gpsNav) {
+        gpsNav->setHomeTarget(hasHome, hx, hz, cruiseKmh);
+        gpsNav->setTripTimeBudget(budgetSec, bufferSec);
+      }
+      gpsNavCfg.tripTimeBudgetSec = std::max(0.0, budgetSec);
+      gpsNavCfg.returnBufferSec = std::clamp(bufferSec, 60.0, 3600.0);
+    };
+    host.estimateRouteElev = [this](const std::vector<double>& line, const TransportMode& transport,
+                                    double ebikeKmh, double customKmh, double battWh) -> ElevationBatteryStats {
+      const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
+      return estimateElevationAndBattery(line, this->app.world, fg, transport, ebikeKmh, customKmh, battWh);
     };
     host.gpsConfig = [this]() -> GpsTrackerConfig { return gpsNavCfg; };
     host.setGpsConfig = [this](const GpsTrackerConfig& next) {
@@ -1305,6 +1324,11 @@ Task<void> Game::boot(URLSearchParams q) {
         if (bigMap && bigMap->isOpen()) bigMap->refreshGpsHud();
       };
       cbs.onSpeak = [this](const std::string& turnKind, double distM) {
+        if (turnKind == "return_home") {
+          const int mins = std::max(1, static_cast<int>(std::lround(distM / 60.0)));
+          speech.say(tr("gpsNav.returnHomeVoice", settings.lang, {{"min", mins}}), settings.lang, settings);
+          return;
+        }
         std::string text = tr("gpsNav.turn." + turnKind, settings.lang);
         if (turnKind != "arrive" && distM >= 15.0) {
           text += " " + formatUnit(std::round(distM / 10.0) * 10.0, Unit::Meter, settings.lang, 0);
@@ -1342,6 +1366,18 @@ Task<void> Game::boot(URLSearchParams q) {
         job().detach();
       };
       gpsNavCfg.countForUnique = countUniqueStreets;
+      const PlannerSettings pcfg = loadPlannerSettings();
+      if (pcfg.home.hasHome) {
+        gpsNav->setHomeTarget(true, pcfg.home.spot.x, pcfg.home.spot.z,
+                              effectiveSpeedKmh(transport, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh));
+      } else if (routeLine.size() >= 2) {
+        gpsNav->setHomeTarget(true, routeLine[0], routeLine[1],
+                              effectiveSpeedKmh(transport, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh));
+      }
+      if (pcfg.tripTimeBudgetHours > 0.05) {
+        gpsNavCfg.tripTimeBudgetSec = pcfg.tripTimeBudgetHours * 3600.0;
+        gpsNavCfg.returnBufferSec = pcfg.returnBufferMin * 60.0;
+      }
       return gpsNav->start(gpsNavCfg, routeLine, transport, title, planId, dayIndex, std::move(cbs));
     };
     host.stopGpsNav = [this](bool save) -> std::optional<GpsTrackRecord> {
@@ -1358,6 +1394,9 @@ Task<void> Game::boot(URLSearchParams q) {
     };
     host.startSavedDay = [this](const SavedPlan& plan, int dayIndex, bool self) {
       startSavedPlanDay(plan, dayIndex, self);
+    };
+    host.startGpsTrackIn3d = [this](const GpsTrackRecord& rec, bool self) {
+      startGpsTrackIn3d(rec, self);
     };
     bigMap = std::make_unique<BigMap>(std::move(host));
   }

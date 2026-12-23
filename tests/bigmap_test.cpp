@@ -579,7 +579,13 @@ int main() {
         check(static_cast<bool>(byTime), "Route tab exposes By duration tour toggle");
         if (byTime) byTime.click();
         settle();
-        El chip25h = dom::native::find(dom::body().querySelector(".bm-plan"), "2.5 h", "button");
+        auto findExactBtn = [](const El& root, const std::string& label) -> El {
+          for (const El& b : root.querySelectorAll("button")) {
+            if (b.textContent() == label) return b;
+          }
+          return El();
+        };
+        El chip25h = findExactBtn(dom::body().querySelector(".bm-plan"), "2.5 h");
         check(static_cast<bool>(chip25h), "duration mode exposes 2.5 h preset chip");
         if (chip25h) chip25h.click();
         settle();
@@ -592,16 +598,23 @@ int main() {
         check(std::fabs(plannedMetres - expectedM) < 10.0,
               "planning a 2.5 h fast ebike tour passes duration-derived target metres to host.planTour");
 
-        // Switch to Zone tab -> Total duration split mode
+        // Switch to Zone tab -> Total duration split mode, Fog-of-War toggle, Draw polygon & Chill 2.5h preset
         const std::vector<El> zTabs = dom::body().querySelectorAll(".bm-plan .bm-plan-tab");
         if (zTabs.size() >= 2) {
           zTabs[1].click();
           settle();
+          El chillPreset = dom::body().querySelector(".bm-plan .bm-chill-preset-btn");
+          El covBtn = dom::body().querySelector(".bm-plan .bm-coverage-btn");
+          El drawPolyBtn = dom::body().querySelector(".bm-plan .bm-draw-poly-btn");
+          El avoidAddBtn = dom::body().querySelector(".bm-plan .bm-avoid-add-btn");
+          check(static_cast<bool>(chillPreset) && static_cast<bool>(covBtn) &&
+                    static_cast<bool>(drawPolyBtn) && static_cast<bool>(avoidAddBtn),
+                "Zone tab exposes Chill 2.5h preset, Fog-of-War coverage toggle, Draw polygon, and Avoid blacklist");
           El totDurChip = dom::native::find(dom::body().querySelector(".bm-plan"), tr("zone.splitByTotalHours", "de"), "button");
           check(static_cast<bool>(totDurChip), "Zone tab exposes Total duration split mode");
           if (totDurChip) totDurChip.click();
           settle();
-          El z25h = dom::native::find(dom::body().querySelector(".bm-plan"), "2.5 h", "button");
+          El z25h = findExactBtn(dom::body().querySelector(".bm-plan"), "2.5 h");
           if (z25h) z25h.click();
           settle();
           El genBtn = dom::native::find(dom::body().querySelector(".bm-plan"), tr("zone.generateBtn", "de"), "button");
@@ -612,6 +625,25 @@ int main() {
                     std::fabs(capturedMultiReq.totalTargetHours - 2.5) < 1e-6 &&
                     std::fabs(capturedMultiReq.ebikeSpeedKmh - 35.0) < 1e-6,
                 "Zone tab submits ebike + splitMode=totalHours + 2.5 h + 35 km/h in MultiDayRequest");
+          // Now tap the one-click Chill 2.5h @ 25 km/h preset and verify it configures chillFirst + 25 km/h + 2.5h budget
+          El chillTap = dom::body().querySelector(".bm-plan .bm-chill-preset-btn");
+          if (chillTap) chillTap.click();
+          settle();
+          const PlannerSettings chillCfg = loadPlannerSettings();
+          check(chillCfg.rideProfile == "chillFirst" &&
+                    std::fabs(chillCfg.ebikeSpeedKmh - 25.0) < 1e-6 &&
+                    std::fabs(chillCfg.tripTimeBudgetHours - 2.5) < 1e-6,
+                "clicking Chill 2.5h preset configures chillFirst + 25 km/h + 2.5 h full-trip budget");
+        }
+        // Saved tab -> GPX driven track import + full JSON backup export/import buttons
+        const std::vector<El> sTabs = dom::body().querySelectorAll(".bm-plan .bm-plan-tab");
+        if (sTabs.size() >= 3) {
+          sTabs[2].click();
+          settle();
+          check(static_cast<bool>(dom::body().querySelector(".bm-plan .bm-import-gpx-track-btn")) &&
+                    static_cast<bool>(dom::body().querySelector(".bm-plan .bm-backup-export-btn")) &&
+                    static_cast<bool>(dom::body().querySelector(".bm-plan .bm-backup-import-btn")),
+                "Saved tab exposes Import GPX as driven track and JSON backup export/restore buttons");
         }
         durMap.close();
       }

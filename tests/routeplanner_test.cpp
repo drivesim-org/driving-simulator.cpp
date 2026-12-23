@@ -417,6 +417,91 @@ int main() {
           "markEdgesNearLine respects NaN break markers so uncounted gaps do not spend skipped streets");
   }
 
+  std::printf("  8. 3.0.5 Chill profile, elevation/battery, blacklist, Fog-of-War, lasso simplify & full backup\n");
+  {
+    // Synthetic sloped FarGround terrain (rising east along X: +20 m per 100 m)
+    FarGround fg;
+    fg.minX = -100;
+    fg.minZ = -100;
+    fg.cell = 100;
+    fg.w = 8;
+    fg.h = 8;
+    fg.base = 100.0;
+    fg.step = 1.0;
+    fg.heights.resize(64, 0);
+    fg.cover.resize(64, 0);
+    fg.buildings = std::vector<uint8_t>(64, 0);  // open countryside
+    for (int gz = 0; gz < 8; ++gz) {
+      for (int gx = 0; gx < 8; ++gx) {
+        fg.heights[static_cast<size_t>(gz * 8 + gx)] = static_cast<uint16_t>(gx * 20);
+      }
+    }
+
+    // Elevation & battery estimate along uphill east path (0 -> 400 m: +80 m climb)
+    const ElevationBatteryStats eb = estimateElevationAndBattery(
+        {0.0, 0.0, 100.0, 0.0, 200.0, 0.0, 300.0, 0.0, 400.0, 0.0},
+        world, &fg, "ebike", 25.0, 0.0, 500.0);
+    check(eb.climbM > 65.0 && eb.climbM < 95.0, "estimateElevationAndBattery measures uphill elevation gain");
+    check(eb.maxGradePct > 10.0, "estimateElevationAndBattery detects slope gradient");
+    check(eb.batteryWh > 25.0 && eb.batteryPct > 4.0, "estimateElevationAndBattery estimates e-bike battery Wh & %");
+
+    // Hill mode ("flat" penalizes uphill way more than "hilly") + AvoidSpot blacklist
+    ZoneFilters f = defaultFiltersForTransport("ebike");
+    BikeSafetyConfig bs;
+    bs.enabled = true;
+    AvoidSpot av{240.0, 0.0, 50.0, "Blocked Street"};
+    const std::vector<AvoidSpot> avoids = {av};
+    TourOptions flatOpt = buildTransportTourOptions(
+        g, world, f, "ebike", bs, "strict", nullptr, nullptr, 25.0, 0.0, "chill", "flat", &avoids, &fg, 1.0);
+    TourOptions hillOpt = buildTransportTourOptions(
+        g, world, f, "ebike", bs, "strict", nullptr, nullptr, 25.0, 0.0, "normal", "hilly", nullptr, &fg, 0.0);
+    const int eastEdge = syn.town.street(0, 0, 1, 0);
+    const int avoidEdge = syn.town.street(2, 0, 3, 0);
+    check(eastEdge >= 0 && flatOpt.wayRisk(eastEdge * 2) > hillOpt.wayRisk(eastEdge * 2),
+          "flat hillMode penalizes climbing edges vs hilly mode");
+    check(avoidEdge >= 0 && !flatOpt.allow(avoidEdge * 2),
+          "AvoidSpot blacklist blocks ways inside avoided radius");
+
+    // Fog-of-War ZoneCoverageOverlay
+    PlanZone bz;
+    bz.kind = "box";
+    bz.minX = -20.0;
+    bz.maxX = 500.0;
+    bz.minZ = -20.0;
+    bz.maxZ = 500.0;
+    std::vector<uint8_t> known(static_cast<size_t>(g.n >> 1), 0);
+    markEdgesNearLine(g, {0.0, 0.0, 480.0, 0.0}, 15.0, known);
+    const ZoneCoverageOverlay ov = buildZoneCoverageOverlay(g, world, bz, f, "ebike", &known);
+    check(ov.totalM > 2000.0 && ov.coveredM > 200.0 && ov.pct > 2.0 && ov.pct < 99.0 &&
+              !ov.coveredSegs.empty() && !ov.remainingSegs.empty(),
+          "buildZoneCoverageOverlay splits covered (green) and remaining (orange) segments accurately");
+
+    // Freehand lasso polygon simplification
+    std::vector<double> noisyRing = {0, 0, 50, 1, 100, 0, 100, 100, 50, 101, 0, 100};
+    const std::vector<double> simp = simplifyPolygonRing(noisyRing, 5.0);
+    check(simp.size() < noisyRing.size() && simp.size() >= 6,
+          "simplifyPolygonRing removes redundant collinear points while keeping polygon valid");
+
+    // Full JSON backup export + clean wipe + restore merge
+    PlannerSettings ps = loadPlannerSettings();
+    ps.rideProfile = "chillFirst";
+    ps.hillMode = "flat";
+    ps.ebikeBatteryWh = 625.0;
+    ps.tripTimeBudgetHours = 2.5;
+    ps.returnBufferMin = 12.0;
+    ps.avoidAreas = avoids;
+    savePlannerSettings(ps);
+    const std::string backupJson = exportPlannerBackupJson();
+    plat::localStorage().removeItem(PLANNER_SETTINGS_KEY);
+    const BackupImportResult imp = importPlannerBackupJson(backupJson);
+    const PlannerSettings restoredPs = loadPlannerSettings();
+    check(imp.ok && restoredPs.rideProfile == "chillFirst" && restoredPs.hillMode == "flat" &&
+              std::fabs(restoredPs.ebikeBatteryWh - 625.0) < 1e-6 &&
+              std::fabs(restoredPs.tripTimeBudgetHours - 2.5) < 1e-6 &&
+              restoredPs.avoidAreas.size() == 1 && restoredPs.avoidAreas[0].name == "Blocked Street",
+          "exportPlannerBackupJson & importPlannerBackupJson roundtrip settings, avoidAreas & plans cleanly");
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;

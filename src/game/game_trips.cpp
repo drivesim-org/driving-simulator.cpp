@@ -409,11 +409,14 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   // what the driver wishes: roads to leave out, the kind of street to look for
   const TourWishes wish = tourWishes(g);
   const PlannerSettings pcfg = loadPlannerSettings();
+  const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
   TourSliceOptions opt;
-  if (pcfg.transport != "car" || pcfg.customSpeedKmh >= 2.0) {
+  if (pcfg.transport != "car" || pcfg.customSpeedKmh >= 2.0 || pcfg.rideProfile != "normal" ||
+      pcfg.hillMode != "any" || !pcfg.avoidAreas.empty()) {
     TourOptions tOpt = buildTransportTourOptions(
         g, app.world, pcfg.filters, pcfg.transport, pcfg.bikeSafety, settings.tourPrefs.mode,
-        nullptr, nullptr, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh);
+        nullptr, nullptr, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh,
+        pcfg.rideProfile, pcfg.hillMode, &pcfg.avoidAreas, fg, 1.0);
     static_cast<TourOptions&>(opt) = std::move(tOpt);
     if (wish.avoid) {
       auto prevAllow = opt.allow;
@@ -1269,6 +1272,22 @@ ZoneRoadStats Game::analyzeZoneRoadsForMap(
       known.empty() ? nullptr : &known);
 }
 
+ZoneCoverageOverlay Game::zoneCoverageOverlayForMap(
+    const PlanZone& zone,
+    const ZoneFilters& filters,
+    const TransportMode& transport) {
+  wantNet();
+  const RouteGraph* g = routeGraphNow();
+  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    g = &*routeGraph;
+  }
+  if (!g) return ZoneCoverageOverlay{};
+  std::vector<uint8_t> known(static_cast<size_t>(g->n) >> 1, 0);
+  markKnownDrivenEdges(*g, known);
+  return buildZoneCoverageOverlay(*g, app.world, zone, filters, transport, &known);
+}
+
 Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
     MultiDayRequest req,
     std::function<void(double share)> progress) {
@@ -1295,6 +1314,7 @@ Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
     req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
     markKnownDrivenEdges(*g, req.knownEdges);
   }
+  if (!req.farGround && far && far->data) req.farGround = &*far->data;
   req.seed = tourSeed++;
   const BigMapHost::Tramways* trams = tramways();
   const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
@@ -1337,6 +1357,7 @@ Task<std::optional<HomeRouteResult>> Game::planHomeRouteForMap(HomeRouteRequest 
     req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
     markKnownDrivenEdges(*g, req.knownEdges);
   }
+  if (!req.farGround && far && far->data) req.farGround = &*far->data;
   const BigMapHost::Tramways* trams = tramways();
   const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
   co_return co_await planRouteHome(
@@ -1379,6 +1400,48 @@ void Game::startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self) {
     dst.kind = "street";
     startTrip({dst}, self, nullptr);
   }
+}
+
+void Game::startGpsTrackIn3d(const GpsTrackRecord& rec, bool self) {
+  if (rec.points.size() < 2) return;
+  auto toWorld = [this](double lat, double lon) -> std::pair<double, double> {
+    if (app.mapSource && app.mapSource->isSeamless()) return app.mapSource->latLonToWorld(lat, lon);
+    return latLonToWorld(lat, lon);
+  };
+  std::vector<std::pair<double, double>> wpts;
+  wpts.reserve(rec.points.size());
+  for (const GpxTrackPoint& pt : rec.points) {
+    wpts.push_back(toWorld(pt.lat, pt.lon));
+  }
+  // Pick start spot and up to 12 evenly spaced waypoints along the real GPS track
+  const auto [sx0, sz0] = wpts.front();
+  SpawnJson startSpot;
+  if (auto snapped = roadSpot(sx0, sz0, "", 160)) startSpot = *snapped;
+  else {
+    startSpot.x = sx0;
+    startSpot.z = sz0;
+    startSpot.kind = "street";
+  }
+  if (canTeleport()) teleportSpot(startSpot);
+
+  std::vector<SpawnJson> stops;
+  const size_t n = wpts.size();
+  const size_t targetStops = std::min<size_t>(12, n - 1);
+  for (size_t k = 1; k <= targetStops; ++k) {
+    const size_t idx = (k == targetStops) ? (n - 1) : (k * (n - 1)) / targetStops;
+    const auto [wx, wz] = wpts[idx];
+    SpawnJson sp;
+    if (auto snapped = roadSpot(wx, wz, "", 160)) sp = *snapped;
+    else {
+      sp.x = wx;
+      sp.z = wz;
+      sp.kind = "street";
+    }
+    if (sp.name.empty()) sp.name = rec.title + " #" + std::to_string(k);
+    if (!stops.empty() && std::hypot(stops.back().x - sp.x, stops.back().z - sp.z) < 25.0) continue;
+    stops.push_back(std::move(sp));
+  }
+  if (!stops.empty()) startTrip(stops, self, nullptr);
 }
 
 }  // namespace fs

@@ -212,6 +212,7 @@ struct BigMapHost {
 
   // 3.0.3: Zone analyzer, multi-day transport/bike-safe planner, live GPS+IMU navigator, GPX import
   std::function<ZoneRoadStats(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport)> analyzeZone = nullptr;
+  std::function<ZoneCoverageOverlay(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport)> zoneCoverageOverlay = nullptr;
   std::function<Task<std::optional<SavedPlan>>(MultiDayRequest req, std::function<void(double share)> progress)> planMultiDay = nullptr;
   std::function<Task<std::optional<SavedPlan>>(const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot, const std::vector<double>& actualTrack, std::function<void(double share)> progress)> recalculatePlan = nullptr;
   std::function<Task<std::optional<HomeRouteResult>>(HomeRouteRequest req)> planHomeRoute = nullptr;
@@ -220,6 +221,9 @@ struct BigMapHost {
   std::function<std::vector<double>()> gpsCountedLine = nullptr;
   std::function<std::vector<double>()> gpsUncountedLine = nullptr;
   std::function<void(bool count)> setCountUnique = nullptr;
+  std::function<int(double seconds)> uncountLastSeconds = nullptr;
+  std::function<void(bool hasHome, double hx, double hz, double cruiseKmh, double budgetSec, double bufferSec)> setGpsHomeBudget = nullptr;
+  std::function<ElevationBatteryStats(const std::vector<double>& line, const TransportMode& transport, double ebikeKmh, double customKmh, double battWh)> estimateRouteElev = nullptr;
   std::function<bool(const std::vector<double>& routeLine, const std::string& transport, const std::string& title, const std::string& planId, int dayIndex)> startGpsNav = nullptr;
   std::function<std::optional<GpsTrackRecord>(bool save)> stopGpsNav = nullptr;
   std::function<void()> retryGpsNav = nullptr;
@@ -229,6 +233,7 @@ struct BigMapHost {
   std::function<void(const GpsTrackerConfig&)> setGpsConfig = nullptr;
   std::function<std::pair<double, double>(double lat, double lon)> worldFromLatLon = nullptr;
   std::function<void(const SavedPlan& plan, int dayIndex, bool self)> startSavedDay = nullptr;
+  std::function<void(const GpsTrackRecord& rec, bool self)> startGpsTrackIn3d = nullptr;
   std::function<Task<std::optional<std::string>>()> pickGpxFile = nullptr;
 };
 
@@ -560,8 +565,21 @@ class BigMap {
   bool gpsPermQueried = false;
   bool gpsPermRequesting = false;
   bool homeRouting = false;
+  // 3.0.5: Fog-of-War coverage overlay & freehand lasso polygon drawing
+  bool showCoverageOverlay = false;
+  bool zoneDrawMode = false;
+  bool lassoDrawing = false;
+  std::vector<double> lassoPoints;
+  std::optional<ZoneCoverageOverlay> coverageCache;
 
   void ensureZoneInit();
+  void setZoneDrawMode(bool on);
+  void finishLassoZone();
+  void refreshCoverageCache();
+  void syncGpsHomeAndBudget();
+  void applyChill25Preset();
+  void exportBackupNow();
+  void importBackupNow();
   void applyPlanViewPrefs();
   void setPlanVertical(bool on);
   void setPlanScale(double nextScale);
