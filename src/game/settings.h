@@ -97,6 +97,14 @@ inline bool primitiveGraphics(const std::string& quality) { return quality == "p
  */
 enum class PolyHavenTier { None = 0, Selective = 1, Simplified = 2, Full = 3 };
 
+/**
+ * 3.1.0: Effective Progressive Engine 0.2.0 real-time GI lighting tier:
+ *  - Off:   primitive / verylow / low / medium (never active)
+ *  - High:  balanced multi-bounce GI, soft shadow fade, half-res GTAO/SSGI, contact shadows, physical bloom
+ *  - Ultra: full 9-tap Vogel shadows, higher-tap GTAO/SSGI, 7-step contact shadows, richer bloom, FXAA
+ */
+enum class PeLightingTier { Off = 0, High = 1, Ultra = 2 };
+
 struct PrimitiveResolutions {
   double pixelCap = 0.75;
   double render3d = 0.5;
@@ -191,6 +199,10 @@ struct Settings : InputSettings {
   bool polyhavenWorldSet = false;
   /** 2.8.0: high-quality Poly Haven replacement radius in metres (30 … 250) to keep browser RAM/VRAM bounded */
   double polyhavenRadius = 90;
+  /** 3.1.0: Progressive Engine 0.2.0 real-time GI lighting (optional on High / Ultra / No Mercy; never on Medium or below) */
+  bool peLighting = false;
+  /** 3.1.0: true when the user explicitly overrode peLighting away from the preset's default */
+  bool peLightingSet = false;
   /** 3.0.0: trailer tarp state (0 = full tarp, 1 = partial rolled back, 2 = removed open flatbed) */
   int trailerTarp = 0;
   /** 3.0.0: render animated 3D driver inside the vehicle cabin (hands on wheel/shifter/belt, feet on pedals) */
@@ -458,6 +470,29 @@ inline double effectivePolyHavenRadius(const Settings& s) {
   if (tier == PolyHavenTier::Selective) return std::min(base, 55.0);
   if (tier == PolyHavenTier::Simplified) return std::min(base, 65.0);
   return base;
+}
+
+/** 3.1.0: True when the current graphics preset allows enabling Progressive Engine 0.2.0 real-time GI lighting. */
+inline bool peLightingEligible(const Settings& s) {
+  if (s.quality == "high" || s.quality == "ultra" || s.quality == "nomercy") return true;
+  if (s.quality == "custom") return s.graphics.shadows != "off";
+  return false;
+}
+
+/**
+ * 3.1.0: Effective Progressive Engine 0.2.0 real-time GI lighting tier from graphics preset + optional user toggle.
+ *  - Off:   primitive / verylow / low / medium (never active)
+ *  - High:  default ON on high (toggleable off in Settings)
+ *  - Ultra: default ON on ultra / nomercy (toggleable off in Settings)
+ *  - Custom (when shadows != "off"): opt-in via peLighting checkbox (High, or Ultra with vehicleDetail)
+ */
+inline PeLightingTier effectivePeLightingTier(const Settings& s) {
+  if (!peLightingEligible(s)) return PeLightingTier::Off;
+  if (s.quality == "high") return (s.peLightingSet && !s.peLighting) ? PeLightingTier::Off : PeLightingTier::High;
+  if (s.quality == "ultra" || s.quality == "nomercy")
+    return (s.peLightingSet && !s.peLighting) ? PeLightingTier::Off : PeLightingTier::Ultra;
+  if (!s.peLighting) return PeLightingTier::Off;
+  return s.graphics.vehicleDetail ? PeLightingTier::Ultra : PeLightingTier::High;
 }
 
 /**

@@ -14,6 +14,7 @@
 
 #include "core/task.h"
 #include "engine/engine.h"
+#include "engine/lighting_gi.h"
 #include "engine/renderer.h"
 #include "platform/dom.h"
 #include "render/sky.h"
@@ -32,6 +33,7 @@ class App {
   /** the canvas of the page the picture is drawn on */
   const dom::El canvas;
   Renderer renderer;
+  LightingGiPipeline lightingGi;
   const std::shared_ptr<Scene> scene = make<Scene>();
   const std::shared_ptr<Camera> camera = perspectiveCamera(60, 1, 0.08, 4500);
   Sky sky;

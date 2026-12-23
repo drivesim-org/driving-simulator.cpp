@@ -342,6 +342,55 @@ int main() {
     assert(bad.tourPrefs.mode == "balanced" && bad.tourPrefs.avoidDriven);
   }
 
+  // --- 3.1.0: Progressive Engine 0.2.0 GI lighting optional on High / Ultra / No Mercy (off on Medium & below) ---
+  {
+    Settings s = DEFAULT_SETTINGS();
+    for (const char* lowQ : {"primitive", "verylow", "low", "medium"}) {
+      s.quality = lowQ;
+      s.peLighting = true;
+      s.peLightingSet = true;
+      assert(!peLightingEligible(s));
+      assert(effectivePeLightingTier(s) == PeLightingTier::Off);
+    }
+    s.quality = "high";
+    s.peLighting = false;
+    s.peLightingSet = false;
+    assert(peLightingEligible(s));
+    assert(effectivePeLightingTier(s) == PeLightingTier::High);
+    s.peLighting = false;
+    s.peLightingSet = true;
+    assert(effectivePeLightingTier(s) == PeLightingTier::Off);
+    for (const char* hiQ : {"ultra", "nomercy"}) {
+      s.quality = hiQ;
+      s.peLighting = false;
+      s.peLightingSet = false;
+      assert(effectivePeLightingTier(s) == PeLightingTier::Ultra);
+      s.peLighting = false;
+      s.peLightingSet = true;
+      assert(effectivePeLightingTier(s) == PeLightingTier::Off);
+    }
+    // Custom preset: eligible only when shadows != "off", opt-in via peLighting checkbox
+    s.quality = "custom";
+    s.graphics = GRAPHICS_PRESETS.high;
+    s.graphics.shadows = "off";
+    s.peLighting = true;
+    s.peLightingSet = true;
+    assert(!peLightingEligible(s) && effectivePeLightingTier(s) == PeLightingTier::Off);
+    s.graphics.shadows = "far";
+    s.graphics.vehicleDetail = false;
+    assert(peLightingEligible(s) && effectivePeLightingTier(s) == PeLightingTier::High);
+    s.graphics.vehicleDetail = true;
+    assert(effectivePeLightingTier(s) == PeLightingTier::Ultra);
+    // Persistence round-trip & reset
+    storage();
+    assert(saveSettings(s));
+    assert(stored().has("peLighting") && stored().at("peLighting").boolean == true);
+    const Settings back = loadSettings();
+    assert(back.peLighting && back.peLightingSet);
+    const Settings rst = resetSettings(back);
+    assert(!rst.peLighting && !rst.peLightingSet);
+  }
+
   storage();
   std::printf("game_settings_test: ok\n");
   return 0;

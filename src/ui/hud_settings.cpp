@@ -252,11 +252,13 @@ void Hud::showSettings(std::function<void()> back) {
     if (v != "custom") {
       const Graphics* preset = GRAPHICS_PRESETS.find(v);
       if (preset) sp->graphics = *preset;
-      // 3.0.0: choosing a preset restores its Poly Haven / 3D-model defaults (High/Ultra/No Mercy ON; Low/Very Low/Primitive OFF)
+      // 3.0.0 / 3.1.0: choosing a preset restores its Poly Haven / 3D-model / PE 0.2.0 lighting defaults
       sp->experimentalModelsSet = false;
       sp->polyhavenWorldSet = false;
+      sp->peLightingSet = false;
       sp->experimentalModels = false;
       sp->polyhavenWorld = false;
+      sp->peLighting = false;
     }
     if (v == "primitive") {
       sp->pixelCap = PRIMITIVE_RES.pixelCap;
@@ -418,6 +420,18 @@ void Hud::showSettings(std::function<void()> back) {
       if (!st.empty()) target.append(el("p", "note", st));
     }
   }
+  // 3.1.0: Progressive Engine 0.2.0 real-time GI lighting (optional on High / Ultra / No Mercy; disabled on Medium and below)
+  const bool giAllowed = peLightingEligible(s);
+  El giCb = check(t("peLighting"), effectivePeLightingTier(s) != PeLightingTier::Off, [this, sp, back, giAllowed](bool v) {
+    if (!giAllowed) {
+      plat::soon([this, back] { showSettings(back); });
+      return;
+    }
+    sp->peLighting = v;
+    sp->peLightingSet = true;
+  });
+  if (!giAllowed) giCb.disabled(true);
+  target.append(el("p", "note", t("peLightingNote")));
   // --- sound & weather ---
   goTab("sound");
   range(t("volume"), s.volume, [sp](double v) { sp->volume = v; });

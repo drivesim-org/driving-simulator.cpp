@@ -1607,6 +1607,16 @@ Task<void> Game::boot(URLSearchParams q) {
       settings.mirrors = VERY_LOW.mirrors;
     }
   }
+  const std::optional<std::string> qgi = q.get("gi");
+  if (qgi) {
+    if (*qgi == "0" || *qgi == "off" || *qgi == "false") {
+      settings.peLighting = false;
+      settings.peLightingSet = true;
+    } else if (*qgi == "1" || *qgi == "on" || *qgi == "true" || *qgi == "high" || *qgi == "ultra") {
+      settings.peLighting = true;
+      settings.peLightingSet = true;
+    }
+  }
   const std::optional<std::string> qm = q.get("mirrors");
   if (qm && (*qm == "off" || *qm == "alternate" || *qm == "full")) settings.mirrors = *qm;
   // (a number that is none – ?traffic=x – is left out: cast to a whole number later, NaN would be undefined)
@@ -2072,6 +2082,24 @@ void Game::applySettings() {
   const int shRes = gx.shadows == "off" ? 0 : (gx.shadows == "near" ? 1536 : (phTier == PolyHavenTier::Simplified ? 2048 : 3072));
   const double shRadius = gx.shadows == "far" ? (phTier == PolyHavenTier::Simplified ? 100.0 : 120.0) : 55.0;
   app.setShadows(shRes, shRadius);
+  // 3.1.0: Progressive Engine 0.2.0 real-time GI lighting (optional on High / Ultra / No Mercy; off on Medium and below)
+  const PeLightingTier giTier = effectivePeLightingTier(s);
+  app.renderer.lighting.tier = giTier == PeLightingTier::Ultra  ? LightingTier::Ultra
+                               : giTier == PeLightingTier::High ? LightingTier::High
+                                                                : LightingTier::Classic;
+  if (giTier == PeLightingTier::Ultra) {
+    app.renderer.lighting.giStrength = 1.05f;
+    app.renderer.lighting.aoStrength = 1.05f;
+    app.renderer.lighting.contactShadows = 0.90f;
+    app.renderer.lighting.bloomStrength = 0.30f;
+    app.renderer.lighting.shadowSoftness = 1.15f;
+  } else if (giTier == PeLightingTier::High) {
+    app.renderer.lighting.giStrength = 0.92f;
+    app.renderer.lighting.aoStrength = 0.88f;
+    app.renderer.lighting.contactShadows = 0.72f;
+    app.renderer.lighting.bloomStrength = 0.22f;
+    app.renderer.lighting.shadowSoftness = 1.0f;
+  }
   app.tiles->viewRadius = gx.viewDistance;
   app.tiles->setPrimitive(prim);
   app.tiles->setFacades(!prim && (gx.facades || phTier != PolyHavenTier::None));

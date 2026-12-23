@@ -29,7 +29,7 @@ namespace fs::loading {
 
 /** Current release version string sourced directly from RELEASES so loading screens never drift. */
 inline const std::string& appVersion() {
-  static const std::string kFallback = "3.0.9";
+  static const std::string kFallback = "3.1.0";
   return RELEASES.empty() ? kFallback : RELEASES.front().version;
 }
 

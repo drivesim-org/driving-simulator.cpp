@@ -411,7 +411,8 @@ void App::render(const Vector3& focus) {
   sky.follow(*camera, focus);
   renderer.setWorldOrigin(camera->position.x, camera->position.z);
   if (tiles) tiles->detailFor(camera->position.x, camera->position.z);   // (2.6 lane perf)
-  renderer.render(*scene, *camera);
+  const Vector3& sunDir = std::get<Vector3>(sky.uSunDir->value);
+  lightingGi.render(renderer, *scene, *camera, sunDir, sky.sun->color, sky.sun->intensity);
   if (onAfterMainRender) onAfterMainRender();
 }
 
