@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Finition du mode portrait : CSS object-fit évite l'écrasement des images de chargement, la version affichée est dynamique, la barre d'outils du menu ne chevauche plus les flèches de véhicule et toutes les rangées de boutons de la carte restent visibles.",
   "news.3_0_8.map": "Rendu fiable de la carte : le schéma et l'imagerie satellite s'affichent immédiatement à l'ouverture sans attendre d'interaction.",
   "news.3_0_8.nav": "Navigation améliorée : la vue 2,5D reste active lors du déplacement avec notifications claires, le bouton Nord est séparé, le compteur ne chevauche rien et peut être déplacé librement, et un bouton lance un trajet test simulé.",
-  "news.3_0_8.gps": "Protection contre les sauts GPS : les téléportations GPS ne sont plus comptées dans la distance parcourue ni dans les rues uniques."
+  "news.3_0_8.gps": "Protection contre les sauts GPS : les téléportations GPS ne sont plus comptées dans la distance parcourue ni dans les rues uniques.",
+  "news.3_0_9.intro": "Girouettes 3D dynamiques sur les tramways, télémétrie accéléromètre en direct sur Android, performances en arrière-plan améliorées et zoom carte/satellite fluide.",
+  "news.3_0_9.tram": "Girouettes LED 3D dynamiques : les modèles DUEWAG NGT6C et N8C affichent désormais la vraie ligne et destination au lieu des numéros figés 8 ou 7 sur l'avant, l'arrière et les côtés.",
+  "news.3_0_9.imu": "Accéléromètre et attitude 3D en direct : l'IMU Android NDK se met à jour en continu, démarre dès l'ouverture de l'onglet GPS Nav ou d'un trajet test et actualise les valeurs sur place.",
+  "news.3_0_9.perf": "Performances nettement améliorées : les écritures DOM identiques et les gestes carte ne recalculent plus toute la mise en page CSS, le JSON NVV en direct est analysé hors thread principal.",
+  "news.3_0_9.map": "Navigation carte et satellite fluide : un instantané en cache permet un déplacement et un pincement fluides avant le rendu net, supprime le surdessin des tuiles et accélère fortement le canvas 2D."
 }

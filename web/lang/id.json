@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Penyempurnaan potret: CSS object-fit mencegah gambar muat gepeng, versi tampil otomatis, tombol menu tidak menutupi panah kendaraan, dan semua baris tombol bawah peta tetap terlihat.",
   "news.3_0_8.map": "Render peta andal: peta skema dan satelit langsung tampil saat dibuka tanpa perlu sentuhan dulu.",
   "news.3_0_8.nav": "Peningkatan navigator: mode 2.5D tidak otomatis berubah ke 2D saat digeser dan menampilkan notifikasi, tombol arah Utara dipisah, spidometer tidak menutupi UI dan bisa diseret, plus tombol mulai rute uji.",
-  "news.3_0_8.gps": "Filter teleportasi GPS: lompatan posisi mendadak tidak lagi dihitung sebagai jarak tempuh atau jalan unik."
+  "news.3_0_8.gps": "Filter teleportasi GPS: lompatan posisi mendadak tidak lagi dihitung sebagai jarak tempuh atau jalan unik.",
+  "news.3_0_9.intro": "Papan tujuan trem 3D dinamis, telemetri akselerometer langsung di Android, kinerja latar belakang lebih lancar, serta geser dan zoom peta/satelit yang mulus.",
+  "news.3_0_9.tram": "Papan LED trem 3D dinamis: model DUEWAG NGT6C dan N8C kini menampilkan nomor jalur dan tujuan sebenarnya alih-alih angka tetap seperti 8 atau 7.",
+  "news.3_0_9.imu": "Akselerometer dan orientasi 3D langsung: IMU Android NDK diperbarui terus-menerus, aktif otomatis saat membuka tab GPS Nav atau Rute Uji, dan memperbarui nilai di tempat.",
+  "news.3_0_9.perf": "Peningkatan performa besar: penulisan DOM yang tidak berubah dan sentuhan peta tidak lagi membangun ulang tata letak CSS penuh, serta parsing JSON NVV berjalan di worker thread.",
+  "news.3_0_9.map": "Peta dan satelit mulus: snapshot peta yang di-cache membuat geser dan cubit-zoom lancar sebelum render tajam, menghindari gambar ulang ubin tersembunyi, dan mempercepat canvas 2D."
 }

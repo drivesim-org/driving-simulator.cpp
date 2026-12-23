@@ -455,6 +455,41 @@ MaterialPtr RailActors::displayMaterial(const std::string& text) {
   return m;
 }
 
+TexturePtr RailActors::displayTextureGltf(const std::string& text) {
+  auto it = gltfDisplays_.find(text);
+  if (it != gltfDisplays_.end()) return it->second;
+  const Canvas c(512, 96);
+  const Ctx2D g = c.getContext2D();
+  g.fillStyle("#0b0b0b");
+  g.fillRect(0, 0, 512, 96);
+  if (!text.empty()) {
+    g.fillStyle("#ffb21a");
+    g.textBaseline("middle");
+    const size_t nl = text.find('\n');
+    const std::string ref = text.substr(0, nl);
+    std::string rest = nl == std::string::npos ? "" : text.substr(nl + 1);
+    std::replace(rest.begin(), rest.end(), '\n', ' ');
+    if (rest.empty()) {
+      g.font("bold 60px \"Arial Narrow\", Arial, sans-serif");
+      g.textAlign("center");
+      g.fillText(ref, 256, 50, 480);
+    } else {
+      g.font("bold 62px \"Arial Narrow\", Arial, sans-serif");
+      g.textAlign("left");
+      g.fillText(ref, 16, 50, 116);
+      g.font("bold 44px \"Arial Narrow\", Arial, sans-serif");
+      g.fillText(rest, 142, 50, 356);
+    }
+  }
+  TexturePtr tex = canvasTexture(c);
+  // glTF meshes (`led_front_8`, `led_side_8`, `matrix_front`, `matrix_side`) use top-left UV origin (`v=0` top).
+  tex->flipY = false;
+  tex->srgb = true;
+  tex->anisotropy = 4;
+  gltfDisplays_[text] = tex;
+  return tex;
+}
+
 void RailActors::placeLeaves(Shown& s, double open, int doorSide) {
   const double out = LEAF_OUT * ease(open / 0.25);
   // (sliding starts when a leaf is clear of the wall)
@@ -547,6 +582,13 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         p.head->position.y = v.consist->height + PANTO_FOOT + up;
       }
     }
+    // 3.0.9: Resolve live line number and destination before syncing experimental 3D tram rigs so
+    // GLB LED destination boards (`led_front_8`, `led_side_8`, `matrix_front`, `matrix_side`) always
+    // display the tram's real line (e.g. "5") instead of baked placeholder numbers ("8" / "7").
+    const RailLine* line = v.line && v.line->index >= 0 && v.line->index < static_cast<int>(lines.size()) ? &lines[static_cast<size_t>(v.line->index)] : nullptr;
+    const std::string& dest = !v.dest.empty() ? v.dest : (line ? line->to : std::string());
+    const std::string text = line ? line->ref + "\n" + dest : "";
+    const TexturePtr gltfDispTex = (expvehicle::enabled() && v.kind != RAIL_TRAIN && !v.cars.empty()) ? displayTextureGltf(text) : nullptr;
     // 2.7.3: Authentic 1:1-scale experimental 3D articulated trams (DUEWAG NGT6C / N8C) — one rig per
     // coupled unit (never distorted/stretched on double sets!), nose anchored cleanly flush with `cars[0]`,
     // and full LOD0 interior cab for the player's driven tram.
@@ -597,6 +639,7 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         const bool ok = rig.sync(assetId, lod, -1, nullptr);
         if (ok) {
           rig.setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0), v.doorSide);
+          rig.setTramDisplay(gltfDispTex, gltfDispTex);
         } else {
           allOk = false;
         }
@@ -643,9 +686,6 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
       placeLeaves(s, open, v.doorSide);
     }
     // the line and its destination over the windscreen (and at the back of the last car)
-    const RailLine* line = v.line && v.line->index >= 0 && v.line->index < static_cast<int>(lines.size()) ? &lines[static_cast<size_t>(v.line->index)] : nullptr;
-    const std::string& dest = !v.dest.empty() ? v.dest : (line ? line->to : std::string());
-    const std::string text = line ? line->ref + "\n" + dest : "";
     auto sh = showing_.find(v.id);
     if (sh == showing_.end() || sh->second != text) {
       showing_[v.id] = text;

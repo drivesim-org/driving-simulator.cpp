@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Dopracowany tryb pionowy: CSS object-fit zapobiega spłaszczaniu grafik ładowania, wyświetlana jest bieżąca wersja, przyciski menu nie zasłaniają strzałek pojazdów, a dolny pasek mapy zawija wszystkie rzędy przycisków.",
   "news.3_0_8.map": "Pewne renderowanie mapy: mapa schematyczna i satelitarna rysują się od razu po otwarciu bez konieczności dotknięcia ekranu.",
   "news.3_0_8.nav": "Ulepszona nawigacja: tryb 2.5D nie wyłącza się sam podczas przesuwania i pokazuje powiadomienia, północ ma osobny przycisk, prędkościomierz nie zasłania interfejsu i można go przesuwać, dodano też przycisk trasy testowej.",
-  "news.3_0_8.gps": "Filtr teleportacji GPS: nagłe skoki pozycji nie są już wliczane do przebytego dystansu ani unikalnych ulic."
+  "news.3_0_8.gps": "Filtr teleportacji GPS: nagłe skoki pozycji nie są już wliczane do przebytego dystansu ani unikalnych ulic.",
+  "news.3_0_9.intro": "Dynamiczne tablice 3D w tramwajach, telemetria akcelerometru na żywo w Androidzie, płynniejsza praca w tle oraz płynne przesuwanie i przybliżanie mapy i satelity.",
+  "news.3_0_9.tram": "Dynamiczne tablice LED 3D tramwajów: modele DUEWAG NGT6C i N8C wyświetlają teraz prawdziwy numer linii i kierunek zamiast wbudowanych numerów 8 lub 7.",
+  "news.3_0_9.imu": "Akcelerometr i orientacja 3D na żywo: próbkowanie IMU Android NDK działa ciągle, uruchamia się od razu po otwarciu zakładki GPS Nav lub trasy testowej i aktualizuje wartości w miejscu.",
+  "news.3_0_9.perf": "Duży wzrost wydajności: puste zapisy DOM i dotknięcia mapy nie przebudowują już całego układu CSS, a parsowanie JSON NVV przeniesiono do wątku roboczego.",
+  "news.3_0_9.map": "Płynna mapa i satelita: buforowany zrzut mapy zapewnia płynne przesuwanie i zoomowanie przed pełnym odrysowaniem, eliminuje zbędne nadrysowywanie kafelków i przyspiesza canvas 2D."
 }

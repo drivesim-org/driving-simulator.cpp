@@ -108,13 +108,15 @@ std::string aerialKey(const AerialTile& t);
  */
 class AerialCache {
  public:
-  explicit AerialCache(std::function<void()> onLoad, int max = 90);
+  explicit AerialCache(std::function<void()> onLoad, int max = 90, int maxInFlight = 4);
   ~AerialCache();
   AerialCache(const AerialCache&) = delete;
   AerialCache& operator=(const AerialCache&) = delete;
 
   /** The picture of a tile if it is there; otherwise it is ordered. */
   const Image* get(const AerialTile& t);
+  /** 3.0.9: Non-fetching cache probe (returns ready image if already cached, else null without queuing a download). */
+  const Image* peek(const AerialTile& t) const;
 
   /** Forget what was ordered but is no longer in view (called before a new picture of the map is drawn). */
   void beginFrame();
@@ -146,6 +148,7 @@ class AerialCache {
     std::vector<AerialTile> queue;
     std::function<void()> onLoad;
     int max = 90;
+    int maxInFlight = 4;
   };
   std::shared_ptr<Inner> in;
   static void pump(const std::shared_ptr<Inner>& in, const std::function<Task<Image>(std::string)>& load);
@@ -219,6 +222,8 @@ struct AerialView {
   /** 3.0.6: optional heading-up rotation (radians, clockwise heading) and vertical anchor ratio (0.5 = center, 0.64 = 2.5D). */
   double rotRad = 0.0;
   double anchorYRatio = 0.5;
+  /** 3.0.9: interactive gesture hint (disables expensive software tile resampling during fast pan/pinch frames). */
+  bool fastInteractive = false;
 };
 
 /** 2.0: what the layer is called (the title of its switch): the states' orthophotos and Sentinel-2 – names, not translated */

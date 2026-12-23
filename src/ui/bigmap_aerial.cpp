@@ -14,7 +14,7 @@
 
 namespace fs {
 
-void BigMap::drawAerialLayer(const Ctx2D& g, double W, double H, double dpr) {
+void BigMap::drawAerialLayer(const Ctx2D& g, double W, double H, double dpr, bool fastInteractive) {
   if (!photos) return;
   const WorldMetaJson& m = host.world->json.meta;
   AerialView v;
@@ -28,6 +28,7 @@ void BigMap::drawAerialLayer(const Ctx2D& g, double W, double H, double dpr) {
   v.originN = m.originN;
   v.rotRad = activeMapRotationRad();
   v.anchorYRatio = activeAnchorYRatio();
+  v.fastInteractive = fastInteractive;
   const std::vector<std::string> credits = drawAerial(g, *photos, v);
   aerialCredit.clear();
   for (const std::string& c : credits) aerialCredit += (aerialCredit.empty() ? "" : " · ") + c;
@@ -41,6 +42,7 @@ dom::El BigMap::aerialSwitch() {
   aerialBox.checked(host.aerial());
   aerialBox.onchange([this, aerialBox] {
     host.setAerial(aerialBox.checked());
+    invalidateMapSnap();
     redraw();
   });
   aerialToggle.append(aerialBox, dom::el("span", "", t("mapAerial")));

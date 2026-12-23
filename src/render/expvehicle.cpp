@@ -404,6 +404,8 @@ void ExpVehicleRig::clear() {
   blinkRMats_.clear();
   blueLMats_.clear();
   blueRMats_.clear();
+  tramFrontDispMats_.clear();
+  tramSideDispMats_.clear();
   lampOrigColors_.clear();
   headGlassLObjs_.clear();
   headGlassRObjs_.clear();
@@ -583,7 +585,8 @@ bool ExpVehicleRig::sync(const std::string& assetId, ModelLod wanted, int paintC
     return containsAny(lo, {"headlight", "headlamp", "projector_lens", "taillight", "brakelight", "brake_light", "reverselight", "reverse_light",
                             "reverse_white", "celis_led_red", "blinker", "indicator", "turn_amber", "amber_bulb", "amber_led", "amber_turn",
                             "glass_turn_amber", "beacon", "blue", "strobe", "navscreen", "mfd_screen", "comand_screen", "bordmonitor", "ibis",
-                            "gauge_cluster", "vdv_cluster", "setra_cluster", "cockpit_gauges", "screen", "display", "decal", "drivesim", "sticker"});
+                            "gauge_cluster", "vdv_cluster", "setra_cluster", "cockpit_gauges", "screen", "display", "decal", "drivesim", "sticker",
+                            "led_front", "led_side", "matrix_front", "matrix_side", "matrix_rear"});
   };
 
   gltf::BuiltHierarchy h = stream.instantiate(assetId, wanted, clonePred, &gotLod, &box);
@@ -775,6 +778,8 @@ void ExpVehicleRig::bindPivots() {
     if (!navScreenMat_ && containsAny(lo, {"navscreen", "nav_screen", "mfd_screen", "comand_screen", "bordmonitor_screen", "omega_cid_display",
                                            "ibis_screen", "cockpit_ibis", "ibis_panel", "gps_screen", "display_screen"}))
       navScreenMat_ = m;
+    if (containsAny(lo, {"led_front", "matrix_front", "matrix_rear"})) tramFrontDispMats_.push_back(m);
+    if (containsAny(lo, {"led_side", "matrix_side"})) tramSideDispMats_.push_back(m);
   }
   if (reverseMats_.empty()) {
     for (const MaterialPtr& m : inst_.materials) {
@@ -2264,6 +2269,7 @@ void ExpVehicleRig::applyPersistentOverrides() {
   setMirrorDamage(true, mirrorDangling_[0], mirrorDetached_[0], mirrorSway_[0]);
   setMirrorDamage(false, mirrorDangling_[1], mirrorDetached_[1], mirrorSway_[1]);
   applyLampsInternal();
+  applyTramDisplay();
 }
 
 void ExpVehicleRig::setWheels(const std::vector<double>& steer, const std::vector<double>& spin, const std::vector<double>& y, double restWheelY) {
@@ -2798,6 +2804,32 @@ void ExpVehicleRig::setTramState(double doorsOpen, double pantoUp, int doorSide)
   } else if (pantograph_.ok()) {
     pantograph_.g->scale.y = 0.25 + 0.75 * p;
   }
+}
+
+void ExpVehicleRig::applyTramDisplay() {
+  if (!active() || !tramDispApplied_) return;
+  const auto applyTo = [](const std::vector<MaterialPtr>& mats, const TexturePtr& tex) {
+    if (!tex) return;
+    for (const MaterialPtr& m : mats) {
+      if (!m) continue;
+      m->map = tex;
+      m->emissiveMap = tex;
+      m->color.setHex(0xffffff);
+      m->emissive.setHex(0xffffff);
+      m->emissiveIntensity = 1.65;
+      m->needsUpdate();
+    }
+  };
+  applyTo(tramFrontDispMats_, tramFrontDispTex_);
+  applyTo(tramSideDispMats_, tramSideDispTex_ ? tramSideDispTex_ : tramFrontDispTex_);
+}
+
+void ExpVehicleRig::setTramDisplay(const TexturePtr& frontTex, const TexturePtr& sideTex) {
+  if (tramDispApplied_ && tramFrontDispTex_ == frontTex && tramSideDispTex_ == sideTex) return;
+  tramFrontDispTex_ = frontTex;
+  tramSideDispTex_ = sideTex;
+  tramDispApplied_ = true;
+  applyTramDisplay();
 }
 
 void ExpVehicleRig::setCraneAttachmentVisible(bool visible) {

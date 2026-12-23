@@ -428,7 +428,8 @@ void Game::frameStep(double now) {
   }
   TileManager& tiles = *app.tiles;
   if (spawnCars && !pause3dMenu) spawnCars->frame();
-  footFlyFrame();
+  if (!pause3dMenu) footFlyFrame();
+  else if (input) input->setFreeMouseLook(settings.freeMouseLook, false);
   if (!pause3dMenu) {
     openablesFrame(*this, dt);  // (2.6 lane g: the doors move on; in a replay they stand as they did)
     placedPedsFrame(*this, dt, now);  // (2.8.0: placed posed / periodic / zone / timeline pedestrians)
@@ -1390,7 +1391,8 @@ void Game::frameStep(double now) {
     frameTimes.frames++;
   }
   // 3.0.0 Pro: DevTools telemetry update (after all render passes & HUD mirrors) + Crash Inspector trigger button
-  if (devTools) {
+  // 3.0.9 perf: Skip DevTools telemetry sampling when 3D rendering is paused in menus/map and DevTools panel is closed.
+  if (devTools && (!pause3dMenu || devTools->isOpen())) {
     DevToolsHost host;
     host.captureFromRenderer(app.renderer);
     const double frameMs = dt * 1000.0;

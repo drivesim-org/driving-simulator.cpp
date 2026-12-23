@@ -423,7 +423,7 @@ class BigMap {
   /** whose pictures are on the screen (the map's corner) – set by drawAerialLayer */
   std::string aerialCredit;
   /** draw the aerial photographs for the picture of W × H CSS pixels (in screen pixels; under the roads) */
-  void drawAerialLayer(const Ctx2D& g, double W, double H, double dpr);
+  void drawAerialLayer(const Ctx2D& g, double W, double H, double dpr, bool fastInteractive = false);
   /** the switch of the aerial photographs, in the panel of layers (off until ticked: ticking it is the player's word that they may be fetched) */
   dom::El aerialSwitch();
 
@@ -633,6 +633,44 @@ class BigMap {
   double speedoBoxStartTop = 0.0;
   double speedoDragMoved = 0.0;
   double speedoLastTapMs = 0.0;
+  /** 3.0.9: Live hardware IMU preview in GPS Nav tab (even before tapping Start Live Navigation) + in-place HUD cells. */
+  int imuPreviewHandle = 0;
+  bool imuPreviewHas = false;
+  plat::ImuSample imuPreviewSample{};
+  int imuPreviewCount = 0;
+  double lastImuUiMs = -1e9;
+  dom::El gpsHudLastContainer;
+  std::string gpsHudStructKey;
+  dom::El gpsBannerArrowEl;
+  dom::El gpsBannerTitleEl;
+  dom::El gpsBannerSubEl;
+  std::array<dom::El, 3> gpsMetricValEls;
+  std::array<dom::El, 6> gpsImuValEls;
+  void syncImuPreview();
+  void stopImuPreview();
+  void updateGpsImuCellsInPlace(const LiveNavState& st);
+
+  /** 3.0.9: Google-Maps-grade smooth pan/pinch snapshot cache, coalesced aerial tile redraws, and cached favourites. */
+  Canvas mapSnap;
+  bool mapSnapValid = false;
+  double snapCx = 0.0, snapCz = 0.0, snapScale = 0.0;
+  double snapRot = 0.0, snapAnchorY = 0.5;
+  double snapW = 0.0, snapH = 0.0, snapDpr = 1.0;
+  bool snapAerial = false;
+  std::string snapStyle;
+  double mapGestureUntilMs = 0.0;
+  bool mapGestureActive = false;
+  bool mapSettlePending = false;
+  bool mapAerialRedrawPending = false;
+  std::string lastScaleBarW;
+  std::string lastNavFabKey;
+  std::string lastNavSpeedoKey;
+  std::vector<FavouriteRecord> cachedFavs;
+  bool cachedFavsValid = false;
+  void markMapGesture(double holdMs = 150.0);
+  void invalidateMapSnap() { mapSnapValid = false; }
+  void onAerialTileLoaded();
+  void drawMapForegroundOverlays(const Ctx2D& g, double W, double H, double s, double rotRad, bool aerial);
 
   bool nav25dActive() const;
   bool isNavigatorOrPlanContext() const;

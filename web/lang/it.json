@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Layout verticale perfezionato: CSS object-fit elimina le immagini schiacciate, la versione di caricamento è sempre aggiornata, gli strumenti del menu non coprono le frecce veicolo e tutti i pulsanti inferiori della mappa restano visibili su più righe.",
   "news.3_0_8.map": "Disegno affidabile della mappa: mappa schematica e satellitare compaiono subito all'apertura senza dover interagire.",
   "news.3_0_8.nav": "Navigatore migliorato: la vista 2.5D resta attiva durante lo spostamento con avvisi chiari, l'allineamento a nord ha un pulsante separato, il tachimetro non si sovrappone e si può trascinare liberamente, più pulsante per avviare un percorso di test.",
-  "news.3_0_8.gps": "Filtro teletrasporti GPS: i salti improvvisi del GPS non vengono più conteggiati nella distanza percorsa né nelle strade uniche."
+  "news.3_0_8.gps": "Filtro teletrasporti GPS: i salti improvvisi del GPS non vengono più conteggiati nella distanza percorsa né nelle strade uniche.",
+  "news.3_0_9.intro": "Display di destinazione 3D dinamici sui tram, telemetria accelerometro live su Android, prestazioni in background migliorate e zoom fluido per mappa e satellite.",
+  "news.3_0_9.tram": "Display LED 3D dinamici sui tram: i modelli DUEWAG NGT6C e N8C mostrano ora il numero di linea e la destinazione reali al posto dei numeri fissi 8 o 7 su fronte, retro e lati.",
+  "news.3_0_9.imu": "Accelerometro e assetto 3D dal vivo: l'IMU Android NDK si aggiorna continuamente, si avvia subito aprendo la scheda GPS Nav o il percorso di prova e aggiorna i valori sul posto.",
+  "news.3_0_9.perf": "Grande incremento delle prestazioni: scritture DOM invariate e tocchi sulla mappa non ricostruiscono più il layout CSS completo, il JSON NVV viene analizzato in un worker thread.",
+  "news.3_0_9.map": "Mappa e satellite fluidi: gli snapshot in cache rendono scorrevoli trascinamento e pinch-zoom prima del disegno nitido finale, eliminando il sovradisegno delle tessere e accelerando il canvas 2D."
 }

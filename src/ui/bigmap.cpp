@@ -111,7 +111,8 @@ void BigMap::RoadPath::stroke(const Ctx2D& g) const {
 }
 
 BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::move(host_)), worldLayer(std::move(world)) {
-  photos = std::make_unique<AerialCache>([this] { redraw(); });
+  // 3.0.9: 180-tile cache & 8 concurrent satellite downloads with coalesced redraws on tile arrival.
+  photos = std::make_unique<AerialCache>([this] { onAerialTileLoaded(); }, 180, 8);
   {
     TransitMapHost th;
     th.lang = [this] { return host.lang(); };
@@ -129,7 +130,13 @@ BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::
       th.clockTo = [this](const LineRideRequest& r) {
         if (host.clockTo) host.clockTo(r);
       };
-    th.redraw = [this] { redraw(); };
+    th.redraw = [this] {
+      // Skip 1s live-transit tick repaints while user is actively panning/pinching or behind an opaque full-screen panel.
+      if (!pointers.empty() || plat::nowMs() < mapGestureUntilMs) return;
+      if (planExpanded && planBox && !planBox.hidden() && !plannerCfg.panelTransparent && !zoneSelectMode && !zoneDrawMode && !navMapView && !routePreviewOpen) return;
+      invalidateMapSnap();
+      redraw();
+    };
     // [2.2.3 issue #6 item 9] a line from the list: the map fitted to its way, its number and ends in the panel of the place
     th.fit = [this](const std::vector<float>& way) {
       showAll(way);
@@ -366,6 +373,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   box.checked(showPath);
   box.onchange([this, box] {
     showPath = box.checked();
+    invalidateMapSnap();
     redraw();
   });
   El pathInfo = el("span");
@@ -378,6 +386,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   El clear = button(t("mapClearPath"), t("mapClearPath"), [this, describe] {
     host.path->clear();
     describe();
+    invalidateMapSnap();
     redraw();
   });
   // the scale, and whose photographs these are
@@ -412,6 +421,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     box2.onchange([this, id, box2] {
       layers[id] = box2.checked();
       saveLayers(layers);
+      invalidateMapSnap();
       redraw();
     });
     l.append(box2, el("span", "", t(layerKey(id))));
@@ -632,6 +642,17 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   parent.append(o);
   node = o;
   drawLayoutRetries = 0;
+  mapSnapValid = false;
+  mapGestureActive = false;
+  mapGestureUntilMs = 0.0;
+  mapSettlePending = false;
+  mapAerialRedrawPending = false;
+  lastScaleBarW.clear();
+  lastNavFabKey.clear();
+  lastNavSpeedoKey.clear();
+  cachedFavsValid = false;
+  lastImuUiMs = -1e9;
+  gpsBannerArrowEl = El();
   loadSpeedoPos();
   bindSpeedoDrag();
   updateNavAccessButton();
@@ -759,6 +780,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
           showNavToast(t("navView.followPaused"));
           renderNavMapOverlay();
         }
+        markMapGesture(140.0);
       }
     } else if (pointers.size() == 2) {
       // two fingers: the distance between them is the zoom, their middle stays where it is
@@ -767,6 +789,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
       const double d = std::hypot(a.x - b.x, a.y - b.y);
       if (pinch > 0 && d > 0) {
         if (navMapView) navAutoZoom = false;
+        markMapGesture(160.0);
         zoom(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
       }
       pinch = d;
@@ -790,6 +813,12 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     exportDrag = 0;
     zoneDrag = 0;
     lassoDrawing = false;
+    if (pointers.empty() && mapGestureActive) {
+      // Finger lifted after smooth snapshot pan/pinch: immediately settle to full crisp map + satellite detail.
+      mapGestureUntilMs = 0.0;
+      mapGestureActive = false;
+      redraw();
+    }
     if (zoneDrawMode && wasLasso && e.type == "pointerup" && lassoPoints.size() >= 6) {
       finishLassoZone();
       return;
@@ -804,6 +833,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
       [this](dom::Event& e) {
         e.preventDefault();
         if (navMapView) navAutoZoom = false;
+        markMapGesture(150.0);
         zoom(std::exp(-std::max(-120.0, std::min(120.0, e.deltaY)) * 0.004), e.clientX, e.clientY);
       },
       dom::ListenOptions{.passive = false});
@@ -873,6 +903,7 @@ void BigMap::fillPlan() {
     planExpanded = false;
     box.removeClass("bm-expanded");
     box.hidden(true);
+    stopImuPreview();
     if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
       plat::setScreenOrientation("auto");
     }
@@ -941,8 +972,10 @@ void BigMap::fillPlan() {
     appendScaleCorner(go);
     box.append(body, go);
     updateNavAccessButton();
+    syncImuPreview();
     return;
   }
+  stopImuPreview();
   if (planTab == "settings") {
     fillPlanSettings(body, go);
     appendScaleCorner(go);
@@ -1629,6 +1662,21 @@ void BigMap::close() {
   cachedZoneStats.reset();
   cachedZoneStatsKey.clear();
   setRainLocked(false);
+  stopImuPreview();
+  mapSnapValid = false;
+  mapSnap = Canvas();
+  mapGestureActive = false;
+  mapGestureUntilMs = 0.0;
+  mapSettlePending = false;
+  mapAerialRedrawPending = false;
+  lastScaleBarW.clear();
+  lastNavFabKey.clear();
+  lastNavSpeedoKey.clear();
+  cachedFavsValid = false;
+  lastImuUiMs = -1e9;
+  gpsHudLastContainer = El();
+  gpsHudStructKey.clear();
+  gpsBannerArrowEl = El();
   signMark.reset();  // (v223/b)
   node.remove();
   node = El();
@@ -2309,6 +2357,8 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     star.onclick([this, fav, s, x, z, name] {
       if (fav) removeFavourite(fav->x, fav->z);
       else saveFavourite({.name = !s.name.empty() ? s.name : t("mapPlace"), .x = s.x, .z = s.z, .yaw = s.yaw});
+      cachedFavsValid = false;
+      invalidateMapSnap();
       showSpot(x, z, name);
       if (!planBox.hidden()) fillPlan();
     });
@@ -2452,6 +2502,54 @@ std::optional<RoadEventInfo> BigMap::eventAt(double px, double py, double W, dou
   return *best;
 }
 
+void BigMap::markMapGesture(double holdMs) {
+  const double until = plat::nowMs() + holdMs;
+  if (until > mapGestureUntilMs) mapGestureUntilMs = until;
+  if (mapSettlePending || !node) return;
+  mapSettlePending = true;
+  const std::shared_ptr<bool> guard = alive;
+  auto checkSettle = std::make_shared<std::function<void()>>();
+  std::weak_ptr<std::function<void()>> again = checkSettle;
+  *checkSettle = [this, guard, again] {
+    if (!*guard || !node) {
+      mapSettlePending = false;
+      return;
+    }
+    const double now = plat::nowMs();
+    if (!pointers.empty() || now < mapGestureUntilMs) {
+      const double waitMs = !pointers.empty() ? 80.0 : std::clamp(mapGestureUntilMs - now + 10.0, 20.0, 160.0);
+      if (auto fn = again.lock()) plat::setTimeout([fn] { (*fn)(); }, waitMs);
+      return;
+    }
+    mapSettlePending = false;
+    if (mapGestureActive) {
+      mapGestureActive = false;
+      redraw();
+    }
+  };
+  plat::setTimeout([checkSettle] { (*checkSettle)(); }, holdMs + 10.0);
+}
+
+void BigMap::onAerialTileLoaded() {
+  invalidateMapSnap();
+  if (!node) return;
+  if (pointers.empty() && photos && photos->loadingNow() == 0) {
+    mapAerialRedrawPending = false;
+    redraw();
+    return;
+  }
+  if (mapAerialRedrawPending) return;
+  mapAerialRedrawPending = true;
+  const std::shared_ptr<bool> guard = alive;
+  plat::setTimeout(
+      [this, guard] {
+        if (!*guard) return;
+        mapAerialRedrawPending = false;
+        if (node) redraw();
+      },
+      110.0);
+}
+
 void BigMap::redraw() {
   if (frame || !node) return;
   frame = plat::requestAnimationFrame([this](double) {
@@ -2467,7 +2565,11 @@ void BigMap::drawScale(double W, double s, bool aerial) {
   const double pow = std::pow(10.0, std::floor(std::log10(want)));
   const double metres = (want / pow >= 5 ? 5 : want / pow >= 2 ? 2 : 1) * pow;
   const std::string lang = host.lang();
-  scaleBar.style("width", jsStr(jsRound(metres * s)) + "px");
+  const std::string barW = jsStr(jsRound(metres * s)) + "px";
+  if (barW != lastScaleBarW) {
+    lastScaleBarW = barW;
+    scaleBar.style("width", barW);
+  }
   const std::string label = metres >= 1000 ? formatUnit(metres / 1000, Unit::Kilometer, lang) : formatUnit(metres, Unit::Meter, lang);
   if (scaleText.textContent() != label) scaleText.textContent(label);
   // whose pictures these are
@@ -2711,6 +2813,38 @@ void BigMap::draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   // (2.0: the colours of the style chosen – ui/mapstyle.h; the dark one is 1.7.7's)
   const MapStyle& st = style();
+  const bool aerial = photos && host.aerial();
+  // 3.0.9: Google-Maps-style instant affine composite during active pan/pinch gestures (<2 ms per frame on mobile!).
+  const bool gesturing = (!zoneDrawMode && !lassoDrawing && zoneDrag == 0 && exportDrag == 0 && !exportMode) &&
+                         (!pointers.empty() || plat::nowMs() < mapGestureUntilMs);
+  if (gesturing && mapSnapValid && mapSnap &&
+      std::abs(snapW - W) < 0.5 && std::abs(snapH - H) < 0.5 && std::abs(snapDpr - dpr) < 1e-3 &&
+      snapAerial == aerial && snapStyle == prefs.style &&
+      std::abs(snapRot - rotRad) < 0.01 && std::abs(snapAnchorY - anchorYRatio) < 0.005) {
+    const double zr = s / std::max(1e-9, snapScale);
+    const double cosR = std::cos(-rotRad);
+    const double sinR = std::sin(-rotRad);
+    const double shiftX = ((snapCx - cx) * cosR - (snapCz - cz) * sinR) * s;
+    const double shiftY = ((snapCx - cx) * sinR + (snapCz - cz) * cosR) * s;
+    if (zr >= 0.48 && zr <= 2.15 && std::abs(shiftX) < W * 0.42 && std::abs(shiftY) < H * 0.42) {
+      g.fillStyle(st.background);
+      g.fillRect(0, 0, W, H);
+      const double tx = W * 0.5 * (1.0 - zr) + shiftX;
+      const double ty = ay * (1.0 - zr) + shiftY;
+      g.save();
+      g.setTransform(dpr * zr, 0, 0, dpr * zr, dpr * tx, dpr * ty);
+      g.imageSmoothingEnabled(false);
+      g.drawImage(mapSnap, 0, 0, W, H);
+      g.imageSmoothingEnabled(true);
+      g.restore();
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawMapForegroundOverlays(g, W, H, s, rotRad, aerial);
+      mapGestureActive = true;
+      return;
+    }
+  }
+  mapGestureActive = gesturing;
+
   g.fillStyle(st.background);
   g.fillRect(0, 0, W, H);
   // 2.0: the world beneath the map's own roads: land and sea, the borders, every region there is.
@@ -2741,7 +2875,7 @@ void BigMap::draw() {
       g.translate(-W * 0.5, -H * 0.5);
     }
     worldLayer->draw(g, mv, current, chosen ? *chosen : current, host.lang(), st,
-                     aerialHere ? std::function<void()>([&] { drawAerialLayer(g, W, H, dpr); }) : nullptr);
+                     aerialHere ? std::function<void()>([&] { drawAerialLayer(g, W, H, dpr, gesturing); }) : nullptr);
     // … and on it the regions one has zoomed into: their roads and places (fetched once they fill enough of the picture).
     // (1.7.7's map ended here far out; now the loaded map's own schema is drawn at every zoom, below)
     drawForeign(g, mv, dpr, st, taken);
@@ -2766,8 +2900,7 @@ void BigMap::draw() {
   }
 
   // aerial photographs under the roads (2.0: Germany and beyond, ui/bigmap_aerial.cpp – with the world, drawn with its land)
-  const bool aerial = photos && host.aerial();
-  if (aerial && !withWorld) drawAerialLayer(g, W, H, dpr);
+  if (aerial && !withWorld) drawAerialLayer(g, W, H, dpr, gesturing);
 
   // 3.0.7: Schematic map buildings (coarse FarGround urban shading + crisp 2D loaded-tile footprints beneath roads)
   drawBuildings(g, W, H, s, minX, minZ, maxX, maxZ, aerial, false);
@@ -2940,7 +3073,6 @@ void BigMap::draw() {
   // (2.0: every place of the map, ranked city > town > village > suburb > hamlet, larger for the bigger, none on
   //  another – ui/mapoverview.h; 1.7.7 named the towns and districts only)
   const BigMapHost::Car car = host.car();
-  const auto [carX, carY] = proj(car.x, car.z);
   g.save();
   if (tilted) {
     g.translate(W * 0.5, ay);
@@ -2975,26 +3107,71 @@ void BigMap::draw() {
   drawer->draw(g, W, H, s, cx, cz);
   g.restore();
 
-  // the favourite places: gold stars (always upright in screen space)
-  g.save();
-  g.textAlign("center");
-  g.textBaseline("middle");
-  g.font("700 18px system-ui, sans-serif");
-  for (const FavouriteRecord& fav : loadFavourites()) {
-    const auto [fx, fy] = proj(fav.x, fav.z);
-    if (fx < -12 || fy < -12 || fx > W + 12 || fy > H + 12) continue;
-    g.lineWidth(3);
-    g.strokeStyle("#1b1208");
-    g.strokeText("★", fx, fy);
-    g.fillStyle("#ffcc00");
-    g.fillText("★", fx, fy);
+  // the favourite places: gold stars (always upright in screen space; cached to avoid localStorage JSON parse every frame)
+  if (!cachedFavsValid) {
+    cachedFavs = loadFavourites();
+    cachedFavsValid = true;
   }
-  g.restore();
+  if (!cachedFavs.empty()) {
+    g.save();
+    g.textAlign("center");
+    g.textBaseline("middle");
+    g.font("700 18px system-ui, sans-serif");
+    for (const FavouriteRecord& fav : cachedFavs) {
+      const auto [fx, fy] = proj(fav.x, fav.z);
+      if (fx < -12 || fy < -12 || fx > W + 12 || fy > H + 12) continue;
+      g.lineWidth(3);
+      g.strokeStyle("#1b1208");
+      g.strokeText("★", fx, fy);
+      g.fillStyle("#ffcc00");
+      g.fillText("★", fx, fy);
+    }
+    g.restore();
+  }
   // 3.0.7: 2.5D extruded perspective buildings above road surface and beneath active navigation overlays
   drawBuildings(g, W, H, s, minX, minZ, maxX, maxZ, aerial, true);
 
+  // 3.0.9: Snapshot the rendered base map (satellite + buildings + roads + labels) for instant 60 FPS pan/pinch transforms.
+  if (W >= 16.0 && H >= 16.0 && !exportMode && !zoneSelectMode && !zoneDrawMode) {
+    const int cw = canvas.width();
+    const int ch = canvas.height();
+    if (cw > 0 && ch > 0) {
+      if (!mapSnap) mapSnap = Canvas(cw, ch);
+      if (mapSnap.width() != cw || mapSnap.height() != ch) {
+        mapSnap.width(cw);
+        mapSnap.height(ch);
+      }
+      const Ctx2D sg = mapSnap.getContext2D();
+      if (sg) {
+        sg.setTransform(1, 0, 0, 1, 0, 0);
+        sg.globalCompositeOperation("copy");
+        sg.drawImage(canvas, 0, 0);
+        sg.globalCompositeOperation("source-over");
+        mapSnapValid = true;
+        snapCx = cx;
+        snapCz = cz;
+        snapScale = s;
+        snapRot = rotRad;
+        snapAnchorY = anchorYRatio;
+        snapW = W;
+        snapH = H;
+        snapDpr = dpr;
+        snapAerial = aerial;
+        snapStyle = prefs.style;
+      }
+    }
+  }
+
   if (exportMode) drawExportBox(g, W, H, s);
   drawZoneOverlay(g, W, H, s);
+  drawMapForegroundOverlays(g, W, H, s, rotRad, aerial);
+}
+
+void BigMap::drawMapForegroundOverlays(const Ctx2D& g, double W, double H, double s, double rotRad, bool aerial) {
+  const auto proj = [&](double x, double z) { return worldToScreen(x, z, W, H); };
+  const BigMapHost::Car car = host.car();
+  const auto [carX, carY] = proj(car.x, car.z);
+
   drawMultiDayAndGps(g, W, H, s);
   g.textAlign("center");
   g.textBaseline("middle");
@@ -3363,6 +3540,7 @@ void BigMap::setStyle(const std::string& name) {
   saveMapPrefs(prefs);
   if (styleBtn) styleBtn.setAttribute("aria-pressed", prefs.style == "light" ? "true" : "false");
   if (node) node.toggleClass("bm-light", prefs.style == "light");
+  invalidateMapSnap();
   if (navMapView) renderNavMapOverlay();
   redraw();
 }

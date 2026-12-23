@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Uspravni prikaz: CSS object-fit sprječava izobličenje slika učitavanja, verzija se prikazuje dinamički, alati izbornika više ne preklapaju strelice vozila, a donja traka karte uredno prikazuje sve redove gumba.",
   "news.3_0_8.map": "Pouzdano iscrtavanje karte: shematski i satelitski prikaz pojavljuju se odmah pri otvaranju bez čekanja na dodir.",
   "news.3_0_8.nav": "Nadogradnja navigatora: 2.5D ostaje aktivan tijekom pomicanja uz jasne obavijesti, poravnanje na sjever ima zaseban gumb, brzinomjer ništa ne prekriva i može se povlačiti po zaslonu, a dodan je i gumb za probnu rutu.",
-  "news.3_0_8.gps": "Zaštita od GPS teleportacija: nagli skokovi lokacije više se ne računaju u prijeđenu udaljenost niti jedinstvene ulice."
+  "news.3_0_8.gps": "Zaštita od GPS teleportacija: nagli skokovi lokacije više se ne računaju u prijeđenu udaljenost niti jedinstvene ulice.",
+  "news.3_0_9.intro": "Dinamički 3D zasloni odredišta na tramvajima, telemetrija akcelerometra uživo na Androidu, brži rad u pozadini i glatko zumiranje karte i satelita.",
+  "news.3_0_9.tram": "Dinamički 3D LED zasloni tramvaja: modeli DUEWAG NGT6C i N8C sada prikazuju stvarni broj linije i odredište umjesto fiksnih brojeva 8 ili 7.",
+  "news.3_0_9.imu": "Akcelerometar i 3D orijentacija uživo: Android NDK IMU osvježava se kontinuirano, pokreće čim otvorite karticu GPS Nav ili probnu rutu i ažurira polja na mjestu.",
+  "news.3_0_9.perf": "Veliko ubrzanje sučelja i pozadine: nepromijenjeni DOM upisi i dodiri karte više ne pokreću potpuni CSS raspored, a NVV JSON se obrađuje u pozadinskoj niti.",
+  "news.3_0_9.map": "Glatka karta i satelit: predmemorirani snimak karte omogućuje glatko pomicanje i zumiranje prije oštrog iscrtavanja, uklanja suvišno precrtavanje pločica i ubrzava 2D platno."
 }

@@ -448,6 +448,20 @@ int main() {
       const bool ok = snav.startTestSimulation(scfg, simRoute, "car", "Demo Loop", std::move(scbs), llFromW, 36.0);
       check(ok && snav.state().active && snav.state().simulating && snav.state().hasFix && !snav.state().countingUnique,
             "startTestSimulation initializes immediately with simulating=true, hasFix=true, and countingUnique=false");
+      // 3.0.9: Hardware IMU remains live during simulated test routes too.
+      plat::ImuSample simImu;
+      simImu.hasAccel = true;
+      simImu.ax = 1.2;
+      simImu.ay = -0.5;
+      simImu.az = 9.7;
+      simImu.hasOrientation = true;
+      simImu.pitchDeg = 8.5;
+      simImu.rollDeg = -3.2;
+      simImu.yawDeg = 142.0;
+      plat::native::emitImu(simImu);
+      check(snav.state().hasImu && snav.state().imuSamplesLogged >= 1 && snav.state().accelG > 0.9 &&
+                std::fabs(snav.state().pitchDeg - 8.5) < 0.01,
+            "3.0.9 live hardware accelerometer & 3D orientation update during simulated test route");
       for (int i = 0; i < 40; ++i) snav.step(0.25);  // 10 seconds at ~10 m/s -> ~100 m along first leg
       check(snav.state().distanceDoneM > 60.0 && snav.state().speedKmh > 15.0 && snav.state().nextTurnKind == "right",
             "simulated test route advances smoothly along route with live speed and upcoming turn guidance");

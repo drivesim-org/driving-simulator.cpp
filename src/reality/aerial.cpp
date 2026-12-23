@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <set>
+#include <unordered_map>
 
 #include "core/js.h"
 #include "geo/utm.h"
@@ -106,9 +108,10 @@ std::string aerialKey(const AerialTile& t) {
 
 // ---- AerialCache ----
 
-AerialCache::AerialCache(std::function<void()> onLoad, int max) : in(std::make_shared<Inner>()) {
+AerialCache::AerialCache(std::function<void()> onLoad, int max, int maxInFlight) : in(std::make_shared<Inner>()) {
   in->onLoad = std::move(onLoad);
   in->max = max > 0 ? max : 90;
+  in->maxInFlight = std::clamp(maxInFlight, 1, 16);
 }
 
 AerialCache::~AerialCache() {
@@ -132,14 +135,20 @@ const Image* AerialCache::get(const AerialTile& t) {
   return nullptr;
 }
 
+const Image* AerialCache::peek(const AerialTile& t) const {
+  auto have = in->tiles.find(aerialKey(t));
+  if (have == in->tiles.end() || !have->second.ready) return nullptr;
+  return &have->second.img;
+}
+
 void AerialCache::beginFrame() { in->queue.clear(); }
 
 size_t AerialCache::size() const { return in->tiles.size(); }
 int AerialCache::loadingNow() const { return in->loading; }
 
 void AerialCache::pump(const std::shared_ptr<Inner>& in, const std::function<Task<Image>(std::string)>& load) {
-  // a few at a time: the server is a public service
-  while (in->loading < 4 && !in->queue.empty()) {
+  // a few at a time: the server is a public service (configurable concurrency; default 4, BigMap 8)
+  while (in->loading < in->maxInFlight && !in->queue.empty()) {
     const AerialTile t = in->queue.front();
     in->queue.erase(in->queue.begin());
     const std::string key = aerialKey(t);
@@ -314,28 +323,44 @@ const AerialState* aerialStateAt(double lat, double lon) {
 std::vector<AerialTile> aerialStateTiles(int level, double minE, double minN, double maxE, double maxN) {
   std::vector<AerialTile> out;
   const auto& states = AERIAL_STATES();
-  for (AerialTile t : aerialTiles(level, minE, minN, maxE, maxN)) {
-    // the states its middle and its corners (pushed out by the outlines' coarseness) lie in
-    const double e0 = t.minE - MARGIN, n0 = t.minN - MARGIN, e1 = t.minE + t.size + MARGIN, n1 = t.minN + t.size + MARGIN;
-    const double pts[5][2] = {{(t.minE + e1 - MARGIN) / 2, (t.minN + n1 - MARGIN) / 2}, {e0, n0}, {e1, n0}, {e0, n1}, {e1, n1}};
+  // 3.0.9: Cache tile -> German state polygon lookups so repeated pan/zoom frames skip 14-state point-in-polygon scans.
+  struct StateLookup {
     std::vector<int> hit;
-    int inAny = 0;
-    for (const auto& p : pts) {
-      const auto [lat, lon] = utm32ToLatLon(p[0], p[1]);
-      bool found = false;
-      for (size_t i = 0; i < states.size(); i++) {
-        if (!stateHolds(states[i], lat, lon)) continue;
-        if (std::find(hit.begin(), hit.end(), static_cast<int>(i)) == hit.end()) hit.push_back(static_cast<int>(i));
-        // (a city state inside its neighbour's outline: the first that holds the point is it)
-        found = true;
-        break;
+    bool png = false;
+  };
+  static auto* lookupCache = new std::unordered_map<uint64_t, StateLookup>();
+  if (lookupCache->size() > 8192) lookupCache->clear();
+  for (AerialTile t : aerialTiles(level, minE, minN, maxE, maxN)) {
+    const uint64_t k = (static_cast<uint64_t>(t.level & 0xff) << 56) ^
+                       (static_cast<uint64_t>(static_cast<uint32_t>(t.col) & 0x0fffffffu) << 28) ^
+                       static_cast<uint64_t>(static_cast<uint32_t>(t.row) & 0x0fffffffu);
+    auto cit = lookupCache->find(k);
+    if (cit == lookupCache->end()) {
+      // the states its middle and its corners (pushed out by the outlines' coarseness) lie in
+      const double e0 = t.minE - MARGIN, n0 = t.minN - MARGIN, e1 = t.minE + t.size + MARGIN, n1 = t.minN + t.size + MARGIN;
+      const double pts[5][2] = {{(t.minE + e1 - MARGIN) / 2, (t.minN + n1 - MARGIN) / 2}, {e0, n0}, {e1, n0}, {e0, n1}, {e1, n1}};
+      StateLookup res;
+      int inAny = 0;
+      for (const auto& p : pts) {
+        const auto [lat, lon] = utm32ToLatLon(p[0], p[1]);
+        bool found = false;
+        for (size_t i = 0; i < states.size(); i++) {
+          if (!stateHolds(states[i], lat, lon)) continue;
+          if (std::find(res.hit.begin(), res.hit.end(), static_cast<int>(i)) == res.hit.end()) res.hit.push_back(static_cast<int>(i));
+          // (a city state inside its neighbour's outline: the first that holds the point is it)
+          found = true;
+          break;
+        }
+        if (found) inAny++;
       }
-      if (found) inAny++;
+      std::sort(res.hit.begin(), res.hit.end());
+      res.png = res.hit.size() > 1 || inAny < 5;
+      cit = lookupCache->emplace(k, std::move(res)).first;
     }
-    if (hit.empty()) continue;
-    std::sort(hit.begin(), hit.end());
-    t.png = hit.size() > 1 || inAny < 5;
-    for (int i : hit) {
+    const StateLookup& sl = cit->second;
+    if (sl.hit.empty()) continue;
+    t.png = sl.png;
+    for (int i : sl.hit) {
       t.src = &states[static_cast<size_t>(i)].source;
       out.push_back(t);
     }
@@ -448,6 +473,7 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
     return {v.width * 0.5 + dx * cosR - dz * sinR, ay + dx * sinR + dz * cosR};
   };
   g.save();
+  if (v.fastInteractive) g.imageSmoothingEnabled(false);
 
   // Sentinel-2 everywhere: the view's box of latitudes and longitudes (its edges are curved in UTM: their middles too)
   double south = 90, north = -90, west = 180, east = -180;
@@ -476,17 +502,66 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
         const auto [lat, lon] = utm32ToLatLon(e0 + (e1 - e0) * fx, n0 + (n1 - n0) * fy);
         covered = aerialStateAt(lat, lon) != nullptr;
       }
-  if (north > south && east > west) {
+
+  // 3.0.9 perf: Pre-check opaque fine/coarse DOP20 cache coverage to eliminate hidden multi-layer satellite overdraw.
+  std::vector<AerialTile> fineDopTiles;
+  std::vector<AerialTile> coarseDopTiles;
+  const int coarseDopLevel = level + 3 <= AERIAL_MAX_LEVEL ? level + 3 : AERIAL_MAX_LEVEL;
+  bool fineDopCoversAll = false;
+  bool coarseDopCoversAll = false;
+  if (alpha > 0) {
+    fineDopTiles = aerialStateTiles(level, e0, n0, e1, n1);
+    if (covered && alpha >= 1.0 && !fineDopTiles.empty()) {
+      fineDopCoversAll = true;
+      for (const AerialTile& t : fineDopTiles) {
+        if (t.png || !cache.peek(t)) {
+          fineDopCoversAll = false;
+          break;
+        }
+      }
+      if (!fineDopCoversAll && coarseDopLevel != level) {
+        coarseDopTiles = aerialStateTiles(coarseDopLevel, e0, n0, e1, n1);
+        if (!coarseDopTiles.empty()) {
+          coarseDopCoversAll = true;
+          for (const AerialTile& t : coarseDopTiles) {
+            if (t.png || !cache.peek(t)) {
+              coarseDopCoversAll = false;
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (!fineDopCoversAll && !coarseDopCoversAll && north > south && east > west) {
     int zoom = s2Zoom(v.scale * v.dpr, (south + north) / 2);
     // never more than a screenful of pictures at once
     while (zoom > 0 && s2Tiles(zoom, south, west, north, east).size() > 40) zoom--;
+    const int coarseZ = std::max(0, zoom - 3);
+    // When fine Sentinel-2 tiles are all ready (and we are not under DOP20), skip coarse Sentinel-2 overdraw.
+    bool fineS2Ready = false;
+    std::vector<AerialTile> fineS2Tiles;
+    if (!covered && zoom != coarseZ) {
+      fineS2Tiles = s2Tiles(zoom, south, west, north, east);
+      if (!fineS2Tiles.empty()) {
+        fineS2Ready = true;
+        for (const AerialTile& t : fineS2Tiles) {
+          if (!cache.peek(t)) {
+            fineS2Ready = false;
+            break;
+          }
+        }
+      }
+    }
     // a coarse picture first (it is there at once), the fine ones on top as they arrive
-    const int zooms[2] = {std::max(0, zoom - 3), zoom};
+    const int zooms[2] = {fineS2Ready ? zoom : coarseZ, zoom};
     for (const int z : zooms) {
       if (covered && z == zoom && z != zooms[0]) break;
       // a coarse tile is long: laid on in pieces, each by the affine map of its own corners
       const int pieces = z <= 7 ? 4 : z <= 10 ? 2 : 1;
-      for (const AerialTile& t : s2Tiles(z, south, west, north, east)) {
+      const std::vector<AerialTile> s2List = (z == zoom && !fineS2Tiles.empty()) ? fineS2Tiles : s2Tiles(z, south, west, north, east);
+      for (const AerialTile& t : s2List) {
         const Image* img = cache.get(t);
         if (!img) continue;
         credit(&S2_SOURCE);
@@ -519,16 +594,20 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
   }
   if (alpha > 0) {
     g.globalAlpha(alpha);
-    const int levels[2] = {level + 3 <= AERIAL_MAX_LEVEL ? level + 3 : AERIAL_MAX_LEVEL, level};
-    for (const int l : levels) {
-      for (const AerialTile& t : aerialStateTiles(l, e0, n0, e1, n1)) {
+    if (!fineDopCoversAll && coarseDopLevel != level) {
+      if (coarseDopTiles.empty()) coarseDopTiles = aerialStateTiles(coarseDopLevel, e0, n0, e1, n1);
+      for (const AerialTile& t : coarseDopTiles) {
         const Image* img = cache.get(t);
-        if (l == level) credit(t.src);
         if (img) g.drawImage(*img, sx(t.minE), sy(t.minN + t.size), t.size * v.scale, t.size * v.scale);
       }
-      if (l == level) break;
+    }
+    for (const AerialTile& t : fineDopTiles) {
+      const Image* img = cache.get(t);
+      credit(t.src);
+      if (img) g.drawImage(*img, sx(t.minE), sy(t.minN + t.size), t.size * v.scale, t.size * v.scale);
     }
   }
+  if (v.fastInteractive) g.imageSmoothingEnabled(true);
   g.restore();
   std::vector<std::string> out;
   for (const AerialSource* s : used) out.push_back(s->attribution);

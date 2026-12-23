@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Vyladění na výšku: CSS object-fit zabraňuje zploštění načítacích obrázků, zobrazuje se aktuální verze, nástroje hlavního menu nepřekrývají šipky vozidel a spodní lišta mapy zobrazuje všechny řady tlačítek.",
   "news.3_0_8.map": "Spolehlivé vykreslení mapy: schématická i satelitní mapa se vykreslí hned při otevření bez nutnosti interakce.",
   "news.3_0_8.nav": "Vylepšený navigátor: režim 2.5D se při posunu sám nevypíná a informuje o změnách, sever má vlastní tlačítko, tachometr nic nepřekrývá a lze jej přetahovat, a jedním klepnutím lze spustit testovací trasu.",
-  "news.3_0_8.gps": "Filtr GPS teleportací: náhlé skoky polohy se již nezapočítávají do ujeté vzdálenosti ani unikátních ulic."
+  "news.3_0_8.gps": "Filtr GPS teleportací: náhlé skoky polohy se již nezapočítávají do ujeté vzdálenosti ani unikátních ulic.",
+  "news.3_0_9.intro": "Dynamické 3D cílové tabule tramvají, živý akcelerometr na Androidu, plynulejší chod na pozadí a hladké posouvání a přibližování mapy i satelitu.",
+  "news.3_0_9.tram": "Dynamické 3D LED tabule tramvají: modely DUEWAG NGT6C a N8C nyní zobrazují skutečné číslo linky a cíl místo napevno zapečených čísel 8 nebo 7.",
+  "news.3_0_9.imu": "Živý akcelerometr a 3D náklon: IMU přes Android NDK se aktualizuje nepřetržitě, spouští se ihned po otevření karty GPS Nav nebo testovací trasy a mění hodnoty na místě.",
+  "news.3_0_9.perf": "Výrazné zrychlení rozhraní a pozadí: beze změny se již nepřepočítává celé CSS rozvržení stránky a zpracování živého NVV JSON běží na pracovním vlákně.",
+  "news.3_0_9.map": "Hladká mapa a satelit: mezipaměť snímku mapy umožňuje plynulý posun i pinch-zoom před ostrým překreslením, omezuje překreslování dlaždic a výrazně urychluje 2D canvas."
 }

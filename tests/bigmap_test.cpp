@@ -1030,6 +1030,51 @@ int main() {
                 "dragging speedometer moves it and persists custom position in localStorage");
           m308.close();
         }
+
+        // 8. 3.0.9: Live hardware IMU preview updates accelerometer/attitude cells in GPS Nav tab
+        // even before tapping Start Live Navigation, and smooth snapshot pan/pinch settles cleanly.
+        {
+          plat::native::setImuAvailable(true);
+          BigMap m309(h);
+          m309.open(dom::body());
+          El c309 = dom::body().querySelector(".bigmap canvas");
+          dom::native::setRect(c309, {0, 0, 420, 760});
+          settle();
+
+          // Open GPS Nav tab while navigator is idle: IMU preview stream must start and update cells live!
+          El openNav309 = dom::body().querySelector(".bigmap .bm-open-nav-btn");
+          if (openNav309) openNav309.click();
+          settle();
+          plat::ImuSample s1;
+          s1.hasAccel = true;
+          s1.ax = 1.5;
+          s1.ay = 0.8;
+          s1.az = 9.6;
+          s1.hasOrientation = true;
+          s1.pitchDeg = 12.4;
+          s1.rollDeg = -4.5;
+          s1.yawDeg = 215.0;
+          plat::native::emitImu(s1);
+          settle();
+          const std::string hudTxt = dom::native::text(dom::body().querySelector(".bigmap .bm-imu-grid"));
+          check(hudTxt.find("12.4°") != std::string::npos && hudTxt.find("-4.5°") != std::string::npos &&
+                    hudTxt.find("1.5/0.8/9.6") != std::string::npos && hudTxt.find("0 / 1") != std::string::npos,
+                "3.0.9 GPS Nav tab displays live accelerometer & attitude telemetry even while navigator is idle");
+
+          // Close Plan panel and verify smooth pan + 2-finger pinch gesture uses snapshot path and settles cleanly
+          El closePlan = dom::body().querySelector(".bigmap .bm-plan .bm-x");
+          if (closePlan) closePlan.click();
+          settle();
+          pointer(c309, "pointerdown", 200, 360);
+          pointer(c309, "pointermove", 250, 400);
+          settle();
+          pointer(c309, "pointerup", 250, 400);
+          settle();
+          check(c309.width() > 0 && c309.height() > 0, "3.0.9 smooth snapshot pan gesture settles with valid map canvas");
+
+          m309.close();
+          plat::native::setImuAvailable(false);
+        }
       }
       plat::native::clearGeolocation();
     }

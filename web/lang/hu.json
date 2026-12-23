@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Álló mód finomítása: a CSS object-fit megakadályozza a torz töltőképeket, a verziószám dinamikusan frissül, a főmenü ikonjai nem takarják el a járműváltó nyilakat, és a térkép alsó sávjának minden sora látható marad.",
   "news.3_0_8.map": "Megbízható térképkirajzolás: a sematikus és műholdas nézet megnyitáskor azonnal megjelenik interakció nélkül is.",
   "news.3_0_8.nav": "Navigátor fejlesztések: a 2.5D mód nem vált vissza 2D-re pásztázáskor, az északi igazítás külön gombot kapott, a sebességmérő nem takar ki semmit és szabadon húzható, emellett egy gombnyomással indítható teszt útvonal.",
-  "news.3_0_8.gps": "GPS teleport-szűrő: a hirtelen helyzetugrások már nem számítanak bele a megtett távolságba és az egyedi utcákba."
+  "news.3_0_8.gps": "GPS teleport-szűrő: a hirtelen helyzetugrások már nem számítanak bele a megtett távolságba és az egyedi utcákba.",
+  "news.3_0_9.intro": "Dinamikus 3D villamos-kijelzők, élő gyorsulásmérő Androidon, gyorsabb háttérfeldolgozás és folyamatos térkép- és műhold-nagyítás.",
+  "news.3_0_9.tram": "Dinamikus 3D villamos LED-táblák: a DUEWAG NGT6C és N8C modellek mostantól a valódi járatszámot és célállomást jelenítik meg a fix 8 vagy 7 helyett.",
+  "news.3_0_9.imu": "Élő gyorsulásmérő és 3D dőlés: az Android NDK IMU folyamatosan frissül, automatikusan elindul a GPS Nav fül vagy tesztútvonal megnyitásakor, és helyben frissíti az értékeket.",
+  "news.3_0_9.perf": "Jelentős teljesítményjavulás: a változatlan DOM-írások és térképérintések már nem építik újra a teljes CSS elrendezést, az élő NVV JSON pedig háttérszálon fut.",
+  "news.3_0_9.map": "Folyamatos térkép- és műholdkezelés: a gyorsítótárazott térképkép sima mozgatást és nagyítást ad a teljes élesítés előtt, elkerüli a felesleges csempe-újrarajzolást és gyorsítja a 2D vásznat."
 }

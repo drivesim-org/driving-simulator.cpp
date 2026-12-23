@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Optimizare mod portret: CSS object-fit previne deformarea imaginilor de încărcare, versiunea afișată este actuală, butoanele din meniu nu mai acoperă săgețile de vehicule, iar bara de jos a hărții afișează toate rândurile de butoane.",
   "news.3_0_8.map": "Randare sigură a hărții: harta schematică și cea din satelit se afișează imediat la deschidere fără a aștepta o atingere.",
   "news.3_0_8.nav": "Navigator îmbunătățit: modul 2.5D rămâne activ la mutarea hărții cu notificări clare, alinierea la nord are buton separat, vitezometrul nu suprapune alte elemente și poate fi mutat oriunde, iar o rută de test pornește instant.",
-  "news.3_0_8.gps": "Filtru teleportări GPS: salturile bruște de poziție nu mai sunt adăugate la distanța parcursă sau la străzile unice."
+  "news.3_0_8.gps": "Filtru teleportări GPS: salturile bruște de poziție nu mai sunt adăugate la distanța parcursă sau la străzile unice.",
+  "news.3_0_9.intro": "Afișaje 3D dinamice pe tramvaie, telemetrie live a accelerometrului pe Android, performanță sporită în fundal și zoom fluid pe hartă și satelit.",
+  "news.3_0_9.tram": "Afișaje LED 3D dinamice pentru tramvaie: modelele DUEWAG NGT6C și N8C afișează acum numărul real al liniei și destinația în locul numerelor fixe 8 sau 7.",
+  "news.3_0_9.imu": "Accelerometru și orientare 3D live: senzorul IMU Android NDK se actualizează continuu, pornește automat la deschiderea filei GPS Nav sau a rutei de test și actualizează celulele pe loc.",
+  "news.3_0_9.perf": "Creștere majoră de performanță: scrierile DOM neschimbate și atingerile hărții nu mai reconstruiesc întregul layout CSS, iar parsarea JSON NVV rulează pe un fir de fundal.",
+  "news.3_0_9.map": "Hartă și satelit fluide: instantaneele cache permit deplasare și zoom line înainte de randarea clară, elimină supradesenarea dalelor și accelerează mult canvasul 2D."
 }

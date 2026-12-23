@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Polimento vertical: CSS object-fit impede imagens achatadas ao carregar, a versão exibida acompanha o lançamento atual, os ícones do menu não sobrepõem as setas de veículo e a barra inferior do mapa exibe todas as linhas de botões.",
   "news.3_0_8.map": "Renderização confiável do mapa: o mapa esquemático e de satélite agora aparecem automaticamente ao abrir sem exigir toque prévio.",
   "news.3_0_8.nav": "Controles de navegação: o modo 2.5D não muda sozinho ao mover o mapa e exibe avisos claros, o alinhamento ao norte ganhou botão dedicado, o velocímetro não sobrepõe a interface e pode ser arrastado, além do botão para iniciar rota de teste.",
-  "news.3_0_8.gps": "Filtro de teleporte GPS: saltos repentinos de GPS deixam de contar na distância percorrida e na cobertura de ruas únicas."
+  "news.3_0_8.gps": "Filtro de teleporte GPS: saltos repentinos de GPS deixam de contar na distância percorrida e na cobertura de ruas únicas.",
+  "news.3_0_9.intro": "Letreiros 3D dinâmicos nos bondes, telemetria ao vivo do acelerômetro no Android, desempenho em segundo plano otimizado e zoom fluido no mapa e satélite.",
+  "news.3_0_9.tram": "Letreiros LED 3D dinâmicos nos bondes: os modelos DUEWAG NGT6C e N8C agora exibem o número de linha e destino reais em vez de números fixos como 8 ou 7.",
+  "news.3_0_9.imu": "Acelerômetro e atitude 3D ao vivo: a IMU Android NDK atualiza continuamente, inicia automaticamente ao abrir a aba GPS Nav ou Rota de teste e atualiza as células no local.",
+  "news.3_0_9.perf": "Grande ganho de desempenho: gravações DOM sem alteração e toques no mapa não refazem todo o layout CSS, e o JSON ao vivo da NVV é processado fora da thread principal.",
+  "news.3_0_9.map": "Mapa e satélite fluidos: snapshots em cache garantem arrasto e zoom por pinça suaves antes da renderização nítida, eliminando redesenho redundante de tiles e acelerando o canvas 2D."
 }

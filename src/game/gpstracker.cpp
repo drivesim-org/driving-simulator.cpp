@@ -429,6 +429,8 @@ bool RealWorldNavigator::startTestSimulation(
   simClockMs_ = plat::dateMs();
   if (simClockMs_ <= 0.0) simClockMs_ = 1766500000000.0;
 
+  // 3.0.9: Keep real device accelerometer & 3D attitude live during simulated test routes as well.
+  startImuSensor();
   emitSimulatedFix(0.0, simSpeedMs_, simClockMs_);
   return true;
 }
@@ -926,9 +928,16 @@ void RealWorldNavigator::startSensors() {
     state_.errorCode = 2;
   }
 
-  // Enable 3D spatial attitude + accelerometer/gyroscope logging when configured or in max-precision mode
-  const bool wantImu = cfg_.logImu || cfg_.pollIntervalMs <= 250;
+  // 3.0.9: Enable 3D spatial attitude + accelerometer/gyroscope telemetry whenever hardware IMU exists
+  // (always live unless explicitly in ultra-low battery mode without logImu).
+  startImuSensor();
+}
+
+void RealWorldNavigator::startImuSensor() {
+  if (imuHandle_ > 0) return;
+  const bool wantImu = cfg_.logImu || cfg_.pollIntervalMs <= 1000;
   if (wantImu && plat::hasImu()) {
+    std::shared_ptr<bool> alive = alive_;
     const int rate = std::clamp(cfg_.imuRateHz, 1, 100);
     imuHandle_ = plat::startImu(rate, [this, alive](const plat::ImuSample& s) {
       if (*alive) onImuSample(s);
@@ -1479,7 +1488,7 @@ GpxDocument RealWorldNavigator::toGpx(const GpsTrackRecord& rec) {
   doc.name = rec.title.empty() ? "DriveSim GPS Track" : rec.title;
   char desc[160];
   std::snprintf(desc, sizeof(desc),
-                "DriveSim 3.0.8 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
+                "DriveSim 3.0.9 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
                 rec.transport.c_str(), rec.distanceM * 0.001,
                 static_cast<int>(rec.points.size()),
                 std::max(rec.totalImuSamples, static_cast<int>(rec.imuLog.size())));

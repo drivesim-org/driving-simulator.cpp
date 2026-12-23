@@ -136,6 +136,9 @@ class ExpVehicleRig {
   /** Animate tram sliding doors [0..1] (side: +1 right default, -1 left, 0 both) and pantograph raise [0..1]. */
   void setTramState(double doorsOpen, double pantoUp, int doorSide = 1);
 
+  /** 3.0.9: Replace static baked GLB tram destination LED textures (`led_front_*`, `led_side_*`, `matrix_front`, `matrix_side`) with live route signage. */
+  void setTramDisplay(const TexturePtr& frontTex, const TexturePtr& sideTex = nullptr);
+
   /** Animate crane joints (mobile, loader, or tower crane). */
   void setCraneState(const std::string& type, const ExpCranePose& p);
 
@@ -263,6 +266,7 @@ class ExpVehicleRig {
    */
   void refineFrontEmblem();
   void applyPaint();
+  void applyTramDisplay();
   void applyPersistentOverrides();
   void applyWheelSlot(int slot);
   void applyLampsInternal();
@@ -385,6 +389,11 @@ class ExpVehicleRig {
   std::vector<MaterialPtr> blinkRMats_;
   std::vector<MaterialPtr> blueLMats_;
   std::vector<MaterialPtr> blueRMats_;
+  std::vector<MaterialPtr> tramFrontDispMats_;
+  std::vector<MaterialPtr> tramSideDispMats_;
+  TexturePtr tramFrontDispTex_;
+  TexturePtr tramSideDispTex_;
+  bool tramDispApplied_ = false;
   std::vector<std::pair<MaterialPtr, int>> lampOrigColors_;
   std::vector<ObjectPtr> headGlassLObjs_;
   std::vector<ObjectPtr> headGlassRObjs_;

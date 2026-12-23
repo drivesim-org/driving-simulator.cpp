@@ -697,13 +697,23 @@ void BigMap::setNavMapView(bool on) {
     if (navSpeedoBox) navSpeedoBox.hidden(true);
     if (navReplanBox) navReplanBox.hidden(true);
   }
+  syncImuPreview();
   updateNavAccessButton();
+  invalidateMapSnap();
   redraw();
 }
 
 void BigMap::renderNavSideControls(const LiveNavState& st) {
   // 1. Right-edge floating action buttons (2.5D/Heading/North, Day/Night theme, Satellite, Voice mute, +/- zoom)
-  if (navFabBox) {
+  // 3.0.9 perf: Rebuild FAB DOM only when button toggle states actually change (avoids 4x/sec full layout churn).
+  const bool hasSat = photos && host.aerial && host.setAerial;
+  const bool satOn = hasSat && host.aerial();
+  const GpsTrackerConfig gcfg = host.gpsConfig ? host.gpsConfig() : loadGpsConfig();
+  const std::string fabKey =
+      std::string(navPitch25d ? "1" : "0") + (navNorthUp ? "1" : "0") + (prefs.style == "light" ? "1" : "0") +
+      (hasSat ? (satOn ? "2" : "1") : "0") + (gcfg.voiceGuidance ? "1" : "0") + ":" + host.lang();
+  if (navFabBox && (fabKey != lastNavFabKey || navFabBox.childElementCount() == 0)) {
+    lastNavFabKey = fabKey;
     navFabBox.replaceChildren();
     const auto addFab = [&](const std::string& label, const std::string& tip, const std::string& cls, std::function<void()> fn) {
       El b = el("button", cls, label);
@@ -728,18 +738,17 @@ void BigMap::renderNavSideControls(const LiveNavState& st) {
            isLight ? "bm-fab-btn bm-nav-theme-btn on" : "bm-fab-btn bm-nav-theme-btn",
            [this] { setStyle(prefs.style == "light" ? "dark" : "light"); });
 
-    if (photos && host.aerial && host.setAerial) {
-      const bool satOn = host.aerial();
+    if (hasSat) {
       addFab("🛰", t("navView.satellite"),
              satOn ? "bm-fab-btn bm-nav-sat-btn on" : "bm-fab-btn bm-nav-sat-btn",
              [this] {
                host.setAerial(!host.aerial());
+               invalidateMapSnap();
                renderNavMapOverlay();
                redraw();
              });
     }
 
-    const GpsTrackerConfig gcfg = host.gpsConfig ? host.gpsConfig() : loadGpsConfig();
     addFab(gcfg.voiceGuidance ? "🔊" : "🔇",
            t(gcfg.voiceGuidance ? "navView.voiceOn" : "navView.voiceOff"),
            gcfg.voiceGuidance ? "bm-fab-btn bm-nav-voice-btn on" : "bm-fab-btn bm-nav-voice-btn",
@@ -763,24 +772,30 @@ void BigMap::renderNavSideControls(const LiveNavState& st) {
 
   // 2. Non-overlapping draggable speedometer + European speed-limit sign + current street pill
   if (navSpeedoBox) {
-    navSpeedoBox.replaceChildren();
-    navSpeedoBox.title(t("navView.speedoDragHint"));
+    const int spdInt = static_cast<int>(std::lround(std::max(0.0, st.speedKmh)));
+    const int limInt = st.currentSpeedLimitKmh >= 5.0 ? static_cast<int>(std::lround(st.currentSpeedLimitKmh)) : 0;
     const bool overLimit = (st.currentSpeedLimitKmh >= 5.0) && (st.speedKmh > st.currentSpeedLimitKmh + 5.0);
-    El spdCard = el("div", overLimit ? "bm-speedo-dial over" : "bm-speedo-dial");
-    spdCard.append(el("span", "bm-speedo-grip", "⋮⋮"),
-                   el("b", "", std::to_string(static_cast<int>(std::lround(std::max(0.0, st.speedKmh))))),
-                   el("small", "", "km/h"));
-    navSpeedoBox.append(spdCard);
+    const std::string speedoKey = std::to_string(spdInt) + "/" + std::to_string(limInt) + "/" +
+                                  (overLimit ? "1" : "0") + "/" + st.currentRoadName;
+    if (speedoKey != lastNavSpeedoKey || navSpeedoBox.childElementCount() == 0) {
+      lastNavSpeedoKey = speedoKey;
+      navSpeedoBox.replaceChildren();
+      navSpeedoBox.title(t("navView.speedoDragHint"));
+      El spdCard = el("div", overLimit ? "bm-speedo-dial over" : "bm-speedo-dial");
+      spdCard.append(el("span", "bm-speedo-grip", "⋮⋮"),
+                     el("b", "", std::to_string(spdInt)),
+                     el("small", "", "km/h"));
+      navSpeedoBox.append(spdCard);
 
-    if (st.currentSpeedLimitKmh >= 5.0) {
-      El lim = el("div", overLimit ? "bm-speed-limit over" : "bm-speed-limit",
-                  std::to_string(static_cast<int>(std::lround(st.currentSpeedLimitKmh))));
-      navSpeedoBox.append(lim);
+      if (limInt > 0) {
+        El lim = el("div", overLimit ? "bm-speed-limit over" : "bm-speed-limit", std::to_string(limInt));
+        navSpeedoBox.append(lim);
+      }
+      if (!st.currentRoadName.empty()) {
+        navSpeedoBox.append(el("div", "bm-nav-road-pill", st.currentRoadName));
+      }
+      if (!speedoDragging) applySpeedoPosition();
     }
-    if (!st.currentRoadName.empty()) {
-      navSpeedoBox.append(el("div", "bm-nav-road-pill", st.currentRoadName));
-    }
-    if (!speedoDragging) applySpeedoPosition();
   }
 }
 
@@ -1027,7 +1042,9 @@ void BigMap::openRoutePreview() {
       showAll(toFloatLine(previewPlan->days[static_cast<size_t>(idx)].line));
     }
   }
+  syncImuPreview();
   updateNavAccessButton();
+  invalidateMapSnap();
   redraw();
 }
 
@@ -1040,7 +1057,9 @@ void BigMap::closeRoutePreview(bool reopenPlan) {
     applyPlanViewPrefs();
     fillPlan();
   }
+  syncImuPreview();
   updateNavAccessButton();
+  invalidateMapSnap();
   redraw();
 }
 
@@ -3298,15 +3317,141 @@ Task<void> BigMap::runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fr
 // Tab 4: Real-World Live GPS Navigator & 3D Smartphone Orientation / IMU HUD
 // -----------------------------------------------------------------------------
 
+void BigMap::stopImuPreview() {
+  if (imuPreviewHandle > 0) {
+    plat::stopImu(imuPreviewHandle);
+    imuPreviewHandle = 0;
+  }
+}
+
+void BigMap::syncImuPreview() {
+  const bool gpsTabOpen = node && planBox && !planBox.hidden() && planTab == "gps";
+  const bool navActive = host.gpsNavState && host.gpsNavState().active;
+  const bool navHasImu = navActive && host.gpsNavState().hasImu;
+  const bool wantPreview = node && (gpsTabOpen || rainLocked || navMapView) && !navHasImu && plat::hasImu();
+  if (!wantPreview) {
+    stopImuPreview();
+    return;
+  }
+  if (imuPreviewHandle > 0) return;
+  const std::shared_ptr<bool> guard = alive;
+  imuPreviewHandle = plat::startImu(15, [this, guard](const plat::ImuSample& s) {
+    if (!*guard || !node) return;
+    const bool firstSample = !imuPreviewHas;
+    imuPreviewSample = s;
+    imuPreviewHas = true;
+    imuPreviewCount++;
+    const double now = plat::nowMs();
+    if (!firstSample && now - lastImuUiMs < 160.0) return;
+    lastImuUiMs = now;
+    if (planBox && !planBox.hidden() && planTab == "gps" && gpsHudBox) {
+      LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
+      updateGpsImuCellsInPlace(st);
+    } else if (rainLocked && rainHudBox) {
+      renderGpsHudInto(rainHudBox, true);
+    }
+  });
+}
+
+void BigMap::updateGpsImuCellsInPlace(const LiveNavState& baseSt) {
+  LiveNavState st = baseSt;
+  if (!st.hasImu && imuPreviewHas) {
+    st.hasImu = true;
+    if (imuPreviewSample.hasOrientation) {
+      st.pitchDeg = imuPreviewSample.pitchDeg;
+      st.rollDeg = imuPreviewSample.rollDeg;
+      st.yawDeg = imuPreviewSample.yawDeg;
+    }
+    if (imuPreviewSample.hasAccel) {
+      st.ax = imuPreviewSample.ax;
+      st.ay = imuPreviewSample.ay;
+      st.az = imuPreviewSample.az;
+      st.accelG = std::sqrt(st.ax * st.ax + st.ay * st.ay + st.az * st.az) / 9.80665;
+    }
+    if (st.imuSamplesLogged <= 0) st.imuSamplesLogged = imuPreviewCount;
+  }
+  if (!gpsImuValEls[0] || !gpsImuValEls[0].isConnected()) {
+    if (gpsHudBox) renderGpsHudInto(gpsHudBox, false);
+    return;
+  }
+  char b1[32], b2[32], b3[32], b4[32], b5[32], b6[32];
+  std::snprintf(b1, sizeof(b1), "%.1f°", st.pitchDeg);
+  std::snprintf(b2, sizeof(b2), "%.1f°", st.rollDeg);
+  std::snprintf(b3, sizeof(b3), "%.0f°", st.yawDeg);
+  std::snprintf(b4, sizeof(b4), "%.2f g", st.accelG);
+  std::snprintf(b5, sizeof(b5), "%.1f/%.1f/%.1f", st.ax, st.ay, st.az);
+  std::snprintf(b6, sizeof(b6), "%d / %d", st.gpsPointsLogged, st.imuSamplesLogged);
+  const char* vals[6] = {b1, b2, b3, b4, b5, b6};
+  for (size_t i = 0; i < 6; ++i) {
+    if (gpsImuValEls[i]) gpsImuValEls[i].textContent(vals[i]);
+  }
+}
+
 void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
+  const std::string lang = host.lang();
+  LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
+  if (!st.hasImu && imuPreviewHas) {
+    st.hasImu = true;
+    if (imuPreviewSample.hasOrientation) {
+      st.pitchDeg = imuPreviewSample.pitchDeg;
+      st.rollDeg = imuPreviewSample.rollDeg;
+      st.yawDeg = imuPreviewSample.yawDeg;
+    }
+    if (imuPreviewSample.hasAccel) {
+      st.ax = imuPreviewSample.ax;
+      st.ay = imuPreviewSample.ay;
+      st.az = imuPreviewSample.az;
+      st.accelG = std::sqrt(st.ax * st.ax + st.ay * st.ay + st.az * st.az) / 9.80665;
+    }
+    if (st.imuSamplesLogged <= 0) st.imuSamplesLogged = imuPreviewCount;
+  }
+
+  // 3.0.9 perf: Fast in-place text update when HUD structure is unchanged (avoids replaceChildren() + full CSS layout 4x/sec).
+  const std::string structKey =
+      std::string(forRainLock ? "R" : "P") + ":" + lang + ":" + (st.active ? "1" : "0") + ":" + std::to_string(st.errorCode) + ":" +
+      (st.hasFix ? "1" : "0") + ":" + (st.offRoute ? "1" : "0") + ":" +
+      ((st.active ? st.countingUnique : plannerCfg.countUniqueStreets) ? "1" : "0") + ":" + (st.autoPaused ? "1" : "0") +
+      ":" + (st.returnHomeAlert ? "1" : "0") + ":" + (st.timeBudgetSec > 60.0 ? "1" : "0") + ":" +
+      (st.paceActive ? st.paceStatus : "none") + ":" + (st.routeTotalM > 1.0 ? "1" : "0") + ":" +
+      (st.hasImu ? "1" : "0") + ":" + (paceAdjusting ? "1" : "0");
+  if (!forRainLock && gpsHudLastContainer && gpsHudLastContainer == container && structKey == gpsHudStructKey &&
+      gpsImuValEls[0] && gpsImuValEls[0].isConnected() && gpsMetricValEls[0] && gpsMetricValEls[0].isConnected() &&
+      !(st.active && st.timeBudgetSec > 60.0) && !(st.active && st.paceActive && st.paceStatus != "none")) {
+    if (gpsBannerArrowEl) gpsBannerArrowEl.textContent(st.active ? st.nextTurnArrow : "⌖");
+    if (st.active && st.hasFix && !st.offRoute && gpsBannerTitleEl && gpsBannerSubEl) {
+      const std::string turnLbl = t("gpsNav.turn." + (st.nextTurnKind.empty() ? std::string("none") : st.nextTurnKind));
+      gpsBannerTitleEl.textContent(turnLbl + (st.nextTurnDistM > 1.0 ? (" · " + fmtKm(st.nextTurnDistM, lang)) : ""));
+      char accBuf[64];
+      std::snprintf(accBuf, sizeof(accBuf), "±%.0f m · %.5f, %.5f", st.accuracyM, st.lat, st.lon);
+      gpsBannerSubEl.textContent(accBuf);
+    }
+    char spdBuf[24];
+    std::snprintf(spdBuf, sizeof(spdBuf), "%.1f km/h", st.speedKmh);
+    gpsMetricValEls[0].textContent(spdBuf);
+    gpsMetricValEls[1].textContent(fmtKm(st.distanceDoneM, lang));
+    gpsMetricValEls[2].textContent(
+        st.routeTotalM > 1.0 ? (fmtKm(st.distanceLeftM, lang) + " · " + fmtDuration(st.etaSec)) : fmtDuration(st.elapsedSec));
+    updateGpsImuCellsInPlace(st);
+    return;
+  }
+
   container.replaceChildren();
   container.toggleClass("bm-rain-lg", forRainLock);
-  const std::string lang = host.lang();
-  const LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
+  if (!forRainLock) {
+    gpsHudLastContainer = container;
+    gpsHudStructKey = structKey;
+    gpsBannerArrowEl = El();
+    gpsBannerTitleEl = El();
+    gpsBannerSubEl = El();
+    for (El& e : gpsMetricValEls) e = El();
+    for (El& e : gpsImuValEls) e = El();
+  }
 
   // Turn-by-turn guidance banner
   El banner = el("div", st.offRoute ? "bm-gps-banner offroute" : "bm-gps-banner");
-  banner.append(el("div", "bm-gps-arrow", st.active ? st.nextTurnArrow : "⌖"));
+  El arrowEl = el("div", "bm-gps-arrow", st.active ? st.nextTurnArrow : "⌖");
+  if (!forRainLock) gpsBannerArrowEl = arrowEl;
+  banner.append(arrowEl);
   El bText = el("div");
   bText.style("flex", "1 1 auto");
   bText.style("min-width", "0");
@@ -3321,10 +3466,15 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
                  el("small", "", t("gpsNav.offRouteHint")));
   } else {
     const std::string turnLbl = t("gpsNav.turn." + (st.nextTurnKind.empty() ? std::string("none") : st.nextTurnKind));
-    bText.append(el("b", "", turnLbl + (st.nextTurnDistM > 1.0 ? (" · " + fmtKm(st.nextTurnDistM, lang)) : "")));
+    El bt = el("b", "", turnLbl + (st.nextTurnDistM > 1.0 ? (" · " + fmtKm(st.nextTurnDistM, lang)) : ""));
     char accBuf[64];
     std::snprintf(accBuf, sizeof(accBuf), "±%.0f m · %.5f, %.5f", st.accuracyM, st.lat, st.lon);
-    bText.append(el("small", "", accBuf));
+    El bs = el("small", "", accBuf);
+    if (!forRainLock) {
+      gpsBannerTitleEl = bt;
+      gpsBannerSubEl = bs;
+    }
+    bText.append(bt, bs);
   }
   banner.append(bText);
   container.append(banner);
@@ -3411,9 +3561,13 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
 
   // Speed, distance done, distance left / ETA
   El metrics = el("div", "bm-gps-metrics");
+  size_t metIdx = 0;
   const auto addMet = [&](const std::string& val, const std::string& lbl) {
     El c = el("div", "bm-stat-pill");
-    c.append(el("b", "", val), el("small", "", lbl));
+    El vEl = el("b", "", val);
+    if (!forRainLock && metIdx < gpsMetricValEls.size()) gpsMetricValEls[metIdx] = vEl;
+    metIdx++;
+    c.append(vEl, el("small", "", lbl));
     metrics.append(c);
   };
   char spdBuf[24];
@@ -3434,9 +3588,13 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
     std::snprintf(b4, sizeof(b4), "%.2f g", st.accelG);
     std::snprintf(b5, sizeof(b5), "%.1f/%.1f/%.1f", st.ax, st.ay, st.az);
     std::snprintf(b6, sizeof(b6), "%d / %d", st.gpsPointsLogged, st.imuSamplesLogged);
+    size_t imuIdx = 0;
     const auto addCell = [&](const std::string& v, const std::string& k) {
       El cell = el("div", "bm-imu-cell");
-      cell.append(el("b", "", v), el("small", "", k));
+      El vEl = el("b", "", v);
+      if (!forRainLock && imuIdx < gpsImuValEls.size()) gpsImuValEls[imuIdx] = vEl;
+      imuIdx++;
+      cell.append(vEl, el("small", "", k));
       imuBox.append(cell);
     };
     addCell(b1, t("gpsNav.pitch"));
@@ -4095,7 +4253,7 @@ void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
   };
   const Preset PRESETS[4] = {
       {"gpsNav.presetBattery", 5000, false, 10},
-      {"gpsNav.presetBalanced", 1000, false, 25},
+      {"gpsNav.presetBalanced", 1000, true, 20},
       {"gpsNav.presetHigh", 500, true, 25},
       {"gpsNav.presetMax", 0, true, 50},
   };
@@ -4243,6 +4401,7 @@ void BigMap::refreshGpsHud() {
   if (rainLocked && rainHudBox) renderGpsHudInto(rainHudBox, true);
   if (navMapView) renderNavMapOverlay();
   if (!planBox.hidden() && planTab == "gps" && gpsHudBox) renderGpsHudInto(gpsHudBox, false);
+  syncImuPreview();
   updateNavAccessButton();
   // Follow live GPS position, smooth heading-up rotation, and speed/turn-adaptive auto-zoom
   if (host.gpsNavState) {
@@ -5130,6 +5289,7 @@ void BigMap::setRainLocked(bool on) {
     rainWasPlanOpen = false;
   }
   rainLockOverlay.hidden(!on);
+  syncImuPreview();
 }
 
 void BigMap::startRainHold(int pointerId, double px, double py) {

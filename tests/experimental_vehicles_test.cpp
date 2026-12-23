@@ -19,6 +19,7 @@
 #include "engine/gltf.h"
 #include "engine/renderer.h"
 #include "game/vehicles.h"
+#include "platform/canvas.h"
 #include "platform/glhost.h"
 #include "render/bike.h"
 #include "render/cabincrew.h"
@@ -937,7 +938,36 @@ int main() {
       }
     }
 
-    // 4f. Verify turning experimental mode OFF restores procedural exterior cleanly
+    // 4f. 3.0.9: Verify tram GLB destination display material replacement (`led_front_8` / `led_side_8` / `matrix_front` / `matrix_side`)
+    {
+      const Canvas c(512, 96);
+      const Ctx2D g = c.getContext2D();
+      g.fillStyle("#0b0b0b");
+      g.fillRect(0, 0, 512, 96);
+      g.fillStyle("#ffb21a");
+      g.fillText("5 Baunatal", 16, 56);
+      TexturePtr liveTex = canvasTexture(c);
+      liveTex->flipY = false;
+      for (const char* tramAsset : {"tram_ngt6c", "tram_n8c"}) {
+        ExpVehicleRig trig;
+        if (trig.sync(tramAsset, ModelLod::Full)) {
+          trig.setTramDisplay(liveTex, liveTex);
+          int replaced = 0;
+          trig.holder->traverse([&](Object3D& o) {
+            if (o.type != ObjectType::Mesh) return;
+            const auto& m = static_cast<const Mesh&>(o);
+            if (!m.material) return;
+            const std::string& nm = m.material->name;
+            if (nm == "led_front_8" || nm == "led_side_8" || nm == "matrix_front" || nm == "matrix_side") {
+              if (m.material->map == liveTex && m.material->emissiveMap == liveTex) replaced++;
+            }
+          });
+          CHECK(replaced >= 1, std::string(tramAsset) + " replaces baked GLB destination board texture with live line texture");
+        }
+      }
+    }
+
+    // 4g. Verify turning experimental mode OFF restores procedural exterior cleanly
     expvehicle::setEnabled(false);
     player.update(vs, 0.016, 2.0);
     CHECK(!player.exterior.experimentalActive(), "turning experimentalModels off clears 3D GLB cleanly");

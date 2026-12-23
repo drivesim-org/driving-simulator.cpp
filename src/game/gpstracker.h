@@ -361,6 +361,7 @@ class RealWorldNavigator {
 
  private:
   void startSensors();
+  void startImuSensor();
   void stopSensors();
   void onGeoFix(const plat::GeoPosition& pos);
   void onGeoError(const plat::GeoError& err);

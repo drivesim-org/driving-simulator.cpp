@@ -115,12 +115,15 @@ class RailActors {
   GeometryPtr pantoHead_;
   /** the destination displays: one texture per text, and what each vehicle shows */
   std::unordered_map<std::string, MaterialPtr> displays_;
+  /** 3.0.9: glTF-oriented (flipY=false) amber LED destination textures for 3D GLB tram boards */
+  std::unordered_map<std::string, TexturePtr> gltfDisplays_;
   std::unordered_map<int, std::string> showing_;
   GeometryPtr displayGeo_;
 
   GeometryPtr carGeometry(const Consist& c, int kind, const CarRole& role, bool coupler, const std::string& mode = "none");
   GeometryPtr leafGeometry(const Consist& c, int kind, const CarRole& role, int side, int way);
   MaterialPtr displayMaterial(const std::string& text);
+  TexturePtr displayTextureGltf(const std::string& text);
   static void placeLeaves(Shown& s, double open, int doorSide = 1);
 };
 

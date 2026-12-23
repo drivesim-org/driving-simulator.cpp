@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Hoàn thiện chế độ dọc: CSS object-fit chống méo ảnh màn hình tải, hiển thị đúng phiên bản mới nhất, nút menu không che mũi tên đổi xe và thanh bản đồ phía dưới hiển thị đủ mọi hàng nút.",
   "news.3_0_8.map": "Hiển thị bản đồ tin cậy: bản đồ sơ đồ và vệ tinh vẽ ngay khi mở mà không cần chạm hay kéo.",
   "news.3_0_8.nav": "Nâng cấp điều hướng: 2.5D không tự tắt khi kéo bản đồ và có thông báo rõ ràng, hướng Bắc có nút riêng, đồng hồ tốc độ không che khuất và kéo thả tự do, thêm nút chạy tuyến thử nghiệm.",
-  "news.3_0_8.gps": "Lọc dịch chuyển tức thời GPS: bước nhảy tọa độ bất thường không còn tính vào quãng đường đã đi hay đường phố duy nhất."
+  "news.3_0_8.gps": "Lọc dịch chuyển tức thời GPS: bước nhảy tọa độ bất thường không còn tính vào quãng đường đã đi hay đường phố duy nhất.",
+  "news.3_0_9.intro": "Bảng đích 3D động cho tàu điện, cảm biến gia tốc trực tiếp trên Android, tối ưu hiệu năng nền và kéo/thu phóng bản đồ vệ tinh mượt mà.",
+  "news.3_0_9.tram": "Bảng LED 3D động của tàu điện: mô hình DUEWAG NGT6C và N8C giờ hiển thị đúng số tuyến và điểm đến thực tế thay cho số cố định 8 hoặc 7.",
+  "news.3_0_9.imu": "Gia tốc kế và hướng 3D trực tiếp: Android NDK IMU cập nhật liên tục, tự động bật khi mở tab GPS Nav hoặc tuyến thử nghiệm và cập nhật trực tiếp tại chỗ.",
+  "news.3_0_9.perf": "Tăng mạnh hiệu năng giao diện và nền: ghi DOM không đổi và chạm bản đồ không còn tính lại toàn bộ bố cục CSS, phân tích NVV JSON chạy trên luồng nền.",
+  "news.3_0_9.map": "Bản đồ và vệ tinh mượt mà: ảnh chụp bản đồ lưu đệm giúp kéo và thu phóng mượt trước khi vẽ sắc nét, bỏ qua vẽ đè ô thừa và tăng tốc mạnh canvas 2D."
 }

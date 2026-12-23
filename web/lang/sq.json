@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Përmirësime vertikale: CSS object-fit mban imazhet e ngarkimit pa shtypje, shfaqet versioni aktual, veglat e menysë nuk mbulojnë shigjetat e mjeteve dhe shiriti i poshtëm i hartës i shfaq të gjitha rreshtat e butonave.",
   "news.3_0_8.map": "Shfaqje e sigurt e hartës: harta skematike dhe satelitore shfaqen menjëherë pa pritur prekje.",
   "news.3_0_8.nav": "Përmirësim i navigatorit: 2.5D nuk kalon vetë në 2D gjatë lëvizjes dhe jep njoftime të qarta, drejtimi nga veriu ka buton më vete, shpejtësimatësi nuk mbulon asgjë dhe mund të zhvendoset, plus buton për nisjen e rrugës testuese.",
-  "news.3_0_8.gps": "Mbrojtje nga teleportimet GPS: kërcimet e papritura të GPS nuk llogariten më si distancë e përshkuar apo rrugë unike."
+  "news.3_0_8.gps": "Mbrojtje nga teleportimet GPS: kërcimet e papritura të GPS nuk llogariten më si distancë e përshkuar apo rrugë unike.",
+  "news.3_0_9.intro": "Tabela 3D dinamike të tramvajit, telemetri live e akselerometrit në Android, performancë më e shpejtë në sfond dhe zmadhim i rrjedhshëm i hartës dhe satelitit.",
+  "news.3_0_9.tram": "Tabela LED 3D dinamike: modelet DUEWAG NGT6C dhe N8C tani shfaqin numrin e vërtetë të linjës dhe destinacionin në vend të numrave fiks 8 ose 7.",
+  "news.3_0_9.imu": "Akselerometër dhe orientim 3D live: IMU i Android NDK përditësohet vazhdimisht, nis automatikisht sapo hapet skeda GPS Nav ose rruga provë dhe përditëson vlerat në vend.",
+  "news.3_0_9.perf": "Rritje e madhe e performancës: shkrimet e pandryshuara DOM dhe prekjet e hartës nuk rindërtojnë më gjithë paraqitjen CSS, dhe NVV JSON përpunohet në sfond.",
+  "news.3_0_9.map": "Hartë dhe satelit i rrjedhshëm: kopja e ruajtur e hartës lejon lëvizje dhe zmadhim të butë para vizatimit të mprehtë, duke shmangur mbivizatimin e pllakave dhe duke shpejtuar canvas 2D."
 }

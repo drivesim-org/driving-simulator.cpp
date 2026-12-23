@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Dikey arayüz iyileştirmesi: CSS object-fit yükleme görsellerinin ezilmesini önler, güncel sürüm gösterilir, ana menü araçları araç oklarıyla çakışmaz ve alt harita çubuğundaki tüm düğme satırları görünür kalır.",
   "news.3_0_8.map": "Güvenilir harita çizimi: şematik ve uydu harita artık dokunmayı beklemeden açılışta hemen çizilir.",
   "news.3_0_8.nav": "Navigatör geliştirmeleri: kaydırırken 2.5D kendiliğinden kapanmaz ve bildirim gösterir, Kuzeye hizalama ayrı düğmeye taşındı, hız göstergesi hiçbir öğeyi kapatmaz ve ekranda taşınabilir, ayrıca tek dokunuşla test rotası başlatılabilir.",
-  "news.3_0_8.gps": "GPS ışınlanma koruması: ani konum sıçramaları artık kat edilen mesafeye ve benzersiz sokaklara eklenmez."
+  "news.3_0_8.gps": "GPS ışınlanma koruması: ani konum sıçramaları artık kat edilen mesafeye ve benzersiz sokaklara eklenmez.",
+  "news.3_0_9.intro": "Dinamik 3D tramvay hat tabelaları, Android'de canlı ivmeölçer ve yönelim telemetrisi, daha akıcı arka plan performansı ve akıcı harita/uydu yakınlaştırması.",
+  "news.3_0_9.tram": "Dinamik 3D tramvay LED tabelaları: DUEWAG NGT6C ve N8C modelleri artık sabit 8 veya 7 yerine ön, arka ve yan tabelalarda gerçek hat numarası ve hedefi gösterir.",
+  "news.3_0_9.imu": "Canlı ivmeölçer ve 3D yönelim: Android NDK IMU sürekli güncellenir, GPS Nav sekmesi veya test rotası açıldığında otomatik başlar ve değerleri yerinde günceller.",
+  "news.3_0_9.perf": "Büyük arayüz ve arka plan hızlanması: değişmeyen DOM yazımları ve harita dokunuşları artık tüm CSS düzenini yeniden oluşturmaz, canlı NVV JSON arka plan iş parçacığında ayrıştırılır.",
+  "news.3_0_9.map": "Akıcı harita ve uydu: önbellekli harita görüntüsü sürükleme ve sıkıştırma hareketlerini akıcı yapar, hazır uydu karolarında fazladan çizimi atlar ve 2D tuval çizimini hızlandırır."
 }

@@ -9,8 +9,12 @@
 #include <sstream>
 
 #include "core/js.h"
+#include "core/threadpool.h"
 #include "geo/utm.h"
 #include "platform/json.h"
+#ifndef __EMSCRIPTEN__
+#include "platform/native/native.h"
+#endif
 #include "platform/plat.h"
 
 namespace fs {
@@ -732,9 +736,26 @@ Task<void> NvvLiveFeed::poll(double reqMs, double minLat, double minLon, double 
     if (!*guard) co_return;
     polling_ = false;
     if (res.ok() && !res.body.empty()) {
-      const std::string text(res.body.begin(), res.body.end());
+      std::string text(res.body.begin(), res.body.end());
       const double recvMs = plat::dateMs();
-      std::vector<NvvLiveVehicle> parsed = parseNvvJourneyGeoPos(text, recvMs);
+      std::vector<NvvLiveVehicle> parsed;
+#ifndef __EMSCRIPTEN__
+      // 3.0.9 perf: Parse large NVV HAFAS JSON payloads on a worker thread so 20s polls never stall mobile UI/map frames.
+      if (threadsAvailable() && !ThreadPool::inWorkerThread()) {
+        Resolver<std::vector<NvvLiveVehicle>> parseJob;
+        const long page = plat::native::beginBackground();
+        ThreadPool::get().submit([text = std::move(text), recvMs, parseJob, page]() mutable {
+          std::vector<NvvLiveVehicle> out = parseNvvJourneyGeoPos(text, recvMs);
+          plat::native::finishBackground(page, [parseJob, out = std::move(out)]() mutable { parseJob.resolve(std::move(out)); });
+        });
+        parsed = co_await parseJob.task();
+        if (!*guard) co_return;
+      } else {
+        parsed = parseNvvJourneyGeoPos(text, recvMs);
+      }
+#else
+      parsed = parseNvvJourneyGeoPos(text, recvMs);
+#endif
       if (!parsed.empty()) {
         vehicles_ = std::move(parsed);
         fetchedAtMs_ = recvMs;

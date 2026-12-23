@@ -3770,5 +3770,10 @@
   "news.3_0_8.portrait": "Staande indeling verbeterd: CSS object-fit voorkomt uitgerekte laadafbeeldingen, de actuele versie wordt getoond, menu-knoppen overlappen de voertuigpijlen niet meer en alle rijen van de onderste kaartbalk blijven zichtbaar.",
   "news.3_0_8.map": "Betrouwbare kaartweergave: schematische kaart en satellietbeelden tekenen nu direct bij openen zonder eerst te tikken.",
   "news.3_0_8.nav": "Navigator-upgrade: 2.5D blijft actief tijdens schuiven met duidelijke meldingen, Noord-uitlijning heeft een eigen knop, de snelheidsmeter overlapt niets en is vrij versleepbaar, plus een knop voor een gesimuleerde testroute.",
-  "news.3_0_8.gps": "GPS-sprongfilter: plotselinge GPS-teleports worden niet meer meegeteld bij de afgelegde afstand of unieke straten."
+  "news.3_0_8.gps": "GPS-sprongfilter: plotselinge GPS-teleports worden niet meer meegeteld bij de afgelegde afstand of unieke straten.",
+  "news.3_0_9.intro": "Dynamische 3D-bestemmingsdisplays op trams, live versnellingsmeter op Android, hogere achtergrondprestaties en vloeiend pannen en zoomen op kaart en satelliet.",
+  "news.3_0_9.tram": "Dynamische 3D-tramdisplays: de 3D-modellen DUEWAG NGT6C en N8C tonen nu het echte lijnnummer en de bestemming in plaats van vaste nummers zoals 8 of 7.",
+  "news.3_0_9.imu": "Live versnellingsmeter en 3D-oriëntatie: Android NDK IMU werkt continu bij, start direct bij het openen van het tabblad GPS Nav of een testroute en ververst cellen ter plaatse.",
+  "news.3_0_9.perf": "Grote prestatiewinst: ongewijzigde DOM-schrijfacties en kaartaanrakingen herberekenen niet langer de hele CSS-layout, en live NVV-JSON wordt in een achtergrondthread verwerkt.",
+  "news.3_0_9.map": "Vloeiende kaart en satelliet: gecachte kaartsnapshots zorgen voor soepel schuiven en knijp-zoomen vóór de scherpe hertekening, vermijden dubbel getekende tegels en versnellen het 2D-canvas."
 }

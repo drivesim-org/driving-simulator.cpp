@@ -20,6 +20,7 @@
 #include "core/task.h"
 #include "geo/utm.h"
 #include "platform/canvas.h"
+#include "platform/native/canvas_native.h"
 #include "platform/native/native.h"
 #include "reality/aerial.h"
 
@@ -348,6 +349,26 @@ void drawing() {
   int sn = 0;
   for (const std::string& u : urls) sn += u.find("geodienste.sachsen.de") != std::string::npos;
   check(sn > 0, "Dresden: Saxony's pictures");
+  // 3.0.9: Verify peek() reports ready tiles without queuing fetches and second drawAerial skips hidden coarse Sentinel overdraw.
+  v.scale = 2;
+  v.cx = 0;
+  v.cz = 0;
+  const int fineLvl = aerialLevel(v.scale * v.dpr);
+  const std::vector<AerialTile> probeTiles = aerialStateTiles(fineLvl, v.originE - 50, v.originN - 50, v.originE + 50, v.originN + 50);
+  check(!probeTiles.empty() && c.peek(probeTiles.front()) != nullptr, "3.0.9 AerialCache::peek finds already cached Baunatal tile");
+  const long callsBefore = canvasNative::calls(g);
+  drawAerial(g, c, v);
+  const long callsAfter = canvasNative::calls(g);
+  check(callsAfter > callsBefore && (callsAfter - callsBefore) <= 45,
+        "3.0.9 cached opaque fine DOP20 tiles skip redundant coarse fallback overdraw");
+  // Verify peek() on an uncached tile does not enqueue a fetch
+  const size_t sizeBeforePeek = c.size();
+  AerialTile uncached;
+  uncached.level = 0;
+  uncached.col = 999999;
+  uncached.row = 999999;
+  uncached.src = &AERIAL_SOURCE;
+  check(c.peek(uncached) == nullptr && c.size() == sizeBeforePeek, "3.0.9 AerialCache::peek does not enqueue downloads");
 }
 
 }  // namespace
