@@ -717,6 +717,17 @@ bool edgeInAvoid(const RouteGraph& g, size_t e, const std::vector<AvoidSpot>* av
 }
 
 bool sampleEdgeHeights(const RouteGraph& g, const Edge* we, size_t w, const FarGround* farGround, double& h0, double& h1) {
+  // Prefer global DEM FarGround first (matches estimateElevationAndBattery & buildRouteSegmentProfile);
+  // fall back to loaded road polyline elevation when FarGround is unavailable or out of bounds.
+  if (farGround && w < g.x0.size() && w < g.x1.size()) {
+    const double y0 = farHeight(*farGround, static_cast<double>(g.x0[w]), static_cast<double>(g.z0[w]));
+    const double y1 = farHeight(*farGround, static_cast<double>(g.x1[w]), static_cast<double>(g.z1[w]));
+    if (std::isfinite(y0) && std::isfinite(y1)) {
+      h0 = y0;
+      h1 = y1;
+      return true;
+    }
+  }
   if (we && we->pl.pts.size() >= 6) {
     const size_t n = we->pl.pts.size() / 3;
     const double yA = static_cast<double>(we->pl.pts[1]);
@@ -732,16 +743,96 @@ bool sampleEdgeHeights(const RouteGraph& g, const Edge* we, size_t w, const FarG
       return true;
     }
   }
-  if (farGround && w < g.x0.size() && w < g.x1.size()) {
-    const double y0 = farHeight(*farGround, static_cast<double>(g.x0[w]), static_cast<double>(g.z0[w]));
-    const double y1 = farHeight(*farGround, static_cast<double>(g.x1[w]), static_cast<double>(g.z1[w]));
-    if (std::isfinite(y0) && std::isfinite(y1)) {
-      h0 = y0;
-      h1 = y1;
-      return true;
+  return false;
+}
+
+/** 3.0.6: Classify a road edge into a speed bucket (0 = fast/paved/cycleway, 1 = residential, 2 = farm/rough/slow). */
+int classifyRoadSpeedBucket(const RouteGraph& g, const Edge* we, size_t e) {
+  if (hasCycleInfra(we)) return 0;
+  const size_t w0 = e * 2;
+  const size_t wr = (w0 < g.len.size() && g.len[w0] > 0) ? w0 : (w0 + 1);
+  const int cls = (wr < g.cls.size()) ? static_cast<int>(g.cls[wr]) : static_cast<int>(RESIDENTIAL);
+  if (cls <= TERTIARY_LINK) return 0;
+  if (cls >= LIVING_STREET) return 2;
+  return 1;
+}
+
+std::string lowerTrimAscii(const std::string& s) {
+  size_t b = 0, e = s.size();
+  while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
+  while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
+  std::string out;
+  out.reserve(e - b);
+  for (size_t i = b; i < e; ++i) {
+    out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(s[i]))));
+  }
+  return out;
+}
+
+std::string edgeRoadLabel(const Edge* we, int cls, size_t edgeIdx) {
+  if (we) {
+    if (!we->name.empty() && !we->ref.empty() && we->name != we->ref) return we->name + " (" + we->ref + ")";
+    if (!we->name.empty()) return we->name;
+    if (!we->ref.empty()) return we->ref;
+  }
+  const char* cname = (cls >= 0 && cls < 15) ? ROAD_CLASSES[cls] : "road";
+  return std::string(cname) + " #" + std::to_string(edgeIdx);
+}
+
+bool edgeMatchesAvoidRoad(const RouteGraph& g, const Edge* we, size_t e, const AvoidRoad& ar) {
+  if (ar.edgeId >= 0 && static_cast<size_t>(ar.edgeId) == e) return true;
+  if (ar.entireStreet && !ar.name.empty() && we) {
+    const std::string needle = lowerTrimAscii(ar.name);
+    if (!needle.empty()) {
+      const std::string ename = lowerTrimAscii(we->name);
+      const std::string eref = lowerTrimAscii(we->ref);
+      const std::string efull = lowerTrimAscii(edgeRoadLabel(we, we->cls, e));
+      if (ename == needle || eref == needle || efull == needle) return true;
+      if (!ename.empty() && (needle.find(ename) != std::string::npos || ename.find(needle) != std::string::npos) &&
+          std::min(ename.size(), needle.size()) >= 4) {
+        return true;
+      }
+      if (!eref.empty() && needle == eref) {
+        return true;
+      }
     }
   }
+  // Geometry fallback when edgeId changed or unloaded tile lacks Edge::name
+  const size_t w0 = e * 2;
+  const size_t w = (w0 < g.len.size() && g.len[w0] > 0) ? w0 : (w0 + 1);
+  if (w < g.x0.size() && w < g.x1.size() && g.len[w] > 0) {
+    const double ax = static_cast<double>(g.x0[w]), az = static_cast<double>(g.z0[w]);
+    const double bx = static_cast<double>(g.x1[w]), bz = static_cast<double>(g.z1[w]);
+    const double dx = bx - ax, dz = bz - az;
+    const double l2 = dx * dx + dz * dz;
+    const double t = (l2 > 1e-6) ? std::clamp(((ar.x - ax) * dx + (ar.z - az) * dz) / l2, 0.0, 1.0) : 0.0;
+    const double px = ax + t * dx, pz = az + t * dz;
+    const double ex = ar.x - px, ez = ar.z - pz;
+    if (ex * ex + ez * ez <= 18.0 * 18.0) return true;
+  }
   return false;
+}
+
+bool edgeInAvoidRoads(const RouteGraph& g, const Edge* we, size_t e, const std::vector<AvoidRoad>* avoidRoads) {
+  if (!avoidRoads || avoidRoads->empty()) return false;
+  for (const AvoidRoad& ar : *avoidRoads) {
+    if (edgeMatchesAvoidRoad(g, we, e, ar)) return true;
+  }
+  return false;
+}
+
+void zoneBounds(const PlanZone& zone, double& minX, double& maxX, double& minZ, double& maxZ) {
+  if (zone.kind == "circle") {
+    minX = zone.cx - zone.radiusM;
+    maxX = zone.cx + zone.radiusM;
+    minZ = zone.cz - zone.radiusM;
+    maxZ = zone.cz + zone.radiusM;
+  } else {
+    minX = zone.minX;
+    maxX = zone.maxX;
+    minZ = zone.minZ;
+    maxZ = zone.maxZ;
+  }
 }
 
 }  // namespace
@@ -1074,9 +1165,12 @@ ZoneRoadStats analyzeZoneRoads(
   }
 
   const size_t numEdges = static_cast<size_t>(g.n) >> 1;
+  double zMinX = 0, zMaxX = 0, zMinZ = 0, zMaxZ = 0;
+  zoneBounds(zone, zMinX, zMaxX, zMinZ, zMaxZ);
   for (size_t e = 0; e < numEdges; e++) {
     double mx = 0, mz = 0;
     if (!edgeMidpoint(g, e, mx, mz)) continue;
+    if (mx < zMinX || mx > zMaxX || mz < zMinZ || mz > zMaxZ) continue;
     if (!zoneContains(zone, mx, mz)) continue;
 
     const size_t w0 = e * 2;
@@ -1123,9 +1217,12 @@ ZoneCoverageOverlay buildZoneCoverageOverlay(
   ZoneCoverageOverlay ov;
   if (!zone.valid()) return ov;
   const size_t numEdges = static_cast<size_t>(g.n) >> 1;
+  double zMinX = 0, zMaxX = 0, zMinZ = 0, zMaxZ = 0;
+  zoneBounds(zone, zMinX, zMaxX, zMinZ, zMaxZ);
   for (size_t e = 0; e < numEdges; ++e) {
     double mx = 0, mz = 0;
     if (!edgeMidpoint(g, e, mx, mz)) continue;
+    if (mx < zMinX || mx > zMaxX || mz < zMinZ || mz > zMaxZ) continue;
     if (!zoneContains(zone, mx, mz)) continue;
     const size_t w0 = e * 2, w1 = w0 + 1;
     const bool ok = wayEligibleFor(g, world, w0, filters, transport) || wayEligibleFor(g, world, w1, filters, transport);
@@ -1227,6 +1324,151 @@ ElevationBatteryStats estimateElevationAndBattery(
   return out;
 }
 
+std::vector<RouteSegmentProfile> buildRouteSegmentProfile(
+    const std::vector<double>& line,
+    const RouteGraph* g,
+    const World* world,
+    const FarGround* farGround,
+    const TransportMode& transport,
+    double ebikeSpeedKmh,
+    double customSpeedKmh) {
+  std::vector<RouteSegmentProfile> out;
+  const size_t n = line.size() / 2;
+  if (n < 2) return out;
+  out.reserve(n - 1);
+
+  // Build lightweight 120 m spatial hash over RouteGraph edges for fast O(1) road-class lookup
+  constexpr double kCell = 120.0;
+  auto cellKey = [](int cx, int cz) -> int64_t {
+    return (static_cast<int64_t>(cx) << 32) ^ static_cast<uint32_t>(cz);
+  };
+  std::unordered_map<int64_t, std::vector<int>> grid;
+  const size_t numEdges = (g && g->n > 0) ? (static_cast<size_t>(g->n) >> 1) : 0;
+  if (g && numEdges > 0) {
+    double minX = 1e30, maxX = -1e30, minZ = 1e30, maxZ = -1e30;
+    for (size_t i = 0; i < n; ++i) {
+      const double x = line[i * 2], z = line[i * 2 + 1];
+      if (!std::isfinite(x) || !std::isfinite(z)) continue;
+      minX = std::min(minX, x);
+      maxX = std::max(maxX, x);
+      minZ = std::min(minZ, z);
+      maxZ = std::max(maxZ, z);
+    }
+    minX -= 180.0;
+    maxX += 180.0;
+    minZ -= 180.0;
+    maxZ += 180.0;
+    for (size_t e = 0; e < numEdges; ++e) {
+      double mx = 0, mz = 0;
+      if (!edgeMidpoint(*g, e, mx, mz)) continue;
+      if (mx < minX || mx > maxX || mz < minZ || mz > maxZ) continue;
+      const int gx = static_cast<int>(std::floor(mx / kCell));
+      const int gz = static_cast<int>(std::floor(mz / kCell));
+      grid[cellKey(gx, gz)].push_back(static_cast<int>(e));
+    }
+  }
+
+  const double nomKmh = effectiveSpeedKmh(transport, ebikeSpeedKmh, customSpeedKmh);
+  const RiderPaceProfile prior = RiderPaceProfile::makeDefault(transport, nomKmh);
+
+  for (size_t i = 0; i + 1 < n; ++i) {
+    RouteSegmentProfile sp;
+    const double x0 = line[i * 2], z0 = line[i * 2 + 1];
+    const double x1 = line[(i + 1) * 2], z1 = line[(i + 1) * 2 + 1];
+    if (!std::isfinite(x0) || !std::isfinite(z0) || !std::isfinite(x1) || !std::isfinite(z1)) {
+      out.push_back(sp);
+      continue;
+    }
+    const double lenM = std::hypot(x1 - x0, z1 - z0);
+    sp.lengthM = lenM;
+    const double mx = 0.5 * (x0 + x1), mz = 0.5 * (z0 + z1);
+
+    int bestEdge = -1;
+    if (!grid.empty()) {
+      const int gx = static_cast<int>(std::floor(mx / kCell));
+      const int gz = static_cast<int>(std::floor(mz / kCell));
+      double bestD2 = 65.0 * 65.0;
+      for (int dz = -1; dz <= 1; ++dz) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          auto it = grid.find(cellKey(gx + dx, gz + dz));
+          if (it == grid.end()) continue;
+          for (int eid : it->second) {
+            const size_t w0 = static_cast<size_t>(eid) * 2;
+            const size_t wr = (w0 < g->len.size() && g->len[w0] > 0) ? w0 : (w0 + 1);
+            if (wr >= g->x0.size() || wr >= g->x1.size()) continue;
+            const double ax = static_cast<double>(g->x0[wr]), az = static_cast<double>(g->z0[wr]);
+            const double bx = static_cast<double>(g->x1[wr]), bz = static_cast<double>(g->z1[wr]);
+            const double ex = bx - ax, ez = bz - az;
+            const double l2 = ex * ex + ez * ez;
+            const double t = (l2 > 1e-6) ? std::clamp(((mx - ax) * ex + (mz - az) * ez) / l2, 0.0, 1.0) : 0.0;
+            const double px = ax + t * ex, pz = az + t * ez;
+            const double d2 = (mx - px) * (mx - px) + (mz - pz) * (mz - pz);
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              bestEdge = eid;
+            }
+          }
+        }
+      }
+    }
+
+    const Edge* we = (bestEdge >= 0 && world && static_cast<size_t>(bestEdge) < world->edges.size())
+                         ? world->edges[bestEdge]
+                         : nullptr;
+    if (bestEdge >= 0 && g) {
+      sp.roadBucket = classifyRoadSpeedBucket(*g, we, static_cast<size_t>(bestEdge));
+      if (we) {
+        if (!we->name.empty()) sp.streetName = we->name;
+        else if (!we->ref.empty()) sp.streetName = we->ref;
+        const double mxSpd = std::max(we->maxF, we->maxB);
+        if (mxSpd > 1.0 && mxSpd <= 150.0) sp.maxSpeedKmh = mxSpd;
+      }
+      if (sp.maxSpeedKmh <= 0.0) {
+        const size_t w0 = static_cast<size_t>(bestEdge) * 2;
+        const size_t wr = (w0 < g->len.size() && g->len[w0] > 0) ? w0 : (w0 + 1);
+        if (wr < g->cls.size()) {
+          const int cls = static_cast<int>(g->cls[wr]);
+          if (cls == MOTORWAY) sp.maxSpeedKmh = 130.0;
+          else if (cls == TRUNK) sp.maxSpeedKmh = 100.0;
+          else if (cls == PRIMARY || cls == SECONDARY) sp.maxSpeedKmh = 70.0;
+          else if (cls == TERTIARY) sp.maxSpeedKmh = 50.0;
+          else if (cls == RESIDENTIAL || cls == UNCLASSIFIED) sp.maxSpeedKmh = 30.0;
+          else if (cls == LIVING_STREET) sp.maxSpeedKmh = 10.0;
+        }
+      }
+    }
+
+    double h0 = std::numeric_limits<double>::quiet_NaN();
+    double h1 = std::numeric_limits<double>::quiet_NaN();
+    if (farGround) {
+      h0 = farHeight(*farGround, x0, z0);
+      h1 = farHeight(*farGround, x1, z1);
+    }
+    if ((!std::isfinite(h0) || !std::isfinite(h1)) && we && we->pl.pts.size() >= 6 && g && bestEdge >= 0) {
+      const size_t w0 = static_cast<size_t>(bestEdge) * 2;
+      double eh0 = 0, eh1 = 0;
+      if (sampleEdgeHeights(*g, we, w0, nullptr, eh0, eh1)) {
+        const double ax = static_cast<double>(g->x0[w0]), az = static_cast<double>(g->z0[w0]);
+        const double bx = static_cast<double>(g->x1[w0]), bz = static_cast<double>(g->z1[w0]);
+        const double dot = (x1 - x0) * (bx - ax) + (z1 - z0) * (bz - az);
+        h0 = (dot >= 0.0) ? eh0 : eh1;
+        h1 = (dot >= 0.0) ? eh1 : eh0;
+        const double elen = std::max(8.0, std::hypot(bx - ax, bz - az));
+        sp.grade = std::clamp((h1 - h0) / elen, -0.25, 0.25);
+        sp.nominalSpeedMs = prior.predictSpeedMs(sp.grade, sp.roadBucket);
+        out.push_back(sp);
+        continue;
+      }
+    }
+    if (std::isfinite(h0) && std::isfinite(h1) && lenM >= 1.0) {
+      sp.grade = std::clamp((h1 - h0) / std::max(8.0, lenM), -0.25, 0.25);
+    }
+    sp.nominalSpeedMs = prior.predictSpeedMs(sp.grade, sp.roadBucket);
+    out.push_back(sp);
+  }
+  return out;
+}
+
 TourOptions buildTransportTourOptions(
     const RouteGraph& g,
     const World* world,
@@ -1242,7 +1484,8 @@ TourOptions buildTransportTourOptions(
     const std::string& hillMode,
     const std::vector<AvoidSpot>* avoidAreas,
     const FarGround* farGround,
-    double chillStrength) {
+    double chillStrength,
+    const std::vector<AvoidRoad>* avoidRoads) {
   TourOptions opt;
   opt.mode = strategy;
   opt.speedOverrideMs = nominalSpeedMs(transport, ebikeSpeedKmh, customSpeedKmh);
@@ -1266,6 +1509,7 @@ TourOptions buildTransportTourOptions(
   const bool wantFlat = (hillMode == "flat");
   const bool wantHilly = (hillMode == "hilly");
   const bool hasAvoid = (avoidAreas && !avoidAreas->empty());
+  const bool hasAvoidRoads = (avoidRoads && !avoidRoads->empty());
 
   for (size_t e = 0; e < numEdges; e++) {
     const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
@@ -1282,7 +1526,8 @@ TourOptions buildTransportTourOptions(
 
     double mx = 0, mz = 0;
     const bool hasMid = edgeMidpoint(g, e, mx, mz);
-    const bool avoided = hasAvoid && edgeInAvoid(g, e, avoidAreas);
+    const bool avoided = (hasAvoid && edgeInAvoid(g, e, avoidAreas)) ||
+                         (hasAvoidRoads && edgeInAvoidRoads(g, we, e, avoidRoads));
 
     const size_t wr0 = e * 2;
     const size_t wr = (wr0 < g.len.size() && g.len[wr0] > 0) ? wr0 : (wr0 + 1);
@@ -1621,7 +1866,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
                                        : 0.0);
     TourOptions baseOpt = buildTransportTourOptions(
         g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask,
-        req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, dayChill);
+        req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, dayChill, &req.avoidRoads);
     TourSliceOptions sliceOpt;
     static_cast<TourOptions&>(sliceOpt) = std::move(baseOpt);
     sliceOpt.budgetMs = req.budgetPerDayMs;
@@ -1805,7 +2050,7 @@ Task<std::optional<SavedPlan>> recalculatePlanFrom(
   const PlannerSettings pcfg = loadPlannerSettings();
   TourOptions baseOpt = buildTransportTourOptions(
       g, isTram ? nullptr : world, orig.filters, orig.transport, orig.bikeSafety, "strict", &known, nullptr,
-      pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh);
+      pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh, pcfg.rideProfile, pcfg.hillMode, &pcfg.avoidAreas, nullptr, 1.0, &pcfg.avoidRoads);
   const int startW = findNearestAllowedWay(g, fromSpot.x, fromSpot.z, baseOpt.allow);
   if (startW < 0) co_return std::nullopt;
   const int goalW = orig.roundTrip
@@ -1861,7 +2106,7 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   // Build transport- and safety-aware routing options (reuses full Cyclist Safety Mode weights).
   TourOptions opt = buildTransportTourOptions(
       g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict", &known, nullptr,
-      req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, 1.0);
+      req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, 1.0, &req.avoidRoads);
 
   auto findBestWayNear = [&](double x, double z) -> int {
     int w = findNearestAllowedWay(g, x, z, opt.allow);
@@ -2084,6 +2329,498 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   }
   res.route = std::move(dp);
   co_return res;
+}
+
+Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
+    const RouteGraph& origG,
+    const World* world,
+    const NetData* net,
+    const std::vector<std::vector<float>>* tramTracks,
+    PaceAdjustRequest req) {
+  RouteGraph tramG;
+  const bool isTram = (req.transport == "tram");
+  if (isTram && tramTracks) tramG = buildTramRouteGraph(*tramTracks);
+  const RouteGraph& g = isTram ? tramG : origG;
+  const size_t numWays = static_cast<size_t>(std::max(0, g.n));
+  const size_t numEdges = numWays >> 1;
+  if (numEdges == 0) co_return std::nullopt;
+
+  const double budgetSec = std::max(60.0, req.remainingBudgetSec);
+  RiderPaceProfile pace = req.pace;
+  if (pace.nominalFlatKmh < 1.0) {
+    pace = RiderPaceProfile::makeDefault(
+        req.transport, effectiveSpeedKmh(req.transport, req.ebikeSpeedKmh, req.customSpeedKmh));
+  }
+
+  std::vector<uint8_t> known = req.knownEdges;
+  if (known.size() < numEdges) known.resize(numEdges, 0);
+  if (req.actualTrackLine.size() >= 4) {
+    markEdgesNearLine(g, req.actualTrackLine, 16.0, known);
+  }
+  if (req.activePlan) {
+    for (const DayPlan& d : req.activePlan->days) {
+      if (d.completed) {
+        for (int w : d.ways) {
+          const size_t e = static_cast<size_t>(w) >> 1;
+          if (e < known.size()) known[e] = 1;
+        }
+      }
+    }
+  }
+
+  // When behind schedule, avoid unnecessary climbs unless user explicitly requested a hilly replan
+  const std::string effHill = req.honorHillMode
+                                  ? req.hillMode
+                                  : ((req.hillMode == "hilly") ? "any" : "flat");
+  const std::string effProfile = req.honorHillMode
+                                     ? req.rideProfile
+                                     : ((req.rideProfile == "chill" || req.rideProfile == "chillFirst") ? "normal" : req.rideProfile);
+  TourOptions opt = buildTransportTourOptions(
+      g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict", &known, nullptr,
+      req.ebikeSpeedKmh, req.customSpeedKmh, effProfile, effHill, &req.avoidAreas, req.farGround, req.honorHillMode ? 1.0 : 0.35, &req.avoidRoads);
+
+  // Precompute realistic directed traversal time per way using observed segment speeds, climbs, and descents
+  const double cadenceMult = (req.transport == "foot") ? 1.02 : 1.05;
+  std::vector<double> wayPaceSec(numWays, 1e9);
+  for (size_t e = 0; e < numEdges; ++e) {
+    const Edge* we = (!isTram && world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
+    const int bucket = classifyRoadSpeedBucket(g, we, e);
+    for (size_t d = 0; d < 2; ++d) {
+      const size_t w = e * 2 + d;
+      if (w >= numWays || g.len[w] <= 0) continue;
+      const double lv = static_cast<double>(g.len[w]);
+      double grade = 0.0;
+      double h0 = 0.0, h1 = 0.0;
+      if (sampleEdgeHeights(g, we, w, req.farGround, h0, h1)) {
+        grade = std::clamp((h1 - h0) / std::max(10.0, lv), -0.25, 0.25);
+      }
+      const double vMs = pace.predictSpeedMs(grade, bucket);
+      wayPaceSec[w] = (lv / std::max(0.5, vMs)) * cadenceMult;
+    }
+  }
+
+  auto findBestWayNear = [&](double x, double z) -> int {
+    int w = findNearestAllowedWay(g, x, z, opt.allow);
+    if (w < 0) w = findNearestAllowedWay(g, x, z, nullptr);
+    return w;
+  };
+  const int startW = findBestWayNear(req.from.x, req.from.z);
+  const int goalW = findBestWayNear(req.goal.x, req.goal.z);
+  if (startW < 0 || goalW < 0) co_return std::nullopt;
+  const int goalEdge = goalW >> 1;
+
+  struct PacePath {
+    std::vector<int> ways;
+    double metres = 0;
+    double paceSecs = 0;
+    double fresh = 0;
+    double again = 0;
+    double risk = 0;
+    int majorCrossings = 0;
+  };
+
+  auto evalWays = [&](const std::vector<int>& ways) -> PacePath {
+    PacePath sp;
+    sp.ways = ways;
+    std::unordered_set<int> seenE;
+    int prevW = startW;
+    for (int w : ways) {
+      const size_t wu = static_cast<size_t>(w);
+      if (wu >= numWays) continue;
+      const double lv = static_cast<double>(g.len[wu]);
+      sp.metres += lv;
+      sp.paceSecs += wayPaceSec[wu];
+      const int eId = w >> 1;
+      const bool already = (static_cast<size_t>(eId) < known.size() && known[static_cast<size_t>(eId)] != 0) ||
+                           (seenE.count(eId) > 0);
+      if (already) sp.again += lv;
+      else sp.fresh += lv;
+      seenE.insert(eId);
+      if (opt.wayRisk) sp.risk += opt.wayRisk(w);
+      if (opt.turnRisk) {
+        uint8_t tk = TURN_STRAIGHT;
+        const uint32_t beg = g.first[static_cast<size_t>(prevW)];
+        const uint32_t end = g.first[static_cast<size_t>(prevW) + 1];
+        for (uint32_t k = beg; k < end; ++k) {
+          if (static_cast<int>(g.to[k]) == w) {
+            tk = g.turn[k];
+            break;
+          }
+        }
+        const double tr = opt.turnRisk(prevW, w, tk);
+        sp.risk += tr;
+        if (tr >= 140.0) sp.majorCrossings++;
+      }
+      prevW = w;
+    }
+    return sp;
+  };
+
+  const double refSpeedMs = std::max(2.5, pace.predictSpeedMs(0.0, 1));
+  const bool bikeSafeOn = (req.transport == "bicycle" || req.transport == "ebike" || req.transport == "foot") &&
+                          req.bikeSafety.enabled;
+  const double safetySecScale = bikeSafeOn ? (0.35 / refSpeedMs) : 0.0;
+
+  // Time-optimal, terrain- & segment-speed-aware Dijkstra (strictly positive edge weights)
+  auto runPaceDijkstra = [&](double uniqueW, bool strictAllow) -> std::optional<PacePath> {
+    constexpr double INF = std::numeric_limits<double>::infinity();
+    std::vector<double> dist(numWays, INF);
+    std::vector<int> prev(numWays, -1);
+    using QItem = std::pair<double, int>;
+    std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
+
+    dist[static_cast<size_t>(startW)] = 0.0;
+    pq.emplace(0.0, startW);
+    int reached = -1;
+
+    while (!pq.empty()) {
+      const auto [d, u] = pq.top();
+      pq.pop();
+      if (d > dist[static_cast<size_t>(u)] + 1e-9) continue;
+      if (u == goalW || (u >> 1) == goalEdge) {
+        reached = u;
+        break;
+      }
+      const uint32_t beg = g.first[static_cast<size_t>(u)];
+      const uint32_t end = g.first[static_cast<size_t>(u) + 1];
+      for (uint32_t k = beg; k < end; ++k) {
+        const int v = static_cast<int>(g.to[k]);
+        if (v < 0 || static_cast<size_t>(v) >= numWays) continue;
+        if (g.len[static_cast<size_t>(v)] <= 0) continue;
+        if (strictAllow && opt.allow && !opt.allow(v) && (v >> 1) != goalEdge) continue;
+
+        double stepSec = wayPaceSec[static_cast<size_t>(v)];
+        const size_t ve = static_cast<size_t>(v) >> 1;
+        const bool isKnown = ve < known.size() && known[ve] != 0;
+        const bool safeBridge = opt.freeRepeat && opt.freeRepeat(static_cast<int>(ve));
+        if (uniqueW > 0.01) {
+          if (isKnown && !safeBridge) stepSec *= (1.0 + 0.18 * uniqueW);
+          else if (!isKnown) stepSec *= 0.88;
+        }
+        const uint8_t tk = g.turn[k];
+        if (tk == TURN_UTURN) stepSec += 18.0;
+        else if (tk == TURN_LEFT) stepSec += 4.5;
+        else if (tk == TURN_RIGHT) stepSec += 2.0;
+        if (opt.wayRisk && safetySecScale > 0.0) stepSec += opt.wayRisk(v) * safetySecScale;
+        if (opt.turnRisk && safetySecScale > 0.0) stepSec += opt.turnRisk(u, v, tk) * safetySecScale;
+        if (!strictAllow && opt.allow && !opt.allow(v)) {
+          stepSec += wayPaceSec[static_cast<size_t>(v)] * 6.0 + 90.0;
+        }
+        const double nd = d + std::max(0.05, stepSec);
+        if (nd < dist[static_cast<size_t>(v)]) {
+          dist[static_cast<size_t>(v)] = nd;
+          prev[static_cast<size_t>(v)] = u;
+          pq.emplace(nd, v);
+        }
+      }
+    }
+
+    if (reached < 0) return std::nullopt;
+    std::vector<int> rev;
+    for (int cur = reached; cur >= 0 && cur != startW; cur = prev[static_cast<size_t>(cur)]) {
+      rev.push_back(cur);
+      if (rev.size() > numWays) return std::nullopt;
+    }
+    std::reverse(rev.begin(), rev.end());
+    return evalWays(rev);
+  };
+
+  // 1. Compute terrain- & pace-optimal fastest safe route to goal
+  bool strict = true;
+  std::optional<PacePath> directFast = runPaceDijkstra(0.0, true);
+  if (!directFast) {
+    strict = false;
+    directFast = runPaceDijkstra(0.0, false);
+  }
+  if (!directFast) co_return std::nullopt;
+
+  PacePath chosen = *directFast;
+  bool usedShortLoop = false;
+
+  // 2. If enough budget remains beyond direct fastest time, build a trimmed unique exploration loop
+  //    that favors fast/downhill/flat fresh streets and iteratively scales to fit within budgetSec.
+  if (budgetSec >= directFast->paceSecs * 1.18 && budgetSec >= 180.0) {
+    std::vector<uint8_t> sectorMask;
+    if (req.zone && req.zone->valid()) {
+      sectorMask.assign(numEdges, 0);
+      for (size_t e = 0; e < numEdges; ++e) {
+        double mx = 0, mz = 0;
+        if (edgeMidpoint(g, e, mx, mz) && zoneContains(*req.zone, mx, mz)) {
+          sectorMask[e] = (e < known.size() && known[e] != 0) ? 1 : 2;
+        }
+      }
+    }
+    TourOptions loopOpt = buildTransportTourOptions(
+        g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict",
+        &known, sectorMask.empty() ? nullptr : &sectorMask,
+        req.ebikeSpeedKmh, req.customSpeedKmh, effProfile, effHill, &req.avoidAreas, req.farGround, req.honorHillMode ? 1.0 : 0.25, &req.avoidRoads);
+    auto baseLike = loopOpt.like;
+    auto wayPacePtr = std::make_shared<std::vector<double>>(wayPaceSec);
+    const bool keepHilly = (req.honorHillMode && effHill == "hilly");
+    loopOpt.like = [baseLike, wayPacePtr, &g, refSpeedMs, keepHilly](int e) -> double {
+      double l = baseLike ? baseLike(e) : 1.0;
+      if (keepHilly) return l;  // Preserve hilly climb bonus when user explicitly asked for more hills!
+      const size_t w0 = static_cast<size_t>(e) * 2;
+      const size_t w1 = w0 + 1;
+      double bestRatio = 1.0;
+      for (size_t w : {w0, w1}) {
+        if (w < wayPacePtr->size() && g.len[w] > 1.0f && (*wayPacePtr)[w] > 0.1) {
+          const double spd = static_cast<double>(g.len[w]) / (*wayPacePtr)[w];
+          bestRatio = std::max(bestRatio, spd / refSpeedMs);
+        }
+      }
+      return l * std::clamp(bestRatio, 0.35, 1.65);
+    };
+    loopOpt.speedOverrideMs = refSpeedMs;
+
+    double targetM = std::max(directFast->metres * 1.08, budgetSec * 0.92 * refSpeedMs / cadenceMult);
+    std::optional<PacePath> bestLoop;
+    for (int iter = 0; iter < 2; ++iter) {
+      TourSliceOptions sOpt;
+      static_cast<TourOptions&>(sOpt) = loopOpt;
+      sOpt.budgetMs = 140.0;
+      sOpt.seed = 41.0 + iter * 7.0;
+      auto tp = co_await planTourInSlices(g, startW, goalW, targetM, sOpt);
+      if (!tp || tp->ways.empty()) break;
+      PacePath cand = evalWays(tp->ways);
+      if (cand.paceSecs <= budgetSec * 1.03) {
+        if (!bestLoop || cand.fresh > bestLoop->fresh) bestLoop = std::move(cand);
+        break;
+      }
+      const double shrink = std::clamp((budgetSec * 0.92) / std::max(1.0, cand.paceSecs), 0.35, 0.90);
+      targetM = std::max(directFast->metres * 1.02, targetM * shrink);
+    }
+    if (bestLoop && bestLoop->fresh > directFast->fresh + 40.0) {
+      chosen = std::move(*bestLoop);
+      usedShortLoop = true;
+    }
+  }
+
+  // 3. If not using a trimmed loop, try a unique-biased fast Dijkstra route if it still fits budget
+  if (!usedShortLoop) {
+    if (auto uniqFast = runPaceDijkstra(1.2, strict)) {
+      if (uniqFast->paceSecs <= budgetSec * 1.03 && uniqFast->fresh > directFast->fresh + 10.0) {
+        chosen = std::move(*uniqFast);
+      }
+    }
+  }
+
+  DayPlan dp;
+  dp.dayIndex = std::max(0, req.activeDayIndex);
+  dp.title = !req.goal.name.empty() ? req.goal.name : "Adapted Route";
+  dp.ways = chosen.ways;
+  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, startW, chosen.ways);
+  dp.metres = chosen.metres;
+  dp.fresh = chosen.fresh;
+  dp.again = chosen.again;
+  std::unordered_set<int> uniqE;
+  for (int w : chosen.ways) uniqE.insert(w >> 1);
+  dp.uniqueStreets = static_cast<int>(uniqE.size());
+  dp.estSeconds = chosen.paceSecs;
+  dp.riskScore = chosen.risk;
+  dp.majorCrossings = chosen.majorCrossings;
+  dp.safeShare = computeSafeShare(g, isTram ? nullptr : world, chosen.ways, req.bikeSafety);
+  dp.actualLine = req.actualTrackLine;
+  {
+    const ElevationBatteryStats eb = estimateElevationAndBattery(
+        dp.line, isTram ? nullptr : world, req.farGround, req.transport,
+        req.ebikeSpeedKmh, req.customSpeedKmh, req.ebikeBatteryWh);
+    dp.climbM = eb.climbM;
+    dp.descentM = eb.descentM;
+    dp.maxGradePct = eb.maxGradePct;
+    dp.batteryWh = eb.batteryWh;
+    dp.batteryPct = eb.batteryPct;
+  }
+
+  PaceAdjustResult out;
+  out.predictedSec = chosen.paceSecs;
+  out.directFastestSec = directFast->paceSecs;
+  out.shortenedLoop = usedShortLoop;
+  out.fitsBudget = (chosen.paceSecs <= budgetSec * 1.03);
+  out.savedSec = (req.currentRemainingEtaSec > chosen.paceSecs) ? (req.currentRemainingEtaSec - chosen.paceSecs) : 0.0;
+  out.route = dp;
+
+  // 4. If part of a multi-day zone plan with future days, shift skipped streets onto the remaining days
+  if (req.activePlan && !req.activePlan->days.empty() && req.activePlan->zone && req.activePlan->zone->valid()) {
+    const int dIdx = std::clamp(req.activeDayIndex, 0, static_cast<int>(req.activePlan->days.size()) - 1);
+    SavedPlan upd = *req.activePlan;
+    dp.title = upd.days[static_cast<size_t>(dIdx)].title;
+    dp.scheduledDate = upd.days[static_cast<size_t>(dIdx)].scheduledDate;
+    upd.days[static_cast<size_t>(dIdx)] = dp;
+    for (int w : dp.ways) {
+      const size_t e = static_cast<size_t>(w) >> 1;
+      if (e < known.size()) known[e] = 1;
+    }
+    const int futureDays = static_cast<int>(upd.days.size()) - (dIdx + 1);
+    if (futureDays > 0) {
+      MultiDayRequest futReq;
+      futReq.title = upd.title;
+      futReq.transport = upd.transport;
+      futReq.zone = *upd.zone;
+      futReq.filters = upd.filters;
+      futReq.bikeSafety = upd.bikeSafety;
+      futReq.start = upd.start;
+      futReq.roundTrip = upd.roundTrip;
+      futReq.numDays = futureDays;
+      futReq.ebikeSpeedKmh = req.ebikeSpeedKmh;
+      futReq.customSpeedKmh = req.customSpeedKmh;
+      futReq.rideProfile = req.rideProfile;
+      futReq.hillMode = req.hillMode;
+      futReq.ebikeBatteryWh = req.ebikeBatteryWh;
+      futReq.avoidAreas = req.avoidAreas;
+      futReq.avoidRoads = req.avoidRoads;
+      futReq.farGround = req.farGround;
+      futReq.knownEdges = known;
+      futReq.budgetPerDayMs = 150.0;
+      if (auto fut = co_await planMultiDayZone(g, world, net, tramTracks, futReq, nullptr)) {
+        upd.days.resize(static_cast<size_t>(dIdx + 1));
+        for (size_t i = 0; i < fut->days.size(); ++i) {
+          DayPlan fd = fut->days[i];
+          fd.dayIndex = dIdx + 1 + static_cast<int>(i);
+          fd.title = "Day " + std::to_string(fd.dayIndex + 1);
+          if (static_cast<size_t>(fd.dayIndex) < req.activePlan->days.size() &&
+              !req.activePlan->days[static_cast<size_t>(fd.dayIndex)].scheduledDate.empty()) {
+            fd.scheduledDate = req.activePlan->days[static_cast<size_t>(fd.dayIndex)].scheduledDate;
+          }
+          upd.days.push_back(std::move(fd));
+        }
+      }
+    }
+    const ZoneRoadStats st = analyzeZoneRoads(g, isTram ? nullptr : world, tramTracks, *upd.zone, upd.filters, upd.transport, &known);
+    upd.totalZoneM = st.totalM;
+    upd.coveredZoneM = st.coveredM;
+    out.updatedPlan = std::move(upd);
+  }
+
+  co_return out;
+}
+
+std::optional<AvoidRoad> pickRoadAtPoint(
+    const RouteGraph& g,
+    const World* world,
+    double wx,
+    double wz,
+    bool entireStreet) {
+  const size_t numEdges = static_cast<size_t>(std::max(0, g.n)) >> 1;
+  if (numEdges == 0) return std::nullopt;
+  double bestD2 = 160.0 * 160.0;
+  int bestEdge = -1;
+  double bestX0 = 0, bestZ0 = 0, bestX1 = 0, bestZ1 = 0, bestMx = wx, bestMz = wz;
+  int bestCls = static_cast<int>(RESIDENTIAL);
+
+  for (size_t e = 0; e < numEdges; ++e) {
+    const size_t w0 = e * 2;
+    const size_t w = (w0 < g.len.size() && g.len[w0] > 0) ? w0 : (w0 + 1);
+    if (w >= g.x0.size() || w >= g.x1.size() || g.len[w] <= 0) continue;
+    const double ax = static_cast<double>(g.x0[w]), az = static_cast<double>(g.z0[w]);
+    const double bx = static_cast<double>(g.x1[w]), bz = static_cast<double>(g.z1[w]);
+    const double dx = bx - ax, dz = bz - az;
+    const double l2 = dx * dx + dz * dz;
+    const double t = (l2 > 1e-6) ? std::clamp(((wx - ax) * dx + (wz - az) * dz) / l2, 0.0, 1.0) : 0.0;
+    const double px = ax + t * dx, pz = az + t * dz;
+    const double d2 = (wx - px) * (wx - px) + (wz - pz) * (wz - pz);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestEdge = static_cast<int>(e);
+      bestX0 = ax;
+      bestZ0 = az;
+      bestX1 = bx;
+      bestZ1 = bz;
+      bestMx = 0.5 * (ax + bx);
+      bestMz = 0.5 * (az + bz);
+      bestCls = (w < g.cls.size()) ? static_cast<int>(g.cls[w]) : static_cast<int>(RESIDENTIAL);
+    }
+  }
+  if (bestEdge < 0) return std::nullopt;
+  const Edge* we = (world && static_cast<size_t>(bestEdge) < world->edges.size()) ? world->edges[bestEdge] : nullptr;
+  AvoidRoad ar;
+  ar.edgeId = bestEdge;
+  ar.x = bestMx;
+  ar.z = bestMz;
+  ar.x0 = bestX0;
+  ar.z0 = bestZ0;
+  ar.x1 = bestX1;
+  ar.z1 = bestZ1;
+  ar.name = edgeRoadLabel(we, bestCls, static_cast<size_t>(bestEdge));
+  // If road has no real street name (only fallback class #id), default to segment mode unless forced
+  const bool hasRealName = we && (!we->name.empty() || !we->ref.empty());
+  ar.entireStreet = entireStreet && hasRealName;
+  return ar;
+}
+
+std::vector<RouteStreetItem> extractRouteStreets(
+    const std::vector<int>& ways,
+    const RouteGraph& g,
+    const World* world,
+    const FarGround* farGround,
+    const std::vector<AvoidRoad>& avoidRoads) {
+  std::vector<RouteStreetItem> out;
+  const size_t numWays = static_cast<size_t>(std::max(0, g.n));
+  for (int w : ways) {
+    const size_t wu = static_cast<size_t>(w);
+    if (w < 0 || wu >= numWays || g.len[wu] <= 0) continue;
+    const size_t e = wu >> 1;
+    const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
+    const int cls = (wu < g.cls.size()) ? static_cast<int>(g.cls[wu]) : static_cast<int>(RESIDENTIAL);
+    const std::string lbl = edgeRoadLabel(we, cls, e);
+    const double lv = static_cast<double>(g.len[wu]);
+    double climb = 0.0;
+    double h0 = 0, h1 = 0;
+    if (sampleEdgeHeights(g, we, wu, farGround, h0, h1) && h1 > h0) climb = h1 - h0;
+    const bool av = edgeInAvoidRoads(g, we, e, &avoidRoads);
+
+    if (!out.empty() && out.back().name == lbl) {
+      out.back().metres += lv;
+      out.back().climbM += climb;
+      out.back().avoided = out.back().avoided || av;
+      continue;
+    }
+    RouteStreetItem item;
+    item.name = lbl;
+    item.edgeId = static_cast<int>(e);
+    item.metres = lv;
+    item.climbM = climb;
+    item.x0 = static_cast<double>(g.x0[wu]);
+    item.z0 = static_cast<double>(g.z0[wu]);
+    item.x1 = static_cast<double>(g.x1[wu]);
+    item.z1 = static_cast<double>(g.z1[wu]);
+    item.mx = 0.5 * (item.x0 + item.x1);
+    item.mz = 0.5 * (item.z0 + item.z1);
+    item.roadClass = cls;
+    item.avoided = av;
+    out.push_back(std::move(item));
+  }
+  return out;
+}
+
+std::vector<RouteStreetItem> extractLineStreets(
+    const std::vector<double>& line,
+    const RouteGraph& g,
+    const World* world,
+    const FarGround* farGround,
+    const std::vector<AvoidRoad>& avoidRoads) {
+  std::vector<int> matchedWays;
+  const size_t n = line.size() / 2;
+  if (n < 2) return {};
+  // Sample along polyline every ~60 m to collect road edges
+  double accum = 0.0;
+  for (size_t i = 0; i + 1 < n; ++i) {
+    const double x0 = line[i * 2], z0 = line[i * 2 + 1];
+    const double x1 = line[(i + 1) * 2], z1 = line[(i + 1) * 2 + 1];
+    if (!std::isfinite(x0) || !std::isfinite(z0) || !std::isfinite(x1) || !std::isfinite(z1)) continue;
+    const double d = std::hypot(x1 - x0, z1 - z0);
+    accum += d;
+    if (i == 0 || i + 2 == n || accum >= 60.0) {
+      accum = 0.0;
+      if (auto picked = pickRoadAtPoint(g, world, 0.5 * (x0 + x1), 0.5 * (z0 + z1), false)) {
+        const int w = picked->edgeId * 2;
+        if (matchedWays.empty() || (matchedWays.back() >> 1) != picked->edgeId) {
+          matchedWays.push_back(w);
+        }
+      }
+    }
+  }
+  return extractRouteStreets(matchedWays, g, world, farGround, avoidRoads);
 }
 
 GpxDocument savedPlanToGpx(
@@ -2336,6 +3073,22 @@ PlannerSettings loadPlannerSettings() {
       s.avoidAreas.push_back(std::move(sp));
     }
   }
+  if (o.has("avoidRoads") && o.at("avoidRoads").isArray()) {
+    for (const Json& rj : o.at("avoidRoads").array) {
+      if (!rj.isObject()) continue;
+      AvoidRoad ar;
+      ar.name = jStr(rj, "name");
+      ar.edgeId = static_cast<int>(jNum(rj, "edgeId", -1.0));
+      ar.x = jNum(rj, "x");
+      ar.z = jNum(rj, "z");
+      ar.x0 = jNum(rj, "x0");
+      ar.z0 = jNum(rj, "z0");
+      ar.x1 = jNum(rj, "x1");
+      ar.z1 = jNum(rj, "z1");
+      ar.entireStreet = jBool(rj, "entireStreet", true);
+      if (!ar.name.empty() || ar.edgeId >= 0) s.avoidRoads.push_back(std::move(ar));
+    }
+  }
   return s;
 }
 
@@ -2378,6 +3131,21 @@ void savePlannerSettings(const PlannerSettings& s) {
     av.push(std::move(aj));
   }
   o.set("avoidAreas", std::move(av));
+  Json arArr = Json::makeArray();
+  for (const AvoidRoad& ar : s.avoidRoads) {
+    Json rj = Json::makeObject();
+    rj.set("name", ar.name);
+    rj.set("edgeId", ar.edgeId);
+    rj.set("x", jsRound(ar.x * 10.0) * 0.1);
+    rj.set("z", jsRound(ar.z * 10.0) * 0.1);
+    rj.set("x0", jsRound(ar.x0 * 10.0) * 0.1);
+    rj.set("z0", jsRound(ar.z0 * 10.0) * 0.1);
+    rj.set("x1", jsRound(ar.x1 * 10.0) * 0.1);
+    rj.set("z1", jsRound(ar.z1 * 10.0) * 0.1);
+    rj.set("entireStreet", ar.entireStreet);
+    arArr.push(std::move(rj));
+  }
+  o.set("avoidRoads", std::move(arArr));
   plat::localStorage().setItem(PLANNER_SETTINGS_KEY, o.stringify());
 }
 

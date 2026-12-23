@@ -216,6 +216,12 @@ struct BigMapHost {
   std::function<Task<std::optional<SavedPlan>>(MultiDayRequest req, std::function<void(double share)> progress)> planMultiDay = nullptr;
   std::function<Task<std::optional<SavedPlan>>(const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot, const std::vector<double>& actualTrack, std::function<void(double share)> progress)> recalculatePlan = nullptr;
   std::function<Task<std::optional<HomeRouteResult>>(HomeRouteRequest req)> planHomeRoute = nullptr;
+  std::function<Task<std::optional<PaceAdjustResult>>(PaceAdjustRequest req)> adaptRouteForPace = nullptr;
+  std::function<void(double savedSec)> notePaceAdjusted = nullptr;
+  std::function<void(double plannedSec)> setGpsPlannedDuration = nullptr;
+  std::function<std::optional<AvoidRoad>(double wx, double wz, bool entireStreet)> pickRoadAt = nullptr;
+  std::function<std::vector<RouteStreetItem>(const std::vector<int>& ways, const std::vector<double>& line)> routeStreets = nullptr;
+  std::function<std::vector<double>()> gpsActiveRouteLine = nullptr;
   std::function<LiveNavState()> gpsNavState = nullptr;
   std::function<std::vector<double>()> gpsRecordedLine = nullptr;
   std::function<std::vector<double>()> gpsCountedLine = nullptr;
@@ -565,14 +571,61 @@ class BigMap {
   bool gpsPermQueried = false;
   bool gpsPermRequesting = false;
   bool homeRouting = false;
+  bool paceAdjusting = false;
   // 3.0.5: Fog-of-War coverage overlay & freehand lasso polygon drawing
   bool showCoverageOverlay = false;
   bool zoneDrawMode = false;
   bool lassoDrawing = false;
   std::vector<double> lassoPoints;
   std::optional<ZoneCoverageOverlay> coverageCache;
+  // 3.0.6: Performance caches, road-level blacklist, Live Navigator map view, and pre-trip route preview/editor
+  std::optional<ZoneRoadStats> cachedZoneStats;
+  std::string cachedZoneStatsKey;
+  double lastZoneBarAnalyzeMs = 0;
+  std::vector<PlaceJson> cachedSortedPlaces;
+  bool sortedPlacesBuilt = false;
+  bool avoidRoadEntireStreet = true;
+  bool navMapView = false;
+  bool navReplanDrawerOpen = false;
+  bool routePreviewOpen = false;
+  bool routePreviewStreetsOpen = false;
+  /** 3.0.6: Google-Maps-grade navigator camera & HUD state ("25d" | "heading" | "north"). */
+  std::string navCamMode = "25d";
+  bool navFreePan = false;
+  bool navAutoZoom = true;
+  bool navHeadingInit = false;
+  double navSmoothHeadingDeg = 0.0;
+  dom::El navTopBar;
+  dom::El navDockBar;
+  dom::El navReplanBox;
+  dom::El navFabBox;
+  dom::El navSpeedoBox;
+  dom::El navHorizonEl;
+  dom::El routePreviewBar;
+  dom::El openNavTopBtn;
+
+  bool nav25dActive() const;
+  double activeMapRotationRad() const;
+  double activeAnchorYRatio() const;
+  std::pair<double, double> worldToScreen(double wx, double wz, double W, double H) const;
+  std::pair<double, double> screenToWorld(double px, double py, double W, double H) const;
+  void cycleNavCamMode();
+  void recenterNavigator();
+  void renderNavSideControls(const LiveNavState& st);
 
   void ensureZoneInit();
+  ZoneRoadStats getCachedZoneStats(bool force = false);
+  void invalidateZoneStatsCache();
+  void addAvoidRoad(const AvoidRoad& ar, bool replanIfActive = false);
+  void appendScaleCorner(const dom::El& go);
+  void updateNavAccessButton();
+  void openRoutePreview();
+  void closeRoutePreview(bool reopenPlan = true);
+  void renderRoutePreviewSheet();
+  void reverseActivePreviewRoute();
+  void setNavMapView(bool on);
+  void renderNavMapOverlay();
+  Task<void> runLiveReplan(bool honorHillMode, bool announce = true);
   void setZoneDrawMode(bool on);
   void finishLassoZone();
   void refreshCoverageCache();
@@ -605,6 +658,7 @@ class BigMap {
   Task<void> runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn);
   Task<void> runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fromSpot);
   Task<void> runRouteHome();
+  Task<void> runPaceAdapt();
   void setHomeFromCurrentPosition();
   void setRainLocked(bool on);
   void startRainHold(int pointerId, double px, double py);
@@ -612,7 +666,7 @@ class BigMap {
   void tickRainHold();
   void saveCurrentRouteAsPlan();
   void exportCurrentRouteGpx();
-  void startGpsForLine(const std::vector<double>& line, const std::string& transport, const std::string& title, const std::string& planId, int dayIndex);
+  void startGpsForLine(const std::vector<double>& line, const std::string& transport, const std::string& title, const std::string& planId, int dayIndex, double plannedDurationSec = 0.0);
 };
 
 }  // namespace fs

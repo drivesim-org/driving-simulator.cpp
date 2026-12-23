@@ -216,6 +216,9 @@ struct AerialView {
   double dpr = 1;
   /** the world frame's origin in UTM metres (the map's meta) */
   double originE = 0, originN = 0;
+  /** 3.0.6: optional heading-up rotation (radians, clockwise heading) and vertical anchor ratio (0.5 = center, 0.64 = 2.5D). */
+  double rotRad = 0.0;
+  double anchorYRatio = 0.5;
 };
 
 /** 2.0: what the layer is called (the title of its switch): the states' orthophotos and Sentinel-2 – names, not translated */

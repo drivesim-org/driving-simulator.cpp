@@ -11,7 +11,22 @@
   padding: 0.85em; gap: 0.55em; border-radius: 0.85em; box-sizing: border-box;
 }
 .bigmap .bm-plan.bm-plan-shell > .bm-plan-body { gap: 0.55em; }
-.bigmap .bm-plan.bm-plan-shell > .bm-go { padding-top: 0.55em; }
+.bigmap .bm-plan.bm-plan-shell > .bm-go {
+  padding-top: 0.55em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.38em;
+}
+.bigmap .bm-plan.bm-plan-shell > .bm-go > .btn {
+  flex: 1 1 auto; min-width: 0; padding: 0.48em 0.65em; font-size: 0.9em;
+}
+/* 3.0.6: Interface scale controls pinned cleanly to the bottom-right corner of Plan a Drive */
+.bigmap .bm-plan .bm-scale-corner {
+  display: inline-flex; align-items: center; gap: 0.22em; margin-inline-start: auto; flex: none;
+}
+.bigmap .bm-plan .bm-scale-corner .bm-tool {
+  width: 2.05em; height: 2.05em; font-size: 0.92em;
+}
+.bigmap .bm-plan .bm-scale-corner .bm-tool.bm-zoom-val {
+  width: auto; min-width: 2.85em; padding: 0 0.3em; font-size: 0.78em;
+}
 .bigmap .bm-plan .bm-head { gap: 0.35em; flex-wrap: wrap; }
 .bigmap .bm-plan .bm-head > b { font-size: 1.07em; flex: 1 1 6.5em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bigmap .bm-head-tools { display: inline-flex; align-items: center; gap: 0.25em; margin-inline-start: auto; flex: none; }
@@ -54,11 +69,15 @@
   border-radius: 0; border: 0; z-index: 40; box-sizing: border-box;
   padding: max(0.85em, env(safe-area-inset-top)) max(1em, env(safe-area-inset-right)) max(0.85em, env(safe-area-inset-bottom)) max(1em, env(safe-area-inset-left));
 }
-/* 3.0.4: optional translucent panel background so the map remains visible underneath */
+/* 3.0.4 / 3.0.6: optional translucent panel background (blur only on fine-pointer desktops to keep mobile 60 FPS) */
 .bigmap .bm-plan.bm-transparent {
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+@media (hover: hover) and (pointer: fine) {
+  .bigmap .bm-plan.bm-transparent {
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
 }
 .bigmap .bm-plan.bm-transparent > .bm-go {
   background: transparent;
@@ -230,6 +249,194 @@
   background: rgba(255, 138, 61, 0.18); border: 2px solid rgba(255, 138, 61, 0.88); color: #fff;
 }
 .bm-return-alert b { font-size: 0.98em; color: #ffe3cc; }
+/* 3.0.6: Live Adaptive Pace Monitor card (ahead / on track / behind / unreachable) */
+.bm-pace-card {
+  display: grid; gap: 0.35em; padding: 0.6em 0.78em; border-radius: 0.7em;
+  background: rgba(56, 182, 255, 0.14); border: 1.5px solid rgba(56, 182, 255, 0.65); color: #fff;
+}
+.bm-pace-card b { font-size: 0.96em; }
+.bm-pace-card small { color: rgba(255, 255, 255, 0.82); }
+.bm-pace-card.ahead { background: rgba(46, 230, 107, 0.15); border-color: rgba(46, 230, 107, 0.78); }
+.bm-pace-card.ahead b { color: #b7ffce; }
+.bm-pace-card.behind { background: rgba(255, 196, 61, 0.16); border-color: rgba(255, 196, 61, 0.82); }
+.bm-pace-card.behind b { color: #ffebb0; }
+.bm-pace-card.unreachable { background: rgba(255, 92, 74, 0.20); border: 2px solid rgba(255, 107, 74, 0.92); }
+.bm-pace-card.unreachable b { color: #ffd4cc; }
+.bm-rain-hud.bm-rain-lg .bm-pace-card b { font-size: 1.18em; }
+/* 3.0.6: Live Navigator full-screen map overlay (top turn HUD, bottom dock, live replan drawer) & Pre-Trip Preview/Editor sheet */
+.bigmap .bm-open-nav-btn.live {
+  background: rgba(0, 180, 255, 0.28); border-color: rgba(56, 182, 255, 0.92); color: #fff; font-weight: 700;
+}
+.bigmap .bm-open-nav-btn.ready {
+  background: rgba(46, 230, 107, 0.22); border-color: rgba(46, 230, 107, 0.85); color: #eafff0; font-weight: 700;
+}
+.bigmap .bm-nav-top {
+  pointer-events: auto; align-self: center; width: min(560px, 100%); box-sizing: border-box;
+  display: grid; gap: 6px; padding: 8px 12px; border-radius: 14px;
+  background: rgba(11, 20, 30, 0.92); border: 1.5px solid rgba(56, 182, 255, 0.80);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55); color: #fff;
+}
+.bigmap .bm-nav-top[hidden] { display: none; }
+.bigmap .bm-nav-top-main { display: flex; align-items: center; gap: 10px; }
+.bigmap .bm-nav-top-main.offroute { border-inline-start: 4px solid #ff6b4a; padding-inline-start: 8px; }
+.bigmap .bm-nav-arrow { font-size: 30px; line-height: 1; min-width: 34px; text-align: center; font-weight: 800; color: #38b6ff; }
+.bigmap .bm-nav-top-text { flex: 1 1 auto; min-width: 0; }
+.bigmap .bm-nav-top-text b { display: block; font-size: 15px; line-height: 1.25; }
+.bigmap .bm-nav-top-text small { display: block; color: rgba(255, 255, 255, 0.82); font-size: 12.5px; }
+.bigmap .bm-nav-pace-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 5px 8px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+  background: rgba(56, 182, 255, 0.16); border: 1px solid rgba(56, 182, 255, 0.55);
+}
+.bigmap .bm-nav-pace-strip.ahead { background: rgba(46, 230, 107, 0.16); border-color: rgba(46, 230, 107, 0.72); color: #b7ffce; }
+.bigmap .bm-nav-pace-strip.behind { background: rgba(255, 196, 61, 0.18); border-color: rgba(255, 196, 61, 0.78); color: #ffebb0; }
+.bigmap .bm-nav-pace-strip.unreachable { background: rgba(255, 92, 74, 0.22); border-color: rgba(255, 107, 74, 0.88); color: #ffd4cc; }
+.bigmap .bm-nav-pace-strip .btn { padding: 4px 9px; min-height: 30px; font-size: 12px; }
+.bigmap .bm-nav-replan,
+.bigmap .bm-preview-sheet {
+  pointer-events: auto; align-self: center; width: min(580px, 100%); max-height: 46vh; overflow-y: auto;
+  box-sizing: border-box; display: grid; gap: 7px; padding: 10px 12px; border-radius: 14px;
+  background: rgba(11, 20, 30, 0.94); border: 1.5px solid var(--line);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55); color: #fff;
+}
+.bigmap .bm-nav-replan[hidden],
+.bigmap .bm-preview-sheet[hidden] { display: none; }
+.bigmap .bm-nav-dock {
+  pointer-events: auto; align-self: center; width: min(620px, 100%); box-sizing: border-box;
+  display: flex; align-items: center; gap: 6px; overflow-x: auto; flex-wrap: nowrap;
+  padding: 6px 8px; border-radius: 14px;
+  background: rgba(11, 20, 30, 0.92); border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.bigmap .bm-nav-dock[hidden] { display: none; }
+.bigmap .bm-nav-dock .btn { flex: 1 0 auto; padding: 7px 10px; min-height: 38px; font-size: 13px; white-space: nowrap; }
+.bigmap .bm-nav-dock .btn.bm-nav-recenter-btn:not(.ghost) {
+  background: #1a73e8; border-color: #66b2ff; color: #fff; font-weight: 700;
+}
+/* 3.0.6: Google-Maps-grade full-screen 2.5D Live Navigator (perspective tilt, horizon, FABs, speedometer, day/night) */
+.bigmap.bm-nav-mode .bm-top,
+.bigmap.bm-nav-mode .bm-bottom { display: none; }
+.bigmap canvas { transition: transform 0.28s ease; }
+.bigmap.bm-nav-25d canvas {
+  transform: perspective(880px) rotateX(34deg) scale(1.32);
+  transform-origin: 50% 68%;
+}
+.bigmap .bm-nav-horizon {
+  position: absolute; inset: 0 0 auto 0; height: 22vh; pointer-events: none; z-index: 1;
+  background: linear-gradient(180deg, rgba(8, 16, 28, 0.92) 0%, rgba(12, 24, 42, 0.45) 55%, rgba(12, 24, 42, 0) 100%);
+}
+.bigmap .bm-nav-horizon[hidden] { display: none; }
+.bigmap.bm-light .bm-nav-horizon {
+  background: linear-gradient(180deg, rgba(168, 212, 255, 0.92) 0%, rgba(208, 232, 255, 0.48) 55%, rgba(208, 232, 255, 0) 100%);
+}
+.bigmap .bm-nav-sub-row {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px;
+}
+.bigmap .bm-nav-then {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(56, 182, 255, 0.25); border: 1px solid rgba(56, 182, 255, 0.72);
+  color: #e6f7ff; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+}
+.bigmap .bm-nav-exit-btn {
+  flex: none; width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08); color: inherit; font: inherit; font-size: 14px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.bigmap .bm-nav-prog {
+  height: 4px; width: 100%; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.14);
+}
+.bigmap .bm-nav-prog i {
+  display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #1aa3ff, #2ee66b);
+  transition: width 0.25s ease;
+}
+/* Right-edge floating action buttons (2.5D/2D/North, Day/Night, Satellite, Voice, Zoom) */
+.bigmap .bm-nav-fab {
+  position: absolute; right: max(10px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%);
+  z-index: 6; display: flex; flex-direction: column; gap: 7px; pointer-events: auto;
+}
+.bigmap .bm-nav-fab[hidden] { display: none; }
+.bigmap .bm-fab-btn {
+  width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.24);
+  background: rgba(11, 20, 30, 0.90); color: #fff; font: inherit; font-size: 13px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+}
+.bigmap .bm-fab-btn.on {
+  background: rgba(26, 115, 232, 0.92); border-color: rgba(120, 195, 255, 0.95); color: #fff;
+}
+/* Bottom-left Speedometer + European speed-limit sign + current street pill */
+.bigmap .bm-nav-speedo {
+  position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(68px, calc(68px + env(safe-area-inset-bottom)));
+  z-index: 6; display: flex; align-items: flex-end; gap: 7px; pointer-events: none;
+}
+.bigmap .bm-nav-speedo[hidden] { display: none; }
+.bigmap .bm-speedo-dial {
+  min-width: 58px; height: 58px; padding: 4px 8px; box-sizing: border-box; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(11, 20, 30, 0.92); border: 2px solid rgba(56, 182, 255, 0.72); color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); font-variant-numeric: tabular-nums;
+}
+.bigmap .bm-speedo-dial b { font-size: 22px; line-height: 1.05; font-weight: 800; }
+.bigmap .bm-speedo-dial small { font-size: 10px; opacity: 0.78; line-height: 1; }
+.bigmap .bm-speedo-dial.over { background: rgba(196, 30, 30, 0.95); border-color: #ff9a9a; }
+.bigmap .bm-speed-limit {
+  width: 44px; height: 44px; border-radius: 50%; box-sizing: border-box;
+  background: #ffffff; border: 4.5px solid #d92626; color: #111111;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.bigmap .bm-speed-limit.over { box-shadow: 0 0 0 3px rgba(255, 70, 70, 0.75), 0 4px 14px rgba(0, 0, 0, 0.5); }
+.bigmap .bm-nav-road-pill {
+  max-width: min(44vw, 220px); padding: 5px 10px; border-radius: 999px;
+  background: rgba(11, 20, 30, 0.88); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff;
+  font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+}
+/* Light (Day) Live Navigator theme matching Google Maps daytime palette */
+.bigmap.bm-light .bm-nav-top {
+  background: rgba(255, 255, 255, 0.95); border-color: rgba(26, 115, 232, 0.72); color: #0f172a;
+}
+.bigmap.bm-light .bm-nav-arrow { color: #1a73e8; }
+.bigmap.bm-light .bm-nav-top-text small { color: #475569; }
+.bigmap.bm-light .bm-nav-then { background: rgba(26, 115, 232, 0.14); border-color: rgba(26, 115, 232, 0.55); color: #0b4a9f; }
+.bigmap.bm-light .bm-nav-exit-btn { border-color: rgba(15, 23, 42, 0.18); background: rgba(15, 23, 42, 0.06); color: #0f172a; }
+.bigmap.bm-light .bm-nav-prog { background: rgba(15, 23, 42, 0.12); }
+.bigmap.bm-light .bm-nav-dock {
+  background: rgba(255, 255, 255, 0.95); border-color: rgba(15, 23, 42, 0.16); color: #0f172a;
+}
+.bigmap.bm-light .bm-nav-dock .btn.ghost { color: #0f172a; border-color: rgba(15, 23, 42, 0.18); background: rgba(15, 23, 42, 0.05); }
+.bigmap.bm-light .bm-fab-btn {
+  background: rgba(255, 255, 255, 0.95); border-color: rgba(15, 23, 42, 0.18); color: #0f172a;
+}
+.bigmap.bm-light .bm-fab-btn.on { background: #1a73e8; border-color: #1558b0; color: #fff; }
+.bigmap.bm-light .bm-speedo-dial {
+  background: rgba(255, 255, 255, 0.96); border-color: rgba(26, 115, 232, 0.75); color: #0f172a;
+}
+.bigmap.bm-light .bm-speedo-dial.over { background: #d92626; border-color: #991b1b; color: #fff; }
+.bigmap.bm-light .bm-nav-road-pill {
+  background: rgba(255, 255, 255, 0.94); border-color: rgba(15, 23, 42, 0.16); color: #0f172a;
+}
+@media (max-height: 460px) {
+  .bigmap .bm-fab-btn { width: 38px; height: 38px; font-size: 12px; }
+  .bigmap .bm-nav-fab { gap: 5px; }
+  .bigmap .bm-speedo-dial { min-width: 50px; height: 50px; }
+  .bigmap .bm-speedo-dial b { font-size: 19px; }
+  .bigmap .bm-speed-limit { width: 38px; height: 38px; font-size: 14px; border-width: 3.5px; }
+}
+.bigmap .bm-preview-sheet .bm-start-nav-btn {
+  background: rgba(46, 230, 107, 0.28); border-color: rgba(46, 230, 107, 0.9); color: #fff; font-weight: 700; flex: 1 1 auto;
+}
+.bigmap .bm-street-list {
+  display: grid; gap: 4px; max-height: 170px; overflow-y: auto; padding: 4px;
+  background: rgba(255, 255, 255, 0.04); border-radius: 8px; border: 1px solid var(--line);
+}
+.bigmap .bm-street-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12.5px; padding: 3px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.03);
+}
+.bigmap .bm-street-row span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bigmap .bm-street-row .bm-chip { flex: none; padding: 2px 7px; min-height: 26px; }
 .bm-rain-unlock {
   position: relative; overflow: hidden; min-width: min(280px, 86vw); min-height: 56px;
   padding: 12px 20px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, 0.65);

@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "core/task.h"
+#include "game/gpstracker.h"
 #include "game/gpx.h"
 #include "game/tour.h"
 #include "platform/json.h"
@@ -162,6 +163,35 @@ struct BackupImportResult {
   int favsImported = 0;
 };
 
+/** 3.0.6: Blacklisted specific road segment or entire named street to exclude from routing. */
+struct AvoidRoad {
+  /** Street name or ref (blocks all edges with this name when entireStreet == true). */
+  std::string name;
+  /** Specific RouteGraph edge ID (exact segment match, or anchor edge for named streets). */
+  int edgeId = -1;
+  /** Midpoint (x, z) and endpoints (x0, z0)-(x1, z1) for map red-line highlight and cross-session fallback. */
+  double x = 0;
+  double z = 0;
+  double x0 = 0;
+  double z0 = 0;
+  double x1 = 0;
+  double z1 = 0;
+  /** True = block entire street sharing `name`; false = block only this road segment. */
+  bool entireStreet = true;
+};
+
+/** 3.0.6: One grouped street entry along a planned route (for pre-trip route preview & road blacklisting). */
+struct RouteStreetItem {
+  std::string name;
+  int edgeId = -1;
+  double metres = 0;
+  double climbM = 0;
+  double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+  double mx = 0, mz = 0;
+  int roadClass = 11;
+  bool avoided = false;
+};
+
 /** Persisted planner configuration editable directly inside the Plan-a-Drive panel. */
 struct PlannerSettings {
   TransportMode transport = "car";
@@ -208,8 +238,10 @@ struct PlannerSettings {
   double tripTimeBudgetHours = 0.0;
   /** 3.0.5: Safety margin in minutes before deadline when "Time to head home" fires. */
   double returnBufferMin = 10.0;
-  /** 3.0.5: User-blacklisted spots/streets to avoid during planning. */
+  /** 3.0.5: User-blacklisted circular spots to avoid during planning. */
   std::vector<AvoidSpot> avoidAreas;
+  /** 3.0.6: User-blacklisted specific roads (individual segments or entire named streets). */
+  std::vector<AvoidRoad> avoidRoads;
 };
 
 /** Road-length breakdown inside a PlanZone (all distances in metres). */
@@ -303,6 +335,7 @@ struct MultiDayRequest {
   std::string hillMode = "any";
   double ebikeBatteryWh = 500.0;
   std::vector<AvoidSpot> avoidAreas;
+  std::vector<AvoidRoad> avoidRoads;
   const FarGround* farGround = nullptr;
   /** Strategy: "balanced" | "strict" | "explore" | "scenic" */
   std::string strategy = "strict";
@@ -380,6 +413,19 @@ ElevationBatteryStats estimateElevationAndBattery(
     double batteryWhCap = 500.0);
 
 /**
+ * 3.0.6: Build a per-segment terrain gradient and road-speed-bucket profile for an active route polyline
+ * so RealWorldNavigator can forecast realistic ETA, detect ahead/behind pace, and learn rider speeds per segment.
+ */
+std::vector<RouteSegmentProfile> buildRouteSegmentProfile(
+    const std::vector<double>& line,
+    const RouteGraph* g,
+    const World* world,
+    const FarGround* farGround,
+    const TransportMode& transport,
+    double ebikeSpeedKmh = 25.0,
+    double customSpeedKmh = 0.0);
+
+/**
  * Construct transport-aware and cyclist-safety-aware `TourOptions` over `g`.
  * `sectorMask` (optional, size = edges): `2` = primary target sector, `1` = inside zone, `0` = connector outside zone.
  */
@@ -398,7 +444,32 @@ TourOptions buildTransportTourOptions(
     const std::string& hillMode = "any",
     const std::vector<AvoidSpot>* avoidAreas = nullptr,
     const FarGround* farGround = nullptr,
-    double chillStrength = 1.0);
+    double chillStrength = 1.0,
+    const std::vector<AvoidRoad>* avoidRoads = nullptr);
+
+/** 3.0.6: Pick the nearest specific road edge and street name at world point `(wx, wz)` for blacklisting. */
+std::optional<AvoidRoad> pickRoadAtPoint(
+    const RouteGraph& g,
+    const World* world,
+    double wx,
+    double wz,
+    bool entireStreet = true);
+
+/** 3.0.6: Extract grouped street list along route `ways` (with distance, climb & avoided state) for route editing. */
+std::vector<RouteStreetItem> extractRouteStreets(
+    const std::vector<int>& ways,
+    const RouteGraph& g,
+    const World* world,
+    const FarGround* farGround,
+    const std::vector<AvoidRoad>& avoidRoads);
+
+/** 3.0.6: Extract grouped street list from a world polyline `[x0, z0, ...]` when `ways` are unavailable. */
+std::vector<RouteStreetItem> extractLineStreets(
+    const std::vector<double>& line,
+    const RouteGraph& g,
+    const World* world,
+    const FarGround* farGround,
+    const std::vector<AvoidRoad>& avoidRoads);
 
 /**
  * Partition all uncovered eligible streets in `req.zone` into a minimal-overlap multi-day campaign
@@ -442,6 +513,7 @@ struct HomeRouteRequest {
   std::string hillMode = "any";
   double ebikeBatteryWh = 500.0;
   std::vector<AvoidSpot> avoidAreas;
+  std::vector<AvoidRoad> avoidRoads;
   const FarGround* farGround = nullptr;
   /** Pre-covered edge mask (past tours / GPS history). */
   std::vector<uint8_t> knownEdges;
@@ -468,6 +540,65 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
     const NetData* net,
     const std::vector<std::vector<float>>* tramTracks,
     HomeRouteRequest req);
+
+/** 3.0.6: Request for smart mid-trip route adaptation when pace + terrain can no longer meet time budget. */
+struct PaceAdjustRequest {
+  SpawnJson from;
+  SpawnJson goal;
+  TransportMode transport = "ebike";
+  ZoneFilters filters;
+  BikeSafetyConfig bikeSafety;
+  std::optional<PlanZone> zone;
+  /** Remaining time budget in seconds for reaching `goal` (already accounts for elapsed time). */
+  double remainingBudgetSec = 3600.0;
+  /** Predicted remaining ETA (seconds) of the previous route before adaptation. */
+  double currentRemainingEtaSec = 0.0;
+  /** Live calibrated rider pace profile (observed flat/uphill/downhill/road-class speeds). */
+  RiderPaceProfile pace;
+  double ebikeSpeedKmh = 25.0;
+  double customSpeedKmh = 0.0;
+  std::string rideProfile = "normal";
+  std::string hillMode = "any";
+  double ebikeBatteryWh = 500.0;
+  std::vector<AvoidSpot> avoidAreas;
+  std::vector<AvoidRoad> avoidRoads;
+  /** True when user explicitly asked to replan with hillMode (e.g. "more hills" mid-navigation). */
+  bool honorHillMode = false;
+  const FarGround* farGround = nullptr;
+  std::vector<uint8_t> knownEdges;
+  std::vector<double> actualTrackLine;
+  /** Optional active multi-day plan + day index so skipped streets are shifted to future days. */
+  std::optional<SavedPlan> activePlan;
+  int activeDayIndex = -1;
+};
+
+/** 3.0.6: Result of smart terrain- and pace-aware route adaptation. */
+struct PaceAdjustResult {
+  DayPlan route;
+  /** Realistic pace- & terrain-adjusted duration (s) of the adapted route. */
+  double predictedSec = 0.0;
+  /** Seconds saved compared to `currentRemainingEtaSec` (clamped >= 0). */
+  double savedSec = 0.0;
+  /** Fastest safe terrain-aware direct travel time to `goal` (s). */
+  double directFastestSec = 0.0;
+  /** True when time allowed a trimmed unique exploration loop; false when routed directly along fastest safe terrain path. */
+  bool shortenedLoop = false;
+  /** True when `predictedSec` fits within `remainingBudgetSec` (with 3% tolerance). */
+  bool fitsBudget = false;
+  /** Updated multi-day plan when `activePlan` had remaining future days. */
+  std::optional<SavedPlan> updatedPlan;
+};
+
+/**
+ * 3.0.6: Smartly adapt the remaining route to fit `req.remainingBudgetSec` using the rider's calibrated
+ * segment speeds, uphill slowdowns, downhill speed gains, cyclist safety, and street uniqueness.
+ */
+Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
+    const RouteGraph& g,
+    const World* world,
+    const NetData* net,
+    const std::vector<std::vector<float>>* tramTracks,
+    PaceAdjustRequest req);
 
 /** Convert a SavedPlan (single day when `dayIndex >= 0`, or all days when `dayIndex < 0`) to a GPX 1.1 document. */
 GpxDocument savedPlanToGpx(

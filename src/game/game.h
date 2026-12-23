@@ -651,14 +651,24 @@ class Game {
   GpsTrackerConfig gpsNavCfg = loadGpsConfig();
   bool countUniqueStreets = loadPlannerSettings().countUniqueStreets;
   void setCountUniqueStreets(bool on);
+  mutable std::vector<uint8_t> cachedKnownMask_;
+  mutable int cachedKnownN_ = 0;
+  mutable size_t cachedKnownPathSz_ = 0;
+  mutable size_t cachedKnownGpsSz_ = 0;
+  mutable uint64_t cachedKnownTracksRev_ = 0;
+  mutable double cachedKnownAtMs_ = 0;
   void markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known) const;
   ZoneRoadStats analyzeZoneRoadsForMap(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport);
   ZoneCoverageOverlay zoneCoverageOverlayForMap(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport);
+  std::optional<AvoidRoad> pickRoadAtForMap(double wx, double wz, bool entireStreet);
+  std::vector<RouteStreetItem> routeStreetsForMap(const std::vector<int>& ways, const std::vector<double>& line);
   Task<std::optional<SavedPlan>> planMultiDayForMap(MultiDayRequest req, std::function<void(double share)> progress = nullptr);
   Task<std::optional<SavedPlan>> recalculatePlanForMap(
       const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
       const std::vector<double>& actualTrack, std::function<void(double share)> progress = nullptr);
   Task<std::optional<HomeRouteResult>> planHomeRouteForMap(HomeRouteRequest req);
+  Task<std::optional<PaceAdjustResult>> adaptRouteForPaceForMap(PaceAdjustRequest req);
+  void refreshGpsRouteProfile(const std::vector<double>& routeLine, const std::string& transport, double plannedDurationSec = 0.0);
   void startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self);
   void startGpsTrackIn3d(const GpsTrackRecord& rec, bool self);
 

@@ -502,6 +502,129 @@ int main() {
           "exportPlannerBackupJson & importPlannerBackupJson roundtrip settings, avoidAreas & plans cleanly");
   }
 
+  std::printf("  9. 3.0.6 Terrain- & segment-speed-aware route adaptation (buildRouteSegmentProfile & adaptRouteToTimeBudget)\n");
+  {
+    // Build FarGround with a steep hill ridge along z = 0..120 (north) and a flat/downhill valley along z = 360..480 (south)
+    FarGround fg;
+    fg.minX = -100;
+    fg.minZ = -100;
+    fg.cell = 100;
+    fg.w = 8;
+    fg.h = 8;
+    fg.base = 100.0;
+    fg.step = 1.0;
+    fg.heights.resize(64, 0);
+    fg.cover.resize(64, 0);
+    fg.buildings = std::vector<uint8_t>(64, 0);
+    for (int gz = 0; gz < 8; ++gz) {
+      for (int gx = 0; gx < 8; ++gx) {
+        // Steep central hill peak at x=200..240 along z=0 (gz <= 1, gx == 3 -> +160 m), flat valley along z=120 (gz >= 2)
+        int h = 20;
+        if (gz <= 1 && gx == 3) {
+          h = 185;
+        } else if (gz >= 2) {
+          h = std::max(0, 26 - gx * 4);
+        }
+        fg.heights[static_cast<size_t>(gz * 8 + gx)] = static_cast<uint16_t>(h);
+      }
+    }
+    // Valley corridor along z = 120 has a fast smooth cycleway (realistic valley bike path bypassing the steep ridge)
+    for (int gx = 0; gx < 4; ++gx) {
+      if (Edge* ev = syn.town.world->edges[syn.town.street(gx, 1, gx + 1, 1)]) {
+        ev->flags |= EF_BICYCLE_ROAD;
+      }
+    }
+
+    // 1. Verify buildRouteSegmentProfile captures positive uphill and negative downhill grades
+    const std::vector<double> testLine = {0.0, 0.0, 120.0, 0.0, 240.0, 0.0, 360.0, 0.0, 480.0, 0.0};
+    const auto segProf = buildRouteSegmentProfile(testLine, &g, world, &fg, "ebike", 25.0, 0.0);
+    check(segProf.size() == 4 && segProf[1].grade > 0.15 && segProf[2].grade < -0.10,
+          "buildRouteSegmentProfile accurately extracts positive climb and negative descent grades along route");
+
+    // 2. Rider profile with strong uphill slowdown and brisk downhill/flat speed on smooth cycleways
+    RiderPaceProfile slowClimber = RiderPaceProfile::makeDefault("ebike", 24.0);
+    for (int i = 0; i < 20; ++i) slowClimber.observe(40.0, 40.0 / (24.0 / 3.6), 0.0, 1);
+    for (int i = 0; i < 20; ++i) slowClimber.observe(30.0, 30.0 / (7.0 / 3.6), 0.08, 1);
+    for (int i = 0; i < 20; ++i) slowClimber.observe(40.0, 40.0 / (33.0 / 3.6), -0.02, 0);
+
+    // Tight budget: from (0, 0) to (480, 0) -> smart adapter avoids the +160 m ridge on z=0 using the fast valley cycleway at z=120!
+    PaceAdjustRequest tightReq;
+    tightReq.from.name = "Current";
+    tightReq.from.x = 0.0;
+    tightReq.from.z = 0.0;
+    tightReq.from.kind = "street";
+    tightReq.goal.name = "Home";
+    tightReq.goal.x = 480.0;
+    tightReq.goal.z = 0.0;
+    tightReq.goal.kind = "street";
+    tightReq.transport = "ebike";
+    tightReq.filters = defaultFiltersForTransport("ebike");
+    tightReq.bikeSafety.enabled = true;
+    tightReq.remainingBudgetSec = 110.0;
+    tightReq.currentRemainingEtaSec = 260.0;
+    tightReq.pace = slowClimber;
+    tightReq.ebikeSpeedKmh = 24.0;
+    tightReq.farGround = &fg;
+
+    std::optional<PaceAdjustResult> tightRes = plat::native::wait(adaptRouteToTimeBudget(g, world, nullptr, nullptr, tightReq));
+    check(tightRes.has_value() && !tightRes->route.ways.empty() && tightRes->route.line.size() >= 4,
+          "adaptRouteToTimeBudget produces a valid terrain-adapted route under tight time budget");
+    if (tightRes) {
+      check(tightRes->savedSec > 50.0 && tightRes->predictedSec < tightReq.currentRemainingEtaSec,
+            "adaptRouteToTimeBudget saves substantial time over previous lagging route");
+      check(tightRes->route.climbM < 50.0,
+            "adaptRouteToTimeBudget routes around steep hill ridge using flatter/downhill valley corridor");
+    }
+
+    // Generous remaining budget (with room for trimmed unique exploration loop)
+    PaceAdjustRequest loopReq = tightReq;
+    loopReq.remainingBudgetSec = 420.0;
+    loopReq.currentRemainingEtaSec = 900.0;
+    std::optional<PaceAdjustResult> loopRes = plat::native::wait(adaptRouteToTimeBudget(g, world, nullptr, nullptr, loopReq));
+    check(loopRes.has_value() && loopRes->fitsBudget && loopRes->predictedSec <= loopReq.remainingBudgetSec * 1.03 &&
+              loopRes->route.fresh > (tightRes ? tightRes->route.fresh : 0.0),
+          "adaptRouteToTimeBudget keeps a trimmed unique exploration loop when remaining time budget allows");
+
+    // 3. Specific road blacklist (AvoidRoad: individual segment + entire named street) & route street list extraction
+    if (Edge* eNamed = syn.town.world->edges[syn.town.street(1, 1, 2, 1)]) {
+      eNamed->name = "Busy Bypass Road";
+    }
+    if (Edge* eNamed2 = syn.town.world->edges[syn.town.street(2, 1, 3, 1)]) {
+      eNamed2->name = "Busy Bypass Road";
+    }
+    auto pickedRoad = pickRoadAtPoint(g, world, 180.0, 120.0, true);
+    check(pickedRoad.has_value() && pickedRoad->name == "Busy Bypass Road" && pickedRoad->entireStreet,
+          "pickRoadAtPoint resolves specific street name and geometry at map tap");
+    if (pickedRoad) {
+      const std::vector<AvoidRoad> blockedRoads = {*pickedRoad};
+      TourOptions roadBlockOpt = buildTransportTourOptions(
+          g, world, defaultFiltersForTransport("ebike"), "ebike", BikeSafetyConfig{}, "strict",
+          nullptr, nullptr, 25.0, 0.0, "normal", "any", nullptr, &fg, 1.0, &blockedRoads);
+      const int e1 = syn.town.street(1, 1, 2, 1);
+      const int e2 = syn.town.street(2, 1, 3, 1);
+      check(!roadBlockOpt.allow(e1 * 2) && !roadBlockOpt.allow(e2 * 2),
+            "AvoidRoad with entireStreet=true blocks every edge sharing the blacklisted street name");
+      // Persistence roundtrip for avoidRoads
+      PlannerSettings ps2 = loadPlannerSettings();
+      ps2.avoidRoads = blockedRoads;
+      savePlannerSettings(ps2);
+      const PlannerSettings psBack = loadPlannerSettings();
+      check(psBack.avoidRoads.size() == 1 && psBack.avoidRoads[0].name == "Busy Bypass Road" && psBack.avoidRoads[0].entireStreet,
+            "PlannerSettings persists and reloads specific blacklisted roads");
+    }
+    if (tightRes) {
+      const auto streets = extractRouteStreets(tightRes->route.ways, g, world, &fg, {});
+      check(!streets.empty(), "extractRouteStreets builds grouped street list for pre-trip route editor");
+    }
+    // 4. Mid-navigation replan honoring user hillMode="hilly" ("more hills" on the go!)
+    PaceAdjustRequest hillyReq = loopReq;
+    hillyReq.hillMode = "hilly";
+    hillyReq.honorHillMode = true;
+    std::optional<PaceAdjustResult> hillyRes = plat::native::wait(adaptRouteToTimeBudget(g, world, nullptr, nullptr, hillyReq));
+    check(hillyRes.has_value() && !hillyRes->route.ways.empty(),
+          "adaptRouteToTimeBudget with honorHillMode=true replans mid-navigation honoring more-hills preference");
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;

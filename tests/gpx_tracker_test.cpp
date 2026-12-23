@@ -271,6 +271,131 @@ int main() {
       bnav.stop(false);
     }
 
+    // 3.0.6: Live Adaptive Pace Monitor (56 km in 2.5 h) — ahead/behind/unreachable + terrain & segment learning
+    {
+      RiderPaceProfile prof = RiderPaceProfile::makeDefault("ebike", 25.0);
+      for (int i = 0; i < 20; ++i) prof.observe(40.0, 40.0 / (22.0 / 3.6), 0.0, 1);    // flat 22 km/h
+      for (int i = 0; i < 15; ++i) prof.observe(30.0, 30.0 / (11.5 / 3.6), 0.06, 1);   // 6% uphill 11.5 km/h
+      for (int i = 0; i < 15; ++i) prof.observe(40.0, 40.0 / (32.0 / 3.6), -0.05, 0);  // -5% downhill paved 32 km/h
+      for (int i = 0; i < 15; ++i) prof.observe(30.0, 30.0 / (15.0 / 3.6), 0.0, 2);    // farm track 15 km/h
+      const double vUp = prof.predictSpeedMs(0.06, 1);
+      const double vFlat = prof.predictSpeedMs(0.0, 1);
+      const double vDown = prof.predictSpeedMs(-0.05, 0);
+      const double vRough = prof.predictSpeedMs(0.0, 2);
+      check(vUp < vFlat && vFlat < vDown && vRough < vFlat,
+            "RiderPaceProfile learns distinct speeds for uphill, flat, downhill, and rough/farm segments");
+
+      // 56 km route in 2.5 h (9000 s) with hilly segments ahead
+      std::vector<double> route56k;
+      std::vector<RouteSegmentProfile> segs56k;
+      for (int k = 0; k <= 56; ++k) {
+        route56k.push_back(static_cast<double>(k) * 1000.0);
+        route56k.push_back(0.0);
+      }
+      for (int k = 0; k < 56; ++k) {
+        RouteSegmentProfile sp;
+        sp.lengthM = 1000.0;
+        // First 10 km flat paved, middle 26 km hilly +5% climbs on local/rough roads, last 20 km gentle descent
+        if (k < 10) {
+          sp.grade = 0.0;
+          sp.roadBucket = 0;
+        } else if (k < 36) {
+          sp.grade = 0.05;
+          sp.roadBucket = (k % 2 == 0) ? 2 : 1;
+        } else {
+          sp.grade = -0.03;
+          sp.roadBucket = 0;
+        }
+        segs56k.push_back(sp);
+      }
+
+      GpsTrackerConfig pcfg;
+      pcfg.tripTimeBudgetSec = 9000.0;  // 2.5 h
+      pcfg.paceAlerts = true;
+      pcfg.autoPaceAdjust = true;
+      pcfg.paceBehindThresholdMin = 5.0;
+      pcfg.voiceGuidance = true;
+      pcfg.autoPause = false;
+
+      int spokeAhead = 0, spokeUnreachable = 0, spokeAdjusted = 0, autoAdjustCalls = 0;
+      RealWorldNavigator pnav;
+      LiveNavCallbacks pcbs;
+      pcbs.worldFromLatLon = worldFromLL;
+      pcbs.onSpeak = [&](const std::string& kind, double) {
+        if (kind == "pace_ahead") spokeAhead++;
+        else if (kind == "pace_unreachable") spokeUnreachable++;
+        else if (kind == "pace_adjusted") spokeAdjusted++;
+      };
+      pcbs.onPaceAutoAdjust = [&](const LiveNavState&) { autoAdjustCalls++; };
+      pnav.setHomeTarget(true, 56000.0, 0.0, 25.0);
+      pnav.start(pcfg, route56k, "ebike", "56 km 2.5h Tour", "", -1, std::move(pcbs));
+      pnav.setRouteProfile(segs56k, 9000.0);
+
+      // Phase 1: Brisk pace (~32 km/h over first 8 km -> only ~900 s elapsed) -> ahead of schedule!
+      double tMs = 1766500000000.0;
+      for (int step = 0; step <= 80; ++step) {
+        const double x = static_cast<double>(step) * 100.0;
+        const double dt = 11.25;  // 100 m in 11.25 s = 32 km/h
+        emitWorld(x, 0.0, tMs, 32.0 / 3.6);
+        tMs += dt * 1000.0;
+        for (int s = 0; s < 11; ++s) pnav.step(1.0);
+      }
+      check(pnav.state().paceActive && pnav.state().paceStatus == "ahead" &&
+                pnav.state().paceDeltaSec > 300.0 && spokeAhead >= 1,
+            "brisk pace on 56 km / 2.5 h route triggers ahead-of-schedule status and voice notification");
+
+      // Phase 2: Slow climbing pace (~11 km/h on uphill section + heavy delay) -> unreachable -> auto-adjust fires!
+      for (int step = 81; step <= 130; ++step) {
+        const double x = static_cast<double>(step) * 100.0;
+        const double dt = 32.0;  // 100 m in 32 s = 11.25 km/h on +5% climb
+        emitWorld(x, 0.0, tMs, 11.25 / 3.6);
+        tMs += dt * 1000.0;
+        for (int s = 0; s < 32; ++s) pnav.step(1.0);
+      }
+      // Advance elapsed time to simulate prolonged delay (total ~3200 s elapsed with ~43 km + climbs left)
+      for (int s = 0; s < 700; ++s) pnav.step(1.0);
+      check(pnav.state().paceStatus == "unreachable" && pnav.state().paceAdjustRecommended &&
+                pnav.state().paceDeltaSec < -600.0 && pnav.state().remainClimbM > 500.0 &&
+                spokeUnreachable >= 1 && autoAdjustCalls == 1,
+            "falling irrecoverably behind triggers unreachable status, voice alert, and smart onPaceAutoAdjust");
+
+      pnav.notePaceRouteAdjusted(720.0);
+      check(pnav.state().paceAdjustCount == 1 && spokeAdjusted == 1,
+            "notePaceRouteAdjusted increments counter and announces saved minutes");
+      pnav.stop(false);
+    }
+
+    // 2c. 3.0.6 Google-Maps-grade guidance: current road, speed limit, next-turn street name, and secondary "then" turn
+    {
+      // North 120 m on Hauptstrasse (50 km/h) -> Right (East) 80 m on Marktplatz (30 km/h) -> Left (North) 100 m on Parkweg (30 km/h)
+      const std::vector<double> zRoute = {0.0, 0.0, 0.0, -120.0, 80.0, -120.0, 80.0, -220.0};
+      std::vector<RouteSegmentProfile> zProf(3);
+      zProf[0].lengthM = 120.0;
+      zProf[0].streetName = "Hauptstrasse";
+      zProf[0].maxSpeedKmh = 50.0;
+      zProf[1].lengthM = 80.0;
+      zProf[1].streetName = "Marktplatz";
+      zProf[1].maxSpeedKmh = 30.0;
+      zProf[2].lengthM = 100.0;
+      zProf[2].streetName = "Parkweg";
+      zProf[2].maxSpeedKmh = 30.0;
+
+      GpsTrackerConfig zcfg;
+      zcfg.voiceGuidance = false;
+      RealWorldNavigator znav;
+      LiveNavCallbacks zcbs;
+      zcbs.worldFromLatLon = worldFromLL;
+      znav.start(zcfg, zRoute, "car", "Guidance Metadata Test", "", -1, std::move(zcbs));
+      znav.setRouteProfile(zProf, 120.0);
+      emitWorld(0.0, -40.0, 1766510000000.0, 10.0);
+      const LiveNavState zs = znav.state();
+      check(zs.currentRoadName == "Hauptstrasse" && std::fabs(zs.currentSpeedLimitKmh - 50.0) < 1e-6 &&
+                zs.nextTurnKind == "right" && zs.nextTurnRoadName == "Marktplatz" &&
+                zs.thenTurnKind == "left" && !zs.thenTurnArrow.empty(),
+            "updateGuidance reports current road, speed limit, next-turn street name, and immediate secondary turn");
+      znav.stop(false);
+    }
+
     plat::native::clearGeolocation();
     plat::native::setImuAvailable(false);
   }
@@ -282,10 +407,14 @@ int main() {
     cfg.imuRateHz = 100;
     cfg.logImu = true;
     cfg.syncToAccount = false;
+    cfg.paceAlerts = false;
+    cfg.autoPaceAdjust = false;
+    cfg.paceBehindThresholdMin = 8.0;
     saveGpsConfig(cfg);
     const GpsTrackerConfig back = loadGpsConfig();
-    check(back.pollIntervalMs == 0 && back.imuRateHz == 100 && back.logImu && !back.syncToAccount,
-          "GpsTrackerConfig roundtrips cleanly");
+    check(back.pollIntervalMs == 0 && back.imuRateHz == 100 && back.logImu && !back.syncToAccount &&
+              !back.paceAlerts && !back.autoPaceAdjust && std::fabs(back.paceBehindThresholdMin - 8.0) < 1e-6,
+          "GpsTrackerConfig roundtrips cleanly (including 3.0.6 pace settings)");
   }
 
   if (failures) {

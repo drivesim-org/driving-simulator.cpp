@@ -510,10 +510,14 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   planBox = el("div", "bm-plan bm-plan-shell");
   planBox.hidden(true);
   if (canPlanNow()) {
-    scaleBox.after(button(
+    El planBtn = button(
         t("planTitle"), t("planTitle"),
         [this] {
           const bool opening = planBox.hidden();
+          if (opening) {
+            setNavMapView(false);
+            closeRoutePreview(false);
+          }
           planBox.hidden(!opening);
           if (transit && opening) transit->showLines(false);   // [2.2.3 issue #6 item 9]
           if (opening) {
@@ -523,7 +527,28 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
             plat::setScreenOrientation("landscape");
           }
         },
-        "bm-demo"));
+        "bm-demo");
+    scaleBox.after(planBtn);
+    openNavTopBtn = button(
+        "🧭 " + t("navView.openBtn"), t("navView.openBtn"),
+        [this] {
+          const bool gpsOn = host.gpsNavState && host.gpsNavState().active;
+          if (gpsOn) {
+            setNavMapView(true);
+            return;
+          }
+          if (tour || (previewPlan && !previewPlan->days.empty()) || !stops.empty()) {
+            openRoutePreview();
+            return;
+          }
+          planTab = "gps";
+          planBox.hidden(false);
+          applyPlanViewPrefs();
+          fillPlan();
+          redraw();
+        },
+        "bm-open-nav-btn");
+    planBtn.after(openNavTopBtn);
   }
   spotBar = el("div", "bm-spot");
   spotBar.hidden(true);
@@ -545,8 +570,23 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     mid.append(transit->linesPanel());
   }
   // 3.0.3: interactive Zone selector banner + Rain / Touch Screen Lock shield
+  // 3.0.6: Live Navigator map-view HUD (top guidance + live replan drawer + bottom dock) & Pre-Trip Route Preview/Editor sheet
   zoneBar = el("div", "bm-zonebar");
   zoneBar.hidden(true);
+  navTopBar = el("div", "bm-nav-top");
+  navTopBar.hidden(true);
+  navReplanBox = el("div", "bm-nav-replan");
+  navReplanBox.hidden(true);
+  navDockBar = el("div", "bm-nav-dock");
+  navDockBar.hidden(true);
+  navFabBox = el("div", "bm-nav-fab");
+  navFabBox.hidden(true);
+  navSpeedoBox = el("div", "bm-nav-speedo");
+  navSpeedoBox.hidden(true);
+  navHorizonEl = el("div", "bm-nav-horizon");
+  navHorizonEl.hidden(true);
+  routePreviewBar = el("div", "bm-preview-sheet");
+  routePreviewBar.hidden(true);
   rainLockOverlay = el("div", "bm-rain-lock");
   rainLockOverlay.hidden(true);
   rainLockOverlay.setAttribute("role", "dialog");
@@ -578,12 +618,13 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   });
   rainLockOverlay.append(rainHudBox, unlockBtn);
 
-  ui.append(top, zoneBar, mid, spotBar, bottom);
+  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   regionBar.after(exportCard);  // 3.0.0
-  o.append(canvas.el(), ui, rainLockOverlay);
+  o.append(canvas.el(), navHorizonEl, navFabBox, navSpeedoBox, ui, rainLockOverlay);
   parent.append(o);
   node = o;
+  updateNavAccessButton();
   // the small window of a tram, a bus or a stop (before the switches); the bar for drawing a way (under the title)
   if (transit) transit->attach(ui, bottom);
   drawer->attach(o, canvas.el(), ui, top);
@@ -594,7 +635,8 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     e.preventDefault();
     const dom::Rect r = c.getBoundingClientRect();
     if (transit) transit->closePopup();
-    showSpot(cx + (e.clientX - r.left - r.width / 2) / scale, cz + (e.clientY - r.top - r.height / 2) / scale);
+    const auto [wx, wz] = screenToWorld(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    showSpot(wx, wz);
   });
   c.on("pointerdown", [this, c](dom::Event& e) {
     c.setPointerCapture(e.pointerId);
@@ -692,15 +734,30 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
         }
         updateExportCard();
       } else {
-        cx -= dx / scale;
-        cz -= dy / scale;
+        const double rotRad = activeMapRotationRad();
+        if (std::abs(rotRad) > 1e-4) {
+          const double cR = std::cos(rotRad);
+          const double sR = std::sin(rotRad);
+          cx -= (dx * cR - dy * sR) / scale;
+          cz -= (dx * sR + dy * cR) / scale;
+        } else {
+          cx -= dx / scale;
+          cz -= dy / scale;
+        }
+        if (navMapView && !navFreePan && moved > 12.0) {
+          navFreePan = true;
+          renderNavMapOverlay();
+        }
       }
     } else if (pointers.size() == 2) {
       // two fingers: the distance between them is the zoom, their middle stays where it is
       const Pointer a = pointers[0].second;
       const Pointer b = pointers[1].second;
       const double d = std::hypot(a.x - b.x, a.y - b.y);
-      if (pinch > 0 && d > 0) zoom(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      if (pinch > 0 && d > 0) {
+        if (navMapView) navAutoZoom = false;
+        zoom(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      }
       pinch = d;
       moved += 100;
     }
@@ -735,6 +792,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
       "wheel",
       [this](dom::Event& e) {
         e.preventDefault();
+        if (navMapView) navAutoZoom = false;
         zoom(std::exp(-std::max(-120.0, std::min(120.0, e.deltaY)) * 0.004), e.clientX, e.clientY);
       },
       dom::ListenOptions{.passive = false});
@@ -805,28 +863,7 @@ void BigMap::fillPlan() {
     }
   });
   El head = el("div", "bm-head");
-  // 3.0.4: Panel scale (- / % / +) and forced vertical layout toggle right beside Expand / Fold / Close
-  const int scalePct = static_cast<int>(std::lround(plannerCfg.panelScale * 100.0));
-  El zoomOut = el("button", "bm-tool bm-zoom-out", "−");
-  zoomOut.type("button");
-  zoomOut.title(t("planView.scaleDown") + " (" + std::to_string(scalePct) + "%)");
-  zoomOut.setAttribute("aria-label", t("planView.scaleDown"));
-  zoomOut.disabled(plannerCfg.panelScale <= 0.71);
-  zoomOut.onclick([this] { setPlanScale(plannerCfg.panelScale - 0.10); });
-
-  El zoomVal = el("button", "bm-tool bm-zoom-val", std::to_string(scalePct) + "%");
-  zoomVal.type("button");
-  zoomVal.title(t("planView.scaleReset"));
-  zoomVal.setAttribute("aria-label", t("planView.scaleReset"));
-  zoomVal.onclick([this] { setPlanScale(1.0); });
-
-  El zoomIn = el("button", "bm-tool bm-zoom-in", "+");
-  zoomIn.type("button");
-  zoomIn.title(t("planView.scaleUp") + " (" + std::to_string(scalePct) + "%)");
-  zoomIn.setAttribute("aria-label", t("planView.scaleUp"));
-  zoomIn.disabled(plannerCfg.panelScale >= 1.59);
-  zoomIn.onclick([this] { setPlanScale(plannerCfg.panelScale + 0.10); });
-
+  // 3.0.4 / 3.0.6: Transparency and forced vertical toggles in header; UI scale controls moved to bottom-right (.bm-go)
   El vertBtn = el("button", plannerCfg.panelVertical ? "bm-tool bm-portrait-btn on" : "bm-tool bm-portrait-btn");
   vertBtn.type("button");
   vertBtn.innerHTML(
@@ -852,7 +889,7 @@ void BigMap::fillPlan() {
   alphaBtn.onclick([this] { setPlanTransparent(!plannerCfg.panelTransparent); });
 
   El headTools = el("div", "bm-head-tools");
-  headTools.append(zoomOut, zoomVal, zoomIn, alphaBtn, vertBtn);
+  headTools.append(alphaBtn, vertBtn);
 
   head.append(el("b", "", t("planTitle")), headTools, closeBtn);
   foldButton(box, head, [this](bool folded) { return t(folded ? "winUnfold" : "winFold"); });
@@ -863,6 +900,7 @@ void BigMap::fillPlan() {
       [this](bool expanded) {
         planExpanded = expanded;
         applyPlanViewPrefs();
+        redraw();
       });
   box.append(head);
   fillPlanTabs(box);
@@ -870,22 +908,30 @@ void BigMap::fillPlan() {
   El go = el("div", "bm-row bm-go");
   if (planTab == "zone") {
     fillPlanZone(body, go);
+    appendScaleCorner(go);
     box.append(body, go);
+    updateNavAccessButton();
     return;
   }
   if (planTab == "saved") {
     fillPlanSaved(body, go);
+    appendScaleCorner(go);
     box.append(body, go);
+    updateNavAccessButton();
     return;
   }
   if (planTab == "gps") {
     fillPlanGps(body, go);
+    appendScaleCorner(go);
     box.append(body, go);
+    updateNavAccessButton();
     return;
   }
   if (planTab == "settings") {
     fillPlanSettings(body, go);
+    appendScaleCorner(go);
     box.append(body, go);
+    updateNavAccessButton();
     return;
   }
   // Tab 1: Route & Tour Planner (default)
@@ -1400,13 +1446,15 @@ void BigMap::fillPlan() {
   self.onclick([start] { start(true); });
   go.append(autoBtn, self);
   if (host.startGpsNav) {
-    El gpsBtn = el("button", "btn ghost", t("gpsNav.startShort"));
+    El gpsBtn = el("button", "btn ghost", "🧭 " + t("gpsNav.startShort"));
     gpsBtn.type("button");
     gpsBtn.disabled(!ready);
     gpsBtn.onclick([this] {
       std::vector<double> line;
+      double plannedSec = 0.0;
       if (tour) {
         line.assign(tour->line.begin(), tour->line.end());
+        plannedSec = tour->plan.estSeconds;
       } else {
         const BigMapHost::Car c = host.car();
         line.push_back(c.x);
@@ -1416,21 +1464,27 @@ void BigMap::fillPlan() {
           line.push_back(s.z);
         }
       }
-      startGpsForLine(line, plannerCfg.transport, !saveTitleInput.empty() ? saveTitleInput : t("planTitle"), "", -1);
+      startGpsForLine(line, plannerCfg.transport, !saveTitleInput.empty() ? saveTitleInput : t("planTitle"), "", -1, plannedSec);
     });
     go.append(gpsBtn);
   }
   if (ready) {
-    // (not among the buttons that start the drive: these stay in view and should not take half the panel)
+    El prevBtn = el("button", "btn ghost bm-preview-route-btn", "👁 " + t("navView.previewEditBtn"));
+    prevBtn.type("button");
+    prevBtn.onclick([this] { openRoutePreview(); });
     El clear = el("button", "btn ghost bm-clear", t("demoClear"));
     clear.type("button");
     clear.onclick([this] {
       stops.clear();
       planChanged();
     });
-    body.append(clear);
+    El actRow = el("div", "bm-row");
+    actRow.append(prevBtn, clear);
+    body.append(actRow);
   }
+  appendScaleCorner(go);
   box.append(body, go);
+  updateNavAccessButton();
 }
 
 /** (the button "plan a tour" of fillPlan) */
@@ -1531,6 +1585,23 @@ void BigMap::close() {
   lassoPoints.clear();
   zoneDrag = 0;
   mapPickPurpose.clear();
+  navMapView = false;
+  navReplanDrawerOpen = false;
+  navFreePan = false;
+  navAutoZoom = true;
+  navHeadingInit = false;
+  routePreviewOpen = false;
+  routePreviewStreetsOpen = false;
+  navTopBar = El();
+  navDockBar = El();
+  navReplanBox = El();
+  navFabBox = El();
+  navSpeedoBox = El();
+  navHorizonEl = El();
+  routePreviewBar = El();
+  openNavTopBtn = El();
+  cachedZoneStats.reset();
+  cachedZoneStatsKey.clear();
   setRainLocked(false);
   signMark.reset();  // (v223/b)
   node.remove();
@@ -1609,8 +1680,7 @@ void BigMap::choose(double px, double py) {
   signMark.reset();  // (v223/b: a tap elsewhere – the sign's marker goes)
   // 3.0.3: picking a departure point for a zone or a dynamic recalculation point
   if (!mapPickPurpose.empty()) {
-    const double wx = cx + (px - r.left - r.width / 2.0) / scale;
-    const double wz = cz + (py - r.top - r.height / 2.0) / scale;
+    const auto [wx, wz] = screenToWorld(px - r.left, py - r.top, r.width, r.height);
     SpawnJson picked;
     if (host.spotAt) {
       if (auto sp = host.spotAt(wx, wz)) picked = *sp;
@@ -1645,6 +1715,57 @@ void BigMap::choose(double px, double py) {
       redraw();
       return;
     }
+    if (purpose == "addAvoidRoad" || purpose == "addAvoidRoadPreview" || purpose == "addAvoidRoadLive") {
+      AvoidRoad ar;
+      if (host.pickRoadAt) {
+        if (auto rPick = host.pickRoadAt(wx, wz, avoidRoadEntireStreet)) ar = *rPick;
+      }
+      if (ar.name.empty() && ar.edgeId < 0) {
+        ar.x = picked.x;
+        ar.z = picked.z;
+        ar.x0 = picked.x - 18.0;
+        ar.z0 = picked.z;
+        ar.x1 = picked.x + 18.0;
+        ar.z1 = picked.z;
+        ar.name = !picked.name.empty() ? picked.name : t("avoid.roadDefault");
+        ar.entireStreet = !picked.name.empty() && avoidRoadEntireStreet;
+      }
+      addAvoidRoad(ar, purpose == "addAvoidRoadLive" || purpose == "addAvoidRoadPreview");
+      if (purpose == "addAvoidRoadPreview") {
+        openRoutePreview();
+      } else if (purpose == "addAvoidRoadLive") {
+        setNavMapView(true);
+      } else {
+        planBox.hidden(false);
+        fillPlan();
+      }
+      redraw();
+      return;
+    }
+    if (purpose == "addViaStop") {
+      stops.push_back(picked);
+      tour.reset();
+      openRoutePreview();
+      if (host.planTour) {
+        const double targetM = plannerCfg.tourByDuration
+                                   ? durationHoursToTargetMetres(plannerCfg.tourHours, plannerCfg.transport,
+                                                                 plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh)
+                                   : tourKm * 1000.0;
+        const std::shared_ptr<bool> guard = alive;
+        auto job = [this, guard, targetM, picked]() -> Task<void> {
+          auto res = co_await host.planTour(targetM, picked, nullptr);
+          if (!*guard) co_return;
+          if (res) {
+            tour = std::move(*res);
+            renderRoutePreviewSheet();
+            redraw();
+          }
+        };
+        job().detach();
+      }
+      redraw();
+      return;
+    }
     if (purpose == "setHome" || purpose == "setHomeAndGo") {
       plannerCfg.home.hasHome = true;
       plannerCfg.home.spot = picked;
@@ -1673,11 +1794,14 @@ void BigMap::choose(double px, double py) {
       return;
     }
   }
+  // 3.0.6: Avoid opening stray place popups on accidental taps while riding in active Live Navigator mode
+  if (navMapView && !navFreePan && mapPickPurpose.empty()) return;
+  const auto [tapWX, tapWZ] = screenToWorld(px - r.left, py - r.top, r.width, r.height);
   // a place asked for (the place of a photo to upload: net/online.ts): handed over, nothing else
   if (extraLayers.pick) {
     // (called on a copy: the one asked may clear extraLayers.pick – and close the map – while it runs)
     const std::function<void(double, double)> pick = extraLayers.pick;
-    pick(cx + (px - r.left - r.width / 2) / scale, cz + (py - r.top - r.height / 2) / scale);
+    pick(tapWX, tapWZ);
     return;
   }
   // 2.0: far out, or beside the loaded map, a tap is the world's: it picks a region
@@ -2210,6 +2334,10 @@ void BigMap::draw() {
   const El c = canvas.el();
   const Ctx2D g = canvas.getContext2D();
   if (!g || !node) return;
+  // 3.0.6 perf: skip full 2D map rasterization while an opaque full-screen Plan-a-Drive panel covers the canvas
+  if (planExpanded && planBox && !planBox.hidden() && !plannerCfg.panelTransparent && !zoneSelectMode && !zoneDrawMode && !navMapView && !routePreviewOpen) {
+    return;
+  }
 #ifdef __EMSCRIPTEN__
   const double dprCap = 2.0;
 #else
@@ -2231,6 +2359,16 @@ void BigMap::draw() {
   cx = std::min(lim[2], std::max(lim[0], cx));
   cz = std::min(lim[3], std::max(lim[1], cz));
   const double s = scale;
+  const double rotRad = activeMapRotationRad();
+  const double anchorYRatio = activeAnchorYRatio();
+  const double ay = H * anchorYRatio;
+  const bool tilted = (std::abs(rotRad) > 1e-4) || (std::abs(anchorYRatio - 0.5) > 1e-4);
+  if (node) {
+    node.toggleClass("bm-nav-25d", nav25dActive());
+    node.toggleClass("bm-nav-mode", navMapView);
+  }
+  if (navHorizonEl) navHorizonEl.hidden(!nav25dActive());
+
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   // (2.0: the colours of the style chosen – ui/mapstyle.h; the dark one is 1.7.7's)
   const MapStyle& st = style();
@@ -2257,20 +2395,30 @@ void BigMap::draw() {
     const std::string current = currentRegion();
     // 2.0: the aerial photographs on the land, under the borders and the regions (ui/bigmap_aerial.cpp)
     const bool aerialHere = photos && host.aerial();
+    g.save();
+    if (tilted) {
+      g.translate(W * 0.5, ay);
+      if (std::abs(rotRad) > 1e-4) g.rotate(-rotRad);
+      g.translate(-W * 0.5, -H * 0.5);
+    }
     worldLayer->draw(g, mv, current, chosen ? *chosen : current, host.lang(), st,
                      aerialHere ? std::function<void()>([&] { drawAerialLayer(g, W, H, dpr); }) : nullptr);
     // … and on it the regions one has zoomed into: their roads and places (fetched once they fill enough of the picture).
     // (1.7.7's map ended here far out; now the loaded map's own schema is drawn at every zoom, below)
     drawForeign(g, mv, dpr, st, taken);
+    g.restore();
   }
-  // world → screen
-  g.translate(W / 2, H / 2);
+  // world → screen (supports smooth Heading-Up rotation and 2.5D anchor shift in Live Navigator mode)
+  g.translate(W * 0.5, ay);
+  if (std::abs(rotRad) > 1e-4) g.rotate(-rotRad);
   g.scale(s, s);
   g.translate(-cx, -cz);
-  const double minX = cx - W / 2 / s;
-  const double maxX = cx + W / 2 / s;
-  const double minZ = cz - H / 2 / s;
-  const double maxZ = cz + H / 2 / s;
+  const double halfSpanX = tilted ? (std::hypot(W, H) * 0.65 / s) : (W / 2 / s);
+  const double halfSpanZ = tilted ? (std::hypot(W, H) * 0.65 / s) : (H / 2 / s);
+  const double minX = cx - halfSpanX;
+  const double maxX = cx + halfSpanX;
+  const double minZ = cz - halfSpanZ;
+  const double maxZ = cz + halfSpanZ;
 
   // the area the map covers (2.0: with the world, the land is drawn already and the loaded region outlined)
   if (!withWorld) {
@@ -2304,7 +2452,7 @@ void BigMap::draw() {
   };
   const NetIndex* net = host.net();
   // 2.0: zoomed out, the whole network from the overview's bands (ui/mapoverview.h): the big roads first, the small ones as one zooms in
-  if (net && s < MapOverview::BAND_SCALE) ownOverview().drawRoads(g, mv, dpr, st, aerial ? 0.38 : 1);
+  if (net && s < MapOverview::BAND_SCALE && !tilted) ownOverview().drawRoads(g, mv, dpr, st, aerial ? 0.38 : 1);
   else if (net) {
     // the roads of the whole map (most of them are not loaded): from the file that holds them all in a few points
     const std::vector<uint8_t>& cls = net->net->edgeCls;
@@ -2411,7 +2559,8 @@ void BigMap::draw() {
     g.globalAlpha(1);
   }
 
-  // from here on in screen pixels
+  // from here on in screen pixels (proj() maps world coordinates cleanly through active heading-up / 2.5D transform)
+  const auto proj = [&](double x, double z) { return worldToScreen(x, z, W, H); };
   const auto sx = [&](double x) { return W / 2 + (x - cx) * s; };
   const auto sy = [&](double z) { return H / 2 + (z - cz) * s; };
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2426,8 +2575,7 @@ void BigMap::draw() {
     g.textAlign("left");
     g.textBaseline("middle");
     for (const BigMapHost::Tramways::Stop& st : trams->stops) {
-      const double x = sx(st.x);
-      const double y = sy(st.z);
+      const auto [x, y] = proj(st.x, st.z);
       if (x < -40 || y < -20 || x > W + 40 || y > H + 20) continue;
       g.beginPath();
       g.arc(x, y, named ? 4.5 : 3, 0, M_PI * 2);
@@ -2450,28 +2598,16 @@ void BigMap::draw() {
   // (2.0: every place of the map, ranked city > town > village > suburb > hamlet, larger for the bigger, none on
   //  another – ui/mapoverview.h; 1.7.7 named the towns and districts only)
   const BigMapHost::Car car = host.car();
-  const double carX = sx(car.x);
-  const double carY = sy(car.z);
-  ownOverview().drawNames(g, mv, st, taken, carX, carY);
-
+  const auto [carX, carY] = proj(car.x, car.z);
+  g.save();
+  if (tilted) {
+    g.translate(W * 0.5, ay);
+    if (std::abs(rotRad) > 1e-4) g.rotate(-rotRad);
+    g.translate(-W * 0.5, -H * 0.5);
+  }
+  ownOverview().drawNames(g, mv, st, taken, sx(car.x), sy(car.z));
   // the roadworks and demonstrations of the day, the fuel stations and car washes, the emergency vehicles
   drawEvents(g, W, H, s);
-  // the favourite places: gold stars
-  g.save();
-  g.textAlign("center");
-  g.textBaseline("middle");
-  g.font("700 18px system-ui, sans-serif");
-  for (const FavouriteRecord& fav : loadFavourites()) {
-    const double fx = W / 2 + (fav.x - cx) * s;
-    const double fy = H / 2 + (fav.z - cz) * s;
-    if (fx < -12 || fy < -12 || fx > W + 12 || fy > H + 12) continue;
-    g.lineWidth(3);
-    g.strokeStyle("#1b1208");
-    g.strokeText("★", fx, fy);
-    g.fillStyle("#ffcc00");
-    g.fillText("★", fx, fy);
-  }
-  g.restore();
   {
     const std::vector<MapService>* services = host.services ? host.services() : nullptr;
     const std::vector<MapEmergency>* emergencies = host.emergencies ? host.emergencies() : nullptr;
@@ -2495,6 +2631,23 @@ void BigMap::draw() {
   // the trams and buses with their stops, and a way drawn on the map
   if (transit) transit->draw(g, W, H, s, cx, cz);
   drawer->draw(g, W, H, s, cx, cz);
+  g.restore();
+
+  // the favourite places: gold stars (always upright in screen space)
+  g.save();
+  g.textAlign("center");
+  g.textBaseline("middle");
+  g.font("700 18px system-ui, sans-serif");
+  for (const FavouriteRecord& fav : loadFavourites()) {
+    const auto [fx, fy] = proj(fav.x, fav.z);
+    if (fx < -12 || fy < -12 || fx > W + 12 || fy > H + 12) continue;
+    g.lineWidth(3);
+    g.strokeStyle("#1b1208");
+    g.strokeText("★", fx, fy);
+    g.fillStyle("#ffcc00");
+    g.fillText("★", fx, fy);
+  }
+  g.restore();
   if (exportMode) drawExportBox(g, W, H, s);
   drawZoneOverlay(g, W, H, s);
   drawMultiDayAndGps(g, W, H, s);
@@ -2503,8 +2656,7 @@ void BigMap::draw() {
 
   // the places of a demonstration drive, numbered in their order
   for (size_t i = 0; i < stops.size(); i++) {
-    const double x = sx(stops[i].x);
-    const double y = sy(stops[i].z);
+    const auto [x, y] = proj(stops[i].x, stops[i].z);
     g.fillStyle("#38b6ff");
     g.strokeStyle("#06131c");
     g.lineWidth(2);
@@ -2519,8 +2671,7 @@ void BigMap::draw() {
 
   // (v223/b, issue #6 item 8) the road sign asked for: a white triangle with a red rim on a post, where it stands
   if (signMark) {
-    const double x = sx((*signMark)[0]);
-    const double y = sy((*signMark)[1]);
+    const auto [x, y] = proj((*signMark)[0], (*signMark)[1]);
     g.strokeStyle("#111");
     g.lineWidth(3);
     g.beginPath();
@@ -2545,8 +2696,7 @@ void BigMap::draw() {
 
   // the chosen place  (v223/b: not over the sign's marker – its place panel is the sign's)
   if (spot && !signMark) {
-    const double x = sx(spot->x);
-    const double y = sy(spot->z);
+    const auto [x, y] = proj(spot->x, spot->z);
     g.fillStyle("#ff5252");
     g.strokeStyle("#fff");
     g.lineWidth(2);
@@ -2565,8 +2715,7 @@ void BigMap::draw() {
       bool stillThere = false;
       for (const BigMapHost::RemotePlayer& rp : remotes) {
         if (!selectedRemote.empty() && rp.id == selectedRemote) stillThere = true;
-        const double rx = sx(rp.x);
-        const double ry = sy(rp.z);
+        const auto [rx, ry] = proj(rp.x, rp.z);
         if (rx < -30 || ry < -30 || rx > W + 30 || ry > H + 30) continue;
         std::string col = "#38b6ff";
         if (rp.paint.size() == 7 && rp.paint[0] == '#') {
@@ -2585,7 +2734,7 @@ void BigMap::draw() {
           g.stroke();
         }
         g.translate(rx, ry);
-        g.rotate(-rp.yaw);
+        g.rotate(-rp.yaw - rotRad);
         g.fillStyle(col);
         g.strokeStyle("#ffffff");
         g.lineWidth(2.4);
@@ -2616,22 +2765,25 @@ void BigMap::draw() {
     }
   }
 
-  // the car
-  g.save();
-  g.translate(sx(car.x), sy(car.z));
-  g.rotate(-car.yaw);
-  g.fillStyle("#ffcc00");
-  g.strokeStyle("#111");
-  g.lineWidth(2);
-  g.beginPath();
-  g.moveTo(0, -13);
-  g.lineTo(8, 9);
-  g.lineTo(0, 5);
-  g.lineTo(-8, 9);
-  g.closePath();
-  g.fill();
-  g.stroke();
-  g.restore();
+  // the car (hidden when real-world GPS navigator is active with a live fix so chevron stands out cleanly)
+  const bool gpsFixActive = navMapView && host.gpsNavState && host.gpsNavState().active && host.gpsNavState().hasFix;
+  if (!gpsFixActive) {
+    g.save();
+    g.translate(carX, carY);
+    g.rotate(-car.yaw - rotRad);
+    g.fillStyle("#ffcc00");
+    g.strokeStyle("#111");
+    g.lineWidth(2);
+    g.beginPath();
+    g.moveTo(0, -13);
+    g.lineTo(8, 9);
+    g.lineTo(0, 5);
+    g.lineTo(-8, 9);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.restore();
+  }
 
   drawScale(W, s, aerial);
 }
@@ -2866,6 +3018,7 @@ void BigMap::setStyle(const std::string& name) {
   saveMapPrefs(prefs);
   if (styleBtn) styleBtn.setAttribute("aria-pressed", prefs.style == "light" ? "true" : "false");
   if (node) node.toggleClass("bm-light", prefs.style == "light");
+  if (navMapView) renderNavMapOverlay();
   redraw();
 }
 

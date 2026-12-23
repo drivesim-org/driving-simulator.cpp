@@ -65,6 +65,66 @@ struct GpsTrackerConfig {
   double tripTimeBudgetSec = 0.0;
   /** 3.0.5: Safety margin before time budget deadline when return-home alert triggers (seconds). */
   double returnBufferSec = 600.0;
+  /** 3.0.6: Notify ahead/behind/unreachable pace status vs target schedule during navigation. */
+  bool paceAlerts = true;
+  /** 3.0.6: Automatically adapt remaining route when real-world pace + terrain can no longer meet budget. */
+  bool autoPaceAdjust = true;
+  /** 3.0.6: Behind/ahead notification threshold in minutes (2..20 min, default 5 min). */
+  double paceBehindThresholdMin = 5.0;
+};
+
+/** 3.0.6: Per-segment terrain slope & road-speed class for an active route polyline (size = vertices - 1). */
+struct RouteSegmentProfile {
+  /** Signed slope dh / ds (+0.06 = 6% climb, -0.05 = 5% descent). */
+  double grade = 0.0;
+  /** Road speed bucket: 0 = fast/paved/cycleway, 1 = residential/local, 2 = farm track/rough/narrow. */
+  int roadBucket = 1;
+  /** Cached segment length in metres. */
+  double lengthM = 0.0;
+  /** Optional nominal expected speed in m/s (0 = derive from RiderPaceProfile). */
+  double nominalSpeedMs = 0.0;
+  /** 3.0.6: Road/street name for turn-by-turn street announcements and current-road pill. */
+  std::string streetName;
+  /** 3.0.6: Posted or class speed limit on this segment in km/h (0 = none/unposted). */
+  double maxSpeedKmh = 0.0;
+};
+
+/**
+ * 3.0.6: Live calibrated rider pace profile tracking real observed speeds across
+ * road types (fast/paved, residential, farm/rough) and terrain slopes (flat, uphill, downhill).
+ */
+struct RiderPaceProfile {
+  std::string transport = "ebike";
+  double nominalFlatKmh = 25.0;
+  double observedFlatKmh = 25.0;
+  double observedUphillKmh = 18.0;
+  double observedDownhillKmh = 31.0;
+  double observedFastRoadKmh = 26.5;
+  double observedRoughRoadKmh = 19.5;
+  double overallMovingKmh = 25.0;
+  /** Fractional speed drop per +1% uphill grade (v = v_flat / (1 + climbSlowdownPerPct * gradePct)). */
+  double climbSlowdownPerPct = 0.065;
+  /** Fractional speed gain per -1% downhill grade (v = v_flat * min(cap, 1 + downhillBoostPerPct * |gradePct|)). */
+  double downhillBoostPerPct = 0.045;
+  /** Accumulated observed distance (m) per category for smooth prior/observation blending. */
+  double flatSamplesM = 0.0;
+  double uphillSamplesM = 0.0;
+  double downhillSamplesM = 0.0;
+  double fastSamplesM = 0.0;
+  double roughSamplesM = 0.0;
+  double totalSamplesM = 0.0;
+
+  /** Create physical priors for `transport` and nominal cruise speed `cruiseKmh` (<= 0 uses mode default). */
+  static RiderPaceProfile makeDefault(const std::string& transport, double cruiseKmh = 0.0);
+
+  /** Update empirical speed estimates from one moving GPS step. */
+  void observe(double stepM, double dtSec, double grade, int roadBucket);
+
+  /** Predict realistic travel speed (m/s) for a segment with signed `grade` (dh/ds) and `roadBucket` (0..2). */
+  double predictSpeedMs(double grade, int roadBucket) const;
+
+  /** Maximum sustainably achievable flat cruise speed (km/h) for catch-up feasibility checks. */
+  double maxRealisticFlatKmh() const;
 };
 
 /** One recorded real-world GPS + IMU session. */
@@ -123,12 +183,43 @@ struct LiveNavState {
   double timeBudgetSec = 0;
   double timeBudgetLeftSec = 0;
   bool returnHomeAlert = false;
+  /** 3.0.6: Live pace vs schedule tracker (terrain- & segment-speed aware). */
+  bool paceActive = false;
+  /** "none" | "ahead" | "on_track" | "behind" | "unreachable" */
+  std::string paceStatus = "none";
+  /** Target time budget in seconds used for pace calculation (explicit budget or planned route duration). */
+  double paceTargetSec = 0;
+  /** Signed schedule delta in seconds (+ = ahead of schedule, - = behind schedule). */
+  double paceDeltaSec = 0;
+  /** Projected total trip duration in seconds (elapsed + terrain-adjusted remaining ETA). */
+  double projectedTotalSec = 0;
+  /** Remaining climb and descent ahead along the active route in metres. */
+  double remainClimbM = 0;
+  double remainDescentM = 0;
+  /** Average speed (km/h) required on remaining distance to still finish on time. */
+  double requiredKmh = 0;
+  /** Predicted realistic average speed (km/h) on remaining route considering hills & road segments. */
+  double expectedPaceKmh = 0;
+  /** Observed moving average speed (km/h) recorded so far on this trip. */
+  double observedAvgKmh = 0;
+  /** True when catching up is no longer realistic and smart route adjustment is recommended. */
+  bool paceAdjustRecommended = false;
+  /** Number of smart pace adjustments applied during this session. */
+  int paceAdjustCount = 0;
+  /** Current calibrated rider pace profile (used by routeplanner for terrain-aware adaptation). */
+  RiderPaceProfile paceProfile;
   double offRouteM = 0;
   bool offRoute = false;
   /** "none" | "straight" | "slight_left" | "left" | "sharp_left" | "slight_right" | "right" | "sharp_right" | "u_turn" | "arrive" */
   std::string nextTurnKind = "none";
   std::string nextTurnArrow = "↑";
   double nextTurnDistM = 0;
+  /** 3.0.6: Google-Maps-grade guidance metadata (current road, speed limit, next-turn street, secondary "then" turn). */
+  std::string currentRoadName;
+  double currentSpeedLimitKmh = 0;
+  std::string nextTurnRoadName;
+  std::string thenTurnKind = "none";
+  std::string thenTurnArrow;
   // Live 3D smartphone orientation & accelerometer telemetry
   bool hasImu = false;
   double pitchDeg = 0;
@@ -158,6 +249,8 @@ struct LiveNavCallbacks {
   std::function<void(double x, double z, double offRouteM)> onAutoRecalc;
   /** Optional voice guidance callback (receives turn kind + distance in metres). */
   std::function<void(const std::string& turnKind, double distM)> onSpeak;
+  /** 3.0.6: Called when real-world pace + terrain can no longer meet the target time budget (if autoPaceAdjust is on). */
+  std::function<void(const LiveNavState& state)> onPaceAutoAdjust;
 };
 
 /** Real-world GPS navigation & high-rate IMU recording engine. */
@@ -200,6 +293,18 @@ class RealWorldNavigator {
   /** 3.0.5: Configure total outing time budget (including return home) and warning buffer in seconds. */
   void setTripTimeBudget(double budgetSec, double bufferSec = 600.0);
 
+  /** 3.0.6: Provide per-segment terrain/road-class profile and planned duration (s) for smart pace ETA. */
+  void setRouteProfile(std::vector<RouteSegmentProfile> profile, double plannedDurationSec = 0.0);
+
+  /** 3.0.6: Set planned route duration (s) without clearing the cached terrain segment profile. */
+  void setPlannedDuration(double plannedDurationSec);
+
+  /** 3.0.6: Notify navigator that a smart pace route adjustment just completed (resets cooldown & speaks cue). */
+  void notePaceRouteAdjusted(double savedSec);
+
+  /** 3.0.6: Access the live calibrated RiderPaceProfile. */
+  const RiderPaceProfile& paceProfile() const { return pace_; }
+
   /** Swap the guided route polyline mid-trip (e.g. after dynamic recalculation) without interrupting recording. */
   void updateActiveRoute(const std::vector<double>& routeLine, const std::string& planId = "", int dayIndex = -1);
 
@@ -212,6 +317,8 @@ class RealWorldNavigator {
 
   /** Recorded world breadcrumb polyline [x0, z0, x1, z1, ...] of the active session. */
   const std::vector<double>& recordedWorldLine() const { return worldLine_; }
+  /** Active guided route polyline [x0, z0, ...] currently navigated by RealWorldNavigator. */
+  const std::vector<double>& activeRouteLine() const { return routeLine_; }
   /** World polyline of ONLY counted segments (NaN-separated breaks when counting was paused). */
   const std::vector<double>& countedWorldLine() const { return countedWorldLine_; }
   /** World polyline of ONLY uncounted segments (NaN-separated breaks) for dimmed visual display. */
@@ -245,6 +352,7 @@ class RealWorldNavigator {
   void onGeoError(const plat::GeoError& err);
   void onImuSample(const plat::ImuSample& s);
   void updateGuidance();
+  void updatePaceMonitor();
   void updateTimeBudgetAlert();
   void rebuildSplitWorldLines();
   void requestPollOnce();
@@ -256,6 +364,14 @@ class RealWorldNavigator {
   std::optional<GpsTrackRecord> lastFinished_;
   std::vector<double> routeLine_;
   std::vector<double> routeCumDist_;
+  std::vector<RouteSegmentProfile> routeProfile_;
+  size_t lastRouteSeg_ = 0;
+  double lastRouteT_ = 0.0;
+  double plannedRouteSec_ = 0.0;
+  RiderPaceProfile pace_;
+  std::string lastSpokenPaceStatus_;
+  double lastPaceAlertSpokenMs_ = 0.0;
+  double lastPaceAdjustTriggerMs_ = 0.0;
   std::vector<double> worldLine_;
   std::vector<double> countedWorldLine_;
   std::vector<double> uncountedWorldLine_;
@@ -294,5 +410,7 @@ std::optional<GpsTrackRecord> gpsTrackFromJson(const Json& j);
 std::vector<GpsTrackRecord> loadGpsTracks();
 void saveGpsTrack(const GpsTrackRecord& rec);
 void deleteGpsTrack(const std::string& id);
+/** 3.0.6: Monotonic revision bumped whenever saved GPS tracks change (for fast UI/coverage cache invalidation). */
+uint64_t gpsTracksRevision();
 
 }  // namespace fs

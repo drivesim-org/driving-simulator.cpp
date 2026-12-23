@@ -406,21 +406,21 @@ int main() {
               "zoneFromAdminBoundary builds valid world-coordinate city boundary polygon");
       }
 
-      // 2. Forced vertical mode & panel scaling buttons in Plan a Drive header
-      El zoomIn = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-in");
-      El zoomOut = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-out");
-      El zoomVal = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-val");
+      // 2. Forced vertical mode in header & interface scaling buttons moved to bottom-right (.bm-go .bm-scale-corner)
+      El zoomIn = dom::body().querySelector(".bm-plan .bm-go .bm-scale-corner .bm-zoom-in");
+      El zoomOut = dom::body().querySelector(".bm-plan .bm-go .bm-scale-corner .bm-zoom-out");
+      El zoomVal = dom::body().querySelector(".bm-plan .bm-go .bm-scale-corner .bm-zoom-val");
       El vertBtn = dom::body().querySelector(".bm-plan .bm-head .bm-portrait-btn");
       check(static_cast<bool>(zoomIn) && static_cast<bool>(zoomOut) && static_cast<bool>(zoomVal) && static_cast<bool>(vertBtn),
-            "Plan a drive header exposes scale (- / % / +) and forced vertical mode controls");
+            "Plan a drive exposes scale (- / % / +) in bottom-right corner and forced vertical mode in header");
       if (zoomIn) zoomIn.click();
       settle();
-      El zoomValAfter = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-val");
+      El zoomValAfter = dom::body().querySelector(".bm-plan .bm-go .bm-scale-corner .bm-zoom-val");
       check(zoomValAfter && zoomValAfter.textContent() == "110%", "clicking + scales Plan a drive panel to 110%");
       check(shell.style("font-size") == "15.40px", "panel font-size updates proportionally to 110% scale");
       if (zoomValAfter) zoomValAfter.click();
       settle();
-      El zoomValReset = dom::body().querySelector(".bm-plan .bm-head .bm-zoom-val");
+      El zoomValReset = dom::body().querySelector(".bm-plan .bm-go .bm-scale-corner .bm-zoom-val");
       check(zoomValReset && zoomValReset.textContent() == "100%", "clicking scale badge resets panel to 100%");
 
       El vertBtnNow = dom::body().querySelector(".bm-plan .bm-head .bm-portrait-btn");
@@ -542,6 +542,102 @@ int main() {
         settle();
         check(loadPlannerSettings().countUniqueStreets && loadGpsConfig().countForUnique,
               "clicking Resume counting re-enables unique-street counting");
+
+        // 3.0.6: Adaptive Pace HUD banner (unreachable pace -> one-tap smart route adjustment)
+        int paceAdaptCalls = 0;
+        int paceNoted = 0;
+        mockGps.paceActive = true;
+        mockGps.paceStatus = "unreachable";
+        mockGps.paceTargetSec = 9000.0;
+        mockGps.paceDeltaSec = -840.0;
+        mockGps.projectedTotalSec = 9840.0;
+        mockGps.requiredKmh = 28.5;
+        mockGps.expectedPaceKmh = 22.1;
+        mockGps.remainClimbM = 180.0;
+        mockGps.remainDescentM = 140.0;
+        mockGps.paceAdjustRecommended = true;
+        gpsHost.adaptRouteForPace = [&](PaceAdjustRequest) -> Task<std::optional<PaceAdjustResult>> {
+          paceAdaptCalls++;
+          PaceAdjustResult r;
+          r.predictedSec = 4200.0;
+          r.savedSec = 900.0;
+          r.fitsBudget = true;
+          r.route.line = {0.0, 0.0, 200.0, 0.0, 400.0, 0.0};
+          r.route.metres = 400.0;
+          r.route.estSeconds = 4200.0;
+          co_return r;
+        };
+        gpsHost.notePaceAdjusted = [&](double) { paceNoted++; };
+        gpsMap.close();
+        BigMap paceMap(gpsHost);
+        paceMap.open(dom::body());
+        El cp = dom::body().querySelector(".bigmap canvas");
+        dom::native::setRect(cp, {0, 0, W, H});
+        paceMap.plan();
+        settle();
+        const std::vector<El> pTabs = dom::body().querySelectorAll(".bm-plan .bm-plan-tab");
+        if (pTabs.size() >= 4) pTabs[3].click();
+        settle();
+        El paceCard = dom::body().querySelector(".bm-plan .bm-pace-card.unreachable");
+        El paceAdjBtn = dom::body().querySelector(".bm-plan .bm-pace-adjust-btn");
+        check(static_cast<bool>(paceCard) && static_cast<bool>(paceAdjBtn),
+              "GPS Nav HUD displays unreachable pace alert card and smart route adjustment button");
+        if (paceAdjBtn) paceAdjBtn.click();
+        settle();
+        check(paceAdaptCalls == 1 && paceNoted == 1,
+              "clicking Smart adjust route invokes host.adaptRouteForPace and updates live navigator");
+
+        // 3.0.6: Scale controls moved to bottom-right (.bm-go .bm-scale-corner), live replan section,
+        //        full-screen Live Navigator map overlay, and specific road blacklist button
+        check(static_cast<bool>(dom::body().querySelector(".bm-plan .bm-go .bm-scale-corner .bm-zoom-in")) &&
+                  static_cast<bool>(dom::body().querySelector(".bm-plan .bm-go .bm-scale-corner .bm-zoom-out")),
+              "interface scale controls are placed in the bottom-right footer (.bm-go .bm-scale-corner)");
+        check(static_cast<bool>(dom::body().querySelector(".bm-plan .bm-live-replan .bm-live-replan-btn")),
+              "GPS Nav tab exposes mid-navigation Replan on the go controls");
+        El openNavMapBtn = dom::body().querySelector(".bm-plan .bm-open-nav-map-btn");
+        check(static_cast<bool>(openNavMapBtn), "GPS Nav tab exposes 1-tap Open navigator map button");
+        if (openNavMapBtn) openNavMapBtn.click();
+        settle();
+        El navTop = dom::body().querySelector(".bigmap .bm-nav-top");
+        El navDock = dom::body().querySelector(".bigmap .bm-nav-dock");
+        El navFab = dom::body().querySelector(".bigmap .bm-nav-fab");
+        El navSpeedo = dom::body().querySelector(".bigmap .bm-nav-speedo");
+        check(static_cast<bool>(navTop) && !navTop.hidden() && static_cast<bool>(navDock) && !navDock.hidden() &&
+                  static_cast<bool>(navFab) && !navFab.hidden() && static_cast<bool>(navSpeedo) && !navSpeedo.hidden(),
+              "opening live navigator view hides planner panel and shows full-screen map HUD, FABs, speedometer, and bottom dock");
+        // Verify 2.5D / Heading-up / North-up camera mode toggle + Day/Night theme toggle + Voice toggle on Live Navigator
+        El camBtn = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
+        El themeBtn = dom::body().querySelector(".bigmap .bm-nav-theme-btn");
+        El voiceBtn = dom::body().querySelector(".bigmap .bm-nav-voice-btn");
+        El bigMapRoot = dom::body().querySelector(".bigmap");
+        check(static_cast<bool>(camBtn) && camBtn.textContent() == "2.5D" &&
+                  static_cast<bool>(bigMapRoot) && bigMapRoot.hasClass("bm-nav-25d") &&
+                  static_cast<bool>(themeBtn) && static_cast<bool>(voiceBtn),
+              "live navigator starts in 2.5D perspective with camera, day/night theme, and voice FABs");
+        if (camBtn) camBtn.click();
+        settle();
+        El camBtn2 = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
+        check(static_cast<bool>(camBtn2) && camBtn2.textContent() == "2D↑" && !bigMapRoot.hasClass("bm-nav-25d"),
+              "tapping camera FAB switches from 2.5D to 2D heading-up");
+        if (camBtn2) camBtn2.click();
+        settle();
+        El camBtn3 = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
+        check(static_cast<bool>(camBtn3) && camBtn3.textContent() == "N↑",
+              "tapping camera FAB again switches to 2D north-up");
+        if (themeBtn) {
+          const bool wasLight = bigMapRoot.hasClass("bm-light");
+          dom::body().querySelector(".bigmap .bm-nav-theme-btn").click();
+          settle();
+          check(bigMapRoot.hasClass("bm-light") != wasLight,
+                "tapping day/night FAB toggles light/dark navigator theme live");
+        }
+        El navReplanToggle = dom::body().querySelector(".bigmap .bm-nav-replan-toggle");
+        if (navReplanToggle) navReplanToggle.click();
+        settle();
+        El navReplanBox = dom::body().querySelector(".bigmap .bm-nav-replan");
+        check(static_cast<bool>(navReplanBox) && !navReplanBox.hidden(),
+              "live navigator dock toggles mid-navigation hill/style replan drawer right over the map");
+        paceMap.close();
       }
 
       // 5. Duration-based tour planning & fast E-Bike mode (Route tab + Zone tab total duration)

@@ -1268,6 +1268,24 @@ Task<void> Game::boot(URLSearchParams q) {
     host.planHomeRoute = [this](HomeRouteRequest req) {
       return planHomeRouteForMap(std::move(req));
     };
+    host.adaptRouteForPace = [this](PaceAdjustRequest req) {
+      return adaptRouteForPaceForMap(std::move(req));
+    };
+    host.notePaceAdjusted = [this](double savedSec) {
+      if (gpsNav) gpsNav->notePaceRouteAdjusted(savedSec);
+    };
+    host.setGpsPlannedDuration = [this](double plannedSec) {
+      if (gpsNav && plannedSec > 0.0) gpsNav->setPlannedDuration(plannedSec);
+    };
+    host.pickRoadAt = [this](double wx, double wz, bool entireStreet) {
+      return pickRoadAtForMap(wx, wz, entireStreet);
+    };
+    host.routeStreets = [this](const std::vector<int>& ways, const std::vector<double>& line) {
+      return routeStreetsForMap(ways, line);
+    };
+    host.gpsActiveRouteLine = [this]() -> std::vector<double> {
+      return gpsNav ? gpsNav->activeRouteLine() : std::vector<double>{};
+    };
     host.gpsNavState = [this]() -> LiveNavState {
       return gpsNav ? gpsNav->state() : LiveNavState{};
     };
@@ -1329,11 +1347,84 @@ Task<void> Game::boot(URLSearchParams q) {
           speech.say(tr("gpsNav.returnHomeVoice", settings.lang, {{"min", mins}}), settings.lang, settings);
           return;
         }
+        if (turnKind == "pace_ahead" || turnKind == "pace_behind" ||
+            turnKind == "pace_unreachable" || turnKind == "pace_adjusted") {
+          const int mins = std::max(1, static_cast<int>(std::lround(distM / 60.0)));
+          const std::string key =
+              (turnKind == "pace_ahead") ? "gpsNav.pace.voiceAhead"
+              : (turnKind == "pace_behind") ? "gpsNav.pace.voiceBehind"
+              : (turnKind == "pace_unreachable") ? "gpsNav.pace.voiceUnreachable"
+                                                 : "gpsNav.pace.voiceAdjusted";
+          speech.say(tr(key, settings.lang, {{"min", mins}}), settings.lang, settings);
+          return;
+        }
         std::string text = tr("gpsNav.turn." + turnKind, settings.lang);
         if (turnKind != "arrive" && distM >= 15.0) {
           text += " " + formatUnit(std::round(distM / 10.0) * 10.0, Unit::Meter, settings.lang, 0);
         }
         speech.say(text, settings.lang, settings);
+      };
+      cbs.onPaceAutoAdjust = [this](const LiveNavState& st) {
+        if (!gpsNav || !gpsNav->active() || !st.hasFix) return;
+        const PlannerSettings pcfg = loadPlannerSettings();
+        PaceAdjustRequest req;
+        req.from.x = st.x;
+        req.from.z = st.z;
+        req.from.kind = "street";
+        req.transport = st.transport;
+        req.filters = pcfg.filters;
+        req.bikeSafety = pcfg.bikeSafety;
+        req.ebikeSpeedKmh = pcfg.ebikeSpeedKmh;
+        req.customSpeedKmh = pcfg.customSpeedKmh;
+        req.rideProfile = pcfg.rideProfile;
+        req.hillMode = pcfg.hillMode;
+        req.ebikeBatteryWh = pcfg.ebikeBatteryWh;
+        req.avoidAreas = pcfg.avoidAreas;
+        req.avoidRoads = pcfg.avoidRoads;
+        req.pace = st.paceProfile;
+        req.currentRemainingEtaSec = st.etaSec;
+        req.remainingBudgetSec = std::max(120.0, st.paceTargetSec - st.elapsedSec);
+        req.actualTrackLine = gpsNav->countedWorldLine();
+
+        if (!st.planId.empty()) {
+          for (const SavedPlan& sp : loadSavedPlans()) {
+            if (sp.id == st.planId) {
+              req.activePlan = sp;
+              req.activeDayIndex = std::max(0, st.dayIndex);
+              req.zone = sp.zone;
+              if (sp.roundTrip && !sp.start.kind.empty()) {
+                req.goal = sp.start;
+              } else if (req.activeDayIndex < static_cast<int>(sp.days.size()) &&
+                         sp.days[static_cast<size_t>(req.activeDayIndex)].line.size() >= 2) {
+                const auto& dl = sp.days[static_cast<size_t>(req.activeDayIndex)].line;
+                req.goal.x = dl[dl.size() - 2];
+                req.goal.z = dl.back();
+                req.goal.kind = "street";
+              }
+              break;
+            }
+          }
+        }
+        if (req.goal.kind.empty() && pcfg.home.hasHome) {
+          req.goal = pcfg.home.spot;
+        }
+        if (req.goal.kind.empty()) return;
+
+        auto job = [this, req = std::move(req)]() mutable -> Task<void> {
+          auto res = co_await adaptRouteForPaceForMap(std::move(req));
+          if (!res || res->route.line.size() < 4 || !gpsNav || !gpsNav->active()) co_return;
+          std::string pid = gpsNav->state().planId;
+          int dIdx = gpsNav->state().dayIndex;
+          if (res->updatedPlan) {
+            saveSavedPlan(*res->updatedPlan);
+            pid = res->updatedPlan->id;
+          }
+          gpsNav->updateActiveRoute(res->route.line, pid, dIdx);
+          refreshGpsRouteProfile(res->route.line, gpsNav->state().transport, 0.0);
+          gpsNav->notePaceRouteAdjusted(res->savedSec);
+          if (bigMap && bigMap->isOpen()) bigMap->refreshGpsHud();
+        };
+        job().detach();
       };
       cbs.onAutoRecalc = [this](double wx, double wz, double) {
         if (!gpsNav || !gpsNav->active()) return;
@@ -1378,7 +1469,20 @@ Task<void> Game::boot(URLSearchParams q) {
         gpsNavCfg.tripTimeBudgetSec = pcfg.tripTimeBudgetHours * 3600.0;
         gpsNavCfg.returnBufferSec = pcfg.returnBufferMin * 60.0;
       }
-      return gpsNav->start(gpsNavCfg, routeLine, transport, title, planId, dayIndex, std::move(cbs));
+      const bool started = gpsNav->start(gpsNavCfg, routeLine, transport, title, planId, dayIndex, std::move(cbs));
+      if (started && routeLine.size() >= 4) {
+        double plannedSec = 0.0;
+        if (!planId.empty()) {
+          for (const SavedPlan& sp : loadSavedPlans()) {
+            if (sp.id == planId && dayIndex >= 0 && dayIndex < static_cast<int>(sp.days.size())) {
+              plannedSec = sp.days[static_cast<size_t>(dayIndex)].estSeconds;
+              break;
+            }
+          }
+        }
+        refreshGpsRouteProfile(routeLine, transport, plannedSec);
+      }
+      return started;
     };
     host.stopGpsNav = [this](bool save) -> std::optional<GpsTrackRecord> {
       return gpsNav ? gpsNav->stop(save) : std::nullopt;
@@ -1387,7 +1491,11 @@ Task<void> Game::boot(URLSearchParams q) {
       if (gpsNav) gpsNav->retrySensors();
     };
     host.updateGpsNavRoute = [this](const std::vector<double>& routeLine, const std::string& planId, int dayIndex) {
-      if (gpsNav) gpsNav->updateActiveRoute(routeLine, planId, dayIndex);
+      if (!gpsNav) return;
+      gpsNav->updateActiveRoute(routeLine, planId, dayIndex);
+      if (routeLine.size() >= 4) {
+        refreshGpsRouteProfile(routeLine, gpsNav->state().transport, 0.0);
+      }
     };
     host.currentGpsRecord = [this]() -> std::optional<GpsTrackRecord> {
       return gpsNav ? gpsNav->currentRecordSnapshot() : std::nullopt;

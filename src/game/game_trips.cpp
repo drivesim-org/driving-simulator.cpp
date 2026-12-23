@@ -412,11 +412,11 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
   TourSliceOptions opt;
   if (pcfg.transport != "car" || pcfg.customSpeedKmh >= 2.0 || pcfg.rideProfile != "normal" ||
-      pcfg.hillMode != "any" || !pcfg.avoidAreas.empty()) {
+      pcfg.hillMode != "any" || !pcfg.avoidAreas.empty() || !pcfg.avoidRoads.empty()) {
     TourOptions tOpt = buildTransportTourOptions(
         g, app.world, pcfg.filters, pcfg.transport, pcfg.bikeSafety, settings.tourPrefs.mode,
         nullptr, nullptr, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh,
-        pcfg.rideProfile, pcfg.hillMode, &pcfg.avoidAreas, fg, 1.0);
+        pcfg.rideProfile, pcfg.hillMode, &pcfg.avoidAreas, fg, 1.0, &pcfg.avoidRoads);
     static_cast<TourOptions&>(opt) = std::move(tOpt);
     if (wish.avoid) {
       auto prevAllow = opt.allow;
@@ -426,7 +426,13 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
         return !wishAvoid(w);
       };
     }
-    if (wish.like) opt.like = wish.like;
+    if (wish.like) {
+      auto prevLike = opt.like;
+      auto wishLike = wish.like;
+      opt.like = [prevLike, wishLike](int e) {
+        return (prevLike ? prevLike(e) : 1.0) * wishLike(e);
+      };
+    }
   } else {
     opt.avoid = wish.avoid;
     opt.like = wish.like;
@@ -1214,7 +1220,18 @@ void Game::setCountUniqueStreets(bool on) {
 
 void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known) const {
   const size_t nEdges = static_cast<size_t>(g.n) >> 1;
-  if (known.size() < nEdges) known.resize(nEdges, 0);
+  const size_t pathSz = path ? path->points.size() : 0;
+  const size_t gpsSz = (gpsNav && gpsNav->active()) ? gpsNav->countedWorldLine().size() : 0;
+  const uint64_t trkRev = gpsTracksRevision();
+  const double now = plat::nowMs();
+  if (cachedKnownN_ == g.n && cachedKnownMask_.size() == nEdges &&
+      cachedKnownPathSz_ == pathSz && cachedKnownGpsSz_ == gpsSz &&
+      cachedKnownTracksRev_ == trkRev && (now - cachedKnownAtMs_) < 5000.0) {
+    known = cachedKnownMask_;
+    return;
+  }
+
+  known.assign(nEdges, 0);
   if (path && path->points.size() >= 4) {
     markEdgesNearLine(g, path->points, 14.0, known);
   }
@@ -1246,6 +1263,38 @@ void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known
     const std::vector<double>& activeCounted = gpsNav->countedWorldLine();
     if (activeCounted.size() >= 4) markEdgesNearLine(g, activeCounted, 16.0, known);
   }
+  cachedKnownMask_ = known;
+  cachedKnownN_ = g.n;
+  cachedKnownPathSz_ = pathSz;
+  cachedKnownGpsSz_ = gpsSz;
+  cachedKnownTracksRev_ = trkRev;
+  cachedKnownAtMs_ = now;
+}
+
+std::optional<AvoidRoad> Game::pickRoadAtForMap(double wx, double wz, bool entireStreet) {
+  wantNet();
+  const RouteGraph* g = routeGraphNow();
+  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    g = &*routeGraph;
+  }
+  if (!g) return std::nullopt;
+  return pickRoadAtPoint(*g, app.world, wx, wz, entireStreet);
+}
+
+std::vector<RouteStreetItem> Game::routeStreetsForMap(const std::vector<int>& ways, const std::vector<double>& line) {
+  const RouteGraph* g = routeGraphNow();
+  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    g = &*routeGraph;
+  }
+  if (!g) return {};
+  const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
+  const PlannerSettings pcfg = loadPlannerSettings();
+  if (!ways.empty()) {
+    return extractRouteStreets(ways, *g, app.world, fg, pcfg.avoidRoads);
+  }
+  return extractLineStreets(line, *g, app.world, fg, pcfg.avoidRoads);
 }
 
 ZoneRoadStats Game::analyzeZoneRoadsForMap(
@@ -1362,6 +1411,36 @@ Task<std::optional<HomeRouteResult>> Game::planHomeRouteForMap(HomeRouteRequest 
   const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
   co_return co_await planRouteHome(
       *g, app.world, netPtr, trams ? &trams->tracks : nullptr, std::move(req));
+}
+
+Task<std::optional<PaceAdjustResult>> Game::adaptRouteForPaceForMap(PaceAdjustRequest req) {
+  wantNet();
+  const RouteGraph* g = routeGraphNow();
+  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    g = &*routeGraph;
+  }
+  if (!g) co_return std::nullopt;
+
+  if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
+    req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
+    markKnownDrivenEdges(*g, req.knownEdges);
+  }
+  if (!req.farGround && far && far->data) req.farGround = &*far->data;
+  const BigMapHost::Tramways* trams = tramways();
+  const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
+  co_return co_await adaptRouteToTimeBudget(
+      *g, app.world, netPtr, trams ? &trams->tracks : nullptr, std::move(req));
+}
+
+void Game::refreshGpsRouteProfile(const std::vector<double>& routeLine, const std::string& transport, double plannedDurationSec) {
+  if (!gpsNav) return;
+  const RouteGraph* g = routeGraphNow();
+  const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
+  const PlannerSettings pcfg = loadPlannerSettings();
+  std::vector<RouteSegmentProfile> prof = buildRouteSegmentProfile(
+      routeLine, g, app.world, fg, transport, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh);
+  gpsNav->setRouteProfile(std::move(prof), plannedDurationSec);
 }
 
 void Game::startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self) {

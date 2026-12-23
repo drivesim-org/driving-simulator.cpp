@@ -427,14 +427,26 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
   };
   if (v.scale <= 0 || v.width <= 0 || v.height <= 0) return {};
   cache.beginFrame();
-  // the view in the world frame, and in UTM metres
-  const double minX = v.cx - v.width / 2 / v.scale, maxX = v.cx + v.width / 2 / v.scale;
-  const double minZ = v.cz - v.height / 2 / v.scale, maxZ = v.cz + v.height / 2 / v.scale;
+  // the view in the world frame, and in UTM metres (expanded when rotated / tilted in 2.5D navigator mode)
+  const double ay = v.height * std::clamp(v.anchorYRatio, 0.25, 0.85);
+  const bool tilted = (std::abs(v.rotRad) > 1e-4) || (std::abs(v.anchorYRatio - 0.5) > 1e-4);
+  const double halfW = tilted ? (std::hypot(v.width, v.height) * 0.64) : (v.width * 0.5);
+  const double halfH = tilted ? (std::hypot(v.width, v.height) * 0.64) : (v.height * 0.5);
+  const double minX = v.cx - halfW / v.scale, maxX = v.cx + halfW / v.scale;
+  const double minZ = v.cz - halfH / v.scale, maxZ = v.cz + halfH / v.scale;
   const double e0 = minX + v.originE, e1 = maxX + v.originE;
   const double n0 = v.originN - maxZ, n1 = v.originN - minZ;
-  // screen (CSS pixels) of a UTM point
+  const double cosR = std::cos(-v.rotRad);
+  const double sinR = std::sin(-v.rotRad);
+  // screen (CSS pixels) of a UTM point (unrotated for orthophoto canvas transform, rotated for Sentinel affine map)
   const auto sx = [&](double e) { return v.width / 2 + (e - v.originE - v.cx) * v.scale; };
   const auto sy = [&](double n) { return v.height / 2 + (v.originN - n - v.cz) * v.scale; };
+  const auto screenPt = [&](double e, double n) -> std::array<double, 2> {
+    const double dx = (e - v.originE - v.cx) * v.scale;
+    const double dz = (v.originN - n - v.cz) * v.scale;
+    if (!tilted) return {v.width * 0.5 + dx, v.height * 0.5 + dz};
+    return {v.width * 0.5 + dx * cosR - dz * sinR, ay + dx * sinR + dz * cosR};
+  };
   g.save();
 
   // Sentinel-2 everywhere: the view's box of latitudes and longitudes (its edges are curved in UTM: their middles too)
@@ -485,7 +497,7 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
             const auto at = [&](double fx, double fy) {
               const auto ll = s2TileLatLon(z, t.col + fx, t.row + fy);
               const auto [e, n] = latLonToUtm32(ll[0], ll[1]);
-              return std::array<double, 2>{sx(e), sy(n)};
+              return screenPt(e, n);
             };
             const auto p00 = at(i * step, j * step), p10 = at((i + 1) * step, j * step), p01 = at(i * step, (j + 1) * step);
             g.setTransform(v.dpr * (p10[0] - p00[0]), v.dpr * (p10[1] - p00[1]), v.dpr * (p01[0] - p00[0]), v.dpr * (p01[1] - p00[1]), v.dpr * p00[0], v.dpr * p00[1]);
@@ -500,6 +512,11 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
 
   // the states' orthophotos over it, fading in as the map zooms in
   g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+  if (tilted) {
+    g.translate(v.width * 0.5, ay);
+    if (std::abs(v.rotRad) > 1e-4) g.rotate(-v.rotRad);
+    g.translate(-v.width * 0.5, -v.height * 0.5);
+  }
   if (alpha > 0) {
     g.globalAlpha(alpha);
     const int levels[2] = {level + 3 <= AERIAL_MAX_LEVEL ? level + 3 : AERIAL_MAX_LEVEL, level};

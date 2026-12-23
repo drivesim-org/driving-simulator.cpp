@@ -26,6 +26,8 @@ void BigMap::drawAerialLayer(const Ctx2D& g, double W, double H, double dpr) {
   v.dpr = dpr;
   v.originE = m.originE;
   v.originN = m.originN;
+  v.rotRad = activeMapRotationRad();
+  v.anchorYRatio = activeAnchorYRatio();
   const std::vector<std::string> credits = drawAerial(g, *photos, v);
   aerialCredit.clear();
   for (const std::string& c : credits) aerialCredit += (aerialCredit.empty() ? "" : " · ") + c;

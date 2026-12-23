@@ -111,6 +111,161 @@ double RealWorldNavigator::bearingDeg(double lat1, double lon1, double lat2, dou
   return deg;
 }
 
+// --- 3.0.6: Live Calibrated RiderPaceProfile ---------------------------------
+
+namespace {
+
+double maxSpeedKmhForTransport(const std::string& transport) {
+  if (transport == "foot") return 14.0;
+  if (transport == "bicycle") return 60.0;
+  if (transport == "ebike") return 68.0;
+  return 160.0;
+}
+
+double minSpeedKmhForTransport(const std::string& transport) {
+  if (transport == "foot") return 1.8;
+  if (transport == "bicycle" || transport == "ebike") return 4.0;
+  return 8.0;
+}
+
+double roadBucketPriorMult(const std::string& transport, int bucket) {
+  if (bucket == 0) {
+    if (transport == "foot") return 1.03;
+    if (transport == "bicycle") return 1.08;
+    if (transport == "ebike") return 1.06;
+    return 1.12;
+  }
+  if (bucket == 2) {
+    if (transport == "foot") return 0.88;
+    if (transport == "bicycle") return 0.76;
+    if (transport == "ebike") return 0.80;
+    return 0.65;
+  }
+  return 1.0;
+}
+
+}  // namespace
+
+RiderPaceProfile RiderPaceProfile::makeDefault(const std::string& transport, double cruiseKmh) {
+  RiderPaceProfile p;
+  p.transport = transport.empty() ? "car" : transport;
+  const double nom = (cruiseKmh >= 2.0) ? cruiseKmh : (transportSpeedMs(p.transport) * 3.6);
+  p.nominalFlatKmh = nom;
+  p.observedFlatKmh = nom;
+  p.overallMovingKmh = nom;
+  if (p.transport == "foot") {
+    p.climbSlowdownPerPct = 0.080;
+    p.downhillBoostPerPct = 0.020;
+  } else if (p.transport == "bicycle") {
+    p.climbSlowdownPerPct = 0.110;
+    p.downhillBoostPerPct = 0.065;
+  } else if (p.transport == "ebike") {
+    p.climbSlowdownPerPct = 0.065;
+    p.downhillBoostPerPct = 0.045;
+  } else {
+    p.climbSlowdownPerPct = 0.015;
+    p.downhillBoostPerPct = 0.005;
+  }
+  p.observedFastRoadKmh = nom * roadBucketPriorMult(p.transport, 0);
+  p.observedRoughRoadKmh = nom * roadBucketPriorMult(p.transport, 2);
+  p.observedUphillKmh = nom / (1.0 + p.climbSlowdownPerPct * 5.0);
+  p.observedDownhillKmh = nom * (1.0 + p.downhillBoostPerPct * 4.0);
+  return p;
+}
+
+void RiderPaceProfile::observe(double stepM, double dtSec, double grade, int roadBucket) {
+  if (!std::isfinite(stepM) || !std::isfinite(dtSec) || stepM < 2.0 || dtSec < 0.25) return;
+  const double maxKmh = maxSpeedKmhForTransport(transport);
+  const double minKmh = minSpeedKmhForTransport(transport);
+  const double rawKmh = (stepM / dtSec) * 3.6;
+  if (!std::isfinite(rawKmh) || rawKmh < 1.2 || rawKmh > maxKmh * 1.35) return;
+  const double instKmh = std::clamp(rawKmh, minKmh, maxKmh);
+
+  const double wAll = std::clamp(stepM / (totalSamplesM + 180.0), 0.02, 0.24);
+  overallMovingKmh = overallMovingKmh * (1.0 - wAll) + instKmh * wAll;
+  totalSamplesM += stepM;
+
+  const double gPct = std::clamp(grade * 100.0, -15.0, 20.0);
+  double estSlopeFactor = 1.0;
+  if (gPct > 0.3) {
+    estSlopeFactor = 1.0 / (1.0 + climbSlowdownPerPct * gPct);
+  } else if (gPct < -0.3) {
+    const double cap = (roadBucket == 2) ? 1.22 : (transport == "foot" ? 1.12 : 1.42);
+    estSlopeFactor = std::min(cap, 1.0 + downhillBoostPerPct * (-gPct));
+  }
+  const double flatEquivKmh = std::clamp(instKmh / std::max(0.32, estSlopeFactor), minKmh, maxKmh);
+
+  if (gPct >= 2.0) {
+    const double wu = std::clamp(stepM / (uphillSamplesM + 110.0), 0.04, 0.30);
+    observedUphillKmh = observedUphillKmh * (1.0 - wu) + instKmh * wu;
+    uphillSamplesM += stepM;
+    const double refFlat = std::max(minKmh, observedFlatKmh);
+    const double kObs = std::clamp(((refFlat / std::max(1.5, instKmh)) - 1.0) / gPct, 0.005, 0.28);
+    climbSlowdownPerPct = climbSlowdownPerPct * (1.0 - wu * 0.65) + kObs * (wu * 0.65);
+  } else if (gPct <= -2.0) {
+    const double wd = std::clamp(stepM / (downhillSamplesM + 110.0), 0.04, 0.30);
+    observedDownhillKmh = observedDownhillKmh * (1.0 - wd) + instKmh * wd;
+    downhillSamplesM += stepM;
+    const double refFlat = std::max(minKmh, observedFlatKmh);
+    const double bObs = std::clamp(((instKmh / refFlat) - 1.0) / (-gPct), 0.0, 0.14);
+    downhillBoostPerPct = downhillBoostPerPct * (1.0 - wd * 0.65) + bObs * (wd * 0.65);
+  } else {
+    const double wf = std::clamp(stepM / (flatSamplesM + 160.0), 0.03, 0.28);
+    observedFlatKmh = observedFlatKmh * (1.0 - wf) + instKmh * wf;
+    flatSamplesM += stepM;
+  }
+
+  // Also gently update flat equivalent speed even on rolling terrain when no pure flat samples exist yet
+  if (flatSamplesM < 120.0 && std::abs(gPct) >= 2.0) {
+    const double wf = std::clamp(stepM / (totalSamplesM + 260.0), 0.02, 0.14);
+    observedFlatKmh = observedFlatKmh * (1.0 - wf) + flatEquivKmh * wf;
+  }
+
+  if (roadBucket == 0) {
+    const double wr = std::clamp(stepM / (fastSamplesM + 150.0), 0.03, 0.28);
+    observedFastRoadKmh = observedFastRoadKmh * (1.0 - wr) + flatEquivKmh * wr;
+    fastSamplesM += stepM;
+  } else if (roadBucket == 2) {
+    const double wr = std::clamp(stepM / (roughSamplesM + 150.0), 0.03, 0.28);
+    observedRoughRoadKmh = observedRoughRoadKmh * (1.0 - wr) + flatEquivKmh * wr;
+    roughSamplesM += stepM;
+  }
+}
+
+double RiderPaceProfile::predictSpeedMs(double grade, int roadBucket) const {
+  const double maxKmh = maxSpeedKmhForTransport(transport);
+  const double minKmh = minSpeedKmhForTransport(transport);
+  const double flatW = totalSamplesM / (totalSamplesM + 280.0);
+  const double baseFlat = nominalFlatKmh * (1.0 - flatW) + observedFlatKmh * flatW;
+
+  double baseRoad = baseFlat;
+  if (roadBucket == 0) {
+    const double wb = fastSamplesM / (fastSamplesM + 220.0);
+    const double prior = baseFlat * roadBucketPriorMult(transport, 0);
+    baseRoad = prior * (1.0 - wb) + observedFastRoadKmh * wb;
+  } else if (roadBucket == 2) {
+    const double wb = roughSamplesM / (roughSamplesM + 220.0);
+    const double prior = baseFlat * roadBucketPriorMult(transport, 2);
+    baseRoad = prior * (1.0 - wb) + observedRoughRoadKmh * wb;
+  }
+
+  const double gPct = std::clamp(grade * 100.0, -15.0, 20.0);
+  double slopeFactor = 1.0;
+  if (gPct > 0.3) {
+    slopeFactor = 1.0 / (1.0 + climbSlowdownPerPct * gPct);
+  } else if (gPct < -0.3) {
+    const double cap = (roadBucket == 2) ? 1.22 : (transport == "foot" ? 1.12 : 1.42);
+    slopeFactor = std::min(cap, 1.0 + downhillBoostPerPct * (-gPct));
+  }
+  return std::clamp(baseRoad * slopeFactor, minKmh, maxKmh) / 3.6;
+}
+
+double RiderPaceProfile::maxRealisticFlatKmh() const {
+  const double w = totalSamplesM / (totalSamplesM + 350.0);
+  const double base = nominalFlatKmh * (1.0 - w) + observedFlatKmh * w;
+  return std::min(maxSpeedKmhForTransport(transport), std::max(base * 1.15, nominalFlatKmh * 1.10));
+}
+
 RealWorldNavigator::~RealWorldNavigator() {
   *alive_ = false;
   if (state_.active) plat::setKeepScreenOn(false);
@@ -142,6 +297,11 @@ bool RealWorldNavigator::start(
   arrivedSpoken_ = false;
   lowSpeedSec_ = 0;
   lastReturnAlertSpokenMs_ = 0;
+  lastRouteSeg_ = 0;
+  lastRouteT_ = 0.0;
+  lastSpokenPaceStatus_.clear();
+  lastPaceAlertSpokenMs_ = 0.0;
+  lastPaceAdjustTriggerMs_ = 0.0;
 
   state_ = LiveNavState{};
   state_.active = true;
@@ -153,6 +313,8 @@ bool RealWorldNavigator::start(
   state_.planId = planId;
   state_.dayIndex = dayIndex;
   state_.transport = transport.empty() ? "car" : transport;
+  pace_ = RiderPaceProfile::makeDefault(state_.transport, customCruiseKmh_);
+  state_.paceProfile = pace_;
 
   rec_ = GpsTrackRecord{};
   rec_.id = makeTrackId();
@@ -220,7 +382,10 @@ void RealWorldNavigator::applyConfig(const GpsTrackerConfig& config) {
   if (state_.active && prevWake != cfg_.keepScreenOn) {
     plat::setKeepScreenOn(cfg_.keepScreenOn);
   }
-  if (state_.active) updateTimeBudgetAlert();
+  if (state_.active) {
+    updatePaceMonitor();
+    updateTimeBudgetAlert();
+  }
   if (needRestart) {
     stopSensors();
     startSensors();
@@ -289,16 +454,184 @@ void RealWorldNavigator::setHomeTarget(bool hasHome, double homeX, double homeZ,
   hasHomeTarget_ = hasHome;
   homeX_ = homeX;
   homeZ_ = homeZ;
-  if (cruiseSpeedKmh >= 2.0) customCruiseKmh_ = cruiseSpeedKmh;
+  if (cruiseSpeedKmh >= 2.0) {
+    customCruiseKmh_ = cruiseSpeedKmh;
+    if (pace_.totalSamplesM < 1.0) {
+      pace_ = RiderPaceProfile::makeDefault(state_.transport.empty() ? "ebike" : state_.transport, customCruiseKmh_);
+      state_.paceProfile = pace_;
+    } else {
+      pace_.nominalFlatKmh = cruiseSpeedKmh;
+    }
+  }
   state_.hasHomeTarget = hasHome;
-  if (state_.active) updateTimeBudgetAlert();
+  if (state_.active) {
+    updatePaceMonitor();
+    updateTimeBudgetAlert();
+  }
 }
 
 void RealWorldNavigator::setTripTimeBudget(double budgetSec, double bufferSec) {
   cfg_.tripTimeBudgetSec = std::max(0.0, budgetSec);
   cfg_.returnBufferSec = std::clamp(bufferSec, 60.0, 3600.0);
   state_.timeBudgetSec = cfg_.tripTimeBudgetSec;
-  if (state_.active) updateTimeBudgetAlert();
+  if (state_.active) {
+    updatePaceMonitor();
+    updateTimeBudgetAlert();
+  }
+}
+
+void RealWorldNavigator::setRouteProfile(std::vector<RouteSegmentProfile> profile, double plannedDurationSec) {
+  routeProfile_ = std::move(profile);
+  if (plannedDurationSec > 0.0) plannedRouteSec_ = plannedDurationSec;
+  if (state_.active) updatePaceMonitor();
+}
+
+void RealWorldNavigator::setPlannedDuration(double plannedDurationSec) {
+  plannedRouteSec_ = std::max(0.0, plannedDurationSec);
+  if (state_.active) updatePaceMonitor();
+}
+
+void RealWorldNavigator::notePaceRouteAdjusted(double savedSec) {
+  state_.paceAdjustCount++;
+  lastPaceAdjustTriggerMs_ = plat::dateMs();
+  lastSpokenPaceStatus_ = "on_track";
+  lastPaceAlertSpokenMs_ = lastPaceAdjustTriggerMs_;
+  if (cfg_.paceAlerts && cfg_.voiceGuidance && cb_.onSpeak && savedSec >= 30.0) {
+    cb_.onSpeak("pace_adjusted", savedSec);
+  }
+  if (state_.active) {
+    updatePaceMonitor();
+    if (cb_.onUpdate) cb_.onUpdate(state_);
+  }
+}
+
+void RealWorldNavigator::updatePaceMonitor() {
+  const double targetSec = (cfg_.tripTimeBudgetSec > 60.0)
+                               ? cfg_.tripTimeBudgetSec
+                               : (plannedRouteSec_ > 60.0 ? plannedRouteSec_ : 0.0);
+  const size_t n = routeLine_.size() / 2;
+  if (!state_.active || targetSec <= 60.0 || n < 2 || routeCumDist_.size() != n || state_.routeTotalM < 100.0) {
+    state_.paceActive = false;
+    state_.paceStatus = "none";
+    state_.paceTargetSec = 0.0;
+    state_.paceDeltaSec = 0.0;
+    state_.projectedTotalSec = 0.0;
+    state_.remainClimbM = 0.0;
+    state_.remainDescentM = 0.0;
+    state_.requiredKmh = 0.0;
+    state_.expectedPaceKmh = 0.0;
+    state_.paceAdjustRecommended = false;
+    state_.paceProfile = pace_;
+    return;
+  }
+
+  const size_t segCount = n - 1;
+  const bool hasProf = (routeProfile_.size() == segCount);
+  const size_t startSeg = std::min(lastRouteSeg_, segCount - 1);
+  const double startT = state_.hasFix ? std::clamp(lastRouteT_, 0.0, 1.0) : 0.0;
+
+  double remainSec = 0.0;
+  double remainDistM = 0.0;
+  double remainClimb = 0.0;
+  double remainDescent = 0.0;
+
+  for (size_t i = startSeg; i < segCount; ++i) {
+    const double fullLen = routeCumDist_[i + 1] - routeCumDist_[i];
+    const double segLen = (i == startSeg) ? fullLen * (1.0 - startT) : fullLen;
+    if (segLen <= 0.1) continue;
+    const double grade = hasProf ? routeProfile_[i].grade : 0.0;
+    const int bucket = hasProf ? routeProfile_[i].roadBucket : 1;
+    double vMs = pace_.predictSpeedMs(grade, bucket);
+    if (hasProf && routeProfile_[i].nominalSpeedMs > 0.5 && pace_.totalSamplesM < 120.0) {
+      const double wObs = pace_.totalSamplesM / 120.0;
+      vMs = routeProfile_[i].nominalSpeedMs * (1.0 - wObs) + vMs * wObs;
+    }
+    remainDistM += segLen;
+    remainSec += segLen / std::max(0.5, vMs);
+    const double dh = grade * segLen;
+    if (dh > 0.0) remainClimb += dh;
+    else remainDescent += (-dh);
+  }
+
+  // Account for realistic intersection/stop cadence overhead (~5% for bikes/vehicles, 2% on foot)
+  const double cadenceMult = (state_.transport == "foot") ? 1.02 : 1.05;
+  remainSec *= cadenceMult;
+
+  // If an explicit full-outing budget is set and the active route does not end near Home, include return-home tail
+  if (cfg_.tripTimeBudgetSec > 60.0 && hasHomeTarget_ && routeLine_.size() >= 4) {
+    const double endX = routeLine_[routeLine_.size() - 2];
+    const double endZ = routeLine_.back();
+    const double endToHomeM = std::hypot(endX - homeX_, endZ - homeZ_);
+    if (endToHomeM > 250.0) {
+      const double tailRoadM = endToHomeM * 1.25;
+      remainSec += (tailRoadM / std::max(0.5, pace_.predictSpeedMs(0.0, 1))) * cadenceMult;
+    }
+  }
+
+  state_.paceActive = true;
+  state_.paceTargetSec = targetSec;
+  state_.remainClimbM = remainClimb;
+  state_.remainDescentM = remainDescent;
+  if (remainSec > 0.5) state_.etaSec = remainSec;
+  state_.projectedTotalSec = state_.elapsedSec + remainSec;
+  state_.paceDeltaSec = targetSec - state_.projectedTotalSec;
+
+  const double budgetLeftSec = std::max(1.0, targetSec - state_.elapsedSec);
+  state_.requiredKmh = (remainDistM * 0.001) / (budgetLeftSec / 3600.0);
+  state_.expectedPaceKmh = (remainSec > 1.0) ? ((remainDistM * 0.001) / (remainSec / 3600.0)) : pace_.observedFlatKmh;
+  state_.observedAvgKmh = (state_.movingSec > 5.0 && state_.distanceDoneM > 10.0)
+                              ? ((state_.distanceDoneM * 0.001) / (state_.movingSec / 3600.0))
+                              : pace_.overallMovingKmh;
+  state_.paceProfile = pace_;
+
+  const double behindThreshSec = std::clamp(cfg_.paceBehindThresholdMin, 2.0, 20.0) * 60.0;
+  const double behindSec = -state_.paceDeltaSec;
+  const bool cannotCatchUp =
+      (behindSec >= behindThreshSec) &&
+      (state_.requiredKmh > std::max(state_.expectedPaceKmh * 1.15, pace_.maxRealisticFlatKmh()) ||
+       behindSec >= std::max(behindThreshSec * 1.5, 420.0) ||
+       state_.projectedTotalSec > targetSec * 1.08);
+
+  if (cannotCatchUp) {
+    state_.paceStatus = "unreachable";
+    state_.paceAdjustRecommended = true;
+  } else if (behindSec >= behindThreshSec) {
+    state_.paceStatus = "behind";
+    state_.paceAdjustRecommended = false;
+  } else if (state_.paceDeltaSec >= behindThreshSec) {
+    state_.paceStatus = "ahead";
+    state_.paceAdjustRecommended = false;
+  } else {
+    state_.paceStatus = "on_track";
+    state_.paceAdjustRecommended = false;
+  }
+
+  const bool enoughProgress = (state_.distanceDoneM >= 200.0 || state_.elapsedSec >= 60.0);
+  const double nowMs = plat::dateMs();
+  if (cfg_.paceAlerts && cfg_.voiceGuidance && cb_.onSpeak && state_.hasFix && enoughProgress &&
+      state_.paceStatus != "on_track" && state_.paceStatus != "none") {
+    const bool escalated = (state_.paceStatus == "unreachable" && lastSpokenPaceStatus_ != "unreachable");
+    const bool statusChanged = (state_.paceStatus != lastSpokenPaceStatus_);
+    const double cooldownMs = escalated ? 0.0 : (statusChanged ? 45000.0 : 240000.0);
+    if (lastPaceAlertSpokenMs_ <= 0.0 || (nowMs - lastPaceAlertSpokenMs_) >= cooldownMs) {
+      lastPaceAlertSpokenMs_ = nowMs;
+      lastSpokenPaceStatus_ = state_.paceStatus;
+      if (state_.paceStatus == "unreachable") cb_.onSpeak("pace_unreachable", std::abs(state_.paceDeltaSec));
+      else if (state_.paceStatus == "behind") cb_.onSpeak("pace_behind", std::abs(state_.paceDeltaSec));
+      else if (state_.paceStatus == "ahead") cb_.onSpeak("pace_ahead", std::abs(state_.paceDeltaSec));
+    }
+  } else if (state_.paceStatus == "on_track") {
+    lastSpokenPaceStatus_ = "on_track";
+  }
+
+  // Trigger smart terrain-aware route adaptation when catching up is no longer realistic
+  if (cfg_.autoPaceAdjust && cb_.onPaceAutoAdjust && state_.paceStatus == "unreachable" &&
+      state_.hasFix && remainDistM > 400.0 && (state_.distanceDoneM >= 250.0 || state_.elapsedSec >= 90.0)) {
+    if (lastPaceAdjustTriggerMs_ <= 0.0 || (nowMs - lastPaceAdjustTriggerMs_) >= 180000.0) {
+      lastPaceAdjustTriggerMs_ = nowMs;
+      cb_.onPaceAutoAdjust(state_);
+    }
+  }
 }
 
 void RealWorldNavigator::updateTimeBudgetAlert() {
@@ -310,10 +643,12 @@ void RealWorldNavigator::updateTimeBudgetAlert() {
     state_.timeBudgetLeftSec = 0.0;
   }
   if (hasHomeTarget_ && state_.hasFix) {
-    // Real road network detour factor (~1.28x straight-line) + 0.90 junction cadence factor
+    // Real road network detour factor (~1.28x straight-line) using calibrated rider pace
     const double straightM = std::hypot(state_.x - homeX_, state_.z - homeZ_);
     state_.homeDistEstM = straightM * 1.28;
-    const double nomSpeed = (customCruiseKmh_ >= 2.0) ? (customCruiseKmh_ / 3.6) : transportSpeedMs(state_.transport);
+    const double nomSpeed = (pace_.totalSamplesM >= 250.0)
+                                ? pace_.predictSpeedMs(0.0, 1)
+                                : ((customCruiseKmh_ >= 2.0) ? (customCruiseKmh_ / 3.6) : transportSpeedMs(state_.transport));
     const double effReturnSpeed = std::max(1.0, nomSpeed * 0.90);
     state_.etaHomeSec = state_.homeDistEstM / effReturnSpeed;
   } else {
@@ -387,10 +722,14 @@ void RealWorldNavigator::updateActiveRoute(const std::vector<double>& routeLine,
     }
   }
   state_.routeTotalM = total;
+  routeProfile_.clear();
+  lastRouteSeg_ = 0;
+  lastRouteT_ = 0.0;
   lastSpokenDistBucket_ = -1;
   lastSpokenTurn_.clear();
   arrivedSpoken_ = false;
   if (state_.hasFix) updateGuidance();
+  updatePaceMonitor();
 }
 
 void RealWorldNavigator::startSensors() {
@@ -503,6 +842,7 @@ void RealWorldNavigator::step(double dt) {
   uiNotifyAccum_ += cdt;
   if (uiNotifyAccum_ >= 0.25) {
     uiNotifyAccum_ = 0;
+    updatePaceMonitor();
     if (cb_.onUpdate) cb_.onUpdate(state_);
   }
 }
@@ -524,6 +864,9 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
 
   // Compute step displacement & derived speed/heading when hardware does not provide them
   double stepM = 0;
+  double stepDtSec = 0;
+  double stepEleDeltaM = 0;
+  bool hasStepEle = false;
   double speedMs = c.hasSpeed ? std::max(0.0, c.speed) : 0.0;
   double headingDeg = c.hasHeading ? c.heading : state_.headingDeg;
   bool hasHeading = c.hasHeading || state_.hasHeading;
@@ -532,6 +875,11 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
     const GpxTrackPoint& prev = rec_.points.back();
     stepM = haversineM(prev.lat, prev.lon, c.latitude, c.longitude);
     const double dtSec = (nowMs > prev.timeMs) ? (nowMs - prev.timeMs) * 0.001 : 0.0;
+    stepDtSec = dtSec;
+    if (c.hasAltitude && prev.hasEle && std::isfinite(c.altitude) && std::isfinite(prev.ele)) {
+      stepEleDeltaM = c.altitude - prev.ele;
+      hasStepEle = true;
+    }
     if (!c.hasSpeed && dtSec > 0.05 && stepM < 250.0) {
       speedMs = stepM / dtSec;
     }
@@ -628,6 +976,18 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   state_.gpsPointsLogged = static_cast<int>(rec_.points.size());
 
   updateGuidance();
+  if (stepM >= 2.0 && stepDtSec >= 0.25 && !state_.autoPaused) {
+    double obsGrade = 0.0;
+    int obsBucket = 1;
+    if (!state_.offRoute && lastRouteSeg_ < routeProfile_.size()) {
+      obsGrade = routeProfile_[lastRouteSeg_].grade;
+      obsBucket = routeProfile_[lastRouteSeg_].roadBucket;
+    } else if (hasStepEle && stepM >= 6.0) {
+      obsGrade = std::clamp(stepEleDeltaM / stepM, -0.25, 0.25);
+    }
+    pace_.observe(stepM, stepDtSec, obsGrade, obsBucket);
+  }
+  updatePaceMonitor();
   updateTimeBudgetAlert();
   if (cb_.onUpdate) cb_.onUpdate(state_);
 }
@@ -682,6 +1042,11 @@ void RealWorldNavigator::updateGuidance() {
     state_.nextTurnKind = "none";
     state_.nextTurnArrow = "↑";
     state_.nextTurnDistM = 0;
+    state_.currentRoadName.clear();
+    state_.currentSpeedLimitKmh = 0;
+    state_.nextTurnRoadName.clear();
+    state_.thenTurnKind = "none";
+    state_.thenTurnArrow.clear();
     return;
   }
 
@@ -708,6 +1073,9 @@ void RealWorldNavigator::updateGuidance() {
     }
   }
 
+  lastRouteSeg_ = bestSeg;
+  lastRouteT_ = bestT;
+
   const double segLen = routeCumDist_[bestSeg + 1] - routeCumDist_[bestSeg];
   const double alongM = routeCumDist_[bestSeg] + bestT * segLen;
   const double totalM = routeCumDist_.back();
@@ -724,9 +1092,29 @@ void RealWorldNavigator::updateGuidance() {
   const double effSpeed = (state_.speedMs > 0.7) ? state_.speedMs : transportSpeedMs(state_.transport);
   state_.etaSec = leftM / std::max(0.5, effSpeed);
 
-  // Scan ahead for next turn bend >= 32 deg
+  // 3.0.6: Current road name & posted speed limit from per-segment route profile
+  state_.currentRoadName.clear();
+  state_.currentSpeedLimitKmh = 0.0;
+  if (bestSeg < routeProfile_.size()) {
+    state_.currentRoadName = routeProfile_[bestSeg].streetName;
+    state_.currentSpeedLimitKmh = routeProfile_[bestSeg].maxSpeedKmh;
+  }
+
+  // Scan ahead for next turn bend >= 32 deg (plus next-turn street name & immediate secondary "then" turn)
+  auto classifyTurn = [](double delta) -> std::string {
+    if (std::abs(delta) >= 145.0) return "u_turn";
+    if (delta < -105.0) return "sharp_left";
+    if (delta < -50.0) return "left";
+    if (delta < -32.0) return "slight_left";
+    if (delta > 105.0) return "sharp_right";
+    if (delta > 50.0) return "right";
+    return "slight_right";
+  };
+
   std::string turnKind = "straight";
   double turnDistM = leftM;
+  std::string nextRoadName;
+  std::string thenKind = "none";
   if (leftM <= 22.0) {
     turnKind = "arrive";
     turnDistM = leftM;
@@ -734,6 +1122,7 @@ void RealWorldNavigator::updateGuidance() {
     const double curDx = routeLine_[(bestSeg + 1) * 2] - routeLine_[bestSeg * 2];
     const double curDz = routeLine_[(bestSeg + 1) * 2 + 1] - routeLine_[bestSeg * 2 + 1];
     double prevAng = std::atan2(curDx, -curDz) * 180.0 / kPi;
+    size_t turnIdx = n;
 
     for (size_t i = bestSeg + 1; i + 1 < n; ++i) {
       const double distAhead = routeCumDist_[i] - alongM;
@@ -745,22 +1134,47 @@ void RealWorldNavigator::updateGuidance() {
       const double delta = wrapDeg180(ang - prevAng);
       if (std::abs(delta) >= 32.0 && distAhead >= 5.0) {
         turnDistM = distAhead;
-        if (std::abs(delta) >= 145.0) turnKind = "u_turn";
-        else if (delta < -105.0) turnKind = "sharp_left";
-        else if (delta < -50.0) turnKind = "left";
-        else if (delta < -32.0) turnKind = "slight_left";
-        else if (delta > 105.0) turnKind = "sharp_right";
-        else if (delta > 50.0) turnKind = "right";
-        else turnKind = "slight_right";
+        turnKind = classifyTurn(delta);
+        turnIdx = i;
+        // Find the street name entered right after the turn (look ahead up to 3 segments if short junction)
+        for (size_t k = i; k < routeProfile_.size() && k <= i + 3; ++k) {
+          if (!routeProfile_[k].streetName.empty()) {
+            nextRoadName = routeProfile_[k].streetName;
+            break;
+          }
+        }
+        // Scan up to 240 m past the first turn for an immediate follow-up turn ("then ↰")
+        double afterAng = ang;
+        for (size_t j = i + 1; j + 1 < n; ++j) {
+          const double afterDist = routeCumDist_[j] - routeCumDist_[i];
+          if (afterDist > 240.0) break;
+          const double d2x = routeLine_[(j + 1) * 2] - routeLine_[j * 2];
+          const double d2z = routeLine_[(j + 1) * 2 + 1] - routeLine_[j * 2 + 1];
+          if (d2x * d2x + d2z * d2z < 4.0) continue;
+          const double ang2 = std::atan2(d2x, -d2z) * 180.0 / kPi;
+          const double delta2 = wrapDeg180(ang2 - afterAng);
+          if (std::abs(delta2) >= 35.0 && afterDist >= 8.0) {
+            thenKind = classifyTurn(delta2);
+            break;
+          }
+          afterAng = ang2;
+        }
         break;
       }
       prevAng = ang;
+    }
+    // If straight all the way for 450 m, carry the current or next named street so banner is informative
+    if (turnIdx == n && !state_.currentRoadName.empty()) {
+      nextRoadName = state_.currentRoadName;
     }
   }
 
   state_.nextTurnKind = turnKind;
   state_.nextTurnArrow = turnArrowFor(turnKind);
   state_.nextTurnDistM = turnDistM;
+  state_.nextTurnRoadName = nextRoadName;
+  state_.thenTurnKind = thenKind;
+  state_.thenTurnArrow = (thenKind != "none") ? turnArrowFor(thenKind) : std::string();
 
   // Voice guidance trigger at clean distance milestones (150 m, 40 m, arrive)
   if (cfg_.voiceGuidance && cb_.onSpeak) {
@@ -865,7 +1279,7 @@ GpxDocument RealWorldNavigator::toGpx(const GpsTrackRecord& rec) {
   doc.name = rec.title.empty() ? "DriveSim GPS Track" : rec.title;
   char desc[160];
   std::snprintf(desc, sizeof(desc),
-                "DriveSim 3.0.5 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
+                "DriveSim 3.0.6 GPS track (%s) - %.2f km, %d GPS points, %d IMU samples",
                 rec.transport.c_str(), rec.distanceM * 0.001,
                 static_cast<int>(rec.points.size()),
                 std::max(rec.totalImuSamples, static_cast<int>(rec.imuLog.size())));
@@ -924,6 +1338,9 @@ GpsTrackerConfig loadGpsConfig() {
   cfg.keepScreenOn = jbool(j, "keepScreenOn", cfg.keepScreenOn);
   cfg.tripTimeBudgetSec = std::clamp(jnum(j, "tripTimeBudgetSec", cfg.tripTimeBudgetSec), 0.0, 86400.0);
   cfg.returnBufferSec = std::clamp(jnum(j, "returnBufferSec", cfg.returnBufferSec), 60.0, 3600.0);
+  cfg.paceAlerts = jbool(j, "paceAlerts", cfg.paceAlerts);
+  cfg.autoPaceAdjust = jbool(j, "autoPaceAdjust", cfg.autoPaceAdjust);
+  cfg.paceBehindThresholdMin = std::clamp(jnum(j, "paceBehindThresholdMin", cfg.paceBehindThresholdMin), 2.0, 20.0);
   return cfg;
 }
 
@@ -945,6 +1362,9 @@ void saveGpsConfig(const GpsTrackerConfig& cfg) {
   j.set("keepScreenOn", cfg.keepScreenOn);
   j.set("tripTimeBudgetSec", cfg.tripTimeBudgetSec);
   j.set("returnBufferSec", cfg.returnBufferSec);
+  j.set("paceAlerts", cfg.paceAlerts);
+  j.set("autoPaceAdjust", cfg.autoPaceAdjust);
+  j.set("paceBehindThresholdMin", cfg.paceBehindThresholdMin);
   plat::localStorage().setItem(GPS_CONFIG_KEY, j.stringify());
 }
 
@@ -1125,6 +1545,12 @@ std::vector<GpsTrackRecord> loadGpsTracks() {
   return out;
 }
 
+namespace {
+uint64_t gGpsTracksRev = 1;
+}  // namespace
+
+uint64_t gpsTracksRevision() { return gGpsTracksRev; }
+
 void saveGpsTrack(const GpsTrackRecord& rec) {
   std::vector<GpsTrackRecord> all = loadGpsTracks();
   auto it = std::find_if(all.begin(), all.end(), [&](const GpsTrackRecord& r) { return r.id == rec.id; });
@@ -1134,6 +1560,7 @@ void saveGpsTrack(const GpsTrackRecord& rec) {
   Json arr = Json::makeArray();
   for (const GpsTrackRecord& r : all) arr.push(gpsTrackToJson(r, false));
   plat::localStorage().setItem(GPS_TRACKS_KEY, arr.stringify());
+  ++gGpsTracksRev;
 }
 
 void deleteGpsTrack(const std::string& id) {
@@ -1142,6 +1569,7 @@ void deleteGpsTrack(const std::string& id) {
   Json arr = Json::makeArray();
   for (const GpsTrackRecord& r : all) arr.push(gpsTrackToJson(r, false));
   plat::localStorage().setItem(GPS_TRACKS_KEY, arr.stringify());
+  ++gGpsTracksRev;
 }
 
 }  // namespace fs
