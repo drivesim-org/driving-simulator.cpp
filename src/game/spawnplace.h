@@ -86,7 +86,7 @@ class Footprints {
    * arrays of numbers (a tile's sections); null, or no ring at all: the tile has none.
    */
   template <class Pts, class Counts>
-  void set(const std::string& key, const Pts* pts, const Counts* counts) {
+  void set(const std::string& key, const Pts* pts, const Counts* counts, const std::vector<float>* heights = nullptr) {
     if (!pts || !counts || counts->size() == 0) {
       tiles_.erase(key);
       return;
@@ -95,27 +95,35 @@ class Footprints {
     for (size_t i = 0; i < p.size(); i++) p[i] = static_cast<double>((*pts)[i]);
     std::vector<uint32_t> c(counts->size());
     for (size_t i = 0; i < c.size(); i++) c[i] = static_cast<uint32_t>((*counts)[i]);
-    setRings(key, std::move(p), std::move(c));
+    setRings(key, std::move(p), std::move(c), heights ? *heights : std::vector<float>{});
   }
 
   void remove(const std::string& key) { tiles_.erase(key); }
 
+  bool empty() const { return tiles_.empty(); }
+
   /** Is (x, z) inside a building? */
   bool inside(double x, double z) const;
+
+  /** 3.0.7: Visit every loaded building footprint intersecting [minX..maxX] × [minZ..maxZ] (pts = flat x,z pairs). */
+  void forEachInBox(
+      double minX, double minZ, double maxX, double maxZ,
+      const std::function<void(const double* pts, size_t count, float heightM)>& fn) const;
 
  private:
   struct TileRings {
     std::vector<double> pts;
     std::vector<uint32_t> counts;
-    /** per ring: its first number in `pts`, and its box (x0, z0, x1, z1) */
+    /** per ring: its first number in `pts`, its box (x0, z0, x1, z1), and height in metres */
     std::vector<uint32_t> start;
     std::vector<float> box;
+    std::vector<float> heights;
     /** of all rings: x0, z0, x1, z1 */
     double all[4] = {0, 0, 0, 0};
   };
   std::unordered_map<std::string, TileRings> tiles_;
 
-  void setRings(const std::string& key, std::vector<double> pts, std::vector<uint32_t> counts);
+  void setRings(const std::string& key, std::vector<double> pts, std::vector<uint32_t> counts, std::vector<float> heights = {});
 };
 
 /** The outline of a vehicle in the plan, from its model origin (as VehicleDef.outline). */

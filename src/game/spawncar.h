@@ -128,9 +128,9 @@ class SpawnCars {
 
   /** A tile of the world came or went: the loaded area, the footprints of its buildings. */
   template <class Pts, class Counts>
-  void tile(const std::string& key, const TileBox& box, const Pts* pts, const Counts* counts, bool loaded) {
+  void tile(const std::string& key, const TileBox& box, const Pts* pts, const Counts* counts, bool loaded, const std::vector<float>* heights = nullptr) {
     area.set(key, box, loaded);
-    if (loaded) footprints.set(key, pts, counts);
+    if (loaded) footprints.set(key, pts, counts, heights);
     else footprints.remove(key);
   }
 

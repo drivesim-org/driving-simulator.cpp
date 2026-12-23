@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Carte nuit",
   "navView.satellite": "Satellite",
   "navView.voiceOn": "Guidage vocal actif",
-  "navView.voiceOff": "Guidage vocal coupé"
+  "navView.voiceOff": "Guidage vocal coupé",
+  "layerBuildings": "Bâtiments",
+  "gpsNav.exactMapPin": "Point précis sur la carte par défaut (autorise hors route)",
+  "navView.navHereBtn": "Naviguer ici",
+  "home.setHereBtn": "Définir comme Domicile",
+  "news.3_0_7.intro": "Prise en charge du mode portrait sur Android, affichage des bâtiments en 2D et 2.5D sur la carte schématique et placement exact des repères par défaut en mode navigateur.",
+  "news.3_0_7.portrait": "Mode portrait et vertical sur Android : l'application suit la rotation automatique en portrait comme en paysage avec HUD, commandes tactiles, carte et navigateur 2.5D adaptés.",
+  "news.3_0_7.buildings": "Bâtiments sur la carte schématique en 2D et 2.5D : les emprises des bâtiments chargés et zones bâties s'affichent en 2D et s'extrudent en bâtiments 2.5D selon leur hauteur dans le navigateur en direct.",
+  "news.3_0_7.exactpin": "Repère exact par défaut en mode navigateur : toucher n'importe où sur la carte place le point aux coordonnées exactes (pas uniquement sur les routes), avec accès direct à Naviguer ici et Définir comme Domicile."
 }

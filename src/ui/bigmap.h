@@ -32,6 +32,7 @@
 #include "game/gpx.h"
 #include "game/gpstracker.h"
 #include "game/routeplanner.h"
+#include "game/spawnplace.h"
 #include "game/tour.h"
 #include "game/tourlog.h"
 #include "game/track.h"
@@ -48,6 +49,7 @@
 #include "ui/pathdraw.h"
 #include "ui/placesearch.h"
 #include "ui/worldlayer.h"
+#include "world/far.h"
 #include "world/mapexport.h"
 #include "world/netindex.h"
 #include "world/regions.h"
@@ -181,6 +183,10 @@ struct BigMapHost {
   std::function<void(const SpawnJson& spot, double height)> teleportAir = nullptr;
   /** ? the area of the world in memory, where a car may be put down: the line round it (x1, z1, x2, z2 per side) – null: not shown */
   std::function<const std::vector<float>*()> loadedArea = nullptr;
+  /** ? 3.0.7: loaded tile building footprints & heights for 2D/2.5D schematic map rendering */
+  std::function<const Footprints*()> buildings = nullptr;
+  /** ? 3.0.7: coarse FarGround urban density grid for built-up area shading outside loaded tiles */
+  std::function<const FarGround*()> farGround = nullptr;
   /** ? may a car be put down at (x, z) now ('ok'; 'outside': not on the loaded area; 'no': not now) – and put it there (game/spawncar.ts) */
   std::function<std::string(double x, double z)> canSpawnCar = nullptr;
   std::function<void(double x, double z)> spawnCar = nullptr;
@@ -406,6 +412,7 @@ class BigMap {
   void showRemote(const BigMapHost::RemotePlayer& p);
   std::string selectedRemote;
   void draw();
+  void drawBuildings(const Ctx2D& g, double W, double H, double s, double minX, double minZ, double maxX, double maxZ, bool aerial, bool pass25d);
   void drawScale(double W, double s, bool aerial);
 
   // 2.0: the aerial layer for all of Germany and beyond (ui/bigmap_aerial.cpp, reality/aerial.h) --
@@ -605,6 +612,8 @@ class BigMap {
   dom::El openNavTopBtn;
 
   bool nav25dActive() const;
+  bool isNavigatorOrPlanContext() const;
+  Task<void> navigateToSpot(SpawnJson target);
   double activeMapRotationRad() const;
   double activeAnchorYRatio() const;
   std::pair<double, double> worldToScreen(double wx, double wz, double W, double H) const;

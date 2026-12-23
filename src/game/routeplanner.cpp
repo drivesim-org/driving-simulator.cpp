@@ -2307,6 +2307,16 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   dp.title = !req.home.name.empty() ? req.home.name : "Home";
   dp.ways = chosen->ways;
   dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, startW, chosen->ways);
+  // 3.0.7: Anchor polyline endpoints to exact off-road start/goal pins when they sit off the road centreline.
+  if (dp.line.size() >= 4) {
+    if (std::hypot(dp.line[0] - req.from.x, dp.line[1] - req.from.z) > 3.0) {
+      dp.line.insert(dp.line.begin(), {req.from.x, req.from.z});
+    }
+    if (std::hypot(dp.line[dp.line.size() - 2] - req.home.x, dp.line.back() - req.home.z) > 3.0) {
+      dp.line.push_back(req.home.x);
+      dp.line.push_back(req.home.z);
+    }
+  }
   dp.metres = chosen->metres;
   dp.fresh = chosen->fresh;
   dp.again = chosen->again;
@@ -2610,6 +2620,15 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
   dp.title = !req.goal.name.empty() ? req.goal.name : "Adapted Route";
   dp.ways = chosen.ways;
   dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, startW, chosen.ways);
+  if (dp.line.size() >= 4) {
+    if (std::hypot(dp.line[0] - req.from.x, dp.line[1] - req.from.z) > 3.0) {
+      dp.line.insert(dp.line.begin(), {req.from.x, req.from.z});
+    }
+    if (std::hypot(dp.line[dp.line.size() - 2] - req.goal.x, dp.line.back() - req.goal.z) > 3.0) {
+      dp.line.push_back(req.goal.x);
+      dp.line.push_back(req.goal.z);
+    }
+  }
   dp.metres = chosen.metres;
   dp.fresh = chosen.fresh;
   dp.again = chosen.again;
@@ -3089,6 +3108,7 @@ PlannerSettings loadPlannerSettings() {
       if (!ar.name.empty() || ar.edgeId >= 0) s.avoidRoads.push_back(std::move(ar));
     }
   }
+  s.exactMapPin = jBool(o, "exactMapPin", s.exactMapPin);
   return s;
 }
 
@@ -3146,6 +3166,7 @@ void savePlannerSettings(const PlannerSettings& s) {
     arArr.push(std::move(rj));
   }
   o.set("avoidRoads", std::move(arArr));
+  o.set("exactMapPin", s.exactMapPin);
   plat::localStorage().setItem(PLANNER_SETTINGS_KEY, o.stringify());
 }
 

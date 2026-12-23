@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Nocna mapa",
   "navView.satellite": "Satelita",
   "navView.voiceOn": "Głos włączony",
-  "navView.voiceOff": "Głos wyciszony"
+  "navView.voiceOff": "Głos wyciszony",
+  "layerBuildings": "Budynki",
+  "gpsNav.exactMapPin": "Domyślnie dokładna pinezka na mapie (także poza drogami)",
+  "navView.navHereBtn": "Nawiguj tutaj",
+  "home.setHereBtn": "Ustaw jako Dom",
+  "news.3_0_7.intro": "Obsługa trybu pionowego na Androidzie, rysowanie budynków na mapie schematycznej w 2D i 2.5D oraz domyślne dokładne stawianie punktu w trybie nawigacji.",
+  "news.3_0_7.portrait": "Obsługa trybu pionowego w aplikacji Android: aplikacja obsługuje automatyczny obrót ekranu w pionie i poziomie z responsywnym HUD, sterowaniem dotykowym i układem nawigatora 2.5D.",
+  "news.3_0_7.buildings": "Budynki na mapie schematycznej w 2D i 2.5D: obrysy wczytanych budynków i tereny zabudowane są widoczne na mapie 2D, a w nawigatorze na żywo wyrastają jako budynki 2.5D zależnie od wysokości.",
+  "news.3_0_7.exactpin": "Dokładne stawianie punktu w trybie nawigacji: dotknięcie dowolnego miejsca na mapie domyślnie stawia pinezkę dokładnie w tym punkcie (nie tylko na drogach), z szybkim Nawiguj tutaj i Ustaw jako Dom."
 }

@@ -432,7 +432,7 @@ int main() {
       if (vertBtnBack) vertBtnBack.click();
       settle();
       check(!shell.hasClass("bm-portrait"), "clicking vertical mode button again restores normal layout");
-      check(plat::native::lastRequestedOrientation() == "landscape", "turning off vertical mode restores landscape orientation");
+      check(plat::native::lastRequestedOrientation() == "auto", "turning off vertical mode restores free auto orientation");
 
       // 2b. Optional transparent panel background toggle
       El alphaBtn = dom::body().querySelector(".bm-plan .bm-head .bm-alpha-btn");
@@ -742,6 +742,196 @@ int main() {
                 "Saved tab exposes Import GPX as driven track and JSON backup export/restore buttons");
         }
         durMap.close();
+      }
+      // 6. 3.0.7: Portrait viewport, 2D & 2.5D schematic map buildings, and exact map pin placement by default in Navigator mode
+      {
+        Footprints fp;
+        const std::vector<float> bPts = {
+            // Building 1: 40x30 m block near (120, 120)
+            100.0f, 105.0f, 140.0f, 105.0f, 140.0f, 135.0f, 100.0f, 135.0f,
+            // Building 2: 35x35 m tower near (180, 180)
+            162.0f, 162.0f, 198.0f, 162.0f, 198.0f, 198.0f, 162.0f, 198.0f,
+        };
+        const std::vector<uint16_t> bCnt = {4, 4};
+        const std::vector<float> bHeights = {12.0f, 26.0f};
+        fp.set("tile_0_0", &bPts, &bCnt, &bHeights);
+
+        FarGround fg;
+        fg.minX = 0;
+        fg.minZ = 0;
+        fg.cell = 100;
+        fg.w = 5;
+        fg.h = 5;
+        fg.heights.assign(25, 0);
+        fg.cover.assign(25, 0);
+        fg.buildings = std::vector<uint8_t>(25, 20);
+
+        LiveNavState navSt;
+        navSt.active = true;
+        navSt.hasFix = true;
+        navSt.hasHeading = true;
+        navSt.x = carX;
+        navSt.z = carZ;
+        navSt.headingDeg = 0.0;
+        std::vector<double> activeNavLine = {carX, carZ, 300.0, 150.0};
+        std::vector<double> startedNavLine;
+        SpawnJson routedGoal;
+        bool navStarted = false;
+
+        BigMapHost h307 = host;
+        h307.buildings = [&] { return &fp; };
+        h307.farGround = [&] { return &fg; };
+        h307.gpsNavState = [&] { return navSt; };
+        h307.gpsActiveRouteLine = [&] { return activeNavLine; };
+        h307.planHomeRoute = [&](HomeRouteRequest req) -> Task<std::optional<HomeRouteResult>> {
+          routedGoal = req.home;
+          HomeRouteResult r;
+          r.route.line = {req.from.x, req.from.z, req.home.x, req.home.z};
+          r.route.metres = std::hypot(req.home.x - req.from.x, req.home.z - req.from.z);
+          r.route.estSeconds = 60.0;
+          co_return r;
+        };
+        h307.updateGpsNavRoute = [&](const std::vector<double>& line, const std::string&, int) {
+          activeNavLine = line;
+          startedNavLine = line;
+          navStarted = true;
+        };
+        h307.startGpsNav = [&](const std::vector<double>& line, const std::string&, const std::string&, const std::string&, int) {
+          activeNavLine = line;
+          startedNavLine = line;
+          navStarted = true;
+          return true;
+        };
+
+        // Ensure default building layer is enabled & exactMapPin is enabled
+        LayerFlags lf = loadLayers();
+        lf.buildings = true;
+        saveLayers(lf);
+        PlannerSettings p307 = loadPlannerSettings();
+        p307.exactMapPin = true;
+        p307.home.hasHome = false;
+        savePlannerSettings(p307);
+
+        BigMap m307(h307);
+        m307.open(dom::body());
+        El c6 = dom::body().querySelector(".bigmap canvas");
+        // Test portrait viewport dimensions (typical Android phone portrait 390x844)
+        const double PW = 390.0, PH = 844.0;
+        dom::native::setRect(c6, {0, 0, PW, PH});
+        settle();
+        // Zoom in so 2D buildings render prominently
+        dom::native::key("Equal", "=");
+        dom::native::key("Equal", "=");
+        settle();
+        const auto pic2dWithBldg = picture(c6);
+
+        // Toggle Buildings layer off via layers panel and confirm visible pixel change in 2D
+        El layBtn = dom::native::find(dom::body().querySelector(".bigmap"), tr("mapLayers", "de"), "button");
+        if (layBtn) layBtn.click();
+        settle();
+        El bldgToggle;
+        for (const El& lbl : dom::body().querySelectorAll(".bigmap .bm-layers label")) {
+          if (dom::native::text(lbl).find(tr("layerBuildings", "de")) != std::string::npos) {
+            bldgToggle = lbl.querySelector("input");
+            break;
+          }
+        }
+        check(static_cast<bool>(bldgToggle) && bldgToggle.checked(), "Layers menu exposes Buildings toggle enabled by default");
+        if (bldgToggle) {
+          bldgToggle.checked(false);
+          dom::Event ch;
+          ch.type = "change";
+          dom::native::dispatch(bldgToggle, ch);
+        }
+        settle();
+        const auto pic2dNoBldg = picture(c6);
+        check(pic2dWithBldg.px != pic2dNoBldg.px, "2D schematic map visibly renders building footprints when Buildings layer is enabled");
+        if (bldgToggle) {
+          bldgToggle.checked(true);
+          dom::Event ch;
+          ch.type = "change";
+          dom::native::dispatch(bldgToggle, ch);
+        }
+        settle();
+
+        // Enter Live Navigator 2.5D mode and verify 2.5D extruded buildings render visibly
+        El openNav = dom::body().querySelector(".bigmap .bm-open-nav-btn");
+        if (openNav) openNav.click();
+        settle();
+        El root307 = dom::body().querySelector(".bigmap");
+        check(root307 && root307.hasClass("bm-nav-mode") && root307.hasClass("bm-nav-25d"),
+              "3.0.7 portrait Live Navigator enters 2.5D mode cleanly");
+        const auto pic25dWithBldg = picture(c6);
+        lf = loadLayers();
+        lf.buildings = false;
+        saveLayers(lf);
+        // Reopen with buildings off to compare 2.5D pixels cleanly
+        m307.close();
+        BigMap m307NoBldg(h307);
+        m307NoBldg.open(dom::body());
+        El c7 = dom::body().querySelector(".bigmap canvas");
+        dom::native::setRect(c7, {0, 0, PW, PH});
+        settle();
+        dom::native::key("Equal", "=");
+        dom::native::key("Equal", "=");
+        settle();
+        El openNav2 = dom::body().querySelector(".bigmap .bm-open-nav-btn");
+        if (openNav2) openNav2.click();
+        settle();
+        const auto pic25dNoBldg = picture(c7);
+        check(pic25dWithBldg.px != pic25dNoBldg.px, "2.5D Live Navigator visibly renders extruded buildings when enabled");
+        m307NoBldg.close();
+
+        // Re-enable buildings layer & test exact off-road map pin placement in Navigator mode
+        lf.buildings = true;
+        saveLayers(lf);
+        BigMap mPin(h307);
+        mPin.open(dom::body());
+        El c8 = dom::body().querySelector(".bigmap canvas");
+        dom::native::setRect(c8, {0, 0, W, H});
+        settle();
+        // Enter Live Navigator mode, switch camera to North-Up (simple screen->world at center) and tap off-road (150, 150)
+        El openNav3 = dom::body().querySelector(".bigmap .bm-open-nav-btn");
+        if (openNav3) openNav3.click();
+        settle();
+        El camBtn = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
+        if (camBtn) camBtn.click();  // 2.5D -> 2D heading
+        settle();
+        camBtn = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
+        if (camBtn) camBtn.click();  // 2D heading -> North-Up
+        settle();
+        // Center is (carX=100, carZ=150), scale=0.88 -> tap 50 m east = (150, 150) where host.spotAt returns nullopt!
+        const double tapX = W * 0.5 + 50.0 * 0.88;
+        const double tapY = H * 0.5;
+        pointer(c8, "pointerdown", tapX, tapY);
+        pointer(c8, "pointerup", tapX, tapY);
+        settle();
+        El spotCard = dom::body().querySelector(".bigmap .bm-spot");
+        check(spotCard && !spotCard.hidden(), "tapping off-road in Navigator mode opens the spot card");
+        check(dom::native::text(spotCard).find(tr("addressNoRoad", "de")) == std::string::npos,
+              "exact map pin mode accepts off-road points without failing with addressNoRoad");
+        El setHomeBtn = dom::body().querySelector(".bigmap .bm-spot .bm-spot-home-btn");
+        El navHereBtn = dom::body().querySelector(".bigmap .bm-spot .bm-spot-nav-btn");
+        check(static_cast<bool>(setHomeBtn) && static_cast<bool>(navHereBtn),
+              "Navigator exact pin card exposes Navigate here and Set as Home buttons");
+        if (setHomeBtn) setHomeBtn.click();
+        settle();
+        const PlannerSettings afterHome = loadPlannerSettings();
+        check(afterHome.home.hasHome && std::hypot(afterHome.home.spot.x - 150.0, afterHome.home.spot.z - 150.0) < 2.0,
+              "Set as Home from exact off-road pin saves exact coordinates (150, 150) without road snapping");
+
+        // Tap off-road again and click Navigate here -> routes to exact (150, 150)
+        pointer(c8, "pointerdown", tapX, tapY);
+        pointer(c8, "pointerup", tapX, tapY);
+        settle();
+        El navHereBtn2 = dom::body().querySelector(".bigmap .bm-spot .bm-spot-nav-btn");
+        if (navHereBtn2) navHereBtn2.click();
+        settle();
+        check(navStarted && std::hypot(routedGoal.x - 150.0, routedGoal.z - 150.0) < 2.0 &&
+                  startedNavLine.size() >= 4 &&
+                  std::hypot(startedNavLine[startedNavLine.size() - 2] - 150.0, startedNavLine.back() - 150.0) < 2.0,
+              "Navigate here routes directly to the exact tapped off-road coordinates");
+        mPin.close();
       }
       plat::native::clearGeolocation();
     }

@@ -17,6 +17,7 @@ const char* layerName(LayerId id) {
     case LayerId::fuel: return "fuel";
     case LayerId::wash: return "wash";
     case LayerId::photos: return "photos";
+    case LayerId::buildings: return "buildings";
   }
   return "";
 }
@@ -29,6 +30,7 @@ const char* layerKey(LayerId id) {
     case LayerId::fuel: return "layerFuel";
     case LayerId::wash: return "layerWash";
     case LayerId::photos: return "net.layerPhotos";
+    case LayerId::buildings: return "layerBuildings";
   }
   return "";
 }
@@ -41,6 +43,7 @@ bool& LayerFlags::operator[](LayerId id) {
     case LayerId::fuel: return fuel;
     case LayerId::wash: return wash;
     case LayerId::photos: return photos;
+    case LayerId::buildings: return buildings;
   }
   return works;
 }
@@ -72,7 +75,7 @@ void saveLayers(const LayerFlags& l) {
   // (the members in the order the original's object has them)
   JsonWriter w;
   w.beginObject();
-  for (LayerId k : {LayerId::works, LayerId::demos, LayerId::emergency, LayerId::fuel, LayerId::wash, LayerId::photos}) {
+  for (LayerId k : {LayerId::works, LayerId::demos, LayerId::emergency, LayerId::fuel, LayerId::wash, LayerId::photos, LayerId::buildings}) {
     w.key(layerName(k));
     w.boolean(l[k]);
   }

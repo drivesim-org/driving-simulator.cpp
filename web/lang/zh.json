@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "夜间地图",
   "navView.satellite": "卫星图",
   "navView.voiceOn": "语音播报开",
-  "navView.voiceOff": "语音播报关"
+  "navView.voiceOff": "语音播报关",
+  "layerBuildings": "建筑",
+  "gpsNav.exactMapPin": "默认在地图上精准落点（允许道路之外的位置）",
+  "navView.navHereBtn": "导航到这里",
+  "home.setHereBtn": "设为家",
+  "news.3_0_7.intro": "Android 竖屏模式支持、2D 与 2.5D 示意地图建筑绘制，以及导航模式下默认精准地图落点。",
+  "news.3_0_7.portrait": "Android 竖屏与纵向模式支持：应用跟随系统自动旋转，在竖屏与横屏下自适应调整 HUD、触控按键、地图面板与 2.5D 导航视图。",
+  "news.3_0_7.buildings": "2D 与 2.5D 示意地图建筑：已加载瓦片的建筑轮廓与建成区底色显示在 2D 地图上，并在实时导航中按高度立体拉伸为 2.5D 建筑。",
+  "news.3_0_7.exactpin": "导航模式默认精准落点：点击地图任意位置默认按精确坐标放置图钉（不再强制吸附到道路上），支持一键导航到这里、设为家以及精确路线起终点。"
 }

@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Noční mapa",
   "navView.satellite": "Satelitní snímky",
   "navView.voiceOn": "Hlasová navigace zapnuta",
-  "navView.voiceOff": "Hlasová navigace ztlumena"
+  "navView.voiceOff": "Hlasová navigace ztlumena",
+  "layerBuildings": "Budovy",
+  "gpsNav.exactMapPin": "Přesný špendlík na mapě ve výchozím nastavení (i mimo silnice)",
+  "navView.navHereBtn": "Navigovat sem",
+  "home.setHereBtn": "Nastavit jako Domov",
+  "news.3_0_7.intro": "Podpora režimu na výšku v Androidu, vykreslování budov na schematické mapě ve 2D i 2.5D a přesné umisťování bodů na mapě v režimu navigace.",
+  "news.3_0_7.portrait": "Podpora režimu na výšku v aplikaci pro Android: aplikace podporuje automatické otáčení na výšku i na šířku s responzivním HUD, dotykovým ovládáním, mapou a rozvržením 2.5D navigátoru.",
+  "news.3_0_7.buildings": "Budovy na schematické mapě ve 2D a 2.5D: půdorysy budov načtených dlaždic a zastavěné oblasti se zobrazují ve 2D mapě a v živém navigátoru se vytahují do výškově věrných 2.5D budov.",
+  "news.3_0_7.exactpin": "Přesné umisťování bodů v navigátoru: klepnutím kamkoli do mapy se bod umístí přesně na zvolené souřadnice (nikoli jen na silnice), včetně rychlé navigace sem a uložení jako Domov."
 }

@@ -22,10 +22,10 @@ libmain.so (cmake/android.cmake).
         android:hasCode="true" android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
         android:icon="@mipmap/ic_launcher">
-        <!-- held sideways, as the game is laid out; the window is drawn again for a new size, not restarted -->
+        <!-- 3.0.7: supports both portrait and landscape (respecting system auto-rotate); resized without restarting -->
         <activity android:name="org.libsdl.nativeapp.NativeActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|uiMode|smallestScreenSize|fontScale|navigation"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullUser"
             android:exported="true" android:launchMode="singleTask">
             <meta-data android:name="android.app.lib_name" android:value="main" />
             <intent-filter>

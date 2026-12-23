@@ -51,6 +51,12 @@ const MapStyle DARK = {
     "#ffffff",
     "#d5dde4",
     "rgba(12, 18, 24, 0.85)",
+    "rgba(46, 66, 86, 0.34)",
+    "#293b4d",
+    "#3a5168",
+    "#354c63",
+    "#253647",
+    "#1c2937",
 };
 
 // the light map: as the street maps one knows (land in a pale beige, water blue, main roads in colour, every road with a rim)
@@ -74,6 +80,12 @@ const MapStyle LIGHT = {
     "#1b1b1b",
     "#3d3d3d",
     "rgba(255, 255, 255, 0.92)",
+    "rgba(220, 212, 198, 0.48)",
+    "#ddd6cb",
+    "#c4bbb0",
+    "#eae5dc",
+    "#d1c9bd",
+    "#bcb3a5",
 };
 
 const char* const KEY = "fahrsim2.mapPrefs";

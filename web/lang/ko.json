@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "야간 지도",
   "navView.satellite": "위성 지도",
   "navView.voiceOn": "음성 안내 켜짐",
-  "navView.voiceOff": "음성 안내 음소거"
+  "navView.voiceOff": "음성 안내 음소거",
+  "layerBuildings": "건물",
+  "gpsNav.exactMapPin": "기본적으로 지도에 정확한 핀 배치(도로 밖 지점 허용)",
+  "navView.navHereBtn": "여기로 안내",
+  "home.setHereBtn": "집으로 설정",
+  "news.3_0_7.intro": "Android 세로 모드 지원, 2D 및 2.5D 도식 지도 건물 렌더링, 내비게이터 모드 기본 정밀 핀 배치 기능.",
+  "news.3_0_7.portrait": "Android 세로/포트레이트 모드 지원: 시스템 자동 회전에 맞춰 세로와 가로 모두에서 HUD, 터치 조작, 지도 오버레이, 2.5D 내비게이터 레이아웃이 반응형으로 조정됩니다.",
+  "news.3_0_7.buildings": "2D 및 2.5D 도식 지도 건물: 불러온 타일의 건물 외곽선과 시가지 음영을 2D 지도에 표시하며, 실시간 내비게이터에서는 높이를 반영한 2.5D 입체 건물로 렌더링합니다.",
+  "news.3_0_7.exactpin": "내비게이터 모드 기본 정밀 핀 배치: 지도의 어느 곳이든 탭하면 도로에만 강제 스냅되지 않고 정확한 좌표에 핀이 놓이며, 여기로 안내와 집으로 설정을 바로 실행할 수 있습니다."
 }

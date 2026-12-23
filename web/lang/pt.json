@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Mapa noturno",
   "navView.satellite": "Satélite",
   "navView.voiceOn": "Voz ligada",
-  "navView.voiceOff": "Voz silenciada"
+  "navView.voiceOff": "Voz silenciada",
+  "layerBuildings": "Edifícios",
+  "gpsNav.exactMapPin": "Marcador exato no mapa por predefinição (permite pontos fora de estradas)",
+  "navView.navHereBtn": "Navegar até aqui",
+  "home.setHereBtn": "Definir como Casa",
+  "news.3_0_7.intro": "Suporte ao modo vertical no Android, edifícios no mapa esquemático em 2D e 2.5D e colocação exata de marcadores por predefinição no modo navegador.",
+  "news.3_0_7.portrait": "Suporte ao modo retrato e vertical no Android: a aplicação acompanha a rotação automática do sistema em retrato e paisagem com HUD, controlos táteis, mapa e navegador 2.5D responsivos.",
+  "news.3_0_7.buildings": "Edifícios no mapa esquemático em 2D e 2.5D: as plantas dos edifícios carregados e áreas urbanas aparecem no mapa 2D e ganham volume em 2.5D conforme a altura no navegador em tempo real.",
+  "news.3_0_7.exactpin": "Marcador exato no modo navegador: tocar em qualquer ponto do mapa coloca o marcador por predefinição nas coordenadas exatas (não apenas em estradas), com Navegar até aqui e Definir como Casa."
 }

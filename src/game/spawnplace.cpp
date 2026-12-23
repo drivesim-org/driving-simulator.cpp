@@ -77,11 +77,12 @@ std::vector<float> tileOutline(const std::vector<TileBox>& tiles) {
   return out;
 }
 
-void Footprints::setRings(const std::string& key, std::vector<double> pts, std::vector<uint32_t> counts) {
+void Footprints::setRings(const std::string& key, std::vector<double> pts, std::vector<uint32_t> counts, std::vector<float> heights) {
   const double INF = std::numeric_limits<double>::infinity();
   TileRings t;
   t.start.resize(counts.size());
   t.box.resize(counts.size() * 4);
+  t.heights.resize(counts.size(), 7.5f);
   t.all[0] = INF;
   t.all[1] = INF;
   t.all[2] = -INF;
@@ -93,7 +94,9 @@ void Footprints::setRings(const std::string& key, std::vector<double> pts, std::
     double z0 = INF;
     double x1 = -INF;
     double z1 = -INF;
-    for (size_t i = 0; i < counts[r]; i++) {
+    double area2 = 0.0;
+    const uint32_t cnt = counts[r];
+    for (size_t i = 0; i < cnt; i++) {
       // (a ring that runs past the end of the points: those corners are nothing, as in the original – NaN)
       const double x = o + i * 2 < pts.size() ? pts[o + i * 2] : JS_NAN;
       const double z = o + i * 2 + 1 < pts.size() ? pts[o + i * 2 + 1] : JS_NAN;
@@ -101,16 +104,32 @@ void Footprints::setRings(const std::string& key, std::vector<double> pts, std::
       x1 = jsMax(x1, x);
       z0 = jsMin(z0, z);
       z1 = jsMax(z1, z);
+      if (cnt >= 3 && std::isfinite(x) && std::isfinite(z)) {
+        const size_t j = (i + 1) % cnt;
+        const double nx = o + j * 2 < pts.size() ? pts[o + j * 2] : JS_NAN;
+        const double nz = o + j * 2 + 1 < pts.size() ? pts[o + j * 2 + 1] : JS_NAN;
+        if (std::isfinite(nx) && std::isfinite(nz)) area2 += x * nz - nx * z;
+      }
     }
     t.box[r * 4] = static_cast<float>(x0);
     t.box[r * 4 + 1] = static_cast<float>(z0);
     t.box[r * 4 + 2] = static_cast<float>(x1);
     t.box[r * 4 + 3] = static_cast<float>(z1);
+    if (r < heights.size() && std::isfinite(heights[r]) && heights[r] >= 2.0f) {
+      t.heights[r] = std::clamp(heights[r], 2.5f, 60.0f);
+    } else {
+      const double area = 0.5 * std::fabs(area2);
+      if (area < 32.0) t.heights[r] = 3.8f;
+      else if (area < 110.0) t.heights[r] = 7.2f;
+      else if (area < 280.0) t.heights[r] = 10.5f;
+      else if (area < 650.0) t.heights[r] = 14.0f;
+      else t.heights[r] = 17.5f;
+    }
     t.all[0] = jsMin(t.all[0], x0);
     t.all[1] = jsMin(t.all[1], z0);
     t.all[2] = jsMax(t.all[2], x1);
     t.all[3] = jsMax(t.all[3], z1);
-    o += static_cast<size_t>(counts[r]) * 2;
+    o += static_cast<size_t>(cnt) * 2;
   }
   // (rings past the end of the points are never inside anything: they are cut off here, where the original reads nothing)
   if (o > pts.size()) pts.resize(o, JS_NAN);
@@ -129,6 +148,25 @@ bool Footprints::inside(double x, double z) const {
     }
   }
   return false;
+}
+
+void Footprints::forEachInBox(
+    double minX, double minZ, double maxX, double maxZ,
+    const std::function<void(const double* pts, size_t count, float heightM)>& fn) const {
+  if (!fn) return;
+  for (const auto& [key, t] : tiles_) {
+    if (t.all[2] < minX || t.all[0] > maxX || t.all[3] < minZ || t.all[1] > maxZ) continue;
+    for (size_t r = 0; r < t.counts.size(); r++) {
+      const size_t cnt = t.counts[r];
+      if (cnt < 3) continue;
+      const size_t b = r * 4;
+      if (t.box[b + 2] < minX || t.box[b] > maxX || t.box[b + 3] < minZ || t.box[b + 1] > maxZ) continue;
+      const size_t off = t.start[r];
+      if (off + cnt * 2 > t.pts.size()) continue;
+      const float h = (r < t.heights.size()) ? t.heights[r] : 7.5f;
+      fn(t.pts.data() + off, cnt, h);
+    }
+  }
 }
 
 std::vector<double> outlinePoints(double x, double z, double yaw, const Outline& o) {

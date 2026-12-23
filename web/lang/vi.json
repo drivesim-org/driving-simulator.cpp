@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Bản đồ tối",
   "navView.satellite": "Vệ tinh",
   "navView.voiceOn": "Bật giọng nói",
-  "navView.voiceOff": "Tắt giọng nói"
+  "navView.voiceOff": "Tắt giọng nói",
+  "layerBuildings": "Tòa nhà",
+  "gpsNav.exactMapPin": "Ghim vị trí chính xác trên bản đồ theo mặc định (cả ngoài đường)",
+  "navView.navHereBtn": "Dẫn đường tới đây",
+  "home.setHereBtn": "Đặt làm Nhà",
+  "news.3_0_7.intro": "Hỗ trợ chế độ dọc trên Android, hiển thị tòa nhà trên bản đồ sơ đồ 2D và 2.5D, cùng ghim tọa độ chính xác mặc định trong chế độ điều hướng.",
+  "news.3_0_7.portrait": "Hỗ trợ chế độ dọc trên Android: ứng dụng tự động xoay theo hệ thống ở cả màn hình dọc và ngang với HUD, nút cảm ứng, bản đồ và giao diện điều hướng 2.5D tối ưu.",
+  "news.3_0_7.buildings": "Tòa nhà trên bản đồ sơ đồ 2D và 2.5D: mặt bằng tòa nhà đã tải và vùng đô thị hiển thị trên bản đồ 2D, đồng thời dựng khối 2.5D theo chiều cao trong chế độ điều hướng trực tiếp.",
+  "news.3_0_7.exactpin": "Ghim chính xác trong chế độ điều hướng: chạm bất kỳ điểm nào trên bản đồ sẽ đặt ghim đúng tọa độ đó theo mặc định (không chỉ bám vào đường), kèm nút Dẫn đường tới đây và Đặt làm Nhà."
 }

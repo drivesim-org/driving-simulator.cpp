@@ -242,6 +242,8 @@ struct PlannerSettings {
   std::vector<AvoidSpot> avoidAreas;
   /** 3.0.6: User-blacklisted specific roads (individual segments or entire named streets). */
   std::vector<AvoidRoad> avoidRoads;
+  /** 3.0.7: In Navigator / Planner mode, place map pins at the exact tapped coordinate by default (not forced onto roads). */
+  bool exactMapPin = true;
 };
 
 /** Road-length breakdown inside a PlanZone (all distances in metres). */

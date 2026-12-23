@@ -1105,6 +1105,8 @@ Task<void> Game::boot(URLSearchParams q) {
       return roadSpot(x, z, "", 160);
     };
     host.loadedArea = [this]() -> const std::vector<float>* { return mapFrom == "menu" ? nullptr : &spawnCars->area.outline(); };
+    host.buildings = [this]() -> const Footprints* { return spawnCars ? &spawnCars->footprints : nullptr; };
+    host.farGround = [this]() -> const FarGround* { return (far && far->data) ? &*far->data : nullptr; };
     host.canSpawnCar = [this](double x, double z) -> std::string { return !canSpawnCar(true) ? "no" : spawnCars->canPlaceAt(x, z) ? "ok" : "outside"; };
     host.spawnCar = [this](double x, double z) {
       closeMap();
@@ -1751,7 +1753,67 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
   {
     const SectionArray* pts = tile.data.get("collPts");
     const SectionArray* cnt = tile.data.get("collCnt");
-    spawnCars->tile(tile.key, TileBox{tile.header.cx, tile.header.cz, tile.header.size}, pts ? &pts->f32 : nullptr, cnt ? &cnt->u16 : nullptr, loaded);
+    std::vector<float> ringHeights;
+    if (loaded && pts && cnt && !cnt->u16.empty()) {
+      const SectionArray* bpos = tile.data.get("bldg_pos");
+      if (bpos && bpos->size() >= 9) {
+        // Compute approximate roof-to-base height per 12 m cell from baked building vertices for 2.5D map extrusion.
+        constexpr double CELL = 12.0;
+        std::unordered_map<int64_t, std::pair<float, float>> span;
+        span.reserve(256);
+        const auto cellKey = [](int gx, int gz) -> int64_t {
+          return (static_cast<int64_t>(gx) << 32) ^ static_cast<uint32_t>(gz);
+        };
+        const size_t nVerts = bpos->size() / 3;
+        const size_t stride = nVerts > 6000 ? 3 : 1;
+        for (size_t v = 0; v < nVerts; v += stride) {
+          const double wx = tile.header.cx + bpos->at(v * 3) * POS_XZ_SCALE;
+          const double wy = tile.header.yBase + bpos->at(v * 3 + 1) * POS_Y_SCALE;
+          const double wz = tile.header.cz + bpos->at(v * 3 + 2) * POS_XZ_SCALE;
+          const int gx = static_cast<int>(std::floor(wx / CELL));
+          const int gz = static_cast<int>(std::floor(wz / CELL));
+          const int64_t k = cellKey(gx, gz);
+          auto it = span.find(k);
+          if (it == span.end()) {
+            span.emplace(k, std::pair<float, float>{static_cast<float>(wy), static_cast<float>(wy)});
+          } else {
+            if (static_cast<float>(wy) < it->second.first) it->second.first = static_cast<float>(wy);
+            if (static_cast<float>(wy) > it->second.second) it->second.second = static_cast<float>(wy);
+          }
+        }
+        ringHeights.resize(cnt->u16.size(), 0.0f);
+        size_t off = 0;
+        for (size_t r = 0; r < cnt->u16.size(); ++r) {
+          const size_t n = cnt->u16[r];
+          if (n >= 3 && off + n * 2 <= pts->f32.size()) {
+            double cxR = 0.0;
+            double czR = 0.0;
+            for (size_t i = 0; i < n; ++i) {
+              cxR += pts->f32[off + i * 2];
+              czR += pts->f32[off + i * 2 + 1];
+            }
+            cxR /= static_cast<double>(n);
+            czR /= static_cast<double>(n);
+            const int gx = static_cast<int>(std::floor(cxR / CELL));
+            const int gz = static_cast<int>(std::floor(czR / CELL));
+            float bestH = 0.0f;
+            for (int dz = -1; dz <= 1; ++dz) {
+              for (int dx = -1; dx <= 1; ++dx) {
+                auto it = span.find(cellKey(gx + dx, gz + dz));
+                if (it != span.end()) {
+                  const float h = it->second.second - it->second.first;
+                  if (h > bestH) bestH = h;
+                }
+              }
+            }
+            if (bestH >= 2.2f) ringHeights[r] = std::clamp(bestH, 3.0f, 48.0f);
+          }
+          off += n * 2;
+        }
+      }
+    }
+    spawnCars->tile(tile.key, TileBox{tile.header.cx, tile.header.cz, tile.header.size}, pts ? &pts->f32 : nullptr,
+                    cnt ? &cnt->u16 : nullptr, loaded, ringHeights.empty() ? nullptr : &ringHeights);
   }
   if (loaded) {
     // What stands in a lane (a fault of the map) is taken out of the way: sign posts are moved

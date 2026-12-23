@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Nachtkaart",
   "navView.satellite": "Satelliet",
   "navView.voiceOn": "Stembegeleiding aan",
-  "navView.voiceOff": "Stembegeleiding uit"
+  "navView.voiceOff": "Stembegeleiding uit",
+  "layerBuildings": "Gebouwen",
+  "gpsNav.exactMapPin": "Standaard exacte kaartpin plaatsen (ook buiten wegen)",
+  "navView.navHereBtn": "Navigeer hierheen",
+  "home.setHereBtn": "Instellen als Thuis",
+  "news.3_0_7.intro": "Staande modus op Android, gebouwen op de schematische kaart in 2D en 2.5D en standaard exacte pinplaatsing in de navigatormodus.",
+  "news.3_0_7.portrait": "Staande en verticale weergave op Android: de app volgt automatische schermrotatie in zowel staand als liggend formaat met responsieve HUD, aanraakbediening en 2.5D-navigator.",
+  "news.3_0_7.buildings": "Gebouwen op de schematische kaart in 2D en 2.5D: geladen gebouwcontouren en bebouwde gebieden verschijnen in 2D en worden in de live navigator geëxtrudeerd tot 2.5D-gebouwen met hoogte.",
+  "news.3_0_7.exactpin": "Exacte pinplaatsing in navigatormodus: tikken op een willekeurige plek plaatst de pin standaard op de exacte coördinaten (niet alleen op wegen), met direct Navigeer hierheen en Instellen als Thuis."
 }

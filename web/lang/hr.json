@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Noćna karta",
   "navView.satellite": "Satelit",
   "navView.voiceOn": "Glas uključen",
-  "navView.voiceOff": "Glas isključen"
+  "navView.voiceOff": "Glas isključen",
+  "layerBuildings": "Zgrade",
+  "gpsNav.exactMapPin": "Točna oznaka na karti prema zadanom (dopusti točke izvan cesta)",
+  "navView.navHereBtn": "Navigiraj ovdje",
+  "home.setHereBtn": "Postavi kao Dom",
+  "news.3_0_7.intro": "Podrška za uspravni prikaz na Androidu, prikaz zgrada na shematskoj karti u 2D i 2.5D te točno postavljanje oznake na karti u načinu navigatora.",
+  "news.3_0_7.portrait": "Podrška za uspravni i okomiti način na Androidu: aplikacija prati automatsku rotaciju sustava u uspravnom i vodoravnom prikazu uz prilagođeni HUD, dodirne kontrole, kartu i 2.5D navigator.",
+  "news.3_0_7.buildings": "Zgrade na shematskoj karti u 2D i 2.5D: tlocrti učitanih zgrada i izgrađena područja prikazuju se u 2D karti te se u navigatoru uživo izvlače u 2.5D zgrade prema visini.",
+  "news.3_0_7.exactpin": "Točno postavljanje točke u načinu navigatora: dodirom bilo gdje na karti oznaka se prema zadanom postavlja na točne koordinate (ne samo na ceste), uz brzu navigaciju ovdje i spremanje kao Dom."
 }

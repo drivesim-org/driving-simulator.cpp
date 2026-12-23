@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Gece haritası",
   "navView.satellite": "Uydu",
   "navView.voiceOn": "Sesli yönlendirme açık",
-  "navView.voiceOff": "Sesli yönlendirme sessiz"
+  "navView.voiceOff": "Sesli yönlendirme sessiz",
+  "layerBuildings": "Binalar",
+  "gpsNav.exactMapPin": "Varsayılan olarak tam harita işareti (yol dışı noktalara izin ver)",
+  "navView.navHereBtn": "Buraya yönlendir",
+  "home.setHereBtn": "Ev olarak ayarla",
+  "news.3_0_7.intro": "Android'de dikey/portre modu desteği, 2D ve 2.5D şematik haritada bina çizimi ve navigasyon modunda varsayılan tam nokta işaretleme.",
+  "news.3_0_7.portrait": "Android dikey ve portre modu desteği: uygulama sistem otomatik döndürmesini hem dikey hem yatayda uyumlu HUD, dokunmatik kontroller, harita ve 2.5D navigatör düzeniyle izler.",
+  "news.3_0_7.buildings": "2D ve 2.5D şematik harita binaları: yüklenen döşeme bina tabanları ve yapılaşmış alanlar 2D haritada görünür, canlı navigatörde yüksekliğe bağlı 2.5D binalara dönüşür.",
+  "news.3_0_7.exactpin": "Navigasyon modunda tam harita işareti: haritada herhangi bir yere dokunmak varsayılan olarak tam koordinata işaret koyar (yalnızca yollara zorlamaz), tek dokunuşla Buraya yönlendir ve Ev olarak ayarla sunar."
 }

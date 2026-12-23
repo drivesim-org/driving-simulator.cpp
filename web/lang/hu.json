@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Éjszakai térkép",
   "navView.satellite": "Műhold",
   "navView.voiceOn": "Hangutasítás be",
-  "navView.voiceOff": "Hangutasítás némítva"
+  "navView.voiceOff": "Hangutasítás némítva",
+  "layerBuildings": "Épületek",
+  "gpsNav.exactMapPin": "Pontos térképtű alapértelmezés szerint (utakon kívül is)",
+  "navView.navHereBtn": "Navigálás ide",
+  "home.setHereBtn": "Beállítás Otthonként",
+  "news.3_0_7.intro": "Álló mód támogatása Androidon, épületek megjelenítése a 2D és 2.5D vázlatos térképen, valamint alapértelmezetten pontos pontelhelyezés navigátor módban.",
+  "news.3_0_7.portrait": "Álló és függőleges nézet támogatása Androidon: az alkalmazás követi a rendszer automatikus elforgatását álló és fekvő módban, igazodó HUD-dal, érintésvezérléssel és 2.5D navigátorral.",
+  "news.3_0_7.buildings": "Épületek a vázlatos térképen 2D-ben és 2.5D-ben: a betöltött épületalaprajzok és beépített területek megjelennek a 2D térképen, az élő navigátorban pedig magasságarányos 2.5D épületekként emelkednek ki.",
+  "news.3_0_7.exactpin": "Pontos pontelhelyezés navigátor módban: a térkép bárhová érintésével a jelölő alapértelmezés szerint a pontos koordinátára kerül (nem csak utakra), egyérintéses navigációval és Otthon mentéssel."
 }

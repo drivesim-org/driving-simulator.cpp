@@ -2006,3 +2006,84 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
 #ui[dir='rtl'] .blog-head, #ui[dir='rtl'] .blog-card-btn, #ui[dir='rtl'] .blog-art-header, #ui[dir='rtl'] .blog-body { text-align: right; }
 #ui[dir='rtl'] .blog-link-btn, #ui[dir='rtl'] .blog-ext-chip { direction: ltr; unicode-bidi: isolate; }
 
+/* 3.0.7: First-class vertical / portrait mode layout for Android APK & mobile screens */
+@media (orientation: portrait) {
+  .hud .side {
+    left: max(8px, env(safe-area-inset-left));
+    top: max(8px, env(safe-area-inset-top));
+    max-width: min(56vw, 320px);
+  }
+  .hud .assist {
+    right: max(8px, env(safe-area-inset-right));
+    top: max(8px, env(safe-area-inset-top));
+  }
+  .hud.touchmode .side {
+    left: max(8px, env(safe-area-inset-left));
+    top: max(8px, env(safe-area-inset-top));
+    max-width: min(54vw, 290px);
+  }
+  /* Move corner minimap below right-edge assist signs so it never overlaps the street-name card on narrow portrait screens */
+  .hud.touchmode .map {
+    right: max(8px, env(safe-area-inset-right));
+    top: calc(max(8px, env(safe-area-inset-top)) + 56px);
+    width: 84px;
+    height: 84px;
+  }
+  .hud.touchmode .clock-badge {
+    right: max(8px, env(safe-area-inset-right));
+    top: calc(max(8px, env(safe-area-inset-top)) + 148px);
+    bottom: auto;
+  }
+  .hud.touchmode .touch .steer {
+    width: min(40vw, 176px);
+    height: 66px;
+    bottom: max(56px, calc(56px + env(safe-area-inset-bottom)));
+  }
+  .hud.touchmode .touch .pedal {
+    --pedal-w: min(14.5vw, 58px);
+    width: var(--pedal-w);
+    height: var(--pedal-w);
+    bottom: max(56px, calc(56px + env(safe-area-inset-bottom)));
+  }
+  .hud.touchmode .touch .ind-l,
+  .hud.touchmode .touch .ind-r {
+    bottom: max(132px, calc(132px + env(safe-area-inset-bottom)));
+  }
+  .hud.touchmode .touch .gear-up,
+  .hud.touchmode .touch .gear-dn,
+  .hud.touchmode .touch .hb {
+    bottom: max(126px, calc(126px + env(safe-area-inset-bottom)));
+  }
+  .hud.touchmode .mirrorbtn {
+    bottom: max(180px, calc(180px + env(safe-area-inset-bottom)));
+  }
+  .hud .dash {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - 16px);
+    padding: 4px 10px;
+    gap: 6px;
+  }
+  .hud .dash .rpm { display: none; }
+  .hud.touchmode .tip {
+    bottom: max(136px, calc(136px + env(safe-area-inset-bottom)));
+    max-width: calc(100vw - 24px);
+  }
+  .bigmap .bm-top {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: max(0px, env(safe-area-inset-top));
+  }
+  .bigmap .bm-search {
+    order: 3;
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+  .bigmap .bm-bottom {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: max(2px, env(safe-area-inset-bottom));
+  }
+  .bigmap .bm-bottom > * { flex: 0 0 auto; }
+}
+
+

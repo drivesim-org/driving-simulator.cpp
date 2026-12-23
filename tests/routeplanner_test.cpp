@@ -623,6 +623,30 @@ int main() {
     std::optional<PaceAdjustResult> hillyRes = plat::native::wait(adaptRouteToTimeBudget(g, world, nullptr, nullptr, hillyReq));
     check(hillyRes.has_value() && !hillyRes->route.ways.empty(),
           "adaptRouteToTimeBudget with honorHillMode=true replans mid-navigation honoring more-hills preference");
+
+    // 5. 3.0.7: Exact off-road pin endpoints preserved in planRouteHome / adaptRouteToTimeBudget & exactMapPin persistence
+    {
+      const PlannerSettings defPs;
+      check(defPs.exactMapPin, "PlannerSettings::exactMapPin defaults to true for exact Navigator pin placement");
+      PlannerSettings psPin = loadPlannerSettings();
+      psPin.exactMapPin = false;
+      savePlannerSettings(psPin);
+      check(!loadPlannerSettings().exactMapPin, "PlannerSettings persists exactMapPin=false");
+      psPin.exactMapPin = true;
+      savePlannerSettings(psPin);
+      check(loadPlannerSettings().exactMapPin, "PlannerSettings persists exactMapPin=true");
+
+      HomeRouteRequest offReq;
+      offReq.from = SpawnJson{"Start", 15.0, 25.0, 0.0, "street"};
+      offReq.home = SpawnJson{"Courtyard", 345.0, 355.0, 0.0, "street"};  // ~45 m off-road corner
+      offReq.transport = "ebike";
+      offReq.filters = defaultFiltersForTransport("ebike");
+      const auto offRes = plat::native::wait(planRouteHome(g, world, nullptr, nullptr, offReq));
+      check(offRes.has_value() && offRes->route.line.size() >= 4 &&
+                std::hypot(offRes->route.line[0] - 15.0, offRes->route.line[1] - 25.0) < 1e-3 &&
+                std::hypot(offRes->route.line[offRes->route.line.size() - 2] - 345.0, offRes->route.line.back() - 355.0) < 1e-3,
+            "planRouteHome anchors route line endpoints to exact off-road start and destination coordinates");
+    }
   }
 
   if (failures) {

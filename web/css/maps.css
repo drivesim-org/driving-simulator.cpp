@@ -424,6 +424,31 @@
   .bigmap .bm-speedo-dial b { font-size: 19px; }
   .bigmap .bm-speed-limit { width: 38px; height: 38px; font-size: 14px; border-width: 3.5px; }
 }
+/* 3.0.7: Portrait live navigator proportions (full-width top guidance, comfortable 2.5D pitch, safe-area dock) */
+@media (orientation: portrait) {
+  .bigmap.bm-nav-25d canvas {
+    transform: perspective(760px) rotateX(36deg) scale(1.38);
+    transform-origin: 50% 68%;
+  }
+  .bigmap .bm-nav-top {
+    width: 100%;
+    margin-top: max(0px, env(safe-area-inset-top));
+  }
+  .bigmap .bm-nav-dock {
+    width: 100%;
+    margin-bottom: max(0px, env(safe-area-inset-bottom));
+  }
+  .bigmap .bm-nav-speedo {
+    bottom: max(72px, calc(72px + env(safe-area-inset-bottom)));
+  }
+  .bigmap .bm-nav-fab {
+    top: 46%;
+  }
+  .bigmap .bm-spot {
+    width: min(100%, 440px);
+    max-width: 100%;
+  }
+}
 .bigmap .bm-preview-sheet .bm-start-nav-btn {
   background: rgba(46, 230, 107, 0.28); border-color: rgba(46, 230, 107, 0.9); color: #fff; font-weight: 700; flex: 1 1 auto;
 }

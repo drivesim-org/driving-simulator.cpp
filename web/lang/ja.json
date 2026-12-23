@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "夜マップ",
   "navView.satellite": "衛星写真",
   "navView.voiceOn": "音声案内オン",
-  "navView.voiceOff": "音声案内オフ"
+  "navView.voiceOff": "音声案内オフ",
+  "layerBuildings": "建物",
+  "gpsNav.exactMapPin": "デフォルトで地図上に正確なピンを配置（道路外も許可）",
+  "navView.navHereBtn": "ここへナビ",
+  "home.setHereBtn": "自宅に設定",
+  "news.3_0_7.intro": "Androidの縦画面モード対応、2D・2.5D地図での建物描画、およびナビモードでのデフォルト正確ピン配置。",
+  "news.3_0_7.portrait": "Android縦画面・ポートレートモード対応：システムの自動回転に追従し、縦横どちらでもHUD・タッチ操作・地図・2.5Dナビ画面を最適にレイアウトします。",
+  "news.3_0_7.buildings": "2D・2.5Dスキーム地図の建物描画：読み込み済みタイルの建物形状と市街地表示を2D地図に描画し、ライブナビでは高さに応じた2.5D立体建物として表示します。",
+  "news.3_0_7.exactpin": "ナビモードでの正確なピン配置：地図上の任意の場所をタップするとデフォルトで正確な座標にピンが立ち（道路上のみに強制スナップしない）、ここへナビや自宅設定がワンタップで行えます。"
 }

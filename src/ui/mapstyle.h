@@ -50,6 +50,13 @@ struct MapStyle {
   const char* bigName;
   const char* placeName;
   const char* halo;
+  /** 3.0.7: schematic map buildings (built-up FarGround tint, 2D fill/stroke, 2.5D extruded roof & shaded walls) */
+  const char* builtArea;
+  const char* buildingFill;
+  const char* buildingStroke;
+  const char* buildingRoof;
+  const char* buildingWallA;
+  const char* buildingWallB;
 };
 
 /** the style of that name ('light'; anything else: 'dark') */

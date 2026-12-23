@@ -524,7 +524,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
             applyPlanViewPrefs();
             fillPlan();
           } else if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
-            plat::setScreenOrientation("landscape");
+            plat::setScreenOrientation("auto");
           }
         },
         "bm-demo");
@@ -859,7 +859,7 @@ void BigMap::fillPlan() {
     box.removeClass("bm-expanded");
     box.hidden(true);
     if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
-      plat::setScreenOrientation("landscape");
+      plat::setScreenOrientation("auto");
     }
   });
   El head = el("div", "bm-head");
@@ -1566,7 +1566,7 @@ void BigMap::close() {
   dom::window().off("keydown", onKey, true);
   dom::window().off("focus", onFocus);
   onResize = onKey = onFocus = 0;
-  if (plannerCfg.panelVertical) plat::setScreenOrientation("landscape");
+  if (plannerCfg.panelVertical) plat::setScreenOrientation("auto");
   if (transit) transit->detach();
   drawer->detach();
   if (ungrip) ungrip();
@@ -1678,17 +1678,29 @@ void BigMap::showSign(double x, double z, const std::string& title) {
 void BigMap::choose(double px, double py) {
   const dom::Rect r = canvas.el().getBoundingClientRect();
   signMark.reset();  // (v223/b: a tap elsewhere – the sign's marker goes)
-  // 3.0.3: picking a departure point for a zone or a dynamic recalculation point
+  // 3.0.3 / 3.0.7: picking a departure/home/via/recalc point (exact map coordinates by default when exactMapPin is on)
   if (!mapPickPurpose.empty()) {
     const auto [wx, wz] = screenToWorld(px - r.left, py - r.top, r.width, r.height);
     SpawnJson picked;
+    const bool wantRoadSnap = (mapPickPurpose == "addAvoidRoad" || mapPickPurpose == "addAvoidRoadPreview" ||
+                               mapPickPurpose == "addAvoidRoadLive");
     if (host.spotAt) {
-      if (auto sp = host.spotAt(wx, wz)) picked = *sp;
+      if (auto sp = host.spotAt(wx, wz)) {
+        picked = *sp;
+        if (plannerCfg.exactMapPin && !wantRoadSnap) {
+          const double d = std::hypot(sp->x - wx, sp->z - wz);
+          picked.x = wx;
+          picked.z = wz;
+          picked.rough = true;
+          if (d > 60.0) picked.name.clear();
+        }
+      }
     }
     if (picked.kind.empty()) {
       picked.x = wx;
       picked.z = wz;
       picked.kind = "street";
+      picked.rough = true;
     }
     const std::string purpose = mapPickPurpose;
     mapPickPurpose.clear();
@@ -1794,8 +1806,7 @@ void BigMap::choose(double px, double py) {
       return;
     }
   }
-  // 3.0.6: Avoid opening stray place popups on accidental taps while riding in active Live Navigator mode
-  if (navMapView && !navFreePan && mapPickPurpose.empty()) return;
+  // 3.0.7: Convert screen tap through screenToWorld so taps work accurately in 2.5D / Heading-Up Navigator mode too.
   const auto [tapWX, tapWZ] = screenToWorld(px - r.left, py - r.top, r.width, r.height);
   // a place asked for (the place of a photo to upload: net/online.ts): handed over, nothing else
   if (extraLayers.pick) {
@@ -1918,9 +1929,7 @@ void BigMap::choose(double px, double py) {
     redraw();
     return;
   }
-  const double x = cx + (px - r.left - r.width / 2) / scale;
-  const double z = cz + (py - r.top - r.height / 2) / scale;
-  showSpot(x, z);
+  showSpot(tapWX, tapWZ);
 }
 
 /**
@@ -2023,6 +2032,13 @@ void BigMap::note(const std::string& text) {
   redraw();
 }
 
+bool BigMap::isNavigatorOrPlanContext() const {
+  if (navMapView || routePreviewOpen || !mapPickPurpose.empty()) return true;
+  if (planBox && !planBox.hidden()) return true;
+  if (host.gpsNavState && host.gpsNavState().active) return true;
+  return false;
+}
+
 void BigMap::showSpot(double x, double z, const std::string& name) {
   // 2.0: the place panel takes the place of a region's card
   selectedRemote.clear();
@@ -2031,8 +2047,28 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     fillRegion();
   }
   foreignSpot.reset();   // 2.0
-  spot = host.spotAt(x, z);
-  if (spot && !name.empty()) spot->name = name;
+  const bool navCtx = isNavigatorOrPlanContext();
+  const bool useExactPin = plannerCfg.exactMapPin && navCtx;
+  if (useExactPin) {
+    SpawnJson exact;
+    exact.x = x;
+    exact.z = z;
+    exact.kind = "street";
+    exact.rough = true;
+    if (host.spotAt) {
+      if (auto near = host.spotAt(x, z)) {
+        exact.yaw = near->yaw;
+        if (std::hypot(near->x - x, near->z - z) <= 60.0 && !near->name.empty()) {
+          exact.name = near->name;
+        }
+      }
+    }
+    if (!name.empty()) exact.name = name;
+    spot = std::move(exact);
+  } else {
+    spot = host.spotAt(x, z);
+    if (spot && !name.empty()) spot->name = name;
+  }
   const El bar = spotBar;
   bar.replaceChildren();
   bar.hidden(false);
@@ -2056,7 +2092,29 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     El text = el("div");
     text.append(el("b", "", !s.name.empty() ? s.name : t("mapPlace")), el("small", "", toFixed(lat, 5) + ", " + toFixed(lon, 5)));
     bar.append(text);
-    if (host.canTeleport()) {
+    const bool hasNavAction = static_cast<bool>(host.startGpsNav || host.planHomeRoute);
+    if (navMapView) {
+      if (hasNavAction) {
+        El navBtn = el("button", "btn bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
+        navBtn.type("button");
+        navBtn.onclick([this, s, bar] {
+          bar.hidden(true);
+          navigateToSpot(s).detach();
+        });
+        bar.append(navBtn);
+      }
+      El addVia = el("button", "btn ghost", t("planAdd"));
+      addVia.type("button");
+      addVia.onclick([this, s, bar] {
+        stops.push_back(s);
+        spot.reset();
+        tour.reset();
+        tourNote = "";
+        bar.hidden(true);
+        openRoutePreview();
+      });
+      bar.append(addVia);
+    } else if (host.canTeleport()) {
       // (the aeroplane: in the air there, at the height chosen beside the button)
       const bool air = host.flying && host.flying() && host.teleportAir;
       El go = el("button", "btn", t(air ? "mapTeleportPlane" : "mapTeleport"));
@@ -2111,6 +2169,15 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         host.startTrip({s}, false, nullptr);
       });
       bar.append(autoBtn);
+      if (navCtx && hasNavAction) {
+        El navBtn = el("button", "btn ghost bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
+        navBtn.type("button");
+        navBtn.onclick([this, s, bar] {
+          bar.hidden(true);
+          navigateToSpot(s).detach();
+        });
+        bar.append(navBtn);
+      }
     } else if (host.menu && host.menu()) {
       // (from the main menu: start here, add as a destination, or drive straight there)
       El go = el("button", "btn", t("mapTeleport"));
@@ -2140,9 +2207,61 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         });
         bar.append(add, autoBtn);
       }
+      if (navCtx && hasNavAction) {
+        El navBtn = el("button", "btn ghost bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
+        navBtn.type("button");
+        navBtn.onclick([this, s, bar] {
+          bar.hidden(true);
+          navigateToSpot(s).detach();
+        });
+        bar.append(navBtn);
+      }
+    } else if (navCtx) {
+      if (canPlanNow()) {
+        El add = el("button", "btn ghost", t("planAdd"));
+        add.type("button");
+        add.onclick([this, s, bar] {
+          stops.push_back(s);
+          spot.reset();
+          tour.reset();
+          tourNote = "";
+          bar.hidden(true);
+          planTab = "route";
+          planBox.hidden(false);
+          fillPlan();
+          redraw();
+        });
+        bar.append(add);
+      }
+      if (hasNavAction) {
+        El navBtn = el("button", "btn bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
+        navBtn.type("button");
+        navBtn.onclick([this, s, bar] {
+          bar.hidden(true);
+          navigateToSpot(s).detach();
+        });
+        bar.append(navBtn);
+      }
+    }
+    if (navCtx) {
+      El setHomeBtn = el("button", "btn ghost bm-spot-home-btn", "🏠 " + t("home.setHereBtn"));
+      setHomeBtn.type("button");
+      setHomeBtn.onclick([this, s, bar] {
+        plannerCfg.home.hasHome = true;
+        plannerCfg.home.spot = s;
+        if (plannerCfg.home.spot.name.empty()) plannerCfg.home.spot.name = t("home.defaultName");
+        savePlannerSettings(plannerCfg);
+        syncGpsHomeAndBudget();
+        planStatusMsg = t("home.savedOk", {{"name", plannerCfg.home.spot.name}});
+        bar.hidden(true);
+        if (planBox && !planBox.hidden()) fillPlan();
+        if (navMapView) renderNavMapOverlay();
+        redraw();
+      });
+      bar.append(setHomeBtn);
     }
     // a car put down here (on foot, at a crane): only on the area in memory, inside the dashed line
-    const std::string can = host.canSpawnCar ? host.canSpawnCar(x, z) : "no";
+    const std::string can = (!navMapView && host.canSpawnCar) ? host.canSpawnCar(x, z) : "no";
     if (can == "ok") {
       El carBtn = el("button", "btn ghost", t("mapSpawnCar"));
       carBtn.type("button");
@@ -2330,6 +2449,190 @@ void BigMap::drawScale(double W, double s, bool aerial) {
   if (credit.textContent() != creditText) credit.textContent(creditText);
 }
 
+void BigMap::drawBuildings(
+    const Ctx2D& g, double W, double H, double s,
+    double minX, double minZ, double maxX, double maxZ,
+    bool aerial, bool pass25d) {
+  if (!layers[LayerId::buildings]) return;
+  const MapStyle& st = style();
+
+  if (!pass25d) {
+    // 1. Coarse built-up urban density shading from FarGround (covers the full map beyond loaded tiles)
+    if (!aerial && host.farGround && s >= 0.025) {
+      const FarGround* fg = host.farGround();
+      if (fg && fg->buildings && fg->cell > 0 && fg->w > 0 && fg->h > 0 &&
+          fg->buildings->size() >= static_cast<size_t>(fg->w) * static_cast<size_t>(fg->h)) {
+        const int ix0 = std::max(0, static_cast<int>(std::floor((minX - fg->minX) / fg->cell)));
+        const int ix1 = std::min(fg->w - 1, static_cast<int>(std::ceil((maxX - fg->minX) / fg->cell)));
+        const int iz0 = std::max(0, static_cast<int>(std::floor((minZ - fg->minZ) / fg->cell)));
+        const int iz1 = std::min(fg->h - 1, static_cast<int>(std::ceil((maxZ - fg->minZ) / fg->cell)));
+        if (ix0 <= ix1 && iz0 <= iz1) {
+          const int spanX = ix1 - ix0 + 1;
+          const int spanZ = iz1 - iz0 + 1;
+          int stride = 1;
+          while ((spanX / stride) * (spanZ / stride) > 2400) stride *= 2;
+          const double cellW = static_cast<double>(fg->cell * stride);
+          g.save();
+          g.fillStyle(st.builtArea);
+          g.beginPath();
+          bool any = false;
+          for (int iz = iz0; iz <= iz1; iz += stride) {
+            const size_t row = static_cast<size_t>(iz) * static_cast<size_t>(fg->w);
+            const double wz = fg->minZ + iz * fg->cell;
+            for (int ix = ix0; ix <= ix1; ix += stride) {
+              if ((*fg->buildings)[row + static_cast<size_t>(ix)] > 0) {
+                g.rect(fg->minX + ix * fg->cell, wz, cellW, cellW);
+                any = true;
+              }
+            }
+          }
+          if (any) g.fill();
+          g.restore();
+        }
+      }
+    }
+
+    // 2. Crisp 2D building footprints from loaded tiles (drawn beneath roads so street geometry stays clear)
+    if (!nav25dActive() && s >= 0.14 && host.buildings) {
+      const Footprints* fp = host.buildings();
+      if (fp && !fp->empty()) {
+        g.save();
+        g.globalAlpha(aerial ? 0.28 : 1.0);
+        g.fillStyle(st.buildingFill);
+        g.strokeStyle(st.buildingStroke);
+        g.lineWidth(std::max(0.8 / s, 0.55));
+        g.lineJoin("miter");
+        g.beginPath();
+        int drawn = 0;
+        fp->forEachInBox(minX, minZ, maxX, maxZ, [&](const double* pts, size_t cnt, float) {
+          if (drawn >= 1600 || cnt < 3) return;
+          g.polyline(pts, cnt, true);
+          ++drawn;
+        });
+        if (drawn > 0) {
+          g.fill();
+          if (s >= 0.24) g.stroke();
+        }
+        g.restore();
+      }
+    }
+    return;
+  }
+
+  // Pass 2: 2.5D extruded perspective buildings in screen space (only when 2.5D Navigator tilt is active)
+  if (!nav25dActive() || s < 0.14 || !host.buildings) return;
+  const Footprints* fp = host.buildings();
+  if (!fp || fp->empty()) return;
+
+  if (s < 0.24) {
+    g.save();
+    g.globalAlpha(aerial ? 0.26 : 0.86);
+    g.fillStyle(st.buildingFill);
+    g.beginPath();
+    std::vector<double> poly;
+    int drawn = 0;
+    fp->forEachInBox(minX, minZ, maxX, maxZ, [&](const double* pts, size_t cnt, float) {
+      if (drawn >= 900 || cnt < 3) return;
+      poly.resize(cnt * 2);
+      for (size_t i = 0; i < cnt; ++i) {
+        const auto [sx0, sy0] = worldToScreen(pts[i * 2], pts[i * 2 + 1], W, H);
+        poly[i * 2] = sx0;
+        poly[i * 2 + 1] = sy0;
+      }
+      g.polyline(poly, true);
+      ++drawn;
+    });
+    if (drawn > 0) g.fill();
+    g.restore();
+    return;
+  }
+
+  struct Bldg25D {
+    std::vector<double> base;
+    std::vector<double> roof;
+    double sortY = 0.0;
+    double area2 = 0.0;
+  };
+  std::vector<Bldg25D> list;
+  list.reserve(256);
+
+  fp->forEachInBox(minX, minZ, maxX, maxZ, [&](const double* pts, size_t cnt, float heightM) {
+    if (list.size() >= 550 || cnt < 3) return;
+    Bldg25D b;
+    b.base.resize(cnt * 2);
+    b.roof.resize(cnt * 2);
+    double bxMin = 1e30, bxMax = -1e30, byMin = 1e30, byMax = -1e30;
+    double sumY = 0.0;
+    for (size_t i = 0; i < cnt; ++i) {
+      const auto [sx0, sy0] = worldToScreen(pts[i * 2], pts[i * 2 + 1], W, H);
+      b.base[i * 2] = sx0;
+      b.base[i * 2 + 1] = sy0;
+      bxMin = std::min(bxMin, sx0);
+      bxMax = std::max(bxMax, sx0);
+      byMin = std::min(byMin, sy0);
+      byMax = std::max(byMax, sy0);
+      sumY += sy0;
+    }
+    if (bxMax < -60.0 || bxMin > W + 60.0 || byMax < -60.0 || byMin > H + 80.0) return;
+
+    double a2 = 0.0;
+    for (size_t i = 0; i < cnt; ++i) {
+      const size_t j = (i + 1) % cnt;
+      a2 += b.base[i * 2] * b.base[j * 2 + 1] - b.base[j * 2] * b.base[i * 2 + 1];
+    }
+    if (std::fabs(a2) < 8.0) return;
+
+    const double lift = std::clamp(static_cast<double>(heightM) * s * 0.52, 3.5, 42.0);
+    for (size_t i = 0; i < cnt; ++i) {
+      const double bx = b.base[i * 2];
+      const double by = b.base[i * 2 + 1];
+      b.roof[i * 2] = bx + (bx - W * 0.5) * 0.002 * lift;
+      b.roof[i * 2 + 1] = by - lift;
+    }
+    b.sortY = sumY / static_cast<double>(cnt);
+    b.area2 = a2;
+    list.push_back(std::move(b));
+  });
+
+  if (list.empty()) return;
+  std::sort(list.begin(), list.end(), [](const Bldg25D& a, const Bldg25D& b) { return a.sortY < b.sortY; });
+
+  g.save();
+  g.globalAlpha(aerial ? 0.36 : 0.90);
+  g.lineWidth(0.85);
+  g.lineJoin("round");
+  for (const Bldg25D& b : list) {
+    const size_t n = b.base.size() / 2;
+    const double sign = (b.area2 >= 0.0) ? 1.0 : -1.0;
+    for (size_t i = 0; i < n; ++i) {
+      const size_t j = (i + 1) % n;
+      const double x0 = b.base[i * 2], y0 = b.base[i * 2 + 1];
+      const double x1 = b.base[j * 2], y1 = b.base[j * 2 + 1];
+      const double dx = x1 - x0;
+      const double dy = y1 - y0;
+      const double outNx = sign * dy;
+      const double outNy = -sign * dx;
+      const double mx = 0.5 * (x0 + x1);
+      if (outNy + outNx * ((W * 0.5 - mx) * 0.002) <= 0.0) continue;
+      g.fillStyle(outNx >= 0.0 ? st.buildingWallA : st.buildingWallB);
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+      g.lineTo(b.roof[j * 2], b.roof[j * 2 + 1]);
+      g.lineTo(b.roof[i * 2], b.roof[i * 2 + 1]);
+      g.closePath();
+      g.fill();
+    }
+    g.fillStyle(st.buildingRoof);
+    g.strokeStyle(st.buildingStroke);
+    g.beginPath();
+    g.polyline(b.roof, true);
+    g.fill();
+    g.stroke();
+  }
+  g.restore();
+}
+
 void BigMap::draw() {
   const El c = canvas.el();
   const Ctx2D g = canvas.getContext2D();
@@ -2429,6 +2732,9 @@ void BigMap::draw() {
   // aerial photographs under the roads (2.0: Germany and beyond, ui/bigmap_aerial.cpp – with the world, drawn with its land)
   const bool aerial = photos && host.aerial();
   if (aerial && !withWorld) drawAerialLayer(g, W, H, dpr);
+
+  // 3.0.7: Schematic map buildings (coarse FarGround urban shading + crisp 2D loaded-tile footprints beneath roads)
+  drawBuildings(g, W, H, s, minX, minZ, maxX, maxZ, aerial, false);
 
   g.lineCap("round");
   g.lineJoin("round");
@@ -2648,6 +2954,9 @@ void BigMap::draw() {
     g.fillText("★", fx, fy);
   }
   g.restore();
+  // 3.0.7: 2.5D extruded perspective buildings above road surface and beneath active navigation overlays
+  drawBuildings(g, W, H, s, minX, minZ, maxX, maxZ, aerial, true);
+
   if (exportMode) drawExportBox(g, W, H, s);
   drawZoneOverlay(g, W, H, s);
   drawMultiDayAndGps(g, W, H, s);

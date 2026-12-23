@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Peta malam",
   "navView.satellite": "Satelit",
   "navView.voiceOn": "Suara aktif",
-  "navView.voiceOff": "Suara bisu"
+  "navView.voiceOff": "Suara bisu",
+  "layerBuildings": "Bangunan",
+  "gpsNav.exactMapPin": "Pin peta presisi secara default (izinkan titik di luar jalan)",
+  "navView.navHereBtn": "Navigasi ke sini",
+  "home.setHereBtn": "Atur sebagai Rumah",
+  "news.3_0_7.intro": "Dukungan mode potret di Android, tampilan bangunan peta skematik 2D dan 2.5D, serta penempatan pin peta tepat secara default di mode Navigator.",
+  "news.3_0_7.portrait": "Dukungan mode potret dan vertikal di Android: aplikasi mengikuti rotasi otomatis sistem dalam potret maupun lanskap dengan HUD, kontrol sentuh, peta, dan tata letak navigator 2.5D yang responsif.",
+  "news.3_0_7.buildings": "Bangunan peta skematik dalam 2D dan 2.5D: denah bangunan ubin yang dimuat dan arsiran area terbangun tampil di peta 2D serta menonjol menjadi bangunan 2.5D sesuai ketinggian di mode Live Navigator.",
+  "news.3_0_7.exactpin": "Penempatan pin peta tepat di mode Navigator: mengetuk titik mana saja di peta meletakkan pin pada koordinat persis secara default (tidak hanya menempel ke jalan), dengan tombol Navigasi ke sini dan Atur sebagai Rumah."
 }

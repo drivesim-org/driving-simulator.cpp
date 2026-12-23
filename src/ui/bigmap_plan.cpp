@@ -175,7 +175,7 @@ void BigMap::applyPlanViewPrefs() {
     rainHudBox.style("font-size", fsPx);
   }
   if (planBox && !planBox.hidden()) {
-    plat::setScreenOrientation(plannerCfg.panelVertical ? "portrait" : "landscape");
+    plat::setScreenOrientation(plannerCfg.panelVertical ? "portrait" : "auto");
   }
 }
 
@@ -3332,6 +3332,77 @@ Task<void> BigMap::runRouteHome() {
   }
 }
 
+Task<void> BigMap::navigateToSpot(SpawnJson target) {
+  if (!host.startGpsNav && !host.planHomeRoute) co_return;
+  SpawnJson fromSpot;
+  const LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
+  if (st.active && st.hasFix) {
+    fromSpot.x = st.x;
+    fromSpot.z = st.z;
+    fromSpot.kind = "street";
+  } else {
+    const BigMapHost::Car c = host.car();
+    fromSpot.x = c.x;
+    fromSpot.z = c.z;
+    fromSpot.yaw = c.yaw;
+    fromSpot.kind = "street";
+  }
+
+  const std::shared_ptr<bool> guard = alive;
+  std::vector<double> routeLine;
+  double estSec = 0.0;
+  if (host.planHomeRoute) {
+    HomeRouteRequest req;
+    req.from = fromSpot;
+    req.home = target;
+    req.transport = plannerCfg.transport;
+    req.filters = plannerCfg.filters;
+    req.bikeSafety = plannerCfg.bikeSafety;
+    req.homeCfg = plannerCfg.home;
+    req.homeCfg.hasHome = true;
+    req.homeCfg.spot = target;
+    req.ebikeSpeedKmh = plannerCfg.ebikeSpeedKmh;
+    req.customSpeedKmh = plannerCfg.customSpeedKmh;
+    req.rideProfile = plannerCfg.rideProfile;
+    req.hillMode = plannerCfg.hillMode;
+    req.ebikeBatteryWh = plannerCfg.ebikeBatteryWh;
+    req.avoidAreas = plannerCfg.avoidAreas;
+    req.avoidRoads = plannerCfg.avoidRoads;
+    if (host.gpsCountedLine) req.actualTrackLine = host.gpsCountedLine();
+    else if (host.gpsRecordedLine) req.actualTrackLine = host.gpsRecordedLine();
+    try {
+      if (auto res = co_await host.planHomeRoute(std::move(req))) {
+        if (res->route.line.size() >= 4) {
+          routeLine = std::move(res->route.line);
+          estSec = res->route.estSeconds;
+        }
+      }
+    } catch (...) {
+    }
+    if (!*guard) co_return;
+  }
+  if (routeLine.size() < 4) {
+    routeLine = {fromSpot.x, fromSpot.z, target.x, target.z};
+    const double d = std::hypot(target.x - fromSpot.x, target.z - fromSpot.z);
+    const double kmh = effectiveSpeedKmh(plannerCfg.transport, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+    estSec = d / std::max(1.0, kmh / 3.6);
+  }
+  const std::string title = !target.name.empty() ? target.name : t("mapPlace");
+  const std::string pid = makeLocalPlanId();
+  spot.reset();
+  if (spotBar) spotBar.hidden(true);
+  if (host.gpsNavState && host.gpsNavState().active && host.updateGpsNavRoute) {
+    host.updateGpsNavRoute(routeLine, pid, 0);
+    if (host.setGpsPlannedDuration && estSec > 0.0) host.setGpsPlannedDuration(estSec);
+    setNavMapView(true);
+  } else if (host.startGpsNav) {
+    startGpsForLine(routeLine, plannerCfg.transport, title, pid, 0, estSec);
+  } else {
+    showAll(toFloatLine(routeLine));
+    redraw();
+  }
+}
+
 Task<void> BigMap::runPaceAdapt() {
   if (paceAdjusting || !host.adaptRouteForPace) co_return;
   const LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
@@ -4113,6 +4184,18 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
   addGpsToggle(&GpsTrackerConfig::keepScreenOn, t("gpsNav.keepScreenOn"));
   addGpsToggle(&GpsTrackerConfig::paceAlerts, t("gpsNav.pace.alertsToggle"));
   addGpsToggle(&GpsTrackerConfig::autoPaceAdjust, t("gpsNav.pace.autoAdjustToggle"));
+  {
+    El l = el("label", "bm-check");
+    El cb = el("input");
+    cb.type("checkbox");
+    cb.checked(plannerCfg.exactMapPin);
+    cb.onchange([this, cb] {
+      plannerCfg.exactMapPin = cb.checked();
+      savePlannerSettings(plannerCfg);
+    });
+    l.append(cb, el("span", "", t("gpsNav.exactMapPin")));
+    secGps.append(l);
+  }
   addSlider(secGps, t("gpsNav.pace.thresholdMin"), gcfg.paceBehindThresholdMin, 2, 20, 1, [this, saveGps](double v) {
     GpsTrackerConfig next = host.gpsConfig ? host.gpsConfig() : loadGpsConfig();
     next.paceBehindThresholdMin = std::clamp(v, 2.0, 20.0);
@@ -4171,10 +4254,11 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
       if (host.spotAt) {
         if (auto snapped = host.spotAt(hit.x, hit.z)) sp = *snapped;
       }
-      if (sp.kind.empty()) {
+      if (plannerCfg.exactMapPin || sp.kind.empty()) {
         sp.x = hit.x;
         sp.z = hit.z;
-        sp.kind = "street";
+        if (sp.kind.empty()) sp.kind = "street";
+        sp.rough = true;
       }
       if (!hit.label.empty()) sp.name = hit.label;
       else if (sp.name.empty()) sp.name = t("home.defaultName");
@@ -4589,6 +4673,21 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
       g.strokeStyle("#1aa3ff");
       g.lineWidth(navMapView ? 6.5 : 5.2);
       g.stroke();
+      // 3.0.7: Crisp exact destination pin at the end of the active navigation route
+      const auto [dx, dy] = pt(navLine[navLine.size() - 2], navLine.back());
+      g.fillStyle("#ff453a");
+      g.strokeStyle("#ffffff");
+      g.lineWidth(2.2);
+      g.beginPath();
+      g.arc(dx, dy - 12.0, 7.5, M_PI, 0);
+      g.lineTo(dx, dy);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.fillStyle("#ffffff");
+      g.beginPath();
+      g.arc(dx, dy - 12.0, 2.7, 0, M_PI * 2);
+      g.fill();
       g.restore();
     }
   }

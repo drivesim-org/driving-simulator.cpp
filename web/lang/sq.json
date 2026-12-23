@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Harta e natës",
   "navView.satellite": "Satelit",
   "navView.voiceOn": "Zëri aktiv",
-  "navView.voiceOff": "Zëri pa zë"
+  "navView.voiceOff": "Zëri pa zë",
+  "layerBuildings": "Ndërtesat",
+  "gpsNav.exactMapPin": "Pikë e saktë në hartë si parazgjedhje (lejo pika jashtë rrugëve)",
+  "navView.navHereBtn": "Navigo këtu",
+  "home.setHereBtn": "Cakto si Shtëpi",
+  "news.3_0_7.intro": "Mbështetje për modalitetin portret në Android, shfaqje e ndërtesave në hartën skematike në 2D dhe 2.5D, dhe vendosje e saktë e pikës si parazgjedhje në modalitetin navigator.",
+  "news.3_0_7.portrait": "Modaliteti portret dhe vertikal në Android: aplikacioni ndjek rrotullimin automatik të sistemit në portret dhe peizazh me HUD, kontrolle me prekje, hartë dhe navigator 2.5D përshtatës.",
+  "news.3_0_7.buildings": "Ndërtesat në hartën skematike në 2D dhe 2.5D: gjurmët e ndërtesave të ngarkuara dhe zonat e ndërtuara shfaqen në hartën 2D dhe ngrihen si ndërtesa 2.5D sipas lartësisë në navigatorin live.",
+  "news.3_0_7.exactpin": "Vendosje e saktë e pikës në navigator: prekja kudo në hartë vendos pikën në koordinatat e sakta si parazgjedhje (jo vetëm mbi rrugë), me Navigo këtu dhe Cakto si Shtëpi."
 }

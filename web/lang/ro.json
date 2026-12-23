@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Hartă de noapte",
   "navView.satellite": "Satelit",
   "navView.voiceOn": "Voce pornită",
-  "navView.voiceOff": "Voce oprită"
+  "navView.voiceOff": "Voce oprită",
+  "layerBuildings": "Clădiri",
+  "gpsNav.exactMapPin": "Marcaj exact pe hartă implicit (permite puncte în afara drumurilor)",
+  "navView.navHereBtn": "Navighează aici",
+  "home.setHereBtn": "Setează ca Acasă",
+  "news.3_0_7.intro": "Suport pentru modul portret pe Android, afișarea clădirilor pe harta schematică în 2D și 2.5D și plasarea exactă a punctelor implicit în modul navigator.",
+  "news.3_0_7.portrait": "Suport pentru modul portret și vertical pe Android: aplicația urmează rotirea automată a sistemului în portret și peisaj, cu HUD, comenzi tactile, hartă și navigator 2.5D adaptate.",
+  "news.3_0_7.buildings": "Clădiri pe harta schematică în 2D și 2.5D: contururile clădirilor încărcate și zonele construite apar pe harta 2D și se extrudează în clădiri 2.5D după înălțime în navigatorul live.",
+  "news.3_0_7.exactpin": "Plasare exactă a marcajului în modul navigator: atingerea oricărui loc pe hartă plasează implicit punctul la coordonatele exacte (nu doar pe drumuri), cu Navighează aici și Setează ca Acasă."
 }

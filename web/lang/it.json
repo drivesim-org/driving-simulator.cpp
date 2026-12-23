@@ -3743,5 +3743,13 @@
   "navView.nightTheme": "Mappa notturna",
   "navView.satellite": "Satellite",
   "navView.voiceOn": "Voce attiva",
-  "navView.voiceOff": "Voce muta"
+  "navView.voiceOff": "Voce muta",
+  "layerBuildings": "Edifici",
+  "gpsNav.exactMapPin": "Segnaposto esatto sulla mappa di default (consenti punti fuori strada)",
+  "navView.navHereBtn": "Naviga qui",
+  "home.setHereBtn": "Imposta come Casa",
+  "news.3_0_7.intro": "Supporto alla modalità verticale su Android, edifici sulla mappa schematica in 2D e 2.5D e posizionamento esatto del segnaposto di default in modalità navigatore.",
+  "news.3_0_7.portrait": "Modalità verticale su Android: l'app segue la rotazione automatica del sistema in verticale e orizzontale con HUD, comandi touch, mappe e layout del navigatore 2.5D adattivi.",
+  "news.3_0_7.buildings": "Edifici sulla mappa schematica in 2D e 2.5D: le impronte degli edifici caricati e le aree edificate appaiono in 2D e si estrudono in edifici 2.5D basati sull'altezza nel navigatore dal vivo.",
+  "news.3_0_7.exactpin": "Segnaposto esatto in modalità navigatore: toccando qualsiasi punto della mappa il segnaposto viene collocato di default alle coordinate esatte (non solo sulle strade), con Naviga qui e Imposta come Casa."
 }

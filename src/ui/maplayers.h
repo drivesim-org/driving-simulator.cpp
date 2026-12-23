@@ -19,9 +19,9 @@
 
 namespace fs {
 
-/** `'works' | 'demos' | 'emergency' | 'fuel' | 'wash' | 'photos'` */
-enum class LayerId { works, demos, emergency, fuel, wash, photos };
-inline constexpr std::array<LayerId, 6> LAYERS = {LayerId::emergency, LayerId::works, LayerId::demos, LayerId::fuel, LayerId::wash, LayerId::photos};
+/** `'works' | 'demos' | 'emergency' | 'fuel' | 'wash' | 'photos' | 'buildings'` */
+enum class LayerId { works, demos, emergency, fuel, wash, photos, buildings };
+inline constexpr std::array<LayerId, 7> LAYERS = {LayerId::buildings, LayerId::emergency, LayerId::works, LayerId::demos, LayerId::fuel, LayerId::wash, LayerId::photos};
 /** the layer's name as the original writes it ('works' …): the key it is stored under */
 const char* layerName(LayerId id);
 /** `LAYER_KEYS[id]`: the text of its switch */
@@ -35,6 +35,7 @@ struct LayerFlags {
   bool fuel = true;
   bool wash = true;
   bool photos = true;
+  bool buildings = true;
   bool& operator[](LayerId id);
   bool operator[](LayerId id) const;
 };
