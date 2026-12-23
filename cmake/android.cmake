@@ -21,6 +21,6 @@ add_library(fahrsim-sdl SHARED "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main_sdl.cpp
 set_target_properties(fahrsim-sdl PROPERTIES OUTPUT_NAME main)
 target_compile_definitions(fahrsim-sdl PRIVATE "FS_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
 fs_link(fahrsim-sdl pe_sdl ${FS_LAYERS})
-target_link_libraries(fahrsim-sdl PRIVATE SDL3::SDL3 android log)
+target_link_libraries(fahrsim-sdl PRIVATE pe_sdl android log)
 # no symbol may stay unresolved in a library ART loads; pages of 16 KB (Android 15's devices)
 target_link_options(fahrsim-sdl PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384)
