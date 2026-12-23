@@ -1035,7 +1035,9 @@ int main() {
         // even before tapping Start Live Navigation, and smooth snapshot pan/pinch settles cleanly.
         {
           plat::native::setImuAvailable(true);
-          BigMap m309(h);
+          BigMapHost h309 = h307;
+          h309.gpsNavState = []() -> LiveNavState { return LiveNavState{}; };
+          BigMap m309(h309);
           m309.open(dom::body());
           El c309 = dom::body().querySelector(".bigmap canvas");
           dom::native::setRect(c309, {0, 0, 420, 760});
