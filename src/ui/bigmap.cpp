@@ -833,7 +833,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
       [this](dom::Event& e) {
         e.preventDefault();
         if (navMapView) navAutoZoom = false;
-        markMapGesture(150.0);
+        if (photos && host.aerial()) markMapGesture(150.0);
         zoom(std::exp(-std::max(-120.0, std::min(120.0, e.deltaY)) * 0.004), e.clientX, e.clientY);
       },
       dom::ListenOptions{.passive = false});
@@ -2814,9 +2814,9 @@ void BigMap::draw() {
   // (2.0: the colours of the style chosen – ui/mapstyle.h; the dark one is 1.7.7's)
   const MapStyle& st = style();
   const bool aerial = photos && host.aerial();
-  // 3.0.9: Google-Maps-style instant affine composite during active pan/pinch gestures (<2 ms per frame on mobile!).
+  // 3.0.9: Google-Maps-style instant affine composite during active touch pan/pinch and satellite wheel gestures (<2 ms per frame on mobile!).
   const bool gesturing = (!zoneDrawMode && !lassoDrawing && zoneDrag == 0 && exportDrag == 0 && !exportMode) &&
-                         (!pointers.empty() || plat::nowMs() < mapGestureUntilMs);
+                         (!pointers.empty() || (aerial && plat::nowMs() < mapGestureUntilMs));
   if (gesturing && mapSnapValid && mapSnap &&
       std::abs(snapW - W) < 0.5 && std::abs(snapH - H) < 0.5 && std::abs(snapDpr - dpr) < 1e-3 &&
       snapAerial == aerial && snapStyle == prefs.style &&
