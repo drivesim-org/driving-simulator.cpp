@@ -350,8 +350,8 @@ void BigMap::updateNavAccessButton() {
 }
 
 bool BigMap::nav25dActive() const {
-  // 3.0.8 / 3.1.3: Works both in Live Navigator and directly on the main map whenever tilted.
-  return (navTilt > 0.02) || (navMapView && navPitch25d);
+  // 3.0.8 / 3.1.3: Works both in Live Navigator and directly on the main map whenever 2.5D tilt is enabled.
+  return navMapView ? navPitch25d : (navTiltTarget > 0.02);
 }
 
 double BigMap::activePitchScaleY() const {
@@ -417,6 +417,7 @@ void BigMap::stepNavTilt() {
   }
   if (u >= 1.0 || std::abs(navTilt - navTiltTarget) <= 1e-3) {
     navTilt = navTiltTarget;
+    updateCompassButton();
     invalidateMapSnap();
     redraw();
     return;
@@ -482,8 +483,9 @@ void BigMap::updateCompassButton() {
     compassBtn.setAttribute("aria-pressed", rotated ? "true" : "false");
   }
   if (tiltToolbarBtn) {
-    const bool tiltedNow = navTilt > 0.04;
-    tiltToolbarBtn.textContent(tiltedNow ? ("2.5D " + std::to_string(tiltToDegrees(navTilt)) + "°") : "2D");
+    const double showTilt = (navTiltTarget > 0.04) ? navTiltTarget : navTilt;
+    const bool tiltedNow = showTilt > 0.04;
+    tiltToolbarBtn.textContent(tiltedNow ? ("2.5D " + std::to_string(tiltToDegrees(showTilt)) + "°") : "2D");
     tiltToolbarBtn.toggleClass("on", tiltedNow);
     tiltToolbarBtn.setAttribute("aria-pressed", tiltedNow ? "true" : "false");
   }

@@ -1363,7 +1363,8 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   state_.lastFixEpochMs = nowMs;
   {
     const double wallNow = plat::dateMs();
-    state_.fixAgeSec = simulating_ ? 0.0 : std::max(0.0, (wallNow - nowMs) * 0.001);
+    const double rawAge = (wallNow - nowMs) * 0.001;
+    state_.fixAgeSec = simulating_ ? 0.0 : ((rawAge >= 0.0 && rawAge <= 43200.0) ? rawAge : 0.0);
     state_.fixStale = !simulating_ && state_.fixAgeSec >= 15.0;
   }
   // 3.1.3: Smooth and persist real moving speed (EMA + hold) so speed never snaps to 0 between moving fixes.

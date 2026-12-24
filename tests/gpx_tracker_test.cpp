@@ -418,6 +418,10 @@ int main() {
       emitWorld(1300.0, 0.0, 1766520021000.0, 0.0);
       check(std::fabs(tnav.state().distanceDoneM - distBeforeJump) < 0.01 && tnav.state().teleportsIgnored == 1,
             "sudden GPS teleport jump is rejected from travelled distance and counted in teleportsIgnored");
+
+      // Resume normal cycling after teleport: 1300 -> 1350 m in 10 s (~5 m/s) -> confirms genuine relocation,
+      // inserts a NaN polyline break so no straight jump line connects 100 -> 1350 m, and adds ONLY ~50 m.
+      emitWorld(1350.0, 0.0, 1766520031000.0, 5.0);
       bool hasNanBreak = false;
       for (double v : tnav.recordedWorldLine()) {
         if (!std::isfinite(v)) {
@@ -426,9 +430,6 @@ int main() {
         }
       }
       check(hasNanBreak, "GPS teleport inserts NaN polyline break so no straight jump line is drawn or credited");
-
-      // Resume normal cycling after teleport: 1300 -> 1350 m in 10 s (~5 m/s) -> adds ONLY ~50 m, never the 1200 m jump
-      emitWorld(1350.0, 0.0, 1766520031000.0, 5.0);
       check(tnav.state().distanceDoneM > distBeforeJump + 40.0 && tnav.state().distanceDoneM < distBeforeJump + 65.0,
             "normal movement resumes cleanly after GPS teleport without retroactively adding jump distance");
       tnav.stop(false);
@@ -600,7 +601,7 @@ int main() {
       cb313.worldFromLatLon = worldFromLL;
       nav313.start(c313, {}, "car", "v3.1.3 Speed & Freshness Test", "", -1, std::move(cb313));
 
-      const double tBase = 1766700000000.0;
+      const double tBase = plat::dateMs();
       auto emitFix = [&](double wx, double wz, double dtSec, bool hasSpd, double spdMs) {
         plat::GeoCoords g;
         g.latitude = 51.2500 - wz / 111320.0;

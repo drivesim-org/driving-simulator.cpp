@@ -374,10 +374,11 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   styleBtn.after(compassBtn);
   tiltToolbarBtn = button("2.5D", t("map2.toggle25d"),
                           [this] {
-                            const bool nextOn = navTilt <= 0.04;
+                            const bool nextOn = navTiltTarget <= 0.04;
                             navPitch25d = nextOn;
                             syncNavCamMode();
                             animateNavTiltTo(nextOn ? std::clamp(navTiltMax, 0.25, 1.0) : 0.0, false);
+                            if (node) node.toggleClass("bm-nav-25d", nav25dActive());
                             updateCompassButton();
                             redraw();
                           },
