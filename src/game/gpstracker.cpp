@@ -1069,9 +1069,14 @@ void RealWorldNavigator::step(double dt) {
       state_.speedKmh = effSpd * 3.6;
     }
     // 3.1.3: Live GPS freshness timer + automatic stale-fix wake (e.g. after unlocking the phone screen).
+    // Combine monotonic frame-time accumulation (`cdt`) with wall-clock age so both steady render ticks
+    // and sudden OS sleep/screen-lock jumps track GPS freshness accurately without clock-skew drift.
     if (state_.hasFix && state_.lastFixEpochMs > 0.0) {
       const double wallNow = plat::dateMs();
-      state_.fixAgeSec = std::max(0.0, (wallNow - state_.lastFixEpochMs) * 0.001);
+      const double dtAge = state_.fixAgeSec + cdt;
+      const double rawWallAge = (wallNow - state_.lastFixEpochMs) * 0.001;
+      const double wallAge = (rawWallAge >= 0.0 && rawWallAge <= 43200.0) ? rawWallAge : 0.0;
+      state_.fixAgeSec = std::max(dtAge, wallAge);
       state_.fixStale = (state_.fixAgeSec >= 15.0);
       if (state_.fixAgeSec >= 12.0 && (wallNow - lastAutoWakeMs_) >= 10000.0) {
         lastAutoWakeMs_ = wallNow;
