@@ -730,7 +730,8 @@ Task<void> NvvLiveFeed::poll(double reqMs, double minLat, double minLon, double 
   req.method = "POST";
   req.headers.emplace_back("Content-Type", "text/plain");
   req.cache = "no-store";
-  req.body = utf8Bytes(buildNvvJourneyGeoPosRequest(reqMs, minLat, minLon, maxLat, maxLon, 250));
+  // 3.1.3: Raise maxJny from 250 to 500 so regional buses never crowd out trams in the Kassel/Baunatal bounding box.
+  req.body = utf8Bytes(buildNvvJourneyGeoPosRequest(reqMs, minLat, minLon, maxLat, maxLon, 500));
   try {
     const plat::Response res = co_await plat::fetch(req);
     if (!*guard) co_return;

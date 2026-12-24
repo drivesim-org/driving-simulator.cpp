@@ -880,6 +880,12 @@ void Game::endDemo(const std::string& why_, const std::string& detailKey) {
   } else if (why == "ended") {
     if (demo->active) c.handbrake = 1;
     hud->message(tr("tripEnded", lang));
+    if (pre3dTrackReturn_.valid && pre3dTrackReturn_.fromState == "drive" && state == "drive") {
+      const SpawnJson retSpot = pre3dTrackReturn_.spot;
+      pre3dTrackReturn_.valid = false;
+      state = "pause";
+      teleportSpot(retSpot);
+    }
   } else hud->message(tr("demoTaken", lang), tr("demoTakenSub", lang));
 }
 
@@ -1446,6 +1452,45 @@ void Game::refreshGpsRouteProfile(const std::vector<double>& routeLine, const st
 void Game::startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self) {
   if (dayIndex < 0 || dayIndex >= static_cast<int>(plan.days.size())) return;
   const DayPlan& d = plan.days[static_cast<size_t>(dayIndex)];
+  // 3.1.3: Save pre-preview location so Back returns cleanly to where the player originally was.
+  if (!pre3dTrackReturn_.valid) {
+    pre3dTrackReturn_.valid = true;
+    pre3dTrackReturn_.fromState = (state == "map") ? mapFrom : state;
+    pre3dTrackReturn_.spot = SpawnJson{};
+    pre3dTrackReturn_.spot.x = (pre3dTrackReturn_.fromState == "menu") ? menuFocus.x : mpos[0];
+    pre3dTrackReturn_.spot.z = (pre3dTrackReturn_.fromState == "menu") ? menuFocus.z : mpos[2];
+    pre3dTrackReturn_.spot.yaw = vehicle ? vehicle->yaw : 0.0;
+    pre3dTrackReturn_.spot.kind = "street";
+  }
+  const auto launchFromStart = [&](const SpawnJson& startSpot, const std::vector<SpawnJson>& stops, const TourPreview* tp) {
+    if (state == "map" && mapFrom == "menu") {
+      closeMap();
+      AddressHit startAddr;
+      startAddr.label = !startSpot.name.empty() ? startSpot.name : plan.title;
+      startAddr.x = startSpot.x;
+      startAddr.z = startSpot.z;
+      const std::optional<TourPreview> tpCopy = tp ? std::optional<TourPreview>(*tp) : std::nullopt;
+      begin("free", settings.lastStart.spawn, true, &startAddr);
+      afterPlace = [this, stops, self, tpCopy] { startTrip(stops, self, tpCopy ? &*tpCopy : nullptr); };
+      return;
+    }
+    if (canTeleport() && std::hypot(mpos[0] - startSpot.x, mpos[2] - startSpot.z) > 80.0) {
+      const std::optional<TourPreview> tpCopy = tp ? std::optional<TourPreview>(*tp) : std::nullopt;
+      teleportSpot(startSpot);
+      afterPlace = [this, stops, self, tpCopy] { startTrip(stops, self, tpCopy ? &*tpCopy : nullptr); };
+      return;
+    }
+    startTrip(stops, self, tp);
+  };
+  SpawnJson startSpot = plan.start;
+  if (d.line.size() >= 2) {
+    if (auto snapped = roadSpot(d.line[0], d.line[1], "", 160)) startSpot = *snapped;
+    else {
+      startSpot.x = d.line[0];
+      startSpot.z = d.line[1];
+      startSpot.kind = "street";
+    }
+  }
   if (!d.ways.empty()) {
     TourPreview tp;
     tp.plan.ways = d.ways;
@@ -1464,11 +1509,11 @@ void Game::startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self) {
       tp.end.z = d.line.back();
       tp.end.kind = "street";
     }
-    startTrip({}, self, &tp);
+    launchFromStart(startSpot, {}, &tp);
     return;
   }
   if (!plan.stops.empty()) {
-    startTrip(plan.stops, self, nullptr);
+    launchFromStart(startSpot, plan.stops, nullptr);
     return;
   }
   if (d.line.size() >= 4) {
@@ -1477,12 +1522,22 @@ void Game::startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self) {
     dst.x = d.line[d.line.size() - 2];
     dst.z = d.line.back();
     dst.kind = "street";
-    startTrip({dst}, self, nullptr);
+    launchFromStart(startSpot, {dst}, nullptr);
   }
 }
 
 void Game::startGpsTrackIn3d(const GpsTrackRecord& rec, bool self) {
   if (rec.points.size() < 2) return;
+  // 3.1.3: Preserve pre-3D-track location so Back restores the user's real original location.
+  if (!pre3dTrackReturn_.valid) {
+    pre3dTrackReturn_.valid = true;
+    pre3dTrackReturn_.fromState = (state == "map") ? mapFrom : state;
+    pre3dTrackReturn_.spot = SpawnJson{};
+    pre3dTrackReturn_.spot.x = (pre3dTrackReturn_.fromState == "menu") ? menuFocus.x : mpos[0];
+    pre3dTrackReturn_.spot.z = (pre3dTrackReturn_.fromState == "menu") ? menuFocus.z : mpos[2];
+    pre3dTrackReturn_.spot.yaw = vehicle ? vehicle->yaw : 0.0;
+    pre3dTrackReturn_.spot.kind = "street";
+  }
   auto toWorld = [this](double lat, double lon) -> std::pair<double, double> {
     if (app.mapSource && app.mapSource->isSeamless()) return app.mapSource->latLonToWorld(lat, lon);
     return latLonToWorld(lat, lon);
@@ -1490,7 +1545,11 @@ void Game::startGpsTrackIn3d(const GpsTrackRecord& rec, bool self) {
   std::vector<std::pair<double, double>> wpts;
   wpts.reserve(rec.points.size());
   for (const GpxTrackPoint& pt : rec.points) {
-    wpts.push_back(toWorld(pt.lat, pt.lon));
+    if (!pt.teleport) wpts.push_back(toWorld(pt.lat, pt.lon));
+  }
+  if (wpts.size() < 2) {
+    wpts.clear();
+    for (const GpxTrackPoint& pt : rec.points) wpts.push_back(toWorld(pt.lat, pt.lon));
   }
   // Pick start spot and up to 12 evenly spaced waypoints along the real GPS track
   const auto [sx0, sz0] = wpts.front();
@@ -1501,7 +1560,6 @@ void Game::startGpsTrackIn3d(const GpsTrackRecord& rec, bool self) {
     startSpot.z = sz0;
     startSpot.kind = "street";
   }
-  if (canTeleport()) teleportSpot(startSpot);
 
   std::vector<SpawnJson> stops;
   const size_t n = wpts.size();
@@ -1520,7 +1578,25 @@ void Game::startGpsTrackIn3d(const GpsTrackRecord& rec, bool self) {
     if (!stops.empty() && std::hypot(stops.back().x - sp.x, stops.back().z - sp.z) < 25.0) continue;
     stops.push_back(std::move(sp));
   }
-  if (!stops.empty()) startTrip(stops, self, nullptr);
+  if (stops.empty()) return;
+
+  if (state == "map" && mapFrom == "menu") {
+    // 3.1.3: Spawn directly at the GPS track start (not settings.lastStart) and engage manual or autopilot drive.
+    closeMap();
+    AddressHit startAddr;
+    startAddr.label = rec.title;
+    startAddr.x = startSpot.x;
+    startAddr.z = startSpot.z;
+    begin("free", settings.lastStart.spawn, true, &startAddr);
+    afterPlace = [this, stops, self] { startTrip(stops, self, nullptr); };
+    return;
+  }
+  if (canTeleport()) {
+    teleportSpot(startSpot);
+    afterPlace = [this, stops, self] { startTrip(stops, self, nullptr); };
+    return;
+  }
+  startTrip(stops, self, nullptr);
 }
 
 }  // namespace fs

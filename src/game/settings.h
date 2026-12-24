@@ -311,6 +311,14 @@ struct Settings : InputSettings {
   bool antialias = true;
   /** 3.0.0: pause 3D world updates & rendering while fullscreen menus (Settings, What's New, Pause, Map) are open */
   bool pause3dInMenus = true;
+  /** 3.1.3: allow screen auto-rotation in the main menu on mobile (default false: stays steady in landscape; map/navigator always auto-rotate) */
+  bool menuAutoRotate = false;
+  /** 3.1.3: render 3D trees semi-transparent so signs, roads and buildings behind canopies stay visible */
+  bool transparentTrees = false;
+  /** 3.1.3: clicking/tapping any 3D tree while driving opens a quick height adjuster for all trees (default ON) */
+  bool clickTreeHeight = true;
+  /** 3.1.3: global height multiplier for all 3D trees (0.25 … 2.5, default 1.0) */
+  double treeHeightScale = 1.0;
   /** show the current speed limit and the next priority sign in the HUD */
   bool hudRules = true;
   /** small timers over the traffic lights near by (a tap switches the light on; not in lessons and tests) */

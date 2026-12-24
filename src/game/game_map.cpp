@@ -207,8 +207,11 @@ void Game::openMap(bool closeUp) {
   // (from the main menu: the map round the place the drive would begin – the vehicle shown there is put away meanwhile)
   const std::optional<MenuPreview> from = state == "menu" ? menuPreview : std::nullopt;
   if (state == "menu") clearPreview();
+  closeTreeHeightPopup();
   mapFrom = state;
   state = "map";
+  // 3.1.3: Restore automatic portrait/landscape rotation when leaving Main Menu into Map / Navigator.
+  plat::setScreenOrientation("auto");
   // (a step back closes the map: platform/web, plat::backGuard)
   plat::backGuard(true);
   input->enabled = false;
@@ -243,6 +246,7 @@ void Game::closeMap() {
   if (mapFrom == "menu") {
     // (back to the main menu: it places the vehicle anew – where it stood, or where it was chosen on the map)
     state = "menu";
+    plat::setScreenOrientation(settings.menuAutoRotate ? "auto" : "landscape");
     hud->showMenu(app.world->json.spawns);
   } else if (mapFrom == "pause") {
     state = "pause";

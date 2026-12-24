@@ -569,13 +569,16 @@ const std::vector<MapVehicle>& TransitLayer::vehicles(TransitSource& src, const 
   return list_;
 }
 
-void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx, double cz) {
-  view_ = View{W, H, s, cx, cz};
+void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx, double cz,
+                        const std::function<std::pair<double, double>(double, double)>& proj, double rotRad) {
+  view_ = View{W, H, s, cx, cz, proj, rotRad};
   if (!shown) return;
   TransitSource* src = host_.source();
   if (!src) return;
-  const auto sx = [&](double x) { return W / 2 + (x - cx) * s; };
-  const auto sy = [&](double z) { return H / 2 + (z - cz) * s; };
+  const auto toScreen = [&](double x, double z) -> std::pair<double, double> {
+    if (proj) return proj(x, z);
+    return {W / 2 + (x - cx) * s, H / 2 + (z - cz) * s};
+  };
   g.save();
   g.lineCap("round");
   g.lineJoin("round");
@@ -589,8 +592,9 @@ void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx,
     for (const TransitCourse& cp : courses) {
       const std::vector<float>& c = *cp;
       for (size_t i = 0; i + 1 < c.size(); i += 2) {
-        if (i == 0) g.moveTo(sx(c[0]), sy(c[1]));
-        else g.lineTo(sx(c[i]), sy(c[i + 1]));
+        const auto [px, py] = toScreen(c[i], c[i + 1]);
+        if (i == 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
       }
     }
     g.stroke();
@@ -598,8 +602,7 @@ void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx,
     // [2.2.3 issue #6 item 9] … and its stops
     const double r = std::max(3.0, std::min(6.0, 4 * s + 2.5));
     for (const auto& [x, z] : shownStops()) {
-      const double px = sx(x);
-      const double py = sy(z);
+      const auto [px, py] = toScreen(x, z);
       if (px < -10 || py < -10 || px > W + 10 || py > H + 10) continue;
       g.fillStyle("#ffffff");
       g.strokeStyle(line_->colour);
@@ -615,10 +618,9 @@ void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx,
   if (stops && s >= BUS_STOPS_FROM) {
     const bool big = s >= 1.1;
     std::vector<StopPlace*> near;
-    for (const StopPlace* p : stops->near(cx, cz, std::max(W, H) / 2 / s + 30, near)) {
+    for (const StopPlace* p : stops->near(cx, cz, std::hypot(W, H) / std::max(1e-6, s) + 30, near)) {
       if ((p->kind & STOP_FLAG_BUS) == 0 || (p->kind & STOP_FLAG_TRAM) != 0) continue;
-      const double x = sx(p->x);
-      const double y = sy(p->z);
+      const auto [x, y] = toScreen(p->x, p->z);
       if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
       const double r = big ? 7 : 4.5;
       g.fillStyle("#f6d31b");
@@ -640,10 +642,11 @@ void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx,
   // the stop chosen
   if (sel_ && sel_->kind == "stop" && sel_->place) {
     const StopPlace& p = *sel_->place;
+    const auto [px, py] = toScreen(p.x, p.z);
     g.strokeStyle("#ffffff");
     g.lineWidth(3);
     g.beginPath();
-    g.arc(sx(p.x), sy(p.z), 12, 0, M_PI * 2);
+    g.arc(px, py, 12, 0, M_PI * 2);
     g.stroke();
   }
   // the vehicles
@@ -657,11 +660,17 @@ void TransitLayer::draw(const Ctx2D& g, double W, double H, double s, double cx,
     const MapVehicle* top = nullptr;
     for (const MapVehicle& v : list) {
       if (v.trip == chosen) top = &v;
-      else drawVehicle(g, v, sx(v.x), sy(v.z), small, false);
+      else {
+        const auto [vx, vy] = toScreen(v.x, v.z);
+        drawVehicle(g, v, vx, vy, small, false);
+      }
     }
-    if (top) drawVehicle(g, *top, sx(top->x), sy(top->z), small, true);
-    // (the menu of the vehicle chosen goes with it)
-    if (top) placeMenu(sx(top->x), sy(top->z));
+    if (top) {
+      const auto [tx, ty] = toScreen(top->x, top->z);
+      drawVehicle(g, *top, tx, ty, small, true);
+      // (the menu of the vehicle chosen goes with it)
+      placeMenu(tx, ty);
+    }
   }
   g.restore();
 }
@@ -685,9 +694,10 @@ void TransitLayer::drawVehicle(const Ctx2D& g, const MapVehicle& v, double x, do
   }
   const std::string ref = !v.run.ref.empty() ? v.run.ref : "?";
   const double r = ref.size() >= 3 ? 12 : 10;
-  // a point towards where it goes
-  const double fx = -std::sin(v.yaw);
-  const double fz = -std::cos(v.yaw);
+  // a point towards where it goes (rotated with active map rotation while keeping badge upright!)
+  const double ang = v.yaw + view_.rotRad;
+  const double fx = -std::sin(ang);
+  const double fz = -std::cos(ang);
   g.fillStyle(v.colour);
   g.strokeStyle("#0c1218");
   g.lineWidth(1.5);
@@ -778,14 +788,17 @@ bool TransitLayer::tap(double px, double py) {
   const double s = view_.s;
   const double cx = view_.cx;
   const double cz = view_.cz;
-  const auto sx = [&](double x) { return W / 2 + (x - cx) * s; };
-  const auto sy = [&](double z) { return H / 2 + (z - cz) * s; };
+  const auto toScreen = [&](double x, double z) -> std::pair<double, double> {
+    if (view_.proj) return view_.proj(x, z);
+    return {W / 2 + (x - cx) * s, H / 2 + (z - cz) * s};
+  };
   // a vehicle (the nearest within reach of a finger)
   // (a finger covers more than the sign: within TAP_REACH of its middle counts)
   const MapVehicle* best = nullptr;
   double bd = s < SMALL_BELOW ? TAP_REACH * 0.7 : TAP_REACH;
   for (const MapVehicle& v : list_) {
-    const double d = std::hypot(sx(v.x) - px, sy(v.z) - py);
+    const auto [vx, vy] = toScreen(v.x, v.z);
+    const double d = std::hypot(vx - px, vy - py);
     if (d < bd) {
       bd = d;
       best = &v;
@@ -793,8 +806,7 @@ bool TransitLayer::tap(double px, double py) {
   }
   if (best) {
     sel_ = Sel{"vehicle", best->trip, nullptr};
-    const double bx = sx(best->x);
-    const double by = sy(best->z);
+    const auto [bx, by] = toScreen(best->x, best->z);
     render();
     placeMenu(bx, by);
     host_.redraw();
@@ -806,10 +818,14 @@ bool TransitLayer::tap(double px, double py) {
     StopPlace* place = nullptr;
     double pd = 15;
     std::vector<StopPlace*> near;
-    for (StopPlace* p : stops->near(cx + (px - W / 2) / s, cz + (py - H / 2) / s, 20 / s, near)) {
+    const double searchX = view_.proj ? cx : (cx + (px - W / 2) / s);
+    const double searchZ = view_.proj ? cz : (cz + (py - H / 2) / s);
+    const double searchR = view_.proj ? (std::hypot(W, H) / std::max(1e-6, s) + 30.0) : (20.0 / s);
+    for (StopPlace* p : stops->near(searchX, searchZ, searchR, near)) {
       const bool tram = (p->kind & STOP_FLAG_TRAM) != 0;
       if (!tram && ((p->kind & STOP_FLAG_BUS) == 0 || s < BUS_STOPS_FROM)) continue;
-      const double d = std::hypot(sx(p->x) - px, sy(p->z) - py);
+      const auto [sx0, sy0] = toScreen(p->x, p->z);
+      const double d = std::hypot(sx0 - px, sy0 - py);
       if (d < pd) {
         pd = d;
         place = p;

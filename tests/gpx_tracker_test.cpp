@@ -584,6 +584,78 @@ int main() {
       tnav.stop(false);
     }
 
+    // 2h. 3.1.3: Continuous speed persistence (never drops to 0 km/h while moving), GPS freshness timer,
+    // and NO phantom NaN break in countedWorldLine when a single teleport spike is rejected!
+    {
+      GpsTrackerConfig c313;
+      c313.pollIntervalMs = 200;
+      c313.minDistanceM = 1.0;
+      c313.maxAccuracyM = 50.0;
+      c313.logImu = false;
+      c313.voiceGuidance = false;
+      c313.autoPause = true;
+      c313.countForUnique = true;
+      RealWorldNavigator nav313;
+      LiveNavCallbacks cb313;
+      cb313.worldFromLatLon = worldFromLL;
+      nav313.start(c313, {}, "car", "v3.1.3 Speed & Freshness Test", "", -1, std::move(cb313));
+
+      const double tBase = 1766700000000.0;
+      auto emitFix = [&](double wx, double wz, double dtSec, bool hasSpd, double spdMs) {
+        plat::GeoCoords g;
+        g.latitude = 51.2500 - wz / 111320.0;
+        g.longitude = 9.4000 + wx / 69600.0;
+        g.accuracy = 5.0;
+        g.hasSpeed = hasSpd;
+        g.speed = spdMs;
+        g.timestampMs = tBase + dtSec * 1000.0;
+        plat::native::emitWatchPosition(g);
+      };
+
+      // Move steadily north at 10 m/s (36 km/h) with intermediate sub-second steps and occasional missing Doppler speed
+      emitFix(0.0, 0.0, 0.0, true, 10.0);
+      nav313.step(0.5);
+      emitFix(0.0, -10.0, 1.0, false, 0.0);
+      nav313.step(0.5);
+      const double spdMid1 = nav313.state().speedKmh;
+      nav313.step(0.5);
+      emitFix(0.0, -20.0, 2.0, true, 10.0);
+      nav313.step(1.0);
+      const double spdMid2 = nav313.state().speedKmh;
+      check(spdMid1 > 20.0 && spdMid2 > 20.0,
+            "3.1.3 speed stays continuous while moving instead of dropping to 0 km/h between fixes (got " +
+                std::to_string(spdMid1) + " / " + std::to_string(spdMid2) + " km/h)");
+
+      // Single-tick 480 m teleport spike while moving must be rejected WITHOUT tearing a NaN break into the path!
+      emitFix(480.0, -20.0, 3.0, false, 0.0);
+      nav313.step(0.5);
+      emitFix(0.0, -35.0, 3.5, true, 10.0);
+      nav313.step(0.5);
+      const std::vector<double> line313 = nav313.countedWorldLine();
+      bool hasNanBreak = false;
+      for (double v : line313) {
+        if (!std::isfinite(v)) hasNanBreak = true;
+      }
+      check(nav313.state().teleportsIgnored >= 1 && !hasNanBreak && line313.size() >= 6,
+            "3.1.3 single rejected teleport spike does not insert phantom NaN break into continuous trail");
+
+      // Freshness timer: right after fix -> fresh (~0-1 s); after 16 s of no fixes -> stale & speed decays cleanly to 0
+      check(nav313.state().fixAgeSec < 2.0 && !nav313.state().fixStale,
+            "3.1.3 GPS fix age starts fresh right after fix");
+      for (int s = 0; s < 16; ++s) nav313.step(1.0);
+      check(nav313.state().fixAgeSec >= 15.0 && nav313.state().fixStale,
+            "3.1.3 GPS freshness timer flags stale fix after >= 15 s without updates");
+      check(nav313.state().speedKmh < 0.1,
+            "3.1.3 held speed decays smoothly to 0 km/h after stopping for > 6 s (got " +
+                std::to_string(nav313.state().speedKmh) + ")");
+      // Fresh fix arriving resets staleness immediately
+      emitFix(0.0, -35.0, 20.0, true, 0.0);
+      check(nav313.state().fixAgeSec < 0.5 && !nav313.state().fixStale,
+            "3.1.3 arriving fresh fix resets fixAgeSec and clears fixStale");
+
+      nav313.stop(false);
+    }
+
     plat::native::clearGeolocation();
     plat::native::setImuAvailable(false);
   }

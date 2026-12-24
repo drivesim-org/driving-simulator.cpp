@@ -501,8 +501,92 @@ void PropRenderer::setShadows(bool on) {
   if (shadows_ == on) return;
   shadows_ = on;
   treeModels.setShadows(on);  // (2.6.13 / 2.7.0 lane trees)
+  const bool effShad = on && !transparentTrees_;
   for (auto& p : perTile_)
-    for (TreeMesh& t : p.second.trees) t.mesh->castShadow = on;
+    for (TreeMesh& t : p.second.trees) t.mesh->castShadow = effShad;
+}
+
+void PropRenderer::setTreeTransparency(bool on) {
+  if (transparentTrees_ == on) return;
+  transparentTrees_ = on;
+  for (const MaterialPtr& m : treeMats_) {
+    if (!m) continue;
+    m->transparent = on;
+    m->opacity = on ? 0.36 : 1.0;
+    m->depthWrite = !on;
+    m->needsUpdate();
+  }
+  const bool effShad = shadows_ && !transparentTrees_;
+  for (auto& p : perTile_)
+    for (TreeMesh& t : p.second.trees) t.mesh->castShadow = effShad;
+  treeModels.setTransparent(on);
+}
+
+void PropRenderer::setTreeHeightScale(double scale) {
+  const double clamped = std::clamp(std::isfinite(scale) ? scale : 1.0, 0.25, 2.5);
+  if (std::abs(treeHeightScale_ - clamped) < 1e-4) return;
+  treeHeightScale_ = clamped;
+  Matrix4 m4;
+  for (auto& [key, tileProps] : perTile_) {
+    (void)key;
+    for (TreeMesh& tm : tileProps.trees) {
+      if (!tm.mesh) continue;
+      const int n = static_cast<int>(tm.baseH.size());
+      for (int i = 0; i < n; ++i) {
+        tm.mesh->getMatrixAt(i, m4);
+        m4.elements[5] = static_cast<double>(tm.baseH[static_cast<size_t>(i)]) * treeHeightScale_;
+        tm.mesh->setMatrixAt(i, m4);
+      }
+      tm.mesh->instanceMatrix->needsUpdate();
+      tm.mesh->computeBoundingSphere();
+    }
+  }
+  treeModels.setHeightScale(clamped);
+}
+
+std::optional<PropRenderer::TreeHit> PropRenderer::pickTreeAlong(double ox, double oy, double oz, double dx, double dy, double dz, double maxDist) const {
+  if (primitive || density <= 0.001) return std::nullopt;
+  const double dl = std::sqrt(dx * dx + dy * dy + dz * dz);
+  if (!(dl > 1e-6)) return std::nullopt;
+  const double ux = dx / dl, uy = dy / dl, uz = dz / dl;
+  TreeHit best;
+  bool found = false;
+  // 1. Check Poly Haven / replaced 3D tree models first
+  TreeModelRenderer::PickHit mhit;
+  if (treeModels.pickAlong(ox, oy, oz, ux, uy, uz, maxDist, mhit)) {
+    best = TreeHit{mhit.dist, mhit.x, mhit.y, mhit.z, mhit.h};
+    found = true;
+  }
+  // 2. Check procedural stock trees across loaded tiles
+  for (const auto& [key, tp] : perTile_) {
+    (void)key;
+    if (std::hypot(tp.cx - ox, tp.cz - oz) > maxDist + 450.0) continue;
+    for (const TileProps::StockTree& st : tp.stockTrees) {
+      const double h = std::max(1.5, static_cast<double>(st.h) * treeHeightScale_);
+      const double rad = std::clamp(treeWidth(st.kind, st.h, 0.5) * 0.42, 1.1, 6.5);
+      const double cy = static_cast<double>(st.y) + h * 0.52;
+      const double vx = static_cast<double>(st.x) - ox;
+      const double vy = cy - oy;
+      const double vz = static_cast<double>(st.z) - oz;
+      const double along = vx * ux + vy * uy + vz * uz;
+      if (along < 0.5 || along > maxDist || along > best.dist + rad) continue;
+      const double rx = ox + ux * along;
+      const double ry = oy + uy * along;
+      const double rz = oz + uz * along;
+      const double clampedY = std::clamp(ry, static_cast<double>(st.y), static_cast<double>(st.y) + h);
+      const double crownFrac = (clampedY - static_cast<double>(st.y)) / h;
+      const double effRad = crownFrac < 0.25 ? std::max(0.7, rad * 0.38) : rad;
+      if (std::hypot(rx - static_cast<double>(st.x), rz - static_cast<double>(st.z)) <= effRad &&
+          std::abs(ry - clampedY) <= std::max(1.0, effRad * 0.65)) {
+        const double hitDist = std::max(0.1, along - effRad * 0.5);
+        if (hitDist < best.dist) {
+          best = TreeHit{hitDist, st.x, st.y, st.z, h};
+          found = true;
+        }
+      }
+    }
+  }
+  return found ? std::optional<TreeHit>(best) : std::nullopt;
 }
 
 void PropRenderer::add(LoadedTile& tile) {
@@ -557,14 +641,17 @@ void PropRenderer::add(LoadedTile& tile) {
       mesh->position.set(tileCx, tileYBase, tileCz);
       mesh->updateMatrix();
       int k = 0;
+      std::vector<float> baseH;
+      baseH.reserve(static_cast<size_t>(counts[kind]));
       for (size_t oi = 0; oi < n; oi++) {
         const size_t i = order[oi];
         if (kindOf(i) != kind || (treeSkip && treeSkip(trees[i * 5], trees[i * 5 + 2]))) continue;
         const double h = trees[i * 5 + 3];
+        baseH.push_back(static_cast<float>(h));
         const double r = hash01(static_cast<double>(i) * 13 + kind);
         q.setFromAxisAngle(up, r * 6.283);
         const double wide = treeWidth(kind, h, hash01(static_cast<double>(i) * 29 + 5));
-        m4.compose(Vector3(trees[i * 5] - tileCx, trees[i * 5 + 1] - 0.15 - tileYBase, trees[i * 5 + 2] - tileCz), q, Vector3(wide, h, wide));
+        m4.compose(Vector3(trees[i * 5] - tileCx, trees[i * 5 + 1] - 0.15 - tileYBase, trees[i * 5 + 2] - tileCz), q, Vector3(wide, h * treeHeightScale_, wide));
         mesh->setMatrixAt(k, m4);
         const double v = 0.82 + 0.36 * hash01(static_cast<double>(i) * 3 + 11);
         col.setRGB(v * (0.94 + 0.12 * r), v, v * (0.9 + 0.1 * r));
@@ -574,10 +661,10 @@ void PropRenderer::add(LoadedTile& tile) {
       mesh->instanceMatrix->needsUpdate();
       if (mesh->instanceColor) mesh->instanceColor->needsUpdate();
       mesh->computeBoundingSphere();
-      mesh->castShadow = shadows_;
+      mesh->castShadow = shadows_ && !transparentTrees_;
       mesh->name = "trees" + std::to_string(kind);
       group->add(mesh);
-      props.trees.push_back({mesh, kind, counts[kind]});
+      props.trees.push_back({mesh, kind, counts[kind], std::move(baseH)});
     }
   }
   std::vector<const TileObject*> lamps;

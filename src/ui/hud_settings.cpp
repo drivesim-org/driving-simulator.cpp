@@ -303,6 +303,14 @@ void Hud::showSettings(std::function<void()> back) {
                      de ? "Pausiert das 3D-Rendering der Welt, solange Vollbildmen\xC3\xBCs (Einstellungen, Neuigkeiten, Pause, Karte) ge\xC3\xB6""ffnet sind, f\xC3\xBCr fl\xC3\xBCssigere Men\xC3\xBCs und weniger Akkuverbrauch."
                         : "Stops 3D world rendering while fullscreen menus (Settings, What's New, Pause, Map) are open for smoother menus and lower battery use."));
   }
+  // 3.1.3: Main menu rotation option (default OFF so main menu stays steady in landscape while Map/Navigator auto-rotate)
+  check(t("menuAutoRotate"), s.menuAutoRotate, [sp](bool v) { sp->menuAutoRotate = v; });
+  // 3.1.3: Optional semi-transparent 3D trees & click-a-tree height scaling (ON by default)
+  check(t("transparentTrees"), s.transparentTrees, [sp](bool v) { sp->transparentTrees = v; });
+  check(t("clickTreeHeight"), s.clickTreeHeight, [sp](bool v) { sp->clickTreeHeight = v; });
+  range(t("treeHeightScale"), (s.treeHeightScale - 0.25) / 2.25, [sp](double v) {
+    sp->treeHeightScale = std::clamp(std::round((0.25 + 2.25 * v) * 20.0) / 20.0, 0.25, 2.5);
+  });
   {
     // the advanced graphics settings, folded away; changing one makes the preset "custom"
     El box = el("details", "advanced");

@@ -592,15 +592,91 @@ void TreeModelRenderer::setShadows(bool on) {
   if (shadows == on) return;
   shadows = on;
   dirty_ = true;
+  const bool effShad = on && !transparent_;
   const bool trunkOnly = phone || simplified;
   for (auto& [a, m] : models_) {
     // Only near full LOD casts shadows; on High/iGPU and phone only opaque trunks cast shadows
     // (skipping alpha-tested leaf-card shadow discard overdraw); mid LOD never casts shadows.
-    for (Part& p : m.full) p.mesh->castShadow = on && (!trunkOnly || !p.foliage);
+    for (Part& p : m.full) p.mesh->castShadow = effShad && (!trunkOnly || !p.foliage);
     for (Part& p : m.mid) p.mesh->castShadow = false;
   }
   for (const auto& s : stock_)
-    if (s) s->castShadow = on;
+    if (s) s->castShadow = effShad;
+}
+
+void TreeModelRenderer::applyTransparency(Model& m) const {
+  const bool effShad = shadows && !transparent_;
+  const bool trunkOnly = phone || simplified;
+  auto applyParts = [&](std::vector<Part>& parts, bool allowShadow) {
+    for (Part& p : parts) {
+      if (!p.mesh || !p.mesh->material) continue;
+      Material& mat = *p.mesh->material;
+      mat.transparent = transparent_ ? true : p.origTransparent;
+      mat.opacity = transparent_ ? 0.36 : p.origOpacity;
+      mat.depthWrite = transparent_ ? false : p.origDepthWrite;
+      mat.needsUpdate();
+      p.mesh->castShadow = allowShadow && effShad && (!trunkOnly || !p.foliage);
+    }
+  };
+  applyParts(m.full, true);
+  applyParts(m.mid, false);
+  if (m.far && m.far->material) {
+    m.far->material->transparent = transparent_;
+    m.far->material->opacity = transparent_ ? 0.38 : 1.0;
+    m.far->material->depthWrite = !transparent_;
+    m.far->material->needsUpdate();
+  }
+}
+
+void TreeModelRenderer::setTransparent(bool on) {
+  if (transparent_ == on) return;
+  transparent_ = on;
+  for (auto& [a, m] : models_) {
+    if (m.made) applyTransparency(m);
+  }
+  for (const auto& s : stock_)
+    if (s) s->castShadow = shadows && !transparent_;
+}
+
+void TreeModelRenderer::setHeightScale(double scale) {
+  const double clamped = std::clamp(std::isfinite(scale) ? scale : 1.0, 0.25, 2.5);
+  if (std::abs(heightScale_ - clamped) < 1e-4) return;
+  heightScale_ = clamped;
+  dirty_ = true;
+}
+
+bool TreeModelRenderer::pickAlong(double ox, double oy, double oz, double dx, double dy, double dz, double maxDist, PickHit& out) const {
+  const double dl = std::sqrt(dx * dx + dy * dy + dz * dz);
+  if (!(dl > 1e-6)) return false;
+  const double ux = dx / dl, uy = dy / dl, uz = dz / dl;
+  bool hit = false;
+  for (const auto& [tile, list] : perTile_) {
+    (void)tile;
+    for (const Tree& t : list) {
+      const double h = std::max(1.5, t.h * heightScale_);
+      const double rad = std::clamp(h * 0.34, 1.2, 6.5);
+      const double cy = t.y + h * 0.52;
+      const double vx = t.x - ox, vy = cy - oy, vz = t.z - oz;
+      const double along = vx * ux + vy * uy + vz * uz;
+      if (along < 0.5 || along > maxDist || along > out.dist + rad) continue;
+      const double rx = ox + ux * along;
+      const double ry = oy + uy * along;
+      const double rz = oz + uz * along;
+      const double clampedY = std::clamp(ry, t.y, t.y + h);
+      const double crownFrac = (clampedY - t.y) / h;
+      const double effRad = crownFrac < 0.25 ? std::max(0.7, rad * 0.38) : rad;
+      const double errH = std::hypot(rx - t.x, rz - t.z);
+      const double errV = std::abs(ry - clampedY);
+      if (errH <= effRad && errV <= std::max(1.0, effRad * 0.65)) {
+        const double hitDist = std::max(0.1, along - effRad * 0.5);
+        if (hitDist < out.dist) {
+          out = PickHit{hitDist, t.x, t.y, t.z, h};
+          hit = true;
+        }
+      }
+    }
+  }
+  return hit;
 }
 
 void TreeModelRenderer::setReflectionMode(bool on) {
@@ -777,19 +853,23 @@ bool TreeModelRenderer::build(Model& m) {
     // Smooth canopy normals spherically for foliage and disable receiveShadow (eliminates black self-shadowing).
     const GeometryPtr fullGeo = foliage ? blendCrownNormals(*mesh->geometry, mesh->matrixWorld, crownCenter) : mesh->geometry;
     const bool recvShad = !foliage;
-    const bool castShad = shadows && (!(phone || simplified) || !foliage);
-    m.full.push_back({instanced(fullGeo, mat, 4, "trees:model:full", castShad, recvShad), mesh->matrixWorld, baseCol, foliage});
+    const bool castShad = shadows && !transparent_ && (!(phone || simplified) || !foliage);
+    const bool origTrans = mat->transparent;
+    const double origOpac = mat->opacity;
+    const bool origDw = mat->depthWrite;
+    m.full.push_back({instanced(fullGeo, mat, 4, "trees:model:full", castShad, recvShad), mesh->matrixWorld, baseCol, foliage, origTrans, origOpac, origDw});
     group->add(m.full.back().mesh);
     if (!lighter) continue;
     const bool whole = keep >= 1.0 || (!growThin && (t <= target * 0.35 || t < 0.12 * m.triangles));
     const GeometryPtr light = whole ? fullGeo : thinned(*fullGeo, keep, growThin);
     m.midTriangles += static_cast<double>(trianglesOf(*light));
     // Mid LOD does not cast shadows (only full LOD casts) and foliage does not receive shadows.
-    m.mid.push_back({instanced(light, mat, 8, "trees:model:mid", false, recvShad), mesh->matrixWorld, baseCol, foliage});
+    m.mid.push_back({instanced(light, mat, 8, "trees:model:mid", false, recvShad), mesh->matrixWorld, baseCol, foliage, origTrans, origOpac, origDw});
     group->add(m.mid.back().mesh);
   }
   m.made = true;
   applySeason(m);
+  if (transparent_) applyTransparency(m);
   return true;
 }
 
@@ -921,6 +1001,7 @@ bool TreeModelRenderer::makePicture(Model& m) {
     group->add(m.far);
   }
   applySeason(m);
+  if (transparent_) applyTransparency(m);
   return true;
 }
 
@@ -1049,7 +1130,8 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
   const auto place = [&](const Tree& t, double yOffset) {
     if (std::abs(t.pitch) > 1e-6 || std::abs(t.roll) > 1e-6) q.setFromEuler(Euler(t.pitch, t.yaw, t.roll, Euler::YXZ));
     else q.setFromAxisAngle(up, t.yaw);
-    inst.compose(Vector3(t.x, t.y + yOffset * t.sy, t.z), q, Vector3(t.sx, t.sy, t.sz));
+    const double syEff = t.sy * heightScale_;
+    inst.compose(Vector3(t.x, t.y + yOffset * syEff, t.z), q, Vector3(t.sx, syEff, t.sz));
   };
   const bool trunkOnlyShadows = phone || simplified;
   for (auto& [a, m] : models_) {
@@ -1073,7 +1155,7 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
         p.mesh->computeBoundingSphere();
       }
     };
-    lay(m.full, full, shadows);
+    lay(m.full, full, shadows && !transparent_);
     lay(m.mid, mid, false);
     if (m.far) {
       growFar(m, far.size());
@@ -1120,11 +1202,11 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
         const Tree& t = *trees[i];
         const double wide = treeWidth(k, t.h, 0.5);
         q.setFromAxisAngle(up, t.yaw);
-        inst.compose(Vector3(t.x, t.y - 0.15, t.z), q, Vector3(wide, t.h, wide));
+        inst.compose(Vector3(t.x, t.y - 0.15, t.z), q, Vector3(wide, t.h * heightScale_, wide));
         mesh->setMatrixAt(static_cast<int>(i), inst);
       }
       mesh->count = static_cast<int>(trees.size());
-      mesh->castShadow = shadows;
+      mesh->castShadow = shadows && !transparent_;
       mesh->instanceMatrix->needsUpdate();
       mesh->computeBoundingSphere();
       stockShown_ += trees.size();

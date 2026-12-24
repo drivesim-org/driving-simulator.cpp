@@ -1311,7 +1311,214 @@ int main() {
           check(static_cast<bool>(expCard.querySelector(".bm-offline-quota")),
                 "3.1.2 Saved areas tab displays storage quota summary");
 
+          // 11. 3.1.3: Map rotation & adjustable 2.5D tilt, Show GPS Track preview bar + Autopilot 3D + Share GPX,
+          // Day/Night switch in Layers & Settings, Language picker in Settings, Offline panel collapse,
+          // GPS freshness pill, and 1-tap City 50 km planner jump!
+          {
+            // A. Offline Map Area collapse / expand (Item #17)
+            if (tabs.size() == 2) tabs[0].click();
+            settle();
+            El colBtn = expCard.querySelector(".bm-export-collapse");
+            check(static_cast<bool>(colBtn) && static_cast<bool>(expCard.querySelector(".bm-export-adjust-btn")),
+                  "3.1.3 Offline Maps exposes collapse and Adjust-on-map buttons");
+            if (colBtn) colBtn.click();
+            settle();
+            El miniBar = expCard.querySelector(".bm-export-mini");
+            El bodyEl = expCard.querySelector(".bm-export-body");
+            check(expCard.hasClass("collapsed") && miniBar && !miniBar.hidden() && bodyEl && bodyEl.hidden(),
+                  "3.1.3 collapsing Offline Maps minimizes panel to 1-row bar exposing the map");
+            El expandMini = expCard.querySelector(".bm-export-expand-btn");
+            if (expandMini) expandMini.click();
+            settle();
+            check(!expCard.hasClass("collapsed") && bodyEl && !bodyEl.hidden(),
+                  "3.1.3 expanding Offline Maps restores full sheet");
+            if (expBtn) expBtn.click();  // close offline drawer
+            settle();
+          }
+
           m312.close();
+        }
+
+        // 11b. 3.1.3 dedicated BigMap checks (Rotation, 2.5D tilt angle, Show Track / Autopilot 3D / Excluded,
+        // Day/Night duplicate, Language picker, GPS freshness pill, City 50 km jump)
+        {
+          LiveNavState nav313;
+          nav313.active = true;
+          nav313.hasFix = true;
+          nav313.transport = "bicycle";
+          nav313.x = 120.0;
+          nav313.z = 140.0;
+          nav313.speedKmh = 24.0;
+          nav313.fixAgeSec = 22.0;
+          nav313.fixStale = true;
+          nav313.routeTotalM = 800.0;
+          nav313.distanceLeftM = 600.0;
+          nav313.etaSec = 95.0;
+          nav313.nextTurnKind = "left";
+          nav313.nextTurnArrow = "←";
+          nav313.nextTurnDistM = 80.0;
+
+          std::string curLang313 = "de";
+          std::string switchedLang313;
+          bool retriedGps = false;
+          bool track3dSelf = true;
+          int track3dCalls = 0;
+
+          BigMapHost h313 = h307;
+          h313.lang = [&]() { return curLang313; };
+          h313.setLang = [&](const std::string& l) {
+            switchedLang313 = l;
+            curLang313 = l;
+          };
+          h313.gpsNavState = [&]() { return nav313; };
+          h313.retryGpsNav = [&]() { retriedGps = true; };
+          h313.gpsUncountedLine = []() -> std::vector<double> { return {100.0, 100.0, 160.0, 100.0, 220.0, 140.0}; };
+          h313.startGpsTrackIn3d = [&](const GpsTrackRecord&, bool self) {
+            track3dCalls++;
+            track3dSelf = self;
+          };
+
+          // Save a test recorded GPS track containing BOTH counted and excluded segments
+          GpsTrackRecord rec313;
+          rec313.id = "trk_v313_test";
+          rec313.title = "Baunatal Test Track";
+          rec313.transport = "bicycle";
+          rec313.distanceM = 1250.0;
+          rec313.durationSec = 240.0;
+          rec313.countForUnique = true;
+          for (int i = 0; i < 6; ++i) {
+            GpxTrackPoint pt;
+            const auto [lat, lon] = h313.latLon(100.0 + i * 25.0, 120.0);
+            pt.lat = lat;
+            pt.lon = lon;
+            pt.counted = (i < 3);
+            rec313.points.push_back(pt);
+          }
+          saveGpsTrack(rec313);
+
+          BigMap m313(h313);
+          m313.open(dom::body());
+          El root313 = dom::body().querySelector(".bigmap");
+          El c313 = dom::body().querySelector(".bigmap canvas");
+          dom::native::setRect(root313, {0, 0, 460, 780});
+          dom::native::setRect(c313, {0, 0, 460, 780});
+          settle();
+
+          // A. Map rotation via Q/E/N & compass button + 2.5D toggle right on main map toolbar (Items #5 & #6)
+          El compBtn = root313.querySelector(".bm-compass-btn");
+          El tiltBtn = root313.querySelector(".bm-tilt-btn");
+          check(static_cast<bool>(compBtn) && static_cast<bool>(tiltBtn),
+                "3.1.3 main map toolbar exposes compass rotation reset and 2.5D tilt buttons");
+          dom::Event kRot;
+          kRot.type = "keydown";
+          kRot.code = "KeyE";
+          dom::native::dispatch(dom::window(), kRot);
+          settle();
+          check(compBtn && compBtn.hasClass("on"), "3.1.3 rotating map activates compass heading indicator");
+          if (compBtn) compBtn.click();
+          settle();
+          check(compBtn && !compBtn.hasClass("on"), "3.1.3 tapping compass resets map cleanly to North-Up");
+          if (tiltBtn) tiltBtn.click();
+          settle();
+          check(tiltBtn && tiltBtn.hasClass("on") && root313.hasClass("bm-nav-25d"),
+                "3.1.3 tapping 2.5D toolbar button enables 2.5D view directly on the main map");
+
+          // B. Duplicate Day/Night toggle in Map Layers (Item #14)
+          El layBtn = dom::native::find(root313, tr("mapLayers", "de"), "button");
+          if (layBtn) layBtn.click();
+          settle();
+          El layTheme = root313.querySelector(".bm-layers .bm-layers-theme-btn");
+          check(static_cast<bool>(layTheme), "3.1.3 Map Layers includes duplicate Day/Night map theme button");
+          const bool wasLight = root313.hasClass("bm-light");
+          if (layTheme) layTheme.click();
+          settle();
+          check(root313.hasClass("bm-light") != wasLight,
+                "3.1.3 Map Layers Day/Night button toggles map theme immediately");
+          if (layBtn) layBtn.click();
+          settle();
+
+          // C. GPS freshness timer pill in Live Navigator + tilt angle +/- FAB buttons (Items #6 & #18)
+          El openNav = root313.querySelector(".bm-open-nav-btn");
+          if (openNav) openNav.click();
+          settle();
+          El ageBtn = root313.querySelector(".bm-nav-top .bm-gps-age.stale");
+          El tiltUp = root313.querySelector(".bm-nav-fab .bm-nav-tilt-up");
+          El tiltDn = root313.querySelector(".bm-nav-fab .bm-nav-tilt-dn");
+          check(static_cast<bool>(ageBtn), "3.1.3 Live Navigator displays stale GPS freshness timer badge");
+          check(static_cast<bool>(tiltUp) && static_cast<bool>(tiltDn),
+                "3.1.3 Live Navigator FABs expose 2.5D tilt angle +/- controls");
+          if (ageBtn) ageBtn.click();
+          settle();
+          check(retriedGps, "3.1.3 tapping stale GPS freshness badge triggers fresh geolocation request");
+          El exitNav313 = root313.querySelector(".bm-nav-exit-btn");
+          if (exitNav313) exitNav313.click();
+          settle();
+
+          // D. Saved tab: Show GPS Track collapses Plan panel & opens Track Preview bar with Counted/Excluded legend,
+          // Autopilot 3D button, and distinct Share GPX action (Items #8, #9, #10, #11)
+          m313.plan();
+          settle();
+          El savedTab = dom::native::find(root313.querySelector(".bm-plan"), tr("planTab.saved", "de"), "button");
+          if (savedTab) savedTab.click();
+          settle();
+          El showTrkBtn = root313.querySelector(".bm-track-show-btn");
+          El shareTrkBtn = root313.querySelector(".bm-track-share-btn");
+          El autoTrkBtn = root313.querySelector(".bm-autopilot-3d-btn");
+          check(static_cast<bool>(showTrkBtn) && static_cast<bool>(shareTrkBtn) && static_cast<bool>(autoTrkBtn),
+                "3.1.3 Saved GPS track card exposes Show on Map, Share GPX, and Autopilot (3D)");
+          if (shareTrkBtn) shareTrkBtn.click();
+          settle();
+          check(dom::native::text(root313.querySelector(".bm-plan .bm-result")).find(tr("saved.gpxCopied", "de")) != std::string::npos ||
+                    dom::native::text(root313.querySelector(".bm-plan .bm-result")).find(tr("saved.gpxShared", "de")) != std::string::npos,
+                "3.1.3 Share GPX performs share/clipboard action distinct from plain export");
+          if (showTrkBtn) showTrkBtn.click();
+          settle();
+          El planPanel = root313.querySelector(".bm-plan");
+          El trkBar = root313.querySelector(".bm-track-preview-bar");
+          check(planPanel && planPanel.hidden() && trkBar && !trkBar.hidden() &&
+                    static_cast<bool>(trkBar.querySelector(".bm-legend-counted")) &&
+                    static_cast<bool>(trkBar.querySelector(".bm-legend-excluded")),
+                "3.1.3 Show GPS Track hides covering Plan panel and opens Track Preview bar with counted/excluded legend");
+          El barAuto = trkBar ? trkBar.querySelector(".bm-autopilot-3d-btn") : El();
+          if (barAuto) barAuto.click();
+          settle();
+          check(track3dCalls == 1 && !track3dSelf,
+                "3.1.3 Autopilot (3D) launches saved GPS track with self=false");
+
+          // E. Navigator Settings: Day/Night toggle + Language selector + 2.5D tilt slider (Items #6, #14, #15)
+          m313.plan();
+          settle();
+          El setTab = dom::native::find(root313.querySelector(".bm-plan"), tr("planTab.settings", "de"), "button");
+          if (setTab) setTab.click();
+          settle();
+          El dayChip = root313.querySelector(".bm-settings-day-btn");
+          El nightChip = root313.querySelector(".bm-settings-night-btn");
+          El langSel = root313.querySelector(".bm-nav-lang-select");
+          El tiltSl = root313.querySelector(".bm-tilt-slider");
+          check(static_cast<bool>(dayChip) && static_cast<bool>(nightChip) &&
+                    static_cast<bool>(langSel) && static_cast<bool>(tiltSl),
+                "3.1.3 Navigator Settings exposes Day/Night buttons, Language picker, and 2.5D tilt slider");
+          if (langSel) {
+            langSel.value("en");
+            dom::Event ch;
+            ch.type = "change";
+            dom::native::dispatch(langSel, ch);
+            settle();
+          }
+          check(switchedLang313 == "en", "3.1.3 Language picker in Navigator Settings switches app language via host.setLang");
+
+          // F. 1-tap City 50 km unique-segments shortcut (Item #19)
+          El city50 = root313.querySelector(".bm-city50-btn");
+          check(static_cast<bool>(city50), "3.1.3 bottom bar exposes 1-tap City 50 km shortcut button");
+          if (city50) city50.click();
+          settle();
+          const PlannerSettings after50 = loadPlannerSettings();
+          check(after50.splitMode == "kmPerDay" && std::fabs(after50.targetKmPerDay - 50.0) < 0.5 &&
+                    after50.roundTrip && after50.filters.excludeAlreadyDriven,
+                "3.1.3 City 50 km shortcut configures 50 km round-trip unique segments from a fixed start point");
+
+          deleteGpsTrack("trk_v313_test");
+          m313.close();
         }
       }
       plat::native::clearGeolocation();

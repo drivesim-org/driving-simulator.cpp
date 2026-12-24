@@ -119,10 +119,16 @@ jobs:
         run: |
           set -euo pipefail
           commit="$(git rev-parse --short=12 HEAD)"
-          # Use a v3.* tag when present; otherwise package as 3.1.2 with a monotonic versionCode.
-          tag="$(git describe --tags --match 'v3.*' 2>/dev/null || true)"
-          version="${tag:-3.1.2}"
-          versionCode="$((30102 + ${{ github.run_number }}))"
+          # 3.1.3: Use exact v3.* tag only when HEAD is tagged; otherwise read latest release version
+          # directly from src/game/releases.h so untagged main builds never inherit an older ancestor tag.
+          tag="$(git describe --tags --exact-match --match 'v3.*' 2>/dev/null || true)"
+          rel_ver="$(grep -m1 -oE '\.version = "[0-9]+\.[0-9]+\.[0-9]+"' src/game/releases.h | sed -E 's/.*"([0-9]+\.[0-9]+\.[0-9]+)"/\1/' || true)"
+          version="${tag:-${rel_ver:-3.1.3}}"
+          ver_clean="${version#v}"
+          IFS='.' read -r v_maj v_min v_pat <<< "${ver_clean%%-*}"
+          base_code="$((10#${v_maj:-3} * 10000 + 10#${v_min:-1} * 100 + 10#${v_pat:-3}))"
+          versionCode="$((base_code + ${{ github.run_number }}))"
+          echo "Packaging Android APK versionName=${ver_clean} versionCode=${versionCode}"
           sign=()
           if [ -n "$KEYSTORE_B64" ] && [ -n "$APK_KS_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dev.p12"
@@ -133,7 +139,7 @@ jobs:
           fi
           STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" tools/android/apk.sh \
             --out "build-android/drivesim-${commit}-android-${{ matrix.abi }}.apk" --dex build-android/classes.dex \
-            --lib "${{ matrix.abi }}:build-android/libmain.so" --version-name "${version#v}" --version-code "$versionCode" "${sign[@]}"
+            --lib "${{ matrix.abi }}:build-android/libmain.so" --version-name "${ver_clean}" --version-code "$versionCode" "${sign[@]}"
           rm -f "$RUNNER_TEMP/dev.p12"
           unzip -l build-android/drivesim-*.apk | grep -E "AndroidManifest.xml|classes.dex|lib/|assets/fonts/NotoSans-400.ttf|assets/web/index.html"
           echo "COMMIT=$commit" >> "$GITHUB_ENV"

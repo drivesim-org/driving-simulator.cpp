@@ -42,6 +42,8 @@ struct LayerFlags {
 
 /** world → screen */
 using MapScale = std::function<double(double)>;
+/** 3.1.3: full 2D world (x, z) -> upright screen (px, py) projection for rotated / 2.5D views */
+using MapProject = std::function<std::pair<double, double>(double, double)>;
 
 /**
  * Layers brought by other parts of the game: the players' photos of a server
@@ -88,9 +90,9 @@ struct MapEmergency {
   double z = 0;
 };
 
-/** Draw the services and the emergency vehicles in view (sx, sy: world → screen). */
+/** Draw the services and the emergency vehicles in view (sx, sy: world → screen, or optional `proj` for rotated/2.5D upright icons). */
 void drawLayerIcons(const Ctx2D& g, double W, double H, double scale, const MapScale& sx, const MapScale& sy, const std::vector<MapService>& services, const std::vector<MapEmergency>& emergencies,
-                    const LayerFlags& shown, bool blink);
+                    const LayerFlags& shown, bool blink, const MapProject& proj = nullptr);
 
 /** `{ em } | { service } | { extra }`: exactly one of them is set */
 struct LayerIcon {
@@ -101,6 +103,6 @@ struct LayerIcon {
 
 /** What icon is under a point of the map (null: none) – the emergency vehicles first. */
 std::optional<LayerIcon> layerIconAt(double px, double py, double scale, const MapScale& sx, const MapScale& sy, const std::vector<MapService>& services, const std::vector<MapEmergency>& emergencies,
-                                     const LayerFlags& shown);
+                                     const LayerFlags& shown, const MapProject& proj = nullptr);
 
 }  // namespace fs

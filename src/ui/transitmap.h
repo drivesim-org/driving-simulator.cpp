@@ -296,14 +296,17 @@ class TransitLayer {
   void chooseLine(const LineListEntry& l);
   /** [2.2.3 issue #6 item 9] (for the tests) the stops of the line shown, where they are (x, z) */
   std::vector<std::pair<double, double>> shownStops();
-  /** Draw the trams, the buses and the stops (in screen pixels: x east to the right, z south downwards). */
-  void draw(const Ctx2D& g, double W, double H, double s, double cx, double cz);
+  /** Draw the trams, the buses and the stops (in screen pixels: optional `proj` + `rotRad` keeps badges upright in rotated / 2.5D views). */
+  void draw(const Ctx2D& g, double W, double H, double s, double cx, double cz,
+            const std::function<std::pair<double, double>(double, double)>& proj = nullptr, double rotRad = 0.0);
   /** A tap at a point of the map (px from its upper left corner): a vehicle or a stop there? Then its small window opens. */
   bool tap(double px, double py);
 
  private:
   struct View {
     double W = 0, H = 0, s = 1, cx = 0, cz = 0;
+    std::function<std::pair<double, double>(double, double)> proj;
+    double rotRad = 0.0;
   };
   struct Sel {
     /** 'vehicle' | 'stop' | 'line' (2.6, lane c: the line chosen from the list – its card with "Ride this line") */

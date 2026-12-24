@@ -66,6 +66,10 @@ void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
   // (2.4, N6 rails – lane k2: tracks that are there at once – a map's part holds them, read before the display is made –
   //  come before the HUD: boot's applySettings after it applies them then)
   if (hud) applySettings();
+  // 3.1.3: Wire tram lines & schedule immediately when rails arrive (never wait for a 3D frame while on the map).
+  lineStopsDirty = true;
+  updateLines();
+  if (state == "map" && bigMap && bigMap->isOpen()) bigMap->redraw();
 }
 
 void Game::linesRead(std::shared_ptr<const LinesJson> json) {
@@ -163,10 +167,14 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
         attachStopInfo(*self->timetable, collectStopInfo(self->stops.get()));
       }
       self->lineStopsDirty = true;
+      // 3.1.3: Rebuild tram lines & schedule immediately (even while BigMap pauses 3D frames) so trams appear
+      // at the exact same instant as buses without waiting to leave the map or for the next tick.
+      self->updateLines();
       if (self->transit) {
         self->transit->setTimetable(self->timetable.get());   // [stops lane] game.ts:747
         if (self->stops) self->transit->refreshStops();
       }
+      if (self->state == "map" && self->bigMap && self->bigMap->isOpen()) self->bigMap->redraw();
     } catch (const std::exception& e) {
       plat::warn(std::string("the timetables could not be read: ") + e.what());
     }

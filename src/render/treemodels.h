@@ -111,6 +111,19 @@ class TreeModelRenderer {
 
   /** Toggle shadow casting immediately (marks dirty and updates live instanced meshes). */
   void setShadows(bool on);
+  /** 3.1.3: Render all model/impostor trees semi-transparent so roads and signs behind foliage remain visible. */
+  void setTransparent(bool on);
+  bool transparent() const { return transparent_; }
+  /** 3.1.3: Scale the height of all replaced/model/impostor trees globally (0.25 … 2.5). */
+  void setHeightScale(double scale);
+  double heightScale() const { return heightScale_; }
+  /** 3.1.3: Raycast (origin + dir) against all loaded model trees; returns closest hit (dist, x, y, z, h). */
+  struct PickHit {
+    double dist = 1e18;
+    double x = 0, y = 0, z = 0;
+    double h = 0;
+  };
+  bool pickAlong(double ox, double oy, double oz, double dx, double dy, double dz, double maxDist, PickHit& out) const;
   /** Hide heavy full-detail 3D crowns during secondary planar reflection passes (keeps mid/far LOD visible). */
   void setReflectionMode(bool on);
   /** Apply seasonal tinting (spring freshness, autumn warmth, winter frost) to replaced tree foliage & impostors. */
@@ -154,6 +167,10 @@ class TreeModelRenderer {
     Color baseColor{1, 1, 1};
     /** true for foliage / crown parts that respond to seasons */
     bool foliage = false;
+    /** 3.1.3: original material transparency state restored when transparentTrees is toggled off */
+    bool origTransparent = false;
+    double origOpacity = 1.0;
+    bool origDepthWrite = true;
   };
   struct Model {
     std::string asset;
@@ -191,12 +208,15 @@ class TreeModelRenderer {
   TreeSeasonTint season_{};
   UniformPtr sunDir_;
   UniformPtr sunColor_;
+  bool transparent_ = false;
+  double heightScale_ = 1.0;
   bool dirty_ = true;
   bool build(Model& m);
   bool makePicture(Model& m);
   void disposeModel(Model& m);
   void pruneUnused();
   void applySeason(Model& m) const;
+  void applyTransparency(Model& m) const;
   void grow(std::vector<Part>& parts, size_t need);
   void growFar(Model& m, size_t need);
 };

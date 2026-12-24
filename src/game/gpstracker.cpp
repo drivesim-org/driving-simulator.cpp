@@ -348,6 +348,10 @@ bool RealWorldNavigator::start(
   imuGyroEma_ = 0.0;
   lastImuMs_ = -1e12;
   imuStillSamples_ = 0;
+  heldSpeedMs_ = 0.0;
+  heldSpeedAgeSec_ = 0.0;
+  lowDopplerStreak_ = 0;
+  lastAutoWakeMs_ = 0.0;
 
   state_ = LiveNavState{};
   state_.active = true;
@@ -421,6 +425,10 @@ bool RealWorldNavigator::startTestSimulation(
   imuGyroEma_ = 0.0;
   lastImuMs_ = -1e12;
   imuStillSamples_ = 0;
+  heldSpeedMs_ = 0.0;
+  heldSpeedAgeSec_ = 0.0;
+  lowDopplerStreak_ = 0;
+  lastAutoWakeMs_ = 0.0;
 
   state_ = LiveNavState{};
   state_.active = true;
@@ -944,7 +952,7 @@ void RealWorldNavigator::startSensors() {
     plat::GeoOptions opt;
     opt.enableHighAccuracy = cfg_.highAccuracy;
     opt.timeout = std::max(4000.0, static_cast<double>(std::max(1000, cfg_.pollIntervalMs * 4)));
-    opt.maximumAge = (cfg_.pollIntervalMs <= 500) ? 0.0 : static_cast<double>(cfg_.pollIntervalMs / 2);
+    opt.maximumAge = (cfg_.pollIntervalMs <= 1000) ? 0.0 : static_cast<double>(cfg_.pollIntervalMs / 2);
     opt.minTimeMs = std::max(0, cfg_.pollIntervalMs);
     opt.minDistanceM = std::max(0.0, cfg_.minDistanceM);
 
@@ -1043,18 +1051,51 @@ void RealWorldNavigator::step(double dt) {
 
   if (simulating_) {
     stepSimulation(cdt);
-  } else if (geoWatchId_ <= 0) {
-    // Fallback polling when watchPosition is unavailable
-    pollAccumMs_ += cdt * 1000.0;
-    const double cadence = std::max(100.0, static_cast<double>(cfg_.pollIntervalMs));
-    if (pollAccumMs_ >= cadence) {
-      pollAccumMs_ = 0;
-      requestPollOnce();
+    state_.fixAgeSec = 0.0;
+    state_.fixStale = false;
+  } else {
+    // 3.1.3: Hold smoothed moving speed across inter-fix intervals (0..3.5 s steady, 3.5..6.0 s smooth decay)
+    // so speedometer never flickers to 0 km/h while moving continuously.
+    if (heldSpeedMs_ > 0.01) {
+      heldSpeedAgeSec_ += cdt;
+      double effSpd = heldSpeedMs_;
+      if (stationary_ || heldSpeedAgeSec_ >= 6.0) {
+        effSpd = 0.0;
+        heldSpeedMs_ = 0.0;
+      } else if (heldSpeedAgeSec_ > 3.5) {
+        effSpd = heldSpeedMs_ * (1.0 - (heldSpeedAgeSec_ - 3.5) / 2.5);
+      }
+      state_.speedMs = effSpd;
+      state_.speedKmh = effSpd * 3.6;
+    }
+    // 3.1.3: Live GPS freshness timer + automatic stale-fix wake (e.g. after unlocking the phone screen).
+    if (state_.hasFix && state_.lastFixEpochMs > 0.0) {
+      const double wallNow = plat::dateMs();
+      state_.fixAgeSec = std::max(0.0, (wallNow - state_.lastFixEpochMs) * 0.001);
+      state_.fixStale = (state_.fixAgeSec >= 15.0);
+      if (state_.fixAgeSec >= 12.0 && (wallNow - lastAutoWakeMs_) >= 10000.0) {
+        lastAutoWakeMs_ = wallNow;
+        if (state_.fixAgeSec >= 25.0 && geoWatchId_ > 0) {
+          stopSensors();
+          startSensors();
+        } else {
+          requestPollOnce();
+        }
+      }
+    }
+    if (geoWatchId_ <= 0) {
+      // Fallback polling when watchPosition is unavailable
+      pollAccumMs_ += cdt * 1000.0;
+      const double cadence = std::max(80.0, static_cast<double>(cfg_.pollIntervalMs));
+      if (pollAccumMs_ >= cadence) {
+        pollAccumMs_ = 0;
+        requestPollOnce();
+      }
     }
   }
 
   uiNotifyAccum_ += cdt;
-  if (uiNotifyAccum_ >= 0.25) {
+  if (uiNotifyAccum_ >= 0.15) {
     uiNotifyAccum_ = 0;
     updatePaceMonitor();
     if (cb_.onUpdate) cb_.onUpdate(state_);
@@ -1197,7 +1238,8 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
         lastTpTimeMs_ = nowMs;
         lastTpAccM_ = std::max(0.0, c.accuracy);
         hasPendingMove_ = false;
-        speedMs = 0.0;
+        // 3.1.3: Never flash teleport speed, but preserve steady moving speed if already moving.
+        speedMs = (!stationary_ && heldSpeedAgeSec_ < 3.5) ? heldSpeedMs_ : 0.0;
       }
     } else {
       hasLastTeleport_ = false;
@@ -1265,13 +1307,22 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
         const double moveThreshM = (c.hasSpeed && c.speed >= 0.8) ? 1.5 : std::max(2.5, std::min(12.0, accEff * 0.45));
         if (c.hasSpeed && c.speed < 0.35 && distFromAnchor < std::max(12.0, 1.5 * accEff)) {
           lastAtAnchorMs_ = nowMs;
-          speedMs = c.speed;
+          if (++lowDopplerStreak_ >= 2) {
+            heldSpeedMs_ = 0.0;
+            speedMs = c.speed;
+          } else {
+            speedMs = heldSpeedAgeSec_ < 3.5 ? heldSpeedMs_ : c.speed;
+          }
         } else if (distFromAnchor >= moveThreshM && dtFromAnchor > 0.05) {
+          lowDopplerStreak_ = 0;
           movedConfirmed = true;
           stepM = distFromAnchor;
           stepDtSec = dtFromAnchor;
         } else if (!c.hasSpeed) {
-          speedMs = 0.0;
+          // 3.1.3: Keep smoothed moving speed between moveThreshM commits instead of dropping to 0 km/h!
+          speedMs = (heldSpeedAgeSec_ < 3.5) ? heldSpeedMs_ : 0.0;
+        } else {
+          lowDopplerStreak_ = 0;
         }
       }
 
@@ -1309,6 +1360,28 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   lastFixMs_ = nowMs;
   state_.hasFix = true;
   state_.errorCode = 0;
+  state_.lastFixEpochMs = nowMs;
+  {
+    const double wallNow = plat::dateMs();
+    state_.fixAgeSec = simulating_ ? 0.0 : std::max(0.0, (wallNow - nowMs) * 0.001);
+    state_.fixStale = !simulating_ && state_.fixAgeSec >= 15.0;
+  }
+  // 3.1.3: Smooth and persist real moving speed (EMA + hold) so speed never snaps to 0 between moving fixes.
+  if (!simulating_) {
+    if (stationary_) {
+      heldSpeedMs_ = 0.0;
+      heldSpeedAgeSec_ = 0.0;
+      lowDopplerStreak_ = 0;
+    } else if (!teleport && ((movedConfirmed && speedMs > 0.15) || (c.hasSpeed && c.speed >= 0.4))) {
+      const double meas = std::clamp(speedMs, 0.0, maxPlausMs);
+      heldSpeedMs_ = (heldSpeedMs_ > 0.15 && heldSpeedAgeSec_ < 4.0) ? (0.55 * heldSpeedMs_ + 0.45 * meas) : meas;
+      heldSpeedAgeSec_ = 0.0;
+      lowDopplerStreak_ = 0;
+      speedMs = heldSpeedMs_;
+    } else if (!teleport && heldSpeedMs_ > 0.15 && heldSpeedAgeSec_ < 3.5) {
+      speedMs = heldSpeedMs_;
+    }
+  }
   // When suppressed as a stationary jitter or teleport spike, keep displayed live coordinates
   // anchored on the trusted position so the blue dot does not leap across the map.
   const double dispLat = (movedConfirmed || simulating_) ? c.latitude : anchorLat_;
@@ -1339,8 +1412,9 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
     state_.x = wx;
     state_.z = wz;
     const double qnan = std::numeric_limits<double>::quiet_NaN();
-    if (teleport || reanchoredAfterTeleport) {
-      // Break every recorded trail with NaN (only if at least one segment exists) so teleports never draw straight jumps
+    // 3.1.3: Only insert a NaN break on genuine confirmed relocation (`reanchoredAfterTeleport`), NEVER on a
+    // single rejected teleport spike (which previously tore phantom gaps into continuous driven paths!).
+    if (reanchoredAfterTeleport) {
       if (worldLine_.size() >= 4 && std::isfinite(worldLine_.back())) {
         worldLine_.push_back(qnan);
         worldLine_.push_back(qnan);

@@ -106,6 +106,8 @@ namespace fs {
 
 void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, const AddressHit* addressAsked, const TramStopChoice* stop,
                  const RunwayChoice* runwayAsked) {
+  closeTreeHeightPopup();
+  plat::setScreenOrientation("auto");
   std::string mode = modeAsked;
   std::optional<AddressHit> address = addressAsked ? std::optional<AddressHit>(*addressAsked) : std::nullopt;
   const std::optional<RunwayChoice> runway = runwayAsked ? std::optional<RunwayChoice>(*runwayAsked) : std::nullopt;
@@ -858,6 +860,7 @@ std::array<double, 2> Game::focus() {
 void Game::pause() {
   if (state != "drive") return;
   cancelPlateEditor();
+  closeTreeHeightPopup();
   state = "pause";
   input->enabled = false;
   if (soundscape300) soundscape300->silence();

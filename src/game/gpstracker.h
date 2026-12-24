@@ -238,6 +238,10 @@ struct LiveNavState {
   bool simulating = false;
   /** 3.0.8: Number of GPS teleport/jump anomalies rejected from distance & unique-street counting. */
   int teleportsIgnored = 0;
+  /** 3.1.3: Wall-clock epoch ms when the last valid GPS fix was recorded & live staleness tracking. */
+  double lastFixEpochMs = 0;
+  double fixAgeSec = 0;
+  bool fixStale = false;
   std::string planId;
   int dayIndex = -1;
   std::string transport = "car";
@@ -437,6 +441,11 @@ class RealWorldNavigator {
   double imuGyroEma_ = 0.0;
   double lastImuMs_ = -1e12;
   int imuStillSamples_ = 0;
+  // 3.1.3: Smoothed speed persistence (prevents 0 km/h drop-outs between moveThreshM commits) & stale-fix auto-wake
+  double heldSpeedMs_ = 0.0;
+  double heldSpeedAgeSec_ = 0.0;
+  int lowDopplerStreak_ = 0;
+  double lastAutoWakeMs_ = 0.0;
   // 3.0.8: Built-in test route simulator state (runs cleanly through onGeoFix without hardware GPS)
   bool simulating_ = false;
   double simDistM_ = 0.0;

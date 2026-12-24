@@ -9,9 +9,11 @@
 #include "audio/audio.h"
 #include "game/game.h"
 #include "game/spawncar.h"
+#include "i18n/index.h"
 #include "input/input.h"
 #include "render/car.h"
 #include "render/plate_editor.h"
+#include "render/props.h"
 #include "ui/bigmap.h"
 #include "ui/crashinspector.h"
 #include "ui/healthpanel.h"
@@ -110,6 +112,82 @@ void Game::onPlateEditorClosed() {
 
 void Game::cancelPlateEditor() {
   if (plateEditor && plateEditor->isOpen()) plateEditor->cancel();
+}
+
+void Game::closeTreeHeightPopup() {
+  if (treeHeightBox_) {
+    treeHeightBox_.remove();
+    treeHeightBox_ = dom::El();
+  }
+}
+
+void Game::openTreeHeightPopup() {
+  if (state != "drive" || !props || !ui) return;
+  closeTreeHeightPopup();
+  const std::string& lang = settings.lang;
+  dom::El box = dom::el("div", "tree-height-pill");
+  dom::El title = dom::el("b", "thp-title", "🌲 " + tr("treeHeight.title", lang));
+  dom::El pctEl = dom::el("span", "thp-val", std::to_string(static_cast<int>(std::lround(settings.treeHeightScale * 100.0))) + "%");
+
+  dom::El slider = dom::el("input", "thp-range");
+  slider.type("range");
+  slider.set("min", "25");
+  slider.set("max", "250");
+  slider.set("step", "5");
+  slider.value(std::to_string(static_cast<int>(std::lround(settings.treeHeightScale * 100.0))));
+
+  auto applyScale = [this, pctEl, slider](double next) {
+    const double clamped = std::clamp(std::round(next * 20.0) / 20.0, 0.25, 2.5);
+    settings.treeHeightScale = clamped;
+    const int pct = static_cast<int>(std::lround(clamped * 100.0));
+    pctEl.textContent(std::to_string(pct) + "%");
+    slider.value(std::to_string(pct));
+    if (props) props->setTreeHeightScale(clamped);
+    saveSettings(settings);
+  };
+
+  slider.on("input", [slider, applyScale](dom::Event&) {
+    const double pct = std::atof(slider.value().c_str());
+    if (pct >= 20.0 && pct <= 260.0) applyScale(pct * 0.01);
+  });
+
+  dom::El minusBtn = dom::el("button", "btn ghost thp-btn", "−");
+  minusBtn.type("button");
+  minusBtn.onclick([this, applyScale] { applyScale(settings.treeHeightScale - 0.15); });
+
+  dom::El plusBtn = dom::el("button", "btn ghost thp-btn", "+");
+  plusBtn.type("button");
+  plusBtn.onclick([this, applyScale] { applyScale(settings.treeHeightScale + 0.15); });
+
+  dom::El resetBtn = dom::el("button", "btn ghost thp-btn", "100%");
+  resetBtn.type("button");
+  resetBtn.onclick([applyScale] { applyScale(1.0); });
+
+  dom::El transBtn = dom::el("button", settings.transparentTrees ? "btn thp-btn on" : "btn ghost thp-btn", "👁");
+  transBtn.type("button");
+  transBtn.title(tr("transparentTrees", lang));
+  transBtn.setAttribute("aria-label", tr("transparentTrees", lang));
+  transBtn.onclick([this, transBtn] {
+    settings.transparentTrees = !settings.transparentTrees;
+    transBtn.toggleClass("on", settings.transparentTrees);
+    transBtn.toggleClass("ghost", !settings.transparentTrees);
+    if (props) props->setTreeTransparency(settings.transparentTrees);
+    saveSettings(settings);
+  });
+
+  dom::El closeBtn = dom::el("button", "btn ghost thp-btn", "✕");
+  closeBtn.type("button");
+  closeBtn.setAttribute("aria-label", tr("realityClose", lang));
+  closeBtn.onclick([this] { closeTreeHeightPopup(); });
+
+  dom::El topRow = dom::el("div", "thp-row");
+  topRow.append(title, pctEl, transBtn, resetBtn, closeBtn);
+  dom::El ctrlRow = dom::el("div", "thp-row");
+  ctrlRow.append(minusBtn, slider, plusBtn);
+  box.append(topRow, ctrlRow);
+  ui.append(box);
+  treeHeightBox_ = box;
+  if (audio) audio->click("tick");
 }
 
 }  // namespace fs

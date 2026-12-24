@@ -85,7 +85,11 @@ void saveLayers(const LayerFlags& l) {
 }
 
 void drawLayerIcons(const Ctx2D& g, double W, double H, double scale, const MapScale& sx, const MapScale& sy, const std::vector<MapService>& services, const std::vector<MapEmergency>& emergencies,
-                    const LayerFlags& shown, bool blink) {
+                    const LayerFlags& shown, bool blink, const MapProject& proj) {
+  const auto toScreen = [&](double wx, double wz) -> std::pair<double, double> {
+    if (proj) return proj(wx, wz);
+    return {sx(wx), sy(wz)};
+  };
   g.save();
   g.textAlign("center");
   g.textBaseline("middle");
@@ -93,8 +97,7 @@ void drawLayerIcons(const Ctx2D& g, double W, double H, double scale, const MapS
   if (scale >= 0.08) {
     for (const MapService& s : services) {
       if (!(s.k == "fuel" ? shown.fuel : shown.wash)) continue;
-      const double x = sx(s.x);
-      const double y = sy(s.z);
+      const auto [x, y] = toScreen(s.x, s.z);
       if (x < -12 || y < -12 || x > W + 12 || y > H + 12) continue;
       g.fillStyle(s.k == "fuel" ? "#1d7a3a" : "#1f6fb2");
       g.strokeStyle("#ffffff");
@@ -110,8 +113,7 @@ void drawLayerIcons(const Ctx2D& g, double W, double H, double scale, const MapS
   }
   if (shown.emergency) {
     for (const MapEmergency& e : emergencies) {
-      const double x = sx(e.x);
-      const double y = sy(e.z);
+      const auto [x, y] = toScreen(e.x, e.z);
       if (x < -12 || y < -12 || x > W + 12 || y > H + 12) continue;
       g.fillStyle(e.kind >= 0 && e.kind < 4 ? EM_COLOURS[e.kind] : "#2f6fdf");
       g.strokeStyle(e.call && blink ? "#3b8cff" : "#0d1620");
@@ -130,7 +132,11 @@ void drawLayerIcons(const Ctx2D& g, double W, double H, double scale, const MapS
 }
 
 std::optional<LayerIcon> layerIconAt(double px, double py, double scale, const MapScale& sx, const MapScale& sy, const std::vector<MapService>& services, const std::vector<MapEmergency>& emergencies,
-                                     const LayerFlags& shown) {
+                                     const LayerFlags& shown, const MapProject& proj) {
+  const auto toScreen = [&](double wx, double wz) -> std::pair<double, double> {
+    if (proj) return proj(wx, wz);
+    return {sx(wx), sy(wz)};
+  };
   std::function<void()> extra = shown.photos && extraLayers.photos ? extraLayers.photos->at(px, py, scale, sx, sy) : nullptr;
   if (extra) {
     LayerIcon icon;
@@ -141,7 +147,8 @@ std::optional<LayerIcon> layerIconAt(double px, double py, double scale, const M
   double bd = 16;
   if (shown.emergency) {
     for (const MapEmergency& e : emergencies) {
-      const double d = std::hypot(sx(e.x) - px, sy(e.z) - py);
+      const auto [ex, ey] = toScreen(e.x, e.z);
+      const double d = std::hypot(ex - px, ey - py);
       if (d < bd) {
         bd = d;
         best = LayerIcon();
@@ -152,7 +159,8 @@ std::optional<LayerIcon> layerIconAt(double px, double py, double scale, const M
   if (best || scale < 0.08) return best;
   for (const MapService& s : services) {
     if (!(s.k == "fuel" ? shown.fuel : shown.wash)) continue;
-    const double d = std::hypot(sx(s.x) - px, sy(s.z) - py);
+    const auto [ex, ey] = toScreen(s.x, s.z);
+    const double d = std::hypot(ex - px, ey - py);
     if (d < bd) {
       bd = d;
       best = LayerIcon();

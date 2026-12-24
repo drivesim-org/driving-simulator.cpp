@@ -185,6 +185,37 @@ void noStockTrees() {
   props.setLookTrees({}, 30);
   props.update(cx, cz);
   CHECK(stockShown(*tile->group) == 40 && props.treeModels.stats().trees == 0, "Poly Haven trees off: the stock trees again (%zu)", stockShown(*tile->group));
+
+  // 3.1.3: Transparent trees toggle, drift-free global height scaling, and raycast tree picking!
+  props.setTreeTransparency(true);
+  CHECK(props.treeTransparency(), "3.1.3 tree transparency enabled");
+  bool sawTransparentStock = false;
+  for (const ObjectPtr& child : tile->group->children) {
+    if (child && child->type == ObjectType::InstancedMesh && child->name.compare(0, 5, "trees") == 0) {
+      const auto& im = static_cast<const InstancedMesh&>(*child);
+      if (im.material && im.material->transparent && im.material->opacity < 0.6 && !im.material->depthWrite) {
+        sawTransparentStock = true;
+      }
+    }
+  }
+  CHECK(sawTransparentStock, "3.1.3 stock tree material becomes semi-transparent when enabled");
+  props.setTreeTransparency(false);
+  CHECK(!props.treeTransparency(), "3.1.3 tree transparency disabled again");
+
+  // Scale all trees up & down and back to 1.0 (verify no cumulative drift and raycast hit tracks scaled height)
+  props.setTreeHeightScale(1.8);
+  CHECK(std::abs(props.treeHeightScale() - 1.8) < 1e-6, "3.1.3 treeHeightScale set to 1.8");
+  // First tree in treeTile(cx, cz) stands at (cx - 42, y=201, cz - 28) with base h=4 -> scaled h=7.2
+  const auto hitScaled = props.pickTreeAlong(cx - 42.0, 204.5, cz - 12.0, 0.0, 0.0, -1.0, 80.0);
+  CHECK(hitScaled.has_value() && std::abs(hitScaled->h - 7.2) < 0.2,
+        "3.1.3 pickTreeAlong hits scaled tree at (cx-42, cz-28) with scaled height %.2f", hitScaled ? hitScaled->h : -1.0);
+  const auto missSky = props.pickTreeAlong(cx, 220.0, cz, 0.0, 1.0, 0.0, 120.0);
+  CHECK(!missSky.has_value(), "3.1.3 pickTreeAlong misses empty sky");
+  props.setTreeHeightScale(1.0);
+  const auto hitReset = props.pickTreeAlong(cx - 42.0, 203.0, cz - 12.0, 0.0, 0.0, -1.0, 80.0);
+  CHECK(hitReset.has_value() && std::abs(hitReset->h - 4.0) < 0.2,
+        "3.1.3 resetting treeHeightScale to 1.0 restores exact original tree height without drift (%.2f)",
+        hitReset ? hitReset->h : -1.0);
 }
 
 }  // namespace

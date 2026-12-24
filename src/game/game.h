@@ -671,6 +671,16 @@ class Game {
   void refreshGpsRouteProfile(const std::vector<double>& routeLine, const std::string& transport, double plannedDurationSec = 0.0);
   void startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self);
   void startGpsTrackIn3d(const GpsTrackRecord& rec, bool self);
+  /** 3.1.3: Saved car/menu pose before launching a 3D GPS track or saved plan preview so Back returns to the original place. */
+  struct Pre3dTrackReturn {
+    SpawnJson spot;
+    std::string fromState;
+    bool valid = false;
+  } pre3dTrackReturn_;
+  /** 3.1.3: Non-blocking floating 3D tree-height & transparency adjuster opened by tapping any 3D tree. */
+  dom::El treeHeightBox_;
+  void openTreeHeightPopup();
+  void closeTreeHeightPopup();
 
   // ---- game.cpp ----
   // 2.4 (lane r): the reality view – real photographs of where the car is (ui/reality.h; game_reality.cpp)

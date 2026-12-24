@@ -223,7 +223,8 @@ void MapOverview::drawRoads(const Ctx2D& g, const MapView& v, double dpr, const 
   g.restore();
 }
 
-void MapOverview::drawNames(const Ctx2D& g, const MapView& v, const MapStyle& st, std::vector<LabelBox>& taken, double avoidX, double avoidY) const {
+void MapOverview::drawNames(const Ctx2D& g, const MapView& v, const MapStyle& st, std::vector<LabelBox>& taken, double avoidX, double avoidY,
+                            const std::function<std::pair<double, double>(double, double)>& proj) const {
   const double s = v.scale;
   g.save();
   g.textAlign("center");
@@ -235,8 +236,16 @@ void MapOverview::drawNames(const Ctx2D& g, const MapView& v, const MapStyle& st
     const int r = rank_[i];
     if (s < placeFrom(r)) continue;
     const PlaceJson& p = places_[i];
-    const double x = v.sx(p.x);
-    double y = v.sy(p.z);
+    double x = 0.0;
+    double y = 0.0;
+    if (proj) {
+      const auto [px, py] = proj(p.x, p.z);
+      x = px;
+      y = py;
+    } else {
+      x = v.sx(p.x);
+      y = v.sy(p.z);
+    }
     if (x < -80 || x > v.width + 80 || y < -20 || y > v.height + 20) continue;
     // bigger for bigger places: a city stands out at every zoom
     const int size = r == 5 ? 19 : r == 4 ? 16 : r == 3 ? 14 : r == 2 ? 12 : 11;

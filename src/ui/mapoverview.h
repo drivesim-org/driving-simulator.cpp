@@ -18,9 +18,11 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "platform/canvas.h"
@@ -74,8 +76,10 @@ class MapOverview {
    * The names of the places in view, the bigger first, each only where it lies on no name of
    * `taken` (which it is added to).  The picture is in CSS pixels (the caller's transform).
    * `avoidX/Y`: a point no name is to cover (the car's arrow – a name there is written below it).
+   * Optional `proj` maps world (x, z) -> upright screen (px, py) for rotated / 2.5D views.
    */
-  void drawNames(const Ctx2D& g, const MapView& v, const MapStyle& st, std::vector<LabelBox>& taken, double avoidX = -1e9, double avoidY = -1e9) const;
+  void drawNames(const Ctx2D& g, const MapView& v, const MapStyle& st, std::vector<LabelBox>& taken, double avoidX = -1e9, double avoidY = -1e9,
+                 const std::function<std::pair<double, double>(double, double)>& proj = nullptr) const;
 
   /** The point on a road nearest to (x, z), not further than `maxDist` metres (service ways and tracks left out). */
   std::optional<OverviewSpot> nearest(double x, double z, double maxDist) const;

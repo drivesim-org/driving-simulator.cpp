@@ -79,6 +79,8 @@ struct BigMapHost {
   /** the roads of the whole map, where the road network itself is only loaded around the car (null: not read yet, or a map in one piece) */
   std::function<NetIndex*()> net;
   std::function<std::string()> lang;
+  /** ? 3.1.3: switch active application language directly from Navigator Settings */
+  std::function<void(const std::string& lang)> setLang = nullptr;
   /** the car: position and yaw (0 = north, positive = to the left) */
   struct Car {
     double x = 0;
@@ -372,6 +374,9 @@ class BigMap {
   std::vector<std::pair<int, Pointer>> pointers;
   double moved = 0;
   double pinch = 0;
+  double pinchAngle = 0;
+  double pinchMidY = 0;
+  bool shiftDragOrient = false;
   std::unique_ptr<AerialCache> photos;
   /** the trams and buses and the stops (transitmap.ts – null until it is translated), drawing a way (pathdraw.ts), the grip of the panel for planning */
   std::unique_ptr<TransitLayer> transit;
@@ -479,6 +484,10 @@ class BigMap {
   MapPrefs prefs = loadMapPrefs();
   /** the button of the bar that switches between the dark and the light map */
   dom::El styleBtn;
+  /** 3.1.3: duplicate Day/Night toggle inside Map Layers + map rotation compass & 2.5D tilt toolbar buttons */
+  dom::El layersThemeBtn;
+  dom::El compassBtn;
+  dom::El tiltToolbarBtn;
   const MapStyle& style() const { return mapStyleOf(prefs.style); }
   /** the light map or the dark one (kept) */
   void setStyle(const std::string& name);
@@ -522,6 +531,7 @@ class BigMap {
 
   // 3.0.0 / 3.1.2: Google Maps / CoMaps-grade Offline Map Areas manager & .tar exporter ---------------
   bool exportMode = false;
+  bool exportCollapsed = false;
   bool exporting = false;
   /** "download" | "saved" */
   std::string exportTab = "download";
@@ -537,6 +547,9 @@ class BigMap {
   std::string offlineBusyAreaId;
   dom::El exportBtn;
   dom::El exportCard;
+  dom::El exportCollapseBtn;
+  dom::El exportTabsEl;
+  dom::El exportMiniBarEl;
   dom::El exportTabDlBtn;
   dom::El exportTabSavedBtn;
   dom::El exportBodyEl;
@@ -551,6 +564,7 @@ class BigMap {
   dom::El exportStatusEl;
   std::shared_ptr<bool> exportCancel;
   void setExportMode(bool on);
+  void setExportCollapsed(bool collapsed);
   void setExportPresetKm(double km);
   void fitExportToView();
   void renderExportCard();
@@ -588,6 +602,9 @@ class BigMap {
   std::optional<SavedPlan> previewPlan;
   int previewDayIndex = -1;  // -1 = show all days
   std::optional<std::vector<float>> previewGpsLine;
+  std::optional<std::vector<float>> previewGpsUncountedLine;
+  std::optional<GpsTrackRecord> previewGpsRecord;
+  dom::El trackPreviewBar;
   bool multiDayPlanning = false;
   dom::El zoneBar;
   dom::El gpsHudBox;
@@ -679,6 +696,7 @@ class BigMap {
   dom::El gpsBannerArrowEl;
   dom::El gpsBannerTitleEl;
   dom::El gpsBannerSubEl;
+  dom::El gpsBannerAgeEl;
   std::array<dom::El, 3> gpsMetricValEls;
   std::array<dom::El, 6> gpsImuValEls;
   void syncImuPreview();
@@ -708,6 +726,7 @@ class BigMap {
   dom::El navTopHeadEl;
   dom::El navTopSubEl;
   dom::El navTopThenEl;
+  dom::El navTopFixAgeEl;
   dom::El navTopProgFillEl;
   dom::El navTopPaceTextEl;
   dom::El navTopHomeTextEl;
@@ -719,6 +738,7 @@ class BigMap {
   std::string lastNavTopSubStr;
   std::string lastNavTopArrowStr;
   std::string lastNavTopThenStr;
+  std::string lastNavTopFixAgeStr;
   std::string lastNavTopProgW;
   std::string lastNavTopPaceStr;
   std::string lastNavTopHomeStr;
@@ -730,8 +750,9 @@ class BigMap {
   double lastGpsDrawHeading = 0.0, lastGpsDrawAcc = 0.0;
   int lastGpsDrawPts = -1;
   size_t lastGpsDrawRouteSz = 0;
-  /** 3.1.1: Silky-smooth 2D <-> 2.5D interpolated camera tilt (0.0 = flat 2D, 1.0 = full 2.5D pitch). */
+  /** 3.1.1 / 3.1.3: Silky-smooth 2D <-> 2.5D interpolated camera tilt (0.0 = flat 2D, up to 1.0 steep 2.5D) + user map rotation. */
   double navTilt = 0.0;
+  double navTiltMax = 0.72;
   double navTiltStart = 0.0;
   double navTiltTarget = 0.0;
   double navTiltStartMs = 0.0;
@@ -739,6 +760,7 @@ class BigMap {
   double navTiltElapsedMs = 0.0;
   double navTiltDurationMs = 340.0;
   int navTiltRaf = 0;
+  double mapUserRotRad = 0.0;
   struct CachedFav {
     double x = 0.0, z = 0.0;
   };
@@ -764,10 +786,17 @@ class BigMap {
   std::pair<double, double> worldToScreen(double wx, double wz, double W, double H) const;
   std::pair<double, double> screenToWorld(double px, double py, double W, double H) const;
   void syncNavCamMode();
+  void setMapRotationRad(double rad);
+  void adjustTiltAngle(double delta);
+  void updateCompassButton();
   void toggleNav25d();
   void toggleNavNorthUp();
   void cycleNavCamMode();
   void recenterNavigator();
+  void openTrackPreview(const GpsTrackRecord& rec);
+  void openSavedPlanPreview(const SavedPlan& plan);
+  void closeTrackPreview(bool reopenSaved = false);
+  void openCity50kmPlanner();
   void showNavToast(const std::string& text, double durationMs = 2600.0);
   void tickNavToast();
   void loadSpeedoPos();

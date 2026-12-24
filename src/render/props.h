@@ -74,6 +74,19 @@ class PropRenderer {
   void setSeason(const std::function<void(Material&, TreeMaterialKind)>& patch);
   /** Trees throw shadows (the highest quality only: there are many of them). */
   void setShadows(bool on);
+  /** 3.1.3: Render all stock & model trees semi-transparent so roads and signs behind foliage stay clear. */
+  void setTreeTransparency(bool on);
+  bool treeTransparency() const { return transparentTrees_; }
+  /** 3.1.3: Scale the height of ALL loaded & future trees globally (0.25 … 2.5). */
+  void setTreeHeightScale(double scale);
+  double treeHeightScale() const { return treeHeightScale_; }
+  /** 3.1.3: Raycast against all loaded stock & Poly Haven model trees for tap-to-adjust tree height. */
+  struct TreeHit {
+    double dist = 1e18;
+    double x = 0, y = 0, z = 0;
+    double h = 0;
+  };
+  std::optional<TreeHit> pickTreeAlong(double ox, double oy, double oz, double dx, double dy, double dz, double maxDist = 220.0) const;
   void add(LoadedTile& tile);
   void remove(const LoadedTile& tile);
   /** Choose tree detail and density per tile from the viewer position (and optional horizontal look direction). */
@@ -134,6 +147,8 @@ class PropRenderer {
     std::shared_ptr<InstancedMesh> mesh;
     int kind = 0;
     int total = 0;
+    /** 3.1.3: Unscaled base height per stock tree instance so treeHeightScale rescales drift-free. */
+    std::vector<float> baseH;
   };
   struct TileProps {
     std::shared_ptr<Group> group;
@@ -166,6 +181,8 @@ class PropRenderer {
   const GeometryPtr lampGeo_;
   /** one material for each kind of tree (broadleaf, conifer, …): the season colours and strips them each in its own way */
   std::vector<MaterialPtr> treeMats_;
+  bool transparentTrees_ = false;
+  double treeHeightScale_ = 1.0;
   const MaterialPtr lampMat_;
   /** 2.2.3 / 2.7.1: the lamps' glass, ground light pool, 3D downward volumetric cone, and luminaire glow corona */
   const UniformPtr uConeIntensity_ = uniform(0.0);

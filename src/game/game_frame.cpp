@@ -141,9 +141,16 @@ void Game::footFlyFrame() {
       // --- 2.6 lane g: end ---
       // (v223/b, issue #6 item 8: with where its post stands – the card leads to the big map there)
       const std::optional<SignHit> hit = signPostAlong(ox, oy, oz, dx, dy, dz);
-      if (!hit) return false;
-      showSignInfo(hit->code, std::array<double, 2>{hit->x, hit->z}).detach();
-      return true;
+      if (hit) {
+        showSignInfo(hit->code, std::array<double, 2>{hit->x, hit->z}).detach();
+        return true;
+      }
+      // 3.1.3: Clicking/tapping any 3D tree opens the live global tree-height adjuster (optional, ON by default).
+      if (settings.clickTreeHeight && props && props->pickTreeAlong(ox, oy, oz, dx, dy, dz)) {
+        openTreeHeightPopup();
+        return true;
+      }
+      return false;
     };
     host.tapped = [this](const GroundPoint& p) { tapToWalk(p.x, p.z); };
     host.teleport = [this](const GroundPoint& p, double yaw) { teleportHere(p.x, p.y, p.z, yaw); };
@@ -439,6 +446,8 @@ void Game::frameStep(double now) {
   // the road network around where things happen (it may come in pieces), and the signal heads of what is loaded
   std::map<std::string, std::pair<int, int>> devByName;
   if (pause3dMenu) {
+    // 3.1.3: Keep tram lines & schedules wired while on the map so trams appear as fast as buses.
+    updateLines();
     // Keep multiplayer session alive and allow 360 photo viewer inside BigMap while 3D world rendering is paused.
     if (online) {
       online->frame(dt, nullptr);

@@ -128,7 +128,7 @@ const char* const KNOWN[] = {"carModel", "licensePlate", "lang",         "vehicl
                              "invertLookY",  "freeMouseLook",  "reality",        "touchControls", "touchOpacity", "tiltSteer",   "keyHints",        "showFps",          "fullscreenButton", "confirmBack", "edgePrompt", "startOutside",
                              "startHere",    "placeExact",     "mapOnScreen",  "mapPack",      "region",       "worldSeed",       "screenTap",       "zoomRelease",      "insideMirror",
                              "lessonPlace",  "lessonPlaceAsked", "regionAsked", "lessonArea", "lessonWatch",  "wasm",         "server",          "version",          "speech",
-                             "power",        "antialias",      "pause3dInMenus"};
+                             "power",        "antialias",      "pause3dInMenus", "menuAutoRotate", "transparentTrees", "clickTreeHeight", "treeHeightScale"};
 
 /** Defaults, overlaid with what was stored – whatever is missing or implausible keeps its default. */
 Settings merge(const Json& parsed) {
@@ -243,6 +243,10 @@ Settings merge(const Json& parsed) {
   take(parsed, "hudRules", s.hudRules);
   take(parsed, "antialias", s.antialias);   // (2.6 lane perf)
   take(parsed, "pause3dInMenus", s.pause3dInMenus);
+  take(parsed, "menuAutoRotate", s.menuAutoRotate);
+  take(parsed, "transparentTrees", s.transparentTrees);
+  take(parsed, "clickTreeHeight", s.clickTreeHeight);
+  take(parsed, "treeHeightScale", s.treeHeightScale);
   take(parsed, "signalTimers", s.signalTimers);
   take(parsed, "queueLabels", s.queueLabels);
   take(parsed, "hudGear", s.hudGear);
@@ -420,6 +424,7 @@ Settings merge(const Json& parsed) {
   if (!(s.uiScale >= 0.7 && s.uiScale <= 1.6)) s.uiScale = d.uiScale;
   if (!oneOf(s.pixelCap, {0.75, 1, 1.5, 3})) s.pixelCap = d.pixelCap;
   if (!(s.render3d >= 0.5 && s.render3d <= 1)) s.render3d = d.render3d;
+  if (!(s.treeHeightScale >= 0.25 && s.treeHeightScale <= 2.5)) s.treeHeightScale = d.treeHeightScale;
   if (!(s.cabinOpacity >= 0.2 && s.cabinOpacity <= 1)) s.cabinOpacity = d.cabinOpacity;
   if (s.screenTap != "bigmap" && s.screenTap != "minimap") s.screenTap = d.screenTap;
   if (std::find(std::begin(ZOOM_RELEASES), std::end(ZOOM_RELEASES), s.zoomRelease) == std::end(ZOOM_RELEASES)) s.zoomRelease = d.zoomRelease;
@@ -612,6 +617,10 @@ std::string textOf(const Settings& s) {
   str("mirrors", s.mirrors);
   flag("antialias", s.antialias);   // (2.6 lane perf)
   if (!s.pause3dInMenus) flag("pause3dInMenus", s.pause3dInMenus);   // (3.0.0: default true, omit when default to keep 1.7.7 JSON compatible)
+  if (s.menuAutoRotate) flag("menuAutoRotate", s.menuAutoRotate);
+  if (s.transparentTrees) flag("transparentTrees", s.transparentTrees);
+  if (!s.clickTreeHeight) flag("clickTreeHeight", s.clickTreeHeight);
+  if (std::abs(s.treeHeightScale - 1.0) > 1e-4) num("treeHeightScale", s.treeHeightScale);
   flag("hudRules", s.hudRules);
   flag("signalTimers", s.signalTimers);
   flag("queueLabels", s.queueLabels);

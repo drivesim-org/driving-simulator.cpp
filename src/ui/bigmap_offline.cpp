@@ -39,6 +39,7 @@ void BigMap::setExportMode(bool on) {
   if (exportMode == on) return;
   exportMode = on;
   exportDrag = 0;
+  exportCollapsed = false;
   if (exportBtn) {
     exportBtn.toggleClass("on", on);
     exportBtn.setAttribute("aria-pressed", on ? "true" : "false");
@@ -46,6 +47,10 @@ void BigMap::setExportMode(bool on) {
   if (!on) {
     if (exportCancel) *exportCancel = true;
     exportCard.hidden(true);
+    exportCard.removeClass("collapsed");
+    if (exportMiniBarEl) exportMiniBarEl.hidden(true);
+    if (exportTabsEl) exportTabsEl.hidden(false);
+    if (exportBodyEl) exportBodyEl.hidden(false);
     redraw();
     return;
   }
@@ -53,8 +58,10 @@ void BigMap::setExportMode(bool on) {
   spotBar.hidden(true);
   regionBar.hidden(true);
   planBox.hidden(true);
+  closeTrackPreview(false);
   if (transit) transit->showLines(false);
   exportCard.hidden(false);
+  setExportCollapsed(false);
   offlineStatusText.clear();
   offlineNameEdited = false;
   if (!exportBox.valid()) {
@@ -70,6 +77,23 @@ void BigMap::setExportMode(bool on) {
   }
   refreshOfflineStorageQuota().detach();
   renderExportCard();
+  redraw();
+}
+
+void BigMap::setExportCollapsed(bool collapsed) {
+  exportCollapsed = collapsed;
+  if (exportCard) exportCard.toggleClass("collapsed", collapsed);
+  if (exportTabsEl) exportTabsEl.hidden(collapsed);
+  if (exportBodyEl) exportBodyEl.hidden(collapsed);
+  if (exportMiniBarEl) exportMiniBarEl.hidden(!collapsed);
+  if (exportCollapseBtn) {
+    exportCollapseBtn.textContent(collapsed ? "▴" : "▾");
+    const std::string lbl = t(collapsed ? "mapExport.expandPanel" : "mapExport.collapsePanel");
+    exportCollapseBtn.title(lbl);
+    exportCollapseBtn.setAttribute("aria-label", lbl);
+    exportCollapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  }
+  updateExportCard();
   redraw();
 }
 
@@ -118,18 +142,22 @@ void BigMap::fitExportToView() {
 int BigMap::hitExportHandle(double px, double py) const {
   if (!exportMode || exportTab != "download" || !canvas) return 0;
   const dom::Rect r = canvas.el().getBoundingClientRect();
-  const double sx0 = r.left + r.width / 2.0 + (exportBox.minX - cx) * scale;
-  const double sx1 = r.left + r.width / 2.0 + (exportBox.maxX - cx) * scale;
-  const double sy0 = r.top + r.height / 2.0 + (exportBox.minZ - cz) * scale;
-  const double sy1 = r.top + r.height / 2.0 + (exportBox.maxZ - cz) * scale;
-  const double hitR = 22.0;
-  const std::array<std::pair<double, double>, 4> corners = {{{sx0, sy0}, {sx1, sy0}, {sx0, sy1}, {sx1, sy1}}};
+  const double lx = px - r.left;
+  const double ly = py - r.top;
+  const std::array<std::pair<double, double>, 4> corners = {{
+      worldToScreen(exportBox.minX, exportBox.minZ, r.width, r.height),
+      worldToScreen(exportBox.maxX, exportBox.minZ, r.width, r.height),
+      worldToScreen(exportBox.minX, exportBox.maxZ, r.width, r.height),
+      worldToScreen(exportBox.maxX, exportBox.maxZ, r.width, r.height),
+  }};
+  const double hitR = 24.0;
   for (int i = 0; i < 4; i++) {
-    if (std::hypot(px - corners[static_cast<size_t>(i)].first, py - corners[static_cast<size_t>(i)].second) <= hitR) {
+    if (std::hypot(lx - corners[static_cast<size_t>(i)].first, ly - corners[static_cast<size_t>(i)].second) <= hitR) {
       return i + 1;
     }
   }
-  if (px >= sx0 && px <= sx1 && py >= sy0 && py <= sy1) return 5;
+  const auto [wx, wz] = screenToWorld(lx, ly, r.width, r.height);
+  if (wx >= exportBox.minX && wx <= exportBox.maxX && wz >= exportBox.minZ && wz <= exportBox.maxZ) return 5;
   return 0;
 }
 
@@ -353,7 +381,11 @@ void BigMap::renderExportCard() {
     fitBtn.type("button");
     fitBtn.disabled(exporting);
     fitBtn.onclick([this] { fitExportToView(); });
-    exPresets.append(fitBtn);
+    El adjBtn = el("button", "btn ghost chip bm-export-adjust-btn", "🗺 " + t("mapExport.adjustOnMap"));
+    adjBtn.type("button");
+    adjBtn.disabled(exporting);
+    adjBtn.onclick([this] { setExportCollapsed(true); });
+    exPresets.append(fitBtn, adjBtn);
     exportBodyEl.append(exPresets);
   }
 
@@ -494,6 +526,24 @@ void BigMap::updateExportCard() {
     const bool tarOk = offlineOpt.includeMapAndRouting && est.mapEst.ok();
     exportDownloadBtn.disabled(exporting || !tarOk);
   }
+  if (exportMiniBarEl) {
+    exportMiniBarEl.replaceChildren();
+    char dimBuf[64];
+    std::snprintf(dimBuf, sizeof dimBuf, "%.1f×%.1f km", exportBox.widthM() / 1000.0, exportBox.heightM() / 1000.0);
+    const std::string nm = !offlineOpt.name.empty() ? offlineOpt.name : t("mapExport.title");
+    exportMiniBarEl.append(el("span", "bm-export-mini-info", nm + " · " + dimBuf + " · " + sizeStr));
+    El expBtn = el("button", "btn ghost chip bm-export-expand-btn", "▴ " + t("mapExport.expandPanel"));
+    expBtn.type("button");
+    expBtn.onclick([this] { setExportCollapsed(false); });
+    El svBtn = el("button", "btn primary chip", "⬇ " + t("mapExport.saveDevice"));
+    svBtn.type("button");
+    svBtn.disabled(exporting || !est.ok());
+    svBtn.onclick([this] {
+      setExportCollapsed(false);
+      runOfflineSaveArea("").detach();
+    });
+    exportMiniBarEl.append(expBtn, svBtn);
+  }
 }
 
 void BigMap::drawSavedOfflineAreas(const Ctx2D& g, double W, double H, double s) {
@@ -539,26 +589,30 @@ void BigMap::drawSavedOfflineAreas(const Ctx2D& g, double W, double H, double s)
   g.restore();
 }
 
-void BigMap::drawExportBox(const Ctx2D& g, double W, double H, double s) {
-  const double x0 = W / 2.0 + (exportBox.minX - cx) * s;
-  const double x1 = W / 2.0 + (exportBox.maxX - cx) * s;
-  const double y0 = H / 2.0 + (exportBox.minZ - cz) * s;
-  const double y1 = H / 2.0 + (exportBox.maxZ - cz) * s;
-  const double rw = x1 - x0;
-  const double rh = y1 - y0;
+void BigMap::drawExportBox(const Ctx2D& g, double W, double H, double /*s*/) {
+  const auto p00 = worldToScreen(exportBox.minX, exportBox.minZ, W, H);
+  const auto p10 = worldToScreen(exportBox.maxX, exportBox.minZ, W, H);
+  const auto p11 = worldToScreen(exportBox.maxX, exportBox.maxZ, W, H);
+  const auto p01 = worldToScreen(exportBox.minX, exportBox.maxZ, W, H);
 
   g.save();
+  g.beginPath();
+  g.moveTo(p00.first, p00.second);
+  g.lineTo(p10.first, p10.second);
+  g.lineTo(p11.first, p11.second);
+  g.lineTo(p01.first, p01.second);
+  g.closePath();
   g.fillStyle("rgba(56, 182, 255, 0.16)");
-  g.fillRect(x0, y0, rw, rh);
+  g.fill();
   g.strokeStyle("#38b6ff");
   g.lineWidth(2.5);
   g.setLineDash({9, 5});
-  g.strokeRect(x0, y0, rw, rh);
+  g.stroke();
   g.setLineDash({});
 
-  // 4 draggable corner handles
-  const double hs = 12.0;
-  const std::array<std::pair<double, double>, 4> corners = {{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}};
+  // 4 draggable corner handles (always crisp upright squares)
+  const double hs = 13.0;
+  const std::array<std::pair<double, double>, 4> corners = {{p00, p10, p01, p11}};
   for (const auto& [hx, hy] : corners) {
     g.fillStyle("#ffffff");
     g.strokeStyle("#0a1929");
@@ -570,8 +624,9 @@ void BigMap::drawExportBox(const Ctx2D& g, double W, double H, double s) {
   // Crisp dimension pill at the top center of the selection box
   char dimBuf[64];
   std::snprintf(dimBuf, sizeof dimBuf, "%.1f × %.1f km", exportBox.widthM() / 1000.0, exportBox.heightM() / 1000.0);
-  const double mx = 0.5 * (x0 + x1);
-  const double ty = std::max(24.0, y0 - 12.0);
+  const double mx = 0.25 * (p00.first + p10.first + p11.first + p01.first);
+  const double minY = std::min({p00.second, p10.second, p11.second, p01.second});
+  const double ty = std::max(24.0, minY - 12.0);
   g.font("700 12px system-ui, sans-serif");
   g.textAlign("center");
   g.textBaseline("middle");

@@ -1568,6 +1568,12 @@ Task<void> Game::boot(URLSearchParams q) {
     host.startGpsTrackIn3d = [this](const GpsTrackRecord& rec, bool self) {
       startGpsTrackIn3d(rec, self);
     };
+    host.setLang = [this](const std::string& nextLang) {
+      if (nextLang.empty() || nextLang == settings.lang) return;
+      settings.lang = nextLang;
+      saveSettings(settings);
+      applyLanguage();
+    };
     bigMap = std::make_unique<BigMap>(std::move(host));
   }
   // 2.0: the names of the roads that come are kept for the map's search field
@@ -2136,6 +2142,11 @@ void Game::applySettings() {
   props->density = prim ? 0.0 : gx.propDensity;
   props->primitive = prim;
   props->setShadows(gx.propShadows);
+  props->setTreeTransparency(s.transparentTrees);
+  props->setTreeHeightScale(s.treeHeightScale);
+  if (state == "menu") {
+    plat::setScreenOrientation(s.menuAutoRotate ? "auto" : "landscape");
+  }
   if (transit) transit->setPrimitive(prim);
   if (actors) actors->primitive = prim;
   // (vertical grass on the ground: the "No mercy" graphics only – many blades, only that pays for them)
@@ -2318,13 +2329,26 @@ void Game::forgetRoads(const std::vector<Edge*>& gone) {
 
 void Game::toMenu() {
   cancelPlateEditor();
+  closeTreeHeightPopup();
   if (theory) theory->close();
   endWatch(false);
   if (mapReportPick) mapReportPick->stop();   // 2.1.2
   afterPlace = nullptr;
   // (a tour that is left for the menu is kept as far as it was driven)
   if (demo && demo->tour) endDemo("ended");
+  // 3.1.3: If returning from a 3D GPS track / saved plan preview, restore the pre-preview location.
+  const bool hadPre3d = pre3dTrackReturn_.valid;
+  const Pre3dTrackReturn pre3d = pre3dTrackReturn_;
+  pre3dTrackReturn_.valid = false;
+  if (hadPre3d) {
+    spawn = pre3d.spot;
+    menuFocus.set(pre3d.spot.x, 0, pre3d.spot.z);
+    mpos[0] = pre3d.spot.x;
+    mpos[2] = pre3d.spot.z;
+  }
   state = "menu";
+  // 3.1.3: Keep the main menu steady in landscape unless user opted into main-menu auto-rotation.
+  plat::setScreenOrientation(settings.menuAutoRotate ? "auto" : "landscape");
   // (the next step back leaves the page, as a phone's back does: platform/web, plat::backGuard)
   plat::backGuard(false);
   demo = nullptr;

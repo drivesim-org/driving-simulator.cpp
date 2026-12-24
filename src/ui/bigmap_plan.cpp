@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <limits>
 
 #include "core/js.h"
 #include "geo/utm.h"
@@ -136,6 +137,25 @@ std::string asciiLower(const std::string& s) {
   std::string out = s;
   for (char& ch : out) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
   return out;
+}
+
+/** 3.1.3: Human-readable geolocation freshness indicator (e.g. "GPS · 2 s" or "⚠ Stale · 42 s"). */
+std::string fmtFixAge(double ageSec, bool stale, bool simulating, const std::string& lang) {
+  if (simulating) return "🧪 " + tr("navView.testBadge", lang);
+  if (!std::isfinite(ageSec) || ageSec < 0.0) return "📡 " + tr("gpsNav.waitingFix", lang);
+  const int sec = std::max(0, static_cast<int>(std::lround(ageSec)));
+  std::string age;
+  if (sec < 60) {
+    age = tr("gpsNav.fixAgeSec", lang, {{"s", static_cast<double>(sec)}});
+  } else {
+    age = tr("gpsNav.fixAgeMin", lang, {{"m", static_cast<double>(sec / 60)}, {"s", static_cast<double>(sec % 60)}});
+  }
+  if (stale) return "⚠ " + tr("gpsNav.fixStale", lang, {{"age", age}});
+  return "📡 " + age;
+}
+
+int tiltToDegrees(double tilt01) {
+  return static_cast<int>(std::lround(std::clamp(tilt01, 0.0, 1.0) * 60.0));
 }
 
 }  // namespace
@@ -330,16 +350,17 @@ void BigMap::updateNavAccessButton() {
 }
 
 bool BigMap::nav25dActive() const {
-  // 3.0.8: Never silently flatten 2.5D to 2D while panning; only explicit user toggle changes 2.5D/2D.
-  return navMapView && navPitch25d;
+  // 3.0.8 / 3.1.3: Works both in Live Navigator and directly on the main map whenever tilted.
+  return (navTilt > 0.02) || (navMapView && navPitch25d);
 }
 
 double BigMap::activePitchScaleY() const {
-  return 1.0 - 0.28 * std::clamp(navTilt, 0.0, 1.0);
+  // 3.1.3: Wider continuous tilt range (1.0 flat 2D -> 0.48 steep 2.5D ~60 deg) so angle changes are clearly visible!
+  return 1.0 - 0.52 * std::clamp(navTilt, 0.0, 1.0);
 }
 
 double BigMap::activePitchZoom() const {
-  return 1.0 + 0.14 * std::clamp(navTilt, 0.0, 1.0);
+  return 1.0 + 0.16 * std::clamp(navTilt, 0.0, 1.0);
 }
 
 double BigMap::activeEffScale() const {
@@ -409,8 +430,63 @@ void BigMap::stepNavTilt() {
 }
 
 double BigMap::activeMapRotationRad() const {
-  if (!navMapView || navNorthUp) return 0.0;
-  return navSmoothHeadingDeg * (M_PI / 180.0);
+  if (!navMapView || navNorthUp) return mapUserRotRad;
+  return navSmoothHeadingDeg * (M_PI / 180.0) + mapUserRotRad;
+}
+
+void BigMap::setMapRotationRad(double rad) {
+  double r = std::fmod(rad + M_PI, 2.0 * M_PI);
+  if (r < 0.0) r += 2.0 * M_PI;
+  r -= M_PI;
+  if (std::abs(r) < 1e-4) r = 0.0;
+  mapUserRotRad = r;
+  updateCompassButton();
+  invalidateMapSnap();
+  redraw();
+}
+
+void BigMap::adjustTiltAngle(double delta) {
+  const double next = std::clamp(navTilt + delta, 0.0, 1.0);
+  if (navTiltRaf) {
+    plat::cancelAnimationFrame(navTiltRaf);
+    navTiltRaf = 0;
+  }
+  navTilt = next;
+  navTiltStart = next;
+  navTiltTarget = next;
+  navPitch25d = next > 0.04;
+  if (next >= 0.20) navTiltMax = next;
+  syncNavCamMode();
+  if (node) node.toggleClass("bm-nav-25d", nav25dActive());
+  if (navHorizonEl) {
+    const bool showH = navTilt > 0.01;
+    navHorizonEl.hidden(!showH);
+    if (showH) navHorizonEl.style("opacity", toFixed(std::clamp(navTilt, 0.0, 1.0), 2));
+  }
+  updateCompassButton();
+  if (navMapView) {
+    showNavToast(t("navView.tiltAngleToast", {{"deg", static_cast<double>(tiltToDegrees(navTilt))}}));
+    renderNavMapOverlay();
+  }
+  invalidateMapSnap();
+  redraw();
+}
+
+void BigMap::updateCompassButton() {
+  if (compassBtn) {
+    const double rotRad = activeMapRotationRad();
+    const bool rotated = std::abs(rotRad) > 0.02;
+    const int deg = static_cast<int>(std::lround(std::fmod(rotRad * (180.0 / M_PI) + 360.0, 360.0))) % 360;
+    compassBtn.textContent(rotated ? ("N " + std::to_string(deg) + "°") : "N↑");
+    compassBtn.toggleClass("on", rotated);
+    compassBtn.setAttribute("aria-pressed", rotated ? "true" : "false");
+  }
+  if (tiltToolbarBtn) {
+    const bool tiltedNow = navTilt > 0.04;
+    tiltToolbarBtn.textContent(tiltedNow ? ("2.5D " + std::to_string(tiltToDegrees(navTilt)) + "°") : "2D");
+    tiltToolbarBtn.toggleClass("on", tiltedNow);
+    tiltToolbarBtn.setAttribute("aria-pressed", tiltedNow ? "true" : "false");
+  }
 }
 
 double BigMap::activeAnchorYRatio() const {
@@ -481,8 +557,9 @@ void BigMap::toggleNav25d() {
   navPitch25d = !navPitch25d;
   syncNavCamMode();
   if (node) node.toggleClass("bm-nav-25d", nav25dActive());
-  // 3.1.1: Glide smoothly between 2D (0.0) and 2.5D (1.0) using cached mapSnap at 60 FPS!
-  animateNavTiltTo(nav25dActive() ? 1.0 : 0.0, false);
+  // 3.1.1 / 3.1.3: Glide smoothly between 2D (0.0) and user-selected 2.5D tilt angle (navTiltMax) at 60 FPS!
+  animateNavTiltTo(navPitch25d ? std::clamp(navTiltMax, 0.25, 1.0) : 0.0, false);
+  updateCompassButton();
   showNavToast(t(navPitch25d ? "navView.toast25d" : "navView.toast2d"));
   renderNavMapOverlay();
   redraw();
@@ -490,7 +567,9 @@ void BigMap::toggleNav25d() {
 
 void BigMap::toggleNavNorthUp() {
   navNorthUp = !navNorthUp;
+  mapUserRotRad = 0.0;
   syncNavCamMode();
+  updateCompassButton();
   showNavToast(t(navNorthUp ? "navView.toastNorthUp" : "navView.toastHeadingUp"));
   renderNavMapOverlay();
   redraw();
@@ -722,6 +801,7 @@ void BigMap::setNavMapView(bool on) {
     navFreePan = false;
     navAutoZoom = true;
     if (routePreviewBar) routePreviewBar.hidden(true);
+    if (trackPreviewBar) trackPreviewBar.hidden(true);
     if (planBox) planBox.hidden(true);
     if (spotBar) spotBar.hidden(true);
     if (navTopBar) navTopBar.hidden(false);
@@ -759,16 +839,18 @@ void BigMap::setNavMapView(bool on) {
       node.toggleClass("bm-nav-mode", true);
       node.toggleClass("bm-nav-25d", nav25dActive());
     }
-    animateNavTiltTo(nav25dActive() ? 1.0 : 0.0, false);
+    animateNavTiltTo(navPitch25d ? std::clamp(navTiltMax, 0.25, 1.0) : 0.0, false);
+    updateCompassButton();
     renderNavMapOverlay();
   } else {
     navReplanDrawerOpen = false;
     navFreePan = false;
     if (node) {
       node.toggleClass("bm-nav-mode", false);
-      node.toggleClass("bm-nav-25d", false);
+      node.toggleClass("bm-nav-25d", navTilt > 0.02);
     }
     animateNavTiltTo(0.0, true);
+    updateCompassButton();
     if (navHorizonEl) navHorizonEl.hidden(true);
     if (navToastEl) navToastEl.hidden(true);
     if (navTopBar) navTopBar.hidden(true);
@@ -790,7 +872,8 @@ void BigMap::renderNavSideControls(const LiveNavState& st) {
   const bool satOn = hasSat && host.aerial();
   const GpsTrackerConfig gcfg = host.gpsConfig ? host.gpsConfig() : loadGpsConfig();
   const std::string fabKey =
-      std::string(navPitch25d ? "1" : "0") + (navNorthUp ? "1" : "0") + (prefs.style == "light" ? "1" : "0") +
+      std::string(navPitch25d ? "1" : "0") + "/" + std::to_string(tiltToDegrees(navTilt)) + "/" +
+      (navNorthUp ? "1" : "0") + (prefs.style == "light" ? "1" : "0") +
       (hasSat ? (satOn ? "2" : "1") : "0") + (gcfg.voiceGuidance ? "1" : "0") + ":" + host.lang();
   if (navFabBox && (fabKey != lastNavFabKey || navFabBox.childElementCount() == 0)) {
     lastNavFabKey = fabKey;
@@ -807,6 +890,12 @@ void BigMap::renderNavSideControls(const LiveNavState& st) {
     const std::string camTip = t(navPitch25d ? "navView.cam25d" : "navView.cam2d");
     addFab(camLbl, camTip, navPitch25d ? "bm-fab-btn bm-nav-cam-btn on" : "bm-fab-btn bm-nav-cam-btn",
            [this] { toggleNav25d(); });
+
+    // 3.1.3: Dedicated 2.5D tilt angle +/- controls when 2.5D is active
+    if (navPitch25d) {
+      addFab("∠+", t("navView.tiltMore"), "bm-fab-btn bm-nav-tilt-up", [this] { adjustTiltAngle(0.14); });
+      addFab("∠−", t("navView.tiltLess"), "bm-fab-btn bm-nav-tilt-dn", [this] { adjustTiltAngle(-0.14); });
+    }
 
     // 3.0.8: Separate dedicated North-Up alignment button
     const std::string northTip = t(navNorthUp ? "navView.camNorth" : "navView.camHeading");
@@ -924,6 +1013,9 @@ void BigMap::renderNavMapOverlay() {
   const bool showThen = st.active && st.hasFix && !st.offRoute && st.thenTurnKind != "none" && !st.thenTurnArrow.empty();
   const std::string thenStr = showThen ? (t("navView.thenTurn") + " " + st.thenTurnArrow) : "";
   const bool showTestBadge = st.active && st.hasFix && !st.offRoute && st.simulating;
+  const bool showFixAge = st.active && !st.simulating;
+  const std::string fixAgeStr = showFixAge ? fmtFixAge(st.fixAgeSec, st.fixStale, st.simulating, lang) : "";
+  const std::string fixAgeCls = st.fixStale ? "bm-gps-age stale" : (st.fixAgeSec >= 8.0 ? "bm-gps-age warn" : "bm-gps-age fresh");
   if (!st.active) {
     headLine = t("gpsNav.idleTitle");
     subLine = t("gpsNav.idleHint");
@@ -975,7 +1067,7 @@ void BigMap::renderNavMapOverlay() {
   const std::string topStructKey =
       lang + "|" + (st.active ? "1" : "0") + "|" + std::to_string(st.errorCode) + "|" +
       (st.hasFix ? "1" : "0") + "|" + (st.offRoute ? "1" : "0") + "|" +
-      (showTestBadge ? "1" : "0") + "|" + (showThen ? "1" : "0") + "|" + (showProg ? "1" : "0") + "|" +
+      (showTestBadge ? "1" : "0") + "|" + (showFixAge ? "1" : "0") + "|" + (showThen ? "1" : "0") + "|" + (showProg ? "1" : "0") + "|" +
       (showPace ? st.paceStatus : "none") + "|" + (showPaceBtn ? (paceAdjusting ? "2" : "1") : "0") + "|" +
       (showHome ? (host.planHomeRoute ? "2" : "1") : "0") + "|" +
       (transportPromptOpen ? (transportPromptFrom + ">" + transportPromptTo) : "0") + "|" +
@@ -997,6 +1089,15 @@ void BigMap::renderNavMapOverlay() {
       lastNavTopThenStr = thenStr;
       navTopThenEl.textContent(thenStr);
     }
+    if (showFixAge && navTopFixAgeEl) {
+      if (fixAgeStr != lastNavTopFixAgeStr) {
+        lastNavTopFixAgeStr = fixAgeStr;
+        navTopFixAgeEl.textContent(fixAgeStr);
+      }
+      navTopFixAgeEl.toggleClass("stale", st.fixStale);
+      navTopFixAgeEl.toggleClass("warn", !st.fixStale && st.fixAgeSec >= 8.0);
+      navTopFixAgeEl.toggleClass("fresh", !st.fixStale && st.fixAgeSec < 8.0);
+    }
     if (showProg && navTopProgFillEl && progW != lastNavTopProgW) {
       lastNavTopProgW = progW;
       navTopProgFillEl.style("width", progW);
@@ -1015,6 +1116,7 @@ void BigMap::renderNavMapOverlay() {
     lastNavTopHeadStr = headLine;
     lastNavTopSubStr = subLine;
     lastNavTopThenStr = thenStr;
+    lastNavTopFixAgeStr = fixAgeStr;
     lastNavTopProgW = progW;
     lastNavTopPaceStr = paceStr;
     lastNavTopHomeStr = homeStr;
@@ -1022,6 +1124,7 @@ void BigMap::renderNavMapOverlay() {
     navTopHeadEl = El();
     navTopSubEl = El();
     navTopThenEl = El();
+    navTopFixAgeEl = El();
     navTopProgFillEl = El();
     navTopPaceTextEl = El();
     navTopHomeTextEl = El();
@@ -1034,12 +1137,22 @@ void BigMap::renderNavMapOverlay() {
     navTopHeadEl = el("b", "", headLine);
     navTopSubEl = el("small", "", subLine);
     txt.append(navTopHeadEl);
-    if (showTestBadge || showThen) {
+    if (showTestBadge || showThen || showFixAge) {
       El subRow = el("div", "bm-nav-sub-row");
       if (showTestBadge) subRow.append(el("span", "bm-nav-test-badge", "🧪 " + t("navView.testBadge")));
       if (showThen) {
         navTopThenEl = el("span", "bm-nav-then", thenStr);
         subRow.append(navTopThenEl);
+      }
+      if (showFixAge) {
+        navTopFixAgeEl = el("button", fixAgeCls, fixAgeStr);
+        navTopFixAgeEl.type("button");
+        navTopFixAgeEl.title(t("gpsNav.fixAgeTapRefresh"));
+        navTopFixAgeEl.onclick([this] {
+          if (host.retryGpsNav) host.retryGpsNav();
+          showNavToast(t("gpsNav.refreshingGps"));
+        });
+        subRow.append(navTopFixAgeEl);
       }
       subRow.append(navTopSubEl);
       txt.append(subRow);
@@ -1518,9 +1631,294 @@ void BigMap::renderRoutePreviewSheet() {
     simBtn.onclick([this, plan = *previewPlan, dayIdx] {
       if (host.startSavedDay) host.startSavedDay(plan, dayIdx, true);
     });
-    goRow.append(simBtn);
+    El autoBtn = el("button", "btn ghost bm-autopilot-3d-btn", "🤖 " + t("saved.autopilotIn3d"));
+    autoBtn.type("button");
+    autoBtn.onclick([this, plan = *previewPlan, dayIdx] {
+      if (host.startSavedDay) host.startSavedDay(plan, dayIdx, false);
+    });
+    goRow.append(simBtn, autoBtn);
   }
   routePreviewBar.append(goRow);
+}
+
+void BigMap::closeTrackPreview(bool reopenSaved) {
+  if (trackPreviewBar) trackPreviewBar.hidden(true);
+  if (reopenSaved && planBox) {
+    planTab = "saved";
+    planBox.hidden(false);
+    applyPlanViewPrefs();
+    fillPlan();
+  }
+  invalidateMapSnap();
+  redraw();
+}
+
+void BigMap::openTrackPreview(const GpsTrackRecord& rec) {
+  std::vector<float> countedLine;
+  std::vector<float> uncountedLine;
+  std::vector<float> allPts;
+  const float nanF = std::numeric_limits<float>::quiet_NaN();
+  bool lastWasCounted = false;
+  bool lastWasUncounted = false;
+  for (const GpxTrackPoint& pt : rec.points) {
+    const auto [wx, wz] = host.worldFromLatLon ? host.worldFromLatLon(pt.lat, pt.lon) : latLonToWorld(pt.lat, pt.lon);
+    if (!std::isfinite(wx) || !std::isfinite(wz)) continue;
+    const float fx = static_cast<float>(wx);
+    const float fz = static_cast<float>(wz);
+    allPts.push_back(fx);
+    allPts.push_back(fz);
+    const bool isCounted = rec.countForUnique && pt.counted;
+    if (isCounted) {
+      if (!lastWasCounted && !countedLine.empty()) {
+        countedLine.push_back(nanF);
+        countedLine.push_back(nanF);
+      }
+      countedLine.push_back(fx);
+      countedLine.push_back(fz);
+      lastWasCounted = true;
+      lastWasUncounted = false;
+    } else {
+      if (!lastWasUncounted && !uncountedLine.empty()) {
+        uncountedLine.push_back(nanF);
+        uncountedLine.push_back(nanF);
+      }
+      uncountedLine.push_back(fx);
+      uncountedLine.push_back(fz);
+      lastWasUncounted = true;
+      lastWasCounted = false;
+    }
+  }
+  if (allPts.size() < 4) {
+    planStatusMsg = t("saved.trackTooShort");
+    if (planBox && !planBox.hidden()) fillPlan();
+    return;
+  }
+  previewGpsRecord = rec;
+  if (countedLine.size() >= 4) previewGpsLine = std::move(countedLine);
+  else previewGpsLine.reset();
+  if (uncountedLine.size() >= 4) previewGpsUncountedLine = std::move(uncountedLine);
+  else previewGpsUncountedLine.reset();
+
+  // Hide covering panels so the map & track are immediately visible!
+  setNavMapView(false);
+  closeRoutePreview(false);
+  if (planBox) planBox.hidden(true);
+  if (spotBar) spotBar.hidden(true);
+
+  if (trackPreviewBar) {
+    const std::string lang = host.lang();
+    trackPreviewBar.replaceChildren();
+    El head = el("div", "bm-day-head");
+    head.append(el("b", "", "🗺 " + rec.title));
+    El closeRow = el("div", "bm-head-tools");
+    El backBtn = el("button", "btn ghost", "← " + t("planTab.saved"));
+    backBtn.type("button");
+    backBtn.onclick([this] { closeTrackPreview(true); });
+    El xBtn = el("button", "bm-x", "✕");
+    xBtn.type("button");
+    xBtn.setAttribute("aria-label", t("realityClose"));
+    xBtn.onclick([this] {
+      previewGpsLine.reset();
+      previewGpsUncountedLine.reset();
+      previewGpsRecord.reset();
+      closeTrackPreview(false);
+    });
+    closeRow.append(backBtn, xBtn);
+    head.append(closeRow);
+    trackPreviewBar.append(head);
+
+    El metaRow = el("div", "bm-row");
+    metaRow.append(el("small", "bm-result",
+                      fmtKm(rec.distanceM, lang) + " · " + fmtDuration(rec.durationSec) + " · " +
+                          std::to_string(rec.points.size()) + " GPS"));
+    if (previewGpsLine && !previewGpsLine->empty()) {
+      metaRow.append(el("span", "bm-badge bm-legend-counted", "● " + t("saved.legendCounted")));
+    }
+    if (previewGpsUncountedLine && !previewGpsUncountedLine->empty()) {
+      metaRow.append(el("span", "bm-badge warn bm-legend-excluded", "⊘ " + t("saved.legendExcluded")));
+    }
+    trackPreviewBar.append(metaRow);
+
+    El actRow = el("div", "bm-row");
+    if (host.startGpsTrackIn3d) {
+      El drvBtn = el("button", "btn bm-track-3d-btn", "▶ " + t("saved.driveIn3d"));
+      drvBtn.type("button");
+      drvBtn.onclick([this, rec] {
+        if (host.startGpsTrackIn3d) host.startGpsTrackIn3d(rec, true);
+      });
+      El autoBtn = el("button", "btn ghost bm-autopilot-3d-btn", "🤖 " + t("saved.autopilotIn3d"));
+      autoBtn.type("button");
+      autoBtn.onclick([this, rec] {
+        if (host.startGpsTrackIn3d) host.startGpsTrackIn3d(rec, false);
+      });
+      actRow.append(drvBtn, autoBtn);
+    }
+    El toggleCnt = el("button", "btn ghost bm-track-count-btn",
+                      t(rec.countForUnique ? "saved.excludeUnique" : "saved.includeUnique"));
+    toggleCnt.type("button");
+    toggleCnt.onclick([this, rec] {
+      GpsTrackRecord copy = rec;
+      copy.countForUnique = !copy.countForUnique;
+      if (copy.countForUnique) {
+        bool anyCounted = false;
+        for (const GpxTrackPoint& pt : copy.points) {
+          if (pt.counted) {
+            anyCounted = true;
+            break;
+          }
+        }
+        if (!anyCounted) {
+          for (GpxTrackPoint& pt : copy.points) pt.counted = true;
+        }
+      }
+      saveGpsTrack(copy);
+      openTrackPreview(copy);
+    });
+    actRow.append(toggleCnt);
+    trackPreviewBar.append(actRow);
+    trackPreviewBar.hidden(false);
+  }
+  showAll(allPts);
+  invalidateMapSnap();
+  redraw();
+}
+
+void BigMap::openSavedPlanPreview(const SavedPlan& plan) {
+  previewPlan = plan;
+  previewDayIndex = -1;
+  previewGpsRecord.reset();
+  std::vector<float> allPts;
+  for (const DayPlan& d : plan.days)
+    for (double v : d.line) allPts.push_back(static_cast<float>(v));
+  setNavMapView(false);
+  closeRoutePreview(false);
+  if (planBox) planBox.hidden(true);
+  if (spotBar) spotBar.hidden(true);
+
+  if (trackPreviewBar) {
+    const std::string lang = host.lang();
+    double totalM = 0.0;
+    for (const DayPlan& d : plan.days) totalM += d.metres;
+    trackPreviewBar.replaceChildren();
+    El head = el("div", "bm-day-head");
+    head.append(el("b", "", "🗺 " + plan.title + " (" + std::to_string(plan.days.size()) + " " + t("zone.daysUnit") + ")"));
+    El closeRow = el("div", "bm-head-tools");
+    El backBtn = el("button", "btn ghost", "← " + t("planTab.saved"));
+    backBtn.type("button");
+    backBtn.onclick([this] { closeTrackPreview(true); });
+    El xBtn = el("button", "bm-x", "✕");
+    xBtn.type("button");
+    xBtn.setAttribute("aria-label", t("realityClose"));
+    xBtn.onclick([this] { closeTrackPreview(false); });
+    closeRow.append(backBtn, xBtn);
+    head.append(closeRow);
+    trackPreviewBar.append(head);
+
+    trackPreviewBar.append(el("small", "bm-result",
+                              t("planTransport." + plan.transport) + " · " + fmtKm(totalM, lang)));
+    El actRow = el("div", "bm-row");
+    if (!plan.days.empty()) {
+      El editBtn = el("button", "btn ghost", "👁 " + t("navView.previewEditBtn"));
+      editBtn.type("button");
+      editBtn.onclick([this] {
+        if (trackPreviewBar) trackPreviewBar.hidden(true);
+        previewDayIndex = 0;
+        openRoutePreview();
+      });
+      actRow.append(editBtn);
+      if (host.startSavedDay) {
+        El drvBtn = el("button", "btn", "▶ " + t("saved.startSim"));
+        drvBtn.type("button");
+        drvBtn.onclick([this, plan] {
+          if (host.startSavedDay) host.startSavedDay(plan, 0, true);
+        });
+        El autoBtn = el("button", "btn ghost bm-autopilot-3d-btn", "🤖 " + t("saved.autopilotIn3d"));
+        autoBtn.type("button");
+        autoBtn.onclick([this, plan] {
+          if (host.startSavedDay) host.startSavedDay(plan, 0, false);
+        });
+        actRow.append(drvBtn, autoBtn);
+      }
+    }
+    trackPreviewBar.append(actRow);
+    trackPreviewBar.hidden(false);
+  }
+  if (allPts.size() >= 4) showAll(allPts);
+  invalidateMapSnap();
+  redraw();
+}
+
+void BigMap::openCity50kmPlanner() {
+  ensureZoneInit();
+  setNavMapView(false);
+  closeRoutePreview(false);
+  closeTrackPreview(false);
+  if (exportMode) setExportMode(false);
+  if (transit) transit->showLines(false);
+
+  // Configure 50 km unique round-trip segments departing from the same start point!
+  plannerCfg.splitMode = "kmPerDay";
+  plannerCfg.splitByKm = true;
+  plannerCfg.targetKmPerDay = 50.0;
+  plannerCfg.roundTrip = true;
+  plannerCfg.filters.excludeAlreadyDriven = true;
+  savePlannerSettings(plannerCfg);
+
+  if (!zoneStartSpot) {
+    if (plannerCfg.home.hasHome) {
+      zoneStartSpot = plannerCfg.home.spot;
+    } else if (host.gpsNavState && host.gpsNavState().active && host.gpsNavState().hasFix) {
+      const LiveNavState gs = host.gpsNavState();
+      SpawnJson sp;
+      sp.x = gs.x;
+      sp.z = gs.z;
+      sp.kind = "street";
+      sp.name = t("myLocation");
+      zoneStartSpot = sp;
+    } else {
+      const BigMapHost::Car c = host.car();
+      SpawnJson sp;
+      sp.x = c.x;
+      sp.z = c.z;
+      sp.yaw = c.yaw;
+      sp.kind = "street";
+      zoneStartSpot = sp;
+    }
+  }
+
+  // Pick the main city/town nearest to the departure point and jump directly into City administrative view
+  const double refX = zoneStartSpot ? zoneStartSpot->x : cx;
+  const double refZ = zoneStartSpot ? zoneStartSpot->z : cz;
+  std::optional<PlaceJson> bestPlace;
+  int bestRank = -1;
+  double bestDist = 1e30;
+  if (host.world) {
+    for (const PlaceJson& p : host.world->json.places) {
+      if (p.name.empty()) continue;
+      const int rk = MapOverview::placeRank(p.kind);
+      const double d = std::hypot(p.x - refX, p.z - refZ);
+      if (rk > bestRank || (rk == bestRank && d < bestDist)) {
+        bestRank = rk;
+        bestDist = d;
+        bestPlace = p;
+      }
+    }
+  }
+  const std::string cityName = bestPlace ? bestPlace->name
+                                         : (host.world && !host.world->json.meta.name.empty() ? host.world->json.meta.name : std::string("Baunatal"));
+  zoneSpec.kind = "polygon";
+  zoneSpec.boundarySource.clear();
+  citySearchInput = cityName;
+  planTab = "zone";
+  planStatusMsg = t("zone.city50Ready", {{"city", cityName}});
+  if (planBox) {
+    planBox.hidden(false);
+    applyPlanViewPrefs();
+  }
+  fetchCityBoundary(cityName, bestPlace).detach();
+  if (zoneSpec.valid()) fitZoneOnMap();
+  fillPlan();
+  redraw();
 }
 
 bool BigMap::hasActiveOrPlannedRoute() const {
@@ -2440,6 +2838,11 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   drawPolyBtn.type("button");
   drawPolyBtn.onclick([this] { setZoneDrawMode(true); });
   shapeRow.append(drawPolyBtn);
+  El city50Chip = el("button", "bm-chip bm-city50-chip", "🏙 " + t("zone.city50Btn"));
+  city50Chip.type("button");
+  city50Chip.title(t("zone.city50Hint"));
+  city50Chip.onclick([this] { openCity50kmPlanner(); });
+  shapeRow.append(city50Chip);
   if (zoneSpec.kind != "polygon") {
     El drawZoneBtn = el("button", "btn ghost", t("zone.pickOnMap"));
     drawZoneBtn.type("button");
@@ -3149,12 +3552,17 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       });
       da.append(showBtn);
       if (host.startSavedDay) {
-        El simBtn = el("button", "btn ghost", t("saved.startSim"));
+        El simBtn = el("button", "btn ghost", "▶ " + t("saved.startSim"));
         simBtn.type("button");
         simBtn.onclick([this, idx] {
           if (previewPlan && host.startSavedDay) host.startSavedDay(*previewPlan, idx, true);
         });
-        da.append(simBtn);
+        El autoBtn = el("button", "btn ghost bm-autopilot-3d-btn", "🤖 " + t("saved.autopilotIn3d"));
+        autoBtn.type("button");
+        autoBtn.onclick([this, idx] {
+          if (previewPlan && host.startSavedDay) host.startSavedDay(*previewPlan, idx, false);
+        });
+        da.append(simBtn, autoBtn);
       }
       if (host.startGpsNav) {
         El prevBtn = el("button", "btn ghost bm-preview-route-btn", "👁 " + t("navView.previewEditBtn"));
@@ -3298,15 +3706,7 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
       El acts = el("div", "bm-day-acts");
       El showBtn = el("button", "btn ghost", t("saved.showOnMap"));
       showBtn.type("button");
-      showBtn.onclick([this, p] {
-        previewPlan = p;
-        previewDayIndex = -1;
-        std::vector<float> allPts;
-        for (const DayPlan& d : p.days)
-          for (double v : d.line) allPts.push_back(static_cast<float>(v));
-        if (allPts.size() >= 4) showAll(allPts);
-        redraw();
-      });
+      showBtn.onclick([this, p] { openSavedPlanPreview(p); });
       El gpxAll = el("button", "btn ghost", t("saved.exportGpx"));
       gpxAll.type("button");
       gpxAll.onclick([this, p] {
@@ -3354,12 +3754,17 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
 
         El da = el("div", "bm-day-acts");
         if (host.startSavedDay) {
-          El simSelf = el("button", "btn ghost", t("saved.startSim"));
+          El simSelf = el("button", "btn ghost", "▶ " + t("saved.startSim"));
           simSelf.type("button");
           simSelf.onclick([this, p, dayIdx] {
             if (host.startSavedDay) host.startSavedDay(p, dayIdx, true);
           });
-          da.append(simSelf);
+          El simAuto = el("button", "btn ghost bm-autopilot-3d-btn", "🤖 " + t("saved.autopilotIn3d"));
+          simAuto.type("button");
+          simAuto.onclick([this, p, dayIdx] {
+            if (host.startSavedDay) host.startSavedDay(p, dayIdx, false);
+          });
+          da.append(simSelf, simAuto);
         }
         if (host.startGpsNav) {
           El prevBtn = el("button", "btn ghost", "👁 " + t("navView.previewEditBtn"));
@@ -3443,22 +3848,9 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
                          std::to_string(rec.points.size()) + " GPS · " +
                          std::to_string(std::max(rec.totalImuSamples, static_cast<int>(rec.imuLog.size()))) + " IMU"));
       El acts = el("div", "bm-day-acts");
-      El showTrk = el("button", "btn ghost", t("saved.showOnMap"));
+      El showTrk = el("button", "btn ghost bm-track-show-btn", t("saved.showOnMap"));
       showTrk.type("button");
-      showTrk.onclick([this, rec] {
-        std::vector<float> line;
-        line.reserve(rec.points.size() * 2);
-        for (const GpxTrackPoint& pt : rec.points) {
-          const auto [wx, wz] = host.worldFromLatLon ? host.worldFromLatLon(pt.lat, pt.lon) : latLonToWorld(pt.lat, pt.lon);
-          line.push_back(static_cast<float>(wx));
-          line.push_back(static_cast<float>(wz));
-        }
-        if (line.size() >= 4) {
-          previewGpsLine = std::move(line);
-          showAll(*previewGpsLine);
-          redraw();
-        }
-      });
+      showTrk.onclick([this, rec] { openTrackPreview(rec); });
       El expBtn = el("button", "btn ghost", t("saved.exportGpx"));
       expBtn.type("button");
       expBtn.onclick([this, rec] {
@@ -3466,11 +3858,17 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
         planStatusMsg = t(ok ? "saved.gpxOk" : "saved.gpxFail");
         fillPlan();
       });
-      El shareBtn = el("button", "btn ghost", t("saved.shareGpx"));
+      El shareBtn = el("button", "btn ghost bm-track-share-btn", t("saved.shareGpx"));
       shareBtn.type("button");
       shareBtn.onclick([this, rec] {
-        const bool ok = exportGpxFile(rec.title, RealWorldNavigator::toGpx(rec), true);
-        planStatusMsg = t(ok ? "saved.gpxOk" : "saved.gpxFail");
+        const GpxDocument doc = RealWorldNavigator::toGpx(rec);
+        if (plat::canShareFiles()) {
+          const bool ok = exportGpxFile(rec.title, doc, true);
+          planStatusMsg = t(ok ? "saved.gpxShared" : "saved.gpxFail");
+        } else {
+          plat::copyText(serializeGpx(doc));
+          planStatusMsg = t("saved.gpxCopied");
+        }
         fillPlan();
       });
       El cntTrk = el("button", "btn ghost bm-track-count-btn",
@@ -3507,7 +3905,12 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
         drive3dBtn.onclick([this, rec] {
           if (host.startGpsTrackIn3d) host.startGpsTrackIn3d(rec, true);
         });
-        acts.append(drive3dBtn);
+        El auto3dBtn = el("button", "btn ghost bm-autopilot-3d-btn", "🤖 " + t("saved.autopilotIn3d"));
+        auto3dBtn.type("button");
+        auto3dBtn.onclick([this, rec] {
+          if (host.startGpsTrackIn3d) host.startGpsTrackIn3d(rec, false);
+        });
+        acts.append(drive3dBtn, auto3dBtn);
       }
       acts.append(showTrk, cntTrk, expBtn, shareBtn, delTrk);
       card.append(acts);
@@ -3788,6 +4191,12 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
       std::snprintf(accBuf, sizeof(accBuf), "±%.0f m · %.5f, %.5f", st.accuracyM, st.lat, st.lon);
       gpsBannerSubEl.textContent(accBuf);
     }
+    if (st.active && gpsBannerAgeEl) {
+      gpsBannerAgeEl.textContent(fmtFixAge(st.fixAgeSec, st.fixStale, st.simulating, lang));
+      gpsBannerAgeEl.toggleClass("stale", st.fixStale);
+      gpsBannerAgeEl.toggleClass("warn", !st.fixStale && st.fixAgeSec >= 8.0);
+      gpsBannerAgeEl.toggleClass("fresh", !st.fixStale && st.fixAgeSec < 8.0);
+    }
     char spdBuf[24];
     std::snprintf(spdBuf, sizeof(spdBuf), "%.1f km/h", st.speedKmh);
     gpsMetricValEls[0].textContent(spdBuf);
@@ -3806,6 +4215,7 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
     gpsBannerArrowEl = El();
     gpsBannerTitleEl = El();
     gpsBannerSubEl = El();
+    gpsBannerAgeEl = El();
     for (El& e : gpsMetricValEls) e = El();
     for (El& e : gpsImuValEls) e = El();
   }
@@ -3840,6 +4250,22 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
     bText.append(bt, bs);
   }
   banner.append(bText);
+  if (st.active) {
+    const std::string ageCls = st.simulating ? "bm-gps-age sim"
+                                             : (st.fixStale ? "bm-gps-age stale" : (st.fixAgeSec >= 8.0 ? "bm-gps-age warn" : "bm-gps-age fresh"));
+    El agePill = el("button", ageCls, fmtFixAge(st.fixAgeSec, st.fixStale, st.simulating, lang));
+    agePill.type("button");
+    agePill.title(t("gpsNav.fixAgeTapRefresh"));
+    if (!forRainLock) {
+      agePill.onclick([this] {
+        if (host.retryGpsNav) host.retryGpsNav();
+        planStatusMsg = t("gpsNav.refreshingGps");
+        refreshGpsHud();
+      });
+      gpsBannerAgeEl = agePill;
+    }
+    banner.append(agePill);
+  }
   container.append(banner);
   if ((st.active && !st.countingUnique) || (!st.active && !plannerCfg.countUniqueStreets) || st.autoPaused) {
     El pauseRow = el("div", "bm-row");
@@ -4860,6 +5286,76 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
     if (host.setGpsConfig) host.setGpsConfig(next);
   };
 
+  // 0. 3.1.3: Map Theme (Day/Night), Language Picker, & 2.5D Tilt Angle right in Navigator Settings
+  El secMapLang = el("div", "bm-sec bm-map-lang-sec");
+  secMapLang.append(el("b", "", t("planSettings.mapAndLang")));
+  {
+    const bool isLight = (prefs.style == "light");
+    El themeRow = el("div", "bm-tour-presets");
+    El dayBtn = el("button", isLight ? "bm-chip bm-settings-day-btn on" : "bm-chip bm-settings-day-btn", "☀ " + t("navView.dayTheme"));
+    dayBtn.type("button");
+    dayBtn.setAttribute("aria-pressed", isLight ? "true" : "false");
+    dayBtn.onclick([this] { setStyle("light"); });
+    El nightBtn = el("button", !isLight ? "bm-chip bm-settings-night-btn on" : "bm-chip bm-settings-night-btn", "🌙 " + t("navView.nightTheme"));
+    nightBtn.type("button");
+    nightBtn.setAttribute("aria-pressed", !isLight ? "true" : "false");
+    nightBtn.onclick([this] { setStyle("dark"); });
+    themeRow.append(dayBtn, nightBtn);
+    secMapLang.append(themeRow);
+  }
+  {
+    El lf = el("label", "bm-field");
+    lf.append(el("span", "", t("language")));
+    El sel = el("select", "bm-nav-lang-select");
+    sel.setAttribute("aria-label", t("language"));
+    const std::string curLang = host.lang();
+    for (const LangInfo& l : LANGS) {
+      El op = el("option", "", l.name);
+      op.value(l.code);
+      op.lang(l.code);
+      if (curLang == l.code) op.set("selected", true);
+      sel.append(op);
+    }
+    sel.onchange([this, sel] {
+      const std::string nextLang = sel.value();
+      if (nextLang.empty()) return;
+      if (host.setLang) host.setLang(nextLang);
+      // Immediately re-label the open map controls, tabs, and overlays in the newly selected language!
+      if (layersThemeBtn) {
+        const bool isLight = (prefs.style == "light");
+        layersThemeBtn.textContent(isLight ? ("🌙 " + t("navView.nightTheme")) : ("☀ " + t("navView.dayTheme")));
+      }
+      updateNavAccessButton();
+      updateCompassButton();
+      if (navMapView) renderNavMapOverlay();
+      fillPlan();
+      redraw();
+    });
+    lf.append(sel);
+    secMapLang.append(lf);
+  }
+  {
+    El f = el("label", "bm-field");
+    const int curDeg = tiltToDegrees(navTiltMax);
+    El valLbl = el("b", "", std::to_string(curDeg) + "°");
+    El r = el("input", "bm-tilt-slider");
+    r.type("range");
+    r.set("min", "15");
+    r.set("max", "60");
+    r.set("step", "3");
+    r.value(std::to_string(curDeg));
+    r.on("input", [this, valLbl, r](dom::Event&) {
+      const double deg = std::clamp(jsNumber(r.value()), 15.0, 60.0);
+      valLbl.textContent(std::to_string(static_cast<int>(std::lround(deg))) + "°");
+      navTiltMax = std::clamp(deg / 60.0, 0.25, 1.0);
+      if (navTilt > 0.04 || navMapView) {
+        adjustTiltAngle(navTiltMax - navTilt);
+      }
+    });
+    f.append(el("span", "", t("planSettings.tiltAngle")), r, valLbl);
+    secMapLang.append(f);
+  }
+
   // 1. Cyclist Safety Mode Settings
   El secBike = el("div", "bm-sec");
   secBike.append(el("b", "", t("bikeSafe.title")), el("small", "", t("bikeSafe.desc")));
@@ -5216,11 +5712,15 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
   }
   // Also attach sync section into colB
   El cols = el("div", "bm-plan-cols");
+  El colA = el("div");
+  colA.style("display", "grid");
+  colA.style("gap", "8px");
+  colA.append(secMapLang, secBike);
   El colB = el("div");
   colB.style("display", "grid");
   colB.style("gap", "8px");
   colB.append(secGps, secSync);
-  cols.append(secBike, colB);
+  cols.append(colA, colB);
   body.append(cols);
 
   // Footer: Reset defaults
@@ -5286,26 +5786,29 @@ int BigMap::hitZoneHandle(double px, double py) const {
   if (!zoneSelectMode || !canvas) return 0;
   if (zoneSpec.kind == "polygon") return 0;
   const dom::Rect r = canvas.el().getBoundingClientRect();
+  const double lx = px - r.left;
+  const double ly = py - r.top;
   if (zoneSpec.kind == "circle") {
-    const double scx = r.left + r.width / 2.0 + (zoneSpec.cx - cx) * scale;
-    const double scy = r.top + r.height / 2.0 + (zoneSpec.cz - cz) * scale;
-    const double radPx = zoneSpec.radiusM * scale;
-    const double d = std::hypot(px - scx, py - scy);
+    const auto [scx, scy] = worldToScreen(zoneSpec.cx, zoneSpec.cz, r.width, r.height);
+    const double radPx = zoneSpec.radiusM * activeEffScale();
+    const double d = std::hypot(lx - scx, ly - scy);
     if (std::abs(d - radPx) <= 22.0) return 6;  // drag radius rim
     if (d <= radPx) return 5;                   // drag circle center
     return 0;
   }
-  const double sx0 = r.left + r.width / 2.0 + (zoneSpec.minX - cx) * scale;
-  const double sx1 = r.left + r.width / 2.0 + (zoneSpec.maxX - cx) * scale;
-  const double sy0 = r.top + r.height / 2.0 + (zoneSpec.minZ - cz) * scale;
-  const double sy1 = r.top + r.height / 2.0 + (zoneSpec.maxZ - cz) * scale;
-  const std::array<std::pair<double, double>, 4> corners = {{{sx0, sy0}, {sx1, sy0}, {sx0, sy1}, {sx1, sy1}}};
+  const std::array<std::pair<double, double>, 4> corners = {{
+      worldToScreen(zoneSpec.minX, zoneSpec.minZ, r.width, r.height),
+      worldToScreen(zoneSpec.maxX, zoneSpec.minZ, r.width, r.height),
+      worldToScreen(zoneSpec.minX, zoneSpec.maxZ, r.width, r.height),
+      worldToScreen(zoneSpec.maxX, zoneSpec.maxZ, r.width, r.height),
+  }};
   for (int i = 0; i < 4; ++i) {
-    if (std::hypot(px - corners[static_cast<size_t>(i)].first, py - corners[static_cast<size_t>(i)].second) <= 24.0) {
+    if (std::hypot(lx - corners[static_cast<size_t>(i)].first, ly - corners[static_cast<size_t>(i)].second) <= 24.0) {
       return i + 1;
     }
   }
-  if (px >= sx0 && px <= sx1 && py >= sy0 && py <= sy1) return 5;
+  const auto [wx, wz] = screenToWorld(lx, ly, r.width, r.height);
+  if (wx >= zoneSpec.minX && wx <= zoneSpec.maxX && wz >= zoneSpec.minZ && wz <= zoneSpec.maxZ) return 5;
   return 0;
 }
 
@@ -5313,12 +5816,10 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
   if (!zoneInit) return;
   const bool showZone = zoneSelectMode || (!planBox.hidden() && planTab == "zone");
   if (!showZone) return;
-  const auto sx = [&](double x) { return W / 2.0 + (x - cx) * s; };
-  const auto sy = [&](double z) { return H / 2.0 + (z - cz) * s; };
+  const auto pt = [&](double x, double z) { return worldToScreen(x, z, W, H); };
   g.save();
   if (zoneSpec.kind == "circle") {
-    const double rx = sx(zoneSpec.cx);
-    const double ry = sy(zoneSpec.cz);
+    const auto [rx, ry] = pt(zoneSpec.cx, zoneSpec.cz);
     const double rp = std::max(8.0, zoneSpec.radiusM * s);
     g.fillStyle("rgba(46, 230, 107, 0.14)");
     g.beginPath();
@@ -5346,7 +5847,7 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
       if (poly.outer.size() < 6) continue;
       g.beginPath();
       for (size_t i = 0; i + 1 < poly.outer.size(); i += 2) {
-        const double px = sx(poly.outer[i]), py = sy(poly.outer[i + 1]);
+        const auto [px, py] = pt(poly.outer[i], poly.outer[i + 1]);
         if (i == 0) g.moveTo(px, py);
         else g.lineTo(px, py);
       }
@@ -5363,7 +5864,7 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
         if (hole.size() < 6) continue;
         g.beginPath();
         for (size_t i = 0; i + 1 < hole.size(); i += 2) {
-          const double px = sx(hole[i]), py = sy(hole[i + 1]);
+          const auto [px, py] = pt(hole[i], hole[i + 1]);
           if (i == 0) g.moveTo(px, py);
           else g.lineTo(px, py);
         }
@@ -5376,7 +5877,7 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
       }
     }
     // Centroid pin & city name badge
-    const double rx = sx(zoneSpec.cx), ry = sy(zoneSpec.cz);
+    const auto [rx, ry] = pt(zoneSpec.cx, zoneSpec.cz);
     g.fillStyle("#ffffff");
     g.strokeStyle("#0a1929");
     g.lineWidth(2);
@@ -5385,16 +5886,24 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
     g.fill();
     g.stroke();
   } else {
-    const double x0 = sx(zoneSpec.minX), x1 = sx(zoneSpec.maxX);
-    const double y0 = sy(zoneSpec.minZ), y1 = sy(zoneSpec.maxZ);
+    const auto p00 = pt(zoneSpec.minX, zoneSpec.minZ);
+    const auto p10 = pt(zoneSpec.maxX, zoneSpec.minZ);
+    const auto p11 = pt(zoneSpec.maxX, zoneSpec.maxZ);
+    const auto p01 = pt(zoneSpec.minX, zoneSpec.maxZ);
+    g.beginPath();
+    g.moveTo(p00.first, p00.second);
+    g.lineTo(p10.first, p10.second);
+    g.lineTo(p11.first, p11.second);
+    g.lineTo(p01.first, p01.second);
+    g.closePath();
     g.fillStyle("rgba(46, 230, 107, 0.14)");
-    g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    g.fill();
     g.strokeStyle("#2ee66b");
     g.lineWidth(2.5);
     g.setLineDash({10, 6});
-    g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    g.stroke();
     g.setLineDash({});
-    for (const auto& [hx, hy] : std::array<std::pair<double, double>, 4>{{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}}) {
+    for (const auto& [hx, hy] : std::array<std::pair<double, double>, 4>{{p00, p10, p01, p11}}) {
       g.fillStyle("#ffffff");
       g.strokeStyle("#0a1929");
       g.lineWidth(2);
@@ -5567,30 +6076,17 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
     g.restore();
   }
 
-  // 2. Previewed recorded GPS track from Saved tab
-  if (previewGpsLine && previewGpsLine->size() >= 4) {
-    g.save();
-    g.strokeStyle("#2ee66b");
-    g.lineWidth(4.0);
-    g.globalAlpha(0.9);
-    g.beginPath();
-    for (size_t i = 0; i + 1 < previewGpsLine->size(); i += 2) {
-      const auto [px, py] = pt((*previewGpsLine)[i], (*previewGpsLine)[i + 1]);
-      if (i == 0) g.moveTo(px, py);
-      else g.lineTo(px, py);
-    }
-    g.stroke();
-    g.restore();
-  }
-
-  // 3. Live real-world GPS breadcrumb trail (counted in bright teal, uncounted in dashed slate) + accuracy halo + navigation chevron
-  const auto drawSegmentedTrail = [&](const std::vector<double>& line, const char* color, double width, double alpha, bool dashed) {
+  // 3.1.3: High-contrast trail renderer for counted (emerald/teal) vs excluded (orange-red dashed + periodic ⊘ markers!)
+  bool anyExcludedDrawn = false;
+  const auto drawCountedRibbon = [&](const auto& line, const char* color, double width, double alpha) {
     if (line.size() < 4) return;
     g.save();
-    g.strokeStyle(color);
-    g.lineWidth(width);
+    g.lineCap("round");
+    g.lineJoin("round");
     g.globalAlpha(alpha);
-    if (dashed) g.setLineDash({6, 6});
+    // Dark outline casing for crisp legibility over both daylight & satellite imagery
+    g.strokeStyle("rgba(6, 24, 18, 0.82)");
+    g.lineWidth(width + 2.8);
     g.beginPath();
     bool penDown = false;
     for (size_t i = 0; i + 1 < line.size(); i += 2) {
@@ -5598,7 +6094,7 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
         penDown = false;
         continue;
       }
-      const auto [px, py] = pt(line[i], line[i + 1]);
+      const auto [px, py] = pt(static_cast<double>(line[i]), static_cast<double>(line[i + 1]));
       if (!penDown) {
         g.moveTo(px, py);
         penDown = true;
@@ -5607,14 +6103,110 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
       }
     }
     g.stroke();
-    if (dashed) g.setLineDash({});
+    g.strokeStyle(color);
+    g.lineWidth(width);
+    g.stroke();
     g.restore();
   };
+
+  const auto drawExcludedRibbon = [&](const auto& line) {
+    if (line.size() < 4) return;
+    anyExcludedDrawn = true;
+    g.save();
+    g.lineCap("round");
+    g.lineJoin("round");
+    // 1) Solid dark casing + 2) vivid orange-red dashed core so excluded tracks unmistakably stand out from unique routes
+    g.strokeStyle("rgba(15, 23, 42, 0.90)");
+    g.lineWidth(7.6);
+    g.setLineDash({11, 8});
+    g.beginPath();
+    bool penDown = false;
+    std::vector<std::pair<double, double>> markers;
+    double accumPx = 45.0;
+    double lastPx = 0.0, lastPy = 0.0;
+    for (size_t i = 0; i + 1 < line.size(); i += 2) {
+      if (!std::isfinite(line[i]) || !std::isfinite(line[i + 1])) {
+        penDown = false;
+        continue;
+      }
+      const auto [px, py] = pt(static_cast<double>(line[i]), static_cast<double>(line[i + 1]));
+      if (!penDown) {
+        g.moveTo(px, py);
+        penDown = true;
+        lastPx = px;
+        lastPy = py;
+      } else {
+        g.lineTo(px, py);
+        const double seg = std::hypot(px - lastPx, py - lastPy);
+        accumPx += seg;
+        if (accumPx >= 92.0 && px >= 12.0 && px <= W - 12.0 && py >= 12.0 && py <= H - 12.0 && markers.size() < 28) {
+          markers.push_back({px, py});
+          accumPx = 0.0;
+        }
+        lastPx = px;
+        lastPy = py;
+      }
+    }
+    g.stroke();
+    g.strokeStyle("#ff6b35");
+    g.lineWidth(4.5);
+    g.stroke();
+    g.setLineDash({});
+    // 3) Crisp circular ⊘ exclusion badges along the path
+    for (const auto& [mx, my] : markers) {
+      g.fillStyle("#ff6b35");
+      g.strokeStyle("#0f172a");
+      g.lineWidth(1.8);
+      g.beginPath();
+      g.arc(mx, my, 6.8, 0, M_PI * 2);
+      g.fill();
+      g.stroke();
+      g.strokeStyle("#ffffff");
+      g.lineWidth(1.8);
+      g.beginPath();
+      g.arc(mx, my, 4.0, 0, M_PI * 2);
+      g.moveTo(mx - 2.8, my - 2.8);
+      g.lineTo(mx + 2.8, my + 2.8);
+      g.stroke();
+    }
+    g.restore();
+  };
+
+  // 2. Previewed recorded GPS track from Saved tab (counted segments in emerald green, excluded segments in orange-red ⊘)
+  if (previewGpsUncountedLine && previewGpsUncountedLine->size() >= 4) {
+    drawExcludedRibbon(*previewGpsUncountedLine);
+  }
+  if (previewGpsLine && previewGpsLine->size() >= 4) {
+    drawCountedRibbon(*previewGpsLine, "#2ee66b", 4.5, 0.94);
+  }
+
+  // 3. Live real-world GPS breadcrumb trail (counted in bright teal, excluded in high-contrast orange-red dashed + ⊘)
   if (host.gpsCountedLine || host.gpsUncountedLine) {
-    if (host.gpsUncountedLine) drawSegmentedTrail(host.gpsUncountedLine(), "#94a3b8", 3.5, 0.78, true);
-    if (host.gpsCountedLine) drawSegmentedTrail(host.gpsCountedLine(), "#00f0a8", 4.0, 0.92, false);
+    if (host.gpsUncountedLine) drawExcludedRibbon(host.gpsUncountedLine());
+    if (host.gpsCountedLine) drawCountedRibbon(host.gpsCountedLine(), "#00f0a8", 4.2, 0.94);
   } else if (host.gpsRecordedLine) {
-    drawSegmentedTrail(host.gpsRecordedLine(), "#00f0a8", 4.0, 0.92, false);
+    drawCountedRibbon(host.gpsRecordedLine(), "#00f0a8", 4.2, 0.94);
+  }
+  if (anyExcludedDrawn) {
+    const std::string leg = "⊘ " + t("saved.legendExcluded");
+    g.save();
+    g.font("700 11.5px system-ui, sans-serif");
+    const double padX = 10.0;
+    const double pillW = std::max(96.0, static_cast<double>(leg.size()) * 6.8 + padX * 2.0);
+    const double lx = 12.0;
+    const double ly = navMapView ? 92.0 : 58.0;
+    g.fillStyle("rgba(15, 23, 42, 0.88)");
+    g.strokeStyle("#ff6b35");
+    g.lineWidth(1.5);
+    g.beginPath();
+    g.roundRect(lx, ly, pillW, 24.0, 12.0);
+    g.fill();
+    g.stroke();
+    g.fillStyle("#ffd6c2");
+    g.textAlign("center");
+    g.textBaseline("middle");
+    g.fillText(leg, lx + pillW * 0.5, ly + 12.5);
+    g.restore();
   }
   if (host.gpsNavState) {
     const LiveNavState st = host.gpsNavState();
