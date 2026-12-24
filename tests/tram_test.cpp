@@ -17,6 +17,7 @@
 #include "sim/rail.h"
 #include "sim/signals.h"
 #include "sim/tramdrive.h"
+#include "world/stops.h"
 #include "world/world.h"
 
 using namespace fs;
@@ -359,6 +360,150 @@ int main() {
     for (double t = 0; t < 30; t += 0.1) rail.update(0.1, player);
     assert(rail.vehicles.size() == 1);   // one tram for the trip
     assert(sch.asked > 0 && v.dwell > 20);   // waiting for its time
+  }
+
+  // ---- 3.1.5: hard door traction interlock (including slopes & closing cycle), speed lock, re-open during close, manual L/R doors
+  {
+    // Downhill 5% grade track (y drops 5 m per 100 m east) to verify Haltestellenbremse prevents rolling with open/closing doors.
+    std::vector<double> slopePts;
+    for (double x = 0; x <= 600; x += 10) slopePts.insert(slopePts.end(), {x, 150.0 - 0.05 * x, 0.0});
+    RailJson r = piece(RAIL_TRAM, slopePts, {}, {}, {200});
+    r.ss = {1};
+    Setup u = setup({r}, 0, 200);
+    TramDriver& tram = *u.tram;
+    std::vector<TramEvent> ev;
+    const double s0 = tram.v.s;
+    // Open right doors at the stop on a 5% downhill slope.
+    tram.toggleDoors(ev);
+    assert(tram.doorsOpen && tram.v.doorSide == 1 && tram.doorPhase == TramDoorPhase::Opening);
+    assert(tram.doorsBlocking());
+    run(tram, 2.0, ev);
+    assert(tram.doorPhase == TramDoorPhase::Open && tram.v.doors >= 0.999);
+    // Applying full throttle on a downhill slope with open doors MUST hold completely still.
+    tram.lever = 1.0;
+    run(tram, 1.5, ev);
+    assert(tram.speed() == 0.0 && std::abs(tram.v.s - s0) < 1e-4);
+    assert(tram.doorInterlockWarn);
+    // Start closing: must remain locked through ClosingWarn (0.55 s) and Closing (1.25 s).
+    tram.boarding = tram.alighting = 0;
+    tram.toggleDoors(ev);
+    assert(!tram.doorsOpen && tram.doorPhase == TramDoorPhase::ClosingWarn && tram.doorsBlocking());
+    tram.lever = 1.0;
+    run(tram, 1.0, ev);
+    assert(tram.speed() == 0.0 && tram.doorsBlocking());
+    // Pressing door toggle again mid-closing must safely re-open the doors.
+    tram.lever = 0.0;
+    tram.toggleDoors(ev);
+    assert(tram.doorsOpen && tram.doorPhase == TramDoorPhase::Opening);
+    run(tram, 2.0, ev);
+    assert(tram.doorPhase == TramDoorPhase::Open && tram.v.doors >= 0.999);
+    // Manual left release while right is open enables both sides (0).
+    tram.toggleDoors(ev, -1);
+    assert(tram.doorsOpen && tram.v.doorSide == 0);
+    // Close cleanly and verify acceleration resumes once fully shut (1.80 s).
+    tram.toggleDoors(ev);
+    tram.lever = 1.0;
+    run(tram, 2.5, ev);
+    assert(tram.doorPhase == TramDoorPhase::Closed && !tram.doorsBlocking());
+    assert(tram.speed() > 0.5 && tram.v.s > s0 + 0.2);
+    // Speed lock: refuse opening doors while moving.
+    tram.toggleDoors(ev);
+    assert(!tram.doorsOpen && tram.doorSpeedBlocked && tram.v.doors == 0.0);
+  }
+
+  // ---- 3.1.5: reverse shunting gear (25 km/h cap), curved-track retreat(), wheel spin reversal, and clearBehind() collision stop
+  {
+    // 90-degree arc of radius 60 m (length ~94 m) plus straight lead-in & lead-out so a full 30 m tram curves smoothly.
+    std::vector<double> arc;
+    for (double x = -120; x < 0; x += 5) arc.insert(arc.end(), {x, 100.0, 0.0});
+    const double R = 60.0;
+    for (int i = 0; i <= 30; i++) {
+      const double th = (static_cast<double>(i) / 30.0) * (M_PI * 0.5);
+      arc.insert(arc.end(), {R * std::sin(th), 100.0, R * (1.0 - std::cos(th))});
+    }
+    for (double z = R + 5; z <= R + 120; z += 5) arc.insert(arc.end(), {R, 100.0, z});
+    Setup u = setup({piece(RAIL_TRAM, arc, {}, {})}, 0, 220);
+    TramDriver& tram = *u.tram;
+    std::vector<TramEvent> ev;
+    // Drive forward briefly, verify reverse cannot engage while moving.
+    tram.lever = 1.0;
+    run(tram, 2.5, ev);
+    assert(tram.speed() > 1.0 && !tram.setReverseGear(true));
+    // Stop cleanly, engage reverse gear.
+    tram.lever = -1.0;
+    run(tram, 4.0, ev);
+    assert(tram.speed() < 0.01 && tram.setReverseGear(true) && tram.reverseGear && tram.v.reversing);
+    // Open doors also blocks reverse traction.
+    tram.toggleDoors(ev);
+    tram.lever = 1.0;
+    run(tram, 1.0, ev);
+    assert(tram.speed() == 0.0);
+    tram.toggleDoors(ev);
+    run(tram, 2.0, ev);
+    // Reverse around the curved track: speed capped at BOStrab 25 km/h, trail & cars move smoothly backward, wheelSpin reverses.
+    const double sBefore = tram.v.s;
+    const double spinBefore = tram.v.wheelSpin;
+    tram.lever = 1.0;
+    run(tram, 12.0, ev);
+    assert(tram.speed() > 5.0 && tram.speed() <= TRAM.vmaxReverse + 0.05);
+    assert(tram.v.s < sBefore - 40.0);
+    assert(tram.v.wheelSpin < spinBefore - 50.0);
+    // Verify smooth trail sampling along the curved consist.
+    double sx0 = 0, sy0 = 0, sz0 = 0, sx1 = 0, sy1 = 0, sz1 = 0;
+    assert(railTrailSample(tram.v, 4.2, sx0, sy0, sz0));
+    assert(railTrailSample(tram.v, 14.4, sx1, sy1, sz1));
+    assert(std::hypot(sx1 - sx0, sz1 - sz0) > 9.5 && std::hypot(sx1 - sx0, sz1 - sz0) < 10.5);
+    // Spawn a blocking tram behind on the same track and confirm reversing stops cleanly short of it.
+    RailVehicle* blocker = u.rail->spawnAt(0, 65, 1, 0.0);
+    assert(blocker);
+    const double gapBefore = u.rail->clearBehind(tram.v, 150.0);
+    assert(gapBefore < 150.0);
+    tram.lever = 0.5;
+    run(tram, 12.0, ev);
+    assert(u.rail->clearBehind(tram.v, 5.0) < 1.0 && tram.speed() < 0.05);
+  }
+
+  // ---- 3.1.5: attachStopPlatforms resolves single-side, island, and dual-side stops accurately without false dual opening
+  {
+    std::vector<double> straight;
+    for (double x = 0; x <= 600; x += 10) straight.insert(straight.end(), {x, 100.0, 0.0});
+    RailJson r = piece(RAIL_TRAM, straight, {}, {}, {100, 104, 250, 400});
+    // Mark 100 has unknown side (0) while a staggered mark 4 m away (104) has -1; mark 250 & 400 have unknown (0).
+    r.ss = {0, -1, 0, 0};
+    RailTraffic rail({r}, half);
+    StopsJson sj;
+    sj.v = 1;
+    sj.towns = {"Baunatal"};
+    // Place 0: right-side platform at z=+2.2 (plus a far opposite-track platform at z=-5.5 that must be ignored)
+    sj.places.push_back({"RightOnly", 0, STOP_FLAG_TRAM, 100.0, 2.2});
+    sj.platforms.push_back({0, STOP_FLAG_TRAM, 2.0, {85.0, 2.2, 115.0, 2.2}});
+    sj.platforms.push_back({0, STOP_FLAG_TRAM, 2.0, {85.0, -5.5, 115.0, -5.5}});
+    // Place 1: left-side island platform at z=-2.0 only
+    sj.places.push_back({"IslandLeft", 0, STOP_FLAG_TRAM, 250.0, -2.0});
+    sj.platforms.push_back({1, STOP_FLAG_TRAM, 2.0, {235.0, -2.0, 265.0, -2.0}});
+    // Place 2: genuine dual-side platforms at both z=+2.1 and z=-2.1
+    sj.places.push_back({"DualSide", 0, STOP_FLAG_TRAM, 400.0, 0.0});
+    sj.platforms.push_back({2, STOP_FLAG_TRAM, 2.0, {385.0, 2.1, 415.0, 2.1}});
+    sj.platforms.push_back({2, STOP_FLAG_TRAM, 2.0, {385.0, -2.1, 415.0, -2.1}});
+    Stops stops(sj);
+    rail.net.attachStopPlatforms(stops);
+    assert(rail.net.stopDoorSide(0, 100, 1) == 1);
+    assert(rail.net.stopDoorSide(0, 100, -1) == -1);
+    assert(rail.net.stopDoorSide(0, 250, 1) == -1);
+    assert(rail.net.stopDoorSide(0, 250, -1) == 1);
+    assert(rail.net.stopDoorSide(0, 400, 1) == 0);
+    assert(rail.net.stopDoorSide(0, 400, -1) == 0);
+
+    // AI tram must stay held until doors finish closing even if dwell hits 0 while doors are open.
+    RailVehicle* ai = rail.spawnAt(0, 250, 1, 0.0);
+    assert(ai);
+    ai->dwell = 0.0;
+    ai->doors = 1.0;
+    const RailPlayer farPlayer{250, 100, 150, 0, 4, 2};
+    rail.update(0.2, farPlayer);
+    assert(ai->speed == 0.0 && ai->doors > 0.5);
+    for (int i = 0; i < 30; i++) rail.update(0.1, farPlayer);
+    assert(ai->doors <= 0.001 && ai->speed > 0.5);
   }
 
   std::printf("tram: all checks passed\n");

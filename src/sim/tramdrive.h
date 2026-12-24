@@ -57,6 +57,8 @@ struct TramSpec {
   double powerFrom = 12.5;
   /** Governed top speed on dedicated right-of-way (`70 / 3.6 ≈ 19.44 m/s`). */
   double vmax = 70 / 3.6;
+  /** Governed reverse / shunting speed under BOStrab (`25 / 3.6 ≈ 6.94 m/s`). */
+  double vmaxReverse = 25 / 3.6;
   /** Maximum service braking deceleration at `lever = -1` (m/s^2). */
   double brake = 1.6;
   /** Magnetic track-brake + friction emergency deceleration (m/s^2). */
@@ -71,6 +73,19 @@ inline constexpr TramSpec TRAM{};
 /** Pantograph vertical slew durations from stowed (`0`) to wire contact (`1`) and back (s). */
 inline constexpr double PANTO_UP_TIME = 3;
 inline constexpr double PANTO_DOWN_TIME = 1.5;
+
+/** 3.1.5: Door closing warning chime duration and active leaf close slew time (total 1.80 s). */
+inline constexpr double DOOR_WARN_TIME = 0.55;
+inline constexpr double DOOR_CLOSE_TIME = 1.25;
+
+/** 3.1.5: Passenger door cycle state machine. */
+enum class TramDoorPhase {
+  Closed = 0,
+  Opening = 1,
+  Open = 2,
+  ClosingWarn = 3,
+  Closing = 4,
+};
 
 /** Fault identifier emitted by `TramDriver` rules checks (`"speed"`, `"tramCurve"`, `"redLight"`, `"tramStopMissed"`, `"tramStopPlace"`, `"tramDoorsMoving"`, `"tramDoorsEarly"`, `"tramPantoLoad"`, `"tramPantoWireEnd"`, `"crash"`). */
 using TramFault = std::string;
@@ -100,6 +115,17 @@ class TramDriver {
   /** the way asked for at the next switch: 1 left, −1 right, 0 straight on (as the indicator) */
   int wish = 0;
   bool doorsOpen = false;
+  /** 3.1.5: passenger door cycle phase & closing warning countdown (s) */
+  TramDoorPhase doorPhase = TramDoorPhase::Closed;
+  double doorWarnTimer = 0.0;
+  /** 3.1.5: reverse / shunting direction without changing cabs (BOStrab 25 km/h cap) */
+  bool reverseGear = false;
+  /** 3.1.5: live HUD & audio feedback flags for door interlock and speed lock */
+  bool doorInterlockWarn = false;
+  bool doorSpeedBlocked = false;
+  bool doorCloseBeepPending = false;
+  bool doorOpenChimePending = false;
+  bool doorInterlockBeepPending = false;
   /** at a stop with the doors open: passengers still to get off and on, and the seconds until the next one is through */
   int boarding = 0;
   int alighting = 0;
@@ -134,6 +160,13 @@ class TramDriver {
   bool pantoUp = true;
 
   double speed() const { return v.speed; }
+  /** Signed longitudinal speed (negative while reversing). */
+  double signedSpeed() const { return reverseGear ? -v.speed : v.speed; }
+  /** True while any passenger door is open, opening, warning, or still closing (hard traction interlock). */
+  bool doorsBlocking() const { return doorsOpen || doorPhase != TramDoorPhase::Closed || v.doors > 0.001; }
+  /** Engage or disengage reverse shunting gear (only while standing). */
+  bool setReverseGear(bool rev);
+  bool toggleReverseGear() { return setReverseGear(!reverseGear); }
   /** a regional tram, with an engine for the lines without a wire */
   bool hybrid() const { return v.kind == RAIL_LIGHT; }
   /** whether there is a wire over the tram here */
@@ -148,8 +181,11 @@ class TramDriver {
   bool standingAtStop() const { return atStop_.has_value(); }
   /** Standing at a stop that has not been served yet: time to open the doors. */
   bool atUnservedStop() const;
-  /** Open or close the doors (the door key): only standing; closing while people still get on is a fault. */
-  void toggleDoors(std::vector<TramEvent>& events);
+  /**
+   * Open or close the doors: `requestedSide == 99` auto-selects the platform side from `stopDoorSide()`,
+   * `-1` = left, `+1` = right, `0` = both sides. Refused while moving; pressing again during closing re-opens.
+   */
+  void toggleDoors(std::vector<TramEvent>& events, int requestedSide = 99);
   /**
    * "Drive here" (2.1.2, the port's – 1.7.7's tram drives only its demonstration): the place on a track it is sent to,
    * and the way there over the tracks (the pieces in order, both ends included).  drive() takes the switches along
@@ -170,8 +206,8 @@ class TramDriver {
    * leads there.
    */
   bool setGoal(int path, double s);
-  /** May the tram change ends now ("Turn around" – 2.1.2, the port's)?  Standing (or nearly), its doors shut. */
-  bool canChangeEnds() const { return v.speed < CHANGE_ENDS_SPEED && !doorsOpen && v.doors <= 0; }
+  /** May the tram change ends now ("Turn around" – 2.1.2, the port's)?  Standing (or nearly), its doors fully shut. */
+  bool canChangeEnds() const { return v.speed < CHANGE_ENDS_SPEED && !doorsBlocking(); }
   /**
    * Change ends (2.1.2, the port's – 1.7.7 cannot turn a tram round): the driver goes to the cab at the other end, and
    * the tram runs the other way along the same track from there (RailTraffic::changeEnds) – the controller at 0, no
@@ -216,6 +252,7 @@ class TramDriver {
   /** whether the piece the front is on has a wire (to notice where it ends) */
   bool wasWired_ = true;
   double overLimit_ = 0;
+  double interlockBeepCd_ = 0;
   int lastSignalNode_ = -1;
   std::function<double()> random_;
 

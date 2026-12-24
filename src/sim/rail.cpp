@@ -16,6 +16,7 @@
 
 #include "core/js.h"
 #include "core/random.h"
+#include "world/stops.h"
 
 namespace fs {
 
@@ -461,26 +462,140 @@ int RailNetwork::stopDoorSide(int path, double mark, int dir, double tol) const 
   if (path < 0 || path >= static_cast<int>(paths.size())) return 1;
   const RailPath& p = paths[static_cast<size_t>(path)];
   const int sign = dir >= 0 ? 1 : -1;
-  bool hasLeft = false;
-  bool hasRight = false;
-  int bestSide = 0;
+  // 3.1.5: Resolve the closest stop mark with known platform side first, and only return
+  // both sides (0) for an explicitly verified dual-side platform (raw == ±2) or two
+  // co-located opposite marks within 1.5 m (never merging staggered opposing platforms).
+  int bestIdx = -1;
+  int bestRaw = 0;
   double bestDist = tol + 1e-6;
   for (size_t i = 0; i < p.stops.size(); i++) {
     const double d = std::abs(p.stops[i] - mark);
     if (d > tol) continue;
     const int raw = i < p.stopSides.size() ? p.stopSides[i] : 0;
     if (raw == 0) continue;
-    const int rel = raw * sign;
-    if (rel < 0) hasLeft = true;
-    else if (rel > 0) hasRight = true;
     if (d < bestDist) {
       bestDist = d;
-      bestSide = rel;
+      bestIdx = static_cast<int>(i);
+      bestRaw = raw;
     }
   }
-  if (hasLeft && hasRight) return 0;
-  if (bestSide != 0) return bestSide;
-  return 1;
+  if (bestIdx < 0) return 1;
+  if (std::abs(bestRaw) >= 2) return 0;
+  const double bestMark = p.stops[static_cast<size_t>(bestIdx)];
+  for (size_t j = 0; j < p.stops.size(); j++) {
+    if (static_cast<int>(j) == bestIdx) continue;
+    if (std::abs(p.stops[j] - bestMark) > 1.5) continue;
+    const int raw = j < p.stopSides.size() ? p.stopSides[j] : 0;
+    if (raw == -bestRaw) return 0;
+  }
+  return (bestRaw > 0 ? 1 : -1) * sign;
+}
+
+void RailNetwork::attachStopPlatforms(const Stops& stops) {
+  std::vector<StopPlace*> nearPlaces;
+  RailSample smp;
+  for (size_t pi = 0; pi < paths.size(); pi++) {
+    RailPath& p = paths[pi];
+    if (p.stops.empty() || p.len < 1.0) continue;
+    if (p.stopSides.size() < p.stops.size()) p.stopSides.resize(p.stops.size(), 0);
+    for (size_t si = 0; si < p.stops.size(); si++) {
+      const double mark = p.stops[si];
+      sample(static_cast<int>(pi), clamp(mark, 0.0, p.len), smp);
+      nearPlaces.clear();
+      stops.near(smp.x, smp.z, 36.0, nearPlaces);
+      if (nearPlaces.empty()) continue;
+
+      // Sample up to 3 points along the track around the stop mark so curved platforms match accurately.
+      std::array<RailSample, 3> trackPts{};
+      int nTrackPts = 0;
+      for (const double off : {0.0, -8.0, 8.0}) {
+        const double sProbe = clamp(mark + off, 0.0, p.len);
+        if (nTrackPts > 0 && std::abs(sProbe - mark) < 1.0) continue;
+        sample(static_cast<int>(pi), sProbe, trackPts[static_cast<size_t>(nTrackPts++)]);
+      }
+
+      double minPlatL = INF;
+      double minPlatR = INF;
+      double minPoleL = INF;
+      double minPoleR = INF;
+
+      const auto testPoint = [&](double px, double pz, double maxAlong, double& bestL, double& bestR) {
+        for (int ti = 0; ti < nTrackPts; ti++) {
+          const RailSample& ts = trackPts[static_cast<size_t>(ti)];
+          const double ox = px - ts.x;
+          const double oz = pz - ts.z;
+          const double along = ox * ts.tx + oz * ts.tz;
+          if (std::abs(along) > maxAlong) continue;
+          // signedRight > 0 lies to the right of the path's drawn direction (dir = +1), < 0 to the left.
+          const double signedRight = ts.tx * oz - ts.tz * ox;
+          const double absLat = std::abs(signedRight);
+          // 0.65..4.25 m corridor captures immediate side & island platforms while rejecting opposite-track outer platforms.
+          if (absLat < 0.65 || absLat > 4.25) continue;
+          if (signedRight > 0) bestR = std::min(bestR, absLat);
+          else bestL = std::min(bestL, absLat);
+        }
+      };
+
+      const auto testSegment = [&](double ax, double az, double bx, double bz, double& bestL, double& bestR) {
+        const double dx = bx - ax;
+        const double dz = bz - az;
+        const double l2 = dx * dx + dz * dz;
+        for (int ti = 0; ti < nTrackPts; ti++) {
+          const RailSample& ts = trackPts[static_cast<size_t>(ti)];
+          const double u = l2 > 1e-6 ? clamp(((ts.x - ax) * dx + (ts.z - az) * dz) / l2, 0.0, 1.0) : 0.0;
+          const double qx = ax + dx * u;
+          const double qz = az + dz * u;
+          const double ox = qx - ts.x;
+          const double oz = qz - ts.z;
+          const double along = ox * ts.tx + oz * ts.tz;
+          if (std::abs(along) > 9.0) continue;
+          const double signedRight = ts.tx * oz - ts.tz * ox;
+          const double absLat = std::abs(signedRight);
+          if (absLat < 0.65 || absLat > 4.25) continue;
+          if (signedRight > 0) bestR = std::min(bestR, absLat);
+          else bestL = std::min(bestL, absLat);
+        }
+      };
+
+      for (const StopPlace* pl : nearPlaces) {
+        if (!pl) continue;
+        // Skip bus-only places when a tram/rail track passes nearby.
+        if (pl->kind != 0 && !(pl->kind & (STOP_FLAG_TRAM | STOP_FLAG_RAIL))) continue;
+        for (const StopPlatform& pf : pl->platforms) {
+          if (pf.flags != 0 && !(pf.flags & (STOP_FLAG_TRAM | STOP_FLAG_RAIL)) && (pf.flags & STOP_FLAG_BUS)) continue;
+          const size_t n = pf.pts.size() / 2;
+          if (n == 0) continue;
+          if (n == 1) {
+            testPoint(pf.pts[0], pf.pts[1], 16.0, minPlatL, minPlatR);
+          } else {
+            for (size_t k = 0; k + 1 < n; k++) {
+              testSegment(pf.pts[k * 2], pf.pts[k * 2 + 1], pf.pts[(k + 1) * 2], pf.pts[(k + 1) * 2 + 1], minPlatL, minPlatR);
+            }
+            if (pf.area && n >= 3) {
+              testSegment(pf.pts[(n - 1) * 2], pf.pts[(n - 1) * 2 + 1], pf.pts[0], pf.pts[1], minPlatL, minPlatR);
+            }
+          }
+        }
+        for (const StopPole& pole : pl->poles) {
+          if (pole.flags != 0 && !(pole.flags & (STOP_FLAG_TRAM | STOP_FLAG_RAIL)) && (pole.flags & STOP_FLAG_BUS)) continue;
+          testPoint(pole.x, pole.z, 18.0, minPoleL, minPoleR);
+        }
+      }
+
+      const bool hasPlatL = minPlatL < 4.25;
+      const bool hasPlatR = minPlatR < 4.25;
+      if (hasPlatL || hasPlatR) {
+        if (hasPlatL && !hasPlatR) p.stopSides[si] = -1;
+        else if (hasPlatR && !hasPlatL) p.stopSides[si] = 1;
+        else if (minPlatL < 3.1 && minPlatR < 3.1 && std::abs(minPlatL - minPlatR) <= 0.85) p.stopSides[si] = 2;
+        else p.stopSides[si] = (minPlatR <= minPlatL) ? 1 : -1;
+      } else if (minPoleL < 4.25 || minPoleR < 4.25) {
+        if (minPoleL < 4.25 && minPoleR >= 4.25) p.stopSides[si] = -1;
+        else if (minPoleR < 4.25 && minPoleL >= 4.25) p.stopSides[si] = 1;
+        else p.stopSides[si] = (minPoleR <= minPoleL) ? 1 : -1;
+      }
+    }
+  }
 }
 
 /**
@@ -1241,18 +1356,29 @@ bool RailTraffic::wired(int path) const {
  */
 void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle>& obstacles) {
   const Consist& c = *v.consist;
-  // the doors: open while it stands at a stop – from a moment after it stops until a little before it leaves
-  const bool open = v.dwell > 2.5 && v.speed == 0 && v.noStop > 0;
-  const double d = v.doors;
-  if (open != (d > 0.5) || (d > 0 && d < 1)) v.doors = open ? std::min(1.0, d + dt / DOOR_TIME) : std::max(0.0, d - dt / DOOR_TIME);
+  // 3.1.5: Realistic door cycle + hard door interlock for AI trams (warning before close,
+  // never depart until leaves have fully closed to <= 0.001).
+  const bool wantOpen = v.dwell > 2.3 && v.speed == 0 && v.noStop > 0;
+  const bool closingWarn = !wantOpen && v.dwell > 1.75 && v.doors > 0.001;
+  if (wantOpen) {
+    v.doors = std::min(1.0, v.doors + dt / DOOR_TIME);
+    v.doorPhase = v.doors >= 0.999 ? 2 : 1;
+  } else if (closingWarn) {
+    v.doorPhase = 3;
+  } else if (v.doors > 0.0) {
+    v.doors = std::max(0.0, v.doors - dt / 1.25);
+    v.doorPhase = v.doors > 0.001 ? 4 : 0;
+  } else {
+    v.doorPhase = 0;
+  }
   // (the regional trams run on their engine where there is no wire: the pantographs come down there)
   if (v.kind != RAIL_TRAIN) {
     const double want = wired(v.path) ? 1 : 0;
     const double now = v.panto;
     if (now != want) v.panto = want > now ? std::min(1.0, now + dt / 3) : std::max(0.0, now - dt / 1.5);
   }
-  if (v.dwell > 0) {
-    v.dwell -= dt;
+  if (v.dwell > 0 || v.doors > 0.001) {
+    if (v.dwell > 0) v.dwell = std::max(0.0, v.dwell - dt);
     v.speed = 0;
     // (standing at a stop: it asks for no crossing ahead – another may go over it meanwhile)
     v.crossingsAhead.clear();
@@ -1507,6 +1633,7 @@ void RailTraffic::step(RailVehicle& v, double dt, const std::vector<RailObstacle
   // ---- move the front end, leaving the trail the cars follow
   const double move = v.speed * dt;
   v.noStop = std::max(0.0, v.noStop - move);
+  v.wheelSpin += move / 0.33;
   advance(v, move);
   place(v);
 }
@@ -1685,6 +1812,72 @@ double RailTraffic::clearAhead(const RailVehicle& v, double reach) const {
   return INF;
 }
 
+double RailTraffic::clearBehind(const RailVehicle& v, double reach) const {
+  if (!v.consist || v.trail.count == 0 || v.cars.empty()) return INF;
+  std::vector<RailObstacle> near;
+  {
+    std::vector<RailObstacle> all;
+    trackPoints(&v, all, 0.3);
+    all.insert(all.end(), people.begin(), people.end());
+    const RailCar& b = v.cars.back();
+    const double lim = reach + 40;
+    for (const RailObstacle& o : all)
+      if (std::abs(o.x - b.x) < lim && std::abs(o.z - b.z) < lim) near.push_back(o);
+  }
+  if (near.empty()) return INF;
+
+  const Trail& t = v.trail;
+  const double length = consistLength(*v.consist);
+  const int kRear = std::clamp(static_cast<int>(std::floor(std::max(0.0, length - t.since) / TRAIL_STEP)), 0, t.count - 1);
+  const size_t eRear = static_cast<size_t>(t.at(kRear));
+  int cp = t.path[eRear];
+  double cs = static_cast<double>(t.s[eRear]);
+  int cd = t.dir[eRear] > 0 ? -1 : 1;
+  // Walk from trail sample `kRear` to the exact rear bumper at `length`.
+  double toRear = std::max(0.0, length - (t.since + kRear * TRAIL_STEP));
+  while (toRear > 1e-6) {
+    if (cp < 0 || cp >= static_cast<int>(net.paths.size())) return INF;
+    const RailPath& p = net.paths[static_cast<size_t>(cp)];
+    const double room = cd > 0 ? p.len - cs : cs;
+    if (room >= toRear) {
+      cs += cd * toRear;
+      toRear = 0;
+    } else {
+      toRear -= room;
+      const std::vector<RailNetwork::Way> ways = net.waysOn(cp, cd, v.consist->tracks);
+      if (ways.empty()) return INF;
+      cp = ways[0].path;
+      cd = ways[0].dir;
+      cs = cd > 0 ? 0 : net.paths[static_cast<size_t>(cp)].len;
+    }
+  }
+
+  const double halfW = v.consist->width / 2;
+  double dist = 0;
+  RailSample at;
+  for (int guard = 0; guard < 20000 && dist <= reach; guard++) {
+    if (cp < 0 || cp >= static_cast<int>(net.paths.size())) break;
+    net.sample(cp, cs, at);
+    for (const RailObstacle& o : near)
+      if (std::hypot(o.x - at.x, o.z - at.z) < o.r + halfW - 0.2) return dist;
+    const RailPath& p = net.paths[static_cast<size_t>(cp)];
+    const double room = cd > 0 ? p.len - cs : cs;
+    const double step = 0.5;
+    if (room > step) {
+      cs += cd * step;
+      dist += step;
+      continue;
+    }
+    dist += room;
+    const std::vector<RailNetwork::Way> ways = net.waysOn(cp, cd, v.consist->tracks);
+    if (ways.empty()) break;
+    cp = ways[0].path;
+    cd = ways[0].dir;
+    cs = cd > 0 ? 0 : net.paths[static_cast<size_t>(cp)].len;
+  }
+  return INF;
+}
+
 /**
  * Advances `v`'s front end by `move` metres along `v.path` and `v.plan`,
  * pushing a new `Trail` sample every `TRAIL_STEP = 0.5 m` and updating
@@ -1716,6 +1909,130 @@ bool RailTraffic::advance(RailVehicle& v, double move) {
       v.s = v.dir > 0 ? 0 : net.paths[static_cast<size_t>(v.path)].len;
       followLine(v);
     }
+  }
+  return true;
+}
+
+bool RailTraffic::retreat(RailVehicle& v, double move) {
+  if (!v.consist || v.trail.count < 2) {
+    v.speed = 0;
+    return false;
+  }
+  Trail& t = v.trail;
+  const double length = consistLength(*v.consist);
+
+  // Prepends one older trail sample TRAIL_STEP behind the oldest recorded entry.
+  const auto prependTail = [&]() -> bool {
+    if (t.count >= t.n) return true;
+    const size_t oldIdx = static_cast<size_t>(t.at(t.count - 1));
+    int cp = t.path[oldIdx];
+    double cs = static_cast<double>(t.s[oldIdx]);
+    int cd = t.dir[oldIdx] > 0 ? -1 : 1;
+    double step = TRAIL_STEP;
+    while (step > 1e-9) {
+      if (cp < 0 || cp >= static_cast<int>(net.paths.size())) return false;
+      const RailPath& q = net.paths[static_cast<size_t>(cp)];
+      const double room = cd > 0 ? q.len - cs : cs;
+      if (room >= step) {
+        cs += cd * step;
+        step = 0;
+      } else {
+        step -= room;
+        const std::vector<RailNetwork::Way> on = net.waysOn(cp, cd, v.consist->tracks);
+        if (on.empty()) return false;
+        cp = on[0].path;
+        cd = on[0].dir;
+        cs = cd > 0 ? 0 : net.paths[static_cast<size_t>(cp)].len;
+      }
+    }
+    net.sample(cp, cs, tmp);
+    const size_t slot = static_cast<size_t>((t.head - t.count + t.n * 4) % t.n);
+    t.x[slot] = tmp.x;
+    t.y[slot] = tmp.y;
+    t.z[slot] = tmp.z;
+    t.path[slot] = cp;
+    t.s[slot] = static_cast<float>(cs);
+    t.dir[slot] = static_cast<int8_t>(-cd);
+    t.count++;
+    return true;
+  };
+
+  while (move > 1e-9) {
+    // Keep spare trail behind the rear bumper so `place()` and articulated bogies stay continuous.
+    bool tailBlocked = false;
+    while (t.since + (t.count - 1) * TRAIL_STEP < length + 5.0 && t.count < t.n) {
+      if (!prependTail()) {
+        tailBlocked = true;
+        break;
+      }
+    }
+    const double tailAvail = (t.since + (t.count - 1) * TRAIL_STEP) - length;
+    if (tailBlocked && tailAvail <= 0.15) {
+      v.speed = 0;
+      return false;
+    }
+
+    if (t.since <= 1e-9) {
+      if (t.count < 2) {
+        v.speed = 0;
+        return false;
+      }
+      // Step across newest sample into the preceding TRAIL_STEP interval.
+      t.head = (t.head - 1 + t.n) % t.n;
+      t.count--;
+      t.since = TRAIL_STEP;
+      // Prepend behind the tail right after popping head so ring buffer stays full.
+      while (t.since + (t.count - 1) * TRAIL_STEP < length + 5.0 && t.count < t.n) {
+        if (!prependTail()) break;
+      }
+    }
+
+    double go = std::min(move, t.since);
+    if (tailBlocked) {
+      const double safe = std::max(0.0, (t.since + (t.count - 1) * TRAIL_STEP) - length - 0.15);
+      if (go > safe) {
+        go = safe;
+        if (go <= 1e-9) {
+          v.speed = 0;
+          return false;
+        }
+      }
+    }
+
+    const size_t h = static_cast<size_t>(t.at(0));
+    const int hp = t.path[h];
+    const double hs = static_cast<double>(t.s[h]);
+    const int hdir = t.dir[h];
+
+    if (v.path == hp && v.dir == hdir) {
+      const RailPath& p = net.paths[static_cast<size_t>(v.path)];
+      v.s = clamp(v.s - v.dir * go, 0.0, p.len);
+      t.since = std::max(0.0, t.since - go);
+    } else {
+      // Crossed a track piece boundary within this < TRAIL_STEP interval: walk back onto `hp`.
+      const RailPath& cur = net.paths[static_cast<size_t>(v.path)];
+      const double backOnCur = v.dir > 0 ? v.s : cur.len - v.s;
+      if (go <= backOnCur + 1e-9) {
+        v.s = clamp(v.s - v.dir * go, 0.0, cur.len);
+        t.since = std::max(0.0, t.since - go);
+      } else {
+        const double rem = go - backOnCur;
+        const RailPath& prev = net.paths[static_cast<size_t>(hp)];
+        v.path = hp;
+        v.dir = hdir;
+        v.s = clamp(hdir > 0 ? prev.len - rem : rem, 0.0, prev.len);
+        t.since = std::max(0.0, t.since - go);
+        v.plan.clear();
+        followLine(v);
+      }
+    }
+    if (t.since <= 1e-9) {
+      v.path = hp;
+      v.s = hs;
+      v.dir = hdir;
+      t.since = 0.0;
+    }
+    move -= go;
   }
   return true;
 }
@@ -1865,7 +2182,8 @@ std::optional<RailTraffic::Touch> RailTraffic::touching(const RailPlayer& player
       double nz = 0;
       double depth = 0;
       const bool hit = boxOverlap(player.x, player.z, player.yaw, player.length / 2, player.width / 2, car.x, car.z, car.yaw, half, v.consist->width / 2, nx, nz, depth);
-      if (hit && (!best || depth > best->depth)) best = Touch{nx, nz, depth, -std::sin(car.yaw) * v.speed, -std::cos(car.yaw) * v.speed};
+      const double vSigned = v.reversing ? -v.speed : v.speed;
+      if (hit && (!best || depth > best->depth)) best = Touch{nx, nz, depth, -std::sin(car.yaw) * vSigned, -std::cos(car.yaw) * vSigned};
     }
   }
   return best;
@@ -1908,6 +2226,37 @@ bool boxOverlap(double ax, double az, double ayaw, double ahl, double ahw, doubl
   nxOut = nx;
   nzOut = nz;
   depthOut = depth;
+  return true;
+}
+
+bool railTrailSample(const RailVehicle& v, double distBehindFront, double& x, double& y, double& z, const RailNetwork* net) {
+  const Trail& t = v.trail;
+  if (t.count <= 0) return false;
+  if (t.count == 1) {
+    const size_t a = static_cast<size_t>(t.at(0));
+    x = t.x[a];
+    y = t.y[a];
+    z = t.z[a];
+    return true;
+  }
+  if (net && distBehindFront <= t.since && t.since > 1e-6 && v.path >= 0 && v.path < static_cast<int>(net->paths.size())) {
+    RailSample front;
+    net->sample(v.path, v.s, front);
+    const size_t a = static_cast<size_t>(t.at(0));
+    const double u = clamp(distBehindFront / t.since, 0.0, 1.0);
+    x = front.x + (t.x[a] - front.x) * u;
+    y = front.y + (t.y[a] - front.y) * u;
+    z = front.z + (t.z[a] - front.z) * u;
+    return true;
+  }
+  const double f = clamp((distBehindFront - t.since) / TRAIL_STEP, 0.0, static_cast<double>(t.count) - 1.0001);
+  const int i = static_cast<int>(std::floor(f));
+  const double u = f - i;
+  const size_t a = static_cast<size_t>(t.at(i));
+  const size_t b = static_cast<size_t>(t.at(std::min(i + 1, t.count - 1)));
+  x = t.x[a] + (t.x[b] - t.x[a]) * u;
+  y = t.y[a] + (t.y[b] - t.y[a]) * u;
+  z = t.z[a] + (t.z[b] - t.z[a]) * u;
   return true;
 }
 

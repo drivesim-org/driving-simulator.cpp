@@ -20,6 +20,7 @@
 
 #include "engine/engine.h"
 #include "engine/gltf.h"
+#include "engine/skinning.h"
 #include "render/vehiclestream.h"
 
 namespace fs {
@@ -41,6 +42,19 @@ struct ExpCranePose {
   std::array<double, 4> beams{0, 0, 0, 0};
   std::array<double, 4> jacks{0, 0, 0, 0};
   double anemometer = 0;
+};
+
+/**
+ * 3.1.5: 5-bone articulated tram pose in `holder` space relative to Section B (`holder` pose):
+ * `[0]=Section A, [1]=Section B (identity), [2]=Section C, [3]=Joint 1 bisector, [4]=Joint 2 bisector`.
+ */
+struct TramArticulation {
+  bool active = false;
+  std::array<Matrix4, 5> holderMats;
+  /** Bogie yaw steering angles relative to their host section (rad, + left): NGT6C [A,B,C,0], N8C [1,2,3,4]. */
+  std::array<double, 4> bogieSteer{0, 0, 0, 0};
+  /** Accumulated wheel rotation angle (rad). */
+  double wheelSpin = 0.0;
 };
 
 /** Exact local GLB taillight coordinates in `holder` space (scaled and flush with the surface). */
@@ -133,8 +147,12 @@ class ExpVehicleRig {
   /** Animate bus doors [0..1] and wheelchair ramp [0..1]. */
   void setBusDoors(double open, double ramp = 0.0);
 
-  /** Animate tram sliding doors [0..1] (side: +1 right default, -1 left, 0 both) and pantograph raise [0..1]. */
-  void setTramState(double doorsOpen, double pantoUp, int doorSide = 1);
+  /** Animate tram sliding/folding doors [0..1] (side: +1 right default, -1 left, 0 both), pantograph [0..1], door phase, and reverse shunting lights. */
+  void setTramState(double doorsOpen, double pantoUp, int doorSide = 1, int doorPhase = 0, bool reversing = false);
+
+  /** 3.1.5: Apply live 5-bone articulated section poses, GPU bellows bending, bogie steering, and wheel axle spin. */
+  void setTramArticulation(const TramArticulation& art);
+  bool tramArticulated() const { return tramArticulated_; }
 
   /** 3.0.9: Replace static baked GLB tram destination LED textures (`led_front_*`, `led_side_*`, `matrix_front`, `matrix_side`) with live route signage. */
   void setTramDisplay(const TexturePtr& frontTex, const TexturePtr& sideTex = nullptr);
@@ -259,6 +277,8 @@ class ExpVehicleRig {
 
  private:
   void bindPivots();
+  /** 3.1.5: Convert multi-section tram bodies & bellows into GPU SkinnedMeshes and reparent section subtrees. */
+  void setupTramArticulation();
   /**
    * A roundel on the grille far cruder than the one on the boot lid (the Passat's: an eight-cornered blob with blocky
    * letters, where the lid has a round ring and a proper monogram) is replaced by a copy of the lid's, fitted to the
@@ -473,12 +493,21 @@ class ExpVehicleRig {
   Pivot busRamp_;
   struct TramLeaf {
     Pivot p;
+    Pivot foldChild;
     int side = 0;   // -1 left, +1 right
     int dir = 0;    // -1 front leaf, +1 rear leaf
     bool fold = false;
   };
   std::vector<TramLeaf> tramLeaves_;
   std::vector<Pivot> tramSteps_;
+  bool tramArticulated_ = false;
+  SkeletonPtr tramSkel_;
+  std::array<std::shared_ptr<Group>, 3> tramSecGroups_;
+  std::array<std::shared_ptr<Group>, 2> tramJointGroups_;
+  std::array<Pivot, 4> tramBogies_;
+  std::vector<Pivot> tramWheelSpins_;
+  std::vector<MaterialPtr> tramHeadAMats_;
+  std::vector<MaterialPtr> tramHeadBMats_;
   Pivot pantograph_, pantoLower_, pantoUpper_, pantoHead_;
   Pivot turret_, boom_, innerBoom_, outerBoom_, luffCyl_, luffRod_, trolley_, hook_, anemometer_;
   std::vector<Pivot> boomExts_;

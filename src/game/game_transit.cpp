@@ -17,6 +17,8 @@
 #include "i18n/index.h"
 #include "input/input.h"
 #include "sim/rules.h"
+#include "render/expvehicle.h"
+#include "render/tramdesk.h"
 #include "render/trams.h"
 #include "render/transit.h"
 #include "sim/timetable.h"
@@ -57,8 +59,11 @@ void Game::railsRead(std::shared_ptr<const std::vector<RailJson>> json) {
   rail = std::make_unique<RailTraffic>(*json);
   // Smooth junction/switch seams and vertical grade transitions so trams never hop at ZOB.
   smoothRailNetwork(rail->net);
-  // Add the real Baunatal Stadtmitte tram stop mark once the stops are known too.
-  if (stops) patchRealRailStops(rail->net, collectStopInfo(stops.get()));
+  // Add the real Baunatal Stadtmitte tram stop mark and resolve accurate platform door sides once stops are known.
+  if (stops) {
+    patchRealRailStops(rail->net, collectStopInfo(stops.get()));
+    rail->net.attachStopPlatforms(*stops);
+  }
   tramMap.reset();
   // (the crossings and the roadworks hold the old one: they are given the new – game.ts:715)
   if (roadEvents) roadEvents->setTracks(&rail->net);
@@ -117,6 +122,7 @@ void Game::linesRead(std::shared_ptr<const LinesJson> json) {
           self->tramMap.reset();
           self->lineStopsDirty = true;
         }
+        if (self->stops) self->rail->net.attachStopPlatforms(*self->stops);
       }
     }
     // (2.4, lane t; 2.5.0, lane z: with the headways of the buses' lines the patches made or changed)
@@ -190,6 +196,7 @@ void Game::stopsRead(std::shared_ptr<const StopsJson> json) {
       tramMap.reset();
       lineStopsDirty = true;
     }
+    rail->net.attachStopPlatforms(*stops);
   }
   if (timetable) attachStopInfo(*timetable, collectStopInfo(stops.get()));
   if (transit) {
@@ -484,6 +491,14 @@ void Game::updateBusLine(double dt) {
 constexpr int TRAM_STOPS = 5;
 
 void Game::placeTramProxy() {
+  if (expvehicle::enabled() && tram && tram->v.kind != RAIL_TRAIN) {
+    double px = 0, py = 0, pz = 0, pyaw = 0, ppitch = 0;
+    if (tramFrontSectionPose(tram->v, false, px, py, pz, pyaw, ppitch)) {
+      vehicle->teleport(px, py, pz, pyaw);
+      vehicle->getModelPosition(mpos.data());
+      return;
+    }
+  }
   const RailCar& c = tram->v.cars[0];
   vehicle->teleport(c.x, c.y, c.z, c.yaw);
   vehicle->getModelPosition(mpos.data());
@@ -542,6 +557,19 @@ void Game::stepTram(double dt) {
   // the indicator asks for the way at the next switch
   t.wish = c.indicator < 0 ? 1 : c.indicator > 0 ? -1 : 0;
   t.step(dt, ev);
+  // 3.1.5: Play door opening/closing chimes and door traction interlock warning beep.
+  if (t.doorOpenChimePending) {
+    t.doorOpenChimePending = false;
+    if (audio) audio->click("airDoor");
+  }
+  if (t.doorCloseBeepPending) {
+    t.doorCloseBeepPending = false;
+    if (audio) audio->click("beep");
+  }
+  if (t.doorInterlockBeepPending) {
+    t.doorInterlockBeepPending = false;
+    if (audio) audio->click("beep");
+  }
   placeTramProxy();
   rules->time += dt;
   signals->setWorldClock(gameNow(), plat::timezoneOffsetMin(gameNow()));
@@ -615,13 +643,22 @@ void Game::tramHud(HudState& hs, bool touch) {
   hs.zone = 0;
   if (A.signalIn < 120 && A.signal >= 0) hs.junction = RuleContext::Junction{A.signalIn, 0, CTRL_SIGNALS, A.signal, -2, false};
   else hs.junction = std::nullopt;
-  hs.gear = t.emergency ? "!" : t.lever > 0.02 ? "+" + jsStr(jsRound(t.lever * 100)) : t.lever < -0.02 ? "−" + jsStr(jsRound(-t.lever * 100)) : "0";
+  hs.gear = tramNotch(t.lever, t.emergency, t.reverseGear);
   hs.navText = A.stop < 800 ? tr("tramNextStop", lang, {{"name", stopName(A.stopPath, A.stopMark)}, {"d", std::max(0.0, jsRound(A.stop))}}) : tr("tramNoStop", lang);
   const std::string control = t.emergency ? tr("tramEmergency", lang) : t.lever > 0.02 ? tr("tramPower", lang, {{"p", jsRound(t.lever * 100)}}) : t.lever < -0.02 ? tr("tramBrake", lang, {{"p", jsRound(-t.lever * 100)}}) : tr("tramCoast", lang);
   const std::string way = tr(t.wish > 0 ? "tramWayLeft" : t.wish < 0 ? "tramWayRight" : "tramWayStraight", lang);
   // where the power comes from: the wire (pantograph up, down, on its way) – or the regional tram's engine
   const std::string power = !t.wired() ? tr(t.hybrid() ? "tramEngine" : "tramNoWire", lang) : t.panto >= 0.999 ? tr("tramPantoUp", lang) : t.pantoUp ? tr("tramPantoRising", lang) : tr("tramPantoDown", lang);
-  std::vector<std::string> parts = {control, way, tr(t.doorsOpen ? "tramDoorsOpen" : "tramDoorsClosed", lang), power};
+  std::string doorLabel;
+  if (t.doorPhase == TramDoorPhase::ClosingWarn || t.doorPhase == TramDoorPhase::Closing) {
+    doorLabel = tr("tramDoorsClosing", lang);
+  } else if (t.doorsOpen || t.v.doors > 0.001) {
+    doorLabel = tr(t.v.doorSide < 0 ? "tramDoorsOpenLeft" : t.v.doorSide > 0 ? "tramDoorsOpenRight" : "tramDoorsOpenBoth", lang);
+  } else {
+    doorLabel = tr("tramDoorsClosed", lang);
+  }
+  std::vector<std::string> parts = {control, way, doorLabel, power};
+  if (t.reverseGear) parts.insert(parts.begin(), tr("tramReverseMode", lang));
   const RailLine* line = t.v.line && t.v.line->index >= 0 && t.v.line->index < static_cast<int>(rail->lines.size()) ? &rail->lines[static_cast<size_t>(t.v.line->index)] : nullptr;
   if (line) parts.insert(parts.begin(), tr("tramLineTo", lang, {{"line", line->ref}, {"to", line->to}}));
   // standing at a stop of its line: on time by the timetable, or how late (or early)
@@ -648,7 +685,13 @@ void Game::tramHud(HudState& hs, bool touch) {
   hs.navActive = false;
   hs.tip = "";
   hs.tipAction = "";
-  if (t.doorsOpen && t.passengers() > 0) hs.tip = tr("tramPassengers", lang, {{"n", t.passengers()}});
+  if (t.doorInterlockWarn) {
+    hs.tip = tr(touch ? "tramDoorInterlockTouch" : "tramDoorInterlock", lang);
+    hs.tipAction = "KeyG";
+  } else if (t.doorPhase == TramDoorPhase::ClosingWarn || t.doorPhase == TramDoorPhase::Closing) {
+    hs.tip = tr("tramDoorsClosingTip", lang);
+    hs.tipAction = "KeyG";
+  } else if (t.doorsOpen && t.passengers() > 0) hs.tip = tr("tramPassengers", lang, {{"n", t.passengers()}});
   else if (!tramAuto && t.wired() && !t.pantoUp && !t.doorsOpen && t.speed() < 3) {
     // no power: the pantograph is down (as at the start of a drive)
     hs.tip = tr(touch ? "tramPantoRaiseTouch" : "tramPantoRaise", lang);

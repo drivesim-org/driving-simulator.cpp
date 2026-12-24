@@ -126,6 +126,17 @@ void Hud::attachInput(Input& inputRef) {
   notForRail.push_back(more.lastElementChild());
   item(t("tbHazard"), "KeyX");
   notForRail.push_back(more.lastElementChild());
+  // 3.1.5: tram-specific controls inside ⋯ sheet (doors auto/left/right, reverse shunting gear, pantograph)
+  item(t("tbTramDoors"), "KeyG");
+  onlyForRail.push_back(more.lastElementChild());
+  item(t("tbTramDoorsL"), "BracketLeft");
+  onlyForRail.push_back(more.lastElementChild());
+  item(t("tbTramDoorsR"), "BracketRight");
+  onlyForRail.push_back(more.lastElementChild());
+  item(t("tbTramReverse"), "KeyR");
+  onlyForRail.push_back(more.lastElementChild());
+  item(t("tbTramPanto"), "KeyP");
+  onlyForRail.push_back(more.lastElementChild());
   // the wiper stalk one place on, and the washer (held)
   item(t("tbWipers"), "Digit8");
   item(t("tbWasher"), "Digit7");

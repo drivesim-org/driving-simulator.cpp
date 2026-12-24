@@ -246,13 +246,18 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
   std::vector<Rgb> colours;
   for (int b : segBand) colours.push_back(b < 4 ? sideColours[static_cast<size_t>(b)] : ROOF);
   const size_t nSide = levels.size() - 1;
+  // Open: in each opening a shallow doorway on the active side(s) only, so closed-side walls stay solid.
+  const bool openL = (mode == "open" || mode == "openL");
+  const bool openR = (mode == "open" || mode == "openR");
   const auto loft = [&](const std::vector<P3>& a, const std::vector<P3>& b, int stretch) {
     for (size_t i = 0; i + 1 < a.size(); i++) {
       Rgb colour = colours[i];
       if (stretch != WALL && (i < nSide || i >= nSide + 3)) {
-        // a side wall at a door: the frame reaches up to its top, the opening is open up to its top
-        const double y1 = levels[(i < nSide ? i : 2 * nSide + 2 - i) + 1];
-        if (stretch == OPENING && y1 <= opening) continue;
+        // a side wall at a door: i < nSide is left (-X), i >= nSide + 3 is right (+X)
+        const bool isLeftWall = i < nSide;
+        const bool sideOpen = isLeftWall ? openL : openR;
+        const double y1 = levels[(isLeftWall ? i : 2 * nSide + 2 - i) + 1];
+        if (stretch == OPENING && sideOpen && y1 <= opening) continue;
         if (y1 <= frameTop) colour = accent;
       }
       t.quad(a[i], a[i + 1], b[i + 1], b[i], colour);
@@ -307,13 +312,12 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
   cap(sections[0], true, role.front);
   cap(sections.back(), false, role.back);
 
-  // Open: in each opening a shallow doorway, so that nothing shows through the body.  Shut: the
-  // leaves in the opening, and well behind them a dark back (where they meet the frame no light
-  // of the sky shows through a crack).
+  // Open: in each opening on the active side(s) a shallow doorway; on shut side(s) solid closed leaves.
   const double depth = hw * 0.25;
   for (double z : doors) {
     for (int s : {-1, 1}) {
-      if (mode == "open") {
+      const bool sideOpen = (s < 0) ? openL : openR;
+      if (sideOpen) {
         doorway(t, s, s * hw, depth, z, levels, opening);
         continue;
       }
@@ -337,9 +341,28 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
   for (double k : {-0.36, 0.36}) t.box(-hw * 0.72, hw * 0.72, 0.02, floor + 0.08, k * L - 1.05, k * L + 1.05, DARK);
   // what sits on the roof (a trailer car has no equipment up there)
   if (!role.trailer) t.box(-hw * 0.55, hw * 0.55, top, top + 0.26, -L * 0.28, L * 0.28, ROOF);
-  // the joint to the next section, or the coupler to the next unit or the trailer
-  if (bellows) t.box(-hw * 0.8, hw * 0.8, floor + 0.1, top - 0.25, z1, z1 + c.gap, DARK);
+  // the coupler to the next unit or the trailer (articulated bellows are rendered dynamically at the joint bisector)
+  (void)bellows;
   if (coupler) t.box(-0.18, 0.18, floor + 0.2, floor + 0.5, z1, z1 + c.couple.value_or(1.3), DARK);
+  return t.geometry();
+}
+
+GeometryPtr buildBellows(const Consist& c) {
+  Tris t;
+  const double hw = c.width * 0.42;
+  const double halfL = (c.gap + 0.34) * 0.5;
+  // Ribbed dark accordion folds spanning the joint between articulated car sections
+  const int ribs = 5;
+  for (int i = 0; i < ribs; i++) {
+    const double z0 = -halfL + (2.0 * halfL * i) / ribs;
+    const double z1 = -halfL + (2.0 * halfL * (i + 1)) / ribs;
+    const double zm = 0.5 * (z0 + z1);
+    const double wOut = hw;
+    const double wIn = hw * 0.94;
+    const Rgb col = (i % 2 == 0) ? DARK : Rgb{0.17f, 0.17f, 0.18f};
+    t.box(-wOut, wOut, FLOOR + 0.10, c.height - 0.24, z0, zm, col);
+    t.box(-wIn, wIn, FLOOR + 0.12, c.height - 0.26, zm, z1, DARK);
+  }
   return t.geometry();
 }
 
@@ -363,7 +386,156 @@ constexpr double PANTO_FOOT = 0.26;
 
 std::string bit(bool b) { return b ? "1" : "0"; }
 
+double wrapAngle(double a) {
+  while (a > PI) a -= PI * 2.0;
+  while (a < -PI) a += PI * 2.0;
+  return a;
+}
+
+Matrix4 composeRigidPose(const Vector3& pos, double pitch, double yaw) {
+  Quaternion q;
+  q.setFromEuler(Euler(pitch, yaw, 0.0, Euler::YXZ));
+  Matrix4 m;
+  m.compose(pos, q, Vector3(1.0, 1.0, 1.0));
+  return m;
+}
+
+struct TramSectionPoses {
+  bool valid = false;
+  Vector3 oA, oB, oC, oJ1, oJ2;
+  double yawA = 0, pitchA = 0;
+  double yawB = 0, pitchB = 0;
+  double yawC = 0, pitchC = 0;
+  double yawJ1 = 0, pitchJ1 = 0;
+  double yawJ2 = 0, pitchJ2 = 0;
+  std::array<double, 4> bogieSteer{0, 0, 0, 0};
+};
+
+TramSectionPoses solveTramSections(const RailVehicle& v, double unitStart, bool isN8c) {
+  TramSectionPoses out;
+  if (v.trail.count < 4) return out;
+
+  const auto samplePt = [&](double d, Vector3& p) -> bool {
+    double x = 0, y = 0, z = 0;
+    if (!railTrailSample(v, d, x, y, z)) return false;
+    p.set(x, y, z);
+    return true;
+  };
+  const auto tangentYaw = [&](double d, double fallbackYaw) -> double {
+    Vector3 pF, pR;
+    if (!samplePt(std::max(0.0, d - 0.9), pF) || !samplePt(d + 0.9, pR)) return fallbackYaw;
+    const double fx = pF.x - pR.x, fz = pF.z - pR.z;
+    return std::hypot(fx, fz) > 1e-5 ? std::atan2(-fx, -fz) : fallbackYaw;
+  };
+  const auto dirToAngles = [](const Vector3& fwd, double& yaw, double& pitch) {
+    const double flat = std::hypot(fwd.x, fwd.z);
+    if (flat > 1e-6) {
+      yaw = std::atan2(-fwd.x, -fwd.z);
+      pitch = std::atan2(fwd.y, flat);
+    }
+  };
+
+  const double halfLen = isN8c ? 13.80 : 14.42;
+  const double zJ1 = isN8c ? -3.20 : -3.85;
+  const double zJ2 = isN8c ? +3.20 : +3.85;
+  Vector3 fwdA, fwdB, fwdC, j1, j2;
+
+  if (isN8c) {
+    // DUEWAG N8C: 4 bogies all ride directly on rails (Bogie1=-9.60, Jacobs2=-3.20, Jacobs3=+3.20, Bogie4=+9.60).
+    const double s1 = unitStart + (halfLen - 9.60);
+    const double s2 = unitStart + (halfLen - 3.20);
+    const double s3 = unitStart + (halfLen + 3.20);
+    const double s4 = unitStart + (halfLen + 9.60);
+    Vector3 p1, p2, p3, p4;
+    if (!samplePt(s1, p1) || !samplePt(s2, p2) || !samplePt(s3, p3) || !samplePt(s4, p4)) return out;
+    fwdB.subVectors(p2, p3);
+    if (fwdB.lengthSq() < 1e-6) return out;
+    fwdB.normalize();
+    out.oB.addVectors(p2, p3).multiplyScalar(0.5);
+    // Pin joint endpoints exactly onto Section B's rigid length so Sections A & C meet B with zero seam gap.
+    j1.copy(out.oB).addScaledVector(fwdB, -zJ1);
+    j2.copy(out.oB).addScaledVector(fwdB, -zJ2);
+    fwdA.subVectors(p1, j1);
+    fwdC.subVectors(j2, p4);
+    if (fwdA.lengthSq() < 1e-6 || fwdC.lengthSq() < 1e-6) return out;
+    fwdA.normalize();
+    fwdC.normalize();
+    out.oA.copy(j1).addScaledVector(fwdA, zJ1);
+    out.oC.copy(j2).addScaledVector(fwdC, zJ2);
+    dirToAngles(fwdA, out.yawA, out.pitchA);
+    dirToAngles(fwdB, out.yawB, out.pitchB);
+    dirToAngles(fwdC, out.yawC, out.pitchC);
+    Vector3 fwdJ1 = fwdA.clone().add(fwdB);
+    Vector3 fwdJ2 = fwdB.clone().add(fwdC);
+    fwdJ1 = fwdJ1.lengthSq() > 1e-6 ? fwdJ1.normalize() : fwdB;
+    fwdJ2 = fwdJ2.lengthSq() > 1e-6 ? fwdJ2.normalize() : fwdB;
+    dirToAngles(fwdJ1, out.yawJ1, out.pitchJ1);
+    dirToAngles(fwdJ2, out.yawJ2, out.pitchJ2);
+    out.oJ1.copy(j1).addScaledVector(fwdJ1, zJ1);
+    out.oJ2.copy(j2).addScaledVector(fwdJ2, zJ2);
+    out.bogieSteer[0] = std::clamp(wrapAngle(tangentYaw(s1, out.yawA) - out.yawA), -0.45, 0.45);
+    out.bogieSteer[1] = std::clamp(wrapAngle(tangentYaw(s2, out.yawJ1) - out.yawJ1), -0.45, 0.45);
+    out.bogieSteer[2] = std::clamp(wrapAngle(tangentYaw(s3, out.yawJ2) - out.yawJ2), -0.45, 0.45);
+    out.bogieSteer[3] = std::clamp(wrapAngle(tangentYaw(s4, out.yawC) - out.yawC), -0.45, 0.45);
+  } else {
+    // DUEWAG NGT6C: Section B rides on central EEF bogie (z=0), Section A spans Bogie A (z=-10.20) to Joint 1 (-3.85),
+    // and Section C spans Joint 2 (+3.85) to Bogie C (z=+10.20).
+    const double sA = unitStart + (halfLen - 10.20);
+    const double sB = unitStart + halfLen;
+    const double sC = unitStart + (halfLen + 10.20);
+    Vector3 pA, pBf, pBr, pBm, pC;
+    if (!samplePt(sA, pA) || !samplePt(std::max(0.0, sB - 1.5), pBf) || !samplePt(sB + 1.5, pBr) || !samplePt(sB, pBm) || !samplePt(sC, pC)) return out;
+    fwdB.subVectors(pBf, pBr);
+    if (fwdB.lengthSq() < 1e-6) return out;
+    fwdB.normalize();
+    out.oB.copy(pBm);
+    j1.copy(out.oB).addScaledVector(fwdB, -zJ1);
+    j2.copy(out.oB).addScaledVector(fwdB, -zJ2);
+    fwdA.subVectors(pA, j1);
+    fwdC.subVectors(j2, pC);
+    if (fwdA.lengthSq() < 1e-6 || fwdC.lengthSq() < 1e-6) return out;
+    fwdA.normalize();
+    fwdC.normalize();
+    out.oA.copy(j1).addScaledVector(fwdA, zJ1);
+    out.oC.copy(j2).addScaledVector(fwdC, zJ2);
+    dirToAngles(fwdA, out.yawA, out.pitchA);
+    dirToAngles(fwdB, out.yawB, out.pitchB);
+    dirToAngles(fwdC, out.yawC, out.pitchC);
+    Vector3 fwdJ1 = fwdA.clone().add(fwdB);
+    Vector3 fwdJ2 = fwdB.clone().add(fwdC);
+    fwdJ1 = fwdJ1.lengthSq() > 1e-6 ? fwdJ1.normalize() : fwdB;
+    fwdJ2 = fwdJ2.lengthSq() > 1e-6 ? fwdJ2.normalize() : fwdB;
+    dirToAngles(fwdJ1, out.yawJ1, out.pitchJ1);
+    dirToAngles(fwdJ2, out.yawJ2, out.pitchJ2);
+    out.oJ1.copy(j1).addScaledVector(fwdJ1, zJ1);
+    out.oJ2.copy(j2).addScaledVector(fwdJ2, zJ2);
+    out.bogieSteer[0] = std::clamp(wrapAngle(tangentYaw(sA, out.yawA) - out.yawA), -0.45, 0.45);
+    out.bogieSteer[1] = std::clamp(wrapAngle(tangentYaw(sB, out.yawB) - out.yawB), -0.45, 0.45);
+    out.bogieSteer[2] = std::clamp(wrapAngle(tangentYaw(sC, out.yawC) - out.yawC), -0.45, 0.45);
+    out.bogieSteer[3] = 0.0;
+  }
+  out.valid = true;
+  return out;
+}
+
 }  // namespace
+
+bool tramFrontSectionPose(const RailVehicle& v, bool isN8c, double& x, double& y, double& z, double& yaw, double& pitch) {
+  const TramSectionPoses sp = solveTramSections(v, 0.0, isN8c);
+  if (!sp.valid) return false;
+  // Nominal proxy center sits 4.70 m behind the front nose so `TramCab::eye` (z=-3.55) aligns inside `Cab_A_Root`.
+  const double halfLen = isN8c ? 13.80 : 14.42;
+  const double zLocal = -(halfLen - 4.70);
+  const Matrix4 wA = composeRigidPose(sp.oA, sp.pitchA, sp.yawA);
+  Vector3 pt(0.0, 0.0, zLocal);
+  pt.applyMatrix4(wA);
+  x = pt.x;
+  y = pt.y;
+  z = pt.z;
+  yaw = sp.yawA;
+  pitch = sp.pitchA;
+  return true;
+}
 
 std::vector<DoorPlace> carDoors(const CarRole& role) {
   const double L = role.len;
@@ -416,6 +588,15 @@ GeometryPtr RailActors::carGeometry(const Consist& c, int kind, const CarRole& r
   if (it != cache.end()) return it->second;
   GeometryPtr g = buildCar(c, kind, role, coupler, mode);
   cache[k] = g;
+  return g;
+}
+
+GeometryPtr RailActors::bellowsGeometry(const Consist& c) {
+  const std::string k = "bellows:" + jsStr(c.width) + ":" + jsStr(c.height) + ":" + jsStr(c.gap);
+  auto it = geometries_.find(k);
+  if (it != geometries_.end()) return it->second;
+  GeometryPtr g = buildBellows(c);
+  geometries_[k] = g;
   return g;
 }
 
@@ -496,13 +677,21 @@ void RailActors::placeLeaves(Shown& s, double open, int doorSide) {
   const double slide = LEAF_SLIDE * ease((open - 0.2) / 0.8);
   for (CarParts& p : s.cars) {
     if (!p.doors) continue;
-    p.mesh->geometry = open > 0 ? p.doors->open : p.doors->shut;
+    if (open <= 0) {
+      p.mesh->geometry = p.doors->shut;
+    } else if (doorSide > 0) {
+      p.mesh->geometry = p.doors->openR;
+    } else if (doorSide < 0) {
+      p.mesh->geometry = p.doors->openL;
+    } else {
+      p.mesh->geometry = p.doors->open;
+    }
     for (size_t k = 0; k < LEAF_GROUPS.size(); k++) {
       const int side = LEAF_GROUPS[k][0];
       const int way = LEAF_GROUPS[k][1];
       Mesh& leaf = *p.doors->leaves[k];
-      leaf.visible = open > 0;
       const bool active = (doorSide == 0) || (doorSide > 0 ? side > 0 : side < 0);
+      leaf.visible = open > 0 && active;
       leaf.position.set(active ? side * out : 0.0, 0, active ? way * slide : 0.0);
       leaf.updateMatrix();
     }
@@ -559,9 +748,18 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
           }
           d.shut = p.mesh->geometry;
           d.open = carGeometry(*v.consist, v.kind, role, coupler, "open");
+          d.openR = carGeometry(*v.consist, v.kind, role, coupler, "openR");
+          d.openL = carGeometry(*v.consist, v.kind, role, coupler, "openL");
           p.doors = std::move(d);
         }
         s.g->add(p.mesh);
+        if (role.bellows && i + 1 < roles.size()) {
+          p.bellows = make<Mesh>(bellowsGeometry(*v.consist), material_);
+          p.bellows->name = "bellows";
+          p.bellows->castShadow = true;
+          p.bellows->rotation.order(Euler::YXZ);
+          s.g->add(p.bellows);
+        }
         s.cars.push_back(std::move(p));
       }
       group->add(s.g);
@@ -572,11 +770,26 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
     // (lowered it lies folded on the roof; raised it presses its head against the wire)
     const double reach = CONTACT_WIRE_HEIGHT - v.consist->height - PANTO_FOOT;
     const double up = 0.16 + (reach - 0.16) * std::max(0.0, std::min(1.0, v.panto));
+    const std::vector<CarRole>& rolesAll = carLayout(*v.consist);
     for (size_t i = 0; i < v.cars.size() && i < s.cars.size(); i++) {
       const RailCar& car = v.cars[i];
       CarParts& p = s.cars[i];
       p.mesh->position.set(car.x, car.y, car.z);
       p.mesh->rotation.set(car.pitch, car.yaw, 0);
+      if (p.bellows && i + 1 < v.cars.size() && i < rolesAll.size() && i + 1 < rolesAll.size()) {
+        const RailCar& nextCar = v.cars[i + 1];
+        const double hA = rolesAll[i].len * 0.5;
+        const double hB = rolesAll[i + 1].len * 0.5;
+        const double ax = car.x + std::sin(car.yaw) * std::cos(car.pitch) * hA;
+        const double ay = car.y - std::sin(car.pitch) * hA;
+        const double az = car.z + std::cos(car.yaw) * std::cos(car.pitch) * hA;
+        const double bx = nextCar.x - std::sin(nextCar.yaw) * std::cos(nextCar.pitch) * hB;
+        const double by = nextCar.y + std::sin(nextCar.pitch) * hB;
+        const double bz = nextCar.z - std::cos(nextCar.yaw) * std::cos(nextCar.pitch) * hB;
+        p.bellows->position.set(0.5 * (ax + bx), 0.5 * (ay + by), 0.5 * (az + bz));
+        const double dyaw = wrapAngle(nextCar.yaw - car.yaw);
+        p.bellows->rotation.set(0.5 * (car.pitch + nextCar.pitch), car.yaw + 0.5 * dyaw, 0.0);
+      }
       if (p.arm && p.arm->scale.y != up) {
         p.arm->scale.y = up;
         p.head->position.y = v.consist->height + PANTO_FOOT + up;
@@ -622,23 +835,38 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         const RailCar& front = v.cars[firstIdx];
         const RailCar& back = v.cars[lastIdx];
         const RailCar& mid = v.cars[(firstIdx + lastIdx) / 2];
-        const double yaw = (lastIdx > firstIdx) ? std::atan2(back.x - front.x, back.z - front.z) : front.yaw;
-        // Anchor unit's front nose flush with `front`'s nose (`-role.len/2` forward along `-Z`), placing center `halfGlbLen` aft!
-        const double frontHalf = roles[firstIdx].len * 0.5;
-        const double shiftBack = halfGlbLen - frontHalf;
-        const double bx = std::sin(yaw);
-        const double bz = std::cos(yaw);
-        const double cx = front.x + bx * shiftBack;
-        const double cy = mid.y;
-        const double cz = front.z + bz * shiftBack;
+        const bool isN8c = (assetId == "tram_n8c");
         ExpVehicleRig& rig = *s.expRigs[static_cast<size_t>(u)];
-        rig.holder->position.set(cx, cy, cz);
-        rig.holder->rotation.set(mid.pitch, yaw, 0);
+        TramArticulation art;
+        art.wheelSpin = v.wheelSpin;
+        const TramSectionPoses sp = solveTramSections(v, roles[firstIdx].start, isN8c);
+        if (sp.valid) {
+          rig.holder->position.copy(sp.oB);
+          rig.holder->rotation.set(sp.pitchB, sp.yawB, 0);
+          const Matrix4 wB = composeRigidPose(sp.oB, sp.pitchB, sp.yawB);
+          const Matrix4 invWB = wB.clone().invert();
+          art.active = true;
+          art.holderMats[0].multiplyMatrices(invWB, composeRigidPose(sp.oA, sp.pitchA, sp.yawA));
+          art.holderMats[1].identity();
+          art.holderMats[2].multiplyMatrices(invWB, composeRigidPose(sp.oC, sp.pitchC, sp.yawC));
+          art.holderMats[3].multiplyMatrices(invWB, composeRigidPose(sp.oJ1, sp.pitchJ1, sp.yawJ1));
+          art.holderMats[4].multiplyMatrices(invWB, composeRigidPose(sp.oJ2, sp.pitchJ2, sp.yawJ2));
+          art.bogieSteer = sp.bogieSteer;
+        } else {
+          const double yaw = (lastIdx > firstIdx) ? std::atan2(back.x - front.x, back.z - front.z) : front.yaw;
+          const double frontHalf = roles[firstIdx].len * 0.5;
+          const double shiftBack = halfGlbLen - frontHalf;
+          const double bx = std::sin(yaw);
+          const double bz = std::cos(yaw);
+          rig.holder->position.set(front.x + bx * shiftBack, mid.y, front.z + bz * shiftBack);
+          rig.holder->rotation.set(mid.pitch, yaw, 0);
+        }
         const double dist = view ? std::hypot(front.x - view->position.x, front.z - view->position.z) : 30.0;
         const ModelLod lod = (isPlayerTram && u == 0) ? ModelLod::Full : VehicleStream::pickLod(dist, false);
         const bool ok = rig.sync(assetId, lod, -1, nullptr);
         if (ok) {
-          rig.setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0), v.doorSide);
+          rig.setTramArticulation(art);
+          rig.setTramState(std::clamp(v.doors, 0.0, 1.0), std::clamp(v.panto, 0.0, 1.0), v.doorSide, v.doorPhase, v.reversing);
           rig.setTramDisplay(gltfDispTex, gltfDispTex);
         } else {
           allOk = false;
@@ -646,11 +874,17 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
       }
       if (allOk) {
         if (!s.expHidden) {
-          for (CarParts& p : s.cars) p.mesh->visible = false;
+          for (CarParts& p : s.cars) {
+            p.mesh->visible = false;
+            if (p.bellows) p.bellows->visible = false;
+          }
           s.expHidden = true;
         }
       } else if (s.expHidden) {
-        for (CarParts& p : s.cars) p.mesh->visible = true;
+        for (CarParts& p : s.cars) {
+          p.mesh->visible = true;
+          if (p.bellows) p.bellows->visible = true;
+        }
         s.expHidden = false;
       }
     } else if (s.expHidden || !s.expRigs.empty()) {
@@ -661,7 +895,10 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         }
       }
       s.expRigs.clear();
-      for (CarParts& p : s.cars) p.mesh->visible = true;
+      for (CarParts& p : s.cars) {
+        p.mesh->visible = true;
+        if (p.bellows) p.bellows->visible = true;
+      }
       s.expHidden = false;
     }
     // --- 2.6 lane perf (part B, issue #8 item 12): far off (beyond `farFrom` of the camera) the doors are drawn shut, without

@@ -196,6 +196,7 @@ void Hud::showRail() {
   if (hlampsBox) hlampsBox.hidden(railNow || !last || !last->health);
   dashRpmBox.hidden(railNow);
   for (const El& b : notForRail) b.hidden(railNow);
+  for (const El& b : onlyForRail) b.hidden(!railNow);
   if (starterBtn && engineOffBtn && railNow) {
     starterBtn.hidden(true);
     engineOffBtn.hidden(true);

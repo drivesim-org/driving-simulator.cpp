@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <mutex>
 #include <unordered_map>
@@ -459,6 +460,14 @@ void ExpVehicleRig::clear() {
   busDoors_.clear();
   tramLeaves_.clear();
   tramSteps_.clear();
+  tramArticulated_ = false;
+  tramSkel_.reset();
+  tramSecGroups_ = {};
+  tramJointGroups_ = {};
+  tramBogies_ = {};
+  tramWheelSpins_.clear();
+  tramHeadAMats_.clear();
+  tramHeadBMats_.clear();
   boomExts_.clear();
   outriggers_.clear();
   jacks_.clear();
@@ -2053,6 +2062,10 @@ void ExpVehicleRig::bindPivots() {
   }
   busRamp_ = grabAny({"Door2_WheelchairRamp_Pivot", "Door2_Ramp_Pivot", "BusRamp", "WheelchairRamp"});
 
+  // 3.1.5: Set up 5-bone GPU bellows skinning & articulated section groups before grabbing tram door/bogie/panto pivots
+  // so every pivot snapshots its exact post-reparent rest transform.
+  setupTramArticulation();
+
   // Tram doors & pantograph (DUEWAG NGT6C plug-sliding doors + DUEWAG N8C bi-fold doors & steps)
   for (int side : {-1, 1}) {
     const std::string sc = side < 0 ? "L" : "R";
@@ -2060,19 +2073,68 @@ void ExpVehicleRig::bindPivots() {
       for (int dir : {-1, 1}) {
         const std::string dc = dir < 0 ? "F" : "R";
         Pivot p = grab("Door_" + sc + "_D" + std::to_string(d) + "_" + dc + "_Pivot");
-        if (p.ok()) tramLeaves_.push_back({p, side, dir, false});
+        if (p.ok()) tramLeaves_.push_back({p, {}, side, dir, false});
       }
     }
     for (const char* sec : {"A", "B"}) {
       for (int d = 1; d <= 2; d++) {
         for (int dir : {-1, 1}) {
           const std::string dc = dir < 0 ? "F1" : "R1";
+          const std::string fc = dir < 0 ? "F2" : "R2";
           Pivot p = grab(std::string("Piv_Door_") + sec + "_" + sc + std::to_string(d) + "_" + dc);
-          if (p.ok()) tramLeaves_.push_back({p, side, dir, true});
+          Pivot child = grab(std::string("Piv_Door_") + sec + "_" + sc + std::to_string(d) + "_" + fc);
+          if (p.ok()) tramLeaves_.push_back({p, child, side, dir, true});
         }
         Pivot step = grab(std::string("Piv_Door_") + sec + "_" + sc + std::to_string(d) + "_Step");
         if (step.ok()) tramSteps_.push_back(step);
       }
+    }
+  }
+  if (assetId_ == "tram_n8c") {
+    tramBogies_[0] = grab("Piv_Bogie1_Motor");
+    tramBogies_[1] = grab("Piv_Bogie2_Jacobs");
+    tramBogies_[2] = grab("Piv_Bogie3_Jacobs");
+    tramBogies_[3] = grab("Piv_Bogie4_Motor");
+  } else if (assetId_.rfind("tram_", 0) == 0) {
+    tramBogies_[0] = grab("Bogie_A_Steer_Pivot");
+    tramBogies_[1] = grab("Bogie_B_EEF_Pivot");
+    tramBogies_[2] = grab("Bogie_C_Steer_Pivot");
+    tramBogies_[3] = {};
+  }
+  if (assetId_.rfind("tram_", 0) == 0) {
+    for (const auto& [nm, grp] : inst_.nodes) {
+      if (!grp) continue;
+      const std::string lo = lowerStr(nm);
+      const bool isAxleSpin = (containsAny(lo, {"axle", "wheel_"}) && containsAny(lo, {"spin", "piv_bogie"})) &&
+                              !containsAny(lo, {"steer", "motor", "jacobs", "eef_pivot"});
+      if (isAxleSpin) tramWheelSpins_.push_back(grab(nm));
+    }
+    // Collect directional cab headlight materials (Front Cab A vs Rear Cab B/C) for reverse shunting lamps.
+    if (tramSecGroups_[0]) {
+      tramSecGroups_[0]->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        auto& m = static_cast<Mesh&>(o);
+        if (!m.material) return;
+        const std::string no = o.parent ? lowerStr(o.parent->name) + " " + lowerStr(o.name) : lowerStr(o.name);
+        const std::string mn = lowerStr(m.material->name);
+        if (containsAny(no, {"headlight", "headlamp"}) || containsAny(mn, {"headlight", "headlamp"})) {
+          if (std::find(tramHeadAMats_.begin(), tramHeadAMats_.end(), m.material) == tramHeadAMats_.end())
+            tramHeadAMats_.push_back(m.material);
+        }
+      });
+    }
+    if (tramSecGroups_[2]) {
+      tramSecGroups_[2]->traverse([&](Object3D& o) {
+        if (o.type != ObjectType::Mesh) return;
+        auto& m = static_cast<Mesh&>(o);
+        if (!m.material) return;
+        const std::string no = o.parent ? lowerStr(o.parent->name) + " " + lowerStr(o.name) : lowerStr(o.name);
+        const std::string mn = lowerStr(m.material->name);
+        if (containsAny(no, {"headlight", "headlamp"}) || containsAny(mn, {"headlight", "headlamp"})) {
+          if (std::find(tramHeadBMats_.begin(), tramHeadBMats_.end(), m.material) == tramHeadBMats_.end())
+            tramHeadBMats_.push_back(m.material);
+        }
+      });
     }
   }
   pantograph_ = grabAny({"Pantograph", "Pantograph_Pivot", "Panto"});
@@ -2758,21 +2820,281 @@ void ExpVehicleRig::setBusDoors(double open, double ramp) {
   }
 }
 
-void ExpVehicleRig::setTramState(double doorsOpen, double pantoUp, int doorSide) {
+void ExpVehicleRig::setupTramArticulation() {
+  tramArticulated_ = false;
+  tramSkel_.reset();
+  tramSecGroups_ = {};
+  tramJointGroups_ = {};
+  if (!inst_.root || assetId_.rfind("tram_", 0) != 0) return;
+
+  const bool isN8c = (assetId_ == "tram_n8c");
+  const double zJ1 = isN8c ? -3.20 : -3.85;
+  const double zJ2 = isN8c ? +3.20 : +3.85;
+  const double hBel = isN8c ? 0.44 : 0.48;
+
+  inst_.root->updateMatrixWorld(true);
+  const Matrix4 invRoot = inst_.root->matrixWorld.clone().invert();
+
+  // 5-bone GPU skeleton: [0]=SecA, [1]=SecB, [2]=SecC, [3]=Joint1 bisector, [4]=Joint2 bisector.
+  std::vector<ObjectPtr> dummyBones(5, nullptr);
+  std::vector<Matrix4> idInvs(5);
+  tramSkel_ = std::make_shared<Skeleton>(std::move(dummyBones), std::move(idInvs));
+  tramSkel_->computeBoneTexture();
+  std::vector<Matrix4> initMats(5);
+  tramSkel_->setProceduralBoneMatrices(initMats, true);
+
+  for (size_t i = 0; i < 3; i++) {
+    tramSecGroups_[i] = make<Group>();
+    tramSecGroups_[i]->name = std::string("tram_sec_") + static_cast<char>('A' + i);
+    inst_.root->add(tramSecGroups_[i]);
+  }
+  for (size_t i = 0; i < 2; i++) {
+    tramJointGroups_[i] = make<Group>();
+    tramJointGroups_[i]->name = "tram_joint_" + std::to_string(i + 1);
+    inst_.root->add(tramJointGroups_[i]);
+  }
+
+  struct SkinCandidate {
+    Object3D* parent = nullptr;
+    std::shared_ptr<Mesh> mesh;
+    bool isTurntable = false;
+  };
+  std::vector<SkinCandidate> toSkin;
+
+  inst_.root->traverse([&](Object3D& o) {
+    if (o.type != ObjectType::Mesh || !o.parent) return;
+    if (&o == navOverlayMesh_.get() || &o == clusterOverlayMesh_.get()) return;
+    auto& mesh = static_cast<Mesh&>(o);
+    if (!mesh.geometry) return;
+    const AttrPtr pos = mesh.geometry->position();
+    if (!pos || pos->count() == 0) return;
+
+    std::string ancLo;
+    for (Object3D* cur = &o; cur && cur != inst_.root.get(); cur = cur->parent) {
+      if (!cur->name.empty()) {
+        ancLo += ' ';
+        ancLo += lowerStr(cur->name);
+      }
+    }
+    const LocalBox b = meshBoxInRoot(mesh, invRoot);
+    const bool isTurntable = containsAny(ancLo, {"turntable"});
+    const bool isBellows = isTurntable || containsAny(ancLo, {"bellows", "pleat", "portalframe", "skirtcore"});
+    const bool crossesJoint = b.valid() && ((b.z0 < zJ1 - 0.12 && b.z1 > zJ1 + 0.12) || (b.z0 < zJ2 - 0.12 && b.z1 > zJ2 + 0.12));
+    if (!isBellows && !crossesJoint) return;
+
+    for (const ObjectPtr& ch : o.parent->children) {
+      if (ch.get() == &o) {
+        toSkin.push_back({o.parent, std::static_pointer_cast<Mesh>(ch), isTurntable});
+        break;
+      }
+    }
+  });
+
+  for (const SkinCandidate& cand : toSkin) {
+    const std::shared_ptr<Mesh>& orig = cand.mesh;
+    Matrix4 tMesh;
+    tMesh.multiplyMatrices(invRoot, orig->matrixWorld);
+    GeometryPtr geo = orig->geometry->clone();
+    const AttrPtr pos = geo->position();
+    const size_t n = pos->count();
+    std::vector<float> sIdx(n * 4, 0.0f);
+    std::vector<float> sWgt(n * 4, 0.0f);
+    Vector3 v;
+    for (size_t i = 0; i < n; i++) {
+      v.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(tMesh);
+      float b0 = 1.0f, b1 = 1.0f, w0 = 1.0f, w1 = 0.0f;
+      if (cand.isTurntable) {
+        b0 = v.z < 0.0 ? 3.0f : 4.0f;
+        b1 = b0;
+        w0 = 1.0f;
+        w1 = 0.0f;
+      } else if (v.z <= zJ1 - hBel) {
+        b0 = 0.0f;
+      } else if (v.z <= zJ1) {
+        const float t = static_cast<float>(std::clamp((v.z - (zJ1 - hBel)) / hBel, 0.0, 1.0));
+        b0 = 0.0f;
+        b1 = 3.0f;
+        w0 = 1.0f - t;
+        w1 = t;
+      } else if (v.z < zJ1 + hBel) {
+        const float t = static_cast<float>(std::clamp((v.z - zJ1) / hBel, 0.0, 1.0));
+        b0 = 3.0f;
+        b1 = 1.0f;
+        w0 = 1.0f - t;
+        w1 = t;
+      } else if (v.z <= zJ2 - hBel) {
+        b0 = 1.0f;
+      } else if (v.z <= zJ2) {
+        const float t = static_cast<float>(std::clamp((v.z - (zJ2 - hBel)) / hBel, 0.0, 1.0));
+        b0 = 1.0f;
+        b1 = 4.0f;
+        w0 = 1.0f - t;
+        w1 = t;
+      } else if (v.z < zJ2 + hBel) {
+        const float t = static_cast<float>(std::clamp((v.z - zJ2) / hBel, 0.0, 1.0));
+        b0 = 4.0f;
+        b1 = 2.0f;
+        w0 = 1.0f - t;
+        w1 = t;
+      } else {
+        b0 = 2.0f;
+      }
+      sIdx[i * 4 + 0] = b0;
+      sIdx[i * 4 + 1] = b1;
+      sWgt[i * 4 + 0] = w0;
+      sWgt[i * 4 + 1] = w1;
+    }
+    geo->setAttribute("skinIndex", attr(std::move(sIdx), 4));
+    geo->setAttribute("skinWeight", attr(std::move(sWgt), 4));
+
+    SkinnedMeshPtr sm = orig->materials.empty() ? make<SkinnedMesh>(geo, orig->material) : make<SkinnedMesh>(geo, orig->materials);
+    sm->name = orig->name;
+    sm->position.copy(orig->position);
+    sm->quaternion.copy(orig->quaternion);
+    sm->scale.copy(orig->scale);
+    sm->castShadow = orig->castShadow;
+    sm->receiveShadow = orig->receiveShadow;
+    sm->renderOrder = orig->renderOrder;
+    sm->visible = orig->visible;
+    sm->frustumCulled = false;
+    sm->bind(tramSkel_, &tMesh);
+
+    if (navSourceMesh_ == orig.get()) navSourceMesh_ = sm.get();
+    if (clusterSourceMesh_ == orig.get()) clusterSourceMesh_ = sm.get();
+
+    cand.parent->remove(orig);
+    cand.parent->add(sm);
+  }
+
+  // Reparent all single-section subtrees (cabs, doors, bogies, pantograph, headlights) into their rigid section/joint groups.
+  const auto isArticGroup = [&](const Object3D* o) {
+    for (const auto& g : tramSecGroups_)
+      if (o == g.get()) return true;
+    for (const auto& g : tramJointGroups_)
+      if (o == g.get()) return true;
+    return o == navOverlayMesh_.get() || o == clusterOverlayMesh_.get();
+  };
+
+  std::function<bool(const Object3D*)> hasSkinned = [&](const Object3D* o) -> bool {
+    if (!o) return false;
+    if (o->type == ObjectType::SkinnedMesh) return true;
+    for (const ObjectPtr& ch : o->children)
+      if (hasSkinned(ch.get())) return true;
+    return false;
+  };
+
+  std::function<void(Object3D*)> reparentUnmerged = [&](Object3D* container) {
+    if (!container) return;
+    const std::vector<ObjectPtr> kids = container->children;
+    for (const ObjectPtr& ch : kids) {
+      if (!ch || isArticGroup(ch.get()) || ch->type == ObjectType::SkinnedMesh) continue;
+      if (hasSkinned(ch.get())) {
+        reparentUnmerged(ch.get());
+        continue;
+      }
+      // Compute combined bounding box of this rigid subtree in `inst_.root` local coordinates.
+      LocalBox box;
+      ch->traverse([&](Object3D& sub) {
+        if (sub.type != ObjectType::Mesh) return;
+        const LocalBox mb = meshBoxInRoot(static_cast<Mesh&>(sub), invRoot);
+        if (mb.valid()) {
+          box.expand(Vector3(mb.x0, mb.y0, mb.z0));
+          box.expand(Vector3(mb.x1, mb.y1, mb.z1));
+        }
+      });
+      Matrix4 rel;
+      rel.multiplyMatrices(invRoot, ch->matrixWorld);
+      if (!box.valid() && ch->children.empty()) continue;
+
+      const std::string lo = lowerStr(ch->name);
+      std::shared_ptr<Group> target;
+      if (containsAny(lo, {"bogie2_jacobs"})) target = tramJointGroups_[0];
+      else if (containsAny(lo, {"bogie3_jacobs"})) target = tramJointGroups_[1];
+      else {
+        const double zMid = box.valid() ? 0.5 * (box.z0 + box.z1) : rel.elements[14];
+        if (zMid < zJ1) target = tramSecGroups_[0];
+        else if (zMid <= zJ2) target = tramSecGroups_[1];
+        else target = tramSecGroups_[2];
+      }
+      container->remove(ch);
+      rel.decompose(ch->position, ch->quaternion, ch->scale);
+      target->add(ch);
+    }
+  };
+  reparentUnmerged(inst_.root.get());
+
+  // Attach live front-cab instrument cluster and sat-nav overlays to Section A so they turn cleanly with Cab_A_Root.
+  if (navOverlayMesh_ && navOverlayMesh_->parent == inst_.root.get()) {
+    inst_.root->remove(navOverlayMesh_);
+    tramSecGroups_[0]->add(navOverlayMesh_);
+  }
+  if (clusterOverlayMesh_ && clusterOverlayMesh_->parent == inst_.root.get()) {
+    inst_.root->remove(clusterOverlayMesh_);
+    tramSecGroups_[0]->add(clusterOverlayMesh_);
+  }
+
+  inst_.root->updateMatrixWorld(true);
+  tramArticulated_ = true;
+}
+
+void ExpVehicleRig::setTramArticulation(const TramArticulation& art) {
+  if (!active() || !tramArticulated_ || !tramSkel_) return;
+
+  std::vector<Matrix4> rootMats(5);
+  if (art.active) {
+    Matrix4 tOff;
+    tOff.makeTranslation(0.0, rootOffsetY_ + bodyRideOffsetY_, 0.0);
+    if (std::abs(rootScale_ - 1.0) > 1e-6) tOff.multiply(Matrix4().makeScale(rootScale_, rootScale_, rootScale_));
+    const Matrix4 invOff = tOff.clone().invert();
+    for (size_t k = 0; k < 5; k++) {
+      rootMats[k].multiplyMatrices(invOff, art.holderMats[k]);
+      rootMats[k].multiply(tOff);
+    }
+  }
+  tramSkel_->setProceduralBoneMatrices(rootMats, true);
+
+  for (size_t i = 0; i < 3; i++) {
+    if (tramSecGroups_[i]) rootMats[i].decompose(tramSecGroups_[i]->position, tramSecGroups_[i]->quaternion, tramSecGroups_[i]->scale);
+  }
+  for (size_t i = 0; i < 2; i++) {
+    if (tramJointGroups_[i]) rootMats[3 + i].decompose(tramJointGroups_[i]->position, tramJointGroups_[i]->quaternion, tramJointGroups_[i]->scale);
+  }
+
+  for (size_t i = 0; i < 4; i++) {
+    if (!tramBogies_[i].ok()) continue;
+    Quaternion qY;
+    qY.setFromAxisAngle(Vector3(0, 1, 0), art.active ? art.bogieSteer[i] : 0.0);
+    tramBogies_[i].g->quaternion.copy(tramBogies_[i].baseQuat).multiply(qY);
+  }
+  for (const Pivot& wp : tramWheelSpins_) {
+    if (!wp.ok()) continue;
+    Quaternion qX;
+    qX.setFromAxisAngle(Vector3(1, 0, 0), -art.wheelSpin);
+    wp.g->quaternion.copy(wp.baseQuat).multiply(qX);
+  }
+}
+
+void ExpVehicleRig::setTramState(double doorsOpen, double pantoUp, int doorSide, int doorPhase, bool reversing) {
   if (!active()) return;
+  (void)doorPhase;
   const double dAll = std::clamp(doorsOpen, 0.0, 1.0);
   for (const TramLeaf& lf : tramLeaves_) {
     if (!lf.p.ok()) continue;
-    // 3.0.0: open only the active platform side (+1 right default, -1 left, 0 both)
+    // 3.0.0 / 3.1.5: open only the active platform side (+1 right default, -1 left, 0 both)
     const bool sideActive = (doorSide == 0) || (doorSide > 0 ? lf.side > 0 : lf.side < 0);
     const double d = sideActive ? dAll : 0.0;
     const double pop = std::min(1.0, d / 0.28);
     const double slide = std::clamp((d - 0.18) / 0.82, 0.0, 1.0);
     if (lf.fold) {
-      // DUEWAG N8C folding doors swing inward around their vertical hinge shaft
-      Quaternion q;
-      q.setFromAxisAngle(Vector3(0, 1, 0), -lf.side * lf.dir * d * 1.35);
-      lf.p.g->quaternion.copy(lf.p.baseQuat).multiply(q);
+      // DUEWAG N8C bi-fold doors: primary leaf swings inward while secondary F2/R2 hinge counter-folds flat
+      Quaternion q1;
+      q1.setFromAxisAngle(Vector3(0, 1, 0), -lf.side * lf.dir * d * 1.38);
+      lf.p.g->quaternion.copy(lf.p.baseQuat).multiply(q1);
+      if (lf.foldChild.ok()) {
+        Quaternion q2;
+        q2.setFromAxisAngle(Vector3(0, 1, 0), +lf.side * lf.dir * d * 2.55);
+        lf.foldChild.g->quaternion.copy(lf.foldChild.baseQuat).multiply(q2);
+      }
     } else {
       // DUEWAG NGT6C plug-sliding doors pop outward slightly then slide apart along ±z
       lf.p.g->position.x = lf.p.basePos.x + lf.side * pop * 0.075;
@@ -2784,6 +3106,17 @@ void ExpVehicleRig::setTramState(double doorsOpen, double pantoUp, int doorSide)
     const double side = st.basePos.x < 0 ? -1.0 : 1.0;
     const bool sideActive = (doorSide == 0) || (doorSide > 0 ? side > 0 : side < 0);
     st.g->position.x = st.basePos.x + side * (sideActive ? dAll : 0.0) * 0.22;
+  }
+  // 3.1.5: Directional tram headlamps swap white/red emphasis when driving in reverse shunting gear.
+  for (const MaterialPtr& m : tramHeadAMats_) {
+    if (!m) continue;
+    m->emissive.setHex(reversing ? 0xc81010 : 0xfff0c8);
+    m->emissiveIntensity = reversing ? 1.15 : 1.55;
+  }
+  for (const MaterialPtr& m : tramHeadBMats_) {
+    if (!m) continue;
+    m->emissive.setHex(reversing ? 0xfff0c8 : 0xc81010);
+    m->emissiveIntensity = reversing ? 1.55 : 0.85;
   }
   const double p = std::clamp(pantoUp, 0.0, 1.0);
   if (pantoLower_.ok()) {

@@ -23,8 +23,14 @@ const double DIAL_Y = 128;
 
 }  // namespace
 
-std::string tramNotch(double lever, bool emergency) {
-  return emergency ? "!" : lever > 0.02 ? "+" + jsStr(jsRound(lever * 100)) : lever < -0.02 ? "−" + jsStr(jsRound(-lever * 100)) : "0";
+std::string tramNotch(double lever, bool emergency, bool reverseGear) {
+  if (emergency) return "!";
+  if (reverseGear) {
+    if (lever > 0.02) return "R+" + jsStr(jsRound(lever * 100));
+    if (lever < -0.02) return "R−" + jsStr(jsRound(-lever * 100));
+    return "R";
+  }
+  return lever > 0.02 ? "+" + jsStr(jsRound(lever * 100)) : lever < -0.02 ? "−" + jsStr(jsRound(-lever * 100)) : "0";
 }
 
 TramDesk::TramDesk() : canvas(W, H), face(W, H) {
@@ -130,8 +136,8 @@ void TramDesk::update(const TramDeskState& s, double now) {
   c.fillStyle("#9aa3ab");
   c.fillText("km/h", cx, 132);
   c.font("600 30px " + FONT);
-  c.fillStyle(s.emergency ? "#ff3b30" : s.lever < -0.02 ? "#ff8a6a" : s.lever > 0.02 ? "#7be08f" : "#ffd24a");
-  c.fillText(tramNotch(s.lever, s.emergency), cx, 172);
+  c.fillStyle(s.emergency ? "#ff3b30" : s.reverseGear ? "#46c8ff" : s.lever < -0.02 ? "#ff8a6a" : s.lever > 0.02 ? "#7be08f" : "#ffd24a");
+  c.fillText(tramNotch(s.lever, s.emergency, s.reverseGear), cx, 172);
 
   // telltales
   const auto lamp = [&c](double x, double y, bool on, const std::string& colour, const std::function<void()>& draw) {
@@ -176,13 +182,22 @@ void TramDesk::update(const TramDeskState& s, double now) {
     c.lineTo(12, 12);
     c.stroke();
   });
-  // the doors open (amber): no driving off
-  lamp(cx, 208, s.doorsOpen, "#ffb020", [&c] {
+  // the doors open / closing / interlock telltale (amber steady when open, flashing red/amber on warning or interlock block)
+  const bool doorActive = s.doorsOpen || s.doorPhase != 0;
+  const bool doorFlash = (s.doorInterlock || s.doorPhase == 3) && (static_cast<long long>(std::floor(now * 5.0)) % 2 == 0);
+  const std::string doorColor = s.doorInterlock ? (doorFlash ? "#ff3b30" : "#ffb020") : (s.doorPhase == 3 && doorFlash ? "#ff6a2a" : "#ffb020");
+  lamp(cx, 208, doorActive, doorColor, [&c, &s, doorActive] {
     c.strokeRect(-12, -13, 24, 26);
     c.beginPath();
     c.moveTo(0, -13);
     c.lineTo(0, 13);
     c.stroke();
+    if (doorActive) {
+      c.font("700 11px " + FONT);
+      c.textAlign("center");
+      c.textBaseline("middle");
+      c.fillText(s.doorSide < 0 ? "L" : s.doorSide > 0 ? "R" : "L·R", 0, -21);
+    }
   });
   // the emergency brake with the track brake (red)
   lamp(cx + 60, 208, s.emergency, "#ff3b30", [&c] {

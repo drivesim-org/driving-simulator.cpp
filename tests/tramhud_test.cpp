@@ -31,6 +31,7 @@
 #include "render/fleet.h"
 #include "render/instruments.h"
 #include "render/tramdesk.h"
+#include "render/trams.h"
 #include "ui/hud.h"
 #include "world/world.h"
 
@@ -124,6 +125,8 @@ int main() {
   const dom::El lights = item(root, t("tbLights")), highBeam = item(root, t("tbHighBeam")), flasher = item(root, t("beam.flasher")), hazard = item(root, t("tbHazard"));
   const dom::El reset = item(root, t("tbReset")), turn = item(root, t("turnAround"));
   const dom::El horn = item(root, t("tbHorn")), wipers = item(root, t("tbWipers")), camera = item(root, t("tbCamera")), map = item(root, t("mapTitle"));
+  const dom::El tramDoors = item(root, t("tbTramDoors")), tramDoorsL = item(root, t("tbTramDoorsL")), tramDoorsR = item(root, t("tbTramDoorsR"));
+  const dom::El tramRev = item(root, t("tbTramReverse")), tramPanto = item(root, t("tbTramPanto"));
   const dom::El gearUp = root.querySelector(".touch .gear-up"), gearDn = root.querySelector(".touch .gear-dn"), handbrake = root.querySelector(".touch .hb");
   const dom::El clutch = root.querySelector(".touch .clutch"), gas = root.querySelector(".touch .gas");
   const dom::El gearText = root.querySelector(".dash .g"), rpm = root.querySelector(".dash .rpm");
@@ -136,6 +139,7 @@ int main() {
   assert(!lampBelt.hidden() && lampBelt.hasClass("on") && !rpm.hidden() && gearText.textContent() == "P");
   assert(!belt.hidden() && !starter.hidden() && engineOff.hidden() && !ignition.hidden() && !lights.hidden() && !highBeam.hidden() && !flasher.hidden() && !hazard.hidden());
   assert(!reset.hidden() && !turn.hidden() && !turn.disabled());
+  assert(tramDoors.hidden() && tramDoorsL.hidden() && tramDoorsR.hidden() && tramRev.hidden() && tramPanto.hidden());
   assert(!gearUp.hidden() && !gearDn.hidden() && !clutch.hidden() && !handbrake.hidden());
   auto cs = shownControls(1280, 720);
   for (const char* cls : {"steer", "gas", "brk", "ind-l", "ind-r", "gear-up", "gear-dn", "hb", "more-btn"}) assert(hasControl(cs, cls));
@@ -149,8 +153,9 @@ int main() {
   assert(lampBelt.hidden() && rpm.hidden() && !lampBrake.hidden());
   assert(belt.hidden() && starter.hidden() && engineOff.hidden() && ignition.hidden() && lights.hidden() && highBeam.hidden() && flasher.hidden() && hazard.hidden() && reset.hidden());
   assert(gearUp.hidden() && gearDn.hidden() && clutch.hidden());
-  // … what a tram has stays: its controller on the pedals, the emergency brake, the bell, the wipers, the views, the map
+  // … what a tram has stays: its controller on the pedals, the emergency brake, the bell, the wipers, the views, the map, and rail controls
   assert(!gas.hidden() && !handbrake.hidden() && !horn.hidden() && !wipers.hidden() && !camera.hidden() && !map.hidden());
+  assert(!tramDoors.hidden() && !tramDoorsL.hidden() && !tramDoorsR.hidden() && !tramRev.hidden() && !tramPanto.hidden());
   // "Turn around": greyed out while the tram moves (2.1.2: standing, it changes ends – game_map.cpp canTurnAround)
   assert(!turn.hidden() && turn.disabled());
   {
@@ -247,6 +252,40 @@ int main() {
     desk.update(s, 4);
     assert(has(canvasNative::texts(g), "0"));
     assert(tramNotch(0.004, false) == "0" && tramNotch(1, false) == "+100" && tramNotch(-1, false) == "−100" && tramNotch(0.5, true) == "!");
+    assert(tramNotch(0.0, false, true) == "R" && tramNotch(0.5, false, true) == "R+50" && tramNotch(-0.4, false, true) == "R−40" && tramNotch(0.5, true, true) == "!");
+    // 3.1.5: Reverse gear + door side badge + interlock lamp render cleanly on the cab desk.
+    canvasNative::forget(g);
+    TramDeskState revS;
+    revS.speedKmh = 14.0;
+    revS.lever = 0.5;
+    revS.reverseGear = true;
+    revS.doorsOpen = true;
+    revS.doorInterlock = true;
+    revS.doorSide = -1;
+    revS.doorPhase = 2;
+    desk.update(revS, 5);
+    const std::vector<std::string> revTexts = canvasNative::texts(g);
+    assert(has(revTexts, "R+50") && has(revTexts, "L"));
+  }
+  // ---- 3.1.5: curved articulated tram Section A cab pose helper tracks the curve cleanly
+  {
+    std::vector<double> arc;
+    const double R = 40.0;
+    for (int i = 0; i <= 40; i++) {
+      const double th = (static_cast<double>(i) / 40.0) * (M_PI * 0.75);
+      arc.insert(arc.end(), {R * std::sin(th), 100.0, R * (1.0 - std::cos(th))});
+    }
+    RailJson r;
+    r.k = RAIL_TRAM;
+    r.p = std::move(arc);
+    RailTraffic rt({r}, [] { return 0.5; });
+    RailVehicle* v = rt.spawnAt(0, 60.0, 1, 0.0);
+    assert(v);
+    double px = 0, py = 0, pz = 0, pyaw = 0, ppitch = 0;
+    assert(tramFrontSectionPose(*v, false, px, py, pz, pyaw, ppitch));
+    assert(std::hypot(px - v->cars[0].x, pz - v->cars[0].z) < 0.8);
+    assert(tramFrontSectionPose(*v, true, px, py, pz, pyaw, ppitch));
+    assert(std::hypot(px - v->cars[0].x, pz - v->cars[0].z) < 0.8);
   }
   {
     // the cab draws its desk from what the game set (setDesk), whatever the car's state under it says

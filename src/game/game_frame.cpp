@@ -1625,7 +1625,7 @@ void Game::updateVisuals(double dt) {
   if (TramCab* cab = tram ? dynamic_cast<TramCab*>(&model()) : nullptr) {
     cab->setLever(tram->emergency ? -1.2 : tram->lever);
     // (the port's: the desk shows the tram's own instruments – render/tramdesk.h)
-    cab->setDesk(TramDeskState{std::abs(kmh), tram->lever, tram->emergency, tram->wish, tram->doorsOpen, tram->panto, tram->pantoUp, tram->wired(), tram->hybrid()});
+    cab->setDesk(TramDeskState{std::abs(kmh), tram->lever, tram->emergency, tram->wish, tram->doorsOpen, tram->panto, tram->pantoUp, tram->wired(), tram->hybrid(), tram->reverseGear, tram->doorInterlockWarn, tram->v.doorSide, static_cast<int>(tram->doorPhase)});
     cab->syncExperimentalRig(railActors ? railActors->playerRig() : nullptr);
   }
   s.speedKmh = std::abs(kmh);

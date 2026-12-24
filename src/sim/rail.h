@@ -55,6 +55,8 @@
 
 namespace fs {
 
+class Stops;
+
 /** A piece of track, ready for running on. */
 struct RailPath {
   int kind = 0;
@@ -221,6 +223,12 @@ struct RailVehicle {
   double doors = 0;
   /** 3.0.0: which side's doors open (+1 = right side default at normal stops, -1 = left island platform, 0 = both sides) */
   int doorSide = 1;
+  /** 3.1.5: passenger door cycle phase (0 = Closed, 1 = Opening, 2 = Open, 3 = ClosingWarn, 4 = Closing) */
+  int doorPhase = 0;
+  /** 3.1.5: true when moving or primed in reverse gear without changing cabs */
+  bool reversing = false;
+  /** 3.1.5: accumulated wheel rotation angle (rad) for 3D bogie axles */
+  double wheelSpin = 0;
   /** its trip has ended (at the last stop of its timetable): it goes as soon as the player is not close by */
   bool retire = false;
   /** the speed it keeps to so as to be at its next stop on time (m/s, by the timetable – Infinity: none), and when that is worked out again (s) */
@@ -367,6 +375,12 @@ class RailNetwork {
 
   /** Platform door side relative to a vehicle running `path` in `dir` at `mark` (+1 right, -1 left, 0 both). */
   int stopDoorSide(int path, double mark, int dir, double tol = 4.5) const;
+
+  /**
+   * 3.1.5: Cross-checks every rail stop mark against real `Stops` platform geometry and poles
+   * so single-side platforms never open doors on the wrong or both sides.
+   */
+  void attachStopPlatforms(const Stops& stops);
 
   /**
    * The ways on from the end of a piece that is being left in direction
@@ -566,6 +580,13 @@ class RailTraffic {
    */
   bool advance(RailVehicle& v, double move);
 
+  /**
+   * 3.1.5: Move a rail vehicle backward by `move` metres along its recorded trail
+   * and connected rear track pieces (reversing without changing cabs). Returns false
+   * if the track behind terminates at a buffer stop.
+   */
+  bool retreat(RailVehicle& v, double move);
+
   /** Put the cars on the trail behind the front end. */
   void place(RailVehicle& v) const;
 
@@ -589,6 +610,12 @@ class RailTraffic {
    * back by the logic here (2.1.2).
    */
   double clearAhead(const RailVehicle& v, double reach) const;
+
+  /**
+   * 3.1.5: How far the rear end of a vehicle can back up along the track behind it
+   * before touching another rail vehicle or pedestrian (m; Infinity if clear).
+   */
+  double clearBehind(const RailVehicle& v, double reach) const;
 
   /**
    * The vehicle changes ends where it stands (2.1.2 – the player's tram, "Turn around": the port's, 1.7.7 cannot turn a
@@ -653,5 +680,12 @@ class RailTraffic {
  * second – a unit vector and a depth.  (Separating-axis test.)
  */
 bool boxOverlap(double ax, double az, double ayaw, double ahl, double ahw, double bx, double bz, double byaw, double bhl, double bhw, double& nx, double& nz, double& depth);
+
+/**
+ * 3.1.5: Smoothly samples world `(x, y, z)` at `distBehindFront` metres behind the
+ * front end of `v` along its recorded track trail (interpolating cleanly from `0` to
+ * full consist length for articulated 3D tram bogie & bellows kinematics).
+ */
+bool railTrailSample(const RailVehicle& v, double distBehindFront, double& x, double& y, double& z, const RailNetwork* net = nullptr);
 
 }  // namespace fs

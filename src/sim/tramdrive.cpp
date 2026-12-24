@@ -44,39 +44,78 @@ void TramDriver::togglePanto(std::vector<TramEvent>& events) {
 }
 
 bool TramDriver::atUnservedStop() const {
-  if (v.speed > 0.1 || doorsOpen) return false;
+  if (v.speed > 0.1 || doorsBlocking()) return false;
   const std::optional<PathMark> here = findStop();
   return here && !(lastAt_ && lastAt_->path == here->path && lastAt_->mark == here->mark);
+}
+
+bool TramDriver::setReverseGear(bool rev) {
+  if (rev == reverseGear) return true;
+  if (v.speed >= 0.15) return false;
+  reverseGear = rev;
+  v.reversing = rev;
+  lever = 0;
+  return true;
 }
 
 /**
  * Opens or closes passenger doors while stationary (`v.speed <= 0.1 m/s`).
  * Opening at a stop mark (`[-STOP_PAST, +STOP_BEFORE]`) selects platform door
- * side via `RailNetwork::stopDoorSide()` and draws random alighting `[0..5]`
- * and boarding `[0..6]` counts; opening away from a stop logs `"tramStopPlace"`,
- * and closing with remaining passengers logs `"tramDoorsEarly"`.
+ * side via `RailNetwork::stopDoorSide()` unless a manual side (`-1`, `+1`, `0`)
+ * is requested. Pressing during closing warning/closing safely re-opens doors.
  */
-void TramDriver::toggleDoors(std::vector<TramEvent>& events) {
-  if (v.speed > 0.1) return;
+void TramDriver::toggleDoors(std::vector<TramEvent>& events, int requestedSide) {
+  doorSpeedBlocked = false;
+  if (v.speed > 0.1) {
+    doorSpeedBlocked = true;
+    doorInterlockBeepPending = true;
+    return;
+  }
   if (!doorsOpen) {
+    const bool reopening = (doorPhase == TramDoorPhase::ClosingWarn || doorPhase == TramDoorPhase::Closing || v.doors > 0.01);
     doorsOpen = true;
+    doorPhase = v.doors >= 0.999 ? TramDoorPhase::Open : TramDoorPhase::Opening;
+    doorWarnTimer = 0.0;
+    doorOpenChimePending = true;
+    v.doorPhase = static_cast<int>(doorPhase);
     const std::optional<PathMark> here = findStop();
-    v.doorSide = here ? rail.net.stopDoorSide(here->path, here->mark, v.dir) : 1;
-    if (here) {
-      atStop_ = here;
-      lastAt_ = here;
-      if (!servedHere_) {
-        // how many get off and on: a few, sometimes nobody
-        alighting = static_cast<int>(std::floor(random_() * 6));
-        boarding = static_cast<int>(std::floor(random_() * 7));
-        nextPassenger_ = 1.5;
-      }
-    } else events.push_back(TramEvent{"tramStopPlace", "minor", {}});
+    if (requestedSide == -1 || requestedSide == 0 || requestedSide == 1) {
+      v.doorSide = requestedSide;
+    } else if (!reopening) {
+      v.doorSide = here ? rail.net.stopDoorSide(here->path, here->mark, v.dir) : 1;
+    }
+    if (!reopening) {
+      if (here) {
+        atStop_ = here;
+        lastAt_ = here;
+        if (!servedHere_) {
+          // how many get off and on: a few, sometimes nobody
+          alighting = static_cast<int>(std::floor(random_() * 6));
+          boarding = static_cast<int>(std::floor(random_() * 7));
+          nextPassenger_ = 1.5;
+        }
+      } else events.push_back(TramEvent{"tramStopPlace", "minor", {}});
+    }
+    return;
+  }
+  // Manual opposite-side press while doors are already open releases the second side too.
+  if ((requestedSide == -1 && v.doorSide == 1) || (requestedSide == 1 && v.doorSide == -1)) {
+    v.doorSide = 0;
+    doorOpenChimePending = true;
     return;
   }
   if (passengers() > 0) events.push_back(TramEvent{"tramDoorsEarly", "minor", {{"n", static_cast<double>(passengers())}}});
   doorsOpen = false;
   boarding = alighting = 0;
+  if (v.doors > 0.001) {
+    doorPhase = TramDoorPhase::ClosingWarn;
+    doorWarnTimer = DOOR_WARN_TIME;
+    doorCloseBeepPending = true;
+  } else {
+    v.doors = 0.0;
+    doorPhase = TramDoorPhase::Closed;
+  }
+  v.doorPhase = static_cast<int>(doorPhase);
 }
 
 /**
@@ -89,6 +128,10 @@ bool TramDriver::changeEnds() {
   lever = 0;
   emergency = false;
   wish = 0;
+  reverseGear = false;
+  v.reversing = false;
+  doorInterlockWarn = false;
+  doorSpeedBlocked = false;
   // (what was ahead lies behind now: the stop stood at, the one coming, the light passed – all looked at anew)
   atStop_.reset();
   servedHere_ = false;
@@ -165,9 +208,14 @@ void TramDriver::drive(std::vector<TramEvent>& events) {
     if (lever > 0) lever = 0;
     pantoUp = false;
   }
+  if (reverseGear && v.speed < 0.15) setReverseGear(false);
   if (doorsOpen) {
     lever = -0.5;
     if (passengers() == 0) toggleDoors(events);
+    return;
+  }
+  if (doorsBlocking()) {
+    lever = -0.5;
     return;
   }
   if (atUnservedStop()) {
@@ -283,9 +331,41 @@ void TramDriver::step(double dt, std::vector<TramEvent>& events) {
     v.plan.clear();
     if (next) v.plan.push_back(*next);
   }
-  // --- the doors, as the door key has them (they take a moment to open and to shut)
-  const double doors = v.doors;
-  if (doorsOpen ? doors < 1 : doors > 0) v.doors = doorsOpen ? std::min(1.0, doors + dt / DOOR_TIME) : std::max(0.0, doors - dt / DOOR_TIME);
+  // --- 3.1.5: passenger door cycle (Closed -> Opening -> Open -> ClosingWarn -> Closing -> Closed)
+  if (doorsOpen && (doorPhase == TramDoorPhase::Closed || doorPhase == TramDoorPhase::ClosingWarn || doorPhase == TramDoorPhase::Closing)) {
+    doorPhase = v.doors >= 0.999 ? TramDoorPhase::Open : TramDoorPhase::Opening;
+    doorWarnTimer = 0.0;
+  } else if (!doorsOpen && (doorPhase == TramDoorPhase::Opening || doorPhase == TramDoorPhase::Open)) {
+    if (v.doors > 0.001) {
+      doorPhase = TramDoorPhase::ClosingWarn;
+      doorWarnTimer = DOOR_WARN_TIME;
+    } else {
+      v.doors = 0.0;
+      doorPhase = TramDoorPhase::Closed;
+    }
+  }
+  if (doorPhase == TramDoorPhase::Opening) {
+    v.doors = std::min(1.0, v.doors + dt / DOOR_TIME);
+    if (v.doors >= 1.0) doorPhase = TramDoorPhase::Open;
+  } else if (doorPhase == TramDoorPhase::ClosingWarn) {
+    if (v.doors <= 0.001) {
+      v.doors = 0.0;
+      doorPhase = TramDoorPhase::Closed;
+    } else {
+      doorWarnTimer -= dt;
+      if (doorWarnTimer <= 0.0) {
+        doorWarnTimer = 0.0;
+        doorPhase = TramDoorPhase::Closing;
+      }
+    }
+  } else if (doorPhase == TramDoorPhase::Closing) {
+    v.doors = std::max(0.0, v.doors - dt / DOOR_CLOSE_TIME);
+    if (v.doors <= 0.0) {
+      v.doors = 0.0;
+      doorPhase = TramDoorPhase::Closed;
+    }
+  }
+  v.doorPhase = static_cast<int>(doorPhase);
   // --- the pantograph: rising or coming down; where the wire ends it must be down
   const double want = pantoUp ? 1 : 0;
   if (panto != want) panto = want > panto ? std::min(1.0, panto + dt / PANTO_UP_TIME) : std::max(0.0, panto - dt / PANTO_DOWN_TIME);
@@ -300,30 +380,39 @@ void TramDriver::step(double dt, std::vector<TramEvent>& events) {
   // --- forces (a second unit pulls as much as it weighs; a trailer car is only weight)
   const double sp = v.speed;
   const ConsistMass cm = consistMass(*v.consist);
+  if (interlockBeepCd_ > 0.0) interlockBeepCd_ = std::max(0.0, interlockBeepCd_ - dt);
+  const bool doorLocked = doorsBlocking();
+  doorInterlockWarn = doorLocked && lever > 0.05;
+  if (doorInterlockWarn && interlockBeepCd_ <= 0.0) {
+    doorInterlockBeepPending = true;
+    interlockBeepCd_ = 0.9;
+  }
+  const double vmax = reverseGear ? TRAM.vmaxReverse : TRAM.vmax;
   double a = 0;
   if (emergency) a = -TRAM.emergency;
+  else if (doorLocked) a = -TRAM.brake;
   else if (lever > 0.01 && powered()) a = ((lever * cm.driven) / cm.mass) * std::min(TRAM.accel, (TRAM.accel * TRAM.powerFrom) / std::max(sp, 1.0));
   else if (lever < -0.01) a = lever * TRAM.brake;
-  if (sp >= TRAM.vmax && a > 0) a = 0;
-  // the doors are open: the tram is held (as by the door interlock)
-  if (doorsOpen && a > 0) a = 0;
+  if (sp >= vmax && a > 0) a = 0;
   // gradient: from the height of the track under the front and 10 m behind it
   net.sample(v.path, v.s, tmp);
   const double yFront = tmp.y;
   const int back = v.trail.at(std::min(v.trail.count - 1, 20));
   const double slope = (yFront - v.trail.y[static_cast<size_t>(back)]) / 10;
-  a -= 9.81 * std::max(-0.1, std::min(0.1, slope));
+  const double effSlope = reverseGear ? -slope : slope;
+  a -= 9.81 * std::max(-0.1, std::min(0.1, effSlope));
   a -= TRAM.roll + TRAM.air * sp * sp;
   double speed = sp + a * dt;
+  // Haltestellenbremse: while any door is open or closing, hold stationary even on steep grades.
+  if (doorLocked && sp <= 0.05) speed = 0;
   if (speed < 0) speed = 0;
   if (sp == 0 && a <= 0) speed = 0;
   // moving with the doors open (they were opened while rolling, or it rolls away): a fault
   if (doorsOpen && speed > 0.3) events.push_back(TramEvent{"tramDoorsMoving", "fail", {}});
-  // another rail vehicle (or somebody on foot) on the track ahead is solid (2.1.2 – in the original the player's tram
-  // ran through the others): it goes no further than up to it, and stops there – a crash, if it came at speed
+  // another rail vehicle (or somebody on foot) on the track ahead/behind is solid: stop short of it
   double move = speed * dt;
   if (move > 0) {
-    const double gap = rail.clearAhead(v, move + 0.5);
+    const double gap = reverseGear ? rail.clearBehind(v, move + 0.5) : rail.clearAhead(v, move + 0.5);
     if (move > gap - 0.05) {
       move = std::max(0.0, gap - 0.05);
       if (sp > 1) events.push_back(TramEvent{"crash", "fail", {{"speed", jsRound(sp * 3.6)}}});
@@ -331,8 +420,11 @@ void TramDriver::step(double dt, std::vector<TramEvent>& events) {
     }
   }
   v.speed = speed;
+  v.reversing = reverseGear;
   odometer += move;
-  if (!rail.advance(v, move)) v.speed = 0;
+  v.wheelSpin += (reverseGear ? -1.0 : 1.0) * move / 0.33;
+  const bool moved = reverseGear ? rail.retreat(v, move) : rail.advance(v, move);
+  if (!moved) v.speed = 0;
   rail.place(v);
 
   // --- passengers at an open door
@@ -377,7 +469,7 @@ void TramDriver::look(double dt, std::vector<TramEvent>& events) {
   A.signal = -1;
   A.wireEndIn = INF;
   A.goal = INF;
-  A.vehicle = rail.clearAhead(v, 150);
+  A.vehicle = reverseGear ? rail.clearBehind(v, 150) : rail.clearAhead(v, 150);
   const bool wiredHere = rail.wired(v.path);
   int cp = v.path;
   double cs = v.s;
@@ -474,17 +566,19 @@ void TramDriver::look(double dt, std::vector<TramEvent>& events) {
   }
   if (A.signalIn > 40) lastSignalNode_ = -1;
 
-  // --- a stop passed without stopping at it
-  const std::optional<PathMark> here = findStop();
-  const bool known = here && lastAt_ && here->path == lastAt_->path && here->mark == lastAt_->mark;
-  if (here && !pending_ && !known) pending_ = Pending{here->path, here->mark, v.s};
-  if (pending_) {
-    const Pending pd = *pending_;
-    const bool servedNow = atStop_ && atStop_->path == pd.path && atStop_->mark == pd.mark;
-    if (servedNow) pending_.reset();
-    else if (v.path != pd.path || (v.s - pd.mark) * v.dir > STOP_PAST + 4) {
-      events.push_back(TramEvent{"tramStopMissed", "major", {}});
-      pending_.reset();
+  // --- a stop passed without stopping at it (skipped while reversing / shunting)
+  if (!reverseGear) {
+    const std::optional<PathMark> here = findStop();
+    const bool known = here && lastAt_ && here->path == lastAt_->path && here->mark == lastAt_->mark;
+    if (here && !pending_ && !known) pending_ = Pending{here->path, here->mark, v.s};
+    if (pending_) {
+      const Pending pd = *pending_;
+      const bool servedNow = atStop_ && atStop_->path == pd.path && atStop_->mark == pd.mark;
+      if (servedNow) pending_.reset();
+      else if (v.path != pd.path || (v.s - pd.mark) * v.dir > STOP_PAST + 4) {
+        events.push_back(TramEvent{"tramStopMissed", "major", {}});
+        pending_.reset();
+      }
     }
   }
 }

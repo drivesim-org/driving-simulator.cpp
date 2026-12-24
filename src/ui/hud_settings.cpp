@@ -648,6 +648,8 @@ void Hud::showControls(std::function<void()> back) {
            {k({"F1"}), "ctl.help"},
            {k({"F2"}), "ctl.f2"},
            {k({"F3"}), "ctl.f3"},
+           {k({"KeyR"}), "ctl.tramReverse"},
+           {all({k({"BracketLeft"}), word(" / "), k({"BracketRight"})}), "ctl.tramDoorsSide"},
            {k({"F4"}), "ctl.drivetrainToggle"},
            {k({"F6"}), "ctl.drivetrainMode"},
            {k({"F7"}), "ctl.semiAuto"},

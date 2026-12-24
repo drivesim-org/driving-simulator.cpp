@@ -46,6 +46,13 @@ struct DoorPlace {
  */
 std::vector<DoorPlace> carDoors(const CarRole& role);
 
+/**
+ * 3.1.5: Computes the exact world pose `(x, y, z, yaw, pitch)` of the front section's
+ * nominal cab center (`4.7 m` behind the nose) for an articulated 3D GLB tram (`tram_ngt6c` / `tram_n8c`),
+ * keeping the cockpit camera aligned with `Cab_A_Root` even on tight curves.
+ */
+bool tramFrontSectionPose(const RailVehicle& v, bool isN8c, double& x, double& y, double& z, double& yaw, double& pitch);
+
 class RailActors {
  public:
   RailActors();
@@ -84,10 +91,13 @@ class RailActors {
   struct CarDoors {
     GeometryPtr shut;
     GeometryPtr open;
+    GeometryPtr openR;
+    GeometryPtr openL;
     std::array<std::shared_ptr<Mesh>, 4> leaves;
   };
   struct CarParts {
     std::shared_ptr<Mesh> mesh;
+    std::shared_ptr<Mesh> bellows;
     std::shared_ptr<Mesh> arm;
     std::shared_ptr<Mesh> head;
     std::optional<CarDoors> doors;
@@ -121,6 +131,7 @@ class RailActors {
   GeometryPtr displayGeo_;
 
   GeometryPtr carGeometry(const Consist& c, int kind, const CarRole& role, bool coupler, const std::string& mode = "none");
+  GeometryPtr bellowsGeometry(const Consist& c);
   GeometryPtr leafGeometry(const Consist& c, int kind, const CarRole& role, int side, int way);
   MaterialPtr displayMaterial(const std::string& text);
   TexturePtr displayTextureGltf(const std::string& text);

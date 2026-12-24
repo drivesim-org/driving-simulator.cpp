@@ -31,10 +31,15 @@ struct TramDeskState {
   /** under the wire (else the pantograph has nothing to touch), and the regional tram with its own engine */
   bool wired = true;
   bool hybrid = false;
+  /** 3.1.5: reverse shunting gear, active door traction interlock warning, door side (-1/0/+1), and cycle phase (0..4) */
+  bool reverseGear = false;
+  bool doorInterlock = false;
+  int doorSide = 1;
+  int doorPhase = 0;
 };
 
-/** The controller's notch as the HUD's strip shows it in the gear's place (game.ts: "+50", "−30", "0", "!"). */
-std::string tramNotch(double lever, bool emergency);
+/** The controller's notch as the HUD's strip shows it in the gear's place (game.ts: "+50", "−30", "0", "!", or "R"/"R+50" in reverse). */
+std::string tramNotch(double lever, bool emergency, bool reverseGear = false);
 
 class TramDesk {
  public:

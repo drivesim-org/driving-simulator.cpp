@@ -730,6 +730,8 @@ class Hud {
   bool turnableNow = true;
   /** the touch controls a tram has not: the seat belt, ignition, lights, hazard lights, back to the road, the gears */
   std::vector<dom::El> notForRail;
+  /** 3.1.5: rail-only controls inside the ⋯ sheet (doors auto/L/R, reverse gear, pantograph) */
+  std::vector<dom::El> onlyForRail;
   /** "Turn around" in the ⋯ sheet */
   dom::El turnBtn;
   /** the engine speed's bar in the dashboard strip */

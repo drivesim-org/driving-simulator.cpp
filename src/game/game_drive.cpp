@@ -1099,11 +1099,16 @@ void Game::onAction(const std::string& a) {
       tipUntil = time + 4;
     }
     else if (tram) {
-      // the tram's doors
+      // the tram's doors (auto platform side, re-open during close, speed-locked while moving)
       std::vector<TramEvent>& ev = tramEvents;
       ev.clear();
       tram->toggleDoors(ev);
-      audio->click("door");
+      if (tram->doorSpeedBlocked) {
+        tram->doorSpeedBlocked = false;
+        tram->doorInterlockBeepPending = false;
+        audio->click("beep");
+        hud->message(tr("tramDoorStopFirst", settings.lang));
+      }
       noteTram(ev);
     } else getOut();
   }
@@ -1124,6 +1129,16 @@ void Game::onAction(const std::string& a) {
     tram->togglePanto(ev);
     audio->click("tick");
     noteTram(ev);
+  }
+  else if (a == "reverse" && state == "drive" && tram && !walker && !tramAuto) {
+    // 3.1.5: toggle tram reverse / shunting direction (BOStrab 25 km/h max; only while standing)
+    if (tram->toggleReverseGear()) {
+      audio->click("tick");
+      hud->message(tr(tram->reverseGear ? "tramReverseOn" : "tramReverseOff", settings.lang));
+    } else {
+      audio->click("beep");
+      hud->message(tr("tramReverseStopFirst", settings.lang));
+    }
   }
   else if (a == "view" && state == "drive" && walker) {
     // on foot: through one's own eyes ↔ seen from behind  (later: riding, busRide – game.ts:3904)
@@ -1176,6 +1191,19 @@ void Game::onAction(const std::string& a) {
     std::snprintf(msg, sizeof msg, "Slow-Mo: %.2fx", sc);
     hud->message(msg);
   }
+  else if (a == "awdToggle" && state == "drive" && tram && !walker) {
+    // 3.1.5: [ key opens/closes left-side tram doors manually
+    std::vector<TramEvent>& ev = tramEvents;
+    ev.clear();
+    tram->toggleDoors(ev, -1);
+    if (tram->doorSpeedBlocked) {
+      tram->doorSpeedBlocked = false;
+      tram->doorInterlockBeepPending = false;
+      audio->click("beep");
+      hud->message(tr("tramDoorStopFirst", settings.lang));
+    }
+    noteTram(ev);
+  }
   else if (a == "awdToggle" && state == "drive" && vehicle) {
     vehicle->awdActive = !vehicle->awdActive;
     audio->click("tick");
@@ -1185,6 +1213,19 @@ void Game::onAction(const std::string& a) {
     vehicle->diffLock = !vehicle->diffLock;
     audio->click("tick");
     hud->message(vehicle->diffLock ? "Diff-Lock: ENGAGED" : "Diff-Lock: OPEN");
+  }
+  else if (a == "lowRange" && state == "drive" && tram && !walker) {
+    // 3.1.5: ] key opens/closes right-side tram doors manually
+    std::vector<TramEvent>& ev = tramEvents;
+    ev.clear();
+    tram->toggleDoors(ev, +1);
+    if (tram->doorSpeedBlocked) {
+      tram->doorSpeedBlocked = false;
+      tram->doorInterlockBeepPending = false;
+      audio->click("beep");
+      hud->message(tr("tramDoorStopFirst", settings.lang));
+    }
+    noteTram(ev);
   }
   else if (a == "lowRange" && state == "drive" && vehicle) {
     vehicle->lowRange = !vehicle->lowRange;
