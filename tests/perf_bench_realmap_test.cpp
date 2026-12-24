@@ -229,6 +229,8 @@ int main() {
     s.experimentalModelsSet = true;
     s.polyhavenWorld = false;
     s.polyhavenWorldSet = true;
+    s.peLighting = false;
+    s.peLightingSet = true;
     saveSettings(s);
   }
   rndSeed(26);
