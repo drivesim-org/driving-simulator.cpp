@@ -5,6 +5,7 @@
 #include <cmath>
 #include <unordered_set>
 
+#include "audio/audio.h"
 #include "core/geom.h"
 #include "game/clock.h"
 #include "game/nav.h"
