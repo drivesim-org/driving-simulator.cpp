@@ -338,6 +338,16 @@ bool RealWorldNavigator::start(
   lastSpokenPaceStatus_.clear();
   lastPaceAlertSpokenMs_ = 0.0;
   lastPaceAdjustTriggerMs_ = 0.0;
+  hasAnchor_ = false;
+  anchorLat_ = anchorLon_ = anchorTimeMs_ = anchorAccM_ = 0.0;
+  stationary_ = true;
+  lastMovedMs_ = 0.0;
+  hasPendingMove_ = false;
+  hasLastTeleport_ = false;
+  imuLinAccelEma_ = 0.0;
+  imuGyroEma_ = 0.0;
+  lastImuMs_ = -1e12;
+  imuStillSamples_ = 0;
 
   state_ = LiveNavState{};
   state_.active = true;
@@ -401,6 +411,16 @@ bool RealWorldNavigator::startTestSimulation(
   lastSpokenPaceStatus_.clear();
   lastPaceAlertSpokenMs_ = 0.0;
   lastPaceAdjustTriggerMs_ = 0.0;
+  hasAnchor_ = false;
+  anchorLat_ = anchorLon_ = anchorTimeMs_ = anchorAccM_ = 0.0;
+  stationary_ = true;
+  lastMovedMs_ = 0.0;
+  hasPendingMove_ = false;
+  hasLastTeleport_ = false;
+  imuLinAccelEma_ = 0.0;
+  imuGyroEma_ = 0.0;
+  lastImuMs_ = -1e12;
+  imuStillSamples_ = 0;
 
   state_ = LiveNavState{};
   state_.active = true;
@@ -1037,48 +1057,222 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   if (state_.hasFix && cfg_.maxAccuracyM > 0 && c.accuracy > cfg_.maxAccuracyM) return;
 
   const double nowMs = (c.timestampMs > 0) ? c.timestampMs : plat::dateMs();
-
-  // Compute step displacement & derived speed/heading when hardware does not provide them
-  double stepM = 0;
-  double stepDtSec = 0;
-  double stepEleDeltaM = 0;
-  bool hasStepEle = false;
-  bool teleport = false;
   const double maxPlausMs = maxPlausibleSpeedMs(state_.transport);
   double speedMs = c.hasSpeed ? std::clamp(c.speed, 0.0, maxPlausMs) : 0.0;
   double headingDeg = c.hasHeading ? c.heading : state_.headingDeg;
   bool hasHeading = c.hasHeading || state_.hasHeading;
 
-  if (!rec_.points.empty()) {
-    const GpxTrackPoint& prev = rec_.points.back();
-    stepM = haversineM(prev.lat, prev.lon, c.latitude, c.longitude);
-    const double dtSec = (nowMs > prev.timeMs) ? (nowMs - prev.timeMs) * 0.001 : 0.0;
-    stepDtSec = dtSec;
-    teleport = !simulating_ && isGpsTeleport(stepM, dtSec, c.accuracy, state_.transport);
+  double stepM = 0.0;
+  double stepDtSec = 0.0;
+  double stepEleDeltaM = 0.0;
+  bool hasStepEle = false;
+  bool teleport = false;
+  bool movedConfirmed = false;
+  bool reanchoredAfterTeleport = false;
+  double prevAnchorEle = state_.ele;
+  bool prevHasEle = state_.hasEle;
+
+  if (!hasAnchor_) {
+    hasAnchor_ = true;
+    anchorLat_ = c.latitude;
+    anchorLon_ = c.longitude;
+    anchorTimeMs_ = nowMs;
+    anchorAccM_ = std::max(0.0, c.accuracy);
+    stationary_ = !simulating_ && !(c.hasSpeed && c.speed >= 1.2);
+    lastMovedMs_ = nowMs;
+    hasPendingMove_ = false;
+    hasLastTeleport_ = false;
+    movedConfirmed = true;
+  } else if (simulating_) {
+    stepM = haversineM(anchorLat_, anchorLon_, c.latitude, c.longitude);
+    stepDtSec = (nowMs > anchorTimeMs_) ? (nowMs - anchorTimeMs_) * 0.001 : 0.0;
+    if (c.hasAltitude && prevHasEle && std::isfinite(c.altitude) && std::isfinite(prevAnchorEle)) {
+      stepEleDeltaM = c.altitude - prevAnchorEle;
+      hasStepEle = true;
+    }
+    if (!c.hasSpeed && stepDtSec > 0.05 && stepM < 250.0) {
+      speedMs = std::min(stepM / stepDtSec, maxPlausMs);
+    }
+    if (!c.hasHeading && stepM >= 1.5) {
+      headingDeg = bearingDeg(anchorLat_, anchorLon_, c.latitude, c.longitude);
+      hasHeading = true;
+    }
+    if (stepDtSec > 0.05) state_.distanceDoneM += stepM;
+    anchorLat_ = c.latitude;
+    anchorLon_ = c.longitude;
+    anchorTimeMs_ = nowMs;
+    anchorAccM_ = std::max(0.0, c.accuracy);
+    lastMovedMs_ = nowMs;
+    stationary_ = false;
+    movedConfirmed = true;
+  } else {
+    // 3.1.1: Measure every displacement against the last TRUSTED anchor (never a rejected teleport point)
+    // so indoor desk drift, multipath bounces, and teleport-out + snap-back sequences add 0.0 m.
+    const double distFromAnchor = haversineM(anchorLat_, anchorLon_, c.latitude, c.longitude);
+    const double dtFromAnchor = (nowMs > anchorTimeMs_) ? (nowMs - anchorTimeMs_) * 0.001 : 0.0;
+    const double accEff = std::max(3.0, std::max(std::max(0.0, c.accuracy), anchorAccM_));
+    const bool imuStill = (imuStillSamples_ >= 3 && std::abs(nowMs - lastImuMs_) <= 5000.0 &&
+                           imuLinAccelEma_ < 0.30 && imuGyroEma_ < 0.15);
+
+    if (!stationary_ && ((c.hasSpeed && c.speed < 0.4) || (nowMs - lastMovedMs_ >= 4000.0)) &&
+        distFromAnchor < std::max(8.0, 0.9 * accEff)) {
+      stationary_ = true;
+    }
+
+    teleport = isGpsTeleport(distFromAnchor, dtFromAnchor, c.accuracy, state_.transport);
+    if (!teleport && stationary_ && (!c.hasSpeed || c.speed < 0.8)) {
+      // Dead-stop spike: a stationary device with ~0 Doppler speed cannot instantly jump > 18 m at > 15 m/s
+      if (distFromAnchor > 18.0 && (dtFromAnchor <= 0.05 || (distFromAnchor / dtFromAnchor) > std::min(maxPlausMs, 15.0))) {
+        teleport = true;
+      } else if (imuStill && distFromAnchor > 22.0 && dtFromAnchor < 8.0) {
+        teleport = true;
+      }
+    }
+
     if (teleport) {
-      state_.teleportsIgnored++;
-      if (!c.hasSpeed) speedMs = 0.0;
+      // Check if this fix confirms genuine relocation near the previous teleport (e.g. tunnel exit)
+      // rather than a single-tick glitch that snaps back to the stationary anchor.
+      bool relocationConfirmed = false;
+      if (hasLastTeleport_) {
+        const double fromTpM = haversineM(lastTpLat_, lastTpLon_, c.latitude, c.longitude);
+        const double fromTpDt = (nowMs > lastTpTimeMs_) ? (nowMs - lastTpTimeMs_) * 0.001 : 0.0;
+        const double subSpeed = (fromTpDt > 0.05) ? (fromTpM / fromTpDt) : 1e9;
+        const bool dopplerMoving = c.hasSpeed && c.speed >= 1.0;
+        const bool impliedMoving = !c.hasSpeed && !imuStill && subSpeed >= 0.8 && subSpeed <= std::min(maxPlausMs, 25.0);
+        if (fromTpDt >= 0.5 && fromTpM >= 3.0 && !isGpsTeleport(fromTpM, fromTpDt, c.accuracy, state_.transport) &&
+            (dopplerMoving || impliedMoving)) {
+          relocationConfirmed = true;
+          reanchoredAfterTeleport = true;
+          teleport = false;
+          stepM = fromTpM;
+          stepDtSec = fromTpDt;
+          if (!c.hasSpeed) speedMs = std::min(subSpeed, maxPlausMs);
+          if (!c.hasHeading && fromTpM >= 1.5) {
+            headingDeg = bearingDeg(lastTpLat_, lastTpLon_, c.latitude, c.longitude);
+            hasHeading = true;
+          }
+          state_.distanceDoneM += stepM;
+          anchorLat_ = c.latitude;
+          anchorLon_ = c.longitude;
+          anchorTimeMs_ = nowMs;
+          anchorAccM_ = std::max(0.0, c.accuracy);
+          lastMovedMs_ = nowMs;
+          stationary_ = false;
+          movedConfirmed = true;
+          hasLastTeleport_ = false;
+          hasPendingMove_ = false;
+        }
+      }
+      if (!relocationConfirmed) {
+        state_.teleportsIgnored++;
+        hasLastTeleport_ = true;
+        lastTpLat_ = c.latitude;
+        lastTpLon_ = c.longitude;
+        lastTpTimeMs_ = nowMs;
+        lastTpAccM_ = std::max(0.0, c.accuracy);
+        hasPendingMove_ = false;
+        speedMs = 0.0;
+      }
     } else {
-      if (c.hasAltitude && prev.hasEle && std::isfinite(c.altitude) && std::isfinite(prev.ele)) {
-        stepEleDeltaM = c.altitude - prev.ele;
-        hasStepEle = true;
+      hasLastTeleport_ = false;
+      if (stationary_) {
+        double deadbandM = std::max(14.0, 1.6 * accEff);
+        if (c.hasSpeed && c.speed >= 1.2) {
+          deadbandM = std::max(5.0, 0.75 * accEff);
+        } else if (c.hasSpeed && c.speed < 0.6) {
+          deadbandM = std::max(25.0, 2.5 * accEff);
+        } else if (imuStill) {
+          deadbandM = std::max(28.0, 2.5 * accEff);
+        }
+
+        if (distFromAnchor < deadbandM) {
+          // Pure stationary GPS jitter within accuracy/deadband envelope: 0 m added, anchor stays locked.
+          hasPendingMove_ = false;
+          speedMs = (c.hasSpeed && c.speed < 0.6) ? c.speed : 0.0;
+        } else if (c.hasSpeed && c.speed >= 1.2 && dtFromAnchor > 0.05) {
+          // Hardware Doppler confirms real departure from stationary state.
+          stationary_ = false;
+          hasPendingMove_ = false;
+          movedConfirmed = true;
+          stepM = distFromAnchor;
+          stepDtSec = dtFromAnchor;
+        } else {
+          // No Doppler confirmation: require a second consistent fix moving further in the same direction
+          // before breaking stationary (eliminates slow indoor cloud drift & out-and-back bounces).
+          const double curBearing = bearingDeg(anchorLat_, anchorLon_, c.latitude, c.longitude);
+          if (!hasPendingMove_) {
+            hasPendingMove_ = true;
+            pendingLat_ = c.latitude;
+            pendingLon_ = c.longitude;
+            pendingTimeMs_ = nowMs;
+            pendingAccM_ = accEff;
+            pendingBearingDeg_ = curBearing;
+            speedMs = 0.0;
+          } else {
+            const double prevDist = haversineM(anchorLat_, anchorLon_, pendingLat_, pendingLon_);
+            const double fromPendM = haversineM(pendingLat_, pendingLon_, c.latitude, c.longitude);
+            const double fromPendDt = (nowMs > pendingTimeMs_) ? (nowMs - pendingTimeMs_) * 0.001 : 0.0;
+            const double pendToCurBearing = (fromPendM >= 1.0) ? bearingDeg(pendingLat_, pendingLon_, c.latitude, c.longitude) : curBearing;
+            const double angDiff = std::abs(wrapDeg180(pendToCurBearing - pendingBearingDeg_));
+            const bool progressAway = (distFromAnchor >= prevDist + 3.0) && (fromPendM >= 3.0) && (angDiff <= 75.0) &&
+                                      (fromPendDt > 0.05) && ((fromPendM / fromPendDt) <= std::min(maxPlausMs, 22.0));
+            if (progressAway && dtFromAnchor > 0.05) {
+              stationary_ = false;
+              hasPendingMove_ = false;
+              movedConfirmed = true;
+              stepM = distFromAnchor;
+              stepDtSec = dtFromAnchor;
+            } else {
+              // Oscillating or drifting sideways around anchor: remain stationary, 0 m added.
+              pendingLat_ = c.latitude;
+              pendingLon_ = c.longitude;
+              pendingTimeMs_ = nowMs;
+              pendingAccM_ = accEff;
+              pendingBearingDeg_ = curBearing;
+              speedMs = 0.0;
+            }
+          }
+        }
+      } else {
+        // Already moving: filter sub-noise micro-jitter and stopped traffic-light wander.
+        const double moveThreshM = (c.hasSpeed && c.speed >= 0.8) ? 1.5 : std::max(2.5, std::min(12.0, accEff * 0.45));
+        if (c.hasSpeed && c.speed < 0.35 && distFromAnchor < std::max(12.0, 1.5 * accEff)) {
+          speedMs = c.speed;
+        } else if (distFromAnchor >= moveThreshM && dtFromAnchor > 0.05) {
+          movedConfirmed = true;
+          stepM = distFromAnchor;
+          stepDtSec = dtFromAnchor;
+        } else if (!c.hasSpeed) {
+          speedMs = 0.0;
+        }
       }
-      if (!c.hasSpeed && dtSec > 0.05 && stepM < 250.0) {
-        speedMs = std::min(stepM / dtSec, maxPlausMs);
-      }
-      if (!c.hasHeading && stepM >= 1.5) {
-        headingDeg = bearingDeg(prev.lat, prev.lon, c.latitude, c.longitude);
-        hasHeading = true;
-      }
-      // Respect minimum displacement filter for logging (still update live position)
-      if (cfg_.minDistanceM > 0 && stepM < cfg_.minDistanceM &&
-          (nowMs - lastFixMs_) < std::max(1000.0, static_cast<double>(cfg_.pollIntervalMs))) {
-        state_.accuracyM = c.accuracy;
-        state_.errorCode = 0;
-        return;
-      }
-      if (dtSec > 0.05) {
-        state_.distanceDoneM += stepM;
+
+      if (movedConfirmed) {
+        if (c.hasAltitude && prevHasEle && std::isfinite(c.altitude) && std::isfinite(prevAnchorEle)) {
+          stepEleDeltaM = c.altitude - prevAnchorEle;
+          hasStepEle = true;
+        }
+        if (!c.hasSpeed && stepDtSec > 0.05 && stepM < 250.0) {
+          speedMs = std::min(stepM / stepDtSec, maxPlausMs);
+        }
+        if (!c.hasHeading && stepM >= 1.5) {
+          headingDeg = bearingDeg(anchorLat_, anchorLon_, c.latitude, c.longitude);
+          hasHeading = true;
+        }
+        if (cfg_.minDistanceM > 0 && stepM < cfg_.minDistanceM &&
+            (nowMs - lastFixMs_) < std::max(1000.0, static_cast<double>(cfg_.pollIntervalMs))) {
+          state_.accuracyM = c.accuracy;
+          state_.errorCode = 0;
+          return;
+        }
+        if (stepDtSec > 0.05) {
+          state_.distanceDoneM += stepM;
+        }
+        anchorLat_ = c.latitude;
+        anchorLon_ = c.longitude;
+        anchorTimeMs_ = nowMs;
+        anchorAccM_ = std::max(0.0, c.accuracy);
+        lastMovedMs_ = nowMs;
       }
     }
   }
@@ -1086,15 +1280,21 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   lastFixMs_ = nowMs;
   state_.hasFix = true;
   state_.errorCode = 0;
-  state_.lat = c.latitude;
-  state_.lon = c.longitude;
-  state_.ele = c.altitude;
-  state_.hasEle = c.hasAltitude;
+  // When suppressed as a stationary jitter or teleport spike, keep displayed live coordinates
+  // anchored on the trusted position so the blue dot does not leap across the map.
+  const double dispLat = (movedConfirmed || simulating_) ? c.latitude : anchorLat_;
+  const double dispLon = (movedConfirmed || simulating_) ? c.longitude : anchorLon_;
+  state_.lat = dispLat;
+  state_.lon = dispLon;
+  if (movedConfirmed || simulating_) {
+    state_.ele = c.altitude;
+    state_.hasEle = c.hasAltitude;
+  }
   state_.accuracyM = c.accuracy;
   state_.speedMs = speedMs;
   state_.speedKmh = speedMs * 3.6;
   if (cfg_.autoPause) {
-    if (state_.speedKmh >= std::max(0.5, cfg_.autoPauseSpeedKmh) || (!teleport && stepM >= 3.0)) {
+    if (!teleport && movedConfirmed && !stationary_ && state_.speedKmh >= std::max(0.5, cfg_.autoPauseSpeedKmh)) {
       lowSpeedSec_ = 0.0;
       state_.autoPaused = false;
     }
@@ -1103,14 +1303,14 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
   }
   state_.headingDeg = headingDeg;
   state_.hasHeading = hasHeading;
-  if (!teleport && speedMs > rec_.maxSpeedMs && speedMs <= maxPlausMs) rec_.maxSpeedMs = speedMs;
+  if (!teleport && movedConfirmed && speedMs > rec_.maxSpeedMs && speedMs <= maxPlausMs) rec_.maxSpeedMs = speedMs;
 
   if (cb_.worldFromLatLon) {
-    const auto [wx, wz] = cb_.worldFromLatLon(c.latitude, c.longitude);
+    const auto [wx, wz] = cb_.worldFromLatLon(dispLat, dispLon);
     state_.x = wx;
     state_.z = wz;
     const double qnan = std::numeric_limits<double>::quiet_NaN();
-    if (teleport) {
+    if (teleport || reanchoredAfterTeleport) {
       // Break every recorded trail with NaN so GPS teleports never draw or credit straight jumps
       if (!worldLine_.empty() && std::isfinite(worldLine_.back())) {
         worldLine_.push_back(qnan);
@@ -1125,58 +1325,62 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
         uncountedWorldLine_.push_back(qnan);
       }
     }
-    if (worldLine_.size() < 2 || !std::isfinite(worldLine_.back()) ||
-        std::hypot(wx - worldLine_[worldLine_.size() - 2], wz - worldLine_.back()) >= 0.5) {
-      worldLine_.push_back(wx);
-      worldLine_.push_back(wz);
-    }
-    std::vector<double>& bucket = (!teleport && state_.countingUnique) ? countedWorldLine_ : uncountedWorldLine_;
-    const bool needAdd = bucket.size() < 2 || !std::isfinite(bucket.back()) ||
-                         std::hypot(wx - bucket[bucket.size() - 2], wz - bucket.back()) >= 0.5;
-    if (needAdd) {
-      bucket.push_back(wx);
-      bucket.push_back(wz);
+    if (!teleport && movedConfirmed) {
+      if (worldLine_.size() < 2 || !std::isfinite(worldLine_.back()) ||
+          std::hypot(wx - worldLine_[worldLine_.size() - 2], wz - worldLine_.back()) >= 0.5) {
+        worldLine_.push_back(wx);
+        worldLine_.push_back(wz);
+      }
+      std::vector<double>& bucket = state_.countingUnique ? countedWorldLine_ : uncountedWorldLine_;
+      const bool needAdd = bucket.size() < 2 || !std::isfinite(bucket.back()) ||
+                           std::hypot(wx - bucket[bucket.size() - 2], wz - bucket.back()) >= 0.5;
+      if (needAdd) {
+        bucket.push_back(wx);
+        bucket.push_back(wz);
+      }
     }
   }
 
-  // Append GPX track point with latest 3D attitude + accel/gyro snapshot
-  GpxTrackPoint pt;
-  pt.counted = !teleport && state_.countingUnique;
-  pt.teleport = teleport;
-  pt.lat = c.latitude;
-  pt.lon = c.longitude;
-  pt.ele = c.altitude;
-  pt.hasEle = c.hasAltitude;
-  pt.timeMs = nowMs;
-  pt.accuracy = c.accuracy;
-  pt.speedMs = speedMs;
-  pt.hasSpeed = true;
-  pt.headingDeg = headingDeg;
-  pt.hasHeading = hasHeading;
-  if (hasLatestImu_) {
-    pt.hasImu = true;
-    pt.ax = latestImu_.ax;
-    pt.ay = latestImu_.ay;
-    pt.az = latestImu_.az;
-    pt.lax = latestImu_.lax;
-    pt.lay = latestImu_.lay;
-    pt.laz = latestImu_.laz;
-    pt.gx = latestImu_.gx;
-    pt.gy = latestImu_.gy;
-    pt.gz = latestImu_.gz;
-    pt.pitchDeg = latestImu_.pitchDeg;
-    pt.rollDeg = latestImu_.rollDeg;
-    pt.yawDeg = latestImu_.yawDeg;
-    pt.qx = latestImu_.qx;
-    pt.qy = latestImu_.qy;
-    pt.qz = latestImu_.qz;
-    pt.qw = latestImu_.qw;
+  // Append GPX track point (only when genuine movement occurred, initial fix arrived, or diagnostic teleport logged)
+  if (movedConfirmed || teleport || rec_.points.empty()) {
+    GpxTrackPoint pt;
+    pt.counted = !teleport && movedConfirmed && state_.countingUnique;
+    pt.teleport = teleport;
+    pt.lat = c.latitude;
+    pt.lon = c.longitude;
+    pt.ele = c.altitude;
+    pt.hasEle = c.hasAltitude;
+    pt.timeMs = nowMs;
+    pt.accuracy = c.accuracy;
+    pt.speedMs = speedMs;
+    pt.hasSpeed = true;
+    pt.headingDeg = headingDeg;
+    pt.hasHeading = hasHeading;
+    if (hasLatestImu_) {
+      pt.hasImu = true;
+      pt.ax = latestImu_.ax;
+      pt.ay = latestImu_.ay;
+      pt.az = latestImu_.az;
+      pt.lax = latestImu_.lax;
+      pt.lay = latestImu_.lay;
+      pt.laz = latestImu_.laz;
+      pt.gx = latestImu_.gx;
+      pt.gy = latestImu_.gy;
+      pt.gz = latestImu_.gz;
+      pt.pitchDeg = latestImu_.pitchDeg;
+      pt.rollDeg = latestImu_.rollDeg;
+      pt.yawDeg = latestImu_.yawDeg;
+      pt.qx = latestImu_.qx;
+      pt.qy = latestImu_.qy;
+      pt.qz = latestImu_.qz;
+      pt.qw = latestImu_.qw;
+    }
+    rec_.points.push_back(pt);
+    state_.gpsPointsLogged = static_cast<int>(rec_.points.size());
   }
-  rec_.points.push_back(pt);
-  state_.gpsPointsLogged = static_cast<int>(rec_.points.size());
 
   updateGuidance();
-  if (!teleport && stepM >= 2.0 && stepDtSec >= 0.25 && !state_.autoPaused) {
+  if (!teleport && movedConfirmed && stepM >= 2.0 && stepDtSec >= 0.25 && !state_.autoPaused) {
     double obsGrade = 0.0;
     int obsBucket = 1;
     if (!state_.offRoute && lastRouteSeg_ < routeProfile_.size()) {
@@ -1222,6 +1426,32 @@ void RealWorldNavigator::onImuSample(const plat::ImuSample& s) {
     state_.gx = s.gx;
     state_.gy = s.gy;
     state_.gz = s.gz;
+  }
+
+  // 3.1.1: Track device stillness EMA for stationary GPS drift cross-checking.
+  double linMag = 0.0;
+  bool hasLin = false;
+  if (s.hasLinearAccel) {
+    linMag = std::sqrt(s.lax * s.lax + s.lay * s.lay + s.laz * s.laz);
+    hasLin = true;
+  } else if (s.hasAccel) {
+    const double aMag = std::sqrt(s.ax * s.ax + s.ay * s.ay + s.az * s.az);
+    linMag = std::abs(aMag - 9.80665);
+    hasLin = true;
+  }
+  if (hasLin && std::isfinite(linMag)) {
+    imuLinAccelEma_ = (imuStillSamples_ == 0) ? linMag : (imuLinAccelEma_ * 0.85 + linMag * 0.15);
+  }
+  if (s.hasGyro) {
+    const double gMag = std::sqrt(s.gx * s.gx + s.gy * s.gy + s.gz * s.gz);
+    if (std::isfinite(gMag)) {
+      imuGyroEma_ = (imuStillSamples_ == 0) ? gMag : (imuGyroEma_ * 0.85 + gMag * 0.15);
+    }
+  }
+  if (hasLin || s.hasGyro) {
+    lastImuMs_ = (s.tMs > 0.0) ? s.tMs : plat::dateMs();
+    if (imuLinAccelEma_ < 0.35 && imuGyroEma_ < 0.18) imuStillSamples_ = std::min(1000, imuStillSamples_ + 1);
+    else imuStillSamples_ = 0;
   }
 
   rec_.totalImuSamples++;

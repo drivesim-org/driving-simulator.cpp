@@ -469,6 +469,89 @@ int main() {
       check(!snav.state().active && !snav.state().simulating, "stopping simulated test route clears simulating flag cleanly");
     }
 
+    // 2f. 3.1.1: Phone sitting motionless on a desk — indoor GPS multipath drift & jump-out/snap-back teleports
+    // MUST accumulate 0.0 m distance, stay auto-paused, and never credit phantom street segments.
+    {
+      GpsTrackerConfig dcfg;
+      dcfg.voiceGuidance = false;
+      dcfg.maxAccuracyM = 60.0;
+      dcfg.autoPause = true;
+      dcfg.autoPauseSpeedKmh = 2.0;
+      dcfg.countForUnique = true;
+      RealWorldNavigator dnav;
+      LiveNavCallbacks dcbs;
+      dcbs.worldFromLatLon = worldFromLL;
+      dnav.start(dcfg, {}, "car", "Desk Stationary Test", "", -1, std::move(dcbs));
+
+      const double t0 = 1766600000000.0;
+      // Emit calm desk IMU samples (phone resting flat on table)
+      for (int i = 0; i < 6; ++i) {
+        plat::ImuSample s;
+        s.tMs = t0 + i * 50.0;
+        s.hasAccel = true;
+        s.ax = 0.02;
+        s.ay = -0.01;
+        s.az = 9.81;
+        s.hasLinearAccel = true;
+        s.lax = 0.01;
+        s.lay = 0.01;
+        s.laz = 0.01;
+        s.hasGyro = true;
+        s.gx = 0.0;
+        s.gy = 0.0;
+        s.gz = 0.0;
+        plat::native::emitImu(s);
+      }
+
+      auto emitRaw = [&](double wx, double wz, double tMs, double accM, bool hasSpd, double spdMs) {
+        plat::GeoCoords c;
+        c.latitude = 51.2500 - wz / 111320.0;
+        c.longitude = 9.4000 + wx / 69600.0;
+        c.accuracy = accM;
+        c.hasSpeed = hasSpd;
+        c.speed = spdMs;
+        c.timestampMs = tMs;
+        plat::native::emitWatchPosition(c);
+      };
+
+      // Initial desk lock at origin
+      emitRaw(0.0, 0.0, t0, 14.0, false, 0.0);
+      // 30 seconds of indoor multipath jitter (4..22 m wander, both with missing speed and 0.1 m/s Doppler)
+      const double jitter[10][2] = {
+          {8.0, 4.0}, {-11.0, 6.0}, {15.0, -9.0}, {-6.0, -14.0}, {19.0, 8.0},
+          {-16.0, 12.0}, {10.0, -18.0}, {-12.0, 5.0}, {4.0, 9.0}, {-3.0, -4.0},
+      };
+      for (int i = 0; i < 10; ++i) {
+        emitRaw(jitter[i][0], jitter[i][1], t0 + (i + 1) * 1000.0, 15.0 + (i % 4) * 5.0, (i % 2) == 0, 0.15);
+        dnav.step(1.0);
+      }
+      // Sudden 65 m indoor spike in 1 s followed 3 s later by snap-back to desk!
+      emitRaw(65.0, 10.0, t0 + 11000.0, 20.0, false, 0.0);
+      dnav.step(1.0);
+      emitRaw(2.0, -1.0, t0 + 14000.0, 12.0, true, 0.0);
+      dnav.step(3.0);
+      // Sudden 380 m cell-tower jump in 2 s followed 4 s later by snap-back to desk!
+      emitRaw(-380.0, 40.0, t0 + 16000.0, 35.0, false, 0.0);
+      dnav.step(2.0);
+      emitRaw(-1.0, 2.0, t0 + 20000.0, 12.0, false, 0.0);
+      dnav.step(4.0);
+
+      check(dnav.state().distanceDoneM < 0.01,
+            "3.1.1 phone sitting on desk accumulates 0.0 m across indoor drift and teleport-return spikes (got " +
+                std::to_string(dnav.state().distanceDoneM) + " m)");
+      check(dnav.state().teleportsIgnored >= 2, "3.1.1 desk teleport spikes are rejected and counted in teleportsIgnored");
+      check(dnav.state().autoPaused, "3.1.1 desk jitter never falsely unpauses auto-pause");
+      check(dnav.countedWorldLine().size() <= 2,
+            "3.1.1 desk jitter and teleports add zero phantom movement segments to countedWorldLine");
+
+      // Now genuinely start driving north at 10 m/s -> distance must start accumulating accurately!
+      emitRaw(0.0, -25.0, t0 + 24000.0, 5.0, true, 10.0);
+      emitRaw(0.0, -65.0, t0 + 28000.0, 5.0, true, 10.0);
+      check(dnav.state().distanceDoneM > 55.0 && dnav.state().distanceDoneM < 75.0 && !dnav.state().autoPaused,
+            "3.1.1 genuine departure after desk stillness accumulates accurate distance and resumes moving state");
+      dnav.stop(false);
+    }
+
     plat::native::clearGeolocation();
     plat::native::setImuAvailable(false);
   }

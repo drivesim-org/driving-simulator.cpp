@@ -452,25 +452,45 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
   };
   if (v.scale <= 0 || v.width <= 0 || v.height <= 0) return {};
   cache.beginFrame();
-  // the view in the world frame, and in UTM metres (expanded when rotated / tilted in 2.5D navigator mode)
+  // the view in the world frame, and in UTM metres (exact 4-corner inverse projection when rotated or pitched in 2.5D)
   const double ay = v.height * std::clamp(v.anchorYRatio, 0.25, 0.85);
-  const bool tilted = (std::abs(v.rotRad) > 1e-4) || (std::abs(v.anchorYRatio - 0.5) > 1e-4);
-  const double halfW = tilted ? (std::hypot(v.width, v.height) * 0.64) : (v.width * 0.5);
-  const double halfH = tilted ? (std::hypot(v.width, v.height) * 0.64) : (v.height * 0.5);
-  const double minX = v.cx - halfW / v.scale, maxX = v.cx + halfW / v.scale;
-  const double minZ = v.cz - halfH / v.scale, maxZ = v.cz + halfH / v.scale;
-  const double e0 = minX + v.originE, e1 = maxX + v.originE;
-  const double n0 = v.originN - maxZ, n1 = v.originN - minZ;
+  const double pyScale = std::clamp(v.pitchScaleY, 0.45, 1.0);
+  const bool tilted = (std::abs(v.rotRad) > 1e-4) || (std::abs(v.anchorYRatio - 0.5) > 1e-4) || (pyScale < 0.9999);
   const double cosR = std::cos(-v.rotRad);
   const double sinR = std::sin(-v.rotRad);
-  // screen (CSS pixels) of a UTM point (unrotated for orthophoto canvas transform, rotated for Sentinel affine map)
+  const double cosInv = std::cos(v.rotRad);
+  const double sinInv = std::sin(v.rotRad);
+  double minX = 1e30, maxX = -1e30, minZ = 1e30, maxZ = -1e30;
+  if (tilted) {
+    const double corners[4][2] = {{0.0, 0.0}, {v.width, 0.0}, {0.0, v.height}, {v.width, v.height}};
+    for (const auto& c : corners) {
+      const double rx = c[0] - v.width * 0.5;
+      const double ry = (c[1] - ay) / pyScale;
+      const double wx = v.cx + (rx * cosInv - ry * sinInv) / v.scale;
+      const double wz = v.cz + (rx * sinInv + ry * cosInv) / v.scale;
+      minX = std::min(minX, wx);
+      maxX = std::max(maxX, wx);
+      minZ = std::min(minZ, wz);
+      maxZ = std::max(maxZ, wz);
+    }
+  } else {
+    minX = v.cx - v.width * 0.5 / v.scale;
+    maxX = v.cx + v.width * 0.5 / v.scale;
+    minZ = v.cz - v.height * 0.5 / v.scale;
+    maxZ = v.cz + v.height * 0.5 / v.scale;
+  }
+  const double e0 = minX + v.originE, e1 = maxX + v.originE;
+  const double n0 = v.originN - maxZ, n1 = v.originN - minZ;
+  // screen (CSS pixels) of a UTM point (unrotated for orthophoto canvas transform, rotated+pitched for Sentinel affine map)
   const auto sx = [&](double e) { return v.width / 2 + (e - v.originE - v.cx) * v.scale; };
   const auto sy = [&](double n) { return v.height / 2 + (v.originN - n - v.cz) * v.scale; };
   const auto screenPt = [&](double e, double n) -> std::array<double, 2> {
     const double dx = (e - v.originE - v.cx) * v.scale;
     const double dz = (v.originN - n - v.cz) * v.scale;
     if (!tilted) return {v.width * 0.5 + dx, v.height * 0.5 + dz};
-    return {v.width * 0.5 + dx * cosR - dz * sinR, ay + dx * sinR + dz * cosR};
+    const double rx = (std::abs(v.rotRad) > 1e-4) ? (dx * cosR - dz * sinR) : dx;
+    const double ry = (std::abs(v.rotRad) > 1e-4) ? (dx * sinR + dz * cosR) : dz;
+    return {v.width * 0.5 + rx, ay + ry * pyScale};
   };
   g.save();
   if (v.fastInteractive) g.imageSmoothingEnabled(false);
@@ -589,6 +609,7 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
   g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
   if (tilted) {
     g.translate(v.width * 0.5, ay);
+    if (pyScale < 0.9999) g.scale(1.0, pyScale);
     if (std::abs(v.rotRad) > 1e-4) g.rotate(-v.rotRad);
     g.translate(-v.width * 0.5, -v.height * 0.5);
   }

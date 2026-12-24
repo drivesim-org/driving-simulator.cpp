@@ -20,7 +20,7 @@ void BigMap::drawAerialLayer(const Ctx2D& g, double W, double H, double dpr, boo
   AerialView v;
   v.cx = cx;
   v.cz = cz;
-  v.scale = scale;
+  v.scale = activeEffScale();
   v.width = W;
   v.height = H;
   v.dpr = dpr;
@@ -28,6 +28,7 @@ void BigMap::drawAerialLayer(const Ctx2D& g, double W, double H, double dpr, boo
   v.originN = m.originN;
   v.rotRad = activeMapRotationRad();
   v.anchorYRatio = activeAnchorYRatio();
+  v.pitchScaleY = activePitchScaleY();
   v.fastInteractive = fastInteractive;
   const std::vector<std::string> credits = drawAerial(g, *photos, v);
   aerialCredit.clear();

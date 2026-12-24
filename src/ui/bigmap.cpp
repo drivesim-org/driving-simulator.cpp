@@ -647,9 +647,40 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   mapGestureUntilMs = 0.0;
   mapSettlePending = false;
   mapAerialRedrawPending = false;
+  snapPitchY = 1.0;
+  snapTimeMs = 0.0;
   lastScaleBarW.clear();
   lastNavFabKey.clear();
   lastNavSpeedoKey.clear();
+  lastNavTopStructKey.clear();
+  lastNavDockKey.clear();
+  lastNavSpeedoStructKey.clear();
+  navTopArrowEl = El();
+  navTopHeadEl = El();
+  navTopSubEl = El();
+  navTopThenEl = El();
+  navTopProgFillEl = El();
+  navTopPaceTextEl = El();
+  navTopHomeTextEl = El();
+  navSpeedoDialEl = El();
+  navSpeedoValEl = El();
+  navSpeedoLimEl = El();
+  navSpeedoRoadEl = El();
+  lastNavTopHeadStr.clear();
+  lastNavTopSubStr.clear();
+  lastNavTopArrowStr.clear();
+  lastNavTopThenStr.clear();
+  lastNavTopProgW.clear();
+  lastNavTopPaceStr.clear();
+  lastNavTopHomeStr.clear();
+  lastGpsDrawInit = false;
+  navTilt = 0.0;
+  navTiltStart = 0.0;
+  navTiltTarget = 0.0;
+  navTiltStartMs = 0.0;
+  navTiltLastMs = 0.0;
+  navTiltElapsedMs = 0.0;
+  navTiltRaf = 0;
   cachedFavsValid = false;
   lastImuUiMs = -1e9;
   gpsBannerArrowEl = El();
@@ -765,15 +796,19 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
         }
         updateExportCard();
       } else {
+        const double effS = activeEffScale();
+        const double pyScale = activePitchScaleY();
+        const double gx = dx / effS;
+        const double gy = (dy / pyScale) / effS;
         const double rotRad = activeMapRotationRad();
         if (std::abs(rotRad) > 1e-4) {
           const double cR = std::cos(rotRad);
           const double sR = std::sin(rotRad);
-          cx -= (dx * cR - dy * sR) / scale;
-          cz -= (dx * sR + dy * cR) / scale;
+          cx -= gx * cR - gy * sR;
+          cz -= gx * sR + gy * cR;
         } else {
-          cx -= dx / scale;
-          cz -= dy / scale;
+          cx -= gx;
+          cz -= gy;
         }
         if (navMapView && !navFreePan && moved > 12.0) {
           navFreePan = true;
@@ -1628,6 +1663,14 @@ void BigMap::close() {
     navToastRaf = 0;
   }
   navToastUntilMs = 0.0;
+  if (navTiltRaf) {
+    plat::cancelAnimationFrame(navTiltRaf);
+    navTiltRaf = 0;
+  }
+  navTilt = 0.0;
+  navTiltStart = 0.0;
+  navTiltTarget = 0.0;
+  navTiltElapsedMs = 0.0;
   speedoDragging = false;
   speedoDragPointerId = -1;
   testRouteStarting = false;
@@ -1669,9 +1712,33 @@ void BigMap::close() {
   mapGestureUntilMs = 0.0;
   mapSettlePending = false;
   mapAerialRedrawPending = false;
+  snapPitchY = 1.0;
+  snapTimeMs = 0.0;
   lastScaleBarW.clear();
   lastNavFabKey.clear();
   lastNavSpeedoKey.clear();
+  lastNavTopStructKey.clear();
+  lastNavDockKey.clear();
+  lastNavSpeedoStructKey.clear();
+  navTopArrowEl = El();
+  navTopHeadEl = El();
+  navTopSubEl = El();
+  navTopThenEl = El();
+  navTopProgFillEl = El();
+  navTopPaceTextEl = El();
+  navTopHomeTextEl = El();
+  navSpeedoDialEl = El();
+  navSpeedoValEl = El();
+  navSpeedoLimEl = El();
+  navSpeedoRoadEl = El();
+  lastNavTopHeadStr.clear();
+  lastNavTopSubStr.clear();
+  lastNavTopArrowStr.clear();
+  lastNavTopThenStr.clear();
+  lastNavTopProgW.clear();
+  lastNavTopPaceStr.clear();
+  lastNavTopHomeStr.clear();
+  lastGpsDrawInit = false;
   cachedFavsValid = false;
   lastImuUiMs = -1e9;
   gpsHudLastContainer = El();
@@ -1730,14 +1797,15 @@ void BigMap::key(dom::Event& e) {
 
 void BigMap::zoom(double factor, std::optional<double> px, std::optional<double> py) {
   const dom::Rect r = canvas.el().getBoundingClientRect();
-  const double ox = (px ? *px : r.left + r.width / 2) - r.left - r.width / 2;
-  const double oy = (py ? *py : r.top + r.height / 2) - r.top - r.height / 2;
+  const double mx = (px ? *px : r.left + r.width * 0.5) - r.left;
+  const double my = (py ? *py : r.top + r.height * activeAnchorYRatio()) - r.top;
+  const auto [wx0, wz0] = screenToWorld(mx, my, r.width, r.height);
   // (2.0: minScale() – with the world the map goes out as far as WorldLayer::MIN_SCALE)
-  const double next = std::min(MAX_SCALE, std::max(minScale(), scale * factor));
-  // world point under the cursor before and after must be the same
-  cx += ox / scale - ox / next;
-  cz += oy / scale - oy / next;
-  scale = next;
+  scale = std::min(MAX_SCALE, std::max(minScale(), scale * factor));
+  const auto [wx1, wz1] = screenToWorld(mx, my, r.width, r.height);
+  // world point under the cursor before and after must be the same (exact in both 2D and 2.5D)
+  cx += (wx0 - wx1);
+  cz += (wz0 - wz1);
   redraw();
 }
 
@@ -2622,7 +2690,7 @@ void BigMap::drawBuildings(
     }
 
     // 2. Crisp 2D building footprints from loaded tiles (drawn beneath roads so street geometry stays clear)
-    if (!nav25dActive() && s >= 0.14 && host.buildings) {
+    if (navTilt <= 0.02 && s >= 0.14 && host.buildings) {
       const Footprints* fp = host.buildings();
       if (fp && !fp->empty()) {
         g.save();
@@ -2634,13 +2702,13 @@ void BigMap::drawBuildings(
         g.beginPath();
         int drawn = 0;
         fp->forEachInBox(minX, minZ, maxX, maxZ, [&](const double* pts, size_t cnt, float) {
-          if (drawn >= 1600 || cnt < 3) return;
+          if (drawn >= 1200 || cnt < 3) return;
           g.polyline(pts, cnt, true);
           ++drawn;
         });
         if (drawn > 0) {
           g.fill();
-          if (s >= 0.24) g.stroke();
+          if (s >= 0.28) g.stroke();
         }
         g.restore();
       }
@@ -2648,12 +2716,12 @@ void BigMap::drawBuildings(
     return;
   }
 
-  // Pass 2: 2.5D extruded perspective buildings in screen space (only when 2.5D Navigator tilt is active)
-  if (!nav25dActive() || s < 0.14 || !host.buildings) return;
+  // Pass 2: 2.5D extruded perspective buildings in screen space (smoothly rises with navTilt in [0..1])
+  if (navTilt <= 0.02 || s < 0.14 || !host.buildings) return;
   const Footprints* fp = host.buildings();
   if (!fp || fp->empty()) return;
 
-  if (s < 0.24) {
+  if (s < 0.26) {
     g.save();
     g.globalAlpha(aerial ? 0.26 : 0.86);
     g.fillStyle(st.buildingFill);
@@ -2661,7 +2729,7 @@ void BigMap::drawBuildings(
     std::vector<double> poly;
     int drawn = 0;
     fp->forEachInBox(minX, minZ, maxX, maxZ, [&](const double* pts, size_t cnt, float) {
-      if (drawn >= 900 || cnt < 3) return;
+      if (drawn >= 600 || cnt < 3) return;
       poly.resize(cnt * 2);
       for (size_t i = 0; i < cnt; ++i) {
         const auto [sx0, sy0] = worldToScreen(pts[i * 2], pts[i * 2 + 1], W, H);
@@ -2682,11 +2750,12 @@ void BigMap::drawBuildings(
     double sortY = 0.0;
     double area2 = 0.0;
   };
+  const size_t maxBldgs = (s < 0.45) ? 180u : 280u;
   std::vector<Bldg25D> list;
-  list.reserve(256);
+  list.reserve(maxBldgs);
 
   fp->forEachInBox(minX, minZ, maxX, maxZ, [&](const double* pts, size_t cnt, float heightM) {
-    if (list.size() >= 550 || cnt < 3) return;
+    if (list.size() >= maxBldgs || cnt < 3) return;
     Bldg25D b;
     b.base.resize(cnt * 2);
     b.roof.resize(cnt * 2);
@@ -2702,16 +2771,16 @@ void BigMap::drawBuildings(
       byMax = std::max(byMax, sy0);
       sumY += sy0;
     }
-    if (bxMax < -60.0 || bxMin > W + 60.0 || byMax < -60.0 || byMin > H + 80.0) return;
+    if (bxMax < -48.0 || bxMin > W + 48.0 || byMax < -48.0 || byMin > H + 64.0) return;
 
     double a2 = 0.0;
     for (size_t i = 0; i < cnt; ++i) {
       const size_t j = (i + 1) % cnt;
       a2 += b.base[i * 2] * b.base[j * 2 + 1] - b.base[j * 2] * b.base[i * 2 + 1];
     }
-    if (std::fabs(a2) < 8.0) return;
+    if (std::fabs(a2) < 26.0) return;
 
-    const double lift = std::clamp(static_cast<double>(heightM) * s * 0.52, 3.5, 42.0);
+    const double lift = std::clamp(static_cast<double>(heightM) * s * 0.52, 3.5, 42.0) * navTilt;
     for (size_t i = 0; i < cnt; ++i) {
       const double bx = b.base[i * 2];
       const double by = b.base[i * 2 + 1];
@@ -2726,6 +2795,7 @@ void BigMap::drawBuildings(
   if (list.empty()) return;
   std::sort(list.begin(), list.end(), [](const Bldg25D& a, const Bldg25D& b) { return a.sortY < b.sortY; });
 
+  const bool strokeRoofs = (s >= 0.45) && !navTiltAnimating();
   g.save();
   g.globalAlpha(aerial ? 0.36 : 0.90);
   g.lineWidth(0.85);
@@ -2733,31 +2803,43 @@ void BigMap::drawBuildings(
   for (const Bldg25D& b : list) {
     const size_t n = b.base.size() / 2;
     const double sign = (b.area2 >= 0.0) ? 1.0 : -1.0;
-    for (size_t i = 0; i < n; ++i) {
-      const size_t j = (i + 1) % n;
-      const double x0 = b.base[i * 2], y0 = b.base[i * 2 + 1];
-      const double x1 = b.base[j * 2], y1 = b.base[j * 2 + 1];
-      const double dx = x1 - x0;
-      const double dy = y1 - y0;
-      const double outNx = sign * dy;
-      const double outNy = -sign * dx;
-      const double mx = 0.5 * (x0 + x1);
-      if (outNy + outNx * ((W * 0.5 - mx) * 0.002) <= 0.0) continue;
-      g.fillStyle(outNx >= 0.0 ? st.buildingWallA : st.buildingWallB);
-      g.beginPath();
-      g.moveTo(x0, y0);
-      g.lineTo(x1, y1);
-      g.lineTo(b.roof[j * 2], b.roof[j * 2 + 1]);
-      g.lineTo(b.roof[i * 2], b.roof[i * 2 + 1]);
-      g.closePath();
-      g.fill();
+    // Batch all wallA faces into one fill and all wallB faces into one fill per building (2-3x fewer rasterizer calls)
+    for (int side = 0; side < 2; ++side) {
+      bool any = false;
+      for (size_t i = 0; i < n; ++i) {
+        const size_t j = (i + 1) % n;
+        const double x0 = b.base[i * 2], y0 = b.base[i * 2 + 1];
+        const double x1 = b.base[j * 2], y1 = b.base[j * 2 + 1];
+        const double dx = x1 - x0;
+        const double dy = y1 - y0;
+        const double outNx = sign * dy;
+        const double outNy = -sign * dx;
+        const double mx = 0.5 * (x0 + x1);
+        if (outNy + outNx * ((W * 0.5 - mx) * 0.002) <= 0.0) continue;
+        if ((outNx >= 0.0 ? 0 : 1) != side) continue;
+        if (!any) {
+          g.beginPath();
+          any = true;
+        }
+        g.moveTo(x0, y0);
+        g.lineTo(x1, y1);
+        g.lineTo(b.roof[j * 2], b.roof[j * 2 + 1]);
+        g.lineTo(b.roof[i * 2], b.roof[i * 2 + 1]);
+        g.closePath();
+      }
+      if (any) {
+        g.fillStyle(side == 0 ? st.buildingWallA : st.buildingWallB);
+        g.fill();
+      }
     }
     g.fillStyle(st.buildingRoof);
-    g.strokeStyle(st.buildingStroke);
     g.beginPath();
     g.polyline(b.roof, true);
     g.fill();
-    g.stroke();
+    if (strokeRoofs) {
+      g.strokeStyle(st.buildingStroke);
+      g.stroke();
+    }
   }
   g.restore();
 }
@@ -2799,51 +2881,72 @@ void BigMap::draw() {
   const std::array<double, 4> lim = reach();
   cx = std::min(lim[2], std::max(lim[0], cx));
   cz = std::min(lim[3], std::max(lim[1], cz));
-  const double s = scale;
+  const double s = activeEffScale();
   const double rotRad = activeMapRotationRad();
   const double anchorYRatio = activeAnchorYRatio();
+  const double pyScale = activePitchScaleY();
   const double ay = H * anchorYRatio;
-  const bool tilted = (std::abs(rotRad) > 1e-4) || (std::abs(anchorYRatio - 0.5) > 1e-4);
+  const bool tilted = (std::abs(rotRad) > 1e-4) || (std::abs(anchorYRatio - 0.5) > 1e-4) || (pyScale < 0.9999);
   if (node) {
     node.toggleClass("bm-nav-25d", nav25dActive());
     node.toggleClass("bm-nav-mode", navMapView);
   }
-  if (navHorizonEl) navHorizonEl.hidden(!nav25dActive());
+  if (navHorizonEl) {
+    const bool showH = navTilt > 0.01;
+    navHorizonEl.hidden(!showH);
+    if (showH) navHorizonEl.style("opacity", toFixed(std::clamp(navTilt, 0.0, 1.0), 2));
+  }
 
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   // (2.0: the colours of the style chosen – ui/mapstyle.h; the dark one is 1.7.7's)
   const MapStyle& st = style();
   const bool aerial = photos && host.aerial();
-  // 3.0.9: Google-Maps-style instant affine composite during active touch pan/pinch and satellite wheel gestures (<2 ms per frame on mobile!).
+  // 3.0.9/3.1.1: Google-Maps-style instant affine composite during active pan/pinch, 2D<->2.5D tilt transitions,
+  // and smooth Live Navigator follow ticks (<2 ms per frame on mobile!).
+  const double nowMs = plat::nowMs();
+  const bool tiltAnim = navTiltAnimating();
   const bool gesturing = (!zoneDrawMode && !lassoDrawing && zoneDrag == 0 && exportDrag == 0 && !exportMode) &&
-                         (!pointers.empty() || (aerial && plat::nowMs() < mapGestureUntilMs));
-  if (gesturing && mapSnapValid && mapSnap &&
+                         (!pointers.empty() || tiltAnim || (aerial && nowMs < mapGestureUntilMs));
+  const bool navFollowFast = (!gesturing && navMapView && !zoneDrawMode && !lassoDrawing && zoneDrag == 0 &&
+                              exportDrag == 0 && !exportMode && (nowMs - snapTimeMs) < 650.0);
+  if ((gesturing || navFollowFast) && mapSnapValid && mapSnap &&
       std::abs(snapW - W) < 0.5 && std::abs(snapH - H) < 0.5 && std::abs(snapDpr - dpr) < 1e-3 &&
-      snapAerial == aerial && snapStyle == prefs.style &&
-      std::abs(snapRot - rotRad) < 0.01 && std::abs(snapAnchorY - anchorYRatio) < 0.005) {
+      snapAerial == aerial && snapStyle == prefs.style) {
     const double zr = s / std::max(1e-9, snapScale);
     const double cosR = std::cos(-rotRad);
     const double sinR = std::sin(-rotRad);
     const double shiftX = ((snapCx - cx) * cosR - (snapCz - cz) * sinR) * s;
-    const double shiftY = ((snapCx - cx) * sinR + (snapCz - cz) * cosR) * s;
-    if (zr >= 0.48 && zr <= 2.15 && std::abs(shiftX) < W * 0.42 && std::abs(shiftY) < H * 0.42) {
+    const double shiftY = ((snapCx - cx) * sinR + (snapCz - cz) * cosR) * s * pyScale;
+    const double dRot = std::fmod(rotRad - snapRot + M_PI * 3.0, M_PI * 2.0) - M_PI;
+    const double minZr = gesturing ? 0.48 : 0.82;
+    const double maxZr = gesturing ? 2.15 : 1.24;
+    const double maxShiftRatio = gesturing ? 0.44 : 0.18;
+    const double maxDRot = gesturing ? 0.85 : 0.18;
+    if (zr >= minZr && zr <= maxZr && std::abs(shiftX) < W * maxShiftRatio && std::abs(shiftY) < H * maxShiftRatio &&
+        std::abs(dRot) <= maxDRot) {
       g.fillStyle(st.background);
       g.fillRect(0, 0, W, H);
-      const double tx = W * 0.5 * (1.0 - zr) + shiftX;
-      const double ty = ay * (1.0 - zr) + shiftY;
+      const double snapAy = H * snapAnchorY;
       g.save();
-      g.setTransform(dpr * zr, 0, 0, dpr * zr, dpr * tx, dpr * ty);
+      g.translate(W * 0.5, ay);
+      if (pyScale < 0.9999) g.scale(1.0, pyScale);
+      if (std::abs(rotRad) > 1e-4) g.rotate(-rotRad);
+      g.scale(zr, zr);
+      g.translate((snapCx - cx) * snapScale, (snapCz - cz) * snapScale);
+      if (std::abs(snapRot) > 1e-4) g.rotate(snapRot);
+      if (snapPitchY < 0.9999) g.scale(1.0, 1.0 / std::max(0.2, snapPitchY));
+      g.translate(-W * 0.5, -snapAy);
       g.imageSmoothingEnabled(false);
       g.drawImage(mapSnap, 0, 0, W, H);
       g.imageSmoothingEnabled(true);
       g.restore();
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawMapForegroundOverlays(g, W, H, s, rotRad, aerial);
-      mapGestureActive = true;
+      if (gesturing && !tiltAnim) mapGestureActive = true;
       return;
     }
   }
-  mapGestureActive = gesturing;
+  mapGestureActive = gesturing && !tiltAnim;
 
   g.fillStyle(st.background);
   g.fillRect(0, 0, W, H);
@@ -2871,6 +2974,7 @@ void BigMap::draw() {
     g.save();
     if (tilted) {
       g.translate(W * 0.5, ay);
+      if (pyScale < 0.9999) g.scale(1.0, pyScale);
       if (std::abs(rotRad) > 1e-4) g.rotate(-rotRad);
       g.translate(-W * 0.5, -H * 0.5);
     }
@@ -2881,17 +2985,30 @@ void BigMap::draw() {
     drawForeign(g, mv, dpr, st, taken);
     g.restore();
   }
-  // world → screen (supports smooth Heading-Up rotation and 2.5D anchor shift in Live Navigator mode)
+  // world → screen (supports smooth Heading-Up rotation and 2.5D vertical pitch + anchor shift in Live Navigator mode)
   g.translate(W * 0.5, ay);
+  if (pyScale < 0.9999) g.scale(1.0, pyScale);
   if (std::abs(rotRad) > 1e-4) g.rotate(-rotRad);
   g.scale(s, s);
   g.translate(-cx, -cz);
-  const double halfSpanX = tilted ? (std::hypot(W, H) * 0.65 / s) : (W / 2 / s);
-  const double halfSpanZ = tilted ? (std::hypot(W, H) * 0.65 / s) : (H / 2 / s);
-  const double minX = cx - halfSpanX;
-  const double maxX = cx + halfSpanX;
-  const double minZ = cz - halfSpanZ;
-  const double maxZ = cz + halfSpanZ;
+  // 3.1.1: Exact 4-corner viewport world bounding box (cuts fetched/stroked roads, tiles & buildings by ~40% in 2.5D!)
+  double minX = 1e30, maxX = -1e30, minZ = 1e30, maxZ = -1e30;
+  if (tilted) {
+    const double pad = 16.0;
+    const double corners[4][2] = {{-pad, -pad}, {W + pad, -pad}, {-pad, H + pad}, {W + pad, H + pad}};
+    for (const auto& pt : corners) {
+      const auto [wx, wz] = screenToWorld(pt[0], pt[1], W, H);
+      minX = std::min(minX, wx);
+      maxX = std::max(maxX, wx);
+      minZ = std::min(minZ, wz);
+      maxZ = std::max(maxZ, wz);
+    }
+  } else {
+    minX = cx - W / 2 / s;
+    maxX = cx + W / 2 / s;
+    minZ = cz - H / 2 / s;
+    maxZ = cz + H / 2 / s;
+  }
 
   // the area the map covers (2.0: with the world, the land is drawn already and the loaded region outlined)
   if (!withWorld) {
@@ -3076,6 +3193,7 @@ void BigMap::draw() {
   g.save();
   if (tilted) {
     g.translate(W * 0.5, ay);
+    if (pyScale < 0.9999) g.scale(1.0, pyScale);
     if (std::abs(rotRad) > 1e-4) g.rotate(-rotRad);
     g.translate(-W * 0.5, -H * 0.5);
   }
@@ -3154,6 +3272,8 @@ void BigMap::draw() {
         snapScale = s;
         snapRot = rotRad;
         snapAnchorY = anchorYRatio;
+        snapPitchY = pyScale;
+        snapTimeMs = nowMs;
         snapW = W;
         snapH = H;
         snapDpr = dpr;

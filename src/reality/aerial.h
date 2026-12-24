@@ -222,6 +222,8 @@ struct AerialView {
   /** 3.0.6: optional heading-up rotation (radians, clockwise heading) and vertical anchor ratio (0.5 = center, 0.64 = 2.5D). */
   double rotRad = 0.0;
   double anchorYRatio = 0.5;
+  /** 3.1.1: smooth 2.5D vertical foreshortening scale (1.0 = flat 2D, ~0.72 = full 2.5D pitch). */
+  double pitchScaleY = 1.0;
   /** 3.0.9: interactive gesture hint (disables expensive software tile resampling during fast pan/pinch frames). */
   bool fastInteractive = false;
 };

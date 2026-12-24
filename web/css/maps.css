@@ -313,14 +313,9 @@
 .bigmap .bm-nav-dock .btn.bm-nav-recenter-btn:not(.ghost) {
   background: #1a73e8; border-color: #66b2ff; color: #fff; font-weight: 700;
 }
-/* 3.0.6: Google-Maps-grade full-screen 2.5D Live Navigator (perspective tilt, horizon, FABs, speedometer, day/night) */
+/* 3.0.6/3.1.1: Google-Maps-grade full-screen 2.5D Live Navigator (canvas-native 60 FPS smooth tilt, 1:1 blit, horizon, FABs, speedometer, day/night) */
 .bigmap.bm-nav-mode .bm-top,
 .bigmap.bm-nav-mode .bm-bottom { display: none; }
-.bigmap canvas { transition: transform 0.28s ease; }
-.bigmap.bm-nav-25d canvas {
-  transform: perspective(880px) rotateX(34deg) scale(1.32);
-  transform-origin: 50% 68%;
-}
 .bigmap .bm-nav-horizon {
   position: absolute; inset: 0 0 auto 0; height: 22vh; pointer-events: none; z-index: 1;
   background: linear-gradient(180deg, rgba(8, 16, 28, 0.92) 0%, rgba(12, 24, 42, 0.45) 55%, rgba(12, 24, 42, 0) 100%);
@@ -455,12 +450,8 @@
   .bigmap .bm-speedo-dial b { font-size: 19px; }
   .bigmap .bm-speed-limit { width: 38px; height: 38px; font-size: 14px; border-width: 3.5px; }
 }
-/* 3.0.7: Portrait live navigator proportions (full-width top guidance, comfortable 2.5D pitch, safe-area dock) */
+/* 3.0.7/3.1.1: Portrait live navigator proportions (full-width top guidance, safe-area dock) */
 @media (orientation: portrait) {
-  .bigmap.bm-nav-25d canvas {
-    transform: perspective(760px) rotateX(36deg) scale(1.38);
-    transform-origin: 50% 68%;
-  }
   .bigmap .bm-nav-top {
     width: 100%;
     margin-top: max(0px, env(safe-area-inset-top));

@@ -410,6 +410,29 @@ class RealWorldNavigator {
   double homeZ_ = 0;
   double customCruiseKmh_ = 0;
   double lastReturnAlertSpokenMs_ = 0;
+  // 3.1.1: Stationary anchor, teleport-return immunity & IMU stillness tracking (desk jitter never counts as distance)
+  bool hasAnchor_ = false;
+  double anchorLat_ = 0.0;
+  double anchorLon_ = 0.0;
+  double anchorTimeMs_ = 0.0;
+  double anchorAccM_ = 0.0;
+  bool stationary_ = true;
+  double lastMovedMs_ = 0.0;
+  bool hasPendingMove_ = false;
+  double pendingLat_ = 0.0;
+  double pendingLon_ = 0.0;
+  double pendingTimeMs_ = 0.0;
+  double pendingAccM_ = 0.0;
+  double pendingBearingDeg_ = 0.0;
+  bool hasLastTeleport_ = false;
+  double lastTpLat_ = 0.0;
+  double lastTpLon_ = 0.0;
+  double lastTpTimeMs_ = 0.0;
+  double lastTpAccM_ = 0.0;
+  double imuLinAccelEma_ = 0.0;
+  double imuGyroEma_ = 0.0;
+  double lastImuMs_ = -1e12;
+  int imuStillSamples_ = 0;
   // 3.0.8: Built-in test route simulator state (runs cleanly through onGeoFix without hardware GPS)
   bool simulating_ = false;
   double simDistM_ = 0.0;

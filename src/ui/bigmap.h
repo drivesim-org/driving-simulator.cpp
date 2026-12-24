@@ -650,11 +650,11 @@ class BigMap {
   void stopImuPreview();
   void updateGpsImuCellsInPlace(const LiveNavState& st);
 
-  /** 3.0.9: Google-Maps-grade smooth pan/pinch snapshot cache, coalesced aerial tile redraws, and cached favourites. */
+  /** 3.0.9/3.1.1: Google-Maps-grade smooth pan/pinch/tilt/follow snapshot cache, coalesced aerial tile redraws, and cached favourites. */
   Canvas mapSnap;
   bool mapSnapValid = false;
   double snapCx = 0.0, snapCz = 0.0, snapScale = 0.0;
-  double snapRot = 0.0, snapAnchorY = 0.5;
+  double snapRot = 0.0, snapAnchorY = 0.5, snapPitchY = 1.0, snapTimeMs = 0.0;
   double snapW = 0.0, snapH = 0.0, snapDpr = 1.0;
   bool snapAerial = false;
   std::string snapStyle;
@@ -665,6 +665,45 @@ class BigMap {
   std::string lastScaleBarW;
   std::string lastNavFabKey;
   std::string lastNavSpeedoKey;
+  /** 3.1.1: In-place Live Navigator HUD DOM handles & structural keys (eliminates 4x/sec DOM rebuild + full-page CSS layout!). */
+  std::string lastNavTopStructKey;
+  std::string lastNavDockKey;
+  std::string lastNavSpeedoStructKey;
+  dom::El navTopArrowEl;
+  dom::El navTopHeadEl;
+  dom::El navTopSubEl;
+  dom::El navTopThenEl;
+  dom::El navTopProgFillEl;
+  dom::El navTopPaceTextEl;
+  dom::El navTopHomeTextEl;
+  dom::El navSpeedoDialEl;
+  dom::El navSpeedoValEl;
+  dom::El navSpeedoLimEl;
+  dom::El navSpeedoRoadEl;
+  std::string lastNavTopHeadStr;
+  std::string lastNavTopSubStr;
+  std::string lastNavTopArrowStr;
+  std::string lastNavTopThenStr;
+  std::string lastNavTopProgW;
+  std::string lastNavTopPaceStr;
+  std::string lastNavTopHomeStr;
+  /** 3.1.1: Last rendered GPS state for dirty-checking refreshGpsHud() redraws. */
+  bool lastGpsDrawInit = false;
+  bool lastGpsDrawActive = false;
+  bool lastGpsDrawHasFix = false;
+  double lastGpsDrawX = 0.0, lastGpsDrawZ = 0.0;
+  double lastGpsDrawHeading = 0.0, lastGpsDrawAcc = 0.0;
+  int lastGpsDrawPts = -1;
+  size_t lastGpsDrawRouteSz = 0;
+  /** 3.1.1: Silky-smooth 2D <-> 2.5D interpolated camera tilt (0.0 = flat 2D, 1.0 = full 2.5D pitch). */
+  double navTilt = 0.0;
+  double navTiltStart = 0.0;
+  double navTiltTarget = 0.0;
+  double navTiltStartMs = 0.0;
+  double navTiltLastMs = 0.0;
+  double navTiltElapsedMs = 0.0;
+  double navTiltDurationMs = 340.0;
+  int navTiltRaf = 0;
   struct CachedFav {
     double x = 0.0, z = 0.0;
   };
@@ -676,6 +715,12 @@ class BigMap {
   void drawMapForegroundOverlays(const Ctx2D& g, double W, double H, double s, double rotRad, bool aerial);
 
   bool nav25dActive() const;
+  bool navTiltAnimating() const { return std::abs(navTilt - navTiltTarget) > 1e-3; }
+  void animateNavTiltTo(double target, bool immediate = false);
+  void stepNavTilt();
+  double activePitchScaleY() const;
+  double activePitchZoom() const;
+  double activeEffScale() const;
   bool isNavigatorOrPlanContext() const;
   Task<void> navigateToSpot(SpawnJson target);
   Task<void> startTestRouteNav();

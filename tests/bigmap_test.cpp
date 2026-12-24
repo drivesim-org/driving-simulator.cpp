@@ -1077,6 +1077,106 @@ int main() {
           m309.close();
           plat::native::setImuAvailable(false);
         }
+
+        // 9. 3.1.1: Smooth multi-frame 2D <-> 2.5D tilt animation, in-place nav HUD updates (no DOM rebuild churn),
+        // and zero-redraw stationary GPS ticks.
+        {
+          LiveNavState liveSt;
+          liveSt.active = true;
+          liveSt.hasFix = true;
+          liveSt.x = 120.0;
+          liveSt.z = 140.0;
+          liveSt.speedKmh = 24.0;
+          liveSt.speedMs = 24.0 / 3.6;
+          liveSt.headingDeg = 45.0;
+          liveSt.hasHeading = true;
+          liveSt.routeTotalM = 800.0;
+          liveSt.distanceDoneM = 120.0;
+          liveSt.distanceLeftM = 680.0;
+          liveSt.progressPct = 15.0;
+          liveSt.etaSec = 102.0;
+          liveSt.nextTurnKind = "left";
+          liveSt.nextTurnArrow = "←";
+          liveSt.nextTurnDistM = 160.0;
+          liveSt.nextTurnRoadName = "Friedrich-Ebert-Allee";
+          liveSt.currentRoadName = "Marktplatz";
+          liveSt.currentSpeedLimitKmh = 30.0;
+          liveSt.gpsPointsLogged = 5;
+
+          BigMapHost h311 = h307;
+          h311.gpsNavState = [&]() -> LiveNavState { return liveSt; };
+          h311.gpsActiveRouteLine = []() -> std::vector<double> { return {120.0, 140.0, 120.0, 20.0, 20.0, 20.0}; };
+
+          BigMap m311(h311);
+          m311.open(dom::body());
+          El root311 = dom::body().querySelector(".bigmap");
+          El c311 = dom::body().querySelector(".bigmap canvas");
+          dom::native::setRect(root311, {0, 0, 420, 760});
+          dom::native::setRect(c311, {0, 0, 420, 760});
+          settle();
+
+          // Launch Live Navigator (since liveSt.active is true, clicking openNavTopBtn opens Live Navigator map view)
+          El openNav311 = dom::body().querySelector(".bigmap .bm-open-nav-btn");
+          if (openNav311) openNav311.click();
+          // Run 25 frames so the smooth 340 ms tilt animation settles cleanly to 2.5D (1.0)
+          for (int i = 0; i < 25; ++i) {
+            plat::native::drain();
+            plat::native::runFrames();
+          }
+          El horizon311 = dom::body().querySelector(".bigmap .bm-nav-horizon");
+          check(root311.hasClass("bm-nav-mode") && root311.hasClass("bm-nav-25d") && horizon311 && !horizon311.hidden(),
+                "3.1.1 Live Navigator glides into 2.5D mode with visible horizon");
+
+          // Toggle 2.5D -> 2D and verify multi-frame smooth transition (intermediate opacity between 0 and 1, then hidden)
+          El camFab = dom::body().querySelector(".bigmap .bm-nav-cam-btn");
+          check(static_cast<bool>(camFab), "3.1.1 2.5D/2D FAB button present");
+          if (camFab) camFab.click();
+          // After 4 frames (~80 ms of 340 ms), tilt must be mid-transition (horizon still visible with partial opacity < 1.0)
+          for (int i = 0; i < 4; ++i) {
+            plat::native::drain();
+            plat::native::runFrames();
+          }
+          const bool midVisible = horizon311 && !horizon311.hidden();
+          for (int i = 0; i < 24; ++i) {
+            plat::native::drain();
+            plat::native::runFrames();
+          }
+          check(midVisible && horizon311.hidden() && !root311.hasClass("bm-nav-25d"),
+                "3.1.1 toggling 2.5D -> 2D animates smoothly over multiple frames before hiding horizon");
+
+          // Verify in-place DOM preservation in navTopBar & navDockBar across live HUD updates (no replaceChildren churn!)
+          El topHeadBefore = dom::body().querySelector(".bigmap .bm-nav-top .bm-nav-top-text b");
+          El dockBtnBefore = dom::body().querySelector(".bigmap .bm-nav-dock .bm-nav-recenter-btn");
+          El speedValBefore = dom::body().querySelector(".bigmap .bm-speedo-dial b");
+          const int topHeadHandle = topHeadBefore ? topHeadBefore.handle() : 0;
+          const int dockBtnHandle = dockBtnBefore ? dockBtnBefore.handle() : 0;
+          const int speedValHandle = speedValBefore ? speedValBefore.handle() : 0;
+
+          liveSt.nextTurnDistM = 140.0;
+          liveSt.distanceLeftM = 660.0;
+          liveSt.speedKmh = 27.0;
+          m311.refreshGpsHud();
+          settle();
+
+          El topHeadAfter = dom::body().querySelector(".bigmap .bm-nav-top .bm-nav-top-text b");
+          El dockBtnAfter = dom::body().querySelector(".bigmap .bm-nav-dock .bm-nav-recenter-btn");
+          El speedValAfter = dom::body().querySelector(".bigmap .bm-speedo-dial b");
+          check(topHeadHandle != 0 && topHeadAfter && topHeadAfter.handle() == topHeadHandle &&
+                    dockBtnHandle != 0 && dockBtnAfter && dockBtnAfter.handle() == dockBtnHandle &&
+                    speedValHandle != 0 && speedValAfter && speedValAfter.handle() == speedValHandle &&
+                    speedValAfter.textContent() == "27",
+                "3.1.1 refreshGpsHud updates top banner, dock, and speedometer IN PLACE without destroying DOM nodes");
+
+          // Stationary refreshGpsHud tick with unchanged position/heading must trigger ZERO redundant canvas redraws!
+          const Ctx2D ctx311 = Canvas(c311).getContext2D();
+          canvasNative::forget(ctx311);
+          m311.refreshGpsHud();
+          settle();
+          check(canvasNative::calls(ctx311) == 0,
+                "3.1.1 stationary refreshGpsHud with unchanged GPS/camera state performs zero wasted canvas redraws");
+
+          m311.close();
+        }
       }
       plat::native::clearGeolocation();
     }
