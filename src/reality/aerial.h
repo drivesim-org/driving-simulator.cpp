@@ -33,12 +33,14 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "core/task.h"
 #include "platform/canvas.h"
+#include "platform/plat.h"
 
 namespace fs {
 
@@ -102,6 +104,11 @@ std::string aerialUrl(const AerialTile& t);
 
 std::string aerialKey(const AerialTile& t);
 
+/** 3.1.2: Optional process-wide offline satellite tile cache lookup (returns encoded JPEG/PNG bytes for `aerialKey(t)`). */
+using OfflineAerialLookup = std::function<Task<std::optional<Bytes>>(std::string key)>;
+void setOfflineAerialLookup(OfflineAerialLookup fn);
+OfflineAerialLookup getOfflineAerialLookup();
+
 /**
  * Fetches tiles when they are asked for and keeps the most recently used
  * ones.  `onLoad` is called whenever a picture has arrived (draw again).
@@ -120,6 +127,8 @@ class AerialCache {
 
   /** Forget what was ordered but is no longer in view (called before a new picture of the map is drawn). */
   void beginFrame();
+  /** 3.1.2: Drop failed entries so newly downloaded offline tiles or reconnected network tiles load immediately. */
+  void clearFailed();
 
   /** how a picture is fetched: `new Image()` with `src = url` (a test may hand its own) */
   std::function<Task<Image>(std::string url)> load = [](std::string url) { return loadImage(std::move(url)); };
@@ -152,7 +161,8 @@ class AerialCache {
   };
   std::shared_ptr<Inner> in;
   static void pump(const std::shared_ptr<Inner>& in, const std::function<Task<Image>(std::string)>& load);
-  static Task<void> fetchOne(std::shared_ptr<Inner> in, std::string key, Task<Image> picture, std::function<Task<Image>(std::string)> load);
+  static Task<void> fetchOne(std::shared_ptr<Inner> in, std::string key, std::string url, bool isPng,
+                             std::function<Task<Image>(std::string)> load);
   static void trim(Inner& in);
 
  public:

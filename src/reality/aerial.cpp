@@ -106,6 +106,16 @@ std::string aerialKey(const AerialTile& t) {
   return t.src ? t.src->id + (t.png ? "p/" : "/") + key : key;
 }
 
+namespace {
+OfflineAerialLookup& offlineAerialHook() {
+  static OfflineAerialLookup fn;
+  return fn;
+}
+}  // namespace
+
+void setOfflineAerialLookup(OfflineAerialLookup fn) { offlineAerialHook() = std::move(fn); }
+OfflineAerialLookup getOfflineAerialLookup() { return offlineAerialHook(); }
+
 // ---- AerialCache ----
 
 AerialCache::AerialCache(std::function<void()> onLoad, int max, int maxInFlight) : in(std::make_shared<Inner>()) {
@@ -143,6 +153,19 @@ const Image* AerialCache::peek(const AerialTile& t) const {
 
 void AerialCache::beginFrame() { in->queue.clear(); }
 
+void AerialCache::clearFailed() {
+  for (auto it = in->order.begin(); it != in->order.end();) {
+    auto tit = in->tiles.find(*it);
+    if (tit != in->tiles.end() && tit->second.failed) {
+      freeImage(tit->second.img);
+      in->tiles.erase(tit);
+      it = in->order.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
 size_t AerialCache::size() const { return in->tiles.size(); }
 int AerialCache::loadingNow() const { return in->loading; }
 
@@ -159,14 +182,23 @@ void AerialCache::pump(const std::shared_ptr<Inner>& in, const std::function<Tas
     in->order.push_back(key);
     in->loading++;
     // nothing but the picture's address is sent: no cookies, no referrer (platform: loadImage)
-    fetchOne(in, key, load(aerialUrl(t)), load).detach();
+    fetchOne(in, key, aerialUrl(t), t.png, load).detach();
   }
 }
 
-Task<void> AerialCache::fetchOne(std::shared_ptr<Inner> in, std::string key, Task<Image> picture, std::function<Task<Image>(std::string)> load) {
+Task<void> AerialCache::fetchOne(std::shared_ptr<Inner> in, std::string key, std::string url, bool isPng,
+                                 std::function<Task<Image>(std::string)> load) {
   Image img;
   try {
-    img = co_await picture;
+    // 3.1.2: Check on-device offline satellite tile cache first (zero network, instant offline display)
+    if (OfflineAerialLookup lookup = getOfflineAerialLookup()) {
+      if (std::optional<Bytes> cached = co_await lookup(key); cached && !cached->empty()) {
+        img = co_await decodeImage(std::move(*cached), isPng ? "image/png" : "image/jpeg");
+      }
+    }
+    if (!img && load) {
+      img = co_await load(std::move(url));
+    }
   } catch (...) {
     img = Image();
   }

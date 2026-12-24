@@ -170,6 +170,7 @@ BigMap::BigMap(BigMapHost host_, std::shared_ptr<WorldLayer> world) : host(std::
   };
   dh.drive = [this](const TourPreview& way, bool self) { host.startTrip({}, self, &way); };
   drawer = std::make_unique<PathDrawer>(std::move(dh));
+  installOfflineAerialCacheHook();
 }
 
 BigMap::~BigMap() {
@@ -409,40 +410,62 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
           transit->showLines(on);
         },
         "bm-lbtn"));
-  // which layers are shown: a small panel of switches
+  // which layers are shown: structured into Map Layers vs Search & Region List so every control is clear
   El layersBox = el("div", "bm-layers");
   El layersBtn = button(t("mapLayers"), t("mapLayers"), [layersBox] { layersBox.hidden(!layersBox.hidden()); });
   layersBox.hidden(true);
-  for (const LayerId id : LAYERS) {
-    El l = el("label", "bm-check");
-    El box2 = el("input");
-    box2.type("checkbox");
-    box2.checked(layers[id]);
-    box2.onchange([this, id, box2] {
-      layers[id] = box2.checked();
-      saveLayers(layers);
-      invalidateMapSnap();
-      redraw();
-    });
-    l.append(box2, el("span", "", t(layerKey(id))));
-    layersBox.append(l);
-  }
-  if (photos) layersBox.append(aerialSwitch());
-  // 2.0: the online place search may be switched off
   {
-    El l = el("label", "bm-check");
-    El box2 = el("input");
-    box2.type("checkbox");
-    box2.checked(prefs.online);
-    box2.onchange([this, box2] {
-      prefs.online = box2.checked();
-      saveMapPrefs(prefs);
-    });
-    l.append(box2, el("span", "", t("map2.online")));
-    layersBox.append(l);
+    El mapSec = el("div", "bm-layers-sec");
+    mapSec.append(el("span", "bm-layers-head", t("mapLayers.onMap")));
+    El mapGrid = el("div", "bm-layers-grid");
+    for (const LayerId id : LAYERS) {
+      El l = el("label", "bm-check");
+      El box2 = el("input");
+      box2.type("checkbox");
+      box2.checked(layers[id]);
+      box2.onchange([this, id, box2] {
+        layers[id] = box2.checked();
+        saveLayers(layers);
+        invalidateMapSnap();
+        redraw();
+      });
+      l.append(box2, el("span", "", t(layerKey(id))));
+      mapGrid.append(l);
+    }
+    if (photos) mapGrid.append(aerialSwitch());
+    if (host.exportSource) {
+      El l = el("label", "bm-check");
+      El box2 = el("input");
+      box2.type("checkbox");
+      box2.checked(showSavedOfflineLayerAlways);
+      box2.onchange([this, box2] {
+        showSavedOfflineLayerAlways = box2.checked();
+        if (showSavedOfflineLayerAlways) showSavedOfflineOnMap = true;
+        invalidateMapSnap();
+        redraw();
+      });
+      l.append(box2, el("span", "", t("mapExport.layerToggle")));
+      mapGrid.append(l);
+    }
+    mapSec.append(mapGrid);
+    layersBox.append(mapSec);
   }
-  // 2.1.2: the order the search lists the regions it finds in – the best fits first (as before), A–Z, Z–A (kept)
+  // 2.0 / 2.1.2 / 3.1.2: Search & Region List settings separated clearly from visual map layers
   {
+    El searchSec = el("div", "bm-layers-sec bm-layers-search");
+    searchSec.append(el("span", "bm-layers-head", t("mapLayers.searchAndRegions")));
+    {
+      El l = el("label", "bm-check");
+      El box2 = el("input");
+      box2.type("checkbox");
+      box2.checked(prefs.online);
+      box2.onchange([this, box2] {
+        prefs.online = box2.checked();
+        saveMapPrefs(prefs);
+      });
+      l.append(box2, el("span", "", t("map2.online")));
+      searchSec.append(l);
+    }
     El row = el("div", "bm-region-sort");
     row.setAttribute("role", "group");
     row.setAttribute("aria-label", t("region.sort"));
@@ -466,10 +489,12 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
       chips->push_back({order, b});
       row.append(b);
     }
-    layersBox.append(row);
+    searchSec.append(row);
+    searchSec.append(el("small", "bm-region-sort-hint", t("region.sortHint")));
+    layersBox.append(searchSec);
   }
   bottom.append(layersBtn, layersBox);
-  // 3.0.0: Offline map region exporter (.tar for Desktop & Android MapPack)
+  // 3.0.0 / 3.1.2: Google Maps / CoMaps-grade Offline Map Areas manager & .tar exporter
   exportCard = el("div", "bm-export");
   exportCard.hidden(true);
   if (host.exportSource) {
@@ -485,36 +510,29 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
     exClose.type("button");
     exClose.setAttribute("aria-label", t("realityClose"));
     exClose.onclick([this] { setExportMode(false); });
-    exHead.append(el("b", "", t("mapExport.title")), exClose);
+    exHead.append(el("b", "", "📥 " + t("mapExport.title")), exClose);
 
-    El exPresets = el("div", "bm-export-presets");
-    for (const double km : {2.0, 4.0, 8.0}) {
-      const std::string lbl = std::to_string(static_cast<int>(km)) + "×" + std::to_string(static_cast<int>(km)) + " km";
-      El pb = el("button", "btn ghost chip", lbl);
-      pb.type("button");
-      pb.onclick([this, km] { setExportPresetKm(km); });
-      exPresets.append(pb);
-    }
-
-    exportStatsEl = el("div", "bm-export-stats");
-    exportWarnEl = el("div", "bm-export-warn");
-    exportWarnEl.hidden(true);
-
-    El exActs = el("div", "bm-export-acts");
-    exportDownloadBtn = el("button", "btn primary", t("mapExport.download"));
-    exportDownloadBtn.type("button");
-    exportDownloadBtn.onclick([this] { runOfflineExport().detach(); });
-    exportCancelBtn = el("button", "btn ghost", t("mapExport.cancel"));
-    exportCancelBtn.type("button");
-    exportCancelBtn.hidden(true);
-    exportCancelBtn.onclick([this] {
-      if (exportCancel) *exportCancel = true;
+    El exTabs = el("div", "bm-export-tabs");
+    exportTabDlBtn = el("button", "btn ghost chip bm-export-tab on", t("mapExport.tabDownload"));
+    exportTabDlBtn.type("button");
+    exportTabDlBtn.onclick([this] {
+      if (exportTab == "download") return;
+      exportTab = "download";
+      renderExportCard();
+      redraw();
     });
-    exActs.append(exportDownloadBtn, exportCancelBtn);
+    exportTabSavedBtn = el("button", "btn ghost chip bm-export-tab", t("mapExport.tabSaved", {{"n", 0.0}}));
+    exportTabSavedBtn.type("button");
+    exportTabSavedBtn.onclick([this] {
+      if (exportTab == "saved") return;
+      exportTab = "saved";
+      renderExportCard();
+      redraw();
+    });
+    exTabs.append(exportTabDlBtn, exportTabSavedBtn);
 
-    exportStatusEl = el("small", "bm-export-status");
-    exportStatusEl.hidden(true);
-    exportCard.append(exHead, el("small", "", t("mapExport.hint")), exPresets, exportStatsEl, exportWarnEl, exActs, exportStatusEl);
+    exportBodyEl = el("div", "bm-export-body");
+    exportCard.append(exHead, exTabs, exportBodyEl);
   }
   // a drive is planned here: places by a tap on the map or by their address, or a tour of the streets
   planBox = el("div", "bm-plan bm-plan-shell");
@@ -1019,6 +1037,7 @@ void BigMap::fillPlan() {
     return;
   }
   // Tab 1: Route & Tour Planner (default)
+  if (transportPromptOpen) body.append(buildTransportPromptBanner());
   body.append(el("small", "", t("planHint")));
   // Transport mode selector pills (car, bicycle, e-bike, foot, tram, motorcycle, bus)
   {
@@ -1035,12 +1054,7 @@ void BigMap::fillPlan() {
       const std::string mode = mId;
       El ch = el("button", plannerCfg.transport == mode ? "bm-chip on" : "bm-chip", t(key));
       ch.type("button");
-      ch.onclick([this, mode] {
-        plannerCfg.transport = mode;
-        plannerCfg.filters = defaultFiltersForTransport(mode);
-        savePlannerSettings(plannerCfg);
-        fillPlan();
-      });
+      ch.onclick([this, mode] { onTransportSelected(mode); });
       tRow.append(ch);
     }
     body.append(tRow);
@@ -1688,6 +1702,9 @@ void BigMap::close() {
   mapPickPurpose.clear();
   navMapView = false;
   navReplanDrawerOpen = false;
+  transportPromptOpen = false;
+  transportPromptFrom.clear();
+  transportPromptTo.clear();
   navFreePan = false;
   navAutoZoom = true;
   navHeadingInit = false;
@@ -3283,7 +3300,10 @@ void BigMap::draw() {
     }
   }
 
-  if (exportMode) drawExportBox(g, W, H, s);
+  if (showSavedOfflineOnMap && (exportMode || showSavedOfflineLayerAlways)) {
+    drawSavedOfflineAreas(g, W, H, s);
+  }
+  if (exportMode && exportTab == "download") drawExportBox(g, W, H, s);
   drawZoneOverlay(g, W, H, s);
   drawMapForegroundOverlays(g, W, H, s, rotRad, aerial);
 }
@@ -3970,189 +3990,6 @@ void BigMap::setHidden(bool hidden) {
 
 void BigMap::photosCame() {
   if (node) redraw();
-}
-
-// -----------------------------------------------------------------------------
-// 3.0.0: Offline map region export (.tar for Desktop & Android MapPack)
-// -----------------------------------------------------------------------------
-
-void BigMap::setExportMode(bool on) {
-  if (!host.exportSource) on = false;
-  if (exportMode == on) return;
-  exportMode = on;
-  exportDrag = 0;
-  if (exportBtn) {
-    exportBtn.toggleClass("on", on);
-    exportBtn.setAttribute("aria-pressed", on ? "true" : "false");
-  }
-  if (!on) {
-    if (exportCancel) *exportCancel = true;
-    exportCard.hidden(true);
-    redraw();
-    return;
-  }
-  spot.reset();
-  spotBar.hidden(true);
-  regionBar.hidden(true);
-  planBox.hidden(true);
-  if (transit) transit->showLines(false);
-  exportCard.hidden(false);
-  if (exportStatusEl) exportStatusEl.hidden(true);
-  setExportPresetKm(4.0);
-}
-
-void BigMap::setExportPresetKm(double km) {
-  const double half = std::max(500.0, km * 500.0);
-  exportBox.minX = cx - half;
-  exportBox.maxX = cx + half;
-  exportBox.minZ = cz - half;
-  exportBox.maxZ = cz + half;
-  exportBox.normalize();
-  updateExportCard();
-  redraw();
-}
-
-int BigMap::hitExportHandle(double px, double py) const {
-  if (!exportMode || !canvas) return 0;
-  const dom::Rect r = canvas.el().getBoundingClientRect();
-  const double sx0 = r.left + r.width / 2.0 + (exportBox.minX - cx) * scale;
-  const double sx1 = r.left + r.width / 2.0 + (exportBox.maxX - cx) * scale;
-  const double sy0 = r.top + r.height / 2.0 + (exportBox.minZ - cz) * scale;
-  const double sy1 = r.top + r.height / 2.0 + (exportBox.maxZ - cz) * scale;
-  const double hitR = 22.0;
-  const std::array<std::pair<double, double>, 4> corners = {{{sx0, sy0}, {sx1, sy0}, {sx0, sy1}, {sx1, sy1}}};
-  for (int i = 0; i < 4; i++) {
-    if (std::hypot(px - corners[static_cast<size_t>(i)].first, py - corners[static_cast<size_t>(i)].second) <= hitR) {
-      return i + 1;
-    }
-  }
-  if (px >= sx0 && px <= sx1 && py >= sy0 && py <= sy1) return 5;
-  return 0;
-}
-
-void BigMap::updateExportCard() {
-  if (!exportCard || !host.exportSource) return;
-  const RegionExportSource src = host.exportSource();
-  RegionExportSpec spec;
-  spec.bounds = exportBox;
-  const RegionExportEstimate est = estimateRegionExport(src, spec);
-  const std::string loc = localeOf(host.lang());
-  const std::string km2Str = toFixed(est.areaKm2, 1);
-  const std::string sizeStr = formatBytes(static_cast<double>(est.estimatedBytes), loc);
-  if (exportStatsEl) {
-    exportStatsEl.textContent(t("mapExport.stats", {{"km2", km2Str}, {"tiles", static_cast<double>(est.tileCount)}, {"size", sizeStr}}));
-  }
-  if (exportWarnEl) {
-    if (est.empty) {
-      exportWarnEl.textContent(t("mapExport.empty"));
-      exportWarnEl.hidden(false);
-    } else if (est.exceedsTileLimit || est.exceedsByteLimit) {
-      exportWarnEl.textContent(t("mapExport.tooBig"));
-      exportWarnEl.hidden(false);
-    } else {
-      exportWarnEl.hidden(true);
-    }
-  }
-  if (exportDownloadBtn) {
-    exportDownloadBtn.disabled(exporting || !est.ok());
-  }
-}
-
-void BigMap::drawExportBox(const Ctx2D& g, double W, double H, double s) {
-  const double x0 = W / 2.0 + (exportBox.minX - cx) * s;
-  const double x1 = W / 2.0 + (exportBox.maxX - cx) * s;
-  const double y0 = H / 2.0 + (exportBox.minZ - cz) * s;
-  const double y1 = H / 2.0 + (exportBox.maxZ - cz) * s;
-  const double rw = x1 - x0;
-  const double rh = y1 - y0;
-
-  g.save();
-  g.fillStyle("rgba(56, 182, 255, 0.16)");
-  g.fillRect(x0, y0, rw, rh);
-  g.strokeStyle("#38b6ff");
-  g.lineWidth(2.5);
-  g.setLineDash({9, 5});
-  g.strokeRect(x0, y0, rw, rh);
-  g.setLineDash({});
-
-  // 4 draggable corner handles
-  const double hs = 10.0;
-  const std::array<std::pair<double, double>, 4> corners = {{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}};
-  for (const auto& [hx, hy] : corners) {
-    g.fillStyle("#ffffff");
-    g.strokeStyle("#0a1929");
-    g.lineWidth(2);
-    g.fillRect(hx - hs * 0.5, hy - hs * 0.5, hs, hs);
-    g.strokeRect(hx - hs * 0.5, hy - hs * 0.5, hs, hs);
-  }
-
-  // Crisp dimension pill at the top center of the selection box
-  char dimBuf[48];
-  std::snprintf(dimBuf, sizeof dimBuf, "%.1f × %.1f km", exportBox.widthM() / 1000.0, exportBox.heightM() / 1000.0);
-  const double mx = 0.5 * (x0 + x1);
-  const double ty = std::max(24.0, y0 - 12.0);
-  g.font("700 12px system-ui, sans-serif");
-  g.textAlign("center");
-  g.textBaseline("middle");
-  g.lineWidth(3.5);
-  g.strokeStyle("rgba(8, 16, 26, 0.90)");
-  g.strokeText(dimBuf, mx, ty);
-  g.fillStyle("#e8f6ff");
-  g.fillText(dimBuf, mx, ty);
-  g.restore();
-}
-
-Task<void> BigMap::runOfflineExport() {
-  if (exporting || !host.exportSource) co_return;
-  const std::shared_ptr<bool> guard = alive;
-  exporting = true;
-  exportCancel = std::make_shared<bool>(false);
-  const std::shared_ptr<bool> cancelFlag = exportCancel;
-
-  if (exportDownloadBtn) exportDownloadBtn.disabled(true);
-  if (exportCancelBtn) exportCancelBtn.hidden(false);
-  if (exportStatusEl) {
-    exportStatusEl.hidden(false);
-    exportStatusEl.textContent(t("mapExport.packing", {{"done", 0.0}, {"total", 1.0}, {"size", "0 B"}}));
-  }
-
-  const RegionExportSource src = host.exportSource();
-  RegionExportSpec spec;
-  spec.bounds = exportBox;
-  const std::string loc = localeOf(host.lang());
-  RegionExportStats stats;
-
-  Bytes archive = co_await exportMapRegionTar(
-      src, spec,
-      [this, guard, loc](size_t done, size_t total, size_t bytes) {
-        if (!*guard || !exportStatusEl) return;
-        exportStatusEl.textContent(t("mapExport.packing", {{"done", static_cast<double>(done)},
-                                                           {"total", static_cast<double>(std::max<size_t>(1, total))},
-                                                           {"size", formatBytes(static_cast<double>(bytes), loc)}}));
-      },
-      cancelFlag, &stats);
-
-  if (!*guard) co_return;
-  exporting = false;
-  exportCancel.reset();
-  if (exportCancelBtn) exportCancelBtn.hidden(true);
-
-  if (stats.cancelled) {
-    if (exportStatusEl) exportStatusEl.textContent(t("mapExport.cancelled"));
-  } else if (archive.empty()) {
-    if (exportStatusEl) exportStatusEl.textContent(t("mapExport.failed", {{"detail", stats.error}}));
-  } else {
-    const bool saved = plat::saveFile(stats.filename, "application/x-tar", archive);
-    if (exportStatusEl) {
-      if (saved) {
-        exportStatusEl.textContent(t("mapExport.done", {{"tiles", static_cast<double>(stats.tilesWritten)},
-                                                        {"size", formatBytes(static_cast<double>(archive.size()), loc)}}));
-      } else {
-        exportStatusEl.textContent(t("mapExport.failed", {{"detail", "download blocked"}}));
-      }
-    }
-  }
-  updateExportCard();
 }
 
 }  // namespace fs

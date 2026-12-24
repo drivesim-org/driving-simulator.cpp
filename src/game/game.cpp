@@ -1252,6 +1252,19 @@ Task<void> Game::boot(URLSearchParams q) {
       }
       return src;
     };
+    host.activateOfflinePack = [this](const std::string& packId) -> Task<bool> {
+      const bool ok = co_await useMapPack(packId, this->app.baseUrl);
+      if (ok || packId.empty()) {
+        settings.mapPack = ok ? packId : std::string();
+        app.mapPackId = settings.mapPack;
+        saveSettings(settings);
+      }
+      co_return ok || packId.empty();
+    };
+    host.activeOfflinePackId = [this]() -> std::string {
+      if (auto p = activeMapPack()) return p->info.id;
+      return settings.mapPack;
+    };
     // 3.0.3: Zone analyzer, multi-day transport/bike-safe planner & real-world live GPS+IMU navigator
     gpsNav = std::make_unique<RealWorldNavigator>();
     host.analyzeZone = [this](const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport) {
@@ -1537,6 +1550,14 @@ Task<void> Game::boot(URLSearchParams q) {
       if (routeLine.size() >= 4) {
         refreshGpsRouteProfile(routeLine, gpsNav->state().transport, 0.0);
       }
+    };
+    host.setGpsTransport = [this](const std::string& transport, double cruiseKmh) {
+      if (!gpsNav) return;
+      gpsNav->setTransport(transport, cruiseKmh);
+      if (gpsNav->state().active && gpsNav->activeRouteLine().size() >= 4) {
+        refreshGpsRouteProfile(gpsNav->activeRouteLine(), gpsNav->state().transport, 0.0);
+      }
+      if (bigMap && bigMap->isOpen()) bigMap->refreshGpsHud();
     };
     host.currentGpsRecord = [this]() -> std::optional<GpsTrackRecord> {
       return gpsNav ? gpsNav->currentRecordSnapshot() : std::nullopt;

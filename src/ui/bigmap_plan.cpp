@@ -977,7 +977,9 @@ void BigMap::renderNavMapOverlay() {
       (st.hasFix ? "1" : "0") + "|" + (st.offRoute ? "1" : "0") + "|" +
       (showTestBadge ? "1" : "0") + "|" + (showThen ? "1" : "0") + "|" + (showProg ? "1" : "0") + "|" +
       (showPace ? st.paceStatus : "none") + "|" + (showPaceBtn ? (paceAdjusting ? "2" : "1") : "0") + "|" +
-      (showHome ? (host.planHomeRoute ? "2" : "1") : "0");
+      (showHome ? (host.planHomeRoute ? "2" : "1") : "0") + "|" +
+      (transportPromptOpen ? (transportPromptFrom + ">" + transportPromptTo) : "0") + "|" +
+      (paceAdjusting ? "1" : "0");
   if (topStructKey == lastNavTopStructKey && navTopArrowEl && navTopHeadEl && navTopSubEl && navTopHeadEl.isConnected()) {
     if (arrowStr != lastNavTopArrowStr) {
       lastNavTopArrowStr = arrowStr;
@@ -1088,9 +1090,13 @@ void BigMap::renderNavMapOverlay() {
       }
       navTopBar.append(hRow);
     }
+
+    if (transportPromptOpen) {
+      navTopBar.append(buildTransportPromptBanner());
+    }
   }
 
-  // Optional mid-navigation Replan drawer (change hills/chill/avoid roads right on the live map!)
+  // Optional mid-navigation Replan drawer (change transport/hills/chill/avoid roads right on the live map!)
   if (navReplanBox) {
     navReplanBox.hidden(!navReplanDrawerOpen);
     if (navReplanDrawerOpen) {
@@ -1105,6 +1111,18 @@ void BigMap::renderNavMapOverlay() {
       });
       rHead.append(rX);
       navReplanBox.append(rHead);
+
+      // 3.1.2: Quick transport mode switch directly inside Live Navigator Replan drawer
+      El tChips = el("div", "bm-tour-presets");
+      for (const auto& [mId, mKey] : TRANSPORTS) {
+        const std::string mode = mId;
+        El ch = el("button", plannerCfg.transport == mode ? "bm-chip on" : "bm-chip", t(mKey));
+        ch.type("button");
+        ch.onclick([this, mode] { onTransportSelected(mode); });
+        tChips.append(ch);
+      }
+      navReplanBox.append(tChips);
+      if (transportPromptOpen) navReplanBox.append(buildTransportPromptBanner());
 
       El hChips = el("div", "bm-tour-presets");
       for (const auto& [hId, hKey] : std::array<std::pair<const char*, const char*>, 3>{
@@ -1359,6 +1377,20 @@ void BigMap::renderRoutePreviewSheet() {
   }
   routePreviewBar.append(el("small", "bm-result", summary));
 
+  // 3.1.2: Transport mode selector + confirmation banner right inside Route Preview
+  {
+    El tChips = el("div", "bm-tour-presets");
+    for (const auto& [mId, mKey] : TRANSPORTS) {
+      const std::string mode = mId;
+      El ch = el("button", plannerCfg.transport == mode ? "bm-chip on" : "bm-chip", t(mKey));
+      ch.type("button");
+      ch.onclick([this, mode] { onTransportSelected(mode); });
+      tChips.append(ch);
+    }
+    routePreviewBar.append(tChips);
+    if (transportPromptOpen) routePreviewBar.append(buildTransportPromptBanner());
+  }
+
   // Quick pre-trip edit row: Hills, Chill, +Via point, Avoid road on map, Reverse, Replan
   El editChips = el("div", "bm-tour-presets");
   for (const auto& [hId, hKey] : std::array<std::pair<const char*, const char*>, 3>{
@@ -1491,6 +1523,122 @@ void BigMap::renderRoutePreviewSheet() {
   routePreviewBar.append(goRow);
 }
 
+bool BigMap::hasActiveOrPlannedRoute() const {
+  if (host.gpsNavState && host.gpsNavState().active) return true;
+  if (tour && tour->line.size() >= 4) return true;
+  if (previewPlan && !previewPlan->days.empty()) return true;
+  if (!stops.empty()) return true;
+  return false;
+}
+
+std::string BigMap::transportLabel(const std::string& mode) const {
+  for (const auto& [mId, mKey] : TRANSPORTS) {
+    if (mode == mId) return t(mKey);
+  }
+  return mode.empty() ? t("planTransport.car") : mode;
+}
+
+void BigMap::onTransportSelected(const std::string& nextMode) {
+  const LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
+  const std::string prevActive = (st.active && !st.transport.empty()) ? st.transport : plannerCfg.transport;
+  const std::string prevCfg = plannerCfg.transport;
+
+  plannerCfg.transport = nextMode;
+  plannerCfg.filters = defaultFiltersForTransport(nextMode);
+  savePlannerSettings(plannerCfg);
+  invalidateZoneStatsCache();
+  syncGpsHomeAndBudget();
+
+  const bool hasRoute = hasActiveOrPlannedRoute();
+  const bool changedFromActive = (nextMode != prevActive) || (nextMode != prevCfg);
+  if (hasRoute && changedFromActive) {
+    if (plannerCfg.autoRecalcOnTransportChange) {
+      transportPromptOpen = false;
+      transportPromptFrom.clear();
+      transportPromptTo.clear();
+      applyTransportChangeAndRecalc(nextMode).detach();
+      return;
+    }
+    transportPromptOpen = true;
+    transportPromptFrom = prevActive;
+    transportPromptTo = nextMode;
+  } else {
+    transportPromptOpen = false;
+    transportPromptFrom.clear();
+    transportPromptTo.clear();
+  }
+
+  if (navMapView) renderNavMapOverlay();
+  if (routePreviewOpen) renderRoutePreviewSheet();
+  if (planBox && !planBox.hidden()) fillPlan();
+  redraw();
+}
+
+dom::El BigMap::buildTransportPromptBanner() {
+  El box = el("div", "bm-transport-prompt");
+  box.setAttribute("role", "alert");
+  const std::string fromLbl = transportLabel(transportPromptFrom);
+  const std::string toLbl = transportLabel(transportPromptTo);
+  box.append(el("span", "bm-transport-prompt-msg",
+                "🚲 " + t("navView.transportPrompt", {{"from", fromLbl}, {"to", toLbl}})));
+  El acts = el("div", "bm-row");
+  El recalcBtn = el("button", "btn bm-transport-recalc-btn",
+                    paceAdjusting ? t("gpsNav.pace.adjusting")
+                                  : ("🔄 " + t("navView.transportRecalcBtn", {{"mode", toLbl}})));
+  recalcBtn.type("button");
+  recalcBtn.disabled(paceAdjusting);
+  const std::string targetMode = transportPromptTo;
+  recalcBtn.onclick([this, targetMode] { applyTransportChangeAndRecalc(targetMode).detach(); });
+
+  El keepBtn = el("button", "btn ghost bm-transport-keep-btn", t("navView.transportKeepBtn"));
+  keepBtn.type("button");
+  keepBtn.onclick([this, toLbl] {
+    transportPromptOpen = false;
+    transportPromptFrom.clear();
+    transportPromptTo.clear();
+    planStatusMsg = t("navView.transportKept", {{"mode", toLbl}});
+    if (navMapView) {
+      showNavToast(planStatusMsg, 2800.0);
+      renderNavMapOverlay();
+    }
+    if (routePreviewOpen) renderRoutePreviewSheet();
+    if (planBox && !planBox.hidden()) fillPlan();
+    redraw();
+  });
+  acts.append(recalcBtn, keepBtn);
+  box.append(acts);
+  return box;
+}
+
+Task<void> BigMap::applyTransportChangeAndRecalc(std::string nextMode) {
+  transportPromptOpen = false;
+  transportPromptFrom.clear();
+  transportPromptTo.clear();
+  plannerCfg.transport = nextMode;
+  plannerCfg.filters = defaultFiltersForTransport(nextMode);
+  savePlannerSettings(plannerCfg);
+  invalidateZoneStatsCache();
+  syncGpsHomeAndBudget();
+
+  const double cruise = effectiveSpeedKmh(nextMode, plannerCfg.ebikeSpeedKmh, plannerCfg.customSpeedKmh);
+  if (host.setGpsTransport) host.setGpsTransport(nextMode, cruise);
+  if (previewPlan) previewPlan->transport = nextMode;
+
+  if (host.adaptRouteForPace) {
+    co_await runLiveReplan(true, true);
+    co_return;
+  }
+
+  planStatusMsg = t("navView.transportSwitchedOnly", {{"mode", transportLabel(nextMode)}});
+  if (navMapView) {
+    showNavToast(planStatusMsg, 3200.0);
+    renderNavMapOverlay();
+  }
+  if (routePreviewOpen) renderRoutePreviewSheet();
+  if (planBox && !planBox.hidden()) fillPlan();
+  redraw();
+}
+
 Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
   if (paceAdjusting || !host.adaptRouteForPace) co_return;
   const LiveNavState st = host.gpsNavState ? host.gpsNavState() : LiveNavState{};
@@ -1533,6 +1681,13 @@ Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
     goalSpot = tour->end;
   } else if (!stops.empty()) {
     goalSpot = stops.back();
+  } else if (st.active && host.gpsActiveRouteLine) {
+    const auto activeLine = host.gpsActiveRouteLine();
+    if (activeLine.size() >= 4) {
+      goalSpot.x = activeLine[activeLine.size() - 2];
+      goalSpot.z = activeLine.back();
+      goalSpot.kind = "street";
+    }
   }
   if (goalSpot.kind.empty() && plannerCfg.home.hasHome) {
     goalSpot = plannerCfg.home.spot;
@@ -1544,6 +1699,9 @@ Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
 
   const std::shared_ptr<bool> guard = alive;
   paceAdjusting = true;
+  transportPromptOpen = false;
+  const std::string targetTransport = plannerCfg.transport.empty() ? std::string("car") : plannerCfg.transport;
+  const bool transportChanged = st.active && !st.transport.empty() && st.transport != targetTransport;
   planStatusMsg = t("gpsNav.pace.adjusting");
   if (navMapView) renderNavMapOverlay();
   else if (routePreviewOpen) renderRoutePreviewSheet();
@@ -1552,7 +1710,8 @@ Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
   PaceAdjustRequest req;
   req.from = fromSpot;
   req.goal = goalSpot;
-  req.transport = st.active ? st.transport : plannerCfg.transport;
+  // 3.1.2: Always honor the user's currently chosen plannerCfg.transport (including mid-trip Car -> Bicycle switches!)
+  req.transport = targetTransport;
   req.filters = plannerCfg.filters;
   req.bikeSafety = plannerCfg.bikeSafety;
   req.ebikeSpeedKmh = plannerCfg.ebikeSpeedKmh;
@@ -1563,9 +1722,10 @@ Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
   req.ebikeBatteryWh = plannerCfg.ebikeBatteryWh;
   req.avoidAreas = plannerCfg.avoidAreas;
   req.avoidRoads = plannerCfg.avoidRoads;
-  req.pace = st.active ? st.paceProfile
-                       : RiderPaceProfile::makeDefault(
-                             req.transport, effectiveSpeedKmh(req.transport, req.ebikeSpeedKmh, req.customSpeedKmh));
+  const double targetCruiseKmh = effectiveSpeedKmh(req.transport, req.ebikeSpeedKmh, req.customSpeedKmh);
+  req.pace = (st.active && !transportChanged)
+                 ? st.paceProfile
+                 : RiderPaceProfile::makeDefault(req.transport, targetCruiseKmh);
   req.currentRemainingEtaSec = st.active ? st.etaSec : (tour ? tour->plan.estSeconds : 3600.0);
   double remBudget = 3600.0;
   if (st.active && st.paceTargetSec > 60.0) {
@@ -1577,13 +1737,14 @@ Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
   } else if (plannerCfg.tourByDuration) {
     remBudget = plannerCfg.tourHours * 3600.0;
   } else {
-    remBudget = (tourKm * 1000.0) / std::max(1.0, effectiveSpeedKmh(req.transport, req.ebikeSpeedKmh, req.customSpeedKmh) / 3.6);
+    remBudget = (tourKm * 1000.0) / std::max(1.0, targetCruiseKmh / 3.6);
   }
   req.remainingBudgetSec = remBudget;
   if (host.gpsCountedLine) req.actualTrackLine = host.gpsCountedLine();
   else if (host.gpsRecordedLine) req.actualTrackLine = host.gpsRecordedLine();
   if (activePlan) {
     req.activePlan = *activePlan;
+    req.activePlan->transport = req.transport;
     req.activeDayIndex = dayIdx;
     req.zone = activePlan->zone;
   } else if (zoneInit && zoneSpec.valid()) {
@@ -1601,15 +1762,21 @@ Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
 
   if (!res || res->route.line.size() < 4) {
     planStatusMsg = t("tourNone");
-    if (navMapView) renderNavMapOverlay();
-    else if (routePreviewOpen) renderRoutePreviewSheet();
-    else fillPlan();
+    if (navMapView) {
+      showNavToast(planStatusMsg, 3000.0);
+      renderNavMapOverlay();
+    } else if (routePreviewOpen) {
+      renderRoutePreviewSheet();
+    } else {
+      fillPlan();
+    }
     co_return;
   }
 
   std::string pid = st.planId;
   int dIdx = dayIdx;
   if (res->updatedPlan) {
+    res->updatedPlan->transport = targetTransport;
     saveSavedPlan(*res->updatedPlan);
     previewPlan = *res->updatedPlan;
     previewDayIndex = std::clamp(dayIdx, 0, static_cast<int>(res->updatedPlan->days.size()) - 1);
@@ -1629,7 +1796,7 @@ Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
     ap.title = t("gpsNav.pace.adaptedTitle");
     ap.createdIso = nowIsoStr();
     ap.scheduledDate = todayYmd();
-    ap.transport = req.transport;
+    ap.transport = targetTransport;
     ap.kind = "tour";
     ap.start = fromSpot;
     ap.roundTrip = false;
@@ -1645,18 +1812,23 @@ Task<void> BigMap::runLiveReplan(bool honorHillMode, bool announce) {
   }
 
   const std::string lang = host.lang();
-  planStatusMsg = t("navView.replanDone", {
+  planStatusMsg = t("navView.transportRecalcDone", {
+      {"mode", transportLabel(targetTransport)},
       {"dist", fmtKm(res->route.metres, lang)},
       {"time", fmtDuration(res->predictedSec)},
   });
 
-  if (host.gpsNavState && host.gpsNavState().active && host.updateGpsNavRoute) {
-    host.updateGpsNavRoute(res->route.line, pid, dIdx);
-    if (announce && host.notePaceAdjusted) host.notePaceAdjusted(res->savedSec);
+  if (host.gpsNavState && host.gpsNavState().active) {
+    if (host.setGpsTransport) host.setGpsTransport(targetTransport, targetCruiseKmh);
+    if (host.updateGpsNavRoute) {
+      host.updateGpsNavRoute(res->route.line, pid, dIdx);
+      if (announce && host.notePaceAdjusted) host.notePaceAdjusted(res->savedSec);
+    }
   }
-  showAll(toFloatLine(res->route.line));
+  if (!navMapView) showAll(toFloatLine(res->route.line));
   if (navMapView) {
     navReplanDrawerOpen = false;
+    showNavToast(planStatusMsg, 3600.0);
     renderNavMapOverlay();
   } else if (routePreviewOpen) {
     renderRoutePreviewSheet();
@@ -2124,6 +2296,7 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   const std::string lang = host.lang();
 
   // Transport selector row
+  if (transportPromptOpen) body.append(buildTransportPromptBanner());
   El secTrans = el("div", "bm-sec");
   secTrans.append(el("b", "", t("planTransport.title")));
   El tRow = el("div", "bm-tour-presets");
@@ -2131,13 +2304,7 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
     const std::string m = mode;
     El chip = el("button", plannerCfg.transport == m ? "bm-chip on" : "bm-chip", t(key));
     chip.type("button");
-    chip.onclick([this, m] {
-      plannerCfg.transport = m;
-      plannerCfg.filters = defaultFiltersForTransport(m);
-      savePlannerSettings(plannerCfg);
-      fillPlan();
-      redraw();
-    });
+    chip.onclick([this, m] { onTransportSelected(m); });
     tRow.append(chip);
   }
   secTrans.append(tRow);
@@ -4223,6 +4390,23 @@ void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
   renderGpsHudInto(gpsHudBox, false);
   body.append(gpsHudBox);
 
+  // 3.1.2: Quick transport switcher + live route recalculation prompt inside GPS Nav tab
+  {
+    El trSec = el("div", "bm-sec");
+    trSec.append(el("b", "", t("planTransport.title")));
+    El tRow = el("div", "bm-tour-presets");
+    for (const auto& [mId, mKey] : TRANSPORTS) {
+      const std::string mode = mId;
+      El ch = el("button", plannerCfg.transport == mode ? "bm-chip on" : "bm-chip", t(mKey));
+      ch.type("button");
+      ch.onclick([this, mode] { onTransportSelected(mode); });
+      tRow.append(ch);
+    }
+    trSec.append(tRow);
+    if (transportPromptOpen) trSec.append(buildTransportPromptBanner());
+    body.append(trSec);
+  }
+
   // 3.0.6: Direct 1-tap launch into full-screen Live Map Navigator + Mid-Navigation Replan controls (e.g. More Hills)
   {
     El navActSec = el("div", "bm-sec bm-live-replan");
@@ -4850,6 +5034,18 @@ void BigMap::fillPlanSettings(const dom::El& body, const dom::El& go) {
       savePlannerSettings(plannerCfg);
     });
     l.append(cb, el("span", "", t("gpsNav.exactMapPin")));
+    secGps.append(l);
+  }
+  {
+    El l = el("label", "bm-check");
+    El cb = el("input");
+    cb.type("checkbox");
+    cb.checked(plannerCfg.autoRecalcOnTransportChange);
+    cb.onchange([this, cb] {
+      plannerCfg.autoRecalcOnTransportChange = cb.checked();
+      savePlannerSettings(plannerCfg);
+    });
+    l.append(cb, el("span", "", t("gpsNav.autoRecalcTransport")));
     secGps.append(l);
   }
   addSlider(secGps, t("gpsNav.pace.thresholdMin"), gcfg.paceBehindThresholdMin, 2, 20, 1, [this, saveGps](double v) {

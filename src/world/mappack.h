@@ -135,4 +135,18 @@ std::optional<std::string> missingPart(const std::vector<PackSource>& sources);
 Task<PackInfo> importMapPack(std::vector<plat::ChosenFile> files, std::function<void(double read, double total)> progress,
                              std::shared_ptr<bool> cancelled = nullptr);
 
+/**
+ * 3.1.2: Store an uncompressed POSIX `.tar` buffer directly as an on-device offline MapPack
+ * (used by Offline Map Areas to save downloaded areas directly to device storage without file pickers).
+ */
+Task<PackInfo> importMapPackFromTarBytes(std::string displayName, const Bytes& tarBytes,
+                                         std::function<void(double read, double total)> progress = nullptr,
+                                         std::shared_ptr<bool> cancelled = nullptr);
+
+/**
+ * 3.1.2: Read back the raw concatenated `.tar` bytes of a stored MapPack from device blobs
+ * for instant offline `.tar` export (returns empty Bytes if missing).
+ */
+Task<Bytes> readMapPackRawTar(std::string id);
+
 }  // namespace fs

@@ -1177,6 +1177,142 @@ int main() {
 
           m311.close();
         }
+
+        // 10. 3.1.2: Live Car -> Bicycle switch prompt & route recalculation, clarified region.sortHint in Layers,
+        // and upgraded Google Maps / CoMaps Offline Map Areas drawer (tabs, layers, satellite tiers, Fit View).
+        {
+          PlannerSettings p312 = loadPlannerSettings();
+          p312.transport = "car";
+          p312.autoRecalcOnTransportChange = false;
+          savePlannerSettings(p312);
+
+          LiveNavState nav312;
+          nav312.active = true;
+          nav312.hasFix = true;
+          nav312.transport = "car";
+          nav312.x = 120.0;
+          nav312.z = 140.0;
+          nav312.speedKmh = 35.0;
+          nav312.routeTotalM = 900.0;
+          nav312.distanceLeftM = 750.0;
+          nav312.etaSec = 85.0;
+          nav312.nextTurnKind = "right";
+          nav312.nextTurnArrow = "→";
+          nav312.nextTurnDistM = 120.0;
+
+          std::string replannedTransport;
+          std::string gpsSwitchedTransport;
+          bool navRouteUpdated = false;
+          std::vector<double> activeLine = {120.0, 140.0, 120.0, 20.0, 20.0, 20.0};
+
+          BigMapHost h312 = h307;
+          h312.gpsNavState = [&]() -> LiveNavState { return nav312; };
+          h312.gpsActiveRouteLine = [&]() -> std::vector<double> { return activeLine; };
+          h312.setGpsTransport = [&](const std::string& trMode, double) {
+            gpsSwitchedTransport = trMode;
+            nav312.transport = trMode;
+          };
+          h312.updateGpsNavRoute = [&](const std::vector<double>& line, const std::string&, int) {
+            activeLine = line;
+            navRouteUpdated = true;
+          };
+          h312.adaptRouteForPace = [&](PaceAdjustRequest req) -> Task<std::optional<PaceAdjustResult>> {
+            replannedTransport = req.transport;
+            PaceAdjustResult res;
+            res.route.line = {req.from.x, req.from.z, 60.0, 80.0, req.goal.x, req.goal.z};
+            res.route.metres = 920.0;
+            res.route.fresh = 920.0;
+            res.route.estSeconds = 210.0;
+            res.predictedSec = 210.0;
+            co_return res;
+          };
+          h312.exportSource = [&]() -> RegionExportSource {
+            RegionExportSource src;
+            src.meta = world.json.meta;
+            src.meta.originE = 528000.0;
+            src.meta.originN = 5678000.0;
+            src.meta.tileSize = TILE;
+            src.places = world.json.places;
+            src.spawns = world.json.spawns;
+            src.tileGrid.x0 = -GRID_OFFSET;
+            src.tileGrid.z0 = -GRID_OFFSET;
+            src.tileGrid.size = TILE;
+            src.tileGrid.has = [](int ix, int iz) { return ix >= 398 && ix <= 406 && iz >= 398 && iz <= 406; };
+            return src;
+          };
+
+          BigMap m312(h312);
+          m312.open(dom::body());
+          El root312 = dom::body().querySelector(".bigmap");
+          El c312 = dom::body().querySelector(".bigmap canvas");
+          dom::native::setRect(root312, {0, 0, 420, 760});
+          dom::native::setRect(c312, {0, 0, 420, 760});
+          settle();
+
+          // A. Feature 2: Layers menu separates Search & Region List and includes clear explanatory region.sortHint
+          El layBtn312 = dom::native::find(root312, tr("mapLayers", "de"), "button");
+          if (layBtn312) layBtn312.click();
+          settle();
+          El sortHintEl = root312.querySelector(".bm-layers .bm-region-sort-hint");
+          El searchSecEl = root312.querySelector(".bm-layers .bm-layers-search");
+          check(static_cast<bool>(searchSecEl) && static_cast<bool>(sortHintEl) &&
+                    !dom::native::text(sortHintEl).empty(),
+                "3.1.2 Layers panel separates Search & Region List and renders explanatory region.sortHint");
+          if (layBtn312) layBtn312.click();
+          settle();
+
+          // B. Feature 1: Live Car -> Bicycle switch inside Live Navigator prompts user, then recalculates for bicycle
+          El openNav312 = root312.querySelector(".bm-open-nav-btn");
+          if (openNav312) openNav312.click();
+          settle();
+          El replanToggle = root312.querySelector(".bm-nav-replan-toggle");
+          check(static_cast<bool>(replanToggle), "3.1.2 Live Navigator exposes Replan drawer button");
+          if (replanToggle) replanToggle.click();
+          settle();
+
+          El bikeChip = dom::native::find(root312.querySelector(".bm-nav-replan"), tr("planTransport.bicycle", "de"), "button");
+          check(static_cast<bool>(bikeChip), "3.1.2 Live Navigator Replan drawer exposes Bicycle transport chip");
+          if (bikeChip) bikeChip.click();
+          settle();
+
+          El promptBox = root312.querySelector(".bm-transport-prompt");
+          El recalcBtn = root312.querySelector(".bm-transport-recalc-btn");
+          check(static_cast<bool>(promptBox) && static_cast<bool>(recalcBtn) && replannedTransport.empty(),
+                "3.1.2 switching Car -> Bicycle during active navigation shows route recalculation confirmation prompt");
+
+          if (recalcBtn) recalcBtn.click();
+          settle();
+          check(replannedTransport == "bicycle" && gpsSwitchedTransport == "bicycle" && navRouteUpdated &&
+                    !root312.querySelector(".bm-transport-prompt"),
+                "3.1.2 confirming transport prompt recalculates active route for bicycle and updates live navigator");
+
+          // Exit Live Navigator and verify Feature 3: Upgraded Offline Map Areas manager UI
+          El exitNav = root312.querySelector(".bm-nav-exit-btn");
+          if (exitNav) exitNav.click();
+          settle();
+          El expBtn = root312.querySelector(".bm-export-btn");
+          check(static_cast<bool>(expBtn), "3.1.2 Offline Maps button present when exportSource is wired");
+          if (expBtn) expBtn.click();
+          settle();
+          El expCard = root312.querySelector(".bm-export");
+          check(expCard && !expCard.hidden() &&
+                    static_cast<bool>(expCard.querySelector(".bm-export-fit-btn")) &&
+                    static_cast<bool>(expCard.querySelector(".bm-export-save-btn")) &&
+                    static_cast<bool>(expCard.querySelector(".bm-export-tar-btn")) &&
+                    static_cast<bool>(expCard.querySelector(".bm-export-sat-row")) &&
+                    static_cast<bool>(expCard.querySelector(".bm-export-name input")),
+                "3.1.2 Offline Maps drawer exposes area name, Fit View, layer & satellite tier selectors, Save to device, and .tar export");
+
+          // Switch to Saved areas tab and verify it opens cleanly
+          const auto tabs = expCard.querySelectorAll(".bm-export-tab");
+          check(tabs.size() == 2, "3.1.2 Offline Maps drawer renders Download area and Saved areas tabs");
+          if (tabs.size() == 2) tabs[1].click();
+          settle();
+          check(static_cast<bool>(expCard.querySelector(".bm-offline-quota")),
+                "3.1.2 Saved areas tab displays storage quota summary");
+
+          m312.close();
+        }
       }
       plat::native::clearGeolocation();
     }

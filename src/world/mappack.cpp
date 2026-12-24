@@ -452,4 +452,112 @@ Task<PackInfo> importMapPack(std::vector<plat::ChosenFile> files, std::function<
   co_return *result;
 }
 
+Task<PackInfo> importMapPackFromTarBytes(std::string displayName, const Bytes& tarBytes,
+                                         std::function<void(double read, double total)> progress,
+                                         std::shared_ptr<bool> cancelled) {
+  if (tarBytes.empty()) throw MapPackError("mapPack.err.noTar");
+  const double total = static_cast<double>(tarBytes.size());
+  const std::optional<plat::StorageRoom> room = co_await storageEstimate();
+  if (room && room->quota > 0 && room->quota - room->usage < total) throw MapPackError("mapPack.err.space");
+  plat::persistStorage();
+  static uint64_t seq = 0;
+  const std::string id = "m" + toRadix(static_cast<int64_t>(plat::dateMs()), 36) + "a" + std::to_string(++seq);
+  std::map<std::string, std::pair<double, double>> index;
+  int piece = 0;
+  std::exception_ptr failed;
+  std::optional<PackInfo> result;
+  try {
+    TarIndexer ix([&index](const TarIndexEntry& e) { index[e.path] = {e.offset, e.size}; }, 0.0);
+    const size_t P = static_cast<size_t>(PACK_PIECE);
+    for (size_t off = 0; off < tarBytes.size(); off += P) {
+      if (cancelled && *cancelled) throw MapPackError("mapPack.err.cancelled");
+      const size_t n = std::min(P, tarBytes.size() - off);
+      Bytes chunk(tarBytes.begin() + static_cast<ptrdiff_t>(off),
+                  tarBytes.begin() + static_cast<ptrdiff_t>(off + n));
+      try {
+        ix.push(chunk);
+      } catch (const TarError& e) {
+        throw MapPackError("mapPack.err.notTar", e.what());
+      }
+      const bool put = co_await plat::blobs().put(pieceKey(id, piece), std::move(chunk));
+      if (!put) throw MapPackError("mapPack.err.space");
+      piece++;
+      if (progress) progress(static_cast<double>(off + n), total);
+    }
+    try {
+      ix.finish();
+    } catch (const TarError& e) {
+      throw MapPackError("mapPack.err.notTar", e.what());
+    }
+    if (!index.count("map.json")) throw MapPackError("mapPack.err.notMap");
+
+    PackInfo info;
+    info.id = id;
+    info.size = total;
+    info.files = static_cast<double>(index.size());
+    info.stored = isoNow();
+    info.pieces = piece;
+    info.name = sliceText(displayName.empty() ? std::string("offline-area.tar") : displayName, 120);
+    if (index.at("map.json").second < (4 << 20)) {
+      MapPack pack(info, index);
+      if (std::optional<Bytes> mj = co_await pack.file("map.json")) {
+        Json j;
+        if (Json::parse(std::string_view(reinterpret_cast<const char*>(mj->data()), mj->size()), j) &&
+            j.at("meta").isObject() && j.at("meta").at("name").isString() && !j.at("meta").at("name").str.empty()) {
+          const Json& meta = j.at("meta");
+          info.map = meta.at("name").str +
+                     (meta.at("generated").isString() && !meta.at("generated").str.empty()
+                          ? " (" + meta.at("generated").str.substr(0, 10) + ")"
+                          : "");
+        }
+      }
+    }
+    Json ixJson = Json::makeObject();
+    for (const auto& [path, at] : index) {
+      Json e = Json::makeArray();
+      e.push(at.first);
+      e.push(at.second);
+      ixJson.set(path, std::move(e));
+    }
+    const std::string ixText = ixJson.stringify();
+    const std::string infoText = toJsonText(info);
+    const bool indexPut = co_await plat::blobs().put(indexKey(id), Bytes(ixText.begin(), ixText.end()));
+    bool infoPut = false;
+    if (indexPut) infoPut = co_await plat::blobs().put(infoKey(id), Bytes(infoText.begin(), infoText.end()));
+    if (!infoPut) throw MapPackError("mapPack.err.space");
+    result = info;
+  } catch (...) {
+    failed = std::current_exception();
+  }
+  if (failed) {
+    co_await removeMapPack(id);
+    try {
+      std::rethrow_exception(failed);
+    } catch (const MapPackError&) {
+      throw;
+    } catch (const std::exception& e) {
+      throw MapPackError("mapPack.err.other", e.what());
+    }
+  }
+  co_return *result;
+}
+
+Task<Bytes> readMapPackRawTar(std::string id) {
+  if (id.empty()) co_return Bytes{};
+  std::optional<Bytes> rawInfo = co_await plat::blobs().get(infoKey(id));
+  if (!rawInfo) co_return Bytes{};
+  std::optional<PackInfo> info = infoOf(*rawInfo);
+  if (!info || info->pieces <= 0) co_return Bytes{};
+  Bytes out;
+  if (info->size > 0 && info->size < 512.0 * 1024.0 * 1024.0) {
+    out.reserve(static_cast<size_t>(info->size));
+  }
+  for (int i = 0; i < info->pieces; ++i) {
+    std::optional<Bytes> p = co_await plat::blobs().get(pieceKey(id, i));
+    if (!p) co_return Bytes{};
+    out.insert(out.end(), p->begin(), p->end());
+  }
+  co_return out;
+}
+
 }  // namespace fs

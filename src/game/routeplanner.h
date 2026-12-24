@@ -244,6 +244,8 @@ struct PlannerSettings {
   std::vector<AvoidRoad> avoidRoads;
   /** 3.0.7: In Navigator / Planner mode, place map pins at the exact tapped coordinate by default (not forced onto roads). */
   bool exactMapPin = true;
+  /** 3.1.2: Automatically recalculate the active/planned route immediately when switching transport mode (false = prompt first). */
+  bool autoRecalcOnTransportChange = false;
 };
 
 /** Road-length breakdown inside a PlanZone (all distances in metres). */

@@ -322,6 +322,9 @@ class RealWorldNavigator {
   /** Swap the guided route polyline mid-trip (e.g. after dynamic recalculation) without interrupting recording. */
   void updateActiveRoute(const std::vector<double>& routeLine, const std::string& planId = "", int dayIndex = -1);
 
+  /** 3.1.2: Switch transport mode mid-trip (updates state, track record, pace profile, simulation speed, and ETA). */
+  void setTransport(const std::string& transport, double customCruiseKmh = 0.0);
+
   /** Advance timers, polling fallback, and elapsed duration each frame (`dt` in seconds). */
   void step(double dt);
 

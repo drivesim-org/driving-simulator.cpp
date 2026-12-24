@@ -3109,6 +3109,7 @@ PlannerSettings loadPlannerSettings() {
     }
   }
   s.exactMapPin = jBool(o, "exactMapPin", s.exactMapPin);
+  s.autoRecalcOnTransportChange = jBool(o, "autoRecalcOnTransportChange", s.autoRecalcOnTransportChange);
   return s;
 }
 
@@ -3167,6 +3168,7 @@ void savePlannerSettings(const PlannerSettings& s) {
   }
   o.set("avoidRoads", std::move(arArr));
   o.set("exactMapPin", s.exactMapPin);
+  o.set("autoRecalcOnTransportChange", s.autoRecalcOnTransportChange);
   plat::localStorage().setItem(PLANNER_SETTINGS_KEY, o.stringify());
 }
 

@@ -919,6 +919,24 @@ void RealWorldNavigator::updateActiveRoute(const std::vector<double>& routeLine,
   updatePaceMonitor();
 }
 
+void RealWorldNavigator::setTransport(const std::string& transport, double customCruiseKmh) {
+  const std::string next = transport.empty() ? std::string("car") : transport;
+  state_.transport = next;
+  rec_.transport = next;
+  customCruiseKmh_ = (customCruiseKmh >= 2.0) ? customCruiseKmh : 0.0;
+  pace_ = RiderPaceProfile::makeDefault(next, customCruiseKmh_);
+  state_.paceProfile = pace_;
+  if (simulating_) {
+    simSpeedMs_ = (customCruiseKmh >= 2.0) ? (customCruiseKmh / 3.6) : defaultSimSpeedMs(next);
+  }
+  if (state_.active) {
+    if (state_.hasFix) updateGuidance();
+    updatePaceMonitor();
+    updateTimeBudgetAlert();
+    if (cb_.onUpdate) cb_.onUpdate(state_);
+  }
+}
+
 void RealWorldNavigator::startSensors() {
   const plat::Geolocation* geo = plat::geolocation();
   std::shared_ptr<bool> alive = alive_;

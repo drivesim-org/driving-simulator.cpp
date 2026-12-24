@@ -31,6 +31,7 @@
 #include "game/address.h"
 #include "game/gpx.h"
 #include "game/gpstracker.h"
+#include "game/offlineareas.h"
 #include "game/routeplanner.h"
 #include "game/spawnplace.h"
 #include "game/tour.h"
@@ -203,6 +204,10 @@ struct BigMapHost {
   std::function<std::string(const std::string& id)> regionFiles = nullptr;
   /** ? 3.0.0: offline map region exporter source (null: export button hidden) */
   std::function<RegionExportSource()> exportSource = nullptr;
+  /** ? 3.1.2: activate an on-device offline MapPack id immediately (empty string = return to online map). */
+  std::function<Task<bool>(const std::string& packId)> activateOfflinePack = nullptr;
+  /** ? 3.1.2: currently active offline MapPack id (empty when reading online). */
+  std::function<std::string()> activeOfflinePackId = nullptr;
   /** ? 3.0.0: other online players in the session, drawn with car icons and click-to-teleport */
   struct RemotePlayer {
     std::string id;
@@ -242,6 +247,8 @@ struct BigMapHost {
   std::function<std::optional<GpsTrackRecord>(bool save)> stopGpsNav = nullptr;
   std::function<void()> retryGpsNav = nullptr;
   std::function<void(const std::vector<double>& routeLine, const std::string& planId, int dayIndex)> updateGpsNavRoute = nullptr;
+  /** 3.1.2: Switch active GPS navigator transport mode mid-trip (updates ETA/pace/sim speed). */
+  std::function<void(const std::string& transport, double cruiseKmh)> setGpsTransport = nullptr;
   std::function<std::optional<GpsTrackRecord>()> currentGpsRecord = nullptr;
   std::function<GpsTrackerConfig()> gpsConfig = nullptr;
   std::function<void(const GpsTrackerConfig&)> setGpsConfig = nullptr;
@@ -513,26 +520,50 @@ class BigMap {
   bool foreignTap(double x, double y);
   void showForeignSpot(const Region& r, const OverviewSpot& at);
 
-  // 3.0.0: Offline map region export (.tar for Desktop & Android MapPack) -----------------------------
+  // 3.0.0 / 3.1.2: Google Maps / CoMaps-grade Offline Map Areas manager & .tar exporter ---------------
   bool exportMode = false;
   bool exporting = false;
+  /** "download" | "saved" */
+  std::string exportTab = "download";
   /** 0 = none (map pan), 1..4 = TL/TR/BL/BR corner resize, 5 = move entire box */
   int exportDrag = 0;
   RegionExportBounds exportBox;
+  OfflineAreaOptions offlineOpt;
+  bool offlineNameEdited = false;
+  bool showSavedOfflineOnMap = true;
+  bool showSavedOfflineLayerAlways = false;
+  std::optional<plat::StorageRoom> offlineQuota;
+  std::string offlineStatusText;
+  std::string offlineBusyAreaId;
   dom::El exportBtn;
   dom::El exportCard;
+  dom::El exportTabDlBtn;
+  dom::El exportTabSavedBtn;
+  dom::El exportBodyEl;
   dom::El exportStatsEl;
+  dom::El exportBreakdownEl;
   dom::El exportWarnEl;
+  dom::El exportProgWrapEl;
+  dom::El exportProgFillEl;
+  dom::El exportSaveBtn;
   dom::El exportDownloadBtn;
   dom::El exportCancelBtn;
   dom::El exportStatusEl;
   std::shared_ptr<bool> exportCancel;
   void setExportMode(bool on);
   void setExportPresetKm(double km);
+  void fitExportToView();
+  void renderExportCard();
   void updateExportCard();
   void drawExportBox(const Ctx2D& g, double W, double H, double s);
+  void drawSavedOfflineAreas(const Ctx2D& g, double W, double H, double s);
   int hitExportHandle(double px, double py) const;
+  Task<void> refreshOfflineStorageQuota();
   Task<void> runOfflineExport();
+  Task<void> runOfflineSaveArea(std::string replaceAreaId = "");
+  Task<void> runOfflineExportSavedTar(SavedOfflineArea area);
+  Task<void> runOfflineDeleteArea(std::string areaId);
+  Task<void> runOfflineActivatePack(std::string packId);
 
   // 3.0.3: Fullscreen planner tabs, zone selection, multi-day campaigns, live GPS+IMU & Rain Lock -----
   bool planExpanded = false;
@@ -598,6 +629,10 @@ class BigMap {
   bool avoidRoadEntireStreet = true;
   bool navMapView = false;
   bool navReplanDrawerOpen = false;
+  // 3.1.2: Live transport switch prompt & route recalculation state
+  bool transportPromptOpen = false;
+  std::string transportPromptFrom;
+  std::string transportPromptTo;
   bool routePreviewOpen = false;
   bool routePreviewStreetsOpen = false;
   /** 3.0.6/3.0.8: Google-Maps-grade navigator camera & HUD state. */
@@ -754,6 +789,11 @@ class BigMap {
   void setNavMapView(bool on);
   void renderNavMapOverlay();
   Task<void> runLiveReplan(bool honorHillMode, bool announce = true);
+  bool hasActiveOrPlannedRoute() const;
+  std::string transportLabel(const std::string& mode) const;
+  void onTransportSelected(const std::string& nextMode);
+  dom::El buildTransportPromptBanner();
+  Task<void> applyTransportChangeAndRecalc(std::string nextMode);
   void setZoneDrawMode(bool on);
   void finishLassoZone();
   void refreshCoverageCache();

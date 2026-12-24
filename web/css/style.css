@@ -1164,8 +1164,29 @@ span.st-cls { cursor: default; }
 .hud .dash .ind { cursor: pointer; padding: 0 4px; }
 
 /* ---- the big map: the layers panel, the prices of a fuel station ---- */
-.bm-layers { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 10px; border-radius: 10px; background: var(--panel-solid); border: 1px solid var(--line); pointer-events: auto; }
+.bm-layers { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--panel-solid); border: 1px solid var(--line); pointer-events: auto; max-width: min(460px, 100%); }
 .bm-layers[hidden] { display: none; }
+.bm-layers-sec { display: flex; flex-direction: column; gap: 6px; }
+.bm-layers-sec.bm-layers-search { padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.bm-layers-head { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #9be0ff; }
+.bm-layers-grid { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.bm-region-sort-hint { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; margin-top: -2px; }
+
+/* 3.1.2: Live transport switch route-recalculation confirmation banner */
+.bm-transport-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(56, 182, 255, 0.16);
+  border: 1px solid rgba(56, 182, 255, 0.55);
+  color: #eaf6ff;
+  pointer-events: auto;
+}
+.bm-transport-prompt-msg { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.bm-transport-prompt .bm-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.bm-transport-prompt .btn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 .bm-prices { display: flex; flex-wrap: wrap; gap: 2px 12px; width: 100%; font-variant-numeric: tabular-nums; }
 .bm-prices small { width: 100%; color: var(--muted); }
 /* (the vehicles to change to, in the pause menu: category tabs + per-model cards) */
@@ -1888,7 +1909,7 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   .hp-panel { padding: 12px; }
 }
 
-/* 3.0.0: Offline Map Region Export (.tar) floating card on Full-Screen Map */
+/* 3.0.0 / 3.1.2: Google Maps / CoMaps-grade Offline Map Areas manager & .tar exporter */
 .bm-bottom .bm-export-btn.on {
   background: rgba(56, 182, 255, 0.24);
   border-color: #38b6ff;
@@ -1899,7 +1920,9 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(460px, 100%);
+  width: min(500px, 100%);
+  max-height: min(72vh, 560px);
+  overflow-y: auto;
   background: var(--panel-solid);
   border: 1px solid rgba(56, 182, 255, 0.50);
   border-radius: 12px;
@@ -1925,10 +1948,79 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   color: var(--text);
   cursor: pointer;
 }
+.bm-export-tabs { display: flex; gap: 6px; }
+.bm-export-tab { flex: 1; min-height: 36px; font-size: 13px; font-weight: 600; }
+.bm-export-tab.on { background: rgba(56, 182, 255, 0.22); border-color: #38b6ff; color: #e8f6ff; }
+.bm-export-body { display: flex; flex-direction: column; gap: 8px; }
 .bm-export small { color: var(--muted); line-height: 1.35; }
+.bm-export-name { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+.bm-export-name span { flex: none; color: var(--muted); font-size: 12.5px; }
+.bm-export-name input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
 .bm-export-presets { display: flex; gap: 6px; flex-wrap: wrap; }
 .bm-export-presets .btn.chip { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+.bm-export-layers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+.bm-export-sat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13px; }
+.bm-export-sat-row > span { color: var(--text); margin-inline-end: 4px; }
+.bm-export-sat-row .btn.chip { min-height: 30px; padding: 3px 9px; font-size: 12.5px; }
+.bm-export-sat-row .btn.chip.on { background: rgba(56, 182, 255, 0.24); border-color: #38b6ff; color: #e8f6ff; }
 .bm-export-stats { font-size: 13.5px; font-weight: 700; color: #9be0ff; font-variant-numeric: tabular-nums; }
+.bm-export-breakdown { font-size: 12.5px; color: #c7dfef; font-variant-numeric: tabular-nums; }
+.bm-export-breakdown[hidden] { display: none; }
+.bm-export-prog {
+  height: 7px;
+  width: 100%;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.bm-export-prog.sm { height: 5px; }
+.bm-export-prog[hidden] { display: none; }
+.bm-export-prog > i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #38b6ff, #2ee66b);
+  transition: width 0.15s ease-out;
+}
+.bm-offline-quota { display: flex; flex-direction: column; gap: 4px; }
+.bm-offline-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+.bm-offline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.bm-offline-item.active { border-color: rgba(46, 230, 107, 0.65); background: rgba(46, 230, 107, 0.08); }
+.bm-offline-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bm-offline-item-head b { font-size: 14px; color: #f2f7fc; }
+.bm-offline-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.bm-offline-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.bm-offline-acts .btn.chip { min-height: 32px; padding: 4px 9px; font-size: 12.5px; }
+.bm-offline-del { margin-inline-start: auto; color: #ff9c8e; }
+.bm-offline-empty { padding: 8px 0; }
 .bm-export-warn {
   font-size: 12.5px;
   font-weight: 600;

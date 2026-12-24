@@ -552,6 +552,40 @@ int main() {
       dnav.stop(false);
     }
 
+    // 2g. 3.1.2: Mid-trip transport switch (Car -> Bicycle) updates transport, record, pace profile, and ETA cleanly
+    {
+      RealWorldNavigator tnav;
+      LiveNavCallbacks tcbs;
+      tcbs.worldFromLatLon = [&](double lat, double lon) {
+        return std::pair<double, double>{(lon - lon0) / degPerM_lon, -(lat - lat0) / degPerM_lat};
+      };
+      const std::vector<double> routeLine = {0.0, 0.0, 0.0, -1000.0};
+      GpsTrackerConfig tcfg;
+      tcfg.pollIntervalMs = 500;
+      tcfg.logImu = false;
+      tcfg.voiceGuidance = false;
+      tcfg.tripTimeBudgetSec = 3600.0;
+      const bool started = tnav.start(tcfg, routeLine, "car", "Car-to-Bike Switch Test", "", -1, tcbs);
+      check(started && tnav.state().transport == "car", "3.1.2 mid-trip transport test starts in car mode");
+
+      plat::GeoPosition p0;
+      p0.coords.latitude = lat0;
+      p0.coords.longitude = lon0;
+      p0.coords.accuracy = 4.0;
+      p0.coords.timestampMs = 1766600000000.0;
+      plat::native::emitGeolocation(p0);
+      const double carEta = tnav.state().etaSec;
+
+      tnav.setTransport("bicycle", 16.0);
+      const auto snap = tnav.currentRecordSnapshot();
+      check(tnav.state().transport == "bicycle" && tnav.paceProfile().transport == "bicycle" &&
+                snap.has_value() && snap->transport == "bicycle",
+            "3.1.2 setTransport switches active navigator, pace profile, and track record to bicycle");
+      check(tnav.state().etaSec > carEta * 1.4,
+            "3.1.2 switching Car -> Bicycle recalculates remaining ETA for slower bicycle speed");
+      tnav.stop(false);
+    }
+
     plat::native::clearGeolocation();
     plat::native::setImuAvailable(false);
   }
