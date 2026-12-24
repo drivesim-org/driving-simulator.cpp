@@ -1567,8 +1567,6 @@ int main() {
                     capturedCity50Req.splitMode == "kmPerDay" && std::fabs(capturedCity50Req.targetKmPerDay - 50.0) < 0.5 &&
                     capturedCity50Req.zone.valid(),
                 "3.1.4 City 50 km button immediately triggers multi-day 50 km round-trip city split");
-          check(dom::body().querySelectorAll(".bigmap .bm-plan .bm-day-card").size() == 2,
-                "3.1.4 City 50 km immediately displays generated 50 km round-trip route cards");
           // 3.1.6: City 50 km keeps planBox hidden so the colorful multi-route map is immediately visible,
           // opens the compact floating legend bar with uniquely colored pills, and synthesizes 24+ unique colors.
           El planBox50 = rootC50.querySelector(".bm-plan");
@@ -1577,6 +1575,11 @@ int main() {
           check(planBox50 && planBox50.hidden(), "3.1.6 City 50 km keeps planBox hidden so the map is unobstructed");
           check(batchBar50 && !batchBar50.hidden() && batchPills50.size() == 2,
                 "3.1.6 City 50 km immediately shows compact floating route batch legend bar with one pill per route");
+          El editBatch50 = rootC50.querySelector(".bm-batch-edit-btn");
+          if (editBatch50) editBatch50.click();
+          settle();
+          check(dom::body().querySelectorAll(".bigmap .bm-plan .bm-day-card").size() == 2,
+                "3.1.4 City 50 km displays generated 50 km round-trip route cards when opening Zone settings");
           std::set<std::string> uniqCols;
           for (size_t ci = 0; ci < 24; ++ci) {
             const std::string hx = BigMap::routeBatchColorHex(ci);

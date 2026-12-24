@@ -3533,7 +3533,6 @@ void BigMap::draw() {
     }
   }
 
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
   // (2.0: the colours of the style chosen – ui/mapstyle.h; the dark one is 1.7.7's)
   const MapStyle& st = style();
   const bool aerial = photos && host.aerial();
@@ -3590,6 +3589,7 @@ void BigMap::draw() {
     }
   }
   gpuAerialRefreshOnly = false;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   // CPU snapshot fallback for Web / non-GPU hosts
   if (!gpuMode && (gesturing || navFollowFast) && mapSnapValid && mapSnap &&

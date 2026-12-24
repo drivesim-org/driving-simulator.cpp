@@ -168,7 +168,7 @@ int main() {
     revTram.gear = "R+25";
     revTram.tramReverse = true;
     revTram.tramDoorsOpen = true;
-    hud.update(revTram, 1.25);
+    hud.update(revTram, 1.32);
     assert(tramRevTouch.hasClass("on") && tramRevTouch.textContent() == "R ◀");
     assert(tramDoorsTouch.hasClass("on"));
     assert(gearText.hasClass("rev") && gearText.hasClass("rail-rev-tap"));
@@ -179,7 +179,7 @@ int main() {
     });
     gearText.click();
     assert(revFired);
-    hud.update(tramState(), 1.28);
+    hud.update(tramState(), 1.45);
     assert(!tramRevTouch.hasClass("on") && tramRevTouch.textContent() == "R");
     assert(!tramDoorsTouch.hasClass("on"));
   }
@@ -190,15 +190,15 @@ int main() {
     standing.speedKmh = 0;
     standing.gear = "0";
     standing.turnable = true;
-    hud.update(standing, 1.3);
+    hud.update(standing, 1.6);
     assert(!turn.hidden() && !turn.disabled());
-    hud.update(tramState(), 1.4);
+    hud.update(tramState(), 1.75);
     assert(turn.disabled());
   }
   // (the engine "running" in the tram does not bring the starter or its switch back)
   HudState running = tramState();
   running.engineOn = true;
-  hud.update(running, 1.5);
+  hud.update(running, 1.9);
   assert(starter.hidden() && engineOff.hidden());
   // the controls as laid out: no steering bar, gears or clutch – the pedals, the indicators and P stay
   hud.gearbox(Transmission("manual"));   // (even with a manual gearbox named: no clutch in the tram)
@@ -224,7 +224,7 @@ int main() {
   root.toggleClass("rail", false);
 
   // ---- out of the tram into a car again: everything back (the starter by the engine)
-  hud.update(carState(), 1.6);
+  hud.update(carState(), 2.05);
   assert(!lampBelt.hidden() && !rpm.hidden() && !belt.hidden() && !starter.hidden() && engineOff.hidden() && !ignition.hidden() && !hazard.hidden() && !reset.hidden());
   assert(!gearUp.hidden() && !gearDn.hidden() && !clutch.hidden() && !turn.disabled());
   // (an automatic: still no clutch)
@@ -235,7 +235,7 @@ int main() {
   // a lesson: "Turn around" greyed out too
   HudState lesson = carState();
   lesson.turnable = false;
-  hud.update(lesson, 1.8);
+  hud.update(lesson, 2.2);
   assert(turn.disabled() && !turn.hidden());
 
   // ---- "Change vehicle" in the pause menu (2.1.2): also where the teleport is not offered – the tram, the crane, the
