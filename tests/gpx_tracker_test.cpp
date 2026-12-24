@@ -556,24 +556,22 @@ int main() {
     {
       RealWorldNavigator tnav;
       LiveNavCallbacks tcbs;
-      tcbs.worldFromLatLon = [&](double lat, double lon) {
-        return std::pair<double, double>{(lon - lon0) / degPerM_lon, -(lat - lat0) / degPerM_lat};
-      };
+      tcbs.worldFromLatLon = worldFromLL;
       const std::vector<double> routeLine = {0.0, 0.0, 0.0, -1000.0};
       GpsTrackerConfig tcfg;
       tcfg.pollIntervalMs = 500;
       tcfg.logImu = false;
       tcfg.voiceGuidance = false;
       tcfg.tripTimeBudgetSec = 3600.0;
-      const bool started = tnav.start(tcfg, routeLine, "car", "Car-to-Bike Switch Test", "", -1, tcbs);
+      const bool started = tnav.start(tcfg, routeLine, "car", "Car-to-Bike Switch Test", "", -1, std::move(tcbs));
       check(started && tnav.state().transport == "car", "3.1.2 mid-trip transport test starts in car mode");
 
-      plat::GeoPosition p0;
-      p0.coords.latitude = lat0;
-      p0.coords.longitude = lon0;
-      p0.coords.accuracy = 4.0;
-      p0.coords.timestampMs = 1766600000000.0;
-      plat::native::emitGeolocation(p0);
+      plat::GeoCoords c0;
+      c0.latitude = 51.2500;
+      c0.longitude = 9.4000;
+      c0.accuracy = 4.0;
+      c0.timestampMs = 1766600000000.0;
+      plat::native::emitWatchPosition(c0);
       const double carEta = tnav.state().etaSec;
 
       tnav.setTransport("bicycle", 16.0);
