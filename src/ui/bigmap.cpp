@@ -2124,8 +2124,9 @@ void BigMap::choose(double px, double py) {
     }
   }
   selectedRemote.clear();
+  const MapProject projTap = [this, w = r.width, h = r.height](double x, double z) { return worldToScreen(x, z, w, h); };
   // a tram, a bus or a stop there: its small window instead
-  if (transit && transit->tap(px - r.left, py - r.top)) {
+  if (transit && transit->tap(px - r.left, py - r.top, projTap, r.width, r.height)) {
     spot.reset();
     spotBar.hidden(true);
     return;
@@ -2134,7 +2135,6 @@ void BigMap::choose(double px, double py) {
   // an emergency vehicle, a fuel station or a car wash there
   const MapScale sxf = [this, r](double x) { return r.width / 2 + (x - cx) * scale; };
   const MapScale syf = [this, r](double z) { return r.height / 2 + (z - cz) * scale; };
-  const MapProject projTap = [this, r](double x, double z) { return worldToScreen(x, z, r.width, r.height); };
   const std::vector<MapService>* services = host.services ? host.services() : nullptr;
   const std::vector<MapEmergency>* emergencies = host.emergencies ? host.emergencies() : nullptr;
   const std::optional<LayerIcon> icon = layerIconAt(px - r.left, py - r.top, activeEffScale(), sxf, syf, services ? *services : NO_SERVICES, emergencies ? *emergencies : NO_EMERGENCIES, layers, projTap);
@@ -2652,7 +2652,7 @@ void BigMap::drawEvents(const Ctx2D& g, double W, double H, double s) {
     for (const RoadEventInfo& e : *all)
       if (e.kind == "works" ? layers.works : layers.demos) list.push_back(&e);
   if (list.empty()) return;
-  const auto proj = [&](double x, double z) { return worldToScreen(x, z, W, H); };
+  const auto proj = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
   g.save();
   for (const RoadEventInfo* e : list) {
     if (e->kind != "demo" || e->line.size() < 4) continue;
@@ -3249,8 +3249,9 @@ void BigMap::draw() {
   // 3.1.3: Driven path, pastTour, and planned tour are rendered in drawMapForegroundOverlays()
   // so they never clip or break at viewport edges during fast pan/zoom/follow snapshot composites!
 
-  // from here on in screen pixels (proj() maps world coordinates cleanly through active heading-up / rotation / 2.5D transform)
-  const auto proj = [&](double x, double z) { return worldToScreen(x, z, W, H); };
+  // from here on in screen pixels (proj() maps world coordinates cleanly through active heading-up / rotation / 2.5D transform;
+  // capture W, H by value because TransitLayer stores proj across frames for tap hit-testing!)
+  const auto proj = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
   const auto sx = [&](double x) { return W / 2 + (x - cx) * s; };
   const auto sy = [&](double z) { return H / 2 + (z - cz) * s; };
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3392,7 +3393,7 @@ void BigMap::draw() {
 }
 
 void BigMap::drawMapForegroundOverlays(const Ctx2D& g, double W, double H, double s, double rotRad, bool aerial) {
-  const auto proj = [&](double x, double z) { return worldToScreen(x, z, W, H); };
+  const auto proj = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
   const BigMapHost::Car car = host.car();
   const auto [carX, carY] = proj(car.x, car.z);
 

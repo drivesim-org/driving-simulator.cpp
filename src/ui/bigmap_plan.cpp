@@ -1851,14 +1851,30 @@ void BigMap::openSavedPlanPreview(const SavedPlan& plan) {
 }
 
 void BigMap::openCity50kmPlanner() {
+  runCity50kmAutoPlan().detach();
+}
+
+Task<void> BigMap::runCity50kmAutoPlan() {
   ensureZoneInit();
   setNavMapView(false);
   closeRoutePreview(false);
   closeTrackPreview(false);
   if (exportMode) setExportMode(false);
   if (transit) transit->showLines(false);
+  if (multiDayPlanning) {
+    planTab = "zone";
+    if (planBox) {
+      planBox.hidden(false);
+      applyPlanViewPrefs();
+    }
+    fillPlan();
+    redraw();
+    co_return;
+  }
 
-  // Configure 50 km unique round-trip segments departing from the same start point!
+  const std::shared_ptr<bool> guard = alive;
+
+  // Configure 50 km unique round-trip loops all departing from & returning to the same start point!
   plannerCfg.splitMode = "kmPerDay";
   plannerCfg.splitByKm = true;
   plannerCfg.targetKmPerDay = 50.0;
@@ -1888,39 +1904,95 @@ void BigMap::openCity50kmPlanner() {
     }
   }
 
-  // Pick the main city/town nearest to the departure point and jump directly into City administrative view
   const double refX = zoneStartSpot ? zoneStartSpot->x : cx;
   const double refZ = zoneStartSpot ? zoneStartSpot->z : cz;
+  const bool reuseCity =
+      zoneSpec.kind == "polygon" && zoneSpec.valid() && !zoneSpec.name.empty() && zoneContains(zoneSpec, refX, refZ);
+
+  std::string cityName = zoneSpec.name;
   std::optional<PlaceJson> bestPlace;
-  int bestRank = -1;
-  double bestDist = 1e30;
-  if (host.world) {
-    for (const PlaceJson& p : host.world->json.places) {
-      if (p.name.empty()) continue;
-      const int rk = MapOverview::placeRank(p.kind);
-      const double d = std::hypot(p.x - refX, p.z - refZ);
-      if (rk > bestRank || (rk == bestRank && d < bestDist)) {
-        bestRank = rk;
-        bestDist = d;
-        bestPlace = p;
+  if (!reuseCity) {
+    int bestRank = -1;
+    double bestDist = 1e30;
+    if (host.world) {
+      for (const PlaceJson& p : host.world->json.places) {
+        if (p.name.empty()) continue;
+        const int rk = MapOverview::placeRank(p.kind);
+        const double d = std::hypot(p.x - refX, p.z - refZ);
+        if (rk > bestRank || (rk == bestRank && d < bestDist)) {
+          bestRank = rk;
+          bestDist = d;
+          bestPlace = p;
+        }
       }
     }
+    cityName = bestPlace ? bestPlace->name
+                         : (host.world && !host.world->json.meta.name.empty() ? host.world->json.meta.name : std::string("Baunatal"));
+    zoneSpec.kind = "polygon";
+    zoneSpec.boundarySource.clear();
+    citySearchInput = cityName;
   }
-  const std::string cityName = bestPlace ? bestPlace->name
-                                         : (host.world && !host.world->json.meta.name.empty() ? host.world->json.meta.name : std::string("Baunatal"));
-  zoneSpec.kind = "polygon";
-  zoneSpec.boundarySource.clear();
-  citySearchInput = cityName;
+
   planTab = "zone";
   planStatusMsg = t("zone.city50Ready", {{"city", cityName}});
   if (planBox) {
     planBox.hidden(false);
     applyPlanViewPrefs();
   }
-  fetchCityBoundary(cityName, bestPlace).detach();
-  if (zoneSpec.valid()) fitZoneOnMap();
   fillPlan();
   redraw();
+
+  if (!reuseCity) {
+    co_await fetchCityBoundary(cityName, bestPlace);
+    if (!*guard) co_return;
+  }
+
+  if (!zoneSpec.valid()) {
+    // Offline fallback when neither online admin boundary lookup nor local settlement metadata returned a polygon:
+    // cover the loaded world bounds (or a 9 km city box around the departure point) so City 50 km always runs.
+    double minX = refX - 4500.0, maxX = refX + 4500.0, minZ = refZ - 4500.0, maxZ = refZ + 4500.0;
+    if (host.world && !host.world->json.nodes.empty()) {
+      minX = 1e30;
+      maxX = -1e30;
+      minZ = 1e30;
+      maxZ = -1e30;
+      for (const NodeJson& n : host.world->json.nodes) {
+        minX = std::min(minX, n.x);
+        maxX = std::max(maxX, n.x);
+        minZ = std::min(minZ, n.z);
+        maxZ = std::max(maxZ, n.z);
+      }
+      minX -= 40.0;
+      maxX += 40.0;
+      minZ -= 40.0;
+      maxZ += 40.0;
+    }
+    zoneSpec = ZoneSpec{};
+    zoneSpec.kind = "box";
+    zoneSpec.name = cityName;
+    zoneSpec.minX = minX;
+    zoneSpec.maxX = maxX;
+    zoneSpec.minZ = minZ;
+    zoneSpec.maxZ = maxZ;
+    zoneSpec.cx = 0.5 * (minX + maxX);
+    zoneSpec.cz = 0.5 * (minZ + maxZ);
+    zoneInit = true;
+  }
+
+  if (zoneSpec.valid()) {
+    fitZoneOnMap();
+    if (!zoneSpec.name.empty()) cityName = zoneSpec.name;
+    // Immediately split the whole city into ~50 km unique round-trip loops from the shared start point!
+    if (host.planMultiDay) {
+      zoneTitleInput = cityName + " (50 km)";
+      co_await runZoneMultiDayPlan(dom::El{}, dom::El{});
+      if (!*guard) co_return;
+    } else {
+      planStatusMsg = t("zone.city50Ready", {{"city", cityName}});
+      fillPlan();
+      redraw();
+    }
+  }
 }
 
 bool BigMap::hasActiveOrPlannedRoute() const {
@@ -3461,7 +3533,15 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   secSplit.append(dateField);
 
   El statusBox = el("div", "bm-tour-status");
-  if (!planStatusMsg.empty()) statusBox.append(el("small", "bm-result", planStatusMsg));
+  if (multiDayPlanning) {
+    El bar = el("div", "bm-progress");
+    El fill = el("i");
+    fill.style("width", std::to_string(std::clamp(multiDayProgressPct, 0, 100)) + "%");
+    bar.append(fill);
+    statusBox.append(bar, el("small", "", t("tourPlanning", {{"p", static_cast<double>(std::clamp(multiDayProgressPct, 0, 100))}})));
+  } else if (!planStatusMsg.empty()) {
+    statusBox.append(el("small", "bm-result", planStatusMsg));
+  }
   secSplit.append(statusBox);
 
   // Two-column responsive container when expanded fullscreen
@@ -3487,9 +3567,15 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       totSec += d.estSeconds;
     }
     const double uniqPct = totM > 0 ? std::round(100.0 * totFresh / totM) : 0.0;
+    const double covPct = previewPlan->totalZoneM > 1.0 ? std::clamp(std::round(100.0 * previewPlan->coveredZoneM / previewPlan->totalZoneM), 0.0, 100.0) : 0.0;
+    std::string summaryLine = fmtKm(totM, lang) + " · " + fmtDuration(totSec) + " · " +
+                              std::to_string(static_cast<int>(uniqPct)) + "% " + t("zone.unique");
+    if (previewPlan->totalZoneM > 1.0) {
+      summaryLine += " · " + fmtKm(previewPlan->coveredZoneM, lang) + " / " + fmtKm(previewPlan->totalZoneM, lang) +
+                     " (" + std::to_string(static_cast<int>(covPct)) + "%)";
+    }
     secPrev.append(el("b", "", previewPlan->title + " (" + std::to_string(previewPlan->days.size()) + " " + t("zone.daysUnit") + ")"),
-                   el("small", "bm-result",
-                      fmtKm(totM, lang) + " · " + fmtDuration(totSec) + " · " + std::to_string(static_cast<int>(uniqPct)) + "% " + t("zone.unique")));
+                   el("small", "bm-result", summaryLine));
     El allChip = el("button", previewDayIndex < 0 ? "bm-chip on" : "bm-chip", t("zone.showAllDays"));
     allChip.type("button");
     allChip.onclick([this] {
@@ -3530,7 +3616,9 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
         dh.append(bdg);
       }
       card.append(dh);
+      const int dayUniqPct = d.metres > 1.0 ? static_cast<int>(std::clamp(std::round(100.0 * d.fresh / d.metres), 0.0, 100.0)) : 0;
       std::string dayLine = fmtKm(d.metres, lang) + " · " + fmtDuration(d.estSeconds) +
+                            " · " + std::to_string(dayUniqPct) + "% " + t("zone.unique") +
                             " · " + std::to_string(d.uniqueStreets) + " " + t("zone.streets");
       if (d.climbM > 1.0) {
         dayLine += " · ⛰ +" + toFixed(d.climbM, 0) + " m";
@@ -3603,13 +3691,20 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn) {
   ensureZoneInit();
   const std::shared_ptr<bool> guard = alive;
   multiDayPlanning = true;
-  runBtn.disabled(true);
-  statusBox.replaceChildren();
-  El bar = el("div", "bm-progress");
-  El fill = el("i");
-  El label = el("small", "", t("tourPlanning", {{"p", 0}}));
-  bar.append(fill);
-  statusBox.append(bar, label);
+  multiDayProgressPct = 0;
+  if (runBtn) runBtn.disabled(true);
+  El fill;
+  El label;
+  if (statusBox) {
+    statusBox.replaceChildren();
+    El bar = el("div", "bm-progress");
+    fill = el("i");
+    label = el("small", "", t("tourPlanning", {{"p", 0}}));
+    bar.append(fill);
+    statusBox.append(bar, label);
+  } else {
+    fillPlan();
+  }
 
   MultiDayRequest req;
   req.title = !zoneTitleInput.empty() ? zoneTitleInput
@@ -3648,15 +3743,19 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn) {
   try {
     planned = co_await host.planMultiDay(std::move(req), [this, guard, fill, label](double share) {
       if (!*guard) return;
-      const double p = jsRound(std::clamp(share, 0.0, 1.0) * 100.0);
-      fill.style("width", jsStr(p) + "%");
-      label.textContent(t("tourPlanning", {{"p", p}}));
+      const int pInt = static_cast<int>(jsRound(std::clamp(share, 0.0, 1.0) * 100.0));
+      const int prevPct = multiDayProgressPct;
+      multiDayProgressPct = pInt;
+      if (fill) fill.style("width", std::to_string(pInt) + "%");
+      if (label) label.textContent(t("tourPlanning", {{"p", static_cast<double>(pInt)}}));
+      if (!fill && (pInt >= prevPct + 10 || pInt >= 100)) fillPlan();
     });
   } catch (...) {
     planned.reset();
   }
   if (!*guard) co_return;
   multiDayPlanning = false;
+  multiDayProgressPct = 100;
   if (planned && !planned->days.empty()) {
     previewPlan = *planned;
     previewDayIndex = -1;
@@ -5818,7 +5917,7 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
   if (!zoneInit) return;
   const bool showZone = zoneSelectMode || (!planBox.hidden() && planTab == "zone");
   if (!showZone) return;
-  const auto pt = [&](double x, double z) { return worldToScreen(x, z, W, H); };
+  const auto pt = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
   g.save();
   if (zoneSpec.kind == "circle") {
     const auto [rx, ry] = pt(zoneSpec.cx, zoneSpec.cz);
@@ -5917,7 +6016,7 @@ void BigMap::drawZoneOverlay(const Ctx2D& g, double W, double H, double s) {
 }
 
 void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
-  const auto pt = [&](double x, double z) { return worldToScreen(x, z, W, H); };
+  const auto pt = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
   const double rotRad = activeMapRotationRad();
 
   // 0. 3.0.5: Fog-of-War Zone Coverage overlay (remaining uncovered streets in orange, covered in green)
@@ -6074,6 +6173,23 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
         else g.lineTo(px, py);
       }
       g.stroke();
+    }
+    // 3.1.4: Draw shared start/finish depot marker (S) when all loops depart from & return to one point
+    if (previewPlan->roundTrip) {
+      const auto [sx, sy] = pt(previewPlan->start.x, previewPlan->start.z);
+      g.globalAlpha(1.0);
+      g.fillStyle("#2ee66b");
+      g.strokeStyle("#0a1929");
+      g.lineWidth(2.6);
+      g.beginPath();
+      g.arc(sx, sy, 9.0, 0, M_PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle("#0a1929");
+      g.font("800 10px system-ui, sans-serif");
+      g.textAlign("center");
+      g.textBaseline("middle");
+      g.fillText("S", sx, sy + 0.5);
     }
     g.restore();
   }

@@ -233,7 +233,9 @@ const char* const OCCLUSION = R"GLSL(
 const char* const REFLECTION = R"GLSL(
 #if defined( RE_IndirectDiffuse )
 {
-	float fsNV = saturate( dot( geometryNormal, geometryViewDir ) );
+	float fsRawNV = dot( geometryNormal, geometryViewDir );
+	float fsNV = abs( fsRawNV );
+	float fsFacing = smoothstep( 0.0, 0.12, fsRawNV );
 	vec3 fsR = reflect( - geometryViewDir, geometryNormal );
 	vec2 fsDfg = fsSkinDfg( fsSkinRough, fsNV );
 	float fsEms = max( 1.0 - ( fsDfg.x + fsDfg.y ), 0.0 );
@@ -271,10 +273,10 @@ const char* const REFLECTION = R"GLSL(
 	// Matte dielectrics keep zero extra env specular so plain vs detailed matte matches closely
 	float fsEnvVis = mix( smoothstep( 0.85, 0.15, fsSkinRough ), 1.0, fsSkinMetal );
 	vec3 fsBrdf = fsSkinF0 * fsDfg.x + vec3( fsDfg.y ) + fsFms;
-	// Subtle clearcoat grazing sheen on smooth painted bodywork (roughness < 0.35)
-	float fsClearcoat = ( 1.0 - fsSkinMetal ) * smoothstep( 0.35, 0.08, fsSkinRough ) * ( 0.04 + 0.22 * pow( 1.0 - fsNV, 4.0 ) );
+	// Subtle clearcoat grazing sheen on smooth painted bodywork (roughness < 0.35), faded to 0 on back-facing normals
+	float fsClearcoat = ( 1.0 - fsSkinMetal ) * smoothstep( 0.35, 0.08, fsSkinRough ) * ( 0.04 + 0.22 * pow( 1.0 - fsNV, 4.0 ) ) * fsFacing;
 	fsBrdf += vec3( fsClearcoat );
-	reflectedLight.indirectSpecular += ( fsEnv * RECIPROCAL_PI ) * fsBrdf * fsSpecAo * fsEnvVis;
+	reflectedLight.indirectSpecular += ( fsEnv * RECIPROCAL_PI ) * fsBrdf * fsSpecAo * fsEnvVis * mix( fsFacing, 1.0, fsSkinMetal );
 }
 #endif
 )GLSL";

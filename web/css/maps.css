@@ -536,7 +536,7 @@
 .bm-pop .bm-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .bm-pop .btn { padding: 9px 14px; font-size: 14px; min-height: 40px; }
 /* the menu of a tram or bus: beside the vehicle on the map (src/ui/transitmap.ts places it), its two buttons side by side and big enough for a finger */
-.bm-pop.bm-ctx { position: absolute; align-self: auto; z-index: 3; min-width: min(250px, calc(100% - 16px)); max-width: min(360px, calc(100% - 16px)); max-height: none; }
+.bm-pop.bm-ctx { position: absolute; align-self: auto; z-index: 25; min-width: min(250px, calc(100% - 16px)); max-width: min(360px, calc(100% - 16px)); max-height: none; }
 .bm-pop .bm-ctx-row { flex-wrap: nowrap; }
 .bm-pop .bm-ctx-row .btn { flex: 1 1 0; min-height: 46px; min-width: 0; padding: 8px 10px; white-space: normal; line-height: 1.2; }
 .bm-pop .bm-ctx-row .btn:disabled { opacity: 0.45; cursor: not-allowed; }

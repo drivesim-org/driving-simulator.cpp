@@ -649,6 +649,53 @@ int main() {
     }
   }
 
+  std::printf("  8. 3.1.4 City 50 km radial unique round-trip loops covering whole city from one shared depot\n");
+  {
+    // 8x8 grid with 400 m blocks (~44.8 km of streets) split into ~18 km round-trip loops from one shared depot
+    SyntheticTown bigCity = makeSyntheticGrid(8, 400.0);
+    MultiDayRequest req;
+    req.title = "City Loop Split";
+    req.transport = "bicycle";
+    req.zone.kind = "box";
+    req.zone.name = "GridCity";
+    req.zone.minX = -40.0;
+    req.zone.maxX = 2840.0;
+    req.zone.minZ = -40.0;
+    req.zone.maxZ = 2840.0;
+    req.filters = defaultFiltersForTransport("bicycle");
+    req.start.x = 1400.0;
+    req.start.z = 1400.0;
+    req.roundTrip = true;
+    req.splitMode = "kmPerDay";
+    req.splitByKm = true;
+    req.targetKmPerDay = 18.0;
+    req.strategy = "strict";
+    req.budgetPerDayMs = 180.0;
+
+    const std::optional<SavedPlan> plan = plat::native::wait(planMultiDayZone(bigCity.g, bigCity.town.world.get(), nullptr, nullptr, req));
+    check(plan.has_value() && plan->days.size() >= 2,
+          "3.1.4 kmPerDay roundTrip splits whole city into multiple routes (" +
+              std::to_string(plan ? plan->days.size() : 0) + " routes)");
+    if (plan && !plan->days.empty()) {
+      double sumM = 0.0, sumFresh = 0.0;
+      bool allClosedAtDepot = true;
+      for (const DayPlan& d : plan->days) {
+        sumM += d.metres;
+        sumFresh += d.fresh;
+        const bool okLen = d.line.size() >= 4;
+        const double startDist = okLen ? std::hypot(d.line[0] - req.start.x, d.line[1] - req.start.z) : 1e9;
+        const double endDist = okLen ? std::hypot(d.line[d.line.size() - 2] - req.start.x, d.line.back() - req.start.z) : 1e9;
+        // Start/finish are anchored on the nearest depot edge (block length 400 m -> endpoints within <= 420 m of depot)
+        if (!okLen || startDist > 420.0 || endDist > 420.0) allClosedAtDepot = false;
+      }
+      const double covPct = plan->totalZoneM > 1.0 ? (100.0 * plan->coveredZoneM / plan->totalZoneM) : 0.0;
+      const double uniqPct = sumM > 1.0 ? (100.0 * sumFresh / sumM) : 0.0;
+      check(allClosedAtDepot, "3.1.4 every split route starts and ends at the shared departure point");
+      check(covPct >= 80.0, "3.1.4 split routes together cover >= 80% of all city streets (got " + std::to_string(covPct) + "%)");
+      check(uniqPct >= 55.0, "3.1.4 split routes maintain high cumulative uniqueness with low overlap (got " + std::to_string(uniqPct) + "%)");
+    }
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;

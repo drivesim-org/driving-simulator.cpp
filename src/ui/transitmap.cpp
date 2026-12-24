@@ -109,7 +109,7 @@ constexpr double BUS_STOPS_FROM = 0.45;
 /** below this zoom the vehicles are dots without their numbers */
 constexpr double SMALL_BELOW = 0.035;
 /** how far from a vehicle's sign a tap still chooses it (px) – a fingertip's width */
-constexpr double TAP_REACH = 28;
+constexpr double TAP_REACH = 30;
 
 }  // namespace
 
@@ -779,10 +779,14 @@ std::vector<std::array<double, 2>> patternStopSpots(TransitSource& src, const Ti
 }
 // --- end 2.6 lane c ---
 
-bool TransitLayer::tap(double px, double py) {
+bool TransitLayer::tap(double px, double py, const std::function<std::pair<double, double>(double, double)>& projOverride,
+                       double viewW, double viewH) {
   if (!shown || !pop_) return false;
   TransitSource* src = host_.source();
   if (!src) return false;
+  if (projOverride) view_.proj = projOverride;
+  if (viewW > 0.0) view_.W = viewW;
+  if (viewH > 0.0) view_.H = viewH;
   const double W = view_.W;
   const double H = view_.H;
   const double s = view_.s;
@@ -792,12 +796,20 @@ bool TransitLayer::tap(double px, double py) {
     if (view_.proj) return view_.proj(x, z);
     return {W / 2 + (x - cx) * s, H / 2 + (z - cz) * s};
   };
+  // Ensure vehicle list is populated and fresh before hit-testing (even if tapped before first periodic tick)
+  const Timetable* tt = src->timetable();
+  const bool liveOn = src->realClock() && src->nvvLive() && src->nvvLive()->fresh(plat::dateMs());
+  if ((tt || liveOn) && (list_.empty() || (plat::nowMs() - listAt_) > 900.0)) {
+    const Timetable emptyTt;
+    (void)vehicles(*src, tt ? *tt : emptyTt);
+  }
   // a vehicle (the nearest within reach of a finger)
   // (a finger covers more than the sign: within TAP_REACH of its middle counts)
   const MapVehicle* best = nullptr;
-  double bd = s < SMALL_BELOW ? TAP_REACH * 0.7 : TAP_REACH;
+  double bd = s < SMALL_BELOW ? TAP_REACH * 0.75 : TAP_REACH;
   for (const MapVehicle& v : list_) {
     const auto [vx, vy] = toScreen(v.x, v.z);
+    if (!std::isfinite(vx) || !std::isfinite(vy)) continue;
     const double d = std::hypot(vx - px, vy - py);
     if (d < bd) {
       bd = d;

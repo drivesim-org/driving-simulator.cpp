@@ -606,6 +606,7 @@ class BigMap {
   std::optional<GpsTrackRecord> previewGpsRecord;
   dom::El trackPreviewBar;
   bool multiDayPlanning = false;
+  int multiDayProgressPct = 0;
   dom::El zoneBar;
   dom::El gpsHudBox;
   dom::El rainLockOverlay;
@@ -797,6 +798,7 @@ class BigMap {
   void openSavedPlanPreview(const SavedPlan& plan);
   void closeTrackPreview(bool reopenSaved = false);
   void openCity50kmPlanner();
+  Task<void> runCity50kmAutoPlan();
   void showNavToast(const std::string& text, double durationMs = 2600.0);
   void tickNavToast();
   void loadSpeedoPos();

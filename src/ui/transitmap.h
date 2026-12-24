@@ -300,7 +300,8 @@ class TransitLayer {
   void draw(const Ctx2D& g, double W, double H, double s, double cx, double cz,
             const std::function<std::pair<double, double>(double, double)>& proj = nullptr, double rotRad = 0.0);
   /** A tap at a point of the map (px from its upper left corner): a vehicle or a stop there? Then its small window opens. */
-  bool tap(double px, double py);
+  bool tap(double px, double py, const std::function<std::pair<double, double>(double, double)>& projOverride = nullptr,
+           double viewW = 0.0, double viewH = 0.0);
 
  private:
   struct View {

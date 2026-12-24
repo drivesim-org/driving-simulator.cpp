@@ -235,6 +235,50 @@ std::vector<double> polylineForWays(const RouteGraph& g, const World* world, con
   return line;
 }
 
+/**
+ * 3.1.4: Sort `edges` in angular order around a shared departure/return depot `(refX, refZ)`,
+ * rotating the circular order so it begins immediately after the largest angular gap.
+ * Radial wedge ("petal") partitioning lets every round-trip loop leave the depot along one edge
+ * of its wedge, sweep its streets cleanly, and return along the other edge with minimal shared stem!
+ */
+std::vector<size_t> orderEdgesRadially(const RouteGraph& g, const std::vector<size_t>& edges, double refX, double refZ) {
+  const size_t m = edges.size();
+  if (m <= 1) return edges;
+  struct Item {
+    size_t e;
+    double ang;
+    double dist;
+  };
+  std::vector<Item> items;
+  items.reserve(m);
+  for (size_t e : edges) {
+    double mx = 0.0, mz = 0.0;
+    edgeMidpoint(g, e, mx, mz);
+    items.push_back(Item{e, std::atan2(mz - refZ, mx - refX), std::hypot(mx - refX, mz - refZ)});
+  }
+  std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+    if (std::fabs(a.ang - b.ang) > 1e-6) return a.ang < b.ang;
+    return a.dist < b.dist;
+  });
+  // Find largest angular gap (including wrap-around) so wedges never slice across a dense neighborhood.
+  size_t bestStart = 0;
+  double bestGap = -1.0;
+  constexpr double kTwoPi = 2.0 * PI_VAL;
+  for (size_t i = 0; i < m; ++i) {
+    const size_t nxt = (i + 1) % m;
+    double gap = items[nxt].ang - items[i].ang;
+    if (nxt == 0) gap += kTwoPi;
+    if (gap > bestGap) {
+      bestGap = gap;
+      bestStart = nxt;
+    }
+  }
+  std::vector<size_t> out;
+  out.reserve(m);
+  for (size_t i = 0; i < m; ++i) out.push_back(items[(bestStart + i) % m].e);
+  return out;
+}
+
 /** Deterministic spatial k-means++ partitioning of zone edges into `k` balanced, compact sectors. */
 std::vector<int> partitionEdgesIntoSectors(const RouteGraph& g, const std::vector<size_t>& edges, int k) {
   const size_t m = edges.size();
@@ -1539,9 +1583,9 @@ TourOptions buildTransportTourOptions(
     double like = 1.0;
     if (sectorMask && e < sectorMask->size()) {
       const uint8_t sm = (*sectorMask)[e];
-      if (sm == 2) like = 3.5;       // Target day's sector
-      else if (sm == 1) like = 0.85; // Other uncovered streets inside the zone
-      else like = 0.02;              // Outside zone: connector only
+      if (sm == 2) like = 5.0;       // Active day's radial petal / target sector
+      else if (sm == 1) like = 0.65; // Other uncovered streets inside the zone (overflow reserve)
+      else like = 0.01;              // Outside zone: connector only (below 0.05 fresh threshold)
     }
 
     if (bikeSafe) {
@@ -1620,6 +1664,11 @@ TourOptions buildTransportTourOptions(
         }
       }
       if (avoided) r += 5000.0;
+      // 3.1.4: In multi-day zone coverage (`sectorMask != nullptr`), discourage retracing streets
+      // already covered on previous routes so each loop takes fresh parallel corridors out and back!
+      if (sectorMask && knownEdges && e < knownEdges->size() && (*knownEdges)[e] != 0 && (*freeRepE)[e] == 0) {
+        r += std::clamp(static_cast<double>(g.len[w]) * 0.45, 10.0, 75.0);
+      }
       (*wayRiskW)[w] = static_cast<float>(r);
     }
   }
@@ -1636,7 +1685,8 @@ TourOptions buildTransportTourOptions(
       return e >= 0 && static_cast<size_t>(e) < knownCopy->size() && (*knownCopy)[static_cast<size_t>(e)] != 0;
     };
   }
-  if (bikeSafe || wantFlat || wantHilly || hasAvoid) {
+  const bool hasKnownPenalty = (sectorMask != nullptr && knownEdges != nullptr && !knownEdges->empty());
+  if (bikeSafe || wantFlat || wantHilly || hasAvoid || hasKnownPenalty) {
     opt.wayRisk = [wayRiskW](int w) -> double {
       return (w >= 0 && static_cast<size_t>(w) < wayRiskW->size()) ? static_cast<double>((*wayRiskW)[static_cast<size_t>(w)]) : 0.0;
     };
@@ -1746,8 +1796,10 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   const std::string effSplit = !req.splitMode.empty() ? req.splitMode : (req.splitByKm ? "kmPerDay" : "days");
   int numDays = std::clamp(req.numDays, 1, 30);
   double fixedDayBudgetM = 0.0;
+  const bool dynamicPetalBudget =
+      req.roundTrip && ((effSplit == "kmPerDay" && req.targetKmPerDay > 0.5) || (effSplit == "hoursPerDay" && req.targetHoursPerDay > 0.1));
   if (effSplit == "kmPerDay" && req.targetKmPerDay > 0.5) {
-    // Account for ~25% transit/stem overhead when splitting by target km/day.
+    // Account for ~25% transit/stem overhead when estimating day count.
     const double estTotalM = uncoveredZoneM * 1.25;
     fixedDayBudgetM = req.targetKmPerDay * 1000.0;
     numDays = std::clamp(static_cast<int>(std::ceil(estTotalM / fixedDayBudgetM)), 1, 30);
@@ -1761,44 +1813,6 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   }
   numDays = std::min(numDays, static_cast<int>(zoneEdges.size()));
 
-  std::vector<int> sectors = partitionEdgesIntoSectors(g, zoneEdges, numDays);
-  // 3.0.5: When rideProfile == "chillFirst", order sectors so Day 1 covers the calmest farm-track / car-free sector first.
-  if (req.rideProfile == "chillFirst" && numDays > 1) {
-    std::vector<double> chillScore(static_cast<size_t>(numDays), 0.0);
-    std::vector<double> totalLen(static_cast<size_t>(numDays), 1.0);
-    for (size_t i = 0; i < zoneEdges.size(); i++) {
-      const size_t e = zoneEdges[i];
-      const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
-      const double lm = static_cast<double>(g.len[w]);
-      const int sec = sectors[i];
-      totalLen[static_cast<size_t>(sec)] += lm;
-      const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
-      const int cls = static_cast<int>(g.cls[w]);
-      double sc = 0.0;
-      if (cls == TRACK) sc += 3.0;
-      else if (cls == LIVING_STREET || hasCycleInfra(we)) sc += 1.6;
-      if (isMajorArterial(g, we, e)) sc -= 2.5;
-      double mx = 0, mz = 0;
-      if (req.farGround && edgeMidpoint(g, e, mx, mz) && farBuilt(*req.farGround, mx, mz) == 0) sc += 1.5;
-      chillScore[static_cast<size_t>(sec)] += lm * sc;
-    }
-    std::vector<int> order(static_cast<size_t>(numDays));
-    for (int i = 0; i < numDays; i++) order[static_cast<size_t>(i)] = i;
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
-      return (chillScore[static_cast<size_t>(a)] / totalLen[static_cast<size_t>(a)]) >
-             (chillScore[static_cast<size_t>(b)] / totalLen[static_cast<size_t>(b)]);
-    });
-    std::vector<int> remap(static_cast<size_t>(numDays), 0);
-    for (int rank = 0; rank < numDays; rank++) remap[static_cast<size_t>(order[static_cast<size_t>(rank)])] = rank;
-    for (int& sec : sectors) sec = remap[static_cast<size_t>(sec)];
-  }
-  std::vector<double> sectorKm(static_cast<size_t>(numDays), 0.0);
-  for (size_t i = 0; i < zoneEdges.size(); i++) {
-    const size_t e = zoneEdges[i];
-    const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
-    sectorKm[static_cast<size_t>(sectors[i])] += static_cast<double>(g.len[w]) / 1000.0;
-  }
-
   // Locate start way near departure point.
   const auto basicAllow = [&](int w) -> bool {
     const size_t wu = static_cast<size_t>(w);
@@ -1810,13 +1824,80 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   const int startWay = findNearestAllowedWay(g, req.start.x, req.start.z, basicAllow);
   if (startWay < 0) co_return std::nullopt;
 
+  // Pick departure direction along the shared depot edge that best faces the active petal (both share exact same depot).
+  auto chooseDepotWay = [&](double targetCx, double targetCz) -> std::pair<int, int> {
+    const int altWay = startWay ^ 1;
+    const bool altOk = (altWay >= 0 && altWay < g.n && g.len[static_cast<size_t>(altWay)] > 0 && basicAllow(altWay));
+    if (!altOk) return {startWay, -1};
+    const double vx = targetCx - req.start.x;
+    const double vz = targetCz - req.start.z;
+    const double d0 = (static_cast<double>(g.x1[static_cast<size_t>(startWay)]) - static_cast<double>(g.x0[static_cast<size_t>(startWay)])) * vx +
+                      (static_cast<double>(g.z1[static_cast<size_t>(startWay)]) - static_cast<double>(g.z0[static_cast<size_t>(startWay)])) * vz;
+    if (d0 >= 0.0) return {startWay, altWay};
+    return {altWay, startWay};
+  };
+
+  // For fixed-day count campaigns (`days` / `totalHours` / non-roundTrip), pre-partition into balanced sectors.
+  // When roundTrip == true (shared start/finish depot), use equal-length radial wedges around `req.start` so
+  // each day leaves the depot into its own pie slice instead of crossing other days' corridors!
+  std::vector<int> sectors;
+  if (!dynamicPetalBudget) {
+    if (req.roundTrip && numDays > 1) {
+      const std::vector<size_t> radOrder = orderEdgesRadially(g, zoneEdges, req.start.x, req.start.z);
+      std::unordered_map<size_t, int> edgeSec;
+      edgeSec.reserve(radOrder.size());
+      const double perDayM = std::max(1.0, uncoveredZoneM / static_cast<double>(numDays));
+      double accM = 0.0;
+      for (size_t e : radOrder) {
+        const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
+        const int sec = std::clamp(static_cast<int>(std::floor(accM / perDayM)), 0, numDays - 1);
+        edgeSec[e] = sec;
+        accM += static_cast<double>(g.len[w]);
+      }
+      sectors.resize(zoneEdges.size(), 0);
+      for (size_t i = 0; i < zoneEdges.size(); ++i) sectors[i] = edgeSec[zoneEdges[i]];
+    } else {
+      sectors = partitionEdgesIntoSectors(g, zoneEdges, numDays);
+    }
+    // 3.0.5: When rideProfile == "chillFirst", order sectors so Day 1 covers the calmest farm-track / car-free sector first.
+    if (req.rideProfile == "chillFirst" && numDays > 1) {
+      std::vector<double> chillScore(static_cast<size_t>(numDays), 0.0);
+      std::vector<double> totalLen(static_cast<size_t>(numDays), 1.0);
+      for (size_t i = 0; i < zoneEdges.size(); i++) {
+        const size_t e = zoneEdges[i];
+        const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
+        const double lm = static_cast<double>(g.len[w]);
+        const int sec = sectors[i];
+        totalLen[static_cast<size_t>(sec)] += lm;
+        const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
+        const int cls = static_cast<int>(g.cls[w]);
+        double sc = 0.0;
+        if (cls == TRACK) sc += 3.0;
+        else if (cls == LIVING_STREET || hasCycleInfra(we)) sc += 1.6;
+        if (isMajorArterial(g, we, e)) sc -= 2.5;
+        double mx = 0, mz = 0;
+        if (req.farGround && edgeMidpoint(g, e, mx, mz) && farBuilt(*req.farGround, mx, mz) == 0) sc += 1.5;
+        chillScore[static_cast<size_t>(sec)] += lm * sc;
+      }
+      std::vector<int> order(static_cast<size_t>(numDays));
+      for (int i = 0; i < numDays; i++) order[static_cast<size_t>(i)] = i;
+      std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return (chillScore[static_cast<size_t>(a)] / totalLen[static_cast<size_t>(a)]) >
+               (chillScore[static_cast<size_t>(b)] / totalLen[static_cast<size_t>(b)]);
+      });
+      std::vector<int> remap(static_cast<size_t>(numDays), 0);
+      for (int rank = 0; rank < numDays; rank++) remap[static_cast<size_t>(order[static_cast<size_t>(rank)])] = rank;
+      for (int& sec : sectors) sec = remap[static_cast<size_t>(sec)];
+    }
+  }
+
   SavedPlan plan;
   plan.id = makePlanId();
   plan.title = !req.title.empty() ? req.title : (!req.zone.name.empty() ? req.zone.name : "Multi-day zone");
   plan.createdIso = nowIsoUtc();
   plan.scheduledDate = req.scheduledDate;
   plan.transport = req.transport;
-  plan.kind = numDays > 1 ? "multiday" : "tour";
+  plan.kind = "multiday";
   plan.start = req.start;
   plan.roundTrip = req.roundTrip;
   plan.zone = req.zone;
@@ -1826,43 +1907,99 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
 
   std::vector<uint8_t> cumulativeKnown = known;
   double coveredFreshZone = totalZoneM - uncoveredZoneM;
+  const int maxLoops = dynamicPetalBudget ? 30 : numDays;
 
-  for (int d = 0; d < numDays; d++) {
+  for (int d = 0; d < maxLoops; d++) {
     std::vector<uint8_t> sectorMask(numEdges, 0);
     double secLenM = 0;
     double secCx = 0, secCz = 0;
     int secCount = 0;
-    for (size_t i = 0; i < zoneEdges.size(); i++) {
-      const size_t e = zoneEdges[i];
-      if (cumulativeKnown[e]) continue;
-      if (sectors[i] == d) {
-        sectorMask[e] = 2;
-        const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
-        secLenM += static_cast<double>(g.len[w]);
-        double mx = 0, mz = 0;
-        if (edgeMidpoint(g, e, mx, mz)) {
-          secCx += mx;
-          secCz += mz;
-          secCount++;
-        }
-      } else {
-        sectorMask[e] = 1;
-      }
-    }
-    if (secCount == 0) continue;
-    secCx /= static_cast<double>(secCount);
-    secCz /= static_cast<double>(secCount);
+    double targetM = 0.0;
 
-    // Distance budget for day d: fixed budget (km/day, hours/day, or totalHours / D) or full sector coverage.
-    const double stemDist = std::hypot(secCx - req.start.x, secCz - req.start.z);
-    double targetM = fixedDayBudgetM > 100.0
-                         ? fixedDayBudgetM
-                         : std::max(1200.0, secLenM * 1.35 + (req.roundTrip ? stemDist * 2.2 : stemDist * 1.2));
+    if (dynamicPetalBudget) {
+      // 3.1.4: Iterative Radial Petal Coverage — dynamically carve the next angular wedge of remaining
+      // uncovered city streets around `req.start` sized to fit `fixedDayBudgetM` (e.g. 50 km) round-trip
+      // from the shared start/finish depot, repeating until the entire city is covered with maximum uniqueness!
+      std::vector<size_t> remEdges;
+      remEdges.reserve(zoneEdges.size());
+      double remUncoveredM = 0.0;
+      for (size_t e : zoneEdges) {
+        if (cumulativeKnown[e]) continue;
+        remEdges.push_back(e);
+        const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
+        remUncoveredM += static_cast<double>(g.len[w]);
+      }
+      if (remEdges.empty()) break;
+      if (d > 0 && remUncoveredM < std::max(250.0, totalZoneM * 0.015)) break;
+
+      const std::vector<size_t> radRem = orderEdgesRadially(g, remEdges, req.start.x, req.start.z);
+      // Estimate stem distance to the leading cluster of remaining streets so we reserve enough budget to get there & back.
+      double leadStemSum = 0.0;
+      const size_t leadN = std::max<size_t>(1, std::min<size_t>(radRem.size(), std::max<size_t>(8, radRem.size() / 5)));
+      for (size_t i = 0; i < leadN; ++i) {
+        double mx = 0.0, mz = 0.0;
+        if (edgeMidpoint(g, radRem[i], mx, mz)) leadStemSum += std::hypot(mx - req.start.x, mz - req.start.z);
+      }
+      const double leadStem = std::min(fixedDayBudgetM * 0.28, leadStemSum / static_cast<double>(leadN));
+
+      const bool finalSweep = (remUncoveredM <= fixedDayBudgetM * 0.90);
+      const double petalFreshTarget =
+          finalSweep ? remUncoveredM
+                     : std::clamp(fixedDayBudgetM - leadStem * 1.45, fixedDayBudgetM * 0.55, fixedDayBudgetM * 0.90);
+
+      for (size_t e : radRem) {
+        const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
+        const double lm = static_cast<double>(g.len[w]);
+        if (secCount == 0 || secLenM < petalFreshTarget) {
+          sectorMask[e] = 2;
+          secLenM += lm;
+          double mx = 0.0, mz = 0.0;
+          if (edgeMidpoint(g, e, mx, mz)) {
+            secCx += mx;
+            secCz += mz;
+            secCount++;
+          }
+        } else {
+          sectorMask[e] = 1;
+        }
+      }
+      if (secCount == 0) break;
+      secCx /= static_cast<double>(secCount);
+      secCz /= static_cast<double>(secCount);
+      const double stemDist = std::hypot(secCx - req.start.x, secCz - req.start.z);
+      targetM = finalSweep ? std::min(fixedDayBudgetM, std::max(1200.0, remUncoveredM * 1.45 + stemDist * 2.1))
+                           : fixedDayBudgetM;
+    } else {
+      for (size_t i = 0; i < zoneEdges.size(); i++) {
+        const size_t e = zoneEdges[i];
+        if (cumulativeKnown[e]) continue;
+        if (sectors[i] == d) {
+          sectorMask[e] = 2;
+          const size_t w = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
+          secLenM += static_cast<double>(g.len[w]);
+          double mx = 0, mz = 0;
+          if (edgeMidpoint(g, e, mx, mz)) {
+            secCx += mx;
+            secCz += mz;
+            secCount++;
+          }
+        } else {
+          sectorMask[e] = 1;
+        }
+      }
+      if (secCount == 0) continue;
+      secCx /= static_cast<double>(secCount);
+      secCz /= static_cast<double>(secCount);
+      const double stemDist = std::hypot(secCx - req.start.x, secCz - req.start.z);
+      targetM = fixedDayBudgetM > 100.0
+                    ? fixedDayBudgetM
+                    : std::max(1200.0, secLenM * 1.35 + (req.roundTrip ? stemDist * 2.2 : stemDist * 1.2));
+    }
 
     const double dayChill = (req.rideProfile == "chill")
                                 ? 1.0
                                 : (req.rideProfile == "chillFirst"
-                                       ? std::max(0.0, 1.0 - static_cast<double>(d) / std::max(1.0, static_cast<double>(numDays - 1)))
+                                       ? std::max(0.0, 1.0 - static_cast<double>(d) / std::max(1.0, static_cast<double>(std::max(1, numDays - 1))))
                                        : 0.0);
     TourOptions baseOpt = buildTransportTourOptions(
         g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask,
@@ -1872,41 +2009,55 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     sliceOpt.budgetMs = req.budgetPerDayMs;
     sliceOpt.seed = req.seed + static_cast<double>(d) * 37.0;
     if (progress) {
-      sliceOpt.progress = [progress, d, numDays](double s) {
-        progress((static_cast<double>(d) + std::clamp(s, 0.0, 1.0)) / static_cast<double>(numDays));
+      const double baseFrac = dynamicPetalBudget ? std::clamp(coveredFreshZone / std::max(1.0, totalZoneM), 0.0, 0.95)
+                                                 : (static_cast<double>(d) / static_cast<double>(std::max(1, numDays)));
+      const double spanFrac = dynamicPetalBudget ? std::clamp((1.0 - baseFrac) * 0.45, 0.04, 0.35)
+                                                 : (1.0 / static_cast<double>(std::max(1, numDays)));
+      sliceOpt.progress = [progress, baseFrac, spanFrac](double s) {
+        progress(std::clamp(baseFrac + std::clamp(s, 0.0, 1.0) * spanFrac, 0.0, 0.99));
       };
     }
 
-    int goalWay = startWay;
+    const auto [primaryStart, fallbackStart] = req.roundTrip ? chooseDepotWay(secCx, secCz) : std::pair<int, int>{startWay, startWay ^ 1};
+    int goalWay = primaryStart;
     if (!req.roundTrip) {
       const int nearSec = findNearestAllowedWay(g, secCx, secCz, sliceOpt.allow);
       if (nearSec >= 0) goalWay = nearSec;
     }
 
-    std::optional<TourPlan> tp = co_await planTourInSlices(g, startWay, goalWay, targetM, sliceOpt);
-    if (!tp && (startWay ^ 1) < g.n && g.len[static_cast<size_t>(startWay ^ 1)] > 0) {
-      tp = co_await planTourInSlices(g, startWay ^ 1, req.roundTrip ? (startWay ^ 1) : goalWay, targetM, sliceOpt);
+    int usedStartWay = primaryStart;
+    std::optional<TourPlan> tp = co_await planTourInSlices(g, primaryStart, goalWay, targetM, sliceOpt);
+    if ((!tp || tp->ways.empty()) && fallbackStart >= 0 && fallbackStart < g.n && g.len[static_cast<size_t>(fallbackStart)] > 0) {
+      usedStartWay = fallbackStart;
+      tp = co_await planTourInSlices(g, fallbackStart, req.roundTrip ? fallbackStart : goalWay, targetM, sliceOpt);
     }
-    if (!tp || tp->ways.empty()) continue;
+    if (!tp || tp->ways.empty()) {
+      if (dynamicPetalBudget) break;
+      continue;
+    }
 
-    // Update cumulative coverage mask so subsequent days avoid repeating today's streets!
+    // Count genuinely new unique city metres covered by this route & update cumulative mask so later routes avoid repeats!
+    double addedZoneFreshM = 0.0;
     for (int w : tp->ways) {
       const size_t e = static_cast<size_t>(w) >> 1;
       if (e < numEdges && !cumulativeKnown[e]) {
         cumulativeKnown[e] = 1;
         if (inZone[e]) {
           const size_t wr = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
-          coveredFreshZone += static_cast<double>(g.len[wr]);
+          addedZoneFreshM += static_cast<double>(g.len[wr]);
         }
       }
     }
+    // In dynamic petal coverage mode, stop cleanly once remaining fragments are unreachable from the depot.
+    if (dynamicPetalBudget && d > 0 && addedZoneFreshM < 10.0) break;
+    coveredFreshZone += addedZoneFreshM;
 
     DayPlan day;
     day.dayIndex = static_cast<int>(plan.days.size());
     day.title = "Day " + std::to_string(day.dayIndex + 1);
     if (!req.scheduledDate.empty()) day.scheduledDate = addDaysIso(req.scheduledDate, day.dayIndex);
     day.ways = tp->ways;
-    day.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, startWay, tp->ways);
+    day.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, usedStartWay, tp->ways);
     day.metres = tp->metres;
     day.fresh = tp->fresh;
     day.again = tp->again;
@@ -1931,6 +2082,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   }
 
   if (plan.days.empty()) co_return std::nullopt;
+  plan.kind = plan.days.size() > 1 ? "multiday" : "tour";
   plan.coveredZoneM = std::min(totalZoneM, coveredFreshZone);
   if (progress) progress(1.0);
   co_return plan;

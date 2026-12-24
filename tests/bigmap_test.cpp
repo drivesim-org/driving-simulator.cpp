@@ -32,10 +32,12 @@
 #include "platform/native/native.h"
 #include "platform/native/sensors_native.h"
 #include "platform/plat.h"
+#include "sim/timetable.h"
 #include "tests/town.h"
 #include "ui/bigmap.h"
 #include "ui/onlinesearch.h"
 #include "ui/maplayers.h"
+#include "ui/transitmap.h"
 
 using namespace fs;
 using dom::El;
@@ -1507,18 +1509,173 @@ int main() {
           }
           check(switchedLang313 == "en", "3.1.3 Language picker in Navigator Settings switches app language via host.setLang");
 
-          // F. 1-tap City 50 km unique-segments shortcut (Item #19)
-          El city50 = root313.querySelector(".bm-city50-btn");
+          // F. 1-tap City 50 km unique-segments shortcut immediately splits the city into 50 km round-trip loops (3.1.4)
+          int city50PlanCalls = 0;
+          MultiDayRequest capturedCity50Req;
+          BigMapHost hCity50 = h313;
+          hCity50.planMultiDay = [&](MultiDayRequest req, std::function<void(double)> prog) -> Task<std::optional<SavedPlan>> {
+            city50PlanCalls++;
+            capturedCity50Req = req;
+            if (prog) prog(1.0);
+            SavedPlan sp;
+            sp.id = "city50_auto_plan";
+            sp.title = req.title;
+            sp.kind = "multiday";
+            sp.transport = req.transport;
+            sp.start = req.start;
+            sp.roundTrip = req.roundTrip;
+            sp.zone = req.zone;
+            sp.totalZoneM = 95000.0;
+            sp.coveredZoneM = 89000.0;
+            for (int d = 0; d < 2; ++d) {
+              DayPlan dp;
+              dp.dayIndex = d;
+              dp.title = "Day " + std::to_string(d + 1);
+              dp.metres = 48500.0;
+              dp.fresh = 44500.0;
+              dp.again = 4000.0;
+              dp.estSeconds = 7200.0;
+              dp.uniqueStreets = 85;
+              dp.line = {req.start.x, req.start.z, req.start.x + 80.0 * (d == 0 ? 1.0 : -1.0), req.start.z - 80.0, req.start.x, req.start.z};
+              sp.days.push_back(std::move(dp));
+            }
+            co_return sp;
+          };
+          m313.close();
+          BigMap mCity50(hCity50);
+          mCity50.open(dom::body());
+          El rootC50 = dom::body().querySelector(".bigmap");
+          El cC50 = dom::body().querySelector(".bigmap canvas");
+          dom::native::setRect(rootC50, {0, 0, 460, 780});
+          dom::native::setRect(cC50, {0, 0, 460, 780});
+          settle();
+
+          El city50 = rootC50.querySelector(".bm-city50-btn");
           check(static_cast<bool>(city50), "3.1.3 bottom bar exposes 1-tap City 50 km shortcut button");
           if (city50) city50.click();
-          settle();
+          for (int i = 0; i < 20; ++i) {
+            plat::native::advance(30.0);
+            plat::native::drain();
+            plat::native::runFrames();
+          }
           const PlannerSettings after50 = loadPlannerSettings();
           check(after50.splitMode == "kmPerDay" && std::fabs(after50.targetKmPerDay - 50.0) < 0.5 &&
                     after50.roundTrip && after50.filters.excludeAlreadyDriven,
                 "3.1.3 City 50 km shortcut configures 50 km round-trip unique segments from a fixed start point");
+          check(city50PlanCalls == 1 && capturedCity50Req.roundTrip &&
+                    capturedCity50Req.splitMode == "kmPerDay" && std::fabs(capturedCity50Req.targetKmPerDay - 50.0) < 0.5 &&
+                    capturedCity50Req.zone.valid(),
+                "3.1.4 City 50 km button immediately triggers multi-day 50 km round-trip city split");
+          check(dom::body().querySelectorAll(".bigmap .bm-plan .bm-day-card").size() == 2,
+                "3.1.4 City 50 km immediately displays generated 50 km round-trip route cards");
 
           deleteGpsTrack("trk_v313_test");
-          m313.close();
+          mCity50.close();
+        }
+
+        // 11c. 3.1.4: Clicking a public transit vehicle on the map (including rotated 2D & 2.5D views)
+        // must hit cleanly with zero dangling-reference projection bugs and trigger camera attach (`host.watch`).
+        {
+          struct MockTransitSrc : public TransitSource {
+            Timetable tt;
+            Stops st{StopsJson{}};
+            ServiceTime at{.s = 28801.0, .day = 0, .prev = 0, .next = 0};
+            const Timetable* timetable() override { return &tt; }
+            ServiceTime now() override { return at; }
+            const LineJson* tramLine(int) override { return nullptr; }
+            std::optional<Spot> tramSpot(int, const std::pair<int, double>&, const std::pair<int, double>&, double) override {
+              return std::nullopt;
+            }
+            TransitCourse tramCourse(int) override { return nullptr; }
+            BusLines* busLines() override { return nullptr; }
+            TransitCourse wayCourse(int) override { return nullptr; }
+            Stops* stops() override { return &st; }
+          };
+
+          MockTransitSrc tsrc;
+          tsrc.st.places.push_back(StopPlace{.id = 0, .name = "Marktplatz", .town = "Baunatal", .kind = STOP_FLAG_TRAM, .x = carX, .z = carZ});
+          tsrc.st.places.push_back(StopPlace{.id = 1, .name = "Stadtmitte", .town = "Baunatal", .kind = STOP_FLAG_TRAM, .x = carX + 360.0, .z = carZ});
+          auto tl = std::make_unique<TimetableLine>();
+          tl->kind = "tram";
+          tl->index = 0;
+          tl->ref = "5";
+          tl->colour = "#7f5ca3";
+          TimetablePattern pat;
+          pat.line = tl.get();
+          pat.stops = {"Marktplatz", "Stadtmitte"};
+          pat.lineStops = {-1, -1};
+          pat.places = {0, 1};
+          pat.arr = {0.0, 600.0};
+          pat.dep = {0.0, 600.0};
+          pat.to = "Kassel Holl. Platz";
+          pat.starts[0] = {28800.0};
+          tl->patterns.push_back(std::move(pat));
+          tsrc.tt.lines.push_back(std::move(tl));
+
+          std::optional<WatchRequest> watched;
+          BigMapHost h314 = h307;
+          h314.transit = [&]() -> TransitSource* { return &tsrc; };
+          h314.canTeleport = [] { return true; };
+          h314.watch = [&](const WatchRequest& w) { watched = w; };
+
+          BigMap m314(h314);
+          m314.open(dom::body());
+          El root314 = dom::body().querySelector(".bigmap");
+          El c314 = dom::body().querySelector(".bigmap canvas");
+          const double TW = 460.0, TH = 780.0;
+          dom::native::setRect(root314, {0, 0, TW, TH});
+          dom::native::setRect(c314, {0, 0, TW, TH});
+          settle();
+
+          // Rotate map by +24 deg (KeyE twice) so non-identity projection is active across frames!
+          dom::Event kRot;
+          kRot.type = "keydown";
+          kRot.code = "KeyE";
+          dom::native::dispatch(dom::window(), kRot);
+          dom::native::dispatch(dom::window(), kRot);
+          settle();
+
+          // Tram 5 sits at the map centre (carX, carZ) -> screen centre (TW/2, TH/2) even under rotation.
+          // Tap 6 px off-centre to verify fingertip hit radius and popup creation after draw() stack returned.
+          pointer(c314, "pointerdown", TW * 0.5 + 6.0, TH * 0.5 - 4.0);
+          pointer(c314, "pointerup", TW * 0.5 + 6.0, TH * 0.5 - 4.0);
+          settle();
+          El pop314 = root314.querySelector(".bm-pop.bm-ctx");
+          check(pop314 && !pop314.hidden(),
+                "3.1.4 tapping a tram on the rotated map opens its transit vehicle popup cleanly");
+          El attachBtn = pop314 ? dom::native::find(pop314, tr("transitAttach", "de"), "button") : El();
+          check(static_cast<bool>(attachBtn) && !attachBtn.disabled(),
+                "3.1.4 transit popup offers enabled Attach camera button");
+          if (attachBtn) attachBtn.click();
+          settle();
+          check(watched.has_value() && watched->kind == "tram" && watched->ref == "5",
+                "3.1.4 clicking Attach camera in transit popup invokes host.watch for Tram 5");
+
+          // Also verify clicking works while 2.5D tilt is enabled (anchor shifts vertically to ~0.60 * TH).
+          watched.reset();
+          pointer(c314, "pointerdown", 12.0, 12.0);
+          pointer(c314, "pointerup", 12.0, 12.0);
+          settle();
+          El tiltBtn314 = root314.querySelector(".bm-tilt-btn");
+          if (tiltBtn314) tiltBtn314.click();
+          for (int i = 0; i < 24; ++i) {
+            plat::native::advance(25.0);
+            plat::native::drain();
+            plat::native::runFrames();
+          }
+          // With navTilt == navTiltMax (0.72), activeAnchorYRatio() == 0.50 + 0.14 * 0.72 = 0.6008.
+          const double tiltedY = TH * (0.50 + 0.14 * 0.72);
+          pointer(c314, "pointerdown", TW * 0.5, tiltedY);
+          pointer(c314, "pointerup", TW * 0.5, tiltedY);
+          settle();
+          El pop25d = root314.querySelector(".bm-pop.bm-ctx");
+          El attach25d = pop25d ? dom::native::find(pop25d, tr("transitAttach", "de"), "button") : El();
+          if (attach25d) attach25d.click();
+          settle();
+          check(watched.has_value() && watched->kind == "tram" && watched->ref == "5",
+                "3.1.4 tapping Tram 5 in tilted 2.5D rotated view opens popup and attaches camera");
+
+          m314.close();
         }
       }
       plat::native::clearGeolocation();
