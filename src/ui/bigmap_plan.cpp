@@ -1967,7 +1967,7 @@ Task<void> BigMap::runCity50kmAutoPlan() {
       minZ -= 40.0;
       maxZ += 40.0;
     }
-    zoneSpec = ZoneSpec{};
+    zoneSpec = PlanZone{};
     zoneSpec.kind = "box";
     zoneSpec.name = cityName;
     zoneSpec.minX = minX;
