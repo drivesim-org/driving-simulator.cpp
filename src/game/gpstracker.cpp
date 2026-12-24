@@ -339,7 +339,7 @@ bool RealWorldNavigator::start(
   lastPaceAlertSpokenMs_ = 0.0;
   lastPaceAdjustTriggerMs_ = 0.0;
   hasAnchor_ = false;
-  anchorLat_ = anchorLon_ = anchorTimeMs_ = anchorAccM_ = 0.0;
+  anchorLat_ = anchorLon_ = anchorTimeMs_ = lastAtAnchorMs_ = anchorAccM_ = 0.0;
   stationary_ = true;
   lastMovedMs_ = 0.0;
   hasPendingMove_ = false;
@@ -412,7 +412,7 @@ bool RealWorldNavigator::startTestSimulation(
   lastPaceAlertSpokenMs_ = 0.0;
   lastPaceAdjustTriggerMs_ = 0.0;
   hasAnchor_ = false;
-  anchorLat_ = anchorLon_ = anchorTimeMs_ = anchorAccM_ = 0.0;
+  anchorLat_ = anchorLon_ = anchorTimeMs_ = lastAtAnchorMs_ = anchorAccM_ = 0.0;
   stationary_ = true;
   lastMovedMs_ = 0.0;
   hasPendingMove_ = false;
@@ -1077,6 +1077,7 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
     anchorLat_ = c.latitude;
     anchorLon_ = c.longitude;
     anchorTimeMs_ = nowMs;
+    lastAtAnchorMs_ = nowMs;
     anchorAccM_ = std::max(0.0, c.accuracy);
     stationary_ = !simulating_ && !(c.hasSpeed && c.speed >= 1.2);
     lastMovedMs_ = nowMs;
@@ -1101,6 +1102,7 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
     anchorLat_ = c.latitude;
     anchorLon_ = c.longitude;
     anchorTimeMs_ = nowMs;
+    lastAtAnchorMs_ = nowMs;
     anchorAccM_ = std::max(0.0, c.accuracy);
     lastMovedMs_ = nowMs;
     stationary_ = false;
@@ -1110,6 +1112,9 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
     // so indoor desk drift, multipath bounces, and teleport-out + snap-back sequences add 0.0 m.
     const double distFromAnchor = haversineM(anchorLat_, anchorLon_, c.latitude, c.longitude);
     const double dtFromAnchor = (nowMs > anchorTimeMs_) ? (nowMs - anchorTimeMs_) * 0.001 : 0.0;
+    const double dtSinceAtAnchor = (lastAtAnchorMs_ > 0.0 && nowMs > lastAtAnchorMs_)
+                                       ? (nowMs - lastAtAnchorMs_) * 0.001
+                                       : dtFromAnchor;
     const double accEff = std::max(3.0, std::max(std::max(0.0, c.accuracy), anchorAccM_));
     const bool imuStill = (imuStillSamples_ >= 3 && std::abs(nowMs - lastImuMs_) <= 5000.0 &&
                            imuLinAccelEma_ < 0.30 && imuGyroEma_ < 0.15);
@@ -1119,12 +1124,14 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
       stationary_ = true;
     }
 
-    teleport = isGpsTeleport(distFromAnchor, dtFromAnchor, c.accuracy, state_.transport);
+    // Use dtSinceAtAnchor (elapsed since the last confirmed stationary/anchored fix) so a teleport spike
+    // after minutes of sitting still on a desk is measured over its true 1-2 s jump duration!
+    teleport = isGpsTeleport(distFromAnchor, dtSinceAtAnchor, c.accuracy, state_.transport);
     if (!teleport && stationary_ && (!c.hasSpeed || c.speed < 0.8)) {
       // Dead-stop spike: a stationary device with ~0 Doppler speed cannot instantly jump > 18 m at > 15 m/s
-      if (distFromAnchor > 18.0 && (dtFromAnchor <= 0.05 || (distFromAnchor / dtFromAnchor) > std::min(maxPlausMs, 15.0))) {
+      if (distFromAnchor > 18.0 && (dtSinceAtAnchor <= 0.05 || (distFromAnchor / dtSinceAtAnchor) > std::min(maxPlausMs, 15.0))) {
         teleport = true;
-      } else if (imuStill && distFromAnchor > 22.0 && dtFromAnchor < 8.0) {
+      } else if (imuStill && distFromAnchor > 22.0 && dtSinceAtAnchor < 8.0) {
         teleport = true;
       }
     }
@@ -1155,6 +1162,7 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
           anchorLat_ = c.latitude;
           anchorLon_ = c.longitude;
           anchorTimeMs_ = nowMs;
+          lastAtAnchorMs_ = nowMs;
           anchorAccM_ = std::max(0.0, c.accuracy);
           lastMovedMs_ = nowMs;
           stationary_ = false;
@@ -1187,15 +1195,16 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
 
         if (distFromAnchor < deadbandM) {
           // Pure stationary GPS jitter within accuracy/deadband envelope: 0 m added, anchor stays locked.
+          lastAtAnchorMs_ = nowMs;
           hasPendingMove_ = false;
           speedMs = (c.hasSpeed && c.speed < 0.6) ? c.speed : 0.0;
-        } else if (c.hasSpeed && c.speed >= 1.2 && dtFromAnchor > 0.05) {
+        } else if (c.hasSpeed && c.speed >= 1.2 && dtSinceAtAnchor > 0.05) {
           // Hardware Doppler confirms real departure from stationary state.
           stationary_ = false;
           hasPendingMove_ = false;
           movedConfirmed = true;
           stepM = distFromAnchor;
-          stepDtSec = dtFromAnchor;
+          stepDtSec = dtSinceAtAnchor;
         } else {
           // No Doppler confirmation: require a second consistent fix moving further in the same direction
           // before breaking stationary (eliminates slow indoor cloud drift & out-and-back bounces).
@@ -1237,6 +1246,7 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
         // Already moving: filter sub-noise micro-jitter and stopped traffic-light wander.
         const double moveThreshM = (c.hasSpeed && c.speed >= 0.8) ? 1.5 : std::max(2.5, std::min(12.0, accEff * 0.45));
         if (c.hasSpeed && c.speed < 0.35 && distFromAnchor < std::max(12.0, 1.5 * accEff)) {
+          lastAtAnchorMs_ = nowMs;
           speedMs = c.speed;
         } else if (distFromAnchor >= moveThreshM && dtFromAnchor > 0.05) {
           movedConfirmed = true;
@@ -1271,6 +1281,7 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
         anchorLat_ = c.latitude;
         anchorLon_ = c.longitude;
         anchorTimeMs_ = nowMs;
+        lastAtAnchorMs_ = nowMs;
         anchorAccM_ = std::max(0.0, c.accuracy);
         lastMovedMs_ = nowMs;
       }
@@ -1311,16 +1322,16 @@ void RealWorldNavigator::onGeoFix(const plat::GeoPosition& pos) {
     state_.z = wz;
     const double qnan = std::numeric_limits<double>::quiet_NaN();
     if (teleport || reanchoredAfterTeleport) {
-      // Break every recorded trail with NaN so GPS teleports never draw or credit straight jumps
-      if (!worldLine_.empty() && std::isfinite(worldLine_.back())) {
+      // Break every recorded trail with NaN (only if at least one segment exists) so teleports never draw straight jumps
+      if (worldLine_.size() >= 4 && std::isfinite(worldLine_.back())) {
         worldLine_.push_back(qnan);
         worldLine_.push_back(qnan);
       }
-      if (!countedWorldLine_.empty() && std::isfinite(countedWorldLine_.back())) {
+      if (countedWorldLine_.size() >= 4 && std::isfinite(countedWorldLine_.back())) {
         countedWorldLine_.push_back(qnan);
         countedWorldLine_.push_back(qnan);
       }
-      if (!uncountedWorldLine_.empty() && std::isfinite(uncountedWorldLine_.back())) {
+      if (uncountedWorldLine_.size() >= 4 && std::isfinite(uncountedWorldLine_.back())) {
         uncountedWorldLine_.push_back(qnan);
         uncountedWorldLine_.push_back(qnan);
       }

@@ -415,6 +415,7 @@ class RealWorldNavigator {
   double anchorLat_ = 0.0;
   double anchorLon_ = 0.0;
   double anchorTimeMs_ = 0.0;
+  double lastAtAnchorMs_ = 0.0;
   double anchorAccM_ = 0.0;
   bool stationary_ = true;
   double lastMovedMs_ = 0.0;
