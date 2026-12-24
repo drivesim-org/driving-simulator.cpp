@@ -28,10 +28,31 @@ using dom::el;
 
 namespace {
 
-constexpr const char* DAY_COLORS[8] = {
-    "#38b6ff", "#ff8a3d", "#2ee66b", "#e066ff",
-    "#ffd43b", "#ff5c8a", "#4dd0e1", "#a3e635",
+// 3.1.6: 16 maximally distinct bright high-contrast colors for multi-route batches (City 50 km),
+// paired with golden-angle HSL synthesis for 17+ routes so every single loop pops unmistakably on the map.
+constexpr const char* ROUTE_BATCH_PALETTE[16] = {
+    "#00d4ff", "#ff3b7f", "#39ff14", "#ff8c00",
+    "#ffd60a", "#b44cff", "#ff2e2e", "#00f5b8",
+    "#ff55e6", "#3b82f6", "#c8ff00", "#ff6b57",
+    "#14b8a6", "#fbbf24", "#a855f7", "#22c55e",
 };
+
+void hslToRgb(double hDeg, double s, double l, float& r, float& g, float& b) {
+  const double h = std::fmod(std::fmod(hDeg, 360.0) + 360.0, 360.0) / 60.0;
+  const double c = (1.0 - std::abs(2.0 * l - 1.0)) * s;
+  const double x = c * (1.0 - std::abs(std::fmod(h, 2.0) - 1.0));
+  double r1 = 0, g1 = 0, b1 = 0;
+  if (h < 1.0) { r1 = c; g1 = x; }
+  else if (h < 2.0) { r1 = x; g1 = c; }
+  else if (h < 3.0) { g1 = c; b1 = x; }
+  else if (h < 4.0) { g1 = x; b1 = c; }
+  else if (h < 5.0) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  const double m = l - c * 0.5;
+  r = static_cast<float>(std::clamp(r1 + m, 0.0, 1.0));
+  g = static_cast<float>(std::clamp(g1 + m, 0.0, 1.0));
+  b = static_cast<float>(std::clamp(b1 + m, 0.0, 1.0));
+}
 
 const std::pair<const char*, const char*> TRANSPORTS[7] = {
     {"car", "planTransport.car"},
@@ -1850,6 +1871,301 @@ void BigMap::openSavedPlanPreview(const SavedPlan& plan) {
   redraw();
 }
 
+void BigMap::routeBatchColorRgb(size_t idx, float& r, float& g, float& b) {
+  if (idx < 16) {
+    const char* hex = ROUTE_BATCH_PALETTE[idx];
+    auto nib = [](char ch) -> int {
+      if (ch >= '0' && ch <= '9') return ch - '0';
+      if (ch >= 'a' && ch <= 'f') return 10 + (ch - 'a');
+      if (ch >= 'A' && ch <= 'F') return 10 + (ch - 'A');
+      return 0;
+    };
+    r = static_cast<float>((nib(hex[1]) << 4) | nib(hex[2])) / 255.0f;
+    g = static_cast<float>((nib(hex[3]) << 4) | nib(hex[4])) / 255.0f;
+    b = static_cast<float>((nib(hex[5]) << 4) | nib(hex[6])) / 255.0f;
+    return;
+  }
+  const double hue = std::fmod(static_cast<double>(idx) * 137.50776405 + 24.0, 360.0);
+  hslToRgb(hue, 0.95, 0.56, r, g, b);
+}
+
+std::string BigMap::routeBatchColorHex(size_t idx) {
+  if (idx < 16) return ROUTE_BATCH_PALETTE[idx];
+  float r = 0, g = 0, b = 0;
+  routeBatchColorRgb(idx, r, g, b);
+  char buf[16];
+  std::snprintf(buf, sizeof buf, "#%02x%02x%02x",
+                static_cast<int>(std::lround(r * 255.0f)),
+                static_cast<int>(std::lround(g * 255.0f)),
+                static_cast<int>(std::lround(b * 255.0f)));
+  return buf;
+}
+
+void BigMap::computeRouteBadgeAnchors(double W, double H) {
+  lastRouteBadges.clear();
+  if (!previewPlan || previewPlan->days.empty()) return;
+  const auto pt = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
+  const double depX = previewPlan->start.x;
+  const double depZ = previewPlan->start.z;
+  for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+    const DayPlan& dp = previewPlan->days[di];
+    if (dp.line.size() < 4) continue;
+    const size_t nPts = dp.line.size() / 2;
+    size_t bestIdx = nPts / 2;
+    if (previewPlan->roundTrip) {
+      // Pick the vertex farthest from the shared start depot so each petal's numbered badge sits cleanly on its outer lobe!
+      double bestD2 = -1.0;
+      const size_t step = std::max<size_t>(1, nPts / 64);
+      for (size_t i = 0; i < nPts; i += step) {
+        const double dx = dp.line[i * 2] - depX;
+        const double dz = dp.line[i * 2 + 1] - depZ;
+        const double d2 = dx * dx + dz * dz;
+        if (d2 > bestD2) {
+          bestD2 = d2;
+          bestIdx = i;
+        }
+      }
+    }
+    auto [bx, by] = pt(dp.line[bestIdx * 2], dp.line[bestIdx * 2 + 1]);
+    // Nudge slightly if overlapping another route's badge
+    for (int tries = 0; tries < 6; ++tries) {
+      bool collide = false;
+      for (const RouteBadgeAnchor& prev : lastRouteBadges) {
+        if (std::hypot(bx - prev.x, by - prev.y) < 23.0) {
+          collide = true;
+          const double ang = static_cast<double>(di) * 1.15 + tries * 0.85;
+          bx += std::cos(ang) * 18.0;
+          by += std::sin(ang) * 18.0;
+          break;
+        }
+      }
+      if (!collide) break;
+    }
+    lastRouteBadges.push_back(RouteBadgeAnchor{static_cast<int>(di), bx, by});
+  }
+}
+
+int BigMap::hitPreviewRouteAt(double px, double py, double W, double H) const {
+  if (!previewPlan || previewPlan->days.empty()) return -1;
+  // 1. Check numbered route badges first (generous 22 px touch radius)
+  double bestBadgeD = 22.0;
+  int bestBadgeIdx = -1;
+  for (const RouteBadgeAnchor& ba : lastRouteBadges) {
+    const double d = std::hypot(px - ba.x, py - ba.y);
+    if (d < bestBadgeD) {
+      bestBadgeD = d;
+      bestBadgeIdx = ba.dayIndex;
+    }
+  }
+  if (bestBadgeIdx >= 0) return bestBadgeIdx;
+
+  // 2. Check distance to every colored polyline segment (16 px touch tolerance)
+  double bestD = 16.0;
+  int bestIdx = -1;
+  for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+    const DayPlan& dp = previewPlan->days[di];
+    const size_t nPts = dp.line.size() / 2;
+    if (nPts < 2) continue;
+    const size_t step = std::max<size_t>(1, nPts / 240);
+    auto [x0, y0] = worldToScreen(dp.line[0], dp.line[1], W, H);
+    for (size_t i = step; i < nPts; i += step) {
+      const auto [x1, y1] = worldToScreen(dp.line[i * 2], dp.line[i * 2 + 1], W, H);
+      const double vx = x1 - x0, vy = y1 - y0;
+      const double len2 = vx * vx + vy * vy;
+      double tSeg = len2 > 1e-6 ? std::clamp(((px - x0) * vx + (py - y0) * vy) / len2, 0.0, 1.0) : 0.0;
+      const double cxp = x0 + vx * tSeg, cyp = y0 + vy * tSeg;
+      const double d = std::hypot(px - cxp, py - cyp);
+      if (d < bestD) {
+        bestD = d;
+        bestIdx = static_cast<int>(di);
+      }
+      x0 = x1;
+      y0 = y1;
+    }
+  }
+  return bestIdx;
+}
+
+void BigMap::openBatchRoutesBar() {
+  batchRoutesBarOpen = true;
+  if (planExpanded) {
+    planExpanded = false;
+    if (planBox) planBox.removeClass("bm-expanded");
+  }
+  if (planBox) planBox.hidden(true);
+  closeRoutePreview(false);
+  closeTrackPreview(false);
+  if (spotBar) spotBar.hidden(true);
+  renderBatchRoutesBar();
+}
+
+void BigMap::closeBatchRoutesBar(bool clearPreview) {
+  batchRoutesBarOpen = false;
+  if (batchRoutesBar) batchRoutesBar.hidden(true);
+  if (clearPreview) {
+    previewPlan.reset();
+    previewDayIndex = -1;
+    lastRouteBadges.clear();
+  }
+}
+
+void BigMap::renderBatchRoutesBar() {
+  if (!batchRoutesBar) return;
+  if (!batchRoutesBarOpen || (!multiDayPlanning && (!previewPlan || previewPlan->days.empty()))) {
+    batchRoutesBar.hidden(true);
+    return;
+  }
+  batchRoutesBar.replaceChildren();
+  batchRoutesBar.hidden(false);
+  const std::string lang = host.lang();
+
+  // Live progress mode while City 50 km is computing routes directly over the visible map!
+  if (multiDayPlanning) {
+    El head = el("div", "bm-batch-head");
+    const std::string title = !zoneTitleInput.empty() ? zoneTitleInput
+                              : (!zoneSpec.name.empty() ? zoneSpec.name : t("zone.city50Btn"));
+    head.append(el("b", "", "🏙 " + title));
+    El cancelX = el("button", "bm-x", "✕");
+    cancelX.type("button");
+    cancelX.onclick([this] {
+      closeBatchRoutesBar(false);
+      redraw();
+    });
+    head.append(cancelX);
+    El bar = el("div", "bm-progress");
+    El fill = el("i");
+    fill.style("width", std::to_string(std::clamp(multiDayProgressPct, 4, 100)) + "%");
+    bar.append(fill);
+    El sub = el("small", "", !planStatusMsg.empty() ? planStatusMsg : t("tourPlanning", {{"p", static_cast<double>(multiDayProgressPct)}}));
+    batchRoutesBar.append(head, bar, sub);
+    return;
+  }
+
+  const SavedPlan& plan = *previewPlan;
+  double totM = 0.0, totFresh = 0.0;
+  for (const DayPlan& d : plan.days) {
+    totM += d.metres;
+    totFresh += d.fresh;
+  }
+  const int uniqPct = totM > 1.0 ? static_cast<int>(std::clamp(std::round(100.0 * totFresh / totM), 0.0, 100.0)) : 0;
+
+  El head = el("div", "bm-batch-head");
+  El titleWrap = el("div", "bm-batch-title");
+  titleWrap.append(
+      el("b", "", "🏙 " + plan.title + " · " + std::to_string(plan.days.size()) + " " + t("zone.daysUnit")),
+      el("small", "", fmtKm(totM, lang) + " · " + std::to_string(uniqPct) + "% " + t("zone.unique")));
+  head.append(titleWrap);
+
+  El headBtns = el("div", "bm-batch-head-btns");
+  El allBtn = el("button", previewDayIndex < 0 ? "bm-chip on bm-batch-all-btn" : "bm-chip bm-batch-all-btn", t("zone.showAllDays"));
+  allBtn.type("button");
+  allBtn.onclick([this] {
+    previewDayIndex = -1;
+    if (previewPlan) {
+      std::vector<float> allPts;
+      for (const DayPlan& d : previewPlan->days)
+        for (double v : d.line) allPts.push_back(static_cast<float>(v));
+      if (allPts.size() >= 4) showAll(allPts);
+    }
+    renderBatchRoutesBar();
+    redraw();
+  });
+  El editBtn = el("button", "bm-x bm-batch-edit-btn", "⚙");
+  editBtn.type("button");
+  editBtn.title(t("planTitle"));
+  editBtn.onclick([this] {
+    closeBatchRoutesBar(false);
+    planTab = "zone";
+    if (planBox) {
+      planBox.hidden(false);
+      applyPlanViewPrefs();
+    }
+    fillPlan();
+    redraw();
+  });
+  El closeBtn = el("button", "bm-x bm-batch-close-btn", "✕");
+  closeBtn.type("button");
+  closeBtn.title(t("realityClose"));
+  closeBtn.onclick([this] {
+    closeBatchRoutesBar(true);
+    redraw();
+  });
+  headBtns.append(allBtn, editBtn, closeBtn);
+  head.append(headBtns);
+  batchRoutesBar.append(head);
+
+  // Horizontal scrollable strip of vivid uniquely colored route pills matching every polyline on the map!
+  El pills = el("div", "bm-batch-pills");
+  for (size_t i = 0; i < plan.days.size(); ++i) {
+    const DayPlan& d = plan.days[i];
+    const int idx = static_cast<int>(i);
+    const bool active = (previewDayIndex == idx);
+    const std::string col = routeBatchColorHex(i);
+    const int dUniq = d.metres > 1.0 ? static_cast<int>(std::clamp(std::round(100.0 * d.fresh / d.metres), 0.0, 100.0)) : 0;
+    El pill = el("button", active ? "bm-batch-pill on" : "bm-batch-pill");
+    pill.type("button");
+    pill.style("border-color", col);
+    if (active) pill.style("box-shadow", "0 0 0 2px " + col);
+    El dot = el("i", "bm-batch-dot");
+    dot.style("background", col);
+    pill.append(dot, el("span", "", "#" + std::to_string(i + 1) + " · " + fmtKm(d.metres, lang) + " · " + std::to_string(dUniq) + "%"));
+    pill.onclick([this, idx] {
+      if (previewDayIndex == idx) {
+        previewDayIndex = -1;
+        if (previewPlan) {
+          std::vector<float> allPts;
+          for (const DayPlan& dp : previewPlan->days)
+            for (double v : dp.line) allPts.push_back(static_cast<float>(v));
+          if (allPts.size() >= 4) showAll(allPts);
+        }
+      } else {
+        previewDayIndex = idx;
+        if (previewPlan && idx < static_cast<int>(previewPlan->days.size())) {
+          showAll(toFloatLine(previewPlan->days[static_cast<size_t>(idx)].line));
+        }
+      }
+      renderBatchRoutesBar();
+      redraw();
+    });
+    pills.append(pill);
+  }
+  batchRoutesBar.append(pills);
+
+  // Quick 1-tap action bar for the selected route (or Route #1 when showing all)
+  const int actIdx = std::clamp(previewDayIndex >= 0 ? previewDayIndex : 0, 0, static_cast<int>(plan.days.size()) - 1);
+  const std::string tag = " #" + std::to_string(actIdx + 1);
+  El acts = el("div", "bm-batch-acts");
+  if (host.startGpsNav) {
+    El navBtn = el("button", "btn bm-batch-nav-btn", "🧭 " + t("gpsNav.startShort") + tag);
+    navBtn.type("button");
+    navBtn.onclick([this, actIdx] {
+      if (!previewPlan || actIdx >= static_cast<int>(previewPlan->days.size())) return;
+      saveSavedPlan(*previewPlan);
+      const DayPlan& dp = previewPlan->days[static_cast<size_t>(actIdx)];
+      closeBatchRoutesBar(false);
+      startGpsForLine(dp.line, previewPlan->transport, previewPlan->title + " - #" + std::to_string(actIdx + 1), previewPlan->id, actIdx, dp.estSeconds);
+    });
+    acts.append(navBtn);
+  }
+  if (host.startSavedDay) {
+    El simBtn = el("button", "btn ghost bm-batch-drive-btn", "▶ " + t("saved.startSim") + tag);
+    simBtn.type("button");
+    simBtn.onclick([this, actIdx] {
+      if (previewPlan && host.startSavedDay) host.startSavedDay(*previewPlan, actIdx, true);
+    });
+    acts.append(simBtn);
+  }
+  El saveBtn = el("button", "btn ghost bm-batch-save-btn", "💾 " + t("saved.saveCampaign"));
+  saveBtn.type("button");
+  saveBtn.onclick([this] {
+    if (!previewPlan) return;
+    saveSavedPlan(*previewPlan);
+    showNavToast(t("saved.savedOk", {{"name", previewPlan->title}}));
+  });
+  acts.append(saveBtn);
+  batchRoutesBar.append(acts);
+}
+
 void BigMap::openCity50kmPlanner() {
   runCity50kmAutoPlan().detach();
 }
@@ -1861,13 +2177,15 @@ Task<void> BigMap::runCity50kmAutoPlan() {
   closeTrackPreview(false);
   if (exportMode) setExportMode(false);
   if (transit) transit->showLines(false);
+  // 3.1.6: Keep the map completely unobstructed! Collapse/hide planBox and show our compact floating batch bar.
+  planTab = "zone";
+  if (planExpanded) {
+    planExpanded = false;
+    if (planBox) planBox.removeClass("bm-expanded");
+  }
+  if (planBox) planBox.hidden(true);
   if (multiDayPlanning) {
-    planTab = "zone";
-    if (planBox) {
-      planBox.hidden(false);
-      applyPlanViewPrefs();
-    }
-    fillPlan();
+    openBatchRoutesBar();
     redraw();
     co_return;
   }
@@ -1933,13 +2251,11 @@ Task<void> BigMap::runCity50kmAutoPlan() {
     citySearchInput = cityName;
   }
 
-  planTab = "zone";
+  zoneTitleInput = cityName + " (50 km)";
   planStatusMsg = t("zone.city50Ready", {{"city", cityName}});
-  if (planBox) {
-    planBox.hidden(false);
-    applyPlanViewPrefs();
-  }
-  fillPlan();
+  multiDayProgressPct = 5;
+  batchRoutesBarOpen = true;
+  renderBatchRoutesBar();
   redraw();
 
   if (!reuseCity) {
@@ -1982,14 +2298,14 @@ Task<void> BigMap::runCity50kmAutoPlan() {
   if (zoneSpec.valid()) {
     fitZoneOnMap();
     if (!zoneSpec.name.empty()) cityName = zoneSpec.name;
-    // Immediately split the whole city into ~50 km unique round-trip loops from the shared start point!
+    // Immediately split the whole city into ~50 km unique round-trip loops and display ALL colorful routes on the live map!
     if (host.planMultiDay) {
       zoneTitleInput = cityName + " (50 km)";
-      co_await runZoneMultiDayPlan(dom::El{}, dom::El{});
+      co_await runZoneMultiDayPlan(dom::El{}, dom::El{}, /*openMapBatchBar=*/true);
       if (!*guard) co_return;
     } else {
       planStatusMsg = t("zone.city50Ready", {{"city", cityName}});
-      fillPlan();
+      renderBatchRoutesBar();
       redraw();
     }
   }
@@ -2456,6 +2772,7 @@ void BigMap::applyAdminBoundaryHit(const AdminBoundaryHit& hit) {
       {"area", toFixed(zoneSpec.areaSqKm, 1)},
   });
   fitZoneOnMap();
+  if (batchRoutesBarOpen) renderBatchRoutesBar();
   fillPlan();
   redraw();
 }
@@ -3584,7 +3901,20 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       redraw();
     });
     El prevActs = el("div", "bm-row");
-    prevActs.append(allChip);
+    El mapViewBtn = el("button", "btn bm-show-batch-map-btn", "🗺 " + t("zone.viewOnMap"));
+    mapViewBtn.type("button");
+    mapViewBtn.onclick([this] {
+      previewDayIndex = -1;
+      if (previewPlan) {
+        std::vector<float> allPts;
+        for (const DayPlan& d : previewPlan->days)
+          for (double v : d.line) allPts.push_back(static_cast<float>(v));
+        if (allPts.size() >= 4) showAll(allPts);
+      }
+      openBatchRoutesBar();
+      redraw();
+    });
+    prevActs.append(mapViewBtn, allChip);
     El saveBtn = el("button", "btn", t("saved.saveCampaign"));
     saveBtn.type("button");
     saveBtn.onclick([this] {
@@ -3607,7 +3937,7 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
     for (size_t i = 0; i < previewPlan->days.size(); ++i) {
       const DayPlan& d = previewPlan->days[i];
       El card = el("div", previewDayIndex == static_cast<int>(i) ? "bm-day-card on" : "bm-day-card");
-      card.style("border-inline-start-color", DAY_COLORS[i % 8]);
+      card.style("border-inline-start-color", routeBatchColorHex(i));
       El dh = el("div", "bm-day-head");
       dh.append(el("b", "", d.title + (d.scheduledDate.empty() ? "" : " · " + d.scheduledDate)));
       if (previewPlan->transport == "bicycle" || previewPlan->transport == "ebike") {
@@ -3682,16 +4012,20 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   El genBtn = el("button", "btn", t("zone.generateBtn"));
   genBtn.type("button");
   genBtn.disabled(multiDayPlanning || !host.planMultiDay);
-  genBtn.onclick([this, statusBox, genBtn] { runZoneMultiDayPlan(statusBox, genBtn).detach(); });
+  genBtn.onclick([this, statusBox, genBtn] { runZoneMultiDayPlan(statusBox, genBtn, false).detach(); });
   go.append(genBtn);
 }
 
-Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn) {
+Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool openMapBatchBar) {
   if (multiDayPlanning || !host.planMultiDay) co_return;
   ensureZoneInit();
   const std::shared_ptr<bool> guard = alive;
   multiDayPlanning = true;
   multiDayProgressPct = 0;
+  if (openMapBatchBar) {
+    batchRoutesBarOpen = true;
+    renderBatchRoutesBar();
+  }
   if (runBtn) runBtn.disabled(true);
   El fill;
   El label;
@@ -3702,7 +4036,7 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn) {
     label = el("small", "", t("tourPlanning", {{"p", 0}}));
     bar.append(fill);
     statusBox.append(bar, label);
-  } else {
+  } else if (!openMapBatchBar) {
     fillPlan();
   }
 
@@ -3741,14 +4075,19 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn) {
 
   std::optional<SavedPlan> planned;
   try {
-    planned = co_await host.planMultiDay(std::move(req), [this, guard, fill, label](double share) {
+    planned = co_await host.planMultiDay(std::move(req), [this, guard, fill, label, openMapBatchBar](double share) {
       if (!*guard) return;
       const int pInt = static_cast<int>(jsRound(std::clamp(share, 0.0, 1.0) * 100.0));
       const int prevPct = multiDayProgressPct;
       multiDayProgressPct = pInt;
       if (fill) fill.style("width", std::to_string(pInt) + "%");
       if (label) label.textContent(t("tourPlanning", {{"p", static_cast<double>(pInt)}}));
-      if (!fill && (pInt >= prevPct + 10 || pInt >= 100)) fillPlan();
+      if (openMapBatchBar && (pInt >= prevPct + 6 || pInt >= 100)) {
+        planStatusMsg = t("tourPlanning", {{"p", static_cast<double>(pInt)}});
+        renderBatchRoutesBar();
+      } else if (!fill && !openMapBatchBar && (pInt >= prevPct + 10 || pInt >= 100)) {
+        fillPlan();
+      }
     });
   } catch (...) {
     planned.reset();
@@ -3765,10 +4104,22 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn) {
       for (double v : d.line) allPts.push_back(static_cast<float>(v));
     }
     if (allPts.size() >= 4) showAll(allPts);
+    fillPlan();
+    if (openMapBatchBar) {
+      openBatchRoutesBar();
+    }
   } else {
     planStatusMsg = t("tourNone");
+    if (openMapBatchBar) {
+      closeBatchRoutesBar(false);
+      showNavToast(t("tourNone"));
+      if (planBox) {
+        planBox.hidden(false);
+        applyPlanViewPrefs();
+      }
+    }
+    fillPlan();
   }
-  fillPlan();
   redraw();
 }
 
@@ -3835,7 +4186,7 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
         const DayPlan& d = p.days[di];
         const int dayIdx = static_cast<int>(di);
         El dc = el("div", d.completed ? "bm-day-card done" : "bm-day-card");
-        dc.style("border-inline-start-color", DAY_COLORS[di % 8]);
+        dc.style("border-inline-start-color", routeBatchColorHex(di));
         El dh = el("div", "bm-day-head");
         El chk = el("input");
         chk.type("checkbox");
@@ -6154,25 +6505,67 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
     }
   }
 
-  // 1. Multi-day campaign preview lines (color-coded per day)
+  // 1. Multi-day / City 50 km preview lines: bright high-contrast unique color per route + dark casing + numbered badges!
+  computeRouteBadgeAnchors(W, H);
   if (previewPlan && !previewPlan->days.empty()) {
     g.save();
     g.lineCap("round");
     g.lineJoin("round");
-    for (size_t di = 0; di < previewPlan->days.size(); ++di) {
-      const DayPlan& dp = previewPlan->days[di];
-      if (dp.line.size() < 4) continue;
-      const bool sel = (previewDayIndex < 0 || previewDayIndex == static_cast<int>(di));
-      g.strokeStyle(DAY_COLORS[di % 8]);
-      g.globalAlpha(sel ? 0.9 : 0.25);
-      g.lineWidth(sel ? 4.5 : 2.5);
-      g.beginPath();
-      for (size_t i = 0; i + 1 < dp.line.size(); i += 2) {
-        const auto [px, py] = pt(dp.line[i], dp.line[i + 1]);
-        if (i == 0) g.moveTo(px, py);
-        else g.lineTo(px, py);
+    // Draw dimmed non-selected routes first, then vivid selected/all routes ON TOP so every active line pops cleanly!
+    for (int pass = 0; pass < 2; ++pass) {
+      for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+        const DayPlan& dp = previewPlan->days[di];
+        if (dp.line.size() < 4) continue;
+        const bool sel = (previewDayIndex < 0 || previewDayIndex == static_cast<int>(di));
+        if ((pass == 0) == sel) continue;
+        const bool singleSel = (previewDayIndex == static_cast<int>(di));
+        const std::string col = routeBatchColorHex(di);
+        g.beginPath();
+        for (size_t i = 0; i + 1 < dp.line.size(); i += 2) {
+          const auto [px, py] = pt(dp.line[i], dp.line[i + 1]);
+          if (i == 0) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        // Dark high-contrast casing so vivid colors remain unmistakable over light, dark, and satellite maps
+        g.strokeStyle("rgba(8, 14, 24, 0.90)");
+        g.globalAlpha(sel ? 0.94 : 0.45);
+        g.lineWidth(singleSel ? 9.8 : (sel ? 8.4 : 4.2));
+        g.stroke();
+        // Vivid unique route core
+        g.strokeStyle(col);
+        g.globalAlpha(sel ? 0.98 : 0.36);
+        g.lineWidth(singleSel ? 6.0 : (sel ? 5.0 : 2.5));
+        g.stroke();
+        if (singleSel) {
+          g.strokeStyle("rgba(255, 255, 255, 0.62)");
+          g.globalAlpha(0.75);
+          g.lineWidth(1.6);
+          g.stroke();
+        }
       }
+    }
+    // Numbered circular route badges (#1, #2, #3...) placed directly on each loop
+    g.textAlign("center");
+    g.textBaseline("middle");
+    for (const RouteBadgeAnchor& ba : lastRouteBadges) {
+      const size_t di = static_cast<size_t>(ba.dayIndex);
+      const bool sel = (previewDayIndex < 0 || previewDayIndex == ba.dayIndex);
+      float rr = 0, gg = 0, bb = 0;
+      routeBatchColorRgb(di, rr, gg, bb);
+      const float lum = 0.299f * rr + 0.587f * gg + 0.114f * bb;
+      g.globalAlpha(sel ? 1.0 : 0.55);
+      g.fillStyle(routeBatchColorHex(di));
+      g.strokeStyle("#080e18");
+      g.lineWidth(sel ? 2.6 : 1.8);
+      g.beginPath();
+      g.arc(ba.x, ba.y, sel ? 11.0 : 8.0, 0, M_PI * 2);
+      g.fill();
       g.stroke();
+      if (sel) {
+        g.fillStyle(lum > 0.58f ? "#081018" : "#ffffff");
+        g.font("800 11px system-ui, sans-serif");
+        g.fillText(std::to_string(ba.dayIndex + 1), ba.x, ba.y + 0.5);
+      }
     }
     // 3.1.4: Draw shared start/finish depot marker (S) when all loops depart from & return to one point
     if (previewPlan->roundTrip) {
@@ -6180,13 +6573,13 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
       g.globalAlpha(1.0);
       g.fillStyle("#2ee66b");
       g.strokeStyle("#0a1929");
-      g.lineWidth(2.6);
+      g.lineWidth(2.8);
       g.beginPath();
-      g.arc(sx, sy, 9.0, 0, M_PI * 2);
+      g.arc(sx, sy, 10.5, 0, M_PI * 2);
       g.fill();
       g.stroke();
       g.fillStyle("#0a1929");
-      g.font("800 10px system-ui, sans-serif");
+      g.font("800 11px system-ui, sans-serif");
       g.textAlign("center");
       g.textBaseline("middle");
       g.fillText("S", sx, sy + 0.5);

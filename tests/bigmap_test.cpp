@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -1568,9 +1569,64 @@ int main() {
                 "3.1.4 City 50 km button immediately triggers multi-day 50 km round-trip city split");
           check(dom::body().querySelectorAll(".bigmap .bm-plan .bm-day-card").size() == 2,
                 "3.1.4 City 50 km immediately displays generated 50 km round-trip route cards");
+          // 3.1.6: City 50 km keeps planBox hidden so the colorful multi-route map is immediately visible,
+          // opens the compact floating legend bar with uniquely colored pills, and synthesizes 24+ unique colors.
+          El planBox50 = rootC50.querySelector(".bm-plan");
+          El batchBar50 = rootC50.querySelector(".bm-batch-routes-bar");
+          const std::vector<El> batchPills50 = rootC50.querySelectorAll(".bm-batch-pill");
+          check(planBox50 && planBox50.hidden(), "3.1.6 City 50 km keeps planBox hidden so the map is unobstructed");
+          check(batchBar50 && !batchBar50.hidden() && batchPills50.size() == 2,
+                "3.1.6 City 50 km immediately shows compact floating route batch legend bar with one pill per route");
+          std::set<std::string> uniqCols;
+          for (size_t ci = 0; ci < 24; ++ci) {
+            const std::string hx = BigMap::routeBatchColorHex(ci);
+            if (hx.size() == 7 && hx[0] == '#') uniqCols.insert(hx);
+          }
+          check(uniqCols.size() == 24, "3.1.6 routeBatchColorHex produces 24 distinct high-contrast hex colors");
+
+          // 3.1.6 GPU map pipeline verification: simulate native GLES 3.0 underlay support and confirm
+          // BigMap registers sdlGpuUnderlayHook, emits colored City 50 km GPU polylines + markers,
+          // and handles pan gestures via GPU quad transforms with ZERO CPU canvas re-rasterization!
+          {
+            mCity50.close();
+            sdlGpuUnderlaySupported = true;
+            BigMap mGpu(hCity50);
+            mGpu.open(dom::body());
+            El rootG = dom::body().querySelector(".bigmap");
+            El cG = dom::body().querySelector(".bigmap canvas");
+            dom::native::setRect(rootG, {0, 0, 460, 780});
+            dom::native::setRect(cG, {0, 0, 460, 780});
+            settle();
+            check(rootG && rootG.hasClass("bm-gpu-underlay") && static_cast<bool>(sdlGpuUnderlayHook),
+                  "3.1.6 BigMap activates GPU map underlay hook & transparent container when GLES 3.0 host is active");
+            El city50G = rootG.querySelector(".bm-city50-btn");
+            if (city50G) city50G.click();
+            for (int i = 0; i < 20; ++i) {
+              plat::native::advance(30.0);
+              plat::native::drain();
+              plat::native::runFrames();
+            }
+            const GpuMapFrame* gf = sdlGpuUnderlayHook ? sdlGpuUnderlayHook() : nullptr;
+            check(gf && gf->active && !gf->quads.empty() && gf->polylines.size() >= 2 && gf->circles.size() >= 3,
+                  "3.1.6 GPU map frame emits base quad, colored City 50 km polylines, route badges, and depot S circle");
+            // Perform a touch pan drag and confirm BigMap uses the GPU fast composite path (0 extra CPU canvas calls!)
+            const Ctx2D gpuCtx = Canvas(cG).getContext2D();
+            const long callsBeforePan = canvasNative::calls(gpuCtx);
+            pointer(cG, "pointerdown", 230.0, 390.0);
+            pointer(cG, "pointermove", 280.0, 420.0);
+            plat::native::advance(16.0);
+            plat::native::drain();
+            plat::native::runFrames();
+            const long callsDuringPan = canvasNative::calls(gpuCtx);
+            pointer(cG, "pointerup", 280.0, 420.0);
+            check(callsDuringPan == callsBeforePan,
+                  "3.1.6 GPU fast pan path transforms map quad on GPU with zero CPU canvas draw calls");
+            mGpu.close();
+            check(!sdlGpuUnderlayHook, "3.1.6 closing BigMap detaches sdlGpuUnderlayHook cleanly");
+            sdlGpuUnderlaySupported = false;
+          }
 
           deleteGpsTrack("trk_v313_test");
-          mCity50.close();
         }
 
         // 11c. 3.1.4: Clicking a public transit vehicle on the map (including rotated 2D & 2.5D views)

@@ -15,7 +15,7 @@ namespace {
 
 const char* const STYLE = R"css(
 #ui.stickmode .touch .steer, #ui.stickmode .touch .pedal, #ui.stickmode .touch .ind-l, #ui.stickmode .touch .ind-r,
-#ui.stickmode .touch .gear-up, #ui.stickmode .touch .gear-dn, #ui.stickmode .touch .hb, #ui.stickmode .touch .ap { display: none !important; }
+#ui.stickmode .touch .gear-up, #ui.stickmode .touch .gear-dn, #ui.stickmode .touch .hb, #ui.stickmode .touch .tram-rev, #ui.stickmode .touch .tram-doors, #ui.stickmode .touch .ap { display: none !important; }
 .tstick-zone { position: absolute; z-index: 5; left: 0; top: 34%; width: 46%; bottom: 0; pointer-events: auto; touch-action: none; }
 .tstick-zone[hidden] { display: none !important; }
 .tstick { position: absolute; z-index: 6; left: calc(max(12px, env(safe-area-inset-left)) + 68px); bottom: max(4vh, env(safe-area-inset-bottom)); width: min(36vw, 30vh, 150px); aspect-ratio: 1; border-radius: 50%;

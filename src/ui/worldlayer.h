@@ -87,7 +87,7 @@ class WorldLayer {
    * under the borders and the regions.
    */
   void draw(const Ctx2D& g, const MapView& v, const std::string& current, const std::string& chosen, const std::string& lang, const MapStyle& style = mapStyleOf("dark"),
-            const std::function<void()>& underlay = nullptr) const;
+            const std::function<void()>& underlay = nullptr, bool transparentGround = false) const;
   /** The region under a point of the picture: the smallest box that holds it, a dot within reach of a finger. */
   const Region* regionAt(const MapView& v, double px, double py) const;
   /** the view in which every region is seen / one region fills the picture */

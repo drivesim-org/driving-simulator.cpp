@@ -85,6 +85,7 @@ html, body {
 
 /* ---------- the full-screen map ---------- */
 .overlay.bigmap { display: block; padding: 0; background: #16202a; pointer-events: auto; }
+.overlay.bigmap.bm-gpu-underlay { background: transparent !important; }
 .bigmap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
 .bigmap canvas:active { cursor: grabbing; }
 /* everything on top of the map stands in one column, so that nothing lies over anything else */
@@ -355,6 +356,8 @@ kbd {
 .hud .dash .v { font-size: 34px; font-weight: 800; min-width: 68px; text-align: right; }
 .hud .dash .u { color: var(--muted); font-size: 12px; }
 .hud .dash .g { font-size: 24px; font-weight: 800; color: var(--accent); min-width: 26px; text-align: center; }
+.hud .dash .g.rail-rev-tap { pointer-events: auto; cursor: pointer; padding: 1px 7px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.08); }
+.hud .dash .g.rev { background: #ff9f1c; color: #161100; border-color: #ffd166; }
 .hud .dash .rpm { width: 120px; height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; align-self: center; }
 .hud .dash .rpm i { display: block; height: 100%; background: linear-gradient(90deg, #5bd17a, #ffd24a 70%, #ff5a3a); }
 .hud .dash .ind { font-size: 20px; color: #2a3; opacity: 0.18; }
@@ -605,10 +608,41 @@ kbd { direction: ltr; unicode-bidi: isolate; }
 /* the tram follows its rails: no steering bar (the indicator buttons choose the way at a switch) */
 #ui.rail .touch .steer { display: none; }
 /* the tram: no steering bar and no gear buttons – the arrows (the way at the next switch) go down into the bottom-left
-   corner where the steering bar was, P (the emergency brake) right above the gas pedal, not in the middle of the screen */
+   corner where the steering bar was, P (the emergency brake) right above the gas pedal, and R (reverse) + Doors
+   immediately visible above/beside the brake pedal so phone drivers never have to hunt in ⋯ */
 #ui.rail .touch .ind-l { left: 3vw; bottom: 5vh; }
 #ui.rail .touch .ind-r { left: calc(3vw + 62px); bottom: 5vh; }
 #ui.rail .touch .hb { right: calc(3vw + (9.75vw - 52px) / 2); bottom: calc(5vh + 9.75vw + 12px); }
+#ui.rail .touch .tram-rev {
+  right: calc(18vw + (9.75vw - 56px) / 2);
+  bottom: calc(5vh + 9.75vw + 10px);
+  width: 56px; height: 56px;
+  font-size: 16px; font-weight: 800; letter-spacing: 0.02em;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-color: rgba(255, 196, 84, 0.72);
+  background: rgba(24, 34, 48, 0.86);
+  opacity: 0.92;
+}
+#ui.rail .touch .tram-rev.on {
+  background: #ff9f1c; color: #161100; border-color: #fff3c4;
+  box-shadow: 0 0 14px rgba(255, 159, 28, 0.75);
+  opacity: 1;
+}
+#ui.rail .touch .tram-doors {
+  left: 3vw;
+  bottom: calc(5vh + 62px);
+  width: 52px; height: 52px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(24, 34, 48, 0.84);
+  opacity: 0.9;
+}
+#ui.rail .touch .tram-doors svg { display: block; width: 24px; height: 24px; }
+#ui.rail .touch .tram-doors.on {
+  background: #2ee66b; color: #062111; border-color: #d4ffe3;
+  box-shadow: 0 0 12px rgba(46, 230, 107, 0.7);
+  opacity: 1;
+}
+.touch .tram-rev[hidden], .touch .tram-doors[hidden] { display: none !important; }
 
 /* how far the planning of a tour is */
 .bm-progress { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; margin: 8px 0 4px; }
@@ -2178,6 +2212,27 @@ pre.pq-report { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflo
   .hud.touchmode .touch .gear-up,
   .hud.touchmode .touch .gear-dn,
   .hud.touchmode .touch .hb {
+    bottom: max(126px, calc(126px + env(safe-area-inset-bottom)));
+  }
+  #ui.rail .hud.touchmode .touch .ind-l {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: max(62px, calc(62px + env(safe-area-inset-bottom)));
+  }
+  #ui.rail .hud.touchmode .touch .ind-r {
+    left: calc(max(10px, env(safe-area-inset-left)) + 60px);
+    bottom: max(62px, calc(62px + env(safe-area-inset-bottom)));
+  }
+  #ui.rail .hud.touchmode .touch .hb {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(126px, calc(126px + env(safe-area-inset-bottom)));
+  }
+  #ui.rail .hud.touchmode .touch .tram-rev {
+    right: calc(max(10px, env(safe-area-inset-right)) + 62px);
+    bottom: max(124px, calc(124px + env(safe-area-inset-bottom)));
+  }
+  #ui.rail .hud.touchmode .touch .tram-doors {
+    left: max(10px, env(safe-area-inset-left));
+    right: auto;
     bottom: max(126px, calc(126px + env(safe-area-inset-bottom)));
   }
   .hud.touchmode .mirrorbtn {

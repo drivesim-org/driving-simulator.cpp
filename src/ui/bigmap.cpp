@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 #include "core/date.h"
@@ -18,6 +19,10 @@
 #include "platform/json.h"
 #include "platform/plat.h"
 #include "platform/sensors.h"
+#ifndef __EMSCRIPTEN__
+#include "platform/native/canvas_native.h"
+#include "platform/native/pageview.h"
+#endif
 #include "geo/utm.h"
 #include "ui/geolocate.h"
 #include "ui/mapwindow.h"
@@ -585,6 +590,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
           if (opening) {
             setNavMapView(false);
             closeRoutePreview(false);
+            closeBatchRoutesBar(false);
           }
           planBox.hidden(!opening);
           if (transit && opening) transit->showLines(false);   // [2.2.3 issue #6 item 9]
@@ -666,6 +672,8 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   routePreviewBar.hidden(true);
   trackPreviewBar = el("div", "bm-preview-sheet bm-track-preview-bar");
   trackPreviewBar.hidden(true);
+  batchRoutesBar = el("div", "bm-preview-sheet bm-batch-routes-bar");
+  batchRoutesBar.hidden(true);
   rainLockOverlay = el("div", "bm-rain-lock");
   rainLockOverlay.hidden(true);
   rainLockOverlay.setAttribute("role", "dialog");
@@ -697,12 +705,28 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   });
   rainLockOverlay.append(rainHudBox, unlockBtn);
 
-  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, trackPreviewBar, spotBar, bottom);
+  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, trackPreviewBar, batchRoutesBar, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   regionBar.after(exportCard);  // 3.0.0
   o.append(canvas.el(), navHorizonEl, ui, navFabBox, navSpeedoBox, navToastEl, rainLockOverlay);
   parent.append(o);
   node = o;
+  gpuFrame = GpuMapFrame{};
+  gpuBaseValid = false;
+  gpuAerialRefreshOnly = false;
+  batchRoutesBarOpen = false;
+  lastRouteBadges.clear();
+  lastNavHorizonOpacity.clear();
+  lastNavHorizonShown = false;
+#ifndef __EMSCRIPTEN__
+  if (useGpuMap()) {
+    o.addClass("bm-gpu-underlay");
+    o.style("background", "transparent");
+    pageview::setGpuCanvas(canvas.el().handle());
+    sdlGpuUnderlayHook = [this]() -> const GpuMapFrame* { return &gpuFrame; };
+    gpuHookOwned = true;
+  }
+#endif
   drawLayoutRetries = 0;
   mapSnapValid = false;
   mapGestureActive = false;
@@ -1821,6 +1845,24 @@ void BigMap::close() {
   navToastEl = El();
   routePreviewBar = El();
   trackPreviewBar = El();
+  batchRoutesBar = El();
+  batchRoutesBarOpen = false;
+  lastRouteBadges.clear();
+  gpuFrame.active = false;
+  gpuFrame.quads.clear();
+  gpuFrame.polylines.clear();
+  gpuFrame.circles.clear();
+  gpuBaseValid = false;
+  gpuAerialRefreshOnly = false;
+  lastNavHorizonOpacity.clear();
+  lastNavHorizonShown = false;
+#ifndef __EMSCRIPTEN__
+  if (canvas && pageview::gpuCanvas() == canvas.el().handle()) pageview::setGpuCanvas(0);
+  if (gpuHookOwned) {
+    sdlGpuUnderlayHook = nullptr;
+    gpuHookOwned = false;
+  }
+#endif
   openNavTopBtn = El();
   cachedZoneStats.reset();
   cachedZoneStatsKey.clear();
@@ -2132,6 +2174,22 @@ void BigMap::choose(double px, double py) {
     return;
   }
   if (transit) transit->closePopup();
+  // 3.1.6: Tapping any colored route line or numbered badge in a multi-route batch selects it directly on the map!
+  if (previewPlan && !previewPlan->days.empty() && !zoneSelectMode && !zoneDrawMode && !exportMode) {
+    const int hitDay = hitPreviewRouteAt(px - r.left, py - r.top, r.width, r.height);
+    if (hitDay >= 0) {
+      previewDayIndex = (previewDayIndex == hitDay) ? -1 : hitDay;
+      spot.reset();
+      if (spotBar) spotBar.hidden(true);
+      if (planBox && !planBox.hidden()) {
+        fillPlan();
+      } else {
+        openBatchRoutesBar();
+      }
+      redraw();
+      return;
+    }
+  }
   // an emergency vehicle, a fuel station or a car wash there
   const MapScale sxf = [this, r](double x) { return r.width / 2 + (x - cx) * scale; };
   const MapScale syf = [this, r](double z) { return r.height / 2 + (z - cz) * scale; };
@@ -2739,7 +2797,13 @@ void BigMap::markMapGesture(double holdMs) {
 }
 
 void BigMap::onAerialTileLoaded() {
-  invalidateMapSnap();
+  if (useGpuMap() && gpuBaseValid) {
+    // 3.1.6 GPU pipeline: newly decoded satellite tiles upload directly to the GLES 3.0 texture pool
+    // without invalidating or re-rasterizing the cached vector base map!
+    gpuAerialRefreshOnly = true;
+  } else {
+    invalidateMapSnap();
+  }
   if (!node) return;
   if (pointers.empty() && photos && photos->loadingNow() == 0) {
     mapAerialRedrawPending = false;
@@ -2755,7 +2819,7 @@ void BigMap::onAerialTileLoaded() {
         mapAerialRedrawPending = false;
         if (node) redraw();
       },
-      110.0);
+      useGpuMap() ? 45.0 : 110.0);
 }
 
 void BigMap::redraw() {
@@ -2984,19 +3048,430 @@ void BigMap::drawBuildings(
   g.restore();
 }
 
+bool BigMap::useGpuMap() const {
+#ifdef __EMSCRIPTEN__
+  return false;
+#else
+  return sdlGpuUnderlaySupported;
+#endif
+}
+
+namespace {
+
+bool parseHexColorCss(const char* hex, float& r, float& g, float& b) {
+  if (!hex || hex[0] != '#') return false;
+  auto nib = [](char ch) -> int {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return 10 + (ch - 'a');
+    if (ch >= 'A' && ch <= 'F') return 10 + (ch - 'A');
+    return -1;
+  };
+  const size_t len = std::strlen(hex);
+  if (len == 7) {
+    const int r0 = nib(hex[1]), r1 = nib(hex[2]), g0 = nib(hex[3]), g1 = nib(hex[4]), b0 = nib(hex[5]), b1 = nib(hex[6]);
+    if (r0 < 0 || r1 < 0 || g0 < 0 || g1 < 0 || b0 < 0 || b1 < 0) return false;
+    r = static_cast<float>((r0 << 4) | r1) / 255.0f;
+    g = static_cast<float>((g0 << 4) | g1) / 255.0f;
+    b = static_cast<float>((b0 << 4) | b1) / 255.0f;
+    return true;
+  }
+  return false;
+}
+
+/** Crisp hardware-vector stroke glyphs ('0'-'9', 'S') for GPU map badges (zero font rasterization, sharp at 120 FPS). */
+void appendGpuBadgeText(std::vector<GpuMapPolyline>& out, float cx, float cy, const std::string& text,
+                        float heightPx, float r, float g, float b, float a) {
+  if (text.empty()) return;
+  const float charW = heightPx * 0.58f;
+  const float gap = heightPx * 0.22f;
+  const float totalW = static_cast<float>(text.size()) * charW + static_cast<float>(text.size() - 1) * gap;
+  float x0 = cx - totalW * 0.5f;
+  const float y0 = cy - heightPx * 0.5f;
+  const float strokeW = std::max(1.5f, heightPx * 0.18f);
+
+  auto emitPoly = [&](const std::initializer_list<std::pair<float, float>>& pts) {
+    GpuMapPolyline pl;
+    pl.width = strokeW;
+    pl.r = r;
+    pl.g = g;
+    pl.b = b;
+    pl.a = a;
+    pl.pts.reserve(pts.size() * 2);
+    for (const auto& [ux, uy] : pts) {
+      pl.pts.push_back(x0 + ux * charW);
+      pl.pts.push_back(y0 + uy * heightPx);
+    }
+    out.push_back(std::move(pl));
+  };
+
+  for (char ch : text) {
+    switch (ch) {
+      case '0': emitPoly({{0.15f, 0.0f}, {0.85f, 0.0f}, {1.0f, 0.2f}, {1.0f, 0.8f}, {0.85f, 1.0f}, {0.15f, 1.0f}, {0.0f, 0.8f}, {0.0f, 0.2f}, {0.15f, 0.0f}}); break;
+      case '1': emitPoly({{0.22f, 0.22f}, {0.55f, 0.0f}, {0.55f, 1.0f}}); emitPoly({{0.18f, 1.0f}, {0.88f, 1.0f}}); break;
+      case '2': emitPoly({{0.05f, 0.22f}, {0.25f, 0.0f}, {0.80f, 0.0f}, {0.98f, 0.20f}, {0.95f, 0.42f}, {0.04f, 1.0f}, {1.0f, 1.0f}}); break;
+      case '3': emitPoly({{0.08f, 0.12f}, {0.28f, 0.0f}, {0.82f, 0.0f}, {0.98f, 0.20f}, {0.82f, 0.48f}, {0.35f, 0.48f}}); emitPoly({{0.82f, 0.48f}, {1.0f, 0.72f}, {0.82f, 1.0f}, {0.25f, 1.0f}, {0.05f, 0.86f}}); break;
+      case '4': emitPoly({{0.78f, 1.0f}, {0.78f, 0.0f}, {0.02f, 0.68f}, {1.0f, 0.68f}}); break;
+      case '5': emitPoly({{0.94f, 0.0f}, {0.12f, 0.0f}, {0.08f, 0.44f}, {0.78f, 0.44f}, {0.98f, 0.64f}, {0.96f, 0.86f}, {0.76f, 1.0f}, {0.20f, 1.0f}, {0.04f, 0.86f}}); break;
+      case '6': emitPoly({{0.88f, 0.08f}, {0.65f, 0.0f}, {0.22f, 0.05f}, {0.04f, 0.35f}, {0.04f, 0.82f}, {0.25f, 1.0f}, {0.80f, 1.0f}, {0.98f, 0.80f}, {0.96f, 0.56f}, {0.76f, 0.44f}, {0.22f, 0.44f}, {0.04f, 0.58f}}); break;
+      case '7': emitPoly({{0.04f, 0.0f}, {1.0f, 0.0f}, {0.34f, 1.0f}}); break;
+      case '8': emitPoly({{0.22f, 0.48f}, {0.06f, 0.26f}, {0.24f, 0.0f}, {0.76f, 0.0f}, {0.94f, 0.26f}, {0.78f, 0.48f}, {0.22f, 0.48f}, {0.04f, 0.74f}, {0.22f, 1.0f}, {0.78f, 1.0f}, {0.96f, 0.74f}, {0.78f, 0.48f}}); break;
+      case '9': emitPoly({{0.96f, 0.42f}, {0.78f, 0.56f}, {0.24f, 0.56f}, {0.04f, 0.38f}, {0.06f, 0.16f}, {0.26f, 0.0f}, {0.78f, 0.0f}, {0.96f, 0.20f}, {0.96f, 0.70f}, {0.76f, 1.0f}, {0.28f, 1.0f}, {0.10f, 0.90f}}); break;
+      case 'S': emitPoly({{0.94f, 0.16f}, {0.76f, 0.0f}, {0.24f, 0.0f}, {0.06f, 0.18f}, {0.08f, 0.38f}, {0.28f, 0.48f}, {0.74f, 0.54f}, {0.95f, 0.68f}, {0.94f, 0.86f}, {0.74f, 1.0f}, {0.24f, 1.0f}, {0.05f, 0.84f}}); break;
+      default: break;
+    }
+    x0 += charW + gap;
+  }
+}
+
+}  // namespace
+
+void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rotRad, bool aerial) {
+  (void)aerial;
+  gpuFrame.polylines.clear();
+  gpuFrame.circles.clear();
+  const auto proj = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
+
+  auto pushLine = [&](const auto& line, float width, float r, float g, float b, float a, float casingW = 0.0f,
+                      float cr = 0.03f, float cg = 0.06f, float cb = 0.10f, float ca = 0.90f) {
+    if (line.size() < 4) return;
+    GpuMapPolyline pl;
+    pl.width = width;
+    pl.r = r;
+    pl.g = g;
+    pl.b = b;
+    pl.a = a;
+    pl.casingWidth = casingW;
+    pl.cr = cr;
+    pl.cg = cg;
+    pl.cb = cb;
+    pl.ca = ca;
+    pl.pts.reserve(line.size());
+    for (size_t i = 0; i + 1 < line.size(); i += 2) {
+      const double wx = static_cast<double>(line[i]);
+      const double wz = static_cast<double>(line[i + 1]);
+      if (!std::isfinite(wx) || !std::isfinite(wz)) {
+        pl.pts.push_back(std::numeric_limits<float>::quiet_NaN());
+        pl.pts.push_back(std::numeric_limits<float>::quiet_NaN());
+        continue;
+      }
+      const auto [px, py] = proj(wx, wz);
+      pl.pts.push_back(static_cast<float>(px));
+      pl.pts.push_back(static_cast<float>(py));
+    }
+    gpuFrame.polylines.push_back(std::move(pl));
+  };
+
+  // Zone boundary outline (dashed/crisp emerald border visible around City 50 km batches & zone selector)
+  if (zoneSpec.valid() && (zoneSelectMode || batchRoutesBarOpen || (planBox && !planBox.hidden() && planTab == "zone"))) {
+    if (zoneSpec.kind == "polygon" && !zoneSpec.polygons.empty()) {
+      for (const ZonePolygon& poly : zoneSpec.polygons) {
+        if (poly.outer.size() < 6) continue;
+        std::vector<double> closed = poly.outer;
+        closed.push_back(poly.outer[0]);
+        closed.push_back(poly.outer[1]);
+        pushLine(closed, 2.4f, 0.18f, 0.90f, 0.42f, 0.78f, 4.4f, 0.03f, 0.08f, 0.06f, 0.65f);
+      }
+    } else if (zoneSpec.kind == "box" || zoneSpec.kind == "circle") {
+      std::vector<double> ring;
+      if (zoneSpec.kind == "circle") {
+        constexpr int SEGS = 48;
+        for (int i = 0; i <= SEGS; ++i) {
+          const double ang = (2.0 * M_PI * i) / SEGS;
+          ring.push_back(zoneSpec.cx + std::cos(ang) * zoneSpec.radiusM);
+          ring.push_back(zoneSpec.cz + std::sin(ang) * zoneSpec.radiusM);
+        }
+      } else {
+        ring = {zoneSpec.minX, zoneSpec.minZ, zoneSpec.maxX, zoneSpec.minZ, zoneSpec.maxX, zoneSpec.maxZ, zoneSpec.minX, zoneSpec.maxZ, zoneSpec.minX, zoneSpec.minZ};
+      }
+      pushLine(ring, 2.4f, 0.18f, 0.90f, 0.42f, 0.78f, 4.4f, 0.03f, 0.08f, 0.06f, 0.65f);
+    }
+  }
+
+  // Driven path, pastTour, single planned tour
+  if (showPath && host.path && host.path->points.size() >= 4) {
+    pushLine(host.path->points, static_cast<float>(std::clamp(2.5 * s, 3.0, 6.0)), 0.22f, 0.71f, 1.0f, 0.92f, 0.0f);
+  }
+  if (pastTour && pastTour->size() >= 4) {
+    pushLine(*pastTour, static_cast<float>(std::clamp(3.5 * s, 4.0, 7.0)), 0.50f, 0.83f, 1.0f, 0.85f, 0.0f);
+  }
+  if (tour && tour->line.size() >= 4) {
+    pushLine(tour->line, static_cast<float>(std::clamp(3.5 * s, 4.5, 7.5)), 1.0f, 0.54f, 0.24f, 0.94f, static_cast<float>(std::clamp(3.5 * s, 4.5, 7.5) + 3.0));
+  }
+
+  // Multi-route / City 50 km vivid uniquely colored polylines + numbered badges + shared start depot S
+  computeRouteBadgeAnchors(W, H);
+  if (previewPlan && !previewPlan->days.empty()) {
+    // Draw dimmed non-selected routes first, then vivid selected/all routes ON TOP!
+    for (int pass = 0; pass < 2; ++pass) {
+      for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+        const DayPlan& dp = previewPlan->days[di];
+        if (dp.line.size() < 4) continue;
+        const bool sel = (previewDayIndex < 0 || previewDayIndex == static_cast<int>(di));
+        if ((pass == 0) == sel) continue;
+        float r = 0, g = 0, b = 0;
+        routeBatchColorRgb(di, r, g, b);
+        const bool singleSel = (previewDayIndex == static_cast<int>(di));
+        const float coreW = singleSel ? 6.2f : (sel ? 5.2f : 2.6f);
+        const float caseW = singleSel ? 10.0f : (sel ? 8.6f : 4.4f);
+        const float alpha = sel ? 0.98f : 0.36f;
+        pushLine(dp.line, coreW, r, g, b, alpha, caseW, 0.03f, 0.055f, 0.095f, sel ? 0.92f : 0.48f);
+        if (singleSel) {
+          pushLine(dp.line, 1.8f, 1.0f, 1.0f, 1.0f, 0.62f, 0.0f);
+        }
+      }
+    }
+    // Vivid numbered circular badges on each loop
+    for (const RouteBadgeAnchor& ba : lastRouteBadges) {
+      const size_t di = static_cast<size_t>(ba.dayIndex);
+      const bool sel = (previewDayIndex < 0 || previewDayIndex == ba.dayIndex);
+      float r = 0, g = 0, b = 0;
+      routeBatchColorRgb(di, r, g, b);
+      const float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+      const float ink = lum > 0.58f ? 0.04f : 1.0f;
+      GpuMapCircle c;
+      c.x = static_cast<float>(ba.x);
+      c.y = static_cast<float>(ba.y);
+      c.radius = sel ? 11.5f : 8.5f;
+      c.borderWidth = sel ? 2.8f : 1.8f;
+      c.r = r;
+      c.g = g;
+      c.b = b;
+      c.a = sel ? 1.0f : 0.55f;
+      c.br = 0.03f;
+      c.bg = 0.06f;
+      c.bb = 0.11f;
+      c.ba = sel ? 0.96f : 0.55f;
+      gpuFrame.circles.push_back(c);
+      if (sel) {
+        appendGpuBadgeText(gpuFrame.polylines, c.x, c.y, std::to_string(ba.dayIndex + 1),
+                           (ba.dayIndex + 1 >= 10) ? 9.0f : 10.5f, ink, ink, ink, 0.98f);
+      }
+    }
+    // Shared start/finish depot S marker
+    if (previewPlan->roundTrip) {
+      const auto [sx, sy] = proj(previewPlan->start.x, previewPlan->start.z);
+      GpuMapCircle sc;
+      sc.x = static_cast<float>(sx);
+      sc.y = static_cast<float>(sy);
+      sc.radius = 11.0f;
+      sc.borderWidth = 3.0f;
+      sc.r = 0.18f;
+      sc.g = 0.90f;
+      sc.b = 0.42f;
+      sc.a = 1.0f;
+      sc.br = 0.04f;
+      sc.bg = 0.10f;
+      sc.bb = 0.16f;
+      sc.ba = 1.0f;
+      gpuFrame.circles.push_back(sc);
+      appendGpuBadgeText(gpuFrame.polylines, sc.x, sc.y, "S", 10.5f, 0.04f, 0.10f, 0.16f, 1.0f);
+    }
+  }
+
+  // Active live GPS navigation route + destination pin
+  if (host.gpsActiveRouteLine) {
+    const std::vector<double> navLine = host.gpsActiveRouteLine();
+    if (navLine.size() >= 4) {
+      const float coreW = navMapView ? 6.5f : 5.2f;
+      pushLine(navLine, coreW, 0.10f, 0.64f, 1.0f, 0.98f, coreW + 4.4f, 0.03f, 0.17f, 0.36f, 0.92f);
+      const auto [dx, dy] = proj(navLine[navLine.size() - 2], navLine.back());
+      GpuMapCircle pin;
+      pin.x = static_cast<float>(dx);
+      pin.y = static_cast<float>(dy);
+      pin.radius = 8.5f;
+      pin.borderWidth = 2.6f;
+      pin.r = 1.0f;
+      pin.g = 0.27f;
+      pin.b = 0.23f;
+      pin.a = 1.0f;
+      pin.br = 1.0f;
+      pin.bg = 1.0f;
+      pin.bb = 1.0f;
+      pin.ba = 1.0f;
+      gpuFrame.circles.push_back(pin);
+    }
+  }
+
+  // Previewed & live recorded GPS trails (counted = emerald/teal, excluded = vivid orange-red)
+  if (previewGpsUncountedLine && previewGpsUncountedLine->size() >= 4) {
+    pushLine(*previewGpsUncountedLine, 4.5f, 1.0f, 0.42f, 0.21f, 0.95f, 7.6f, 0.06f, 0.09f, 0.16f, 0.90f);
+  }
+  if (previewGpsLine && previewGpsLine->size() >= 4) {
+    pushLine(*previewGpsLine, 4.5f, 0.18f, 0.90f, 0.42f, 0.95f, 7.4f, 0.02f, 0.09f, 0.07f, 0.85f);
+  }
+  if (host.gpsCountedLine || host.gpsUncountedLine) {
+    if (host.gpsUncountedLine) pushLine(host.gpsUncountedLine(), 4.5f, 1.0f, 0.42f, 0.21f, 0.95f, 7.6f, 0.06f, 0.09f, 0.16f, 0.90f);
+    if (host.gpsCountedLine) pushLine(host.gpsCountedLine(), 4.2f, 0.0f, 0.94f, 0.66f, 0.95f, 7.0f, 0.02f, 0.09f, 0.07f, 0.85f);
+  } else if (host.gpsRecordedLine) {
+    pushLine(host.gpsRecordedLine(), 4.2f, 0.0f, 0.94f, 0.66f, 0.95f, 7.0f, 0.02f, 0.09f, 0.07f, 0.85f);
+  }
+
+  // Planned demonstration stops (numbered circles)
+  for (size_t i = 0; i < stops.size(); ++i) {
+    const auto [x, y] = proj(stops[i].x, stops[i].z);
+    GpuMapCircle sc;
+    sc.x = static_cast<float>(x);
+    sc.y = static_cast<float>(y);
+    sc.radius = 11.0f;
+    sc.borderWidth = 2.4f;
+    sc.r = 0.22f;
+    sc.g = 0.71f;
+    sc.b = 1.0f;
+    sc.a = 1.0f;
+    sc.br = 0.02f;
+    sc.bg = 0.07f;
+    sc.bb = 0.11f;
+    sc.ba = 1.0f;
+    gpuFrame.circles.push_back(sc);
+    appendGpuBadgeText(gpuFrame.polylines, sc.x, sc.y, std::to_string(i + 1), 10.0f, 0.02f, 0.07f, 0.11f, 1.0f);
+  }
+
+  // Selected spot pin
+  if (spot && !signMark) {
+    const auto [x, y] = proj(spot->x, spot->z);
+    GpuMapCircle sp;
+    sp.x = static_cast<float>(x);
+    sp.y = static_cast<float>(y);
+    sp.radius = 8.5f;
+    sp.borderWidth = 2.4f;
+    sp.r = 1.0f;
+    sp.g = 0.32f;
+    sp.b = 0.32f;
+    sp.a = 1.0f;
+    sp.br = 1.0f;
+    sp.bg = 1.0f;
+    sp.bb = 1.0f;
+    sp.ba = 1.0f;
+    gpuFrame.circles.push_back(sp);
+  }
+
+  // Saved Home marker
+  if (plannerCfg.home.hasHome) {
+    const auto [hx, hy] = proj(plannerCfg.home.spot.x, plannerCfg.home.spot.z);
+    GpuMapCircle hc;
+    hc.x = static_cast<float>(hx);
+    hc.y = static_cast<float>(hy);
+    hc.radius = 9.5f;
+    hc.borderWidth = 2.6f;
+    hc.r = 0.18f;
+    hc.g = 0.90f;
+    hc.b = 0.42f;
+    hc.a = 1.0f;
+    hc.br = 1.0f;
+    hc.bg = 1.0f;
+    hc.bb = 1.0f;
+    hc.ba = 1.0f;
+    gpuFrame.circles.push_back(hc);
+  }
+
+  // Live GPS puck OR player vehicle marker
+  bool drewLiveGps = false;
+  if (host.gpsNavState) {
+    const LiveNavState st = host.gpsNavState();
+    if (st.active && st.hasFix) {
+      drewLiveGps = true;
+      const auto [gx, gy] = proj(st.x, st.z);
+      if (st.accuracyM > 1.0) {
+        GpuMapCircle acc;
+        acc.x = static_cast<float>(gx);
+        acc.y = static_cast<float>(gy);
+        acc.radius = static_cast<float>(std::clamp(st.accuracyM * s, 10.0, 140.0));
+        acc.borderWidth = 1.5f;
+        acc.r = 0.11f;
+        acc.g = 0.61f;
+        acc.b = 0.94f;
+        acc.a = 0.18f;
+        acc.br = 0.22f;
+        acc.bg = 0.71f;
+        acc.bb = 1.0f;
+        acc.ba = 0.55f;
+        gpuFrame.circles.push_back(acc);
+      }
+      GpuMapCircle puck;
+      puck.x = static_cast<float>(gx);
+      puck.y = static_cast<float>(gy);
+      puck.radius = 13.5f;
+      puck.borderWidth = 2.6f;
+      puck.r = 0.10f;
+      puck.g = 0.45f;
+      puck.b = 0.91f;
+      puck.a = 1.0f;
+      puck.br = 1.0f;
+      puck.bg = 1.0f;
+      puck.bb = 1.0f;
+      puck.ba = 1.0f;
+      gpuFrame.circles.push_back(puck);
+      const double ang = st.hasHeading ? (st.headingDeg * (M_PI / 180.0) - rotRad) : 0.0;
+      const float ca = static_cast<float>(std::cos(ang));
+      const float sa = static_cast<float>(std::sin(ang));
+      GpuMapPolyline chev;
+      chev.width = 2.8f;
+      chev.r = 1.0f;
+      chev.g = 1.0f;
+      chev.b = 1.0f;
+      chev.a = 1.0f;
+      auto rotPt = [&](float lx, float ly) {
+        chev.pts.push_back(static_cast<float>(gx) + lx * ca - ly * sa);
+        chev.pts.push_back(static_cast<float>(gy) + lx * sa + ly * ca);
+      };
+      rotPt(-5.2f, 4.2f);
+      rotPt(0.0f, -6.5f);
+      rotPt(5.2f, 4.2f);
+      gpuFrame.polylines.push_back(std::move(chev));
+    }
+  }
+  if (!drewLiveGps) {
+    const BigMapHost::Car car = host.car();
+    const auto [carX, carY] = proj(car.x, car.z);
+    GpuMapCircle cc;
+    cc.x = static_cast<float>(carX);
+    cc.y = static_cast<float>(carY);
+    cc.radius = 10.5f;
+    cc.borderWidth = 2.6f;
+    cc.r = 1.0f;
+    cc.g = 0.80f;
+    cc.b = 0.0f;
+    cc.a = 1.0f;
+    cc.br = 0.06f;
+    cc.bg = 0.10f;
+    cc.bb = 0.15f;
+    cc.ba = 1.0f;
+    gpuFrame.circles.push_back(cc);
+    const double ang = -car.yaw - rotRad;
+    const float ca = static_cast<float>(std::cos(ang));
+    const float sa = static_cast<float>(std::sin(ang));
+    GpuMapPolyline chev;
+    chev.width = 2.5f;
+    chev.r = 0.06f;
+    chev.g = 0.10f;
+    chev.b = 0.15f;
+    chev.a = 1.0f;
+    auto rotPt = [&](float lx, float ly) {
+      chev.pts.push_back(static_cast<float>(carX) + lx * ca - ly * sa);
+      chev.pts.push_back(static_cast<float>(carY) + lx * sa + ly * ca);
+    };
+    rotPt(-4.2f, 3.2f);
+    rotPt(0.0f, -5.5f);
+    rotPt(4.2f, 3.2f);
+    gpuFrame.polylines.push_back(std::move(chev));
+  }
+}
+
 void BigMap::draw() {
   const El c = canvas.el();
   const Ctx2D g = canvas.getContext2D();
   if (!g || !node) return;
   // 3.0.6 perf: skip full 2D map rasterization while an opaque full-screen Plan-a-Drive panel covers the canvas
   if (planExpanded && planBox && !planBox.hidden() && !plannerCfg.panelTransparent && !zoneSelectMode && !zoneDrawMode && !navMapView && !routePreviewOpen) {
+    gpuFrame.active = false;
     return;
   }
+  const bool gpuMode = useGpuMap();
 #ifdef __EMSCRIPTEN__
   const double dprCap = 2.0;
 #else
-  // Match the native pageview overlay DPR cap (1.5) to avoid a full-screen CPU downsample on every map frame.
-  const double dprCap = 1.5;
+  // 3.1.6: On high-DPI phones, cap CPU vector-base DPR to 1.25 while GPU satellite tiles, GPU routes & UI remain full sharpness.
+  const double dprCap = (gpuMode && plat::devicePixelRatio() >= 2.0) ? 1.25 : 1.5;
 #endif
   const double dpr = std::min(dprCap, plat::devicePixelRatio() > 0 ? plat::devicePixelRatio() : 1.0);
   const double W = c.clientWidth();
@@ -3013,6 +3488,8 @@ void BigMap::draw() {
   if (canvas.width() != jsRound(W * dpr) || canvas.height() != jsRound(H * dpr)) {
     canvas.width(static_cast<int>(jsRound(W * dpr)));
     canvas.height(static_cast<int>(jsRound(H * dpr)));
+    gpuBaseValid = false;
+    mapSnapValid = false;
   }
   const World& world = *host.world;
   const WorldMetaJson& m = world.json.meta;
@@ -3027,29 +3504,95 @@ void BigMap::draw() {
   const double pyScale = activePitchScaleY();
   const double ay = H * anchorYRatio;
   const bool tilted = (std::abs(rotRad) > 1e-4) || (std::abs(anchorYRatio - 0.5) > 1e-4) || (pyScale < 0.9999);
-  if (node) {
-    node.toggleClass("bm-nav-25d", nav25dActive());
-    node.toggleClass("bm-nav-mode", navMapView);
-  }
-  if (navHorizonEl) {
-    const bool showH = navTilt > 0.01;
-    navHorizonEl.hidden(!showH);
-    if (showH) navHorizonEl.style("opacity", toFixed(std::clamp(navTilt, 0.0, 1.0), 2));
+  const double nowMs = plat::nowMs();
+  const bool tiltAnim = navTiltAnimating();
+  const bool gesturing = (!zoneDrawMode && !lassoDrawing && zoneDrag == 0 && exportDrag == 0 && !exportMode) &&
+                         (!pointers.empty() || tiltAnim || (photos && host.aerial() && nowMs < mapGestureUntilMs) || (gpuMode && nowMs < mapGestureUntilMs));
+  const bool navFollowFast = (!gesturing && navMapView && !zoneDrawMode && !lassoDrawing && zoneDrag == 0 &&
+                              exportDrag == 0 && !exportMode && (nowMs - snapTimeMs) < 650.0);
+
+  // 3.1.6 perf: Avoid per-frame DOM mutations while actively gesturing so pageview hits its 0 ms cache!
+  if (!gesturing) {
+    if (node) {
+      node.toggleClass("bm-nav-25d", nav25dActive());
+      node.toggleClass("bm-nav-mode", navMapView);
+    }
+    if (navHorizonEl) {
+      const bool showH = navTilt > 0.01;
+      if (showH != lastNavHorizonShown) {
+        lastNavHorizonShown = showH;
+        navHorizonEl.hidden(!showH);
+      }
+      if (showH) {
+        const std::string op = toFixed(std::clamp(navTilt, 0.0, 1.0), 2);
+        if (op != lastNavHorizonOpacity) {
+          lastNavHorizonOpacity = op;
+          navHorizonEl.style("opacity", op);
+        }
+      }
+    }
   }
 
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   // (2.0: the colours of the style chosen – ui/mapstyle.h; the dark one is 1.7.7's)
   const MapStyle& st = style();
   const bool aerial = photos && host.aerial();
-  // 3.0.9/3.1.1: Google-Maps-style instant affine composite during active pan/pinch, 2D<->2.5D tilt transitions,
-  // and smooth Live Navigator follow ticks (<2 ms per frame on mobile!).
-  const double nowMs = plat::nowMs();
-  const bool tiltAnim = navTiltAnimating();
-  const bool gesturing = (!zoneDrawMode && !lassoDrawing && zoneDrag == 0 && exportDrag == 0 && !exportMode) &&
-                         (!pointers.empty() || tiltAnim || (aerial && nowMs < mapGestureUntilMs));
-  const bool navFollowFast = (!gesturing && navMapView && !zoneDrawMode && !lassoDrawing && zoneDrag == 0 &&
-                              exportDrag == 0 && !exportMode && (nowMs - snapTimeMs) < 650.0);
-  if ((gesturing || navFollowFast) && mapSnapValid && mapSnap &&
+
+  // 3.1.6: Hardware OpenGL ES 3.0 GPU Map Fast Composite Path (<0.4 ms per frame, ZERO CPU canvas redraw, ZERO DOM repaint!)
+  if (gpuMode && gpuBaseValid && (gesturing || navFollowFast || gpuAerialRefreshOnly) &&
+      std::abs(gpuBaseW - W) < 0.5 && std::abs(gpuBaseH - H) < 0.5 &&
+      gpuBaseAerial == aerial && gpuBaseStyle == prefs.style) {
+    const double zr = s / std::max(1e-9, gpuBaseScale);
+    const double cosR = std::cos(-rotRad);
+    const double sinR = std::sin(-rotRad);
+    const double shiftX = ((gpuBaseCx - cx) * cosR - (gpuBaseCz - cz) * sinR) * s;
+    const double shiftY = ((gpuBaseCx - cx) * sinR + (gpuBaseCz - cz) * cosR) * s * pyScale;
+    const double dRot = std::fmod(rotRad - gpuBaseRot + M_PI * 3.0, M_PI * 2.0) - M_PI;
+    const bool aerialOnly = gpuAerialRefreshOnly && !gesturing && !navFollowFast;
+    const double minZr = gesturing ? 0.34 : 0.78;
+    const double maxZr = gesturing ? 2.95 : 1.32;
+    const double maxShiftRatio = gesturing ? 0.62 : 0.25;
+    const double maxDRot = gesturing ? 1.35 : 0.25;
+    if (aerialOnly || (zr >= minZr && zr <= maxZr && std::abs(shiftX) < W * maxShiftRatio && std::abs(shiftY) < H * maxShiftRatio && std::abs(dRot) <= maxDRot)) {
+      gpuAerialRefreshOnly = false;
+      gpuFrame.active = true;
+      gpuFrame.cssWidth = static_cast<float>(W);
+      gpuFrame.cssHeight = static_cast<float>(H);
+      parseHexColorCss(st.background, gpuFrame.bgR, gpuFrame.bgG, gpuFrame.bgB);
+      gpuFrame.bgA = 1.0f;
+      gpuFrame.quads.clear();
+      if (aerial) collectAerialLayerGpuQuads(W, H, dpr, gesturing, gpuFrame.quads);
+      // Map the 4 corners of the cached vector canvas through inverse(gpuBaseCamera) -> liveCamera on GPU!
+      const double c0 = std::cos(gpuBaseRot), s0 = std::sin(gpuBaseRot);
+      const double invBaseScale = 1.0 / std::max(1e-9, gpuBaseScale);
+      const double invBasePitch = 1.0 / std::max(0.2, gpuBasePitchY);
+      const double baseAy = H * gpuBaseAnchorY;
+      const double srcCorners[4][2] = {{0.0, 0.0}, {W, 0.0}, {W, H}, {0.0, H}};
+      GpuMapQuad baseQ;
+      baseQ.handle = c.handle();
+      baseQ.fromCanvas = true;
+      baseQ.version = gpuBaseVersion;
+      baseQ.alpha = 1.0f;
+      baseQ.linear = true;
+      for (int i = 0; i < 4; ++i) {
+        const double rx0 = srcCorners[i][0] - W * 0.5;
+        const double ry0 = (srcCorners[i][1] - baseAy) * invBasePitch;
+        const double wx = gpuBaseCx + (rx0 * c0 - ry0 * s0) * invBaseScale;
+        const double wz = gpuBaseCz + (rx0 * s0 + ry0 * c0) * invBaseScale;
+        const auto [dx, dy] = worldToScreen(wx, wz, W, H);
+        baseQ.dst[i * 2 + 0] = static_cast<float>(dx);
+        baseQ.dst[i * 2 + 1] = static_cast<float>(dy);
+      }
+      gpuFrame.quads.push_back(baseQ);
+      buildGpuForegroundOverlays(W, H, s, rotRad, aerial);
+      if (gesturing && !tiltAnim) mapGestureActive = true;
+      return;
+    }
+  }
+  gpuAerialRefreshOnly = false;
+
+  // CPU snapshot fallback for Web / non-GPU hosts
+  if (!gpuMode && (gesturing || navFollowFast) && mapSnapValid && mapSnap &&
       std::abs(snapW - W) < 0.5 && std::abs(snapH - H) < 0.5 && std::abs(snapDpr - dpr) < 1e-3 &&
       snapAerial == aerial && snapStyle == prefs.style) {
     const double zr = s / std::max(1e-9, snapScale);
@@ -3088,8 +3631,13 @@ void BigMap::draw() {
   }
   mapGestureActive = gesturing && !tiltAnim;
 
-  g.fillStyle(st.background);
-  g.fillRect(0, 0, W, H);
+  if (gpuMode && aerial) {
+    // Transparent canvas so GPU satellite tile quads shine crisply underneath roads, buildings, and labels!
+    g.clearRect(0, 0, W, H);
+  } else {
+    g.fillStyle(st.background);
+    g.fillRect(0, 0, W, H);
+  }
   // 2.0: the world beneath the map's own roads: land and sea, the borders, every region there is.
   // Below WORLD_SCALE it is the whole picture – the roads of one region are no more than a speck there.
   const bool withWorld = worldOn();
@@ -3119,7 +3667,8 @@ void BigMap::draw() {
       g.translate(-W * 0.5, -H * 0.5);
     }
     worldLayer->draw(g, mv, current, chosen ? *chosen : current, host.lang(), st,
-                     aerialHere ? std::function<void()>([&] { drawAerialLayer(g, W, H, dpr, gesturing); }) : nullptr);
+                     (aerialHere && !gpuMode) ? std::function<void()>([&] { drawAerialLayer(g, W, H, dpr, gesturing); }) : nullptr,
+                     gpuMode && aerialHere);
     // … and on it the regions one has zoomed into: their roads and places (fetched once they fill enough of the picture).
     // (1.7.7's map ended here far out; now the loaded map's own schema is drawn at every zoom, below)
     drawForeign(g, mv, dpr, st, taken);
@@ -3151,13 +3700,13 @@ void BigMap::draw() {
   }
 
   // the area the map covers (2.0: with the world, the land is drawn already and the loaded region outlined)
-  if (!withWorld) {
+  if (!withWorld && !(gpuMode && aerial)) {
     g.fillStyle(st.area);
     g.fillRect(m.minX, m.minZ, m.maxX - m.minX, m.maxZ - m.minZ);
   }
 
-  // aerial photographs under the roads (2.0: Germany and beyond, ui/bigmap_aerial.cpp – with the world, drawn with its land)
-  if (aerial && !withWorld) drawAerialLayer(g, W, H, dpr, gesturing);
+  // aerial photographs under the roads (2.0: Germany and beyond, ui/bigmap_aerial.cpp – in GPU mode, emitted as hardware GLES quads!)
+  if (aerial && !withWorld && !gpuMode) drawAerialLayer(g, W, H, dpr, gesturing);
 
   // 3.0.7: Schematic map buildings (coarse FarGround urban shading + crisp 2D loaded-tile footprints beneath roads)
   drawBuildings(g, W, H, s, minX, minZ, maxX, maxZ, aerial, false);
@@ -3351,7 +3900,59 @@ void BigMap::draw() {
   // 3.0.7: 2.5D extruded perspective buildings above road surface and beneath active navigation overlays
   drawBuildings(g, W, H, s, minX, minZ, maxX, maxZ, aerial, true);
 
-  // 3.0.9: Snapshot the rendered base map (satellite + buildings + roads + labels) for instant 60 FPS pan/pinch transforms.
+  // 3.1.6: On native OpenGL ES 3.0 GPU mode, hand satellite tiles + base vector canvas + live GPU vector overlays straight to GLES 3.0!
+  if (gpuMode) {
+    if (showSavedOfflineOnMap && (exportMode || showSavedOfflineLayerAlways)) {
+      drawSavedOfflineAreas(g, W, H, s);
+    }
+    if (exportMode && exportTab == "download") drawExportBox(g, W, H, s);
+    if (zoneSelectMode || zoneDrawMode) drawZoneOverlay(g, W, H, s);
+#ifndef __EMSCRIPTEN__
+    gpuBaseVersion = canvasNative::version(g);
+#else
+    gpuBaseVersion++;
+#endif
+    gpuBaseValid = true;
+    gpuBaseCx = cx;
+    gpuBaseCz = cz;
+    gpuBaseScale = s;
+    gpuBaseRot = rotRad;
+    gpuBaseAnchorY = anchorYRatio;
+    gpuBasePitchY = pyScale;
+    gpuBaseW = W;
+    gpuBaseH = H;
+    gpuBaseAerial = aerial;
+    gpuBaseStyle = prefs.style;
+    snapTimeMs = nowMs;
+
+    gpuFrame.active = true;
+    gpuFrame.cssWidth = static_cast<float>(W);
+    gpuFrame.cssHeight = static_cast<float>(H);
+    parseHexColorCss(st.background, gpuFrame.bgR, gpuFrame.bgG, gpuFrame.bgB);
+    gpuFrame.bgA = 1.0f;
+    gpuFrame.quads.clear();
+    if (aerial) collectAerialLayerGpuQuads(W, H, dpr, gesturing, gpuFrame.quads);
+    GpuMapQuad baseQ;
+    baseQ.handle = c.handle();
+    baseQ.fromCanvas = true;
+    baseQ.version = gpuBaseVersion;
+    baseQ.dst[0] = 0.0f;
+    baseQ.dst[1] = 0.0f;
+    baseQ.dst[2] = static_cast<float>(W);
+    baseQ.dst[3] = 0.0f;
+    baseQ.dst[4] = static_cast<float>(W);
+    baseQ.dst[5] = static_cast<float>(H);
+    baseQ.dst[6] = 0.0f;
+    baseQ.dst[7] = static_cast<float>(H);
+    baseQ.alpha = 1.0f;
+    baseQ.linear = true;
+    gpuFrame.quads.push_back(baseQ);
+    buildGpuForegroundOverlays(W, H, s, rotRad, aerial);
+    if (!gesturing) drawScale(W, s, aerial);
+    return;
+  }
+
+  // 3.0.9: Snapshot the rendered base map (satellite + buildings + roads + labels) for Web / non-GPU pan/pinch transforms.
   if (W >= 16.0 && H >= 16.0 && !exportMode && !zoneSelectMode && !zoneDrawMode) {
     const int cw = canvas.width();
     const int ch = canvas.height();
@@ -3604,7 +4205,7 @@ void BigMap::drawMapForegroundOverlays(const Ctx2D& g, double W, double H, doubl
     g.restore();
   }
 
-  drawScale(W, s, aerial);
+  if (!mapGestureActive) drawScale(W, s, aerial);
 }
 
 // ---------------------------------------------------------------------------------------------

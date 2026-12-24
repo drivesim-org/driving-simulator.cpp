@@ -667,4 +667,201 @@ std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const Ae
   return out;
 }
 
+std::vector<std::string> collectAerialQuads(AerialCache& cache, const AerialView& v, std::vector<GpuMapQuad>& outQuads) {
+  cache.newFrame();
+  std::vector<const AerialSource*> used;
+  const auto credit = [&](const AerialSource* s) {
+    if (std::find(used.begin(), used.end(), s) == used.end()) used.push_back(s);
+  };
+  if (v.scale <= 0 || v.width <= 0 || v.height <= 0) return {};
+  cache.beginFrame();
+
+  const double ay = v.height * std::clamp(v.anchorYRatio, 0.25, 0.85);
+  const double pyScale = std::clamp(v.pitchScaleY, 0.45, 1.0);
+  const bool tilted = (std::abs(v.rotRad) > 1e-4) || (std::abs(v.anchorYRatio - 0.5) > 1e-4) || (pyScale < 0.9999);
+  const double cosR = std::cos(-v.rotRad);
+  const double sinR = std::sin(-v.rotRad);
+  const double cosInv = std::cos(v.rotRad);
+  const double sinInv = std::sin(v.rotRad);
+  double minX = 1e30, maxX = -1e30, minZ = 1e30, maxZ = -1e30;
+  if (tilted) {
+    const double corners[4][2] = {{0.0, 0.0}, {v.width, 0.0}, {0.0, v.height}, {v.width, v.height}};
+    for (const auto& c : corners) {
+      const double rx = c[0] - v.width * 0.5;
+      const double ry = (c[1] - ay) / pyScale;
+      const double wx = v.cx + (rx * cosInv - ry * sinInv) / v.scale;
+      const double wz = v.cz + (rx * sinInv + ry * cosInv) / v.scale;
+      minX = std::min(minX, wx);
+      maxX = std::max(maxX, wx);
+      minZ = std::min(minZ, wz);
+      maxZ = std::max(maxZ, wz);
+    }
+  } else {
+    minX = v.cx - v.width * 0.5 / v.scale;
+    maxX = v.cx + v.width * 0.5 / v.scale;
+    minZ = v.cz - v.height * 0.5 / v.scale;
+    maxZ = v.cz + v.height * 0.5 / v.scale;
+  }
+  const double e0 = minX + v.originE, e1 = maxX + v.originE;
+  const double n0 = v.originN - maxZ, n1 = v.originN - minZ;
+
+  const auto screenPt = [&](double e, double n) -> std::array<double, 2> {
+    const double dx = (e - v.originE - v.cx) * v.scale;
+    const double dz = (v.originN - n - v.cz) * v.scale;
+    if (!tilted) return {v.width * 0.5 + dx, v.height * 0.5 + dz};
+    const double rx = (std::abs(v.rotRad) > 1e-4) ? (dx * cosR - dz * sinR) : dx;
+    const double ry = (std::abs(v.rotRad) > 1e-4) ? (dx * sinR + dz * cosR) : dz;
+    return {v.width * 0.5 + rx, ay + ry * pyScale};
+  };
+
+  double south = 90, north = -90, west = 180, east = -180;
+  for (double fx : {0.0, 0.5, 1.0}) {
+    for (double fy : {0.0, 0.5, 1.0}) {
+      const auto [lat, lon] = utm32ToLatLon(e0 + (e1 - e0) * fx, n0 + (n1 - n0) * fy);
+      south = std::min(south, lat);
+      north = std::max(north, lat);
+      west = std::min(west, lon);
+      east = std::max(east, lon);
+    }
+  }
+  south = std::max(south, -85.0);
+  north = std::min(north, 85.0);
+  west = std::max(west, -180.0);
+  east = std::min(east, 180.0);
+
+  int level = aerialLevel(v.scale * v.dpr);
+  while (level < AERIAL_MAX_LEVEL && ((e1 - e0) / aerialTileSize(level) + 1) * ((n1 - n0) / aerialTileSize(level) + 1) > 30) level++;
+  const double alpha = aerialStatesAlpha(level);
+  bool covered = alpha >= 1;
+  for (double fx : {0.0, 0.5, 1.0})
+    for (double fy : {0.0, 0.5, 1.0})
+      if (covered) {
+        const auto [lat, lon] = utm32ToLatLon(e0 + (e1 - e0) * fx, n0 + (n1 - n0) * fy);
+        covered = aerialStateAt(lat, lon) != nullptr;
+      }
+
+  std::vector<AerialTile> fineDopTiles;
+  std::vector<AerialTile> coarseDopTiles;
+  const int coarseDopLevel = level + 3 <= AERIAL_MAX_LEVEL ? level + 3 : AERIAL_MAX_LEVEL;
+  bool fineDopCoversAll = false;
+  bool coarseDopCoversAll = false;
+  if (alpha > 0) {
+    fineDopTiles = aerialStateTiles(level, e0, n0, e1, n1);
+    if (covered && alpha >= 1.0 && !fineDopTiles.empty()) {
+      fineDopCoversAll = true;
+      for (const AerialTile& t : fineDopTiles) {
+        if (t.png || !cache.peek(t)) {
+          fineDopCoversAll = false;
+          break;
+        }
+      }
+      if (!fineDopCoversAll && coarseDopLevel != level) {
+        coarseDopTiles = aerialStateTiles(coarseDopLevel, e0, n0, e1, n1);
+        if (!coarseDopTiles.empty()) {
+          coarseDopCoversAll = true;
+          for (const AerialTile& t : coarseDopTiles) {
+            if (t.png || !cache.peek(t)) {
+              coarseDopCoversAll = false;
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  auto emitQuad = [&](int imgHandle, const std::array<double, 2>& tl, const std::array<double, 2>& tr,
+                      const std::array<double, 2>& br, const std::array<double, 2>& bl,
+                      float u0, float v0, float u1, float v1, float a) {
+    GpuMapQuad q;
+    q.handle = imgHandle;
+    q.fromCanvas = false;
+    q.dst[0] = static_cast<float>(tl[0]);
+    q.dst[1] = static_cast<float>(tl[1]);
+    q.dst[2] = static_cast<float>(tr[0]);
+    q.dst[3] = static_cast<float>(tr[1]);
+    q.dst[4] = static_cast<float>(br[0]);
+    q.dst[5] = static_cast<float>(br[1]);
+    q.dst[6] = static_cast<float>(bl[0]);
+    q.dst[7] = static_cast<float>(bl[1]);
+    q.uv[0] = u0;
+    q.uv[1] = v0;
+    q.uv[2] = u1;
+    q.uv[3] = v1;
+    q.alpha = a;
+    q.linear = true;
+    outQuads.push_back(q);
+  };
+
+  if (!fineDopCoversAll && !coarseDopCoversAll && north > south && east > west) {
+    int zoom = s2Zoom(v.scale * v.dpr, (south + north) / 2);
+    while (zoom > 0 && s2Tiles(zoom, south, west, north, east).size() > 40) zoom--;
+    const int coarseZ = std::max(0, zoom - 3);
+    bool fineS2Ready = false;
+    std::vector<AerialTile> fineS2Tiles;
+    if (!covered && zoom != coarseZ) {
+      fineS2Tiles = s2Tiles(zoom, south, west, north, east);
+      if (!fineS2Tiles.empty()) {
+        fineS2Ready = true;
+        for (const AerialTile& t : fineS2Tiles) {
+          if (!cache.peek(t)) {
+            fineS2Ready = false;
+            break;
+          }
+        }
+      }
+    }
+    const int zooms[2] = {fineS2Ready ? zoom : coarseZ, zoom};
+    for (const int z : zooms) {
+      if (covered && z == zoom && z != zooms[0]) break;
+      const int pieces = z <= 7 ? 4 : z <= 10 ? 2 : 1;
+      const std::vector<AerialTile> s2List = (z == zoom && !fineS2Tiles.empty()) ? fineS2Tiles : s2Tiles(z, south, west, north, east);
+      for (const AerialTile& t : s2List) {
+        const Image* img = cache.get(t);
+        if (!img || img->handle <= 0) continue;
+        credit(&S2_SOURCE);
+        const double step = 1.0 / pieces;
+        for (int j = 0; j < pieces; j++) {
+          for (int i = 0; i < pieces; i++) {
+            const auto at = [&](double fx, double fy) {
+              const auto ll = s2TileLatLon(z, t.col + fx, t.row + fy);
+              const auto [e, n] = latLonToUtm32(ll[0], ll[1]);
+              return screenPt(e, n);
+            };
+            const double u0 = i * step, v0 = j * step, u1 = (i + 1) * step, v1 = (j + 1) * step;
+            emitQuad(img->handle, at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1),
+                     static_cast<float>(u0), static_cast<float>(v0), static_cast<float>(u1), static_cast<float>(v1), 1.0f);
+          }
+        }
+      }
+      if (z == zoom) break;
+    }
+  }
+
+  if (alpha > 0) {
+    const float fa = static_cast<float>(alpha);
+    auto emitDop = [&](const AerialTile& t) {
+      const Image* img = cache.get(t);
+      if (!img || img->handle <= 0) return;
+      const auto tl = screenPt(t.minE, t.minN + t.size);
+      const auto tr = screenPt(t.minE + t.size, t.minN + t.size);
+      const auto br = screenPt(t.minE + t.size, t.minN);
+      const auto bl = screenPt(t.minE, t.minN);
+      emitQuad(img->handle, tl, tr, br, bl, 0.0f, 0.0f, 1.0f, 1.0f, fa);
+    };
+    if (!fineDopCoversAll && coarseDopLevel != level) {
+      if (coarseDopTiles.empty()) coarseDopTiles = aerialStateTiles(coarseDopLevel, e0, n0, e1, n1);
+      for (const AerialTile& t : coarseDopTiles) emitDop(t);
+    }
+    for (const AerialTile& t : fineDopTiles) {
+      credit(t.src);
+      emitDop(t);
+    }
+  }
+
+  std::vector<std::string> out;
+  for (const AerialSource* s : used) out.push_back(s->attribution);
+  return out;
+}
+
 }  // namespace fs

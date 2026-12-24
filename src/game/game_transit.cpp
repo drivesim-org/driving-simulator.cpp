@@ -645,6 +645,8 @@ void Game::tramHud(HudState& hs, bool touch) {
   if (A.signalIn < 120 && A.signal >= 0) hs.junction = RuleContext::Junction{A.signalIn, 0, CTRL_SIGNALS, A.signal, -2, false};
   else hs.junction = std::nullopt;
   hs.gear = tramNotch(t.lever, t.emergency, t.reverseGear);
+  hs.tramReverse = t.reverseGear;
+  hs.tramDoorsOpen = t.doorsOpen || t.v.doors > 0.01;
   hs.navText = A.stop < 800 ? tr("tramNextStop", lang, {{"name", stopName(A.stopPath, A.stopMark)}, {"d", std::max(0.0, jsRound(A.stop))}}) : tr("tramNoStop", lang);
   const std::string control = t.emergency ? tr("tramEmergency", lang) : t.lever > 0.02 ? tr("tramPower", lang, {{"p", jsRound(t.lever * 100)}}) : t.lever < -0.02 ? tr("tramBrake", lang, {{"p", jsRound(-t.lever * 100)}}) : tr("tramCoast", lang);
   const std::string way = tr(t.wish > 0 ? "tramWayLeft" : t.wish < 0 ? "tramWayRight" : "tramWayStraight", lang);

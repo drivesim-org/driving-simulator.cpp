@@ -197,6 +197,10 @@ void Hud::showRail() {
   dashRpmBox.hidden(railNow);
   for (const El& b : notForRail) b.hidden(railNow);
   for (const El& b : onlyForRail) b.hidden(!railNow);
+  if (dashG) {
+    dashG.toggleClass("rail-rev-tap", railNow);
+    dashG.title(railNow ? t("tbTramReverse") : "");
+  }
   if (starterBtn && engineOffBtn && railNow) {
     starterBtn.hidden(true);
     engineOffBtn.hidden(true);
@@ -482,6 +486,11 @@ El Hud::buildHud() {
   indL = el("span", "ind", "◀");
   dashV = el("span", "v", "0");
   dashG = el("span", "g", "N");
+  dashG.onclick([this] {
+    if (!railNow || !input) return;
+    input->press("KeyR", true);
+    input->press("KeyR", false);
+  });
   El rpm = el("span", "rpm");
   dashRpm = el("i");
   rpm.append(dashRpm);
@@ -948,6 +957,7 @@ void Hud::update(const HudState& s, double now) {
     if (showDash) {
       dashV.textContent(jsStr(jsRound(std::abs(s.speedKmh))));
       dashG.textContent(s.gear);
+      dashG.toggleClass("rev", s.rail && s.tramReverse);
       dashRpm.style("width", toFixed(std::min(100.0, (s.rpm / (s.rpmMax && *s.rpmMax != 0 ? *s.rpmMax : 7000)) * 100), 0) + "%");
       indL.className(std::string("ind") + (s.blinkOn && (s.hazard || s.indicator < 0) ? " on" : ""));
       indR.className(std::string("ind") + (s.blinkOn && (s.hazard || s.indicator > 0) ? " on" : ""));
@@ -1111,6 +1121,19 @@ void Hud::update(const HudState& s, double now) {
       }
       on("KeyL", s.lights);
       on("KeyX", s.hazard);
+      // 3.1.6: highlight always-visible tram reverse (R) & doors controls on mobile touchscreens
+      if (tramRevBtn) {
+        tramRevBtn.toggleClass("on", s.rail && s.tramReverse);
+        tramRevBtn.setAttribute("aria-pressed", (s.rail && s.tramReverse) ? "true" : "false");
+        const std::string revTxt = (s.rail && s.tramReverse) ? "R ◀" : "R";
+        if (tramRevBtn.textContent() != revTxt) tramRevBtn.textContent(revTxt);
+      }
+      if (tramRevMoreBtn) tramRevMoreBtn.toggleClass("on", s.rail && s.tramReverse);
+      if (tramDoorsBtn) {
+        tramDoorsBtn.toggleClass("on", s.rail && s.tramDoorsOpen);
+        tramDoorsBtn.setAttribute("aria-pressed", (s.rail && s.tramDoorsOpen) ? "true" : "false");
+      }
+      if (tramDoorsMoreBtn) tramDoorsMoreBtn.toggleClass("on", s.rail && s.tramDoorsOpen);
     } else {
       // key reminder: while standing or crawling, out of the way once the car is rolling
       const bool want = settings.keyHints && !s.onFoot && !s.noKeyHints && std::abs(s.speedKmh) < 12;

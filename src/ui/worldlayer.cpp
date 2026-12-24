@@ -100,7 +100,7 @@ bool WorldLayer::overlaps(const std::vector<Placed>& placed, const Placed& p) {
 }
 
 void WorldLayer::draw(const Ctx2D& g, const MapView& v, const std::string& current, const std::string& chosen, const std::string& lang, const MapStyle& style,
-                      const std::function<void()>& underlay) const {
+                      const std::function<void()>& underlay, bool transparentGround) const {
   // (the colours of the map's style: ui/mapstyle.h)
   const char* const SEA = style.sea;
   const char* const LAND = style.land;
@@ -114,39 +114,43 @@ void WorldLayer::draw(const Ctx2D& g, const MapView& v, const std::string& curre
   const char* const CHOSEN_FILL = style.chosenFill;
   const char* const TEXT = style.regionText;
   const char* const TEXT_EDGE = style.halo;
-  g.fillStyle(SEA);
-  g.fillRect(0, 0, v.width, v.height);
+  if (!transparentGround) {
+    g.fillStyle(SEA);
+    g.fillRect(0, 0, v.width, v.height);
+  }
   const double mpp = 1 / v.scale;   // metres a pixel
   const bool far = !outline_.empty() && mpp >= outline_.farTolerance * 0.6;
   std::vector<double> pts;
   if (!outline_.empty()) {
-    // the land: every country's rings as one path (holes run the other way round and are left out)
-    g.fillStyle(LAND);
-    for (const OutlineCountry& c : outline_.countries) {
-      if (!boxOnScreen(c.box, v)) continue;
-      g.beginPath();
-      for (const OutlineRing& r : c.rings) {
-        if (!boxOnScreen(r.box, v)) continue;
-        const std::vector<double>& xz = far && !r.far.empty() ? r.far : (far ? r.far : r.xz);
-        if (xz.size() < 6) continue;
-        toScreen(xz, v, pts);
-        g.polyline(pts, true);
+    if (!transparentGround) {
+      // the land: every country's rings as one path (holes run the other way round and are left out)
+      g.fillStyle(LAND);
+      for (const OutlineCountry& c : outline_.countries) {
+        if (!boxOnScreen(c.box, v)) continue;
+        g.beginPath();
+        for (const OutlineRing& r : c.rings) {
+          if (!boxOnScreen(r.box, v)) continue;
+          const std::vector<double>& xz = far && !r.far.empty() ? r.far : (far ? r.far : r.xz);
+          if (xz.size() < 6) continue;
+          toScreen(xz, v, pts);
+          g.polyline(pts, true);
+        }
+        g.fill();
       }
-      g.fill();
-    }
-    g.fillStyle(SEA);
-    for (const OutlineLake& l : outline_.lakes) {
-      if (!boxOnScreen(l.box, v)) continue;
-      g.beginPath();
-      for (const OutlineRing& r : l.rings) {
-        const std::vector<double>& xz = far ? r.far : r.xz;
-        if (xz.size() < 6) continue;
-        toScreen(xz, v, pts);
-        g.polyline(pts, true);
+      g.fillStyle(SEA);
+      for (const OutlineLake& l : outline_.lakes) {
+        if (!boxOnScreen(l.box, v)) continue;
+        g.beginPath();
+        for (const OutlineRing& r : l.rings) {
+          const std::vector<double>& xz = far ? r.far : r.xz;
+          if (xz.size() < 6) continue;
+          toScreen(xz, v, pts);
+          g.polyline(pts, true);
+        }
+        g.fill();
       }
-      g.fill();
+      if (underlay) underlay();
     }
-    if (underlay) underlay();
     g.lineJoin("round");
     for (int pass = 0; pass < 2; pass++) {
       // borders under the coasts

@@ -146,6 +146,9 @@ struct HudState {
   // --- v212/tramhud (the port's: 1.7.7 shows a car's dashboard and buttons in the tram – issue #1) ---
   /** the tram: no gearbox, seat belt, engine speed or tank – `gear` is its controller's notch; its buttons are those a tram has */
   bool rail = false;
+  /** 3.1.6: tram reverse shunting direction & door open state for always-visible touch controls */
+  bool tramReverse = false;
+  bool tramDoorsOpen = false;
   /** the vehicle may be turned round now (F3, game.ts canTurnAround) – else "Turn around" is greyed out */
   bool turnable = true;
   /** 3.0.0: live component wear & health state for instrument-cluster warning lamps (null when N/A, e.g. tram/plane/on-foot) */
@@ -730,8 +733,13 @@ class Hud {
   bool turnableNow = true;
   /** the touch controls a tram has not: the seat belt, ignition, lights, hazard lights, back to the road, the gears */
   std::vector<dom::El> notForRail;
-  /** 3.1.5: rail-only controls inside the ⋯ sheet (doors auto/L/R, reverse gear, pantograph) */
+  /** 3.1.5/3.1.6: rail-only controls (main touch reverse/doors buttons + ⋯ sheet doors/reverse/pantograph) */
   std::vector<dom::El> onlyForRail;
+  /** 3.1.6: dedicated touch buttons for tram reverse (KeyR) & doors (KeyG) kept in sync with live tram state */
+  dom::El tramRevBtn;
+  dom::El tramDoorsBtn;
+  dom::El tramRevMoreBtn;
+  dom::El tramDoorsMoreBtn;
   /** "Turn around" in the ⋯ sheet */
   dom::El turnBtn;
   /** the engine speed's bar in the dashboard strip */

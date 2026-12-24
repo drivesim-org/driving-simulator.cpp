@@ -40,6 +40,7 @@
 #include "i18n/index.h"
 #include "platform/canvas.h"
 #include "platform/dom.h"
+#include "platform/overlay.h"
 #include "ui/addresspicker.h"
 #include "ui/maphooks.h"
 #include "ui/maplayers.h"
@@ -315,6 +316,10 @@ class BigMap {
   /** where the sign shown is marked (null: none) */
   std::optional<std::array<double, 2>> signMark;
   // --- end v223/b ---
+
+  /** 3.1.6: Vivid unique high-contrast color palette (16 curated neon tones + golden-angle HSL fallback for 17+). */
+  static std::string routeBatchColorHex(size_t idx);
+  static void routeBatchColorRgb(size_t idx, float& r, float& g, float& b);
 
  private:
   struct Pointer {
@@ -671,6 +676,14 @@ class BigMap {
   dom::El navHorizonEl;
   dom::El navToastEl;
   dom::El routePreviewBar;
+  /** 3.1.6: Compact floating multi-route legend bar shown immediately on the live map for City 50 km batches. */
+  dom::El batchRoutesBar;
+  bool batchRoutesBarOpen = false;
+  struct RouteBadgeAnchor {
+    int dayIndex = 0;
+    double x = 0.0, y = 0.0;
+  };
+  std::vector<RouteBadgeAnchor> lastRouteBadges;
   dom::El openNavTopBtn;
   double navToastUntilMs = 0.0;
   int navToastRaf = 0;
@@ -767,8 +780,32 @@ class BigMap {
   };
   std::vector<CachedFav> cachedFavs;
   bool cachedFavsValid = false;
+  /** 3.1.6: OpenGL ES 3.0 GPU map compositor state (satellite GPU tile quads + GPU-transformed base + GPU polylines). */
+  GpuMapFrame gpuFrame;
+  bool gpuHookOwned = false;
+  bool gpuBaseValid = false;
+  bool gpuAerialRefreshOnly = false;
+  double gpuBaseCx = 0.0, gpuBaseCz = 0.0, gpuBaseScale = 0.0;
+  double gpuBaseRot = 0.0, gpuBaseAnchorY = 0.5, gpuBasePitchY = 1.0;
+  double gpuBaseW = 0.0, gpuBaseH = 0.0;
+  bool gpuBaseAerial = false;
+  std::string gpuBaseStyle;
+  uint64_t gpuBaseVersion = 0;
+  std::string lastNavHorizonOpacity;
+  bool lastNavHorizonShown = false;
+  bool useGpuMap() const;
+  void collectAerialLayerGpuQuads(double W, double H, double dpr, bool fastInteractive, std::vector<GpuMapQuad>& outQuads);
+  void buildGpuForegroundOverlays(double W, double H, double s, double rotRad, bool aerial);
+  void computeRouteBadgeAnchors(double W, double H);
+  int hitPreviewRouteAt(double px, double py, double W, double H) const;
+  void openBatchRoutesBar();
+  void closeBatchRoutesBar(bool clearPreview = false);
+  void renderBatchRoutesBar();
   void markMapGesture(double holdMs = 150.0);
-  void invalidateMapSnap() { mapSnapValid = false; }
+  void invalidateMapSnap() {
+    mapSnapValid = false;
+    gpuBaseValid = false;
+  }
   void onAerialTileLoaded();
   void drawMapForegroundOverlays(const Ctx2D& g, double W, double H, double s, double rotRad, bool aerial);
 
@@ -854,7 +891,7 @@ class BigMap {
   void drawZoneOverlay(const Ctx2D& g, double W, double H, double s);
   void drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s);
   int hitZoneHandle(double px, double py) const;
-  Task<void> runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn);
+  Task<void> runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool openMapBatchBar = false);
   Task<void> runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fromSpot);
   Task<void> runRouteHome();
   Task<void> runPaceAdapt();

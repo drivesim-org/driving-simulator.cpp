@@ -1791,6 +1791,19 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       uncoveredZoneM += lm;
     }
   }
+  if (zoneEdges.empty() && req.filters.excludeAlreadyDriven && totalZoneM > 0.0) {
+    // 3.1.6: If all streets in the city/zone were already driven before, fall back to planning over the full city
+    // network instead of returning an empty batch so City 50 km always proposes colorful multi-route coverage.
+    std::fill(known.begin(), known.end(), 0);
+    uncoveredZoneM = 0.0;
+    for (size_t e = 0; e < numEdges; e++) {
+      if (!inZone[e]) continue;
+      const size_t w0 = e * 2, w1 = w0 + 1;
+      const double lm = static_cast<double>(g.len[w0] > 0 ? g.len[w0] : g.len[w1]);
+      zoneEdges.push_back(e);
+      uncoveredZoneM += lm;
+    }
+  }
   if (zoneEdges.empty()) co_return std::nullopt;
 
   const std::string effSplit = !req.splitMode.empty() ? req.splitMode : (req.splitByKm ? "kmPerDay" : "days");

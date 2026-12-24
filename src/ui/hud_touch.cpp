@@ -128,13 +128,15 @@ void Hud::attachInput(Input& inputRef) {
   notForRail.push_back(more.lastElementChild());
   // 3.1.5: tram-specific controls inside ⋯ sheet (doors auto/left/right, reverse shunting gear, pantograph)
   item(t("tbTramDoors"), "KeyG");
-  onlyForRail.push_back(more.lastElementChild());
+  tramDoorsMoreBtn = more.lastElementChild();
+  onlyForRail.push_back(tramDoorsMoreBtn);
   item(t("tbTramDoorsL"), "BracketLeft");
   onlyForRail.push_back(more.lastElementChild());
   item(t("tbTramDoorsR"), "BracketRight");
   onlyForRail.push_back(more.lastElementChild());
   item(t("tbTramReverse"), "KeyR");
-  onlyForRail.push_back(more.lastElementChild());
+  tramRevMoreBtn = more.lastElementChild();
+  onlyForRail.push_back(tramRevMoreBtn);
   item(t("tbTramPanto"), "KeyP");
   onlyForRail.push_back(more.lastElementChild());
   // the wiper stalk one place on, and the washer (held)
@@ -218,8 +220,19 @@ void Hud::attachInput(Input& inputRef) {
   const El gearDn = key("tb gear-dn", "▼", "KeyQ", t("tbGearDown"));
   notForRail.push_back(gearUp);
   notForRail.push_back(gearDn);
+  // 3.1.6: always-visible smartphone tram reverse (R) & doors buttons right above the pedals
+  tramRevBtn = key("tb tram-rev", "R", "KeyR", t("tbTramReverse"));
+  tramRevBtn.setAttribute("aria-label", t("tbTramReverse"));
+  tramRevBtn.setAttribute("aria-pressed", "false");
+  tramDoorsBtn = key("tb tram-doors", "", "KeyG", t("tbTramDoors"));
+  tramDoorsBtn.setAttribute("aria-label", t("tbTramDoors"));
+  tramDoorsBtn.setAttribute("aria-pressed", "false");
+  tramDoorsBtn.innerHTML(
+      R"(<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="7.5" height="16" rx="1.4" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="4" width="7.5" height="16" rx="1.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12H5.5M5.5 12l1.8-1.8M5.5 12l1.8 1.8M15.5 12h3M18.5 12l-1.8-1.8M18.5 12l-1.8 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>)");
+  onlyForRail.push_back(tramRevBtn);
+  onlyForRail.push_back(tramDoorsBtn);
   tc.append(steer, pedal("gas", t("tbGas"), [in](double v) { in->touch.throttle = v; }), pedal("brk", t("tbBrake"), [in](double v) { in->touch.brake = v; }), clutchPedal, key("tb ind-l", "◀", "KeyZ", t("tbIndLeft")),
-            key("tb ind-r", "▶", "KeyC", t("tbIndRight")), gearUp, gearDn, key("tb hb", "P", "Space", t("tbHandbrake")), fsBtn, dots, more);
+            key("tb ind-r", "▶", "KeyC", t("tbIndRight")), gearUp, gearDn, tramDoorsBtn, tramRevBtn, key("tb hb", "P", "Space", t("tbHandbrake")), fsBtn, dots, more);
   hud.append(tc);
   // (the full-screen button's first state: per the setting)
   refreshFsButton();

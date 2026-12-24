@@ -140,9 +140,13 @@ int main() {
   assert(!belt.hidden() && !starter.hidden() && engineOff.hidden() && !ignition.hidden() && !lights.hidden() && !highBeam.hidden() && !flasher.hidden() && !hazard.hidden());
   assert(!reset.hidden() && !turn.hidden() && !turn.disabled());
   assert(tramDoors.hidden() && tramDoorsL.hidden() && tramDoorsR.hidden() && tramRev.hidden() && tramPanto.hidden());
+  const dom::El tramRevTouch = root.querySelector(".touch .tram-rev");
+  const dom::El tramDoorsTouch = root.querySelector(".touch .tram-doors");
+  assert(tramRevTouch && tramDoorsTouch && tramRevTouch.hidden() && tramDoorsTouch.hidden());
   assert(!gearUp.hidden() && !gearDn.hidden() && !clutch.hidden() && !handbrake.hidden());
   auto cs = shownControls(1280, 720);
   for (const char* cls : {"steer", "gas", "brk", "ind-l", "ind-r", "gear-up", "gear-dn", "hb", "more-btn"}) assert(hasControl(cs, cls));
+  assert(!hasControl(cs, "tram-rev") && !hasControl(cs, "tram-doors"));
   const pageview::Picture carPic = pageview::paint(1280, 720, 1);
   assert(carPic.rgba);
   const uint64_t carVersion = carPic.version;
@@ -156,6 +160,29 @@ int main() {
   // … what a tram has stays: its controller on the pedals, the emergency brake, the bell, the wipers, the views, the map, and rail controls
   assert(!gas.hidden() && !handbrake.hidden() && !horn.hidden() && !wipers.hidden() && !camera.hidden() && !map.hidden());
   assert(!tramDoors.hidden() && !tramDoorsL.hidden() && !tramDoorsR.hidden() && !tramRev.hidden() && !tramPanto.hidden());
+  // 3.1.6: Smartphone tram reverse (R) & doors buttons are immediately visible on the main touch screen (not buried in ⋯)
+  assert(!tramRevTouch.hidden() && !tramDoorsTouch.hidden());
+  assert(!tramRevTouch.hasClass("on") && tramRevTouch.textContent() == "R");
+  {
+    HudState revTram = tramState();
+    revTram.gear = "R+25";
+    revTram.tramReverse = true;
+    revTram.tramDoorsOpen = true;
+    hud.update(revTram, 1.25);
+    assert(tramRevTouch.hasClass("on") && tramRevTouch.textContent() == "R ◀");
+    assert(tramDoorsTouch.hasClass("on"));
+    assert(gearText.hasClass("rev") && gearText.hasClass("rail-rev-tap"));
+    // Tapping the dashboard gear badge while driving a tram also fires the "reverse" action (KeyR)!
+    bool revFired = false;
+    input.onAction([&](const Action& a) {
+      if (a == "reverse") revFired = true;
+    });
+    gearText.click();
+    assert(revFired);
+    hud.update(tramState(), 1.28);
+    assert(!tramRevTouch.hasClass("on") && tramRevTouch.textContent() == "R");
+    assert(!tramDoorsTouch.hasClass("on"));
+  }
   // "Turn around": greyed out while the tram moves (2.1.2: standing, it changes ends – game_map.cpp canTurnAround)
   assert(!turn.hidden() && turn.disabled());
   {
@@ -181,7 +208,7 @@ int main() {
   cs = shownControls(1280, 720);
   hud.gearbox(std::nullopt);
   for (const char* cls : {"steer", "clutch", "gear-up", "gear-dn"}) assert(!hasControl(cs, cls));
-  for (const char* cls : {"gas", "brk", "ind-l", "ind-r", "hb"}) assert(hasControl(cs, cls));
+  for (const char* cls : {"gas", "brk", "ind-l", "ind-r", "hb", "tram-rev", "tram-doors"}) assert(hasControl(cs, cls));
   assert(pageview::paint(1280, 720, 1).version != carVersion);
   // (2.1.2: nothing in the middle of the screen – a tablet and a phone held sideways)
   for (const auto& [W, H] : std::vector<std::pair<double, double>>{{1280, 800}, {900, 420}}) {

@@ -35,6 +35,27 @@ void BigMap::drawAerialLayer(const Ctx2D& g, double W, double H, double dpr, boo
   for (const std::string& c : credits) aerialCredit += (aerialCredit.empty() ? "" : " · ") + c;
 }
 
+void BigMap::collectAerialLayerGpuQuads(double W, double H, double dpr, bool fastInteractive, std::vector<GpuMapQuad>& outQuads) {
+  if (!photos) return;
+  const WorldMetaJson& m = host.world->json.meta;
+  AerialView v;
+  v.cx = cx;
+  v.cz = cz;
+  v.scale = activeEffScale();
+  v.width = W;
+  v.height = H;
+  v.dpr = dpr;
+  v.originE = m.originE;
+  v.originN = m.originN;
+  v.rotRad = activeMapRotationRad();
+  v.anchorYRatio = activeAnchorYRatio();
+  v.pitchScaleY = activePitchScaleY();
+  v.fastInteractive = fastInteractive;
+  const std::vector<std::string> credits = collectAerialQuads(*photos, v, outQuads);
+  aerialCredit.clear();
+  for (const std::string& c : credits) aerialCredit += (aerialCredit.empty() ? "" : " · ") + c;
+}
+
 dom::El BigMap::aerialSwitch() {
   // (1.7.7's box on the bottom bar, bigmap.ts open())
   dom::El aerialToggle = dom::el("label", "bm-check");

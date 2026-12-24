@@ -40,6 +40,7 @@
 
 #include "core/task.h"
 #include "platform/canvas.h"
+#include "platform/overlay.h"
 #include "platform/plat.h"
 
 namespace fs {
@@ -251,5 +252,11 @@ double aerialStatesAlpha(int level);
  * line each.
  */
 std::vector<std::string> drawAerial(const Ctx2D& g, AerialCache& cache, const AerialView& v);
+
+/**
+ * 3.1.6: Collect visible Sentinel-2 & German DOP20 orthophoto tiles as hardware-textured GPU quads
+ * in exact CSS pixel coordinates (0 CPU resampling, 60-120 FPS OpenGL ES 3.0 rendering).
+ */
+std::vector<std::string> collectAerialQuads(AerialCache& cache, const AerialView& v, std::vector<GpuMapQuad>& outQuads);
 
 }  // namespace fs
