@@ -343,7 +343,7 @@ Task<OfflineAreaSaveResult> downloadAndSaveOfflineArea(const RegionExportSource&
   area.mapName = src.meta.name;
   area.bounds = bounds;
   area.areaKm2 = bounds.areaKm2();
-  area.includeMapAndRouting = normOpt.includeMapAndRouting && !est.mapEst.empty();
+  area.includeMapAndRouting = normOpt.includeMapAndRouting && !est.mapEst.empty;
   area.includeTransit = normOpt.includeTransit && area.includeMapAndRouting;
   area.satTier = std::clamp(normOpt.satTier, 0, 3);
   area.savedAtIso = nowIsoUtcOffline();
