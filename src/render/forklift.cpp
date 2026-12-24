@@ -7,6 +7,7 @@
 
 #include "core/js.h"
 #include "engine/geometries.h"
+#include "render/cabincrew.h"
 #include "render/expvehicle.h"
 #include "sim/forklift.h"
 
@@ -118,7 +119,7 @@ std::shared_ptr<Group> wheel(double r, double w, bool low) {
 
 }  // namespace
 
-ForkliftModel::ForkliftModel(const std::string& detail) : VehicleModel(Vector3(0, 1.86, 0.2)), low(detail == "low") {
+ForkliftModel::ForkliftModel(const std::string& detail) : VehicleModel(Vector3(0, 1.86, 0.2)), low(detail == "low"), baseEye_(eye) {
   const ForkMaterials& K = M();
   operator_.x = 0;
   operator_.y = 1.13 - SEAT_HEIGHT;
@@ -314,9 +315,10 @@ void ForkliftModel::update(const CarVisualState&, double, double) {
 }
 
 void ForkliftModel::setOperator(bool on) {
-  if (on == operatorShown) return;
   operatorShown = on;
-  people.group->visible = on;
+  // Hide the legacy procedural operator whenever the animated 3D CabinCrew driver is active so two drivers never overlap.
+  const bool crewVisible = crew_ && crew_->root && crew_->root->visible;
+  people.group->visible = operatorShown && !crewVisible;
 }
 
 void ForkliftModel::poseParts(double lift, double tilt, double side, double steer, double wheelTurn, const std::array<double, 2>& rolled) {
@@ -369,7 +371,9 @@ void ForkliftModel::pose(const Forklift& f, double now) {
   body->position.x = -side * FORKLIFT.halfTrack;
   tipS->rotation.z = -side * f.roll;
   beacon->material = int(std::floor(now * 2.5)) % 2 == 0 ? M().beacon : M().beaconOff;
-  if (operatorShown) people.update({operator_}, now);
+  const bool crewVisible = crew_ && crew_->root && crew_->root->visible;
+  people.group->visible = operatorShown && !crewVisible;
+  if (people.group->visible) people.update({operator_}, now);
   // 2.7.0: experimental 3D Blender forklift overlay (keeps operator & tipping physics)
   if (expvehicle::enabled()) {
     if (!expRig_) {
@@ -378,14 +382,19 @@ void ForkliftModel::pose(const Forklift& f, double now) {
     }
     const bool ready = expRig_->sync("forklift_25", ModelLod::Full);
     for (const ObjectPtr& ch : body->children)
-      if (ch != expRig_->holder && ch != people.group) ch->visible = !ready;
+      if (ch != expRig_->holder && ch != people.group && ch->name != "cabin:crew") ch->visible = !ready;
     if (ready) {
+      Vector3 swC;
+      double swR = 0.16;
+      if (expRig_->steeringWheelLocal(swC, swR)) eye.set(swC.x, swC.y + 0.41, swC.z + 0.40);
+      else eye.set(-0.03, 1.66, 0.51);
       expRig_->setForkliftState(f.lift, f.tilt, f.side, f.steer, f.rolled[0] / 0.33);
     }
   } else if (expRig_ && expRig_->active()) {
     expRig_->clear();
+    eye.copy(baseEye_);
     for (const ObjectPtr& ch : body->children)
-      if (ch != expRig_->holder && ch != people.group) ch->visible = true;
+      if (ch != expRig_->holder && ch != people.group && ch->name != "cabin:crew") ch->visible = true;
   }
 }
 

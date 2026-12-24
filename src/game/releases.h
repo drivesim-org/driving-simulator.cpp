@@ -79,7 +79,7 @@ inline const std::vector<Release> RELEASES = {
         .date = "2026-12-24",
         .at = "",
         .intro = "news.3_1_5.intro",
-        .items = {"news.3_1_5.articulation", "news.3_1_5.reverse", "news.3_1_5.doors", "news.3_1_5.interlock"},
+        .items = {"news.3_1_5.articulation", "news.3_1_5.reverse", "news.3_1_5.doors", "news.3_1_5.interlock", "news.3_1_5.driver"},
         .size = std::nullopt,
     },
     {

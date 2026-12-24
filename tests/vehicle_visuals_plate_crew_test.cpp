@@ -37,12 +37,20 @@
 #include "render/cabincrew.h"
 #include "render/car.h"
 #include "render/carshapes.h"
+#include "render/crane.h"
 #include "render/expvehicle.h"
+#include "render/fleet.h"
+#include "render/forklift.h"
 #include "render/plate_editor.h"
+#include "render/semitruck.h"
 #include "render/skinmat.h"
+#include "render/truck.h"
 #include "render/vehiclestream.h"
 #include "render/windscreen.h"
+#include "sim/crane.h"
+#include "sim/forklift.h"
 #include "sim/vehicle/carmodels.h"
+#include "sim/vehicle/fleet.h"
 
 using namespace fs;
 
@@ -902,6 +910,151 @@ void testSettingsAndPlateEditor() {
   plat::localStorage().removeItem(KEY);
 }
 
+void testFleetDriverSeatingInsideCabin() {
+  // 3.1.5: Driver seat and first-person eye must anchor behind the real GLB steering wheel inside the cabin
+  // across ALL vehicle classes (especially D1 minibus, city bus, tractor, trucks, semi, cranes, forklift) — never on the hood!
+  {
+    const CabinLayout miniBase = cabinLayoutFor("minibus", Vector3(-0.62, 1.75, -2.20), false);
+    const CabinLayout miniAligned = cabinLayoutWithSteering(miniBase, Vector3(-0.415, 1.044, -0.545), 0.196, -0.525);
+    CHECK(std::fabs(miniAligned.driverSeat.x - (-0.415)) < 1e-4, "minibus driver X matches GLB steering wheel");
+    CHECK(miniAligned.driverSeat.z > -0.25 && miniAligned.driverSeat.z < 0.05,
+          "minibus driver Z sits in cabin behind steering wheel, never on hood (z=%.3f)", miniAligned.driverSeat.z);
+    CHECK(miniAligned.driverSeat.y > 0.65 && miniAligned.driverSeat.y < 0.78,
+          "minibus driver Y sits on seat cushion (y=%.3f)", miniAligned.driverSeat.y);
+
+    const CabinLayout busBase = cabinLayoutFor("bus", Vector3(-0.62, 2.02, -4.75), false);
+    const CabinLayout busAligned = cabinLayoutWithSteering(busBase, Vector3(-0.740, 1.030, -5.040), 0.229, -0.975);
+    CHECK(std::fabs(busAligned.driverSeat.x - (-0.740)) < 1e-4, "city bus driver X matches GLB steering wheel");
+    CHECK(busAligned.driverSeat.y > 0.80 && busAligned.driverSeat.y < 0.92,
+          "city bus flat-wheel driver Y sits on air-suspension cushion (y=%.3f)", busAligned.driverSeat.y);
+    CHECK(busAligned.driverSeat.z > -4.70 && busAligned.driverSeat.z < -4.50,
+          "city bus driver Z sits behind flat steering wheel (z=%.3f)", busAligned.driverSeat.z);
+  }
+
+  const std::string assets = assetsDir();
+  if (assets.empty()) {
+    std::printf("SKIP: local game_assets absent; skipping GLB fleet driver seating check\n");
+    return;
+  }
+  expvehicle::setEnabled(true);
+  VehicleStream::get().setLocalDir(assets);
+
+  CarVisualState vs;
+  vs.wheelSteer = {0, 0, 0, 0};
+  vs.wheelSpin = {0, 0, 0, 0};
+  vs.wheelY = {0.5, 0.5, 0.5, 0.5};
+
+  CabinCrewState st;
+  st.showDriver = true;
+  st.driverPresent = true;
+  st.hideDriverHead = false;
+  st.seatbelt = true;
+
+  auto checkModel = [&](const char* label, const char* kind, VehicleModel& model, const Vector3& procEye) {
+    model.updateCrew(kind, st, 0.016, 1.0, false);
+    const ExpVehicleRig* rig = model.experimentalRig();
+    CHECK(rig != nullptr && rig->active(), "%s exposes active experimentalRig()", label);
+    const CabinCrew* crew = model.cabinCrew();
+    CHECK(crew != nullptr && crew->root && crew->root->visible, "%s builds visible CabinCrew", label);
+    if (!rig || !rig->active() || !crew) return;
+    Vector3 swC;
+    double swR = 0.0;
+    CHECK(rig->steeringWheelLocal(swC, swR), "%s GLB exposes steeringWheelLocal", label);
+    const Vector3 seat = crew->layout().driverSeat;
+    CHECK(std::fabs(seat.x - swC.x) < 0.05, "%s driver X (%.3f) aligns with GLB wheel X (%.3f)", label, seat.x, swC.x);
+    CHECK(seat.z > swC.z + 0.30 && seat.z < swC.z + 0.60,
+          "%s driver Z (%.3f) sits behind GLB steering wheel Z (%.3f)", label, seat.z, swC.z);
+    CHECK(std::fabs(model.eye.x - swC.x) < 0.08, "%s eye X (%.3f) aligns with GLB wheel X (%.3f)", label, model.eye.x, swC.x);
+    CHECK(model.eye.z > swC.z + 0.25 && model.eye.z < swC.z + 0.65,
+          "%s eye Z (%.3f) sits inside cab behind GLB wheel Z (%.3f)", label, model.eye.z, swC.z);
+    Vector3 blo, bhi;
+    if (rig->localBounds(blo, bhi)) {
+      CHECK(seat.z > blo.z + 0.70 && seat.z < bhi.z - 0.30,
+            "%s driver Z (%.3f) stays inside body bounds [%.2f, %.2f] (never on hood)", label, seat.z, blo.z, bhi.z);
+      CHECK(seat.y > blo.y + 0.25 && seat.y < bhi.y - 0.50,
+            "%s driver Y (%.3f) stays inside cabin height [%.2f, %.2f]", label, seat.y, blo.y, bhi.y);
+    }
+    (void)procEye;
+  };
+
+  {
+    PlayerBus mini(MINIBUS);
+    const Vector3 baseEye = mini.eye;
+    mini.update(vs, 0.016, 1.0);
+    checkModel("D1 minibus (minibus_sprinter)", "minibus", mini, baseEye);
+    expvehicle::setEnabled(false);
+    mini.update(vs, 0.016, 1.0);
+    CHECK(mini.eye.distanceTo(baseEye) < 1e-5, "D1 minibus restores procedural eye when GLB disabled");
+    expvehicle::setEnabled(true);
+  }
+  {
+    PlayerBus bus(BUS);
+    const Vector3 baseEye = bus.eye;
+    bus.update(vs, 0.016, 1.0);
+    checkModel("City bus (bus_citaro)", "bus", bus, baseEye);
+    CHECK(bus.experimentalRig()->steeringWheelTilt() < -0.75,
+          "bus_citaro recovers flat steering wheel tilt (%.3f rad)", bus.experimentalRig()->steeringWheelTilt());
+  }
+  {
+    PlayerTractor tractor;
+    const Vector3 baseEye = tractor.eye;
+    tractor.update(vs, 0.016, 1.0);
+    checkModel("Tractor (tractor_fendt)", "tractor", tractor, baseEye);
+  }
+  {
+    PlayerTruck truck7(LIGHT_TRUCK);
+    const Vector3 baseEye = truck7.eye;
+    truck7.update(vs, 0.016, 1.0);
+    checkModel("Light truck 7.5t (box_truck_7t5)", "truckLight", truck7, baseEye);
+  }
+  {
+    PlayerTruck truck12(TRUCK);
+    const Vector3 baseEye = truck12.eye;
+    truck12.update(vs, 0.016, 1.0);
+    checkModel("Truck 12t (box_truck_12t)", "truck", truck12, baseEye);
+  }
+  {
+    PlayerRigid rigid;
+    const Vector3 baseEye = rigid.eye;
+    rigid.update(vs, 0.016, 1.0);
+    checkModel("Heavy rigid 26t (box_truck_26t)", "truckHeavy", rigid, baseEye);
+  }
+  {
+    PlayerSemi semi;
+    const Vector3 baseEye = semi.eye;
+    semi.update(vs, 0.016, 1.0);
+    checkModel("Semi tractor (semi_tractor)", "semi", semi, baseEye);
+  }
+  {
+    MobileCraneModel mc("full");
+    const Vector3 baseEye = mc.eye;
+    mc.update(vs, 0.016, 1.0);
+    checkModel("Mobile crane (mobile_crane)", "mobileCrane", mc, baseEye);
+    CHECK(mc.crewParent() != mc.root.get(), "MobileCraneModel attaches CabinCrew to carrier body group");
+  }
+  {
+    LoaderCraneModel lc("full");
+    const Vector3 baseEye = lc.eye;
+    lc.update(vs, 0.016, 1.0);
+    checkModel("Loader crane (loader_crane_truck)", "loaderCrane", lc, baseEye);
+    CHECK(lc.crewParent() != lc.root.get(), "LoaderCraneModel attaches CabinCrew to carrier body group");
+  }
+  {
+    ForkliftModel fk("full");
+    const Vector3 baseEye = fk.eye;
+    Forklift fsim;
+    fsim.place(0, 0, 0, 0);
+    fk.pose(fsim, 1.0);
+    checkModel("Forklift (forklift_25)", "forklift", fk, baseEye);
+    CHECK(fk.crewParent() != fk.root.get(), "ForkliftModel attaches CabinCrew to tipping body group");
+    fk.setOperator(true);
+    fk.pose(fsim, 1.016);
+    CHECK(fk.cabinCrew() && fk.cabinCrew()->root->visible, "Forklift CabinCrew remains visible after pose()");
+  }
+
+  expvehicle::setEnabled(false);
+}
+
 }  // namespace
 
 int main() {
@@ -911,6 +1064,7 @@ int main() {
   testCockpitDualControlsNoSecondWheel();
   testCrewFeetClamp();
   testDriverHandsAndGrip();
+  testFleetDriverSeatingInsideCabin();
   testTrafficAllStylesUseGLB();
   testBrandingDecalsInsideBody();
   testSettingsAndPlateEditor();

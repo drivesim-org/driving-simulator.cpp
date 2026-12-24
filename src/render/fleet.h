@@ -70,6 +70,10 @@ class VehicleModel {
   bool crewCrushed() const { return crewCrushed_; }
   /** Independent live driving-instructor rearview mirror (null on vehicles without dual controls). */
   virtual Mirror* instructorMirror() const { return nullptr; }
+  /** Active experimental 3D GLB vehicle rig, if any (used to anchor CabinCrew to the real steering wheel). */
+  virtual const ExpVehicleRig* experimentalRig() const { return nullptr; }
+  /** Scene-graph parent that owns CabinCrew (defaults to root; overridden when the cab/rig sits on a moving child group). */
+  virtual Group* crewParent() const { return root.get(); }
   /** Instructor eye position in vehicle local coordinates. */
   Vector3 instructorEyeLocal() const;
   /** True when driving-school dual controls (including instructor mirror) are currently visible. */
@@ -149,6 +153,7 @@ class PlayerBus : public VehicleModel {
   void setDoors(double open, double ramp = 0.0);
   /** Desired 3D GLB LOD (AI traffic buses pass distance-based LOD for rapid streaming). */
   void setExpLod(ModelLod lod) { wantedLod_ = lod; }
+  const ExpVehicleRig* experimentalRig() const override { return expRig_.get(); }
 
  private:
   std::unique_ptr<NavScreen> screen_;
@@ -176,6 +181,8 @@ class PlayerBus : public VehicleModel {
   /** the finer model of the "very high" graphics (render/fleetdetail.ts): made the first time it is asked for */
   std::unique_ptr<FleetDetail> detail_;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  Vector3 baseEye_;
+  uint64_t expMirrorBuild_ = 0;
   ModelLod wantedLod_ = ModelLod::Full;
   bool expHidden_ = false;
   double doorsOpen_ = 0;
@@ -194,6 +201,7 @@ class PlayerTractor : public VehicleModel {
 
   /** 2.7.0: Animate 3D bus folding/sliding doors [0..1] and wheelchair ramp [0..1]. */
   void setDoors(double open, double ramp = 0.0);
+  const ExpVehicleRig* experimentalRig() const override { return expRig_.get(); }
 
  private:
   std::unique_ptr<NavScreen> screen_;
@@ -206,6 +214,8 @@ class PlayerTractor : public VehicleModel {
   InstrumentPanel panelTex_;
   std::unique_ptr<FleetDetail> detail_;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  Vector3 baseEye_;
+  uint64_t expMirrorBuild_ = 0;
   bool expHidden_ = false;
 };
 

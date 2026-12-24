@@ -2027,9 +2027,10 @@ void ExpVehicleRig::bindPivots() {
     swCenterRoot_.set(rel.elements[12], rel.elements[13], rel.elements[14]);
     Euler swEul;
     swEul.setFromQuaternion(steeringWheel_.baseQuat, Euler::YXZ);
-    swTilt_ = std::abs(swEul.x) > 0.01 ? swEul.x : -0.36;
     Matrix4 invSw = steeringWheel_.g->matrixWorld.clone().invert();
     double maxRimR = 0.0;
+    double maxAbsX = 0.0;
+    double syy = 0.0, szz = 0.0, syz = 0.0;
     steeringWheel_.g->traverse([&](Object3D& o) {
       if (o.type != ObjectType::Mesh) return;
       auto& mesh = static_cast<Mesh&>(o);
@@ -2038,14 +2039,38 @@ void ExpVehicleRig::bindPivots() {
       if (!pos) return;
       Matrix4 toSw;
       toSw.multiplyMatrices(invSw, mesh.matrixWorld);
-      Vector3 v;
-      for (size_t i = 0; i < pos->count(); i++) {
-        v.set(pos->getX(i), pos->getY(i), pos->getZ(i)).applyMatrix4(toSw);
+      Matrix4 toRoot;
+      toRoot.multiplyMatrices(invRoot, mesh.matrixWorld);
+      Vector3 v, vr;
+      const size_t n = pos->count();
+      const size_t covStep = std::max<size_t>(1, n / 400);
+      for (size_t i = 0; i < n; i++) {
+        const double px = pos->getX(i), py = pos->getY(i), pz = pos->getZ(i);
+        v.set(px, py, pz).applyMatrix4(toSw);
         maxRimR = std::max(maxRimR, std::hypot(v.x, v.y));
+        vr.set(px, py, pz).applyMatrix4(toRoot);
+        const double rx = vr.x - swCenterRoot_.x;
+        maxAbsX = std::max(maxAbsX, std::abs(rx));
+        if ((i % covStep) == 0) {
+          const double ry = vr.y - swCenterRoot_.y;
+          const double rz = vr.z - swCenterRoot_.z;
+          syy += ry * ry;
+          szz += rz * rz;
+          syz += ry * rz;
+        }
       }
     });
-    // Subtract half the rim thickness (~16 mm) to obtain the exact hand-grip centerline radius.
-    swRadiusRoot_ = (maxRimR > 0.10 && maxRimR < 0.35) ? std::clamp(maxRimR - 0.016, 0.13, 0.28) : 0.175;
+    if (std::abs(swEul.x) > 0.01) {
+      swTilt_ = swEul.x;
+    } else {
+      // Many commercial GLBs (buses, trucks, forklifts) bake steering-wheel tilt directly into mesh vertices with an
+      // identity pivot quaternion: recover the true wheel-plane tilt in the YZ plane via 2D principal-axis covariance.
+      const double bakedTilt = (syy + szz > 1e-6) ? 0.5 * std::atan2(2.0 * syz, syy - szz) : -0.36;
+      swTilt_ = (bakedTilt <= -0.15 && bakedTilt >= -1.25) ? bakedTilt : -0.36;
+    }
+    // Prefer horizontal outer half-width (invariant to baked tilt and column shafts), minus half rim thickness (~16 mm).
+    const double rawR = (maxAbsX > 0.12 && maxAbsX < 0.35) ? maxAbsX : maxRimR;
+    swRadiusRoot_ = (rawR > 0.10 && rawR < 0.35) ? std::clamp(rawR - 0.016, 0.13, 0.28) : 0.175;
     hasSteeringWheel_ = true;
   }
   navScreen_ = grabAny({"NavScreen", "NavScreen_Pivot", "MFD_Screen", "GPS_Screen"});

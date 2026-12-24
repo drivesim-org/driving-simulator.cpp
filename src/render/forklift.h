@@ -46,6 +46,8 @@ class ForkliftModel : public VehicleModel {
   void setOperator(bool on);
   /** Pose the model from the forklift: its mast, wheels, steering, its tipping; `now` blinks the beacon. */
   void pose(const Forklift& f, double now);
+  const ExpVehicleRig* experimentalRig() const override { return expRig_.get(); }
+  Group* crewParent() const override { return body.get(); }
 
  private:
   /** tipping: forwards about the front axle, sideways about the line of a front wheel */
@@ -70,6 +72,7 @@ class ForkliftModel : public VehicleModel {
   Vector3 tmpA;
   Vector3 tmpB;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  Vector3 baseEye_;
 
   void poseParts(double lift, double tilt, double side, double steer, double wheel, const std::array<double, 2>& rolled);
 };

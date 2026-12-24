@@ -137,10 +137,7 @@ void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState
   std::string loKind = modelKind;
   for (char& c : loKind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
-  const ExpVehicleRig* rig = nullptr;
-  if (auto* pc = dynamic_cast<PlayerCar*>(this)) {
-    rig = pc->exterior.expRig();
-  }
+  const ExpVehicleRig* rig = experimentalRig();
   const bool rigOffroad = rig && rig->active() && rig->assetId().rfind("offroad_", 0) == 0;
   const bool nonSchoolMode = rigOffroad || loKind.find("offroad") != std::string::npos || loKind.find("race") != std::string::npos ||
                              loKind.find("racing") != std::string::npos || loKind.find("circuit") != std::string::npos ||
@@ -166,11 +163,15 @@ void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState
     return;
   }
 
+  Group* host = crewParent();
+  if (!host) host = root.get();
+
   CabinLayout layout = cabinLayoutFor(modelKind, eye, allowSchoolDual);
   if (rig && rig->active()) {
     Vector3 swCenter;
     double swRadius = 0.175;
     if (rig->steeringWheelLocal(swCenter, swRadius)) {
+      if (rig->holder && rig->holder->parent == host) swCenter.add(rig->holder->position);
       layout = cabinLayoutWithSteering(layout, swCenter, swRadius, rig->steeringWheelTilt());
     }
   }
@@ -180,10 +181,11 @@ void VehicleModel::updateCrew(const std::string& modelKind, const CabinCrewState
     crewModelKind_ = modelKind;
     crewEye_ = eye;
     crew_ = std::make_unique<CabinCrew>(layout);
-    root->add(crew_->root);
+    host->add(crew_->root);
   } else {
     crewModelKind_ = modelKind;
     crewEye_ = eye;
+    if (crew_->root && crew_->root->parent != host) host->add(crew_->root);
     crew_->setLayout(layout);
   }
   crew_->root->visible = true;
@@ -316,6 +318,7 @@ PlayerBus::PlayerBus(const VehicleSpec& spec) : VehicleModel(Vector3(-0.72, 2.02
   const double top = long_ ? 2.62 : 2.32;
   const double y1 = long_ ? 3.0 : 2.7;
   eye.set(-0.62, long_ ? 2.02 : 1.75, zf + (long_ ? 0.9 : 1.15));
+  baseEye_.copy(eye);
   Shell& sh = shell_;
   // --- front: below and above the big windscreen, pillars at its sides
   sh.wall("z-", -hw, hw, y0, 1.0, zf);
@@ -457,7 +460,10 @@ PlayerBus::PlayerBus(const VehicleSpec& spec) : VehicleModel(Vector3(-0.72, 2.02
   }
 }
 
-void PlayerBus::setCabinOpacity(double opacity) { shell_.setOpacity(opacity); }
+void PlayerBus::setCabinOpacity(double opacity) {
+  shell_.setOpacity(opacity);
+  if (expRig_ && expRig_->active()) expRig_->setOpacity(opacity);
+}
 
 void PlayerBus::ensurePlates() {
   if (dest_) return;
@@ -555,13 +561,20 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
     if (!expRig_) {
       expRig_ = std::make_unique<ExpVehicleRig>();
       root->add(expRig_->holder);
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        const int which = m->spec.name == "inside" ? 0 : (m->spec.name == "left" ? -1 : 1);
+        m->beforeRender = [this, which](bool hide) {
+          if (expRig_) expRig_->setMirrorRenderHidden(which, hide);
+        };
+      }
     }
     const std::string assetId = body_.long_ ? "bus_citaro" : "minibus_sprinter";
     const bool ok = expRig_->sync(assetId, wantedLod_, -1);
     const bool wantHide = ok || !VehicleStream::get().failed(assetId, wantedLod_);
     if (wantHide != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
-        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial" || ch->name == "cabin:crew") return true;
+        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "cabin:crew") return true;
         if (ch->name == "display") return true;   // (the line's display: placed and shown by placePlates)
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
@@ -579,6 +592,16 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
     }
     if (ok) {
       if (detail_) detail_->show(false);
+      // 3.1.5: Anchor driver eye cleanly inside the GLB cab (minibus_sprinter / bus_citaro) behind the real steering wheel.
+      Vector3 swC;
+      double swR = 0.2;
+      if (expRig_->steeringWheelLocal(swC, swR)) {
+        if (body_.long_) eye.set(swC.x, swC.y + 0.57, swC.z + 0.44);
+        else eye.set(swC.x, swC.y + 0.40, swC.z + 0.40);
+      } else {
+        if (body_.long_) eye.set(-0.74, 1.60, -4.60);
+        else eye.set(-0.415, 1.44, -0.14);
+      }
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, spec_.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setColumnStalks(s.indicator, s.wiperLevel, s.lowBeam, s.highBeam, dt);
@@ -593,12 +616,57 @@ void PlayerBus::update(const CarVisualState& s, double dt, double now) {
           screen_->group->visible = false;
         } else {
           screen_->setExternalHitMesh(nullptr);
-          screen_->group->visible = true;
+          screen_->group->visible = body_.long_;
+        }
+      }
+      bool fallbackSideLive = false;
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        const bool isLeft = m->spec.name == "left";
+        const bool bound = expRig_->bindLiveSideMirror(isLeft, m->target ? m->target->texture : nullptr, m->enabled);
+        if (bound) {
+          m->externalGlass = m->enabled;
+          if (m->mesh) m->mesh->visible = false;
+        } else {
+          m->externalGlass = false;
+          if (m->mesh) m->mesh->visible = m->enabled;
+          if (m->enabled && m->mesh && m->mesh->visible) fallbackSideLive = true;
+        }
+        for (const ObjectPtr& a : m->attached)
+          if (a) a->visible = false;
+      }
+      expRig_->setLiveMirrorsActive(fallbackSideLive);
+      if (expRig_->buildId() != expMirrorBuild_) {
+        expMirrorBuild_ = expRig_->buildId();
+        for (const std::unique_ptr<Mirror>& m : mirrors) {
+          if (!m) continue;
+          const bool isLeft = m->spec.name == "left";
+          std::array<double, 6> b{};
+          if (expRig_->mirrorGlassBox(isLeft, b)) {
+            const double side = isLeft ? -1.0 : 1.0;
+            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.006);
+            const double w = std::clamp((b[3] - b[0]) * 0.94, 0.10, 0.28);
+            const double h = std::clamp((b[4] - b[1]) * 0.94, 0.14, 0.56);
+            const Vector3 opticalN = mirrorNormal(c, eye, Vector3(side * 0.10, -0.04, 1.0));
+            const double yaw = std::clamp(std::atan2(opticalN.x, std::max(0.05, opticalN.z)), -0.21, 0.21);
+            const double pitch = std::clamp(std::asin(std::clamp(opticalN.y, -0.5, 0.5)), -0.15, 0.15);
+            const Vector3 physN(std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch));
+            m->setCustomBase(c, w, h, opticalN, &physN);
+          }
+          for (const ObjectPtr& a : m->attached) a->visible = false;
         }
       }
     }
   } else if (expHidden_) {
     if (expRig_) expRig_->clear();
+    eye.copy(baseEye_);
+    expMirrorBuild_ = 0;
+    for (const std::unique_ptr<Mirror>& m : mirrors) {
+      if (!m) continue;
+      m->externalGlass = false;
+      m->restoreInitialBase();
+      if (m->mesh) m->mesh->visible = true;
+    }
     if (screen_) {
       screen_->setExternalHitMesh(nullptr);
       screen_->group->visible = true;
@@ -635,7 +703,7 @@ void PlayerBus::setDetail(bool on) {
 
 // -------------------------------------------------------------------------------- the tractor
 
-PlayerTractor::PlayerTractor() : VehicleModel(Vector3(0, 2.42, 0.62)), shell_(TRACTOR_PAINT()) {
+PlayerTractor::PlayerTractor() : VehicleModel(Vector3(0, 2.42, 0.62)), shell_(TRACTOR_PAINT()), baseEye_(eye) {
   const VehicleSpec& s = TRACTOR;
   Group& root = *this->root;
   root.name = "tractor";
@@ -753,11 +821,18 @@ void PlayerTractor::update(const CarVisualState& s, double dt, double now) {
     if (!expRig_) {
       expRig_ = std::make_unique<ExpVehicleRig>();
       root->add(expRig_->holder);
+      for (const std::unique_ptr<Mirror>& m : mirrors) {
+        if (!m) continue;
+        const int which = m->spec.name == "inside" ? 0 : (m->spec.name == "left" ? -1 : 1);
+        m->beforeRender = [this, which](bool hide) {
+          if (expRig_) expRig_->setMirrorRenderHidden(which, hide);
+        };
+      }
     }
     const bool ok = expRig_->sync("tractor_fendt", ModelLod::Full, -1);
     if (ok != expHidden_) {
       const auto keepInExp = [&](const ObjectPtr& ch) {
-        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "dial" || ch->name == "cabin:crew") return true;
+        if (ch == expRig_->holder || (screen_ && ch == screen_->group) || ch->name == "cabin:crew") return true;
         for (const auto& m : mirrors)
           if (m && m->mesh == ch) return true;
         return false;
@@ -773,12 +848,61 @@ void PlayerTractor::update(const CarVisualState& s, double dt, double now) {
     }
     if (ok) {
       if (detail_) detail_->show(false);
+      // 3.1.5: tractor_fendt GLB includes its rear trailer, placing the tractor cab forward around Z=-2.34..-1.40.
+      Vector3 swC;
+      double swR = 0.2;
+      if (expRig_->steeringWheelLocal(swC, swR)) eye.set(swC.x, swC.y + 0.31, swC.z + 0.40);
+      else eye.set(0.0, 2.42, -1.94);
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, TRACTOR.wheelRadius);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
+      expRig_->bindCluster(panelTex_.texture);
+      if (screen_) {
+        Object3D* builtIn = expRig_->navScreenMesh();
+        if (builtIn) {
+          expRig_->bindNavScreen(screen_->activeTexture(), screen_->isLive());
+          screen_->setExternalHitMesh(builtIn);
+          screen_->group->visible = false;
+        } else {
+          screen_->setExternalHitMesh(nullptr);
+          screen_->group->position.set(0.0, 0.0, -2.35);
+          screen_->group->visible = true;
+        }
+      }
+      if (expRig_->buildId() != expMirrorBuild_) {
+        expMirrorBuild_ = expRig_->buildId();
+        for (const std::unique_ptr<Mirror>& m : mirrors) {
+          if (!m) continue;
+          const bool isLeft = m->spec.name == "left";
+          const double side = isLeft ? -1.0 : 1.0;
+          std::array<double, 6> b{};
+          if (expRig_->mirrorGlassBox(isLeft, b)) {
+            const Vector3 c((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, b[5] + 0.006);
+            const double w = std::clamp((b[3] - b[0]) * 0.94, 0.12, 0.26);
+            const double h = std::clamp((b[4] - b[1]) * 0.94, 0.18, 0.36);
+            m->setCustomBase(c, w, h, mirrorNormal(c, eye, Vector3(side * 0.08, -0.04, 1.0)));
+          } else {
+            const Vector3 c(side * 1.12, 2.35, -2.78);
+            m->setCustomBase(c, 0.20, 0.30, mirrorNormal(c, eye, Vector3(side * 0.08, -0.04, 1.0)));
+          }
+        }
+      }
     }
   } else if (expHidden_) {
     if (expRig_) expRig_->clear();
+    eye.copy(baseEye_);
+    expMirrorBuild_ = 0;
+    for (const std::unique_ptr<Mirror>& m : mirrors) {
+      if (!m) continue;
+      m->externalGlass = false;
+      m->restoreInitialBase();
+      if (m->mesh) m->mesh->visible = true;
+    }
+    if (screen_) {
+      screen_->setExternalHitMesh(nullptr);
+      screen_->group->position.set(0.0, 0.0, 0.0);
+      screen_->group->visible = true;
+    }
     for (const ObjectPtr& ch : root->children)
       if (ch && (!expRig_ || ch != expRig_->holder)) ch->visible = true;
     expHidden_ = false;
@@ -1004,7 +1128,7 @@ void TramCab::syncExperimentalRig(ExpVehicleRig* tramRig) {
     // 2.7.3: Hide ALL procedural grey TramCab shell/desk/seat/handle geometry so NOTHING protrudes
     // outside the native 3D tram in 3rd-person, and seat the driver inside `tram_ngt6c`'s real `Cab_A_Root`!
     for (const ObjectPtr& ch : root->children) {
-      if (ch) ch->visible = false;
+      if (ch && ch->name != "cabin:crew") ch->visible = false;
     }
     eye.set(0.0, 1.88, -3.55);
     tramRig->bindCluster(desk_.texture);

@@ -218,6 +218,7 @@ class PlayerCar : public VehicleModel {
   void setOpenings(const std::vector<double>& values);
 
   Mirror* instructorMirror() const override { return instructorMirror_.get(); }
+  const ExpVehicleRig* experimentalRig() const override { return exterior.expRig(); }
 
   void dispose();
 

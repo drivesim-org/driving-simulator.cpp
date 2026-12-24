@@ -565,7 +565,7 @@ const MobileGeometry& MG = MOBILE_GEOMETRY;
 const OutriggerSpec& MO() { return *MOBILE_CRANE.outriggers; }
 }  // namespace
 
-MobileCraneModel::MobileCraneModel(const CraneDetail& detail) : CraneModel("mobile", Vector3(-0.88, 2.55, -3.25)) {
+MobileCraneModel::MobileCraneModel(const CraneDetail& detail) : CraneModel("mobile", Vector3(-0.88, 2.55, -3.25)), baseEye_(eye) {
   const CraneMaterials& k = K();
   root->name = "mobile crane";
   std::tie(tip, inner) = tipping(*root);
@@ -780,21 +780,26 @@ void MobileCraneModel::update(const CarVisualState& s, double dt, double now) {
     }
     const bool ready = expRig_->sync("mobile_crane", ModelLod::Full);
     for (const ObjectPtr& ch : body->children) {
-      if (ch == expRig_->holder) continue;
+      if (ch == expRig_->holder || ch->name == "cabin:crew") continue;
       bool isMat = false;
       for (const auto& mt : mats)
         if (ch == mt) isMat = true;
       if (!isMat) ch->visible = !ready;
     }
     if (ready) {
+      Vector3 swC;
+      double swR = 0.23;
+      if (expRig_->steeringWheelLocal(swC, swR)) eye.set(swC.x, swC.y + 0.31, swC.z + 0.40);
+      else eye.set(-0.60, 2.15, -2.72);
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, wheelY, 0.69);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
     }
   } else if (expRig_ && expRig_->active()) {
     expRig_->clear();
+    eye.copy(baseEye_);
     for (const ObjectPtr& ch : body->children) {
-      if (ch == expRig_->holder) continue;
+      if (ch == expRig_->holder || ch->name == "cabin:crew") continue;
       bool isMat = false;
       for (const auto& mt : mats)
         if (ch == mt) isMat = true;
@@ -892,13 +897,17 @@ void MobileCraneModel::pose(const Crane& c, double now) {
     }
     const bool ready = expRig_->sync("mobile_crane", ModelLod::Full);
     for (const ObjectPtr& ch : body->children) {
-      if (ch == expRig_->holder) continue;
+      if (ch == expRig_->holder || ch->name == "cabin:crew") continue;
       bool isMat = false;
       for (const auto& mt : mats)
         if (ch == mt) isMat = true;
       if (!isMat) ch->visible = !ready;
     }
     if (ready) {
+      Vector3 swC;
+      double swR = 0.23;
+      if (expRig_->steeringWheelLocal(swC, swR)) eye.set(swC.x, swC.y + 0.31, swC.z + 0.40);
+      else eye.set(-0.60, 2.15, -2.72);
       ExpCranePose ep;
       ep.slew = q.slew;
       ep.luff = q.luff;
@@ -943,8 +952,9 @@ void MobileCraneModel::pose(const Crane& c, double now) {
     }
   } else if (expRig_ && expRig_->active()) {
     expRig_->clear();
+    eye.copy(baseEye_);
     for (const ObjectPtr& ch : body->children) {
-      if (ch == expRig_->holder) continue;
+      if (ch == expRig_->holder || ch->name == "cabin:crew") continue;
       bool isMat = false;
       for (const auto& mt : mats)
         if (ch == mt) isMat = true;
@@ -966,7 +976,7 @@ const LoaderGeometry& LG = LOADER_GEOMETRY;
 const OutriggerSpec& LO() { return *LOADER_CRANE.outriggers; }
 }  // namespace
 
-LoaderCraneModel::LoaderCraneModel(const CraneDetail& detail) : CraneModel("loader", Vector3(-0.62, 2.38, -3.3)) {
+LoaderCraneModel::LoaderCraneModel(const CraneDetail& detail) : CraneModel("loader", Vector3(-0.62, 2.38, -3.3)), baseEye_(eye) {
   const CraneMaterials& k = K();
   root->name = "loader crane";
   std::tie(tip, inner) = tipping(*root);
@@ -1133,16 +1143,21 @@ void LoaderCraneModel::update(const CarVisualState& s, double dt, double now) {
     }
     const bool ready = expRig_->sync("loader_crane_truck", ModelLod::Full);
     for (const ObjectPtr& ch : body->children)
-      if (ch != expRig_->holder) ch->visible = !ready;
+      if (ch != expRig_->holder && ch->name != "cabin:crew") ch->visible = !ready;
     if (ready) {
+      Vector3 swC;
+      double swR = 0.23;
+      if (expRig_->steeringWheelLocal(swC, swR)) eye.set(swC.x, swC.y + 0.47, swC.z + 0.41);
+      else eye.set(-0.60, 2.60, -2.74);
       expRig_->setWheels(s.wheelSteer, s.wheelSpin, s.wheelY, 0.5);
       expRig_->setSteeringWheel(s.steerWheel);
       expRig_->setLamps(s.lowBeam, s.highBeam, s.braking, s.reversing, s.blinkOn && (s.hazard || s.indicator < 0), s.blinkOn && (s.hazard || s.indicator > 0));
     }
   } else if (expRig_ && expRig_->active()) {
     expRig_->clear();
+    eye.copy(baseEye_);
     for (const ObjectPtr& ch : body->children)
-      if (ch != expRig_->holder) ch->visible = true;
+      if (ch != expRig_->holder && ch->name != "cabin:crew") ch->visible = true;
   }
 }
 
@@ -1209,8 +1224,12 @@ void LoaderCraneModel::pose(const Crane& c, double now) {
     }
     const bool ready = expRig_->sync("loader_crane_truck", ModelLod::Full);
     for (const ObjectPtr& ch : body->children)
-      if (ch != expRig_->holder) ch->visible = !ready;
+      if (ch != expRig_->holder && ch->name != "cabin:crew") ch->visible = !ready;
     if (ready) {
+      Vector3 swC;
+      double swR = 0.23;
+      if (expRig_->steeringWheelLocal(swC, swR)) eye.set(swC.x, swC.y + 0.47, swC.z + 0.41);
+      else eye.set(-0.60, 2.60, -2.74);
       ExpCranePose ep;
       ep.slew = q.slew;
       ep.inner = q.inner;
@@ -1222,8 +1241,9 @@ void LoaderCraneModel::pose(const Crane& c, double now) {
     }
   } else if (expRig_ && expRig_->active()) {
     expRig_->clear();
+    eye.copy(baseEye_);
     for (const ObjectPtr& ch : body->children)
-      if (ch != expRig_->holder) ch->visible = true;
+      if (ch != expRig_->holder && ch->name != "cabin:crew") ch->visible = true;
   }
 }
 

@@ -53,6 +53,7 @@ class PlayerSemi : public VehicleModel {
   ~PlayerSemi() override;
   void setCabinOpacity(double opacity) override;
   void update(const CarVisualState& s, double dt, double now) override;
+  const ExpVehicleRig* experimentalRig() const override { return expRig_.get(); }
   void dispose();
 
  private:
@@ -81,6 +82,7 @@ class PlayerRigid : public VehicleModel {
   ~PlayerRigid() override;
   void setCabinOpacity(double opacity) override;
   void update(const CarVisualState& s, double dt, double now) override;
+  const ExpVehicleRig* experimentalRig() const override { return expRig_.get(); }
   void dispose();
 
  private:

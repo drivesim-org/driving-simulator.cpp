@@ -104,6 +104,8 @@ class MobileCraneModel : public CraneModel {
   void update(const CarVisualState& s, double dt, double now) override;
   void pose(const Crane& c, double now) override;
   Vector3& operatorEye(Vector3& out) override;
+  const ExpVehicleRig* experimentalRig() const override { return expRig_.get(); }
+  Group* crewParent() const override { return body.get(); }
 
  private:
   std::shared_ptr<Group> tip;
@@ -131,6 +133,7 @@ class MobileCraneModel : public CraneModel {
   std::vector<double> wheelY;
   bool operating = false;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  Vector3 baseEye_;
 };
 
 class LoaderCraneModel : public CraneModel {
@@ -142,6 +145,8 @@ class LoaderCraneModel : public CraneModel {
   void update(const CarVisualState& s, double dt, double now) override;
   void pose(const Crane& c, double now) override;
   Vector3& operatorEye(Vector3& out) override;
+  const ExpVehicleRig* experimentalRig() const override { return expRig_.get(); }
+  Group* crewParent() const override { return body.get(); }
 
  private:
   /** Place a cylinder (housing and rod) between two points of its parent's frame. */
@@ -164,6 +169,7 @@ class LoaderCraneModel : public CraneModel {
   std::unique_ptr<crane_render::Line> link;
   Lamps lamps;
   std::unique_ptr<ExpVehicleRig> expRig_;
+  Vector3 baseEye_;
 };
 
 /** The model of a crane for its kind. */

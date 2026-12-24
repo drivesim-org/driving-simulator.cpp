@@ -172,7 +172,11 @@ CabinLayout cabinLayoutWithSteering(const CabinLayout& base, const Vector3& whee
   L.wheelRadius = std::clamp(wheelRadius, 0.13, 0.28);
   if (std::isfinite(wheelTilt) && std::abs(wheelTilt) > 0.01) L.wheelTilt = wheelTilt;
   // Seat positioned so both bent arms comfortably reach the upper steering rim; too far back caused straight-arm stretching.
-  L.driverSeat.set(wheelHub.x, wheelHub.y - 0.34, wheelHub.z + 0.40);
+  // Flat bus steering wheels sit much lower relative to the air-suspended driver seat than upright car/truck wheels.
+  const bool flatBusWheel = (kind == "bus") && (L.wheelTilt < -0.75);
+  const double seatDropY = flatBusWheel ? 0.18 : 0.34;
+  const double seatBackZ = flatBusWheel ? 0.44 : 0.40;
+  L.driverSeat.set(wheelHub.x, wheelHub.y - seatDropY, wheelHub.z + seatBackZ);
   if (!L.isTram && !L.isPlane) {
     L.shifter.set(0.0, wheelHub.y - 0.24, wheelHub.z + 0.26);
   }

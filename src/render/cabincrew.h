@@ -76,6 +76,7 @@ class CabinCrew {
 
   /** Update layout anchors (e.g., if vehicle eye/wheel position changed). */
   void setLayout(const CabinLayout& layout);
+  const CabinLayout& layout() const { return layout_; }
 
   /** Bind the independent instructor mirror render-target texture (or null when mirrors are disabled). */
   void setInstructorMirrorTexture(const TexturePtr& tex);

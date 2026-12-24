@@ -117,6 +117,8 @@ class PlayerTruck : public VehicleModel {
   /** Where the trailer is (the middle of its axle group on the ground), and whether it stands on its leg. */
   void setTrailer(double x, double y, double z, double yaw, double pitch, double wheelSpin, bool coupled);
 
+  const ExpVehicleRig* experimentalRig() const override { return expRig_.get(); }
+
   void dispose();
 
  private:
