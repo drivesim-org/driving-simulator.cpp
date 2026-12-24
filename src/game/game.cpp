@@ -1256,7 +1256,7 @@ Task<void> Game::boot(URLSearchParams q) {
       const bool ok = co_await useMapPack(packId, this->app.baseUrl);
       if (ok || packId.empty()) {
         settings.mapPack = ok ? packId : std::string();
-        app.mapPackId = settings.mapPack;
+        this->app.mapPackId = settings.mapPack;
         saveSettings(settings);
       }
       co_return ok || packId.empty();

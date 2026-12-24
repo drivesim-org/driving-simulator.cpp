@@ -45,7 +45,7 @@ enum OfflineSatTier : int {
 struct OfflineAreaOptions {
   std::string name;
   RegionExportBounds bounds;
-  /** Include 3D `.fsb` tiles, 4 km routing/road chunks `w/*.json.gz`, addresses, and `map.json`. */
+  /** Include 3D `.fsb` tiles, 4 km routing/road chunks (`w/<cx>_<cz>.json.gz`), addresses, and `map.json`. */
   bool includeMapAndRouting = true;
   /** Include transit timetables, stops, and rail tracks when present. */
   bool includeTransit = true;
