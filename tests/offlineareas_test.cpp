@@ -81,10 +81,17 @@ RegionExportSource makeSource(std::map<std::string, Bytes>& tilePayloads) {
   src.tileGrid.size = TILE;
   src.tileGrid.has = [tileSet](int ix, int iz) { return tileSet->has(ix, iz); };
   src.chunkGrid = GridSet::of({{50, 50}});
-  src.spawns = {
-      SpawnJson{.name = "Altenbauna", .x = 1200.0, .z = 1200.0, .yaw = 0.0, .kind = "street"},
-      SpawnJson{.name = "Kirchbauna", .x = 2600.0, .z = 2600.0, .yaw = 0.0, .kind = "street"},
-  };
+  SpawnJson s1;
+  s1.name = "Altenbauna";
+  s1.x = 1200.0;
+  s1.z = 1200.0;
+  s1.kind = "street";
+  SpawnJson s2;
+  s2.name = "Kirchbauna";
+  s2.x = 2600.0;
+  s2.z = 2600.0;
+  s2.kind = "street";
+  src.spawns = {s1, s2};
   src.places = {
       PlaceJson{.name = "Baunatal", .kind = "town", .x = 1200.0, .z = 1200.0},
       PlaceJson{.name = "Hertingshausen", .kind = "village", .x = 2700.0, .z = 2700.0},
@@ -114,7 +121,7 @@ T awaitSync(Task<T> task) {
 }  // namespace
 
 int main() {
-  plat::native::reset();
+  plat::localStorage().removeItem(OFFLINE_AREAS_KEY);
   setOfflineAerialLookup(nullptr);
 
   std::map<std::string, Bytes> tilePayloads;
