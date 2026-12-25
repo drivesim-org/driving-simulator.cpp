@@ -182,6 +182,24 @@ void carWaits() {
   ok(car.lane != &fwd || car.s > along(fwd, AT + 20), "then over");
 }
 
+void clearTracksBreaksDeadlock() {
+  test("(3.1.6) car fouling a stopped tram at a level crossing (railWaits) clears the tracks instead of deadlocking");
+  Setup s;
+  s.lx.held = "red";
+  Lane& fwd = *s.net.lanes->edgeLanes[0]->fwd[0];
+  TrafficCar& car = *s.traffic.addCar(fwd, along(fwd, 260));
+  car.v = 10;
+  for (double t = 0; t < 15; t += DT) s.traffic.update(DT, WATCHER);
+  ok(car.v < 0.2, "initially stopped before red level crossing");
+  // Simulate an AI tram stopped directly behind this car because an oblique track passes through its stop spot.
+  for (double t = 0; t < 15 && car.lane == &fwd && car.s < along(fwd, AT + 15); t += DT) {
+    if (car.s < along(fwd, AT + 2)) s.traffic.railWaits = {{car.x, car.z}};
+    else s.traffic.railWaits.clear();
+    s.traffic.update(DT, WATCHER);
+  }
+  ok(car.lane != &fwd || car.s > along(fwd, AT + 10), "car cleared the crossing while tram waited for it");
+}
+
 void noRoomBehind() {
   test("§ 19 Abs. 3 StVO: with no room behind the tracks a car waits before the cross, not on the rails");
   Setup s;
@@ -526,6 +544,7 @@ int main() {
   equipment();
   oneInstallation();
   carWaits();
+  clearTracksBreaksDeadlock();
   noRoomBehind();
   tracksInTheGap(false);
   tracksInTheGap(true);

@@ -1750,7 +1750,11 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
     car.held = "narrow";
     car.stuck = 0;
   }
-  if (lx && lx->stop < stopDist) {
+  // (3.1.6) If a tram is already stopped directly behind this car (`clearTracks` via `railWaits`),
+  // e.g. at a shallow/oblique street-running merge (real map lane 2321 / rail 1547) where the stop
+  // point itself still encroaches on the tram's clearance envelope, let the car clear the crossing
+  // rather than deadlocking both the tram and the level crossing indefinitely.
+  if (lx && lx->stop < stopDist && !(car.clearTracks && lx->stop < 6.0)) {
     stopDist = lx->stop;
     car.held = "level crossing";
     car.stuck = 0;
@@ -1774,6 +1778,7 @@ void Traffic::drive(TrafficCar* carp, double dt, const PlayerState& player) {
       double at = base + t->stop;
       if (line) at = at < -0.6 ? *line : jsMin(at, *line);
       if (at < -0.6) return;
+      if (car.clearTracks && at < 6.0) return;
       // (2.6) room beyond them: nobody standing or creeping in the gap past the tracks, nor with the tail still in it on
       // the way out – else it would wait behind them on the rails (the real map's lanes 5996/5997, CI run 48473111598:
       // a second car took the gap behind one waiting at its far end, the tram stood a minute behind its tail)
