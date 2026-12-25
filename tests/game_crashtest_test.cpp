@@ -217,22 +217,27 @@ int main() {
   {
     const auto pickCar = [&]() -> const TrafficCar* {
       const TrafficCar* best = nullptr;
+      const TrafficCar* fallback = nullptr;
       double bestD = 1e18;
+      double fbD = 1e18;
       for (const TrafficCar* c : game.traffic->cars) {
-        if (!c || !c->lane) continue;
+        if (!c || !c->lane || c->conn) continue;
         const double d = std::hypot(c->x - game.vehicle->pos[0], c->z - game.vehicle->pos[2]);
-        if (d < bestD) bestD = d, best = c;
+        if (d < fbD) fbD = d, fallback = c;
+        // Prefer a car with straight runway ahead on its lane so it does not turn out of the head-on line.
+        if (c->lane->len - c->s > 10.0 && d < bestD) bestD = d, best = c;
       }
-      return best;
+      return best ? best : fallback;
     };
     const TrafficCar* car = pickCar();
     if (!car) {
       std::printf("no traffic near: the hit by a car is not tried here\n");
     } else {
-      // head-on, from 14 m ahead of it, at 54 km/h (whatever the car itself is doing, the two meet)
+      // Head-on from ~2.5 m bumper-to-bumper ahead of `car` at 54 km/h so the impact is deterministic at any traffic hour.
       const double yaw = car->yaw + M_PI;
       const double fx = -std::sin(yaw), fz = -std::cos(yaw);
-      game.vehicle->teleport(car->x - fx * 14.0, car->y + 0.05, car->z - fz * 14.0, yaw);
+      const double gap = std::max(6.8, car->length * 0.5 + 2.3 + 2.5);
+      game.vehicle->teleport(car->x - fx * gap, car->y + 0.05, car->z - fz * gap, yaw);
       game.vehicle->resetDrivetrain(true);
       game.vehicle->vel = {fx * 15.0, 0.0, fz * 15.0};
       game.vehicle->speed = 15.0;
