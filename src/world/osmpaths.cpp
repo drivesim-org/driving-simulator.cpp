@@ -638,7 +638,7 @@ OsmAugmentedGraph augmentRouteGraphWithOsmPaths(const RouteGraph& base, const Os
     // Base Road -> Path stitch turns at this junction
     if (snap >= 0) {
       const BaseNode& bn = baseNodes[static_cast<size_t>(snap)];
-      const float ac = static_cast<float>(std::max(2.0, std::hypot(bn.x - pathNodes[ni].x, bn.z - pathNodes[ni].z)));
+      const float ac = std::max(2.0f, std::hypot(bn.x - pathNodes[ni].x, bn.z - pathNodes[ni].z));
       for (uint32_t roadIn : bn.inWays) {
         const auto [ax, az] = wayDir(roadIn, true);
         for (uint32_t pathOut : outs) {
