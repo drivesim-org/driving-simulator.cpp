@@ -810,6 +810,203 @@ int main() {
     perfLog().setEnabled(false);
   }
 
+  // 10. 3.1.8: Optional dead-end (cul-de-sac) routing with U-turn turnaround markers + bikeable OSM footpaths
+  {
+    // 10a: Build a 3x3 street grid with a 160 m cul-de-sac spur sticking east off corner (320, 0) -> (480, 0)
+    TownOptions spurOpt;
+    spurOpt.cols = 3;
+    spurOpt.rows = 3;
+    spurOpt.block = 160.0;
+    spurOpt.pavement = 2.0;
+    spurOpt.deadEnd = 160.0;
+    Town spurTown = makeTown(spurOpt);
+    RouteGraph spurG = routeGraphOf(*spurTown.lanes, true);
+
+    int deadEndEdgeId = -1;
+    for (size_t e = 0; e < (static_cast<size_t>(spurG.n) >> 1); ++e) {
+      const size_t w = e * 2;
+      if (spurG.x0[w] > 325.0f || spurG.x1[w] > 325.0f) {
+        deadEndEdgeId = static_cast<int>(e);
+        break;
+      }
+    }
+    check(deadEndEdgeId >= 0, "3.1.8 test town constructed cul-de-sac spur edge");
+
+    // Mark all grid edges except the dead-end spur as already known so the ONLY fresh street is the cul-de-sac!
+    const int startW = spurTown.street(1, 0, 2, 0) * 2;
+    TourOptions noDeadOpt;
+    noDeadOpt.budgetMs = 80.0;
+    noDeadOpt.seed = 3.0;
+    noDeadOpt.mode = "strict";
+    noDeadOpt.allowDeadEnds = false;
+    noDeadOpt.known = [deadEndEdgeId](int e) { return e != deadEndEdgeId; };
+    const std::optional<TourPlan> planNoDead = planTour(spurG, startW, startW, 1200.0, noDeadOpt);
+    bool visitedWithoutOpt = false;
+    if (planNoDead) {
+      for (int w : planNoDead->ways)
+        if ((w >> 1) == deadEndEdgeId) visitedWithoutOpt = true;
+    }
+    check(!visitedWithoutOpt && (!planNoDead || planNoDead->turnaroundCount == 0),
+          "3.1.8 planTour skips cul-de-sac dead-end when allowDeadEnds is false");
+
+    TourOptions withDeadOpt = noDeadOpt;
+    withDeadOpt.allowDeadEnds = true;
+    const std::optional<TourPlan> planWithDead = planTour(spurG, startW, startW, 1200.0, withDeadOpt);
+    bool visitedWithOpt = false;
+    if (planWithDead) {
+      for (int w : planWithDead->ways)
+        if ((w >> 1) == deadEndEdgeId) visitedWithOpt = true;
+    }
+    check(planWithDead.has_value() && visitedWithOpt && planWithDead->turnaroundCount >= 1 &&
+              !planWithDead->turnarounds.empty() && planWithDead->fresh >= 140.0,
+          "3.1.8 planTour enters cul-de-sac dead-end, executes clean U-turn at tip, and counts unique coverage when allowDeadEnds is true");
+
+    // Verify extractRouteTurnarounds detects 180-deg dead-end turnaround from raw polyline
+    const std::vector<double> uturnPoly = {0.0, 0.0, 40.0, 0.0, 80.0, 0.0, 40.0, 0.0, 0.0, 0.0};
+    const std::vector<TurnaroundPoint> utPts = extractRouteTurnarounds(uturnPoly);
+    check(utPts.size() == 1 && std::fabs(utPts[0].x - 80.0) < 1.0 && std::fabs(utPts[0].z) < 1.0 && utPts[0].dirX > 0.9,
+          "3.1.8 extractRouteTurnarounds locates exact 180-degree turnaround point and inbound heading");
+
+    // Verify ZoneFilters::includeDeadEnds & DayPlan::turnaroundCount JSON round-trip
+    SavedPlan rtPlan;
+    rtPlan.id = "plan_v318_deadend_rt";
+    rtPlan.title = "DeadEnd RT";
+    rtPlan.filters.includeDeadEnds = true;
+    DayPlan rtDay;
+    rtDay.dayIndex = 0;
+    rtDay.turnaroundCount = 3;
+    rtDay.line = uturnPoly;
+    rtPlan.days.push_back(rtDay);
+    const std::optional<SavedPlan> parsedRt = savedPlanFromJson(savedPlanToJson(rtPlan));
+    check(parsedRt.has_value() && parsedRt->filters.includeDeadEnds &&
+              parsedRt->days.size() == 1 && parsedRt->days[0].turnaroundCount == 3,
+          "3.1.8 ZoneFilters::includeDeadEnds and DayPlan::turnaroundCount persist cleanly in JSON");
+
+    // 10b: Bikeable OSM footpaths / park & pedestrian paths — parsing, graph stitching, eligibility, stats & unique coverage
+    check(defaultFiltersForTransport("bicycle").includeFootpaths && defaultFiltersForTransport("ebike").includeFootpaths,
+          "3.1.8 bicycle and ebike default filters enable bikeable footpaths by default");
+
+    const std::string sampleOverpass = R"({
+      "elements": [
+        {
+          "type": "way", "id": 1001,
+          "tags": {"highway": "footway", "name": "Stadtparkweg", "surface": "asphalt"},
+          "geometry": [{"lat": 51.2500, "lon": 9.4000}, {"lat": 51.2500, "lon": 9.4020}]
+        },
+        {
+          "type": "way", "id": 1002,
+          "tags": {"highway": "cycleway", "name": "Bauna-Radweg"},
+          "geometry": [{"lat": 51.2510, "lon": 9.4000}, {"lat": 51.2510, "lon": 9.4025}]
+        },
+        {
+          "type": "way", "id": 1003,
+          "tags": {"highway": "pedestrian", "name": "Marktplatz"},
+          "geometry": [{"lat": 51.2520, "lon": 9.4000}, {"lat": 51.2520, "lon": 9.4018}]
+        },
+        {
+          "type": "way", "id": 1004,
+          "tags": {"highway": "footway", "bicycle": "no"},
+          "geometry": [{"lat": 51.2530, "lon": 9.4000}, {"lat": 51.2530, "lon": 9.4020}]
+        },
+        {
+          "type": "way", "id": 1005,
+          "tags": {"highway": "footway", "footway": "sidewalk"},
+          "geometry": [{"lat": 51.2540, "lon": 9.4000}, {"lat": 51.2540, "lon": 9.4020}]
+        },
+        {
+          "type": "way", "id": 1006,
+          "tags": {"highway": "steps"},
+          "geometry": [{"lat": 51.2550, "lon": 9.4000}, {"lat": 51.2550, "lon": 9.4020}]
+        },
+        {
+          "type": "way", "id": 1007,
+          "tags": {"highway": "path", "sac_scale": "mountain_hiking"},
+          "geometry": [{"lat": 51.2560, "lon": 9.4000}, {"lat": 51.2560, "lon": 9.4020}]
+        }
+      ]
+    })";
+    auto simpleProj = [](double lat, double lon) -> std::pair<double, double> {
+      return {(lon - 9.4000) * 70000.0, -(lat - 51.2500) * 111000.0};
+    };
+    const std::vector<OsmPathWay> parsedPaths = parseOverpassBikeablePaths(sampleOverpass, simpleProj);
+    check(parsedPaths.size() == 3,
+          "3.1.8 parseOverpassBikeablePaths keeps footway/cycleway/pedestrian and drops bicycle=no, sidewalk, steps, and alpine trails");
+    bool hasPark = false, hasCycle = false;
+    for (const OsmPathWay& pw : parsedPaths) {
+      if (pw.name == "Stadtparkweg") hasPark = true;
+      if (pw.name == "Bauna-Radweg" && pw.bikeDesignated) hasCycle = true;
+    }
+    check(hasPark && hasCycle, "3.1.8 parsed OSM paths preserve path names and cycleway designation");
+
+    // Stitch a bikeable park footpath diagonal shortcut across syn.g between node (0,0) = (0,0) and node (1,1) = (120,120)
+    OsmPathNetwork osmNet;
+    osmNet.version = 1;
+    osmNet.minX = -50.0;
+    osmNet.maxX = 650.0;
+    osmNet.minZ = -50.0;
+    osmNet.maxZ = 650.0;
+    OsmPathWay parkLink;
+    parkLink.osmId = 9001;
+    parkLink.kind = "footway";
+    parkLink.name = "Parkdurchgang";
+    parkLink.pts = {0.0f, 0.0f, 60.0f, 60.0f, 120.0f, 120.0f};
+    parkLink.minX = 0.0f;
+    parkLink.minZ = 0.0f;
+    parkLink.maxX = 120.0f;
+    parkLink.maxZ = 120.0f;
+    osmNet.ways.push_back(parkLink);
+
+    const OsmAugmentedGraph aug = augmentRouteGraphWithOsmPaths(syn.g, osmNet);
+    check(aug.graph.n > syn.g.n && !aug.extraEdgePolys.empty(),
+          "3.1.8 augmentRouteGraphWithOsmPaths appends stitched bikeable footpath ways and polylines");
+    const size_t pathW = static_cast<size_t>(aug.baseEdgeCount) * 2;
+    check(pathW < aug.graph.kind.size() && (aug.graph.kind[pathW] & RG_BIKE_FOOTPATH) != 0 &&
+              (aug.graph.no[pathW] & NO_MOTOR) != 0,
+          "3.1.8 stitched OSM footpath carries RG_BIKE_FOOTPATH flag and NO_MOTOR exclusion");
+
+    PlanZone parkZone;
+    parkZone.kind = "box";
+    parkZone.minX = -20.0;
+    parkZone.maxX = 620.0;
+    parkZone.minZ = -20.0;
+    parkZone.maxZ = 620.0;
+    const ZoneRoadStats carBaseSt = analyzeZoneRoads(syn.g, syn.town.world.get(), nullptr, parkZone, defaultFiltersForTransport("car"), "car");
+    const ZoneRoadStats carAugSt = analyzeZoneRoads(aug.graph, syn.town.world.get(), nullptr, parkZone, defaultFiltersForTransport("car"), "car");
+    const ZoneRoadStats bikeBaseSt = analyzeZoneRoads(syn.g, syn.town.world.get(), nullptr, parkZone, defaultFiltersForTransport("bicycle"), "bicycle");
+    const ZoneRoadStats bikeAugSt = analyzeZoneRoads(aug.graph, syn.town.world.get(), nullptr, parkZone, defaultFiltersForTransport("bicycle"), "bicycle");
+    check(std::fabs(carAugSt.totalM - carBaseSt.totalM) < 1.0,
+          "3.1.8 car zone stats strictly ignore RG_BIKE_FOOTPATH pedestrian routes");
+    check(bikeAugSt.totalM > bikeBaseSt.totalM + 150.0 && bikeAugSt.footpathM > bikeBaseSt.footpathM + 150.0,
+          "3.1.8 bicycle zone stats include bikeable OSM footpaths in both footpathM and totalM unique road coverage");
+
+    // Verify bike multi-day planner can actually traverse the stitched park footpath & count it as unique coverage
+    MultiDayRequest parkReq;
+    parkReq.title = "Park Bike Sweep";
+    parkReq.transport = "ebike";
+    parkReq.zone = parkZone;
+    parkReq.filters = defaultFiltersForTransport("ebike");
+    parkReq.filters.excludeAlreadyDriven = true;
+    parkReq.extraPaths = &aug;
+    parkReq.start.x = 0.0;
+    parkReq.start.z = 0.0;
+    parkReq.roundTrip = true;
+    parkReq.numDays = 1;
+    parkReq.strategy = "strict";
+    parkReq.budgetPerDayMs = 150.0;
+    // Mark all motor roads as already known so the planner specifically seeks out the bikeable footpath!
+    parkReq.knownEdges.assign(static_cast<size_t>(aug.graph.n) >> 1, 1);
+    for (int e = aug.baseEdgeCount; e < (aug.graph.n >> 1); ++e) parkReq.knownEdges[static_cast<size_t>(e)] = 0;
+    const std::optional<SavedPlan> parkPlan = plat::native::wait(planMultiDayZone(aug.graph, syn.town.world.get(), nullptr, nullptr, parkReq));
+    bool rodeFootpath = false;
+    if (parkPlan && !parkPlan->days.empty()) {
+      for (int w : parkPlan->days[0].ways) {
+        if ((w >> 1) >= aug.baseEdgeCount) rodeFootpath = true;
+      }
+    }
+    check(parkPlan.has_value() && rodeFootpath && parkPlan->days[0].fresh >= 150.0,
+          "3.1.8 e-bike multi-day planner routes through stitched bikeable OSM footpath and counts it as fresh unique metres");
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;

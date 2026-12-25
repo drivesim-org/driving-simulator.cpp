@@ -341,7 +341,12 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
     lastRouteFail = netGaveUp ? RouteFailReason::NetFailed : RouteFailReason::NetLoading;
     co_return std::nullopt;
   }
-  const RouteGraph& g = *gNow;
+  const PlannerSettings pcfg = loadPlannerSettings();
+  const bool wantBikePaths =
+      (pcfg.transport == "bicycle" || pcfg.transport == "ebike" || pcfg.transport == "foot") &&
+      (pcfg.filters.includeFootpaths || pcfg.filters.includeCycleways);
+  const auto [gPlanPtr, extraPathsPtr] = activePlannerGraph(wantBikePaths);
+  const RouteGraph& g = gPlanPtr ? *gPlanPtr : *gNow;
   double startX = mpos[0], startZ = mpos[2], startYaw = 0;
   Lane* from = nullptr;
   if (mapFrom != "menu" && vehicle) {
@@ -445,13 +450,15 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   std::optional<TourPlan> plan;
   // what the driver wishes: roads to leave out, the kind of street to look for
   const TourWishes wish = tourWishes(g);
-  const PlannerSettings pcfg = loadPlannerSettings();
   const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
   TourSliceOptions opt;
   if (pcfg.transport != "car" || pcfg.customSpeedKmh >= 2.0 || pcfg.rideProfile != "normal" ||
-      pcfg.hillMode != "any" || !pcfg.avoidAreas.empty() || !pcfg.avoidRoads.empty()) {
+      pcfg.hillMode != "any" || !pcfg.avoidAreas.empty() || !pcfg.avoidRoads.empty() ||
+      pcfg.filters.includeDeadEnds || settings.tourPrefs.includeDeadEnds || wantBikePaths) {
+    ZoneFilters tourFilters = pcfg.filters;
+    tourFilters.includeDeadEnds = tourFilters.includeDeadEnds || settings.tourPrefs.includeDeadEnds;
     TourOptions tOpt = buildTransportTourOptions(
-        g, app.world, pcfg.filters, pcfg.transport, pcfg.bikeSafety, settings.tourPrefs.mode,
+        g, app.world, tourFilters, pcfg.transport, pcfg.bikeSafety, settings.tourPrefs.mode,
         nullptr, nullptr, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh,
         pcfg.rideProfile, pcfg.hillMode, &pcfg.avoidAreas, fg, 1.0, &pcfg.avoidRoads);
     static_cast<TourOptions&>(opt) = std::move(tOpt);
@@ -474,6 +481,7 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
     opt.avoid = wish.avoid;
     opt.like = wish.like;
   }
+  opt.allowDeadEnds = opt.allowDeadEnds || settings.tourPrefs.includeDeadEnds || pcfg.filters.includeDeadEnds;
   opt.budgetMs = 600;
   opt.seed = seed;
   opt.progress = progress;
@@ -620,7 +628,26 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   const Sparse<Edge>& edges = app.world->edges;
   const NetData* net = netIndex ? netIndex->net.get() : nullptr;
   const auto add = [&](int w, double fromS) {
-    const Edge* e = edges[w >> 1];
+    const int eId = w >> 1;
+    if (extraPathsPtr && eId >= extraPathsPtr->baseEdgeCount) {
+      const size_t exIdx = static_cast<size_t>(eId - extraPathsPtr->baseEdgeCount);
+      if (exIdx < extraPathsPtr->extraEdgePolys.size() && extraPathsPtr->extraEdgePolys[exIdx].size() >= 4) {
+        const std::vector<float>& c = extraPathsPtr->extraEdgePolys[exIdx];
+        if ((w & 1) == 0) {
+          for (size_t i = 0; i + 1 < c.size(); i += 2) {
+            line.push_back(static_cast<double>(c[i]));
+            line.push_back(static_cast<double>(c[i + 1]));
+          }
+        } else {
+          for (ptrdiff_t i = static_cast<ptrdiff_t>(c.size()) - 2; i >= 0; i -= 2) {
+            line.push_back(static_cast<double>(c[static_cast<size_t>(i)]));
+            line.push_back(static_cast<double>(c[static_cast<size_t>(i + 1)]));
+          }
+        }
+        return;
+      }
+    }
+    const Edge* e = edges[eId];
     if (!e) {
       // (a road that is not loaded: its course from the overview of the map)
       const std::vector<double> c = net ? netPolyline(*net, w >> 1) : std::vector<double>();
@@ -1023,7 +1050,12 @@ void Game::updateDemo(double dt, PlayerState& p) {
       std::optional<std::vector<int>> ways;
       std::vector<int> candidates;
       if (gNow) {
-        const RouteGraph& g = *gNow;
+        const PlannerSettings pcfg = loadPlannerSettings();
+  const bool wantBikePaths =
+      (pcfg.transport == "bicycle" || pcfg.transport == "ebike" || pcfg.transport == "foot") &&
+      (pcfg.filters.includeFootpaths || pcfg.filters.includeCycleways);
+  const auto [gPlanPtr, extraPathsPtr] = activePlannerGraph(wantBikePaths);
+  const RouteGraph& g = gPlanPtr ? *gPlanPtr : *gNow;
         nav->net = &g;
         if (tour) {
           // the tour was planned from a road: if the car is on another one by now, to that one first
@@ -1363,16 +1395,92 @@ std::vector<RouteStreetItem> Game::routeStreetsForMap(const std::vector<int>& wa
   return extractLineStreets(line, *g, app.world, fg, pcfg.avoidRoads);
 }
 
+std::pair<const RouteGraph*, const OsmAugmentedGraph*> Game::activePlannerGraph(bool includeBikeFootpaths) {
+  const RouteGraph* base = routeGraphNow();
+  if (!base && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
+    routeGraph = routeGraphOf(*lanes, true);
+    base = &*routeGraph;
+  }
+  if (!base) return {nullptr, nullptr};
+  if (!includeBikeFootpaths || osmBikePaths_.empty()) return {base, nullptr};
+  if (!osmAugGraph_ || osmAugBaseN_ != base->n || osmAugPathsVer_ != osmBikePaths_.version) {
+    osmAugGraph_ = augmentRouteGraphWithOsmPaths(*base, osmBikePaths_);
+    osmAugBaseN_ = base->n;
+    osmAugPathsVer_ = osmBikePaths_.version;
+  }
+  return {&osmAugGraph_->graph, &*osmAugGraph_};
+}
+
+void Game::requestOsmBikePathsForBox(double minX, double minZ, double maxX, double maxZ) {
+  if (!std::isfinite(minX) || !std::isfinite(minZ) || !std::isfinite(maxX) || !std::isfinite(maxZ)) return;
+  if (osmBikePaths_.coversBox(minX, minZ, maxX, maxZ, 120.0)) return;
+  const double now = plat::nowMs();
+  if (osmPathsFetching_ || (now - osmPathsLastTryMs_ < 8000.0)) return;
+  ensureOsmBikePathsForBox(minX, minZ, maxX, maxZ).detach();
+}
+
+Task<void> Game::ensureOsmBikePathsForBox(double minX, double minZ, double maxX, double maxZ) {
+  if (osmBikePaths_.coversBox(minX, minZ, maxX, maxZ, 120.0)) co_return;
+  if (osmPathsFetching_) co_return;
+  const std::shared_ptr<bool> guard = osmLifeGuard_.alive;
+  const auto toLatLon = [this](double wx, double wz) -> std::pair<double, double> {
+    if (app.mapSource && app.mapSource->isSeamless()) return app.mapSource->worldToLatLon(wx, wz);
+    return worldToLatLon(wx, wz);
+  };
+  const auto fromLatLon = [this](double lat, double lon) -> std::pair<double, double> {
+    if (app.mapSource && app.mapSource->isSeamless()) return app.mapSource->latLonToWorld(lat, lon);
+    return latLonToWorld(lat, lon);
+  };
+  const double pad = 450.0;
+  const auto [lat0, lon0] = toLatLon(minX - pad, maxZ + pad);
+  const auto [lat1, lon1] = toLatLon(maxX + pad, minZ - pad);
+  const double sLat = std::min(lat0, lat1);
+  const double nLat = std::max(lat0, lat1);
+  const double wLon = std::min(lon0, lon1);
+  const double eLon = std::max(lon0, lon1);
+  if (!std::isfinite(sLat) || !std::isfinite(nLat) || !std::isfinite(wLon) || !std::isfinite(eLon)) co_return;
+
+  // Coarse 0.05 deg cache key around box centre (~5.5 km) so nearby views reuse one cached Overpass fetch.
+  const double cLat = 0.5 * (sLat + nLat);
+  const double cLon = 0.5 * (wLon + eLon);
+  const std::string key = std::to_string(static_cast<int>(std::llround(cLat * 20.0))) + "_" +
+                          std::to_string(static_cast<int>(std::llround(cLon * 20.0)));
+  if (key == osmPathsLastKey_ && !osmBikePaths_.empty()) co_return;
+
+  osmPathsFetching_ = true;
+  osmPathsLastTryMs_ = plat::nowMs();
+  std::optional<OsmPathNetwork> fetched = co_await fetchOverpassBikeablePaths(sLat, wLon, nLat, eLon, fromLatLon, key);
+  if (!*guard) co_return;
+  osmPathsFetching_ = false;
+  if (fetched && !fetched->empty()) {
+    const int nextVer = osmBikePaths_.version + 1;
+    osmBikePaths_ = std::move(*fetched);
+    osmBikePaths_.version = nextVer;
+    osmPathsLastKey_ = key;
+    osmAugGraph_.reset();
+    if (bigMap && bigMap->isOpen()) {
+      bigMap->onOsmBikePathsLoaded();
+    }
+  }
+}
+
 ZoneRoadStats Game::analyzeZoneRoadsForMap(
     const PlanZone& zone,
     const ZoneFilters& filters,
     const TransportMode& transport) {
   wantNet();
-  const RouteGraph* g = routeGraphNow();
-  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
-    routeGraph = routeGraphOf(*lanes, true);
-    g = &*routeGraph;
+  const bool wantBikePaths =
+      (transport == "bicycle" || transport == "ebike" || transport == "foot") &&
+      (filters.includeFootpaths || filters.includeCycleways);
+  if (wantBikePaths && zone.valid()) {
+    const double zMinX = zone.kind == "circle" ? (zone.cx - zone.radiusM) : zone.minX;
+    const double zMaxX = zone.kind == "circle" ? (zone.cx + zone.radiusM) : zone.maxX;
+    const double zMinZ = zone.kind == "circle" ? (zone.cz - zone.radiusM) : zone.minZ;
+    const double zMaxZ = zone.kind == "circle" ? (zone.cz + zone.radiusM) : zone.maxZ;
+    requestOsmBikePathsForBox(zMinX, zMinZ, zMaxX, zMaxZ);
   }
+  const auto [g, aug] = activePlannerGraph(wantBikePaths);
+  (void)aug;
   if (!g) return ZoneRoadStats{};
 
   std::vector<uint8_t> known;
@@ -1392,11 +1500,11 @@ ZoneCoverageOverlay Game::zoneCoverageOverlayForMap(
     const ZoneFilters& filters,
     const TransportMode& transport) {
   wantNet();
-  const RouteGraph* g = routeGraphNow();
-  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
-    routeGraph = routeGraphOf(*lanes, true);
-    g = &*routeGraph;
-  }
+  const bool wantBikePaths =
+      (transport == "bicycle" || transport == "ebike" || transport == "foot") &&
+      (filters.includeFootpaths || filters.includeCycleways);
+  const auto [g, aug] = activePlannerGraph(wantBikePaths);
+  (void)aug;
   if (!g) return ZoneCoverageOverlay{};
   std::vector<uint8_t> known(static_cast<size_t>(g->n) >> 1, 0);
   markKnownDrivenEdges(*g, known);
@@ -1418,12 +1526,25 @@ Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
       co_await plat::sleep(150);
     }
   }
-  const RouteGraph* g = routeGraphNow();
-  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
-    routeGraph = routeGraphOf(*lanes, true);
-    g = &*routeGraph;
+  const bool wantBikePaths =
+      (req.transport == "bicycle" || req.transport == "ebike" || req.transport == "foot") &&
+      (req.filters.includeFootpaths || req.filters.includeCycleways);
+  if (wantBikePaths && req.zone.valid()) {
+    const double zMinX = req.zone.kind == "circle" ? (req.zone.cx - req.zone.radiusM) : req.zone.minX;
+    const double zMaxX = req.zone.kind == "circle" ? (req.zone.cx + req.zone.radiusM) : req.zone.maxX;
+    const double zMinZ = req.zone.kind == "circle" ? (req.zone.cz - req.zone.radiusM) : req.zone.minZ;
+    const double zMaxZ = req.zone.kind == "circle" ? (req.zone.cz + req.zone.radiusM) : req.zone.maxZ;
+    if (!osmBikePaths_.coversBox(zMinX, zMinZ, zMaxX, zMaxZ, 120.0)) {
+      requestOsmBikePathsForBox(zMinX, zMinZ, zMaxX, zMaxZ);
+      const double w0 = plat::nowMs();
+      while (osmPathsFetching_ && (plat::nowMs() - w0) < 3500.0) {
+        co_await plat::sleep(120);
+      }
+    }
   }
+  const auto [g, aug] = activePlannerGraph(wantBikePaths);
   if (!g) co_return std::nullopt;
+  req.extraPaths = aug;
 
   if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
     req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
@@ -1445,11 +1566,11 @@ Task<std::optional<SavedPlan>> Game::recalculatePlanForMap(
     const std::vector<double>& actualTrack,
     std::function<void(double share)> progress) {
   wantNet();
-  const RouteGraph* g = routeGraphNow();
-  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
-    routeGraph = routeGraphOf(*lanes, true);
-    g = &*routeGraph;
-  }
+  const bool wantBikePaths =
+      (plan.transport == "bicycle" || plan.transport == "ebike" || plan.transport == "foot") &&
+      (plan.filters.includeFootpaths || plan.filters.includeCycleways);
+  const auto [g, aug] = activePlannerGraph(wantBikePaths);
+  (void)aug;
   if (!g) co_return std::nullopt;
   const BigMapHost::Tramways* trams = tramways();
   const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
@@ -1461,12 +1582,12 @@ Task<std::optional<SavedPlan>> Game::recalculatePlanForMap(
 
 Task<std::optional<HomeRouteResult>> Game::planHomeRouteForMap(HomeRouteRequest req) {
   wantNet();
-  const RouteGraph* g = routeGraphNow();
-  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
-    routeGraph = routeGraphOf(*lanes, true);
-    g = &*routeGraph;
-  }
+  const bool wantBikePaths =
+      (req.transport == "bicycle" || req.transport == "ebike" || req.transport == "foot") &&
+      (req.filters.includeFootpaths || req.filters.includeCycleways);
+  const auto [g, aug] = activePlannerGraph(wantBikePaths);
   if (!g) co_return std::nullopt;
+  req.extraPaths = aug;
 
   if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
     req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
@@ -1481,12 +1602,12 @@ Task<std::optional<HomeRouteResult>> Game::planHomeRouteForMap(HomeRouteRequest 
 
 Task<std::optional<PaceAdjustResult>> Game::adaptRouteForPaceForMap(PaceAdjustRequest req) {
   wantNet();
-  const RouteGraph* g = routeGraphNow();
-  if (!g && app.map && app.map->pieces && lanes && app.world && app.world->edges.count() > 0) {
-    routeGraph = routeGraphOf(*lanes, true);
-    g = &*routeGraph;
-  }
+  const bool wantBikePaths =
+      (req.transport == "bicycle" || req.transport == "ebike" || req.transport == "foot") &&
+      (req.filters.includeFootpaths || req.filters.includeCycleways);
+  const auto [g, aug] = activePlannerGraph(wantBikePaths);
   if (!g) co_return std::nullopt;
+  req.extraPaths = aug;
 
   if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
     req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);

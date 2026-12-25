@@ -1345,6 +1345,12 @@ Task<void> Game::boot(URLSearchParams q) {
       }
       return latLonToWorld(lat, lon);
     };
+    host.osmBikePaths = [this]() -> const OsmPathNetwork* {
+      return osmBikePaths_.empty() ? nullptr : &osmBikePaths_;
+    };
+    host.requestOsmBikePaths = [this](double minX, double minZ, double maxX, double maxZ) {
+      requestOsmBikePathsForBox(minX, minZ, maxX, maxZ);
+    };
     host.startGpsNav = [this](const std::vector<double>& routeLine, const std::string& transport,
                               const std::string& title, const std::string& planId, int dayIndex) -> bool {
       if (!gpsNav) gpsNav = std::make_unique<RealWorldNavigator>();

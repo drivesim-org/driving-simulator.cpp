@@ -675,6 +675,8 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   trackPreviewBar.hidden(true);
   batchRoutesBar = el("div", "bm-preview-sheet bm-batch-routes-bar");
   batchRoutesBar.hidden(true);
+  routePickPopup = el("div", "bm-preview-sheet bm-route-pick-popup");
+  routePickPopup.hidden(true);
   rainLockOverlay = el("div", "bm-rain-lock");
   rainLockOverlay.hidden(true);
   rainLockOverlay.setAttribute("role", "dialog");
@@ -706,7 +708,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   });
   rainLockOverlay.append(rainHudBox, unlockBtn);
 
-  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, trackPreviewBar, batchRoutesBar, spotBar, bottom);
+  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, trackPreviewBar, routePickPopup, batchRoutesBar, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   regionBar.after(exportCard);  // 3.0.0
   o.append(canvas.el(), navHorizonEl, ui, navFabBox, navSpeedoBox, navToastEl, rainLockOverlay);
@@ -716,7 +718,16 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   gpuBaseValid = false;
   gpuAerialRefreshOnly = false;
   batchRoutesBarOpen = false;
+  batchSoloMode = false;
+  batchListExpanded = false;
+  routePickCandidates.clear();
   lastRouteBadges.clear();
+  // 3.1.8: Warm-load bikeable OSM footpaths around current map centre when cycling/walking/footpaths enabled
+  if (host.requestOsmBikePaths &&
+      (plannerCfg.transport == "bicycle" || plannerCfg.transport == "ebike" || plannerCfg.transport == "foot" ||
+       plannerCfg.filters.includeFootpaths)) {
+    host.requestOsmBikePaths(cx - 2200.0, cz - 2200.0, cx + 2200.0, cz + 2200.0);
+  }
   lastNavHorizonOpacity.clear();
   lastNavHorizonShown = false;
 #ifndef __EMSCRIPTEN__
@@ -1503,6 +1514,22 @@ void BigMap::fillPlan() {
   wish(&TourPrefs::noExpress, t("tourNoExpress"));
   wish(&TourPrefs::noMain, t("tourNoMain"));
   wish(&TourPrefs::avoidDriven, t("tourAvoidDriven"));
+  {
+    El l = el("label", "bm-check");
+    El wb = el("input");
+    wb.type("checkbox");
+    wb.checked(prefs->includeDeadEnds || plannerCfg.filters.includeDeadEnds);
+    wb.onchange([this, prefs, wb] {
+      const bool on = wb.checked();
+      prefs->includeDeadEnds = on;
+      host.setTourPrefs(*prefs);
+      plannerCfg.filters.includeDeadEnds = on;
+      savePlannerSettings(plannerCfg);
+      invalidateZoneStatsCache();
+    });
+    l.append(wb, el("span", "", "↶ " + t("tourIncludeDeadEnds")));
+    wishes.append(l);
+  }
   El modeSel = el("select");
   const std::pair<const char*, const char*> modes[4] = {
       {"balanced", "tourModeBalanced"},
@@ -1546,6 +1573,7 @@ void BigMap::fillPlan() {
     const double pct = jsRound((tp.metres > 0 ? tp.uniqueShare : 0.0) * 100.0);
     const double mins = std::max(1.0, jsRound(tp.estSeconds / 60.0));
     const int streets = tp.uniqueStreets > 0 ? tp.uniqueStreets : tp.uniqueEdges;
+    const std::string uturnTag = tp.turnaroundCount > 0 ? (" · ↶ " + std::to_string(tp.turnaroundCount)) : "";
     if (streets > 0 && tp.estSeconds > 0) {
       statusBox.append(el("small", "bm-result",
                           t("tourResultRich", {{"km", f(tp.metres)},
@@ -1553,9 +1581,9 @@ void BigMap::fillPlan() {
                                                {"streets", streets},
                                                {"fresh", f(tp.fresh)},
                                                {"again", f(tp.again)},
-                                               {"min", mins}})));
+                                               {"min", mins}}) + uturnTag));
     } else {
-      statusBox.append(el("small", "bm-result", t("tourResult", {{"km", f(tp.metres)}, {"fresh", f(tp.fresh)}, {"again", f(tp.again)}})));
+      statusBox.append(el("small", "bm-result", t("tourResult", {{"km", f(tp.metres)}, {"fresh", f(tp.fresh)}, {"again", f(tp.again)}}) + uturnTag));
     }
     if (host.estimateRouteElev && tour->line.size() >= 4) {
       const std::vector<double> dline(tour->line.begin(), tour->line.end());
@@ -1848,6 +1876,10 @@ void BigMap::close() {
   trackPreviewBar = El();
   batchRoutesBar = El();
   batchRoutesBarOpen = false;
+  batchSoloMode = false;
+  batchListExpanded = false;
+  routePickPopup = El();
+  routePickCandidates.clear();
   lastRouteBadges.clear();
   gpuFrame.active = false;
   gpuFrame.quads.clear();
@@ -2175,18 +2207,31 @@ void BigMap::choose(double px, double py) {
     return;
   }
   if (transit) transit->closePopup();
-  // 3.1.6: Tapping any colored route line or numbered badge in a multi-route batch selects it directly on the map!
+  // 3.1.6 / 3.1.8: Smart touch selection on multi-route batches — instant focus on 1 route,
+  // or thumb-friendly overlap disambiguation popover when 2+ routes cross under the finger!
   if (previewPlan && !previewPlan->days.empty() && !zoneSelectMode && !zoneDrawMode && !exportMode) {
-    const int hitDay = hitPreviewRouteAt(px - r.left, py - r.top, r.width, r.height);
-    if (hitDay >= 0) {
-      previewDayIndex = (previewDayIndex == hitDay) ? -1 : hitDay;
+    const std::vector<RouteHit> hits = hitPreviewRoutesAt(px - r.left, py - r.top, r.width, r.height);
+    if (hits.size() >= 2) {
       spot.reset();
       if (spotBar) spotBar.hidden(true);
-      if (planBox && !planBox.hidden()) {
-        fillPlan();
+      openRoutePickPopup(hits);
+      redraw();
+      return;
+    }
+    if (hits.size() == 1) {
+      closeRoutePickPopup();
+      const int hitDay = hits[0].dayIndex;
+      spot.reset();
+      if (spotBar) spotBar.hidden(true);
+      if (previewDayIndex == hitDay) {
+        selectPreviewDay(-1, false);
       } else {
-        openBatchRoutesBar();
+        selectPreviewDay(hitDay, false);
       }
+      return;
+    }
+    if (routePickPopup && !routePickPopup.hidden()) {
+      closeRoutePickPopup();
       redraw();
       return;
     }
@@ -3124,13 +3169,138 @@ void appendGpuBadgeText(std::vector<GpuMapPolyline>& out, float cx, float cy, co
   }
 }
 
+/** 3.1.8: Hardware-vector U-turn / cul-de-sac turnaround symbol (amber circular badge with 180-deg horseshoe arrow). */
+void appendGpuUturnMarker(GpuMapFrame& frame, float cx, float cy, float dirSx, float dirSy, float radius = 10.0f) {
+  GpuMapCircle bg;
+  bg.x = cx;
+  bg.y = cy;
+  bg.radius = radius;
+  bg.borderWidth = 2.4f;
+  bg.r = 0.96f;
+  bg.g = 0.62f;
+  bg.b = 0.05f;
+  bg.a = 0.98f;
+  bg.br = 0.04f;
+  bg.bg = 0.07f;
+  bg.bb = 0.12f;
+  bg.ba = 0.98f;
+  frame.circles.push_back(bg);
+
+  const float dl = std::hypot(dirSx, dirSy);
+  const float fy = dl > 1e-3f ? (dirSy / dl) : -1.0f;
+  const float fx = dl > 1e-3f ? (dirSx / dl) : 0.0f;
+  const float rx = -fy;
+  const float ry = fx;
+  const float sc = radius * 0.115f;
+
+  auto toPt = [&](float lx, float ly) -> std::pair<float, float> {
+    return {cx + (lx * rx + ly * fx) * sc, cy + (lx * ry + ly * fy) * sc};
+  };
+
+  GpuMapPolyline arch;
+  arch.width = std::max(1.8f, radius * 0.21f);
+  arch.r = 0.04f;
+  arch.g = 0.07f;
+  arch.b = 0.12f;
+  arch.a = 1.0f;
+  auto pushLocal = [&](GpuMapPolyline& dst, float lx, float ly) {
+    const auto [px, py] = toPt(lx, ly);
+    dst.pts.push_back(px);
+    dst.pts.push_back(py);
+  };
+  pushLocal(arch, -2.5f, -4.4f);
+  pushLocal(arch, -2.5f, 1.0f);
+  for (int i = 0; i <= 8; ++i) {
+    const float a = static_cast<float>(M_PI) * (1.0f - static_cast<float>(i) / 8.0f);
+    pushLocal(arch, std::cos(a) * 2.5f, 1.0f + std::sin(a) * 2.5f);
+  }
+  pushLocal(arch, 2.5f, -3.4f);
+  frame.polylines.push_back(std::move(arch));
+
+  GpuMapPolyline head;
+  head.width = std::max(1.8f, radius * 0.21f);
+  head.r = 0.04f;
+  head.g = 0.07f;
+  head.b = 0.12f;
+  head.a = 1.0f;
+  pushLocal(head, 0.3f, -1.6f);
+  pushLocal(head, 2.5f, -4.3f);
+  pushLocal(head, 4.7f, -1.6f);
+  frame.polylines.push_back(std::move(head));
+}
+
+/** 3.1.8: Emit periodic white direction chevrons along a screen-space polyline on GPU. */
+void appendGpuDirectionChevrons(std::vector<GpuMapPolyline>& out, const std::vector<float>& spts,
+                                double W, double H, float spacingPx = 92.0f) {
+  const size_t n = spts.size() / 2;
+  if (n < 2) return;
+  float accum = spacingPx * 0.45f;
+  int emitted = 0;
+  for (size_t i = 0; i + 1 < n && emitted < 32; ++i) {
+    const float x0 = spts[i * 2], y0 = spts[i * 2 + 1];
+    const float x1 = spts[(i + 1) * 2], y1 = spts[(i + 1) * 2 + 1];
+    if (!std::isfinite(x0) || !std::isfinite(y0) || !std::isfinite(x1) || !std::isfinite(y1)) continue;
+    const float dx = x1 - x0, dy = y1 - y0;
+    const float seg = std::hypot(dx, dy);
+    if (seg < 2.0f) continue;
+    accum += seg;
+    if (accum < spacingPx) continue;
+    accum = 0.0f;
+    const float mx = 0.5f * (x0 + x1), my = 0.5f * (y0 + y1);
+    if (mx < 16.0f || mx > static_cast<float>(W) - 16.0f || my < 16.0f || my > static_cast<float>(H) - 16.0f) continue;
+    const float ux = dx / seg, uy = dy / seg;
+    const float nx = -uy, ny = ux;
+    GpuMapPolyline chev;
+    chev.width = 2.0f;
+    chev.r = 1.0f;
+    chev.g = 1.0f;
+    chev.b = 1.0f;
+    chev.a = 0.94f;
+    chev.pts = {mx - ux * 3.8f + nx * 3.8f, my - uy * 3.8f + ny * 3.8f,
+                mx + ux * 3.2f, my + uy * 3.2f,
+                mx - ux * 3.8f - nx * 3.8f, my - uy * 3.8f - ny * 3.8f};
+    out.push_back(std::move(chev));
+    emitted++;
+  }
+}
+
 }  // namespace
 
 void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rotRad, bool aerial) {
-  (void)aerial;
   gpuFrame.polylines.clear();
   gpuFrame.circles.clear();
   const auto proj = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
+
+  // 3.1.8: Render bikeable OSM footpaths / park & pedestrian paths in GPU mode (emerald tracks underneath routes)
+  if (s >= 0.06 && host.osmBikePaths) {
+    if (const OsmPathNetwork* bp = host.osmBikePaths()) {
+      const double halfW = (W * 0.65) / std::max(1e-4, s);
+      const double halfH = (H * 0.65) / std::max(1e-4, s);
+      const float vMinX = static_cast<float>(cx - halfW);
+      const float vMaxX = static_cast<float>(cx + halfW);
+      const float vMinZ = static_cast<float>(cz - halfH);
+      const float vMaxZ = static_cast<float>(cz + halfH);
+      size_t drawnWays = 0;
+      for (const OsmPathWay& pw : bp->ways) {
+        if (pw.pts.size() < 4) continue;
+        if (pw.maxX < vMinX || pw.minX > vMaxX || pw.maxZ < vMinZ || pw.minZ > vMaxZ) continue;
+        if (++drawnWays > 900) break;
+        GpuMapPolyline pl;
+        pl.width = pw.bikeDesignated ? 2.4f : 1.9f;
+        pl.r = aerial ? 0.24f : (mapPrefs.style == "light" ? 0.05f : 0.17f);
+        pl.g = aerial ? 0.94f : (mapPrefs.style == "light" ? 0.58f : 0.84f);
+        pl.b = aerial ? 0.70f : (mapPrefs.style == "light" ? 0.38f : 0.60f);
+        pl.a = aerial ? 0.84f : 0.74f;
+        pl.pts.reserve(pw.pts.size());
+        for (size_t i = 0; i + 1 < pw.pts.size(); i += 2) {
+          const auto [px, py] = proj(static_cast<double>(pw.pts[i]), static_cast<double>(pw.pts[i + 1]));
+          pl.pts.push_back(static_cast<float>(px));
+          pl.pts.push_back(static_cast<float>(py));
+        }
+        gpuFrame.polylines.push_back(std::move(pl));
+      }
+    }
+  }
 
   auto pushLine = [&](const auto& line, float width, float r, float g, float b, float a, float casingW = 0.0f,
                       float cr = 0.03f, float cg = 0.06f, float cb = 0.10f, float ca = 0.90f) {
@@ -3197,34 +3367,82 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
   }
   if (tour && tour->line.size() >= 4) {
     pushLine(tour->line, static_cast<float>(std::clamp(3.5 * s, 4.5, 7.5)), 1.0f, 0.54f, 0.24f, 0.94f, static_cast<float>(std::clamp(3.5 * s, 4.5, 7.5) + 3.0));
+    std::vector<TurnaroundPoint> uturns = tour->plan.turnarounds;
+    if (uturns.empty()) {
+      std::vector<double> dline(tour->line.begin(), tour->line.end());
+      uturns = extractRouteTurnarounds(dline);
+    }
+    for (const TurnaroundPoint& tp : uturns) {
+      const auto [ux, uy] = proj(tp.x, tp.z);
+      if (ux < -20.0 || ux > W + 20.0 || uy < -20.0 || uy > H + 20.0) continue;
+      const auto [ax, ay] = proj(tp.x + tp.dirX * 10.0, tp.z + tp.dirZ * 10.0);
+      appendGpuUturnMarker(gpuFrame, static_cast<float>(ux), static_cast<float>(uy), static_cast<float>(ax - ux), static_cast<float>(ay - uy), 9.5f);
+    }
   }
 
-  // Multi-route / City 50 km vivid uniquely colored polylines + numbered badges + shared start depot S
+  // Multi-route / City 50 km vivid uniquely colored polylines + metro-map parallel separation + U-turn badges + S depot
   computeRouteBadgeAnchors(W, H);
   if (previewPlan && !previewPlan->days.empty()) {
-    // Draw dimmed non-selected routes first, then vivid selected/all routes ON TOP!
+    const std::vector<std::vector<float>> screenLines = buildBatchScreenLines(W, H);
+    auto pushScreenLine = [&](const std::vector<float>& spts, float width, float r, float g, float b, float a, float casingW = 0.0f,
+                              float cr = 0.03f, float cg = 0.06f, float cb = 0.10f, float ca = 0.90f) {
+      if (spts.size() < 4) return;
+      GpuMapPolyline pl;
+      pl.width = width;
+      pl.r = r;
+      pl.g = g;
+      pl.b = b;
+      pl.a = a;
+      pl.casingWidth = casingW;
+      pl.cr = cr;
+      pl.cg = cg;
+      pl.cb = cb;
+      pl.ca = ca;
+      pl.pts = spts;
+      gpuFrame.polylines.push_back(std::move(pl));
+    };
+
+    // Draw dimmed non-selected routes first (skipped when batchSoloMode is active!), then vivid selected/all routes ON TOP!
     for (int pass = 0; pass < 2; ++pass) {
       for (size_t di = 0; di < previewPlan->days.size(); ++di) {
-        const DayPlan& dp = previewPlan->days[di];
-        if (dp.line.size() < 4) continue;
+        if (di >= screenLines.size() || screenLines[di].size() < 4) continue;
         const bool sel = (previewDayIndex < 0 || previewDayIndex == static_cast<int>(di));
+        if (!sel && batchSoloMode) continue;
         if ((pass == 0) == sel) continue;
         float r = 0, g = 0, b = 0;
         routeBatchColorRgb(di, r, g, b);
         const bool singleSel = (previewDayIndex == static_cast<int>(di));
-        const float coreW = singleSel ? 6.2f : (sel ? 5.2f : 2.6f);
-        const float caseW = singleSel ? 10.0f : (sel ? 8.6f : 4.4f);
-        const float alpha = sel ? 0.98f : 0.36f;
-        pushLine(dp.line, coreW, r, g, b, alpha, caseW, 0.03f, 0.055f, 0.095f, sel ? 0.92f : 0.48f);
+        const float coreW = singleSel ? 6.4f : (sel ? 4.8f : 2.2f);
+        const float caseW = singleSel ? 10.4f : (sel ? 7.8f : 0.0f);
+        const float alpha = sel ? 0.98f : 0.22f;
+        pushScreenLine(screenLines[di], coreW, r, g, b, alpha, caseW, 0.03f, 0.055f, 0.095f, sel ? 0.92f : 0.0f);
         if (singleSel) {
-          pushLine(dp.line, 1.8f, 1.0f, 1.0f, 1.0f, 0.62f, 0.0f);
+          pushScreenLine(screenLines[di], 1.7f, 1.0f, 1.0f, 1.0f, 0.62f, 0.0f);
+          appendGpuDirectionChevrons(gpuFrame.polylines, screenLines[di], W, H, 92.0f);
         }
+      }
+    }
+    // 3.1.8: Draw distinct U-turn turnaround symbols at cul-de-sac tips of selected route (or zoomed-in routes)
+    for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+      const bool singleSel = (previewDayIndex == static_cast<int>(di));
+      const bool showAllUturns = (previewDayIndex < 0 && (previewPlan->days.size() <= 3 || s >= 0.14));
+      if (!singleSel && !showAllUturns) continue;
+      const DayPlan& dp = previewPlan->days[di];
+      if (dp.line.size() < 6) continue;
+      const std::vector<TurnaroundPoint> uturns = extractRouteTurnarounds(dp.line);
+      for (const TurnaroundPoint& tp : uturns) {
+        const auto [ux, uy] = proj(tp.x, tp.z);
+        if (ux < -20.0 || ux > W + 20.0 || uy < -20.0 || uy > H + 20.0) continue;
+        const auto [ax, ay] = proj(tp.x + tp.dirX * 10.0, tp.z + tp.dirZ * 10.0);
+        appendGpuUturnMarker(gpuFrame, static_cast<float>(ux), static_cast<float>(uy),
+                             static_cast<float>(ax - ux), static_cast<float>(ay - uy), singleSel ? 10.5f : 8.5f);
       }
     }
     // Vivid numbered circular badges on each loop
     for (const RouteBadgeAnchor& ba : lastRouteBadges) {
       const size_t di = static_cast<size_t>(ba.dayIndex);
       const bool sel = (previewDayIndex < 0 || previewDayIndex == ba.dayIndex);
+      if (!sel && batchSoloMode) continue;
       float r = 0, g = 0, b = 0;
       routeBatchColorRgb(di, r, g, b);
       const float lum = 0.299f * r + 0.587f * g + 0.114f * b;
@@ -3232,16 +3450,16 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
       GpuMapCircle c;
       c.x = static_cast<float>(ba.x);
       c.y = static_cast<float>(ba.y);
-      c.radius = sel ? 11.5f : 8.5f;
-      c.borderWidth = sel ? 2.8f : 1.8f;
+      c.radius = sel ? 11.5f : 8.0f;
+      c.borderWidth = sel ? 2.8f : 1.6f;
       c.r = r;
       c.g = g;
       c.b = b;
-      c.a = sel ? 1.0f : 0.55f;
+      c.a = sel ? 1.0f : 0.36f;
       c.br = 0.03f;
       c.bg = 0.06f;
       c.bb = 0.11f;
-      c.ba = sel ? 0.96f : 0.55f;
+      c.ba = sel ? 0.96f : 0.36f;
       gpuFrame.circles.push_back(c);
       if (sel) {
         appendGpuBadgeText(gpuFrame.polylines, c.x, c.y, std::to_string(ba.dayIndex + 1),
@@ -3275,6 +3493,14 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
     if (navLine.size() >= 4) {
       const float coreW = navMapView ? 6.5f : 5.2f;
       pushLine(navLine, coreW, 0.10f, 0.64f, 1.0f, 0.98f, coreW + 4.4f, 0.03f, 0.17f, 0.36f, 0.92f);
+      // 3.1.8: U-turn turnaround markers along active GPS navigation route
+      for (const TurnaroundPoint& tp : extractRouteTurnarounds(navLine)) {
+        const auto [ux, uy] = proj(tp.x, tp.z);
+        if (ux < -20.0 || ux > W + 20.0 || uy < -20.0 || uy > H + 20.0) continue;
+        const auto [ax, ay] = proj(tp.x + tp.dirX * 10.0, tp.z + tp.dirZ * 10.0);
+        appendGpuUturnMarker(gpuFrame, static_cast<float>(ux), static_cast<float>(uy),
+                             static_cast<float>(ax - ux), static_cast<float>(ay - uy), 10.5f);
+      }
       const auto [dx, dy] = proj(navLine[navLine.size() - 2], navLine.back());
       GpuMapCircle pin;
       pin.x = static_cast<float>(dx);
@@ -3810,6 +4036,50 @@ void BigMap::draw() {
 
   g.globalAlpha(1);
 
+  // 3.1.8: Bikeable OSM footpaths / park & pedestrian paths (crisp dashed emerald lines on schematic & satellite maps)
+  if (s >= 0.05 && host.osmBikePaths) {
+    const OsmPathNetwork* bp = host.osmBikePaths();
+    if (bp && !bp->empty()) {
+      g.save();
+      g.lineCap("round");
+      g.lineJoin("round");
+      const double dashA = std::max(5.5 / s, 3.0);
+      const double dashB = std::max(4.0 / s, 2.2);
+      g.setLineDash({dashA, dashB});
+      if (aerial) {
+        g.strokeStyle("rgba(6, 16, 22, 0.72)");
+        g.lineWidth(std::max(3.8 / s, 2.8));
+        g.globalAlpha(0.75);
+        g.beginPath();
+        for (const OsmPathWay& pw : bp->ways) {
+          if (pw.pts.size() < 4 || pw.maxX < minX || pw.minX > maxX || pw.maxZ < minZ || pw.minZ > maxZ) continue;
+          g.moveTo(pw.pts[0], pw.pts[1]);
+          for (size_t i = 2; i + 1 < pw.pts.size(); i += 2) g.lineTo(pw.pts[i], pw.pts[i + 1]);
+        }
+        g.stroke();
+      }
+      g.strokeStyle(aerial ? "#3ef0b2" : (mapPrefs.style == "light" ? "#0d9460" : "#2bd498"));
+      g.lineWidth(std::max(2.1 / s, 1.8));
+      g.globalAlpha(aerial ? 0.90 : 0.80);
+      g.beginPath();
+      for (const OsmPathWay& pw : bp->ways) {
+        if (pw.pts.size() < 4 || pw.maxX < minX || pw.minX > maxX || pw.maxZ < minZ || pw.minZ > maxZ) continue;
+        g.moveTo(pw.pts[0], pw.pts[1]);
+        for (size_t i = 2; i + 1 < pw.pts.size(); i += 2) g.lineTo(pw.pts[i], pw.pts[i + 1]);
+      }
+      g.stroke();
+      g.setLineDash({});
+      g.restore();
+    }
+    if (host.requestOsmBikePaths && s >= 0.08 &&
+        (plannerCfg.transport == "bicycle" || plannerCfg.transport == "ebike" || plannerCfg.transport == "foot" ||
+         plannerCfg.filters.includeFootpaths)) {
+      if (!bp || !bp->coversBox(minX, minZ, maxX, maxZ, 120.0)) {
+        host.requestOsmBikePaths(minX, minZ, maxX, maxZ);
+      }
+    }
+  }
+
   // the tram tracks: where a tram can go (one path for all of them, made once)
   const BigMapHost::Tramways* trams = host.tramways ? host.tramways() : nullptr;
   if (trams) {
@@ -4138,6 +4408,44 @@ void BigMap::drawMapForegroundOverlays(const Ctx2D& g, double W, double H, doubl
     }
     g.stroke();
     g.restore();
+    // 3.1.8: U-turn turnaround markers along single planned tour
+    std::vector<TurnaroundPoint> uturns = tour->plan.turnarounds;
+    if (uturns.empty()) {
+      std::vector<double> dline(tour->line.begin(), tour->line.end());
+      uturns = extractRouteTurnarounds(dline);
+    }
+    for (const TurnaroundPoint& tp : uturns) {
+      const auto [ux, uy] = proj(tp.x, tp.z);
+      if (ux < -20.0 || ux > W + 20.0 || uy < -20.0 || uy > H + 20.0) continue;
+      const auto [ax, ay] = proj(tp.x + tp.dirX * 10.0, tp.z + tp.dirZ * 10.0);
+      const double ang = std::atan2(ay - uy, ax - ux) + M_PI * 0.5;
+      g.save();
+      g.translate(ux, uy);
+      g.fillStyle("#f59e0b");
+      g.strokeStyle("#080e18");
+      g.lineWidth(2.4);
+      g.beginPath();
+      g.arc(0, 0, 10.0, 0, M_PI * 2);
+      g.fill();
+      g.stroke();
+      g.rotate(ang);
+      g.strokeStyle("#081018");
+      g.lineWidth(2.1);
+      g.lineCap("round");
+      g.lineJoin("round");
+      g.beginPath();
+      g.moveTo(-2.7, 4.6);
+      g.lineTo(-2.7, -1.1);
+      g.arc(0.0, -1.1, 2.7, M_PI, 0.0, false);
+      g.lineTo(2.7, 3.6);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0.4, 1.7);
+      g.lineTo(2.7, 4.6);
+      g.lineTo(5.0, 1.7);
+      g.stroke();
+      g.restore();
+    }
   }
 
   drawMultiDayAndGps(g, W, H, s);

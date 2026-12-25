@@ -377,6 +377,7 @@ Settings merge(const Json& parsed) {
     take(t, "mostly", s.tourPrefs.mostly);
     take(t, "mode", s.tourPrefs.mode);
     take(t, "avoidDriven", s.tourPrefs.avoidDriven);
+    take(t, "includeDeadEnds", s.tourPrefs.includeDeadEnds);
   }
   if (!oneOf(s.tourPrefs.mostly, {"any", "small", "town", "country"})) s.tourPrefs.mostly = "any";
   if (!oneOf(s.tourPrefs.mode, {"balanced", "strict", "explore", "scenic"})) s.tourPrefs.mode = "balanced";
@@ -579,6 +580,7 @@ std::string textOf(const Settings& s) {
   str("mostly", s.tourPrefs.mostly);
   if (!s.tourPrefs.mode.empty() && s.tourPrefs.mode != "balanced") str("mode", s.tourPrefs.mode);
   if (s.tourPrefs.avoidDriven) flag("avoidDriven", true);
+  if (s.tourPrefs.includeDeadEnds) flag("includeDeadEnds", true);
   o.endObject();
   str("view", s.view);
   num("cabinOpacity", s.cabinOpacity);

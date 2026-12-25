@@ -54,6 +54,7 @@
 #include "world/far.h"
 #include "world/mapexport.h"
 #include "world/netindex.h"
+#include "world/osmpaths.h"
 #include "world/regions.h"
 #include "world/types.h"
 #include "world/world.h"
@@ -256,6 +257,9 @@ struct BigMapHost {
   std::function<GpsTrackerConfig()> gpsConfig = nullptr;
   std::function<void(const GpsTrackerConfig&)> setGpsConfig = nullptr;
   std::function<std::pair<double, double>(double lat, double lon)> worldFromLatLon = nullptr;
+  /** 3.1.8: Bikeable OSM footpaths / park & pedestrian paths for map rendering and unique-route coverage. */
+  std::function<const OsmPathNetwork*()> osmBikePaths = nullptr;
+  std::function<void(double minX, double minZ, double maxX, double maxZ)> requestOsmBikePaths = nullptr;
   std::function<void(const SavedPlan& plan, int dayIndex, bool self)> startSavedDay = nullptr;
   std::function<void(const GpsTrackRecord& rec, bool self)> startGpsTrackIn3d = nullptr;
   std::function<Task<std::optional<std::string>>()> pickGpxFile = nullptr;
@@ -294,6 +298,8 @@ class BigMap {
   void refreshGpsHud();
   /** Request an animation-frame repaint of the map canvas (e.g. when live NVV transit updates arrive). */
   void redraw();
+  /** 3.1.8: Notify open map that bikeable OSM footpaths arrived (invalidate caches, refresh zone stats, repaint). */
+  void onOsmBikePathsLoaded();
 
   void close();
 
@@ -677,12 +683,20 @@ class BigMap {
   dom::El navHorizonEl;
   dom::El navToastEl;
   dom::El routePreviewBar;
-  /** 3.1.6: Compact floating multi-route legend bar shown immediately on the live map for City 50 km batches. */
+  /** 3.1.6 / 3.1.8: Compact floating multi-route legend bar + touch overlap disambiguation sheet. */
   dom::El batchRoutesBar;
   bool batchRoutesBarOpen = false;
+  bool batchSoloMode = false;
+  bool batchListExpanded = false;
+  dom::El routePickPopup;
+  std::vector<int> routePickCandidates;
   struct RouteBadgeAnchor {
     int dayIndex = 0;
     double x = 0.0, y = 0.0;
+  };
+  struct RouteHit {
+    int dayIndex = -1;
+    double distPx = 1e9;
   };
   std::vector<RouteBadgeAnchor> lastRouteBadges;
   dom::El openNavTopBtn;
@@ -798,7 +812,14 @@ class BigMap {
   void collectAerialLayerGpuQuads(double W, double H, double dpr, bool fastInteractive, std::vector<GpuMapQuad>& outQuads);
   void buildGpuForegroundOverlays(double W, double H, double s, double rotRad, bool aerial);
   void computeRouteBadgeAnchors(double W, double H);
+  /** 3.1.8: Project previewPlan routes to screen coords with metro-map lateral offset on shared overlapping corridors. */
+  std::vector<std::vector<float>> buildBatchScreenLines(double W, double H) const;
   int hitPreviewRouteAt(double px, double py, double W, double H) const;
+  std::vector<RouteHit> hitPreviewRoutesAt(double px, double py, double W, double H) const;
+  void openRoutePickPopup(const std::vector<RouteHit>& hits);
+  void closeRoutePickPopup();
+  void selectPreviewDay(int dayIndex, bool fitView = true);
+  void stepPreviewDay(int delta);
   void openBatchRoutesBar();
   void closeBatchRoutesBar(bool clearPreview = false);
   void renderBatchRoutesBar();

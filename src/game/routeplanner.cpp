@@ -143,12 +143,26 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
 
   if (transport == "tram") return true;
 
-  // Private / no-entry roads are never tour targets.
-  if ((kind & RG_NO_ENTRY) != 0) return false;
+  const bool isBikeLike = (transport == "bicycle" || transport == "ebike");
+  const bool isFootLike = (isBikeLike || transport == "foot");
+  const bool isBikeFootpath = (kind & RG_BIKE_FOOTPATH) != 0;
+
+  // 3.1.8: Rideable OSM pedestrian/park/cycle footpaths are strictly for bicycle/e-bike/foot, never motor vehicles.
+  if (isBikeFootpath) {
+    if (!isFootLike) return false;
+    if ((no & NO_ALL) != 0) return false;
+    if (isBikeLike && (no & NO_BICYCLE) != 0) return false;
+    if (transport == "foot" && (no & NO_PEDESTRIAN) != 0) return false;
+    return f.includeFootpaths || f.includeCycleways;
+  }
+
+  // Private / no-entry roads are never tour targets (except German agricultural farm tracks for cyclists/walkers).
+  const bool allowAgriTrack = isFootLike && cls == TRACK && e != nullptr && e->access == ACCESS_AGRICULTURAL &&
+                              (no & (NO_ALL | NO_BICYCLE)) == 0;
+  if ((kind & RG_NO_ENTRY) != 0 && !allowAgriTrack) return false;
   if ((no & NO_ALL) != 0) return false;
 
   // Hard transport restrictions
-  const bool isBikeLike = (transport == "bicycle" || transport == "ebike");
   if (isBikeLike) {
     if (cls <= TRUNK_LINK) return false;
     if ((no & NO_BICYCLE) != 0) return false;
@@ -164,10 +178,10 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
   if (cls <= MOTORWAY_LINK) return f.includeMotorway;
   if (cls <= TRUNK_LINK) return f.includeExpress;
   if (cls <= SECONDARY_LINK) return f.includeMain;
-  if (cls == TRACK) return f.includeTracks || f.includeFootpaths || (f.includeCycleways && (isBikeLike || transport == "foot"));
+  if (cls == TRACK) return f.includeTracks || f.includeFootpaths || (f.includeCycleways && isFootLike);
   if (cls == SERVICE) {
-    if ((kind & RG_ACCESS_ONLY) != 0 && !isBikeLike && transport != "foot") return false;
-    return f.includeService || (f.includeFootpaths && transport == "foot");
+    if ((kind & RG_ACCESS_ONLY) != 0 && !isFootLike) return false;
+    return f.includeService || (f.includeFootpaths && isFootLike);
   }
   if (cls == LIVING_STREET) return f.includeResidential || f.includeCycleways || f.includeFootpaths;
   if (hasCycleInfra(e)) return f.includeCycleways || f.includeResidential;
@@ -235,7 +249,13 @@ int findNearestAllowedWay(const RouteGraph& g, double x, double z, const std::fu
 }
 
 /** Reconstruct flat [x0, z0, x1, z1, ...] world polyline along `ways` starting from `startWay`. */
-std::vector<double> polylineForWays(const RouteGraph& g, const World* world, const NetData* net, int startWay, const std::vector<int>& ways) {
+std::vector<double> polylineForWays(
+    const RouteGraph& g,
+    const World* world,
+    const NetData* net,
+    int startWay,
+    const std::vector<int>& ways,
+    const OsmAugmentedGraph* extraPaths = nullptr) {
   std::vector<double> line;
   auto pushPt = [&](double x, double z) {
     if (!line.empty() && std::hypot(line[line.size() - 2] - x, line[line.size() - 1] - z) < 0.25) return;
@@ -245,6 +265,19 @@ std::vector<double> polylineForWays(const RouteGraph& g, const World* world, con
   auto appendWay = [&](int w) {
     if (w < 0 || w >= g.n) return;
     const int eId = w >> 1;
+    if (extraPaths && eId >= extraPaths->baseEdgeCount) {
+      const size_t exIdx = static_cast<size_t>(eId - extraPaths->baseEdgeCount);
+      if (exIdx < extraPaths->extraEdgePolys.size() && extraPaths->extraEdgePolys[exIdx].size() >= 4) {
+        const std::vector<float>& c = extraPaths->extraEdgePolys[exIdx];
+        if ((w & 1) == 0) {
+          for (size_t i = 0; i + 1 < c.size(); i += 2) pushPt(static_cast<double>(c[i]), static_cast<double>(c[i + 1]));
+        } else {
+          for (ptrdiff_t i = static_cast<ptrdiff_t>(c.size()) - 2; i >= 0; i -= 2)
+            pushPt(static_cast<double>(c[static_cast<size_t>(i)]), static_cast<double>(c[static_cast<size_t>(i + 1)]));
+        }
+        return;
+      }
+    }
     const Edge* e = (world && static_cast<size_t>(eId) < world->edges.size()) ? world->edges[eId] : nullptr;
     if (e && !e->pl.pts.empty()) {
       const size_t n = e->pl.cum.size();
@@ -492,6 +525,7 @@ Json filtersToJson(const ZoneFilters& f) {
   o.set("includeService", f.includeService);
   o.set("includeTracks", f.includeTracks);
   o.set("excludeAlreadyDriven", f.excludeAlreadyDriven);
+  o.set("includeDeadEnds", f.includeDeadEnds);
   return o;
 }
 
@@ -507,6 +541,7 @@ ZoneFilters filtersFromJson(const Json& o) {
   f.includeService = jBool(o, "includeService", f.includeService);
   f.includeTracks = jBool(o, "includeTracks", f.includeTracks);
   f.excludeAlreadyDriven = jBool(o, "excludeAlreadyDriven", f.excludeAlreadyDriven);
+  f.includeDeadEnds = jBool(o, "includeDeadEnds", f.includeDeadEnds);
   return f;
 }
 
@@ -1018,7 +1053,7 @@ ZoneFilters defaultFiltersForTransport(const TransportMode& transport) {
     f.includeMain = true;
     f.includeResidential = true;
     f.includeCycleways = true;
-    f.includeFootpaths = false;
+    f.includeFootpaths = true;
     f.includeService = true;
     f.includeTracks = true;
   } else if (transport == "foot") {
@@ -1263,16 +1298,26 @@ ZoneRoadStats analyzeZoneRoads(
 
     const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
     const int cls = g.cls[wRef];
+    const bool isBikeFootpath = (g.kind[wRef] & RG_BIKE_FOOTPATH) != 0;
 
-    if (cls <= MOTORWAY_LINK) st.motorwayM += lenM;
-    else if (cls <= TRUNK_LINK) st.expressM += lenM;
-    else if (cls <= SECONDARY_LINK) st.mainM += lenM;
-    else if (cls == TRACK) st.trackM += lenM;
-    else if (cls == SERVICE) st.serviceM += lenM;
-    else st.residentialM += lenM;
+    if (isBikeFootpath) {
+      st.footpathM += lenM;
+    } else if (cls <= MOTORWAY_LINK) {
+      st.motorwayM += lenM;
+    } else if (cls <= TRUNK_LINK) {
+      st.expressM += lenM;
+    } else if (cls <= SECONDARY_LINK) {
+      st.mainM += lenM;
+    } else if (cls == TRACK) {
+      st.trackM += lenM;
+    } else if (cls == SERVICE) {
+      st.serviceM += lenM;
+    } else {
+      st.residentialM += lenM;
+    }
 
     if (hasCycleInfra(we) || cls == LIVING_STREET) st.cyclewayM += lenM;
-    if (hasSidewalk(we) || cls == TRACK || cls == LIVING_STREET) st.footpathM += lenM;
+    if (!isBikeFootpath && (hasSidewalk(we) || cls == TRACK || cls == LIVING_STREET)) st.footpathM += lenM;
 
     const bool ok = wayEligibleFor(g, world, w0, filters, transport) || wayEligibleFor(g, world, w1, filters, transport);
     if (!ok) continue;
@@ -1571,6 +1616,7 @@ TourOptions buildTransportTourOptions(
   TourOptions opt;
   opt.mode = strategy;
   opt.speedOverrideMs = nominalSpeedMs(transport, ebikeSpeedKmh, customSpeedKmh);
+  opt.allowDeadEnds = filters.includeDeadEnds;
 
   const size_t numWays = static_cast<size_t>(g.n);
   const size_t numEdges = numWays >> 1;
@@ -1595,9 +1641,11 @@ TourOptions buildTransportTourOptions(
 
   for (size_t e = 0; e < numEdges; e++) {
     const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
-    const bool major = isMajorArterial(g, we, e);
-    const bool safeCross = isSafeCrossingConnector(g, we, e);
-    const bool cycleInf = hasCycleInfra(we);
+    const size_t wrCheck = (e * 2 < g.len.size() && g.len[e * 2] > 0) ? (e * 2) : (e * 2 + 1);
+    const bool isBikePath = wrCheck < g.kind.size() && (g.kind[wrCheck] & RG_BIKE_FOOTPATH) != 0;
+    const bool major = !isBikePath && isMajorArterial(g, we, e);
+    const bool safeCross = isBikePath || isSafeCrossingConnector(g, we, e);
+    const bool cycleInf = isBikePath || hasCycleInfra(we);
     const bool bridge = isBridgeOrTunnel(we);
     (*isMajorE)[e] = major ? 1 : 0;
     (*isSafeCrossE)[e] = safeCross ? 1 : 0;
@@ -1614,8 +1662,8 @@ TourOptions buildTransportTourOptions(
     const size_t wr0 = e * 2;
     const size_t wr = (wr0 < g.len.size() && g.len[wr0] > 0) ? wr0 : (wr0 + 1);
     const int eCls = wr < g.cls.size() ? static_cast<int>(g.cls[wr]) : static_cast<int>(RESIDENTIAL);
-    const bool isFarmTrack = (eCls == TRACK);
-    const bool isCalmLocal = (eCls == LIVING_STREET || eCls == SERVICE || cycleInf);
+    const bool isFarmTrack = (!isBikePath && eCls == TRACK);
+    const bool isCalmLocal = (isBikePath || eCls == LIVING_STREET || eCls == SERVICE || cycleInf);
     const bool isOpenCountry = (farGround && hasMid) ? (farBuilt(*farGround, mx, mz) == 0) : false;
 
     double like = 1.0;
@@ -1788,6 +1836,70 @@ TourOptions buildTransportTourOptions(
   return opt;
 }
 
+std::vector<TurnaroundPoint> extractRouteTurnarounds(const std::vector<double>& line) {
+  std::vector<TurnaroundPoint> out;
+  const size_t n = line.size() / 2;
+  if (n < 3) return out;
+
+  // Compact nearly-identical consecutive vertices first so micro-jitter never hides a 180-degree reversal.
+  std::vector<std::pair<double, double>> pts;
+  pts.reserve(n);
+  for (size_t i = 0; i < n; ++i) {
+    const double x = line[i * 2];
+    const double z = line[i * 2 + 1];
+    if (!std::isfinite(x) || !std::isfinite(z)) continue;
+    if (!pts.empty() && std::hypot(x - pts.back().first, z - pts.back().second) < 1.2) continue;
+    pts.emplace_back(x, z);
+  }
+  if (pts.size() < 3) return out;
+
+  const size_t m = pts.size();
+  for (size_t i = 1; i + 1 < m; ++i) {
+    // Accumulate inbound vector looking back ~8..25 m and outbound vector looking ahead ~8..25 m.
+    size_t bIdx = i - 1;
+    double backLen = std::hypot(pts[i].first - pts[bIdx].first, pts[i].second - pts[bIdx].second);
+    while (bIdx > 0 && backLen < 9.0) {
+      --bIdx;
+      backLen = std::hypot(pts[i].first - pts[bIdx].first, pts[i].second - pts[bIdx].second);
+    }
+    size_t fIdx = i + 1;
+    double fwdLen = std::hypot(pts[fIdx].first - pts[i].first, pts[fIdx].second - pts[i].second);
+    while (fIdx + 1 < m && fwdLen < 9.0) {
+      ++fIdx;
+      fwdLen = std::hypot(pts[fIdx].first - pts[i].first, pts[fIdx].second - pts[i].second);
+    }
+    if (backLen < 5.0 || fwdLen < 5.0) continue;
+    const double ix = (pts[i].first - pts[bIdx].first) / backLen;
+    const double iz = (pts[i].second - pts[bIdx].second) / backLen;
+    const double ox = (pts[fIdx].first - pts[i].first) / fwdLen;
+    const double oz = (pts[fIdx].second - pts[i].second) / fwdLen;
+    const double dot = ix * ox + iz * oz;
+    // cos(155 deg) = -0.9063
+    if (dot <= -0.906) {
+      // Also confirm immediate local reversal is sharp (> 115 deg) so gentle roundabouts don't trigger false U-turns.
+      const double lix = pts[i].first - pts[i - 1].first;
+      const double liz = pts[i].second - pts[i - 1].second;
+      const double lox = pts[i + 1].first - pts[i].first;
+      const double loz = pts[i + 1].second - pts[i].second;
+      const double lil = std::hypot(lix, liz);
+      const double lol = std::hypot(lox, loz);
+      if (lil > 0.5 && lol > 0.5 && ((lix * lox + liz * loz) / (lil * lol)) > -0.42) continue;
+
+      bool nearPrev = false;
+      for (const TurnaroundPoint& prev : out) {
+        if (std::hypot(prev.x - pts[i].first, prev.z - pts[i].second) < 16.0) {
+          nearPrev = true;
+          break;
+        }
+      }
+      if (!nearPrev) {
+        out.push_back(TurnaroundPoint{pts[i].first, pts[i].second, ix, iz});
+      }
+    }
+  }
+  return out;
+}
+
 Task<std::optional<SavedPlan>> planMultiDayZone(
     const RouteGraph& gIn,
     const World* world,
@@ -1892,7 +2004,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     for (size_t qi = 0; qi < q.size(); ++qi) {
       const size_t w = static_cast<size_t>(q[qi]);
       for (uint32_t p = g.firstIn[w]; p < g.firstIn[w + 1]; ++p) {
-        if (g.turn[g.inTurn[p]] == TURN_UTURN) continue;
+        if (!req.filters.includeDeadEnds && g.turn[g.inTurn[p]] == TURN_UTURN) continue;
         const size_t v = g.from[p];
         if (v < numWays && !canReachZone[v] && g.len[v] > 0) {
           canReachZone[v] = 1;
@@ -1913,7 +2025,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     for (size_t qi = 0; qi < q.size(); ++qi) {
       const size_t w = static_cast<size_t>(q[qi]);
       for (uint32_t k = g.first[w]; k < g.first[w + 1]; ++k) {
-        if (g.turn[k] == TURN_UTURN) continue;
+        if (!req.filters.includeDeadEnds && g.turn[k] == TURN_UTURN) continue;
         const size_t v = g.to[k];
         if (v < numWays && !reachedFromZone[v] && g.len[v] > 0) {
           reachedFromZone[v] = 1;
@@ -2243,7 +2355,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     day.title = "Day " + std::to_string(day.dayIndex + 1);
     if (!req.scheduledDate.empty()) day.scheduledDate = addDaysIso(req.scheduledDate, day.dayIndex);
     day.ways = tp->ways;
-    day.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, usedStartWay, tp->ways);
+    day.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, usedStartWay, tp->ways, isTram ? nullptr : req.extraPaths);
     day.metres = tp->metres;
     day.fresh = tp->fresh;
     day.again = tp->again;
@@ -2251,6 +2363,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     day.estSeconds = tp->estSeconds;
     day.riskScore = tp->riskScore;
     day.majorCrossings = tp->majorCrossings;
+    day.turnaroundCount = tp->turnaroundCount;
     day.safeShare = computeSafeShare(g, isTram ? nullptr : world, tp->ways, req.bikeSafety);
     const ElevationBatteryStats eb = estimateElevationAndBattery(
         day.line, isTram ? nullptr : world, req.farGround, req.transport,
@@ -2436,6 +2549,7 @@ Task<std::optional<SavedPlan>> recalculatePlanFrom(
   nd.estSeconds = tp->estSeconds;
   nd.riskScore = tp->riskScore;
   nd.majorCrossings = tp->majorCrossings;
+  nd.turnaroundCount = tp->turnaroundCount;
   nd.safeShare = computeSafeShare(g, isTram ? nullptr : world, tp->ways, orig.bikeSafety);
   nd.actualLine = actualTrackLine;
   updated.days[static_cast<size_t>(clampedIdx)] = std::move(nd);
@@ -2702,7 +2816,7 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   dp.dayIndex = 0;
   dp.title = !req.home.name.empty() ? req.home.name : "Home";
   dp.ways = chosen->ways;
-  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, chosen->startWay, chosen->ways);
+  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, chosen->startWay, chosen->ways, isTram ? nullptr : req.extraPaths);
   // 3.0.7: Anchor polyline endpoints to exact off-road start/goal pins when they sit off the road centreline.
   if (dp.line.size() >= 4) {
     if (std::hypot(dp.line[0] - req.from.x, dp.line[1] - req.from.z) > 3.0) {
@@ -3061,7 +3175,7 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
   dp.dayIndex = std::max(0, req.activeDayIndex);
   dp.title = !req.goal.name.empty() ? req.goal.name : "Adapted Route";
   dp.ways = chosen.ways;
-  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, chosen.startWay, chosen.ways);
+  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, chosen.startWay, chosen.ways, isTram ? nullptr : req.extraPaths);
   if (dp.line.size() >= 4) {
     if (std::hypot(dp.line[0] - req.from.x, dp.line[1] - req.from.z) > 3.0) {
       dp.line.insert(dp.line.begin(), {req.from.x, req.from.z});
@@ -3370,6 +3484,7 @@ Json savedPlanToJson(const SavedPlan& p) {
     if (d.maxGradePct > 0.1) dj.set("maxGradePct", jsRound(d.maxGradePct * 10.0) * 0.1);
     if (d.batteryWh > 0.5) dj.set("batteryWh", jsRound(d.batteryWh));
     if (d.batteryPct > 0.1) dj.set("batteryPct", jsRound(d.batteryPct * 10.0) * 0.1);
+    if (d.turnaroundCount > 0) dj.set("turnaroundCount", d.turnaroundCount);
     dj.set("completed", d.completed);
     Json wArr = Json::makeArray();
     for (int w : d.ways) wArr.push(w);
@@ -3428,6 +3543,7 @@ std::optional<SavedPlan> savedPlanFromJson(const Json& j) {
       d.maxGradePct = jNum(dj, "maxGradePct", 0.0);
       d.batteryWh = jNum(dj, "batteryWh", 0.0);
       d.batteryPct = jNum(dj, "batteryPct", 0.0);
+      d.turnaroundCount = static_cast<int>(jNum(dj, "turnaroundCount", 0.0));
       d.completed = jBool(dj, "completed", false);
       if (dj.has("ways") && dj.at("ways").isArray()) {
         for (const Json& wj : dj.at("ways").array)

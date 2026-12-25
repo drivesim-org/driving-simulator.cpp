@@ -30,6 +30,15 @@
 
 namespace fs {
 
+/** 3.1.8: Explicit U-turn / cul-de-sac turnaround marker along a planned route. */
+struct TurnaroundPoint {
+  double x = 0;
+  double z = 0;
+  /** Unit inbound heading vector (dx, dz) pointing into the cul-de-sac tip before turning around. */
+  double dirX = 0;
+  double dirZ = -1;
+};
+
 struct TourPlan {
   /** the ways to drive along, one after the other, after the one the tour starts on */
   std::vector<int> ways;
@@ -55,6 +64,9 @@ struct TourPlan {
   int majorCrossings = 0;
   /** 3.0.3: metres repeated along explicitly marked safe connectors (bridges/underpasses) */
   double safeRepeatMetres = 0;
+  /** 3.1.8: count and world coordinates of U-turn turnarounds (e.g. dead-end / cul-de-sac visits) */
+  int turnaroundCount = 0;
+  std::vector<TurnaroundPoint> turnarounds;
 };
 
 struct TourOptions {
@@ -82,6 +94,8 @@ struct TourOptions {
   std::function<bool(int edge)> freeRepeat = nullptr;
   /** 3.0.3: optional speed override in m/s for ETA estimation (0 = use RouteGraph::secs) */
   double speedOverrideMs = 0;
+  /** 3.1.8: optionally allow entering dead-end streets / cul-de-sacs and turning around cleanly at their tip */
+  bool allowDeadEnds = false;
 };
 
 /** … and, planned a slice at a time: who is told how far it is, and how long a slice may take (ms; 30 unless said) */

@@ -52,6 +52,8 @@ enum RG : int {
   RG_ROUNDABOUT = 32,
   /** too narrow for two cars to pass each other */
   RG_NARROW = 64,
+  /** 3.1.8: rideable pedestrian / park / cycle footpath (excluded from motor vehicles, counted for bicycle/foot unique coverage) */
+  RG_BIKE_FOOTPATH = 128,
 };
 
 struct RouteGraph {

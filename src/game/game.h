@@ -81,6 +81,7 @@
 #include "world/partcache.h"  // 2.4 (lane p)
 #include "world/backbone.h"
 #include "world/lanes.h"
+#include "world/osmpaths.h"
 #include "world/regions.h"
 #include "world/routegraph.h"
 #include "world/tilefmt.h"
@@ -658,6 +659,23 @@ class Game {
   mutable uint64_t cachedKnownTracksRev_ = 0;
   mutable double cachedKnownAtMs_ = 0;
   void markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known) const;
+  /** 3.1.8: Bikeable OSM footpaths/pedestrian/cycleway network cache & augmented planner graph. */
+  struct OsmLifeGuard {
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    ~OsmLifeGuard() {
+      if (alive) *alive = false;
+    }
+  } osmLifeGuard_;
+  OsmPathNetwork osmBikePaths_;
+  std::optional<OsmAugmentedGraph> osmAugGraph_;
+  int osmAugBaseN_ = 0;
+  int osmAugPathsVer_ = 0;
+  bool osmPathsFetching_ = false;
+  std::string osmPathsLastKey_;
+  double osmPathsLastTryMs_ = -1e9;
+  std::pair<const RouteGraph*, const OsmAugmentedGraph*> activePlannerGraph(bool includeBikeFootpaths);
+  void requestOsmBikePathsForBox(double minX, double minZ, double maxX, double maxZ);
+  Task<void> ensureOsmBikePathsForBox(double minX, double minZ, double maxX, double maxZ);
   ZoneRoadStats analyzeZoneRoadsForMap(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport);
   ZoneCoverageOverlay zoneCoverageOverlayForMap(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport);
   std::optional<AvoidRoad> pickRoadAtForMap(double wx, double wz, bool entireStreet);

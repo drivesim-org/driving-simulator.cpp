@@ -33,6 +33,7 @@
 #include "platform/json.h"
 #include "world/far.h"
 #include "world/netfile.h"
+#include "world/osmpaths.h"
 #include "world/routegraph.h"
 #include "world/types.h"
 #include "world/world.h"
@@ -92,6 +93,8 @@ struct ZoneFilters {
   bool includeService = false;
   bool includeTracks = false;
   bool excludeAlreadyDriven = true;
+  /** 3.1.8: optionally allow entering dead-end streets / cul-de-sacs with clean tip turnarounds. */
+  bool includeDeadEnds = false;
 };
 
 /** Configurable cyclist safety scoring weights (0..10 scale). */
@@ -289,6 +292,8 @@ struct DayPlan {
   double maxGradePct = 0;
   double batteryWh = 0;
   double batteryPct = 0;
+  /** 3.1.8: count of cul-de-sac / U-turn turnarounds along this route. */
+  int turnaroundCount = 0;
   bool completed = false;
   /** Optional actual GPS / driven breadcrumb polyline for this day [x0, z0, ...]. */
   std::vector<double> actualLine;
@@ -341,6 +346,8 @@ struct MultiDayRequest {
   std::vector<AvoidSpot> avoidAreas;
   std::vector<AvoidRoad> avoidRoads;
   const FarGround* farGround = nullptr;
+  /** 3.1.8: optional OSM bikeable footpath geometry when `g` is an OsmAugmentedGraph. */
+  const OsmAugmentedGraph* extraPaths = nullptr;
   /** Strategy: "balanced" | "strict" | "explore" | "scenic" */
   std::string strategy = "strict";
   /** Optional pre-covered edge mask (from past tours / GPS tracks). */
@@ -475,6 +482,9 @@ std::vector<RouteStreetItem> extractLineStreets(
     const FarGround* farGround,
     const std::vector<AvoidRoad>& avoidRoads);
 
+/** 3.1.8: Extract U-turn / cul-de-sac turnaround points (>= 155 deg reversal) from any world polyline `[x0, z0, ...]`. */
+std::vector<TurnaroundPoint> extractRouteTurnarounds(const std::vector<double>& line);
+
 /**
  * Partition all uncovered eligible streets in `req.zone` into a minimal-overlap multi-day campaign
  * starting from `req.start`, respecting `req.transport`, `req.filters`, and `req.bikeSafety`.
@@ -519,6 +529,8 @@ struct HomeRouteRequest {
   std::vector<AvoidSpot> avoidAreas;
   std::vector<AvoidRoad> avoidRoads;
   const FarGround* farGround = nullptr;
+  /** 3.1.8: optional OSM bikeable footpath geometry when `g` is an OsmAugmentedGraph. */
+  const OsmAugmentedGraph* extraPaths = nullptr;
   /** Pre-covered edge mask (past tours / GPS history). */
   std::vector<uint8_t> knownEdges;
   /** Current session GPS breadcrumb [x0, z0, ...] so the return avoids retracing the outbound path. */
@@ -569,6 +581,8 @@ struct PaceAdjustRequest {
   /** True when user explicitly asked to replan with hillMode (e.g. "more hills" mid-navigation). */
   bool honorHillMode = false;
   const FarGround* farGround = nullptr;
+  /** 3.1.8: optional OSM bikeable footpath geometry when `g` is an OsmAugmentedGraph. */
+  const OsmAugmentedGraph* extraPaths = nullptr;
   std::vector<uint8_t> knownEdges;
   std::vector<double> actualTrackLine;
   /** Optional active multi-day plan + day index so skipped streets are shifted to future days. */

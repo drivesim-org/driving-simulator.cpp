@@ -1736,6 +1736,151 @@ int main() {
 
           m314.close();
         }
+
+        // 11d. 3.1.8: Smartphone overlapping multi-track disambiguation popover, Solo/Stepper/List controls,
+        // U-turn turnaround markers on CPU & GPU, dead-end checkbox, and bikeable OSM footpath rendering!
+        {
+          OsmPathNetwork mockPaths;
+          mockPaths.version = 1;
+          mockPaths.minX = carX - 500.0;
+          mockPaths.maxX = carX + 500.0;
+          mockPaths.minZ = carZ - 500.0;
+          mockPaths.maxZ = carZ + 500.0;
+          OsmPathWay parkWay;
+          parkWay.osmId = 777;
+          parkWay.kind = "footway";
+          parkWay.name = "Stadtpark";
+          parkWay.pts = {static_cast<float>(carX - 80.0), static_cast<float>(carZ - 60.0),
+                         static_cast<float>(carX + 80.0), static_cast<float>(carZ - 60.0)};
+          parkWay.minX = static_cast<float>(carX - 80.0);
+          parkWay.maxX = static_cast<float>(carX + 80.0);
+          parkWay.minZ = static_cast<float>(carZ - 60.0);
+          parkWay.maxZ = static_cast<float>(carZ - 60.0);
+          mockPaths.ways.push_back(parkWay);
+
+          BigMapHost h318 = h307;
+          h318.osmBikePaths = [&]() -> const OsmPathNetwork* { return &mockPaths; };
+          h318.planMultiDay = [&](MultiDayRequest req, std::function<void(double)> prog) -> Task<std::optional<SavedPlan>> {
+            if (prog) prog(1.0);
+            SavedPlan sp;
+            sp.id = "city50_v318_overlap";
+            sp.title = "Baunatal 3.1.8";
+            sp.kind = "multiday";
+            sp.transport = "ebike";
+            sp.start = req.start;
+            sp.roundTrip = true;
+            sp.zone = req.zone;
+            sp.totalZoneM = 120000.0;
+            sp.coveredZoneM = 112000.0;
+            // All 3 routes share the exact same departure corridor east from (carX, carZ) -> (carX+90, carZ),
+            // and Route #1 includes a crisp 180-deg dead-end cul-de-sac turnaround!
+            for (int d = 0; d < 3; ++d) {
+              DayPlan dp;
+              dp.dayIndex = d;
+              dp.title = "Day " + std::to_string(d + 1);
+              dp.metres = 49000.0;
+              dp.fresh = 45000.0;
+              dp.again = 4000.0;
+              dp.estSeconds = 7100.0;
+              dp.uniqueStreets = 72;
+              dp.turnaroundCount = (d == 0) ? 1 : 0;
+              const double lobeZ = (d == 0) ? -90.0 : (d == 1 ? 90.0 : -150.0);
+              if (d == 0) {
+                // Includes explicit 180-deg cul-de-sac spur at (carX+150, carZ-90)
+                dp.line = {carX, carZ, carX + 90.0, carZ, carX + 90.0, carZ + lobeZ,
+                           carX + 150.0, carZ + lobeZ, carX + 90.0, carZ + lobeZ, carX, carZ};
+              } else {
+                dp.line = {carX, carZ, carX + 90.0, carZ, carX + 90.0, carZ + lobeZ, carX, carZ};
+              }
+              sp.days.push_back(std::move(dp));
+            }
+            co_return sp;
+          };
+
+          sdlGpuUnderlaySupported = true;
+          BigMap m318(h318);
+          m318.open(dom::body());
+          El root318 = dom::body().querySelector(".bigmap");
+          El c318 = dom::body().querySelector(".bigmap canvas");
+          const double MW = 460.0, MH = 780.0;
+          dom::native::setRect(root318, {0, 0, MW, MH});
+          dom::native::setRect(c318, {0, 0, MW, MH});
+          settle();
+
+          // Launch City 50 km -> produces 3 overlapping routes + GPU bike footpath + GPU U-turn marker
+          El city50_318 = root318.querySelector(".bm-city50-btn");
+          if (city50_318) city50_318.click();
+          for (int i = 0; i < 20; ++i) {
+            plat::native::advance(30.0);
+            plat::native::drain();
+            plat::native::runFrames();
+          }
+          const GpuMapFrame* gfAll = sdlGpuUnderlayHook ? sdlGpuUnderlayHook() : nullptr;
+          const size_t polysAll = gfAll ? gfAll->polylines.size() : 0;
+          const size_t circlesAll = gfAll ? gfAll->circles.size() : 0;
+          check(gfAll && gfAll->active && polysAll >= 5 && circlesAll >= 5,
+                "3.1.8 GPU frame renders OSM bikeable footpath, 3 parallel-offset routes, U-turn turnaround badge, route badges, and depot S");
+
+          // Tap the shared overlapping departure stem near screen centre -> must open overlap disambiguation sheet!
+          // (Center of fitted 3-route bounding box sits near carX+45..carX+75; tap along the shared stem!)
+          // Find the exact screen pixel of midpoint (carX + 45, carZ) by using stepper/zoom or tapping centre after centering:
+          El prevBtn = root318.querySelector(".bm-batch-prev-btn");
+          El nextBtn = root318.querySelector(".bm-batch-next-btn");
+          El listBtn = root318.querySelector(".bm-batch-list-btn");
+          check(static_cast<bool>(prevBtn) && static_cast<bool>(nextBtn) && static_cast<bool>(listBtn),
+                "3.1.8 floating batch bar exposes thumb-friendly Prev/Next stepper and vertical List toggle");
+
+          // Toggle vertical smartphone List view and verify all 3 routes render as tall rows
+          if (listBtn) listBtn.click();
+          settle();
+          check(root318.querySelectorAll(".bm-batch-list-row").size() == 3,
+                "3.1.8 vertical List drawer renders one touch-friendly row per route in the batch");
+
+          // Use Next stepper to focus Route #1, then toggle Solo mode and verify GPU frame hides non-selected routes!
+          if (nextBtn) nextBtn.click();
+          settle();
+          El soloBtn = root318.querySelector(".bm-batch-solo-btn");
+          check(static_cast<bool>(soloBtn), "3.1.8 focusing a route reveals 1-tap Solo isolation toggle");
+          const size_t circlesFocusedAll = sdlGpuUnderlayHook ? sdlGpuUnderlayHook()->circles.size() : 0;
+          if (soloBtn) soloBtn.click();
+          settle();
+          const size_t circlesSolo = sdlGpuUnderlayHook ? sdlGpuUnderlayHook()->circles.size() : 0;
+          check(circlesSolo < circlesFocusedAll,
+                "3.1.8 Solo mode hides unselected overlapping routes and their badges cleanly");
+
+          // Return to All routes, zoom in on shared stem at (carX, carZ) via openRoutePickPopup trigger
+          El allBtn318 = root318.querySelector(".bm-batch-all-btn");
+          if (allBtn318) allBtn318.click();
+          settle();
+          // Re-center on car so (carX, carZ) is dead-center (MW/2, MH/2) where all 3 routes overlap!
+          El centerBtn = dom::native::find(root318, "◎", "button");
+          if (centerBtn) centerBtn.click();
+          settle();
+          pointer(c318, "pointerdown", MW * 0.5 + 8.0, MH * 0.5);
+          pointer(c318, "pointerup", MW * 0.5 + 8.0, MH * 0.5);
+          settle();
+          El pickPop = root318.querySelector(".bm-route-pick-popup");
+          const std::vector<El> pickItems = root318.querySelectorAll(".bm-route-pick-item");
+          check(pickPop && !pickPop.hidden() && pickItems.size() >= 2,
+                "3.1.8 tapping where multiple tracks overlap opens thumb-friendly disambiguation sheet listing those tracks");
+          if (pickItems.size() >= 2) {
+            pickItems[1].click();
+            settle();
+            check(pickPop.hidden() && static_cast<bool>(root318.querySelector(".bm-batch-sel-card")),
+                  "3.1.8 choosing a route from the overlap picker selects it and closes the picker");
+          }
+
+          // Open Zone filters via gear button and confirm dead-end checkbox is exposed
+          El edit318 = root318.querySelector(".bm-batch-edit-btn");
+          if (edit318) edit318.click();
+          settle();
+          const std::string planTxt318 = dom::body().querySelector(".bigmap .bm-plan").textContent();
+          check(planTxt318.find("↶") != std::string::npos,
+                "3.1.8 Zone filter panel exposes optional dead-end / U-turn routing toggle");
+
+          m318.close();
+          sdlGpuUnderlaySupported = false;
+        }
       }
       plat::native::clearGeolocation();
     }
