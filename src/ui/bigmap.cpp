@@ -3287,9 +3287,9 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
         if (++drawnWays > 900) break;
         GpuMapPolyline pl;
         pl.width = pw.bikeDesignated ? 2.4f : 1.9f;
-        pl.r = aerial ? 0.24f : (mapPrefs.style == "light" ? 0.05f : 0.17f);
-        pl.g = aerial ? 0.94f : (mapPrefs.style == "light" ? 0.58f : 0.84f);
-        pl.b = aerial ? 0.70f : (mapPrefs.style == "light" ? 0.38f : 0.60f);
+        pl.r = aerial ? 0.24f : (prefs.style == "light" ? 0.05f : 0.17f);
+        pl.g = aerial ? 0.94f : (prefs.style == "light" ? 0.58f : 0.84f);
+        pl.b = aerial ? 0.70f : (prefs.style == "light" ? 0.38f : 0.60f);
         pl.a = aerial ? 0.84f : 0.74f;
         pl.pts.reserve(pw.pts.size());
         for (size_t i = 0; i + 1 < pw.pts.size(); i += 2) {
@@ -4058,7 +4058,7 @@ void BigMap::draw() {
         }
         g.stroke();
       }
-      g.strokeStyle(aerial ? "#3ef0b2" : (mapPrefs.style == "light" ? "#0d9460" : "#2bd498"));
+      g.strokeStyle(aerial ? "#3ef0b2" : (prefs.style == "light" ? "#0d9460" : "#2bd498"));
       g.lineWidth(std::max(2.1 / s, 1.8));
       g.globalAlpha(aerial ? 0.90 : 0.80);
       g.beginPath();
