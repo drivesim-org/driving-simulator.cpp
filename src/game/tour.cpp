@@ -733,7 +733,7 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
     while (!stack.empty()) {
       const size_t w = stack.back();
       stack.pop_back();
-      if (w != first && ctx.ok[w]) continue;
+      if (w != first && wayAllowed(w)) continue;
       if (g.len[w] > 0) ctx.ok[w] = 1;
       if (forward) {
         for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
