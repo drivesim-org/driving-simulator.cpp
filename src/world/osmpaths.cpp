@@ -620,7 +620,7 @@ OsmAugmentedGraph augmentRouteGraphWithOsmPaths(const RouteGraph& base, const Os
       }
       if (snap >= 0) {
         const BaseNode& bn = baseNodes[static_cast<size_t>(snap)];
-        const float ac = static_cast<float>(std::max(2.0, std::hypot(bn.x - pathNodes[ni].x, bn.z - pathNodes[ni].z)));
+        const float ac = std::max(2.0f, std::hypot(bn.x - pathNodes[ni].x, bn.z - pathNodes[ni].z));
         for (uint32_t roadOut : bn.outWays) {
           const auto [bx, bz] = wayDir(roadOut, false);
           int tk = classifyTurnAngle(ax, az, bx, bz);
