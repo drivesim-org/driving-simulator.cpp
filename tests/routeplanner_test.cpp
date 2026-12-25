@@ -17,6 +17,7 @@
 #include "game/gpx.h"
 #include "game/routeplanner.h"
 #include "platform/native/native.h"
+#include "platform/perflog.h"
 #include "platform/plat.h"
 #include "tests/town.h"
 #include "world/lanes.h"
@@ -694,6 +695,119 @@ int main() {
       check(covPct >= 80.0, "3.1.4 split routes together cover >= 80% of all city streets (got " + std::to_string(covPct) + "%)");
       check(uniqPct >= 55.0, "3.1.4 split routes maintain high cumulative uniqueness with low overlap (got " + std::to_string(uniqPct) + "%)");
     }
+  }
+
+  std::printf("  9. Home-start regression: dead-end cul-de-sac, isolated courtyard driveway, high-risk return & anonymous perf log\n");
+  {
+    // 9a: Home located at the tip of a dead-end cul-de-sac street (Sackgasse)
+    TownOptions deOpt;
+    deOpt.cols = 5;
+    deOpt.rows = 5;
+    deOpt.block = 150.0;
+    deOpt.pavement = 2.0;
+    deOpt.deadEnd = 110.0;  // Dead-end extends east from (4*150, 0) = (600, 0) to (710, 0)
+    Town deTown = makeTown(deOpt);
+    RouteGraph deG = routeGraphOf(*deTown.lanes, true);
+
+    MultiDayRequest deReq;
+    deReq.title = "DeadEnd City 50";
+    deReq.transport = "ebike";
+    deReq.zone.kind = "box";
+    deReq.zone.name = "DeadEndTown";
+    deReq.zone.minX = -40.0;
+    deReq.zone.maxX = 760.0;
+    deReq.zone.minZ = -40.0;
+    deReq.zone.maxZ = 640.0;
+    deReq.filters = defaultFiltersForTransport("ebike");
+    deReq.bikeSafety.enabled = true;
+    // Depart from the very end of the cul-de-sac (705, 0)
+    deReq.start.x = 705.0;
+    deReq.start.z = 0.0;
+    deReq.roundTrip = true;
+    deReq.splitMode = "kmPerDay";
+    deReq.splitByKm = true;
+    deReq.targetKmPerDay = 3.0;
+    deReq.strategy = "strict";
+    deReq.budgetPerDayMs = 180.0;
+
+    const std::optional<SavedPlan> dePlan = plat::native::wait(planMultiDayZone(deG, deTown.world.get(), nullptr, nullptr, deReq));
+    check(dePlan.has_value() && !dePlan->days.empty(),
+          "planMultiDayZone roundTrip succeeds from a home on a dead-end cul-de-sac (wayOut -> wayIn)");
+
+    // 9b: Home sitting right next to an isolated courtyard/parking segment disconnected from the main street graph
+    RouteGraph isoG = deG;
+    const int isoEdge = isoG.n >> 1;
+    isoG.n += 2;
+    // Place an isolated 20 m driveway right at (705, 2) — closer to home (705, 3) than the real road at (705, 0)
+    for (int d = 0; d < 2; ++d) {
+      isoG.len.push_back(20.0f);
+      isoG.secs.push_back(4.0f);
+      isoG.kind.push_back(RG_URBAN);
+      isoG.cls.push_back(RESIDENTIAL);
+      isoG.x0.push_back(d == 0 ? 695.0f : 715.0f);
+      isoG.z0.push_back(2.5f);
+      isoG.x1.push_back(d == 0 ? 715.0f : 695.0f);
+      isoG.z1.push_back(2.5f);
+      isoG.first.push_back(isoG.first.back());
+      isoG.firstIn.push_back(isoG.firstIn.back());
+    }
+    if (!isoG.no.empty()) {
+      isoG.no.push_back(0);
+      isoG.no.push_back(0);
+    }
+    (void)isoEdge;
+    MultiDayRequest isoReq = deReq;
+    isoReq.start.x = 705.0;
+    isoReq.start.z = 2.6;  // 0.1 m from isolated courtyard, 2.6 m from real cul-de-sac road
+    const std::optional<SavedPlan> isoPlan = plat::native::wait(planMultiDayZone(isoG, nullptr, nullptr, nullptr, isoReq));
+    check(isoPlan.has_value() && !isoPlan->days.empty(),
+          "planMultiDayZone skips isolated courtyard driveway next to home and snaps to nearest connected street");
+
+    HomeRouteRequest isoHomeReq;
+    isoHomeReq.from = SpawnJson{"Away", 150.0, 450.0, 0.0, "street"};
+    isoHomeReq.home = SpawnJson{"Home", 705.0, 2.6, 0.0, "street"};
+    isoHomeReq.transport = "ebike";
+    isoHomeReq.filters = defaultFiltersForTransport("ebike");
+    const auto isoHomeRes = plat::native::wait(planRouteHome(isoG, nullptr, nullptr, nullptr, isoHomeReq));
+    check(isoHomeRes.has_value() && !isoHomeRes->route.ways.empty(),
+          "planRouteHome skips isolated courtyard segment at home and routes cleanly to nearest connected street");
+
+    // 9c: High-risk return leg near home must strictly converge to goal (never loop for 100k iterations and return nullopt)
+    TourOptions riskyOpt;
+    riskyOpt.budgetMs = 60.0;
+    riskyOpt.seed = 7.0;
+    riskyOpt.wayRisk = [](int) -> double { return 320.0; };
+    riskyOpt.turnRisk = [](int, int, int) -> double { return 210.0; };
+    const int rStart = findNearestAllowedWay(syn.g, 120.0, 120.0, nullptr);
+    const std::optional<TourPlan> riskyPlan = planTour(syn.g, rStart, rStart, 900.0, riskyOpt);
+    check(riskyPlan.has_value() && !riskyPlan->ways.empty() && riskyPlan->ways.back() == rStart,
+          "planTour return leg converges cleanly to goal even under heavy arterial/turn risk penalties");
+
+    // 9d: Optional anonymous PerfLog (off by default; records timings when enabled; never leaks device/location info)
+    perfLog().clear();
+    perfLog().setEnabled(false);
+    perfLog().recordFrame(FramePerfSample{"map", 50.0, 40.0, 0.0, 0.0, true});
+    check(!perfLog().hasData(), "PerfLog records nothing while disabled (opt-in off by default)");
+    perfLog().setConfig("3.1.6", "medium", true, true, true);
+    perfLog().setEnabled(true);
+    MapDrawPerfSample msmp;
+    msmp.mode = MapDrawMode::GpuFast;
+    msmp.totalMs = 1.4;
+    msmp.aerialMs = 0.5;
+    msmp.overlayFgMs = 0.6;
+    msmp.quads = 12;
+    msmp.polylines = 6;
+    msmp.gesturing = true;
+    perfLog().recordMapDraw(msmp);
+    perfLog().recordFrame(FramePerfSample{"map-2.5d", 42.0, 18.5, 0.0, 0.0, true});
+    perfLog().recordRouteEvent("city50", true, 125.0, 3, 148.5, 84);
+    const std::string md = perfLog().formatForIssue();
+    check(perfLog().hasData() && md.find("NO device, OS, GPU") != std::string::npos &&
+              md.find("map-2.5d") != std::string::npos && md.find("gpu_fast") != std::string::npos &&
+              md.find("kind=city50 ok=1") != std::string::npos,
+          "PerfLog formats compact anonymous GitHub Issue diagnostics with map GPU/DOM/route breakdown");
+    perfLog().clear();
+    perfLog().setEnabled(false);
   }
 
   if (failures) {

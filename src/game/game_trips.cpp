@@ -355,26 +355,60 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
     startYaw = menuPreview ? menuPreview->yaw : 0;
     from = laneAt(startX, startZ, startYaw);
   }
-  int start = -1;
+  auto pushUniqueWay = [&](std::vector<int>& dst, int w) {
+    if (w < 0 || static_cast<size_t>(w) >= g.len.size() || g.len[static_cast<size_t>(w)] <= 0) return;
+    if (std::find(dst.begin(), dst.end(), w) == dst.end()) dst.push_back(w);
+  };
+  auto nearestWaysInGraph = [&](double qx, double qz, double maxRadiusM, size_t maxCount) -> std::vector<int> {
+    std::vector<std::pair<double, int>> cands;
+    const size_t nEdges = g.len.size() >> 1;
+    const double maxR2 = maxRadiusM * maxRadiusM;
+    for (size_t e = 0; e < nEdges; ++e) {
+      int w = -1;
+      if (g.len[e * 2] > 0) w = static_cast<int>(e * 2);
+      else if (g.len[e * 2 + 1] > 0) w = static_cast<int>(e * 2 + 1);
+      if (w < 0) continue;
+      const double x0 = static_cast<double>(g.x0[static_cast<size_t>(w)]);
+      const double z0 = static_cast<double>(g.z0[static_cast<size_t>(w)]);
+      const double dx = static_cast<double>(g.x1[static_cast<size_t>(w)]) - x0;
+      const double dz = static_cast<double>(g.z1[static_cast<size_t>(w)]) - z0;
+      const double l2 = dx * dx + dz * dz;
+      const double t = l2 > 1e-9 ? std::clamp(((qx - x0) * dx + (qz - z0) * dz) / l2, 0.0, 1.0) : 0.0;
+      const double rx = qx - (x0 + t * dx);
+      const double rz = qz - (z0 + t * dz);
+      const double d2 = rx * rx + rz * rz;
+      if (d2 <= maxR2) cands.emplace_back(d2, w);
+    }
+    if (cands.size() > maxCount) {
+      std::partial_sort(cands.begin(), cands.begin() + static_cast<ptrdiff_t>(maxCount), cands.end(),
+                        [](const auto& a, const auto& b) { return a.first < b.first; });
+      cands.resize(maxCount);
+    } else {
+      std::sort(cands.begin(), cands.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    }
+    std::vector<int> out;
+    for (const auto& [d2, w] : cands) out.push_back(w);
+    return out;
+  };
+
+  std::vector<int> startCands;
   if (from && static_cast<size_t>(wayOf(*from)) < g.len.size() && g.len[static_cast<size_t>(wayOf(*from))] > 0) {
-    start = wayOf(*from);
-  } else {
-    // When planning from Main Menu or slightly off-lane (car park), snap directly to the nearest drivable road way in g.
-    const std::vector<int> nearEdges = edgesNear(startX, startZ, 8);
-    for (const int e : nearEdges) {
-      const int base = e * 2;
-      if (base >= 0 && static_cast<size_t>(base + 1) < g.len.size()) {
-        if (g.len[static_cast<size_t>(base)] > 0) {
-          start = base;
-          break;
-        }
-        if (g.len[static_cast<size_t>(base + 1)] > 0) {
-          start = base + 1;
-          break;
-        }
-      }
+    pushUniqueWay(startCands, wayOf(*from));
+    pushUniqueWay(startCands, wayOf(*from) ^ 1);
+  }
+  const std::vector<int> nearEdges = edgesNear(startX, startZ, 8);
+  for (const int e : nearEdges) {
+    pushUniqueWay(startCands, e * 2);
+    pushUniqueWay(startCands, e * 2 + 1);
+  }
+  if (startCands.empty()) {
+    // Fallback when home/departure pin is > 150 m from the nearest road in netIndex (e.g. rural house / large lot).
+    for (int w : nearestWaysInGraph(startX, startZ, 1500.0, 6)) {
+      pushUniqueWay(startCands, w);
+      pushUniqueWay(startCands, w ^ 1);
     }
   }
+  int start = startCands.empty() ? -1 : startCands[0];
   if (start < 0) {
     lastRouteFail = RouteFailReason::OffRoad;
     co_return std::nullopt;
@@ -385,6 +419,9 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   std::vector<int> ends;
   if (end) {
     endEdges = edgesNear(end->x, end->z, 8);
+    if (endEdges.empty()) {
+      for (int w : nearestWaysInGraph(end->x, end->z, 1500.0, 4)) endEdges.push_back(w >> 1);
+    }
     if (endEdges.empty()) {
       lastRouteFail = RouteFailReason::DestNoRoad;
       co_return std::nullopt;
@@ -522,6 +559,29 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
       turned.estSeconds = back->estSeconds + startSec;
       plan = std::move(turned);
       break;
+    }
+  }
+  if (!plan || plan->ways.empty()) {
+    // Fallback for multi-segment dead-ends, cul-de-sacs, or isolated home driveways: try the opposite departure
+    // direction and up to 6 nearest connected street candidates around the departure spot.
+    const size_t maxTry = std::min<size_t>(startCands.size(), 8);
+    for (size_t ci = 1; ci < maxTry && (!plan || plan->ways.empty()); ++ci) {
+      const int candS = startCands[ci];
+      std::vector<int> candGoals;
+      if (end) {
+        candGoals = ends;
+      } else {
+        pushUniqueWay(candGoals, candS);
+        pushUniqueWay(candGoals, candS ^ 1);
+      }
+      for (const int goal : candGoals) {
+        std::optional<TourPlan> alt = co_await planTourInSlices(g, candS, goal, metres, opt);
+        if (alt && !alt->ways.empty()) {
+          start = candS;
+          plan = std::move(alt);
+          break;
+        }
+      }
     }
   }
   if (!plan || plan->ways.empty()) {

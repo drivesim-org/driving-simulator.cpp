@@ -371,6 +371,8 @@ struct Settings : InputSettings {
   bool keyHints = true;
   /** show how many pictures a second are drawn (FPS) in a corner of the screen */
   bool showFps = false;
+  /** 3.1.6: optional anonymous performance diagnostics log (off by default; numeric timings/counters only, no device/OS/GPS/location data) */
+  bool perfLog = false;
   /**
    * a button for full screen: beside the ⋯ button on a touch screen (the top bar has one for the
    * mouse).  Off: only the one inside the ⋯ sheet (issue #4 item 3).

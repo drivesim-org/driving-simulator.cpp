@@ -22,6 +22,7 @@
 #include "game/weather.h"
 #include "input/camzoom.h"
 #include "platform/intl.h"
+#include "platform/perflog.h"
 #include "platform/plat.h"
 #include "ui/closex.h"
 #include "ui/hud.h"
@@ -487,6 +488,52 @@ void Hud::showSettings(std::function<void()> back) {
   }
   check(t("keyHints"), s.keyHints, [sp](bool v) { sp->keyHints = v; });
   check(t("showFps"), s.showFps, [sp](bool v) { sp->showFps = v; });
+  // 3.1.6: Optional anonymous performance diagnostics log for GitHub issue bug reports (off by default, no device/OS/GPS/address data)
+  {
+    El perfBox = el("div", "perf-log-box");
+    El perfStatus = el("p", "note", perfLog().hasData() ? perfLog().summaryLine() : t("perfLog.empty"));
+    El perfBtns = el("div", "buttons");
+    El copyBtn = el("button", "btn ghost", t("perfLog.copy"));
+    copyBtn.type("button");
+    copyBtn.onclick([this, perfStatus] {
+      if (!perfLog().hasData()) {
+        perfStatus.textContent(t("perfLog.empty"));
+        return;
+      }
+      plat::copyText(perfLog().formatForIssue());
+      perfStatus.textContent(t("perfLog.copied") + " (" + perfLog().summaryLine() + ")");
+    });
+    El expBtn = el("button", "btn ghost", t("perfLog.export"));
+    expBtn.type("button");
+    expBtn.onclick([this, perfStatus] {
+      if (!perfLog().hasData()) {
+        perfStatus.textContent(t("perfLog.empty"));
+        return;
+      }
+      const std::string report = perfLog().formatForIssue();
+      const Bytes bytes(report.begin(), report.end());
+      const bool ok = plat::canShareFiles()
+                          ? plat::shareFile("drivesim-perf-log.md", "text/markdown", bytes)
+                          : plat::saveFile("drivesim-perf-log.md", "text/markdown", bytes);
+      if (ok) perfStatus.textContent(t("perfLog.exported") + " (" + perfLog().summaryLine() + ")");
+    });
+    El clrBtn = el("button", "btn ghost", t("perfLog.clear"));
+    clrBtn.type("button");
+    clrBtn.onclick([this, perfStatus] {
+      perfLog().clear();
+      perfStatus.textContent(t("perfLog.empty"));
+    });
+    perfBtns.append(copyBtn, expBtn, clrBtn);
+    perfBox.append(perfStatus, perfBtns);
+    perfBox.hidden(!s.perfLog && !perfLog().hasData());
+    check(t("perfLog.enable"), s.perfLog, [sp, perfBox, perfStatus, this](bool v) {
+      sp->perfLog = v;
+      perfLog().setEnabled(v);
+      perfBox.hidden(!v && !perfLog().hasData());
+      perfStatus.textContent(perfLog().hasData() ? perfLog().summaryLine() : t("perfLog.empty"));
+    });
+    target.append(el("p", "note", t("perfLog.note")), perfBox);
+  }
   // (issue #4 item 1: a HID joystick through WebHID – shown only where the host supports WebHID)
   if (plat::hidAvailable()) {
     El b = el("button", "btn ghost", t("hidConnect"));

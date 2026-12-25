@@ -175,25 +175,63 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
   return f.includeResidential;
 }
 
-/** Find nearest allowed start way in `g` to world position `(x, z)`. */
-int findNearestAllowedWay(const RouteGraph& g, double x, double z, const std::function<bool(int)>& allowed) {
-  int bestWay = -1;
-  double bestD2 = std::numeric_limits<double>::infinity();
-  for (int w = 0; w < g.n; w++) {
-    const size_t wu = static_cast<size_t>(w);
-    if (g.len[wu] <= 0) continue;
-    if (allowed && !allowed(w)) continue;
-    const double mx = (static_cast<double>(g.x0[wu]) + static_cast<double>(g.x1[wu])) * 0.5;
-    const double mz = (static_cast<double>(g.z0[wu]) + static_cast<double>(g.z1[wu])) * 0.5;
-    const double dx = mx - x;
-    const double dz = mz - z;
-    const double d2 = dx * dx + dz * dz;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      bestWay = w;
-    }
+double pointToSegDist2(double px, double pz, double x0, double z0, double x1, double z1) {
+  const double dx = x1 - x0;
+  const double dz = z1 - z0;
+  const double l2 = dx * dx + dz * dz;
+  if (l2 <= 1e-9) {
+    const double rx = px - x0;
+    const double rz = pz - z0;
+    return rx * rx + rz * rz;
   }
-  return bestWay;
+  const double t = std::clamp(((px - x0) * dx + (pz - z0) * dz) / l2, 0.0, 1.0);
+  const double qx = x0 + t * dx;
+  const double qz = z0 + t * dz;
+  const double rx = px - qx;
+  const double rz = pz - qz;
+  return rx * rx + rz * rz;
+}
+
+/** Find up to `maxEdges` distinct nearest allowed road edges (one allowed way per edge), sorted by exact segment distance. */
+std::vector<int> findNearestCandidateWays(
+    const RouteGraph& g, double x, double z, const std::function<bool(int)>& allowed, size_t maxEdges = 16) {
+  std::vector<std::pair<double, int>> cands;
+  const size_t numEdges = static_cast<size_t>(std::max(0, g.n)) >> 1;
+  cands.reserve(std::min<size_t>(numEdges, 256));
+  for (size_t e = 0; e < numEdges; ++e) {
+    int chosenW = -1;
+    for (int d = 0; d < 2; ++d) {
+      const int w = static_cast<int>(e * 2 + static_cast<size_t>(d));
+      if (w >= g.n || g.len[static_cast<size_t>(w)] <= 0) continue;
+      if (allowed && !allowed(w)) continue;
+      chosenW = w;
+      break;
+    }
+    if (chosenW < 0) continue;
+    const size_t wu = static_cast<size_t>(chosenW);
+    const double d2 = pointToSegDist2(
+        x, z,
+        static_cast<double>(g.x0[wu]), static_cast<double>(g.z0[wu]),
+        static_cast<double>(g.x1[wu]), static_cast<double>(g.z1[wu]));
+    cands.emplace_back(d2, chosenW);
+  }
+  if (cands.size() > maxEdges) {
+    std::partial_sort(cands.begin(), cands.begin() + static_cast<ptrdiff_t>(maxEdges), cands.end(),
+                      [](const auto& a, const auto& b) { return a.first < b.first; });
+    cands.resize(maxEdges);
+  } else {
+    std::sort(cands.begin(), cands.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  }
+  std::vector<int> out;
+  out.reserve(cands.size());
+  for (const auto& [d2, w] : cands) out.push_back(w);
+  return out;
+}
+
+/** Find nearest allowed start way in `g` to world position `(x, z)` using exact point-to-segment distance. */
+int findNearestAllowedWay(const RouteGraph& g, double x, double z, const std::function<bool(int)>& allowed) {
+  const std::vector<int> cands = findNearestCandidateWays(g, x, z, allowed, 1);
+  return cands.empty() ? -1 : cands[0];
 }
 
 /** Reconstruct flat [x0, z0, x1, z1, ...] world polyline along `ways` starting from `startWay`. */
@@ -1826,7 +1864,9 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   }
   numDays = std::min(numDays, static_cast<int>(zoneEdges.size()));
 
-  // Locate start way near departure point.
+  // Locate start way near departure point, preferring a road that is genuinely connected to/from the zone
+  // (skips isolated parking aisles/courtyards right next to a house and supports dead-end / cul-de-sac streets
+  // where `wayOut` leaves toward the city and `wayIn = wayOut ^ 1` returns home).
   const auto basicAllow = [&](int w) -> bool {
     const size_t wu = static_cast<size_t>(w);
     if (wu >= g.len.size() || g.len[wu] <= 0) return false;
@@ -1834,20 +1874,106 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     return (g.kind[wu] & RG_NO_ENTRY) == 0 &&
            (req.transport == "car" || req.transport == "motorcycle" || req.transport == "bus" || g.cls[wu] > TRUNK_LINK);
   };
-  const int startWay = findNearestAllowedWay(g, req.start.x, req.start.z, basicAllow);
-  if (startWay < 0) co_return std::nullopt;
+  const size_t numWays = static_cast<size_t>(std::max(0, g.n));
+  std::vector<uint8_t> canReachZone(numWays, 0);
+  std::vector<uint8_t> reachedFromZone(numWays, 0);
+  {
+    std::vector<int> q;
+    q.reserve(zoneEdges.size() * 2);
+    for (size_t e : zoneEdges) {
+      for (size_t d = 0; d < 2; ++d) {
+        const size_t w = e * 2 + d;
+        if (w < numWays && g.len[w] > 0 && basicAllow(static_cast<int>(w))) {
+          canReachZone[w] = 1;
+          q.push_back(static_cast<int>(w));
+        }
+      }
+    }
+    for (size_t qi = 0; qi < q.size(); ++qi) {
+      const size_t w = static_cast<size_t>(q[qi]);
+      for (uint32_t p = g.firstIn[w]; p < g.firstIn[w + 1]; ++p) {
+        if (g.turn[g.inTurn[p]] == TURN_UTURN) continue;
+        const size_t v = g.from[p];
+        if (v < numWays && !canReachZone[v] && g.len[v] > 0) {
+          canReachZone[v] = 1;
+          q.push_back(static_cast<int>(v));
+        }
+      }
+    }
+    q.clear();
+    for (size_t e : zoneEdges) {
+      for (size_t d = 0; d < 2; ++d) {
+        const size_t w = e * 2 + d;
+        if (w < numWays && g.len[w] > 0 && basicAllow(static_cast<int>(w))) {
+          reachedFromZone[w] = 1;
+          q.push_back(static_cast<int>(w));
+        }
+      }
+    }
+    for (size_t qi = 0; qi < q.size(); ++qi) {
+      const size_t w = static_cast<size_t>(q[qi]);
+      for (uint32_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+        if (g.turn[k] == TURN_UTURN) continue;
+        const size_t v = g.to[k];
+        if (v < numWays && !reachedFromZone[v] && g.len[v] > 0) {
+          reachedFromZone[v] = 1;
+          q.push_back(static_cast<int>(v));
+        }
+      }
+    }
+  }
+  auto edgeConnectsToZone = [&](int w) -> bool {
+    const int w0 = (w & ~1);
+    const int w1 = w0 + 1;
+    const bool outOk = (w0 >= 0 && static_cast<size_t>(w0) < numWays && g.len[static_cast<size_t>(w0)] > 0 && canReachZone[static_cast<size_t>(w0)]) ||
+                       (w1 >= 0 && static_cast<size_t>(w1) < numWays && g.len[static_cast<size_t>(w1)] > 0 && canReachZone[static_cast<size_t>(w1)]);
+    if (!outOk) return false;
+    if (!req.roundTrip) return true;
+    const bool inOk = (w0 >= 0 && static_cast<size_t>(w0) < numWays && g.len[static_cast<size_t>(w0)] > 0 && reachedFromZone[static_cast<size_t>(w0)]) ||
+                      (w1 >= 0 && static_cast<size_t>(w1) < numWays && g.len[static_cast<size_t>(w1)] > 0 && reachedFromZone[static_cast<size_t>(w1)]);
+    return inOk;
+  };
 
-  // Pick departure direction along the shared depot edge that best faces the active petal (both share exact same depot).
-  auto chooseDepotWay = [&](double targetCx, double targetCz) -> std::pair<int, int> {
-    const int altWay = startWay ^ 1;
-    const bool altOk = (altWay >= 0 && altWay < g.n && g.len[static_cast<size_t>(altWay)] > 0 && basicAllow(altWay));
-    if (!altOk) return {startWay, -1};
+  std::vector<int> rawCands = findNearestCandidateWays(g, req.start.x, req.start.z, basicAllow, 24);
+  if (rawCands.empty()) rawCands = findNearestCandidateWays(g, req.start.x, req.start.z, nullptr, 24);
+  std::vector<int> depotCandidates;
+  depotCandidates.reserve(8);
+  for (int w : rawCands) {
+    if (edgeConnectsToZone(w)) {
+      depotCandidates.push_back(w);
+      if (depotCandidates.size() >= 8) break;
+    }
+  }
+  if (depotCandidates.empty() && !rawCands.empty()) {
+    // Fallback if all 24 nearest were isolated: scan all eligible ways for the nearest zone-connected road.
+    const int connW = findNearestAllowedWay(g, req.start.x, req.start.z, [&](int w) {
+      return basicAllow(w) && edgeConnectsToZone(w);
+    });
+    if (connW >= 0) depotCandidates.push_back(connW);
+    for (int w : rawCands) {
+      if (std::find(depotCandidates.begin(), depotCandidates.end(), w) == depotCandidates.end()) depotCandidates.push_back(w);
+      if (depotCandidates.size() >= 6) break;
+    }
+  }
+  if (depotCandidates.empty()) co_return std::nullopt;
+  int startWay = depotCandidates[0];
+
+  // Pick departure direction along a depot edge that best faces the active petal (both share exact same depot).
+  auto chooseDepotWays = [&](int baseWay, double targetCx, double targetCz) -> std::pair<int, int> {
+    const int altWay = baseWay ^ 1;
+    const bool baseValid = (baseWay >= 0 && static_cast<size_t>(baseWay) < numWays && g.len[static_cast<size_t>(baseWay)] > 0);
+    const bool altValid = (altWay >= 0 && static_cast<size_t>(altWay) < numWays && g.len[static_cast<size_t>(altWay)] > 0);
+    if (!altValid) return {baseWay, -1};
+    if (!baseValid) return {altWay, -1};
+    const bool baseOut = canReachZone[static_cast<size_t>(baseWay)] != 0;
+    const bool altOut = canReachZone[static_cast<size_t>(altWay)] != 0;
+    if (baseOut != altOut) return baseOut ? std::pair<int, int>{baseWay, altWay} : std::pair<int, int>{altWay, baseWay};
     const double vx = targetCx - req.start.x;
     const double vz = targetCz - req.start.z;
-    const double d0 = (static_cast<double>(g.x1[static_cast<size_t>(startWay)]) - static_cast<double>(g.x0[static_cast<size_t>(startWay)])) * vx +
-                      (static_cast<double>(g.z1[static_cast<size_t>(startWay)]) - static_cast<double>(g.z0[static_cast<size_t>(startWay)])) * vz;
-    if (d0 >= 0.0) return {startWay, altWay};
-    return {altWay, startWay};
+    const double d0 = (static_cast<double>(g.x1[static_cast<size_t>(baseWay)]) - static_cast<double>(g.x0[static_cast<size_t>(baseWay)])) * vx +
+                      (static_cast<double>(g.z1[static_cast<size_t>(baseWay)]) - static_cast<double>(g.z0[static_cast<size_t>(baseWay)])) * vz;
+    if (d0 >= 0.0) return {baseWay, altWay};
+    return {altWay, baseWay};
   };
 
   // For fixed-day count campaigns (`days` / `totalHours` / non-roundTrip), pre-partition into balanced sectors.
@@ -2031,18 +2157,65 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       };
     }
 
-    const auto [primaryStart, fallbackStart] = req.roundTrip ? chooseDepotWay(secCx, secCz) : std::pair<int, int>{startWay, startWay ^ 1};
-    int goalWay = primaryStart;
+    int goalWayFixed = -1;
     if (!req.roundTrip) {
       const int nearSec = findNearestAllowedWay(g, secCx, secCz, sliceOpt.allow);
-      if (nearSec >= 0) goalWay = nearSec;
+      if (nearSec >= 0) goalWayFixed = nearSec;
     }
 
-    int usedStartWay = primaryStart;
-    std::optional<TourPlan> tp = co_await planTourInSlices(g, primaryStart, goalWay, targetM, sliceOpt);
-    if ((!tp || tp->ways.empty()) && fallbackStart >= 0 && fallbackStart < g.n && g.len[static_cast<size_t>(fallbackStart)] > 0) {
-      usedStartWay = fallbackStart;
-      tp = co_await planTourInSlices(g, fallbackStart, req.roundTrip ? fallbackStart : goalWay, targetM, sliceOpt);
+    int usedStartWay = startWay;
+    std::optional<TourPlan> tp;
+    const size_t candLimit = (d == 0) ? std::min<size_t>(depotCandidates.size(), 6) : 1;
+    for (size_t ci = 0; ci < candLimit && (!tp || tp->ways.empty()); ++ci) {
+      const int candBase = (ci == 0) ? startWay : depotCandidates[ci];
+      const auto [primaryStart, fallbackStart] =
+          req.roundTrip ? chooseDepotWays(candBase, secCx, secCz) : std::pair<int, int>{candBase, candBase ^ 1};
+
+      // Build ordered (start, goal) attempts:
+      // For round-trips, always try BOTH same-direction (through-street) AND opposite-direction (wayOut -> wayIn
+      // for dead-ends / cul-de-sacs / courtyards) so starting from a home on a dead-end street always works!
+      std::vector<std::pair<int, int>> attempts;
+      auto pushPair = [&](int sW, int gW) {
+        if (sW < 0 || static_cast<size_t>(sW) >= numWays || g.len[static_cast<size_t>(sW)] <= 0) return;
+        if (gW < 0 || static_cast<size_t>(gW) >= numWays || g.len[static_cast<size_t>(gW)] <= 0) return;
+        for (const auto& p : attempts) {
+          if (p.first == sW && p.second == gW) return;
+        }
+        attempts.emplace_back(sW, gW);
+      };
+      if (req.roundTrip) {
+        // First pass: pairs known to connect out-to-zone and in-from-zone
+        const std::array<std::pair<int, int>, 4> rtOrder = {{
+            {primaryStart, primaryStart},
+            {primaryStart, primaryStart ^ 1},
+            {fallbackStart, fallbackStart},
+            {fallbackStart, fallbackStart ^ 1},
+        }};
+        for (const auto& [sW, gW] : rtOrder) {
+          if (sW >= 0 && gW >= 0 && static_cast<size_t>(sW) < numWays && static_cast<size_t>(gW) < numWays &&
+              canReachZone[static_cast<size_t>(sW)] && reachedFromZone[static_cast<size_t>(gW)]) {
+            pushPair(sW, gW);
+          }
+        }
+        // Second pass: remaining valid pairs on this depot edge as fallback
+        for (const auto& [sW, gW] : rtOrder) pushPair(sW, gW);
+      } else {
+        const int gW = goalWayFixed >= 0 ? goalWayFixed : primaryStart;
+        pushPair(primaryStart, gW);
+        pushPair(primaryStart, gW ^ 1);
+        pushPair(fallbackStart, gW);
+        pushPair(fallbackStart, gW ^ 1);
+      }
+
+      for (const auto& [sW, gW] : attempts) {
+        usedStartWay = sW;
+        tp = co_await planTourInSlices(g, sW, gW, targetM, sliceOpt);
+        if (tp && !tp->ways.empty()) {
+          // Lock the proven working depot road for subsequent loops in this campaign so all loops share one exact hub!
+          if (d == 0 && candBase != startWay) startWay = candBase;
+          break;
+        }
+      }
     }
     if (!tp || tp->ways.empty()) {
       if (dynamicPetalBudget) break;
@@ -2216,24 +2389,46 @@ Task<std::optional<SavedPlan>> recalculatePlanFrom(
   TourOptions baseOpt = buildTransportTourOptions(
       g, isTram ? nullptr : world, orig.filters, orig.transport, orig.bikeSafety, "strict", &known, nullptr,
       pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh, pcfg.rideProfile, pcfg.hillMode, &pcfg.avoidAreas, nullptr, 1.0, &pcfg.avoidRoads);
-  const int startW = findNearestAllowedWay(g, fromSpot.x, fromSpot.z, baseOpt.allow);
-  if (startW < 0) co_return std::nullopt;
-  const int goalW = orig.roundTrip
-                        ? findNearestAllowedWay(g, orig.start.x, orig.start.z, baseOpt.allow)
-                        : (!curDay.ways.empty() ? curDay.ways.back() : startW);
-  if (goalW < 0) co_return std::nullopt;
+  std::vector<int> startCands = findNearestCandidateWays(g, fromSpot.x, fromSpot.z, baseOpt.allow, 6);
+  if (startCands.empty()) startCands = findNearestCandidateWays(g, fromSpot.x, fromSpot.z, nullptr, 6);
+  if (startCands.empty()) co_return std::nullopt;
+  std::vector<int> goalCands;
+  if (orig.roundTrip) {
+    goalCands = findNearestCandidateWays(g, orig.start.x, orig.start.z, baseOpt.allow, 6);
+    if (goalCands.empty()) goalCands = findNearestCandidateWays(g, orig.start.x, orig.start.z, nullptr, 6);
+  } else if (!curDay.ways.empty()) {
+    goalCands.push_back(curDay.ways.back());
+  } else {
+    goalCands = startCands;
+  }
+  if (goalCands.empty()) co_return std::nullopt;
 
   const double remainingM = std::max(800.0, curDay.metres * 0.8);
   TourSliceOptions sliceOpt;
   static_cast<TourOptions&>(sliceOpt) = std::move(baseOpt);
   sliceOpt.budgetMs = 300.0;
   sliceOpt.progress = progress;
-  std::optional<TourPlan> tp = co_await planTourInSlices(g, startW, goalW, remainingM, sliceOpt);
+  int usedStartW = startCands[0];
+  std::optional<TourPlan> tp;
+  for (size_t si = 0; si < std::min<size_t>(startCands.size(), 4) && (!tp || tp->ways.empty()); ++si) {
+    const int sBase = startCands[si];
+    const int gBase = goalCands[std::min(si, goalCands.size() - 1)];
+    for (int sW : {sBase, sBase ^ 1}) {
+      if (sW < 0 || sW >= g.n || g.len[static_cast<size_t>(sW)] <= 0) continue;
+      for (int gW : {gBase, gBase ^ 1}) {
+        if (gW < 0 || gW >= g.n || g.len[static_cast<size_t>(gW)] <= 0) continue;
+        usedStartW = sW;
+        tp = co_await planTourInSlices(g, sW, gW, remainingM, sliceOpt);
+        if (tp && !tp->ways.empty()) break;
+      }
+      if (tp && !tp->ways.empty()) break;
+    }
+  }
   if (!tp || tp->ways.empty()) co_return std::nullopt;
 
   DayPlan nd = curDay;
   nd.ways = tp->ways;
-  nd.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, startW, tp->ways);
+  nd.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, usedStartW, tp->ways);
   nd.metres = tp->metres;
   nd.fresh = tp->fresh;
   nd.again = tp->again;
@@ -2273,14 +2468,18 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
       g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict", &known, nullptr,
       req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, 1.0, &req.avoidRoads);
 
-  auto findBestWayNear = [&](double x, double z) -> int {
-    int w = findNearestAllowedWay(g, x, z, opt.allow);
-    if (w < 0) w = findNearestAllowedWay(g, x, z, nullptr);
-    return w;
+  auto findBestCandidatesNear = [&](double x, double z) -> std::vector<int> {
+    std::vector<int> cands = findNearestCandidateWays(g, x, z, opt.allow, 8);
+    std::vector<int> extra = findNearestCandidateWays(g, x, z, nullptr, 8);
+    for (int w : extra) {
+      if (std::find(cands.begin(), cands.end(), w) == cands.end()) cands.push_back(w);
+      if (cands.size() >= 10) break;
+    }
+    return cands;
   };
-  const int startW = findBestWayNear(req.from.x, req.from.z);
-  const int goalW = findBestWayNear(req.home.x, req.home.z);
-  if (startW < 0 || goalW < 0) co_return std::nullopt;
+  const std::vector<int> startCands = findBestCandidatesNear(req.from.x, req.from.z);
+  const std::vector<int> goalCands = findBestCandidatesNear(req.home.x, req.home.z);
+  if (startCands.empty() || goalCands.empty()) co_return std::nullopt;
 
   const double nomSpd = nominalSpeedMs(req.transport, req.ebikeSpeedKmh, req.customSpeedKmh);
   const double refSpeed = nomSpd > 0.0 ? nomSpd : 11.5;
@@ -2290,9 +2489,9 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
                                : std::string("balanced");
   const double safetyScale = std::clamp(req.homeCfg.safetyWeight, 0.0, 10.0) / 8.0;
   const double maxDetour = std::clamp(req.homeCfg.maxDetourFactor, 1.05, 2.0);
-  const int goalEdge = goalW >> 1;
 
   struct SolvedPath {
+    int startWay = -1;
     std::vector<int> ways;
     double metres = 0;
     double secs = 0;
@@ -2309,12 +2508,13 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
     return s > 0.0 ? s : (lv / 11.5);
   };
 
-  auto runDijkstra = [&](double uniqueW, bool strictAllow) -> std::optional<SolvedPath> {
+  auto runDijkstra = [&](double uniqueW, bool strictAllow, int sBase, int gBase) -> std::optional<SolvedPath> {
     constexpr double INF = std::numeric_limits<double>::infinity();
     std::vector<double> dist(numWays, INF);
     std::vector<int> prev(numWays, -1);
     using QItem = std::pair<double, int>;
     std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
+    const int goalEdge = gBase >> 1;
 
     auto wayCost = [&](int w) -> double {
       const size_t wu = static_cast<size_t>(w);
@@ -2352,15 +2552,23 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
       return std::max(0.1, base);
     };
 
-    dist[static_cast<size_t>(startW)] = 0.0;
-    pq.emplace(0.0, startW);
+    // Allow departing in either direction along the start street (critical on dead-ends / home driveways!).
+    if (sBase >= 0 && static_cast<size_t>(sBase) < numWays && g.len[static_cast<size_t>(sBase)] > 0) {
+      dist[static_cast<size_t>(sBase)] = 0.0;
+      pq.emplace(0.0, sBase);
+    }
+    const int sAlt = sBase ^ 1;
+    if (sAlt >= 0 && static_cast<size_t>(sAlt) < numWays && g.len[static_cast<size_t>(sAlt)] > 0) {
+      dist[static_cast<size_t>(sAlt)] = 15.0;
+      pq.emplace(15.0, sAlt);
+    }
     int reached = -1;
 
     while (!pq.empty()) {
       const auto [d, u] = pq.top();
       pq.pop();
       if (d > dist[static_cast<size_t>(u)] + 1e-9) continue;
-      if (u == goalW || (u >> 1) == goalEdge) {
+      if (u == gBase || (u >> 1) == goalEdge) {
         reached = u;
         break;
       }
@@ -2391,16 +2599,19 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
 
     if (reached < 0) return std::nullopt;
     std::vector<int> rev;
-    for (int cur = reached; cur >= 0 && cur != startW; cur = prev[static_cast<size_t>(cur)]) {
-      rev.push_back(cur);
+    int rootW = reached;
+    for (int cur = reached; cur >= 0; cur = prev[static_cast<size_t>(cur)]) {
+      rootW = cur;
+      if (prev[static_cast<size_t>(cur)] >= 0) rev.push_back(cur);
       if (rev.size() > numWays) return std::nullopt;
     }
     std::reverse(rev.begin(), rev.end());
 
     SolvedPath sp;
+    sp.startWay = rootW;
     sp.ways = std::move(rev);
     std::unordered_set<int> seenE;
-    int prevW = startW;
+    int prevW = rootW;
     for (int w : sp.ways) {
       const size_t wu = static_cast<size_t>(w);
       const double lv = static_cast<double>(g.len[wu]);
@@ -2433,12 +2644,32 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
     return sp;
   };
 
-  // 1. Reference direct/fastest safe route (without uniqueness penalty)
+  // 1. Reference direct/fastest safe route (without uniqueness penalty), trying nearby fallback roads if the closest segment is isolated.
   bool strict = true;
-  std::optional<SolvedPath> ref = runDijkstra(0.0, true);
+  int useS = startCands[0];
+  int useG = goalCands[0];
+  std::optional<SolvedPath> ref = runDijkstra(0.0, true, useS, useG);
   if (!ref) {
     strict = false;
-    ref = runDijkstra(0.0, false);
+    ref = runDijkstra(0.0, false, useS, useG);
+  }
+  if (!ref) {
+    for (size_t si = 0; si < std::min<size_t>(startCands.size(), 6) && !ref; ++si) {
+      for (size_t gi = 0; gi < std::min<size_t>(goalCands.size(), 6) && !ref; ++gi) {
+        if (si == 0 && gi == 0) continue;
+        if (auto rStrict = runDijkstra(0.0, true, startCands[si], goalCands[gi])) {
+          strict = true;
+          useS = startCands[si];
+          useG = goalCands[gi];
+          ref = std::move(rStrict);
+        } else if (auto rSoft = runDijkstra(0.0, false, startCands[si], goalCands[gi])) {
+          strict = false;
+          useS = startCands[si];
+          useG = goalCands[gi];
+          ref = std::move(rSoft);
+        }
+      }
+    }
   }
   if (!ref) co_return std::nullopt;
 
@@ -2452,10 +2683,10 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
       }
       return ref->metres > 1.0 && (cand.metres / ref->metres) > maxDetour + 0.02;
     };
-    if (auto cand = runDijkstra(wantUniqueW, strict)) {
+    if (auto cand = runDijkstra(wantUniqueW, strict, useS, useG)) {
       if (!exceedsDetour(*cand)) {
         chosen = std::move(cand);
-      } else if (auto soft = runDijkstra(wantUniqueW * 0.35, strict)) {
+      } else if (auto soft = runDijkstra(wantUniqueW * 0.35, strict, useS, useG)) {
         if (!exceedsDetour(*soft)) chosen = std::move(soft);
       }
     }
@@ -2471,7 +2702,7 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   dp.dayIndex = 0;
   dp.title = !req.home.name.empty() ? req.home.name : "Home";
   dp.ways = chosen->ways;
-  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, startW, chosen->ways);
+  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, chosen->startWay, chosen->ways);
   // 3.0.7: Anchor polyline endpoints to exact off-road start/goal pins when they sit off the road centreline.
   if (dp.line.size() >= 4) {
     if (std::hypot(dp.line[0] - req.from.x, dp.line[1] - req.from.z) > 3.0) {
@@ -2574,17 +2805,21 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
     }
   }
 
-  auto findBestWayNear = [&](double x, double z) -> int {
-    int w = findNearestAllowedWay(g, x, z, opt.allow);
-    if (w < 0) w = findNearestAllowedWay(g, x, z, nullptr);
-    return w;
+  auto findBestCandidatesNear = [&](double x, double z) -> std::vector<int> {
+    std::vector<int> cands = findNearestCandidateWays(g, x, z, opt.allow, 8);
+    std::vector<int> extra = findNearestCandidateWays(g, x, z, nullptr, 8);
+    for (int w : extra) {
+      if (std::find(cands.begin(), cands.end(), w) == cands.end()) cands.push_back(w);
+      if (cands.size() >= 10) break;
+    }
+    return cands;
   };
-  const int startW = findBestWayNear(req.from.x, req.from.z);
-  const int goalW = findBestWayNear(req.goal.x, req.goal.z);
-  if (startW < 0 || goalW < 0) co_return std::nullopt;
-  const int goalEdge = goalW >> 1;
+  const std::vector<int> startCands = findBestCandidatesNear(req.from.x, req.from.z);
+  const std::vector<int> goalCands = findBestCandidatesNear(req.goal.x, req.goal.z);
+  if (startCands.empty() || goalCands.empty()) co_return std::nullopt;
 
   struct PacePath {
+    int startWay = -1;
     std::vector<int> ways;
     double metres = 0;
     double paceSecs = 0;
@@ -2594,11 +2829,12 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
     int majorCrossings = 0;
   };
 
-  auto evalWays = [&](const std::vector<int>& ways) -> PacePath {
+  auto evalWays = [&](int rootW, const std::vector<int>& ways) -> PacePath {
     PacePath sp;
+    sp.startWay = rootW;
     sp.ways = ways;
     std::unordered_set<int> seenE;
-    int prevW = startW;
+    int prevW = rootW;
     for (int w : ways) {
       const size_t wu = static_cast<size_t>(w);
       if (wu >= numWays) continue;
@@ -2637,22 +2873,30 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
   const double safetySecScale = bikeSafeOn ? (0.35 / refSpeedMs) : 0.0;
 
   // Time-optimal, terrain- & segment-speed-aware Dijkstra (strictly positive edge weights)
-  auto runPaceDijkstra = [&](double uniqueW, bool strictAllow) -> std::optional<PacePath> {
+  auto runPaceDijkstra = [&](double uniqueW, bool strictAllow, int sBase, int gBase) -> std::optional<PacePath> {
     constexpr double INF = std::numeric_limits<double>::infinity();
     std::vector<double> dist(numWays, INF);
     std::vector<int> prev(numWays, -1);
     using QItem = std::pair<double, int>;
     std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
+    const int goalEdge = gBase >> 1;
 
-    dist[static_cast<size_t>(startW)] = 0.0;
-    pq.emplace(0.0, startW);
+    if (sBase >= 0 && static_cast<size_t>(sBase) < numWays && g.len[static_cast<size_t>(sBase)] > 0) {
+      dist[static_cast<size_t>(sBase)] = 0.0;
+      pq.emplace(0.0, sBase);
+    }
+    const int sAlt = sBase ^ 1;
+    if (sAlt >= 0 && static_cast<size_t>(sAlt) < numWays && g.len[static_cast<size_t>(sAlt)] > 0) {
+      dist[static_cast<size_t>(sAlt)] = 6.0;
+      pq.emplace(6.0, sAlt);
+    }
     int reached = -1;
 
     while (!pq.empty()) {
       const auto [d, u] = pq.top();
       pq.pop();
       if (d > dist[static_cast<size_t>(u)] + 1e-9) continue;
-      if (u == goalW || (u >> 1) == goalEdge) {
+      if (u == gBase || (u >> 1) == goalEdge) {
         reached = u;
         break;
       }
@@ -2692,20 +2936,42 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
 
     if (reached < 0) return std::nullopt;
     std::vector<int> rev;
-    for (int cur = reached; cur >= 0 && cur != startW; cur = prev[static_cast<size_t>(cur)]) {
-      rev.push_back(cur);
+    int rootW = reached;
+    for (int cur = reached; cur >= 0; cur = prev[static_cast<size_t>(cur)]) {
+      rootW = cur;
+      if (prev[static_cast<size_t>(cur)] >= 0) rev.push_back(cur);
       if (rev.size() > numWays) return std::nullopt;
     }
     std::reverse(rev.begin(), rev.end());
-    return evalWays(rev);
+    return evalWays(rootW, rev);
   };
 
   // 1. Compute terrain- & pace-optimal fastest safe route to goal
   bool strict = true;
-  std::optional<PacePath> directFast = runPaceDijkstra(0.0, true);
+  int useS = startCands[0];
+  int useG = goalCands[0];
+  std::optional<PacePath> directFast = runPaceDijkstra(0.0, true, useS, useG);
   if (!directFast) {
     strict = false;
-    directFast = runPaceDijkstra(0.0, false);
+    directFast = runPaceDijkstra(0.0, false, useS, useG);
+  }
+  if (!directFast) {
+    for (size_t si = 0; si < std::min<size_t>(startCands.size(), 6) && !directFast; ++si) {
+      for (size_t gi = 0; gi < std::min<size_t>(goalCands.size(), 6) && !directFast; ++gi) {
+        if (si == 0 && gi == 0) continue;
+        if (auto dStrict = runPaceDijkstra(0.0, true, startCands[si], goalCands[gi])) {
+          strict = true;
+          useS = startCands[si];
+          useG = goalCands[gi];
+          directFast = std::move(dStrict);
+        } else if (auto dSoft = runPaceDijkstra(0.0, false, startCands[si], goalCands[gi])) {
+          strict = false;
+          useS = startCands[si];
+          useG = goalCands[gi];
+          directFast = std::move(dSoft);
+        }
+      }
+    }
   }
   if (!directFast) co_return std::nullopt;
 
@@ -2755,9 +3021,20 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
       static_cast<TourOptions&>(sOpt) = loopOpt;
       sOpt.budgetMs = 140.0;
       sOpt.seed = 41.0 + iter * 7.0;
-      auto tp = co_await planTourInSlices(g, startW, goalW, targetM, sOpt);
+      std::optional<TourPlan> tp;
+      int usedLoopS = useS;
+      for (int sW : {useS, useS ^ 1}) {
+        if (sW < 0 || static_cast<size_t>(sW) >= numWays || g.len[static_cast<size_t>(sW)] <= 0) continue;
+        for (int gW : {useG, useG ^ 1}) {
+          if (gW < 0 || static_cast<size_t>(gW) >= numWays || g.len[static_cast<size_t>(gW)] <= 0) continue;
+          usedLoopS = sW;
+          tp = co_await planTourInSlices(g, sW, gW, targetM, sOpt);
+          if (tp && !tp->ways.empty()) break;
+        }
+        if (tp && !tp->ways.empty()) break;
+      }
       if (!tp || tp->ways.empty()) break;
-      PacePath cand = evalWays(tp->ways);
+      PacePath cand = evalWays(usedLoopS, tp->ways);
       if (cand.paceSecs <= budgetSec * 1.03) {
         if (!bestLoop || cand.fresh > bestLoop->fresh) bestLoop = std::move(cand);
         break;
@@ -2773,7 +3050,7 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
 
   // 3. If not using a trimmed loop, try a unique-biased fast Dijkstra route if it still fits budget
   if (!usedShortLoop) {
-    if (auto uniqFast = runPaceDijkstra(1.2, strict)) {
+    if (auto uniqFast = runPaceDijkstra(1.2, strict, useS, useG)) {
       if (uniqFast->paceSecs <= budgetSec * 1.03 && uniqFast->fresh > directFast->fresh + 10.0) {
         chosen = std::move(*uniqFast);
       }
@@ -2784,7 +3061,7 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
   dp.dayIndex = std::max(0, req.activeDayIndex);
   dp.title = !req.goal.name.empty() ? req.goal.name : "Adapted Route";
   dp.ways = chosen.ways;
-  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, startW, chosen.ways);
+  dp.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, chosen.startWay, chosen.ways);
   if (dp.line.size() >= 4) {
     if (std::hypot(dp.line[0] - req.from.x, dp.line[1] - req.from.z) > 3.0) {
       dp.line.insert(dp.line.begin(), {req.from.x, req.from.z});

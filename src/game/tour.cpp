@@ -601,28 +601,54 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
   }
 
   // --- smart return leg to goal: prefer unvisited / unrepeated ways that still fit within target length ---
+  // Enforce strict progress toward `ctx.goal` (once away from the degenerate `w == ctx.goal && ways.empty()` state)
+  // so `ctx.hasRisk` penalties (e.g. arterial/known-edge risk near home) can never trap the return leg in a loop.
+  std::unordered_set<size_t> returnVisited;
   for (int guard = 0; guard < 100000 && !(w == ctx.goal && !ways.empty() && ctx.home[w] == 0 && used > 0); guard++) {
     if (w == ctx.goal && !ways.empty()) break;
     const double left = ctx.metres - used;
-    std::ptrdiff_t best = -1;
-    double bestCost = 0;
-    double bestRank = JS_INF;
+    const bool alreadyLooping = (returnVisited.count(w) > 0);
+    returnVisited.insert(w);
+
     double minHome = JS_INF;
+    std::ptrdiff_t shortestNext = -1;
+    double shortestCost = 0;
+    bool hasCloser = false;
     for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
       const size_t v = g.to[k];
       if (!ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
-      const double d = ctx.across(k) + ctx.len(v) + ctx.home[v];
-      if (d < minHome) minHome = d;
+      if (!std::isfinite(ctx.home[v])) continue;
+      const double cost = ctx.across(k) + ctx.len(v);
+      const double d = cost + ctx.home[v];
+      if (d < minHome) {
+        minHome = d;
+        shortestNext = static_cast<std::ptrdiff_t>(v);
+        shortestCost = cost;
+      }
+      if (v == ctx.goal || ctx.home[v] < ctx.home[w] - 1e-3) hasCloser = true;
     }
+    if (shortestNext < 0) break;
+
+    if (alreadyLooping) {
+      take(static_cast<size_t>(shortestNext), shortestCost);
+      continue;
+    }
+
+    std::ptrdiff_t best = -1;
+    double bestCost = 0;
+    double bestRank = JS_INF;
     for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
       const size_t v = g.to[k];
       if (!ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
       const double cost = ctx.across(k) + ctx.len(v);
       const double totalToGoal = cost + ctx.home[v];
       if (!std::isfinite(totalToGoal)) continue;
-      // Only take a non-shortest fresh return hop if it strictly decreases distance to goal and stays inside target budget.
-      double rank = totalToGoal + (ctx.hasRisk ? ctx.risk(w, v, k) : 0.0);
-      if (totalToGoal <= left && ctx.home[v] < ctx.home[w] - 1.0 && totalToGoal <= minHome + 260.0) {
+      const bool closer = (v == ctx.goal || ctx.home[v] < ctx.home[w] - 1e-3);
+      if (hasCloser && !closer) continue;
+      // Only take a non-shortest fresh/safer return hop if it strictly decreases distance to goal and stays inside target budget.
+      double rank = totalToGoal;
+      if (ctx.hasRisk) rank += std::min(ctx.risk(w, v, k), 350.0);
+      if (totalToGoal <= left && closer && totalToGoal <= minHome + 260.0) {
         if (sc.fresh[v >> 1]) rank -= std::min(160.0, ctx.len(v) * 0.65);
         else if (!sc.visited[v >> 1]) rank -= std::min(70.0, ctx.len(v) * 0.30);
       }
@@ -632,7 +658,10 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
         bestCost = cost;
       }
     }
-    if (best < 0) break;
+    if (best < 0) {
+      best = shortestNext;
+      bestCost = shortestCost;
+    }
     take(static_cast<size_t>(best), bestCost);
   }
   return evaluatePlan(ctx, std::move(ways));
@@ -704,7 +733,7 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
     while (!stack.empty()) {
       const size_t w = stack.back();
       stack.pop_back();
-      if (w != first && wayAllowed(w)) continue;
+      if (w != first && ctx.ok[w]) continue;
       if (g.len[w] > 0) ctx.ok[w] = 1;
       if (forward) {
         for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {

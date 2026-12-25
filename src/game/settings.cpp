@@ -125,7 +125,7 @@ const char* const KNOWN[] = {"carModel", "licensePlate", "lang",         "vehicl
                              "devMapRepo",   "devMapRam",      "devMapProgress", "tramSet",    "menuStyle",    "tourPrefs",       "view",             "cabinOpacity",
                              "lastStart",    "quality",        "graphics",     "uiScale",      "pixelCap",     "render3d",        "mirrors",          "hudRules",
                              "signalTimers", "queueLabels",    "hudGear",      "voice",        "volume",       "traffic",         "drawDistance",     "wheel",
-                             "invertLookY",  "freeMouseLook",  "reality",        "touchControls", "touchOpacity", "tiltSteer",   "keyHints",        "showFps",          "fullscreenButton", "confirmBack", "edgePrompt", "startOutside",
+                             "invertLookY",  "freeMouseLook",  "reality",        "touchControls", "touchOpacity", "tiltSteer",   "keyHints",        "showFps",          "perfLog", "fullscreenButton", "confirmBack", "edgePrompt", "startOutside",
                              "startHere",    "placeExact",     "mapOnScreen",  "mapPack",      "region",       "worldSeed",       "screenTap",       "zoomRelease",      "insideMirror",
                              "lessonPlace",  "lessonPlaceAsked", "regionAsked", "lessonArea", "lessonWatch",  "wasm",         "server",          "version",          "speech",
                              "power",        "antialias",      "pause3dInMenus", "menuAutoRotate", "transparentTrees", "clickTreeHeight", "treeHeightScale"};
@@ -261,6 +261,7 @@ Settings merge(const Json& parsed) {
   take(parsed, "tiltSteer", s.tiltSteer);
   take(parsed, "keyHints", s.keyHints);
   take(parsed, "showFps", s.showFps);
+  take(parsed, "perfLog", s.perfLog);
   take(parsed, "fullscreenButton", s.fullscreenButton);
   take(parsed, "confirmBack", s.confirmBack);
   take(parsed, "edgePrompt", s.edgePrompt);
@@ -658,6 +659,7 @@ std::string textOf(const Settings& s) {
   flag("tiltSteer", s.tiltSteer);
   flag("keyHints", s.keyHints);
   flag("showFps", s.showFps);
+  if (s.perfLog) flag("perfLog", s.perfLog);
   flag("fullscreenButton", s.fullscreenButton);
   flag("confirmBack", s.confirmBack);
   flag("edgePrompt", s.edgePrompt);

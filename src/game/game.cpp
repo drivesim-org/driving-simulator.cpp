@@ -19,6 +19,8 @@
 #include "ui/learn.h"
 #include "render/skidmarks.h"
 #include "render/debugdraw.h"
+#include "game/releases.h"
+#include "platform/perflog.h"
 #include "ui/crashinspector.h"
 #include "ui/devtools.h"
 #include "ui/loading_details.h"
@@ -2094,6 +2096,8 @@ void Game::applySettings() {
   Settings& s = settings;
   App& app = this->app;
   applyLanguage();
+  perfLog().setConfig(VERSION, s.quality, s.pause3dInMenus, s.reality.aerial, sdlGpuUnderlaySupported);
+  perfLog().setEnabled(s.perfLog);
   // 2.7.0 / 3.0.0: synchronize detailed 3D models & Poly Haven tier (default ON for High/Ultra/No Mercy; never on Low/Very Low/Primitive)
   const bool expOn = effectiveExperimentalModels(s);
   const PolyHavenTier phTier = effectivePolyHavenTier(s);

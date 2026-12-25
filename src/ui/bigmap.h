@@ -279,6 +279,7 @@ class BigMap {
 
   /** (the original's getter `isOpen`) */
   bool isOpen() const { return static_cast<bool>(node); }
+  const char* perfSceneTag() const { return nav25dActive() ? "map-2.5d" : (navMapView ? "map-nav" : "map"); }
   /** 2.6 (lane c): the layer of the trams and buses – the list of lines, a line's card (for the tests) */
   TransitLayer* transitLayer() const { return transit.get(); }
 

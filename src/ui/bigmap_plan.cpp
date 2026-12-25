@@ -18,6 +18,7 @@
 #include "geo/utm.h"
 #include "platform/frame.h"
 #include "platform/geolocation.h"
+#include "platform/perflog.h"
 #include "platform/plat.h"
 #include "platform/sensors.h"
 
@@ -2263,25 +2264,53 @@ Task<void> BigMap::runCity50kmAutoPlan() {
     if (!*guard) co_return;
   }
 
+  // Guard against distant homonym polygons from online lookup or empty polygons outside the loaded road network:
+  // if the resolved zone has no eligible roads in the map (or sits far away from the departure point without containing it),
+  // fall back to the local offline boundary / city box so City 50 km always plans from home!
+  if (zoneSpec.valid()) {
+    const double zDist = std::hypot(zoneSpec.cx - refX, zoneSpec.cz - refZ);
+    const bool farMismatch = (!zoneContains(zoneSpec, refX, refZ) && zDist > 30000.0);
+    bool emptyRoads = false;
+    if (!farMismatch && host.analyzeZone) {
+      const ZoneRoadStats st = host.analyzeZone(zoneSpec, plannerCfg.filters, plannerCfg.transport);
+      if (st.totalM < 100.0) emptyRoads = true;
+    }
+    if (farMismatch || emptyRoads) {
+      zoneSpec = PlanZone{};
+      if (bestPlace && host.world) {
+        PlanZone off = buildOfflineCityBoundary(*bestPlace, host.world->json.places);
+        if (off.valid()) {
+          bool offOk = true;
+          if (host.analyzeZone) {
+            offOk = host.analyzeZone(off, plannerCfg.filters, plannerCfg.transport).totalM >= 100.0;
+          }
+          if (offOk) {
+            zoneSpec = std::move(off);
+            zoneInit = true;
+          }
+        }
+      }
+    }
+  }
+
   if (!zoneSpec.valid()) {
-    // Offline fallback when neither online admin boundary lookup nor local settlement metadata returned a polygon:
-    // cover the loaded world bounds (or a 9 km city box around the departure point) so City 50 km always runs.
+    // Offline fallback when neither online admin boundary lookup nor local settlement metadata returned a valid polygon:
+    // keep a 9 km city box around the departure point (and include nearby loaded world bounds on small test maps).
     double minX = refX - 4500.0, maxX = refX + 4500.0, minZ = refZ - 4500.0, maxZ = refZ + 4500.0;
     if (host.world && !host.world->json.nodes.empty()) {
-      minX = 1e30;
-      maxX = -1e30;
-      minZ = 1e30;
-      maxZ = -1e30;
+      double wMinX = 1e30, wMaxX = -1e30, wMinZ = 1e30, wMaxZ = -1e30;
       for (const NodeJson& n : host.world->json.nodes) {
-        minX = std::min(minX, n.x);
-        maxX = std::max(maxX, n.x);
-        minZ = std::min(minZ, n.z);
-        maxZ = std::max(maxZ, n.z);
+        wMinX = std::min(wMinX, n.x);
+        wMaxX = std::max(wMaxX, n.x);
+        wMinZ = std::min(wMinZ, n.z);
+        wMaxZ = std::max(wMaxZ, n.z);
       }
-      minX -= 40.0;
-      maxX += 40.0;
-      minZ -= 40.0;
-      maxZ += 40.0;
+      if (refX >= wMinX - 1000.0 && refX <= wMaxX + 1000.0 && refZ >= wMinZ - 1000.0 && refZ <= wMaxZ + 1000.0) {
+        minX = std::min(minX, wMinX - 40.0);
+        maxX = std::max(maxX, wMaxX + 40.0);
+        minZ = std::min(minZ, wMinZ - 40.0);
+        maxZ = std::max(maxZ, wMaxZ + 40.0);
+      }
     }
     zoneSpec = PlanZone{};
     zoneSpec.kind = "box";
@@ -4073,6 +4102,7 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool o
   req.avoidRoads = plannerCfg.avoidRoads;
   req.strategy = "strict";
 
+  const double tRoute0 = perfLog().enabled() ? plat::nowMs() : 0.0;
   std::optional<SavedPlan> planned;
   try {
     planned = co_await host.planMultiDay(std::move(req), [this, guard, fill, label, openMapBatchBar](double share) {
@@ -4096,6 +4126,16 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool o
   multiDayPlanning = false;
   multiDayProgressPct = 100;
   if (planned && !planned->days.empty()) {
+    if (perfLog().enabled()) {
+      double totM = 0.0, totF = 0.0;
+      for (const DayPlan& d : planned->days) {
+        totM += d.metres;
+        totF += d.fresh;
+      }
+      const int fPct = totM > 1.0 ? static_cast<int>(std::round(100.0 * totF / totM)) : 0;
+      perfLog().recordRouteEvent(openMapBatchBar ? "city50" : "zone", true, plat::nowMs() - tRoute0,
+                                 static_cast<int>(planned->days.size()), totM * 0.001, fPct);
+    }
     previewPlan = *planned;
     previewDayIndex = -1;
     planStatusMsg = t("zone.planReady", {{"days", static_cast<double>(planned->days.size())}});
@@ -4109,6 +4149,9 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool o
       openBatchRoutesBar();
     }
   } else {
+    if (perfLog().enabled()) {
+      perfLog().recordRouteEvent(openMapBatchBar ? "city50" : "zone", false, plat::nowMs() - tRoute0, 0, 0.0, 0, "none");
+    }
     planStatusMsg = t("tourNone");
     if (openMapBatchBar) {
       closeBatchRoutesBar(false);

@@ -17,6 +17,7 @@
 #include "platform/geolocation.h"
 #include "platform/intl.h"
 #include "platform/json.h"
+#include "platform/perflog.h"
 #include "platform/plat.h"
 #include "platform/sensors.h"
 #ifndef __EMSCRIPTEN__
@@ -3458,6 +3459,8 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
 }
 
 void BigMap::draw() {
+  const bool logPerf = perfLog().enabled();
+  const double tDraw0 = logPerf ? plat::nowMs() : 0.0;
   const El c = canvas.el();
   const Ctx2D g = canvas.getContext2D();
   if (!g || !node) return;
@@ -3560,7 +3563,9 @@ void BigMap::draw() {
       parseHexColorCss(st.background, gpuFrame.bgR, gpuFrame.bgG, gpuFrame.bgB);
       gpuFrame.bgA = 1.0f;
       gpuFrame.quads.clear();
+      const double tAer0 = logPerf ? plat::nowMs() : 0.0;
       if (aerial) collectAerialLayerGpuQuads(W, H, dpr, gesturing, gpuFrame.quads);
+      const double aerMs = logPerf ? (plat::nowMs() - tAer0) : 0.0;
       // Map the 4 corners of the cached vector canvas through inverse(gpuBaseCamera) -> liveCamera on GPU!
       const double c0 = std::cos(gpuBaseRot), s0 = std::sin(gpuBaseRot);
       const double invBaseScale = 1.0 / std::max(1e-9, gpuBaseScale);
@@ -3583,7 +3588,24 @@ void BigMap::draw() {
         baseQ.dst[i * 2 + 1] = static_cast<float>(dy);
       }
       gpuFrame.quads.push_back(baseQ);
+      const double tFg0 = logPerf ? plat::nowMs() : 0.0;
       buildGpuForegroundOverlays(W, H, s, rotRad, aerial);
+      if (logPerf) {
+        const double tEnd = plat::nowMs();
+        MapDrawPerfSample smp;
+        smp.mode = MapDrawMode::GpuFast;
+        smp.totalMs = tEnd - tDraw0;
+        smp.aerialMs = aerMs;
+        smp.overlayFgMs = tEnd - tFg0;
+        smp.quads = static_cast<uint32_t>(gpuFrame.quads.size());
+        smp.polylines = static_cast<uint32_t>(gpuFrame.polylines.size());
+        smp.circles = static_cast<uint32_t>(gpuFrame.circles.size());
+        smp.gesturing = gesturing;
+        smp.tilted25d = nav25dActive();
+        smp.aerial = aerial;
+        smp.navMode = navMapView;
+        perfLog().recordMapDraw(smp);
+      }
       if (gesturing && !tiltAnim) mapGestureActive = true;
       return;
     }
@@ -3624,7 +3646,20 @@ void BigMap::draw() {
       g.imageSmoothingEnabled(true);
       g.restore();
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const double tFg0 = logPerf ? plat::nowMs() : 0.0;
       drawMapForegroundOverlays(g, W, H, s, rotRad, aerial);
+      if (logPerf) {
+        const double tEnd = plat::nowMs();
+        MapDrawPerfSample smp;
+        smp.mode = MapDrawMode::CpuFast;
+        smp.totalMs = tEnd - tDraw0;
+        smp.overlayFgMs = tEnd - tFg0;
+        smp.gesturing = gesturing;
+        smp.tilted25d = nav25dActive();
+        smp.aerial = aerial;
+        smp.navMode = navMapView;
+        perfLog().recordMapDraw(smp);
+      }
       if (gesturing && !tiltAnim) mapGestureActive = true;
       return;
     }
@@ -3930,8 +3965,11 @@ void BigMap::draw() {
     gpuFrame.cssHeight = static_cast<float>(H);
     parseHexColorCss(st.background, gpuFrame.bgR, gpuFrame.bgG, gpuFrame.bgB);
     gpuFrame.bgA = 1.0f;
+    const double tVecEnd = logPerf ? plat::nowMs() : 0.0;
     gpuFrame.quads.clear();
+    const double tAer0 = logPerf ? plat::nowMs() : 0.0;
     if (aerial) collectAerialLayerGpuQuads(W, H, dpr, gesturing, gpuFrame.quads);
+    const double aerMs = logPerf ? (plat::nowMs() - tAer0) : 0.0;
     GpuMapQuad baseQ;
     baseQ.handle = c.handle();
     baseQ.fromCanvas = true;
@@ -3947,8 +3985,26 @@ void BigMap::draw() {
     baseQ.alpha = 1.0f;
     baseQ.linear = true;
     gpuFrame.quads.push_back(baseQ);
+    const double tFg0 = logPerf ? plat::nowMs() : 0.0;
     buildGpuForegroundOverlays(W, H, s, rotRad, aerial);
     if (!gesturing) drawScale(W, s, aerial);
+    if (logPerf) {
+      const double tEnd = plat::nowMs();
+      MapDrawPerfSample smp;
+      smp.mode = MapDrawMode::GpuRebuild;
+      smp.totalMs = tEnd - tDraw0;
+      smp.vectorMs = tVecEnd - tDraw0;
+      smp.aerialMs = aerMs;
+      smp.overlayFgMs = tEnd - tFg0;
+      smp.quads = static_cast<uint32_t>(gpuFrame.quads.size());
+      smp.polylines = static_cast<uint32_t>(gpuFrame.polylines.size());
+      smp.circles = static_cast<uint32_t>(gpuFrame.circles.size());
+      smp.gesturing = gesturing;
+      smp.tilted25d = nav25dActive();
+      smp.aerial = aerial;
+      smp.navMode = navMapView;
+      perfLog().recordMapDraw(smp);
+    }
     return;
   }
 
@@ -3990,7 +4046,21 @@ void BigMap::draw() {
   }
   if (exportMode && exportTab == "download") drawExportBox(g, W, H, s);
   drawZoneOverlay(g, W, H, s);
+  const double tFg0 = logPerf ? plat::nowMs() : 0.0;
   drawMapForegroundOverlays(g, W, H, s, rotRad, aerial);
+  if (logPerf) {
+    const double tEnd = plat::nowMs();
+    MapDrawPerfSample smp;
+    smp.mode = MapDrawMode::CpuFull;
+    smp.totalMs = tEnd - tDraw0;
+    smp.vectorMs = tFg0 - tDraw0;
+    smp.overlayFgMs = tEnd - tFg0;
+    smp.gesturing = gesturing;
+    smp.tilted25d = nav25dActive();
+    smp.aerial = aerial;
+    smp.navMode = navMapView;
+    perfLog().recordMapDraw(smp);
+  }
 }
 
 void BigMap::drawMapForegroundOverlays(const Ctx2D& g, double W, double H, double s, double rotRad, bool aerial) {

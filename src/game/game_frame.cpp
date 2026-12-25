@@ -26,6 +26,7 @@
 #include "game/c26.h"
 #include "game/game.h"
 #include "game/crashinspector.h"
+#include "platform/perflog.h"
 #include "render/debugdraw.h"
 #include "ui/crashinspector.h"
 #include "ui/devtools.h"
@@ -1398,6 +1399,28 @@ void Game::frameStep(double now) {
   if (state == "drive") {
     frameTimes.total += plat::nowMs() - tFrame;
     frameTimes.frames++;
+  }
+  if (perfLog().enabled()) {
+    const double cpuFrameMs = std::max(0.0, plat::nowMs() - tFrame);
+    const char* sceneTag = "other";
+    if (bigMap && bigMap->isOpen()) sceneTag = bigMap->perfSceneTag();
+    else if (state == "drive") sceneTag = "drive";
+    else if (state == "menu" || state == "intro") sceneTag = "menu";
+    else if (state == "pause") sceneTag = "pause";
+    static double prevPerfSim = 0.0;
+    static double prevPerfRender = 0.0;
+    const double dSim = std::max(0.0, frameTimes.sim - prevPerfSim);
+    const double dRender = std::max(0.0, frameTimes.render - prevPerfRender);
+    prevPerfSim = frameTimes.sim;
+    prevPerfRender = frameTimes.render;
+    FramePerfSample fsmp;
+    fsmp.scene = sceneTag;
+    fsmp.dtMs = dt * 1000.0;
+    fsmp.cpuFrameMs = cpuFrameMs;
+    fsmp.simMs = dSim;
+    fsmp.render3dMs = dRender;
+    fsmp.pause3d = pause3dMenu;
+    perfLog().recordFrame(fsmp);
   }
   // 3.0.0 Pro: DevTools telemetry update (after all render passes & HUD mirrors) + Crash Inspector trigger button
   // 3.0.9 perf: Skip DevTools telemetry sampling when 3D rendering is paused in menus/map and DevTools panel is closed.
