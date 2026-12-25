@@ -268,6 +268,7 @@ void SmartMenuCam::analyze(const MenuCamTarget& target, const MenuCamObstacles& 
       const bool blocked = pointBlocked(px, py, pz, obs, 1.6);
       const Vector3 camPos(px, py, pz);
 
+      const double centerVis = sightlineScore(camPos, target.center, obs);
       double visSum = 0.0;
       double minVis = 1.0;
       for (const WeightedAnchor& wa : anchors) {
@@ -275,17 +276,18 @@ void SmartMenuCam::analyze(const MenuCamTarget& target, const MenuCamObstacles& 
         visSum += sv * wa.w;
         minVis = std::min(minVis, sv);
       }
-      // Blend average visibility with worst-anchor visibility so half a tram hidden behind a house scores low!
-      const double vis = 0.65 * visSum + 0.35 * minVis;
+      // Weight the vehicle center strongly while still preferring full-consist views (so a long tram
+      // whose rear sits under a ZOB station canopy still gets a clean open-plaza sweep instead of stalling).
+      const double vis = 0.45 * centerVis + 0.40 * visSum + 0.15 * minVis;
       const double score = (blocked ? (vis * 0.15 - 0.5) : vis) - v.penalty;
       if (score > best.score) {
         best.score = score;
         best.vis = vis;
         best.dist = d;
         best.rise = py - target.center.y;
-        best.clear = !blocked && vis >= 0.72;
+        best.clear = !blocked && centerVis >= 0.72 && vis >= 0.68;
       }
-      if (!blocked && vis >= 0.96 && v.penalty <= 0.01) break;  // primary ideal ring is completely clear
+      if (!blocked && centerVis >= 0.96 && vis >= 0.96 && v.penalty <= 0.01) break;  // primary ideal ring is completely clear
     }
     ring_[static_cast<size_t>(i)] = best;
     if (best.clear) {

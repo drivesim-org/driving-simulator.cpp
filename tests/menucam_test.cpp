@@ -51,7 +51,10 @@ int main() {
     assert(!cam.boundedArc());
     assert(cam.clearSpanRad() > 6.0);
     const MenuCamPose p0 = cam.update(0.0, 0.016, tgt, obs);
-    const MenuCamPose p1 = cam.update(20.0, 0.016, tgt, obs);
+    MenuCamPose p1 = p0;
+    for (int step = 1; step <= 200; ++step) {
+      p1 = cam.update(step * 0.1, 0.1, tgt, obs);
+    }
     assert(p0.visibility > 0.95 && p1.visibility > 0.95);
     assert(p0.position.distanceTo(p1.position) > 8.0);
   }
@@ -64,14 +67,14 @@ int main() {
     obs.terrainY = [](double, double) { return 210.0; };
     // Large station building directly west of the tram tracks (x in [-34..-10], z in [-24..+24], height 16 m)
     obs.buildings.push_back(rectBuilding(-34.0, -24.0, -10.0, 24.0, 210.0, 226.0));
-    // South shopping block & bus canopy (x in [-14..+22], z in [+12..+34], height 13 m)
-    obs.buildings.push_back(rectBuilding(-14.0, 12.0, 22.0, 34.0, 210.0, 223.0));
+    // South shopping block & bus canopy just behind the parked tram (x in [-14..+22], z in [+17..+34], height 13 m)
+    obs.buildings.push_back(rectBuilding(-14.0, 17.0, 22.0, 34.0, 210.0, 223.0));
     // Row of tall trees along the south-west & north-west curb
     obs.trees.push_back(MenuCamObstacles::TreeVol{-8.0, 210.0, -14.0, 224.0, 4.5});
     obs.trees.push_back(MenuCamObstacles::TreeVol{-8.0, 210.0, 4.0, 223.0, 4.2});
-    obs.trees.push_back(MenuCamObstacles::TreeVol{12.0, 210.0, 14.0, 224.0, 4.8});
+    obs.trees.push_back(MenuCamObstacles::TreeVol{12.0, 210.0, 16.0, 224.0, 4.8});
     // Custom landmark shelter wall on south side
-    obs.walls.push_back(MenuCamObstacles::WallSeg{-10.0, 11.0, 16.0, 11.0, 210.0, 216.0});
+    obs.walls.push_back(MenuCamObstacles::WallSeg{-10.0, 16.0, 16.0, 16.0, 210.0, 216.0});
 
     MenuCamTarget tgt;
     tgt.center = Vector3(0.0, 211.8, 0.0);
@@ -127,6 +130,33 @@ int main() {
       const MenuCamPose p = cam.update(step * 0.25, 0.25, tgt, obs);
       assert(!SmartMenuCam::pointBlocked(p.position.x, p.position.y, p.position.z, obs, 0.7));
       assert(SmartMenuCam::sightlineScore(p.position, tgt.center, obs) >= 0.7);
+    }
+  }
+
+  // 4. Long tram whose rear end sits under a ZOB canopy/overhang (one endpoint occluded from all angles):
+  //    SmartMenuCam must STILL find the wide open-plaza arc instead of stalling in a tiny fallback arc.
+  {
+    SmartMenuCam cam;
+    MenuCamObstacles obs;
+    obs.terrainY = [](double, double) { return 210.0; };
+    obs.buildings.push_back(rectBuilding(-34.0, -24.0, -10.0, 24.0, 210.0, 226.0));
+    obs.buildings.push_back(rectBuilding(-14.0, 12.0, 22.0, 34.0, 210.0, 223.0));  // encloses rear anchor z=+14
+
+    MenuCamTarget tgt;
+    tgt.center = Vector3(0.0, 211.8, 0.0);
+    tgt.anchors = {Vector3(0.0, 211.8, -14.0), Vector3(0.0, 211.8, 0.0), Vector3(0.0, 211.8, 14.0)};
+    tgt.yaw = 0.0;
+    tgt.dist = 24.0;
+    tgt.rise = 5.5;
+    tgt.fov = 46.0;
+
+    cam.analyze(tgt, obs, 0.0);
+    assert(cam.boundedArc());
+    assert(cam.clearSpanRad() >= 1.0);
+    for (int step = 0; step < 120; ++step) {
+      const MenuCamPose p = cam.update(step * 0.25, 0.25, tgt, obs);
+      assert(!SmartMenuCam::pointBlocked(p.position.x, p.position.y, p.position.z, obs, 0.7));
+      assert(SmartMenuCam::sightlineScore(p.position, tgt.center, obs) >= 0.8);
     }
   }
 
