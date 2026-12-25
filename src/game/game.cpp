@@ -1153,6 +1153,7 @@ Task<void> Game::boot(URLSearchParams q) {
     host.watchPoint = [this](const BigMapHost::WatchPoint& what) { startPointWatch(WatchWhat{.kind = what.kind, .id = what.id, .ev = what.ev}); };
     host.personNear = [this](double x, double z) { return personNear(x, z, 60); };  // v223/b (issue #6 item 5)
     host.loadAddresses = [this] { return loadAddresses(); };
+    host.addressesNow = [this]() -> const AddressIndex* { return addresses.get(); };
     host.spotOf = [this](const AddressHit& hit) { return spawnAt(hit); };
     host.startTrip = [this](const std::vector<SpawnJson>& stops, bool self, const TourPreview* tour) { startTrip(stops, self, tour); };
     host.startPreset = [this](const std::string& id) { startPreset(id); };

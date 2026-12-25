@@ -867,7 +867,9 @@ int main() {
     check(utPts.size() == 1 && std::fabs(utPts[0].x - 80.0) < 1.0 && std::fabs(utPts[0].z) < 1.0 && utPts[0].dirX > 0.9,
           "3.1.8 extractRouteTurnarounds locates exact 180-degree turnaround point and inbound heading");
 
-    // Verify ZoneFilters::includeDeadEnds & DayPlan::turnaroundCount JSON round-trip
+    // Verify ZoneFilters::includeDeadEnds defaults to true in 3.1.9 and round-trips both true & false in JSON
+    check(ZoneFilters{}.includeDeadEnds == true,
+          "3.1.9 ZoneFilters::includeDeadEnds defaults to true");
     SavedPlan rtPlan;
     rtPlan.id = "plan_v318_deadend_rt";
     rtPlan.title = "DeadEnd RT";
@@ -881,6 +883,10 @@ int main() {
     check(parsedRt.has_value() && parsedRt->filters.includeDeadEnds &&
               parsedRt->days.size() == 1 && parsedRt->days[0].turnaroundCount == 3,
           "3.1.8 ZoneFilters::includeDeadEnds and DayPlan::turnaroundCount persist cleanly in JSON");
+    rtPlan.filters.includeDeadEnds = false;
+    const std::optional<SavedPlan> parsedRtOff = savedPlanFromJson(savedPlanToJson(rtPlan));
+    check(parsedRtOff.has_value() && !parsedRtOff->filters.includeDeadEnds,
+          "3.1.9 ZoneFilters::includeDeadEnds=false persists cleanly in JSON");
 
     // 10b: Bikeable OSM footpaths / park & pedestrian paths — parsing, graph stitching, eligibility, stats & unique coverage
     check(defaultFiltersForTransport("bicycle").includeFootpaths && defaultFiltersForTransport("ebike").includeFootpaths,

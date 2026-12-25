@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
 #include "core/js.h"
 #include "platform/json.h"
@@ -99,6 +100,80 @@ Task<std::vector<OnlinePlace>> searchPhoton(std::string q, std::optional<std::pa
   if (!res.ok() && res.status >= 400 && res.status < 500 && !lang.empty()) res = co_await plat::fetch(photonUrl(q, near, limit, ""));
   if (!res.ok()) co_return std::vector<OnlinePlace>();
   co_return parsePhoton(res.text());
+}
+
+std::string photonReverseUrl(double lat, double lon, const std::string& lang) {
+  std::string url = std::string(PHOTON_REVERSE_API) + "?lat=" + toFixed(lat, 6) + "&lon=" + toFixed(lon, 6) + "&limit=4";
+  if (lang == "de" || lang == "en" || lang == "fr" || lang == "it") url += "&lang=" + lang;
+  return url;
+}
+
+std::optional<ReverseAddressHit> parsePhotonReverse(const std::string& text, double queryLat, double queryLon, double maxDistM) {
+  Json j;
+  if (!Json::parse(text, j) || !j.isObject() || !j.at("features").isArray()) return std::nullopt;
+  const double cosLat = std::cos(queryLat * 0.017453292519943295);
+  std::optional<ReverseAddressHit> best;
+  double bestScore = 1e30;
+  for (const Json& f : j.at("features").array) {
+    const Json& c = f.at("geometry").at("coordinates");
+    if (!c.isArray() || c.array.size() < 2 || !c.array[0].isNumber() || !c.array[1].isNumber()) continue;
+    const double lon = c.array[0].number;
+    const double lat = c.array[1].number;
+    if (!std::isfinite(lat) || !std::isfinite(lon)) continue;
+    const double dy = (lat - queryLat) * 111320.0;
+    const double dx = (lon - queryLon) * 111320.0 * cosLat;
+    const double distM = std::hypot(dx, dy);
+    if (distM > maxDistM) continue;
+
+    const Json& p = f.at("properties");
+    const auto str = [&p](const char* k) { return p.at(k).isString() ? p.at(k).str : std::string(); };
+    ReverseAddressHit h;
+    h.lat = lat;
+    h.lon = lon;
+    h.name = str("name");
+    h.street = str("street");
+    h.houseNumber = str("housenumber");
+    h.city = !str("city").empty() ? str("city") : (!str("town").empty() ? str("town") : (!str("village").empty() ? str("village") : str("district")));
+    h.postcode = str("postcode");
+    h.hasHouseNumber = !h.houseNumber.empty() && !h.street.empty();
+
+    std::string addrLine;
+    if (!h.street.empty()) addrLine = h.houseNumber.empty() ? h.street : (h.street + " " + h.houseNumber);
+    if (!h.name.empty() && h.name != h.street && h.name != addrLine) {
+      h.label = addrLine.empty() ? h.name : (h.name + " · " + addrLine);
+    } else {
+      h.label = addrLine;
+    }
+    if (h.label.empty()) continue;
+    std::string loc;
+    if (!h.postcode.empty() && !h.city.empty()) loc = h.postcode + " " + h.city;
+    else if (!h.city.empty()) loc = h.city;
+    if (!loc.empty() && h.label.find(h.city) == std::string::npos) h.label += ", " + loc;
+
+    // Strongly prefer an exact house-number hit over a bare street/POI slightly closer to the tap.
+    const double score = distM + (h.hasHouseNumber ? 0.0 : (!h.street.empty() ? 32.0 : 55.0));
+    if (score < bestScore) {
+      bestScore = score;
+      best = std::move(h);
+    }
+  }
+  return best;
+}
+
+Task<std::optional<ReverseAddressHit>> reverseGeocodePhoton(double lat, double lon, std::string lang) {
+  if (!std::isfinite(lat) || !std::isfinite(lon)) co_return std::nullopt;
+  static std::unordered_map<std::string, std::optional<ReverseAddressHit>> cache;
+  const std::string key = toFixed(lat, 5) + "," + toFixed(lon, 5) + "|" + lang;
+  if (auto it = cache.find(key); it != cache.end()) co_return it->second;
+  plat::Response res = co_await plat::fetch(photonReverseUrl(lat, lon, lang));
+  if (!res.ok() && res.status >= 400 && res.status < 500 && !lang.empty()) {
+    res = co_await plat::fetch(photonReverseUrl(lat, lon, ""));
+  }
+  if (!res.ok()) co_return std::nullopt;
+  std::optional<ReverseAddressHit> hit = parsePhotonReverse(res.text(), lat, lon);
+  if (cache.size() >= 128) cache.clear();
+  cache[key] = hit;
+  co_return hit;
 }
 
 std::string nominatimBoundaryUrl(const std::string& q, std::optional<std::pair<double, double>> near, int limit, const std::string& lang) {

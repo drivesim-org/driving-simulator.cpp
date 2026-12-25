@@ -91,6 +91,14 @@ class AddressIndex {
    */
   std::vector<AddressHit> search(const std::string& query, size_t limit = 8, const std::optional<Near>& near = std::nullopt) const;
 
+  /**
+   * 3.1.9: Reverse lookup of the nearest exact house address around world point `(x, z)`.
+   * When `insideBuilding` is provided, houses located inside the tapped building footprint
+   * are strictly preferred over nearby houses in neighbouring buildings.
+   */
+  std::optional<AddressHit> nearestHouse(double x, double z, double maxDist = 45.0,
+                                         const std::function<bool(double hx, double hz)>& insideBuilding = nullptr) const;
+
  private:
   struct House {
     std::string no;

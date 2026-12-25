@@ -26,11 +26,11 @@ struct TourPrefs {
   std::string mode = "balanced";
   /** 3.0.1: mark streets from previously saved tours as already driven so new tours explore untouched streets */
   bool avoidDriven = false;
-  /** 3.1.8: optionally include dead-end streets / cul-de-sacs with clean tip turnarounds */
-  bool includeDeadEnds = false;
+  /** 3.1.8 / 3.1.9: optionally include dead-end streets / cul-de-sacs with clean tip turnarounds (enabled by default in 3.1.9) */
+  bool includeDeadEnds = true;
 };
 
-inline const TourPrefs DEFAULT_TOUR_PREFS = {.noMotorway = false, .noExpress = false, .noMain = false, .mostly = "any", .mode = "balanced", .avoidDriven = false, .includeDeadEnds = false};
+inline const TourPrefs DEFAULT_TOUR_PREFS = {.noMotorway = false, .noExpress = false, .noMain = false, .mostly = "any", .mode = "balanced", .avoidDriven = false, .includeDeadEnds = true};
 
 struct TourRecord {
   /** when it was driven (ISO time) */

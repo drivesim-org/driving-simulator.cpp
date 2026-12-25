@@ -1012,7 +1012,7 @@ int main() {
       g.fillText("5 Baunatal", 16, 56);
       TexturePtr liveTex = canvasTexture(c);
       liveTex->flipY = false;
-      for (const char* tramAsset : {"tram_ngt6c", "tram_n8c"}) {
+      for (const char* tramAsset : {"tram_ngt6c", "tram_n8c", "tram_trailer"}) {
         ExpVehicleRig trig;
         if (trig.sync(tramAsset, ModelLod::Full)) {
           trig.setTramDisplay(liveTex, liveTex);
@@ -1022,7 +1022,7 @@ int main() {
             const auto& m = static_cast<const Mesh&>(o);
             if (!m.material) return;
             const std::string& nm = m.material->name;
-            if (nm == "led_front_8" || nm == "led_side_8" || nm == "matrix_front" || nm == "matrix_side") {
+            if (nm == "led_front_8" || nm == "led_side_8" || nm == "matrix_front" || nm == "matrix_rear" || nm == "matrix_side") {
               if (m.material->map == liveTex && m.material->emissiveMap == liveTex) replaced++;
             }
           });

@@ -1,4 +1,4 @@
-// LINK: game sim render i18n audio input engine world core platform geo
+// LINK: ui game sim render i18n audio input engine world core platform geo
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The spot on the road in front of a house (game/address.h findRoadSpot) and the connected road
@@ -21,6 +21,8 @@
 
 #include "core/geom.h"
 #include "game/address.h"
+#include "game/spawnplace.h"
+#include "ui/onlinesearch.h"
 #include "tests/sim_roads.h"
 #include "world/lanes.h"
 #include "world/types.h"
@@ -151,6 +153,55 @@ int main() {
   // far outside every road's reach: no spot at all
   assert(!findRoadSpot(world, graph, 5000, 5000, "", 220, usable));
   assert(!findRoadSpot(world, graph, 5000, 5000));
+
+  // ---- 3.1.9: Building footprint tap -> exact house address lookup (local AddressIndex + Photon reverse parse)
+  {
+    Footprints fp;
+    // Two neighbouring buildings: Building A [10..26, 10..22] and Building B [30..44, 10..22]
+    const std::vector<float> pts = {
+        10.f, 10.f, 26.f, 10.f, 26.f, 22.f, 10.f, 22.f,
+        30.f, 10.f, 44.f, 10.f, 44.f, 22.f, 30.f, 22.f,
+    };
+    const std::vector<uint16_t> cnts = {4, 4};
+    const std::vector<float> hts = {9.5f, 11.0f};
+    fp.set("tile_0_0", &pts, &cnts, &hts);
+
+    const auto hitA = fp.buildingAt(24.5, 16.0);
+    assert(hitA && hitA->contains(18.0, 16.0) && !hitA->contains(35.0, 16.0));
+    // Finger-tap tolerance just outside wall
+    const auto hitEdge = fp.buildingAt(27.0, 16.0, 1.8);
+    assert(hitEdge && hitEdge->contains(18.0, 16.0));
+    assert(!fp.buildingAt(100.0, 100.0, 1.8));
+
+    AddressJson aj;
+    aj.version = 1;
+    // House 12 sits inside Building A at (16, 16); House 14 sits in Building B at (31, 16) —
+    // tapping near A's east wall (24.5, 16) is geometrically closer to House 14 (6.5 m) than House 12 (8.5 m),
+    // yet `insideBuilding` MUST pick House 12 inside Building A!
+    aj.streets.push_back(AddressJson::Street{
+        .n = "Am Stadtpark",
+        .c = "Baunatal",
+        .x = 20.0,
+        .z = 5.0,
+        .h = {std::string("12"), 16.0, 16.0, std::string("14"), 31.0, 16.0},
+    });
+    const AddressIndex idx(aj);
+    const auto byPoly = idx.nearestHouse(24.5, 16.0, 40.0, [&](double hx, double hz) { return hitA->contains(hx, hz); });
+    assert(byPoly && byPoly->label == "Am Stadtpark 12, Baunatal" && byPoly->exact);
+    const auto byTap = idx.nearestHouse(33.0, 15.0, 25.0);
+    assert(byTap && byTap->label == "Am Stadtpark 14, Baunatal");
+    assert(!idx.nearestHouse(500.0, 500.0, 40.0));
+
+    // Photon reverse-geocode GeoJSON parser prefers exact house number over closer bare street
+    const std::string revJson = R"({
+      "features": [
+        {"geometry":{"coordinates":[9.41200,51.25500]},"properties":{"street":"Marktplatz","city":"Baunatal"}},
+        {"geometry":{"coordinates":[9.41212,51.25505]},"properties":{"street":"Marktplatz","housenumber":"14","postcode":"34225","city":"Baunatal","name":"Rathaus"}}
+      ]
+    })";
+    const auto rev = parsePhotonReverse(revJson, 51.25500, 9.41200, 75.0);
+    assert(rev && rev->hasHouseNumber && rev->label == "Rathaus · Marktplatz 14, 34225 Baunatal");
+  }
 
   std::printf("address_test: ok\n");
   return 0;

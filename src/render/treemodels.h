@@ -124,6 +124,9 @@ class TreeModelRenderer {
     double h = 0;
   };
   bool pickAlong(double ox, double oy, double oz, double dx, double dy, double dz, double maxDist, PickHit& out) const;
+  /** 3.1.9: Visit all loaded model trees within [minX..maxX] x [minZ..maxZ] (passes x, baseY, z, height, crownRadius). */
+  void forEachTreeInBox(double minX, double minZ, double maxX, double maxZ,
+                        const std::function<void(double x, double baseY, double z, double h, double crownR)>& fn) const;
   /** Hide heavy full-detail 3D crowns during secondary planar reflection passes (keeps mid/far LOD visible). */
   void setReflectionMode(bool on);
   /** Apply seasonal tinting (spring freshness, autumn warmth, winter frost) to replaced tree foliage & impostors. */

@@ -36,6 +36,7 @@
 #include "game/ce.h"
 #include "game/gpstracker.h"
 #include "game/lessonplaces.h"
+#include "game/menucam.h"
 #include "game/openplay.h"
 #include "game/replay.h"
 #include "game/routeplanner.h"
@@ -1499,6 +1500,13 @@ class Game {
   RailVehicle* previewTram = nullptr;
   std::optional<Vector3> previewCentre;
   double previewRadius = 9;
+  double previewYaw_ = 0.0;
+  /** 3.1.9: Obstacle-aware smart menu showcase camera (avoids buildings, canopies, and trees). */
+  SmartMenuCam menuCam_;
+  MenuCamObstacles menuCamObs_;
+  double menuCamScanTime_ = -1e9;
+  uint64_t menuCamLandmarkRev_ = 0;
+  double menuCamPrevTime_ = -1e9;
   /** Root of the vehicle shown behind the menu (null: none / tram / pedestrian / loading). */
   Object3D* previewRoot_ = nullptr;
   /** Live license plate editor (opened by clicking the 3D plate or via Settings). */

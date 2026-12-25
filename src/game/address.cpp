@@ -338,6 +338,59 @@ std::vector<AddressHit> AddressIndex::search(const std::string& query, size_t li
   return out;
 }
 
+std::optional<AddressHit> AddressIndex::nearestHouse(double x, double z, double maxDist,
+                                                     const std::function<bool(double hx, double hz)>& insideBuilding) const {
+  if (!std::isfinite(x) || !std::isfinite(z) || maxDist <= 0.0) return std::nullopt;
+  const double maxD2 = maxDist * maxDist;
+  const auto place = [](const Street& s) { return !s.town.empty() ? ", " + s.town : std::string(); };
+  const Street* bestInStreet = nullptr;
+  const House* bestInHouse = nullptr;
+  double bestInD2 = 1e30;
+  const Street* bestNearStreet = nullptr;
+  const House* bestNearHouse = nullptr;
+  double bestNearD2 = maxD2;
+
+  for (const Street& s : streets) {
+    if (s.houses.empty()) continue;
+    for (const House& h : s.houses) {
+      if (!std::isfinite(h.x) || !std::isfinite(h.z)) continue;
+      const double dx = h.x - x;
+      const double dz = h.z - z;
+      const double d2 = dx * dx + dz * dz;
+      if (insideBuilding && d2 <= std::max(maxD2, 1600.0) && insideBuilding(h.x, h.z)) {
+        if (d2 < bestInD2) {
+          bestInD2 = d2;
+          bestInStreet = &s;
+          bestInHouse = &h;
+        }
+      } else if (d2 <= bestNearD2) {
+        bestNearD2 = d2;
+        bestNearStreet = &s;
+        bestNearHouse = &h;
+      }
+    }
+  }
+  if (bestInHouse && bestInStreet) {
+    return AddressHit{
+        .label = bestInStreet->name + " " + bestInHouse->no + place(*bestInStreet),
+        .street = bestInStreet->name,
+        .x = bestInHouse->x,
+        .z = bestInHouse->z,
+        .exact = true,
+    };
+  }
+  if (bestNearHouse && bestNearStreet) {
+    return AddressHit{
+        .label = bestNearStreet->name + " " + bestNearHouse->no + place(*bestNearStreet),
+        .street = bestNearStreet->name,
+        .x = bestNearHouse->x,
+        .z = bestNearHouse->z,
+        .exact = true,
+    };
+  }
+  return std::nullopt;
+}
+
 // ------------------------------------------------------------------ road spot
 
 std::unordered_set<int> mainNetwork(World& world, LaneGraph& graph) {

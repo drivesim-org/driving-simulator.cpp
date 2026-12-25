@@ -1515,20 +1515,19 @@ void BigMap::fillPlan() {
   wish(&TourPrefs::noMain, t("tourNoMain"));
   wish(&TourPrefs::avoidDriven, t("tourAvoidDriven"));
   {
-    El l = el("label", "bm-check");
-    El wb = el("input");
-    wb.type("checkbox");
-    wb.checked(prefs->includeDeadEnds || plannerCfg.filters.includeDeadEnds);
-    wb.onchange([this, prefs, wb] {
-      const bool on = wb.checked();
-      prefs->includeDeadEnds = on;
-      host.setTourPrefs(*prefs);
-      plannerCfg.filters.includeDeadEnds = on;
-      savePlannerSettings(plannerCfg);
-      invalidateZoneStatsCache();
+    const bool deadOn = prefs->includeDeadEnds && plannerCfg.filters.includeDeadEnds;
+    El deadBtn = el("button", deadOn ? "bm-deadend-pill bm-route-deadend on" : "bm-deadend-pill bm-route-deadend");
+    deadBtn.type("button");
+    deadBtn.append(
+        el("span", "bm-deadend-ico", "↶"),
+        el("span", "bm-deadend-txt", t("tourIncludeDeadEnds")),
+        el("b", "bm-deadend-state", t(deadOn ? "zone.deadEndsOn" : "zone.deadEndsOff")));
+    deadBtn.onclick([this, prefs] {
+      const bool next = !(prefs->includeDeadEnds && plannerCfg.filters.includeDeadEnds);
+      setIncludeDeadEnds(next);
+      fillPlan();
     });
-    l.append(wb, el("span", "", "↶ " + t("tourIncludeDeadEnds")));
-    wishes.append(l);
+    wishes.append(deadBtn);
   }
   El modeSel = el("select");
   const std::pair<const char*, const char*> modes[4] = {
@@ -2203,6 +2202,8 @@ void BigMap::choose(double px, double py) {
   // a tram, a bus or a stop there: its small window instead
   if (transit && transit->tap(px - r.left, py - r.top, projTap, r.width, r.height)) {
     spot.reset();
+    selectedBuilding.reset();
+    ++spotLookupGen;
     spotBar.hidden(true);
     return;
   }
@@ -2213,6 +2214,8 @@ void BigMap::choose(double px, double py) {
     const std::vector<RouteHit> hits = hitPreviewRoutesAt(px - r.left, py - r.top, r.width, r.height);
     if (hits.size() >= 2) {
       spot.reset();
+      selectedBuilding.reset();
+      ++spotLookupGen;
       if (spotBar) spotBar.hidden(true);
       openRoutePickPopup(hits);
       redraw();
@@ -2222,6 +2225,8 @@ void BigMap::choose(double px, double py) {
       closeRoutePickPopup();
       const int hitDay = hits[0].dayIndex;
       spot.reset();
+      selectedBuilding.reset();
+      ++spotLookupGen;
       if (spotBar) spotBar.hidden(true);
       if (previewDayIndex == hitDay) {
         selectPreviewDay(-1, false);
@@ -2434,6 +2439,30 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     fillRegion();
   }
   foreignSpot.reset();   // 2.0
+  const uint64_t lookupGen = ++spotLookupGen;
+
+  // 3.1.9: Detect tapped building footprint & resolve its exact house address synchronously when loaded.
+  std::optional<Footprints::BuildingHit> bldg;
+  if (host.buildings) {
+    if (const Footprints* fp = host.buildings()) {
+      bldg = fp->buildingAt(x, z, 2.0);
+    }
+  }
+  selectedBuilding = bldg;
+
+  std::optional<AddressHit> houseHit;
+  if (name.empty() && host.addressesNow) {
+    if (const AddressIndex* idx = host.addressesNow()) {
+      if (bldg) {
+        auto inPoly = [&bldg](double hx, double hz) { return bldg->contains(hx, hz); };
+        houseHit = idx->nearestHouse(x, z, 38.0, inPoly);
+        if (!houseHit) houseHit = idx->nearestHouse(bldg->cx, bldg->cz, 38.0, inPoly);
+      } else {
+        houseHit = idx->nearestHouse(x, z, 18.0);
+      }
+    }
+  }
+
   const bool navCtx = isNavigatorOrPlanContext();
   const bool useExactPin = plannerCfg.exactMapPin && navCtx;
   if (useExactPin) {
@@ -2451,10 +2480,22 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       }
     }
     if (!name.empty()) exact.name = name;
+    else if (houseHit) exact.name = houseHit->label;
     spot = std::move(exact);
   } else {
-    spot = host.spotAt(x, z);
-    if (spot && !name.empty()) spot->name = name;
+    spot = host.spotAt ? host.spotAt(x, z) : std::nullopt;
+    if (!spot && (bldg || houseHit)) {
+      SpawnJson fallback;
+      fallback.x = bldg ? bldg->cx : x;
+      fallback.z = bldg ? bldg->cz : z;
+      fallback.kind = "street";
+      fallback.rough = true;
+      spot = std::move(fallback);
+    }
+    if (spot) {
+      if (!name.empty()) spot->name = name;
+      else if (houseHit) spot->name = houseHit->label;
+    }
   }
   const El bar = spotBar;
   bar.replaceChildren();
@@ -2466,6 +2507,8 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
   closeBtn.setAttribute("aria-label", t("realityClose"));
   closeBtn.onclick([this, bar] {
     spot.reset();
+    selectedBuilding.reset();
+    ++spotLookupGen;
     bar.hidden(true);
     redraw();
   });
@@ -2475,26 +2518,50 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     bar.append(el("span", "", t("addressNoRoad")));
   } else {
     const SpawnJson s = *spot;
-    const auto [lat, lon] = host.latLon(s.x, s.z);
+    const double pinX = bldg ? bldg->cx : (useExactPin ? x : s.x);
+    const double pinZ = bldg ? bldg->cz : (useExactPin ? z : s.z);
+    const auto [lat, lon] = host.latLon(pinX, pinZ);
+    const bool isHouseDisplay = bldg.has_value() || houseHit.has_value();
+    const std::string initialLabel = !s.name.empty() ? s.name : (bldg ? t("mapBuilding") : t("mapPlace"));
+    const std::string coordsText = toFixed(lat, 5) + ", " + toFixed(lon, 5);
     El text = el("div");
-    text.append(el("b", "", !s.name.empty() ? s.name : t("mapPlace")), el("small", "", toFixed(lat, 5) + ", " + toFixed(lon, 5)));
+    El titleEl = el("b", "", (isHouseDisplay ? "🏠 " : "") + initialLabel);
+    El subEl = el("small", "bm-spot-addr-sub",
+                  (bldg && !houseHit && name.empty()) ? (t("mapAddressLoading") + " · " + coordsText) : coordsText);
+    text.append(titleEl, subEl);
     bar.append(text);
+
+    El copyBtn = el("button", "btn ghost bm-spot-copy", "📋");
+    copyBtn.type("button");
+    copyBtn.title(t("mapCopyAddress"));
+    copyBtn.setAttribute("aria-label", t("mapCopyAddress"));
+    copyBtn.hidden(!houseHit && s.name.empty());
+    copyBtn.onclick([this, copyBtn, s] {
+      const std::string addr = (spot && !spot->name.empty()) ? spot->name : s.name;
+      if (addr.empty()) return;
+      plat::copyText(addr);
+      copyBtn.textContent("✓");
+    });
+    bar.append(copyBtn);
+
+    const auto currentSpot = [this, s]() -> SpawnJson { return spot ? *spot : s; };
     const bool hasNavAction = static_cast<bool>(host.startGpsNav || host.planHomeRoute);
     if (navMapView) {
       if (hasNavAction) {
         El navBtn = el("button", "btn bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
         navBtn.type("button");
-        navBtn.onclick([this, s, bar] {
+        navBtn.onclick([this, currentSpot, bar] {
           bar.hidden(true);
-          navigateToSpot(s).detach();
+          navigateToSpot(currentSpot()).detach();
         });
         bar.append(navBtn);
       }
       El addVia = el("button", "btn ghost", t("planAdd"));
       addVia.type("button");
-      addVia.onclick([this, s, bar] {
-        stops.push_back(s);
+      addVia.onclick([this, currentSpot, bar] {
+        stops.push_back(currentSpot());
         spot.reset();
+        selectedBuilding.reset();
         tour.reset();
         tourNote = "";
         bar.hidden(true);
@@ -2506,17 +2573,19 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       const bool air = host.flying && host.flying() && host.teleportAir;
       El go = el("button", "btn", t(air ? "mapTeleportPlane" : "mapTeleport"));
       go.type("button");
-      go.onclick([this, air, s] {
+      go.onclick([this, air, currentSpot] {
+        const SpawnJson cur = currentSpot();
         if (air) {
-          if (host.teleportAir) host.teleportAir(s, airHeight);
-        } else host.teleport(s);
+          if (host.teleportAir) host.teleportAir(cur, airHeight);
+        } else host.teleport(cur);
       });
       // … or drive there (or have the car drive there by itself)
       El add = el("button", "btn ghost", t("planAdd"));
       add.type("button");
-      add.onclick([this, s, bar] {
-        stops.push_back(s);
+      add.onclick([this, currentSpot, bar] {
+        stops.push_back(currentSpot());
         spot.reset();
+        selectedBuilding.reset();
         tour.reset();
         tourNote = "";
         bar.hidden(true);
@@ -2550,18 +2619,18 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       // … or straight there by the autopilot (the aeroplane flies there and circles – or lands, if it is an airfield)
       El autoBtn = el("button", "btn", t(host.flying && host.flying() ? "autoFlyHere" : "autoDriveHere"));
       autoBtn.type("button");
-      autoBtn.onclick([this, s] {
+      autoBtn.onclick([this, currentSpot] {
         stops.clear();
         tour.reset();
-        host.startTrip({s}, false, nullptr);
+        host.startTrip({currentSpot()}, false, nullptr);
       });
       bar.append(autoBtn);
       if (navCtx && hasNavAction) {
         El navBtn = el("button", "btn ghost bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
         navBtn.type("button");
-        navBtn.onclick([this, s, bar] {
+        navBtn.onclick([this, currentSpot, bar] {
           bar.hidden(true);
-          navigateToSpot(s).detach();
+          navigateToSpot(currentSpot()).detach();
         });
         bar.append(navBtn);
       }
@@ -2569,14 +2638,15 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       // (from the main menu: start here, add as a destination, or drive straight there)
       El go = el("button", "btn", t("mapTeleport"));
       go.type("button");
-      go.onclick([this, s] { host.teleport(s); });
+      go.onclick([this, currentSpot] { host.teleport(currentSpot()); });
       bar.append(go);
       if (canPlanNow()) {
         El add = el("button", "btn ghost", t("planAdd"));
         add.type("button");
-        add.onclick([this, s, bar] {
-          stops.push_back(s);
+        add.onclick([this, currentSpot, bar] {
+          stops.push_back(currentSpot());
           spot.reset();
+          selectedBuilding.reset();
           tour.reset();
           tourNote = "";
           bar.hidden(true);
@@ -2587,19 +2657,19 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         });
         El autoBtn = el("button", "btn", t("autoDriveHere"));
         autoBtn.type("button");
-        autoBtn.onclick([this, s] {
+        autoBtn.onclick([this, currentSpot] {
           stops.clear();
           tour.reset();
-          host.startTrip({s}, false, nullptr);
+          host.startTrip({currentSpot()}, false, nullptr);
         });
         bar.append(add, autoBtn);
       }
       if (navCtx && hasNavAction) {
         El navBtn = el("button", "btn ghost bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
         navBtn.type("button");
-        navBtn.onclick([this, s, bar] {
+        navBtn.onclick([this, currentSpot, bar] {
           bar.hidden(true);
-          navigateToSpot(s).detach();
+          navigateToSpot(currentSpot()).detach();
         });
         bar.append(navBtn);
       }
@@ -2607,9 +2677,10 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       if (canPlanNow()) {
         El add = el("button", "btn ghost", t("planAdd"));
         add.type("button");
-        add.onclick([this, s, bar] {
-          stops.push_back(s);
+        add.onclick([this, currentSpot, bar] {
+          stops.push_back(currentSpot());
           spot.reset();
+          selectedBuilding.reset();
           tour.reset();
           tourNote = "";
           bar.hidden(true);
@@ -2623,9 +2694,9 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       if (hasNavAction) {
         El navBtn = el("button", "btn bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
         navBtn.type("button");
-        navBtn.onclick([this, s, bar] {
+        navBtn.onclick([this, currentSpot, bar] {
           bar.hidden(true);
-          navigateToSpot(s).detach();
+          navigateToSpot(currentSpot()).detach();
         });
         bar.append(navBtn);
       }
@@ -2633,9 +2704,10 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     if (navCtx) {
       El setHomeBtn = el("button", "btn ghost bm-spot-home-btn", "🏠 " + t("home.setHereBtn"));
       setHomeBtn.type("button");
-      setHomeBtn.onclick([this, s, bar] {
+      setHomeBtn.onclick([this, currentSpot, bar] {
+        const SpawnJson cur = currentSpot();
         plannerCfg.home.hasHome = true;
-        plannerCfg.home.spot = s;
+        plannerCfg.home.spot = cur;
         if (plannerCfg.home.spot.name.empty()) plannerCfg.home.spot.name = t("home.defaultName");
         savePlannerSettings(plannerCfg);
         syncGpsHomeAndBudget();
@@ -2666,17 +2738,78 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       }
     El star = el("button", "btn ghost", fav ? "★ " + t("favRemove") : "☆ " + t("favAdd"));
     star.type("button");
-    star.onclick([this, fav, s, x, z, name] {
+    star.onclick([this, fav, currentSpot, x, z, name] {
+      const SpawnJson cur = currentSpot();
       if (fav) removeFavourite(fav->x, fav->z);
-      else saveFavourite({.name = !s.name.empty() ? s.name : t("mapPlace"), .x = s.x, .z = s.z, .yaw = s.yaw});
+      else saveFavourite({.name = !cur.name.empty() ? cur.name : t("mapPlace"), .x = cur.x, .z = cur.z, .yaw = cur.yaw});
       cachedFavsValid = false;
       invalidateMapSnap();
       showSpot(x, z, name);
       if (!planBox.hidden()) fillPlan();
     });
     bar.append(star);
+
+    // 3.1.9: If no exact house number was resolved synchronously, fetch local AddressIndex and/or Photon reverse geocode asynchronously.
+    if (name.empty() && !houseHit) {
+      resolveSpotAddressAsync(lookupGen, x, z, bldg, titleEl, subEl, copyBtn).detach();
+    }
   }
   redraw();
+}
+
+Task<void> BigMap::resolveSpotAddressAsync(uint64_t gen, double tapX, double tapZ,
+                                           std::optional<Footprints::BuildingHit> bldg,
+                                           dom::El titleEl, dom::El subEl, dom::El copyBtn) {
+  const std::shared_ptr<bool> guard = alive;
+  const double qx = bldg ? bldg->cx : tapX;
+  const double qz = bldg ? bldg->cz : tapZ;
+  const auto [lat, lon] = host.latLon(qx, qz);
+  const std::string coordsText = toFixed(lat, 5) + ", " + toFixed(lon, 5);
+
+  std::string resolved;
+  bool exactHouse = false;
+
+  if (host.loadAddresses) {
+    try {
+      AddressIndex* idx = co_await host.loadAddresses();
+      if (!*guard || spotLookupGen != gen) co_return;
+      if (idx) {
+        std::optional<AddressHit> hit;
+        if (bldg) {
+          auto inPoly = [&bldg](double hx, double hz) { return bldg->contains(hx, hz); };
+          hit = idx->nearestHouse(tapX, tapZ, 38.0, inPoly);
+          if (!hit) hit = idx->nearestHouse(bldg->cx, bldg->cz, 38.0, inPoly);
+        } else {
+          hit = idx->nearestHouse(tapX, tapZ, 18.0);
+        }
+        if (hit && !hit->label.empty()) {
+          resolved = hit->label;
+          exactHouse = true;
+        }
+      }
+    } catch (...) {
+    }
+  }
+
+  if (!exactHouse && (bldg.has_value() || (spot && spot->name.empty()))) {
+    try {
+      const std::optional<ReverseAddressHit> rev = co_await reverseGeocodePhoton(lat, lon, host.lang());
+      if (!*guard || spotLookupGen != gen) co_return;
+      if (rev && !rev->label.empty()) {
+        resolved = rev->label;
+        exactHouse = rev->hasHouseNumber;
+      }
+    } catch (...) {
+    }
+  }
+
+  if (!*guard || spotLookupGen != gen) co_return;
+  if (!resolved.empty()) {
+    if (spot) spot->name = resolved;
+    if (titleEl) titleEl.textContent(((bldg || exactHouse) ? "🏠 " : "") + resolved);
+    if (copyBtn) copyBtn.hidden(false);
+  }
+  if (subEl) subEl.textContent(coordsText);
 }
 
 void BigMap::showRemote(const BigMapHost::RemotePlayer& p) {
@@ -2960,6 +3093,17 @@ void BigMap::drawBuildings(
           g.fill();
           if (s >= 0.28) g.stroke();
         }
+        // 3.1.9: Highlight tapped building footprint clearly so the user sees which house's address is shown.
+        if (selectedBuilding && selectedBuilding->ring.size() >= 6) {
+          g.globalAlpha(1.0);
+          g.fillStyle("rgba(245, 158, 11, 0.34)");
+          g.strokeStyle("#f59e0b");
+          g.lineWidth(std::max(2.2 / s, 1.0));
+          g.beginPath();
+          g.polyline(selectedBuilding->ring.data(), selectedBuilding->ring.size() / 2, true);
+          g.fill();
+          g.stroke();
+        }
         g.restore();
       }
     }
@@ -3090,6 +3234,31 @@ void BigMap::drawBuildings(
       g.strokeStyle(st.buildingStroke);
       g.stroke();
     }
+  }
+  // 3.1.9: Highlight tapped building footprint & extruded roof in 2.5D navigator view too.
+  if (selectedBuilding && selectedBuilding->ring.size() >= 6) {
+    const size_t cnt = selectedBuilding->ring.size() / 2;
+    std::vector<double> base(cnt * 2), roof(cnt * 2);
+    const double lift = std::clamp(static_cast<double>(selectedBuilding->heightM) * s * 0.52, 3.5, 42.0) * navTilt;
+    for (size_t i = 0; i < cnt; ++i) {
+      const auto [sx0, sy0] = worldToScreen(selectedBuilding->ring[i * 2], selectedBuilding->ring[i * 2 + 1], W, H);
+      base[i * 2] = sx0;
+      base[i * 2 + 1] = sy0;
+      roof[i * 2] = sx0 + (sx0 - W * 0.5) * 0.002 * lift;
+      roof[i * 2 + 1] = sy0 - lift;
+    }
+    g.globalAlpha(1.0);
+    g.fillStyle("rgba(245, 158, 11, 0.36)");
+    g.strokeStyle("#f59e0b");
+    g.lineWidth(2.2);
+    g.beginPath();
+    g.polyline(base, true);
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.polyline(roof, true);
+    g.fill();
+    g.stroke();
   }
   g.restore();
 }

@@ -2120,6 +2120,11 @@ void ExpVehicleRig::bindPivots() {
     tramBogies_[1] = grab("Piv_Bogie2_Jacobs");
     tramBogies_[2] = grab("Piv_Bogie3_Jacobs");
     tramBogies_[3] = grab("Piv_Bogie4_Motor");
+  } else if (assetId_ == "tram_trailer") {
+    tramBogies_[0] = grab("Bogie_A_Steer_Pivot");
+    tramBogies_[1] = grab("Bogie_B_Steer_Pivot");
+    tramBogies_[2] = {};
+    tramBogies_[3] = {};
   } else if (assetId_.rfind("tram_", 0) == 0) {
     tramBogies_[0] = grab("Bogie_A_Steer_Pivot");
     tramBogies_[1] = grab("Bogie_B_EEF_Pivot");
@@ -2850,7 +2855,7 @@ void ExpVehicleRig::setupTramArticulation() {
   tramSkel_.reset();
   tramSecGroups_ = {};
   tramJointGroups_ = {};
-  if (!inst_.root || assetId_.rfind("tram_", 0) != 0) return;
+  if (!inst_.root || assetId_.rfind("tram_", 0) != 0 || assetId_ == "tram_trailer") return;
 
   const bool isN8c = (assetId_ == "tram_n8c");
   const double zJ1 = isN8c ? -3.20 : -3.85;
@@ -3063,26 +3068,29 @@ void ExpVehicleRig::setupTramArticulation() {
 }
 
 void ExpVehicleRig::setTramArticulation(const TramArticulation& art) {
-  if (!active() || !tramArticulated_ || !tramSkel_) return;
-
-  std::vector<Matrix4> rootMats(5);
-  if (art.active) {
-    Matrix4 tOff;
-    tOff.makeTranslation(0.0, rootOffsetY_ + bodyRideOffsetY_, 0.0);
-    if (std::abs(rootScale_ - 1.0) > 1e-6) tOff.multiply(Matrix4().makeScale(rootScale_, rootScale_, rootScale_));
-    const Matrix4 invOff = tOff.clone().invert();
-    for (size_t k = 0; k < 5; k++) {
-      rootMats[k].multiplyMatrices(invOff, art.holderMats[k]);
-      rootMats[k].multiply(tOff);
+  if (!active()) return;
+  if (tramArticulated_ && tramSkel_) {
+    std::vector<Matrix4> rootMats(5);
+    if (art.active) {
+      Matrix4 tOff;
+      tOff.makeTranslation(0.0, rootOffsetY_ + bodyRideOffsetY_, 0.0);
+      if (std::abs(rootScale_ - 1.0) > 1e-6) tOff.multiply(Matrix4().makeScale(rootScale_, rootScale_, rootScale_));
+      const Matrix4 invOff = tOff.clone().invert();
+      for (size_t k = 0; k < 5; k++) {
+        rootMats[k].multiplyMatrices(invOff, art.holderMats[k]);
+        rootMats[k].multiply(tOff);
+      }
     }
-  }
-  tramSkel_->setProceduralBoneMatrices(rootMats, true);
+    tramSkel_->setProceduralBoneMatrices(rootMats, true);
 
-  for (size_t i = 0; i < 3; i++) {
-    if (tramSecGroups_[i]) rootMats[i].decompose(tramSecGroups_[i]->position, tramSecGroups_[i]->quaternion, tramSecGroups_[i]->scale);
-  }
-  for (size_t i = 0; i < 2; i++) {
-    if (tramJointGroups_[i]) rootMats[3 + i].decompose(tramJointGroups_[i]->position, tramJointGroups_[i]->quaternion, tramJointGroups_[i]->scale);
+    for (size_t i = 0; i < 3; i++) {
+      if (tramSecGroups_[i]) rootMats[i].decompose(tramSecGroups_[i]->position, tramSecGroups_[i]->quaternion, tramSecGroups_[i]->scale);
+    }
+    for (size_t i = 0; i < 2; i++) {
+      if (tramJointGroups_[i]) rootMats[3 + i].decompose(tramJointGroups_[i]->position, tramJointGroups_[i]->quaternion, tramJointGroups_[i]->scale);
+    }
+  } else if (assetId_ != "tram_trailer") {
+    return;
   }
 
   for (size_t i = 0; i < 4; i++) {

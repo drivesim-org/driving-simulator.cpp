@@ -281,6 +281,19 @@ void BigMap::invalidateZoneStatsCache() {
   cachedZoneStatsKey.clear();
 }
 
+void BigMap::setIncludeDeadEnds(bool on) {
+  plannerCfg.filters.includeDeadEnds = on;
+  savePlannerSettings(plannerCfg);
+  if (host.tourPrefs && host.setTourPrefs) {
+    TourPrefs tp = host.tourPrefs();
+    if (tp.includeDeadEnds != on) {
+      tp.includeDeadEnds = on;
+      host.setTourPrefs(tp);
+    }
+  }
+  invalidateZoneStatsCache();
+}
+
 void BigMap::onOsmBikePathsLoaded() {
   invalidateMapSnap();
   invalidateZoneStatsCache();
@@ -2323,6 +2336,27 @@ void BigMap::renderBatchRoutesBar() {
     });
     headBtns.append(soloBtn);
   }
+  // 3.1.9: Prominent 1-tap Dead-Ends (cul-de-sac + U-turn) toggle directly in the City 50 km / Batch bar!
+  {
+    const bool deadOn = plannerCfg.filters.includeDeadEnds;
+    El deadBtn = el("button", deadOn ? "bm-deadend-pill bm-batch-deadend on" : "bm-deadend-pill bm-batch-deadend");
+    deadBtn.type("button");
+    deadBtn.title(t("zone.includeDeadEnds"));
+    deadBtn.append(
+        el("span", "bm-deadend-ico", "↶"),
+        el("span", "bm-deadend-txt", t("zone.deadEndsShort")),
+        el("b", "bm-deadend-state", t(deadOn ? "zone.deadEndsOn" : "zone.deadEndsOff")));
+    deadBtn.onclick([this] {
+      setIncludeDeadEnds(!plannerCfg.filters.includeDeadEnds);
+      if (host.planMultiDay && zoneSpec.valid()) {
+        runZoneMultiDayPlan(dom::El{}, dom::El{}, true).detach();
+      } else {
+        renderBatchRoutesBar();
+        redraw();
+      }
+    });
+    headBtns.append(deadBtn);
+  }
   El allBtn = el("button", previewDayIndex < 0 ? "bm-chip on bm-batch-all-btn" : "bm-chip bm-batch-all-btn", t("zone.showAllDays"));
   allBtn.type("button");
   allBtn.onclick([this] { selectPreviewDay(-1, true); });
@@ -3816,6 +3850,22 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   if (st.tramM > 10.0) addStat(fmtKm(st.tramM, lang), t("zone.catTram"));
   secStats.append(grid);
 
+  // 3.1.9: Prominent, always-visible Dead-Ends (cul-de-sacs + U-turn) toggle outside the collapsed Road Categories spoiler
+  {
+    const bool deadOn = plannerCfg.filters.includeDeadEnds;
+    El deadBtn = el("button", deadOn ? "bm-deadend-pill bm-zone-deadend on" : "bm-deadend-pill bm-zone-deadend");
+    deadBtn.type("button");
+    deadBtn.append(
+        el("span", "bm-deadend-ico", "↶"),
+        el("span", "bm-deadend-txt", t("zone.includeDeadEnds")),
+        el("b", "bm-deadend-state", t(deadOn ? "zone.deadEndsOn" : "zone.deadEndsOff")));
+    deadBtn.onclick([this] {
+      setIncludeDeadEnds(!plannerCfg.filters.includeDeadEnds);
+      fillPlan();
+    });
+    secStats.append(deadBtn);
+  }
+
   // Category inclusion filter checkboxes
   El filtDet = el("details", "bm-tours");
   if (planExpanded) filtDet.set("open", true);
@@ -3827,8 +3877,12 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
     cb.type("checkbox");
     cb.checked(plannerCfg.filters.*field);
     cb.onchange([this, field, cb] {
-      plannerCfg.filters.*field = cb.checked();
-      savePlannerSettings(plannerCfg);
+      if (field == &ZoneFilters::includeDeadEnds) {
+        setIncludeDeadEnds(cb.checked());
+      } else {
+        plannerCfg.filters.*field = cb.checked();
+        savePlannerSettings(plannerCfg);
+      }
       fillPlan();
     });
     l.append(cb, el("span", "", label));

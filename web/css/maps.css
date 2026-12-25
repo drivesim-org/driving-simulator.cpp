@@ -976,3 +976,73 @@
 .bigmap .bm-route-pick-item.on {
   background: rgba(56, 182, 255, 0.22);
 }
+
+/* 3.1.9: Prominent dead-end (cul-de-sac + U-turn) toggle pills across Zone, Route, and Batch bar */
+.bigmap .bm-deadend-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+.bigmap .bm-deadend-pill.on {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(251, 191, 36, 0.85);
+  color: #fef3c7;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25) inset;
+}
+.bigmap.bm-light .bm-deadend-pill {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.2);
+  color: #1e293b;
+}
+.bigmap.bm-light .bm-deadend-pill.on {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #d97706;
+  color: #78350f;
+}
+.bigmap .bm-deadend-pill .bm-deadend-ico {
+  font-size: 15px;
+  line-height: 1;
+}
+.bigmap .bm-deadend-pill .bm-deadend-state {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  background: rgba(0, 0, 0, 0.26);
+}
+.bigmap .bm-deadend-pill.on .bm-deadend-state {
+  background: #f59e0b;
+  color: #111827;
+}
+.bigmap .bm-zone-deadend,
+.bigmap .bm-route-deadend {
+  width: 100%;
+  margin: 4px 0 6px;
+}
+.bigmap .bm-batch-deadend {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  border-radius: 999px;
+}
+
+/* 3.1.9: Building tap address bar copy button & building badge */
+.bigmap .bm-spot-copy {
+  padding: 5px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.bigmap .bm-spot-addr-sub {
+  display: block;
+  opacity: 0.78;
+}

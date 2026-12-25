@@ -87,6 +87,9 @@ class PropRenderer {
     double h = 0;
   };
   std::optional<TreeHit> pickTreeAlong(double ox, double oy, double oz, double dx, double dy, double dz, double maxDist = 220.0) const;
+  /** 3.1.9: Visit all loaded stock & model trees within [minX..maxX] x [minZ..maxZ] for camera obstacle avoidance. */
+  void forEachTreeInBox(double minX, double minZ, double maxX, double maxZ,
+                        const std::function<void(double x, double baseY, double z, double h, double crownR)>& fn) const;
   void add(LoadedTile& tile);
   void remove(const LoadedTile& tile);
   /** Choose tree detail and density per tile from the viewer position (and optional horizontal look direction). */

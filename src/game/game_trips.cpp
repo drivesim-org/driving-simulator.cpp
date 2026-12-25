@@ -452,11 +452,12 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
   const TourWishes wish = tourWishes(g);
   const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
   TourSliceOptions opt;
+  const bool wantDeadEnds = settings.tourPrefs.includeDeadEnds && pcfg.filters.includeDeadEnds;
   if (pcfg.transport != "car" || pcfg.customSpeedKmh >= 2.0 || pcfg.rideProfile != "normal" ||
       pcfg.hillMode != "any" || !pcfg.avoidAreas.empty() || !pcfg.avoidRoads.empty() ||
-      pcfg.filters.includeDeadEnds || settings.tourPrefs.includeDeadEnds || wantBikePaths) {
+      wantDeadEnds || wantBikePaths) {
     ZoneFilters tourFilters = pcfg.filters;
-    tourFilters.includeDeadEnds = tourFilters.includeDeadEnds || settings.tourPrefs.includeDeadEnds;
+    tourFilters.includeDeadEnds = wantDeadEnds;
     TourOptions tOpt = buildTransportTourOptions(
         g, app.world, tourFilters, pcfg.transport, pcfg.bikeSafety, settings.tourPrefs.mode,
         nullptr, nullptr, pcfg.ebikeSpeedKmh, pcfg.customSpeedKmh,
@@ -481,7 +482,7 @@ Task<std::optional<TourPreview>> Game::planTour(double metres, std::optional<Spa
     opt.avoid = wish.avoid;
     opt.like = wish.like;
   }
-  opt.allowDeadEnds = opt.allowDeadEnds || settings.tourPrefs.includeDeadEnds || pcfg.filters.includeDeadEnds;
+  opt.allowDeadEnds = wantDeadEnds;
   opt.budgetMs = 600;
   opt.seed = seed;
   opt.progress = progress;

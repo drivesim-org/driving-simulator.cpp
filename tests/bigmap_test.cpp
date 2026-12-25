@@ -1870,16 +1870,82 @@ int main() {
                   "3.1.8 choosing a route from the overlap picker selects it and closes the picker");
           }
 
-          // Open Zone filters via gear button and confirm dead-end checkbox is exposed
+          // Open Zone filters via gear button and confirm prominent dead-end pill is visible & ON by default (3.1.9)
+          El batchDeadBtn = root318.querySelector(".bm-batch-deadend");
+          check(static_cast<bool>(batchDeadBtn) && batchDeadBtn.hasClass("on"),
+                "3.1.9 floating City 50 km batch bar exposes prominent dead-end toggle ON by default");
           El edit318 = root318.querySelector(".bm-batch-edit-btn");
           if (edit318) edit318.click();
           settle();
-          const std::string planTxt318 = dom::body().querySelector(".bigmap .bm-plan").textContent();
-          check(planTxt318.find("↶") != std::string::npos,
-                "3.1.8 Zone filter panel exposes optional dead-end / U-turn routing toggle");
+          El zoneDeadBtn = root318.querySelector(".bm-zone-deadend");
+          check(static_cast<bool>(zoneDeadBtn) && zoneDeadBtn.hasClass("on"),
+                "3.1.9 Zone panel exposes prominent always-visible dead-end toggle pill ON by default");
+          if (zoneDeadBtn) {
+            zoneDeadBtn.click();
+            settle();
+            El zoneDeadAfter = root318.querySelector(".bm-zone-deadend");
+            check(static_cast<bool>(zoneDeadAfter) && !zoneDeadAfter.hasClass("on"),
+                  "3.1.9 clicking Zone dead-end pill toggles dead-end routing OFF cleanly");
+            if (zoneDeadAfter) zoneDeadAfter.click();
+            settle();
+          }
 
           m318.close();
           sdlGpuUnderlaySupported = false;
+
+          // 11e. 3.1.9: Tapping directly on a building footprint displays its exact house address & copy button
+          {
+            Footprints fp319;
+            const std::vector<float> bPts = {
+                static_cast<float>(carX - 10.0), static_cast<float>(carZ - 10.0),
+                static_cast<float>(carX + 10.0), static_cast<float>(carZ - 10.0),
+                static_cast<float>(carX + 10.0), static_cast<float>(carZ + 10.0),
+                static_cast<float>(carX - 10.0), static_cast<float>(carZ + 10.0),
+            };
+            const std::vector<uint16_t> bCnts = {4};
+            const std::vector<float> bHts = {10.5f};
+            fp319.set("b_0", &bPts, &bCnts, &bHts);
+            AddressJson aj319;
+            aj319.version = 1;
+            aj319.streets.push_back(AddressJson::Street{
+                .n = "Max-Kolbe-Straße",
+                .c = "Baunatal",
+                .x = carX,
+                .z = carZ - 18.0,
+                .h = {std::string("12"), carX + 2.0, carZ + 1.0},
+            });
+            const AddressIndex idx319(aj319);
+
+            BigMapHost h319 = h307;
+            h319.buildings = [&]() -> const Footprints* { return &fp319; };
+            h319.addressesNow = [&]() -> const AddressIndex* { return &idx319; };
+            h319.spotAt = [&](double x, double z) -> std::optional<SpawnJson> {
+              SpawnJson sp;
+              sp.x = x;
+              sp.z = z;
+              sp.kind = "street";
+              sp.name = "Max-Kolbe-Straße";
+              return sp;
+            };
+            BigMap m319(h319);
+            m319.open(dom::body());
+            El root319 = dom::body().querySelector(".bigmap");
+            El c319 = dom::body().querySelector(".bigmap canvas");
+            dom::native::setRect(root319, {0, 0, MW, MH});
+            dom::native::setRect(c319, {0, 0, MW, MH});
+            settle();
+
+            // Tap dead-center (carX, carZ) which is inside the building footprint!
+            pointer(c319, "pointerdown", MW * 0.5, MH * 0.5);
+            pointer(c319, "pointerup", MW * 0.5, MH * 0.5);
+            settle();
+            El spotTitle = root319.querySelector(".bm-spot b");
+            El copyAddr = root319.querySelector(".bm-spot-copy");
+            check(spotTitle && spotTitle.textContent().find("Max-Kolbe-Straße 12, Baunatal") != std::string::npos &&
+                      copyAddr && !copyAddr.hidden(),
+                  "3.1.9 tapping a building on the map displays its exact house number & address with a copy button");
+            m319.close();
+          }
         }
       }
       plat::native::clearGeolocation();

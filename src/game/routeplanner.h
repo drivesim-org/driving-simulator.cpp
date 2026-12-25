@@ -93,8 +93,8 @@ struct ZoneFilters {
   bool includeService = false;
   bool includeTracks = false;
   bool excludeAlreadyDriven = true;
-  /** 3.1.8: optionally allow entering dead-end streets / cul-de-sacs with clean tip turnarounds. */
-  bool includeDeadEnds = false;
+  /** 3.1.8 / 3.1.9: optionally allow entering dead-end streets / cul-de-sacs with clean tip turnarounds (enabled by default in 3.1.9). */
+  bool includeDeadEnds = true;
 };
 
 /** Configurable cyclist safety scoring weights (0..10 scale). */

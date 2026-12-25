@@ -580,7 +580,7 @@ std::string textOf(const Settings& s) {
   str("mostly", s.tourPrefs.mostly);
   if (!s.tourPrefs.mode.empty() && s.tourPrefs.mode != "balanced") str("mode", s.tourPrefs.mode);
   if (s.tourPrefs.avoidDriven) flag("avoidDriven", true);
-  if (s.tourPrefs.includeDeadEnds) flag("includeDeadEnds", true);
+  if (!s.tourPrefs.includeDeadEnds) flag("includeDeadEnds", false);
   o.endObject();
   str("view", s.view);
   num("cabinOpacity", s.cabinOpacity);

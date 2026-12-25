@@ -391,6 +391,21 @@ int main() {
     assert(!rst.peLighting && !rst.peLightingSet);
   }
 
+  // --- 3.1.9: tourPrefs.includeDeadEnds defaults to true (omitted in default JSON) and persists false cleanly ---
+  {
+    Settings s = DEFAULT_SETTINGS();
+    assert(s.tourPrefs.includeDeadEnds == true);
+    s.tourPrefs.includeDeadEnds = false;
+    storage();
+    assert(saveSettings(s));
+    const Json tp = stored().at("tourPrefs");
+    assert(tp.has("includeDeadEnds") && tp.at("includeDeadEnds").boolean == false);
+    const Settings back = loadSettings();
+    assert(back.tourPrefs.includeDeadEnds == false);
+    const Settings rst = resetSettings(back);
+    assert(rst.tourPrefs.includeDeadEnds == true);
+  }
+
   storage();
   std::printf("game_settings_test: ok\n");
   return 0;

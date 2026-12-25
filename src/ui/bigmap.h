@@ -127,6 +127,8 @@ struct BigMapHost {
   std::function<const std::vector<RoadEventInfo>*()> events = nullptr;
   /** the address list, for adding a place by its address (null: there is none) */
   std::function<Task<AddressIndex*>()> loadAddresses;
+  /** ? 3.1.9: already-loaded address index for zero-latency reverse building lookup on map taps (null until loaded) */
+  std::function<const AddressIndex*()> addressesNow = nullptr;
   /** the place on the road in front of an address, or null */
   std::function<std::optional<SpawnJson>(const AddressHit& hit)> spotOf;
   /**
@@ -362,6 +364,10 @@ class BigMap {
   double scale = 0.25;
   bool showPath = true;
   std::optional<SpawnJson> spot;
+  /** 3.1.9: Highlighted building footprint when the user tapped directly on a house on the map. */
+  std::optional<Footprints::BuildingHit> selectedBuilding;
+  /** 3.1.9: Generation token preventing stale async reverse-geocoding responses from overwriting a newer tap. */
+  uint64_t spotLookupGen = 0;
   /** the places of a demonstration drive being planned (kept while the map is closed) */
   std::vector<SpawnJson> stops;
   dom::El planBox;
@@ -431,6 +437,9 @@ class BigMap {
   void note(const std::string& text);
   /** The place panel for a point of the map: the road there, and what can be done (go there, plan a drive, start from it). */
   void showSpot(double x, double z, const std::string& name = "");
+  Task<void> resolveSpotAddressAsync(uint64_t gen, double tapX, double tapZ,
+                                     std::optional<Footprints::BuildingHit> bldg,
+                                     dom::El titleEl, dom::El subEl, dom::El copyBtn);
   /** The roadworks (an orange sign) and demonstrations (a red one, the march's way in red dashes) in view. */
   void drawEvents(const Ctx2D& g, double W, double H, double s);
   /** The roadworks or demonstration whose sign is under a point of the map (null: none). */
@@ -869,6 +878,7 @@ class BigMap {
   void ensureZoneInit();
   ZoneRoadStats getCachedZoneStats(bool force = false);
   void invalidateZoneStatsCache();
+  void setIncludeDeadEnds(bool on);
   void addAvoidRoad(const AvoidRoad& ar, bool replanIfActive = false);
   void appendScaleCorner(const dom::El& go);
   void updateNavAccessButton();

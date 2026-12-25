@@ -680,6 +680,21 @@ bool TreeModelRenderer::pickAlong(double ox, double oy, double oz, double dx, do
   return hit;
 }
 
+void TreeModelRenderer::forEachTreeInBox(
+    double minX, double minZ, double maxX, double maxZ,
+    const std::function<void(double x, double baseY, double z, double h, double crownR)>& fn) const {
+  if (!fn) return;
+  for (const auto& [tile, list] : perTile_) {
+    (void)tile;
+    for (const Tree& t : list) {
+      if (t.x < minX || t.x > maxX || t.z < minZ || t.z > maxZ) continue;
+      const double h = std::max(1.5, t.h * heightScale_);
+      const double rad = std::clamp(h * 0.36, 1.3, 6.8);
+      fn(t.x, t.y, t.z, h, rad);
+    }
+  }
+}
+
 void TreeModelRenderer::setReflectionMode(bool on) {
   for (auto& [a, m] : models_) {
     // Skip full-detail crowns in planar water reflections; on High/phone also skip mid-LOD crowns

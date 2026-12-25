@@ -105,6 +105,22 @@ class Footprints {
   /** Is (x, z) inside a building? */
   bool inside(double x, double z) const;
 
+  /** 3.1.9: Loaded building footprint hit by a map tap at (x, z). */
+  struct BuildingHit {
+    /** flat x,z polygon ring vertices */
+    std::vector<double> ring;
+    double cx = 0;
+    double cz = 0;
+    double minX = 0;
+    double minZ = 0;
+    double maxX = 0;
+    double maxZ = 0;
+    float heightM = 7.5f;
+    bool contains(double px, double pz) const;
+  };
+  /** 3.1.9: Find the building footprint containing (x, z) (or within `edgeTolM` of its walls for finger taps). */
+  std::optional<BuildingHit> buildingAt(double x, double z, double edgeTolM = 1.8) const;
+
   /** 3.0.7: Visit every loaded building footprint intersecting [minX..maxX] × [minZ..maxZ] (pts = flat x,z pairs). */
   void forEachInBox(
       double minX, double minZ, double maxX, double maxZ,

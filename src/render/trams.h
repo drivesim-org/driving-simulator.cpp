@@ -110,7 +110,10 @@ class RailActors {
     std::vector<CarParts> cars;
     /** 2.7.3: one full-scale experimental 3D articulated tram rig per coupled unit (never stretched!) */
     std::vector<std::shared_ptr<ExpVehicleRig>> expRigs;
+    /** 3.1.9: dedicated 3D GLB low-floor Beiwagen trailer rig (`tram_trailer`) matching DUEWAG NGT 6C styling */
+    std::shared_ptr<ExpVehicleRig> trailerRig;
     bool expHidden = false;
+    bool trailerExpHidden = false;
     double doorsAt = -1;
     int doorSideAt = 1;
     /** (2.6 lane perf) drawn as far off: doors shut, no displays */

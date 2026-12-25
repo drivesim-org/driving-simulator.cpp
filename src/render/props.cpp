@@ -589,6 +589,26 @@ std::optional<PropRenderer::TreeHit> PropRenderer::pickTreeAlong(double ox, doub
   return found ? std::optional<TreeHit>(best) : std::nullopt;
 }
 
+void PropRenderer::forEachTreeInBox(
+    double minX, double minZ, double maxX, double maxZ,
+    const std::function<void(double x, double baseY, double z, double h, double crownR)>& fn) const {
+  if (!fn || primitive || density <= 0.001) return;
+  treeModels.forEachTreeInBox(minX, minZ, maxX, maxZ, fn);
+  const double cx = 0.5 * (minX + maxX);
+  const double cz = 0.5 * (minZ + maxZ);
+  const double halfSpan = std::hypot(0.5 * (maxX - minX), 0.5 * (maxZ - minZ)) + 450.0;
+  for (const auto& [key, tp] : perTile_) {
+    (void)key;
+    if (std::hypot(tp.cx - cx, tp.cz - cz) > halfSpan) continue;
+    for (const TileProps::StockTree& st : tp.stockTrees) {
+      if (st.x < minX || st.x > maxX || st.z < minZ || st.z > maxZ) continue;
+      const double h = std::max(1.5, static_cast<double>(st.h) * treeHeightScale_);
+      const double rad = std::clamp(treeWidth(st.kind, st.h, 0.5) * 0.44, 1.2, 6.8);
+      fn(st.x, st.y, st.z, h, rad);
+    }
+  }
+}
+
 void PropRenderer::add(LoadedTile& tile) {
   auto group = make<Group>();
   TileProps props;

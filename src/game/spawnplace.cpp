@@ -150,6 +150,87 @@ bool Footprints::inside(double x, double z) const {
   return false;
 }
 
+bool Footprints::BuildingHit::contains(double px, double pz) const {
+  if (ring.size() < 6) return false;
+  if (px < minX || px > maxX || pz < minZ || pz > maxZ) return false;
+  return inRing(px, pz, ring, 0, ring.size() / 2);
+}
+
+std::optional<Footprints::BuildingHit> Footprints::buildingAt(double x, double z, double edgeTolM) const {
+  const auto distSqToRing = [](double px, double pz, const std::vector<double>& pts, size_t off, size_t cnt) {
+    double best = 1e30;
+    for (size_t i = 0; i < cnt; ++i) {
+      const size_t j = (i + 1) % cnt;
+      const double ax = pts[off + i * 2], az = pts[off + i * 2 + 1];
+      const double bx = pts[off + j * 2], bz = pts[off + j * 2 + 1];
+      const double dx = bx - ax, dz = bz - az;
+      const double len2 = dx * dx + dz * dz;
+      const double t = len2 > 1e-9 ? std::clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0.0, 1.0) : 0.0;
+      const double qx = ax + dx * t - px;
+      const double qz = az + dz * t - pz;
+      best = std::min(best, qx * qx + qz * qz);
+    }
+    return best;
+  };
+  const auto makeHit = [](const TileRings& t, size_t r) {
+    BuildingHit h;
+    const size_t off = t.start[r];
+    const size_t cnt = t.counts[r];
+    h.ring.assign(t.pts.begin() + static_cast<std::ptrdiff_t>(off),
+                  t.pts.begin() + static_cast<std::ptrdiff_t>(off + cnt * 2));
+    const size_t b = r * 4;
+    h.minX = t.box[b];
+    h.minZ = t.box[b + 1];
+    h.maxX = t.box[b + 2];
+    h.maxZ = t.box[b + 3];
+    h.heightM = (r < t.heights.size()) ? t.heights[r] : 7.5f;
+    double sx = 0.0, sz = 0.0;
+    for (size_t i = 0; i < cnt; ++i) {
+      sx += h.ring[i * 2];
+      sz += h.ring[i * 2 + 1];
+    }
+    h.cx = cnt > 0 ? sx / static_cast<double>(cnt) : 0.5 * (h.minX + h.maxX);
+    h.cz = cnt > 0 ? sz / static_cast<double>(cnt) : 0.5 * (h.minZ + h.maxZ);
+    return h;
+  };
+
+  // Pass 1: exact point-in-polygon hit (smallest box area wins if nested courtyard/annex)
+  std::optional<BuildingHit> exact;
+  double exactArea = 1e30;
+  // Pass 2: near-edge finger-tap fallback within edgeTolM
+  std::optional<BuildingHit> near;
+  double nearD2 = edgeTolM > 0.0 ? edgeTolM * edgeTolM : -1.0;
+
+  for (const auto& [key, t] : tiles_) {
+    if (x < t.all[0] - edgeTolM || x > t.all[2] + edgeTolM ||
+        z < t.all[1] - edgeTolM || z > t.all[3] + edgeTolM) continue;
+    for (size_t r = 0; r < t.counts.size(); r++) {
+      const size_t cnt = t.counts[r];
+      if (cnt < 3) continue;
+      const size_t off = t.start[r];
+      if (off + cnt * 2 > t.pts.size()) continue;
+      const size_t b = r * 4;
+      if (x >= t.box[b] && x <= t.box[b + 2] && z >= t.box[b + 1] && z <= t.box[b + 3] &&
+          inRing(x, z, t.pts, off, cnt)) {
+        const double area = static_cast<double>(t.box[b + 2] - t.box[b]) * static_cast<double>(t.box[b + 3] - t.box[b + 1]);
+        if (!exact || area < exactArea) {
+          exact = makeHit(t, r);
+          exactArea = area;
+        }
+      } else if (!exact && edgeTolM > 0.0 &&
+                 x >= t.box[b] - edgeTolM && x <= t.box[b + 2] + edgeTolM &&
+                 z >= t.box[b + 1] - edgeTolM && z <= t.box[b + 3] + edgeTolM) {
+        const double d2 = distSqToRing(x, z, t.pts, off, cnt);
+        if (d2 <= nearD2) {
+          nearD2 = d2;
+          near = makeHit(t, r);
+        }
+      }
+    }
+  }
+  return exact ? exact : near;
+}
+
 void Footprints::forEachInBox(
     double minX, double minZ, double maxX, double maxZ,
     const std::function<void(const double* pts, size_t count, float heightM)>& fn) const {

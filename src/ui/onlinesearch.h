@@ -57,6 +57,31 @@ std::vector<OnlinePlace> parsePhoton(const std::string& text);
 /** Ask Photon (nothing when it does not answer). */
 Task<std::vector<OnlinePlace>> searchPhoton(std::string q, std::optional<std::pair<double, double>> near, int limit, std::string lang);
 
+inline constexpr const char* PHOTON_REVERSE_API = "https://photon.komoot.io/reverse";
+
+/** 3.1.9: Reverse-geocoded building / street address returned by Photon. */
+struct ReverseAddressHit {
+  /** Human-readable address, e.g. "Max-Kolbe-Straße 12, Baunatal" or "Rathaus · Marktplatz 14, Baunatal" */
+  std::string label;
+  std::string street;
+  std::string houseNumber;
+  std::string city;
+  std::string postcode;
+  std::string name;
+  double lat = 0;
+  double lon = 0;
+  bool hasHouseNumber = false;
+};
+
+/** Build a Photon reverse-geocode URL for WGS84 `(lat, lon)`. */
+std::string photonReverseUrl(double lat, double lon, const std::string& lang);
+
+/** Parse Photon reverse-geocode GeoJSON, preferring the closest feature with an exact house number. */
+std::optional<ReverseAddressHit> parsePhotonReverse(const std::string& text, double queryLat, double queryLon, double maxDistM = 75.0);
+
+/** Ask Photon for the address at `(lat, lon)` (cached; returns nullopt if offline or nothing nearby). */
+Task<std::optional<ReverseAddressHit>> reverseGeocodePhoton(double lat, double lon, std::string lang);
+
 /** Build a Nominatim administrative boundary search URL with GeoJSON polygon output. */
 std::string nominatimBoundaryUrl(const std::string& q, std::optional<std::pair<double, double>> near, int limit, const std::string& lang);
 

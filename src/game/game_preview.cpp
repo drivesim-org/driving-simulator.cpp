@@ -8,6 +8,8 @@
  *
  * Origin: src/game/game.ts @ v1.7.7
  */
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -24,6 +26,7 @@
 #include "game/vehicles.h"
 #include "render/bike.h"
 #include "render/crane.h"
+#include "render/landmarks.h"
 #include "render/plane.h"
 #include "render/semitruck.h"
 #include "render/tiles.h"
@@ -104,6 +107,12 @@ void Game::clearPreview() {
   previewCentre.reset();
   previewKey = "";
   previewRoot_ = nullptr;
+  previewYaw_ = 0.0;
+  menuCam_.reset();
+  menuCamObs_ = {};
+  menuCamScanTime_ = -1e9;
+  menuCamLandmarkRev_ = 0;
+  menuCamPrevTime_ = -1e9;
 }
 
 void Game::placePreview(const MenuPreview& p0) {
@@ -136,12 +145,18 @@ void Game::placePreview(const MenuPreview& p0) {
     const RailCar& mid = v->cars[v->cars.size() / 2];
     previewCentre = Vector3(mid.x, mid.y + 1.8, mid.z);
     previewRadius = consistLength(*v->consist) * 0.55 + 7;
+    previewYaw_ = v->cars[0].yaw;
+    menuCam_.reset();
+    menuCamScanTime_ = -1e9;
     return;
   }
   if (d.kind == "pedestrian") {
     figure->show(p.x, y, p.z, p.yaw, 0, false, time);
     previewCentre = Vector3(p.x, y + 1, p.z);
     previewRadius = 4.2;
+    previewYaw_ = p.yaw;
+    menuCam_.reset();
+    menuCamScanTime_ = -1e9;
     return;
   }
   Group* root = nullptr;
@@ -200,9 +215,12 @@ void Game::placePreview(const MenuPreview& p0) {
   }
   showModel(true);
   previewRoot_ = root;
+  previewYaw_ = p.yaw;
   const Vector3& r = root->position;
   previewCentre = Vector3(r.x, r.y + (d.model == "car" || d.model == "motorcycle" ? 0.9 : d.crane && *d.crane == "tower" ? 22 : 1.8), r.z);
   previewStreamVer_ = VehicleStream::get().version();
+  menuCam_.reset();
+  menuCamScanTime_ = -1e9;
 }
 
 bool Game::menuShow() {
@@ -247,11 +265,120 @@ bool Game::menuShow() {
   // (the menu of rows aims below the vehicle: it stands in the upper part of the picture, above the rows;
   // the stage – ui/stage.ts – has it large in the middle)
   const StageCam f = settings.menuStyle == "stage" ? stageFrame(time, p.kind, r, cam.aspect) : StageCam{.angle = time * 0.1, .dist = r, .rise = r * 0.3 + 0.6, .aim = -r * 0.36, .fov = 50};
-  cam.position.set(c.x + std::cos(f.angle) * f.dist, c.y + f.rise, c.z + std::sin(f.angle) * f.dist);
-  const double gy = tiles.heightAt(cam.position.x, cam.position.z);
-  if (!std::isnan(gy)) cam.position.y = std::max(cam.position.y, gy + 1.2);
-  cam.lookAt(c.x, c.y + f.aim, c.z);
-  cam.fov = f.fov;
+
+  // 3.1.9: Obstacle-aware smart menu showcase camera — avoids flying behind buildings, station canopies, or trees.
+  MenuCamTarget camTarget;
+  camTarget.center = c;
+  camTarget.yaw = previewYaw_;
+  camTarget.dist = f.dist;
+  camTarget.rise = f.rise;
+  camTarget.aimOffsetY = f.aim;
+  camTarget.fov = f.fov;
+  if (previewTram && !previewTram->cars.empty()) {
+    const RailCar& frontCar = previewTram->cars.front();
+    const RailCar& midCar = previewTram->cars[previewTram->cars.size() / 2];
+    const RailCar& backCar = previewTram->cars.back();
+    camTarget.anchors.emplace_back(frontCar.x, frontCar.y + 1.8, frontCar.z);
+    camTarget.anchors.emplace_back(midCar.x, midCar.y + 1.8, midCar.z);
+    if (previewTram->cars.size() > 1) {
+      camTarget.anchors.emplace_back(backCar.x, backCar.y + 1.8, backCar.z);
+    }
+  } else if (r >= 12.0) {
+    const double fx = -std::sin(previewYaw_), fz = -std::cos(previewYaw_);
+    const double halfL = std::min(12.0, r * 0.35);
+    camTarget.anchors.emplace_back(c.x + fx * halfL, c.y, c.z + fz * halfL);
+    camTarget.anchors.push_back(c);
+    camTarget.anchors.emplace_back(c.x - fx * halfL, c.y, c.z - fz * halfL);
+  } else {
+    camTarget.anchors.push_back(c);
+  }
+
+  const uint64_t lmRev = landmarks ? landmarks->collisionRevision() : 0;
+  const bool needRescan = !menuCam_.analyzed() || lmRev != menuCamLandmarkRev_ || (time - menuCamScanTime_) >= 0.75;
+  if (needRescan) {
+    menuCamScanTime_ = time;
+    menuCamLandmarkRev_ = lmRev;
+    menuCamObs_.buildings.clear();
+    menuCamObs_.walls.clear();
+    menuCamObs_.trees.clear();
+    menuCamObs_.terrainY = [&tiles](double x, double z) { return tiles.heightAt(x, z); };
+
+    const double searchR = std::max(28.0, f.dist * 1.45 + 16.0);
+    const double minX = c.x - searchR, maxX = c.x + searchR;
+    const double minZ = c.z - searchR, maxZ = c.z + searchR;
+
+    if (spawnCars) {
+      spawnCars->footprints.forEachInBox(minX, minZ, maxX, maxZ, [&](const double* pts, size_t cnt, float heightM) {
+        if (cnt < 3) return;
+        MenuCamObstacles::BuildingPrism bp;
+        bp.ring.assign(pts, pts + cnt * 2);
+        bp.minX = 1e30; bp.maxX = -1e30; bp.minZ = 1e30; bp.maxZ = -1e30;
+        double sx = 0.0, sz = 0.0;
+        for (size_t i = 0; i < cnt; ++i) {
+          const double px = pts[i * 2], pz = pts[i * 2 + 1];
+          bp.minX = std::min(bp.minX, px); bp.maxX = std::max(bp.maxX, px);
+          bp.minZ = std::min(bp.minZ, pz); bp.maxZ = std::max(bp.maxZ, pz);
+          sx += px; sz += pz;
+        }
+        const double gy = tiles.heightAt(sx / static_cast<double>(cnt), sz / static_cast<double>(cnt));
+        bp.baseY = std::isnan(gy) ? (c.y - 2.0) : gy;
+        bp.topY = bp.baseY + std::max(3.0, static_cast<double>(heightM)) + 1.8;
+        menuCamObs_.buildings.push_back(std::move(bp));
+      });
+    }
+    if (props) {
+      props->forEachTreeInBox(minX, minZ, maxX, maxZ, [&](double tx, double ty, double tz, double th, double crownR) {
+        menuCamObs_.trees.push_back(MenuCamObstacles::TreeVol{tx, ty, tz, ty + th, crownR});
+      });
+    }
+    if (landmarks) {
+      LandmarkRenderer::CollisionPrims lprims;
+      landmarks->collectCollisions(lprims);
+      for (size_t i = 0; i + 5 < lprims.tallWalls.size(); i += 6) {
+        const double x1 = lprims.tallWalls[i], z1 = lprims.tallWalls[i + 1];
+        const double x2 = lprims.tallWalls[i + 2], z2 = lprims.tallWalls[i + 3];
+        if (std::max(x1, x2) < minX || std::min(x1, x2) > maxX ||
+            std::max(z1, z2) < minZ || std::min(z1, z2) > maxZ) continue;
+        const double y0 = lprims.tallWalls[i + 4], y1 = lprims.tallWalls[i + 5];
+        if (y1 - y0 < 1.2) continue;  // ignore low curbs
+        menuCamObs_.walls.push_back(MenuCamObstacles::WallSeg{x1, z1, x2, z2, y0, y1});
+      }
+      for (size_t i = 0; i + 4 < lprims.tallPosts.size(); i += 5) {
+        const double px = lprims.tallPosts[i], pz = lprims.tallPosts[i + 1], pr = lprims.tallPosts[i + 2];
+        const double y0 = lprims.tallPosts[i + 3], y1 = lprims.tallPosts[i + 4];
+        if (pr < 0.35 || px < minX || px > maxX || pz < minZ || pz > maxZ) continue;
+        menuCamObs_.trees.push_back(MenuCamObstacles::TreeVol{px, y0, pz, y1, std::max(1.2, pr)});
+      }
+      // Include manifest-level custom GLB trees (e.g. Baunatal ZOB / RedZone trees) even before full stream completion.
+      auto isTreeGlb = [](const std::string& s) {
+        std::string lo = s;
+        std::transform(lo.begin(), lo.end(), lo.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        for (const char* kw : {"tree", "oak", "maple", "linden", "birch", "pine", "spruce", "beech", "chestnut", "willow", "poplar", "shrub", "hedge"}) {
+          if (lo.find(kw) != std::string::npos) return true;
+        }
+        return false;
+      };
+      for (const LandmarkBuildingDef& bdef : landmarks->buildings()) {
+        if (bdef.x < minX || bdef.x > maxX || bdef.z < minZ || bdef.z > maxZ) continue;
+        if (isTreeGlb(bdef.glb) || isTreeGlb(bdef.id)) {
+          const double gy = tiles.heightAt(bdef.x, bdef.z);
+          const double baseY = std::isnan(gy) ? (c.y - 1.8) : (gy + bdef.yOffset);
+          const double sc = std::clamp(bdef.scale, 0.4, 2.5);
+          menuCamObs_.trees.push_back(MenuCamObstacles::TreeVol{bdef.x, baseY, bdef.z, baseY + 10.5 * sc, 4.0 * sc});
+        }
+      }
+    }
+    menuCam_.analyze(camTarget, menuCamObs_, time);
+  }
+
+  const double dt = (menuCamPrevTime_ > -1e8 && time > menuCamPrevTime_)
+                        ? std::clamp(time - menuCamPrevTime_, 0.0, 0.12)
+                        : 0.016;
+  menuCamPrevTime_ = time;
+  const MenuCamPose pose = menuCam_.update(time, dt, camTarget, menuCamObs_, settings.menuStyle == "stage" ? 0.09 : 0.10);
+  cam.position.copy(pose.position);
+  cam.lookAt(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+  cam.fov = pose.fov;
   cam.near = 0.3;
   cam.updateProjectionMatrix();
   menuFocus.set(c.x, c.y, c.z);

@@ -1016,22 +1016,76 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         }
       }
       expActive = allOk;
-      if (allOk) {
-        // Hide only the procedural motor-unit bodies replaced by 3D GLB rigs; keep Beiwagen trailer cars visible!
+      // 3.1.9: Stream & sync authentic 3D GLB Beiwagen (`tram_trailer`) for any trailing trailer car!
+      size_t trailerIdx = v.cars.size();
+      for (size_t i = 0; i < v.cars.size() && i < roles.size(); ++i) {
+        if (roles[i].trailer) {
+          trailerIdx = i;
+          break;
+        }
+      }
+      bool trailerOk = false;
+      if (trailerIdx < v.cars.size()) {
+        if (!s.trailerRig) {
+          s.trailerRig = std::make_shared<ExpVehicleRig>();
+          s.trailerRig->holder->rotation.order(Euler::YXZ);
+          s.g->add(s.trailerRig->holder);
+        }
+        const RailCar& tc = v.cars[trailerIdx];
+        const CarRole& tr = roles[trailerIdx];
+        s.trailerRig->holder->position.set(tc.x, tc.y, tc.z);
+        s.trailerRig->holder->rotation.set(tc.pitch, tc.yaw, 0.0);
+        const double zScale = std::clamp(tr.len / 12.4, 0.85, 1.25);
+        s.trailerRig->holder->scale.set(1.0, 1.0, zScale);
+        const double tDist = view ? std::hypot(tc.x - view->position.x, tc.z - view->position.z) : 30.0;
+        const ModelLod tLod = isPlayerTram ? ModelLod::Full : VehicleStream::pickLod(tDist, false);
+        trailerOk = s.trailerRig->sync("tram_trailer", tLod, -1, nullptr);
+        if (trailerOk) {
+          TramArticulation tArt;
+          tArt.wheelSpin = v.wheelSpin;
+          if (v.trail.count >= 4) {
+            const double midS = tr.start + tr.len * 0.5;
+            const auto bogieYaw = [&](double sPos) -> double {
+              double fx = 0, fy = 0, fz = 0, rx = 0, ry = 0, rz = 0;
+              if (!railTrailSample(v, std::max(0.0, sPos - 0.9), fx, fy, fz) || !railTrailSample(v, sPos + 0.9, rx, ry, rz)) return tc.yaw;
+              const double dx = fx - rx, dz = fz - rz;
+              return std::hypot(dx, dz) > 1e-5 ? std::atan2(-dx, -dz) : tc.yaw;
+            };
+            const double bogieOff = 4.15 * zScale;
+            tArt.active = true;
+            tArt.bogieSteer[0] = std::clamp(wrapAngle(bogieYaw(midS - bogieOff) - tc.yaw), -0.45, 0.45);
+            tArt.bogieSteer[1] = std::clamp(wrapAngle(bogieYaw(midS + bogieOff) - tc.yaw), -0.45, 0.45);
+          }
+          s.trailerRig->setTramArticulation(tArt);
+          s.trailerRig->setTramState(std::clamp(v.doors, 0.0, 1.0), 0.0, v.doorSide, v.doorPhase, v.reversing);
+          s.trailerRig->setTramDisplay(gltfDispTex, gltfDispTex);
+        }
+      } else if (s.trailerRig) {
+        s.trailerRig->clear();
+        s.g->remove(s.trailerRig->holder);
+        s.trailerRig.reset();
+      }
+      if (allOk || trailerOk) {
         for (size_t i = 0; i < s.cars.size(); ++i) {
           const bool isTrailer = i < roles.size() && roles[i].trailer;
-          s.cars[i].mesh->visible = isTrailer;
-          if (s.cars[i].bellows) s.cars[i].bellows->visible = false;
+          if (isTrailer) {
+            s.cars[i].mesh->visible = !trailerOk;
+          } else {
+            s.cars[i].mesh->visible = !allOk;
+            if (s.cars[i].bellows) s.cars[i].bellows->visible = !allOk;
+          }
         }
-        s.expHidden = true;
-      } else if (s.expHidden) {
+        s.expHidden = allOk;
+        s.trailerExpHidden = trailerOk;
+      } else if (s.expHidden || s.trailerExpHidden) {
         for (CarParts& p : s.cars) {
           p.mesh->visible = true;
           if (p.bellows) p.bellows->visible = true;
         }
         s.expHidden = false;
+        s.trailerExpHidden = false;
       }
-    } else if (s.expHidden || !s.expRigs.empty()) {
+    } else if (s.expHidden || s.trailerExpHidden || !s.expRigs.empty() || s.trailerRig) {
       for (const auto& r : s.expRigs) {
         if (r) {
           r->clear();
@@ -1039,11 +1093,17 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         }
       }
       s.expRigs.clear();
+      if (s.trailerRig) {
+        s.trailerRig->clear();
+        s.g->remove(s.trailerRig->holder);
+        s.trailerRig.reset();
+      }
       for (CarParts& p : s.cars) {
         p.mesh->visible = true;
         if (p.bellows) p.bellows->visible = true;
       }
       s.expHidden = false;
+      s.trailerExpHidden = false;
     }
     // Position dynamic Scharfenberg coupling bars between coupled motor units and before Beiwagen trailer cars.
     for (size_t i = 1; i < v.cars.size() && i < s.cars.size() && i < rolesAll.size(); ++i) {
