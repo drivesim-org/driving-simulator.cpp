@@ -440,6 +440,70 @@ int main() {
       CHECK(visibleProcTramMeshes == 0, "ALL procedural tram car bodies are hidden when experimental tram is active (visible=%d)", visibleProcTramMeshes);
       CHECK(tramDoor != nullptr && tramPanto != nullptr && std::abs(tramPanto->quaternion.x) > 0.1, "Tram doors & pantograph pivot animate");
 
+      // 3.1.7: Tram with Beiwagen trailer (`tramSet = "trailer"`): 3D GLB motor unit stays active AND trailer car + coupler remain visible!
+      {
+        RailActors trailerTrams;
+        const Consist* tCons = consistOf(RAIL_TRAM, "trailer");
+        const std::vector<CarRole>& tRoles = carLayout(*tCons);
+        CHECK(tRoles.size() == 4 && !tRoles[0].trailer && tRoles[3].trailer, "RAIL_TRAM trailer consist has 3 motor sections + 1 trailer car");
+        RailVehicle trv;
+        trv.id = 4;
+        trv.kind = RAIL_TRAM;
+        trv.consist = tCons;
+        trv.doors = 0.8;
+        trv.doorSide = 1;
+        trv.panto = 1.0;
+        trv.line = RailLineAt{0, 0};
+        for (const CarRole& r : tRoles) {
+          trv.cars.push_back(RailCar{.x = 0.0, .y = 0.0, .z = r.start + r.len * 0.5, .yaw = 0.0, .pitch = 0.0});
+        }
+        const std::vector<RailLine> tLines = {RailLine{"5", "Kassel", "Baunatal", "#e3000f", 0, {}}};
+        trailerTrams.player = &trv;
+        trailerTrams.update({&trv}, tLines);
+        int expHolders = 0, visMotor = 0, visTrailer = 0, visCoupler = 0, visRearDisp = 0;
+        double trailerZ = 0.0, couplerZ = 0.0, couplerLen = 0.0;
+        trailerTrams.group->traverse([&](Object3D& o) {
+          if (o.name == "exp_vehicle_rig" && o.visible) expHolders++;
+          if (o.type == ObjectType::Mesh && o.visible) {
+            if (o.name == "tram_car") visMotor++;
+            if (o.name == "tram_trailer_car") {
+              visTrailer++;
+              trailerZ = o.position.z;
+              for (const ObjectPtr& ch : o.children)
+                if (ch && ch->name == "display" && ch->visible) visRearDisp++;
+            }
+            if (o.name == "coupler") {
+              visCoupler++;
+              couplerZ = o.position.z;
+              couplerLen = o.scale.z;
+            }
+          }
+        });
+        CHECK(expHolders == 1, "Tram+trailer spawns 1 experimental 3D motor rig (got %d)", expHolders);
+        CHECK(visMotor == 0, "Motor procedural meshes stay hidden behind 3D GLB motor rig (got %d)", visMotor);
+        CHECK(visTrailer == 1 && std::abs(trailerZ - trv.cars[3].z) < 1e-3, "Beiwagen trailer stays visible behind 3D GLB motor unit (vis=%d z=%.2f want=%.2f)", visTrailer, trailerZ, trv.cars[3].z);
+        CHECK(visCoupler == 1 && couplerLen > 1.0 && couplerZ > 26.0 && couplerZ < trv.cars[3].z,
+              "Dynamic Scharfenberg coupler bridges GLB motor unit to trailer (vis=%d z=%.2f len=%.2f)", visCoupler, couplerZ, couplerLen);
+        CHECK(visRearDisp == 1, "Trailer carries visible rear destination display (got %d)", visRearDisp);
+        // Toggling experimental models OFF then back ON keeps trailer & coupler visible cleanly
+        expvehicle::setEnabled(false);
+        trailerTrams.update({&trv}, tLines);
+        int offMotor = 0, offTrailer = 0;
+        trailerTrams.group->traverse([&](Object3D& o) {
+          if (o.type == ObjectType::Mesh && o.visible && o.name == "tram_car") offMotor++;
+          if (o.type == ObjectType::Mesh && o.visible && o.name == "tram_trailer_car") offTrailer++;
+        });
+        CHECK(offMotor == 3 && offTrailer == 1, "Procedural mode shows all 3 motor cars + 1 trailer (motor=%d trailer=%d)", offMotor, offTrailer);
+        expvehicle::setEnabled(true);
+        trailerTrams.update({&trv}, tLines);
+        int onMotor = 0, onTrailer = 0;
+        trailerTrams.group->traverse([&](Object3D& o) {
+          if (o.type == ObjectType::Mesh && o.visible && o.name == "tram_car") onMotor++;
+          if (o.type == ObjectType::Mesh && o.visible && o.name == "tram_trailer_car") onTrailer++;
+        });
+        CHECK(onMotor == 0 && onTrailer == 1, "Re-enabling experimental 3D hides motor cars while keeping trailer visible (motor=%d trailer=%d)", onMotor, onTrailer);
+      }
+
       // Truck cabins (12t + semi): driver eye cleanly in front of backrest, working live cluster & built-in map, exact rear bumper lamp Y!
       PlayerTruck chkTruck;
       chkTruck.update(vs, 0.016, 1.0);
@@ -973,6 +1037,45 @@ int main() {
     CHECK(!player.exterior.experimentalActive(), "turning experimentalModels off clears 3D GLB cleanly");
   } else {
     std::printf("experimental_vehicles_test: game_assets/ not present locally, ran API & fallback checks\n");
+  }
+
+  // 5. Always-run procedural RailActors trailer & double-consist coupler checks (even without local game_assets/)
+  {
+    expvehicle::setEnabled(false);
+    RailActors procTrams;
+    const Consist* tCons = consistOf(RAIL_TRAM, "trailer");
+    const std::vector<CarRole>& tRoles = carLayout(*tCons);
+    RailVehicle trv;
+    trv.id = 101;
+    trv.kind = RAIL_TRAM;
+    trv.consist = tCons;
+    trv.line = RailLineAt{0, 0};
+    for (const CarRole& r : tRoles) trv.cars.push_back(RailCar{.x = 0.0, .y = 0.0, .z = r.start + r.len * 0.5, .yaw = 0.0, .pitch = 0.0});
+    const Consist* dCons = consistOf(RAIL_TRAM, "double");
+    const std::vector<CarRole>& dRoles = carLayout(*dCons);
+    RailVehicle drv;
+    drv.id = 102;
+    drv.kind = RAIL_TRAM;
+    drv.consist = dCons;
+    for (const CarRole& r : dRoles) drv.cars.push_back(RailCar{.x = 20.0, .y = 0.0, .z = r.start + r.len * 0.5, .yaw = 0.0, .pitch = 0.0});
+    const std::vector<RailLine> lines = {RailLine{"5", "Kassel", "Baunatal", "#e3000f", 0, {}}};
+    procTrams.update({&trv, &drv}, lines);
+    int trailers = 0, couplers = 0, rearDisplays = 0;
+    size_t trailerVerts = 0;
+    procTrams.group->traverse([&](Object3D& o) {
+      if (o.type != ObjectType::Mesh || !o.visible) return;
+      if (o.name == "tram_trailer_car") {
+        trailers++;
+        const auto& m = static_cast<const Mesh&>(o);
+        if (m.geometry && m.geometry->position()) trailerVerts = m.geometry->position()->count();
+        for (const ObjectPtr& ch : o.children)
+          if (ch && ch->name == "display" && ch->visible) rearDisplays++;
+      }
+      if (o.name == "coupler") couplers++;
+    });
+    CHECK(trailers == 1 && trailerVerts > 500, "Procedural Beiwagen trailer builds detailed visible geometry (count=%d verts=%zu)", trailers, trailerVerts);
+    CHECK(couplers == 2, "Dynamic Scharfenberg couplers created for both trailer and double consists (got %d)", couplers);
+    CHECK(rearDisplays == 1, "Trailer carries rear destination display in procedural mode too (got %d)", rearDisplays);
   }
 
   if (fails > 0) {

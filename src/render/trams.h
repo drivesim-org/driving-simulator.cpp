@@ -98,6 +98,8 @@ class RailActors {
   struct CarParts {
     std::shared_ptr<Mesh> mesh;
     std::shared_ptr<Mesh> bellows;
+    /** Dynamic Scharfenberg coupling bar joining a trailing unit or Beiwagen trailer to the preceding unit. */
+    std::shared_ptr<Mesh> coupler;
     std::shared_ptr<Mesh> arm;
     std::shared_ptr<Mesh> head;
     std::optional<CarDoors> doors;
@@ -123,6 +125,7 @@ class RailActors {
   bool detailOn_ = true;
   GeometryPtr pantoArm_;
   GeometryPtr pantoHead_;
+  GeometryPtr couplerGeo_;
   /** the destination displays: one texture per text, and what each vehicle shows */
   std::unordered_map<std::string, MaterialPtr> displays_;
   /** 3.0.9: glTF-oriented (flipY=false) amber LED destination textures for 3D GLB tram boards */

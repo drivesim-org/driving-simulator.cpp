@@ -2345,12 +2345,16 @@ void Game::updateCamera(double dt) {
     // where the trailer's end goes, and that lies behind.)
     const bool reversing = task && task->run->judge;
     const double lift = std::min(1.5, std::max(0.03, (reversing ? 1.05 : long_ ? 0.42 : 0.2) - c.lookPitch));
-    const double reach = c.lookZoom * std::cos(lift);
+    // For multi-unit / trailer trams (43 m Beiwagen or 60 m double traction), step the chase target and zoom back
+    // along the consist so the trailer or second unit is clearly visible in default third-person view.
+    const double tramExtra = (tram && tram->v.consist) ? std::max(0.0, consistLength(*tram->v.consist) - 30.0) : 0.0;
+    const double effZoom = c.lookZoom + tramExtra * 0.85;
+    const double reach = effZoom * std::cos(lift);
     const double up = long_ ? 2.2 : 1.1;
-    const double behind = reversing ? 9.5 : long_ ? 4.2 : 0;
+    const double behind = reversing ? 9.5 : long_ ? (4.2 + tramExtra * 0.55) : 0;
     const double fx = car.position.x + std::sin(v.yaw) * behind;
     const double fz = car.position.z + std::cos(v.yaw) * behind;
-    Vector3& back = tmpV.set(std::sin(c.lookYaw) * reach, up + c.lookZoom * std::sin(lift), std::cos(c.lookYaw) * reach).applyAxisAngle(Vector3(0, 1, 0), v.yaw);
+    Vector3& back = tmpV.set(std::sin(c.lookYaw) * reach, up + effZoom * std::sin(lift), std::cos(c.lookYaw) * reach).applyAxisAngle(Vector3(0, 1, 0), v.yaw);
     // (the camera's place relative to the car is what is smoothed – not its place in the world: following a
     // moving point by a share of the way per picture left it trailing by more or less with every uneven
     // picture, a quick little zoom in and out while driving)

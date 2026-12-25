@@ -152,7 +152,7 @@ void doorway(Tris& t, int s, double x, double depth, double z, const std::vector
  * the leaves meet and round the edge.  `edges`: its thin sides too – a leaf
  * out of the wall shows them; shut in the wall only its face is seen.
  */
-void doorLeaf(Tris& t, int s, int way, double x, double z, double top, double window, const Rgb& body, bool edges) {
+void doorLeaf(Tris& t, int s, int way, double x, double z, double top, double window, const Rgb& body, bool edges, const Rgb* skirt = nullptr) {
   const double w = DOOR_WIDTH / 2;
   /** a part of its face: across it from where the leaves meet (0) to the frame (w), and from y0 up to y1 */
   const auto part = [&](double u0, double u1, double y0, double y1, const Rgb& colour) {
@@ -167,7 +167,13 @@ void doorLeaf(Tris& t, int s, int way, double x, double z, double top, double wi
   part(0, seal, FLOOR, top, DARK);
   part(w - rim, w, FLOOR, top, DARK);
   part(seal, w - rim, top - rim, top, DARK);
-  part(seal, w - rim, FLOOR, window, body);
+  if (skirt) {
+    const double skirtTop = std::min(window, FLOOR + 0.62);
+    part(seal, w - rim, FLOOR, skirtTop, *skirt);
+    if (window > skirtTop) part(seal, w - rim, skirtTop, window, body);
+  } else {
+    part(seal, w - rim, FLOOR, window, body);
+  }
   part(seal, w - rim, head, top - rim, body);
   part(seal, seal + stile, window, head, body);
   part(w - rim - stile, w - rim, window, head, body);
@@ -191,8 +197,11 @@ void doorLeaf(Tris& t, int s, int way, double x, double z, double top, double wi
  */
 GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupler, const std::string& mode) {
   Tris t;
-  const Rgb body = liveryOf(kind).body;
-  const Rgb accent = liveryOf(kind).accent;
+  // Match the DriveSim Transit / KVG low-floor palette on trailer cars so a Beiwagen blends seamlessly behind 3D GLB motor units.
+  const Rgb body = role.trailer ? Rgb{0.94f, 0.95f, 0.96f} : liveryOf(kind).body;
+  const Rgb accent = (role.trailer && kind == RAIL_TRAM) ? Rgb{0.08f, 0.38f, 0.70f} : liveryOf(kind).accent;
+  const Rgb roofCol = role.trailer ? Rgb{0.76f, 0.78f, 0.80f} : ROOF;
+  const Rgb stripeCol = (kind == RAIL_LIGHT) ? Rgb{0.45f, 0.78f, 0.78f} : Rgb{0.46f, 0.73f, 0.91f};
   const double hw = c.width / 2;
   const double L = role.len;
   const bool bellows = role.bellows;
@@ -244,7 +253,7 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
   segBand.insert(segBand.end(), {4, 5, 4});
   segBand.insert(segBand.end(), bandOf.rbegin(), bandOf.rend());
   std::vector<Rgb> colours;
-  for (int b : segBand) colours.push_back(b < 4 ? sideColours[static_cast<size_t>(b)] : ROOF);
+  for (int b : segBand) colours.push_back(b < 4 ? sideColours[static_cast<size_t>(b)] : roofCol);
   const size_t nSide = levels.size() - 1;
   // Open: in each opening a shallow doorway on the active side(s) only, so closed-side walls stay solid.
   const bool openL = (mode == "open" || mode == "openL");
@@ -265,14 +274,22 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
     // the floor
     t.quad(a[a.size() - 1], a[0], b[0], b[b.size() - 1], DARK);
   };
-  /** close the body at an end; `front`: the end looks towards -z */
-  const auto cap = [&](const std::vector<P3>& s, bool front, bool cab) {
+  /** close the body at an end; `front`: the end looks towards -z; `painted`: exterior end wall (cab or trailer); `cab`: glazed full windshield */
+  const auto cap = [&](const std::vector<P3>& s, bool front, bool painted, bool cab) {
     const size_t n = s.size();
     const P3 mid = {0, (floor + top) / 2, s[0][2]};
     for (size_t i = 0; i + 1 < n; i++) {
-      // a driver's end: windscreen in the window band, lamps in the belt
+      // a driver's end has windscreen across bands 2..3; a trailer end has a panoramic window in band 2 and painted header in band 3
       const int band = segBand[i];
-      const Rgb colour = !cab ? DARK : band == 2 || band == 3 ? GLASS : band == 1 ? body : band == 0 ? accent : ROOF;
+      const Rgb colour = !painted
+                             ? DARK
+                             : (band == 2 || (cab && band == 3))
+                                   ? GLASS
+                                   : (band == 1 || band == 3)
+                                         ? body
+                                         : band == 0
+                                               ? accent
+                                               : roofCol;
       if (front) t.tri(mid, s[i], s[i + 1], colour);
       else t.tri(mid, s[i + 1], s[i], colour);
     }
@@ -283,6 +300,10 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
   const double z0 = -L / 2;
   const double z1 = L / 2;
   const double taper = capTaper(L);
+  const double half = DOOR_WIDTH / 2;
+  const double trailerTaper = std::min(0.45, L * 0.04);
+  const bool bevelTrailer = role.trailer && trailerTaper > 0.05 &&
+                            (doors.empty() || (z0 + trailerTaper < doors.front() - half - DOOR_FRAME - 0.05 && z1 - trailerTaper > doors.back() + half + DOOR_FRAME + 0.05));
   // the sections along the body: where, how much narrower and lower than the body it is there (at a
   // slanted cab end), and what the stretch of wall that begins there is (WALL, FRAME, OPENING)
   struct Station {
@@ -293,8 +314,10 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
   if (role.front) {
     stations.push_back({z0, 0.8, 0.3, WALL});
     stations.push_back({z0 + taper, 1, 0, WALL});
+  } else if (bevelTrailer) {
+    stations.push_back({z0, 0.94, 0.08, WALL});
+    stations.push_back({z0 + trailerTaper, 1, 0, WALL});
   } else stations.push_back({z0, 1, 0, WALL});
-  const double half = DOOR_WIDTH / 2;
   for (double z : doors) {
     stations.push_back({z - half - DOOR_FRAME, 1, 0, FRAME});
     stations.push_back({z - half, 1, 0, OPENING});
@@ -304,16 +327,20 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
   if (role.back) {
     stations.push_back({z1 - taper, 1, 0, WALL});
     stations.push_back({z1, 0.8, 0.3, WALL});
+  } else if (bevelTrailer) {
+    stations.push_back({z1 - trailerTaper, 1, 0, WALL});
+    stations.push_back({z1, 0.94, 0.08, WALL});
   } else stations.push_back({z1, 1, 0, WALL});
   std::vector<std::vector<P3>> sections;
   for (const Station& st : stations) sections.push_back(section(st.z, st.squeeze, st.drop));
   // (lofting from the front to the back keeps the faces looking outwards)
   for (size_t i = 0; i + 1 < sections.size(); i++) loft(sections[i + 1], sections[i], stations[i].stretch);
-  cap(sections[0], true, role.front);
-  cap(sections.back(), false, role.back);
+  cap(sections[0], true, role.front || role.trailer, role.front);
+  cap(sections.back(), false, role.back || role.trailer, role.back);
 
   // Open: in each opening on the active side(s) a shallow doorway; on shut side(s) solid closed leaves.
   const double depth = hw * 0.25;
+  const Rgb* leafSkirt = role.trailer ? &accent : nullptr;
   for (double z : doors) {
     for (int s : {-1, 1}) {
       const bool sideOpen = (s < 0) ? openL : openR;
@@ -323,7 +350,7 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
       }
       const double xb = s * (hw - depth);
       t.face({xb, floor, z - half}, {xb, floor, z + half}, {xb, opening, z + half}, {xb, opening, z - half}, {static_cast<double>(s), 0, 0}, INSIDE);
-      for (int way : {-1, 1}) doorLeaf(t, s, way, s * hw, z, opening, bands[1], body, false);
+      for (int way : {-1, 1}) doorLeaf(t, s, way, s * hw, z, opening, bands[1], body, false, leafSkirt);
     }
   }
 
@@ -337,13 +364,94 @@ GeometryPtr buildCar(const Consist& c, int kind, const CarRole& role, bool coupl
   if (role.front) lamps(z0, role.lampsFront ? LAMP : DARK, -0.03);
   if (role.back || (role.trailer && role.lampsBack)) lamps(z1, role.lampsBack ? TAIL : DARK, 0.03);
 
-  // running gear
-  for (double k : {-0.36, 0.36}) t.box(-hw * 0.72, hw * 0.72, 0.02, floor + 0.08, k * L - 1.05, k * L + 1.05, DARK);
-  // what sits on the roof (a trailer car has no equipment up there)
-  if (!role.trailer) t.box(-hw * 0.55, hw * 0.55, top, top + 0.26, -L * 0.28, L * 0.28, ROOF);
-  // the coupler to the next unit or the trailer (articulated bellows are rendered dynamically at the joint bisector)
+  if (role.trailer) {
+    // Low-floor passenger Beiwagen trim: side livery stripes, panoramic window mullions, bumpers, roof shroud, and detailed wheelsets.
+    const double wallA = z0 + (bevelTrailer ? trailerTaper : 0.02);
+    const double wallB = z1 - (bevelTrailer ? trailerTaper : 0.02);
+    std::vector<std::pair<double, double>> wallSpans;
+    double cur = wallA;
+    for (double dz : doors) {
+      const double da = dz - half - DOOR_FRAME - 0.01;
+      const double db = dz + half + DOOR_FRAME + 0.01;
+      if (da > cur + 0.05) wallSpans.emplace_back(cur, da);
+      cur = std::max(cur, db);
+    }
+    if (wallB > cur + 0.05) wallSpans.emplace_back(cur, wallB);
+    for (int s : {-1, 1}) {
+      const double xo = s * (hw + 0.008);
+      for (const auto& [za, zb] : wallSpans) {
+        // Pale sky-blue belt pinstripe just above the dark blue skirt
+        t.face({xo, bands[1], za}, {xo, bands[1], zb}, {xo, bands[1] + 0.11, zb}, {xo, bands[1] + 0.11, za}, {static_cast<double>(s), 0, 0}, stripeCol);
+        // Thin accent stripe above the windows
+        t.face({xo, bands[3] + 0.08, za}, {xo, bands[3] + 0.08, zb}, {xo, bands[3] + 0.16, zb}, {xo, bands[3] + 0.16, za}, {static_cast<double>(s), 0, 0}, accent);
+        // Dark vertical window mullions dividing the glass into modern passenger bays
+        const double span = zb - za;
+        const int bays = std::max(1, static_cast<int>(std::round(span / 1.55)));
+        for (int b = 1; b < bays; ++b) {
+          const double zm = za + (span * b) / bays;
+          t.face({xo, bands[2], zm - 0.045}, {xo, bands[2], zm + 0.045}, {xo, bands[3], zm + 0.045}, {xo, bands[3], zm - 0.045}, {static_cast<double>(s), 0, 0}, DARK);
+        }
+      }
+    }
+    // Front & rear bumpers, end pinstripe, corner marker/turn lamps
+    const double endW = hw * (bevelTrailer ? 0.92 : 0.98);
+    t.box(-endW, endW, floor, floor + 0.28, z0 - 0.08, z0 + 0.02, DARK);
+    t.box(-endW, endW, floor, floor + 0.28, z1 - 0.02, z1 + 0.08, DARK);
+    t.face({-endW, bands[1], z0 - 0.012}, {endW, bands[1], z0 - 0.012}, {endW, bands[1] + 0.11, z0 - 0.012}, {-endW, bands[1] + 0.11, z0 - 0.012}, {0, 0, -1}, stripeCol);
+    t.face({-endW, bands[1], z1 + 0.012}, {endW, bands[1], z1 + 0.012}, {endW, bands[1] + 0.11, z1 + 0.012}, {-endW, bands[1] + 0.11, z1 + 0.012}, {0, 0, 1}, stripeCol);
+    const Rgb amber = {0.95f, 0.58f, 0.08f};
+    for (int side : {-1, 1}) {
+      const double xm = side * endW * 0.78;
+      t.box(xm - 0.09, xm + 0.09, floor + 0.68, floor + 0.84, z0 - 0.03, z0, LAMP);
+      t.box(xm - 0.09, xm + 0.09, floor + 0.68, floor + 0.84, z1, z1 + 0.03, amber);
+    }
+    // Modern low-profile white side roof fairings & compact HVAC pod (no pantograph on an unpowered Beiwagen)
+    const double roofZ = L * 0.40;
+    for (int side : {-1, 1}) {
+      const double x0 = side > 0 ? hw * 0.68 : -hw * 0.80;
+      const double x1 = side > 0 ? hw * 0.80 : -hw * 0.68;
+      t.box(x0, x1, top - 0.02, top + 0.14, -roofZ, roofZ, body);
+    }
+    t.box(-hw * 0.48, hw * 0.48, top, top + 0.20, -1.25, 1.25, ROOF);
+    // Detailed twin-axle bogies with axle boxes, steel wheels, and central underframe box
+    const Rgb rim = {0.62f, 0.65f, 0.68f};
+    for (double k : {-0.34, 0.34}) {
+      const double bz = k * L;
+      t.box(-hw * 0.76, hw * 0.76, 0.06, floor + 0.08, bz - 1.15, bz + 1.15, DARK);
+      for (double az : {-0.72, 0.72}) {
+        for (int side : {-1, 1}) {
+          const double wx0 = side > 0 ? hw * 0.56 : -hw * 0.80;
+          const double wx1 = side > 0 ? hw * 0.80 : -hw * 0.56;
+          t.box(wx0, wx1, 0.02, 0.46, bz + az - 0.26, bz + az + 0.26, DARK);
+          const double hx0 = side > 0 ? hw * 0.76 : -hw * 0.82;
+          const double hx1 = side > 0 ? hw * 0.82 : -hw * 0.76;
+          t.box(hx0, hx1, 0.14, 0.34, bz + az - 0.12, bz + az + 0.12, rim);
+        }
+      }
+    }
+    t.box(-hw * 0.56, hw * 0.56, 0.22, floor + 0.04, -1.7, 1.7, DARK);
+  } else {
+    // running gear
+    for (double k : {-0.36, 0.36}) t.box(-hw * 0.72, hw * 0.72, 0.02, floor + 0.08, k * L - 1.05, k * L + 1.05, DARK);
+    // what sits on the roof (a trailer car has no equipment up there)
+    t.box(-hw * 0.55, hw * 0.55, top, top + 0.26, -L * 0.28, L * 0.28, ROOF);
+  }
+  // the coupler to the next unit or the trailer (rendered dynamically by CarParts::coupler so 3D GLB & procedural units stay joined)
   (void)bellows;
   if (coupler) t.box(-0.18, 0.18, floor + 0.2, floor + 0.5, z1, z1 + c.couple.value_or(1.3), DARK);
+  return t.geometry();
+}
+
+GeometryPtr buildCoupler() {
+  Tris t;
+  // Unit-length Scharfenberg automatic coupling bar centered at z in [-0.5, +0.5], scaled along Z to exact bumper-to-bumper span.
+  t.box(-0.075, 0.075, FLOOR + 0.22, FLOOR + 0.35, -0.50, 0.50, DARK);
+  const Rgb steel = {0.22f, 0.23f, 0.25f};
+  t.box(-0.18, 0.18, FLOOR + 0.16, FLOOR + 0.42, -0.14, 0.14, steel);
+  t.box(-0.13, 0.13, FLOOR + 0.42, FLOOR + 0.50, -0.09, 0.09, DARK);
+  t.box(-0.14, 0.14, FLOOR + 0.18, FLOOR + 0.39, -0.49, -0.40, DARK);
+  t.box(-0.14, 0.14, FLOOR + 0.18, FLOOR + 0.39, 0.40, 0.49, DARK);
+  t.box(-0.04, 0.04, FLOOR + 0.10, FLOOR + 0.16, -0.36, 0.36, Rgb{0.07f, 0.07f, 0.08f});
   return t.geometry();
 }
 
@@ -369,10 +477,12 @@ GeometryPtr buildBellows(const Consist& c) {
 /** The leaves of the doors of a body on side `side` that slide towards `way`, shut: one mesh moves them all. */
 GeometryPtr buildLeaves(const Consist& c, int kind, const CarRole& role, int side, int way) {
   Tris t;
-  const Rgb body = liveryOf(kind).body;
+  const Rgb body = role.trailer ? Rgb{0.94f, 0.95f, 0.96f} : liveryOf(kind).body;
+  const Rgb accent = (role.trailer && kind == RAIL_TRAM) ? Rgb{0.08f, 0.38f, 0.70f} : liveryOf(kind).accent;
+  const Rgb* skirt = role.trailer ? &accent : nullptr;
   const std::vector<double> bands = wallBands(c.height);
   for (const DoorPlace& d : carDoors(role))
-    if (d.side == side) doorLeaf(t, side, way, (side * c.width) / 2, d.z, doorTop(bands), bands[1], body, true);
+    if (d.side == side) doorLeaf(t, side, way, (side * c.width) / 2, d.z, doorTop(bands), bands[1], body, true, skirt);
   return t.geometry();
 }
 
@@ -398,6 +508,17 @@ Matrix4 composeRigidPose(const Vector3& pos, double pitch, double yaw) {
   Matrix4 m;
   m.compose(pos, q, Vector3(1.0, 1.0, 1.0));
   return m;
+}
+
+Vector3 rigidBackDir(double pitch, double yaw) {
+  const double cp = std::cos(pitch);
+  return Vector3(std::sin(yaw) * cp, -std::sin(pitch), std::cos(yaw) * cp);
+}
+
+Vector3 carEndWorld(const RailCar& car, double signedHalfLen) {
+  Vector3 p(car.x, car.y, car.z);
+  p.addScaledVector(rigidBackDir(car.pitch, car.yaw), signedHalfLen);
+  return p;
 }
 
 struct TramSectionPoses {
@@ -568,6 +689,7 @@ RailActors::RailActors() : group(make<Group>()), material_(lambert({.vertexColor
   h.box(-0.05, 0.05, -0.06, 0, -0.6, 0.3, DARK);
   pantoArm_ = a.geometry();
   pantoHead_ = h.geometry();
+  couplerGeo_ = buildCoupler();
   displayGeo_ = planeGeometry(1.7, 0.32);
 }
 
@@ -601,7 +723,7 @@ GeometryPtr RailActors::bellowsGeometry(const Consist& c) {
 }
 
 GeometryPtr RailActors::leafGeometry(const Consist& c, int kind, const CarRole& role, int side, int way) {
-  const std::string key = std::to_string(kind) + ":" + jsStr(role.len) + ":" + bit(role.front) + bit(role.back) + ":leaves" + std::to_string(side) + std::to_string(way);
+  const std::string key = std::to_string(kind) + ":" + jsStr(role.len) + ":" + bit(role.front) + bit(role.back) + bit(role.trailer) + ":leaves" + std::to_string(side) + std::to_string(way);
   auto it = doorGeometries_.find(key);
   if (it != doorGeometries_.end()) return it->second;
   GeometryPtr g = buildLeaves(c, kind, role, side, way);
@@ -717,11 +839,13 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
       const std::vector<CarRole>& roles = carLayout(*v.consist);
       for (size_t i = 0; i < roles.size(); i++) {
         const CarRole& role = roles[i];
-        const bool coupler = role.back && i < roles.size() - 1;
+        // Coupling bars between units and before a Beiwagen trailer are rendered dynamically via `p.coupler`.
+        const bool coupler = false;
         // (with the detail a body with doors, drawn shut – see placeLeaves)
         const bool doors = detailOn_ && !carDoors(role).empty();
         CarParts p;
         p.mesh = make<Mesh>(carGeometry(*v.consist, v.kind, role, coupler, doors ? "shut" : "none"), material_);
+        p.mesh->name = role.trailer ? "tram_trailer_car" : "tram_car";
         p.mesh->castShadow = true;
         p.mesh->rotation.order(Euler::YXZ);
         if (role.panto && !role.trailer && v.kind != RAIL_TRAIN) {
@@ -759,6 +883,13 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
           p.bellows->castShadow = true;
           p.bellows->rotation.order(Euler::YXZ);
           s.g->add(p.bellows);
+        }
+        if (i > 0 && role.unit != roles[i - 1].unit) {
+          p.coupler = make<Mesh>(couplerGeo_, material_);
+          p.coupler->name = "coupler";
+          p.coupler->castShadow = true;
+          p.coupler->rotation.order(Euler::YXZ);
+          s.g->add(p.coupler);
         }
         s.cars.push_back(std::move(p));
       }
@@ -803,12 +934,19 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
     const std::string text = line ? line->ref + "\n" + dest : "";
     const TexturePtr gltfDispTex = (expvehicle::enabled() && v.kind != RAIL_TRAIN && !v.cars.empty()) ? displayTextureGltf(text) : nullptr;
     // 2.7.3: Authentic 1:1-scale experimental 3D articulated trams (DUEWAG NGT6C / N8C) — one rig per
-    // coupled unit (never distorted/stretched on double sets!), nose anchored cleanly flush with `cars[0]`,
-    // and full LOD0 interior cab for the player's driven tram.
+    // coupled motor unit (never distorted/stretched on double sets!), nose anchored cleanly flush with `cars[0]`,
+    // full LOD0 interior cab for the player's driven tram, and Beiwagen trailer cars kept visible & coupled behind!
+    bool expActive = false;
+    std::vector<Vector3> unitFrontPos;
+    std::vector<Vector3> unitRearPos;
+    std::vector<bool> unitHasPose;
     if (expvehicle::enabled() && v.kind != RAIL_TRAIN && !v.cars.empty()) {
       const bool isPlayerTram = (&v == player);
       const std::vector<CarRole>& roles = carLayout(*v.consist);
       const int unitCount = std::max(1, v.consist->units.value_or(1));
+      unitFrontPos.resize(static_cast<size_t>(unitCount));
+      unitRearPos.resize(static_cast<size_t>(unitCount));
+      unitHasPose.assign(static_cast<size_t>(unitCount), false);
       while (static_cast<int>(s.expRigs.size()) < unitCount) {
         auto r = std::make_shared<ExpVehicleRig>();
         r->holder->rotation.order(Euler::YXZ);
@@ -852,14 +990,19 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
           art.holderMats[3].multiplyMatrices(invWB, composeRigidPose(sp.oJ1, sp.pitchJ1, sp.yawJ1));
           art.holderMats[4].multiplyMatrices(invWB, composeRigidPose(sp.oJ2, sp.pitchJ2, sp.yawJ2));
           art.bogieSteer = sp.bogieSteer;
+          unitFrontPos[static_cast<size_t>(u)] = sp.oA.clone().addScaledVector(rigidBackDir(sp.pitchA, sp.yawA), -halfGlbLen);
+          unitRearPos[static_cast<size_t>(u)] = sp.oC.clone().addScaledVector(rigidBackDir(sp.pitchC, sp.yawC), halfGlbLen);
+          unitHasPose[static_cast<size_t>(u)] = true;
         } else {
           const double yaw = (lastIdx > firstIdx) ? std::atan2(back.x - front.x, back.z - front.z) : front.yaw;
           const double frontHalf = roles[firstIdx].len * 0.5;
           const double shiftBack = halfGlbLen - frontHalf;
-          const double bx = std::sin(yaw);
-          const double bz = std::cos(yaw);
-          rig.holder->position.set(front.x + bx * shiftBack, mid.y, front.z + bz * shiftBack);
+          const Vector3 bdir = rigidBackDir(mid.pitch, yaw);
+          rig.holder->position.set(front.x + bdir.x * shiftBack, mid.y, front.z + bdir.z * shiftBack);
           rig.holder->rotation.set(mid.pitch, yaw, 0);
+          unitFrontPos[static_cast<size_t>(u)] = rig.holder->position.clone().addScaledVector(bdir, -halfGlbLen);
+          unitRearPos[static_cast<size_t>(u)] = rig.holder->position.clone().addScaledVector(bdir, halfGlbLen);
+          unitHasPose[static_cast<size_t>(u)] = true;
         }
         const double dist = view ? std::hypot(front.x - view->position.x, front.z - view->position.z) : 30.0;
         const ModelLod lod = (isPlayerTram && u == 0) ? ModelLod::Full : VehicleStream::pickLod(dist, false);
@@ -872,14 +1015,15 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
           allOk = false;
         }
       }
+      expActive = allOk;
       if (allOk) {
-        if (!s.expHidden) {
-          for (CarParts& p : s.cars) {
-            p.mesh->visible = false;
-            if (p.bellows) p.bellows->visible = false;
-          }
-          s.expHidden = true;
+        // Hide only the procedural motor-unit bodies replaced by 3D GLB rigs; keep Beiwagen trailer cars visible!
+        for (size_t i = 0; i < s.cars.size(); ++i) {
+          const bool isTrailer = i < roles.size() && roles[i].trailer;
+          s.cars[i].mesh->visible = isTrailer;
+          if (s.cars[i].bellows) s.cars[i].bellows->visible = false;
         }
+        s.expHidden = true;
       } else if (s.expHidden) {
         for (CarParts& p : s.cars) {
           p.mesh->visible = true;
@@ -900,6 +1044,29 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
         if (p.bellows) p.bellows->visible = true;
       }
       s.expHidden = false;
+    }
+    // Position dynamic Scharfenberg coupling bars between coupled motor units and before Beiwagen trailer cars.
+    for (size_t i = 1; i < v.cars.size() && i < s.cars.size() && i < rolesAll.size(); ++i) {
+      CarParts& p = s.cars[i];
+      if (!p.coupler) continue;
+      const RailCar& prevCar = v.cars[i - 1];
+      const RailCar& curCar = v.cars[i];
+      const int prevUnit = rolesAll[i - 1].unit;
+      const int curUnit = rolesAll[i].unit;
+      const Vector3 a = (expActive && !rolesAll[i - 1].trailer && prevUnit >= 0 && static_cast<size_t>(prevUnit) < unitHasPose.size() && unitHasPose[static_cast<size_t>(prevUnit)])
+                            ? unitRearPos[static_cast<size_t>(prevUnit)]
+                            : carEndWorld(prevCar, rolesAll[i - 1].len * 0.5);
+      const Vector3 b = (expActive && !rolesAll[i].trailer && curUnit >= 0 && static_cast<size_t>(curUnit) < unitHasPose.size() && unitHasPose[static_cast<size_t>(curUnit)])
+                            ? unitFrontPos[static_cast<size_t>(curUnit)]
+                            : carEndWorld(curCar, -rolesAll[i].len * 0.5);
+      const Vector3 midPt = a.clone().add(b).multiplyScalar(0.5);
+      const Vector3 diff = b.clone().sub(a);
+      const double dist = diff.length();
+      const double flat = std::hypot(diff.x, diff.z);
+      p.coupler->position.copy(midPt);
+      if (dist > 1e-4) p.coupler->rotation.set(std::atan2(-diff.y, flat), std::atan2(diff.x, diff.z), 0.0);
+      p.coupler->scale.set(1.0, 1.0, std::max(0.25, dist + 0.30));
+      p.coupler->visible = true;
     }
     // --- 2.6 lane perf (part B, issue #8 item 12): far off (beyond `farFrom` of the camera) the doors are drawn shut, without
     //     their leaves, and the destination displays are left out – both unreadable there ---
@@ -926,10 +1093,12 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
     auto sh = showing_.find(v.id);
     if (sh == showing_.end() || sh->second != text) {
       showing_[v.id] = text;
-      // (over the windscreen at the front, and at the back of the last body with a cab – not on a trailer car)
+      // (over the windscreen at the front, and at the back of the last car – including a rear Beiwagen trailer)
       const std::vector<CarRole>& roles = carLayout(*v.consist);
       size_t last = roles.size() - 1;
-      while (last > 0 && !roles[last].back) last--;
+      if (!roles[last].trailer) {
+        while (last > 0 && !roles[last].back) last--;
+      }
       for (size_t idx : {static_cast<size_t>(0), last}) {
         CarParts& p = s.cars[idx];
         if (p.display) {
@@ -950,7 +1119,8 @@ void RailActors::update(const std::vector<const RailVehicle*>& vehicles, const s
           auto back = make<Mesh>(displayGeo_, displayMaterial(text));
           back->name = "display";
           back->visible = !s.far;   // (2.6 lane perf)
-          back->position.set(0, c.height - 0.42, roles[last].len / 2 + 0.035);
+          const double backY = roles[last].trailer ? (c.height - 0.70) : (c.height - 0.42);
+          back->position.set(0, backY, roles[last].len / 2 + 0.035);
           s.cars[last].mesh->add(back);
           s.cars[last].display = back;
         }
