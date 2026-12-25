@@ -778,7 +778,7 @@ int main() {
     riskyOpt.seed = 7.0;
     riskyOpt.wayRisk = [](int) -> double { return 320.0; };
     riskyOpt.turnRisk = [](int, int, int) -> double { return 210.0; };
-    const int rStart = findNearestAllowedWay(syn.g, 120.0, 120.0, nullptr);
+    const int rStart = syn.town.street(1, 1, 2, 1) * 2;
     const std::optional<TourPlan> riskyPlan = planTour(syn.g, rStart, rStart, 900.0, riskyOpt);
     check(riskyPlan.has_value() && !riskyPlan->ways.empty() && riskyPlan->ways.back() == rStart,
           "planTour return leg converges cleanly to goal even under heavy arterial/turn risk penalties");
