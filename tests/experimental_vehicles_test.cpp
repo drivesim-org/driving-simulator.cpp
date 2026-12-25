@@ -1059,7 +1059,7 @@ int main() {
     drv.consist = dCons;
     for (const CarRole& r : dRoles) drv.cars.push_back(RailCar{.x = 20.0, .y = 0.0, .z = r.start + r.len * 0.5, .yaw = 0.0, .pitch = 0.0});
     const std::vector<RailLine> lines = {RailLine{"5", "Kassel", "Baunatal", "#e3000f", 0, {}}};
-    procTrams.update({&trv, &drv}, lines);
+    procTrams.update(std::vector<const RailVehicle*>{&trv, &drv}, lines);
     int trailers = 0, couplers = 0, rearDisplays = 0;
     size_t trailerVerts = 0;
     procTrams.group->traverse([&](Object3D& o) {
