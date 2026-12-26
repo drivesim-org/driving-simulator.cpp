@@ -236,6 +236,7 @@ double SceneryCollider::resolve(Vehicle& v, std::vector<CollisionHit>* outHits) 
         for (size_t i = 0; i < list->size(); i++) {
           const Prim& p = *(*list)[i];
           if (suppressed(p)) continue;
+          if (p.kind == 1 && discSuppressed && discSuppressed(p.x1, p.z1, p.r)) continue;
           if (clearOf(p, cy - 0.5, bodyHeight)) continue;
           double px;
           double pz;

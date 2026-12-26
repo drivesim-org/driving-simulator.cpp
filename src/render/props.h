@@ -92,6 +92,10 @@ class PropRenderer {
                         const std::function<void(double x, double baseY, double z, double h, double crownR)>& fn) const;
   void add(LoadedTile& tile);
   void remove(const LoadedTile& tile);
+  /** 3.2.0: Hide a struck static prop ("lamp", "bollard", "mirror", "bench", "bin", or "tree") for live destructible swap. */
+  bool hidePropNear(const std::string& tileKey, double x, double z, const std::string& kind, double maxDist = 0.95);
+  /** Restore all static props and trees hidden by `hidePropNear()`. */
+  void restoreDestroyedProps();
   /** Choose tree detail and density per tile from the viewer position (and optional horizontal look direction). */
   void update(double x, double z, double fx = 0, double fz = 0);
 
@@ -216,6 +220,18 @@ class PropRenderer {
     Matrix4 was;
   };
   std::vector<Hidden> hidden_;
+  /** 3.2.0: Static prop/lamp/tree instances hidden when taken over by live destructible physics. */
+  struct DestroyedProp {
+    std::string tileKey;
+    std::string kind;
+    double x = 0.0, z = 0.0;
+    std::weak_ptr<InstancedMesh> mesh;
+    int index = 0;
+    Matrix4 was;
+    std::weak_ptr<InstancedMesh> lampGlass, lampPools, lampCones, lampCoronas;
+  };
+  std::vector<DestroyedProp> destroyedProps_;
+  bool isDestroyedPropAt(const InstancedMesh* mesh, int index) const;
   double lookX_ = 1e18, lookZ_ = 1e18;
   bool lookDirty_ = true;
   void lookChoose(double x, double z);

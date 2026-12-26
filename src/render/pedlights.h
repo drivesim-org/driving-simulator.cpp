@@ -31,15 +31,24 @@ class PedLightRenderer {
   /** Set the lights up anew (the road network comes in pieces). */
   void rebuild(const std::vector<PedPole>& poles);
   void update(SignalSystem& signals, double camX = NAN, double camZ = NAN);
+  /** 3.2.0: Hide a struck static pedestrian-signal pole and its head/button box for live destructible swap. */
+  bool hidePoleNear(double x, double z, double maxDist = 0.95);
+  /** Restore all pedestrian-signal poles hidden by `hidePoleNear()`. */
+  void restoreHiddenPoles();
   void dispose();
 
  private:
   struct PoleRef {
+    std::shared_ptr<InstancedMesh> housing;
+    std::shared_ptr<InstancedMesh> box;
     std::shared_ptr<InstancedMesh> red;
     std::shared_ptr<InstancedMesh> green;
     std::shared_ptr<InstancedMesh> lamp;
     int idx = 0;
     int bucket = -1;
+    bool hidden = false;
+    Matrix4 savedHousing;
+    Matrix4 savedBox;
   };
   struct Bucket {
     double cx = 0.0;

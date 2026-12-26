@@ -134,6 +134,10 @@ class TreeModelRenderer {
   /** Upload current sky/sun uniforms to synchronize LOOK_FOG haze on foliage and impostors. */
   void setSky(const UniformPtr& sunDir, const UniformPtr& sunColor);
 
+  /** 3.2.0: Hide the nearest replaced tree instance when struck by a vehicle (swapped to live destructible 3D tree). */
+  bool hideNear(const std::string& tile, double x, double z, double maxDist = 0.85);
+  /** Restore all trees previously hidden by `hideNear()`. */
+  void restoreHidden();
   /** The things of a tile that stand for trees (patch::isTreeModel) – the tile's earlier ones replaced. */
   void add(const std::string& tile, const std::vector<TileObject>& objects);
   void remove(const std::string& tile);
@@ -161,6 +165,7 @@ class TreeModelRenderer {
     double sx = 1, sy = 1, sz = 1;
     double h = 10;
     int kind = 0;
+    bool hidden = false;
   };
   struct Part {
     std::shared_ptr<InstancedMesh> mesh;

@@ -796,6 +796,45 @@ void TreeModelRenderer::remove(const std::string& tile) {
   }
 }
 
+bool TreeModelRenderer::hideNear(const std::string& tile, double x, double z, double maxDist) {
+  auto it = perTile_.find(tile);
+  if (it == perTile_.end()) return false;
+  double bestD2 = maxDist * maxDist;
+  Tree* best = nullptr;
+  for (Tree& t : it->second) {
+    if (t.hidden) continue;
+    const double dx = t.x - x;
+    const double dz = t.z - z;
+    const double d2 = dx * dx + dz * dz;
+    if (d2 <= bestD2) {
+      bestD2 = d2;
+      best = &t;
+    }
+  }
+  if (!best) return false;
+  best->hidden = true;
+  dirty_ = true;
+  lastX_ = 1e18;
+  return true;
+}
+
+void TreeModelRenderer::restoreHidden() {
+  bool any = false;
+  for (auto& [tile, list] : perTile_) {
+    (void)tile;
+    for (Tree& t : list) {
+      if (t.hidden) {
+        t.hidden = false;
+        any = true;
+      }
+    }
+  }
+  if (any) {
+    dirty_ = true;
+    lastX_ = 1e18;
+  }
+}
+
 bool TreeModelRenderer::build(Model& m) {
   if (m.made || !AssetModels::get().ready(m.asset)) return false;
   ObjectPtr model = AssetModels::get().instance(m.asset);
@@ -1078,6 +1117,7 @@ void TreeModelRenderer::update(double x, double z, double fx, double fz) {
   std::vector<std::vector<const Tree*>> stockBy(patch::TREE_KINDS);
   for (const auto& [key, list] : perTile_)
     for (const Tree& t : list) {
+      if (t.hidden) continue;
       const auto it = models_.find(t.asset);
       if (it == models_.end() || !it->second.made) stockBy[static_cast<size_t>(std::clamp(t.kind, 0, patch::TREE_KINDS - 1))].push_back(&t);
       else {

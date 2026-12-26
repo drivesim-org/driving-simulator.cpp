@@ -2233,6 +2233,7 @@ void Game::stepDrive(double dt) {
   bool grind = false;
   std::vector<CollisionHit> frameHits;
   std::vector<LocalImpact> localHits;
+  std::vector<pe::physics::DestructibleAudioEvent> destructibleAudio;
   // (later: a vehicle that went up in flames is not there any more, wrecked – game.ts:4246)
   if (runPhysics && flyHold()) acc = 0;
   while (runPhysics && acc >= PHYS_DT) {
@@ -2251,6 +2252,30 @@ void Game::stepDrive(double dt) {
     if (!elevatedWorld) {
       const double hitSpeed = collider->resolve(v, &frameHits);
       if (hitSpeed > impact) impact = hitSpeed;
+      // 3.2.0 (PE 0.3.0): Coupled 3D elastoplastic roadside infrastructure destruction (signs, lamps, bollards, Ampels, trees)
+      if (jbeamActive && destructibles && !aircraft && !tram && def->kind != "pedestrian") {
+        const Quaternion qCar(v.quat[0], v.quat[1], v.quat[2], v.quat[3]);
+        v.getModelPosition(mpos.data());
+        const Vector3 carOrigin(mpos[0], mpos[1], mpos[2]);
+        const double vLen = v.spec.length.value_or(4.65);
+        const double vWid = v.spec.width.value_or(1.76);
+        const double vHgt = def->model == "car" ? 1.46 : 2.6;
+        const bool isBusVeh = (def->kind == "bus" || def->model == "bus" || vLen > 7.5);
+        const double dHit = destructibles->step(
+            PHYS_DT, v, carOrigin, qCar, vWid, vLen, vHgt, isBusVeh, &localHits, &destructibleAudio,
+            [this](const DestructibleWorldSystem::ObjectMeta& meta) {
+              if (meta.propKind == "sign") {
+                if (signs) signs->hidePostNear(meta.tileKey, meta.x, meta.z);
+              } else if (meta.propKind == "signal") {
+                if (signalHeads) signalHeads->hidePoleNear(meta.x, meta.z);
+              } else if (meta.propKind == "pedlight") {
+                if (pedHeads) pedHeads->hidePoleNear(meta.x, meta.z);
+              } else if (props) {
+                props->hidePropNear(meta.tileKey, meta.x, meta.z, meta.propKind);
+              }
+            });
+        if (dHit > impact) impact = dHit;
+      }
     }
     // Convert world-space scenery contacts into vehicle-local soft-body impacts
     if (!elevatedWorld && !frameHits.empty() && !aircraft && !tram) {
@@ -2340,6 +2365,35 @@ void Game::stepDrive(double dt) {
       }
     }
   }
+  // 3.2.0 (PE 0.3.0): Refresh pooled 3D destructible meshes (0 draw calls while intact) & trigger spatial foley audio
+  if (destructibles && !elevatedWorld) {
+    v.getModelPosition(mpos.data());
+    const Vector3 dAnchor(mpos[0], mpos[1], mpos[2]);
+    destructibles->syncMeshes(dAnchor);
+    if (soundscape300 && !destructibleAudio.empty()) {
+      const Quaternion qCar(v.quat[0], v.quat[1], v.quat[2], v.quat[3]);
+      Vector3 right(1.0, 0.0, 0.0);
+      right.applyQuaternion(qCar);
+      const size_t cap = std::min<size_t>(destructibleAudio.size(), 4u);
+      for (size_t i = 0; i < cap; ++i) {
+        const auto& ev = destructibleAudio[i];
+        const double dx = ev.wx - dAnchor.x;
+        const double dz = ev.wz - dAnchor.z;
+        const double dist = std::max(1.0, std::hypot(dx, dz));
+        const double panX = std::clamp((dx * right.x + dz * right.z) / dist, -1.0, 1.0);
+        const double inten = std::clamp(ev.intensity_01, 0.15, 1.0);
+        if (ev.kind == pe::physics::AudioEventKind::WoodCrackBranchDrop) {
+          soundscape300->playIceCrack(std::clamp(inten * 0.95, 0.35, 1.0));
+          soundscape300->playImpact(5.5 + inten * 8.5, false, false, panX);
+        } else if (ev.kind == pe::physics::AudioEventKind::GlassShatter ||
+                   ev.kind == pe::physics::AudioEventKind::WindshieldSpiderweb) {
+          soundscape300->playImpact(6.5 + inten * 12.0, true, false, panX);
+        } else {
+          soundscape300->playImpact(3.8 + inten * 15.0, false, false, panX);
+        }
+      }
+    }
+  }
   // Apply localized mechanical & visual soft-body destruction + step thermal/wear/debris sim
   // governed by effectiveDamageMode(): 'off' (none), 'wear' (component wear & thermal only), 'realistic' (full JBeam).
   if (!aircraft && !tram && def->kind != "pedestrian" && wearActive) {
@@ -2367,6 +2421,21 @@ void Game::stepDrive(double dt) {
     vehicleHealth.step(v, pedal, d.throttle, effDt);
     if (jbeamActive && damageRig) {
       damageRig->step(vehicleHealth, carPos, carQuat, effDt, time, [this](double gx, double gz) { return groundHeight(gx, gz); });
+      // 3.2.0 (PE 0.3.0): Trigger spatial laminated-spiderweb / tempered-ESG shatter audio cues
+      if (soundscape300) {
+        const auto glassEvents = damageRig->consumeGlassAudio();
+        const size_t gCap = std::min<size_t>(glassEvents.size(), 3u);
+        for (size_t gi = 0; gi < gCap; ++gi) {
+          const auto& gev = glassEvents[gi];
+          const double panX = std::clamp(gev.wx / std::max(0.5, vWid * 0.5), -1.0, 1.0);
+          const double inten = std::clamp(gev.intensity_01, 0.25, 1.0);
+          if (gev.kind == pe::physics::GlassAudioKind::WindshieldSpiderweb ||
+              gev.kind == pe::physics::GlassAudioKind::PvbMembraneTear) {
+            soundscape300->playIceCrack(std::clamp(inten * 0.9, 0.35, 1.0));
+          }
+          soundscape300->playImpact(7.5 + inten * 12.0, true, false, panX);
+        }
+      }
       const double keepRad = vehicleHealth.radiatorHealth;
       const double keepFan = vehicleHealth.fanHealth;
       const double keepPan = vehicleHealth.oilPanHealth;

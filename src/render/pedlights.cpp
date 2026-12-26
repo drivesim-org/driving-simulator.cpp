@@ -201,10 +201,11 @@ void PedLightRenderer::rebuild(const std::vector<PedPole>& poles) {
       cz += p.z;
       at.set(p.x - anchorX, p.y, p.z - anchorZ);
       q.setFromAxisAngle(up, p.yaw);
-      m4.compose(at, q, one);
-      housingMesh->setMatrixAt(i, m4);
-      red->setMatrixAt(i, m4);
-      green->setMatrixAt(i, m4);
+      Matrix4 mHousing;
+      mHousing.compose(at, q, one);
+      housingMesh->setMatrixAt(i, mHousing);
+      red->setMatrixAt(i, mHousing);
+      green->setMatrixAt(i, mHousing);
       red->setColorAt(i, OFF);
       green->setColorAt(i, OFF);
       q.setFromAxisAngle(up, p.boxYaw);
@@ -212,7 +213,7 @@ void PedLightRenderer::rebuild(const std::vector<PedPole>& poles) {
       boxMesh->setMatrixAt(i, m4);
       lamp->setMatrixAt(i, m4);
       lamp->setColorAt(i, OFF);
-      refs_[pi] = PoleRef{red, green, lamp, i, bucketId};
+      refs_[pi] = PoleRef{housingMesh, boxMesh, red, green, lamp, i, bucketId, false, mHousing, m4};
     }
     for (const auto& m : {housingMesh, boxMesh, red, green, lamp}) {
       m->instanceMatrix->needsUpdate();
@@ -305,6 +306,59 @@ void PedLightRenderer::dispose() {
   requestMat_->dispose();
   housingMat_->dispose();
   boxMat_->dispose();
+}
+
+bool PedLightRenderer::hidePoleNear(double x, double z, double maxDist) {
+  double bestD2 = maxDist * maxDist;
+  size_t bestIdx = poles_.size();
+  for (size_t i = 0; i < poles_.size() && i < refs_.size(); ++i) {
+    if (refs_[i].hidden) continue;
+    const double dx = poles_[i].x - x;
+    const double dz = poles_[i].z - z;
+    const double d2 = dx * dx + dz * dz;
+    if (d2 <= bestD2) {
+      bestD2 = d2;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx >= poles_.size()) return false;
+  PoleRef& r = refs_[bestIdx];
+  r.hidden = true;
+  const Matrix4 zero = Matrix4().makeScale(0, 0, 0);
+  for (const auto& m : {r.housing, r.box, r.red, r.green, r.lamp}) {
+    if (m) {
+      m->setMatrixAt(r.idx, zero);
+      m->instanceMatrix->needsUpdate();
+    }
+  }
+  return true;
+}
+
+void PedLightRenderer::restoreHiddenPoles() {
+  for (PoleRef& r : refs_) {
+    if (!r.hidden) continue;
+    r.hidden = false;
+    if (r.housing) {
+      r.housing->setMatrixAt(r.idx, r.savedHousing);
+      r.housing->instanceMatrix->needsUpdate();
+    }
+    if (r.red) {
+      r.red->setMatrixAt(r.idx, r.savedHousing);
+      r.red->instanceMatrix->needsUpdate();
+    }
+    if (r.green) {
+      r.green->setMatrixAt(r.idx, r.savedHousing);
+      r.green->instanceMatrix->needsUpdate();
+    }
+    if (r.box) {
+      r.box->setMatrixAt(r.idx, r.savedBox);
+      r.box->instanceMatrix->needsUpdate();
+    }
+    if (r.lamp) {
+      r.lamp->setMatrixAt(r.idx, r.savedBox);
+      r.lamp->instanceMatrix->needsUpdate();
+    }
+  }
 }
 
 }  // namespace fs

@@ -163,6 +163,10 @@ class SignalRenderer {
   void rebuild(const World& world, const SignalSystem* signals = nullptr);
 
   void update(const SignalSystem& signals, double camX = NAN, double camZ = NAN);
+  /** 3.2.0: Hide a struck static traffic-signal pole and its 3 lamps for live destructible swap. */
+  bool hidePoleNear(double x, double z, double maxDist = 0.95);
+  /** Restore all traffic-signal poles hidden by `hidePoleNear()`. */
+  void restoreHiddenPoles();
 
  private:
   struct Head {
@@ -205,6 +209,14 @@ class SignalRenderer {
   std::vector<Head> turnHeads_;
   std::shared_ptr<InstancedMesh> turnLamps_;
   std::shared_ptr<InstancedMesh> turnHousing_;
+  struct HiddenPole {
+    std::weak_ptr<InstancedMesh> housing;
+    std::weak_ptr<InstancedMesh> lamps;
+    int housingIdx = 0;
+    Matrix4 savedHousing;
+    std::array<Matrix4, 3> savedLamps{};
+  };
+  std::vector<HiddenPole> hiddenPoles_;
 
  public:
   /** (for the tests) how many heads of arrow signals per turn stand, and what lamp `k` (0 red, 1 amber, 2 green) of head `i` shows now – its colour as 0xRRGGBB */

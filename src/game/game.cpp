@@ -640,6 +640,12 @@ Task<void> Game::boot(URLSearchParams q) {
   collider->buildingRingSuppressed = [this](double x, double z) {
     return landmarks && landmarks->inCollisionReplacement(x, z);
   };
+  destructibles = std::make_unique<DestructibleWorldSystem>();
+  app.scene->add(destructibles->group);
+  collider->discSuppressed = [this](double x, double z, double r) {
+    return destructibles && effectiveDamageMode() == "realistic" && devTog.simJBeam &&
+           !aircraft && !tram && (!def || def->kind != "pedestrian") && destructibles->ownsDiscAt(x, z, r);
+  };
   if (landmarks) app.scene->add(landmarks->group);
   // driving through water: its depth for the wheels (game/wading.ts)
   wading = std::make_unique<Wading>(CoverSource{[this](double x, double z) { return this->app.tiles->coverAt(x, z); }, [this](double x, double z) { return this->app.tiles->heightAt(x, z); }});
@@ -702,6 +708,7 @@ Task<void> Game::boot(URLSearchParams q) {
   progress->step(0.75, 0.98, "Stage 2/2 · Loading transit, services & menu…");
   signalHeads = std::make_unique<SignalRenderer>(world, signals.get());
   collider->add({.key = "signals", .rings = nullptr, .ringCounts = nullptr, .segments = nullptr, .discs = signalHeads->poles});
+  if (destructibles) destructibles->syncSignals(signalHeads->spots);
   buildPedLights();
   // [stops lane] the stops, their furniture and their people (render/transit – game.ts:659)
   transit = std::make_unique<TransitScene>(world, [this](double x, double z, double yRef) { return footGround(x, z, yRef); });
@@ -1924,11 +1931,32 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     std::vector<double> discs;
     // (2.3, editor lane F – B3: what a patch says of the tile's collisions – things without, editor/tools/collision.h)
     const patch::TileCollision* coll = app.patches ? app.patches->collision(tile.key) : nullptr;
-    for (const SignPost& s : tile.header.signs)
-      if (!(coll && coll->signs.count(s.ed))) discs.insert(discs.end(), {s.x, s.y, s.z, 0.06});
+    if (destructibles) destructibles->removeTile(tile.key);
+    for (const SignPost& s : tile.header.signs) {
+      if (!(coll && coll->signs.count(s.ed))) {
+        discs.insert(discs.end(), {s.x, s.y, s.z, 0.06});
+        if (destructibles) {
+          destructibles->addSign(tile.key, s.x, s.y, s.z, s.yaw, s.s.empty() ? std::string_view{} : std::string_view(s.s[0]));
+        }
+      }
+    }
     // (2.2, lane B: what the world editor can place beside the lamps – a mirror, a bollard, a bench, a bin – stands in the way too)
-    for (const TileObject& o : tile.header.objects)
-      if (const double post = propPost(o.k); post > 0 && !(coll && coll->objects.count(o.ed))) discs.insert(discs.end(), {o.x, o.y, o.z, post});
+    for (const TileObject& o : tile.header.objects) {
+      if (const double post = propPost(o.k); post > 0 && !(coll && coll->objects.count(o.ed))) {
+        discs.insert(discs.end(), {o.x, o.y, o.z, post});
+        if (destructibles && !patch::hasModel(o)) {
+          if (o.k == "lamp") {
+            const bool skipLamp = (props && props->lampSkip && props->lampSkip(o.x, o.z)) ||
+                                  (props && props->treeSkip && props->treeSkip(o.x, o.z));
+            if (!skipLamp) destructibles->addLamp(tile.key, o.x, objectY(o), o.z, o.yaw.value_or(0.0));
+          } else if (o.k == "bollard") {
+            destructibles->addBollard(tile.key, o.x, objectY(o), o.z);
+          } else if (o.k == "mirror") {
+            destructibles->addMirrorPost(tile.key, o.x, objectY(o), o.z, o.yaw.value_or(0.0));
+          }
+        }
+      }
+    }
     const auto f32 = [&](const char* name) -> const std::vector<float>* {
       const SectionArray* a = tile.data.get(name);
       return a ? &a->f32 : nullptr;
@@ -1950,6 +1978,10 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
         if (coll && i / 5 < tile.data.treeIds.size() && coll->trees.count(tile.data.treeIds[i / 5])) continue;  // (lane F, B3)
         if (clear && postInLane(*lanes, (*trees)[i], (*trees)[i + 1], (*trees)[i + 2])) continue;
         discs.insert(discs.end(), {(*trees)[i], (*trees)[i + 1], (*trees)[i + 2], kind == 3 ? 0.12 : 0.22});
+        if (destructibles && !(props && props->treeSkip && props->treeSkip((*trees)[i], (*trees)[i + 2]))) {
+          destructibles->addTree(tile.key, (*trees)[i], (*trees)[i + 1], (*trees)[i + 2],
+                                 kind == 3 ? 0.24 : 0.38, static_cast<double>((*trees)[i + 3]));
+        }
       }
     }
     const std::vector<float>* rings = f32("collPts");
@@ -2060,6 +2092,7 @@ void Game::onTile(LoadedTile& tile, bool loaded) {
     grass->remove(tile.key);
     signs->remove(tile);
     collider->remove(tile.key);
+    if (destructibles) destructibles->removeTile(tile.key);
     syncLandmarkColliders();
     if (roadEvents) roadEvents->placed.erase(tile.key);  // (2.3, lane F – B3)
   }

@@ -854,9 +854,161 @@ void PropRenderer::remove(const LoadedTile& tile) {
   for (const ObjectPtr& c : p->second.group->children)
     if (c->type == ObjectType::InstancedMesh) static_cast<InstancedMesh&>(*c).dispose();
   perTile_.erase(p);
+  destroyedProps_.erase(
+      std::remove_if(destroyedProps_.begin(), destroyedProps_.end(),
+                     [&](const DestroyedProp& d) { return d.tileKey == tile.key || d.mesh.expired(); }),
+      destroyedProps_.end());
   propTileRev_++;
   lookDirty_ = true;  // (2.6.x lane look, look-2)
   lookTreesDirty_ = true;
+}
+
+bool PropRenderer::isDestroyedPropAt(const InstancedMesh* mesh, int index) const {
+  if (!mesh) return false;
+  for (const DestroyedProp& d : destroyedProps_) {
+    if (d.index == index && d.mesh.lock().get() == mesh) return true;
+  }
+  return false;
+}
+
+bool PropRenderer::hidePropNear(const std::string& tileKey, double x, double z, const std::string& kind, double maxDist) {
+  auto it = perTile_.find(tileKey);
+  if (it == perTile_.end()) return false;
+  TileProps& tp = it->second;
+  const Matrix4 zero = Matrix4().makeScale(0, 0, 0);
+  const double maxD2 = maxDist * maxDist;
+
+  if (kind == "tree") {
+    bool hidAny = treeModels.hideNear(tileKey, x, z, maxDist);
+    Matrix4 m;
+    double bestD2 = maxD2;
+    std::shared_ptr<InstancedMesh> bestMesh;
+    int bestIdx = -1;
+    Matrix4 bestWas;
+    for (TreeMesh& tm : tp.trees) {
+      if (!tm.mesh) continue;
+      const double mx = tm.mesh->position.x;
+      const double mz = tm.mesh->position.z;
+      for (int i = 0; i < tm.total; ++i) {
+        if (isDestroyedPropAt(tm.mesh.get(), i)) continue;
+        tm.mesh->getMatrixAt(i, m);
+        const double ddx = (m.elements[12] + mx) - x;
+        const double ddz = (m.elements[14] + mz) - z;
+        const double d2 = ddx * ddx + ddz * ddz;
+        if (d2 <= bestD2) {
+          bestD2 = d2;
+          bestMesh = tm.mesh;
+          bestIdx = i;
+          bestWas = m;
+        }
+      }
+    }
+    if (bestMesh && bestIdx >= 0) {
+      bestMesh->setMatrixAt(bestIdx, zero);
+      bestMesh->instanceMatrix->needsUpdate();
+      destroyedProps_.push_back(DestroyedProp{tileKey, kind, x, z, bestMesh, bestIdx, bestWas, {}, {}, {}, {}});
+      hidAny = true;
+    }
+    return hidAny;
+  }
+
+  Matrix4 m;
+  double bestD2 = maxD2;
+  std::shared_ptr<InstancedMesh> bestMesh;
+  int bestIdx = -1;
+  Matrix4 bestWas;
+  for (const auto& [sk, mesh] : tp.stock) {
+    if (sk != kind || !mesh) continue;
+    const double mx = mesh->position.x;
+    const double mz = mesh->position.z;
+    for (int i = 0; i < mesh->count; ++i) {
+      if (isDestroyedPropAt(mesh.get(), i)) continue;
+      mesh->getMatrixAt(i, m);
+      double wx = m.elements[12] + mx;
+      double wz = m.elements[14] + mz;
+      // If `lookChoose` currently hid this stock instance for a Poly Haven model, inspect its saved transform.
+      Matrix4 orig = m;
+      if (m.elements[0] == 0.0 && m.elements[5] == 0.0 && m.elements[10] == 0.0) {
+        bool foundHidden = false;
+        for (const Hidden& h : hidden_) {
+          if (h.index == i && h.mesh.lock().get() == mesh.get()) {
+            orig = h.was;
+            wx = orig.elements[12] + mx;
+            wz = orig.elements[14] + mz;
+            foundHidden = true;
+            break;
+          }
+        }
+        if (!foundHidden) continue;
+      }
+      const double ddx = wx - x;
+      const double ddz = wz - z;
+      const double d2 = ddx * ddx + ddz * ddz;
+      if (d2 <= bestD2) {
+        bestD2 = d2;
+        bestMesh = mesh;
+        bestIdx = i;
+        bestWas = orig;
+      }
+    }
+  }
+  if (!bestMesh || bestIdx < 0) return false;
+  bestMesh->setMatrixAt(bestIdx, zero);
+  bestMesh->instanceMatrix->needsUpdate();
+  DestroyedProp rec{tileKey, kind, x, z, bestMesh, bestIdx, bestWas, {}, {}, {}, {}};
+  if (kind == "lamp") {
+    if (tp.glass && bestIdx < tp.glass->count) {
+      tp.glass->setMatrixAt(bestIdx, zero);
+      tp.glass->instanceMatrix->needsUpdate();
+      rec.lampGlass = tp.glass;
+    }
+    if (tp.pools && bestIdx < tp.pools->count) {
+      tp.pools->setMatrixAt(bestIdx, zero);
+      tp.pools->instanceMatrix->needsUpdate();
+      rec.lampPools = tp.pools;
+    }
+    if (tp.cones && bestIdx < tp.cones->count) {
+      tp.cones->setMatrixAt(bestIdx, zero);
+      tp.cones->instanceMatrix->needsUpdate();
+      rec.lampCones = tp.cones;
+    }
+    if (tp.coronas && bestIdx < tp.coronas->count) {
+      tp.coronas->setMatrixAt(bestIdx, zero);
+      tp.coronas->instanceMatrix->needsUpdate();
+      rec.lampCoronas = tp.coronas;
+    }
+  }
+  destroyedProps_.push_back(std::move(rec));
+  lookDirty_ = true;  // Immediately strip any Poly Haven replacement model sitting over this destroyed prop.
+  return true;
+}
+
+void PropRenderer::restoreDestroyedProps() {
+  for (const DestroyedProp& d : destroyedProps_) {
+    if (auto mesh = d.mesh.lock()) {
+      mesh->setMatrixAt(d.index, d.was);
+      mesh->instanceMatrix->needsUpdate();
+    }
+    if (auto g = d.lampGlass.lock()) {
+      g->setMatrixAt(d.index, d.was);
+      g->instanceMatrix->needsUpdate();
+    }
+    if (auto p = d.lampPools.lock()) {
+      p->setMatrixAt(d.index, d.was);
+      p->instanceMatrix->needsUpdate();
+    }
+    if (auto c = d.lampCones.lock()) {
+      c->setMatrixAt(d.index, d.was);
+      c->instanceMatrix->needsUpdate();
+    }
+    if (auto r = d.lampCoronas.lock()) {
+      r->setMatrixAt(d.index, d.was);
+      r->instanceMatrix->needsUpdate();
+    }
+  }
+  destroyedProps_.clear();
+  treeModels.restoreHidden();
+  lookDirty_ = true;
 }
 
 void PropRenderer::setNight(double dark, bool pools, int detail, double visibility) {
@@ -1111,6 +1263,7 @@ void PropRenderer::lookChoose(double x, double z) {
   // the stock ones hidden before as they were
   for (const Hidden& h : hidden_)
     if (const auto mesh = h.mesh.lock()) {
+      if (isDestroyedPropAt(mesh.get(), h.index)) continue;
       mesh->setMatrixAt(h.index, h.was);
       mesh->instanceMatrix->needsUpdate();
     }
@@ -1138,6 +1291,7 @@ void PropRenderer::lookChoose(double x, double z) {
           const double mx = mesh->position.x;
           const double mz = mesh->position.z;
           for (int i = 0; i < mesh->count; i++) {
+            if (isDestroyedPropAt(mesh.get(), i)) continue;
             mesh->getMatrixAt(i, m);
             const double d = std::hypot((m.elements[12] + mx) - x, (m.elements[14] + mz) - z);
             if (d < lookRadius) near.push_back({d, mesh, i});

@@ -146,6 +146,8 @@ uniform float uGravity;
 uniform vec4 uArm0;
 uniform vec4 uArm1;
 uniform vec2 uIn;
+uniform sampler2D uCrack;
+uniform float uCrackLevel;
 varying vec2 vUv;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -217,9 +219,13 @@ void main() {
   float dm = clamp(a.z + b.z + c.z, 0.0, 1.0);
   float dropQ = min(min(a.w, b.w), c.w);
   vec2 sp = gl_FragCoord.xy / uRes;
+  vec4 crk = texture2D(uCrack, vUv);
+  float crackA = clamp(crk.r * uCrackLevel, 0.0, 1.0);
+  vec2 crackN = (crk.gb * 2.0 - 1.0) * crackA;
+  float pvbIntact = mix(1.0, crk.a, step(0.01, uCrackLevel));
   // water film blurs softly; a drop is a small clear lens that flips/refracts the scene behind it
-  float rad = (film * 11.0 + grime * 6.0 + snow * 10.0 + dm * 0.8) / uRes.y;
-  vec3 col = behind(sp - n * 0.017, rad);
+  float rad = (film * 11.0 + grime * 6.0 + snow * 10.0 + dm * 0.8 + crackA * 5.0) / uRes.y;
+  vec3 col = behind(sp - n * 0.017 - crackN * 0.014, rad);
   // subtle grey veil of water and dirt; the dirt wiped dry lies in arcs
   float streak = 0.7 + 0.3 * sin(length(p - uArm0.xy) * 1500.0);
   float g = clamp(grime * streak, 0.0, 1.0);
@@ -253,6 +259,13 @@ void main() {
   vec3 snowCol = vec3(0.9, 0.92, 0.95) * (0.12 + 0.88 * uLight) * (0.9 + 0.1 * nz) + col * 0.15;
   col = mix(col, snowCol, s);
   alpha = max(alpha, s);
+  // 3.2.0 (PE 0.3.0): Laminated PVB spiderweb cracks & bevel glints (drawn under animated wiper blades!)
+  float crackGlint = clamp(length(crackN) * 1.45, 0.0, 1.0);
+  vec3 crackCol = mix(vec3(0.76, 0.84, 0.90), vec3(0.98, 0.99, 1.0), crackGlint) * (0.28 + 0.72 * uLight);
+  col = mix(col, crackCol, crackA * 0.84);
+  alpha = max(alpha, crackA * 0.90);
+  // Torn PVB punch-through aperture leaves a clean open hole through the fractured glass
+  alpha *= pvbIntact;
   float arm = max(wiper(p, uArm0, uIn.x), wiper(p, uArm1, uIn.y));
   col = mix(col, vec3(0.02), arm);
   alpha = max(alpha, arm);
@@ -352,13 +365,17 @@ std::optional<GlassShape> findGlass(VehicleModel& model) {
 WindscreenView::WindscreenView() {
   stateTex_ = dataTexture(std::vector<uint8_t>(STATE_COLS * STATE_ROWS * 4), STATE_COLS, STATE_ROWS, PixelFormat::RGBA);
   genTex_ = dataTexture(std::vector<uint8_t>(STATE_COLS * STATE_ROWS), STATE_COLS, STATE_ROWS, PixelFormat::Red);
+  emptyCrackTex_ = dataTexture(std::vector<uint8_t>{0, 128, 128, 255}, 1, 1, PixelFormat::RGBA);
   stateTex_->magFilter = Filter::Linear;
   stateTex_->minFilter = Filter::Linear;
   genTex_->magFilter = Filter::Nearest;
   genTex_->minFilter = Filter::Nearest;
+  emptyCrackTex_->magFilter = Filter::Linear;
+  emptyCrackTex_->minFilter = Filter::Linear;
   fallOffset(this) = 0.0;
   u_.uState = uniform(stateTex_);
   u_.uGen = uniform(genTex_);
+  u_.uCrack = uniform(emptyCrackTex_);
   material_ = shaderMaterial(VERT, fragment(),
                              {{"uState", u_.uState},
                               {"uGen", u_.uGen},
@@ -372,7 +389,9 @@ WindscreenView::WindscreenView() {
                               {"uGravity", gravityUniform()},
                               {"uArm0", u_.uArm0},
                               {"uArm1", u_.uArm1},
-                              {"uIn", u_.uIn}},
+                              {"uIn", u_.uIn},
+                              {"uCrack", u_.uCrack},
+                              {"uCrackLevel", u_.uCrackLevel}},
                              {.transparent = true, .side = Side::Double, .depthWrite = false, .fog = false, .toneMapped = false});
 }
 
@@ -384,7 +403,9 @@ WiperMode WindscreenView::cycle() {
   return mode;
 }
 
-double WindscreenView::obscured() const { return screen ? screen->obscured() : 0; }
+double WindscreenView::obscured() const {
+  return std::max(screen ? screen->obscured() : 0.0, lastCrackObscuration_);
+}
 
 /**
  * Per-frame windscreen simulation update, GPU upload, and clean background capture.
@@ -445,14 +466,17 @@ double WindscreenView::frame(const WindscreenFrame& f) {
     std::fill(s->dirt.begin(), s->dirt.end(), 0.0f);
     std::fill(s->smear.begin(), s->smear.end(), 0.0f);
   }
-  const double ob = s->obscured();
+  const double crackLvl = (f.crackTex && f.crackIntensity > 0.005) ? std::clamp(f.crackIntensity, 0.0, 1.0) : 0.0;
+  lastCrackObscuration_ = std::clamp(f.crackObscuration, 0.0, 1.0);
+  const double ob = std::max(s->obscured(), lastCrackObscuration_);
   blindFor = f.cockpit && ob > 0.6 && speed > 2 ? blindFor + f.dt : 0;
-  // Hide the weather overlay entirely when the glass is dry and the wipers are parked: no
-  // droplets, veil, grime or wiper arms to blend over the clean cockpit render.
-  const bool hasWeather = ob > 0.0005 || s->wipers.running();
+  // Hide the weather overlay entirely when the glass is dry, intact, and the wipers are parked.
+  const bool hasWeather = ob > 0.0005 || s->wipers.running() || crackLvl > 0.005;
   mesh->visible = f.cockpit && (!dry || hasWeather);
   if (!f.cockpit) return speed;
   upload(*s);
+  u_.uCrack->value = (crackLvl > 0.005 && f.crackTex) ? f.crackTex : emptyCrackTex_;
+  u_.uCrackLevel->value = crackLvl;
   u_.uLight->value = std::max(0.05, std::min(1.0, f.light));
   const double run = std::clamp(s->running, 0.0, 1.0);
   // At standstill (zero vehicle speed / uRun = 0) rain must drain strictly downward (-Y); never
@@ -471,8 +495,8 @@ double WindscreenView::frame(const WindscreenFrame& f) {
     arms[k]->set(a.px, a.py, s->armAngle(k), s->wipers.running() ? a.rOut : 0);
   }
   std::get<Vector2>(u_.uIn->value).set(s->arms.size() > 0 ? s->arms[0].rIn : 0, s->arms.size() > 1 ? s->arms[1].rIn : 0);
-  // the picture just drawn: what the glass blurs in the next frame (only while there is something on it)
-  if ((ob > 0.002 || s->wipers.running()) && f.renderer && f.scene && f.camera) keepPicture(*f.renderer, *f.scene, *f.camera);
+  // the picture just drawn: what the glass blurs/refracts in the next frame (only while there is something on it)
+  if ((ob > 0.002 || s->wipers.running() || crackLvl > 0.005) && f.renderer && f.scene && f.camera) keepPicture(*f.renderer, *f.scene, *f.camera);
   return speed;
 }
 
@@ -569,6 +593,7 @@ void WindscreenView::dispose() {
   material_->dispose();
   stateTex_->dispose();
   genTex_->dispose();
+  if (emptyCrackTex_) emptyCrackTex_->dispose();
   if (offscreen_) offscreen_->dispose();
   offscreen_.reset();
 }

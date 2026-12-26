@@ -47,6 +47,7 @@
 #include "sim/vehicle/health.h"  // (3.0.0 Pillar 7: wear, health, thermal & crash damage)
 #include "game/crashtest.h"      // (3.0.0 Pillar 7: Crash-Test mode)
 #include "render/damage.h"       // (3.0.0 Pillar 7: internals & soft-body destruction)
+#include "render/destructibles.h"  // (3.2.0 / PE 0.3.0: unified 3D destructible roadside infrastructure)
 #include "render/tuningkit.h"    // (3.0.0 Pillar 10: 3D visual vehicle tuning kit)
 #include "sim/vehicle/tuning.h"  // (3.0.0 Pillar 10: W8 swap, aero, widebody, coilovers)
 #include "sim/offroad.h"         // (3.0.0 Pillar 8: Mud/SnowRunner off-road simulation)
@@ -431,6 +432,8 @@ class Game {
   // (later: the aeroplane: aircraft … flightControls – game.ts:416)
   // (later: lines, lineStopsDirty, linesFor – game.ts:437)
   const std::unique_ptr<SceneryCollider> collider;
+  /** 3.2.0 (PE 0.3.0): Streamed destructible roadside signs, lamps, bollards, Ampels & trees. */
+  std::unique_ptr<DestructibleWorldSystem> destructibles;
   // (outdoors, shelterOf: below, '--- weather, seasons, the windscreen ---'; later: explosion, wrecked – game.ts:443)
   const std::unique_ptr<GameAudio> audio;
   // (sirens: in the block of the cyclists, emergency vehicles and wildlife; services: in that of water, wading, fuel and services – game.ts:452)

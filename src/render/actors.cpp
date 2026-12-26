@@ -583,6 +583,7 @@ void SignalRenderer::rebuild(const World& world, const SignalSystem* signals) {
   }
   bucketMeshes_.clear();
   buckets_.clear();
+  hiddenPoles_.clear();
   housing_ = nullptr;
   lamps_ = nullptr;
   arrowHousing_ = nullptr;
@@ -977,6 +978,82 @@ int SignalRenderer::turnLampColour(size_t i, int k) const {
   Color c;
   turnLamps_->getColorAt(turnHeads_[i].lamp + k, c);
   return static_cast<int>(c.getHex());
+}
+
+bool SignalRenderer::hidePoleNear(double x, double z, double maxDist) {
+  const double maxD2 = maxDist * maxDist;
+  double bestD2 = maxD2;
+  std::shared_ptr<InstancedMesh> bestHousing;
+  std::shared_ptr<InstancedMesh> bestLamps;
+  int bestIdx = -1;
+  Matrix4 bestHMat;
+  Matrix4 m;
+  auto alreadyHidden = [&](const InstancedMesh* h, int idx) {
+    for (const HiddenPole& hp : hiddenPoles_) {
+      if (hp.housingIdx == idx && hp.housing.lock().get() == h) return true;
+    }
+    return false;
+  };
+  auto scanPair = [&](const std::shared_ptr<InstancedMesh>& hMesh, const std::shared_ptr<InstancedMesh>& lMesh) {
+    if (!hMesh || !lMesh) return;
+    const double ax = hMesh->position.x;
+    const double az = hMesh->position.z;
+    for (int i = 0; i < hMesh->count; ++i) {
+      if (alreadyHidden(hMesh.get(), i)) continue;
+      hMesh->getMatrixAt(i, m);
+      const double ddx = (m.elements[12] + ax) - x;
+      const double ddz = (m.elements[14] + az) - z;
+      const double d2 = ddx * ddx + ddz * ddz;
+      if (d2 <= bestD2) {
+        bestD2 = d2;
+        bestHousing = hMesh;
+        bestLamps = lMesh;
+        bestIdx = i;
+        bestHMat = m;
+      }
+    }
+  };
+  if (housing_ && lamps_) {
+    scanPair(housing_, lamps_);
+  } else {
+    for (const Bucket& b : buckets_) scanPair(b.housing, b.lamps);
+  }
+  if (!bestHousing || !bestLamps || bestIdx < 0) return false;
+  HiddenPole rec;
+  rec.housing = bestHousing;
+  rec.lamps = bestLamps;
+  rec.housingIdx = bestIdx;
+  rec.savedHousing = bestHMat;
+  const Matrix4 zero = Matrix4().makeScale(0, 0, 0);
+  bestHousing->setMatrixAt(bestIdx, zero);
+  bestHousing->instanceMatrix->needsUpdate();
+  for (int k = 0; k < 3; ++k) {
+    const int li = bestIdx * 3 + k;
+    if (li < bestLamps->count) {
+      bestLamps->getMatrixAt(li, rec.savedLamps[static_cast<size_t>(k)]);
+      bestLamps->setMatrixAt(li, zero);
+    }
+  }
+  bestLamps->instanceMatrix->needsUpdate();
+  hiddenPoles_.push_back(std::move(rec));
+  return true;
+}
+
+void SignalRenderer::restoreHiddenPoles() {
+  for (const HiddenPole& hp : hiddenPoles_) {
+    if (auto h = hp.housing.lock()) {
+      h->setMatrixAt(hp.housingIdx, hp.savedHousing);
+      h->instanceMatrix->needsUpdate();
+    }
+    if (auto l = hp.lamps.lock()) {
+      for (int k = 0; k < 3; ++k) {
+        const int li = hp.housingIdx * 3 + k;
+        if (li < l->count) l->setMatrixAt(li, hp.savedLamps[static_cast<size_t>(k)]);
+      }
+      l->instanceMatrix->needsUpdate();
+    }
+  }
+  hiddenPoles_.clear();
 }
 
 }  // namespace fs

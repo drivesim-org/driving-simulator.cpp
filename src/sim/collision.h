@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cmath>
 #include <deque>
+#include <functional>
 #include <limits>
 #include <string>
 #include <unordered_map>
@@ -76,6 +77,9 @@ class SceneryCollider {
   static constexpr double PERSON_HEIGHT = 1.8;
   /** Optional predicate suppressing stock unbounded (y = NaN) building-ring primitives at `(x, z)` when a landmark replaces their collision. */
   std::function<bool(double x, double z)> buildingRingSuppressed = nullptr;
+  /** Optional predicate suppressing disc primitives (sign posts, lamps, bollards, signal poles, trees) during `resolve()`
+   *  when `DestructibleWorldSystem` simulates them as 3D breakaway/bendable structures. Not applied in `blocked()`/`circleBlocked()`. */
+  std::function<bool(double x, double z, double r)> discSuppressed = nullptr;
 
   /** collect nearby collision primitives (segments, discs and tall walls/posts) for 3D debug visualization */
   void collectNear(double cx, double cz, double radius, std::vector<std::array<double, 10>>& out) const;

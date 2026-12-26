@@ -746,8 +746,12 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
   // (each sign the group shows is counted at once: its cell is not drawn over while the group is there)
   std::vector<std::string> used;
   std::unordered_set<std::string> usedSet;
+  GroupSignIndex gIdx;
+  gIdx.postMesh = postMesh;
+  gIdx.posts.reserve(livePosts.size());
   for (size_t pi = 0; pi < livePosts.size(); pi++) {
     const SignPost& p = livePosts[pi];
+    const size_t vertStart = pos.size() / 3;
     const double s = std::sin(p.yaw);
     const double c = std::cos(p.yaw);
     // facing vector f = (-s, 0, -c); the viewer's right is (-c, 0, s)
@@ -826,6 +830,7 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
     quat.identity();
     m4.compose(Vector3(p.x - cx, p.y - 0.3 - yBase, p.z - cz), quat, Vector3(1, poleTop - p.y + 0.3, 1));
     postMesh->setMatrixAt(static_cast<int>(pi), m4);
+    gIdx.posts.push_back(PostGeomRange{p.x, p.z, static_cast<int>(pi), vertStart, pos.size() / 3, false, m4, {}});
   }
   postMesh->instanceMatrix->needsUpdate();
   postMesh->computeBoundingSphere();
@@ -853,8 +858,80 @@ std::shared_ptr<Group> SignRenderer::build(const std::vector<SignPost>& posts, d
   plates->matrixAutoUpdate = false;
   plates->name = "signs";
   group->add(plates);
+  gIdx.platesMesh = plates;
+  groupIndex_[group.get()] = std::move(gIdx);
   groupCodes_[group.get()] = std::move(used);
   return group;
+}
+
+bool SignRenderer::hidePostNear(const std::string& tileKey, double x, double z, double maxDist) {
+  auto it = perTile_.find(tileKey);
+  if (it == perTile_.end() || !it->second) return false;
+  auto gi = groupIndex_.find(it->second.get());
+  if (gi == groupIndex_.end()) return false;
+  GroupSignIndex& idx = gi->second;
+  double bestD2 = maxDist * maxDist;
+  PostGeomRange* best = nullptr;
+  for (PostGeomRange& pr : idx.posts) {
+    if (pr.hidden) continue;
+    const double dx = pr.x - x;
+    const double dz = pr.z - z;
+    const double d2 = dx * dx + dz * dz;
+    if (d2 <= bestD2) {
+      bestD2 = d2;
+      best = &pr;
+    }
+  }
+  if (!best) return false;
+  best->hidden = true;
+  if (auto pm = idx.postMesh.lock()) {
+    pm->setMatrixAt(best->postIdx, Matrix4().makeScale(0, 0, 0));
+    pm->instanceMatrix->needsUpdate();
+  }
+  if (auto pl = idx.platesMesh.lock(); pl && pl->geometry) {
+    if (AttrPtr pa = pl->geometry->getAttribute("position"); pa && best->vertEnd <= pa->count() && best->vertEnd > best->vertStart) {
+      const size_t nVerts = best->vertEnd - best->vertStart;
+      best->savedPlateVerts.resize(nVerts * 3);
+      for (size_t i = 0; i < nVerts; ++i) {
+        const size_t vi = best->vertStart + i;
+        best->savedPlateVerts[i * 3 + 0] = static_cast<float>(pa->getX(vi));
+        best->savedPlateVerts[i * 3 + 1] = static_cast<float>(pa->getY(vi));
+        best->savedPlateVerts[i * 3 + 2] = static_cast<float>(pa->getZ(vi));
+        pa->setXYZ(vi, 0.0, -9999.0, 0.0);
+      }
+      pa->needsUpdate();
+    }
+  }
+  return true;
+}
+
+void SignRenderer::restoreHiddenPosts() {
+  for (auto& [key, idx] : groupIndex_) {
+    (void)key;
+    bool postDirty = false;
+    bool platesDirty = false;
+    auto pm = idx.postMesh.lock();
+    auto pl = idx.platesMesh.lock();
+    AttrPtr pa = (pl && pl->geometry) ? pl->geometry->getAttribute("position") : nullptr;
+    for (PostGeomRange& pr : idx.posts) {
+      if (!pr.hidden) continue;
+      pr.hidden = false;
+      if (pm) {
+        pm->setMatrixAt(pr.postIdx, pr.savedPostMat);
+        postDirty = true;
+      }
+      if (pa && !pr.savedPlateVerts.empty() && pr.vertEnd <= pa->count()) {
+        const size_t nVerts = pr.vertEnd - pr.vertStart;
+        for (size_t i = 0; i < nVerts && (i * 3 + 2) < pr.savedPlateVerts.size(); ++i) {
+          pa->setXYZ(pr.vertStart + i, pr.savedPlateVerts[i * 3 + 0], pr.savedPlateVerts[i * 3 + 1], pr.savedPlateVerts[i * 3 + 2]);
+        }
+        pr.savedPlateVerts.clear();
+        platesDirty = true;
+      }
+    }
+    if (postDirty && pm) pm->instanceMatrix->needsUpdate();
+    if (platesDirty && pa) pa->needsUpdate();
+  }
 }
 
 void SignRenderer::remove(const LoadedTile& tile) {
@@ -865,6 +942,7 @@ void SignRenderer::remove(const LoadedTile& tile) {
 }
 
 void SignRenderer::release(const Object3D& group) {
+  groupIndex_.erase(&group);
   const auto found = groupCodes_.find(&group);
   if (found == groupCodes_.end()) return;
   const std::vector<std::string> codes = std::move(found->second);

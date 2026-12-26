@@ -105,7 +105,7 @@ bool containsAny(const std::string& lo, std::initializer_list<const char*> keys)
  * leaving the upper corners partially legible.  Alpha fades smoothly to 0 at all four UV borders
  * so the conformal 3D mesh never shows a rectangular sticker edge on any body shape.
  */
-TexturePtr shatterTexture() {
+[[maybe_unused]] TexturePtr shatterTexture() {
   static TexturePtr tex;
   if (tex) return tex;
   constexpr int W = 1024;
@@ -1654,9 +1654,275 @@ bool buildProceduralShellWindscreen(const BufferGeometry& shellGlass, const CarS
   return !out.pos.empty();
 }
 
+/** Smooth UV edge fade so the conformal 3D windshield overlay never shows rectangular sticker seams. */
+double windscreenBorderFade(double u, double v) {
+  const double d = std::min({u, 1.0 - u, v, 1.0 - v});
+  constexpr double lo = 0.025, hi = 0.085;
+  if (d <= lo) return 0.0;
+  if (d >= hi) return 1.0;
+  const double t = (d - lo) / (hi - lo);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+/** True when material represents automotive window glazing (excluding lamps, mirrors, screens & gauges). */
+bool isGlazingMaterial(const Material* m) {
+  if (!m) return false;
+  const std::string lo = lowerStr(m->name);
+  if (containsAny(lo, {"lamp", "light", "lens", "mirror", "screen", "gauge", "cluster", "beacon",
+                       "indicator", "blinker", "headlight", "taillight", "brakelight", "coolant",
+                       "tank", "decal", "emblem", "badge"})) {
+    return false;
+  }
+  if (containsAny(lo, {"glass", "window", "glaz", "backlight", "windshield", "windscreen"})) return true;
+  return m->transparent && (!m->depthWrite || m->opacity < 0.88) && m->opacity > 0.05;
+}
+
+/** Identify a dedicated single-pane GLB side/rear TemperedESG window mesh from its node hierarchy. */
+std::optional<pe::physics::VehiclePaneId> detectDedicatedGlassPane(const Object3D& obj) {
+  const std::string selfLo = lowerStr(obj.name);
+  if (containsAny(selfLo, {"windshield", "windscreen", "front_glass", "front_window"})) return std::nullopt;
+  if (containsAny(selfLo, {"rear_glass", "rear_window", "backlight", "back_glass", "tailgate_glass",
+                           "trunk_glass", "hatch_glass", "boot_glass"})) {
+    return pe::physics::VehiclePaneId::RearWindow;
+  }
+  if (hasAncestorName(obj, {"door_fl", "door_l", "doorfl", "front_left_door"})) return pe::physics::VehiclePaneId::DoorFL;
+  if (hasAncestorName(obj, {"door_fr", "door_r", "doorfr", "front_right_door"})) return pe::physics::VehiclePaneId::DoorFR;
+  if (hasAncestorName(obj, {"door_rl", "doorrl", "rear_left_door"})) return pe::physics::VehiclePaneId::DoorRL;
+  if (hasAncestorName(obj, {"door_rr", "doorrr", "rear_right_door"})) return pe::physics::VehiclePaneId::DoorRR;
+  if (hasAncestorName(obj, {"trunk", "tailgate", "boot", "hatch"})) return pe::physics::VehiclePaneId::RearWindow;
+  return std::nullopt;
+}
+
 }  // namespace
 
-VehicleDamageRig::VehicleDamageRig() { worldGroup->name = "damage:worldFx"; }
+VehicleDamageRig::VehicleDamageRig() {
+  worldGroup->name = "damage:worldFx";
+  initDynamicGlassTextures();
+}
+
+void VehicleDamageRig::initDynamicGlassTextures() {
+  constexpr int W = 512;
+  constexpr int H = 256;
+  if (!dynamicCrackTex_) {
+    dynamicCrackTex_ = dataTexture(std::vector<uint8_t>(static_cast<size_t>(W * H * 4), 0), W, H, PixelFormat::RGBA);
+    dynamicCrackTex_->srgb = true;
+    dynamicCrackTex_->minFilter = Filter::Linear;
+    dynamicCrackTex_->magFilter = Filter::Linear;
+    dynamicCrackTex_->wrapS = dynamicCrackTex_->wrapT = Wrapping::ClampToEdge;
+    dynamicCrackTex_->needsUpdate();
+  }
+  if (!dynamicCrackMapTex_) {
+    std::vector<uint8_t> initMap(static_cast<size_t>(W * H * 4), 0);
+    for (size_t i = 0; i < static_cast<size_t>(W * H); ++i) {
+      initMap[i * 4 + 0] = 0;
+      initMap[i * 4 + 1] = 128;
+      initMap[i * 4 + 2] = 128;
+      initMap[i * 4 + 3] = 255;
+    }
+    dynamicCrackMapTex_ = dataTexture(std::move(initMap), W, H, PixelFormat::RGBA);
+    dynamicCrackMapTex_->srgb = false;
+    dynamicCrackMapTex_->minFilter = Filter::Linear;
+    dynamicCrackMapTex_->magFilter = Filter::Linear;
+    dynamicCrackMapTex_->wrapS = dynamicCrackMapTex_->wrapT = Wrapping::ClampToEdge;
+    dynamicCrackMapTex_->needsUpdate();
+  }
+  if (!esgCubeGeo_) {
+    esgCubeGeo_ = boxGeometry(1.0, 1.0, 1.0);
+  }
+  if (!esgCubeMat_) {
+    esgCubeMat_ = lambert({.color = Color(0xffffff), .transparent = true, .opacity = 0.80, .depthWrite = false});
+  }
+}
+
+void VehicleDamageRig::clearDynamicWindscreenTextures() {
+  initDynamicGlassTextures();
+  if (dynamicCrackTex_ && dynamicCrackTex_->data) {
+    std::fill(dynamicCrackTex_->data->begin(), dynamicCrackTex_->data->end(), static_cast<uint8_t>(0));
+    dynamicCrackTex_->needsUpdate();
+  }
+  if (dynamicCrackMapTex_ && dynamicCrackMapTex_->data) {
+    auto& d = *dynamicCrackMapTex_->data;
+    const size_t n = d.size() / 4;
+    for (size_t i = 0; i < n; ++i) {
+      d[i * 4 + 0] = 0;
+      d[i * 4 + 1] = 128;
+      d[i * 4 + 2] = 128;
+      d[i * 4 + 3] = 255;
+    }
+    dynamicCrackMapTex_->needsUpdate();
+  }
+}
+
+void VehicleDamageRig::uploadDynamicWindscreenTextures() {
+  initDynamicGlassTextures();
+  auto& ws = glassRig_.pane(pe::physics::VehiclePaneId::Windshield);
+  const auto& src = ws.rgba8Texture();
+  const int w = ws.texWidth();
+  const int h = ws.texHeight();
+  if (w <= 0 || h <= 0 || src.size() != static_cast<size_t>(w * h * 4)) return;
+
+  // 1. Upload raw linear PE 0.3.0 fracture map (R=crack, G=nx, B=ny, A=PVB cutout mask) for cockpit WindscreenView
+  if (dynamicCrackMapTex_ && dynamicCrackMapTex_->data && dynamicCrackMapTex_->data->size() == src.size()) {
+    std::copy(src.begin(), src.end(), dynamicCrackMapTex_->data->begin());
+    dynamicCrackMapTex_->needsUpdate();
+  }
+
+  // 2. Convert into crisp crystalline frosted sRGB spiderweb overlay for exterior `damage:windscreenCrack`
+  if (dynamicCrackTex_ && dynamicCrackTex_->data && dynamicCrackTex_->data->size() == src.size()) {
+    auto& dst = *dynamicCrackTex_->data;
+    for (int y = 0; y < h; ++y) {
+      const double v = (static_cast<double>(y) + 0.5) / static_cast<double>(h);
+      for (int x = 0; x < w; ++x) {
+        const double u = (static_cast<double>(x) + 0.5) / static_cast<double>(w);
+        const size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4u;
+        const double crackA = static_cast<double>(src[idx + 0u]) / 255.0;
+        const double nx = (static_cast<double>(src[idx + 1u]) - 128.0) / 128.0;
+        const double ny = (static_cast<double>(src[idx + 2u]) - 128.0) / 128.0;
+        const double pvbMask = static_cast<double>(src[idx + 3u]) / 255.0;
+        const double fade = windscreenBorderFade(u, v);
+        const double facet = std::clamp(std::hypot(nx, ny) * 1.15 + 0.35 * (nx - ny), 0.0, 1.0);
+        const double outA = std::clamp(crackA * 1.18, 0.0, 1.0) * pvbMask * fade;
+        const double r = std::clamp(0.84 + 0.16 * facet, 0.0, 1.0);
+        const double g = std::clamp(0.90 + 0.10 * facet, 0.0, 1.0);
+        const double b = std::clamp(0.96 + 0.04 * facet, 0.0, 1.0);
+        dst[idx + 0u] = static_cast<uint8_t>(std::lround(r * 255.0));
+        dst[idx + 1u] = static_cast<uint8_t>(std::lround(g * 255.0));
+        dst[idx + 2u] = static_cast<uint8_t>(std::lround(b * 255.0));
+        dst[idx + 3u] = static_cast<uint8_t>(std::lround(outA * 255.0));
+      }
+    }
+    dynamicCrackTex_->needsUpdate();
+  }
+  ws.clearTextureDirty();
+  windscreenPvbDirty_ = true;
+}
+
+void VehicleDamageRig::syncEsgGlassAndCubes(const Vector3& carPos, const Quaternion& carQuat) {
+  // 1. Hide dedicated GLB window meshes when their TemperedESG pane shatters (creates real open window hole!)
+  bool newlyShatteredPane = false;
+  for (size_t pi = 1; pi < static_cast<size_t>(pe::physics::VehiclePaneId::Count); ++pi) {
+    const auto pid = static_cast<pe::physics::VehiclePaneId>(pi);
+    const bool shat = glassRig_.pane(pid).shattered();
+    if (shat && !paneShatterApplied_[pi]) {
+      paneShatterApplied_[pi] = true;
+      newlyShatteredPane = true;
+      for (GlbWindowPane& wp : glbWindowPanes_) {
+        if (wp.pane != pid) continue;
+        if (auto m = wp.mesh.lock()) {
+          m->visible = false;
+          wp.hiddenByShatter = true;
+        }
+      }
+    }
+  }
+  if (newlyShatteredPane) {
+    // Collapse procedural / merged glass mesh vertices belonging to the newly shattered TemperedESG pane
+    windscreenPvbDirty_ = true;
+  }
+
+  // 2. Render all active 4-8 mm safety-glass cubes across all 6 panes via ONE batched InstancedMesh draw call
+  constexpr int MAX_CUBES = 720;
+  int totalActive = 0;
+  for (size_t pi = 0; pi < static_cast<size_t>(pe::physics::VehiclePaneId::Count); ++pi) {
+    for (const auto& c : glassRig_.pane(static_cast<pe::physics::VehiclePaneId>(pi)).cubes()) {
+      if (c.active) ++totalActive;
+    }
+  }
+  if (totalActive == 0) {
+    esgCubesShown_ = 0;
+    if (esgCubesMesh_) {
+      esgCubesMesh_->count = 0;
+      esgCubesMesh_->visible = false;
+    }
+    return;
+  }
+
+  initDynamicGlassTextures();
+  if (!esgCubesMesh_) {
+    esgCubesMesh_ = make<InstancedMesh>(esgCubeGeo_, esgCubeMat_, MAX_CUBES);
+    esgCubesMesh_->name = "damage:esgGlassCubes";
+    esgCubesMesh_->frustumCulled = false;
+    esgCubesMesh_->castShadow = false;
+    esgCubesMesh_->receiveShadow = false;
+    worldGroup->add(esgCubesMesh_);
+  }
+
+  const double ax = std::round(carPos.x / 500.0) * 500.0;
+  const double az = std::round(carPos.z / 500.0) * 500.0;
+  esgCubesMesh_->position.set(ax, 0.0, az);
+  esgCubesMesh_->updateMatrix();
+
+  Matrix4 m4;
+  Quaternion qLocal, qWorld;
+  Vector3 wp;
+  Color col;
+  int outIdx = 0;
+  for (size_t pi = 0; pi < static_cast<size_t>(pe::physics::VehiclePaneId::Count) && outIdx < MAX_CUBES; ++pi) {
+    for (const auto& c : glassRig_.pane(static_cast<pe::physics::VehiclePaneId>(pi)).cubes()) {
+      if (!c.active) continue;
+      if (outIdx >= MAX_CUBES) break;
+      wp.set(c.px, c.py, c.pz).applyQuaternion(carQuat).add(carPos);
+      qLocal.setFromEuler(Euler(c.rx, c.ry, c.rz, Euler::YXZ));
+      qWorld.copy(carQuat).multiply(qLocal);
+      const double sz = std::clamp(static_cast<double>(c.size_m) * 1.85, 0.009, 0.022);
+      m4.compose(Vector3(wp.x - ax, wp.y, wp.z - az), qWorld, Vector3(sz * 1.15, sz * 0.72, sz * 1.05));
+      esgCubesMesh_->setMatrixAt(outIdx, m4);
+      const double glint = 0.72 + 0.28 * std::abs(std::sin(c.rx * 3.1 + c.ry * 2.7)) * std::clamp(static_cast<double>(c.sparkle), 0.2, 1.0);
+      col.setRGB(0.76 * glint, 0.90 * glint, 0.98 * glint);
+      esgCubesMesh_->setColorAt(outIdx, col);
+      ++outIdx;
+    }
+  }
+  esgCubesShown_ = outIdx;
+  esgCubesMesh_->count = outIdx;
+  esgCubesMesh_->visible = outIdx > 0;
+  esgCubesMesh_->instanceMatrix->needsUpdate();
+  if (esgCubesMesh_->instanceColor) esgCubesMesh_->instanceColor->needsUpdate();
+  esgCubesMesh_->computeBoundingSphere();
+}
+
+void VehicleDamageRig::restoreShatteredGlassVisuals() {
+  for (GlbWindowPane& wp : glbWindowPanes_) {
+    if (wp.hiddenByShatter) {
+      if (auto m = wp.mesh.lock()) m->visible = true;
+      wp.hiddenByShatter = false;
+    }
+  }
+  paneShatterApplied_.fill(false);
+  esgCubesShown_ = 0;
+  if (esgCubesMesh_) {
+    esgCubesMesh_->count = 0;
+    esgCubesMesh_->visible = false;
+  }
+}
+
+std::vector<pe::physics::GlassAudioEvent> VehicleDamageRig::consumeGlassAudio() {
+  std::vector<pe::physics::GlassAudioEvent> out;
+  out.swap(pendingGlassAudio_);
+  return out;
+}
+
+size_t VehicleDamageRig::shatteredWindowHiddenCount() const {
+  size_t count = 0;
+  for (const GlbWindowPane& wp : glbWindowPanes_) {
+    if (wp.hiddenByShatter) ++count;
+  }
+  for (const MeshTrack& tr : tracks_) {
+    if (!tr.isGlassMesh || tr.glassPaneTag.empty()) continue;
+    for (size_t pi = 1; pi < static_cast<size_t>(pe::physics::VehiclePaneId::Count); ++pi) {
+      if (!glassRig_.pane(static_cast<pe::physics::VehiclePaneId>(pi)).shattered()) continue;
+      for (int8_t tag : tr.glassPaneTag) {
+        if (tag == static_cast<int8_t>(pi)) {
+          ++count;
+          break;
+        }
+      }
+    }
+  }
+  return count;
+}
+
+int VehicleDamageRig::activeEsgCubeCount() const { return esgCubesShown_; }
 
 VehicleDamageRig::~VehicleDamageRig() { repair(); }
 
@@ -1712,6 +1978,11 @@ void VehicleDamageRig::attachTo(VehicleModel* model, double length, double width
   yMin_ = 0.0;
   zFront_ = -length_ * 0.5;
   zRear_ = length_ * 0.5;
+  glassRig_.configureVehicle(height_ > 2.35 && length_ > 6.5, width_ * 0.5, length_ * 0.5, height_, 512, 256);
+  clearDynamicWindscreenTextures();
+  paneShatterApplied_.fill(false);
+  pendingGlassAudio_.clear();
+  windscreenPvbDirty_ = false;
   clearTracks();
   impactHistory_.clear();
 
@@ -1751,6 +2022,11 @@ void VehicleDamageRig::attachToGroup(const std::shared_ptr<Group>& rootGroup, Ex
   yMin_ = 0.0;
   zFront_ = -length_ * 0.5;
   zRear_ = length_ * 0.5;
+  glassRig_.configureVehicle(height_ > 2.35 && length_ > 6.5, width_ * 0.5, length_ * 0.5, height_, 512, 256);
+  clearDynamicWindscreenTextures();
+  paneShatterApplied_.fill(false);
+  pendingGlassAudio_.clear();
+  windscreenPvbDirty_ = false;
   clearTracks();
   impactHistory_.clear();
 
@@ -1799,6 +2075,8 @@ void VehicleDamageRig::clearTracks() {
     }
   }
   tracks_.clear();
+  restoreShatteredGlassVisuals();
+  glbWindowPanes_.clear();
   for (const RigidPartTrack& rp : rigidParts_) {
     if (auto o = rp.obj.lock()) {
       o->position.copy(rp.restPos);
@@ -2077,9 +2355,10 @@ void VehicleDamageRig::buildInternals() {
     internals_->add(arm, strut);
   }
 
-  // 6. Multi-ring laminated shattered windshield overlay (aligned to actual body bounds; crisp inside & outside!)
+  // 6. Dynamic PE 0.3.0 laminated PVB spiderweb windshield overlay (512x256 dynamic impact texture!)
+  initDynamicGlassTextures();
   crackMat_ = lambert({.color = Color(0xffffff),
-                       .map = shatterTexture(),
+                       .map = dynamicCrackTex_,
                        .transparent = true,
                        .opacity = 0.0,
                        .side = Side::Double,
@@ -2849,6 +3128,48 @@ void VehicleDamageRig::captureDeformableMeshes() {
           classifyBumperIslands(*cloned, tr.restRoot, zFront_, zRear_, yMin_, tr.skinScale, aff,
                                 tr.islandTag, tr.hasFrontBumperIsland, tr.hasRearBumperIsland);
 
+          // 3.2.0 (PE 0.3.0): Detect side/rear TemperedESG window glazing meshes for genuine open-hole shatter!
+          {
+            bool glassMat = isGlazingMaterial(m->material.get());
+            if (!glassMat) {
+              for (const MaterialPtr& gm : m->materials) {
+                if (isGlazingMaterial(gm.get())) { glassMat = true; break; }
+              }
+            }
+            const std::string mLo = lowerStr(m->name);
+            const bool glassByName = !containsAny(mLo, {"mirror", "lamp", "light", "lens", "screen", "gauge"}) &&
+                                     containsAny(mLo, {"glass", "window", "backlight", "quarterglass"});
+            if (glassMat || glassByName || (procGlassMesh && m == procGlassMesh)) {
+              tr.isGlassMesh = true;
+              tr.allowScuff = false;
+              const auto dedicated = detectDedicatedGlassPane(*m);
+              if (dedicated.has_value()) {
+                glbWindowPanes_.push_back(GlbWindowPane{m, *dedicated, false});
+                tr.glassPaneTag.assign(nv, static_cast<int8_t>(*dedicated));
+              } else {
+                // Merged glazing mesh (e.g., procedural CarShell::glass or merged GLB Glass): classify each vertex!
+                tr.glassPaneTag.assign(nv, static_cast<int8_t>(-1));
+                const double zMidG = 0.5 * (zFront_ + zRear_);
+                for (size_t gi = 0; gi < nv; ++gi) {
+                  const Vector3& r = tr.restRoot[gi];
+                  if (r.y < yMin_ + height_ * 0.42) continue;
+                  if (r.z < zFront_ + length_ * 0.42 && std::abs(r.x) < width_ * 0.43) {
+                    // Front laminated PVB windshield (stays in frame & bows inward, never hidden)
+                    tr.glassPaneTag[gi] = -1;
+                  } else if (r.z > zRear_ - length_ * 0.36 && std::abs(r.x) < width_ * 0.44) {
+                    tr.glassPaneTag[gi] = static_cast<int8_t>(pe::physics::VehiclePaneId::RearWindow);
+                  } else if (r.x < -width_ * 0.33) {
+                    tr.glassPaneTag[gi] = static_cast<int8_t>(
+                        r.z < zMidG + 0.15 ? pe::physics::VehiclePaneId::DoorFL : pe::physics::VehiclePaneId::DoorRL);
+                  } else if (r.x > width_ * 0.33) {
+                    tr.glassPaneTag[gi] = static_cast<int8_t>(
+                        r.z < zMidG + 0.15 ? pe::physics::VehiclePaneId::DoorFR : pe::physics::VehiclePaneId::DoorRR);
+                  }
+                }
+              }
+            }
+          }
+
           // Precompute smooth K=4 inverse-distance JBeam skinning weights per vertex (done once on capture!)
           tr.binds.resize(nv);
           for (size_t i = 0; i < nv; i++) {
@@ -3153,7 +3474,7 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
   const bool rearBumperDangling = panels_[static_cast<size_t>(PanelSlot::RearBumper)].stage == PanelStage::Dangling;
   const bool rearBumperDetached = panels_[static_cast<size_t>(PanelSlot::RearBumper)].stage == PanelStage::Detached;
 
-  if (!forceUpdate && !jbeam_.dirty() && !frontBumperDangling && !rearBumperDangling) return;
+  if (!forceUpdate && !jbeam_.dirty() && !frontBumperDangling && !rearBumperDangling && !windscreenPvbDirty_) return;
 
   // Gather current node displacements & strains once for the entire vehicle
   std::array<Vector3, JB_NODE_COUNT> nodeDisp{};
@@ -3219,10 +3540,21 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
     const size_t n = pos->count();
     if (tr.binds.size() != n || tr.restRoot.size() != n) continue;
 
-    // Skip meshes unaffected when only a dangling bumper moved and JBeam itself is settled
+    // Skip meshes unaffected when only a dangling bumper or windscreen PVB / ESG shatter moved
     const bool needsBumperUpdate = (tr.hasFrontBumperIsland && (frontBumperDangling || frontBumperDetached)) ||
-                                   (tr.hasRearBumperIsland && (rearBumperDangling || rearBumperDetached));
+                                   (tr.hasRearBumperIsland && (rearBumperDangling || rearBumperDetached)) ||
+                                   (windscreenPvbDirty_ && (tr.isWindscreen || tr.isGlassMesh));
     if (!forceUpdate && !jbeam_.dirty() && !needsBumperUpdate) continue;
+
+    AttrPtr uvAttr = tr.isWindscreen ? tr.geom->getAttribute("uv") : AttrPtr();
+    const auto& wsPane = glassRig_.pane(pe::physics::VehiclePaneId::Windshield);
+    const bool applyPvbBow = tr.isWindscreen && wsPane.cracked() && uvAttr && uvAttr->count() == n;
+    std::array<bool, static_cast<size_t>(pe::physics::VehiclePaneId::Count)> esgShattered{};
+    if (tr.isGlassMesh && !tr.glassPaneTag.empty()) {
+      for (size_t pi = 1; pi < esgShattered.size(); ++pi) {
+        esgShattered[pi] = glassRig_.pane(static_cast<pe::physics::VehiclePaneId>(pi)).shattered();
+      }
+    }
 
     bool touched = false;
     bool colorTouched = false;
@@ -3236,6 +3568,16 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
         pos->setXYZ(i, localPt.x, localPt.y, localPt.z);
         touched = true;
         continue;
+      }
+      if (tr.isGlassMesh && i < tr.glassPaneTag.size()) {
+        const int8_t gp = tr.glassPaneTag[i];
+        if (gp >= 1 && gp < static_cast<int8_t>(esgShattered.size()) && esgShattered[static_cast<size_t>(gp)]) {
+          // Shattered TemperedESG window pane: collapse triangles inside chassis so a real open window hole appears!
+          localPt.set(0.0, yMin_ + 0.30, zMid).applyMatrix4(tr.fromRoot);
+          pos->setXYZ(i, localPt.x, localPt.y, localPt.z);
+          touched = true;
+          continue;
+        }
       }
 
       const Vector3& rest = tr.restRoot[i];
@@ -3337,6 +3679,25 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
       }
 
       pt.set(rest.x + dx, rest.y + dy, rest.z + dz);
+
+      // 3.2.0 (PE 0.3.0): Conformal 3D LaminatedPVB membrane inward bow around exact impact (u, v)
+      if (applyPvbBow) {
+        const double u = std::clamp(uvAttr->getX(i), 0.0, 1.0);
+        const double v = std::clamp(uvAttr->getY(i), 0.0, 1.0);
+        const double bow = wsPane.displacePoint(u, v);
+        if (bow > 1e-4) {
+          Vector3 inN(0.0, -0.50, 0.866);
+          if (tr.restNor && i < tr.restNor->count()) {
+            inN.set(-tr.restNor->getX(i), -tr.restNor->getY(i), -tr.restNor->getZ(i));
+            if (inN.z < 0.0) inN.negate();
+            if (inN.lengthSq() > 1e-6) inN.normalize();
+            else inN.set(0.0, -0.50, 0.866);
+          }
+          pt.x += inN.x * bow;
+          pt.y += inN.y * bow;
+          pt.z += inN.z * bow;
+        }
+      }
 
       // Keep internal door beams/channels & hood inner liners cleanly recessed behind outer sheet metal
       if (tr.isDoorInner && baseMag > 0.008) {
@@ -3517,6 +3878,7 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
     maxDisp_ = maxVertDisp;
   }
   jbeam_.clearDirty();
+  windscreenPvbDirty_ = false;
 }
 
 void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& health, const Vector3& carWorldPos,
@@ -3533,6 +3895,18 @@ void VehicleDamageRig::onImpact(const LocalImpact& imp, const VehicleHealth& hea
 
   // Inject progressive 120-200 ms elastic-plastic crumple wave (ZERO instantaneous 1-frame snap!)
   jbeam_.injectImpact(imp);
+
+  // 3.2.0 (PE 0.3.0): Route localized impact directly into the 6-pane LaminatedPVB + TemperedESG glazing rig
+  {
+    Vector3 localVel = carVel.clone().applyQuaternion(carWorldQuat.clone().conjugate());
+    localVel.multiplyScalar(0.15);
+    glassRig_.applyVehicleImpact(imp.lx, imp.ly, imp.lz, imp.nx, imp.ny, imp.nz,
+                                 imp.speed, imp.impulse, imp.pole, imp.roof,
+                                 localVel.x, localVel.y, localVel.z, pendingGlassAudio_);
+    if (glassRig_.pane(pe::physics::VehiclePaneId::Windshield).textureDirty()) {
+      uploadDynamicWindscreenTextures();
+    }
+  }
 
   Vector3 dir(imp.nx, imp.ny, imp.nz);
   if (dir.lengthSq() < 1e-6) dir.set(0, 0, imp.lz < 0 ? 1 : -1);
@@ -4593,14 +4967,54 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
   // 4. Sync wheel camber/toe/offset, rim sparks & per-corner headlight/taillight kill/flicker
   updateLampAndWheelCascade(health, carWorldPos, carWorldQuat, estCarVel_, h);
 
-  // 5. Radiator fan spin, multi-ring windshield crack overlay & SRS steering-wheel airbag inflation!
+  // 5. Radiator fan spin, PE 0.3.0 dynamic laminated windshield + TemperedESG glazing, and SRS airbag!
   if (fanBlade_) fanBlade_->rotation.z = health.fanAngle;
-  if (crackOverlay_ && crackMat_) {
-    const double crackLvl = std::max(health.windscreenCrack, clamp01(jbeam_.cascade().maxNodeDisp * 1.15 - 0.15));
-    lastWindscreenCrack_ = crackLvl;
-    const bool show = crackLvl > 0.08;
-    crackOverlay_->visible = show;
-    if (show) crackMat_->opacity = std::clamp(crackLvl * 0.96, 0.0, 0.96);
+  {
+    const double dCowl = std::max({jbeam_.nodeDisplacement(JB_COWL_L).length(),
+                                   jbeam_.nodeDisplacement(JB_COWL_C).length(),
+                                   jbeam_.nodeDisplacement(JB_COWL_R).length()});
+    const double dAPil = std::max(jbeam_.nodeDisplacement(JB_ROOF_A_L).length(),
+                                  jbeam_.nodeDisplacement(JB_ROOF_A_R).length());
+    const double dRoof = std::max({jbeam_.nodeDisplacement(JB_ROOF_A_C).length(),
+                                   jbeam_.nodeDisplacement(JB_ROOF_B_C).length(),
+                                   jbeam_.nodeDisplacement(JB_ROOF_C_C).length()});
+    const double dFL = jbeam_.nodeDisplacement(JB_MID_BELT_L).length() + 0.45 * jbeam_.nodeDisplacement(JB_FW_SILL_L).length();
+    const double dFR = jbeam_.nodeDisplacement(JB_MID_BELT_R).length() + 0.45 * jbeam_.nodeDisplacement(JB_FW_SILL_R).length();
+    const double dRL = 0.60 * jbeam_.nodeDisplacement(JB_R_STRUT_L).length() + 0.40 * jbeam_.nodeDisplacement(JB_MID_BELT_L).length();
+    const double dRR = 0.60 * jbeam_.nodeDisplacement(JB_R_STRUT_R).length() + 0.40 * jbeam_.nodeDisplacement(JB_MID_BELT_R).length();
+    const double dRear = std::max(jbeam_.nodeDisplacement(JB_R_DECK_C).length(),
+                                  jbeam_.nodeDisplacement(JB_TRUNK_C).length());
+    Vector3 localVel = estCarVel_.clone().applyQuaternion(carWorldQuat.clone().conjugate());
+    localVel.multiplyScalar(0.15);
+    glassRig_.applyJBeamDisplacements(dCowl, dAPil, dRoof, dFL, dFR, dRL, dRR, dRear,
+                                      localVel.x, localVel.y, localVel.z, pendingGlassAudio_);
+    // Vehicle-local hood & roof AABBs so tumbling ESG safety-glass cubes bounce off the bodywork cleanly
+    const double hwG = width_ * 0.48;
+    const std::vector<pe::physics::GlassBounceBox> bounceBoxes = {
+        pe::physics::GlassBounceBox{-hwG, hwG, yMin_ + 0.20, yMin_ + height_ * 0.56, zFront_ + 0.08, zFront_ + length_ * 0.34},
+        pe::physics::GlassBounceBox{-hwG * 0.88, hwG * 0.88, yMin_ + height_ * 0.82, yMin_ + height_ * 0.98, zFront_ + length_ * 0.34, zRear_ - length_ * 0.24},
+    };
+    glassRig_.step(h, yMin_, &bounceBoxes);
+    auto& ws = glassRig_.pane(pe::physics::VehiclePaneId::Windshield);
+    const double legacyCrack = std::max(health.windscreenCrack, clamp01(jbeam_.cascade().maxNodeDisp * 1.15 - 0.15));
+    if (legacyCrack > 0.12 && !ws.cracked()) {
+      ws.strikeUv(0.36, 0.42, 48.0 + legacyCrack * 165.0, 0.06, 0.0, 0.0, 0.0, &pendingGlassAudio_,
+                  static_cast<int>(pe::physics::VehiclePaneId::Windshield));
+    }
+    if (ws.textureDirty()) {
+      uploadDynamicWindscreenTextures();
+    }
+    syncEsgGlassAndCubes(carWorldPos, carWorldQuat);
+    if (windscreenPvbDirty_) {
+      updateDeformedMeshes(true);
+    }
+    if (crackOverlay_ && crackMat_) {
+      const double crackLvl = std::max(legacyCrack, ws.crackIntensity01());
+      lastWindscreenCrack_ = crackLvl;
+      const bool show = crackLvl > 0.08;
+      crackOverlay_->visible = show;
+      if (show) crackMat_->opacity = std::clamp(crackLvl * 0.96, 0.0, 0.96);
+    }
   }
   if (!airbagDeployed_ && health.airbagDeployed) {
     airbagDeployed_ = true;
@@ -5116,10 +5530,19 @@ void VehicleDamageRig::applyDamageState(const DamageRigSnapshot& snap, bool resk
     airbagGroup_->scale.set(infl, infl * (1.0 - std::min(0.06, airbagAge_ * 0.03)), infl);
   }
 
-  // Restore windscreen crack overlay
+  // Restore windscreen crack overlay & PE 0.3.0 dynamic fracture texture
   if (crackOverlay_ && crackMat_) {
     const double crackLvl = std::max(snap.windscreenCrack, clamp01(jbeam_.cascade().maxNodeDisp * 1.15 - 0.15));
     const bool show = crackLvl > 0.08;
+    auto& ws = glassRig_.pane(pe::physics::VehiclePaneId::Windshield);
+    if (show && !ws.cracked()) {
+      ws.strikeUv(0.34, 0.40, 55.0 + crackLvl * 180.0, 0.06);
+      uploadDynamicWindscreenTextures();
+    } else if (!show && ws.cracked()) {
+      glassRig_.reset();
+      clearDynamicWindscreenTextures();
+      restoreShatteredGlassVisuals();
+    }
     crackOverlay_->visible = show;
     if (show) crackMat_->opacity = std::clamp(crackLvl * 0.96, 0.0, 0.96);
   }
@@ -5750,6 +6173,14 @@ void VehicleDamageRig::repair() {
   steamAccum_ = 0.0;
   puddleAccum_ = 0.0;
   rimSparkAccum_ = 0.0;
+
+  // 3.2.0 (PE 0.3.0): Restore 6-pane automotive glass rig, dynamic textures, hidden ESG panes & cubes
+  glassRig_.reset();
+  clearDynamicWindscreenTextures();
+  restoreShatteredGlassVisuals();
+  pendingGlassAudio_.clear();
+  windscreenPvbDirty_ = false;
+  lastWindscreenCrack_ = 0.0;
 
   if (crackOverlay_) crackOverlay_->visible = false;
   updateInternalsFromJBeam();

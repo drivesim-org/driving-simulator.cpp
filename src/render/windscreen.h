@@ -103,6 +103,12 @@ struct WindscreenFrame {
   bool washer = false;
   /** Ambient daylight scale `[0, 1]` (`hemi->intensity / 1.2`) tinting snow, grime, and drop caustics at night. */
   double light = 1;
+  /** 3.2.0 (PE 0.3.0): Optional 512x256 linear RGBA8 laminated PVB fracture map (R=crack, G=nx, B=ny, A=PVB hole). */
+  TexturePtr crackTex;
+  /** Laminated windscreen spiderweb crack intensity `[0, 1]` from `VehicleDamageRig`. */
+  double crackIntensity = 0.0;
+  /** Driver sight-zone fracture obscuration `[0, 1]` merged into `blindFor` (`noView` rule). */
+  double crackObscuration = 0.0;
 };
 
 /**
@@ -155,6 +161,8 @@ class WindscreenView {
   TexturePtr stateTex_;
   /** `48 x 24` R8 nearest-filtered wipe-generation counter so wiped cells re-seed procedural droplets cleanly. */
   TexturePtr genTex_;
+  /** 1x1 intact RGBA8 fallback bound to `uCrack` when no laminated crack texture is active. */
+  TexturePtr emptyCrackTex_;
   /** Full-viewport linear off-screen target holding the windscreen-free world render for `uBg`. */
   RenderTargetPtr offscreen_;
   MaterialPtr material_;
@@ -178,7 +186,11 @@ class WindscreenView {
     UniformPtr uArm1 = uniform(Vector4());
     /** Inner blade start radii `(arm0.rIn, arm1.rIn)` separating bare wiper arm from rubber blade. */
     UniformPtr uIn = uniform(Vector2());
+    /** 3.2.0 (PE 0.3.0): Laminated PVB fracture texture & active crack blend level `[0, 1]`. */
+    UniformPtr uCrack;
+    UniformPtr uCrackLevel = uniform(0.0);
   } u_;
+  double lastCrackObscuration_ = 0.0;
   Vector3 lastPos_;
   bool havePos_ = false;
 };

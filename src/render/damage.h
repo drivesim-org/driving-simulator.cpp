@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "engine/engine.h"
+#include "physics/pe_glass_fracture.h"
 #include "sim/jbeam.h"
 #include "sim/vehicle/health.h"
 
@@ -242,6 +243,26 @@ class VehicleDamageRig {
   const std::shared_ptr<Mesh>& radiatorMesh() const { return radMesh_; }
   const std::shared_ptr<Mesh>& engineBlockMesh() const { return engineMesh_; }
 
+  // --- 3.2.0 (PE 0.3.0): Unified 3-Regime Automotive Glass Fracture (LaminatedPVB + TemperedESG) ---
+  const pe::physics::VehicleGlassRig& glassRig() const { return glassRig_; }
+  pe::physics::VehicleGlassSummary glassSummary() const { return glassRig_.summary(); }
+  /** Dynamic 512x256 linear RGBA8 windshield fracture map (R=crack, G=nx, B=ny, A=PVB hole mask) for cockpit WindscreenView. */
+  TexturePtr windscreenCrackDataTex() const { return dynamicCrackMapTex_; }
+  /** Dynamic 512x256 sRGB RGBA8 visual windshield spiderweb texture mounted on exterior `damage:windscreenCrack`. */
+  TexturePtr windscreenCrackVisualTex() const { return dynamicCrackTex_; }
+  double windscreenCrackIntensity() const {
+    return glassRig_.pane(pe::physics::VehiclePaneId::Windshield).crackIntensity01();
+  }
+  double windscreenObscuration01() const {
+    return glassRig_.pane(pe::physics::VehiclePaneId::Windshield).driverViewObscuration01();
+  }
+  /** Drain glass fracture audio events emitted since the last call (consumed by Soundscape300). */
+  std::vector<pe::physics::GlassAudioEvent> consumeGlassAudio();
+  /** Count of dedicated GLB window panes / procedural glass tracks currently hiding shattered TemperedESG openings. */
+  size_t shatteredWindowHiddenCount() const;
+  /** Number of active tumbling TemperedESG / laminated micro-spall cubes rendered in `esgCubesMesh_`. */
+  int activeEsgCubeCount() const;
+
  private:
   enum class ParticleKind { Spark, Glass, Smoke, Splash };
 
@@ -259,6 +280,8 @@ class VehicleDamageRig {
     std::vector<Vector3> restRoot;   // factory vertex positions in vehicle-root local space
     std::vector<SkinBind> binds;     // precomputed 4-node smooth JBeam cage weights
     std::vector<uint8_t> islandTag;  // 0 = body, 1 = front bumper island, 2 = rear bumper island
+    std::vector<int8_t> glassPaneTag;  // -1 = non-ESG / windshield, 1..5 = VehiclePaneId (RearWindow..DoorRR)
+    bool isGlassMesh = false;        // true: glazed window mesh participating in TemperedESG open-hole shatter
     double skinScale = 1.0;          // 1.0 sheet metal/trim/doors, 0.16 solid engine core
     bool rigidEngineCore = false;    // true: rigidly translates with JB_F_ENG_C so engine stays crisp & never pokes out front!
     bool isHood = false;             // true: hinge-pinned curved transverse V-tent buckling (never stabs windshield!)
@@ -373,6 +396,13 @@ class VehicleDamageRig {
   void spawnGlassShards(const Vector3& worldPt, const Vector3& carVel, int count);
   void spawnFluidSplash(const Vector3& worldPt, int colorHex, int count);
   void spawnFluidPuddle(const Vector3& worldPt, int colorHex, double radius, double groundY);
+
+  // --- 3.2.0 (PE 0.3.0): Unified 6-pane glass helpers ---
+  void initDynamicGlassTextures();
+  void clearDynamicWindscreenTextures();
+  void uploadDynamicWindscreenTextures();
+  void syncEsgGlassAndCubes(const Vector3& carPos, const Quaternion& carQuat);
+  void restoreShatteredGlassVisuals();
 
   // --- Stage 1 Crash Inspector helpers ---
   void restoreInspectorMaterials();
@@ -505,6 +535,24 @@ class VehicleDamageRig {
   bool inspectorMatsApplied_ = false;
   bool inspectorXrayApplied_ = false;
   double lastWindscreenCrack_ = 0.0;
+
+  // --- 3.2.0 (PE 0.3.0): Unified 6-pane automotive glazing state ---
+  pe::physics::VehicleGlassRig glassRig_;
+  TexturePtr dynamicCrackTex_;     // 512x256 sRGB RGBA8 visual spiderweb map for exterior `damage:windscreenCrack`
+  TexturePtr dynamicCrackMapTex_;  // 512x256 linear RGBA8 raw PE fracture map for cockpit `WindscreenView`
+  GeometryPtr esgCubeGeo_;
+  MaterialPtr esgCubeMat_;
+  std::shared_ptr<InstancedMesh> esgCubesMesh_;
+  int esgCubesShown_ = 0;
+  std::vector<pe::physics::GlassAudioEvent> pendingGlassAudio_;
+  struct GlbWindowPane {
+    std::weak_ptr<Mesh> mesh;
+    pe::physics::VehiclePaneId pane = pe::physics::VehiclePaneId::RearWindow;
+    bool hiddenByShatter = false;
+  };
+  std::vector<GlbWindowPane> glbWindowPanes_;
+  std::array<bool, static_cast<size_t>(pe::physics::VehiclePaneId::Count)> paneShatterApplied_{};
+  bool windscreenPvbDirty_ = false;
 };
 
 }  // namespace fs

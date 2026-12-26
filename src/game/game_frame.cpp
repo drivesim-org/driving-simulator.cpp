@@ -189,6 +189,7 @@ void Game::buildPedLights() {
   for (const PedPole& p : pedPoles) discs.insert(discs.end(), {p.x, p.y, p.z, 0.07});
   collider->remove("pedlights");
   collider->add({.key = "pedlights", .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = nullptr, .discs = discs});
+  if (destructibles) destructibles->syncPedLights(pedPoles);
 }
 
 /**
@@ -472,6 +473,7 @@ void Game::frameStep(double now) {
     signalHeads->rebuild(*app.world, signals.get());
     collider->remove("signals");
     collider->add({.key = "signals", .rings = nullptr, .ringCounts = nullptr, .ringSkip = nullptr, .segments = nullptr, .discs = signalHeads->poles});
+    if (destructibles) destructibles->syncSignals(signalHeads->spots);
     buildPedLights();
     // [issue 3 lane] the stops of the buses along each lane are found anew for the lanes as they are now (game.ts:6480)
     laneStops.clear();
@@ -1222,11 +1224,13 @@ void Game::frameStep(double now) {
       } wind;
       windVector(wn, wind);
       WindscreenView& ws = *windscreen;
+      const double wsCrackLvl = damageRig ? damageRig->windscreenCrackIntensity() : 0.0;
+      const double wsCrackObs = damageRig ? damageRig->windscreenObscuration01() : 0.0;
       ws.frame({.renderer = &app.renderer,
                 .scene = app.scene.get(),
                 .camera = app.camera.get(),
                 .model = &model,
-                .detail = settings.graphics.vehicleDetail && settings.graphics.weatherFx && !aircraft,
+                .detail = settings.graphics.vehicleDetail && (settings.graphics.weatherFx || wsCrackLvl > 0.01) && !aircraft,
                 .cockpit = cameraMode == "cockpit" && !walker && doorT < 0 && !watcher,
                 .dt = state == "drive" ? dt : 0,
                 .rain = rainIntensity(wn),
@@ -1237,7 +1241,10 @@ void Game::frameStep(double now) {
                 .windZ = wind.z,
                 .heater = vehicle->engineRunning,
                 .washer = input->washer(),
-                .light = app.sky.hemi->intensity / 1.2});
+                .light = app.sky.hemi->intensity / 1.2,
+                .crackTex = damageRig ? damageRig->windscreenCrackDataTex() : TexturePtr(),
+                .crackIntensity = wsCrackLvl,
+                .crackObscuration = wsCrackObs});
       hud->setWipers(walker || aircraft ? std::nullopt : std::optional<std::string>(ws.mode));
       if (ws.blindFor > 4 && state == "drive") rules->note("noView", "minor", {}, 60);
     }

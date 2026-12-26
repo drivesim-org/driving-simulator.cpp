@@ -76,6 +76,10 @@ class SignRenderer {
    */
   std::shared_ptr<Group> build(const std::vector<SignPost>& posts, double cx, double yBase, double cz);
   void remove(const LoadedTile& tile);
+  /** 3.2.0: Hide a struck static sign post and its plates in O(1) when taken over by live destructible physics. */
+  bool hidePostNear(const std::string& tileKey, double x, double z, double maxDist = 1.65);
+  /** Restore all sign posts and plates hidden by `hidePostNear()`. */
+  void restoreHiddenPosts();
   /**
    * A group of posts made by `build` is gone: the signs it showed may be
    * drawn over in the atlas once no other group shows them (a group never
@@ -139,6 +143,22 @@ class SignRenderer {
   /** the codes each group of posts shows (released when its tile goes) */
   std::unordered_map<const Object3D*, std::vector<std::string>> groupCodes_;
   std::unordered_map<std::string, std::shared_ptr<Group>> perTile_;
+  /** 3.2.0: Per-built-group post & plate vertex ranges for O(1) hide/restore on destructible impact. */
+  struct PostGeomRange {
+    double x = 0.0, z = 0.0;
+    int postIdx = 0;
+    size_t vertStart = 0;
+    size_t vertEnd = 0;
+    bool hidden = false;
+    Matrix4 savedPostMat;
+    std::vector<float> savedPlateVerts;
+  };
+  struct GroupSignIndex {
+    std::weak_ptr<InstancedMesh> postMesh;
+    std::weak_ptr<Mesh> platesMesh;
+    std::vector<PostGeomRange> posts;
+  };
+  std::unordered_map<const Object3D*, GroupSignIndex> groupIndex_;
   bool dirty_ = false;
   /** active national road-sign styling (default DE) */
   const CountryRules* country_ = &countryRulesFor("DE");
