@@ -13,7 +13,7 @@
 #include <functional>
 
 #include "core/js.h"
-#include "game/flycam.h"
+#include "engine/flycam.h"
 
 using namespace fs;
 

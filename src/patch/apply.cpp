@@ -17,7 +17,7 @@
 #include "patch/terrain.h"  // (lane C, R5)
 #include "patch/transit.h"  // (2.4, lane t)
 #include "patch/busedit.h"  // (2.5.0, lane z)
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
 

@@ -17,7 +17,7 @@
 #include "editor/tools/signal.h"
 #include "patch/treemodel.h"  // (2.6.13 lane trees)
 #include "platform/plat.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/worldjson.h"
 
 namespace fs::ed {

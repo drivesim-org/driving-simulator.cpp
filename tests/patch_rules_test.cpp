@@ -21,7 +21,7 @@
 #include "patch/apply.h"
 #include "patch/worldrules.h"
 #include "town.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
 

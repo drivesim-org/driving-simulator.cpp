@@ -18,7 +18,7 @@
 #include <string>
 
 #include "platform/native/native.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
 #include "world/mappart.h"
 #include "world/netdiff.h"

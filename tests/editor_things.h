@@ -23,7 +23,7 @@
 #include "patch/store.h"
 #include "platform/native/native.h"
 #include "render/tiles.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/lanes.h"
 #include "world/loader.h"
 #include "world/parked.h"

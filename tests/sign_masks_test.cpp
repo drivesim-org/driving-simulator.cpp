@@ -32,7 +32,7 @@
 #include "sim/signals.h"
 #include "sim/traffic.h"
 #include "tests/sim_roads.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/lanes.h"
 #include "world/levelxing.h"
 #include "world/tilefmt.h"

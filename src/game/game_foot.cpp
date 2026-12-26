@@ -34,7 +34,7 @@
 #include "sim/traffic.h"
 #include "physics/trailer.h"
 #include "physics/vehicle/vehicle.h"
-#include "ui/geolocate.h"
+#include "geo/geolocate.h"
 #include "ui/hud.h"
 #include "world/lanes.h"
 #include "world/loader.h"

@@ -26,7 +26,7 @@
 #include "patch/garage.h"
 #include "patch/object3d.h"
 #include "world/assets.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 using namespace fs;
 using namespace fs::patch;

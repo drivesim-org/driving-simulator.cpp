@@ -19,7 +19,7 @@
 #include "i18n/index.h"
 #include "render/tiles.h"
 #include "ui/hud.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 
 namespace fs {

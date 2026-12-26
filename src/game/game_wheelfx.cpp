@@ -19,8 +19,8 @@
 #include "game/wading.h"
 #include "game/weather.h"
 #include "render/bike.h"
-#include "render/skidmarks.h"
-#include "render/wheelfx.h"
+#include "engine/skidmarks.h"
+#include "engine/wheelfx.h"
 #include "sim/ground.h"
 #include "physics/vehicle/vehicle.h"
 

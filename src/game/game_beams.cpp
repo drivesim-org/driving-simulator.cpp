@@ -17,7 +17,7 @@
 #include "render/expvehicle.h"
 #include "render/fleet.h"
 #include "render/props.h"
-#include "render/skidmarks.h"
+#include "engine/skidmarks.h"
 #include "render/stopmodels.h"  // (2.6 lane n)
 #include "render/weather.h"
 #include "sim/ground.h"

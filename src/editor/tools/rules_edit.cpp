@@ -14,7 +14,7 @@
 #include "editor/editor.h"
 #include "platform/plat.h"
 #include "render/tiles.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs::ed {
 

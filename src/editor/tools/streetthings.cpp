@@ -9,7 +9,7 @@
 #include "core/geom.h"
 #include "patch/netops.h"
 #include "patch/worldrules.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/xsection.h"
 #include "worldgen/median.h"
 #include "engine/meshacc.h"

@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "game/replay.h"
-#include "render/wheelfx.h"
+#include "engine/wheelfx.h"
 
 using namespace fs;
 

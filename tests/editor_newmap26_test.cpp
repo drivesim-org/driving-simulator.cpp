@@ -26,7 +26,7 @@
 #include "platform/plat.h"
 #include "ui/editor/newmap.h"
 #include "ui/editor/texts.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/newmap.h"
 
 using namespace fs;

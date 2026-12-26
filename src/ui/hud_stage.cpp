@@ -8,7 +8,7 @@
 #include "game/routepresets.h"
 #include "ui/addresspicker.h"
 #include "ui/carousel.h"
-#include "ui/geolocate.h"
+#include "geo/geolocate.h"
 #include "ui/hud.h"
 #include "ui/hud_parts.h"
 #include "ui/lessonroutes.h"

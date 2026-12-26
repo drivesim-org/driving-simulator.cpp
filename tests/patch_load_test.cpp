@@ -14,7 +14,7 @@
 
 #include "patch/attach.h"
 #include "platform/native/native.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
 #include "world/worldjson.h"
 

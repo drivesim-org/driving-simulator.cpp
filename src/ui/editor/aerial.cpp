@@ -8,7 +8,7 @@
 
 #include "core/js.h"
 #include "editor/tools/baked.h"  // (2.6 lane x: the buildings' outlines)
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "geo/utm.h"
 #include "platform/json.h"
 #include "ui/editor/icons.h"

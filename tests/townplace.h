@@ -23,7 +23,7 @@
 #include "sim/signals.h"
 #include "sim/traffic.h"
 #include "town.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
 #include "world/routeoverlay.h"
 #include "world/tilefmt.h"

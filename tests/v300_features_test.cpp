@@ -55,7 +55,7 @@
 #include "render/tuningkit.h"
 #include "render/vehiclestream.h"
 #include "world/cover.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 #include "world/world.h"
 #include "physics/offroad.h"

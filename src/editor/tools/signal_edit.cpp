@@ -13,7 +13,7 @@
 #include <functional>
 
 #include "editor/tools/signal.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/worldjson.h"
 
 namespace fs::ed {

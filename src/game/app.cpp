@@ -10,7 +10,7 @@
 #include "patch/attach.h"
 #include "platform/plat.h"
 #include "sim/signals.h"
-#include "world/mappack.h"  // 2.4 (lane r)
+#include "spatial/mappack.h"  // 2.4 (lane r)
 #include "world/mappart.h"
 #include "world/newmap.h"  // 2.5 (lane nm)
 

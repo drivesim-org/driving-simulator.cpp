@@ -8,7 +8,7 @@
 #include "editor/tools/building.h"
 #include "engine/gltf.h"
 #include "platform/canvas.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs::ed {
 

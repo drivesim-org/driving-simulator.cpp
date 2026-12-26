@@ -41,7 +41,7 @@
 #include "render/tiles.h"
 #include "physics/collision.h"
 #include "world/assets.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/mapfiles.h"
 
 using namespace fs;

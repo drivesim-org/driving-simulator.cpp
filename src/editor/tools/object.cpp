@@ -9,7 +9,7 @@
 #include "editor/schema.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs::ed {
 

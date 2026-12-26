@@ -11,7 +11,7 @@
 #include "core/date.h"
 #include "patch/assets.h"
 #include "patch/terrain.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 
 namespace fs::patch {

@@ -6,7 +6,7 @@
 #include <cmath>
 #include <map>
 
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 
 namespace fs::patch {

@@ -33,7 +33,7 @@
 #include <utility>
 #include <vector>
 
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/xsection.h"
 
 namespace fs {

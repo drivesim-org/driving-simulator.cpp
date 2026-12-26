@@ -14,7 +14,7 @@
 #include "editor/tools/footpath.h"
 #include "editor/tools/parking.h"
 #include "editor/tools/roadregen.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs::ed {
 

@@ -33,7 +33,7 @@
 #include "render/transit.h"
 #include "sim/signals.h"
 #include "tests/town.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/stops.h"
 #include "world/tilefmt.h"
 #include "world/types.h"

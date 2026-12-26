@@ -11,7 +11,7 @@
 #include "editor/tools/building.h"
 #include "patch/assets.h"
 #include "render/props.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/parked.h"
 
 namespace fs::ed {

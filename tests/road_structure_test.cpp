@@ -26,7 +26,7 @@
 #include "patch/netops.h"
 #include "town.h"
 #include "townplace.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/worldjson.h"
 
 using namespace fs;

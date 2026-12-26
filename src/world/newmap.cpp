@@ -15,7 +15,7 @@
 
 #include "core/date.h"
 #include "world/cover.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/netfile.h"
 #include "world/tilefmt.h"
 

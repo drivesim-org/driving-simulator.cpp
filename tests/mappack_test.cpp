@@ -18,7 +18,7 @@
 
 #include "core/js.h"
 #include "platform/native/native.h"
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 #include "world/mappart.h"
 #include "core/tarindex.h"
 

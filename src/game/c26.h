@@ -24,7 +24,7 @@
 #include "platform/canvas.h"
 #include "platform/dom.h"
 #include "platform/plat.h"
-#include "render/wheelfx.h"
+#include "engine/wheelfx.h"
 
 namespace fs {
 

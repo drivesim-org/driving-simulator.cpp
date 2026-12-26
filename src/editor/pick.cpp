@@ -16,7 +16,7 @@
 #include "patch/object3d.h"
 #include "render/props.h"
 #include "ui/mapreport.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs::ed {
 

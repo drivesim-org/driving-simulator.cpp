@@ -42,7 +42,7 @@
 #include "ui/editor/section.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/texts.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/narrowing.h"
 #include "world/tilefmt.h"
 #include "world/xsection.h"

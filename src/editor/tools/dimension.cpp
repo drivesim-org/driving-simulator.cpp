@@ -6,7 +6,7 @@
 #include <limits>
 
 #include "editor/tools/baked.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs::ed {
 

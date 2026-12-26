@@ -32,7 +32,7 @@
 #include "platform/json.h"
 #include "platform/native/native.h"
 #include "world/cover.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/macroworld.h"
 #include "world/mapsource.h"
 #include "world/regions.h"

@@ -11,7 +11,7 @@
 #include "core/js.h"
 #include "editor/tools/baked.h"
 #include "editor/tools/building_paint.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 
 namespace fs::ed {

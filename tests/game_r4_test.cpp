@@ -39,7 +39,7 @@
 #include "physics/vehicle/index.h"
 #include "ui/editor/shell.h"
 #include "world/cover.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 using namespace fs;
 

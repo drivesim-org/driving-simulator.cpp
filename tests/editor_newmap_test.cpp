@@ -30,7 +30,7 @@
 #include "ui/editor/newmap.h"
 #include "ui/editor/texts.h"
 #include "ui/newmap.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
 #include "world/netfile.h"
 #include "world/newmap.h"

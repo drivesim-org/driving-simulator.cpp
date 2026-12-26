@@ -10,7 +10,7 @@
 #include "patch/netops.h"
 #include "patch/terrain.h"
 #include "render/terrainedit.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/types.h"
 
 namespace fs::ed {

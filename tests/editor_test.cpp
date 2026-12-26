@@ -42,7 +42,7 @@
 #include "render/tiles.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/texts.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/lanes.h"
 #include "world/loader.h"
 #include "world/worldjson.h"

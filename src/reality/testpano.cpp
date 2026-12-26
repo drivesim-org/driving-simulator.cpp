@@ -6,7 +6,7 @@
 
 #include "core/js.h"
 #include "platform/canvas.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs {
 

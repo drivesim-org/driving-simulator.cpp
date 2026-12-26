@@ -6,7 +6,7 @@
 #include <unordered_map>
 
 #include "core/geom.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 #include "world/types.h"
 #include "world/xsection.h"

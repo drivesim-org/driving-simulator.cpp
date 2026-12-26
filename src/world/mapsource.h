@@ -31,7 +31,7 @@
 #include "world/loader.h"
 #include "world/macroworld.h"
 #include "world/regions.h"
-#include "world/regiontiles.h"
+#include "spatial/regiontiles.h"
 
 namespace fs {
 

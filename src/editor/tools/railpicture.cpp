@@ -7,7 +7,7 @@
 #include <cmath>
 
 #include "render/tiles.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 
 namespace fs::ed {

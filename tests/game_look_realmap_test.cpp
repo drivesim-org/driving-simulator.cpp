@@ -43,7 +43,7 @@
 #include "render/props.h"
 #include "editor/tools/asset.h"
 #include "physics/vehicle/index.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 using namespace fs;
 

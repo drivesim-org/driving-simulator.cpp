@@ -25,8 +25,8 @@
 #include "platform/glhost.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
-#include "render/skidmarks.h"
-#include "render/wheelfx.h"
+#include "engine/skidmarks.h"
+#include "engine/wheelfx.h"
 #include "physics/vehicle/vehicle.h"
 
 using namespace fs;

@@ -30,7 +30,7 @@
 #include "render/materials.h"
 #include "render/props.h"
 #include "render/season.h"
-#include "render/skidmarks.h"
+#include "engine/skidmarks.h"
 #include "render/tiles.h"
 #include "render/weather.h"
 

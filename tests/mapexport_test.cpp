@@ -23,9 +23,9 @@
 
 #include "geo/utm.h"
 #include "platform/native/native.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/mapexport.h"
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 #include "core/tarindex.h"
 #include "world/worldjson.h"
 

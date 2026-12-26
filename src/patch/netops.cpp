@@ -9,7 +9,7 @@
 
 #include "core/geom.h"
 #include "patch/apply.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 #include "world/world.h"
 #include "world/worldjson.h"

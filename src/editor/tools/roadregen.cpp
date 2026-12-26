@@ -10,7 +10,7 @@
 #include "core/js.h"
 #include "patch/format.h"
 #include "patch/netops.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/narrowing.h"
 #include "worldgen/median.h"
 #include "worldgen/roadmesh.h"

@@ -7,7 +7,7 @@
 #include "editor/tools/attach.h"
 #include "render/props.h"
 #include "world/assets.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/parked.h"
 
 namespace fs::ed {

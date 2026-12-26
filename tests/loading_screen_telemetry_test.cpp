@@ -31,7 +31,7 @@
 #include "platform/native/native.h"
 #include "ui/hud.h"
 #include "ui/loading_details.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
 #include "world/world.h"
 

@@ -25,7 +25,7 @@
 #include "platform/native/pageview.h"
 #endif
 #include "geo/utm.h"
-#include "ui/geolocate.h"
+#include "geo/geolocate.h"
 #include "ui/mapwindow.h"
 #include "ui/lessonroutes.h"
 

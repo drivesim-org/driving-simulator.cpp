@@ -40,7 +40,7 @@
 #include "townplace.h"
 #include "ui/editor/shell.h"
 #include "ui/editor/texts.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
 #include "world/routeoverlay.h"
 #include "world/tilefmt.h"

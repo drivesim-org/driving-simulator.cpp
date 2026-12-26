@@ -21,7 +21,7 @@
 
 #include "platform/native/native.h"
 #include "tests/town.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/lanes.h"
 #include "world/loader.h"
 #include "world/netfile.h"

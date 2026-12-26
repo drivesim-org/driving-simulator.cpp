@@ -10,7 +10,7 @@
 #include "core/js.h"
 #include "geo/utm.h"
 #include "platform/json.h"
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 
 namespace fs {
 

@@ -10,7 +10,7 @@
 #include "core/js.h"
 #include "world/cover.h"
 #include "world/cutsanew.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/world.h"
 
 namespace fs::patch {

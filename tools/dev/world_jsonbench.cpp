@@ -15,7 +15,7 @@
 
 #include "platform/native/native.h"
 #include "platform/plat.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
 #include "world/mapfiles.h"
 #include "world/worldjson.h"

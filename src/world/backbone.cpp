@@ -13,7 +13,7 @@
 #include <unordered_set>
 
 #include "core/js.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/lanes.h"
 #include "world/types.h"
 

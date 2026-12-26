@@ -7,7 +7,7 @@
 
 #include "core/geom.h"
 #include "patch/arearules.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/parked.h"
 #include "world/tilefmt.h"
 #include "world/xsection.h"

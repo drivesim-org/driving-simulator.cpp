@@ -30,7 +30,7 @@
 #include "render/tiles.h"
 #include "physics/collision.h"
 #include "ui/editor/shell.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 using namespace fs;
 

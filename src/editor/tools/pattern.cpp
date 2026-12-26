@@ -10,7 +10,7 @@
 #include "editor/tools/collision.h"
 #include "editor/tools/section.h"
 #include "platform/plat.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs::ed {
 

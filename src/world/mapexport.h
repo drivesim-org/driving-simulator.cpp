@@ -26,7 +26,7 @@
 
 #include "core/task.h"
 #include "platform/plat.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
 #include "world/types.h"
 

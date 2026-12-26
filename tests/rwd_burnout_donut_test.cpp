@@ -16,9 +16,9 @@
 #include <vector>
 
 #include "render/carshapes.h"
-#include "render/skidmarks.h"
+#include "engine/skidmarks.h"
 #include "render/vehiclestream.h"
-#include "render/wheelfx.h"
+#include "engine/wheelfx.h"
 #include "sim/vehicle/carmodels.h"
 #include "physics/vehicle/index.h"
 #include "tests/vehicle_harness.h"

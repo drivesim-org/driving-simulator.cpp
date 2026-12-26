@@ -21,7 +21,7 @@
 #include "editor/tools/newroad.h"
 #include "patch/netops.h"
 #include "platform/plat.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 #include "world/worldjson.h"
 #include "worldgen/elevation.h"

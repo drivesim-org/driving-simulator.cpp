@@ -6,7 +6,7 @@
  *      selects a bounded scenic arc and NEVER clips into buildings/trees or loses sight of the tram.
  *   3. Tightly enclosed street canyon stays collision-free and unobstructed.
  */
-#include "game/menucam.h"
+#include "engine/menucam.h"
 
 #include <cassert>
 #include <cmath>

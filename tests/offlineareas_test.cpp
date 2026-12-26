@@ -22,9 +22,9 @@
 #include "geo/utm.h"
 #include "platform/native/native.h"
 #include "reality/aerial.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/mapexport.h"
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 
 using namespace fs;
 

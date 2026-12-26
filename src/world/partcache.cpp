@@ -12,7 +12,7 @@
 #include <iterator>
 #include <limits>
 
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 
 namespace fs {
 

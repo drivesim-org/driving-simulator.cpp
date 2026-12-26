@@ -26,7 +26,7 @@
 #include "game/address.h"
 #include "game/arcadedrive.h"
 #include "game/craneplay.h"
-#include "game/flycam.h"
+#include "engine/flycam.h"
 #include "game/forkliftplay.h"
 #include "game/game.h"
 #include "net/online.h"  // 2.4 (lane p)

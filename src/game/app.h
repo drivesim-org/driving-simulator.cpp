@@ -23,7 +23,7 @@
 #include "world/loader.h"
 #include "world/mapsource.h"
 #include "world/regions.h"
-#include "world/regiontiles.h"
+#include "spatial/regiontiles.h"
 #include "world/world.h"
 
 namespace fs {

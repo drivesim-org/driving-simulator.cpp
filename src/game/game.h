@@ -36,7 +36,7 @@
 #include "game/ce.h"
 #include "geo/gpstracker.h"
 #include "game/lessonplaces.h"
-#include "game/menucam.h"
+#include "engine/menucam.h"
 #include "game/openplay.h"
 #include "game/replay.h"
 #include "game/routeplanner.h"

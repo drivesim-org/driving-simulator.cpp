@@ -10,7 +10,7 @@
 #include "game/netstats.h"
 #include "platform/plat.h"
 #include "ui/hud_parts.h"
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 
 namespace fs {
 

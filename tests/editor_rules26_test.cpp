@@ -28,7 +28,7 @@
 #include "patch/worldrules.h"
 #include "platform/native/native.h"
 #include "ui/editor/texts.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/world.h"
 
 using namespace fs;

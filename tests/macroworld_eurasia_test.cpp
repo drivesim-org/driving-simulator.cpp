@@ -37,11 +37,11 @@
 #include "platform/native/native.h"
 #include "world/backbone.h"
 #include "world/cover.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/macroworld.h"
 #include "world/mapsource.h"
 #include "world/regions.h"
-#include "world/regiontiles.h"
+#include "spatial/regiontiles.h"
 #include "world/tilefmt.h"
 
 using namespace fs;

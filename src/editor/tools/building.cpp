@@ -16,7 +16,7 @@
 #include "editor/tools/building_keep.h"
 #include "editor/tools/building_paint.h"
 #include "editor/tools/building_roof.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 
 namespace fs::ed {

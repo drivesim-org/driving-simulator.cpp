@@ -39,7 +39,7 @@
 #include "core/task.h"
 #include "platform/json.h"
 #include "platform/plat.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/types.h"
 
 namespace fs {

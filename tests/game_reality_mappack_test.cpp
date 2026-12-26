@@ -35,9 +35,9 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/tiles.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/loader.h"
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 #include "world/mappart.h"
 #include "world/tilefmt.h"
 

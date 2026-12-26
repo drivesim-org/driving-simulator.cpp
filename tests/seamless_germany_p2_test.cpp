@@ -32,7 +32,7 @@
 #include "render/tiles.h"
 #include "world/backbone.h"
 #include "world/cover.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/lanes.h"
 #include "world/loader.h"
 #include "world/macroworld.h"

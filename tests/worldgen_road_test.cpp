@@ -24,7 +24,7 @@
 
 #include "platform/native/native.h"
 #include "platform/plat.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
 #include "engine/meshacc.h"

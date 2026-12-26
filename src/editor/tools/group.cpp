@@ -11,7 +11,7 @@
 #include "editor/tools/collision.h"
 #include "editor/tools/object.h"
 #include "editor/tools/place3d.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 
 namespace fs::ed {
 

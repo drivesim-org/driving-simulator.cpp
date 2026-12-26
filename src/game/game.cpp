@@ -11,13 +11,13 @@
 #include "world/fixedprices.h"
 #include "world/fuelprices.h"
 #include "world/mapexport.h"
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 #include "game/drillplay.h"
 #include "game/beamplay.h"
 #include "ui/mappacks.h"  // 2.4 (lane r)
 #include "ui/versionpicker.h"  // 2.4 (lane r)
 #include "ui/learn.h"
-#include "render/skidmarks.h"
+#include "engine/skidmarks.h"
 #include "engine/debugdraw.h"
 #include "game/releases.h"
 #include "platform/perflog.h"
@@ -45,7 +45,7 @@
 #include "game/craneplay.h"
 #include "game/timedtransit.h"
 #include "game/faultlog.h"
-#include "game/flycam.h"
+#include "engine/flycam.h"
 #include "game/yardtask.h"
 #include "game/nav.h"
 #include "game/lessonextra.h"  // (2.6 lane x: a lesson's pass conditions)

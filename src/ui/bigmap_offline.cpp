@@ -27,7 +27,7 @@
 #include "game/offlineareas.h"
 #include "platform/plat.h"
 #include "reality/aerial.h"
-#include "world/mappack.h"
+#include "spatial/mappack.h"
 
 namespace fs {
 

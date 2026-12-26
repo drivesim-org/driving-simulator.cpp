@@ -45,7 +45,7 @@
 #include "sim/ground.h"
 #include "physics/vehicle/spec.h"
 #include "physics/vehicle/vehicle.h"
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 #include "world/world.h"
 

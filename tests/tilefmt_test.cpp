@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "world/grid.h"
+#include "spatial/grid.h"
 #include "world/tilefmt.h"
 #include "world/worldjson.h"
 
