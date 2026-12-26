@@ -1860,7 +1860,7 @@ int main() {
         for (uint32_t v : adj[u]) {
           zg.to.push_back(v);
           zg.turn.push_back(TURN_STRAIGHT);
-          zg.turnSec.push_back(1.0f);
+          zg.across.push_back(1.0f);
         }
       }
       zg.first[12] = static_cast<uint32_t>(zg.to.size());
@@ -1886,12 +1886,12 @@ int main() {
       zZone.maxZ = 110.0;
 
       const ZoneFilters bikeF = defaultFiltersForTransport("ebike");
-      const ZoneRoadStats bikeSt = analyzeZoneRoads(zg, nullptr, zZone, bikeF, "ebike");
-      const ZoneRoadStats carSt = analyzeZoneRoads(zg, nullptr, zZone, defaultFiltersForTransport("car"), "car");
-      const ZoneRoadStats busSt = analyzeZoneRoads(zg, nullptr, zZone, defaultFiltersForTransport("bus"), "bus");
+      const ZoneRoadStats bikeSt = analyzeZoneRoads(zg, nullptr, nullptr, zZone, bikeF, "ebike");
+      const ZoneRoadStats carSt = analyzeZoneRoads(zg, nullptr, nullptr, zZone, defaultFiltersForTransport("car"), "car");
+      const ZoneRoadStats busSt = analyzeZoneRoads(zg, nullptr, nullptr, zZone, defaultFiltersForTransport("bus"), "bus");
       ZoneFilters bikeStrictF = bikeF;
       bikeStrictF.includeMotorRestrictedForBike = false;
-      const ZoneRoadStats bikeStrictSt = analyzeZoneRoads(zg, nullptr, zZone, bikeStrictF, "ebike");
+      const ZoneRoadStats bikeStrictSt = analyzeZoneRoads(zg, nullptr, nullptr, zZone, bikeStrictF, "ebike");
 
       check(bikeF.includeMotorRestrictedForBike, "3.3.1 default e-bike filters enable includeMotorRestrictedForBike");
       check(bikeSt.eligibleEdges == 5, "3.3.1 e-bike covers ZOB + EAM/THS RG_NO_ENTRY roads while excluding NO_BICYCLE (got " +
@@ -1911,7 +1911,7 @@ int main() {
       zReq.filters = bikeF;
       zReq.numDays = 1;
       zReq.roundTrip = true;
-      auto zPlan = runTask(planMultiDayZone(zg, nullptr, nullptr, zReq, nullptr));
+      const std::optional<SavedPlan> zPlan = plat::native::wait(planMultiDayZone(zg, nullptr, nullptr, nullptr, zReq));
       bool hitZob = false, hitEam = false, hitBanned = false;
       if (zPlan && !zPlan->days.empty()) {
         for (int w : zPlan->days[0].ways) {
@@ -1936,7 +1936,7 @@ int main() {
       blockedEam.z1 = 80.0;
       blockedEam.entireStreet = false;
       zReq.avoidRoads.push_back(blockedEam);
-      auto zPlanBlocked = runTask(planMultiDayZone(zg, nullptr, nullptr, zReq, nullptr));
+      const std::optional<SavedPlan> zPlanBlocked = plat::native::wait(planMultiDayZone(zg, nullptr, nullptr, nullptr, zReq));
       bool hitBlockedEam = false;
       if (zPlanBlocked) {
         for (const DayPlan& dp : zPlanBlocked->days) {
@@ -1951,15 +1951,18 @@ int main() {
       // OSM footpath joining ZOB (RG_NO_ENTRY, no=0) must stitch cleanly!
       OsmPathNetwork zOsm;
       zOsm.version = 1;
+      zOsm.minX = -20.0;
+      zOsm.maxX = 240.0;
+      zOsm.minZ = -90.0;
+      zOsm.maxZ = 110.0;
       OsmPathWay fp;
       fp.osmId = 99331;
       fp.kind = "footway";
       fp.name = "ZOB Link";
       fp.bikeDesignated = true;
       fp.pts = {150.0f, 0.0f, 150.0f, -45.0f};
-      fp.lengthM = 45.0f;
-      fp.minX = 150.0f;
-      fp.maxX = 150.0f;
+      fp.minX = 148.0f;
+      fp.maxX = 152.0f;
       fp.minZ = -45.0f;
       fp.maxZ = 0.0f;
       zOsm.ways.push_back(fp);
