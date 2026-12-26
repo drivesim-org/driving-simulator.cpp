@@ -38,6 +38,7 @@
 
 #include "core/task.h"
 #include "editor/tools/asset.h"
+#include "engine/hdri.h"
 
 namespace fs::ed {
 
@@ -165,23 +166,12 @@ Task<PolySet> polyImportSet(std::string slug, std::string type, PolyOptions how,
  */
 Task<Imported> linkImport(std::string url, bool phone);
 
-/** A sky from an HDRI: an equirectangular picture, tone-mapped to 8 bits. */
-struct PolySky {
-  int w = 0;
-  int h = 0;
-  /** RGBA, the top row first */
-  std::shared_ptr<std::vector<uint8_t>> rgba;
-  std::string name;
-  /** the brightest direction (the sun): its turn round the up axis in radians from +x towards +z, and its height above the horizon */
-  double sunTurn = 0;
-  double sunUp = 0.6;
-  std::string why;
-  bool ok() const { return why.empty() && rgba && w > 0; }
-};
+/** A sky from an HDRI: alias of Progressive Engine's `fs::HdriSky`. */
+using PolySky = HdriSky;
 /** An HDRI's 1k `.hdr` fetched and made a sky. */
 Task<PolySky> polySky(std::string slug);
-/** A Radiance `.hdr` (RGBE, run-length coded or flat) read and tone-mapped (tests; `polySky`). */
-PolySky skyOfHdr(const Bytes& hdr);
+/** A Radiance `.hdr` (RGBE, run-length coded or flat) read and tone-mapped (`engine/hdri.h`). */
+inline PolySky skyOfHdr(const Bytes& hdr) { return decodeRadianceHdr(hdr, "ed.t26.sky.unreadable"); }
 
 // --- 2.6.x lane editor: a category as a fill set ---
 /**
