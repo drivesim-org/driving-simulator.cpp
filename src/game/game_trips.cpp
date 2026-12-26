@@ -55,7 +55,7 @@
 #include "sim/vehicle/index.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/lanes.h"
 #include "world/netfile.h"
 #include "world/netindex.h"

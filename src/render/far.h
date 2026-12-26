@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "engine/engine.h"
-#include "world/far.h"
+#include "spatial/far.h"
 
 namespace fs {
 

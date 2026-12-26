@@ -34,7 +34,7 @@
 #include "world/tilefmt.h"
 #include "world/types.h"
 #include "world/xsection.h"
-#include "worldgen/earcut.h"
+#include "engine/earcut.h"
 
 namespace fs::gen {
 

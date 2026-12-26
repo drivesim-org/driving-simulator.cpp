@@ -12,7 +12,7 @@
 
 #include "platform/native/native.h"
 #include "world/cover.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/loader.h"
 #include "world/newmap.h"
 

@@ -12,7 +12,7 @@
 #include "world/grid.h"
 #include "world/xsection.h"
 #include "worldgen/median.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 #include "worldgen/roadside.h"
 #include "worldgen/streetpaint.h"
 

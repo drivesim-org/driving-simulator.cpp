@@ -20,7 +20,7 @@
 #include "platform/native/native.h"
 #include "world/mappack.h"
 #include "world/mappart.h"
-#include "world/tarindex.h"
+#include "core/tarindex.h"
 
 using namespace fs;
 

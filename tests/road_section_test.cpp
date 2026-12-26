@@ -37,7 +37,7 @@
 #include "ui/editor/texts.h"
 #include "world/tilefmt.h"
 #include "world/xsection.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 
 using namespace fs;
 using namespace fs::ed;

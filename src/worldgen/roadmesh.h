@@ -34,7 +34,7 @@
 #include <vector>
 
 #include "world/world.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 #include "worldgen/parking.h"
 #include "worldgen/streetpaint.h"
 

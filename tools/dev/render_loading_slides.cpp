@@ -71,7 +71,7 @@
 #include "sim/vehicle/vehicle.h"
 #include "ui/hud.h"
 #include "world/assets.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/loader.h"
 #include "world/types.h"
 

@@ -12,7 +12,7 @@
 #include <unordered_map>
 
 #include "patch/apply.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/loader.h"
 
 namespace fs {

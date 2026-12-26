@@ -28,7 +28,7 @@
 #include "town.h"
 #include "townplace.h"
 #include "world/cover.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 #include "worldgen/tunnel.h"
 
 using namespace fs;

@@ -31,7 +31,7 @@
 #include "core/geom.h"
 #include "render/tiles.h"
 #include "world/world.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 #include "worldgen/streetpaint.h"
 #include "worldgen/tunnel.h"
 

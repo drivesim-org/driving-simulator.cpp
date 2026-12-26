@@ -30,7 +30,7 @@
 #include "world/loader.h"
 #include "world/mapfiles.h"
 #include "world/roadfeatures.h"
-#include "world/seggrid.h"
+#include "spatial/seggrid.h"
 #include "world/world.h"
 #include "world/xsection.h"
 

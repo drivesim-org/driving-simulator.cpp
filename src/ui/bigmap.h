@@ -51,7 +51,7 @@
 #include "ui/pathdraw.h"
 #include "ui/placesearch.h"
 #include "ui/worldlayer.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/mapexport.h"
 #include "world/netindex.h"
 #include "world/osmpaths.h"

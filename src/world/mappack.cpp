@@ -23,7 +23,7 @@
 #include "core/js.h"
 #include "platform/gunzip.h"
 #include "platform/json.h"
-#include "world/tarindex.h"
+#include "core/tarindex.h"
 
 namespace fs {
 

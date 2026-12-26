@@ -12,7 +12,7 @@
 #include <iterator>
 
 #include "world/mappart.h"
-#include "world/tarindex.h"
+#include "core/tarindex.h"
 
 namespace fs {
 

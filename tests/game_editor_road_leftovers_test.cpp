@@ -39,7 +39,7 @@
 #include "world/gonecheck.h"
 #include "world/tilefmt.h"
 #include "world/xsection.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 
 using namespace fs;
 

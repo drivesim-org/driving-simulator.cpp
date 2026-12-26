@@ -131,7 +131,7 @@
 #include "world/extrasigns.h"
 #include "game/editor_baked.h"
 #include "game/railedit.h"  // (2.4, lane t)
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/netindex.h"
 #include "world/routeoverlay.h"
 #include "world/pedlights.h"

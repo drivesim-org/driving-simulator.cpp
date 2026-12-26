@@ -32,7 +32,7 @@
 #include "sim/traffic.h"
 #include "sim/vehicle/index.h"
 #include "tests/town.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/lanes.h"
 #include "world/loader.h"
 #include "world/mappart.h"

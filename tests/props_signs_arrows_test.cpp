@@ -33,7 +33,7 @@
 #include "world/types.h"
 #include "world/world.h"
 #include "world/worldjson.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 #include "worldgen/roadmesh.h"
 
 using namespace fs;

@@ -21,7 +21,7 @@
 #include "render/facadedetail.h"
 #include "render/far.h"
 #include "render/headlights.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/tilefmt.h"
 
 using namespace fs;

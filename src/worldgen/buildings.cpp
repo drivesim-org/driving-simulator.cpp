@@ -28,7 +28,7 @@
 #include "core/js.h"
 #include "world/facade.h"
 #include "world/tilefmt.h"
-#include "worldgen/earcut.h"
+#include "engine/earcut.h"
 
 namespace fs::gen {
 

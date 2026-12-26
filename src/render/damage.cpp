@@ -6201,7 +6201,7 @@ void VehicleDamageRig::repair() {
   }
 }
 
-void DamageRig::syncToHealth(VehicleHealth& health) const {
+void VehicleDamageRig::syncToHealth(VehicleHealth& health) const {
   const JBeamCascade& cascade = jbeam_.cascade();
   const auto clamp01 = [](double v) { return std::clamp(v, 0.0, 1.0); };
   for (int i = 0; i < 4; i++) {

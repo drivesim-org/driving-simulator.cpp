@@ -27,7 +27,7 @@
 #include "world/grid.h"
 #include "world/world.h"
 #include "world/worldjson.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 #include "worldgen/roadmesh.h"
 #include "worldgen/median.h"
 #include "worldgen/streetpaint.h"

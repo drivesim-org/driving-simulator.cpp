@@ -63,7 +63,7 @@
 #include "render/vehiclestream.h"
 #include "ui/hud.h"
 #include "world/assets.h"
-#include "world/far.h"
+#include "spatial/far.h"
 
 using namespace fs;
 

@@ -31,7 +31,7 @@
 #include "game/gpx.h"
 #include "game/tour.h"
 #include "platform/json.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/netfile.h"
 #include "world/osmpaths.h"
 #include "world/routegraph.h"

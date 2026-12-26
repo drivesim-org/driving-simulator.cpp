@@ -21,7 +21,7 @@
 #include "core/js.h"
 #include "sim/jsmath.h"
 #include "world/lanes.h"
-#include "world/sparse.h"
+#include "spatial/sparse.h"
 #include "world/types.h"
 #include "world/world.h"
 

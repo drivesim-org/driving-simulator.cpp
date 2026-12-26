@@ -36,8 +36,8 @@
 
 #include "core/geom.h"
 #include "world/narrowing.h"
-#include "world/seggrid.h"
-#include "world/sparse.h"
+#include "spatial/seggrid.h"
+#include "spatial/sparse.h"
 #include "world/types.h"
 #include "world/xsection.h"
 

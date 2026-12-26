@@ -36,7 +36,7 @@
 #include "world/macroworld.h"
 #include "world/mapsource.h"
 #include "world/regions.h"
-#include "world/sparse.h"
+#include "spatial/sparse.h"
 #include "world/tilefmt.h"
 
 using namespace fs;

@@ -22,7 +22,7 @@
 #include "world/tileown.h"
 #include "world/tilefmt.h"
 #include "world/world.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 #include "worldgen/roadmesh.h"
 
 using namespace fs;

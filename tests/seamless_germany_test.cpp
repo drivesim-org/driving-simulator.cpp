@@ -39,7 +39,7 @@
 #include "world/lanes.h"
 #include "world/macroworld.h"
 #include "world/regions.h"
-#include "world/sparse.h"
+#include "spatial/sparse.h"
 #include "world/tilefmt.h"
 #include "world/types.h"
 

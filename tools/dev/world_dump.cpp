@@ -23,7 +23,7 @@
 #include "platform/json.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/grid.h"
 #include "world/lanes.h"
 #include "world/loader.h"

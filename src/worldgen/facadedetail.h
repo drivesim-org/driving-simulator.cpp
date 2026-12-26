@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 
 namespace fs::gen {
 

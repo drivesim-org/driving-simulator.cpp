@@ -26,7 +26,7 @@
 #include "world/grid.h"
 #include "world/mapexport.h"
 #include "world/mappack.h"
-#include "world/tarindex.h"
+#include "core/tarindex.h"
 #include "world/worldjson.h"
 
 using namespace fs;

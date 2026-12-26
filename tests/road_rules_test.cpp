@@ -45,7 +45,7 @@
 #include "world/routeoverlay.h"
 #include "world/tilefmt.h"
 #include "world/worldjson.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 
 using namespace fs;
 using namespace fs::ed;

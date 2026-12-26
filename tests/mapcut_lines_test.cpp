@@ -24,7 +24,7 @@
 #include "patch/mapcutlines.h"
 #include "platform/native/native.h"
 #include "tests/town.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/loader.h"
 #include "world/mappart.h"
 #include "world/sharedparts.h"

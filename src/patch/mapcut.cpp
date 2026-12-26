@@ -18,7 +18,7 @@
 #include "core/geom.h"
 #include "patch/mapcutlines.h"  // (2.6.x, maps lane: lines over a seam)
 #include "patch/netops.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/lanes.h"
 #include "world/loader.h"
 #include "world/mappart.h"

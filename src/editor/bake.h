@@ -43,7 +43,7 @@
 #include "patch/busedit.h"
 #include "patch/format.h"
 #include "patch/transit.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/loader.h"
 #include "world/mappart.h"
 

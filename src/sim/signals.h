@@ -44,7 +44,7 @@
 
 #include "sim/country_rules.h"
 #include "sim/insertion_map.h"
-#include "world/sparse.h"
+#include "spatial/sparse.h"
 #include "world/types.h"
 #include "world/world.h"
 

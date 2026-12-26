@@ -32,7 +32,7 @@
 #include "core/task.h"
 #include "platform/json.h"
 #include "platform/plat.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/loader.h"
 
 namespace fs {

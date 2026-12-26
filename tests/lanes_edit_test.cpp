@@ -37,7 +37,7 @@
 #include "ui/editor/roadnet.h"
 #include "ui/editor/section.h"
 #include "ui/editor/texts.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 
 using namespace fs;
 using dom::El;

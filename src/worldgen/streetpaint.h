@@ -32,7 +32,7 @@
 #include <vector>
 
 #include "world/world.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 
 namespace fs::gen {
 

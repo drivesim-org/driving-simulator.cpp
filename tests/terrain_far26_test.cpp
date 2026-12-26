@@ -24,7 +24,7 @@
 #include "patch/format.h"
 #include "patch/terrain.h"
 #include "render/far.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/loader.h"
 
 using namespace fs;

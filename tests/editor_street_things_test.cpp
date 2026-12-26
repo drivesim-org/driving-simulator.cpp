@@ -47,7 +47,7 @@
 #include "world/tilefmt.h"
 #include "world/xsection.h"
 #include "worldgen/median.h"
-#include "worldgen/meshacc.h"
+#include "engine/meshacc.h"
 #include "worldgen/parking.h"
 
 using namespace fs;

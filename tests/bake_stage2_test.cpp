@@ -29,7 +29,7 @@
 #include "patch/assets.h"
 #include "render/facadedetail.h"
 #include "patch/transit.h"
-#include "world/far.h"
+#include "spatial/far.h"
 #include "world/mappart.h"
 #include "world/worldjson.h"
 
