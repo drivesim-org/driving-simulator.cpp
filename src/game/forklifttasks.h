@@ -25,7 +25,7 @@
 
 #include "game/ce.h"
 #include "i18n/index.h"
-#include "sim/forklift.h"
+#include "physics/forklift.h"
 
 namespace fs {
 

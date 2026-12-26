@@ -28,7 +28,7 @@
 #include "editor_place3d.h"
 #include "patch/assets.h"
 #include "render/props.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 
 using namespace fs;
 using namespace fs::ed;

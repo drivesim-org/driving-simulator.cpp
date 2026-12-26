@@ -28,7 +28,7 @@
 #include "platform/dom.h"
 #include "platform/native/dom_native.h"
 #include "render/props.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "ui/editor/collision.h"
 #include "ui/editor/texts.h"
 

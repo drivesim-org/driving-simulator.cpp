@@ -18,7 +18,7 @@
 #include "sim/ground.h"
 #include "sim/rules.h"
 #include "sim/traffic.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 #include "physics/vehicle/index.h"
 #include "ui/hud.h"
 #include "ui/pathdraw.h"

@@ -7,7 +7,7 @@
 
 #include "game/semice.h"
 #include "core/jsmath.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 #include "physics/vehicle/index.h"
 
 namespace fs {

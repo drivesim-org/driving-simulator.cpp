@@ -27,7 +27,7 @@
 #include "platform/plat.h"
 #include "render/fleet.h"
 #include "render/truck.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 #include "physics/vehicle/index.h"
 
 using namespace fs;

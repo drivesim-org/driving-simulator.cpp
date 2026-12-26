@@ -8,8 +8,8 @@
 #include <unordered_map>
 
 #include "render/carBody.h"
-#include "sim/semitrailer.h"
-#include "sim/trailer.h"
+#include "physics/semitrailer.h"
+#include "physics/trailer.h"
 #include "sim/vehicle/carmodels.h"
 #include "sim/vehicle/fleet.h"
 #include "physics/vehicle/index.h"
@@ -19,8 +19,8 @@
 // (the aeroplane is in the port: sim/flightspec.h – included as such, the compiler's cache does not notice a header that comes into being)
 #include "physics/flightspec.h"
 #define FS_VEHICLES_PLANE 1
-#include "sim/crane.h"
-#include "sim/forklift.h"
+#include "physics/crane.h"
+#include "physics/forklift.h"
 
 namespace fs {
 

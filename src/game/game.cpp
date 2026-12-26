@@ -94,7 +94,7 @@
 #include "sim/autodriver.h"
 #include "sim/semiauto.h"
 #include "sim/clearlanes.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "editor/tools/collision.h"
 #include "editor/tools/roadregen.h"  // (2.6 lane n)
 #include "patch/assets.h"  // (2.3, editor B4)
@@ -109,7 +109,7 @@
 #include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 #include "sim/vehicle/fleet.h"
 #include "physics/vehicle/index.h"
 #include "sim/wildlife.h"

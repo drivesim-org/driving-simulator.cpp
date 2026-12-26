@@ -37,7 +37,7 @@
 
 #include "engine/engine.h"
 #include "render/fleet.h"
-#include "sim/crane.h"
+#include "physics/crane.h"
 
 namespace fs {
 

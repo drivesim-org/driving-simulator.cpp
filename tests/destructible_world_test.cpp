@@ -23,7 +23,7 @@
 #include "render/signs.h"
 #include "render/tiles.h"
 #include "render/windscreen.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "physics/vehicle/health.h"
 #include "physics/vehicle/spec.h"
 #include "physics/vehicle/vehicle.h"

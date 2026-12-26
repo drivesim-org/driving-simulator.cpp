@@ -29,7 +29,7 @@
 #include "sim/rail.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 #include "physics/vehicle/index.h"
 #include "ui/hud.h"
 

@@ -10,7 +10,7 @@
 #include "engine/geometries.h"
 #include "render/car.h"
 #include "render/expvehicle.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 
 namespace fs {
 

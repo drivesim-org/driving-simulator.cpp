@@ -18,7 +18,7 @@
 #include "render/semitruck.h"
 #include "render/tiles.h"
 #include "render/truck.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/payload.h"
 #include "physics/vehicle/vehicle.h"
 #include "ui/hud.h"

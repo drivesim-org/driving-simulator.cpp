@@ -9,7 +9,7 @@
 #include "engine/geometries.h"
 #include "render/cabincrew.h"
 #include "render/expvehicle.h"
-#include "sim/forklift.h"
+#include "physics/forklift.h"
 
 namespace fs {
 

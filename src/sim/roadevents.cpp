@@ -11,7 +11,7 @@
 #include "core/date.h"
 #include "game/clock.h"
 #include "geo/utm.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "core/date.h"
 #include "sim/timetable.h"
 #include "sim/rail.h"

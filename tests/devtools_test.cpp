@@ -29,7 +29,7 @@
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "engine/debugdraw.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "ui/devtools.h"
 
 #if defined(FS_NATIVE_GL)

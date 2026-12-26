@@ -37,7 +37,7 @@
 #include "physics/flight.h"
 #include "sim/ground.h"
 #include "sim/rail.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 #include "sim/tramdrive.h"
 #include "physics/vehicle/index.h"
 #include "ui/carousel.h"

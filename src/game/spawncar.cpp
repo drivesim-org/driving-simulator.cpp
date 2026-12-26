@@ -8,7 +8,7 @@
 #include "core/js.h"
 #include "platform/plat.h"
 #include "render/car.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 
 namespace fs {
 

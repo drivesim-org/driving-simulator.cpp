@@ -13,7 +13,7 @@
 
 #include "core/geom.h"
 #include "sim/signals.h"
-#include "sim/smoothpose.h"
+#include "physics/smoothpose.h"
 #include "sim/traffic.h"
 #include "tests/sim_roads.h"
 #include "tests/vehicle_harness.h"

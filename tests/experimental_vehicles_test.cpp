@@ -39,7 +39,7 @@
 #include "render/trams.h"
 #include "render/truck.h"
 #include "render/vehiclestream.h"
-#include "sim/crane.h"
+#include "physics/crane.h"
 #include "sim/rail.h"
 #include "sim/vehicle/carmodels.h"
 

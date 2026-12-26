@@ -43,7 +43,7 @@
 #include <vector>
 
 #include "sim/country_rules.h"
-#include "sim/insertion_map.h"
+#include "core/insertion_map.h"
 #include "spatial/sparse.h"
 #include "world/types.h"
 #include "world/world.h"

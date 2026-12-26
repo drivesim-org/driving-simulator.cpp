@@ -12,7 +12,7 @@
 #include "render/car.h"
 #include "render/expvehicle.h"
 #include "render/truck.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 #include "sim/vehicle/fleet.h"
 
 namespace fs {

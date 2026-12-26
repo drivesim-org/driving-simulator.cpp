@@ -41,7 +41,7 @@
 #include "platform/native/native.h"
 #include "render/landmarks.h"
 #include "render/tiles.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/ground.h"
 #include "physics/vehicle/spec.h"
 #include "physics/vehicle/vehicle.h"

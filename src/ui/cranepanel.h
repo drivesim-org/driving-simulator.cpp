@@ -32,7 +32,7 @@
 
 #include "i18n/index.h"
 #include "platform/dom.h"
-#include "sim/crane.h"
+#include "physics/crane.h"
 
 namespace fs {
 

@@ -27,7 +27,7 @@
 #include "i18n/index.h"
 #include "platform/dom.h"
 #include "platform/native/dom_native.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "ui/editor/collision.h"
 #include "ui/editor/texts.h"
 

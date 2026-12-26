@@ -8,8 +8,8 @@
 
 #include "core/js.h"
 #include "core/jsmath.h"
-#include "sim/semitrailer.h"
-#include "sim/trailer.h"
+#include "physics/semitrailer.h"
+#include "physics/trailer.h"
 #include "physics/vehicle/index.h"
 
 namespace fs {

@@ -19,8 +19,8 @@
 #include "game/vehicles.h"
 #include "game/yardtask.h"
 #include "sim/payload.h"
-#include "sim/semitrailer.h"
-#include "sim/trailer.h"
+#include "physics/semitrailer.h"
+#include "physics/trailer.h"
 #include "physics/vehicle/index.h"
 #include "tests/vehicle_harness.h"
 

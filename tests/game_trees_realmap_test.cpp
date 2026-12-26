@@ -44,7 +44,7 @@
 #include "polyhaven_trees.h"
 #include "render/props.h"
 #include "render/tiles.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "ui/editor/shell.h"
 #include "world/grid.h"
 #include "world/mapfiles.h"

@@ -24,7 +24,7 @@
 #include "patch/garage.h"
 #include "patch/object3d.h"
 #include "render/garages.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "world/assets.h"
 
 using namespace fs;

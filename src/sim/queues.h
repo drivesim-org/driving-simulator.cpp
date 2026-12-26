@@ -18,7 +18,7 @@
 #include <vector>
 
 #include "core/js.h"
-#include "sim/insertion_map.h"
+#include "core/insertion_map.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
 #include "world/lanes.h"

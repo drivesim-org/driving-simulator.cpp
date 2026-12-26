@@ -9,7 +9,7 @@
 #include "i18n/index.h"
 #include "render/walker.h"
 #include "input/input.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"

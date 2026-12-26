@@ -50,7 +50,7 @@
 #include <vector>
 
 #include "core/geom.h"
-#include "sim/insertion_map.h"
+#include "core/insertion_map.h"
 #include "sim/playerstate.h"
 #include "world/types.h"
 #include "world/world.h"

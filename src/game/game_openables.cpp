@@ -12,7 +12,7 @@
 #include "i18n/index.h"
 #include "net/online.h"
 #include "render/tiles.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "ui/hud.h"
 #include "world/assets.h"
 

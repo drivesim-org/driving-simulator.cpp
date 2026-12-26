@@ -35,7 +35,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/tiles.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "ui/hud.h"
 #include "world/assets.h"
 #include "world/grid.h"

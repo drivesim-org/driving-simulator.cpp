@@ -13,7 +13,7 @@
 #include <cstdio>
 #include <functional>
 
-#include "sim/forklift.h"
+#include "physics/forklift.h"
 
 using namespace fs;
 

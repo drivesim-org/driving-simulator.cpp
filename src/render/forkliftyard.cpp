@@ -12,7 +12,7 @@
 #include "platform/intl.h"
 #include "render/expvehicle.h"
 #include "render/loading.h"
-#include "sim/forklift.h"
+#include "physics/forklift.h"
 
 namespace fs {
 

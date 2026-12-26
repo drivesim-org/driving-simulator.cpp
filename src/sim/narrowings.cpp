@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/rules.h"
 #include "sim/traffic.h"
 

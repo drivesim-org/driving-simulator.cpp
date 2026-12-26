@@ -44,7 +44,7 @@
 #include "game/forklifttasks.h"
 #include "i18n/index.h"
 #include "platform/dom.h"
-#include "sim/forklift.h"
+#include "physics/forklift.h"
 #include "sim/rules.h"
 
 namespace fs {

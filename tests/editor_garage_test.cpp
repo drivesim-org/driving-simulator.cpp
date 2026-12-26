@@ -29,7 +29,7 @@
 #include "patch/garage.h"
 #include "platform/dom.h"
 #include "platform/plat.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "ui/editor/garage.h"
 #include "ui/editor/texts.h"
 

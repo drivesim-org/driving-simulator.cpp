@@ -12,7 +12,7 @@
 #include "platform/canvas.h"
 #include "render/expvehicle.h"
 #include "render/truck.h"
-#include "sim/crane.h"
+#include "physics/crane.h"
 
 namespace fs {
 

@@ -52,7 +52,7 @@
 
 #include "core/geom.h"
 #include "core/js.h"
-#include "sim/insertion_map.h"
+#include "core/insertion_map.h"
 #include "sim/playerstate.h"
 #include "world/lanes.h"
 #include "world/tilefmt.h"

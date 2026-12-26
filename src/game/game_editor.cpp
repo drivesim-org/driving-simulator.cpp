@@ -37,7 +37,7 @@
 #include "game/game.h"
 #include "game/nav.h"
 #include "game/vehicles.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/rules.h"
 #include "game/releases.h"
 #include "game/settings.h"

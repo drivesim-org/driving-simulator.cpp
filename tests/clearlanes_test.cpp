@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "sim/clearlanes.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "tests/town.h"
 #include "tests/vehicle_harness.h"
 

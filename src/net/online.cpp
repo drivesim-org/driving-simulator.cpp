@@ -11,7 +11,7 @@
 #include "game/settings.h"
 #include "i18n/index.h"
 #include "platform/plat.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "ui/bigmap.h"
 #include "ui/maplayers.h"
 #include "ui/netpanels.h"

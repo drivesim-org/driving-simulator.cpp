@@ -47,8 +47,8 @@
 #include "render/truck.h"
 #include "render/vehiclestream.h"
 #include "render/windscreen.h"
-#include "sim/crane.h"
-#include "sim/forklift.h"
+#include "physics/crane.h"
+#include "physics/forklift.h"
 #include "sim/vehicle/carmodels.h"
 #include "sim/vehicle/fleet.h"
 

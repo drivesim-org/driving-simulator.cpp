@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "game/vehicles.h"
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 
 using namespace fs;
 

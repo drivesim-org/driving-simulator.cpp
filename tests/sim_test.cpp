@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/signals.h"
 #include "tests/sim_roads.h"
 #include "tests/vehicle_harness.h"

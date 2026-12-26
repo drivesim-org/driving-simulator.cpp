@@ -28,7 +28,7 @@
 #include "render/fleet.h"
 #include "render/instruments.h"
 #include "render/navscreen.h"
-#include "sim/semitrailer.h"
+#include "physics/semitrailer.h"
 
 namespace fs {
 

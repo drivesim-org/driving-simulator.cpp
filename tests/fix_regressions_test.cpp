@@ -34,7 +34,7 @@
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/racing.h"
 #include "sim/vehicle/carmodels.h"
 #include "physics/vehicle/spec.h"

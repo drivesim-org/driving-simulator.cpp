@@ -32,7 +32,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/tiles.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/roadevents.h"
 #include "ui/editor/library.h"
 #include "ui/editor/shell.h"

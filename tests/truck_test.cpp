@@ -11,7 +11,7 @@
 #include <memory>
 #include <vector>
 
-#include "sim/trailer.h"
+#include "physics/trailer.h"
 #include "physics/vehicle/index.h"
 #include "tests/vehicle_harness.h"
 

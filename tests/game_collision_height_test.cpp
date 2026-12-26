@@ -32,7 +32,7 @@
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
-#include "sim/collision.h"
+#include "physics/collision.h"
 #include "sim/roadevents.h"
 #include "physics/vehicle/index.h"
 #include "ui/editor/cards.h"
