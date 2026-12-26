@@ -13,7 +13,7 @@
 namespace fs {
 
 namespace {
-constexpr double PI_ = 3.14159265358979323846;
+constexpr double CYC_PI = 3.14159265358979323846;
 constexpr double WHEEL_R = 0.34;
 constexpr double AXLE = 0.53;
 /** the bottom bracket, the hips and the lengths of the legs (m) */
@@ -95,10 +95,10 @@ Shared* build() {
   });
   // a wheel: the tyre, and spokes that show that it turns (the axle along x, the wheel around the origin)
   GeometryPtr torus = torusGeometry(WHEEL_R - 0.025, 0.025, 6, 18);
-  torus->rotateY(PI_ / 2);
+  torus->rotateY(CYC_PI / 2);
   const GeometryPtr tyre = tint(torus, DARK);
   std::vector<GeometryPtr> wheelParts = {tyre};
-  for (int i = 0; i < 4; i++) wheelParts.push_back(box(0.008, (WHEEL_R - 0.03) * 2, 0.008, 0, 0, 0, 0x9aa0a6, (i * PI_) / 4));
+  for (int i = 0; i < 4; i++) wheelParts.push_back(box(0.008, (WHEEL_R - 0.03) * 2, 0.008, 0, 0, 0, 0x9aa0a6, (i * CYC_PI) / 4));
   const GeometryPtr wheel = mergeGeometries(wheelParts);
   // the cranks with their pedals, around the bottom bracket
   const GeometryPtr cranks = mergeGeometries({
@@ -118,7 +118,7 @@ Shared* build() {
   GeometryPtr skullGeo = sphereGeometry(0.115, 10, 8);
   skullGeo->translate(0, 1.58, -0.08);
   const GeometryPtr skull = tint(skullGeo, 0xd9a989);
-  GeometryPtr helmetGeo = sphereGeometry(0.135, 10, 6, 0, PI_ * 2, 0, PI_ * 0.5);
+  GeometryPtr helmetGeo = sphereGeometry(0.135, 10, 6, 0, CYC_PI * 2, 0, CYC_PI * 0.5);
   helmetGeo->translate(0, 1.6, -0.075);
   const GeometryPtr helmet = tint(helmetGeo, 0xe8e8e8);
   const GeometryPtr headGeo = mergeGeometries({skull, helmet, box(0.07, 0.07, 0.09, -0.25, 1.01, -0.36, 0xd9a989), box(0.07, 0.07, 0.09, 0.25, 1.01, -0.36, 0xd9a989)});
@@ -194,7 +194,7 @@ class CyclistShapes final : public CyclistModel {
     cranks->rotation.x = -phase;
     for (size_t i = 0; i < 2; i++) {
       // the foot on its pedal (the left one half a turn behind the right one)
-      const double a = phase + (i == 0 ? PI_ : 0);
+      const double a = phase + (i == 0 ? CYC_PI : 0);
       const double fy = BB_Y + std::cos(a) * CRANK + 0.06;
       const double fz = BB_Z - std::sin(a) * CRANK;
       double dy = fy - HIP_Y;
@@ -241,25 +241,25 @@ GeometryPtr buildPlayerWheel(bool electricHub) {
   const uint32_t HUB = electricHub ? 0x262d36 : 0x555c66;
 
   GeometryPtr tyre = torusGeometry(WHEEL_R - 0.024, 0.024, 8, 24);
-  tyre->rotateY(PI_ / 2);
+  tyre->rotateY(CYC_PI / 2);
   tint(tyre, TYRE);
 
   GeometryPtr rim = torusGeometry(WHEEL_R - 0.044, 0.010, 6, 24);
-  rim->rotateY(PI_ / 2);
+  rim->rotateY(CYC_PI / 2);
   tint(rim, RIM);
 
   GeometryPtr hub = cylinderGeometry(electricHub ? 0.072 : 0.024, electricHub ? 0.072 : 0.024, 0.075, 12);
-  hub->rotateZ(PI_ / 2);
+  hub->rotateZ(CYC_PI / 2);
   tint(hub, HUB);
 
   GeometryPtr disc = cylinderGeometry(0.085, 0.085, 0.004, 14);
-  disc->rotateZ(PI_ / 2);
+  disc->rotateZ(CYC_PI / 2);
   disc->translate(-0.026, 0, 0);
   tint(disc, 0xc8cfd6);
 
   std::vector<GeometryPtr> parts = {tyre, rim, hub, disc};
   for (int i = 0; i < 6; ++i) {
-    parts.push_back(box(0.006, (WHEEL_R - 0.048) * 2.0, 0.006, 0, 0, 0, SPOKE, (i * PI_) / 6.0));
+    parts.push_back(box(0.006, (WHEEL_R - 0.048) * 2.0, 0.006, 0, 0, 0, SPOKE, (i * CYC_PI) / 6.0));
   }
   return mergeGeometries(parts);
 }
@@ -408,7 +408,7 @@ PlayerBicycle::PlayerBicycle(bool electricIn) : VehicleModel(Vector3(0, 1.56, -0
   GeometryPtr skullGeo = sphereGeometry(0.112, 10, 8);
   skullGeo->translate(0, 1.56, -0.07);
   tint(skullGeo, SKIN);
-  GeometryPtr helmetGeo = sphereGeometry(0.135, 12, 8, 0, PI_ * 2, 0, PI_ * 0.54);
+  GeometryPtr helmetGeo = sphereGeometry(0.135, 12, 8, 0, CYC_PI * 2, 0, CYC_PI * 0.54);
   helmetGeo->translate(0, 1.585, -0.065);
   tint(helmetGeo, HELMET);
   GeometryPtr visorGeo = box(0.14, 0.025, 0.08, 0, 1.60, -0.19, DARK, 0.18);
@@ -518,7 +518,7 @@ void PlayerBicycle::update(const CarVisualState& s, double dt, double) {
   // Update rider legs: 2-bone IK onto rotating pedals, left foot stepping smoothly onto the road when stopped
   for (int i = 0; i < 2; ++i) {
     const double side = i == 0 ? -1.0 : 1.0;
-    const double a = pedalPhase_ + (i == 0 ? PI_ : 0.0);
+    const double a = pedalPhase_ + (i == 0 ? CYC_PI : 0.0);
     double fx = side * 0.135;
     double fy = BB_Y + std::cos(a) * CRANK + 0.06;
     double fz = BB_Z - std::sin(a) * CRANK;
