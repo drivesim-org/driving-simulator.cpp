@@ -321,7 +321,9 @@ void testVehicleGlassRigAndWindscreen() {
         "WindscreenView::obscured() incorporates PE fracture obscuration (%.3f >= %.3f)",
         wsView.obscured(), dmg.windscreenObscuration01());
 
-  // 5b. Left-door & rear-end impacts -> TemperedESG explosive dice shatter + open window holes!
+  // 5b. Reset to intact vehicle, then apply left-door & rear-end impacts -> TemperedESG explosive dice shatter + open window holes!
+  dmg.repair();
+  health.repairAll();
   LocalImpact sideHit{.lx = -WID * 0.49, .ly = 0.98, .lz = -0.15, .nx = 1.0, .ny = 0.0, .nz = 0.0,
                       .speed = 13.0, .impulse = 1520.0 * 13.0, .pole = true, .roof = false};
   LocalImpact rearHit{.lx = 0.0, .ly = 0.88, .lz = LEN * 0.48, .nx = 0.0, .ny = 0.0, .nz = -1.0,

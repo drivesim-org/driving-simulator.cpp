@@ -1251,10 +1251,10 @@ int main() {
       agriG.secs.push_back(40.0f);
       agriG.kind.push_back(static_cast<uint8_t>(RG_NO_ENTRY));
       agriG.cls.push_back(static_cast<uint8_t>(TRACK));
-      agriG.x0.push_back(d == 0 ? 50.0f : 230.0f);
-      agriG.z0.push_back(50.0f);
-      agriG.x1.push_back(d == 0 ? 230.0f : 50.0f);
-      agriG.z1.push_back(50.0f);
+      agriG.x0.push_back(d == 0 ? 5050.0f : 5230.0f);
+      agriG.z0.push_back(5050.0f);
+      agriG.x1.push_back(d == 0 ? 5230.0f : 5050.0f);
+      agriG.z1.push_back(5050.0f);
       agriG.first.push_back(agriG.first.back());
       agriG.firstIn.push_back(agriG.firstIn.back());
     }
@@ -1265,10 +1265,10 @@ int main() {
     (void)agriW0;
     PlanZone agriZone;
     agriZone.kind = "box";
-    agriZone.minX = 0.0;
-    agriZone.maxX = 260.0;
-    agriZone.minZ = 20.0;
-    agriZone.maxZ = 80.0;
+    agriZone.minX = 5000.0;
+    agriZone.maxX = 5300.0;
+    agriZone.minZ = 5020.0;
+    agriZone.maxZ = 5080.0;
     ZoneFilters carAgriFilters = defaultFiltersForTransport("car");
     carAgriFilters.includeTracks = true;
     const ZoneRoadStats carAgri = analyzeZoneRoads(agriG, nullptr, nullptr, agriZone, carAgriFilters, "car");
