@@ -4976,8 +4976,10 @@ void VehicleDamageRig::step(const VehicleHealth& health, const Vector3& carWorld
     const double dAPil = std::max(jbeam_.nodeDisplacement(JB_ROOF_A_L).length(),
                                   jbeam_.nodeDisplacement(JB_ROOF_A_R).length());
     const double dRoof = std::max({jbeam_.nodeDisplacement(JB_ROOF_A_C).length(),
-                                   jbeam_.nodeDisplacement(JB_ROOF_B_C).length(),
-                                   jbeam_.nodeDisplacement(JB_ROOF_C_C).length()});
+                                   jbeam_.nodeDisplacement(JB_ROOF_B_L).length(),
+                                   jbeam_.nodeDisplacement(JB_ROOF_B_R).length(),
+                                   jbeam_.nodeDisplacement(JB_ROOF_C_L).length(),
+                                   jbeam_.nodeDisplacement(JB_ROOF_C_R).length()});
     const double dFL = jbeam_.nodeDisplacement(JB_MID_BELT_L).length() + 0.45 * jbeam_.nodeDisplacement(JB_FW_SILL_L).length();
     const double dFR = jbeam_.nodeDisplacement(JB_MID_BELT_R).length() + 0.45 * jbeam_.nodeDisplacement(JB_FW_SILL_R).length();
     const double dRL = 0.60 * jbeam_.nodeDisplacement(JB_R_STRUT_L).length() + 0.40 * jbeam_.nodeDisplacement(JB_MID_BELT_L).length();
