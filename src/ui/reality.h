@@ -29,7 +29,7 @@
 #include "reality/local.h"
 #include "reality/providers.h"
 #include "reality/types.h"
-#include "render/panorama.h"
+#include "reality/panorama.h"
 
 namespace fs {
 

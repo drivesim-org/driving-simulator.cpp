@@ -27,7 +27,7 @@
 #include "render/caropen.h"
 #include "render/fleet.h"
 #include "render/instruments.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 
 namespace fs {
 

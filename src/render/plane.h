@@ -30,7 +30,7 @@
 
 #include "engine/engine.h"
 #include "render/flightpanel.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "sim/flightspec.h"
 
 namespace fs {

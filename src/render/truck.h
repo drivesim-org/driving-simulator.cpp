@@ -22,7 +22,7 @@
 #include "render/fleet.h"
 #include "render/fleetdetail.h"
 #include "render/instruments.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/navscreen.h"
 #include "sim/vehicle/index.h"
 

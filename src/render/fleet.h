@@ -24,7 +24,7 @@
 #include "platform/canvas.h"
 #include "render/fleetdetail.h"
 #include "render/instruments.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/navscreen.h"
 #include "render/tramdesk.h"
 #include "sim/vehicle/types.h"

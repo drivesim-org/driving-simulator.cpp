@@ -13,7 +13,7 @@
 #include "render/carBody.h"
 #include "render/detailkit.h"
 #include "render/plate_editor.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 
 namespace fs {
 

@@ -29,7 +29,7 @@
 #include "engine/engine.h"
 #include "game/settings.h"
 #include "platform/dom.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/mirrorzoom.h"
 #include "ui/mirrorzoom.h"
 

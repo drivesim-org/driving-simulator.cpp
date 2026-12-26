@@ -26,7 +26,7 @@
 #include "engine/renderer.h"
 #include "game/cockpit.h"
 #include "platform/dom.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/mirrorzoom.h"
 
 namespace fs {

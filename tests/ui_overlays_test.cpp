@@ -27,7 +27,7 @@
 #include "platform/dom.h"
 #include "platform/native/dom_native.h"
 #include "platform/glhost.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "sim/queues.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"

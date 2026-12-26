@@ -56,7 +56,7 @@
 #include "render/expvehicle.h"
 #include "render/far.h"
 #include "render/landmarks.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/partmodels.h"
 #include "render/props.h"
 #include "render/signs.h"

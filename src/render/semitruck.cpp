@@ -9,7 +9,7 @@
 #include "engine/geometries.h"
 #include "render/car.h"
 #include "render/expvehicle.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/truck.h"
 
 namespace fs {

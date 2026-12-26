@@ -10,7 +10,7 @@
 #include "core/js.h"
 #include "engine/geometries.h"
 #include "render/car.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 
 namespace fs {
 

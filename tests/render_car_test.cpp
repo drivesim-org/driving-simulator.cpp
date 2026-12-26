@@ -24,7 +24,7 @@
 #include "render/car.h"
 #include "render/carBody.h"
 #include "render/instruments.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/navscreen.h"
 #include "tests/render_dump.h"
 

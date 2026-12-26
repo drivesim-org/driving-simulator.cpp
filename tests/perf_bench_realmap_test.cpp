@@ -43,7 +43,7 @@
 #include "platform/plat.h"
 #include "render/actors.h"
 #include "render/grass.h"
-#include "render/tilelod.h"
+#include "spatial/tilelod.h"
 #include "render/tiles.h"
 #include "render/trams.h"
 #include "render/vehicleparts.h"

@@ -34,7 +34,7 @@
 #include "game/app.h"
 #include "game/busline.h"
 #include "game/ce.h"
-#include "game/gpstracker.h"
+#include "geo/gpstracker.h"
 #include "game/lessonplaces.h"
 #include "game/menucam.h"
 #include "game/openplay.h"

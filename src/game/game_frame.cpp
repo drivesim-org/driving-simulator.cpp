@@ -60,7 +60,7 @@
 #include "sim/semiauto.h"
 #include "render/grass.h"
 #include "render/landmarks.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/pedlights.h"
 #include "render/plane.h"
 #include "render/props.h"

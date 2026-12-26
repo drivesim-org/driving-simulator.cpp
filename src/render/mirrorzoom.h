@@ -24,7 +24,7 @@
 
 #include "engine/engine.h"
 #include "engine/renderer.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 
 namespace fs {
 

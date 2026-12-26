@@ -13,7 +13,7 @@
 #include "core/date.h"
 #include "core/geom.h"
 #include "core/js.h"
-#include "game/gpstracker.h"
+#include "geo/gpstracker.h"
 #include "game/history.h"
 #include "game/tourlog.h"
 #include "platform/plat.h"

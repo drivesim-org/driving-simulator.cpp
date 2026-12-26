@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Origin: src/render/tiles.ts @ v1.7.7
 #include "render/tiles.h"
-#include "render/tilelod.h"
+#include "spatial/tilelod.h"
 
 #include <algorithm>
 #include <cmath>

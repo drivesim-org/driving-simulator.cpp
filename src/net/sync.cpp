@@ -7,7 +7,7 @@
 
 #include "core/js.h"
 #include "game/exam/learnstore.h"
-#include "game/gpstracker.h"
+#include "geo/gpstracker.h"
 #include "game/routeplanner.h"
 #include "net/client.h"
 

@@ -27,8 +27,8 @@
 #include <vector>
 
 #include "core/task.h"
-#include "game/gpstracker.h"
-#include "game/gpx.h"
+#include "geo/gpstracker.h"
+#include "geo/gpx.h"
 #include "game/tour.h"
 #include "platform/json.h"
 #include "spatial/far.h"

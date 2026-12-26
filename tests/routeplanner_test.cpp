@@ -17,7 +17,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "game/gpx.h"
+#include "geo/gpx.h"
 #include "game/routeplanner.h"
 #include "platform/native/native.h"
 #include "platform/perflog.h"

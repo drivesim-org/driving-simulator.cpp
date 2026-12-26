@@ -12,7 +12,7 @@
 #include "engine/geometries.h"
 #include "platform/canvas.h"
 #include "render/expvehicle.h"
-#include "render/mirrors.h"
+#include "engine/mirrors.h"
 #include "render/vehiclestream.h"
 
 namespace fs {

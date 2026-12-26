@@ -21,7 +21,7 @@
 #include "core/js.h"
 #include "engine/renderer.h"
 #include "platform/dom.h"
-#include "render/panorama.h"
+#include "reality/panorama.h"
 
 namespace fs {
 

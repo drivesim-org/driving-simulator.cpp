@@ -39,7 +39,7 @@
 #include "platform/dom.h"
 #include "platform/plat.h"
 #include "reality/aerial.h"
-#include "render/aerialdrape.h"  // (2.6.x lane editor)
+#include "reality/aerialdrape.h"  // (2.6.x lane editor)
 #include "ui/editor/shell.h"  // (2.6 lane x: ShellOutline)
 
 namespace fs::ed {
