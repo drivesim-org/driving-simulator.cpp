@@ -159,7 +159,7 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
   // Private / no-entry roads are never tour targets (except German agricultural farm tracks for cyclists/walkers,
   // including regional net.bin.gz tracks where loaded tile Edge metadata is absent).
   const bool allowAgriTrack = isFootLike && cls == TRACK &&
-                              (e == nullptr || e->access == ACCESS_AGRICULTURAL || e->access == ACCESS_NONE) &&
+                              (e == nullptr || e->access == ACCESS_AGRICULTURAL || e->access == ACCESS_YES) &&
                               (no & (NO_ALL | NO_BICYCLE)) == 0;
   if ((kind & RG_NO_ENTRY) != 0 && !allowAgriTrack) return false;
   if ((no & NO_ALL) != 0) return false;
@@ -2540,7 +2540,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     if ((g.kind[wu] & RG_BIKE_FOOTPATH) != 0) return isFootLike;
     const Edge* we = (world && (wu >> 1) < world->edges.size()) ? world->edges[static_cast<int>(wu >> 1)] : nullptr;
     const bool allowAgri = isFootLike && g.cls[wu] == TRACK &&
-                           (we == nullptr || we->access == ACCESS_AGRICULTURAL || we->access == ACCESS_NONE) &&
+                           (we == nullptr || we->access == ACCESS_AGRICULTURAL || we->access == ACCESS_YES) &&
                            (g.no.empty() || (g.no[wu] & (NO_ALL | NO_BICYCLE)) == 0);
     return ((g.kind[wu] & RG_NO_ENTRY) == 0 || allowAgri) &&
            (req.transport == "car" || req.transport == "motorcycle" || req.transport == "bus" || g.cls[wu] > TRUNK_LINK);
@@ -3155,7 +3155,7 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
     if ((g.kind[wu] & RG_BIKE_FOOTPATH) != 0) return isFootLike;
     const Edge* we = (world && (wu >> 1) < world->edges.size()) ? world->edges[static_cast<int>(wu >> 1)] : nullptr;
     const bool allowAgri = isFootLike && g.cls[wu] == TRACK &&
-                           (we == nullptr || we->access == ACCESS_AGRICULTURAL || we->access == ACCESS_NONE) &&
+                           (we == nullptr || we->access == ACCESS_AGRICULTURAL || we->access == ACCESS_YES) &&
                            (g.no.empty() || (g.no[wu] & (NO_ALL | NO_BICYCLE)) == 0);
     return ((g.kind[wu] & RG_NO_ENTRY) == 0 || allowAgri) &&
            (basePlan.transport == "car" || basePlan.transport == "motorcycle" || basePlan.transport == "bus" || g.cls[wu] > TRUNK_LINK);
