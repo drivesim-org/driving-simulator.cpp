@@ -17,7 +17,7 @@
 
 # Progressive Engine (PE_SDL=ON) fetches the j4niwzis/SDL NativeActivity fork and builds `pe_sdl`.
 # Here we link the game into libmain.so loaded by NativeActivity (android.app.lib_name "main").
-add_library(fahrsim-sdl SHARED "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main_sdl.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main_android.cpp")
+add_library(fahrsim-sdl SHARED "${CMAKE_CURRENT_SOURCE_DIR}/src/app/main_sdl.cpp" "${PE_ANDROID_MAIN_CPP}")
 set_target_properties(fahrsim-sdl PROPERTIES OUTPUT_NAME main)
 target_compile_definitions(fahrsim-sdl PRIVATE "FS_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
 fs_link(fahrsim-sdl pe_sdl ${FS_LAYERS})

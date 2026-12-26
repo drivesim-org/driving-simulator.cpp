@@ -78,6 +78,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "platform/sdl/sdl_host.h"
+#include "platform/sdl/ui_script.h"
 
 using namespace fs;
 
@@ -109,14 +110,6 @@ std::string pickMapUrl() {
   return MAP_URLS[n - 1];
 }
 
-/** a folder beside the program (a package's web/, fonts/), or "" */
-std::string besideProgram(const char* name, const char* mustHave) {
-  const char* base = SDL_GetBasePath();
-  if (!base) return "";
-  const std::string dir = std::string(base) + name;
-  return std::filesystem::exists(dir + "/" + mustHave) ? dir : "";
-}
-
 bool isMapDir(const std::string& dir) {
   return !dir.empty() && (std::filesystem::exists(dir + "/map.json") || std::filesystem::exists(dir + "/world.json"));
 }
@@ -135,23 +128,6 @@ std::string findMap(const std::string& asked) {
   return "";
 }
 
-/** the device's languages, as navigator.languages has them ("de-DE", "en") */
-std::vector<std::string> deviceLanguages() {
-  std::vector<std::string> out;
-  int n = 0;
-  if (SDL_Locale** locales = SDL_GetPreferredLocales(&n)) {
-    for (int i = 0; i < n; i++) {
-      if (!locales[i] || !locales[i]->language) continue;
-      std::string l = locales[i]->language;
-      if (locales[i]->country) out.push_back(l + "-" + locales[i]->country);
-      out.push_back(l);
-    }
-    SDL_free(locales);
-  }
-  if (out.empty()) out = {"de-DE", "de", "en"};
-  return out;
-}
-
 /** game.boot, and what went wrong (main_web.cpp's bootGame) */
 Task<void> boot(Game* game, std::string search, std::string* failed) {
   try {
@@ -160,171 +136,6 @@ Task<void> boot(Game* game, std::string search, std::string* failed) {
     *failed = e.what();
   }
 }
-
-/**
- * A scripted run through the interface (--script): the steps one after another, each frame asked whether the one
- * at hand is done.  Taps are fingers as SDL tells of them (sdl::touch): the same way into the page as a real one.
- */
-class UiScript {
- public:
-  UiScript(const std::string& text, const std::string& shot) {
-    std::string cur;
-    for (char c : text + ";") {
-      if (c == ';') {
-        if (!cur.empty()) steps_.push_back(cur);
-        cur.clear();
-      } else cur += c;
-    }
-    const size_t slash = shot.find_last_of("/\\");
-    dir_ = slash == std::string::npos ? std::string() : shot.substr(0, slash + 1);
-  }
-  bool active() const { return at_ < steps_.size() || (!steps_.empty() && !said_); }
-
-  /** -1: going on; 0: done; 1: a step failed */
-  int step(Game& game) {
-    if (at_ >= steps_.size()) {
-      said_ = true;
-      std::printf("fahrsim-sdl: script: done\n");
-      return 0;
-    }
-    const double now = plat::nowMs();
-    if (since_ < 0) {
-      since_ = now;
-      phase_ = 0;
-      std::printf("fahrsim-sdl: script: %s\n", steps_[at_].c_str());
-    }
-    const std::string& s = steps_[at_];
-    const size_t colon = s.find(':');
-    const std::string what = s.substr(0, colon), arg = colon == std::string::npos ? "" : s.substr(colon + 1);
-    const size_t bar = arg.find('|');
-    const std::string sel = arg.substr(0, bar), text = bar == std::string::npos ? "" : arg.substr(bar + 1);
-    const double waited = now - since_;
-    auto next = [&] {
-      at_++;
-      since_ = -1;
-      return -1;
-    };
-    auto fail = [&](const std::string& why) {
-      std::printf("fahrsim-sdl: script FAILED at step %zu (%s): %s\n", at_ + 1, s.c_str(), why.c_str());
-      // (what was there: the page as laid out, and the picture)
-      std::printf("fahrsim-sdl: the page shown:\n%s", pageview::describe().c_str());
-#if !defined(SDL_PLATFORM_ANDROID)
-      sdl::screenshot(dir_ + "failed.png");
-#endif
-      said_ = true;
-      at_ = steps_.size();
-      return 1;
-    };
-    if (what == "wait") return waited >= std::atof(arg.c_str()) ? next() : -1;
-    if (what == "log") {
-      std::printf("fahrsim-sdl: script: %s\n", arg.c_str());
-      return next();
-    }
-    if (what == "state") {
-      if (game.state == arg) return next();
-      return waited > 300000 ? fail("the game is in state " + game.state) : -1;
-    }
-    if (what == "until") {
-      double x, y;
-      int h;
-      if (pageview::find(sel, text, x, y, h)) return next();
-      return waited > 180000 ? fail("not shown") : -1;
-    }
-    if (what == "tapif") {
-      // (a tap where it is shown within 8 s – a page that may come or not: "What's new" after an update)
-      double x, y;
-      int h;
-      if (phase_ == 0 && !pageview::find(sel, text, x, y, h)) return waited > 8000 ? next() : -1;
-      steps_[at_] = "tap:" + arg;
-      return -1;
-    }
-    if (what == "key") {
-      dom::native::key(arg, "", true);
-      dom::native::key(arg, "", false);
-      return next();
-    }
-    if (what == "shot") {
-#if defined(SDL_PLATFORM_ANDROID)
-      // (adb takes the screen: the line says when, the pause gives it the time)
-      if (phase_ == 0) {
-        std::printf("fahrsim-sdl: script: shot %s\n", arg.c_str());
-        phase_ = 1;
-      }
-      return waited > 6000 ? next() : -1;
-#else
-      if (waited < 600) return -1;   // (a few pictures: what changed is painted)
-      const std::string path = dir_ + arg + ".png";
-      std::printf("fahrsim-sdl: script: %s %s\n", sdl::screenshot(path) ? "wrote" : "could not write", path.c_str());
-      return next();
-#endif
-    }
-    if (what == "tapat" || what == "tapground") {
-      // (2.5, lane d – G5: a finger on the 3D view: at X,Y per cent of the window, or on the ground M metres ahead of
-      //  the vehicle – away from the camera – where the camera of the moment shows it)
-      if (phase_ == 0) {
-        double x = -1, y = -1;
-        if (what == "tapat") {
-          double px = 50, py = 50;
-          std::sscanf(arg.c_str(), "%lf,%lf", &px, &py);
-          x = plat::innerWidth() * px / 100;
-          y = plat::innerHeight() * py / 100;
-        } else if (game.vehicle && game.app.camera) {
-          double at[3];
-          game.vehicle->getModelPosition(at);
-          const Vector3& eye = game.app.camera->position;
-          const double dx = at[0] - eye.x, dz = at[2] - eye.z, d = std::hypot(dx, dz);
-          if (d > 0.1) {
-            const double ahead = std::atof(arg.c_str());
-            Vector3 p(at[0] + dx / d * ahead, at[1], at[2] + dz / d * ahead);
-            game.app.camera->updateMatrixWorld(true);
-            p.project(*game.app.camera);
-            if (p.z < 1 && std::abs(p.x) < 1 && std::abs(p.y) < 1) {
-              x = (p.x + 1) / 2 * plat::innerWidth();
-              y = (1 - p.y) / 2 * plat::innerHeight();
-            }
-          }
-        }
-        if (x < 0) return waited > 60000 ? fail("no place to tap") : -1;
-        x_ = x;
-        y_ = y;
-        std::printf("fahrsim-sdl: script: a finger at %.0f, %.0f\n", x, y);
-        // (down and up at once: a tap on the 3D view is short – a slow picture between would make it a hold)
-        sdl::touch("down", x, y);
-        sdl::touch("up", x, y);
-        phase_ = 2;
-        return -1;
-      }
-      return waited > 400 ? next() : -1;
-    }
-    if (what == "tap") {
-      if (phase_ == 0) {
-        double x, y;
-        int h;
-        if (!pageview::find(sel, text, x, y, h)) return waited > 60000 ? fail("nothing to tap") : -1;
-        x_ = x;
-        y_ = y;
-        std::printf("fahrsim-sdl: script: tap %s at %.0f, %.0f\n", sel.c_str(), x, y);
-        // (2.5: down and up at once – on a slow machine a picture between them can take seconds, and a screen drawn
-        //  anew meanwhile (the world editor's after each change) takes the element away from under the finger)
-        sdl::touch("down", x, y);
-        sdl::touch("up", x, y);
-        phase_ = 2;
-        return -1;
-      }
-      return waited > 400 ? next() : -1;
-    }
-    return fail("what is " + what + "?");
-  }
-
- private:
-  std::vector<std::string> steps_;
-  std::string dir_;
-  size_t at_ = 0;
-  double since_ = -1;
-  int phase_ = 0;
-  double x_ = 0, y_ = 0;
-  bool said_ = false;
-};
 
 int usage() {
   std::printf(
@@ -340,27 +151,13 @@ int usage() {
 
 int main(int argc, char** argv) {
 #if defined(SDL_PLATFORM_ANDROID)
-  // (the APK's assets: SDL reads a relative path there – web/ is the site, fonts/ the canvas's fonts)
   std::string site = "web";
-  plat::native::setFileReader([](const std::string& path, Bytes& out) {
-    size_t n = 0;
-    void* data = SDL_LoadFile(path.c_str(), &n);
-    if (!data) return false;
-    out.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + n);
-    SDL_free(data);
-    return true;
-  });
-  canvasFonts::useFontDir("fonts");
-  plat::native::setNetwork(sdl::androidFetch);
-  // (2.4, lane w: wss:// through Java's TLS – android_tls.cpp)
-  plat::native::setSecureStreams(sdl::androidSecureStream);
+  sdl::installAndroidPlatform("fonts");
 #else
-  // (what it says reaches a log at once, also when it is piped – CI – or the program falls)
   std::setvbuf(stdout, nullptr, _IONBF, 0);
-  // (a package: web/ and fonts/ beside the program; a build: the repository's)
-  std::string site = besideProgram("web", "index.html");
+  std::string site = sdl::besideProgram("web", "index.html");
   if (site.empty()) site = std::string(FS_SOURCE_DIR) + "/web";
-  if (const std::string fonts = besideProgram("fonts", "NotoSans-400.ttf"); !fonts.empty()) canvasFonts::useFontDir(fonts);
+  if (const std::string fonts = sdl::besideProgram("fonts", "NotoSans-400.ttf"); !fonts.empty()) canvasFonts::useFontDir(fonts);
 #endif
   std::string search, mapAsked, region, shot, script;
   std::string editorSave;   // (2.5, G5: what the world editor's Done does – CI's runs keep their patches off the server)
@@ -441,19 +238,14 @@ int main(int argc, char** argv) {
     plat::native::mount(plat::locationBase() + "map/", mapUrl);
   } else std::fprintf(stderr, "fahrsim-sdl: no map on disk (--map=DIR or MAP_DIR) and --offline: nothing can be opened\n");
   // localStorage (the settings, the progress …) kept in the app's own folder
-  if (char* pref = SDL_GetPrefPath("MaurerAnton", "fahrsim2")) {
-    plat::native::keepLocalStorage(std::string(pref) + "localStorage.txt");
-    // (2.3, editor B4: the large files – imported models and pictures – beside it)
-    plat::native::keepBlobs(std::string(pref) + "blobs");
-    SDL_free(pref);
-  }
+  sdl::installStorage("MaurerAnton", "fahrsim2");
   // (2.3, editor B4; 2.5, G5: files chosen, saved and shared through the system's dialogs and share sheet – sdl_files.cpp)
   sdl::installFiles();
   // 3.0.2: native GPS geolocation provider (Android LocationManager + runtime permission prompt)
   sdl::installGeolocation();
   // 3.0.3: native 3D IMU / accelerometer / gyroscope provider (Android NDK ASensorManager)
   sdl::installImu();
-  plat::native::setLanguages(deviceLanguages());
+  plat::native::setLanguages(sdl::deviceLanguages({"de-DE", "de", "en"}));
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
   touch = true;
 #endif
@@ -484,7 +276,24 @@ int main(int argc, char** argv) {
 
     {
       std::unique_ptr<Game> game;
-      UiScript run(script, shot);
+      sdl::UiScript run(script, shot);
+      sdl::UiScriptHooks scriptHooks;
+      scriptHooks.stateQuery = [&game] { return game ? game->state : std::string(); };
+      scriptHooks.projectGroundTap = [&game](double ahead, double& outX, double& outY) {
+        if (!game || !game->vehicle || !game->app.camera) return false;
+        double at[3];
+        game->vehicle->getModelPosition(at);
+        const Vector3& eye = game->app.camera->position;
+        const double dx = at[0] - eye.x, dz = at[2] - eye.z, d = std::hypot(dx, dz);
+        if (d <= 0.1) return false;
+        Vector3 p(at[0] + dx / d * ahead, at[1], at[2] + dz / d * ahead);
+        game->app.camera->updateMatrixWorld(true);
+        p.project(*game->app.camera);
+        if (!(p.z < 1 && std::abs(p.x) < 1 && std::abs(p.y) < 1)) return false;
+        outX = (p.x + 1) / 2 * plat::innerWidth();
+        outY = (1 - p.y) / 2 * plat::innerHeight();
+        return true;
+      };
       try {
         game = std::make_unique<Game>(canvas, ui);
       } catch (const std::exception& e) {
@@ -518,7 +327,7 @@ int main(int argc, char** argv) {
           std::printf("fahrsim-sdl: ready after %ld pictures (%s)\n", readyAt, game->state.c_str());
         }
         if (readyAt >= 0 && run.active()) {
-          const int said = run.step(*game);
+          const int said = run.step(scriptHooks);
           if (said >= 0) {
             status = said;
 #if defined(SDL_PLATFORM_ANDROID)
