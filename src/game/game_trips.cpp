@@ -796,6 +796,13 @@ void Game::startTrip(const std::vector<SpawnJson>& stops_, bool self, const Tour
     opts.spec = v.spec;
     opts.front = def->outline.front;
     opts.truck = def->heavy;
+    if (def->model == "bicycle") {
+      const PlannerSettings pcfg = loadPlannerSettings();
+      opts.maxSpeedKmh = (def->kind == "ebike") ? std::clamp(pcfg.ebikeSpeedKmh, 15.0, 45.0)
+                                                : (def->governed > 0.0 ? def->governed : 22.0);
+    } else if (def->governed > 0.0) {
+      opts.maxSpeedKmh = def->governed;
+    }
     // (`caps: this.def.caps` – none said: by `truck`)
     if (def->caps) opts.caps = std::optional<RuleMonitor::Caps>(RuleMonitor::Caps{def->caps->rural, def->caps->motorway});
     driver = std::make_unique<AutoDriver>(*app.world, *signals, *rules, traffic.get(), opts);
@@ -970,9 +977,19 @@ void Game::endDemo(const std::string& why_, const std::string& detailKey) {
     hud->message(tr("tripEnded", lang));
     if (pre3dTrackReturn_.valid && pre3dTrackReturn_.fromState == "drive" && state == "drive") {
       const SpawnJson retSpot = pre3dTrackReturn_.spot;
+      const std::optional<VehicleKind> prevVeh = pre3dTrackReturn_.prevVehicle;
       pre3dTrackReturn_.valid = false;
-      state = "pause";
-      teleportSpot(retSpot);
+      if (prevVeh && !prevVeh->empty() && settings.vehicle != *prevVeh && VEHICLES.find(*prevVeh)) {
+        settings.vehicle = *prevVeh;
+        AddressHit retAddr;
+        retAddr.x = retSpot.x;
+        retAddr.z = retSpot.z;
+        retAddr.label = retSpot.name;
+        begin("free", retSpot, true, &retAddr);
+      } else {
+        state = "pause";
+        teleportSpot(retSpot);
+      }
     }
   } else hud->message(tr("demoTaken", lang), tr("demoTakenSub", lang));
 }
@@ -1051,24 +1068,58 @@ void Game::updateDemo(double dt, PlayerState& p) {
       std::optional<std::vector<int>> ways;
       std::vector<int> candidates;
       if (gNow) {
-        const PlannerSettings pcfg = loadPlannerSettings();
-  const bool wantBikePaths =
-      (pcfg.transport == "bicycle" || pcfg.transport == "ebike" || pcfg.transport == "foot") &&
-      (pcfg.filters.includeFootpaths || pcfg.filters.includeCycleways);
-  const auto [gPlanPtr, extraPathsPtr] = activePlannerGraph(wantBikePaths);
-  const RouteGraph& g = gPlanPtr ? *gPlanPtr : *gNow;
-        nav->net = &g;
+        // 3D Navigator & LaneGraph always operate strictly on the real 3D road graph (`*gNow`),
+        // never on the augmented 2D bike/footpath planner graph whose synthetic ways have no 3D lanes.
+        const RouteGraph& g = *gNow;
+        nav->net = gNow;
         if (tour) {
-          // the tour was planned from a road: if the car is on another one by now, to that one first
-          std::optional<std::vector<int>> lead = here == tour->from ? std::optional<std::vector<int>>(std::vector<int>()) : quickest(g, here, tour->from);
-          if (!lead && here != tour->from) {
-            if (auto priv = quickestTimedOpt(g, here, tour->from, RouteOptions{.allowPrivateAccess = true})) lead = std::move(priv->ways);
+          // Ensure tour ways are sanitized onto the real 3D base graph (no synthetic footpaths or duplicates).
+          if (!tour->set) {
+            std::vector<int> full;
+            full.reserve(1 + tour->ways.size());
+            if (tour->from >= 0) full.push_back(tour->from);
+            full.insert(full.end(), tour->ways.begin(), tour->ways.end());
+            std::vector<int> clean = sanitizeWaysFor3d(g, full);
+            if (!clean.empty()) {
+              tour->from = clean.front();
+              tour->ways.assign(clean.begin() + 1, clean.end());
+            }
           }
-          if (lead) {
-            lead->insert(lead->end(), tour->ways.begin(), tour->ways.end());
-            ways = std::move(lead);
+          // If already on `tour->from` or slightly ahead on the initial stretch of `tour->ways`,
+          // continue forward without doubling back or duplicating `here` as the first step.
+          if (here == tour->from) {
+            std::vector<int> rest = tour->ways;
+            while (!rest.empty() && rest.front() == here) rest.erase(rest.begin());
+            ways = std::move(rest);
           } else {
-            failReason = diagnoseNoRoute(g, here, {tour->from >> 1}, routeFor);
+            size_t hitIdx = tour->ways.size();
+            const size_t scanEnd = std::min<size_t>(tour->ways.size(), 24);
+            for (size_t k = 0; k < scanEnd; ++k) {
+              if (tour->ways[k] == here) {
+                hitIdx = k;
+                break;
+              }
+            }
+            if (hitIdx < tour->ways.size()) {
+              std::vector<int> rest(tour->ways.begin() + static_cast<std::ptrdiff_t>(hitIdx + 1), tour->ways.end());
+              while (!rest.empty() && rest.front() == here) rest.erase(rest.begin());
+              ways = std::move(rest);
+            } else {
+              std::optional<std::vector<int>> lead = quickest(g, here, tour->from);
+              if (!lead) {
+                if (auto priv = quickestTimedOpt(g, here, tour->from, RouteOptions{.allowPrivateAccess = true})) lead = std::move(priv->ways);
+              }
+              if (lead) {
+                for (int tw : tour->ways) {
+                  if (!lead->empty() && lead->back() == tw) continue;
+                  lead->push_back(tw);
+                }
+                while (!lead->empty() && lead->front() == here) lead->erase(lead->begin());
+                ways = std::move(lead);
+              } else {
+                failReason = diagnoseNoRoute(g, here, {tour->from >> 1}, routeFor);
+              }
+            }
           }
         } else {
           // Always try local gNow first whenever it has candidate edges near stop (even > MACRO_SIZE),
@@ -1694,34 +1745,62 @@ void Game::refreshGpsRouteProfile(const std::vector<double>& routeLine, const st
 void Game::startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self) {
   if (dayIndex < 0 || dayIndex >= static_cast<int>(plan.days.size())) return;
   const DayPlan& d = plan.days[static_cast<size_t>(dayIndex)];
-  // 3.1.3: Save pre-preview location so Back returns cleanly to where the player originally was.
+  // 3.1.3: Save pre-preview location and vehicle so Back returns cleanly to where the player originally was.
   if (!pre3dTrackReturn_.valid) {
     pre3dTrackReturn_.valid = true;
     pre3dTrackReturn_.fromState = (state == "map") ? mapFrom : state;
+    pre3dTrackReturn_.prevVehicle = settings.vehicle;
     pre3dTrackReturn_.spot = SpawnJson{};
     pre3dTrackReturn_.spot.x = (pre3dTrackReturn_.fromState == "menu") ? menuFocus.x : mpos[0];
     pre3dTrackReturn_.spot.z = (pre3dTrackReturn_.fromState == "menu") ? menuFocus.z : mpos[2];
     pre3dTrackReturn_.spot.yaw = vehicle ? vehicle->yaw : 0.0;
     pre3dTrackReturn_.spot.kind = "street";
   }
+  // Automatically match the 3D vehicle to the saved route's transport mode (e.g. bicycle/ebike for cycling plans).
+  const VehicleKind wantVeh = vehicleKindForTransport(plan.transport, settings.vehicle, self);
+  const bool needVehicleSwitch = (wantVeh != settings.vehicle && VEHICLES.find(wantVeh) != nullptr);
+  if (needVehicleSwitch) settings.vehicle = wantVeh;
+
+  // Align the placed vehicle onto the exact starting way & heading of the tour so autopilot immediately rolls forward.
+  const auto orientToTourStart = [this](const std::optional<TourPreview>& tpCopy) {
+    if (!tpCopy || tpCopy->from < 0 || !lanes || !vehicle) return;
+    const int edgeId = tpCopy->from >> 1;
+    if (edgeId < 0 || static_cast<size_t>(edgeId) >= lanes->edgeLanes.size()) return;
+    const LaneGraph::EdgeLanes* el = lanes->edgeLanes[static_cast<size_t>(edgeId)];
+    if (!el) return;
+    const std::vector<Lane*>& list = (tpCopy->from & 1) == 0 ? el->fwd : el->back;
+    if (list.empty()) return;
+    const Lane& startLane = *list.front();
+    lanePoint(startLane, jsMin(4.0, startLane.len * 0.25), smp);
+    const double y = (app.world && app.world->surfaceAt(smp.x, smp.z, smp.y + 1.5, hit)) ? hit.y : smp.y;
+    putOnRoad(Spot{.x = smp.x, .y = y, .z = smp.z, .yaw = jsAtan2(-smp.tx, -smp.tz)});
+    camSnap = true;
+  };
+
   const auto launchFromStart = [&](const SpawnJson& startSpot, const std::vector<SpawnJson>& stops, const TourPreview* tp) {
-    if (state == "map" && mapFrom == "menu") {
-      closeMap();
+    const std::optional<TourPreview> tpCopy = tp ? std::optional<TourPreview>(*tp) : std::nullopt;
+    if ((state == "map" && mapFrom == "menu") || needVehicleSwitch) {
+      if (state == "map") closeMap();
       AddressHit startAddr;
       startAddr.label = !startSpot.name.empty() ? startSpot.name : plan.title;
       startAddr.x = startSpot.x;
       startAddr.z = startSpot.z;
-      const std::optional<TourPreview> tpCopy = tp ? std::optional<TourPreview>(*tp) : std::nullopt;
       begin("free", settings.lastStart.spawn, true, &startAddr);
-      afterPlace = [this, stops, self, tpCopy] { startTrip(stops, self, tpCopy ? &*tpCopy : nullptr); };
+      afterPlace = [this, stops, self, tpCopy, orientToTourStart] {
+        orientToTourStart(tpCopy);
+        startTrip(stops, self, tpCopy ? &*tpCopy : nullptr);
+      };
       return;
     }
     if (canTeleport() && std::hypot(mpos[0] - startSpot.x, mpos[2] - startSpot.z) > 80.0) {
-      const std::optional<TourPreview> tpCopy = tp ? std::optional<TourPreview>(*tp) : std::nullopt;
       teleportSpot(startSpot);
-      afterPlace = [this, stops, self, tpCopy] { startTrip(stops, self, tpCopy ? &*tpCopy : nullptr); };
+      afterPlace = [this, stops, self, tpCopy, orientToTourStart] {
+        orientToTourStart(tpCopy);
+        startTrip(stops, self, tpCopy ? &*tpCopy : nullptr);
+      };
       return;
     }
+    orientToTourStart(tpCopy);
     startTrip(stops, self, tp);
   };
   SpawnJson startSpot = plan.start;
@@ -1734,25 +1813,47 @@ void Game::startSavedPlanDay(const SavedPlan& plan, int dayIndex, bool self) {
     }
   }
   if (!d.ways.empty()) {
-    TourPreview tp;
-    tp.plan.ways = d.ways;
-    tp.plan.metres = d.metres;
-    tp.plan.fresh = d.fresh;
-    tp.plan.again = d.again;
-    tp.plan.uniqueStreets = d.uniqueStreets;
-    tp.plan.estSeconds = d.estSeconds;
-    tp.plan.riskScore = d.riskScore;
-    tp.plan.majorCrossings = d.majorCrossings;
-    tp.line.assign(d.line.begin(), d.line.end());
-    tp.from = d.ways.front();
-    tp.end = plan.start;
-    if (d.line.size() >= 2) {
-      tp.end.x = d.line[d.line.size() - 2];
-      tp.end.z = d.line.back();
-      tp.end.kind = "street";
+    const RouteGraph* gNow = routeGraphNow();
+    std::vector<int> cleanWays;
+    if (gNow) {
+      cleanWays = sanitizeWaysFor3d(*gNow, d.ways);
+    } else {
+      cleanWays.reserve(d.ways.size());
+      for (int w : d.ways) {
+        if (w < 0) continue;
+        if (!cleanWays.empty() && cleanWays.back() == w) continue;
+        cleanWays.push_back(w);
+      }
     }
-    launchFromStart(startSpot, {}, &tp);
-    return;
+    if (!cleanWays.empty()) {
+      TourPreview tp;
+      tp.from = cleanWays.front();
+      // `tp.plan.ways` MUST contain the ways strictly AFTER `tp.from` (never duplicating `tp.from` at index 0!).
+      tp.plan.ways.assign(cleanWays.begin() + 1, cleanWays.end());
+      tp.plan.metres = d.metres;
+      tp.plan.fresh = d.fresh;
+      tp.plan.again = d.again;
+      tp.plan.uniqueStreets = d.uniqueStreets;
+      tp.plan.estSeconds = d.estSeconds;
+      tp.plan.riskScore = d.riskScore;
+      tp.plan.majorCrossings = d.majorCrossings;
+      tp.line.assign(d.line.begin(), d.line.end());
+      if (gNow && tp.from >= 0 && tp.from < gNow->n) {
+        const size_t wi = static_cast<size_t>(tp.from);
+        startSpot.x = gNow->x0[wi];
+        startSpot.z = gNow->z0[wi];
+        startSpot.yaw = jsAtan2(-(gNow->x1[wi] - gNow->x0[wi]), -(gNow->z1[wi] - gNow->z0[wi]));
+        startSpot.kind = "street";
+      }
+      tp.end = plan.start;
+      if (d.line.size() >= 2) {
+        tp.end.x = d.line[d.line.size() - 2];
+        tp.end.z = d.line.back();
+        tp.end.kind = "street";
+      }
+      launchFromStart(startSpot, {}, &tp);
+      return;
+    }
   }
   if (!plan.stops.empty()) {
     launchFromStart(startSpot, plan.stops, nullptr);

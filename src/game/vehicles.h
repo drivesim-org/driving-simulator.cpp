@@ -31,14 +31,15 @@ struct TrailerOutline;
 /**
  * 'car' | 'carTrailer' | 'moped' | 'motorcycle125' | 'motorcycle35' | 'motorcycle' | 'lightTruck' |
  * 'lightTruckTrailer' | 'truckSolo' | 'truck' | 'semi' | 'minibus' | 'minibusTrailer' | 'bus' | 'busTrailer' |
- * 'tractorSlow' | 'tractor' | 'tram' | 'plane' | 'mobileCrane' | 'loaderCrane' | 'towerCrane' | 'forklift' |
+ * 'tractorSlow' | 'tractor' | 'bicycle' | 'ebike' | 'tram' | 'plane' | 'mobileCrane' | 'loaderCrane' | 'towerCrane' | 'forklift' |
  * 'pedestrian'
  */
 using VehicleKind = std::string;
-/** in the order of the licence classes: B, BE, AM, A1, A2, A, C1, C1E, C, CE (drawbar, articulated), D1, D1E, D, DE, L, T – the tram, the aeroplane, the cranes, and on foot */
+/** in the order of the licence classes: B, BE, AM, A1, A2, A, C1, C1E, C, CE (drawbar, articulated), D1, D1E, D, DE, L, T – bicycles, the tram, the aeroplane, the cranes, and on foot */
 inline const std::vector<VehicleKind> VEHICLE_KINDS = {"car",  "carTrailer",     "moped", "motorcycle125", "motorcycle35", "motorcycle",  "lightTruck", "lightTruckTrailer",
                                                        "truckSolo", "truck",     "semi",  "minibus",       "minibusTrailer", "bus",       "busTrailer", "tractorSlow",
-                                                       "tractor",   "tram",      "plane", "mobileCrane",   "loaderCrane",  "towerCrane",  "forklift",   "pedestrian"};
+                                                       "tractor",   "bicycle",   "ebike", "tram",          "plane",        "mobileCrane", "loaderCrane", "towerCrane",
+                                                       "forklift",  "pedestrian"};
 
 /** the kinds of vehicle that are driven on the road (not the tram on its tracks, not the aeroplane, not the tower crane on its base, not on foot) */
 inline const std::vector<VehicleKind> ROAD_VEHICLE_KINDS = [] {
@@ -49,7 +50,7 @@ inline const std::vector<VehicleKind> ROAD_VEHICLE_KINDS = [] {
 }();
 
 /**
- * 'car' | 'truck' | 'truckLight' | 'truckHeavy' | 'semi' | 'bus' | 'minibus' | 'tractor' | 'motorcycle' | 'tram' |
+ * 'car' | 'truck' | 'truckLight' | 'truckHeavy' | 'semi' | 'bus' | 'minibus' | 'tractor' | 'motorcycle' | 'bicycle' | 'tram' |
  * 'walker' | 'plane' | 'towerCrane' | 'mobileCrane' | 'loaderCrane' | 'forklift'
  */
 using ModelKind = std::string;
@@ -148,5 +149,8 @@ double powerOf(const VehicleDef& def, const std::map<std::string, double>& chose
 
 /** A vehicle kind from a setting or a link, or null. */
 std::optional<VehicleKind> vehicleKind(const std::string& v);
+
+/** Maps a route planner transport mode ("bicycle", "ebike", "car", "motorcycle", "bus", "tram", "foot") to the matching 3D VehicleKind. */
+VehicleKind vehicleKindForTransport(const std::string& transport, const VehicleKind& current, bool self = false);
 
 }  // namespace fs

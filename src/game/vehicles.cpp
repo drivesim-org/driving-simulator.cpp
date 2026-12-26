@@ -401,6 +401,104 @@ Table build() {
     d.power = 354;
     add(d);
   }
+  // Playable bicycle & e-bike (pedal-assist automatic drive, narrow silhouette, silent, motorway-prohibited).
+  {
+    const auto makeBicycleSpec = [](bool electric) {
+      VehicleSpec s = MOTORCYCLE_AUTOMATIC;
+      s.name = electric ? "E-Bike 250 W" : "Fahrrad";
+      s.mass = electric ? 102.0 : 92.0;
+      s.inertia = {48.0, 42.0, 16.0};
+      s.wheelbase = 1.06;
+      s.track = 0.72;
+      s.cgHeight = 0.22;
+      s.cgToFront = 0.55;
+      s.wheelRadius = 0.34;
+      s.wheelInertia = 0.18;
+      s.springRate = {3600.0, 3600.0};
+      s.damperBump = {280.0, 280.0};
+      s.damperRebound = {460.0, 460.0};
+      s.antiRoll = {2200.0, 2200.0};
+      s.travel = 0.08;
+      s.bumpStop = VehicleSpec::BumpStop{.stiffness = 12000.0, .damping = 1200.0};
+      s.muPeak = 0.95;
+      const double tScale = electric ? 2.8 : 1.7;
+      s.torqueCurve = {
+          {0, 0.8 * tScale},
+          {1000, 1.0 * tScale},
+          {3000, 1.0 * tScale},
+          {6500, 0.95 * tScale},
+          {8500, 0.75 * tScale},
+          {9500, 0.35 * tScale},
+          {10000, 0.0},
+      };
+      s.idleRpm = 1300;
+      s.limiterRpm = 9500;
+      s.stallRpm = 500;
+      s.engineInertia = 0.0015;
+      s.engineFriction = {0.06, 0.00004};
+      s.transmission = "automatic";
+      s.gearRatios = {2.0, 1.4, 1.0};
+      s.reverseRatio = 3.0;
+      s.finalDrive = electric ? 28.0 : 36.0;
+      s.clutchTorque = 15.0;
+      s.drivelineEfficiency = 0.92;
+      s.brakeTorque = 320.0;
+      s.brakeBiasFront = 0.65;
+      s.handbrakeTorque = 240.0;
+      s.steeringRatio = 1.0;
+      s.maxWheelAngle = 0.65;
+      s.dragArea = 0.42;
+      s.length = 1.76;
+      s.width = 0.62;
+      s.bodyPoints = fleet_detail::corners(0.24, 0.28, 1.15, -0.88, 0.88);
+      s.auto_ = VehicleSpec::Auto{.up = {4200, 8200}, .down = {2200, 4000}, .kickdownRpm = 7000, .lockOmega = 160, .converter = 0.000025};
+      return s;
+    };
+    const VehicleSpec BICYCLE_SPEC = makeBicycleSpec(false);
+    const VehicleSpec EBIKE_SPEC = makeBicycleSpec(true);
+    {
+      VehicleDef d = MOTO_DEF;
+      d.kind = "bicycle";
+      d.licence = "";
+      d.name = "vehBicycle";
+      d.model = "bicycle";
+      d.spec = [BICYCLE_SPEC](const std::string&, double) { return BICYCLE_SPEC; };
+      d.powers = {};
+      d.power = 0;
+      d.outline = {.front = 0.90, .rear = 0.90, .hw = 0.34};
+      d.axles = {0.53, -0.53};
+      d.track = 0.04;
+      d.circles = {-0.45, 0.45};
+      d.radius = 0.36;
+      d.zoom = 4.2;
+      d.zoomMax = 12;
+      d.governed = 25;
+      d.noMotorway = true;
+      d.dash = true;
+      add(d);
+    }
+    {
+      VehicleDef d = MOTO_DEF;
+      d.kind = "ebike";
+      d.licence = "";
+      d.name = "vehEbike";
+      d.model = "bicycle";
+      d.spec = [EBIKE_SPEC](const std::string&, double) { return EBIKE_SPEC; };
+      d.powers = {};
+      d.power = 0;
+      d.outline = {.front = 0.90, .rear = 0.90, .hw = 0.34};
+      d.axles = {0.53, -0.53};
+      d.track = 0.04;
+      d.circles = {-0.45, 0.45};
+      d.radius = 0.36;
+      d.zoom = 4.2;
+      d.zoomMax = 12;
+      d.governed = 32;
+      d.noMotorway = true;
+      d.dash = true;
+      add(d);
+    }
+  }
   // The tram runs on the tracks (sim/tramdrive.ts), not on the road physics: what is given here is
   // what the rest of the game needs of a vehicle – where the driver sits, what the camera keeps to –
   // measured from the middle of its first car.
@@ -697,6 +795,26 @@ double powerOf(const VehicleDef& def, const std::map<std::string, double>& chose
 std::optional<VehicleKind> vehicleKind(const std::string& v) {
   if (std::find(VEHICLE_KINDS.begin(), VEHICLE_KINDS.end(), v) != VEHICLE_KINDS.end()) return v;
   return std::nullopt;
+}
+
+VehicleKind vehicleKindForTransport(const std::string& transport, const VehicleKind& current, bool self) {
+  if (transport == "bicycle") return "bicycle";
+  if (transport == "ebike") return "ebike";
+  if (transport == "motorcycle") {
+    const VehicleDef* cur = VEHICLES.find(current);
+    return (cur && cur->model == "motorcycle") ? current : "motorcycle";
+  }
+  if (transport == "bus") {
+    const VehicleDef* cur = VEHICLES.find(current);
+    return (cur && (cur->model == "bus" || cur->model == "minibus")) ? current : "bus";
+  }
+  if (transport == "tram") return "tram";
+  if (transport == "foot") return self ? "pedestrian" : "bicycle";
+  if (transport == "car") {
+    const VehicleDef* cur = VEHICLES.find(current);
+    return (cur && cur->model == "car") ? current : "car";
+  }
+  return current;
 }
 
 }  // namespace fs

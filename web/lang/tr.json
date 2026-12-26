@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"ZOB, EAM ve THS kapsamı: bisikletler, e-bisikletler ve yayalar artık ZOB, açık EAM otoparkı ve THS çevresindeki yollardan sorunsuz geçiyor (bölge filtrelerinden ayarlanabilir); otomobiller ise sıkı biçimde kısıtlı kalıyor.",
 "news.3_3_1.cantPass":"Tek dokunuşla «Buradan geçilmez»: haritada veya canlı navigatörde geçilemeyen yolları anında işaretleyin; GPU ve 2D haritada kırmızı görünür ve rotalardan hemen çıkarılır.",
 "news.3_3_1.signAndHide":"Haritada tabelalar ve 50 km rotaları gizleme: yakındaki eş tabelalarla net GPU hedef işareti, merkezi kapatmayan ince alt şerit ve üretilen planı kaybetmeden tek dokunuşla Gizle/Göster düğmesi.",
-"news.3_3_1.aboutEngine":"Genişletilmiş Hakkında sayfası: artık DriveSim ve Progressive Engine sürümlerini, motor özelliklerini ve Progressive Engine deposuna doğrudan bağlantıyı içerir."
+"news.3_3_1.aboutEngine":"Genişletilmiş Hakkında sayfası: artık DriveSim ve Progressive Engine sürümlerini, motor özelliklerini ve Progressive Engine deposuna doğrudan bağlantıyı içerir.",
+"vehBicycle":"Bisiklet",
+"vehEbike":"Elektrikli bisiklet",
+"stageBicycles":"Bisikletler"
 }

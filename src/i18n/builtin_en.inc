@@ -3985,5 +3985,8 @@ R"FSLANG({
 "news.3_3_1.zobEamThs":"ZOB, EAM & THS routing coverage: bikes, e-bikes and pedestrians now route cleanly through motor-restricted transit corridors (ZOB), open parking zones (EAM) and service/footpath connections around THS (configurable in Zone filters), while cars remain strictly restricted.",
 "news.3_3_1.cantPass":"1-tap Can't pass here: tap any road on the map or use the Live Navigator button to mark impassable segments in one tap; blocked roads appear in red on GPU and 2D maps and are immediately excluded from routing and zone plans.",
 "news.3_3_1.signAndHide":"Sign-on-map & Hide City 50 km routes: road signs now render with a crisp GPU target marker plus nearby matching signs, open a slim non-obstructive bottom strip, and auto-hide City 50 km lines; a new 1-tap Hide/Show toggle hides City 50 km routes temporarily without losing the generated batch.",
-"news.3_3_1.aboutEngine":"Expanded About page: now shows the DriveSim and Progressive Engine versions, engine and simulation highlights, and a direct link to the Progressive Engine repository."
+"news.3_3_1.aboutEngine":"Expanded About page: now shows the DriveSim and Progressive Engine versions, engine and simulation highlights, and a direct link to the Progressive Engine repository.",
+"vehBicycle":"Bicycle",
+"vehEbike":"E-bike",
+"stageBicycles":"Bicycles"
 })FSLANG"

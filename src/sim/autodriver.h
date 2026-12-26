@@ -46,6 +46,8 @@ struct AutoDriverOptions {
    * (Not given: by `truck`; given without a value: none – the original's undefined and null.)
    */
   std::optional<std::optional<RuleMonitor::Caps>> caps = std::nullopt;
+  /** optional overall speed cap in km/h (0: disabled; used e.g. for bicycles/e-bikes/mopeds). */
+  double maxSpeedKmh = 0;
 };
 
 /** Why the driver does what it is doing – for telling a learner who watches: '' | 'red' | 'stop' | 'yield' | 'zebra' | 'follow' | 'turn' | 'lane' | 'rbl' | 'roundabout' | 'ringExit' | 'halt' | 'deadEnd' | 'cyclist' | 'arrow' | 'lightsOut' | 'closed' | 'emergency' | 'corridor' | 'slippery' */

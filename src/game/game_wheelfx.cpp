@@ -53,6 +53,7 @@ ReplayFx Game::wheelsNow() {
   fx.speed = v.speed;
   fx.yaw = v.yaw;
   if (const PlayerBike* bike = dynamic_cast<const PlayerBike*>(&model())) fx.lean = bike->leaning();
+  else if (const PlayerBicycle* pb = dynamic_cast<const PlayerBicycle*>(&model())) fx.lean = pb->leaning();
   fx.dirt = services ? services->dirt : 0;
   fx.wet = weatherNow().wet;
   fx.rpm = v.rpm;
@@ -182,6 +183,7 @@ void Game::replayEffects(double dt) {
   VehicleModel& model = this->model();
   // a motorcycle leans as it did
   if (PlayerBike* bike = dynamic_cast<PlayerBike*>(&model)) bike->setLean(fx.lean);
+  else if (PlayerBicycle* pb = dynamic_cast<PlayerBicycle*>(&model)) pb->setLean(fx.lean);
   // as dirty as it was then
   if (services) services->showDirt(fx.dirt, model);
   // the splash and the wake

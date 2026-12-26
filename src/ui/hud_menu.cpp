@@ -70,6 +70,7 @@ std::string vehGroupIcon(const std::string& gid) {
   static const std::map<std::string, std::string> kIcons = {
       {"car", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5H3v-3.4c0-.7.5-1.3 1.2-1.5L7 11l2.3-3.3c.3-.4.8-.7 1.3-.7h4.8c.5 0 .9.2 1.2.6L19.3 11l1.6.5c.7.2 1.1.8 1.1 1.5v3.5h-1.5M8.5 16.5h6.5M7 11h12.3M12.8 7v4"/><circle cx="6.5" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/></svg>)"},
       {"moto", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16" r="3.2"/><circle cx="18.5" cy="16" r="3.2"/><path d="M5.5 16l3.3-5h6.4l-2.7 5H9.2M8.8 11L7.5 9.3H5M15.2 11l1.6-4.5H19M16.8 6.5l1.7 9.5"/></svg>)"},
+      {"bike", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16.5" r="3.2"/><circle cx="18.5" cy="16.5" r="3.2"/><path d="M5.5 16.5l4.8-6.5h4.9l3.3 6.5M10.3 10L9 7.5H7.2M10.3 10l2.2 6.5H5.5M15.2 10l1.1-3h2.2"/></svg>)"},
       {"truck", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 16.5H2.5v-10h11v10M13.5 9h4.4l3.6 3.9v3.6h-1.5M8 16.5h7.5M15.5 9v4h6"/><circle cx="5.8" cy="16.5" r="2"/><circle cx="17.8" cy="16.5" r="2"/></svg>)"},
       {"bus", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.8 17H3.5a1 1 0 0 1-1-1V6.5A1.5 1.5 0 0 1 4 5h16a1.5 1.5 0 0 1 1.5 1.5V16a1 1 0 0 1-1 1h-1.3M9.2 17h5.6M2.5 11.5h19M7.5 5v6.5M12.5 5v6.5M17.5 5v12"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>)"},
       {"tractor", R"(<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="15.5" r="4.5"/><circle cx="7" cy="15.5" r="1.3"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M4 10.5V4.5h6.5l1.2 6M11.7 10.5H19l1.5 2.6V15M11.5 17.5H16M17.5 10.5V7"/></svg>)"},
@@ -86,7 +87,7 @@ std::string vehGroupIcon(const std::string& gid) {
 /** The name of a category in the picker, matching the Stage main menu. */
 std::string pickGroupLabel(const StageGroup& g, const Lang& lang) {
   static const std::map<std::string, std::string> kNames = {
-      {"car", "stageCars"}, {"moto", "stageMotorcycles"}, {"truck", "stageTrucks"}, {"bus", "stageBuses"}, {"tractor", "stageTractors"}, {"crane", "stageCranes"}};
+      {"car", "stageCars"}, {"moto", "stageMotorcycles"}, {"bike", "stageBicycles"}, {"truck", "stageTrucks"}, {"bus", "stageBuses"}, {"tractor", "stageTractors"}, {"crane", "stageCranes"}};
   const auto it = kNames.find(g.id);
   if (it != kNames.end() && g.kinds.size() > 1) return tr(it->second, lang);
   if (g.kinds.empty()) return g.id;

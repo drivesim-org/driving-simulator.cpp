@@ -338,6 +338,7 @@ void Game::enterWalk() {
   footEHeld = false;
   // (nobody sits on the motorcycle while its rider walks round it)
   if (PlayerBike* bike = dynamic_cast<PlayerBike*>(&model())) bike->setRider(false);
+  else if (PlayerBicycle* pb = dynamic_cast<PlayerBicycle*>(&model())) pb->setRider(false);
   walkSince = time;
   input->resetLook(false, true);
   markers->show(walker->spots, [this](double x, double z) { return footGround(x, z, mpos[1] + 1); });
@@ -356,7 +357,8 @@ void Game::leaveWalk() {
   walker = nullptr;
   figure->hide();
   if (PlayerBike* bike = dynamic_cast<PlayerBike*>(&model())) bike->setRider(true);
-  if (def->model == "motorcycle") input->c.seatbelt = true;
+  else if (PlayerBicycle* pb = dynamic_cast<PlayerBicycle*>(&model())) pb->setRider(true);
+  if (def->model == "motorcycle" || def->model == "bicycle") input->c.seatbelt = true;
   markers->hide();
   cameraMode = "cockpit";
   input->resetLook(false, false);

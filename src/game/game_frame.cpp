@@ -623,8 +623,9 @@ void Game::frameStep(double now) {
       if (truck && def->kind == "truck") truck->setTrailer(t->x, t->y, t->z, t->yaw, t->pitch, t->wheelSpin, t->coupled);
       if (carTrailer && def->model != "truck") carTrailer->place(t->x, t->y, t->z, t->yaw, t->pitch, t->wheelSpin, lastVisual);
     }
-    // a motorcycle leans into the bend: as far as it must for the speed and the curve
+    // a motorcycle or bicycle leans into the bend: as far as it must for the speed and the curve
     if (PlayerBike* bike = dynamic_cast<PlayerBike*>(&model)) bike->setLean(bikeLean(v.speed, v.angVel[1]));
+    else if (PlayerBicycle* pb = dynamic_cast<PlayerBicycle*>(&model)) pb->setLean(bikeLean(v.speed, v.angVel[1]));
     // the aeroplane: where the flight has it, turned every way it is
     if (aircraft && planeModel) {
       Aircraft& ac = *aircraft;
@@ -1766,6 +1767,14 @@ void Game::updateVisuals(double dt) {
     a.braking = driver.brake;
     a.parkingBrake = c.handbrake > 0.5;
     a.reversing = v.gear == -1;
+    if (def->model == "bicycle") {
+      a.rpm = 0;
+      a.load = 0;
+      a.engineRunning = false;
+      a.starter = false;
+      a.indicatorOn = false;
+      a.blinkOn = false;
+    }
     if (tram && !aircraft) {
       // the tram: its motors pulling or braking, the rails, the squeal in tight curves, the bell
       RailSample at;
@@ -1822,15 +1831,15 @@ void Game::updateVisuals(double dt) {
     va.braking = driver.brake;
     va.gear = v.gear;
     va.automatic = s.automatic;
-    va.engineRunning = v.engineRunning;
-    va.starter = c.starter;
+    va.engineRunning = v.engineRunning && def->model != "bicycle";
+    va.starter = c.starter && def->model != "bicycle";
     va.inside = closedInside;
     va.doorOpen = (doorT >= 0) || opens.busy() || (busService && busService->doorsOpen) || (tram && tram->doorsOpen);
     va.handbrake = c.handbrake > 0.5;
     va.seatbelt = s.seatbelt;
     va.isCar = (def->model == "car");
     va.isHeavy = def->heavy;
-    va.onFoot = (walker != nullptr) || (def->kind == "pedestrian");
+    va.onFoot = (walker != nullptr) || (def->kind == "pedestrian") || (def->model == "bicycle");
     va.turboCapable = def->heavy || (def->model == "car");
     if (va.isCar) {
       const TuningSpec ts = TuningSpec::parse(settings.tuning);
@@ -2330,14 +2339,17 @@ void Game::updateCamera(double dt) {
     demoHead += std::max(-dt * 5, std::min(dt * 5, want - demoHead));
     // (a rider looks a little down the road: the instruments, the bar and the mirrors in view)
     PlayerBike* bike = dynamic_cast<PlayerBike*>(&model());
-    const double gaze = bike ? bike->gaze : aircraft ? 0.17 : 0;
+    PlayerBicycle* pb = bike ? nullptr : dynamic_cast<PlayerBicycle*>(&model());
+    const double gaze = bike ? bike->gaze : pb ? pb->gaze : aircraft ? 0.17 : 0;
     tmpQ.setFromEuler(Euler(c.lookPitch - gaze, c.lookYaw + demoHead, 0, Euler::YXZ));
     cam.quaternion.copy(car.quaternion).multiply(tmpQ);
-    if (bike) {
-      // the rider leans with the motorcycle: the eye swings round the line where the tyres touch the road
+    if (bike || pb) {
+      // the rider leans with the two-wheeler: the eye swings round the line where the tyres touch the road
       Quaternion bikeRoll;
-      bikeRoll.setFromAxisAngle(Vector3(0, 0, 1), -bike->leaning());
-      eyeWorld.copy(bike->eye).applyQuaternion(bikeRoll).applyMatrix4(car.matrixWorld);
+      const double leanAng = bike ? bike->leaning() : pb->leaning();
+      const Vector3& riderEye = bike ? bike->eye : pb->eye;
+      bikeRoll.setFromAxisAngle(Vector3(0, 0, 1), -leanAng);
+      eyeWorld.copy(riderEye).applyQuaternion(bikeRoll).applyMatrix4(car.matrixWorld);
       cam.position.copy(eyeWorld);
       cam.quaternion.copy(car.quaternion).multiply(bikeRoll).multiply(tmpQ);
     }

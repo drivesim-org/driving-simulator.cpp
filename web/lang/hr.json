@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"Pokrivenost ZOB, EAM i THS: bicikli, e-bicikli i pješaci sada glatko prolaze kroz ZOB, otvoreno parkiralište EAM i staze oko THS (podesivo u filtrima zone), dok automobili ostaju strogo ograničeni.",
 "news.3_3_1.cantPass":"Gumb «Ovdje se ne može proći» u 1 dodiru: označi neprohodne dionice na karti ili u navigatoru; prikazuju se crveno na GPU i 2D karti te odmah isključuju iz ruta.",
 "news.3_3_1.signAndHide":"Znakovi na karti i skrivanje 50 km ruta: jasna GPU oznaka uz obližnje iste znakove, kompaktna traka koja ne zaklanja sredinu te brzi gumb Sakrij/Prikaži bez gubitka izračunatih ruta.",
-"news.3_3_1.aboutEngine":"Proširena stranica O aplikaciji: sada prikazuje verzije DriveSim i Progressive Engine, pregled tehnologije i izravnu poveznicu na repozitorij Progressive Engine."
+"news.3_3_1.aboutEngine":"Proširena stranica O aplikaciji: sada prikazuje verzije DriveSim i Progressive Engine, pregled tehnologije i izravnu poveznicu na repozitorij Progressive Engine.",
+"vehBicycle":"Bicikl",
+"vehEbike":"Električni bicikl",
+"stageBicycles":"Bicikli"
 }

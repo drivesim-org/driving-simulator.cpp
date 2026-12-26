@@ -47,8 +47,9 @@ void Game::headlights(double dt, VehicleModel* model) {
   f.judged = drive && !tram && !(demo && demo->active) && !opens.passenger() && !rules->yard && !rules->site;
   f.root = model ? model->root.get() : nullptr;
   f.front = def->outline.front;
-  f.height = def->model == "motorcycle" ? 1 : def->model == "car" ? 0.68 : def->model == "tram" ? 1.05 : 0.95;
-  f.halfWidth = def->model == "motorcycle" ? 0.0 : std::max(0.35, def->outline.hw - 0.25);
+  const bool twoWheel = def->model == "motorcycle" || def->model == "bicycle";
+  f.height = def->model == "bicycle" ? 0.90 : def->model == "motorcycle" ? 1 : def->model == "car" ? 0.68 : def->model == "tram" ? 1.05 : 0.95;
+  f.halfWidth = twoWheel ? 0.0 : std::max(0.35, def->outline.hw - 0.25);
   f.x = mpos[0];
   f.z = mpos[2];
   f.yaw = v ? v->yaw : 0;
@@ -180,8 +181,8 @@ void Game::headlights(double dt, VehicleModel* model) {
         f.root->updateWorldMatrix(true, false);
         const double side = std::max(0.2, def->outline.hw - 0.3);
         for (const double sg : {-1.0, 1.0}) {
-          if (def->model == "motorcycle" && sg > 0) break;
-          const double sx = def->model == "motorcycle" ? 0 : sg * side;
+          if ((def->model == "motorcycle" || def->model == "bicycle") && sg > 0) break;
+          const double sx = (def->model == "motorcycle" || def->model == "bicycle") ? 0 : sg * side;
           glints.push_back({Vector3(sx, f.height, -f.front - 0.05).applyMatrix4(f.root->matrixWorld), warm, (f.high ? 1.6 : 1.1) * dk});
         }
       }

@@ -3444,7 +3444,7 @@ void appendGpuBadgeText(std::vector<GpuMapPolyline>& out, float cx, float cy, co
   const float totalW = static_cast<float>(text.size()) * charW + static_cast<float>(text.size() - 1) * gap;
   float x0 = cx - totalW * 0.5f;
   const float y0 = cy - heightPx * 0.5f;
-  const float strokeW = std::max(1.5f, heightPx * 0.18f);
+  const float strokeW = std::max(1.35f, heightPx * 0.17f);
 
   auto emitPoly = [&](const std::initializer_list<std::pair<float, float>>& pts) {
     GpuMapPolyline pl;
@@ -3474,10 +3474,38 @@ void appendGpuBadgeText(std::vector<GpuMapPolyline>& out, float cx, float cy, co
       case '8': emitPoly({{0.22f, 0.48f}, {0.06f, 0.26f}, {0.24f, 0.0f}, {0.76f, 0.0f}, {0.94f, 0.26f}, {0.78f, 0.48f}, {0.22f, 0.48f}, {0.04f, 0.74f}, {0.22f, 1.0f}, {0.78f, 1.0f}, {0.96f, 0.74f}, {0.78f, 0.48f}}); break;
       case '9': emitPoly({{0.96f, 0.42f}, {0.78f, 0.56f}, {0.24f, 0.56f}, {0.04f, 0.38f}, {0.06f, 0.16f}, {0.26f, 0.0f}, {0.78f, 0.0f}, {0.96f, 0.20f}, {0.96f, 0.70f}, {0.76f, 1.0f}, {0.28f, 1.0f}, {0.10f, 0.90f}}); break;
       case 'S': emitPoly({{0.94f, 0.16f}, {0.76f, 0.0f}, {0.24f, 0.0f}, {0.06f, 0.18f}, {0.08f, 0.38f}, {0.28f, 0.48f}, {0.74f, 0.54f}, {0.95f, 0.68f}, {0.94f, 0.86f}, {0.74f, 1.0f}, {0.24f, 1.0f}, {0.05f, 0.84f}}); break;
+      case 'm': emitPoly({{0.0f, 1.0f}, {0.0f, 0.28f}, {0.22f, 0.28f}, {0.50f, 0.50f}, {0.50f, 1.0f}}); emitPoly({{0.50f, 0.50f}, {0.78f, 0.28f}, {1.0f, 0.28f}, {1.0f, 1.0f}}); break;
+      case 'h': emitPoly({{0.08f, 0.0f}, {0.08f, 1.0f}}); emitPoly({{0.08f, 0.44f}, {0.36f, 0.28f}, {0.78f, 0.28f}, {0.94f, 0.46f}, {0.94f, 1.0f}}); break;
+      case ':': emitPoly({{0.50f, 0.22f}, {0.50f, 0.38f}}); emitPoly({{0.50f, 0.66f}, {0.50f, 0.82f}}); break;
       default: break;
     }
     x0 += charW + gap;
   }
+}
+
+/** Draws a dark high-contrast timecode pill + crisp white vector label strictly inside `polylines` (exact painter's order!). */
+void appendGpuTimecodePill(std::vector<GpuMapPolyline>& out, float cx, float cy, const std::string& label,
+                           float br, float bg, float bb, bool isStart) {
+  if (label.empty()) return;
+  const float textH = 8.4f;
+  const float charW = textH * 0.58f;
+  const float gap = textH * 0.22f;
+  const float textW = static_cast<float>(label.size()) * charW + static_cast<float>(label.size() - 1) * gap;
+  const float halfSpan = std::max(8.5f, textW * 0.5f + 5.5f);
+  GpuMapPolyline pill;
+  pill.width = 14.2f;
+  pill.casingWidth = 17.6f;
+  pill.r = isStart ? 0.05f : 0.045f;
+  pill.g = isStart ? 0.17f : 0.075f;
+  pill.b = isStart ? 0.11f : 0.130f;
+  pill.a = 0.94f;
+  pill.cr = isStart ? 0.18f : br;
+  pill.cg = isStart ? 0.90f : bg;
+  pill.cb = isStart ? 0.42f : bb;
+  pill.ca = 0.98f;
+  pill.pts = {cx - halfSpan, cy, cx + halfSpan, cy};
+  out.push_back(std::move(pill));
+  appendGpuBadgeText(out, cx, cy, label, textH, isStart ? 0.55f : 0.98f, 1.0f, isStart ? 0.72f : 1.0f, 0.99f);
 }
 
 /** 3.1.8: Hardware-vector U-turn / cul-de-sac turnaround symbol (amber circular badge with 180-deg horseshoe arrow). */
@@ -3784,6 +3812,17 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
         if (singleSel) {
           pushScreenLine(screenLines[di], 1.7f, 1.0f, 1.0f, 1.0f, 0.62f, 0.0f);
           appendGpuDirectionChevrons(gpuFrame.polylines, screenLines[di], W, H, 92.0f);
+          const DayPlan& dp = previewPlan->days[di];
+          const double fbKmh = previewPlan->transport == "ebike" ? std::clamp(plannerCfg.ebikeSpeedKmh, 15.0, 45.0)
+                             : previewPlan->transport == "bicycle" ? 18.0
+                             : previewPlan->transport == "foot" ? 5.0
+                             : previewPlan->transport == "bus" ? 30.0
+                             : previewPlan->transport == "tram" ? 24.0 : 45.0;
+          const std::vector<RouteTimecode> tcs = extractRouteTimecodes(dp.line, screenLines[di], dp.estSeconds, fbKmh, W, H, previewPlan->roundTrip);
+          for (const RouteTimecode& tc : tcs) {
+            appendGpuTimecodePill(gpuFrame.polylines, static_cast<float>(tc.sx), static_cast<float>(tc.sy),
+                                  formatRouteTimecode(tc.minute), r, g, b, tc.isStart);
+          }
         }
       }
     }

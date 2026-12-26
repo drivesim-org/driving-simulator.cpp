@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"Pokrytí ZOB, EAM a THS: kola, elektrokola a chodci nyní hladce projíždějí přes ZOB, volné parkoviště EAM a cesty kolem THS (nastavitelné ve filtrech zóny), zatímco auta zůstávají přísně omezena.",
 "news.3_3_1.cantPass":"Tlačítko «Tudy se nedá projet» jedním klepnutím: označte neprůjezdný úsek přímo na mapě či v navigaci; zablokované cesty svítí červeně na GPU i 2D mapě a ihned se vyloučí z tras.",
 "news.3_3_1.signAndHide":"Značky na mapě a skrytí tras 50 km: jasná GPU značka s okolními stejnými značkami, úzká lišta bez zakrytí středu a rychlý přepínač Skrýt/Zobrazit pro dočasné skrytí tras 50 km bez přepočítávání.",
-"news.3_3_1.aboutEngine":"Rozšířená stránka O aplikaci: nově zobrazuje verze DriveSim a Progressive Engine, přehled enginu a přímý odkaz na repozitář Progressive Engine."
+"news.3_3_1.aboutEngine":"Rozšířená stránka O aplikaci: nově zobrazuje verze DriveSim a Progressive Engine, přehled enginu a přímý odkaz na repozitář Progressive Engine.",
+"vehBicycle":"Jízdní kolo",
+"vehEbike":"Elektrokolo",
+"stageBicycles":"Jízdní kola"
 }

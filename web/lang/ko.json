@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"ZOB, EAM 및 THS 경로 커버리지: 자전거, 전기자전거, 보행자는 이제 ZOB, 개방형 EAM 주차장 및 THS 주변 연결로를 원활히 통과하며(구역 필터에서 설정 가능), 자동차는 계속 엄격히 제한됩니다.",
 "news.3_3_1.cantPass":"원탭 «여기는 지나갈 수 없음»: 지도나 라이브 내비게이터에서 통행 불가 구간을 한 번에 표시하면 GPU 및 2D 지도에 빨간색으로 표시되고 경로와 50 km 계획에서 즉시 제외됩니다.",
 "news.3_3_1.signAndHide":"지도 표지판 보기 및 50 km 경로 숨기기: GPU 지도에 선명한 표지판 마커와 주변 동일 표지판을 표시하고 중앙을 가리지 않는 슬림 바로 50 km 선을 자동 숨기며, 생성된 경로를 잃지 않고 원탭으로 숨김/표시할 수 있습니다.",
-"news.3_3_1.aboutEngine":"확장된 정보 페이지: 이제 DriveSim과 Progressive Engine 버전, 엔진 및 시뮬레이션 개요, Progressive Engine 저장소 바로가기 링크를 표시합니다."
+"news.3_3_1.aboutEngine":"확장된 정보 페이지: 이제 DriveSim과 Progressive Engine 버전, 엔진 및 시뮬레이션 개요, Progressive Engine 저장소 바로가기 링크를 표시합니다.",
+"vehBicycle":"자전거",
+"vehEbike":"전기 자전거",
+"stageBicycles":"자전거"
 }

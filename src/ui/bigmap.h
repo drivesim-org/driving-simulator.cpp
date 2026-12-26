@@ -71,6 +71,27 @@ struct TourPreview {
   SpawnJson end;
 };
 
+/** Periodic elapsed-minute timecode marker along a focused City 50 km / planned route ribbon. */
+struct RouteTimecode {
+  double sx = 0.0;
+  double sy = 0.0;
+  int minute = 0;
+  bool isStart = false;
+  bool isEnd = false;
+};
+
+/** Formats an elapsed minute count as a compact map pill label ("0m", "1m", ..., "59m", "1h", "1h05", ...). */
+std::string formatRouteTimecode(int minute);
+
+/**
+ * Extracts zoom-adaptive, screen-space decluttered elapsed-minute timecodes ("0m", "1m", "2m", ...)
+ * along a route polyline (`worldLine` in metres, `screenLine` in CSS px).
+ */
+std::vector<RouteTimecode> extractRouteTimecodes(const std::vector<double>& worldLine,
+                                                 const std::vector<float>& screenLine,
+                                                 double estSeconds, double fallbackSpeedKmh,
+                                                 double W, double H, bool offsetStart = false);
+
 /**
  * What the map asks of the game.  Members the original marks with `?` may be left
  * empty (`if (host.transit) …`); the others must be set.  Lists and objects the game

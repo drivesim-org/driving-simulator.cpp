@@ -182,6 +182,7 @@ void Game::placePreview(const MenuPreview& p0) {
     parkedVisual(v);
     model.update(visual, 0, time);
     if (PlayerBike* bike = dynamic_cast<PlayerBike*>(&model)) bike->setRider(true);
+    else if (PlayerBicycle* pb = dynamic_cast<PlayerBicycle*>(&model)) pb->setRider(true);
     if (d.trailer) {
       Trailer t(*d.trailer, *ground);
       t.coupleBehind(v);
@@ -190,7 +191,7 @@ void Game::placePreview(const MenuPreview& p0) {
       if (truck && d.kind == "truck") truck->setTrailer(t.x, level[0], t.z, t.yaw, level[1], 0, true);
       else if (carTrailer) carTrailer->place(t.x, level[0], t.z, t.yaw, level[1], 0, &visual);
     }
-    previewRadius = d.long_ ? 25 : d.model == "motorcycle" ? 5.5 : d.model == "car" ? (d.trailer ? 12 : 8) : 15;
+    previewRadius = d.long_ ? 25 : d.model == "bicycle" ? 4.4 : d.model == "motorcycle" ? 5.5 : d.model == "car" ? (d.trailer ? 12 : 8) : 15;
     if (d.crane) {
       if (CraneModel* cm = dynamic_cast<CraneModel*>(&model)) {
         // a crane: on its construction site, folded as it travels (the tower crane standing high over it)
@@ -217,7 +218,7 @@ void Game::placePreview(const MenuPreview& p0) {
   previewRoot_ = root;
   previewYaw_ = p.yaw;
   const Vector3& r = root->position;
-  previewCentre = Vector3(r.x, r.y + (d.model == "car" || d.model == "motorcycle" ? 0.9 : d.crane && *d.crane == "tower" ? 22 : 1.8), r.z);
+  previewCentre = Vector3(r.x, r.y + (d.model == "car" || d.model == "motorcycle" || d.model == "bicycle" ? 0.9 : d.crane && *d.crane == "tower" ? 22 : 1.8), r.z);
   previewStreamVer_ = VehicleStream::get().version();
   menuCam_.reset();
   menuCamScanTime_ = -1e9;

@@ -161,7 +161,8 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
   }
   // Keep dry asphalt (>= 0.95) at exact 1.0 so dry driving stays unchanged.
   const double gripScale = gripEst >= 0.95 ? 1.0 : clamp(gripEst, 0.25, 1.0);
-  const double TURN_SPEED = turnSpeed * (0.55 + 0.45 * gripScale);
+  const double OPT_MAX_V = opts.maxSpeedKmh > 0.0 ? opts.maxSpeedKmh / 3.6 : JS_INF;
+  const double TURN_SPEED = jsMin(turnSpeed * (0.55 + 0.45 * gripScale), OPT_MAX_V);
   const double DECEL = decel * (0.25 + 0.75 * gripScale);
   const double PULL = (TRUCK ? 1.5 : 2.2) * (0.20 + 0.80 * gripScale);
   const double AMBER_BRAKE = 3.0 * (0.35 + 0.65 * gripScale);
@@ -655,7 +656,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
       }
     }
     // --- the end of the street, and the way leads back out of it: stop short of the end ---
-    if (next && next->from == lane && next->turn == TURN_UTURN && lane->to->arms.size() == 1) {
+    if (next && next->from == lane && next->turn == TURN_UTURN && (lane->to->arms.size() <= 2 || lane->edge->width < 9.5)) {
       const double dd = jsMax(0, lane->len - 3.5 - centre);
       limit = jsMin(limit, std::sqrt(2 * (DECEL * 0.7) * dd));
       if (dd < 45) {
@@ -730,6 +731,7 @@ AutoCommand& AutoDriver::step(double dt, const Vehicle& v, const double* mpos, c
     }
     if (remark != "zebra" && remark != "halt" && remark != "closed") remark = emAdvice.corridor ? "corridor" : "emergency";
   }
+  if (OPT_MAX_V < limit) limit = OPT_MAX_V;
   {
     const double targetSide = emAdvice.active ? emAdvice.side : 0.0;
     const double sideRate = emAdvice.active ? 2.5 : 0.9;

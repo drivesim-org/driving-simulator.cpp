@@ -70,6 +70,8 @@ static const std::vector<Want> WANT = {
     {"minibus", "D1", "vehMinibus", "minibus", {116, 129, 150, 177}, 150, -1, 3.35, 4.05, 1.1, {2.15, -2.15}, 0.875, 1.25, 1, {-2.3, -0.6, 1.1, 2.8}, 1.1, 12, 28, 80, 100, "classSpeed", 100, true, false, true, true, "", "Kleinbus 7,4 m, 120 kW, Automatik, 150 PS", "Kleinbus 7,4 m, 120 kW, Automatik, 150 PS", "Kleinbus 7,4 m, 120 kW, Automatik, 150 PS", false, "automatic"},
     {"minibusTrailer", "D1E", "vehMinibusTrailer", "minibus", {116, 129, 150, 177}, 177, 1500, 3.35, 4.05, 1.1, {2.15, -2.15}, 0.875, 1.25, 1, {-2.3, -0.6, 1.1, 2.8}, 1.1, 15, 34, 80, 80, "classSpeed", 100, true, false, true, true, "", "Kleinbus 7,4 m, 120 kW, Automatik, 177 PS", "Kleinbus 7,4 m, 120 kW, Automatik, 177 PS", "Kleinbus 7,4 m, 120 kW, Automatik, 177 PS", false, "automatic"},
     {"busTrailer", "DE", "vehBusTrailer", "bus", {279, 321, 354, 394}, 354, 1800, 5.65, 6.35, 1.28, {2.95, -2.95}, 1.05, 4.85, 1, {-4.6, -2.3, 0, 2.3, 4.6}, 1.3, 22, 48, 80, 80, "classSpeed", 100, true, false, true, true, "", "Linienbus 12 m, 220 kW, Automatik, 354 PS", "Linienbus 12 m, 220 kW, Automatik, 354 PS", "Linienbus 12 m, 220 kW, Automatik, 354 PS", false, "automatic"},
+    {"bicycle", "", "vehBicycle", "bicycle", {}, 0, -1, 0.9, 0.9, 0.34, {0.53, -0.53}, 0.04, 0, 0, {-0.45, 0.45}, 0.36, 4.2, 12, -1, -1, "speed", 25, false, true, false, true, "", "Fahrrad", "Fahrrad", "Fahrrad", false, "automatic"},
+    {"ebike", "", "vehEbike", "bicycle", {}, 0, -1, 0.9, 0.9, 0.34, {0.53, -0.53}, 0.04, 0, 0, {-0.45, 0.45}, 0.36, 4.2, 12, -1, -1, "speed", 32, false, true, false, true, "", "E-Bike 250 W", "E-Bike 250 W", "E-Bike 250 W", false, "automatic"},
     {"tram", "BOStrab", "vehTram", "tram", {}, 0, -1, 4.7, 4.7, 1.2, {2.95, -2.95}, 1.05, 0, 0, {-3, 0, 3}, 1.25, 22, 50, -1, -1, "speed", 70, true, true, true, true, "", "Linienbus 12 m, 220 kW, Automatik", "Linienbus 12 m, 220 kW, Automatik", "Linienbus 12 m, 220 kW, Automatik", false, "automatic"},
     {"plane", "PPL", "vehPlane", "plane", {100, 116, 160, 180}, 160, -1, 2.6, 5.6, 5.45, {1.5, -0.35}, 1.15, -0.4, -1, {-1.5, 0.5, 2.5, 4.5}, 1.1, 15, 80, -1, -1, "speed", 0, false, true, false, true, "", "Kompaktwagen 1.5 Benzin, 6-Gang", "Kompaktwagen 1.5 Benzin, 6-Gang", "Kompaktwagen 1.5 Benzin, 6-Gang", false, "manual"},
     {"mobileCrane", "C", "vehMobileCrane", "mobileCrane", {503}, 503, -1, 6.6, 4.6, 1.28, {1.75, -0.95, -2.55}, 1.04, 3.1, -1, {-5.4, -3.4, -1.3, 0.8, 2.9, 3.35}, 1.28, 16, 40, 60, 80, "classSpeed", 80, true, false, true, true, "mobile", "Mobilkran 40 t, 3 Achsen, 370 kW", "Mobilkran 40 t, 3 Achsen, 370 kW", "Mobilkran 40 t, 3 Achsen, 370 kW", false, "automatic"},
@@ -84,8 +86,8 @@ static const char* const MAY_BE_MISSING[] = {"truckSolo", "semi", "plane", "mobi
 
 int main() {
   // the kinds, in the order of the licence classes – and those driven on the road
-  assert(VEHICLE_KINDS.size() == 24 && VEHICLE_KINDS.front() == "car" && VEHICLE_KINDS.back() == "pedestrian");
-  assert(ROAD_VEHICLE_KINDS.size() == 19);
+  assert(VEHICLE_KINDS.size() == 26 && VEHICLE_KINDS.front() == "car" && VEHICLE_KINDS.back() == "pedestrian");
+  assert(ROAD_VEHICLE_KINDS.size() == 21);
   for (const char* k : {"tram", "pedestrian", "plane", "towerCrane", "forklift"}) {
     assert(std::find(VEHICLE_KINDS.begin(), VEHICLE_KINDS.end(), k) != VEHICLE_KINDS.end());
     assert(std::find(ROAD_VEHICLE_KINDS.begin(), ROAD_VEHICLE_KINDS.end(), k) == ROAD_VEHICLE_KINDS.end());
@@ -166,6 +168,18 @@ int main() {
     assert(VEHICLES.find(k));
     assert(std::find(ROAD_VEHICLE_KINDS.begin(), ROAD_VEHICLE_KINDS.end(), k) != ROAD_VEHICLE_KINDS.end());
   }
+
+  // Route planner transport -> 3D vehicle mapping (City 50 km autopilot spawns matching bicycle/ebike instead of car)
+  assert(vehicleKindForTransport("bicycle", "car", false) == "bicycle");
+  assert(vehicleKindForTransport("ebike", "car", false) == "ebike");
+  assert(vehicleKindForTransport("motorcycle", "car", false) == "motorcycle");
+  assert(vehicleKindForTransport("motorcycle", "moped", false) == "moped");
+  assert(vehicleKindForTransport("bus", "car", false) == "bus");
+  assert(vehicleKindForTransport("tram", "car", false) == "tram");
+  assert(vehicleKindForTransport("foot", "car", true) == "pedestrian");
+  assert(vehicleKindForTransport("foot", "car", false) == "bicycle");
+  assert(vehicleKindForTransport("car", "bicycle", false) == "car");
+  assert(vehicleKindForTransport("car", "carTrailer", false) == "carTrailer");
 
   std::printf("game_vehicles_test: ok (%zu of %zu vehicles)\n", there, WANT.size());
   return 0;

@@ -88,6 +88,7 @@ void Game::standModel(const VehicleDef& d, VehicleModel& model, double x, double
   parkedVisual(v);
   model.update(visual, 0, time);
   if (PlayerBike* bike = dynamic_cast<PlayerBike*>(&model)) bike->setRider(false);
+  else if (PlayerBicycle* pb = dynamic_cast<PlayerBicycle*>(&model)) pb->setRider(false);
   if (d.trailer) {
     Trailer t(*d.trailer, *ground);
     t.coupleBehind(v);
@@ -127,6 +128,7 @@ void Game::buildShowroom() {
     PlayerTruck* truckModel = nullptr;
     if (d.model == "car") made = std::make_unique<PlayerCar>();
     else if (d.model == "motorcycle") made = std::make_unique<PlayerBike>(bikeVariant(kind));
+    else if (d.model == "bicycle") made = std::make_unique<PlayerBicycle>(kind == "ebike");
     else if (d.model == "truckLight") made = std::make_unique<PlayerTruck>(LIGHT_TRUCK);
     else if (d.model == "truck") {
       auto t = std::make_unique<PlayerTruck>();
@@ -150,12 +152,12 @@ void Game::buildShowroom() {
     const double z = at[1];
     standModel(d, m, x, z, facing, groundAt, towed.get(), truckModel);
     // (it can be got into: game/showdrive.ts)
-    const bool small = d.model == "car" || d.model == "motorcycle";
+    const bool small = d.model == "car" || d.model == "motorcycle" || d.model == "bicycle";
     std::vector<Object3D*> roots{m.root.get()};
     if (towed) roots.push_back(towed->group.get());
     if (truckModel && kind == "truck") roots.push_back(truckModel->trailer.get());
     showSpots.add(ShowSpot{.kind = kind, .x = x, .y = groundAt(x, z), .z = z, .yaw = facing, .outline = d.outline, .height = small ? 1.6 : 3.4, .roots = roots});
-    nameSign(tr(d.name, lang), x, groundAt(x, z) + (d.model == "car" || d.model == "motorcycle" ? 2.6 : 4.4), z);
+    nameSign(tr(d.name, lang), x, groundAt(x, z) + (small ? 2.6 : 4.4), z);
     showModels.push_back(std::move(made));
     if (towed) showTowed.push_back(towed);
     u += gap;

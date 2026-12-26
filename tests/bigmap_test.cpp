@@ -2189,6 +2189,36 @@ int main() {
     }
   }
 
+  // ---- Route minute timecodes ("0m", "1m", "2m", ..., "1h", "1h05") along focused City 50 km route ribbon
+  {
+    check(formatRouteTimecode(0) == "0m" && formatRouteTimecode(1) == "1m" && formatRouteTimecode(59) == "59m",
+          "formatRouteTimecode formats 0m..59m");
+    check(formatRouteTimecode(60) == "1h" && formatRouteTimecode(65) == "1h05" && formatRouteTimecode(150) == "2h30",
+          "formatRouteTimecode formats >= 60m cleanly as hours+minutes");
+    // 10-minute straight route spanning 800 screen px (80 px/min -> step = 1 min -> 0m, 1m, 2m, ...)
+    std::vector<double> wLine;
+    std::vector<float> sLineZoomIn;
+    std::vector<float> sLineZoomOut;
+    for (int i = 0; i <= 10; ++i) {
+      wLine.push_back(static_cast<double>(i) * 300.0);
+      wLine.push_back(0.0);
+      sLineZoomIn.push_back(40.0f + static_cast<float>(i) * 80.0f);
+      sLineZoomIn.push_back(200.0f);
+      sLineZoomOut.push_back(40.0f + static_cast<float>(i) * 14.0f);
+      sLineZoomOut.push_back(200.0f);
+    }
+    const std::vector<RouteTimecode> tcIn = extractRouteTimecodes(wLine, sLineZoomIn, 600.0, 18.0, 900.0, 400.0, false);
+    check(tcIn.size() >= 8 && tcIn.front().minute == 0 && tcIn.front().isStart && tcIn[1].minute == 1 && tcIn[2].minute == 2,
+          "extractRouteTimecodes emits per-minute markers (0m, 1m, 2m, ...) when zoomed in");
+    for (size_t i = 1; i < tcIn.size(); ++i) {
+      check(tcIn[i].minute > tcIn[i - 1].minute && std::hypot(tcIn[i].sx - tcIn[i - 1].sx, tcIn[i].sy - tcIn[i - 1].sy) >= 43.9,
+            "extractRouteTimecodes strictly increases and declutters adjacent timecodes");
+    }
+    const std::vector<RouteTimecode> tcOut = extractRouteTimecodes(wLine, sLineZoomOut, 600.0, 18.0, 900.0, 400.0, false);
+    check(tcOut.size() >= 2 && tcOut.size() < tcIn.size() && tcOut.front().minute == 0 && tcOut[1].minute >= 5,
+          "extractRouteTimecodes adapts interval smoothly when zoomed out");
+  }
+
   if (failures) {
     std::fprintf(stderr, "bigmap_test: %d failed\n", failures);
     return 1;

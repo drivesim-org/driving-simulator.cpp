@@ -147,6 +147,7 @@ BikeVariant bikeVariant(const std::string& kind) {
 /** Which model a vehicle is drawn with: its kind of model – for a motorcycle, the build of its class. */
 std::string modelKey(const VehicleDef& def) {
   if (!def.body.empty()) return "car:" + def.body;   // (2.6 lane cars: each real car its own model)
+  if (def.model == "bicycle") return def.kind == "ebike" ? "bicycle:ebike" : "bicycle";
   return def.model == "motorcycle" ? "motorcycle:" + bikeVariant(def.kind) : def.model;
 }
 
@@ -2394,6 +2395,10 @@ void Game::toMenu() {
     menuFocus.set(pre3d.spot.x, 0, pre3d.spot.z);
     mpos[0] = pre3d.spot.x;
     mpos[2] = pre3d.spot.z;
+    if (pre3d.prevVehicle && !pre3d.prevVehicle->empty() && settings.vehicle != *pre3d.prevVehicle) {
+      settings.vehicle = *pre3d.prevVehicle;
+      if (const VehicleDef* prevDef = VEHICLES.find(settings.vehicle)) def = prevDef;
+    }
   }
   state = "menu";
   // 3.1.3: Keep the main menu steady in landscape unless user opted into main-menu auto-rotation.
@@ -2523,6 +2528,8 @@ VehicleModel* Game::makeModel(const VehicleDef& def) {
   else if (mk == "motorcycle") {
     bikes.push_back(std::make_unique<PlayerBike>(bikeVariant(def.kind)));
     return bikes.back().get();
+  } else if (mk == "bicycle") {
+    made = std::make_unique<PlayerBicycle>(def.kind == "ebike");
   }
   // (the aeroplane's model is kept beside these: planeAdapter)
   else if (mk == "towerCrane" || mk == "mobileCrane" || mk == "loaderCrane") {

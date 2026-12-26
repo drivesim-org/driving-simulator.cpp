@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"Cakupan ZOB, EAM & THS: sepeda, e-bike, dan pejalan kaki kini melintasi ZOB, area parkir terbuka EAM, serta jalur di sekitar THS dengan lancar (dapat diatur di filter zona), sementara mobil tetap dibatasi ketat.",
 "news.3_3_1.cantPass":"Tombol «Tidak bisa lewat sini» 1 ketuk: tandai jalan buntu atau tertutup langsung dari peta atau navigator; tampil merah di peta GPU dan 2D serta langsung dikecualikan dari rute.",
 "news.3_3_1.signAndHide":"Rambu di peta & sembunyikan rute 50 km: penanda GPU tajam plus rambu serupa terdekat, bilah bawah ramping yang tidak menutupi tengah, dan tombol Sembunyikan/Tampilkan 1 ketuk tanpa kehilangan rencana.",
-"news.3_3_1.aboutEngine":"Halaman Tentang diperluas: kini menampilkan versi DriveSim dan Progressive Engine, ringkasan fitur mesin, dan tautan langsung ke repositori Progressive Engine."
+"news.3_3_1.aboutEngine":"Halaman Tentang diperluas: kini menampilkan versi DriveSim dan Progressive Engine, ringkasan fitur mesin, dan tautan langsung ke repositori Progressive Engine.",
+"vehBicycle":"Sepeda",
+"vehEbike":"Sepeda listrik",
+"stageBicycles":"Sepeda"
 }

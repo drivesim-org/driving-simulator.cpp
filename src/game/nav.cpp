@@ -155,6 +155,55 @@ void Navigator::setPath(const std::vector<Connector*>& path, Lane& fromLane) {
   setRouteLanes(std::move(lanes));
 }
 
+std::vector<int> sanitizeWaysFor3d(const RouteGraph& g, const std::vector<int>& rawWays) {
+  std::vector<int> valid;
+  valid.reserve(rawWays.size());
+  for (int w : rawWays) {
+    if (w < 0 || w >= g.n || g.len[static_cast<size_t>(w)] <= 0.0f) continue;
+    if (!valid.empty() && valid.back() == w) continue;
+    valid.push_back(w);
+  }
+  if (valid.size() <= 1) return valid;
+
+  auto isDirectNeighbor = [&](int a, int b) -> bool {
+    if (a < 0 || a >= g.n) return false;
+    const uint32_t begin = g.first[static_cast<size_t>(a)];
+    const uint32_t end = g.first[static_cast<size_t>(a + 1)];
+    for (uint32_t k = begin; k < end; ++k) {
+      if (static_cast<int>(g.to[k]) == b) return true;
+    }
+    return false;
+  };
+
+  std::vector<int> out;
+  out.reserve(valid.size());
+  out.push_back(valid.front());
+  for (size_t i = 1; i < valid.size(); ++i) {
+    const int target = valid[i];
+    const int prev = out.back();
+    if (target == prev) continue;
+    if (isDirectNeighbor(prev, target)) {
+      out.push_back(target);
+      continue;
+    }
+    // Bridge across skipped non-3D ways (e.g. OSM footpaths / virtual connectors) using real 3D ways.
+    std::optional<std::vector<int>> bridge = quickest(g, prev, target);
+    if (!bridge) {
+      if (auto priv = quickestTimedOpt(g, prev, target, RouteOptions{.allowPrivateAccess = true})) {
+        bridge = std::move(priv->ways);
+      }
+    }
+    if (bridge && !bridge->empty()) {
+      for (int bw : *bridge) {
+        if (bw < 0 || bw >= g.n || g.len[static_cast<size_t>(bw)] <= 0.0f) continue;
+        if (!out.empty() && out.back() == bw) continue;
+        out.push_back(bw);
+      }
+    }
+  }
+  return out;
+}
+
 void Navigator::setWays(const std::vector<int>& waysIn, Lane& fromLane, bool tourIn) {
   // (a copy first: the list handed in may be this one's own)
   std::vector<int> copy = waysIn;
@@ -174,8 +223,12 @@ void Navigator::setWays(const std::vector<int>& waysIn, Lane& fromLane, bool tou
 
 void Navigator::extend() {
   if (!ways || !route || !from || expanded >= ways->size()) return;
-  const std::vector<int>& w = *ways;
+  std::vector<int>& w = *ways;
   const Lane& last = !route->empty() ? *route->back()->to : *from;
+  const int lastWay = wayOf(last);
+  // Skip any consecutive duplicate ways equal to the current end of the route
+  while (expanded < w.size() && w[expanded] == lastWay) expanded++;
+  if (expanded >= w.size()) return;
   size_t n = 0;
   while (expanded + n < w.size() && n < 80) {
     if (lanesOf(graph, w[expanded + n]).empty()) break;
@@ -196,6 +249,39 @@ void Navigator::extend() {
     setRouteLanes(std::move(lanes));
     return;
   }
+  // Recovery: if the next way is loaded yet has no direct Connector* from `last`
+  // (e.g. saved tour stepped across a restricted turn or virtual link), bridge via `net`.
+  if (net && !lanesOf(graph, w[expanded]).empty()) {
+    const size_t maxProbe = std::min(w.size(), expanded + 12);
+    for (size_t k = expanded; k < maxProbe; ++k) {
+      const int target = w[k];
+      if (target == lastWay) {
+        expanded = k + 1;
+        extend();
+        return;
+      }
+      if (target < 0 || target >= net->n || net->len[static_cast<size_t>(target)] <= 0.0f) continue;
+      std::optional<std::vector<int>> bridge = quickest(*net, lastWay, target);
+      if (!bridge) {
+        if (auto priv = quickestTimedOpt(*net, lastWay, target, RouteOptions{.allowPrivateAccess = true})) {
+          bridge = std::move(priv->ways);
+        }
+      }
+      if (!bridge || bridge->empty()) continue;
+      if (const auto part = connectorsAlong(graph, *bridge, last); part && !part->empty()) {
+        w.erase(w.begin() + static_cast<std::ptrdiff_t>(expanded), w.begin() + static_cast<std::ptrdiff_t>(k + 1));
+        w.insert(w.begin() + static_cast<std::ptrdiff_t>(expanded), bridge->begin(), bridge->end());
+        std::vector<Lane*> lanes = *routeLanes;
+        for (Connector* c : *part) {
+          route->push_back(c);
+          lanes.push_back(c->to);
+        }
+        expanded += bridge->size();
+        setRouteLanes(std::move(lanes));
+        return;
+      }
+    }
+  }
 }
 
 void Navigator::rejoinWays(Lane& lane) {
@@ -205,12 +291,16 @@ void Navigator::rejoinWays(Lane& lane) {
   std::optional<std::vector<int>> next;
   if (tour) {
     double bestCost = JS_INF;
-    for (size_t j = std::min(w.size() - 1, static_cast<size_t>(idx + 1)), n = 0; j < w.size() && n < 10; j++, n++) {
+    for (size_t j = std::min(w.size() - 1, static_cast<size_t>(idx + 1)), n = 0; j < w.size() && n < 32; j++, n++) {
       if (w[j] == here) {
         next = std::vector<int>(w.begin() + static_cast<std::ptrdiff_t>(j + 1), w.end());
         break;
       }
-      const std::optional<std::vector<int>> lead = quickest(*net, here, w[j]);
+      if (w[j] < 0 || w[j] >= net->n || net->len[static_cast<size_t>(w[j])] <= 0.0f) continue;
+      std::optional<std::vector<int>> lead = quickest(*net, here, w[j]);
+      if (!lead) {
+        if (auto priv = quickestTimedOpt(*net, here, w[j], RouteOptions{.allowPrivateAccess = true})) lead = std::move(priv->ways);
+      }
       if (!lead) continue;
       double cost = static_cast<double>(n) * 150;
       for (int v : *lead) cost += static_cast<double>(net->len[static_cast<size_t>(v)]);

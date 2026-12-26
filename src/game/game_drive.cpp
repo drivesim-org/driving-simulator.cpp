@@ -299,7 +299,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   if (def->noMotorway && lesson && lesson->id == "motorway") def = &VEHICLES.at("car");
   // (the vehicles whose models are not in this build yet – the tram, the forklift: Game::makeModel – are driven as the car meanwhile)
   {
-    static const std::set<std::string> drawn = {"car", "truck", "truckLight", "truckHeavy", "semi", "bus", "minibus", "tractor", "motorcycle", "walker", "forklift", "tram"};
+    static const std::set<std::string> drawn = {"car", "truck", "truckLight", "truckHeavy", "semi", "bus", "minibus", "tractor", "motorcycle", "bicycle", "walker", "forklift", "tram"};
     if (!drawn.count(def->model) && def->model != "plane" && !def->crane) def = &VEHICLES.at("car");
   }
   // (2.6 lane cars, 2.7.0/3.0.0 Passat B5 GP default when detailed 3D models are active)
@@ -343,7 +343,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   crashInspectCamReady_ = false;
   wading->reset();
   // the sound of this kind of vehicle (its engine's revs – the tram and the aeroplane have their own)
-  audio->setVehicle(soundKindOf(def->kind), spec);
+  audio->setVehicle(def->model == "bicycle" ? SoundKind::OnFoot : soundKindOf(def->kind), spec);
   // (the aeroplane's model is kept beside the road vehicles': planeAdapter)
   if (def->model == "plane") planeAdapter();
   else ensureModel(*def);
@@ -428,7 +428,7 @@ void Game::begin(const std::string& modeAsked, int spawnIdx, bool skipIntro, con
   // the basics lesson starts with a cold car; everything else is ready to go
   const bool cold = lesson && lesson->kind == "basics";
   // (on a motorcycle there is no belt: the helmet is on)
-  c.seatbelt = !cold || def->model == "motorcycle";
+  c.seatbelt = !cold || def->model == "motorcycle" || def->model == "bicycle";
   vehicle->resetDrivetrain(!cold);
   rules->reset();
   hud->clearNotices();
@@ -1519,7 +1519,7 @@ void Game::applyPlayerTuning() {
   v->odometer = odo;
   v->resetDrivetrain(running);
   vehicle = std::move(v);
-  audio->setVehicle(soundKindOf(def->kind), tuned);
+  audio->setVehicle(def->model == "bicycle" ? SoundKind::OnFoot : soundKindOf(def->kind), tuned);
   input->setSteering(tuned.wheelbase, tuned.maxWheelAngle, SteerSpec(tuned));
   if (PlayerCar* pc = playerCar()) {
     if (!tuningKit) tuningKit = std::make_unique<TuningKitRig>();
@@ -2160,7 +2160,7 @@ void Game::stepDrive(double dt) {
     damageWorldAdded = true;
   }
   VehicleModel& curModel = this->model();
-  if (damageAttachedTo != &curModel && !aircraft && !tram && def->model != "motorcycle" && def->kind != "pedestrian") {
+  if (damageAttachedTo != &curModel && !aircraft && !tram && def->model != "motorcycle" && def->model != "bicycle" && def->kind != "pedestrian") {
     const bool wasAttached = damageAttachedTo != nullptr;
     damageAttachedTo = &curModel;
     damageRig->attachTo(&curModel, v.spec.length.value_or(4.65), v.spec.width.value_or(1.76), def->model == "car" ? 1.46 : 2.6);
@@ -2177,7 +2177,7 @@ void Game::stepDrive(double dt) {
   const std::string dmgMode = effectiveDamageMode();
   const bool wearActive = (dmgMode != "off");
   const bool jbeamActive = (dmgMode == "realistic") && devTog.simJBeam;
-  const bool applyHealth = wearActive && !aircraft && !tram && def->kind != "pedestrian" && !settings.arcadeDrive;
+  const bool applyHealth = wearActive && !aircraft && !tram && def->model != "bicycle" && def->kind != "pedestrian" && !settings.arcadeDrive;
   healthModCache = vehicleHealth.modifiers();
   v.healthMod = applyHealth ? &healthModCache : nullptr;
   // A hit that the scenery collider does not know of (another vehicle, a tram): where the body was touched – the

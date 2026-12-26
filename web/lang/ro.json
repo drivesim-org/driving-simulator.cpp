@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"Acoperire ZOB, EAM și THS: bicicletele, e-bike-urile și pietonii trec acum curat prin ZOB, parcarea deschisă EAM și aleile din jurul THS (configurabil în filtre), în timp ce mașinile rămân strict restricționate.",
 "news.3_3_1.cantPass":"Buton «Nu se poate trece aici» dintr-o atingere: marchează segmentele blocate pe hartă sau în navigator; apar cu roșu pe harta GPU și 2D și sunt excluse imediat din rute.",
 "news.3_3_1.signAndHide":"Indicatoare pe hartă și ascundere rute 50 km: marcaj GPU clar plus indicatoare identice din apropiere, bară compactă care nu acoperă centrul și comutator Ascunde/Afișează fără pierderea lotului generat.",
-"news.3_3_1.aboutEngine":"Pagină Despre extinsă: afișează versiunile DriveSim și Progressive Engine, prezentarea motorului și link direct către depozitul Progressive Engine."
+"news.3_3_1.aboutEngine":"Pagină Despre extinsă: afișează versiunile DriveSim și Progressive Engine, prezentarea motorului și link direct către depozitul Progressive Engine.",
+"vehBicycle":"Bicicletă",
+"vehEbike":"Bicicletă electrică",
+"stageBicycles":"Biciclete"
 }

@@ -188,6 +188,33 @@ int main() {
     assert(lessonTitle("exam", "de") == "Prüfungsfahrt");
   }
 
+  // ---- sanitizeWaysFor3d + Navigator::setWays deduplication & non-looping progression on saved routes
+  {
+    const RouteGraph g = routeGraphOf(graph);
+    Lane& w0Lane = towards(town, 0, 1, 1, 1);
+    Lane& w1Lane = towards(town, 1, 1, 2, 1);
+    Lane& w2Lane = towards(town, 2, 1, 2, 2);
+    const int w0 = wayOf(w0Lane);
+    const int w1 = wayOf(w1Lane);
+    const int w2 = wayOf(w2Lane);
+    // Input with duplicate start way, synthetic out-of-range footpath way, and skipped gap
+    const std::vector<int> dirty = {w0, w0, g.n + 42, w2, w2};
+    const std::vector<int> clean = sanitizeWaysFor3d(g, dirty);
+    assert(clean.size() >= 3);
+    assert(clean.front() == w0 && clean.back() == w2);
+    for (size_t i = 0; i < clean.size(); ++i) {
+      assert(clean[i] >= 0 && clean[i] < g.n && g.len[static_cast<size_t>(clean[i])] > 0.0f);
+      if (i > 0) assert(clean[i] != clean[i - 1]);
+    }
+    // Navigator::setWays must skip a duplicated leading `from` way instead of leaving `route` empty
+    Navigator nav(graph);
+    nav.net = &g;
+    nav.setWays({w0, w1, w2}, w0Lane, true);
+    assert(nav.route && nav.route->size() == 2);
+    assert((*nav.route)[0]->from == &w0Lane && (*nav.route)[0]->to == &w1Lane);
+    assert((*nav.route)[1]->from == &w1Lane && (*nav.route)[1]->to == &w2Lane);
+  }
+
   std::printf("nav_test: ok\n");
   return 0;
 }

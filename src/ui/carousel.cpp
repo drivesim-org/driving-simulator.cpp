@@ -27,7 +27,7 @@ const std::map<VehicleKind, std::string>& icons() {
   static const auto* m = new std::map<VehicleKind, std::string>{
       {"car", "🚗"},          {"carTrailer", "🚙"}, {"moped", "🛵"},     {"motorcycle125", "🏍️"}, {"motorcycle35", "🏍️"}, {"motorcycle", "🏍️"},
       {"lightTruck", "🚚"},   {"lightTruckTrailer", "🚚"}, {"truckSolo", "🚛"}, {"truck", "🚛"},   {"semi", "🚛"},          {"minibus", "🚐"},
-      {"minibusTrailer", "🚐"}, {"bus", "🚌"},       {"busTrailer", "🚌"}, {"tractorSlow", "🚜"},  {"tractor", "🚜"},       {"tram", "🚊"},
+      {"minibusTrailer", "🚐"}, {"bus", "🚌"},       {"busTrailer", "🚌"}, {"tractorSlow", "🚜"},  {"tractor", "🚜"},       {"bicycle", "🚲"}, {"ebike", "🚲"}, {"tram", "🚊"},
       {"plane", "🛩️"},        {"mobileCrane", "🏗️"}, {"loaderCrane", "🏗️"}, {"towerCrane", "🏗️"}, {"forklift", "🏭"},     {"pedestrian", "🚶"},
   };
   return *m;

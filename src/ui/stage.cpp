@@ -71,6 +71,7 @@ size_t spaceBefore(const std::string& s, size_t end) {
 std::string groupOf(const VehicleKind& kind, const std::string& model) {
   if (model == "car") return "car";
   if (model == "motorcycle") return "moto";
+  if (model == "bicycle") return "bike";
   if (model == "truck" || model == "truckLight" || model == "truckHeavy" || model == "semi") return "truck";
   if (model == "bus" || model == "minibus") return "bus";
   if (model == "tractor") return "tractor";
@@ -372,7 +373,7 @@ namespace {
 /** How tall the models are (m). */
 double heightOf(const std::string& model) {
   static const std::map<std::string, double>* h =
-      new std::map<std::string, double>{{"car", 1.5},        {"motorcycle", 1.4}, {"walker", 1.8},      {"plane", 2.6},      {"tractor", 3},
+      new std::map<std::string, double>{{"car", 1.5},        {"motorcycle", 1.4}, {"bicycle", 1.55},    {"walker", 1.8},      {"plane", 2.6},      {"tractor", 3},
                                         {"minibus", 2.8},    {"bus", 3.2},        {"truckLight", 3.4},  {"truck", 3.8},      {"tram", 3.6},
                                         {"mobileCrane", 4.2}, {"loaderCrane", 3.6}, {"towerCrane", 38.0}, {"forklift", 2.4}};
   const auto it = h->find(model);
@@ -439,6 +440,7 @@ const std::map<std::string, std::string>& ICONS() {
       // the kinds of vehicle
       {"car", R"(<path d="M4.5 16.5H3v-3.4c0-.7.5-1.3 1.2-1.5L7 11l2.3-3.3c.3-.4.8-.7 1.3-.7h4.8c.5 0 .9.2 1.2.6L19.3 11l1.6.5c.7.2 1.1.8 1.1 1.5v3.5h-1.5M8.5 16.5h6.5M7 11h12.3M12.8 7v4"/><circle cx="6.5" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/>)"},
       {"moto", R"(<circle cx="5.5" cy="16" r="3.2"/><circle cx="18.5" cy="16" r="3.2"/><path d="M5.5 16l3.3-5h6.4l-2.7 5H9.2M8.8 11L7.5 9.3H5M15.2 11l1.6-4.5H19M16.8 6.5l1.7 9.5"/>)"},
+      {"bike", R"(<circle cx="5.5" cy="16.5" r="3.2"/><circle cx="18.5" cy="16.5" r="3.2"/><path d="M5.5 16.5l4.8-6.5h4.9l3.3 6.5M10.3 10L9 7.5H7.2M10.3 10l2.2 6.5H5.5M15.2 10l1.1-3h2.2"/>)"},
       {"truck", R"(<path d="M3.5 16.5H2.5v-10h11v10M13.5 9h4.4l3.6 3.9v3.6h-1.5M8 16.5h7.5M15.5 9v4h6"/><circle cx="5.8" cy="16.5" r="2"/><circle cx="17.8" cy="16.5" r="2"/>)"},
       {"bus", R"(<path d="M4.8 17H3.5a1 1 0 0 1-1-1V6.5A1.5 1.5 0 0 1 4 5h16a1.5 1.5 0 0 1 1.5 1.5V16a1 1 0 0 1-1 1h-1.3M9.2 17h5.6M2.5 11.5h19M7.5 5v6.5M12.5 5v6.5M17.5 5v12"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>)"},
       {"tractor", R"(<circle cx="7" cy="15.5" r="4.5"/><circle cx="7" cy="15.5" r="1.3"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M4 10.5V4.5h6.5l1.2 6M11.7 10.5H19l1.5 2.6V15M11.5 17.5H16M17.5 10.5V7"/>)"},
@@ -538,14 +540,14 @@ std::string at(const std::map<std::string, std::string>& m, const std::string& k
 
 /** The picture of a kind of vehicle in the strip. */
 const std::map<std::string, std::string>& GROUP_ICON() {
-  static const auto* m = new std::map<std::string, std::string>{{"car", "car"},   {"moto", "moto"},   {"truck", "truck"}, {"bus", "bus"},     {"tractor", "tractor"},
-                                                                {"tram", "tram"}, {"plane", "plane"}, {"foot", "foot"},   {"crane", "crane"}, {"forklift", "forklift"}};
+  static const auto* m = new std::map<std::string, std::string>{{"car", "car"},   {"moto", "moto"},   {"bike", "bike"},  {"truck", "truck"}, {"bus", "bus"},     {"tractor", "tractor"},
+                                                                {"tram", "tram"}, {"plane", "plane"}, {"foot", "foot"},  {"crane", "crane"}, {"forklift", "forklift"}};
   return *m;
 }
 /** The name of a kind with several vehicles (a kind with one is named by its vehicle). */
 const std::map<std::string, std::string>& GROUP_NAME() {
-  static const auto* m = new std::map<std::string, std::string>{{"car", "stageCars"},   {"moto", "stageMotorcycles"},  {"truck", "stageTrucks"},
-                                                                {"bus", "stageBuses"}, {"tractor", "stageTractors"}, {"crane", "stageCranes"}};
+  static const auto* m = new std::map<std::string, std::string>{{"car", "stageCars"},   {"moto", "stageMotorcycles"}, {"bike", "stageBicycles"},  {"truck", "stageTrucks"},
+                                                                {"bus", "stageBuses"}, {"tractor", "stageTractors"},   {"crane", "stageCranes"}};
   return *m;
 }
 /** The picture of a lesson: the sign it is about, or what is done in it. */

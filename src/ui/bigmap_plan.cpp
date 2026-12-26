@@ -183,6 +183,109 @@ int tiltToDegrees(double tilt01) {
 
 }  // namespace
 
+std::string formatRouteTimecode(int minute) {
+  const int m = std::max(0, minute);
+  if (m < 60) return std::to_string(m) + "m";
+  const int h = m / 60;
+  const int rem = m % 60;
+  if (rem == 0) return std::to_string(h) + "h";
+  return std::to_string(h) + "h" + (rem < 10 ? "0" : "") + std::to_string(rem);
+}
+
+std::vector<RouteTimecode> extractRouteTimecodes(const std::vector<double>& worldLine,
+                                                 const std::vector<float>& screenLine,
+                                                 double estSeconds, double fallbackSpeedKmh,
+                                                 double W, double H, bool offsetStart) {
+  std::vector<RouteTimecode> out;
+  const size_t nPts = std::min(worldLine.size(), screenLine.size()) / 2;
+  if (nPts < 2) return out;
+
+  std::vector<double> cumW(nPts, 0.0);
+  double totalScreenPx = 0.0;
+  for (size_t i = 1; i < nPts; ++i) {
+    const double wx0 = worldLine[(i - 1) * 2], wz0 = worldLine[(i - 1) * 2 + 1];
+    const double wx1 = worldLine[i * 2], wz1 = worldLine[i * 2 + 1];
+    const double sx0 = screenLine[(i - 1) * 2], sy0 = screenLine[(i - 1) * 2 + 1];
+    const double sx1 = screenLine[i * 2], sy1 = screenLine[i * 2 + 1];
+    double dw = 0.0;
+    if (std::isfinite(wx0) && std::isfinite(wz0) && std::isfinite(wx1) && std::isfinite(wz1)) {
+      dw = std::hypot(wx1 - wx0, wz1 - wz0);
+    }
+    cumW[i] = cumW[i - 1] + dw;
+    if (std::isfinite(sx0) && std::isfinite(sy0) && std::isfinite(sx1) && std::isfinite(sy1)) {
+      totalScreenPx += std::hypot(sx1 - sx0, sy1 - sy0);
+    }
+  }
+
+  const double totalWorldM = cumW.back();
+  if (totalWorldM < 25.0 || totalScreenPx < 24.0) return out;
+
+  const double speedMs = std::max(3.0, fallbackSpeedKmh) / 3.6;
+  const double totalSec = (estSeconds > 1.0 && std::isfinite(estSeconds)) ? estSeconds : (totalWorldM / speedMs);
+  const double totalMin = totalSec / 60.0;
+  if (totalMin < 0.5) return out;
+
+  const double pxPerMin = totalScreenPx / std::max(0.5, totalMin);
+  static constexpr int kSteps[] = {1, 2, 5, 10, 15, 30, 60};
+  int stepMin = 60;
+  for (int cand : kSteps) {
+    if (static_cast<double>(cand) * pxPerMin >= 54.0) {
+      stepMin = cand;
+      break;
+    }
+  }
+
+  auto sampleAtWorldDist = [&](double targetW, double& sxOut, double& syOut) -> bool {
+    const double clamped = std::clamp(targetW, 0.0, totalWorldM);
+    auto it = std::lower_bound(cumW.begin(), cumW.end(), clamped);
+    size_t idx = static_cast<size_t>(it - cumW.begin());
+    if (idx == 0) {
+      sxOut = screenLine[0];
+      syOut = screenLine[1];
+      return std::isfinite(sxOut) && std::isfinite(syOut);
+    }
+    if (idx >= nPts) idx = nPts - 1;
+    const double d0 = cumW[idx - 1], d1 = cumW[idx];
+    const double t = (d1 > d0 + 1e-6) ? std::clamp((clamped - d0) / (d1 - d0), 0.0, 1.0) : 0.0;
+    const double x0 = screenLine[(idx - 1) * 2], y0 = screenLine[(idx - 1) * 2 + 1];
+    const double x1 = screenLine[idx * 2], y1 = screenLine[idx * 2 + 1];
+    if (!std::isfinite(x0) || !std::isfinite(y0) || !std::isfinite(x1) || !std::isfinite(y1)) return false;
+    sxOut = x0 + (x1 - x0) * t;
+    syOut = y0 + (y1 - y0) * t;
+    return true;
+  };
+
+  auto tryEmit = [&](double targetW, int minute, bool isStart, bool isEnd) {
+    if (out.size() >= 90) return;
+    double sx = 0.0, sy = 0.0;
+    if (!sampleAtWorldDist(targetW, sx, sy)) return;
+    if (sx < -24.0 || sx > W + 24.0 || sy < -16.0 || sy > H + 16.0) return;
+    const double minSep = isStart ? 0.0 : 44.0;
+    for (const RouteTimecode& prev : out) {
+      if (std::hypot(sx - prev.sx, sy - prev.sy) < minSep) return;
+    }
+    out.push_back(RouteTimecode{sx, sy, minute, isStart, isEnd});
+  };
+
+  // Emit 0m start marker (nudged slightly forward along the ribbon on round trips so it clears the green S depot dot).
+  const double startOffsetW = (offsetStart && totalScreenPx >= 60.0)
+                                  ? std::min(totalWorldM * 0.08, (20.0 / std::max(1.0, totalScreenPx)) * totalWorldM)
+                                  : 0.0;
+  tryEmit(startOffsetW, 0, true, false);
+
+  const int maxMin = static_cast<int>(std::floor(totalMin));
+  for (int m = stepMin; m <= maxMin; m += stepMin) {
+    const double targetW = (static_cast<double>(m) / totalMin) * totalWorldM;
+    tryEmit(targetW, m, false, m == maxMin);
+  }
+  const int endMin = static_cast<int>(std::lround(totalMin));
+  if (endMin > 0 && (out.empty() || out.back().minute != endMin)) {
+    const double endW = offsetStart ? totalWorldM * 0.985 : totalWorldM;
+    tryEmit(endW, endMin, false, true);
+  }
+  return out;
+}
+
 void BigMap::ensureZoneInit() {
   if (zoneInit) return;
   zoneInit = true;
@@ -7679,6 +7782,41 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
             g.lineTo(mx - ux * 3.8 - nx * 3.8, my - uy * 3.8 - ny * 3.8);
             g.stroke();
             emitted++;
+          }
+          // Periodic elapsed-minute timecode pills ("0m", "1m", "2m", ...) along the focused City 50 km route ribbon
+          const DayPlan& dp = previewPlan->days[di];
+          const double fbKmh = previewPlan->transport == "ebike" ? std::clamp(plannerCfg.ebikeSpeedKmh, 15.0, 45.0)
+                             : previewPlan->transport == "bicycle" ? 18.0
+                             : previewPlan->transport == "foot" ? 5.0
+                             : previewPlan->transport == "bus" ? 30.0
+                             : previewPlan->transport == "tram" ? 24.0 : 45.0;
+          const std::vector<RouteTimecode> tcs = extractRouteTimecodes(dp.line, spts, dp.estSeconds, fbKmh, W, H, previewPlan->roundTrip);
+          if (!tcs.empty()) {
+            g.save();
+            g.font("800 10px system-ui, sans-serif");
+            g.textAlign("center");
+            g.textBaseline("middle");
+            g.globalAlpha(0.96);
+            for (const RouteTimecode& tc : tcs) {
+              const std::string lbl = formatRouteTimecode(tc.minute);
+              const double pillH = 16.0;
+              const double pillR = pillH * 0.5;
+              const double pillW = std::max(24.0, static_cast<double>(lbl.size()) * 6.4 + 12.0);
+              const double xL = tc.sx - pillW * 0.5 + pillR;
+              const double xR = tc.sx + pillW * 0.5 - pillR;
+              g.beginPath();
+              g.arc(xL, tc.sy, pillR, M_PI * 0.5, M_PI * 1.5);
+              g.arc(xR, tc.sy, pillR, -M_PI * 0.5, M_PI * 0.5);
+              g.closePath();
+              g.fillStyle(tc.isStart ? "rgba(12, 42, 28, 0.94)" : "rgba(10, 18, 30, 0.92)");
+              g.fill();
+              g.strokeStyle(tc.isStart ? "#2ee66b" : col);
+              g.lineWidth(1.8);
+              g.stroke();
+              g.fillStyle(tc.isStart ? "#8cffba" : "#ffffff");
+              g.fillText(lbl, tc.sx, tc.sy + 0.5);
+            }
+            g.restore();
           }
         }
       }

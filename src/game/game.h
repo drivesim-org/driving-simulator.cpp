@@ -61,6 +61,7 @@
 #include "game/vehicles.h"
 #include "platform/dom.h"
 #include "render/bike.h"
+#include "render/cyclist.h"
 #include "render/car.h"
 #include "render/fleet.h"
 #include "render/navscreen.h"
@@ -701,6 +702,7 @@ class Game {
   struct Pre3dTrackReturn {
     SpawnJson spot;
     std::string fromState;
+    std::optional<VehicleKind> prevVehicle;
     bool valid = false;
   } pre3dTrackReturn_;
   /** 3.1.3: Non-blocking floating 3D tree-height & transparency adjuster opened by tapping any 3D tree. */

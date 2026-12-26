@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"ZOB、EAM 与 THS 路线覆盖：自行车、电助力车与行人现可顺畅通过 ZOB、EAM 开放停车场及 THS 周边服务道与步行道（可在区域筛选中配置），汽车仍严格遵守禁行。",
 "news.3_3_1.cantPass":"一键「此处无法通行」：点击地图道路或导航栏按钮即可一键屏蔽不可通行路段，在 GPU 与 2D 地图上均以红色高亮，并立即从导航和 50 公里路线中排除。",
 "news.3_3_1.signAndHide":"地图交通标志与临时隐藏 50 公里路线：标志在 GPU 地图上显示醒目目标光环与附近同类标志，底部紧凑信息条不再遮挡中心并自动隐藏 50 公里路线；新增一键隐藏/显示按钮且不丢失已生成路线。",
-"news.3_3_1.aboutEngine":"扩展「关于」页面：现已展示 DriveSim 与 Progressive Engine 版本、引擎架构亮点及 Progressive Engine 仓库直达链接。"
+"news.3_3_1.aboutEngine":"扩展「关于」页面：现已展示 DriveSim 与 Progressive Engine 版本、引擎架构亮点及 Progressive Engine 仓库直达链接。",
+"vehBicycle":"自行车",
+"vehEbike":"电动自行车",
+"stageBicycles":"自行车"
 }

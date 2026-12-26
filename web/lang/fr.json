@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"Couverture ZOB, EAM et THS : vélos, VAE et piétons traversent désormais le ZOB, la zone ouverte EAM et les accès autour de la THS (réglable dans les filtres de zone), tandis que les voitures restent strictement restreintes.",
 "news.3_3_1.cantPass":"Bouton « Passage impossible ici » en 1 touche : touchez une route sur la carte ou dans le navigateur pour bloquer un tronçon impraticable ; il s'affiche en rouge sur carte GPU et 2D et est immédiatement exclu du calcul.",
 "news.3_3_1.signAndHide":"Panneaux sur carte et masquage des trajets 50 km : marqueur GPU bien visible avec panneaux identiques proches, bandeau compact sans gêner le centre, masquage automatique des lignes 50 km et nouveau bouton Masquer/Afficher en 1 touche.",
-"news.3_3_1.aboutEngine":"Page À propos enrichie : affiche désormais les versions de DriveSim et Progressive Engine, les technologies du moteur et un lien direct vers le dépôt Progressive Engine."
+"news.3_3_1.aboutEngine":"Page À propos enrichie : affiche désormais les versions de DriveSim et Progressive Engine, les technologies du moteur et un lien direct vers le dépôt Progressive Engine.",
+"vehBicycle":"Vélo",
+"vehEbike":"Vélo électrique",
+"stageBicycles":"Vélos"
 }

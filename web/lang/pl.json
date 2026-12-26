@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"Pokrycie ZOB, EAM i THS: rowery, e-bike'i i piesi przejeżdżają teraz swobodnie przez ZOB, otwarty parking EAM i ścieżki wokół THS (konfigurowalne w filtrach strefy), a samochody pozostają ściśle ograniczone.",
 "news.3_3_1.cantPass":"Przycisk «Tędy nie przejedziesz» 1 kliknięciem: oznacz nieprzejezdny odcinek na mapie lub w nawigatorze; zablokowane drogi są widoczne na czerwono na mapie GPU i 2D oraz od razu pomijane.",
 "news.3_3_1.signAndHide":"Znaki na mapie i ukrywanie tras 50 km: wyraźny znacznik GPU z podobnymi znakami w pobliżu, kompaktowy pasek niezasłaniający środka oraz szybki przycisk Ukryj/Pokaż bez utraty wygenerowanych tras.",
-"news.3_3_1.aboutEngine":"Rozbudowana sekcja O programie: wyświetla wersje DriveSim i Progressive Engine, opis możliwości silnika oraz bezpośredni link do repozytorium Progressive Engine."
+"news.3_3_1.aboutEngine":"Rozbudowana sekcja O programie: wyświetla wersje DriveSim i Progressive Engine, opis możliwości silnika oraz bezpośredni link do repozytorium Progressive Engine.",
+"vehBicycle":"Rower",
+"vehEbike":"Rower elektryczny",
+"stageBicycles":"Rowery"
 }

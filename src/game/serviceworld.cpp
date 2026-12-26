@@ -37,7 +37,7 @@ namespace {
 const std::array<double, 3>& fillerOf(const std::string& kind) {
   static const auto* f = new std::map<std::string, std::array<double, 3>>{
       {"car", {0.88, 0.86, 1.02}},    {"truck", {1.24, 0.95, -0.4}},  {"truckLight", {1.18, 0.9, -0.3}},    {"bus", {1.28, 0.8, -2.5}},
-      {"minibus", {1.1, 0.75, 1.4}}, {"tractor", {0.95, 1.55, 0.3}}, {"motorcycle", {0.16, 1.02, -0.32}},
+      {"minibus", {1.1, 0.75, 1.4}}, {"tractor", {0.95, 1.55, 0.3}}, {"motorcycle", {0.16, 1.02, -0.32}}, {"bicycle", {0.0, 0.65, 0.0}},
   };
   auto it = f->find(kind);
   return it != f->end() ? it->second : f->at("car");

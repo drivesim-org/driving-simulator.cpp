@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"Cobertura ZOB, EAM y THS: bicis, e-bikes y peatones ahora cruzan ZOB, el aparcamiento abierto EAM y los accesos junto a THS (configurable en filtros de zona), mientras los coches siguen estrictamente restringidos.",
 "news.3_3_1.cantPass":"Botón «No se puede pasar aquí» en 1 toque: marca cualquier tramo intransitable desde el mapa o el navegador; aparece en rojo en mapa GPU y 2D y queda excluido al instante de rutas y planes de 50 km.",
 "news.3_3_1.signAndHide":"Señales en el mapa y ocultar rutas 50 km: marcador GPU claro junto a señales iguales cercanas, barra inferior compacta sin tapar el centro y botón rápido Ocultar/Mostrar para esconder rutas 50 km sin perderlas.",
-"news.3_3_1.aboutEngine":"Acerca de ampliado: ahora muestra las versiones de DriveSim y Progressive Engine, resumen de tecnología y enlace directo al repositorio de Progressive Engine."
+"news.3_3_1.aboutEngine":"Acerca de ampliado: ahora muestra las versiones de DriveSim y Progressive Engine, resumen de tecnología y enlace directo al repositorio de Progressive Engine.",
+"vehBicycle":"Bicicleta",
+"vehEbike":"Bicicleta eléctrica",
+"stageBicycles":"Bicicletas"
 }

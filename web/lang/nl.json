@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"Dekking ZOB, EAM & THS: fietsen, e-bikes en voetgangers rijden nu vlot door ZOB, het open EAM-terrein en paden rond THS (instelbaar in zonefilters), terwijl auto's strikt beperkt blijven.",
 "news.3_3_1.cantPass":"1-tikknop «Hier geen doorgang»: markeer onbegaanbare wegen direct op de kaart of in de navigator; geblokkeerde stukken verschijnen rood op GPU- en 2D-kaarten en worden meteen uitgesloten.",
 "news.3_3_1.signAndHide":"Borden op de kaart & 50-km-routes verbergen: duidelijke GPU-doelmarkering met gelijke borden in de buurt, compacte balk onderaan zonder het midden te bedekken en 1-tikknop Verbergen/Tonen zonder verlies van de berekende routes.",
-"news.3_3_1.aboutEngine":"Uitgebreide Over-pagina: toont nu de versies van DriveSim en Progressive Engine, technische hoogtepunten en een directe link naar de Progressive Engine-repository."
+"news.3_3_1.aboutEngine":"Uitgebreide Over-pagina: toont nu de versies van DriveSim en Progressive Engine, technische hoogtepunten en een directe link naar de Progressive Engine-repository.",
+"vehBicycle":"Fiets",
+"vehEbike":"Elektrische fiets",
+"stageBicycles":"Fietsen"
 }

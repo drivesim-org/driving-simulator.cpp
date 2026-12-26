@@ -40,6 +40,13 @@ struct NavHint {
  */
 std::optional<std::vector<Connector*>> connectorsAlong(const LaneGraph& graph, const std::vector<int>& ways, const Lane& from);
 
+/**
+ * Sanitizes a planned way sequence (which may include synthetic OSM footpath / virtual bridge ways
+ * or consecutive duplicates from multi-day route planning) onto the real 3D base `RouteGraph`,
+ * bridging any skipped non-3D segments via shortest valid 3D paths.
+ */
+std::vector<int> sanitizeWaysFor3d(const RouteGraph& g, const std::vector<int>& rawWays);
+
 class Navigator {
  public:
   /** the paths through the junctions still to take – null: no way is known (yet) */

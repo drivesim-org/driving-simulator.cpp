@@ -3984,5 +3984,8 @@
 "news.3_3_1.zobEamThs":"ZOB・EAM・THS のルート網羅：自転車・電動アシスト自転車・歩行者が ZOB、開放された EAM 駐車場、THS 周辺のサービス路・歩道を通行できるようになりました（ゾーンフィルターで設定可能、自動車は引き続き制限）。",
 "news.3_3_1.cantPass":"ワンタップ「ここは通行不可」：地図上の道路やライブナビのボタンから通行不可区間を即座にマークでき、GPU・2D 地図に赤く表示されてルートと 50 km 計画から除外されます。",
 "news.3_3_1.signAndHide":"地図上の標識表示と 50 km ルート一時非表示：GPU 地図に鮮明な目標マーカーと周辺の同一標識を描画し、中央を塞がないスリムバーで 50 km 線を自動非表示；生成済みルートを保持したままワンタップで非表示／表示を切り替えられます。",
-"news.3_3_1.aboutEngine":"「このアプリについて」を拡張：DriveSim と Progressive Engine のバージョン、エンジン技術概要、Progressive Engine リポジトリへの直接リンクを追加しました。"
+"news.3_3_1.aboutEngine":"「このアプリについて」を拡張：DriveSim と Progressive Engine のバージョン、エンジン技術概要、Progressive Engine リポジトリへの直接リンクを追加しました。",
+"vehBicycle":"自転車",
+"vehEbike":"電動自転車",
+"stageBicycles":"自転車"
 }
