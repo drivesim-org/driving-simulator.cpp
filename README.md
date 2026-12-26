@@ -74,14 +74,14 @@ One native C++ codebase powers the **browser (WebAssembly / WebGL 2)**, **Deskto
 
 DriveSim splits reusable engine foundations into the [`external/progressive-engine`](https://github.com/progressiveengine-org/progressive-engine) submodule and keeps game simulation, world generation, UI, and assets in this repository:
 
-- `external/progressive-engine/` — standalone C++26 3D engine (renderer, math/scene graph, platform/DOM/audio/sensors/geolocation abstractions, i18n runtime).
+- `external/progressive-engine/` — standalone, host-neutral C++26 3D engine (Progressive Engine 0.4.0: renderer/GI, Sierra Water, JBeam/6-DOF/destructibles/articulated physics, geo/GPX, reality, spatial streaming, net/multiplayer/sync, SDL3/Android/Web platform hosts, input, audio, worldedit, i18n runtime).
 - `src/world/` & `src/worldgen/` — OSM/DEM road graph, lane topology, regional tile streaming, procedural buildings, landmarks, and terrain.
 - `src/sim/` — vehicle physics, JBeam deformation, traffic AI, traffic lights, pedestrians, transit timetables, and autopilot.
 - `src/render/` — materials, lighting, shadows, Sierra Water, mirrors, cockpits, vehicles, and streetscape rendering.
 - `src/ui/` — HTML/CSS UI driven from C++ via a thin DOM bridge, full-screen map, 2.5D live GPS navigator, planner, editors, and HUD.
 - `src/game/` — game loop, modes, driving school, route planner, live GPS/IMU tracker, GPX, and release metadata.
 - `src/net/` & `src/reality/` — online multiplayer/sync, live NVV transit feeds, and aerial orthophoto layers.
-- `web/` — HTML entry point, stylesheets, icons, and 28 language dictionaries (`web/lang/*.json`, 3,745 keys each).
+- `web/` — HTML entry point, stylesheets, icons, and 28 language dictionaries (`web/lang/*.json`, 3,963 keys each).
 - `tests/` — native unit, UI, routing, GPS/GPX, i18n, physics, and headless real-map visual regression suites.
 
 ---

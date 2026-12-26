@@ -33,7 +33,7 @@
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="3D view"></canvas>
-    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.0.9</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">Starting engine loader…</span><progress id="boot-bar" value="0.03" max="1"></progress><span id="boot-meta" class="boot-meta">Stage 1/2 · Preparing runtime</span><div id="boot-diag" class="boot-diag" hidden><pre id="boot-diag-text"></pre><div class="boot-diag-actions"><button type="button" id="boot-reload" class="btn ghost">Reload page</button><button type="button" id="boot-copy" class="btn ghost">Copy boot report</button></div></div></div></div></div>
+    <div id="ui"><div id="boot" class="ls-boot"><div class="boot-panel"><span class="boot-eyebrow">FAHRSCHULE · DRIVING SCHOOL ENGINE 3.3.0</span><b>DriveSim <span>Your Streets</span></b><span id="boot-text">Starting engine loader…</span><progress id="boot-bar" value="0.03" max="1"></progress><span id="boot-meta" class="boot-meta">Stage 1/2 · Preparing runtime</span><div id="boot-diag" class="boot-diag" hidden><pre id="boot-diag-text"></pre><div class="boot-diag-actions"><button type="button" id="boot-reload" class="btn ghost">Reload page</button><button type="button" id="boot-copy" class="btn ghost">Copy boot report</button></div></div></div></div></div>
     <noscript>This simulator needs JavaScript, WebAssembly and WebGL 2.</noscript>
     <script>
       // Stage-1 boot loader: handles COI/COEP service worker recovery (including hard reload),
@@ -75,7 +75,7 @@
           var swCtrl = ('serviceWorker' in navigator && navigator.serviceWorker.controller)
             ? navigator.serviceWorker.controller.scriptURL : 'none';
           var lines = [
-            'DriveSim 3.0.9 Boot Diagnostics',
+            'DriveSim 3.3.0 Boot Diagnostics',
             'URL: ' + location.href,
             'Elapsed: ' + elapsedStr(),
             'Phase: ' + bootState.phase + ' — ' + bootState.detail,
