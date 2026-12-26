@@ -8,6 +8,7 @@
 #include "sim/vehicle/carmodels.h"
 #include "core/date.h"
 #include "core/js.h"
+#include "core/version.h"
 #include "game/lessonextra.h"
 #include "game/nav.h"
 #include "game/releases.h"
@@ -756,12 +757,25 @@ void Hud::showAbout(std::function<void()> back) {
     p.append(e);
   };
   p.append(closeX(t("back"), back), el("h1", "", t("about")));
+  // 3.3.1: Version badge + expanded Progressive Engine & DriveSim capabilities overview
+  {
+    El ver = el("p", "about-ver-badge");
+    ver.textContent(t("about.versionLine", {{"game", VERSION}, {"engine", std::string(PE_VERSION_STRING)}}));
+    p.append(ver);
+  }
   // (about.text of the original under the game's name of today: name.about)
   {
     El e = el("p");
     e.textContent(t("name.about", {{"name", gameName(lang())}}));
     p.append(e);
   }
+  p.append(el("h2", "", t("about.engineTitle")));
+  {
+    El eng = el("p");
+    eng.textContent(t("about.engineText", {{"engine", std::string(PE_VERSION_STRING)}}));
+    p.append(eng);
+  }
+  text("about.featuresText");
   p.append(el("h2", "", t("credits")));
   text("about.dataOsm");
   text("about.dataHessen");
@@ -782,7 +796,7 @@ void Hud::showAbout(std::function<void()> back) {
   }
   // --- lane t: end ---
   p.append(el("h2", "", t("source")));
-  p.append(html("p", "", "<a href=\"https://drivesim.org\" target=\"_blank\" rel=\"noopener\">drivesim.org</a> · <a href=\"https://github.com/drivesim-org/driving-simulator.cpp\" target=\"_blank\" rel=\"noopener\">github.com/drivesim-org/driving-simulator.cpp</a>"));
+  p.append(html("p", "", "<a href=\"https://drivesim.org\" target=\"_blank\" rel=\"noopener\">drivesim.org</a> · <a href=\"https://github.com/drivesim-org/driving-simulator.cpp\" target=\"_blank\" rel=\"noopener\">github.com/drivesim-org/driving-simulator.cpp</a> · <a href=\"https://github.com/progressiveengine-org/progressive-engine\" target=\"_blank\" rel=\"noopener\">github.com/progressiveengine-org/progressive-engine</a>"));
   El b = el("div", "buttons");
   El bb = el("button", "btn", t("back"));
   bb.onclick(back);

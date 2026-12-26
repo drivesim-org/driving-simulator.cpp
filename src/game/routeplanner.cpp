@@ -156,13 +156,26 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
     return f.includeFootpaths || f.includeCycleways;
   }
 
-  // Private / no-entry roads are never tour targets (except German agricultural farm tracks/service drives for cyclists/walkers,
-  // including regional net.bin.gz tracks where loaded tile Edge metadata is absent).
+  // Private / motor-restricted roads:
+  // - Cars & motorcycles strictly respect RG_NO_ENTRY.
+  // - Cyclists & walkers may traverse motor-restricted streets (e.g. transit hubs/ZOB with motor_vehicle=no,
+  //   bicycle=yes), open commercial/school service zones, and agricultural tracks unless explicitly barred by
+  //   NO_ALL / NO_BICYCLE / NO_PEDESTRIAN (configurable via ZoneFilters::includeMotorRestrictedForBike).
+  // - Buses may traverse bus/PSV corridors unless barred by NO_ALL / NO_BUS.
+  const bool modeBanned =
+      (no & NO_ALL) != 0 ||
+      (isBikeLike && ((no & NO_BICYCLE) != 0 || (e != nullptr && (e->no & NO_BICYCLE) != 0))) ||
+      (transport == "foot" && ((no & NO_PEDESTRIAN) != 0 || (e != nullptr && (e->no & NO_PEDESTRIAN) != 0)));
+  const bool allowMotorRestricted =
+      isFootLike && f.includeMotorRestrictedForBike && cls > TRUNK_LINK && !modeBanned;
+  const bool allowBusCorridor =
+      (transport == "bus") && cls > TRUNK_LINK && (cls <= RESIDENTIAL || cls == SERVICE) &&
+      (no & (NO_ALL | NO_BUS)) == 0 && (e == nullptr || (e->no & (NO_ALL | NO_BUS)) == 0);
   const bool allowAgri = isFootLike &&
                          ((cls == TRACK && (e == nullptr || e->access == ACCESS_AGRICULTURAL || e->access == ACCESS_YES)) ||
                           (cls == SERVICE && e != nullptr && e->access == ACCESS_AGRICULTURAL)) &&
-                         (no & (NO_ALL | NO_BICYCLE)) == 0;
-  if ((kind & RG_NO_ENTRY) != 0 && !allowAgri) return false;
+                         !modeBanned;
+  if ((kind & RG_NO_ENTRY) != 0 && !allowAgri && !allowMotorRestricted && !allowBusCorridor) return false;
   if ((no & NO_ALL) != 0) return false;
 
   // Hard transport restrictions
@@ -535,6 +548,7 @@ Json filtersToJson(const ZoneFilters& f) {
   o.set("stitchDisconnectedStubs", f.stitchDisconnectedStubs);
   o.set("disconnectedStitchRadiusM", f.disconnectedStitchRadiusM);
   o.set("allowOneWayDeadEndUturn", f.allowOneWayDeadEndUturn);
+  o.set("includeMotorRestrictedForBike", f.includeMotorRestrictedForBike);
   return o;
 }
 
@@ -556,6 +570,7 @@ ZoneFilters filtersFromJson(const Json& o) {
   f.stitchDisconnectedStubs = jBool(o, "stitchDisconnectedStubs", f.stitchDisconnectedStubs);
   f.disconnectedStitchRadiusM = std::clamp(jNum(o, "disconnectedStitchRadiusM", f.disconnectedStitchRadiusM), 0.0, 40.0);
   f.allowOneWayDeadEndUturn = jBool(o, "allowOneWayDeadEndUturn", f.allowOneWayDeadEndUturn);
+  f.includeMotorRestrictedForBike = jBool(o, "includeMotorRestrictedForBike", f.includeMotorRestrictedForBike);
   return f;
 }
 
@@ -1093,6 +1108,7 @@ ZoneFilters defaultFiltersForTransport(const TransportMode& transport) {
     f.includeTracks = false;
     f.stitchDisconnectedStubs = false;
     f.allowOneWayDeadEndUturn = false;
+    f.includeMotorRestrictedForBike = false;
   } else {
     f.includeMotorway = false;
     f.includeExpress = false;
@@ -1769,9 +1785,13 @@ TourOptions buildTransportTourOptions(
         const bool ok = wayEligibleFor(g, world, w, filters, transport);
         // Outside the zone (sm == 0), still allow calm/main connectors so the vehicle can reach the zone from home.
         const bool isMotorMode = (transport == "car" || transport == "motorcycle" || transport == "bus");
-        const bool noAll = (!g.no.empty() && w < g.no.size() && (g.no[w] & NO_ALL) != 0);
+        const uint8_t wNo = (!g.no.empty() && w < g.no.size()) ? g.no[w] : 0;
+        const bool noAll = (wNo & NO_ALL) != 0;
+        const bool bikeOkNoEntry =
+            !isMotorMode && filters.includeMotorRestrictedForBike && g.cls[w] > TRUNK_LINK &&
+            ((transport == "foot") ? ((wNo & NO_PEDESTRIAN) == 0) : ((wNo & NO_BICYCLE) == 0));
         const bool outsideConnector =
-            (sm == 0) && ((g.kind[w] & RG_NO_ENTRY) == 0) && !noAll &&
+            (sm == 0) && (((g.kind[w] & RG_NO_ENTRY) == 0) || bikeOkNoEntry) && !noAll &&
             (isMotorMode ? (filters.includeMotorway || g.cls[w] > MOTORWAY_LINK) : g.cls[w] > TRUNK_LINK);
         (*allowedW)[w] = ((ok || outsideConnector) && !avoided) ? 1 : 0;
       }
@@ -3033,7 +3053,8 @@ std::optional<RepairedPlannerGraph> preparePlannerGraph(
         }
         if (!anchored[e]) continue;
         const size_t wr = g.len[e * 2] > 0.0f ? e * 2 : e * 2 + 1;
-        if (g.cls[wr] <= TRUNK_LINK || (g.kind[wr] & RG_NO_ENTRY) != 0) continue;
+        const bool allowNoEntryAnchor = isFootLike && filters.includeMotorRestrictedForBike;
+        if (g.cls[wr] <= TRUNK_LINK || (!allowNoEntryAnchor && (g.kind[wr] & RG_NO_ENTRY) != 0)) continue;
         if (!isFootLike && (g.kind[wr] & RG_BIKE_FOOTPATH) != 0) continue;
         const double pad = maxGapM + 6.0;
         const double xMin = std::min(static_cast<double>(g.x0[wr]), static_cast<double>(g.x1[wr])) - pad;
@@ -3361,6 +3382,10 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     if (!wayEligibleFor(g, isTram ? nullptr : world, w0, req.filters, req.transport) &&
         !wayEligibleFor(g, isTram ? nullptr : world, w1, req.filters, req.transport))
       continue;
+    const Edge* we = (!isTram && world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
+    if ((!req.avoidAreas.empty() && edgeInAvoid(g, e, &req.avoidAreas)) ||
+        (!req.avoidRoads.empty() && edgeInAvoidRoads(g, we, e, &req.avoidRoads)))
+      continue;
     const double lm = static_cast<double>(g.len[w0] > 0 ? g.len[w0] : g.len[w1]);
     totalZoneM += lm;
     inZone[e] = 1;
@@ -3401,12 +3426,22 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     if (wu >= g.len.size() || g.len[wu] <= 0) return false;
     if (isTram) return true;
     const size_t e = wu >> 1;
+    if (e < origNumEdges) {
+      const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
+      if ((!req.avoidAreas.empty() && edgeInAvoid(g, e, &req.avoidAreas)) ||
+          (!req.avoidRoads.empty() && edgeInAvoidRoads(g, we, e, &req.avoidRoads)))
+        return false;
+    }
     if (e >= origNumEdges) return true;  // Synthetic disconnected-stub bridge connector
     if (geomInZone[e]) return wayEligibleFor(g, world, wu, req.filters, req.transport);
     if (wayEligibleFor(g, world, wu, req.filters, req.transport)) return true;
     const bool isMotor = (req.transport == "car" || req.transport == "motorcycle" || req.transport == "bus");
-    const bool noAll = (!g.no.empty() && wu < g.no.size() && (g.no[wu] & NO_ALL) != 0);
-    return ((g.kind[wu] & RG_NO_ENTRY) == 0) && !noAll &&
+    const uint8_t wNo = (!g.no.empty() && wu < g.no.size()) ? g.no[wu] : 0;
+    const bool noAll = (wNo & NO_ALL) != 0;
+    const bool bikeOkNoEntry =
+        !isMotor && req.filters.includeMotorRestrictedForBike && g.cls[wu] > TRUNK_LINK &&
+        ((req.transport == "foot") ? ((wNo & NO_PEDESTRIAN) == 0) : ((wNo & NO_BICYCLE) == 0));
+    return (((g.kind[wu] & RG_NO_ENTRY) == 0) || bikeOkNoEntry) && !noAll &&
            (isMotor ? (req.filters.includeMotorway || g.cls[wu] > MOTORWAY_LINK) : g.cls[wu] > TRUNK_LINK);
   };
   const DeadEndGraphInfo deInfo = analyzeDeadEndGraph(g, basicAllow);
@@ -4202,8 +4237,12 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
     if (geomInZone[e]) return wayEligibleFor(g, world, wu, targetFilters, basePlan.transport);
     if (wayEligibleFor(g, world, wu, targetFilters, basePlan.transport)) return true;
     const bool isMotor = (basePlan.transport == "car" || basePlan.transport == "motorcycle" || basePlan.transport == "bus");
-    const bool noAll = (!g.no.empty() && wu < g.no.size() && (g.no[wu] & NO_ALL) != 0);
-    return ((g.kind[wu] & RG_NO_ENTRY) == 0) && !noAll &&
+    const uint8_t wNo = (!g.no.empty() && wu < g.no.size()) ? g.no[wu] : 0;
+    const bool noAll = (wNo & NO_ALL) != 0;
+    const bool bikeOkNoEntry =
+        !isMotor && targetFilters.includeMotorRestrictedForBike && g.cls[wu] > TRUNK_LINK &&
+        ((basePlan.transport == "foot") ? ((wNo & NO_PEDESTRIAN) == 0) : ((wNo & NO_BICYCLE) == 0));
+    return (((g.kind[wu] & RG_NO_ENTRY) == 0) || bikeOkNoEntry) && !noAll &&
            (isMotor ? (targetFilters.includeMotorway || g.cls[wu] > MOTORWAY_LINK) : g.cls[wu] > TRUNK_LINK);
   };
   const DeadEndGraphInfo deInfo = analyzeDeadEndGraph(g, basicAllow);

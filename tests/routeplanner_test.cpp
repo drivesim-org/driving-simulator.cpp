@@ -1790,6 +1790,190 @@ int main() {
                   std::to_string(svcDays) + "/" + std::to_string(mdHousePlan->days.size()) + ")");
       }
     }
+
+    // 12g: 3.3.1 Motor-restricted bike-legal corridors (ZOB Maximilian-Kolbe-Strasse, EAM open parking, THS service)
+    //      + explicit NO_BICYCLE exclusion + 1-tap AvoidRoad blacklisting + OSM footpath stitching onto ZOB/THS.
+    {
+      RouteGraph zg;
+      // 4 edges forming a loop/hub around (0, 0):
+      // e0: main public street (0,0)-(100,0) [RESIDENTIAL, public]
+      // e1: ZOB main road (100,0)-(200,0) [RESIDENTIAL, RG_NO_ENTRY, no=0 (motor_vehicle=no, psv=yes, bicycle=yes)]
+      // e2: EAM/THS service spine (200,0)-(200,80) [SERVICE, RG_NO_ENTRY | RG_ACCESS_ONLY, no=0]
+      // e3: return street (200,80)-(0,80)-(0,0) split into e3 (200,80)-(0,80) and e4 (0,80)-(0,0) [RESIDENTIAL, public]
+      // e5: genuinely bike-banned private road (100,0)-(100,-70) [SERVICE, RG_NO_ENTRY, no=NO_BICYCLE]
+      const std::array<std::array<float, 4>, 6> segs = {{
+          {0.0f, 0.0f, 100.0f, 0.0f},
+          {100.0f, 0.0f, 200.0f, 0.0f},
+          {200.0f, 0.0f, 200.0f, 80.0f},
+          {200.0f, 80.0f, 0.0f, 80.0f},
+          {0.0f, 80.0f, 0.0f, 0.0f},
+          {100.0f, 0.0f, 100.0f, -70.0f},
+      }};
+      const std::array<uint8_t, 6> clss = {RESIDENTIAL, RESIDENTIAL, SERVICE, RESIDENTIAL, RESIDENTIAL, SERVICE};
+      const std::array<uint8_t, 6> kinds = {
+          RG_URBAN,
+          static_cast<uint8_t>(RG_URBAN | RG_NO_ENTRY),
+          static_cast<uint8_t>(RG_URBAN | RG_MINOR | RG_NO_ENTRY | RG_ACCESS_ONLY),
+          RG_URBAN,
+          RG_URBAN,
+          static_cast<uint8_t>(RG_URBAN | RG_MINOR | RG_NO_ENTRY),
+      };
+      const std::array<uint8_t, 6> nos = {0, 0, 0, 0, 0, NO_BICYCLE};
+      zg.n = 12;
+      zg.len.resize(12);
+      zg.secs.resize(12);
+      zg.cls.resize(12);
+      zg.kind.resize(12);
+      zg.no.resize(12);
+      zg.x0.resize(12);
+      zg.z0.resize(12);
+      zg.x1.resize(12);
+      zg.z1.resize(12);
+      for (size_t e = 0; e < 6; ++e) {
+        const float l = std::hypot(segs[e][2] - segs[e][0], segs[e][3] - segs[e][1]);
+        for (int d = 0; d < 2; ++d) {
+          const size_t w = e * 2 + static_cast<size_t>(d);
+          zg.len[w] = l;
+          zg.secs[w] = l / 5.0f;
+          zg.cls[w] = clss[e];
+          zg.kind[w] = kinds[e];
+          zg.no[w] = nos[e];
+          zg.x0[w] = d == 0 ? segs[e][0] : segs[e][2];
+          zg.z0[w] = d == 0 ? segs[e][1] : segs[e][3];
+          zg.x1[w] = d == 0 ? segs[e][2] : segs[e][0];
+          zg.z1[w] = d == 0 ? segs[e][3] : segs[e][1];
+        }
+      }
+      // Build full endpoint-matched adjacency (no U-turns except via dead-end analysis)
+      std::vector<std::vector<uint32_t>> adj(12);
+      for (size_t u = 0; u < 12; ++u) {
+        for (size_t v = 0; v < 12; ++v) {
+          if ((u >> 1) == (v >> 1)) continue;
+          if (std::hypot(zg.x1[u] - zg.x0[v], zg.z1[u] - zg.z0[v]) < 1.0f) {
+            adj[u].push_back(static_cast<uint32_t>(v));
+          }
+        }
+      }
+      zg.first.assign(13, 0);
+      for (size_t u = 0; u < 12; ++u) {
+        zg.first[u] = static_cast<uint32_t>(zg.to.size());
+        for (uint32_t v : adj[u]) {
+          zg.to.push_back(v);
+          zg.turn.push_back(TURN_STRAIGHT);
+          zg.turnSec.push_back(1.0f);
+        }
+      }
+      zg.first[12] = static_cast<uint32_t>(zg.to.size());
+      zg.firstIn.assign(13, 0);
+      for (uint32_t v : zg.to) zg.firstIn[v + 1]++;
+      for (size_t i = 0; i < 12; ++i) zg.firstIn[i + 1] += zg.firstIn[i];
+      zg.from.assign(zg.to.size(), 0);
+      zg.inTurn.assign(zg.to.size(), 0);
+      std::vector<uint32_t> fill(zg.firstIn.begin(), zg.firstIn.begin() + 12);
+      for (size_t u = 0; u < 12; ++u) {
+        for (uint32_t k = zg.first[u]; k < zg.first[u + 1]; ++k) {
+          const uint32_t at = fill[zg.to[k]]++;
+          zg.from[at] = static_cast<uint32_t>(u);
+          zg.inTurn[at] = k;
+        }
+      }
+
+      PlanZone zZone;
+      zZone.kind = "box";
+      zZone.minX = -20.0;
+      zZone.maxX = 240.0;
+      zZone.minZ = -90.0;
+      zZone.maxZ = 110.0;
+
+      const ZoneFilters bikeF = defaultFiltersForTransport("ebike");
+      const ZoneRoadStats bikeSt = analyzeZoneRoads(zg, nullptr, zZone, bikeF, "ebike");
+      const ZoneRoadStats carSt = analyzeZoneRoads(zg, nullptr, zZone, defaultFiltersForTransport("car"), "car");
+      const ZoneRoadStats busSt = analyzeZoneRoads(zg, nullptr, zZone, defaultFiltersForTransport("bus"), "bus");
+      ZoneFilters bikeStrictF = bikeF;
+      bikeStrictF.includeMotorRestrictedForBike = false;
+      const ZoneRoadStats bikeStrictSt = analyzeZoneRoads(zg, nullptr, zZone, bikeStrictF, "ebike");
+
+      check(bikeF.includeMotorRestrictedForBike, "3.3.1 default e-bike filters enable includeMotorRestrictedForBike");
+      check(bikeSt.eligibleEdges == 5, "3.3.1 e-bike covers ZOB + EAM/THS RG_NO_ENTRY roads while excluding NO_BICYCLE (got " +
+                                           std::to_string(bikeSt.eligibleEdges) + ")");
+      check(carSt.eligibleEdges == 3, "3.3.1 car strictly excludes all RG_NO_ENTRY corridors (got " +
+                                          std::to_string(carSt.eligibleEdges) + ")");
+      check(busSt.eligibleEdges == 5, "3.3.1 bus covers ZOB/PSV corridors (got " + std::to_string(busSt.eligibleEdges) + ")");
+      check(bikeStrictSt.eligibleEdges == 3, "3.3.1 disabling includeMotorRestrictedForBike excludes RG_NO_ENTRY for e-bike (got " +
+                                                 std::to_string(bikeStrictSt.eligibleEdges) + ")");
+
+      // Plan e-bike tour: must traverse ZOB (e1) and EAM/THS (e2), never e5 (NO_BICYCLE)!
+      MultiDayRequest zReq;
+      zReq.zone = zZone;
+      zReq.start.x = 10.0;
+      zReq.start.z = 0.0;
+      zReq.transport = "ebike";
+      zReq.filters = bikeF;
+      zReq.numDays = 1;
+      zReq.roundTrip = true;
+      auto zPlan = runTask(planMultiDayZone(zg, nullptr, nullptr, zReq, nullptr));
+      bool hitZob = false, hitEam = false, hitBanned = false;
+      if (zPlan && !zPlan->days.empty()) {
+        for (int w : zPlan->days[0].ways) {
+          const int e = w >> 1;
+          if (e == 1) hitZob = true;
+          if (e == 2) hitEam = true;
+          if (e == 5) hitBanned = true;
+        }
+      }
+      check(hitZob && hitEam && !hitBanned,
+            "3.3.1 e-bike multi-day plan rides cleanly through ZOB + EAM/THS and skips NO_BICYCLE road");
+
+      // User clicks "Can't pass here" on EAM/THS edge (e2) -> planner strictly excludes it!
+      AvoidRoad blockedEam;
+      blockedEam.edgeId = 2;
+      blockedEam.name = "Blocked Yard";
+      blockedEam.x = 200.0;
+      blockedEam.z = 40.0;
+      blockedEam.x0 = 200.0;
+      blockedEam.z0 = 0.0;
+      blockedEam.x1 = 200.0;
+      blockedEam.z1 = 80.0;
+      blockedEam.entireStreet = false;
+      zReq.avoidRoads.push_back(blockedEam);
+      auto zPlanBlocked = runTask(planMultiDayZone(zg, nullptr, nullptr, zReq, nullptr));
+      bool hitBlockedEam = false;
+      if (zPlanBlocked) {
+        for (const DayPlan& dp : zPlanBlocked->days) {
+          for (int w : dp.ways) {
+            if ((w >> 1) == 2) hitBlockedEam = true;
+          }
+        }
+      }
+      check(zPlanBlocked.has_value() && !zPlanBlocked->days.empty() && !hitBlockedEam,
+            "3.3.1 AvoidRoad ('Can't pass here') excludes blocked road from zone planning and routing");
+
+      // OSM footpath joining ZOB (RG_NO_ENTRY, no=0) must stitch cleanly!
+      OsmPathNetwork zOsm;
+      zOsm.version = 1;
+      OsmPathWay fp;
+      fp.osmId = 99331;
+      fp.kind = "footway";
+      fp.name = "ZOB Link";
+      fp.bikeDesignated = true;
+      fp.pts = {150.0f, 0.0f, 150.0f, -45.0f};
+      fp.lengthM = 45.0f;
+      fp.minX = 150.0f;
+      fp.maxX = 150.0f;
+      fp.minZ = -45.0f;
+      fp.maxZ = 0.0f;
+      zOsm.ways.push_back(fp);
+      const OsmAugmentedGraph zAug = augmentRouteGraphWithOsmPaths(zg, zOsm);
+      check(zAug.graph.n > zg.n, "3.3.1 OSM footpath stitches onto motor-restricted ZOB/THS road (no=0)");
+
+      // Persistence round-trip for includeMotorRestrictedForBike
+      PlannerSettings ps331;
+      ps331.filters.includeMotorRestrictedForBike = false;
+      savePlannerSettings(ps331);
+      const PlannerSettings loaded331 = loadPlannerSettings();
+      check(!loaded331.filters.includeMotorRestrictedForBike,
+            "3.3.1 PlannerSettings persists includeMotorRestrictedForBike");
+    }
   }
 
   if (failures) {

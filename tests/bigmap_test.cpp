@@ -2111,6 +2111,76 @@ int main() {
             check(planCalls320 == 1 && fastToggleCalls320 == 1 && deadToggleBackOn && deadToggleBackOn.hasClass("on"),
                   "3.2.0 toggling Dead-Ends back ON hits the paired cache in 0 ms with zero re-computation");
 
+            // 6. 3.3.1: 1-tap temporary Hide/Show toggle for City 50 km routes (preserves batch with zero replanning!)
+            El visBtn = root320b.querySelector(".bm-batch-vis-btn");
+            check(static_cast<bool>(visBtn) && !visBtn.hasClass("on"),
+                  "3.3.1 City 50 km batch bar exposes a 1-tap Hide/Show routes toggle");
+            if (visBtn) visBtn.click();
+            settle();
+            El visBtnHidden = root320b.querySelector(".bm-batch-vis-btn");
+            check(planCalls320 == 1 && visBtnHidden && visBtnHidden.hasClass("on") && batchRestored && !batchRestored.hidden(),
+                  "3.3.1 hiding City 50 km lines marks toggle active without closing or discarding the batch");
+            if (visBtnHidden) visBtnHidden.click();
+            settle();
+            El visBtnShown = root320b.querySelector(".bm-batch-vis-btn");
+            check(planCalls320 == 1 && visBtnShown && !visBtnShown.hasClass("on"),
+                  "3.3.1 showing City 50 km lines restores them instantly without regenerating");
+
+            // 7. 3.3.1: Sign-on-Map opens compact non-obstructive banner, temporarily hides City 50 km lines,
+            //    tracks nearby matching signs, and restores lines on close!
+            m320.showSign(200.0, 100.0, "Sign 205: Give way", {{240.0, 100.0}, {160.0, 100.0}});
+            settle();
+            El spotSign = root320b.querySelector(".bm-spot");
+            El signActions = root320b.querySelector(".bm-spot-actions");
+            El signMore = root320b.querySelector(".bm-spot-more-btn");
+            check(m320.signMark.has_value() && m320.otherSignMarks.size() == 2 &&
+                      spotSign && !spotSign.hidden() && spotSign.hasClass("bm-spot-sign") &&
+                      signActions && signActions.hidden(),
+                  "3.3.1 showSign opens compact sign strip with extra actions collapsed and tracks other same signs");
+            if (signMore) signMore.click();
+            settle();
+            El signActionsOpen = root320b.querySelector(".bm-spot-actions");
+            check(signActionsOpen && !signActionsOpen.hidden(),
+                  "3.3.1 clicking more button in compact sign strip expands extra actions on demand");
+            El signClose = root320b.querySelector(".bm-spot-close");
+            if (signClose) signClose.click();
+            settle();
+            check(!m320.signMark.has_value() && m320.otherSignMarks.empty() && spotSign && spotSign.hidden(),
+                  "3.3.1 closing sign strip clears sign markers and hides spot bar");
+            El visPillAfterSign = root320b.querySelector(".bm-batch-vis-pill");
+            check(visPillAfterSign && !visPillAfterSign.hidden() && !visPillAfterSign.hasClass("on"),
+                  "3.3.1 closing sign strip restores auto-hidden City 50 km lines and exposes quick map visibility pill");
+
+            // 8. 3.3.1: Toggle floating visibility pill to hide lines (taps pass through to roads underneath!)
+            //    and test 1-tap "Can't pass here" button on spotBar adding/removing AvoidRoad cleanly!
+            {
+              if (visPillAfterSign) visPillAfterSign.click();
+              settle();
+              El visPillOn = root320b.querySelector(".bm-batch-vis-pill");
+              check(visPillOn && visPillOn.hasClass("on"),
+                    "3.3.1 tapping floating visibility pill hides City 50 km lines from the map");
+              PlannerSettings clearCfg = loadPlannerSettings();
+              clearCfg.avoidRoads.clear();
+              savePlannerSettings(clearCfg);
+              pointer(c320b, "pointerdown", MW * 0.5, MH * 0.5);
+              pointer(c320b, "pointerup", MW * 0.5, MH * 0.5);
+              settle();
+              El blkBtn = root320b.querySelector(".bm-spot-block-btn");
+              check(static_cast<bool>(blkBtn) && !blkBtn.hasClass("on"),
+                    "3.3.1 tapping a road with hidden batch lines opens spot bar with 1-tap Can't pass here button");
+              if (blkBtn) blkBtn.click();
+              settle();
+              El blkBtnOn = root320b.querySelector(".bm-spot-block-btn");
+              const size_t afterBlock = loadPlannerSettings().avoidRoads.size();
+              check(afterBlock == 1 && blkBtnOn && blkBtnOn.hasClass("on"),
+                    "3.3.1 tapping Can't pass here persists blocked road into avoidRoads");
+              if (blkBtnOn) blkBtnOn.click();
+              settle();
+              const size_t afterUnblock = loadPlannerSettings().avoidRoads.size();
+              check(afterUnblock == 0,
+                    "3.3.1 tapping Allow road removes the road from avoidRoads");
+            }
+
             m320.close();
           }
         }

@@ -301,7 +301,7 @@ Task<std::optional<OsmPathNetwork>> fetchOverpassBikeablePaths(
     req.url = std::string(endpoint) + "?data=" + encoded;
     req.headers = {{"Accept", "application/json"}};
 #if !defined(__EMSCRIPTEN__)
-    req.headers.emplace_back("User-Agent", "DriveSim/3.3.0 (+https://drivesim.org)");
+    req.headers.emplace_back("User-Agent", "DriveSim/3.3.1 (+https://drivesim.org)");
 #endif
     plat::Response res = co_await plat::fetch(std::move(req));
     if (res.ok() && !res.body.empty()) {
@@ -384,9 +384,9 @@ OsmAugmentedGraph augmentRouteGraphWithOsmPaths(const RouteGraph& base, const Os
 
   for (size_t w = 0; w < baseWays; ++w) {
     if (base.len[w] <= 0.0f) continue;
-    // Never stitch footpaths onto motorways/expressways or private no-entry roads.
+    // Never stitch footpaths onto motorways/expressways or roads explicitly barring bikes/all traffic.
+    // Motor-restricted bike-legal streets (e.g. ZOB / transit hubs / school service zones) stay stitchable!
     if (base.cls[w] <= TRUNK_LINK) continue;
-    if ((base.kind[w] & RG_NO_ENTRY) != 0) continue;
     if (!base.no.empty() && (base.no[w] & (NO_ALL | NO_BICYCLE)) != 0) continue;
     const size_t nStart = findOrCreateBaseNode(base.x0[w], base.z0[w]);
     const size_t nEnd = findOrCreateBaseNode(base.x1[w], base.z1[w]);

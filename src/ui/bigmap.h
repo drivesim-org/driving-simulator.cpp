@@ -324,10 +324,13 @@ class BigMap {
   const Region* chosenRegion() const;
 
   // --- v223/b (issue #6 item 8): "where is this sign?" ---
-  /** The map to a road sign: centred on it, close up, a marker where it stands and its place panel open (`title`: what the sign is).  (The map must be open.) */
-  void showSign(double x, double z, const std::string& title);
+  /** The map to a road sign: centred on it, close up, a marker where it stands and its compact sign banner (`title`: what the sign is; `otherSame`: optional nearby posts with the same sign code).  (The map must be open.) */
+  void showSign(double x, double z, const std::string& title,
+                std::vector<std::array<double, 2>> otherSame = {});
   /** where the sign shown is marked (null: none) */
   std::optional<std::array<double, 2>> signMark;
+  /** 3.3.1: Other loaded posts carrying the same sign code, shown as secondary markers while inspecting a sign. */
+  std::vector<std::array<double, 2>> otherSignMarks;
   // --- end v223/b ---
 
   /** 3.1.6: Vivid unique high-contrast color palette (16 curated neon tones + golden-angle HSL fallback for 17+). */
@@ -653,8 +656,15 @@ class BigMap {
   std::string batchAlreadyNotice;
   int batchPulseToken = 0;
   dom::El city50TopBtn;
+  dom::El batchFloatBar;
   dom::El batchReopenPill;
+  dom::El batchVisPill;
   std::string lastBatchReopenUiKey;
+  /** 3.3.1: Temporarily hide City 50 km / multi-day route polylines without discarding the generated batch. */
+  bool batchLinesHidden = false;
+  bool batchLinesAutoHiddenForSign = false;
+  /** 3.3.1: Whether extra action buttons are expanded inside the compact Sign-on-Map banner. */
+  bool signActionsExpanded = false;
   dom::El zoneBar;
   dom::El gpsHudBox;
   dom::El rainLockOverlay;
@@ -915,6 +925,11 @@ class BigMap {
   ZoneRoadStats getCachedZoneStats(bool force = false);
   void invalidateZoneStatsCache();
   void setIncludeDeadEnds(bool on);
+  void setBatchLinesHidden(bool hidden, bool notify = true);
+  void dismissSignMark(bool hideSpotBar = true);
+  int findAvoidRoadIndexNear(double wx, double wz, const std::string& streetName = "", int edgeId = -1) const;
+  void removeAvoidRoadAt(size_t idx, bool replanIfActive = false);
+  void toggleBlockRoadAt(double wx, double wz, const std::string& fallbackName, bool replanIfActive);
   void addAvoidRoad(const AvoidRoad& ar, bool replanIfActive = false);
   void appendScaleCorner(const dom::El& go);
   void updateNavAccessButton();

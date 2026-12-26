@@ -676,10 +676,17 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   routePreviewBar.hidden(true);
   trackPreviewBar = el("div", "bm-preview-sheet bm-track-preview-bar");
   trackPreviewBar.hidden(true);
+  batchFloatBar = el("div", "bm-batch-float-bar");
+  batchFloatBar.hidden(true);
   batchReopenPill = el("button", "bm-batch-reopen-pill");
   batchReopenPill.type("button");
   batchReopenPill.hidden(true);
   batchReopenPill.onclick([this] { reopenLastBatchRoutes(false); });
+  batchVisPill = el("button", "bm-batch-vis-pill");
+  batchVisPill.type("button");
+  batchVisPill.hidden(true);
+  batchVisPill.onclick([this] { setBatchLinesHidden(!batchLinesHidden, true); });
+  batchFloatBar.append(batchReopenPill, batchVisPill);
   batchRoutesBar = el("div", "bm-preview-sheet bm-batch-routes-bar");
   batchRoutesBar.hidden(true);
   routePickPopup = el("div", "bm-preview-sheet bm-route-pick-popup");
@@ -715,7 +722,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   });
   rainLockOverlay.append(rainHudBox, unlockBtn);
 
-  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, trackPreviewBar, routePickPopup, batchReopenPill, batchRoutesBar, spotBar, bottom);
+  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, trackPreviewBar, routePickPopup, batchFloatBar, batchRoutesBar, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   regionBar.after(exportCard);  // 3.0.0
   o.append(canvas.el(), navHorizonEl, ui, navFabBox, navSpeedoBox, navToastEl, rainLockOverlay);
@@ -727,6 +734,10 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   batchRoutesBarOpen = false;
   batchSoloMode = false;
   batchListExpanded = false;
+  batchLinesHidden = false;
+  batchLinesAutoHiddenForSign = false;
+  signActionsExpanded = false;
+  otherSignMarks.clear();
   routePickCandidates.clear();
   lastRouteBadges.clear();
   // 3.1.8: Warm-load bikeable OSM footpaths around current map centre when cycling/walking/footpaths enabled
@@ -1898,9 +1909,15 @@ void BigMap::close() {
   routePreviewBar = El();
   trackPreviewBar = El();
   batchRoutesBar = El();
+  batchFloatBar = El();
   batchReopenPill = El();
+  batchVisPill = El();
   city50TopBtn = El();
   lastBatchReopenUiKey.clear();
+  batchLinesHidden = false;
+  batchLinesAutoHiddenForSign = false;
+  signActionsExpanded = false;
+  otherSignMarks.clear();
   batchProgFillEl = El();
   batchProgPctEl = El();
   batchProgStageEl = El();
@@ -2062,17 +2079,42 @@ void BigMap::zoom(double factor, std::optional<double> px, std::optional<double>
 }
 
 // --- v223/b (issue #6 item 8) ---
-void BigMap::showSign(double x, double z, const std::string& title) {
+void BigMap::dismissSignMark(bool hideSpotBar) {
+  signMark.reset();
+  otherSignMarks.clear();
+  signActionsExpanded = false;
+  if (batchLinesAutoHiddenForSign) {
+    batchLinesAutoHiddenForSign = false;
+    batchLinesHidden = false;
+  }
+  if (hideSpotBar && spotBar) {
+    spotBar.removeClass("bm-spot-sign");
+    spotBar.hidden(true);
+  }
+  updateBatchReopenUi();
+}
+
+void BigMap::showSign(double x, double z, const std::string& title, std::vector<std::array<double, 2>> otherSame) {
+  // 3.3.1: Keep sign centered & completely unobstructed — close batch drawer and temporarily hide City 50 km lines
+  // (restored automatically when the sign banner is closed, or toggleable in 1 tap!).
+  closeBatchRoutesBar(false);
+  if (previewPlan && !previewPlan->days.empty() && !batchLinesHidden) {
+    batchLinesHidden = true;
+    batchLinesAutoHiddenForSign = true;
+  }
+  signMark = std::array<double, 2>{x, z};
+  otherSignMarks = std::move(otherSame);
+  signActionsExpanded = false;
   // (close up, as for the car's own surroundings: the sign among the roads and houses round it)
   goTo(x, z, 1.6, title);
-  signMark = std::array<double, 2>{x, z};
+  updateBatchReopenUi();
   redraw();
 }
 // --- end v223/b ---
 
 void BigMap::choose(double px, double py) {
   const dom::Rect r = canvas.el().getBoundingClientRect();
-  signMark.reset();  // (v223/b: a tap elsewhere – the sign's marker goes)
+  if (signMark) dismissSignMark(false);  // (v223/b: a tap elsewhere – the sign's marker goes)
   // 3.0.3 / 3.0.7: picking a departure/home/via/recalc point (exact map coordinates by default when exactMapPin is on)
   if (!mapPickPurpose.empty()) {
     const auto [wx, wz] = screenToWorld(px - r.left, py - r.top, r.width, r.height);
@@ -2248,7 +2290,7 @@ void BigMap::choose(double px, double py) {
   if (transit) transit->closePopup();
   // 3.1.6 / 3.1.8: Smart touch selection on multi-route batches — instant focus on 1 route,
   // or thumb-friendly overlap disambiguation popover when 2+ routes cross under the finger!
-  if (previewPlan && !previewPlan->days.empty() && !zoneSelectMode && !zoneDrawMode && !exportMode) {
+  if (previewPlan && !previewPlan->days.empty() && !batchLinesHidden && !zoneSelectMode && !zoneDrawMode && !exportMode) {
     const std::vector<RouteHit> hits = hitPreviewRoutesAt(px - r.left, py - r.top, r.width, r.height);
     if (hits.size() >= 2) {
       spot.reset();
@@ -2448,6 +2490,7 @@ void BigMap::goTo(double x, double z, double scale_, const std::string& name) {
 void BigMap::note(const std::string& text) {
   spot.reset();
   const El bar = spotBar;
+  bar.removeClass("bm-spot-sign");
   bar.replaceChildren();
   bar.hidden(false);
   El closeBtn = el("button", "btn ghost bm-spot-close", "✕");
@@ -2522,10 +2565,10 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     spot = std::move(exact);
   } else {
     spot = host.spotAt ? host.spotAt(x, z) : std::nullopt;
-    if (!spot && (bldg || houseHit)) {
+    if (!spot && (bldg || houseHit || signMark)) {
       SpawnJson fallback;
-      fallback.x = bldg ? bldg->cx : x;
-      fallback.z = bldg ? bldg->cz : z;
+      fallback.x = signMark ? (*signMark)[0] : (bldg ? bldg->cx : x);
+      fallback.z = signMark ? (*signMark)[1] : (bldg ? bldg->cz : z);
       fallback.kind = "street";
       fallback.rough = true;
       spot = std::move(fallback);
@@ -2536,6 +2579,8 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     }
   }
   const El bar = spotBar;
+  const bool isSignView = signMark.has_value();
+  bar.toggleClass("bm-spot-sign", isSignView);
   bar.replaceChildren();
   bar.hidden(false);
   // (a way out of the panel without choosing anything: close it)
@@ -2547,27 +2592,69 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
     spot.reset();
     selectedBuilding.reset();
     ++spotLookupGen;
+    if (signMark) dismissSignMark(false);
+    bar.removeClass("bm-spot-sign");
     bar.hidden(true);
     redraw();
   });
-  bar.append(closeBtn);
+  if (!isSignView) bar.append(closeBtn);
   selectedRemote.clear();
   if (!spot) {
+    if (isSignView) bar.append(closeBtn);
     bar.append(el("span", "", t("addressNoRoad")));
   } else {
     const SpawnJson s = *spot;
-    const double pinX = bldg ? bldg->cx : (useExactPin ? x : s.x);
-    const double pinZ = bldg ? bldg->cz : (useExactPin ? z : s.z);
+    const double pinX = isSignView ? (*signMark)[0] : (bldg ? bldg->cx : (useExactPin ? x : s.x));
+    const double pinZ = isSignView ? (*signMark)[1] : (bldg ? bldg->cz : (useExactPin ? z : s.z));
     const auto [lat, lon] = host.latLon(pinX, pinZ);
-    const bool isHouseDisplay = bldg.has_value() || houseHit.has_value();
+    const bool isHouseDisplay = !isSignView && (bldg.has_value() || houseHit.has_value());
     const std::string initialLabel = !s.name.empty() ? s.name : (bldg ? t("mapBuilding") : t("mapPlace"));
     const std::string coordsText = toFixed(lat, 5) + ", " + toFixed(lon, 5);
-    El text = el("div");
-    El titleEl = el("b", "", (isHouseDisplay ? "🏠 " : "") + initialLabel);
-    El subEl = el("small", "bm-spot-addr-sub",
-                  (bldg && !houseHit && name.empty()) ? (t("mapAddressLoading") + " · " + coordsText) : coordsText);
+    El text = el("div", isSignView ? "bm-spot-sign-info" : "");
+    std::string prefix = isSignView ? "⚠️ " : (isHouseDisplay ? "🏠 " : "");
+    std::string subStr = (bldg && !houseHit && name.empty()) ? (t("mapAddressLoading") + " · " + coordsText) : coordsText;
+    if (isSignView && !otherSignMarks.empty()) {
+      subStr += " · " + t("signMap.othersNearby", {{"n", static_cast<double>(otherSignMarks.size())}});
+    }
+    El titleEl = el("b", "", prefix + initialLabel);
+    El subEl = el("small", "bm-spot-addr-sub", subStr);
     text.append(titleEl, subEl);
-    bar.append(text);
+
+    El actionsHost = bar;
+    if (isSignView) {
+      El signHead = el("div", "bm-spot-sign-row");
+      signHead.append(closeBtn, text);
+      if (previewPlan && !previewPlan->days.empty()) {
+        El visBtn = el("button", batchLinesHidden ? "btn ghost bm-spot-vis-btn on" : "btn ghost bm-spot-vis-btn",
+                       batchLinesHidden ? ("👁 " + t("batch.showLinesShort")) : ("🙈 " + t("batch.hideLinesShort")));
+        visBtn.type("button");
+        visBtn.title(t(batchLinesHidden ? "batch.showLines" : "batch.hideLines"));
+        visBtn.onclick([this, x, z, name] {
+          batchLinesAutoHiddenForSign = false;
+          setBatchLinesHidden(!batchLinesHidden, false);
+          showSpot(x, z, name);
+        });
+        signHead.append(visBtn);
+      }
+      El moreBtn = el("button", signActionsExpanded ? "btn ghost bm-spot-more-btn on" : "btn ghost bm-spot-more-btn",
+                      signActionsExpanded ? "▴" : "⋯");
+      moreBtn.type("button");
+      moreBtn.title(t("signMap.moreActions"));
+      moreBtn.setAttribute("aria-label", t("signMap.moreActions"));
+      moreBtn.onclick([this, x, z, name] {
+        signActionsExpanded = !signActionsExpanded;
+        showSpot(x, z, name);
+      });
+      signHead.append(moreBtn);
+      bar.append(signHead);
+
+      El actionsWrap = el("div", "bm-spot-actions");
+      actionsWrap.hidden(!signActionsExpanded);
+      bar.append(actionsWrap);
+      actionsHost = actionsWrap;
+    } else {
+      bar.append(text);
+    }
 
     El copyBtn = el("button", "btn ghost bm-spot-copy", "📋");
     copyBtn.type("button");
@@ -2580,7 +2667,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       plat::copyText(addr);
       copyBtn.textContent("✓");
     });
-    bar.append(copyBtn);
+    actionsHost.append(copyBtn);
 
     const auto currentSpot = [this, s]() -> SpawnJson { return spot ? *spot : s; };
     const bool hasNavAction = static_cast<bool>(host.startGpsNav || host.planHomeRoute);
@@ -2592,7 +2679,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
           bar.hidden(true);
           navigateToSpot(currentSpot()).detach();
         });
-        bar.append(navBtn);
+        actionsHost.append(navBtn);
       }
       El addVia = el("button", "btn ghost", t("planAdd"));
       addVia.type("button");
@@ -2605,7 +2692,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         bar.hidden(true);
         openRoutePreview();
       });
-      bar.append(addVia);
+      actionsHost.append(addVia);
     } else if (host.canTeleport()) {
       // (the aeroplane: in the air there, at the height chosen beside the button)
       const bool air = host.flying && host.flying() && host.teleportAir;
@@ -2643,8 +2730,8 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         sel.value(jsStr(airHeight));
         sel.onchange([this, sel] { airHeight = jsNumber(sel.value()); });
         h.append(el("span", "", t("planeHeight")), sel);
-        bar.append(h, go);
-      } else bar.append(go, add);
+        actionsHost.append(h, go);
+      } else actionsHost.append(go, add);
       // (v223/b, issue #6 item 5: somebody walking there – the camera goes with them)
       if (const int who = host.watchPoint && host.personNear ? host.personNear(s.x, s.z) : 0) {
         El w = el("button", "btn ghost bm-watch-person", "🚶 " + t("watchPersonHere"));
@@ -2652,7 +2739,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         w.onclick([this, who] {
           if (host.watchPoint) host.watchPoint(BigMapHost::WatchPoint{.kind = "ped", .id = who});
         });
-        bar.append(w);
+        actionsHost.append(w);
       }
       // … or straight there by the autopilot (the aeroplane flies there and circles – or lands, if it is an airfield)
       El autoBtn = el("button", "btn", t(host.flying && host.flying() ? "autoFlyHere" : "autoDriveHere"));
@@ -2662,7 +2749,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         tour.reset();
         host.startTrip({currentSpot()}, false, nullptr);
       });
-      bar.append(autoBtn);
+      actionsHost.append(autoBtn);
       if (navCtx && hasNavAction) {
         El navBtn = el("button", "btn ghost bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
         navBtn.type("button");
@@ -2670,14 +2757,14 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
           bar.hidden(true);
           navigateToSpot(currentSpot()).detach();
         });
-        bar.append(navBtn);
+        actionsHost.append(navBtn);
       }
     } else if (host.menu && host.menu()) {
       // (from the main menu: start here, add as a destination, or drive straight there)
       El go = el("button", "btn", t("mapTeleport"));
       go.type("button");
       go.onclick([this, currentSpot] { host.teleport(currentSpot()); });
-      bar.append(go);
+      actionsHost.append(go);
       if (canPlanNow()) {
         El add = el("button", "btn ghost", t("planAdd"));
         add.type("button");
@@ -2700,7 +2787,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
           tour.reset();
           host.startTrip({currentSpot()}, false, nullptr);
         });
-        bar.append(add, autoBtn);
+        actionsHost.append(add, autoBtn);
       }
       if (navCtx && hasNavAction) {
         El navBtn = el("button", "btn ghost bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
@@ -2709,7 +2796,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
           bar.hidden(true);
           navigateToSpot(currentSpot()).detach();
         });
-        bar.append(navBtn);
+        actionsHost.append(navBtn);
       }
     } else if (navCtx) {
       if (canPlanNow()) {
@@ -2727,7 +2814,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
           fillPlan();
           redraw();
         });
-        bar.append(add);
+        actionsHost.append(add);
       }
       if (hasNavAction) {
         El navBtn = el("button", "btn bm-spot-nav-btn", "🧭 " + t("navView.navHereBtn"));
@@ -2736,7 +2823,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
           bar.hidden(true);
           navigateToSpot(currentSpot()).detach();
         });
-        bar.append(navBtn);
+        actionsHost.append(navBtn);
       }
     }
     if (navCtx) {
@@ -2755,7 +2842,21 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         if (navMapView) renderNavMapOverlay();
         redraw();
       });
-      bar.append(setHomeBtn);
+      actionsHost.append(setHomeBtn);
+    }
+    // 3.3.1: 1-tap "Can't pass here" / "Allow road" toggle for any tapped road/spot (persists to avoidRoads & replans!)
+    if (canPlanNow() || navCtx) {
+      const int blockedIdx = findAvoidRoadIndexNear(s.x, s.z, s.name);
+      El blkBtn = el("button", blockedIdx >= 0 ? "btn bm-spot-block-btn on" : "btn ghost bm-spot-block-btn",
+                     blockedIdx >= 0 ? ("✓ " + t("avoid.unblockBtn")) : ("🚫 " + t("avoid.cantPassBtn")));
+      blkBtn.type("button");
+      blkBtn.title(t(blockedIdx >= 0 ? "avoid.unblockBtn" : "avoid.cantPassHint"));
+      blkBtn.onclick([this, currentSpot, x, z, name, navCtx] {
+        const SpawnJson cur = currentSpot();
+        toggleBlockRoadAt(cur.x, cur.z, cur.name, navCtx);
+        showSpot(x, z, name);
+      });
+      actionsHost.append(blkBtn);
     }
     // a car put down here (on foot, at a crane): only on the area in memory, inside the dashed line
     const std::string can = (!navMapView && host.canSpawnCar) ? host.canSpawnCar(x, z) : "no";
@@ -2765,8 +2866,8 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       carBtn.onclick([this, x, z] {
         if (host.spawnCar) host.spawnCar(x, z);
       });
-      bar.append(carBtn);
-    } else if (can == "outside") bar.append(el("small", "", t("spawnCarOutside")));
+      actionsHost.append(carBtn);
+    } else if (can == "outside") actionsHost.append(el("small", "", t("spawnCarOutside")));
     // a favourite place: kept on this device, a star on the map, in the list of the plan panel
     std::optional<FavouriteRecord> fav;
     for (const FavouriteRecord& fr : loadFavourites())
@@ -2785,7 +2886,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
       showSpot(x, z, name);
       if (!planBox.hidden()) fillPlan();
     });
-    bar.append(star);
+    actionsHost.append(star);
 
     // 3.1.9: If no exact house number was resolved synchronously, fetch local AddressIndex and/or Photon reverse geocode asynchronously.
     if (name.empty() && !houseHit) {
@@ -2858,8 +2959,9 @@ void BigMap::showRemote(const BigMapHost::RemotePlayer& p) {
   }
   foreignSpot.reset();
   spot.reset();
-  signMark.reset();
+  if (signMark) dismissSignMark(false);
   const El bar = spotBar;
+  bar.removeClass("bm-spot-sign");
   bar.replaceChildren();
   bar.hidden(false);
   El closeBtn = el("button", "btn ghost bm-spot-close", "✕");
@@ -3589,9 +3691,63 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
     }
   }
 
+  // 3.3.1: Render user-blacklisted impassable roads & avoid areas directly on the GPU map too!
+  if (!plannerCfg.avoidAreas.empty() || !plannerCfg.avoidRoads.empty()) {
+    for (const AvoidRoad& ar : plannerCfg.avoidRoads) {
+      if (std::hypot(ar.x1 - ar.x0, ar.z1 - ar.z0) > 1.0) {
+        const std::array<double, 4> seg = {ar.x0, ar.z0, ar.x1, ar.z1};
+        pushLine(seg, 5.2f, 1.0f, 0.23f, 0.19f, 0.96f, 8.2f, 0.08f, 0.02f, 0.02f, 0.88f);
+      }
+      const auto [ax, ay] = proj(ar.x, ar.z);
+      GpuMapCircle bc;
+      bc.x = static_cast<float>(ax);
+      bc.y = static_cast<float>(ay);
+      bc.radius = 8.5f;
+      bc.borderWidth = 2.0f;
+      bc.r = 1.0f;
+      bc.g = 0.23f;
+      bc.b = 0.19f;
+      bc.a = 0.94f;
+      bc.br = 1.0f;
+      bc.bg = 1.0f;
+      bc.bb = 1.0f;
+      bc.ba = 1.0f;
+      gpuFrame.circles.push_back(bc);
+      GpuMapPolyline slash;
+      slash.width = 2.2f;
+      slash.r = 1.0f;
+      slash.g = 1.0f;
+      slash.b = 1.0f;
+      slash.a = 1.0f;
+      slash.pts = {bc.x - 4.4f, bc.y - 4.4f, bc.x + 4.4f, bc.y + 4.4f};
+      gpuFrame.polylines.push_back(std::move(slash));
+    }
+    for (const AvoidSpot& sp : plannerCfg.avoidAreas) {
+      const auto [ax, ay] = proj(sp.x, sp.z);
+      GpuMapCircle ac;
+      ac.x = static_cast<float>(ax);
+      ac.y = static_cast<float>(ay);
+      ac.radius = static_cast<float>(std::max(10.0, sp.radiusM * s));
+      ac.borderWidth = 2.2f;
+      ac.r = 1.0f;
+      ac.g = 0.36f;
+      ac.b = 0.36f;
+      ac.a = 0.20f;
+      ac.br = 1.0f;
+      ac.bg = 0.36f;
+      ac.bb = 0.36f;
+      ac.ba = 0.92f;
+      gpuFrame.circles.push_back(ac);
+    }
+  }
+
   // Multi-route / City 50 km vivid uniquely colored polylines + metro-map parallel separation + U-turn badges + S depot
-  computeRouteBadgeAnchors(W, H);
-  if (previewPlan && !previewPlan->days.empty()) {
+  if (batchLinesHidden) {
+    lastRouteBadges.clear();
+  } else {
+    computeRouteBadgeAnchors(W, H);
+  }
+  if (previewPlan && !previewPlan->days.empty() && !batchLinesHidden) {
     const std::vector<std::vector<float>> screenLines = buildBatchScreenLines(W, H);
     auto pushScreenLine = [&](const std::vector<float>& spts, float width, float r, float g, float b, float a, float casingW = 0.0f,
                               float cr = 0.03f, float cg = 0.06f, float cb = 0.10f, float ca = 0.90f) {
@@ -3760,6 +3916,102 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
     sc.ba = 1.0f;
     gpuFrame.circles.push_back(sc);
     appendGpuBadgeText(gpuFrame.polylines, sc.x, sc.y, std::to_string(i + 1), 10.0f, 0.02f, 0.07f, 0.11f, 1.0f);
+  }
+
+  // 3.3.1: Secondary markers for other nearby posts carrying the same sign code
+  for (const std::array<double, 2>& om : otherSignMarks) {
+    const auto [ox, oy] = proj(om[0], om[1]);
+    if (ox < -24.0 || ox > W + 24.0 || oy < -24.0 || oy > H + 24.0) continue;
+    GpuMapCircle oc;
+    oc.x = static_cast<float>(ox);
+    oc.y = static_cast<float>(oy);
+    oc.radius = 7.5f;
+    oc.borderWidth = 2.2f;
+    oc.r = 1.0f;
+    oc.g = 0.85f;
+    oc.b = 0.20f;
+    oc.a = 0.94f;
+    oc.br = 0.85f;
+    oc.bg = 0.14f;
+    oc.bb = 0.14f;
+    oc.ba = 1.0f;
+    gpuFrame.circles.push_back(oc);
+  }
+
+  // 3.3.1: Road sign marker on the GPU map — glowing red target halo + post + white/red warning triangle!
+  if (signMark) {
+    const auto [sx, sy] = proj((*signMark)[0], (*signMark)[1]);
+    const float x = static_cast<float>(sx);
+    const float y = static_cast<float>(sy);
+    GpuMapCircle outerHalo;
+    outerHalo.x = x;
+    outerHalo.y = y;
+    outerHalo.radius = 25.0f;
+    outerHalo.borderWidth = 2.6f;
+    outerHalo.r = 1.0f;
+    outerHalo.g = 0.22f;
+    outerHalo.b = 0.18f;
+    outerHalo.a = 0.22f;
+    outerHalo.br = 1.0f;
+    outerHalo.bg = 0.24f;
+    outerHalo.bb = 0.18f;
+    outerHalo.ba = 0.92f;
+    gpuFrame.circles.push_back(outerHalo);
+
+    GpuMapCircle groundDot;
+    groundDot.x = x;
+    groundDot.y = y;
+    groundDot.radius = 4.6f;
+    groundDot.borderWidth = 1.8f;
+    groundDot.r = 0.08f;
+    groundDot.g = 0.10f;
+    groundDot.b = 0.14f;
+    groundDot.a = 1.0f;
+    groundDot.br = 1.0f;
+    groundDot.bg = 1.0f;
+    groundDot.bb = 1.0f;
+    groundDot.ba = 1.0f;
+    gpuFrame.circles.push_back(groundDot);
+
+    GpuMapPolyline post;
+    post.width = 3.2f;
+    post.casingWidth = 5.4f;
+    post.r = 0.12f;
+    post.g = 0.14f;
+    post.b = 0.18f;
+    post.a = 1.0f;
+    post.cr = 1.0f;
+    post.cg = 1.0f;
+    post.cb = 1.0f;
+    post.ca = 0.92f;
+    post.pts = {x, y, x, y - 18.0f};
+    gpuFrame.polylines.push_back(std::move(post));
+
+    // White plate backing + crisp red warning triangle above post
+    GpuMapCircle plateBg;
+    plateBg.x = x;
+    plateBg.y = y - 26.5f;
+    plateBg.radius = 11.5f;
+    plateBg.borderWidth = 0.0f;
+    plateBg.r = 1.0f;
+    plateBg.g = 1.0f;
+    plateBg.b = 1.0f;
+    plateBg.a = 0.98f;
+    gpuFrame.circles.push_back(plateBg);
+
+    GpuMapPolyline tri;
+    tri.width = 3.6f;
+    tri.casingWidth = 5.6f;
+    tri.r = 0.86f;
+    tri.g = 0.12f;
+    tri.b = 0.12f;
+    tri.a = 1.0f;
+    tri.cr = 1.0f;
+    tri.cg = 1.0f;
+    tri.cb = 1.0f;
+    tri.ca = 0.95f;
+    tri.pts = {x, y - 41.0f, x + 13.5f, y - 18.0f, x - 13.5f, y - 18.0f, x, y - 41.0f};
+    gpuFrame.polylines.push_back(std::move(tri));
   }
 
   // Selected spot pin
@@ -4676,29 +4928,52 @@ void BigMap::drawMapForegroundOverlays(const Ctx2D& g, double W, double H, doubl
     g.fillText(std::to_string(i + 1), x, y + 0.5);
   }
 
-  // (v223/b, issue #6 item 8) the road sign asked for: a white triangle with a red rim on a post, where it stands
+  // 3.3.1: Other loaded posts carrying the same sign code (secondary markers)
+  for (const std::array<double, 2>& om : otherSignMarks) {
+    const auto [ox, oy] = proj(om[0], om[1]);
+    if (ox < -24.0 || ox > W + 24.0 || oy < -24.0 || oy > H + 24.0) continue;
+    g.fillStyle("#ffd633");
+    g.strokeStyle("#d32020");
+    g.lineWidth(2.4);
+    g.beginPath();
+    g.arc(ox, oy, 7.0, 0, M_PI * 2);
+    g.fill();
+    g.stroke();
+  }
+
+  // (v223/b, issue #6 item 8; 3.3.1 high-contrast halo) the road sign asked for: target ring + white/red triangle on post
   if (signMark) {
     const auto [x, y] = proj((*signMark)[0], (*signMark)[1]);
+    g.fillStyle("rgba(255, 56, 46, 0.22)");
+    g.strokeStyle("rgba(255, 61, 46, 0.92)");
+    g.lineWidth(2.6);
+    g.beginPath();
+    g.arc(x, y, 24.0, 0, M_PI * 2);
+    g.fill();
+    g.stroke();
     g.strokeStyle("#111");
     g.lineWidth(3);
     g.beginPath();
     g.moveTo(x, y);
-    g.lineTo(x, y - 16);
+    g.lineTo(x, y - 18);
     g.stroke();
     g.fillStyle("#fff");
     g.strokeStyle("#d32020");
-    g.lineWidth(3);
+    g.lineWidth(3.2);
     g.beginPath();
-    g.moveTo(x, y - 36);
-    g.lineTo(x + 11, y - 17);
-    g.lineTo(x - 11, y - 17);
+    g.moveTo(x, y - 40);
+    g.lineTo(x + 13, y - 18);
+    g.lineTo(x - 13, y - 18);
     g.closePath();
     g.fill();
     g.stroke();
     g.fillStyle("#111");
+    g.strokeStyle("#fff");
+    g.lineWidth(1.6);
     g.beginPath();
-    g.arc(x, y, 3.5, 0, M_PI * 2);
+    g.arc(x, y, 4.2, 0, M_PI * 2);
     g.fill();
+    g.stroke();
   }
 
   // the chosen place  (v223/b: not over the sign's marker – its place panel is the sign's)

@@ -81,7 +81,7 @@ DriveSim splits reusable engine foundations into the [`external/progressive-engi
 - `src/ui/` — HTML/CSS UI driven from C++ via a thin DOM bridge, full-screen map, 2.5D live GPS navigator, planner, editors, and HUD.
 - `src/game/` — game loop, modes, driving school, route planner, live GPS/IMU tracker, GPX, and release metadata.
 - `src/net/` & `src/reality/` — online multiplayer/sync, live NVV transit feeds, and aerial orthophoto layers.
-- `web/` — HTML entry point, stylesheets, icons, and 28 language dictionaries (`web/lang/*.json`, 3,963 keys each).
+- `web/` — HTML entry point, stylesheets, icons, and 28 language dictionaries (`web/lang/*.json`, 3,986 keys each).
 - `tests/` — native unit, UI, routing, GPS/GPX, i18n, physics, and headless real-map visual regression suites.
 
 ---

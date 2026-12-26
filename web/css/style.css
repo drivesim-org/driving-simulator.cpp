@@ -197,6 +197,7 @@ html, body {
 .bm-spot b { display: block; }
 .bm-spot small { color: var(--muted); font-variant-numeric: tabular-nums; direction: ltr; }
 .panel a { color: #8fc4ff; }
+.panel .about-ver-badge { display: inline-block; margin: 2px 0 10px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(77, 163, 255, 0.45); background: rgba(77, 163, 255, 0.14); color: #cde6ff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .card {
   text-align: start;

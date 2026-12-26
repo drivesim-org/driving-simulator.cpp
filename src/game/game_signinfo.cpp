@@ -7,12 +7,14 @@
  * up in the catalogue of the sign trainer in the player's language (i18n/exam loadExamTexts) and
  * its card shown by the HUD (ui/signinfo.h).
  */
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
 #include <limits>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "game/game.h"
 #include "game/settings.h"
@@ -35,7 +37,7 @@ Task<void> Game::showSignInfo(std::string code, std::optional<std::array<double,
   const std::string* meaning = texts.signs.find(signCodeOf(code));
   const SignInfoText info = signInfoText(code, meaning ? *meaning : "", [lang](const std::string& key, const TrParams& vars) { return tr(key, lang, vars); });
   std::function<void()> onMap = nullptr;
-  if (at) onMap = [this, x = (*at)[0], z = (*at)[1], title = info.title] { signOnMap(x, z, title); };
+  if (at) onMap = [this, x = (*at)[0], z = (*at)[1], title = info.title, code] { signOnMap(x, z, title, code); };
   hud->showSignInfo(info, std::move(onMap));
 }
 
@@ -60,10 +62,47 @@ std::optional<std::array<double, 2>> Game::signPostNear(const std::string& code,
   return best;
 }
 
-void Game::signOnMap(double x, double z, const std::string& title) {
+std::vector<std::array<double, 2>> Game::signPostsOf(const std::string& code, double x, double z, double r) const {
+  std::vector<std::array<double, 2>> out;
+  if (code.empty() || !app.tiles) return out;
+  const std::string want = signCodeOf(code);
+  struct Found {
+    double dist;
+    double x;
+    double z;
+  };
+  std::vector<Found> hits;
+  for (const auto& [key, tile] : app.tiles->tiles) {
+    if (!tile) continue;
+    for (const SignPost& p : tile->header.signs) {
+      const double d = std::hypot(p.x - x, p.z - z);
+      if (d < 1.5 || d > r) continue;
+      bool matched = false;
+      for (const std::string& s : p.s) {
+        if (s == code || signCodeOf(s) == want) {
+          matched = true;
+          break;
+        }
+      }
+      if (matched) hits.push_back(Found{d, p.x, p.z});
+    }
+  }
+  std::sort(hits.begin(), hits.end(), [](const Found& a, const Found& b) { return a.dist < b.dist; });
+  constexpr size_t kMaxOther = 64;
+  out.reserve(std::min(hits.size(), kMaxOther));
+  for (size_t i = 0; i < hits.size() && i < kMaxOther; ++i) {
+    out.push_back(std::array<double, 2>{hits[i].x, hits[i].z});
+  }
+  return out;
+}
+
+void Game::signOnMap(double x, double z, const std::string& title, const std::string& code) {
   if (state != "drive" && state != "pause") return;
   openMap(false);
-  if (state == "map") bigMap->showSign(x, z, title);
+  if (state == "map") {
+    std::vector<std::array<double, 2>> others = code.empty() ? std::vector<std::array<double, 2>>{} : signPostsOf(code, x, z);
+    bigMap->showSign(x, z, title, std::move(others));
+  }
 }
 
 std::optional<std::string> Game::signAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach) const {

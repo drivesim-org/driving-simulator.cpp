@@ -318,16 +318,31 @@ ZoneRoadStats BigMap::getCachedZoneStats(bool force) {
                     (plannerCfg.filters.strictEdgeOverlapMatch ? 2048 : 0) |
                     (plannerCfg.filters.includeDeadEnds ? 512 : 0) |
                     (plannerCfg.filters.stitchDisconnectedStubs ? 4096 : 0) |
-                    (plannerCfg.filters.allowOneWayDeadEndUturn ? 8192 : 0);
+                    (plannerCfg.filters.allowOneWayDeadEndUturn ? 8192 : 0) |
+                    (plannerCfg.filters.includeMotorRestrictedForBike ? 16384 : 0);
   const int stitchR = static_cast<int>(std::llround(plannerCfg.filters.disconnectedStitchRadiusM));
   const int osmVer = (host.osmBikePaths && host.osmBikePaths()) ? host.osmBikePaths()->version : 0;
   size_t polyPts = 0;
   for (const ZonePolygon& zp : zoneSpec.polygons) polyPts += zp.outer.size();
-  std::snprintf(kbuf, sizeof(kbuf), "%s|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%zu|%s|%d|%d|%s|%llu|%d",
+  uint64_t avHash = 1469598103934665603ULL;
+  auto mixAv = [&](uint64_t v) { avHash = (avHash ^ v) * 1099511628211ULL; };
+  for (const AvoidRoad& ar : plannerCfg.avoidRoads) {
+    mixAv(static_cast<uint64_t>(ar.edgeId + 1000003));
+    mixAv(static_cast<uint64_t>(std::llround(ar.x)));
+    mixAv(static_cast<uint64_t>(std::llround(ar.z)));
+    mixAv(ar.entireStreet ? 1ULL : 2ULL);
+  }
+  for (const AvoidSpot& sp : plannerCfg.avoidAreas) {
+    mixAv(static_cast<uint64_t>(std::llround(sp.x)));
+    mixAv(static_cast<uint64_t>(std::llround(sp.z)));
+    mixAv(static_cast<uint64_t>(std::llround(sp.radiusM)));
+  }
+  std::snprintf(kbuf, sizeof(kbuf), "%s|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%zu|%s|%d|%d|%s|%llu|%d|%llu",
                 zoneSpec.kind.c_str(), zoneSpec.cx, zoneSpec.cz, zoneSpec.radiusM,
                 zoneSpec.minX, zoneSpec.maxX, zoneSpec.minZ, zoneSpec.maxZ,
                 polyPts, zoneSpec.boundarySource.c_str(), fbits, stitchR, plannerCfg.transport.c_str(),
-                static_cast<unsigned long long>(gpsTracksRevision()), osmVer);
+                static_cast<unsigned long long>(gpsTracksRevision()), osmVer,
+                static_cast<unsigned long long>(avHash));
   const std::string key(kbuf);
   if (!force && cachedZoneStats && cachedZoneStatsKey == key) {
     return *cachedZoneStats;
@@ -336,6 +351,84 @@ ZoneRoadStats BigMap::getCachedZoneStats(bool force) {
   cachedZoneStats = st;
   cachedZoneStatsKey = key;
   return st;
+}
+
+void BigMap::setBatchLinesHidden(bool hidden, bool notify) {
+  batchLinesHidden = hidden;
+  if (!hidden) batchLinesAutoHiddenForSign = false;
+  if (hidden) {
+    lastRouteBadges.clear();
+    closeRoutePickPopup();
+  }
+  if (batchRoutesBarOpen) renderBatchRoutesBar();
+  updateBatchReopenUi();
+  if (notify) {
+    showNavToast(t(hidden ? "batch.linesHiddenToast" : "batch.linesShownToast"), 1800.0);
+  }
+  redraw();
+}
+
+int BigMap::findAvoidRoadIndexNear(double wx, double wz, const std::string& streetName, int edgeId) const {
+  int best = -1;
+  double bestD = 26.0;
+  for (size_t i = 0; i < plannerCfg.avoidRoads.size(); ++i) {
+    const AvoidRoad& ar = plannerCfg.avoidRoads[i];
+    if (edgeId >= 0 && ar.edgeId == edgeId) return static_cast<int>(i);
+    if (ar.entireStreet && !streetName.empty() && !ar.name.empty() && ar.name == streetName) {
+      return static_cast<int>(i);
+    }
+    const double d = std::hypot(ar.x - wx, ar.z - wz);
+    if (d < bestD) {
+      bestD = d;
+      best = static_cast<int>(i);
+    }
+  }
+  return best;
+}
+
+void BigMap::removeAvoidRoadAt(size_t idx, bool replanIfActive) {
+  if (idx >= plannerCfg.avoidRoads.size()) return;
+  const std::string removedName =
+      !plannerCfg.avoidRoads[idx].name.empty() ? plannerCfg.avoidRoads[idx].name : t("avoid.roadDefault");
+  plannerCfg.avoidRoads.erase(plannerCfg.avoidRoads.begin() + static_cast<long>(idx));
+  savePlannerSettings(plannerCfg);
+  invalidateZoneStatsCache();
+  activeBatchBaseSig.clear();
+  cachedBatchDeadOn.reset();
+  cachedBatchDeadOff.reset();
+  planStatusMsg = t("avoid.unblockedOk", {{"name", removedName}});
+  showNavToast(planStatusMsg, 2200.0);
+  if (replanIfActive && ((host.gpsNavState && host.gpsNavState().active) || routePreviewOpen)) {
+    runLiveReplan(true, false).detach();
+  }
+  if (planBox && !planBox.hidden()) fillPlan();
+  redraw();
+}
+
+void BigMap::toggleBlockRoadAt(double wx, double wz, const std::string& fallbackName, bool replanIfActive) {
+  AvoidRoad ar;
+  if (host.pickRoadAt) {
+    if (auto picked = host.pickRoadAt(wx, wz, false)) ar = *picked;
+  }
+  const int existing = findAvoidRoadIndexNear(wx, wz, !ar.name.empty() ? ar.name : fallbackName, ar.edgeId);
+  if (existing >= 0) {
+    removeAvoidRoadAt(static_cast<size_t>(existing), replanIfActive);
+    return;
+  }
+  if (ar.name.empty() && ar.edgeId < 0) {
+    ar.x = wx;
+    ar.z = wz;
+    ar.x0 = wx - 16.0;
+    ar.z0 = wz;
+    ar.x1 = wx + 16.0;
+    ar.z1 = wz;
+    ar.name = !fallbackName.empty() ? fallbackName : t("avoid.roadDefault");
+    ar.entireStreet = false;
+  }
+  addAvoidRoad(ar, replanIfActive);
+  showNavToast(planStatusMsg, 2400.0);
+  if (planBox && !planBox.hidden()) fillPlan();
+  redraw();
 }
 
 void BigMap::addAvoidRoad(const AvoidRoad& ar, bool replanIfActive) {
@@ -354,6 +447,10 @@ void BigMap::addAvoidRoad(const AvoidRoad& ar, bool replanIfActive) {
   }
   plannerCfg.avoidRoads.push_back(ar);
   savePlannerSettings(plannerCfg);
+  invalidateZoneStatsCache();
+  activeBatchBaseSig.clear();
+  cachedBatchDeadOn.reset();
+  cachedBatchDeadOff.reset();
   planStatusMsg = t("avoid.roadAddedOk", {{"name", !ar.name.empty() ? ar.name : t("avoid.roadDefault")}});
   if (replanIfActive) {
     if (host.gpsNavState && host.gpsNavState().active) {
@@ -1333,6 +1430,17 @@ void BigMap::renderNavMapOverlay() {
         note(t("avoid.roadTapHint"));
       });
       actRow.append(applyBtn, avRoadBtn);
+      if (st.active && st.hasFix) {
+        El blkHereBtn = el("button", "btn ghost bm-nav-block-here-btn", "⛔ " + t("avoid.cantPassBtn"));
+        blkHereBtn.type("button");
+        blkHereBtn.onclick([this, sx = st.x, sz = st.z, rname = st.currentRoadName] {
+          navReplanDrawerOpen = false;
+          navReplanBox.hidden(true);
+          toggleBlockRoadAt(sx, sz, rname, true);
+          renderNavMapOverlay();
+        });
+        actRow.append(blkHereBtn);
+      }
       navReplanBox.append(actRow);
       if (!planStatusMsg.empty()) navReplanBox.append(el("small", "bm-result", planStatusMsg));
     }
@@ -1365,6 +1473,13 @@ void BigMap::renderNavMapOverlay() {
     dockBtn("🔄 " + t("planHill.title"), navReplanDrawerOpen ? "btn bm-nav-replan-toggle" : "btn ghost bm-nav-replan-toggle", [this] {
       navReplanDrawerOpen = !navReplanDrawerOpen;
       renderNavMapOverlay();
+    });
+    dockBtn("🚫 " + t("avoid.cantPassShort"), "btn ghost bm-nav-block-btn", [this] {
+      navReplanDrawerOpen = false;
+      if (navReplanBox) navReplanBox.hidden(true);
+      mapPickPurpose = "addAvoidRoadLive";
+      note(t("avoid.roadTapHint"));
+      showNavToast(t("avoid.roadTapHint"), 2600.0);
     });
     if (host.planHomeRoute) {
       dockBtn("🏠 " + t("home.short"), "btn ghost", [this] { runRouteHome().detach(); });
@@ -2144,6 +2259,8 @@ void BigMap::closeRoutePickPopup() {
 void BigMap::selectPreviewDay(int dayIndex, bool fitView) {
   closeRoutePickPopup();
   if (!previewPlan || previewPlan->days.empty()) return;
+  batchLinesHidden = false;
+  batchLinesAutoHiddenForSign = false;
   if (dayIndex < 0 || dayIndex >= static_cast<int>(previewPlan->days.size())) {
     previewDayIndex = -1;
     batchSoloMode = false;
@@ -2326,13 +2443,28 @@ std::string BigMap::buildBatchBaseSignature(bool forceCity50) const {
                     (f.includeResidential ? 8 : 0) | (f.includeCycleways ? 16 : 0) | (f.includeFootpaths ? 32 : 0) |
                     (f.includeService ? 64 : 0) | (f.includeTracks ? 128 : 0) | (f.includeParkingAisles ? 256 : 0) |
                     (f.strictEdgeOverlapMatch ? 512 : 0) | (f.stitchDisconnectedStubs ? 1024 : 0) |
-                    (f.allowOneWayDeadEndUturn ? 2048 : 0);
+                    (f.allowOneWayDeadEndUturn ? 2048 : 0) | (f.includeMotorRestrictedForBike ? 4096 : 0);
   sig += "|F" + std::to_string(fBits) + ":" + std::to_string(static_cast<int>(std::llround(f.disconnectedStitchRadiusM)));
   sig += "|BS" + std::string(plannerCfg.bikeSafety.enabled ? "1" : "0") +
          ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.avoidMultiLaneCrossings))) +
          ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.preferCycleInfra)));
   sig += "|RP" + plannerCfg.rideProfile + "|HM" + plannerCfg.hillMode;
-  sig += "|AV" + std::to_string(plannerCfg.avoidAreas.size()) + ":" + std::to_string(plannerCfg.avoidRoads.size());
+  uint64_t avHash = 1469598103934665603ULL;
+  auto mixAv = [&](uint64_t v) { avHash = (avHash ^ v) * 1099511628211ULL; };
+  for (const AvoidRoad& ar : plannerCfg.avoidRoads) {
+    mixAv(static_cast<uint64_t>(ar.edgeId + 1000003));
+    mixAv(static_cast<uint64_t>(q10(ar.x)));
+    mixAv(static_cast<uint64_t>(q10(ar.z)));
+    mixAv(ar.entireStreet ? 1ULL : 2ULL);
+    for (unsigned char c : ar.name) mixAv(static_cast<uint64_t>(c));
+  }
+  for (const AvoidSpot& sp : plannerCfg.avoidAreas) {
+    mixAv(static_cast<uint64_t>(q10(sp.x)));
+    mixAv(static_cast<uint64_t>(q10(sp.z)));
+    mixAv(static_cast<uint64_t>(q10(sp.radiusM)));
+  }
+  sig += "|AV" + std::to_string(plannerCfg.avoidAreas.size()) + ":" + std::to_string(plannerCfg.avoidRoads.size()) +
+         ":" + std::to_string(avHash);
   return sig;
 }
 
@@ -2394,6 +2526,9 @@ void BigMap::reopenLastBatchRoutes(bool animateAlready) {
   previewPlan = **chosenPlan;
   lastGeneratedBatch = *previewPlan;
   previewDayIndex = -1;
+  batchLinesHidden = false;
+  batchLinesAutoHiddenForSign = false;
+  if (signMark) dismissSignMark(true);
   std::vector<float> allPts;
   for (const DayPlan& d : previewPlan->days) {
     for (double v : d.line) allPts.push_back(static_cast<float>(v));
@@ -2405,16 +2540,20 @@ void BigMap::reopenLastBatchRoutes(bool animateAlready) {
 }
 
 void BigMap::updateBatchReopenUi() {
-  if (!city50TopBtn && !batchReopenPill) return;
-  const SavedPlan* batch = (previewPlan && !previewPlan->days.empty())
+  if (!city50TopBtn && !batchReopenPill && !batchVisPill) return;
+  const bool hasActivePreview = previewPlan && !previewPlan->days.empty();
+  const SavedPlan* batch = hasActivePreview
                                ? &*previewPlan
                                : ((lastGeneratedBatch && !lastGeneratedBatch->days.empty()) ? &*lastGeneratedBatch : nullptr);
   const int nDays = batch ? static_cast<int>(batch->days.size()) : 0;
   const std::string title = batch ? batch->title : "";
   const bool planVisible = planBox && !planBox.hidden();
   const bool showPill = (nDays > 0) && !batchRoutesBarOpen && !multiDayPlanning && !navMapView && !exportMode &&
-                        !routePreviewOpen && !planVisible;
-  const std::string key = std::to_string(nDays) + "|" + title + "|" + (showPill ? "1" : "0") + "|" + host.lang();
+                        !routePreviewOpen && !planVisible && !signMark.has_value();
+  const bool showVis = hasActivePreview && !batchRoutesBarOpen && !multiDayPlanning && !navMapView && !exportMode &&
+                       !planVisible && !signMark.has_value();
+  const std::string key = std::to_string(nDays) + "|" + title + "|" + (showPill ? "1" : "0") + "|" +
+                          (showVis ? "1" : "0") + "|" + (batchLinesHidden ? "1" : "0") + "|" + host.lang();
   if (key == lastBatchReopenUiKey) return;
   lastBatchReopenUiKey = key;
 
@@ -2427,14 +2566,28 @@ void BigMap::updateBatchReopenUi() {
       city50TopBtn.textContent("🏙 " + t("zone.city50Btn"));
     }
   }
+  if (batchFloatBar) {
+    batchFloatBar.hidden(!showPill && !showVis);
+  }
   if (batchReopenPill) {
     if (showPill) {
       batchReopenPill.hidden(false);
       std::string shortTitle = title.empty() ? t("zone.city50Btn") : title;
-      if (shortTitle.size() > 26) shortTitle = shortTitle.substr(0, 25) + "…";
+      if (shortTitle.size() > 24) shortTitle = shortTitle.substr(0, 23) + "…";
       batchReopenPill.textContent("🗺 " + shortTitle + " · " + t("batch.reopenBtn", {{"n", static_cast<double>(nDays)}}) + " ↗");
     } else {
       batchReopenPill.hidden(true);
+    }
+  }
+  if (batchVisPill) {
+    if (showVis) {
+      batchVisPill.hidden(false);
+      batchVisPill.toggleClass("on", batchLinesHidden);
+      batchVisPill.textContent(batchLinesHidden ? ("👁 " + t("batch.showLinesShort")) : ("🙈 " + t("batch.hideLinesShort")));
+      batchVisPill.title(t(batchLinesHidden ? "batch.showLines" : "batch.hideLines"));
+      batchVisPill.setAttribute("aria-label", t(batchLinesHidden ? "batch.showLines" : "batch.hideLines"));
+    } else {
+      batchVisPill.hidden(true);
     }
   }
 }
@@ -2645,6 +2798,15 @@ void BigMap::renderBatchRoutesBar() {
     stepper.append(prevBtn, lbl, nextBtn);
     headBtns.append(stepper);
   }
+  // 3.3.1: 1-tap temporary Hide/Show toggle for City 50 km route polylines (keeps batch intact!)
+  {
+    El visBtn = el("button", batchLinesHidden ? "bm-chip on bm-batch-vis-btn" : "bm-chip bm-batch-vis-btn",
+                   batchLinesHidden ? ("👁 " + t("batch.showLinesShort")) : ("🙈 " + t("batch.hideLinesShort")));
+    visBtn.type("button");
+    visBtn.title(t(batchLinesHidden ? "batch.showLines" : "batch.hideLines"));
+    visBtn.onclick([this] { setBatchLinesHidden(!batchLinesHidden, true); });
+    headBtns.append(visBtn);
+  }
   // 3.1.8: 1-tap Solo isolation toggle (hide overlapping tracks completely vs dimmed background)
   if (previewDayIndex >= 0 && nDays > 1) {
     El soloBtn = el("button", batchSoloMode ? "bm-chip on bm-batch-solo-btn" : "bm-chip bm-batch-solo-btn",
@@ -2854,6 +3016,9 @@ Task<void> BigMap::runCity50kmAutoPlan() {
   setNavMapView(false);
   closeRoutePreview(false);
   closeTrackPreview(false);
+  if (signMark) dismissSignMark(true);
+  batchLinesHidden = false;
+  batchLinesAutoHiddenForSign = false;
   if (exportMode) setExportMode(false);
   if (transit) transit->showLines(false);
   // 3.1.6: Keep the map completely unobstructed! Collapse/hide planBox and show our compact floating batch bar.
@@ -4305,6 +4470,7 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   addFilter(&ZoneFilters::strictEdgeOverlapMatch, t("zone.strictDrivenMatch"));
   addFilter(&ZoneFilters::includeDeadEnds, "↶ " + t("zone.includeDeadEnds"));
   addFilter(&ZoneFilters::allowOneWayDeadEndUturn, t("zone.oneWayDeadEnds"));
+  addFilter(&ZoneFilters::includeMotorRestrictedForBike, t("zone.motorRestrictedBike"));
   addFilter(&ZoneFilters::stitchDisconnectedStubs, t("zone.stitchStubs"));
   if (plannerCfg.filters.stitchDisconnectedStubs) {
     El radRow = el("div", "bm-tour-presets");
@@ -7445,8 +7611,12 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
   }
 
   // 1. Multi-day / City 50 km preview lines: bright unique colors + metro-map parallel separation + Solo focus + U-turns!
-  computeRouteBadgeAnchors(W, H);
-  if (previewPlan && !previewPlan->days.empty()) {
+  if (batchLinesHidden) {
+    lastRouteBadges.clear();
+  } else {
+    computeRouteBadgeAnchors(W, H);
+  }
+  if (previewPlan && !previewPlan->days.empty() && !batchLinesHidden) {
     const std::vector<std::vector<float>> screenLines = buildBatchScreenLines(W, H);
     g.save();
     g.lineCap("round");

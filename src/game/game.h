@@ -1696,8 +1696,10 @@ class Game {
   std::optional<SignHit> signPostAlong(double ox, double oy, double oz, double dx, double dy, double dz, double reach = 120) const;
   /** The post of the loaded tiles nearest to (x, z) – within `r` metres – that carries the sign `code` (its catalogue number) – null: none. */
   std::optional<std::array<double, 2>> signPostNear(const std::string& code, double x, double z, double r = 400) const;
-  /** The big map, opened at a sign: centred on it, its marker, its place panel (`title`: the sign's name). */
-  void signOnMap(double x, double z, const std::string& title);
+  /** 3.3.1: Other loaded sign posts within `r` metres carrying the same sign `code` (excluding `(x, z)` itself). */
+  std::vector<std::array<double, 2>> signPostsOf(const std::string& code, double x, double z, double r = 1200) const;
+  /** The big map, opened at a sign: centred on it, its marker, its compact sign bar (`title`: the sign's name, `code`: optional sign code for nearby matches). */
+  void signOnMap(double x, double z, const std::string& title, const std::string& code = "");
   // --- end v223/b ---
   // --- 2.4, lane t: rails, stops and lines changed by patches (game/railedit.h) ---
   std::shared_ptr<RailEditState> railEdit;

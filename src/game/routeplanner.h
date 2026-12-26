@@ -106,6 +106,8 @@ struct ZoneFilters {
   double disconnectedStitchRadiusM = 16.0;
   /** Allow bicycle/e-bike/foot turnaround on one-way calm parking/service dead-end traps. */
   bool allowOneWayDeadEndUturn = true;
+  /** 3.3.1: Allow bicycle/e-bike/foot along motor-restricted streets & open service zones (e.g. ZOB, commercial lots) unless barred for bikes. */
+  bool includeMotorRestrictedForBike = true;
 };
 
 /** Configurable cyclist safety scoring weights (0..10 scale). */
