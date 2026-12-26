@@ -36,7 +36,7 @@
 #include "platform/dom.h"
 #include "engine/shaders.h"
 #include "render/assetmodels.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "ui/editor/assets.h"
 #include "ui/editor/surface.h"
 #include "ui/editor/texts.h"

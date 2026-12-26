@@ -38,7 +38,7 @@
 #include "polyhaven_trees.h"
 #include "editor/tools/asset.h"
 #include "render/assetmodels.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "render/treemodels.h"
 #include "ui/editor/texts.h"
 #include "ui/editor/trees.h"

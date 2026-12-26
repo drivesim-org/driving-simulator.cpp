@@ -18,7 +18,7 @@
 #include "ui/versionpicker.h"  // 2.4 (lane r)
 #include "ui/learn.h"
 #include "render/skidmarks.h"
-#include "render/debugdraw.h"
+#include "engine/debugdraw.h"
 #include "game/releases.h"
 #include "platform/perflog.h"
 #include "ui/crashinspector.h"

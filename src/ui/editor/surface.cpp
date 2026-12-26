@@ -14,7 +14,7 @@
 #include "editor/tools/object.h"
 #include "editor/tools/treemodel.h"  // (2.6.13 lane trees)
 #include "patch/arearules.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "ui/editor/assets.h"
 #include "ui/editor/icons.h"
 

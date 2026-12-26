@@ -27,7 +27,7 @@
 #include "game/game.h"
 #include "game/crashinspector.h"
 #include "platform/perflog.h"
-#include "render/debugdraw.h"
+#include "engine/debugdraw.h"
 #include "ui/crashinspector.h"
 #include "ui/devtools.h"
 #include "game/railedit.h"  // (2.4, lane t)

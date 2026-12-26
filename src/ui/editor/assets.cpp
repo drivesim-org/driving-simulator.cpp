@@ -9,7 +9,7 @@
 #include "editor/tools/object.h"
 #include "editor/tools/phworld.h"
 #include "patch/assets.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "ui/editor/icons.h"
 
 namespace fs::ed {

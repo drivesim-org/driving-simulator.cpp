@@ -49,7 +49,7 @@
 #include "render/offroad.h"
 #include "render/props.h"
 #include "render/racetrack.h"
-#include "render/sky.h"
+#include "engine/sky.h"
 #include "render/tiles.h"
 #include "render/transit.h"
 #include "render/tuningkit.h"

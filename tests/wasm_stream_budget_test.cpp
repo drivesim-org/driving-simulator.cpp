@@ -21,7 +21,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/landmarks.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "render/tiles.h"
 #include "world/grid.h"
 #include "world/tilefmt.h"

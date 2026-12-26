@@ -26,7 +26,7 @@
 #include "render/damage.h"
 #include "render/expvehicle.h"
 #include "render/partmodels.h"
-#include "render/sky.h"
+#include "engine/sky.h"
 #include "render/tuningkit.h"
 #include "render/vehiclestream.h"
 #include "sim/vehicle/health.h"

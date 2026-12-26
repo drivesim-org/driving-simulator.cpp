@@ -40,7 +40,7 @@
 #include "render/assetmodels.h"
 #include "render/expvehicle.h"
 #include "render/props.h"
-#include "render/sky.h"
+#include "engine/sky.h"
 #include "render/tiles.h"
 #include "render/treemodels.h"
 #include "render/vehiclestream.h"

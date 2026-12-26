@@ -28,7 +28,7 @@
 #include "engine/renderer.h"
 #include "engine/shaders.h"
 #include "platform/dom.h"
-#include "render/debugdraw.h"
+#include "engine/debugdraw.h"
 
 namespace fs {
 

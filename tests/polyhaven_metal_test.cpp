@@ -26,7 +26,7 @@
 #include "platform/json.h"
 #include "platform/native/native.h"
 #include "render/assetmodels.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "polyhaven_shutter.h"
 
 using namespace fs;

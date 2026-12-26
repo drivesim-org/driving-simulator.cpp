@@ -27,7 +27,7 @@
 #include "engine/gltf.h"
 #include "patch/assets.h"
 #include "platform/dom.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "ui/editor/assets.h"
 #include "ui/editor/texts.h"
 

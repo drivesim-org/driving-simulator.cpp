@@ -34,7 +34,7 @@
 #include "platform/glhost.h"
 #include "platform/native/native.h"
 #include "render/assetmodels.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 
 using namespace fs;
 

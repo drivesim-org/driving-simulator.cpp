@@ -24,7 +24,7 @@
 #include "platform/glhost.h"
 #include "platform/native/native.h"
 #include "render/landmarks.h"
-#include "render/sky.h"
+#include "engine/sky.h"
 
 using namespace fs;
 

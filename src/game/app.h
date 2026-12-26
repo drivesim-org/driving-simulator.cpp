@@ -17,7 +17,7 @@
 #include "engine/lighting_gi.h"
 #include "engine/renderer.h"
 #include "platform/dom.h"
-#include "render/sky.h"
+#include "engine/sky.h"
 #include "patch/apply.h"
 #include "render/tiles.h"
 #include "world/loader.h"

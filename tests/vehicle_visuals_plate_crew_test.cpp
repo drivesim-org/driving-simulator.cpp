@@ -43,7 +43,7 @@
 #include "render/forklift.h"
 #include "render/plate_editor.h"
 #include "render/semitruck.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "render/truck.h"
 #include "render/vehiclestream.h"
 #include "render/windscreen.h"

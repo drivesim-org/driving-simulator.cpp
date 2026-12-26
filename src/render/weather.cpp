@@ -11,7 +11,7 @@
 #include "engine/renderer.h"
 #include "platform/plat.h"
 #include "render/glsl_gen.h"
-#include "render/sky.h"
+#include "engine/sky.h"
 
 /**
  * @file weather.cpp

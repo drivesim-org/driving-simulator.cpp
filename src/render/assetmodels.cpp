@@ -6,7 +6,7 @@
 #include "engine/geometries.h"
 #include "world/assets.h"
 #include "platform/canvas.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 
 namespace fs {
 

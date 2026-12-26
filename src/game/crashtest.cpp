@@ -11,7 +11,7 @@
 #include "platform/canvas.h"
 #include "render/damage.h"
 #include "render/expvehicle.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 
 namespace fs {
 

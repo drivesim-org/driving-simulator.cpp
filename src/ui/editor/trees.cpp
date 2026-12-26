@@ -8,7 +8,7 @@
 #include "core/js.h"
 #include "editor/tools/asset.h"
 #include "platform/plat.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "ui/editor/icons.h"
 #include "world/assets.h"
 

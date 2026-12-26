@@ -70,7 +70,7 @@
 #include "render/assetmodels.h"
 #include "render/expvehicle.h"
 #include "water/sierra_water.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "render/vehiclestream.h"
 #include "world/assets.h"
 #ifndef __EMSCRIPTEN__

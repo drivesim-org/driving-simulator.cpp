@@ -28,7 +28,7 @@
 #include "platform/glhost.h"
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"
-#include "render/debugdraw.h"
+#include "engine/debugdraw.h"
 #include "sim/collision.h"
 #include "ui/devtools.h"
 

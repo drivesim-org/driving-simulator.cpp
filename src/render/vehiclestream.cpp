@@ -10,7 +10,7 @@
 #include <unordered_map>
 
 #include "platform/plat.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 
 namespace fs {
 

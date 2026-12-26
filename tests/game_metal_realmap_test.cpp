@@ -27,7 +27,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/assetmodels.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "render/tiles.h"
 #include "game_realmap.h"
 #include "polyhaven_shutter.h"

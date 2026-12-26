@@ -93,7 +93,7 @@
 #include "render/assetmodels.h"  // (2.6, lane t)
 #include "render/landmarks.h"    // (3.0.0: streamed 3D landmarks)
 #include "ui/editor/texts.h"  // (2.6, lane t)
-#include "render/skinmat.h"  // (2.6, lane t)
+#include "engine/skinmat.h"  // (2.6, lane t)
 #include "render/props.h"  // (2.6.x lane look, look-2)
 #include "engine/geometries.h"  // (2.6, lane t: the sky of an HDRI)
 #include "ui/editor/collision.h"

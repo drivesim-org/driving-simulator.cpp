@@ -16,7 +16,7 @@
 #include "platform/json.h"
 #include "render/props.h"
 #include "render/signs.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "render/tiles.h"
 #include "render/transit.h"
 #include "render/vehiclestream.h"

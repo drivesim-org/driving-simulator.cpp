@@ -69,7 +69,7 @@
 #include "render/car.h"
 #include "render/expvehicle.h"
 #include "render/fleet.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 
 namespace fs {
 

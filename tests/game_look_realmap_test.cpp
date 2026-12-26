@@ -38,7 +38,7 @@
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
-#include "render/skinmat.h"
+#include "engine/skinmat.h"
 #include "render/tiles.h"
 #include "render/props.h"
 #include "editor/tools/asset.h"
