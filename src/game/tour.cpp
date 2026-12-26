@@ -144,6 +144,10 @@ struct TourContext {
   std::vector<uint8_t> peeledWay;
   /** Per-edge mask: 1 if edge `e` lies on a dead-end tree spur (must be exited back along its opposite way). */
   std::vector<uint8_t> deadEndEdge;
+  /** Per-way mask: 1 if inward dead-end way leads to `ctx.goal` (so `home[]` and return leg may enter it). */
+  std::vector<uint8_t> goalInDeadEnd;
+  /** True only when start->goal has no non-dead-end return path and must use a dead-end U-turn pocket to escape. */
+  bool allowTransitDeadEndHome = false;
 
   double len(size_t w) const { return static_cast<double>(g->len[w]); }
   double across(size_t k) const { return static_cast<double>(g->across[k]); }
@@ -530,14 +534,19 @@ std::optional<std::vector<size_t>> toBestFreshCluster(const TourContext& ctx, Wa
       if (++found >= MAX_CANDS) break;
       continue;
     }
+    const bool blockDeadEndUturn =
+        ctx.allowDeadEnds && !ctx.allowTransitDeadEndHome &&
+        w < ctx.peeledWay.size() && ctx.peeledWay[w] != 0 &&
+        (from >= ctx.peeledWay.size() || ctx.peeledWay[from] == 0);
     for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
       const size_t v = g.to[k];
       if (!ctx.ok[v] || !ctx.canTurn(w, k)) continue;
+      if (blockDeadEndUturn && g.turn[k] == TURN_UTURN) continue;
       const double geom = ctx.across(k) + ctx.len(v);
       const double uturnPen = (g.turn[k] == TURN_UTURN) ? 18.0 : 0.0;
       relax(w, v, geom, uturnPen + ctx.risk(w, v, k));
     }
-    if (ctx.hasSyntheticUturn(w)) {
+    if (!blockDeadEndUturn && ctx.hasSyntheticUturn(w)) {
       const size_t v = w ^ 1;
       const double geom = 1.5 + ctx.len(v);
       relax(w, v, geom, 18.0 + ctx.risk(w, v, std::numeric_limits<size_t>::max()));
@@ -908,9 +917,15 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
       }
       if (v == ctx.goal || ctx.home[v] < ctx.home[w] - 1e-3) hasCloser = true;
     };
+    const bool wOnMain = !ctx.allowDeadEnds || w >= ctx.peeledWay.size() || ctx.peeledWay[w] == 0;
     for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
       const size_t v = g.to[k];
       if (!ctx.ok[v] || !ctx.canTurn(w, k)) continue;
+      if (ctx.allowDeadEnds && !ctx.allowTransitDeadEndHome && wOnMain &&
+          v < ctx.peeledWay.size() && ctx.peeledWay[v] != 0 &&
+          (v >= ctx.goalInDeadEnd.size() || ctx.goalInDeadEnd[v] == 0)) {
+        continue;
+      }
       considerHomeEdge(v, ctx.across(k));
     }
     if (ctx.hasSyntheticUturn(w)) considerHomeEdge(w ^ 1, 1.5);
@@ -945,6 +960,11 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
     for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
       const size_t v = g.to[k];
       if (!ctx.ok[v] || !ctx.canTurn(w, k)) continue;
+      if (ctx.allowDeadEnds && !ctx.allowTransitDeadEndHome && wOnMain &&
+          v < ctx.peeledWay.size() && ctx.peeledWay[v] != 0 &&
+          (v >= ctx.goalInDeadEnd.size() || ctx.goalInDeadEnd[v] == 0)) {
+        continue;
+      }
       considerRankEdge(v, ctx.across(k), k);
     }
     if (ctx.hasSyntheticUturn(w)) considerRankEdge(w ^ 1, 1.5, std::numeric_limits<size_t>::max());
@@ -1050,11 +1070,54 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
   open(ctx.goal, false);
   ctx.ok[ctx.goal] = g.len[ctx.goal] > 0 ? 1 : 0;
 
-  // 3.1.8 / 3.2.0: Identify true cul-de-sac tips & dead-end tree spurs when `allowDeadEnds` is enabled.
+  // --- what is new: every road once, whichever way it is driven; motorways are not what a tour is for ---
+  // Computed BEFORE dead-end pruning & home distances so already-covered cul-de-sacs are closed and never
+  // reused on subsequent days as cheap U-turn turnaround pockets!
+  ctx.fresh0.assign(ctx.edges, 0);
+  ctx.worthOf.assign(ctx.edges, 1.0f);
+  if (opt.streetGroup) {
+    ctx.groupOf.assign(ctx.edges, -1);
+    std::unordered_map<int, int32_t> remap;
+    for (size_t e = 0; e < ctx.edges; e++) {
+      const int raw = opt.streetGroup(static_cast<int>(e));
+      if (raw >= 0) {
+        auto it = remap.find(raw);
+        if (it == remap.end()) {
+          const int32_t id = ctx.groupCount++;
+          remap.emplace(raw, id);
+          ctx.groupOf[e] = id;
+        } else {
+          ctx.groupOf[e] = it->second;
+        }
+      }
+    }
+  }
+  for (size_t e = 0; e < ctx.edges; e++) {
+    const std::ptrdiff_t w = wayAllowed(e * 2) ? static_cast<std::ptrdiff_t>(e * 2) : wayAllowed(e * 2 + 1) ? static_cast<std::ptrdiff_t>(e * 2 + 1) : -1;
+    if (w < 0) continue;
+    if (!opt.allow && g.cls[static_cast<size_t>(w)] <= TRUNK_LINK) continue;
+    if (opt.known && opt.known(static_cast<int>(e))) continue;
+    if (opt.like) ctx.worthOf[e] = static_cast<float>(jsMax(0, opt.like(static_cast<int>(e))));
+    if (ctx.strat == TourStrategy::Scenic) {
+      const int c = g.cls[static_cast<size_t>(w)];
+      if (c >= SECONDARY && c <= RESIDENTIAL) ctx.worthOf[e] *= 1.35f;
+      else if (c == PRIMARY || c == PRIMARY_LINK) ctx.worthOf[e] *= 0.65f;
+    }
+    if (ctx.worth(e) < 0.05) continue;
+    ctx.fresh0[e] = 1;
+  }
+  ctx.fresh0[ctx.start >> 1] = 0;
+  ctx.sx = static_cast<double>(g.x1[ctx.start]);
+  ctx.sz = static_cast<double>(g.z1[ctx.start]);
+
+  // 3.1.8 / 3.2.0 / 3.3.1: Identify true cul-de-sac tips & dead-end tree spurs when `allowDeadEnds` is enabled.
   // A way `w` is a cul-de-sac tip iff it has ZERO allowed non-U-turn continuations and its reverse way `w^1` is allowed
   // (covers both stored TURN_UTURN tips AND dead-ends terminating at private driveways / filtered highways!).
-  // Peeling outward from cul-de-sac tips marks all inward dead-end ways (`peeledWay`) and spur edges in O(N + M).
-  if (ctx.allowDeadEnds) {
+  // Peeling outward from cul-de-sac tips marks all inward dead-end ways (`peeledWay`) and spur edges in O(N + M),
+  // then prunes dead-end subtrees that are already 100% covered (and contain neither start nor goal) so subsequent
+  // multi-day routes never dip into already-covered cul-de-sacs just to make a cheap U-turn.
+  const std::vector<uint8_t> origOk = ctx.ok;
+  auto buildDeadEndInfo = [&]() -> std::vector<size_t> {
     ctx.isCulDeSacTip.assign(ctx.n, 0);
     ctx.hasStoredUturn.assign(ctx.n, 0);
     ctx.peeledWay.assign(ctx.n, 0);
@@ -1100,79 +1163,100 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
         }
       }
     }
-  }
+    return peelQ;
+  };
 
-  // --- how far it is from the end of each way to the end of the tour (metres; U-turns allowed at cul-de-sac tips if enabled) ---
-  ctx.home.assign(ctx.n, JS_INF);
-  MinHeap heap(4096);
-  ctx.home[ctx.goal] = 0;
-  heap.push(static_cast<uint32_t>(ctx.goal), 0);
-  size_t settled = 0;
-  while (heap.size > 0) {
-    const double key = heap.topKey();
-    const size_t w = heap.pop();
-    if (key > ctx.home[w]) continue;
-    if ((++settled & 1023) == 0) co_yield std::min(0.1, (static_cast<double>(settled) / static_cast<double>(ctx.n)) * 0.1);
-    for (size_t p = g.firstIn[w]; p < g.firstIn[w + 1]; p++) {
-      const size_t v = g.from[p];
-      const size_t k = g.inTurn[p];
-      if (!ctx.canTurn(v, k) || (!ctx.ok[v] && v != ctx.start)) continue;
-      const double nd = ctx.home[w] + ctx.across(k) + ctx.len(w);
-      if (nd < ctx.home[v]) {
-        ctx.home[v] = nd;
-        heap.push(static_cast<uint32_t>(v), nd);
+  if (ctx.allowDeadEnds) {
+    std::vector<size_t> peelQ = buildDeadEndInfo();
+    std::vector<uint8_t> keepDeadEndWay(ctx.n, 0);
+    ctx.goalInDeadEnd.assign(ctx.n, 0);
+    const size_t startE = ctx.start >> 1;
+    const size_t goalE = ctx.goal >> 1;
+    for (size_t w : peelQ) {
+      const size_t e = w >> 1;
+      bool keep = (ctx.fresh0[e] != 0) || (e == startE) || (e == goalE);
+      bool hasGoal = (e == goalE);
+      for (size_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+        if (g.turn[k] == TURN_UTURN) continue;
+        const size_t v = g.to[k];
+        if (!ctx.ok[v]) continue;
+        if (keepDeadEndWay[v]) keep = true;
+        if (ctx.goalInDeadEnd[v]) hasGoal = true;
+      }
+      if (keep) keepDeadEndWay[w] = 1;
+      if (hasGoal) ctx.goalInDeadEnd[w] = 1;
+    }
+    bool prunedAny = false;
+    for (size_t w : peelQ) {
+      if (!keepDeadEndWay[w]) {
+        ctx.ok[w] = 0;
+        if ((w ^ 1) < ctx.n && (w ^ 1) != ctx.start && (w ^ 1) != ctx.goal) ctx.ok[w ^ 1] = 0;
+        prunedAny = true;
       }
     }
-    if (ctx.allowDeadEnds) {
-      const size_t tipW = w ^ 1;
-      if (ctx.hasSyntheticUturn(tipW) && (ctx.ok[tipW] || tipW == ctx.start)) {
-        const double nd = ctx.home[w] + 1.5 + ctx.len(w);
-        if (nd < ctx.home[tipW]) {
-          ctx.home[tipW] = nd;
-          heap.push(static_cast<uint32_t>(tipW), nd);
+    if (prunedAny) {
+      peelQ = buildDeadEndInfo();
+      ctx.goalInDeadEnd.assign(ctx.n, 0);
+      for (size_t w : peelQ) {
+        bool hasGoal = ((w >> 1) == goalE);
+        for (size_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+          if (g.turn[k] == TURN_UTURN) continue;
+          const size_t v = g.to[k];
+          if (ctx.ok[v] && ctx.goalInDeadEnd[v]) hasGoal = true;
+        }
+        if (hasGoal) ctx.goalInDeadEnd[w] = 1;
+      }
+    }
+  }
+
+  // --- how far it is from the end of each way to the end of the tour (metres) ---
+  // Main roads never dip into non-goal dead-end cul-de-sacs merely as a U-turn shortcut; if start->goal is
+  // genuinely unreachable without a dead-end U-turn (trapped one-way start), fall back automatically.
+  auto computeHome = [&](bool allowTransitDeadEnd) {
+    ctx.home.assign(ctx.n, JS_INF);
+    MinHeap heap(4096);
+    ctx.home[ctx.goal] = 0;
+    heap.push(static_cast<uint32_t>(ctx.goal), 0);
+    while (heap.size > 0) {
+      const double key = heap.topKey();
+      const size_t w = heap.pop();
+      if (key > ctx.home[w]) continue;
+      for (size_t p = g.firstIn[w]; p < g.firstIn[w + 1]; p++) {
+        const size_t v = g.from[p];
+        const size_t k = g.inTurn[p];
+        if (!ctx.canTurn(v, k) || (!ctx.ok[v] && v != ctx.start)) continue;
+        if (!allowTransitDeadEnd && ctx.allowDeadEnds &&
+            ctx.peeledWay[w] && !ctx.goalInDeadEnd[w] && !ctx.peeledWay[v]) {
+          continue;
+        }
+        const double nd = ctx.home[w] + ctx.across(k) + ctx.len(w);
+        if (nd < ctx.home[v]) {
+          ctx.home[v] = nd;
+          heap.push(static_cast<uint32_t>(v), nd);
+        }
+      }
+      if (ctx.allowDeadEnds) {
+        const size_t tipW = w ^ 1;
+        if (ctx.hasSyntheticUturn(tipW) && (ctx.ok[tipW] || tipW == ctx.start)) {
+          const double nd = ctx.home[w] + 1.5 + ctx.len(w);
+          if (nd < ctx.home[tipW]) {
+            ctx.home[tipW] = nd;
+            heap.push(static_cast<uint32_t>(tipW), nd);
+          }
         }
       }
     }
+  };
+  computeHome(false);
+  if (!std::isfinite(ctx.home[ctx.start]) && ctx.allowDeadEnds) {
+    ctx.ok = origOk;
+    buildDeadEndInfo();
+    ctx.goalInDeadEnd.assign(ctx.n, 0);
+    ctx.allowTransitDeadEndHome = true;
+    computeHome(true);
   }
+  co_yield 0.1;
   if (!std::isfinite(ctx.home[ctx.start])) co_return std::nullopt;
-
-  // --- what is new: every road once, whichever way it is driven; motorways are not what a tour is for ---
-  ctx.fresh0.assign(ctx.edges, 0);
-  ctx.worthOf.assign(ctx.edges, 1.0f);
-  if (opt.streetGroup) {
-    ctx.groupOf.assign(ctx.edges, -1);
-    std::unordered_map<int, int32_t> remap;
-    for (size_t e = 0; e < ctx.edges; e++) {
-      const int raw = opt.streetGroup(static_cast<int>(e));
-      if (raw >= 0) {
-        auto it = remap.find(raw);
-        if (it == remap.end()) {
-          const int32_t id = ctx.groupCount++;
-          remap.emplace(raw, id);
-          ctx.groupOf[e] = id;
-        } else {
-          ctx.groupOf[e] = it->second;
-        }
-      }
-    }
-  }
-  for (size_t e = 0; e < ctx.edges; e++) {
-    const std::ptrdiff_t w = wayAllowed(e * 2) ? static_cast<std::ptrdiff_t>(e * 2) : wayAllowed(e * 2 + 1) ? static_cast<std::ptrdiff_t>(e * 2 + 1) : -1;
-    if (w < 0) continue;
-    if (!opt.allow && g.cls[static_cast<size_t>(w)] <= TRUNK_LINK) continue;
-    if (opt.known && opt.known(static_cast<int>(e))) continue;
-    if (opt.like) ctx.worthOf[e] = static_cast<float>(jsMax(0, opt.like(static_cast<int>(e))));
-    if (ctx.strat == TourStrategy::Scenic) {
-      const int c = g.cls[static_cast<size_t>(w)];
-      if (c >= SECONDARY && c <= RESIDENTIAL) ctx.worthOf[e] *= 1.35f;
-      else if (c == PRIMARY || c == PRIMARY_LINK) ctx.worthOf[e] *= 0.65f;
-    }
-    if (ctx.worth(e) < 0.05) continue;
-    ctx.fresh0[e] = 1;
-  }
-  ctx.fresh0[ctx.start >> 1] = 0;
-  ctx.sx = static_cast<double>(g.x1[ctx.start]);
-  ctx.sz = static_cast<double>(g.z1[ctx.start]);
 
   const double baseSeed = opt.seed.value_or(1);
   const double budgetMs = opt.budgetMs.value_or(350);

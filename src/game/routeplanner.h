@@ -434,6 +434,10 @@ struct RepairedPlannerGraph {
   int bridgeEdgeStart = 0;
   /** Target stub edge index (in original graph) anchored by each synthetic bridge `(e - bridgeEdgeStart)`. */
   std::vector<int> bridgeTargetStubEdge;
+  /** All original edge indices belonging to the bridged disconnected stub component for each synthetic bridge. */
+  std::vector<std::vector<int>> bridgeComponentEdges;
+  /** Per-original-edge mask: 1 if edge belonged to a disconnected stub component bridged by Pass B. */
+  std::vector<uint8_t> bridgedStubEdge;
   int stitchedStubCount = 0;
   int unlockedOneWayCount = 0;
 };

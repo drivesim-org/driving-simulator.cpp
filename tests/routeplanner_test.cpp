@@ -1707,6 +1707,89 @@ int main() {
               !loadedPs.filters.allowOneWayDeadEndUturn,
           "PlannerSettings JSON round-trips all 5 new configurable ZoneFilters fields accurately");
     plat::localStorage().removeItem(PLANNER_SETTINGS_KEY);
+
+    // 12f: Multi-day dead-end uniqueness — neither the bridged THA5 parking stub nor a connected SERVICE
+    //      cul-de-sac may be repeated across multiple routes (as a cheap bikeSafe U-turn pocket or accidental depot!).
+    {
+      RouteGraph mdG = thaG;
+      // Make main horizontal roads 50 km/h (PRIMARY) so bikeSafe mode strongly penalizes arterial turnaround loops
+      // — this used to tempt Days 2..N into dipping into already-covered THA5 cul-de-sacs to U-turn!
+      for (int w = 0; w < baseWays; ++w) {
+        const size_t wu = static_cast<size_t>(w);
+        if (mdG.len[wu] <= 0.0f) continue;
+        if (std::fabs(mdG.z0[wu] - mdG.z1[wu]) < 2.0f) {
+          mdG.cls[wu] = static_cast<uint8_t>(PRIMARY);
+          mdG.secs[wu] = std::max(1.0f, mdG.len[wu] / (50.0f / 3.6f));
+        }
+      }
+      auto countDaysHitting = [](const SavedPlan& p, int eid) -> int {
+        int hits = 0;
+        for (const DayPlan& d : p.days) {
+          for (int w : d.ways) {
+            if ((w >> 1) == eid) {
+              hits++;
+              break;
+            }
+          }
+        }
+        return hits;
+      };
+      const int bridgeEdgeId = mdG.n >> 1;
+
+      // Case 1: Start right on the main road near THA5
+      MultiDayRequest mdReq;
+      mdReq.title = "THA5 Multi-Day Uniqueness (Road Start)";
+      mdReq.transport = "ebike";
+      mdReq.zone = thaZone;
+      mdReq.filters = defaultFiltersForTransport("ebike");
+      mdReq.bikeSafety.enabled = true;
+      mdReq.start.x = amx;
+      mdReq.start.z = amz;
+      mdReq.roundTrip = true;
+      mdReq.splitMode = "kmPerDay";
+      mdReq.splitByKm = true;
+      mdReq.targetKmPerDay = 1.1;
+      mdReq.strategy = "strict";
+      mdReq.budgetPerDayMs = 180.0;
+      const std::optional<SavedPlan> mdRoadPlan = plat::native::wait(planMultiDayZone(mdG, nullptr, nullptr, nullptr, mdReq));
+      check(mdRoadPlan.has_value() && mdRoadPlan->days.size() >= 3,
+            "multi-day e-bike THA5 plan produces >= 3 routes (got " +
+                std::to_string(mdRoadPlan ? mdRoadPlan->days.size() : 0) + ")");
+      if (mdRoadPlan) {
+        const int parkDays = countDaysHitting(*mdRoadPlan, parkEdge);
+        const int svcDays = countDaysHitting(*mdRoadPlan, pubSvcEdge);
+        const int brDays = countDaysHitting(*mdRoadPlan, bridgeEdgeId);
+        check(parkDays == 1,
+              "isolated THA5 parking cul-de-sac is visited by exactly 1 route across multi-day batch (got " +
+                  std::to_string(parkDays) + "/" + std::to_string(mdRoadPlan->days.size()) + ")");
+        check(svcDays == 1,
+              "connected SERVICE cul-de-sac is visited by exactly 1 route across multi-day batch (got " +
+                  std::to_string(svcDays) + "/" + std::to_string(mdRoadPlan->days.size()) + ")");
+        check(brDays == 1,
+              "synthetic stub bridge to THA5 is traversed by exactly 1 route across multi-day batch (got " +
+                  std::to_string(brDays) + "/" + std::to_string(mdRoadPlan->days.size()) + ")");
+      }
+
+      // Case 2: Start beside the house right next to the THA5 parking stub (closer to parkEdge than to the main road!)
+      MultiDayRequest mdHouseReq = mdReq;
+      mdHouseReq.title = "THA5 Multi-Day Uniqueness (House Start)";
+      mdHouseReq.start.x = amx - 10.0;
+      mdHouseReq.start.z = amz - 22.0;  // 10 m from parkEdge, 22 m from main road!
+      const std::optional<SavedPlan> mdHousePlan = plat::native::wait(planMultiDayZone(mdG, nullptr, nullptr, nullptr, mdHouseReq));
+      check(mdHousePlan.has_value() && mdHousePlan->days.size() >= 3,
+            "house-beside-THA5 multi-day e-bike plan produces >= 3 routes (got " +
+                std::to_string(mdHousePlan ? mdHousePlan->days.size() : 0) + ")");
+      if (mdHousePlan) {
+        const int parkDays = countDaysHitting(*mdHousePlan, parkEdge);
+        const int svcDays = countDaysHitting(*mdHousePlan, pubSvcEdge);
+        check(parkDays == 1,
+              "house-beside-THA5 start snaps depot to main road so THA5 parking cul-de-sac is visited by exactly 1 route (got " +
+                  std::to_string(parkDays) + "/" + std::to_string(mdHousePlan->days.size()) + ")");
+        check(svcDays == 1,
+              "house-beside-THA5 start keeps connected SERVICE cul-de-sac unique across multi-day batch (got " +
+                  std::to_string(svcDays) + "/" + std::to_string(mdHousePlan->days.size()) + ")");
+      }
+    }
   }
 
   if (failures) {
