@@ -6201,4 +6201,31 @@ void VehicleDamageRig::repair() {
   }
 }
 
+void DamageRig::syncToHealth(VehicleHealth& health) const {
+  const JBeamCascade& cascade = jbeam_.cascade();
+  const auto clamp01 = [](double v) { return std::clamp(v, 0.0, 1.0); };
+  for (int i = 0; i < 4; i++) {
+    const size_t idx = static_cast<size_t>(i);
+    health.wheelCamberRad[idx] = cascade.wheelCamberRad[idx];
+    health.wheelToeRad[idx] = cascade.wheelToeRad[idx];
+    health.wheelDamage[idx] = std::max(health.wheelDamage[idx], cascade.wheelDamage[idx]);
+    health.suspBend[idx] = std::max(health.suspBend[idx], cascade.wheelDamage[idx]);
+    if (cascade.wheelSheared[idx]) {
+      health.wheelDetached[idx] = true;
+      health.tyreBlown[idx] = true;
+    }
+    health.lampKilled[idx] = (cascade.lampState[idx] == LampDamageState::Killed);
+  }
+  if (cascade.radiatorDamage > 0.12) {
+    health.radiatorHealth = std::min(health.radiatorHealth, clamp01(1.0 - cascade.radiatorDamage * 0.92));
+    health.fanHealth = std::min(health.fanHealth, clamp01(1.0 - cascade.radiatorDamage * 1.05));
+    if (cascade.radiatorRuptured) health.fluidLeakCoolant = true;
+  }
+  if (cascade.oilPanDamage > 0.18) {
+    health.oilPanHealth = std::min(health.oilPanHealth, clamp01(1.0 - cascade.oilPanDamage * 0.85));
+    if (cascade.oilPanRuptured) health.fluidLeakOil = true;
+  }
+  health.maxCrushCm = std::max(health.maxCrushCm, cascade.maxCrushCm);
+}
+
 }  // namespace fs

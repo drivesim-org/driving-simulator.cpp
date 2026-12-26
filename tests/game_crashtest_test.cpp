@@ -28,7 +28,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/damage.h"
-#include "sim/jbeam.h"
+#include "physics/pe_jbeam.h"
 #include "sim/traffic.h"
 
 using namespace fs;

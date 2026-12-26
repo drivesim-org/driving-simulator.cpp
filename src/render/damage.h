@@ -27,7 +27,7 @@
 
 #include "engine/engine.h"
 #include "physics/pe_glass_fracture.h"
-#include "sim/jbeam.h"
+#include "physics/pe_jbeam.h"
 #include "sim/vehicle/health.h"
 
 namespace fs {
@@ -168,7 +168,7 @@ class VehicleDamageRig {
             double dt, double now, const std::function<double(double, double)>& heightAt = nullptr);
 
   /** Sync JBeam suspension bend, lamp kill, and radiator/oil rupture back into `VehicleHealth`. */
-  void syncToHealth(VehicleHealth& health) const { jbeam_.syncToHealth(health); }
+  void syncToHealth(VehicleHealth& health) const;
 
   /** Instant fluid spill (splashes + organic glossy puddles), e.g. when hitting crash-test barrels. */
   void addFluidSpill(const Vector3& worldPt, int colorHex = 0x1e6040, double radius = 0.0, double groundY = -1e9);

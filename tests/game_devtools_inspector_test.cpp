@@ -39,7 +39,7 @@
 #include "render/sky.h"
 #include "render/trams.h"
 #include "render/weather.h"
-#include "sim/jbeam.h"
+#include "physics/pe_jbeam.h"
 #include "sim/traffic.h"
 #include "ui/crashinspector.h"
 #include "ui/devtools.h"

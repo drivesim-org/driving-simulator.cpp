@@ -27,7 +27,7 @@
 #include "engine/engine.h"
 #include "engine/geometries.h"
 #include "render/damage.h"
-#include "sim/jbeam.h"
+#include "physics/pe_jbeam.h"
 #include "sim/vehicle/health.h"
 #include "sim/vehicle/spec.h"
 #include "sim/vehicle/vehicle.h"
