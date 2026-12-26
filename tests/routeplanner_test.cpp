@@ -1800,7 +1800,7 @@ int main() {
       // e1: ZOB main road (100,0)-(200,0) [RESIDENTIAL, RG_NO_ENTRY, no=0 (motor_vehicle=no, psv=yes, bicycle=yes)]
       // e2: EAM/THS service spine (200,0)-(200,80) [SERVICE, RG_NO_ENTRY | RG_ACCESS_ONLY, no=0]
       // e3: return street (200,80)-(0,80)-(0,0) split into e3 (200,80)-(0,80) and e4 (0,80)-(0,0) [RESIDENTIAL, public]
-      // e5: genuinely bike-banned private road (100,0)-(100,-70) [SERVICE, RG_NO_ENTRY, no=NO_BICYCLE]
+      // e5: genuinely bike- and bus-banned private road (100,0)-(100,-70) [SERVICE, RG_NO_ENTRY, no=NO_BICYCLE|NO_BUS]
       const std::array<std::array<float, 4>, 6> segs = {{
           {0.0f, 0.0f, 100.0f, 0.0f},
           {100.0f, 0.0f, 200.0f, 0.0f},
@@ -1818,7 +1818,7 @@ int main() {
           RG_URBAN,
           static_cast<uint8_t>(RG_URBAN | RG_MINOR | RG_NO_ENTRY),
       };
-      const std::array<uint8_t, 6> nos = {0, 0, 0, 0, 0, NO_BICYCLE};
+      const std::array<uint8_t, 6> nos = {0, 0, 0, 0, 0, static_cast<uint8_t>(NO_BICYCLE | NO_BUS)};
       zg.n = 12;
       zg.len.resize(12);
       zg.secs.resize(12);
