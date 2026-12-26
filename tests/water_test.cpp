@@ -191,6 +191,14 @@ int main() {
     ok(!ford->engineRunning, "dead");
     ok(w.depthNow == DEEP_WATER, "deep");
   }
+
+  test("WaterLook binds GPU simulation textures from Progressive Engine pe_water");
+  {
+    WaterLook wl;
+    wl.enabled(true);
+    wl.setGpuSimulation(nullptr, nullptr, Vector4(0, 0, 1, 1), nullptr, Vector4(0, 0, 1, 1), nullptr, 1.0, true);
+    ok(std::get<double>(wl.uniforms.uFsWtrGpuActive->value) == 1.0, "gpu active");
+  }
   std::printf("water_test: ok\n");
   return 0;
 }

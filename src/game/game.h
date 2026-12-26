@@ -54,8 +54,8 @@
 #include "render/offroad.h"      // (3.0.0 Pillar 8: deformable rut terrain, water & winch visuals)
 #include "sim/racing.h"          // (3.0.0 Pillar 9: Nürburgring racing, AI bots & drift scoring)
 #include "render/racetrack.h"    // (3.0.0 Pillar 9: 3D Nürburgring circuit, gantry & smoke)
-#include "render/sierra_water_targets.h"  // (3.0.0 WP3B: planar water reflection target)
-#include "render/sierra_water_gpu.h"      // (3.0.0: 100% GPU Stockham FFT + PDE wake/foam + rain)
+#include "water/sierra_water_targets.h"  // (3.0.0 WP3B: planar water reflection target)
+#include "water/sierra_water_gpu.h"      // (3.0.0: 100% GPU Stockham FFT + PDE wake/foam + rain)
 #include "game/wading.h"
 #include "game/walkmodes.h"
 #include "game/vehicles.h"

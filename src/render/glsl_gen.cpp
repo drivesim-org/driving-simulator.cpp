@@ -7,7 +7,7 @@
 
 #include <cstring>
 
-#include "render/sierra_water_shaders.h"
+#include "water/sierra_water_shaders.h"
 
 namespace fs {
 
