@@ -301,7 +301,7 @@ Task<std::optional<OsmPathNetwork>> fetchOverpassBikeablePaths(
     req.url = std::string(endpoint) + "?data=" + encoded;
     req.headers = {{"Accept", "application/json"}};
 #if !defined(__EMSCRIPTEN__)
-    req.headers.emplace_back("User-Agent", "DriveSim/3.1.9 (+https://drivesim.org)");
+    req.headers.emplace_back("User-Agent", "DriveSim/3.2.0 (+https://drivesim.org)");
 #endif
     plat::Response res = co_await plat::fetch(std::move(req));
     if (res.ok() && !res.body.empty()) {
