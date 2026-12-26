@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 
 namespace fs {
 

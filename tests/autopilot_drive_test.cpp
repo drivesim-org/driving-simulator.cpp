@@ -35,7 +35,7 @@
 #include "platform/plat.h"
 #include "sim/autodriver.h"
 #include "sim/rules.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "ui/hud.h"
 #include "world/lanes.h"
 #include "world/types.h"

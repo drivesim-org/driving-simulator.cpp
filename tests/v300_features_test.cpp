@@ -58,13 +58,13 @@
 #include "world/grid.h"
 #include "world/tilefmt.h"
 #include "world/world.h"
-#include "sim/offroad.h"
+#include "physics/offroad.h"
 #include "sim/racing.h"
 #include "sim/vehicle/carmodels.h"
-#include "sim/vehicle/health.h"
-#include "sim/vehicle/spec.h"
+#include "physics/vehicle/health.h"
+#include "physics/vehicle/spec.h"
 #include "sim/vehicle/tuning.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 using namespace fs;
 

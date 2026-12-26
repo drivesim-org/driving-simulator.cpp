@@ -42,7 +42,7 @@
 #include "render/tiles.h"
 #include "render/props.h"
 #include "editor/tools/asset.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "world/grid.h"
 
 using namespace fs;

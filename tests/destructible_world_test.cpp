@@ -24,9 +24,9 @@
 #include "render/tiles.h"
 #include "render/windscreen.h"
 #include "sim/collision.h"
-#include "sim/vehicle/health.h"
-#include "sim/vehicle/spec.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/health.h"
+#include "physics/vehicle/spec.h"
+#include "physics/vehicle/vehicle.h"
 #include "world/tilefmt.h"
 
 using namespace fs;

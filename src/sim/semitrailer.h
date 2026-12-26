@@ -32,7 +32,7 @@
 #include <vector>
 
 #include "sim/trailer.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 namespace fs {
 

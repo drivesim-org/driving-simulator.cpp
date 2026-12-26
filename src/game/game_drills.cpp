@@ -13,7 +13,7 @@
 #include "sim/ground.h"
 #include "sim/instructor.h"
 #include "sim/rules.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/hud.h"
 
 namespace fs {

@@ -21,7 +21,7 @@
 
 #include "i18n/index.h"
 #include "platform/dom.h"
-#include "sim/vehicle/health.h"
+#include "physics/vehicle/health.h"
 
 namespace fs {
 

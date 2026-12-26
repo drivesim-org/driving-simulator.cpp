@@ -24,7 +24,7 @@
 #include "render/instruments.h"
 #include "engine/mirrors.h"
 #include "render/navscreen.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 namespace fs {
 

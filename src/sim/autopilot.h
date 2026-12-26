@@ -57,9 +57,9 @@
 #include <string>
 #include <vector>
 
-#include "sim/flight.h"
-#include "sim/flightspec.h"
-#include "sim/vehicle/types.h"
+#include "physics/flight.h"
+#include "physics/flightspec.h"
+#include "physics/vehicle/types.h"
 #include "world/types.h"
 
 namespace fs {

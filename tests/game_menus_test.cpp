@@ -39,7 +39,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "sim/fuel.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 using namespace fs;
 

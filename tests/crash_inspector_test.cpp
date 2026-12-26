@@ -39,8 +39,8 @@
 #include "render/expvehicle.h"
 #include "render/vehiclestream.h"
 #include "physics/pe_jbeam.h"
-#include "sim/vehicle/health.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/health.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/crashinspector.h"
 
 using namespace fs;

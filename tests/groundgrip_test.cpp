@@ -11,7 +11,7 @@
 #include <functional>
 
 #include "sim/ground.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "world/cover.h"
 #include "tests/town.h"
 #include "tests/vehicle_harness.h"

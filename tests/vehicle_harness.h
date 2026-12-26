@@ -11,8 +11,8 @@
 
 #include "core/geom.h"
 #include "core/js.h"
-#include "sim/jsmath.h"
-#include "sim/vehicle/index.h"
+#include "core/jsmath.h"
+#include "physics/vehicle/index.h"
 
 namespace fs::harness {
 

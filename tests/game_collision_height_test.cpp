@@ -34,7 +34,7 @@
 #include "platform/plat.h"
 #include "sim/collision.h"
 #include "sim/roadevents.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "ui/editor/cards.h"
 #include "ui/editor/shell.h"
 

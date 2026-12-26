@@ -22,7 +22,7 @@
 #include "core/geom.h"
 #include "sim/rules.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "world/lanes.h"
 
 namespace fs {

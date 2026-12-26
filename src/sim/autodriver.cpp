@@ -7,7 +7,7 @@
 #include <functional>
 
 #include "sim/emergency.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "world/goneroads.h"
 #include "world/types.h"
 

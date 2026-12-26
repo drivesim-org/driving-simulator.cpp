@@ -25,7 +25,7 @@
 #include "sim/pedestrians.h"
 #include "sim/rules.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "world/lanes.h"
 #include "world/types.h"
 #include "world/world.h"

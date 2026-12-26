@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "core/js.h"
-#include "sim/flightspec.h"
+#include "physics/flightspec.h"
 
 namespace fs {
 

@@ -30,7 +30,7 @@
 #include "platform/plat.h"
 #include "render/tiles.h"
 #include "sim/ground.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "world/lanes.h"
 #include "world/world.h"
 

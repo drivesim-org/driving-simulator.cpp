@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "world/types.h"
 #include "world/world.h"
 

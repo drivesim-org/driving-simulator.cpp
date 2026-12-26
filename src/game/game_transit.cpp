@@ -11,7 +11,7 @@
 #include "game/nav.h"
 #include "game/onfoot.h"
 #include "game/railedit.h"  // (2.4, lane t)
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "game/game.h"
 #include "game/timedtransit.h"
 #include "game/transitsource.h"

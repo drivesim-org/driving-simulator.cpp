@@ -15,7 +15,7 @@
 #include "ui/hud.h"
 #include "geo/utm.h"
 #include "sim/rules.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 namespace fs {
 

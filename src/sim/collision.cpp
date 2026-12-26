@@ -6,7 +6,7 @@
 #include <cmath>
 
 #include "core/js.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 
 namespace fs {
 

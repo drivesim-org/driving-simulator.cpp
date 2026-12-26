@@ -18,7 +18,7 @@
 #include "game/ce.h"
 #include "game/drills.h"
 #include "game/nav.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "vehicle_harness.h"
 
 using namespace fs;

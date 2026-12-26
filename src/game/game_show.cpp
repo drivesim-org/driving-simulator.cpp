@@ -32,13 +32,13 @@
 #include "render/tiles.h"
 #include "render/trams.h"
 #include "render/truck.h"
-#include "sim/flight.h"
+#include "physics/flight.h"
 #include "sim/ground.h"
 #include "sim/rail.h"
 #include "sim/trailer.h"
 #include "sim/vehicle/carmodels.h"
 #include "sim/vehicle/fleet.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 namespace fs {
 

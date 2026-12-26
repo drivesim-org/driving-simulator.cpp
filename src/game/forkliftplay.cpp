@@ -11,7 +11,7 @@
 #include "input/input.h"
 #include "render/forklift.h"
 #include "render/forkliftyard.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/forkliftpanel.h"
 #include "ui/hud.h"
 

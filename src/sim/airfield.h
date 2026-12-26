@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 #include "world/types.h"
 
 namespace fs {

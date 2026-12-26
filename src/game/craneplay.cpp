@@ -18,7 +18,7 @@
 #include "sim/ground.h"
 #include "game/weather.h"
 #include "sim/hooks.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "sim/rail.h"
 #include "sim/traffic.h"
 #include "ui/cranepanel.h"

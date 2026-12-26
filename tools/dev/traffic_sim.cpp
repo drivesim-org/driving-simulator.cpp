@@ -20,7 +20,7 @@
 #include <utility>
 
 #include "core/js.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
 #include "world/lanes.h"

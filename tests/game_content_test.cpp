@@ -37,7 +37,7 @@
 #include "platform/plat.h"
 #include "render/tiles.h"
 #include "sim/roadevents.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "sim/workssites.h"
 #include "ui/editor/areas.h"
 #include "ui/editor/gamedata.h"

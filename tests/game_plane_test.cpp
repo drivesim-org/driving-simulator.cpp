@@ -28,7 +28,7 @@
 #include "platform/plat.h"
 #include "render/plane.h"
 #include "sim/autopilot.h"
-#include "sim/flight.h"
+#include "physics/flight.h"
 #include "sim/rules.h"
 #include "ui/hud.h"
 #include "world/types.h"

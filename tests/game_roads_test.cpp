@@ -38,7 +38,7 @@
 #include "sim/autodriver.h"
 #include "sim/rules.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "render/tiles.h"
 #include "ui/editor/shell.h"
 #include "world/gonecheck.h"

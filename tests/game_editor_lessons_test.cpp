@@ -41,7 +41,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/tiles.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/editor/shell.h"
 #include "ui/hud.h"
 #include "ui/stage.h"

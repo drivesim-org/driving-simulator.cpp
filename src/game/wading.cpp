@@ -8,7 +8,7 @@
 
 #include "core/js.h"
 #include "core/random.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "world/cover.h"
 
 namespace fs {

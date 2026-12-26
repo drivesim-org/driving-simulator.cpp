@@ -28,7 +28,7 @@
 #include "engine/engine.h"
 #include "physics/pe_glass_fracture.h"
 #include "physics/pe_jbeam.h"
-#include "sim/vehicle/health.h"
+#include "physics/vehicle/health.h"
 
 namespace fs {
 

@@ -35,7 +35,7 @@
 #include <array>
 #include <optional>
 
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 namespace fs {
 

@@ -6,7 +6,7 @@
 #include <functional>
 
 #include "core/geom.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 #include "world/world.h"
 
 namespace fs {

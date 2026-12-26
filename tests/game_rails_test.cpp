@@ -53,7 +53,7 @@
 #include "sim/levelcrossing.h"
 #include "sim/rail.h"
 #include "sim/timetable.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "ui/editor/shell.h"
 #include "world/mapfiles.h"
 #include "world/mappart.h"

@@ -27,8 +27,8 @@
 
 #include "sim/airfield.h"
 #include "sim/autopilot.h"
-#include "sim/flight.h"
-#include "sim/flightspec.h"
+#include "physics/flight.h"
+#include "physics/flightspec.h"
 #include "tests/vehicle_harness.h"
 #include "world/types.h"
 

@@ -67,7 +67,7 @@
 
 #include "game/c26.h"
 #include "game/game.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "platform/native/pageview.h"
 #include "platform/overlay.h"
 #include "game/settings.h"

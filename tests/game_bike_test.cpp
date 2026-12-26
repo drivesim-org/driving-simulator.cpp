@@ -23,7 +23,7 @@
 #include "platform/plat.h"
 #include "render/bike.h"
 #include "render/caropen.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 using namespace fs;
 

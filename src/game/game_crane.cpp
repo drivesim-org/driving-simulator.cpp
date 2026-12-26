@@ -14,7 +14,7 @@
 #include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 namespace fs {
 

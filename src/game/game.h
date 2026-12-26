@@ -44,13 +44,13 @@
 #include "game/spectate.h"
 #include "game/serviceworld.h"
 #include "game/settings.h"
-#include "sim/vehicle/health.h"  // (3.0.0 Pillar 7: wear, health, thermal & crash damage)
+#include "physics/vehicle/health.h"  // (3.0.0 Pillar 7: wear, health, thermal & crash damage)
 #include "game/crashtest.h"      // (3.0.0 Pillar 7: Crash-Test mode)
 #include "render/damage.h"       // (3.0.0 Pillar 7: internals & soft-body destruction)
 #include "render/destructibles.h"  // (3.2.0 / PE 0.3.0: unified 3D destructible roadside infrastructure)
 #include "render/tuningkit.h"    // (3.0.0 Pillar 10: 3D visual vehicle tuning kit)
 #include "sim/vehicle/tuning.h"  // (3.0.0 Pillar 10: W8 swap, aero, widebody, coilovers)
-#include "sim/offroad.h"         // (3.0.0 Pillar 8: Mud/SnowRunner off-road simulation)
+#include "physics/offroad.h"         // (3.0.0 Pillar 8: Mud/SnowRunner off-road simulation)
 #include "render/offroad.h"      // (3.0.0 Pillar 8: deformable rut terrain, water & winch visuals)
 #include "sim/racing.h"          // (3.0.0 Pillar 9: Nürburgring racing, AI bots & drift scoring)
 #include "render/racetrack.h"    // (3.0.0 Pillar 9: 3D Nürburgring circuit, gantry & smoke)
@@ -69,7 +69,7 @@
 #include "sim/rail.h"
 #include "sim/tramdrive.h"
 #include "sim/playerstate.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 #include "ui/bigmap.h"
 #include "ui/carousel.h"
 #include "ui/hudmirror.h"

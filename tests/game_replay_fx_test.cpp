@@ -27,7 +27,7 @@
 #include "platform/plat.h"
 #include "render/skidmarks.h"
 #include "render/wheelfx.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 using namespace fs;
 

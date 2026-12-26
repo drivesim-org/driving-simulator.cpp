@@ -21,7 +21,7 @@
 #include "sim/payload.h"
 #include "sim/semitrailer.h"
 #include "sim/trailer.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "tests/vehicle_harness.h"
 
 using namespace fs;

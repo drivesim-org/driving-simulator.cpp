@@ -25,10 +25,10 @@
 #include "patch/store_upload.h"  // G4
 #include "ui/patchqueue.h"  // G4
 #include "render/plane.h"
-#include "sim/flight.h"
+#include "physics/flight.h"
 #include "sim/tramdrive.h"
 #include "sim/vehicle/tuning.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
 #include "ui/maplayers.h"

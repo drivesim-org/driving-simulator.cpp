@@ -19,7 +19,7 @@
 
 #include "core/geom.h"
 #include "core/js.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "world/lanes.h"
 #include "spatial/sparse.h"
 #include "world/types.h"

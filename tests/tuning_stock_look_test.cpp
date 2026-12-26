@@ -30,7 +30,7 @@
 #include "render/partmodels.h"
 #include "render/tuningkit.h"
 #include "render/vehiclestream.h"
-#include "sim/vehicle/health.h"
+#include "physics/vehicle/health.h"
 #include "sim/vehicle/tuning.h"
 
 using namespace fs;

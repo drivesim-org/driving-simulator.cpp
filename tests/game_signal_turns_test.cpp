@@ -30,7 +30,7 @@
 #include "render/tiles.h"
 #include "sim/pedestrians.h"
 #include "sim/signals.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "sim/traffic.h"
 #include "ui/editor/programme.h"
 #include "ui/editor/shell.h"

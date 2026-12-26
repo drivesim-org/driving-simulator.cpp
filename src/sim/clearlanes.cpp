@@ -2,7 +2,7 @@
 // Origin: src/sim/clearlanes.ts @ v1.7.7
 #include "sim/clearlanes.h"
 
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 
 namespace fs {
 

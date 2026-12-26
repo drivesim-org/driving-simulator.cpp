@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "game/spawnplace.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 
 namespace fs {
 

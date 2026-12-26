@@ -33,7 +33,7 @@
 #include "sim/signals.h"
 #include "sim/pedestrians.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
 #include "world/loader.h"

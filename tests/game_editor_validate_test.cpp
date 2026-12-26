@@ -29,7 +29,7 @@
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"
 #include "platform/plat.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "ui/editor/shell.h"
 #include "world/gonecheck.h"
 

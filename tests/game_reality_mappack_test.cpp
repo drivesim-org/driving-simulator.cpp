@@ -28,7 +28,7 @@
 #include <vector>
 
 #include "game/game.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"
 #include "platform/native/dom_native.h"

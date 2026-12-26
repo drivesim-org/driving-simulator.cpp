@@ -21,7 +21,7 @@
 #include <string_view>
 #include <vector>
 
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 
 namespace fs {
 

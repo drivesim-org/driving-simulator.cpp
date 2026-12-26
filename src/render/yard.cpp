@@ -7,7 +7,7 @@
 
 #include "core/js.h"
 #include "engine/geometries.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 
 namespace fs {
 

@@ -38,7 +38,7 @@
 #include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 
 namespace fs {
 

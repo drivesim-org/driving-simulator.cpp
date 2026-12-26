@@ -16,8 +16,8 @@
 #include <string>
 
 #include "sim/vehicle/carmodels.h"
-#include "sim/vehicle/drift_realism.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/drift_realism.h"
+#include "physics/vehicle/index.h"
 #include "tests/vehicle_harness.h"
 
 using namespace fs;

@@ -24,13 +24,13 @@
 #include "render/trams.h"
 #include "render/truck.h"
 #include "render/walker.h"
-#include "sim/flight.h"
+#include "physics/flight.h"
 #include "sim/pedestrians.h"
 #include "sim/rail.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
 #include "sim/trailer.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "ui/hud.h"
 
 namespace fs {

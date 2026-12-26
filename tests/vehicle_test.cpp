@@ -12,7 +12,7 @@
 #include <cmath>
 #include <vector>
 
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "tests/vehicle_harness.h"
 
 using namespace fs;

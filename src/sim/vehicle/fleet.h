@@ -22,8 +22,8 @@
 #include <string>
 
 #include "core/js.h"
-#include "sim/vehicle/spec.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/spec.h"
+#include "physics/vehicle/types.h"
 
 namespace fs {
 

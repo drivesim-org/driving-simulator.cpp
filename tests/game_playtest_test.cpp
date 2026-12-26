@@ -18,7 +18,7 @@
 
 #include "game/faultlog.h"
 #include "game/track.h"
-#include "sim/vehicle/spec.h"
+#include "physics/vehicle/spec.h"
 
 using namespace fs;
 

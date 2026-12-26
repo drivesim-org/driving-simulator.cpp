@@ -27,7 +27,7 @@
 #include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "world/lanes.h"
 #include "world/world.h"
 

@@ -27,7 +27,7 @@
 #include "render/navscreen.h"
 #include "render/plane.h"
 #include "sim/autopilot.h"
-#include "sim/flight.h"
+#include "physics/flight.h"
 #include "ui/hud.h"
 
 using namespace fs;

@@ -68,7 +68,7 @@
 #include "sim/ground.h"
 #include "sim/levelcrossing.h"
 #include "sim/rail.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/hud.h"
 #include "world/assets.h"
 #include "spatial/far.h"

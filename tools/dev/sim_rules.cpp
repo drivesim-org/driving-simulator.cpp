@@ -18,7 +18,7 @@
 #include <vector>
 
 #include "core/js.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "sim/rules.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"

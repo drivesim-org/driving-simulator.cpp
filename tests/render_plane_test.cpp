@@ -20,7 +20,7 @@
 
 #include "render/flightpanel.h"
 #include "render/plane.h"
-#include "sim/flightspec.h"
+#include "physics/flightspec.h"
 
 using namespace fs;
 

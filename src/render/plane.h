@@ -31,7 +31,7 @@
 #include "engine/engine.h"
 #include "render/flightpanel.h"
 #include "engine/mirrors.h"
-#include "sim/flightspec.h"
+#include "physics/flightspec.h"
 
 namespace fs {
 

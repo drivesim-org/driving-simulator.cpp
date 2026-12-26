@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "engine/engine.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 
 namespace fs {
 

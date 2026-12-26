@@ -7,7 +7,7 @@
 #include <unordered_set>
 
 #include "core/geom.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "sim/vehicle/carmodels.h"
 #include "world/goneroads.h"
 #include "world/routegraph.h"

@@ -40,7 +40,7 @@
 #include "render/expvehicle.h"
 #include "render/vehiclestream.h"
 #include "sim/borderkpp.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 using namespace fs;
 

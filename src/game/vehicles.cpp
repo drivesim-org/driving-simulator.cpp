@@ -12,12 +12,12 @@
 #include "sim/trailer.h"
 #include "sim/vehicle/carmodels.h"
 #include "sim/vehicle/fleet.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 // A vehicle whose physics come from a part of the simulation that is not in the port is left out of
 // the table (see VehicleTable); it is there as soon as that part's header is.
 // (the aeroplane is in the port: sim/flightspec.h – included as such, the compiler's cache does not notice a header that comes into being)
-#include "sim/flightspec.h"
+#include "physics/flightspec.h"
 #define FS_VEHICLES_PLANE 1
 #include "sim/crane.h"
 #include "sim/forklift.h"

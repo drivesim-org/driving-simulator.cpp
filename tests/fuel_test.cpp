@@ -16,7 +16,7 @@
 #include "sim/fuel.h"
 #include "sim/payload.h"
 #include "sim/vehicle/fleet.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "tests/vehicle_harness.h"
 
 using namespace fs;

@@ -20,7 +20,7 @@
 #include "render/truck.h"
 #include "sim/collision.h"
 #include "sim/payload.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/hud.h"
 #include "world/loader.h"
 #include "world/tilefmt.h"

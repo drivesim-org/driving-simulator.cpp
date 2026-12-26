@@ -48,7 +48,7 @@
 #include "platform/overlay.h"
 #include "game/track.h"
 #include "render/tiles.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "game/mapreports.h"
 #include "patch/store_upload.h"
 #include "editor/tools/signal.h"

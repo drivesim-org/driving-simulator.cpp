@@ -18,7 +18,7 @@
 #include <vector>
 
 #include "render/offroad.h"
-#include "sim/offroad.h"
+#include "physics/offroad.h"
 
 using namespace fs;
 

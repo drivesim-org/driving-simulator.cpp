@@ -20,7 +20,7 @@
 #include "render/vehiclestream.h"
 #include "render/wheelfx.h"
 #include "sim/vehicle/carmodels.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "tests/vehicle_harness.h"
 
 using namespace fs;

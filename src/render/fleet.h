@@ -27,7 +27,7 @@
 #include "engine/mirrors.h"
 #include "render/navscreen.h"
 #include "render/tramdesk.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 
 namespace fs {
 

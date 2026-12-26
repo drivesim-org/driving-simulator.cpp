@@ -28,7 +28,7 @@
 #include "platform/native/native.h"
 #include "platform/plat.h"
 #include "render/forklift.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 using namespace fs;
 namespace nd = fs::dom::native;

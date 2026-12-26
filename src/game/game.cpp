@@ -90,7 +90,7 @@
 #include "sim/airfield.h"
 #include "sim/arrows.h"
 #include "sim/autopilot.h"
-#include "sim/flight.h"
+#include "physics/flight.h"
 #include "sim/autodriver.h"
 #include "sim/semiauto.h"
 #include "sim/clearlanes.h"
@@ -111,7 +111,7 @@
 #include "sim/traffic.h"
 #include "sim/trailer.h"
 #include "sim/vehicle/fleet.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "sim/wildlife.h"
 #include "game/outdoors.h"
 #include "game/startat.h"   // 2.0

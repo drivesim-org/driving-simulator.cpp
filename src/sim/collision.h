@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 namespace fs {
 

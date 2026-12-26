@@ -30,7 +30,7 @@
 #include "platform/plat.h"
 #include "render/tiles.h"
 #include "sim/signals.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "ui/editor/programme.h"
 #include "ui/editor/shell.h"
 

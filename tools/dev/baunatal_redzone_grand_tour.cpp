@@ -65,7 +65,7 @@
 #include "render/sky.h"
 #include "render/vehiclestream.h"
 #include "sim/rules.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/bigmap.h"
 #include "ui/hud.h"
 #include "world/lanes.h"

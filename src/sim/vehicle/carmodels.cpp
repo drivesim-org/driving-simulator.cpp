@@ -11,7 +11,7 @@
 #include <cmath>
 
 #include "sim/vehicle/fleet.h"
-#include "sim/vehicle/spec.h"
+#include "physics/vehicle/spec.h"
 
 namespace fs {
 

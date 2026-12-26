@@ -62,8 +62,8 @@
 #include "core/js.h"
 #include "engine/math.h"
 #include "sim/vehicle/fleet.h"
-#include "sim/vehicle/spec.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/spec.h"
+#include "physics/vehicle/types.h"
 
 namespace fs {
 

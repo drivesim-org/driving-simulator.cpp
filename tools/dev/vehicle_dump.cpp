@@ -18,9 +18,9 @@
 #include <vector>
 
 #include "core/js.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "sim/vehicle/fleet.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 using namespace fs;
 

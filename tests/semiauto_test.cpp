@@ -19,7 +19,7 @@
 #include "sim/semiauto.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "tests/sim_roads.h"
 #include "tests/vehicle_harness.h"
 

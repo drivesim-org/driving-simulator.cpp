@@ -22,7 +22,7 @@
 #include "render/skidmarks.h"
 #include "render/wheelfx.h"
 #include "sim/ground.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 namespace fs {
 

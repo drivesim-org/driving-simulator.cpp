@@ -48,7 +48,7 @@
 #include "render/trams.h"
 #include "render/vehicleparts.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 using namespace fs;
 

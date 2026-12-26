@@ -31,8 +31,8 @@
 #include "engine/engine.h"
 #include "physics/pe_destructible_world.h"
 #include "render/actors.h"
-#include "sim/vehicle/health.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/health.h"
+#include "physics/vehicle/vehicle.h"
 #include "world/pedlights.h"
 
 namespace fs {

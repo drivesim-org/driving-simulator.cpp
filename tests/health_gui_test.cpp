@@ -29,7 +29,7 @@
 #include "platform/native/native.h"
 #include "platform/native/pageview.h"
 #include "platform/plat.h"
-#include "sim/vehicle/health.h"
+#include "physics/vehicle/health.h"
 #include "ui/healthpanel.h"
 #include "ui/hud.h"
 #include "world/world.h"

@@ -31,7 +31,7 @@
 #include "render/tiles.h"
 #include "sim/traffic.h"
 #include "sim/vehicle/carmodels.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 
 using namespace fs;
 

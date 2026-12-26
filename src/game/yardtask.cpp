@@ -6,9 +6,9 @@
 #include <cmath>
 
 #include "game/semice.h"
-#include "sim/jsmath.h"
+#include "core/jsmath.h"
 #include "sim/trailer.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 
 namespace fs {
 

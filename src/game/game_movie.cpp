@@ -32,7 +32,7 @@
 #include "platform/movie.h"
 #include "platform/plat.h"
 #include "platform/pngwrite.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/vehicle.h"
 #include "ui/hud.h"
 
 namespace fs {

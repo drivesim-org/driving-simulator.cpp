@@ -8,7 +8,7 @@
 #include "render/car.h"
 #include "render/fleet.h"
 #include "render/truck.h"
-#include "sim/vehicle/types.h"
+#include "physics/vehicle/types.h"
 
 namespace fs {
 

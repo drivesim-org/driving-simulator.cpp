@@ -36,7 +36,7 @@
 #include "sim/collision.h"
 #include "sim/signals.h"
 #include "sim/traffic.h"
-#include "sim/vehicle/index.h"
+#include "physics/vehicle/index.h"
 #include "ui/editor/shell.h"
 
 using namespace fs;

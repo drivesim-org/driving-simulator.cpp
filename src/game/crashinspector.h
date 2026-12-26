@@ -34,7 +34,7 @@
 
 #include "engine/math.h"
 #include "render/damage.h"
-#include "sim/vehicle/health.h"
+#include "physics/vehicle/health.h"
 
 namespace fs {
 

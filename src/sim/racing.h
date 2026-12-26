@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "platform/json.h"
-#include "sim/vehicle/types.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/types.h"
+#include "physics/vehicle/vehicle.h"
 
 namespace fs {
 

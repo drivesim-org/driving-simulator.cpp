@@ -17,8 +17,8 @@
 #include <vector>
 
 #include "engine/engine.h"
-#include "sim/vehicle/health.h"
-#include "sim/vehicle/vehicle.h"
+#include "physics/vehicle/health.h"
+#include "physics/vehicle/vehicle.h"
 
 namespace fs {
 
