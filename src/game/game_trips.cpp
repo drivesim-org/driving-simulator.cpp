@@ -985,7 +985,7 @@ void Game::endDemo(const std::string& why_, const std::string& detailKey) {
         retAddr.x = retSpot.x;
         retAddr.z = retSpot.z;
         retAddr.label = retSpot.name;
-        begin("free", retSpot, true, &retAddr);
+        begin("free", settings.lastStart.spawn, true, &retAddr);
       } else {
         state = "pause";
         teleportSpot(retSpot);
