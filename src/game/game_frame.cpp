@@ -44,6 +44,7 @@
 #include "game/track.h"
 #include "game/yardtask.h"
 #include "i18n/index.h"
+#include "i18n/lessonwords.h"
 #include "platform/geolocation.h"
 #include "input/input.h"
 #include "platform/frame.h"

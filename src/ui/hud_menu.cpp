@@ -11,6 +11,7 @@
 #include "game/lessonextra.h"
 #include "game/nav.h"
 #include "game/releases.h"
+#include "i18n/lessonwords.h"
 #include "i18n/violations.h"
 #include "platform/intl.h"
 #include "platform/plat.h"

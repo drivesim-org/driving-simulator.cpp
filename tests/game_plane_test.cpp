@@ -20,6 +20,7 @@
 
 #include "game/game.h"
 #include "i18n/index.h"
+#include "i18n/violations.h"
 #include "input/input.h"
 #include "platform/dom.h"
 #include "platform/glhost.h"

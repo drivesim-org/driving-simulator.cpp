@@ -11,6 +11,7 @@
 #include "core/js.h"
 #include "game/netstats.h"
 #include "i18n/unicode.h"
+#include "i18n/violations.h"
 #include "input/input.h"
 #include "platform/glhost.h"
 #include "platform/plat.h"

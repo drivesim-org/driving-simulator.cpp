@@ -31,6 +31,7 @@
 #include "game/lessonextra.h"
 #include "game/nav.h"
 #include "game/testplace.h"
+#include "i18n/lessonwords.h"
 #include "input/input.h"
 #include "patch/content.h"
 #include "patch/store.h"

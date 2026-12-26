@@ -22,6 +22,7 @@
 
 #include "game/nav.h"
 #include "i18n/index.h"
+#include "i18n/lessonwords.h"
 #include "tests/town.h"
 #include "world/lanes.h"
 

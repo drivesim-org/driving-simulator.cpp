@@ -54,6 +54,7 @@
 #include "game/track.h"
 #include "game/vehicles.h"
 #include "i18n/index.h"
+#include "i18n/lessonwords.h"
 #include "input/input.h"
 #include "platform/plat.h"
 #include "render/actors.h"

@@ -33,6 +33,7 @@
 #include "game/routeextra.h"
 #include "game/testplace.h"
 #include "i18n/index.h"
+#include "i18n/lessonwords.h"
 #include "patch/content.h"
 #include "platform/dom.h"
 #include "platform/native/dom_native.h"

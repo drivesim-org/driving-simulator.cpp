@@ -20,6 +20,7 @@ const SCAN_DIRS = ['src', 'tests', 'tools', 'docs'];
 // Legitimate localization directories excluded from the EN/DE-only source check.
 const ALLOW_PREFIXES = [
   'external/progressive-engine/src/i18n/',
+  'src/i18n/',
   'web/i18n/',
   'web/lang/',
   'web/wiki/',
@@ -30,6 +31,7 @@ const ALLOW_FILES = new Set([
   'external/progressive-engine/src/platform/native/intl_native.cpp',
   'external/progressive-engine/tests/i18n_test.cpp',
   'tests/editor_shell26_test.cpp',
+  'tests/i18n_test.cpp',
   'tools/i18n-export.mjs',
 ]);
 

@@ -11,6 +11,7 @@
 #include "core/js.h"
 #include "game/lessonextra.h"
 #include "game/nav.h"
+#include "i18n/lessonwords.h"
 #include "platform/frame.h"
 #include "platform/plat.h"
 #include "ui/stage.h"

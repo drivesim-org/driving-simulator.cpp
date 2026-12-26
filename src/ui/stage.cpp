@@ -12,6 +12,7 @@
 #include <numbers>
 
 #include "core/js.h"
+#include "i18n/lessonwords.h"
 #include "platform/frame.h"
 #include "platform/plat.h"
 

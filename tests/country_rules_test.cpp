@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "i18n/index.h"
+#include "i18n/violations.h"
 #include "platform/canvas.h"
 #include "platform/native/canvas_native.h"
 #include "render/signart.h"

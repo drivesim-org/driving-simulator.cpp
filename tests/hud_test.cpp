@@ -20,6 +20,8 @@
 
 #include "game/nav.h"
 #include "i18n/index.h"
+#include "i18n/lessonwords.h"
+#include "i18n/violations.h"
 #include "input/input.h"
 #include "platform/canvas.h"
 #include "platform/dom.h"

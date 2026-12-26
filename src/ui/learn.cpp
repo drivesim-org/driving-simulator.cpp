@@ -23,6 +23,7 @@
 #include "game/theory.h"
 #include "game/tourlog.h"
 #include "i18n/exam/index.h"
+#include "i18n/lessonwords.h"
 #include "i18n/violations.h"
 #include "platform/canvas.h"
 #include "platform/intl.h"
