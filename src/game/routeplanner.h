@@ -90,11 +90,22 @@ struct ZoneFilters {
   bool includeResidential = true;
   bool includeCycleways = true;
   bool includeFootpaths = false;
-  bool includeService = false;
+  /** Public service roads & access drives (default ON, configurable). */
+  bool includeService = true;
+  /** Public parking aisles & minor service bays tagged RG_ACCESS_ONLY on SERVICE (default ON, configurable). */
+  bool includeParkingAisles = true;
   bool includeTracks = false;
   bool excludeAlreadyDriven = true;
+  /** Require multi-point segment overlap (not just midpoint proximity) when excluding already-driven streets. */
+  bool strictEdgeOverlapMatch = true;
   /** 3.1.8 / 3.1.9: optionally allow entering dead-end streets / cul-de-sacs with clean tip turnarounds (enabled by default in 3.1.9). */
   bool includeDeadEnds = true;
+  /** Automatically stitch disconnected road/parking stubs within `disconnectedStitchRadiusM` of the main network. */
+  bool stitchDisconnectedStubs = true;
+  /** Maximum geometric gap (metres, 0..40) for auto-stitching disconnected road/parking stubs. */
+  double disconnectedStitchRadiusM = 16.0;
+  /** Allow bicycle/e-bike/foot turnaround on one-way calm parking/service dead-end traps. */
+  bool allowOneWayDeadEndUturn = true;
 };
 
 /** Configurable cyclist safety scoring weights (0..10 scale). */
@@ -404,8 +415,42 @@ double effectiveSpeedKmh(const TransportMode& transport, double ebikeSpeedKmh = 
 /** Convert a target trip duration in hours into a realistic route target distance in metres (accounting for turns/stops). */
 double durationHoursToTargetMetres(double hours, const TransportMode& transport, double ebikeSpeedKmh = 28.0, double customSpeedKmh = 0.0);
 
-/** Mark all edges in `g` whose midpoint or endpoints fall within `radiusM` of `line` ([x0, z0, ...]). */
-void markEdgesNearLine(const RouteGraph& g, const std::vector<double>& line, double radiusM, std::vector<uint8_t>& mask);
+/**
+ * Mark all edges in `g` covered by `line` ([x0, z0, ...]) within `radiusM`.
+ * When `strictOverlap` is true, requires multiple sample points (15%, 50%, 85%) along the edge to lie
+ * within `radiusM` so short perpendicular dead-end stubs off a driven main road are not falsely marked driven.
+ */
+void markEdgesNearLine(
+    const RouteGraph& g,
+    const std::vector<double>& line,
+    double radiusM,
+    std::vector<uint8_t>& mask,
+    bool strictOverlap = true);
+
+/** Result of optional zone-scoped graph repair (disconnected stub stitching & one-way cul-de-sac turnaround). */
+struct RepairedPlannerGraph {
+  OsmAugmentedGraph aug;
+  /** Edge index at which synthetic bridge connectors begin (`[bridgeEdgeStart .. totalEdges)`). */
+  int bridgeEdgeStart = 0;
+  /** Target stub edge index (in original graph) anchored by each synthetic bridge `(e - bridgeEdgeStart)`. */
+  std::vector<int> bridgeTargetStubEdge;
+  int stitchedStubCount = 0;
+  int unlockedOneWayCount = 0;
+};
+
+/**
+ * Optionally repair disconnected road/parking stubs (within `filters.disconnectedStitchRadiusM`) and
+ * one-way calm cul-de-sac traps (for bicycle/e-bike/foot) inside `zone`. Returns `std::nullopt` if both
+ * repairs are disabled or no edges required repair.
+ */
+std::optional<RepairedPlannerGraph> preparePlannerGraph(
+    const RouteGraph& gIn,
+    const World* world,
+    const NetData* net,
+    const OsmAugmentedGraph* existingExtra,
+    const PlanZone& zone,
+    const ZoneFilters& filters,
+    const TransportMode& transport);
 
 /** Build a lightweight connected RouteGraph from tramway track polylines (for TransportMode == "tram"). */
 RouteGraph buildTramRouteGraph(const std::vector<std::vector<float>>& tracks);

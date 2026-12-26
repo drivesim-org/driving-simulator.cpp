@@ -156,12 +156,13 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
     return f.includeFootpaths || f.includeCycleways;
   }
 
-  // Private / no-entry roads are never tour targets (except German agricultural farm tracks for cyclists/walkers,
+  // Private / no-entry roads are never tour targets (except German agricultural farm tracks/service drives for cyclists/walkers,
   // including regional net.bin.gz tracks where loaded tile Edge metadata is absent).
-  const bool allowAgriTrack = isFootLike && cls == TRACK &&
-                              (e == nullptr || e->access == ACCESS_AGRICULTURAL || e->access == ACCESS_YES) &&
-                              (no & (NO_ALL | NO_BICYCLE)) == 0;
-  if ((kind & RG_NO_ENTRY) != 0 && !allowAgriTrack) return false;
+  const bool allowAgri = isFootLike &&
+                         ((cls == TRACK && (e == nullptr || e->access == ACCESS_AGRICULTURAL || e->access == ACCESS_YES)) ||
+                          (cls == SERVICE && e != nullptr && e->access == ACCESS_AGRICULTURAL)) &&
+                         (no & (NO_ALL | NO_BICYCLE)) == 0;
+  if ((kind & RG_NO_ENTRY) != 0 && !allowAgri) return false;
   if ((no & NO_ALL) != 0) return false;
 
   // Hard transport restrictions
@@ -182,7 +183,8 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
   if (cls <= SECONDARY_LINK) return f.includeMain;
   if (cls == TRACK) return f.includeTracks || f.includeFootpaths || (f.includeCycleways && isFootLike);
   if (cls == SERVICE) {
-    if ((kind & RG_ACCESS_ONLY) != 0 && !isFootLike) return false;
+    const bool isParkingOrMinor = (kind & RG_ACCESS_ONLY) != 0;
+    if (isParkingOrMinor && !f.includeParkingAisles) return false;
     return f.includeService || (f.includeFootpaths && isFootLike);
   }
   if (cls == LIVING_STREET) return f.includeResidential || f.includeCycleways || f.includeFootpaths;
@@ -525,9 +527,14 @@ Json filtersToJson(const ZoneFilters& f) {
   o.set("includeCycleways", f.includeCycleways);
   o.set("includeFootpaths", f.includeFootpaths);
   o.set("includeService", f.includeService);
+  o.set("includeParkingAisles", f.includeParkingAisles);
   o.set("includeTracks", f.includeTracks);
   o.set("excludeAlreadyDriven", f.excludeAlreadyDriven);
+  o.set("strictEdgeOverlapMatch", f.strictEdgeOverlapMatch);
   o.set("includeDeadEnds", f.includeDeadEnds);
+  o.set("stitchDisconnectedStubs", f.stitchDisconnectedStubs);
+  o.set("disconnectedStitchRadiusM", f.disconnectedStitchRadiusM);
+  o.set("allowOneWayDeadEndUturn", f.allowOneWayDeadEndUturn);
   return o;
 }
 
@@ -541,9 +548,14 @@ ZoneFilters filtersFromJson(const Json& o) {
   f.includeCycleways = jBool(o, "includeCycleways", f.includeCycleways);
   f.includeFootpaths = jBool(o, "includeFootpaths", f.includeFootpaths);
   f.includeService = jBool(o, "includeService", f.includeService);
+  f.includeParkingAisles = jBool(o, "includeParkingAisles", f.includeParkingAisles);
   f.includeTracks = jBool(o, "includeTracks", f.includeTracks);
   f.excludeAlreadyDriven = jBool(o, "excludeAlreadyDriven", f.excludeAlreadyDriven);
+  f.strictEdgeOverlapMatch = jBool(o, "strictEdgeOverlapMatch", f.strictEdgeOverlapMatch);
   f.includeDeadEnds = jBool(o, "includeDeadEnds", f.includeDeadEnds);
+  f.stitchDisconnectedStubs = jBool(o, "stitchDisconnectedStubs", f.stitchDisconnectedStubs);
+  f.disconnectedStitchRadiusM = std::clamp(jNum(o, "disconnectedStitchRadiusM", f.disconnectedStitchRadiusM), 0.0, 40.0);
+  f.allowOneWayDeadEndUturn = jBool(o, "allowOneWayDeadEndUturn", f.allowOneWayDeadEndUturn);
   return f;
 }
 
@@ -1057,6 +1069,7 @@ ZoneFilters defaultFiltersForTransport(const TransportMode& transport) {
     f.includeCycleways = true;
     f.includeFootpaths = true;
     f.includeService = true;
+    f.includeParkingAisles = true;
     f.includeTracks = true;
   } else if (transport == "foot") {
     f.includeMotorway = false;
@@ -1066,6 +1079,7 @@ ZoneFilters defaultFiltersForTransport(const TransportMode& transport) {
     f.includeCycleways = true;
     f.includeFootpaths = true;
     f.includeService = true;
+    f.includeParkingAisles = true;
     f.includeTracks = true;
   } else if (transport == "tram") {
     f.includeMotorway = false;
@@ -1075,7 +1089,10 @@ ZoneFilters defaultFiltersForTransport(const TransportMode& transport) {
     f.includeCycleways = false;
     f.includeFootpaths = false;
     f.includeService = false;
+    f.includeParkingAisles = false;
     f.includeTracks = false;
+    f.stitchDisconnectedStubs = false;
+    f.allowOneWayDeadEndUturn = false;
   } else {
     f.includeMotorway = false;
     f.includeExpress = false;
@@ -1083,7 +1100,8 @@ ZoneFilters defaultFiltersForTransport(const TransportMode& transport) {
     f.includeResidential = true;
     f.includeCycleways = false;
     f.includeFootpaths = false;
-    f.includeService = false;
+    f.includeService = true;
+    f.includeParkingAisles = true;
     f.includeTracks = false;
   }
   return f;
@@ -1117,7 +1135,12 @@ double durationHoursToTargetMetres(double hours, const TransportMode& transport,
   return std::clamp(h * kmh * 1000.0 * efficiency, 400.0, 500000.0);
 }
 
-void markEdgesNearLine(const RouteGraph& g, const std::vector<double>& line, double radiusM, std::vector<uint8_t>& mask) {
+void markEdgesNearLine(
+    const RouteGraph& g,
+    const std::vector<double>& line,
+    double radiusM,
+    std::vector<uint8_t>& mask,
+    bool strictOverlap) {
   const size_t numEdges = static_cast<size_t>(g.n) >> 1;
   if (mask.size() < numEdges) mask.resize(numEdges, 0);
   if (line.size() < 2 || numEdges == 0) return;
@@ -1149,28 +1172,46 @@ void markEdgesNearLine(const RouteGraph& g, const std::vector<double>& line, dou
     }
   }
   const double r2 = radiusM * radiusM;
-  for (size_t e = 0; e < numEdges; e++) {
-    if (mask[e]) continue;
-    double mx = 0, mz = 0;
-    if (!edgeMidpoint(g, e, mx, mz)) continue;
-    const int cx = static_cast<int>(std::floor(mx / cell));
-    const int cz = static_cast<int>(std::floor(mz / cell));
-    bool hit = false;
-    for (int dz = -1; dz <= 1 && !hit; dz++) {
-      for (int dx = -1; dx <= 1 && !hit; dx++) {
+  auto pointNear = [&](double px, double pz) -> bool {
+    const int cx = static_cast<int>(std::floor(px / cell));
+    const int cz = static_cast<int>(std::floor(pz / cell));
+    for (int dz = -1; dz <= 1; dz++) {
+      for (int dx = -1; dx <= 1; dx++) {
         auto it = grid.find(keyOf(cx + dx, cz + dz));
         if (it == grid.end()) continue;
-        for (const auto& [px, pz] : it->second) {
-          const double ddx = static_cast<double>(px) - mx;
-          const double ddz = static_cast<double>(pz) - mz;
-          if (ddx * ddx + ddz * ddz <= r2) {
-            hit = true;
-            break;
-          }
+        for (const auto& [qx, qz] : it->second) {
+          const double ddx = static_cast<double>(qx) - px;
+          const double ddz = static_cast<double>(qz) - pz;
+          if (ddx * ddx + ddz * ddz <= r2) return true;
         }
       }
     }
-    if (hit) mask[e] = 1;
+    return false;
+  };
+  for (size_t e = 0; e < numEdges; e++) {
+    if (mask[e]) continue;
+    const size_t w0 = e * 2;
+    const size_t w1 = w0 + 1;
+    const size_t wRef = (w0 < g.len.size() && g.len[w0] > 0) ? w0 : ((w1 < g.len.size() && g.len[w1] > 0) ? w1 : g.len.size());
+    if (wRef >= g.len.size()) continue;
+    const double x0 = static_cast<double>(g.x0[wRef]);
+    const double z0 = static_cast<double>(g.z0[wRef]);
+    const double x1 = static_cast<double>(g.x1[wRef]);
+    const double z1 = static_cast<double>(g.z1[wRef]);
+    if (!std::isfinite(x0) || !std::isfinite(z0) || !std::isfinite(x1) || !std::isfinite(z1)) continue;
+    const double mx = 0.5 * (x0 + x1);
+    const double mz = 0.5 * (z0 + z1);
+    if (!pointNear(mx, mz)) continue;
+    if (strictOverlap && g.len[wRef] > 2.0f) {
+      // Require both near-start (15%) and near-end (85%) samples inside the buffer so short perpendicular
+      // parking bays / cul-de-sacs off a driven arterial are not falsely marked as already covered.
+      const double ax = x0 + 0.15 * (x1 - x0);
+      const double az = z0 + 0.15 * (z1 - z0);
+      const double bx = x0 + 0.85 * (x1 - x0);
+      const double bz = z0 + 0.85 * (z1 - z0);
+      if (!pointNear(ax, az) || !pointNear(bx, bz)) continue;
+    }
+    mask[e] = 1;
   }
 }
 
@@ -1669,11 +1710,16 @@ TourOptions buildTransportTourOptions(
     const bool isOpenCountry = (farGround && hasMid) ? (farBuilt(*farGround, mx, mz) == 0) : false;
 
     double like = 1.0;
+    const uint8_t sm = (sectorMask && e < sectorMask->size()) ? (*sectorMask)[e] : 255;
+    const bool isSyntheticBridge = (sm == 5 || sm == 6 || sm == 7);
+    const bool isIneligibleZoneEdge = (sm == 4);
+    if (isSyntheticBridge) {
+      (*freeRepE)[e] = 1;
+    }
     if (sectorMask && e < sectorMask->size()) {
-      const uint8_t sm = (*sectorMask)[e];
-      if (sm == 2) like = 5.0;       // Active day's radial petal / target sector
-      else if (sm == 1) like = 0.65; // Other uncovered streets inside the zone (overflow reserve)
-      else like = 0.01;              // Outside zone: connector only (below 0.05 fresh threshold)
+      if (sm == 2 || sm == 6) like = 5.0;       // Active day's radial petal / target sector (or bridge into it)
+      else if (sm == 1 || sm == 5) like = 0.65; // Other uncovered streets inside the zone (overflow reserve)
+      else like = 0.01;                         // Outside zone / already covered / ineligible
     }
 
     if (bikeSafe) {
@@ -1714,12 +1760,20 @@ TourOptions buildTransportTourOptions(
     for (size_t d = 0; d < 2; d++) {
       const size_t w = e * 2 + d;
       if (w >= numWays || g.len[w] <= 0) continue;
-      const bool ok = wayEligibleFor(g, world, w, filters, transport);
-      // Outside the zone, still allow calm/main connectors so the vehicle can reach the zone from home.
-      const bool outsideConnector = sectorMask && e < sectorMask->size() && (*sectorMask)[e] == 0 &&
-                                    ((g.kind[w] & RG_NO_ENTRY) == 0) &&
-                                    (transport == "car" || transport == "motorcycle" || transport == "bus" || g.cls[w] > TRUNK_LINK);
-      (*allowedW)[w] = ((ok || outsideConnector) && !avoided) ? 1 : 0;
+      if (isSyntheticBridge) {
+        (*allowedW)[w] = !avoided ? 1 : 0;
+      } else if (isIneligibleZoneEdge) {
+        (*allowedW)[w] = 0;
+      } else {
+        const bool ok = wayEligibleFor(g, world, w, filters, transport);
+        // Outside the zone (sm == 0), still allow calm/main connectors so the vehicle can reach the zone from home.
+        const bool isMotorMode = (transport == "car" || transport == "motorcycle" || transport == "bus");
+        const bool noAll = (!g.no.empty() && w < g.no.size() && (g.no[w] & NO_ALL) != 0);
+        const bool outsideConnector =
+            (sm == 0) && ((g.kind[w] & RG_NO_ENTRY) == 0) && !noAll &&
+            (isMotorMode ? (filters.includeMotorway || g.cls[w] > MOTORWAY_LINK) : g.cls[w] > TRUNK_LINK);
+        (*allowedW)[w] = ((ok || outsideConnector) && !avoided) ? 1 : 0;
+      }
 
       double r = 0.0;
       if (bikeSafe) {
@@ -2234,7 +2288,7 @@ std::vector<int> buildMopUpWays(
     pq.push({0.0, cur});
     size_t bestW = std::numeric_limits<size_t>::max();
     int expanded = 0;
-    constexpr int MAX_EXPAND = 36000;
+    constexpr int MAX_EXPAND = 96000;
     while (!pq.empty() && expanded < MAX_EXPAND) {
       const auto [d, u] = pq.top();
       pq.pop();
@@ -2453,7 +2507,734 @@ DayPlan buildDayPlanMetrics(
   return day;
 }
 
+std::vector<double> computeForwardDistances(
+    const RouteGraph& g,
+    const DeadEndGraphInfo& de,
+    size_t startW,
+    bool allowUturn) {
+  std::vector<double> fwd(de.numWays, std::numeric_limits<double>::infinity());
+  if (startW >= de.numWays) return fwd;
+  using QItem = std::pair<double, size_t>;
+  std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
+  fwd[startW] = 0.0;
+  pq.push({0.0, startW});
+  while (!pq.empty()) {
+    const auto [d, u] = pq.top();
+    pq.pop();
+    if (d > fwd[u]) continue;
+    for (uint32_t k = g.first[u]; k < g.first[u + 1]; ++k) {
+      const size_t v = g.to[k];
+      if (v >= de.numWays || !de.ok[v]) continue;
+      if (g.turn[k] == TURN_UTURN && (!allowUturn || !de.isTip[u])) continue;
+      const double nd = d + static_cast<double>(g.across[k]) + static_cast<double>(g.len[v]);
+      if (nd < fwd[v]) {
+        fwd[v] = nd;
+        pq.push({nd, v});
+      }
+    }
+    if (allowUturn && de.hasSyntheticUturn(u)) {
+      const size_t v = u ^ 1;
+      if (v < de.numWays && de.ok[v]) {
+        const double nd = d + 1.5 + static_cast<double>(g.len[v]);
+        if (nd < fwd[v]) {
+          fwd[v] = nd;
+          pq.push({nd, v});
+        }
+      }
+    }
+  }
+  return fwd;
+}
+
+int64_t quantCoordKey(double x, double z) {
+  const int32_t qx = static_cast<int32_t>(std::llround(x * 2.0));
+  const int32_t qz = static_cast<int32_t>(std::llround(z * 2.0));
+  return (static_cast<int64_t>(qx) << 32) ^ static_cast<uint32_t>(qz);
+}
+
+int64_t gridCellKey(int cx, int cz) {
+  return (static_cast<int64_t>(cx) << 32) ^ static_cast<uint32_t>(cz);
+}
+
+uint8_t classifyBridgeTurn(double ax, double az, double bx, double bz) {
+  const double la = std::hypot(ax, az);
+  const double lb = std::hypot(bx, bz);
+  if (la < 1e-4 || lb < 1e-4) return static_cast<uint8_t>(TURN_STRAIGHT);
+  const double dot = std::clamp((ax * bx + az * bz) / (la * lb), -1.0, 1.0);
+  const double ang = std::acos(dot);
+  if (ang <= 0.62) return static_cast<uint8_t>(TURN_STRAIGHT);
+  const double cross = (ax * bz - az * bx) / (la * lb);
+  return static_cast<uint8_t>(cross > 0.0 ? TURN_RIGHT : TURN_LEFT);
+}
+
+struct ExtraBridgeTurn {
+  uint32_t to = 0;
+  uint8_t turn = TURN_STRAIGHT;
+  float across = 2.0f;
+};
+
+void rebuildGraphCsrWithExtras(RouteGraph& g, const std::vector<std::vector<ExtraBridgeTurn>>& extraOut) {
+  const size_t n = static_cast<size_t>(std::max(0, g.n));
+  std::vector<uint32_t> newFirst(n + 1, 0);
+  std::vector<uint32_t> newTo;
+  std::vector<uint8_t> newTurn;
+  std::vector<float> newAcross;
+  size_t total = g.to.size();
+  for (const auto& v : extraOut) total += v.size();
+  newTo.reserve(total);
+  newTurn.reserve(total);
+  newAcross.reserve(total);
+
+  for (size_t w = 0; w < n; ++w) {
+    newFirst[w] = static_cast<uint32_t>(newTo.size());
+    const size_t startOut = newTo.size();
+    if (w + 1 < g.first.size()) {
+      for (uint32_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+        newTo.push_back(g.to[k]);
+        newTurn.push_back(g.turn[k]);
+        newAcross.push_back(g.across[k]);
+      }
+    }
+    if (w < extraOut.size()) {
+      for (const ExtraBridgeTurn& c : extraOut[w]) {
+        if (c.to >= n || g.len[c.to] <= 0.0f) continue;
+        bool exists = false;
+        for (size_t idx = startOut; idx < newTo.size(); ++idx) {
+          if (newTo[idx] == c.to && newTurn[idx] != TURN_UTURN) {
+            exists = true;
+            break;
+          }
+        }
+        if (exists) continue;
+        newTo.push_back(c.to);
+        newTurn.push_back(c.turn);
+        newAcross.push_back(c.across);
+      }
+    }
+  }
+  newFirst[n] = static_cast<uint32_t>(newTo.size());
+  g.first = std::move(newFirst);
+  g.to = std::move(newTo);
+  g.turn = std::move(newTurn);
+  g.across = std::move(newAcross);
+
+  std::vector<uint32_t> count(n + 1, 0);
+  for (uint32_t t : g.to) {
+    if (t < n) count[static_cast<size_t>(t) + 1]++;
+  }
+  for (size_t w = 0; w < n; ++w) count[w + 1] += count[w];
+  g.firstIn = count;
+  g.from.assign(g.to.size(), 0);
+  g.inTurn.assign(g.to.size(), 0);
+  std::vector<uint32_t> fill(count.begin(), count.begin() + static_cast<ptrdiff_t>(n));
+  for (size_t w = 0; w < n; ++w) {
+    for (uint32_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+      const uint32_t t = g.to[k];
+      if (t >= n) continue;
+      const uint32_t at = fill[t]++;
+      g.from[at] = static_cast<uint32_t>(w);
+      g.inTurn[at] = k;
+    }
+  }
+}
+
+std::vector<std::pair<double, double>> edgePolylinePts(
+    const RouteGraph& g,
+    const World* world,
+    const NetData* net,
+    const OsmAugmentedGraph* extra,
+    size_t e) {
+  std::vector<std::pair<double, double>> pts;
+  if (extra && static_cast<int>(e) >= extra->baseEdgeCount) {
+    const size_t exIdx = static_cast<size_t>(static_cast<int>(e) - extra->baseEdgeCount);
+    if (exIdx < extra->extraEdgePolys.size() && extra->extraEdgePolys[exIdx].size() >= 4) {
+      const auto& c = extra->extraEdgePolys[exIdx];
+      pts.reserve(c.size() / 2);
+      for (size_t i = 0; i + 1 < c.size(); i += 2) pts.emplace_back(static_cast<double>(c[i]), static_cast<double>(c[i + 1]));
+      return pts;
+    }
+  }
+  if (world && e < world->edges.size()) {
+    const Edge* we = world->edges[static_cast<int>(e)];
+    if (we && we->pl.pts.size() >= 6) {
+      const size_t n = we->pl.cum.size();
+      pts.reserve(n);
+      for (size_t i = 0; i < n; ++i) pts.emplace_back(we->pl.pts[i * 3], we->pl.pts[i * 3 + 2]);
+      return pts;
+    }
+  }
+  if (net && e < net->edgeA.size()) {
+    const std::vector<double> c = netPolyline(*net, static_cast<int>(e));
+    if (c.size() >= 4) {
+      pts.reserve(c.size() / 2);
+      for (size_t i = 0; i + 1 < c.size(); i += 2) pts.emplace_back(c[i], c[i + 1]);
+      return pts;
+    }
+  }
+  const size_t w0 = e * 2;
+  const size_t w1 = w0 + 1;
+  if (w0 < g.x0.size() && g.len[w0] > 0.0f) {
+    pts.emplace_back(static_cast<double>(g.x0[w0]), static_cast<double>(g.z0[w0]));
+    pts.emplace_back(static_cast<double>(g.x1[w0]), static_cast<double>(g.z1[w0]));
+  } else if (w1 < g.x0.size() && g.len[w1] > 0.0f) {
+    pts.emplace_back(static_cast<double>(g.x1[w1]), static_cast<double>(g.z1[w1]));
+    pts.emplace_back(static_cast<double>(g.x0[w1]), static_cast<double>(g.z0[w1]));
+  }
+  return pts;
+}
+
 }  // namespace
+
+std::optional<RepairedPlannerGraph> preparePlannerGraph(
+    const RouteGraph& gIn,
+    const World* world,
+    const NetData* net,
+    const OsmAugmentedGraph* existingExtra,
+    const PlanZone& zone,
+    const ZoneFilters& filters,
+    const TransportMode& transport) {
+  const size_t baseWays = static_cast<size_t>(std::max(0, gIn.n));
+  const size_t baseEdges = baseWays >> 1;
+  if (baseEdges == 0 || !zone.valid() || transport == "tram") return std::nullopt;
+
+  const bool isFootLike = (transport == "bicycle" || transport == "ebike" || transport == "foot");
+  const bool wantOneWay = isFootLike && filters.allowOneWayDeadEndUturn;
+  const bool wantStitch = filters.stitchDisconnectedStubs && filters.disconnectedStitchRadiusM >= 1.0;
+  if (!wantOneWay && !wantStitch) return std::nullopt;
+
+  double zMinX = 0, zMaxX = 0, zMinZ = 0, zMaxZ = 0;
+  zoneBounds(zone, zMinX, zMaxX, zMinZ, zMaxZ);
+  constexpr double kHalo = 320.0;
+
+  RepairedPlannerGraph rep;
+  rep.aug.graph = gIn;
+  rep.bridgeEdgeStart = static_cast<int>(baseEdges);
+  if (existingExtra) {
+    rep.aug.baseEdgeCount = existingExtra->baseEdgeCount;
+    rep.aug.extraEdgePolys = existingExtra->extraEdgePolys;
+    rep.aug.extraEdgeNames = existingExtra->extraEdgeNames;
+    const size_t needEx = baseEdges > static_cast<size_t>(std::max(0, rep.aug.baseEdgeCount))
+                              ? (baseEdges - static_cast<size_t>(std::max(0, rep.aug.baseEdgeCount)))
+                              : 0;
+    if (rep.aug.extraEdgePolys.size() < needEx) rep.aug.extraEdgePolys.resize(needEx);
+    if (rep.aug.extraEdgeNames.size() < needEx) rep.aug.extraEdgeNames.resize(needEx);
+  } else {
+    rep.aug.baseEdgeCount = static_cast<int>(baseEdges);
+  }
+
+  RouteGraph& g = rep.aug.graph;
+  std::vector<uint8_t> inHalo(baseEdges, 0);
+  std::vector<uint8_t> edgeInZone(baseEdges, 0);
+  std::vector<size_t> haloEdges;
+  haloEdges.reserve(std::min<size_t>(baseEdges, 16384));
+  for (size_t e = 0; e < baseEdges; ++e) {
+    double mx = 0, mz = 0;
+    if (!edgeMidpoint(g, e, mx, mz)) continue;
+    if (mx < zMinX - kHalo || mx > zMaxX + kHalo || mz < zMinZ - kHalo || mz > zMaxZ + kHalo) continue;
+    inHalo[e] = 1;
+    haloEdges.push_back(e);
+    if (mx >= zMinX && mx <= zMaxX && mz >= zMinZ && mz <= zMaxZ && zoneContains(zone, mx, mz)) {
+      edgeInZone[e] = 1;
+    }
+  }
+  if (haloEdges.empty()) return std::nullopt;
+
+  // --- Pass A: Unlock calm one-way cul-de-sac traps (SERVICE / LIVING_STREET / TRACK) for bicycle / e-bike / foot ---
+  if (wantOneWay) {
+    std::vector<uint8_t> eligW(baseWays, 0);
+    std::vector<size_t> localEligWays;
+    localEligWays.reserve(haloEdges.size() * 2);
+    for (size_t e : haloEdges) {
+      for (size_t d = 0; d < 2; ++d) {
+        const size_t w = e * 2 + d;
+        if (wayEligibleFor(g, world, w, filters, transport)) {
+          eligW[w] = 1;
+          localEligWays.push_back(w);
+        }
+      }
+    }
+
+    // Pick a well-connected hub inside the zone (largest weakly-connected component hub) to test strong reachability.
+    size_t hubW = std::numeric_limits<size_t>::max();
+    int hubDeg = -1;
+    for (size_t e : haloEdges) {
+      if (!edgeInZone[e]) continue;
+      const size_t w0 = e * 2, w1 = w0 + 1;
+      if (!eligW[w0] || !eligW[w1]) continue;
+      const int deg = static_cast<int>((g.first[w0 + 1] - g.first[w0]) + (g.first[w1 + 1] - g.first[w1]));
+      if (deg > hubDeg) {
+        hubDeg = deg;
+        hubW = w0;
+      }
+    }
+    if (hubW != std::numeric_limits<size_t>::max()) {
+      std::vector<uint8_t> fwd(baseWays, 0), bwd(baseWays, 0);
+      std::vector<size_t> q;
+      q.reserve(localEligWays.size());
+      fwd[hubW] = 1;
+      q.push_back(hubW);
+      for (size_t qi = 0; qi < q.size(); ++qi) {
+        const size_t u = q[qi];
+        for (uint32_t k = g.first[u]; k < g.first[u + 1]; ++k) {
+          const size_t v = g.to[k];
+          if (v < baseWays && eligW[v] && !fwd[v]) {
+            fwd[v] = 1;
+            q.push_back(v);
+          }
+        }
+      }
+      q.clear();
+      bwd[hubW] = 1;
+      q.push_back(hubW);
+      for (size_t qi = 0; qi < q.size(); ++qi) {
+        const size_t w = q[qi];
+        for (uint32_t p = g.firstIn[w]; p < g.firstIn[w + 1]; ++p) {
+          const size_t u = g.from[p];
+          if (u < baseWays && eligW[u] && !bwd[u]) {
+            bwd[u] = 1;
+            q.push_back(u);
+          }
+        }
+      }
+
+      std::vector<std::pair<size_t, size_t>> toUnlock;
+      for (size_t e : haloEdges) {
+        if (!edgeInZone[e]) continue;
+        const size_t w0 = e * 2, w1 = w0 + 1;
+        const int cls = static_cast<int>(g.cls[g.len[w0] > 0.0f ? w0 : w1]);
+        if (cls != LIVING_STREET && cls != SERVICE && cls != TRACK) continue;
+        for (size_t d = 0; d < 2; ++d) {
+          const size_t w = e * 2 + d;
+          const size_t rw = w ^ 1;
+          if (!eligW[w] || g.len[rw] > 0.0f) continue;
+          if ((g.kind[w] & RG_BIKE_FOOTPATH) != 0) continue;
+          if (!fwd[w] || !bwd[w]) {
+            toUnlock.emplace_back(w, rw);
+          }
+        }
+      }
+
+      if (!toUnlock.empty()) {
+        for (const auto& [w, rw] : toUnlock) {
+          g.len[rw] = g.len[w];
+          g.secs[rw] = std::max(1.0f, g.len[w] / 2.2f);
+          g.cls[rw] = g.cls[w];
+          g.kind[rw] = g.kind[w];
+          g.x0[rw] = g.x1[w];
+          g.z0[rw] = g.z1[w];
+          g.x1[rw] = g.x0[w];
+          g.z1[rw] = g.z0[w];
+          if (rw < g.no.size() && w < g.no.size()) g.no[rw] = g.no[w];
+          eligW[rw] = 1;
+          localEligWays.push_back(rw);
+        }
+        std::unordered_map<int64_t, std::vector<uint32_t>> nodeIn, nodeOut;
+        nodeIn.reserve(localEligWays.size());
+        nodeOut.reserve(localEligWays.size());
+        for (size_t w : localEligWays) {
+          nodeOut[quantCoordKey(g.x0[w], g.z0[w])].push_back(static_cast<uint32_t>(w));
+          nodeIn[quantCoordKey(g.x1[w], g.z1[w])].push_back(static_cast<uint32_t>(w));
+        }
+        std::vector<std::vector<ExtraBridgeTurn>> extraOut(baseWays);
+        for (const auto& [w, rw] : toUnlock) {
+          const int64_t startKey = quantCoordKey(g.x0[rw], g.z0[rw]);
+          const int64_t endKey = quantCoordKey(g.x1[rw], g.z1[rw]);
+          const double rdx = static_cast<double>(g.x1[rw] - g.x0[rw]);
+          const double rdz = static_cast<double>(g.z1[rw] - g.z0[rw]);
+          if (auto itIn = nodeIn.find(startKey); itIn != nodeIn.end()) {
+            for (uint32_t u : itIn->second) {
+              if (u == static_cast<uint32_t>(w) || u == static_cast<uint32_t>(rw)) continue;
+              const double udx = static_cast<double>(g.x1[u] - g.x0[u]);
+              const double udz = static_cast<double>(g.z1[u] - g.z0[u]);
+              extraOut[u].push_back(ExtraBridgeTurn{static_cast<uint32_t>(rw), classifyBridgeTurn(udx, udz, rdx, rdz), 2.0f});
+            }
+          }
+          // Topological fallback at rw's destination (original start of w): connect to reverse of incoming edges of w.
+          for (uint32_t p = g.firstIn[w]; p < g.firstIn[w + 1]; ++p) {
+            const size_t u = g.from[p];
+            if (u >= baseWays) continue;
+            const size_t uOpp = u ^ 1;
+            if (uOpp < baseWays && eligW[uOpp] && uOpp != w && uOpp != rw) {
+              const double vdx = static_cast<double>(g.x1[uOpp] - g.x0[uOpp]);
+              const double vdz = static_cast<double>(g.z1[uOpp] - g.z0[uOpp]);
+              extraOut[rw].push_back(ExtraBridgeTurn{static_cast<uint32_t>(uOpp), classifyBridgeTurn(rdx, rdz, vdx, vdz), 2.0f});
+            }
+          }
+          if (auto itOut = nodeOut.find(endKey); itOut != nodeOut.end()) {
+            for (uint32_t v : itOut->second) {
+              if (v == static_cast<uint32_t>(w) || v == static_cast<uint32_t>(rw)) continue;
+              const double vdx = static_cast<double>(g.x1[v] - g.x0[v]);
+              const double vdz = static_cast<double>(g.z1[v] - g.z0[v]);
+              extraOut[rw].push_back(ExtraBridgeTurn{v, classifyBridgeTurn(rdx, rdz, vdx, vdz), 2.0f});
+            }
+          }
+        }
+        rebuildGraphCsrWithExtras(g, extraOut);
+        rep.unlockedOneWayCount = static_cast<int>(toUnlock.size());
+      }
+    }
+  }
+
+  // --- Pass B: Auto-stitch disconnected road/parking stubs within `disconnectedStitchRadiusM` onto nearest anchored road ---
+  if (wantStitch) {
+    const double maxGapM = std::clamp(filters.disconnectedStitchRadiusM, 1.0, 40.0);
+    std::vector<uint8_t> eligW(baseWays, 0);
+    std::vector<uint8_t> eligE(baseEdges, 0);
+    for (size_t e : haloEdges) {
+      const size_t w0 = e * 2, w1 = w0 + 1;
+      if (wayEligibleFor(g, world, w0, filters, transport)) eligW[w0] = 1;
+      if (wayEligibleFor(g, world, w1, filters, transport)) eligW[w1] = 1;
+      if (eligW[w0] || eligW[w1]) eligE[e] = 1;
+    }
+
+    // Undirected connected components over local eligible edges.
+    std::unordered_map<size_t, std::vector<size_t>> uAdj;
+    uAdj.reserve(haloEdges.size());
+    for (size_t e : haloEdges) {
+      if (!eligE[e]) continue;
+      for (size_t d = 0; d < 2; ++d) {
+        const size_t w = e * 2 + d;
+        if (!eligW[w]) continue;
+        for (uint32_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+          if (g.turn[k] == TURN_UTURN) continue;
+          const size_t v = g.to[k];
+          if (v >= baseWays || !eligW[v]) continue;
+          const size_t e2 = v >> 1;
+          if (e2 != e && eligE[e2]) {
+            uAdj[e].push_back(e2);
+            uAdj[e2].push_back(e);
+          }
+        }
+      }
+    }
+
+    std::vector<int32_t> compId(baseEdges, -1);
+    struct CompInfo {
+      std::vector<size_t> edges;
+      double totalLen = 0.0;
+      size_t minEdge = 0;
+      bool touchesZone = false;
+    };
+    std::vector<CompInfo> comps;
+    for (size_t e : haloEdges) {
+      if (!eligE[e] || compId[e] >= 0) continue;
+      const int32_t cid = static_cast<int32_t>(comps.size());
+      CompInfo ci;
+      ci.minEdge = e;
+      std::vector<size_t> q = {e};
+      compId[e] = cid;
+      for (size_t qi = 0; qi < q.size(); ++qi) {
+        const size_t u = q[qi];
+        ci.edges.push_back(u);
+        ci.minEdge = std::min(ci.minEdge, u);
+        if (edgeInZone[u]) ci.touchesZone = true;
+        const size_t wr = g.len[u * 2] > 0.0f ? u * 2 : u * 2 + 1;
+        ci.totalLen += static_cast<double>(g.len[wr]);
+        auto it = uAdj.find(u);
+        if (it == uAdj.end()) continue;
+        for (size_t v : it->second) {
+          if (compId[v] < 0) {
+            compId[v] = cid;
+            q.push_back(v);
+          }
+        }
+      }
+      comps.push_back(std::move(ci));
+    }
+
+    if (comps.size() > 1) {
+      size_t mainCid = 0;
+      for (size_t i = 1; i < comps.size(); ++i) {
+        if (comps[i].totalLen > comps[mainCid].totalLen) mainCid = i;
+      }
+      std::vector<uint8_t> anchored(baseEdges, 0);
+      for (size_t i = 0; i < comps.size(); ++i) {
+        if (i == mainCid || comps[i].edges.size() >= 40 || comps[i].totalLen >= 2500.0) {
+          for (size_t e : comps[i].edges) anchored[e] = 1;
+        }
+      }
+
+      // Spatial index of anchored eligible roads (excluding motorways/expressways & private roads) + junction maps.
+      constexpr double kSegCell = 40.0;
+      std::unordered_map<int64_t, std::vector<size_t>> segGrid;
+      std::unordered_map<int64_t, std::vector<uint32_t>> anchoredIn, anchoredOut;
+      std::unordered_map<int64_t, std::vector<uint32_t>> stubIn, stubOut;
+      segGrid.reserve(haloEdges.size());
+      anchoredIn.reserve(haloEdges.size() * 2);
+      anchoredOut.reserve(haloEdges.size() * 2);
+
+      for (size_t e : haloEdges) {
+        if (!eligE[e]) continue;
+        for (size_t d = 0; d < 2; ++d) {
+          const size_t w = e * 2 + d;
+          if (!eligW[w]) continue;
+          const int64_t k0 = quantCoordKey(g.x0[w], g.z0[w]);
+          const int64_t k1 = quantCoordKey(g.x1[w], g.z1[w]);
+          if (anchored[e]) {
+            anchoredOut[k0].push_back(static_cast<uint32_t>(w));
+            anchoredIn[k1].push_back(static_cast<uint32_t>(w));
+          } else {
+            stubOut[k0].push_back(static_cast<uint32_t>(w));
+            stubIn[k1].push_back(static_cast<uint32_t>(w));
+          }
+        }
+        if (!anchored[e]) continue;
+        const size_t wr = g.len[e * 2] > 0.0f ? e * 2 : e * 2 + 1;
+        if (g.cls[wr] <= TRUNK_LINK || (g.kind[wr] & RG_NO_ENTRY) != 0) continue;
+        if (!isFootLike && (g.kind[wr] & RG_BIKE_FOOTPATH) != 0) continue;
+        const double pad = maxGapM + 6.0;
+        const double xMin = std::min(static_cast<double>(g.x0[wr]), static_cast<double>(g.x1[wr])) - pad;
+        const double xMax = std::max(static_cast<double>(g.x0[wr]), static_cast<double>(g.x1[wr])) + pad;
+        const double zMin = std::min(static_cast<double>(g.z0[wr]), static_cast<double>(g.z1[wr])) - pad;
+        const double zMax = std::max(static_cast<double>(g.z0[wr]), static_cast<double>(g.z1[wr])) + pad;
+        const int cMinX = static_cast<int>(std::floor(xMin / kSegCell));
+        const int cMaxX = static_cast<int>(std::floor(xMax / kSegCell));
+        const int cMinZ = static_cast<int>(std::floor(zMin / kSegCell));
+        const int cMaxZ = static_cast<int>(std::floor(zMax / kSegCell));
+        if ((cMaxX - cMinX) <= 24 && (cMaxZ - cMinZ) <= 24) {
+          for (int cz = cMinZ; cz <= cMaxZ; ++cz) {
+            for (int cx = cMinX; cx <= cMaxX; ++cx) {
+              segGrid[gridCellKey(cx, cz)].push_back(e);
+            }
+          }
+        }
+      }
+
+      std::vector<size_t> candCids;
+      for (size_t i = 0; i < comps.size(); ++i) {
+        if (i == mainCid || comps[i].edges.size() > 40 || comps[i].totalLen >= 2500.0 || !comps[i].touchesZone) continue;
+        candCids.push_back(i);
+      }
+      std::sort(candCids.begin(), candCids.end(), [&](size_t a, size_t b) { return comps[a].minEdge < comps[b].minEdge; });
+
+      struct PendingBridge {
+        int64_t targetNodeKey = 0;
+        int64_t stubNodeKey = 0;
+        float tx = 0, tz = 0;
+        float sx = 0, sz = 0;
+        float len = 0;
+        std::vector<float> poly;
+        size_t stubEdge = 0;
+      };
+      std::vector<PendingBridge> bridges;
+      std::unordered_map<size_t, std::vector<std::pair<double, double>>> polyCache;
+
+      for (size_t cid : candCids) {
+        const CompInfo& ci = comps[cid];
+        double bestGap = maxGapM + 1e-6;
+        bool hasBest = false;
+        PendingBridge bestBr;
+
+        for (size_t se : ci.edges) {
+          const size_t swr = g.len[se * 2] > 0.0f ? se * 2 : se * 2 + 1;
+          const std::array<std::pair<double, double>, 2> ends = {{
+              {static_cast<double>(g.x0[swr]), static_cast<double>(g.z0[swr])},
+              {static_cast<double>(g.x1[swr]), static_cast<double>(g.z1[swr])},
+          }};
+          for (const auto& [sx, sz] : ends) {
+            const int64_t sKey = quantCoordKey(sx, sz);
+            if (!stubOut.count(sKey) || !stubIn.count(sKey)) continue;
+            const int cx = static_cast<int>(std::floor(sx / kSegCell));
+            const int cz = static_cast<int>(std::floor(sz / kSegCell));
+            auto itCell = segGrid.find(gridCellKey(cx, cz));
+            if (itCell == segGrid.end()) continue;
+            for (size_t te : itCell->second) {
+              auto itPoly = polyCache.find(te);
+              if (itPoly == polyCache.end()) {
+                itPoly = polyCache.emplace(te, edgePolylinePts(g, world, net, existingExtra, te)).first;
+              }
+              const auto& tPts = itPoly->second;
+              if (tPts.size() < 2) continue;
+
+              // Find closest projection onto `tPts` segments.
+              double segBestD = bestGap;
+              size_t segBestIdx = 0;
+              double segProjX = 0, segProjZ = 0;
+              double segBestT = 0.0;
+              for (size_t si = 0; si + 1 < tPts.size(); ++si) {
+                const double ax = tPts[si].first, az = tPts[si].second;
+                const double bx = tPts[si + 1].first, bz = tPts[si + 1].second;
+                const double dx = bx - ax, dz = bz - az;
+                const double l2 = dx * dx + dz * dz;
+                if (l2 < 1e-6) continue;
+                const double t = std::clamp(((sx - ax) * dx + (sz - az) * dz) / l2, 0.0, 1.0);
+                const double px = ax + t * dx;
+                const double pz = az + t * dz;
+                const double d = std::hypot(sx - px, sz - pz);
+                if (d < segBestD) {
+                  segBestD = d;
+                  segBestIdx = si;
+                  segProjX = px;
+                  segProjZ = pz;
+                  segBestT = t;
+                }
+              }
+              if (segBestD >= bestGap) continue;
+
+              // Compute polyline walk length from both endpoints of `tPts` to the projection point.
+              double distFromStart = 0.0;
+              for (size_t si = 0; si < segBestIdx; ++si) {
+                distFromStart += std::hypot(tPts[si + 1].first - tPts[si].first, tPts[si + 1].second - tPts[si].second);
+              }
+              distFromStart += std::hypot(segProjX - tPts[segBestIdx].first, segProjZ - tPts[segBestIdx].second);
+
+              double distFromEnd = std::hypot(tPts[segBestIdx + 1].first - segProjX, tPts[segBestIdx + 1].second - segProjZ);
+              for (size_t si = segBestIdx + 1; si + 1 < tPts.size(); ++si) {
+                distFromEnd += std::hypot(tPts[si + 1].first - tPts[si].first, tPts[si + 1].second - tPts[si].second);
+              }
+
+              const size_t tw0 = te * 2;
+              const size_t tw1 = tw0 + 1;
+              const double axNode = static_cast<double>(g.len[tw0] > 0.0f ? g.x0[tw0] : g.x1[tw1]);
+              const double azNode = static_cast<double>(g.len[tw0] > 0.0f ? g.z0[tw0] : g.z1[tw1]);
+              const double bxNode = static_cast<double>(g.len[tw0] > 0.0f ? g.x1[tw0] : g.x0[tw1]);
+              const double bzNode = static_cast<double>(g.len[tw0] > 0.0f ? g.z1[tw0] : g.z0[tw1]);
+              const int64_t kA = quantCoordKey(axNode, azNode);
+              const int64_t kB = quantCoordKey(bxNode, bzNode);
+              const bool okA = anchoredIn.count(kA) && anchoredOut.count(kA) && distFromStart <= 260.0;
+              const bool okB = anchoredIn.count(kB) && anchoredOut.count(kB) && distFromEnd <= 260.0;
+              if (!okA && !okB) continue;
+
+              const bool useStart = (okA && okB) ? (distFromStart <= distFromEnd) : okA;
+              const int64_t chosenKey = useStart ? kA : kB;
+              const double tx = useStart ? axNode : bxNode;
+              const double tz = useStart ? azNode : bzNode;
+              const double walkLen = useStart ? distFromStart : distFromEnd;
+
+              std::vector<float> bPoly;
+              auto pushB = [&](double x, double z) {
+                if (bPoly.size() >= 2 &&
+                    std::hypot(static_cast<double>(bPoly[bPoly.size() - 2]) - x, static_cast<double>(bPoly.back()) - z) < 0.25) {
+                  return;
+                }
+                bPoly.push_back(static_cast<float>(x));
+                bPoly.push_back(static_cast<float>(z));
+              };
+              if (walkLen <= 2.5) {
+                pushB(tx, tz);
+                pushB(sx, sz);
+              } else if (useStart) {
+                pushB(tx, tz);
+                for (size_t si = 0; si <= segBestIdx; ++si) pushB(tPts[si].first, tPts[si].second);
+                if (segBestT > 1e-3) pushB(segProjX, segProjZ);
+                pushB(sx, sz);
+              } else {
+                pushB(tx, tz);
+                for (ptrdiff_t si = static_cast<ptrdiff_t>(tPts.size()) - 1; si > static_cast<ptrdiff_t>(segBestIdx); --si) {
+                  pushB(tPts[static_cast<size_t>(si)].first, tPts[static_cast<size_t>(si)].second);
+                }
+                if (segBestT < 1.0 - 1e-3) pushB(segProjX, segProjZ);
+                pushB(sx, sz);
+              }
+              if (bPoly.size() < 4) {
+                bPoly = {static_cast<float>(tx), static_cast<float>(tz), static_cast<float>(sx), static_cast<float>(sz)};
+              }
+              double totalLen = 0.0;
+              for (size_t bi = 0; bi + 3 < bPoly.size(); bi += 2) {
+                totalLen += std::hypot(static_cast<double>(bPoly[bi + 2] - bPoly[bi]),
+                                       static_cast<double>(bPoly[bi + 3] - bPoly[bi + 1]));
+              }
+              bestGap = segBestD;
+              hasBest = true;
+              bestBr = PendingBridge{
+                  chosenKey, sKey,
+                  static_cast<float>(tx), static_cast<float>(tz),
+                  static_cast<float>(sx), static_cast<float>(sz),
+                  static_cast<float>(std::max(2.0, totalLen)),
+                  std::move(bPoly),
+                  se,
+              };
+            }
+          }
+        }
+        if (hasBest) bridges.push_back(std::move(bestBr));
+      }
+
+      if (!bridges.empty()) {
+        const size_t totalWays = baseWays + bridges.size() * 2;
+        g.n = static_cast<int>(totalWays);
+        g.len.resize(totalWays, 0.0f);
+        g.secs.resize(totalWays, 0.0f);
+        g.kind.resize(totalWays, 0);
+        g.cls.resize(totalWays, SERVICE);
+        g.x0.resize(totalWays, 0.0f);
+        g.z0.resize(totalWays, 0.0f);
+        g.x1.resize(totalWays, 0.0f);
+        g.z1.resize(totalWays, 0.0f);
+        if (!g.no.empty()) g.no.resize(totalWays, 0);
+
+        std::vector<std::vector<ExtraBridgeTurn>> extraOut(totalWays);
+        for (size_t bi = 0; bi < bridges.size(); ++bi) {
+          const PendingBridge& br = bridges[bi];
+          const size_t wB0 = baseWays + bi * 2;
+          const size_t wB1 = wB0 + 1;
+          const float secs = std::max(0.5f, br.len / 5.5f);
+          const uint8_t kind = static_cast<uint8_t>(RG_MINOR | RG_URBAN);
+
+          g.len[wB0] = g.len[wB1] = br.len;
+          g.secs[wB0] = g.secs[wB1] = secs;
+          g.cls[wB0] = g.cls[wB1] = static_cast<uint8_t>(SERVICE);
+          g.kind[wB0] = g.kind[wB1] = kind;
+          g.x0[wB0] = br.tx;
+          g.z0[wB0] = br.tz;
+          g.x1[wB0] = br.sx;
+          g.z1[wB0] = br.sz;
+          g.x0[wB1] = br.sx;
+          g.z0[wB1] = br.sz;
+          g.x1[wB1] = br.tx;
+          g.z1[wB1] = br.tz;
+
+          const size_t nP = br.poly.size() / 2;
+          const double bStartDx = nP >= 2 ? static_cast<double>(br.poly[2] - br.poly[0]) : static_cast<double>(br.sx - br.tx);
+          const double bStartDz = nP >= 2 ? static_cast<double>(br.poly[3] - br.poly[1]) : static_cast<double>(br.sz - br.tz);
+          const double bEndDx = nP >= 2 ? static_cast<double>(br.poly[(nP - 1) * 2] - br.poly[(nP - 2) * 2])
+                                        : static_cast<double>(br.sx - br.tx);
+          const double bEndDz = nP >= 2 ? static_cast<double>(br.poly[(nP - 1) * 2 + 1] - br.poly[(nP - 2) * 2 + 1])
+                                        : static_cast<double>(br.sz - br.tz);
+
+          if (auto it = anchoredIn.find(br.targetNodeKey); it != anchoredIn.end()) {
+            for (uint32_t u : it->second) {
+              const double udx = static_cast<double>(g.x1[u] - g.x0[u]);
+              const double udz = static_cast<double>(g.z1[u] - g.z0[u]);
+              extraOut[u].push_back(ExtraBridgeTurn{static_cast<uint32_t>(wB0), classifyBridgeTurn(udx, udz, bStartDx, bStartDz), 2.0f});
+            }
+          }
+          if (auto it = anchoredOut.find(br.targetNodeKey); it != anchoredOut.end()) {
+            for (uint32_t v : it->second) {
+              const double vdx = static_cast<double>(g.x1[v] - g.x0[v]);
+              const double vdz = static_cast<double>(g.z1[v] - g.z0[v]);
+              extraOut[wB1].push_back(ExtraBridgeTurn{v, classifyBridgeTurn(-bStartDx, -bStartDz, vdx, vdz), 2.0f});
+            }
+          }
+          if (auto it = stubOut.find(br.stubNodeKey); it != stubOut.end()) {
+            for (uint32_t v : it->second) {
+              const double vdx = static_cast<double>(g.x1[v] - g.x0[v]);
+              const double vdz = static_cast<double>(g.z1[v] - g.z0[v]);
+              extraOut[wB0].push_back(ExtraBridgeTurn{v, classifyBridgeTurn(bEndDx, bEndDz, vdx, vdz), 2.0f});
+            }
+          }
+          if (auto it = stubIn.find(br.stubNodeKey); it != stubIn.end()) {
+            for (uint32_t u : it->second) {
+              const double udx = static_cast<double>(g.x1[u] - g.x0[u]);
+              const double udz = static_cast<double>(g.z1[u] - g.z0[u]);
+              extraOut[u].push_back(ExtraBridgeTurn{static_cast<uint32_t>(wB1), classifyBridgeTurn(udx, udz, -bEndDx, -bEndDz), 2.0f});
+            }
+          }
+
+          rep.aug.extraEdgePolys.push_back(br.poly);
+          rep.aug.extraEdgeNames.emplace_back();
+          rep.bridgeTargetStubEdge.push_back(static_cast<int>(br.stubEdge));
+        }
+
+        rebuildGraphCsrWithExtras(g, extraOut);
+        rep.stitchedStubCount = static_cast<int>(bridges.size());
+      }
+    }
+  }
+
+  if (rep.stitchedStubCount == 0 && rep.unlockedOneWayCount == 0) return std::nullopt;
+  return rep;
+}
 
 Task<std::optional<SavedPlan>> planMultiDayZone(
     const RouteGraph& gIn,
@@ -2465,8 +3246,14 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   RouteGraph tramG;
   const bool isTram = req.transport == "tram" && tramTracks && !tramTracks->empty();
   if (isTram) tramG = buildTramRouteGraph(*tramTracks);
-  const RouteGraph& g = isTram ? tramG : gIn;
+  std::optional<RepairedPlannerGraph> repairedGraph;
+  if (!isTram && req.zone.valid()) {
+    repairedGraph = preparePlannerGraph(gIn, world, net, req.extraPaths, req.zone, req.filters, req.transport);
+  }
+  const RouteGraph& g = isTram ? tramG : (repairedGraph ? repairedGraph->aug.graph : gIn);
+  const OsmAugmentedGraph* activeExtra = isTram ? nullptr : (repairedGraph ? &repairedGraph->aug : req.extraPaths);
   const size_t numEdges = static_cast<size_t>(g.n) >> 1;
+  const size_t origNumEdges = repairedGraph ? static_cast<size_t>(repairedGraph->bridgeEdgeStart) : numEdges;
   if (numEdges == 0 || !req.zone.valid()) co_return std::nullopt;
 
   // 3.2.0: Strictly monotonic progress dispatcher (never jumps backwards!).
@@ -2491,19 +3278,21 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
 
   std::vector<uint8_t> known(numEdges, 0);
   if (req.filters.excludeAlreadyDriven && !req.knownEdges.empty()) {
-    const size_t n = std::min(numEdges, req.knownEdges.size());
+    const size_t n = std::min(origNumEdges, req.knownEdges.size());
     for (size_t i = 0; i < n; i++) known[i] = req.knownEdges[i];
   }
 
-  // Collect all uncovered eligible edges inside the zone.
+  // Collect all uncovered eligible edges inside the zone (tracking `geomInZone` so ineligible inside-zone edges stay excluded).
   std::vector<size_t> zoneEdges;
+  std::vector<uint8_t> geomInZone(numEdges, 0);
   std::vector<uint8_t> inZone(numEdges, 0);
   double totalZoneM = 0;
   double uncoveredZoneM = 0;
-  for (size_t e = 0; e < numEdges; e++) {
+  for (size_t e = 0; e < origNumEdges; e++) {
     double mx = 0, mz = 0;
     if (!edgeMidpoint(g, e, mx, mz)) continue;
     if (!zoneContains(req.zone, mx, mz)) continue;
+    geomInZone[e] = 1;
     const size_t w0 = e * 2, w1 = w0 + 1;
     if (!wayEligibleFor(g, isTram ? nullptr : world, w0, req.filters, req.transport) &&
         !wayEligibleFor(g, isTram ? nullptr : world, w1, req.filters, req.transport))
@@ -2516,12 +3305,22 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       uncoveredZoneM += lm;
     }
   }
+  if (repairedGraph) {
+    for (size_t bi = 0; bi < repairedGraph->bridgeTargetStubEdge.size(); ++bi) {
+      const size_t be = origNumEdges + bi;
+      const size_t stubE = static_cast<size_t>(repairedGraph->bridgeTargetStubEdge[bi]);
+      if (be < numEdges && stubE < origNumEdges && inZone[stubE]) {
+        inZone[be] = 1;
+        known[be] = known[stubE];
+      }
+    }
+  }
   if (zoneEdges.empty() && req.filters.excludeAlreadyDriven && totalZoneM > 0.0) {
     // 3.1.6: If all streets in the city/zone were already driven before, fall back to planning over the full city
     // network instead of returning an empty batch so City 50 km always proposes colorful multi-route coverage.
     std::fill(known.begin(), known.end(), 0);
     uncoveredZoneM = 0.0;
-    for (size_t e = 0; e < numEdges; e++) {
+    for (size_t e = 0; e < origNumEdges; e++) {
       if (!inZone[e]) continue;
       const size_t w0 = e * 2, w1 = w0 + 1;
       const double lm = static_cast<double>(g.len[w0] > 0 ? g.len[w0] : g.len[w1]);
@@ -2531,19 +3330,20 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   }
   if (zoneEdges.empty()) co_return std::nullopt;
 
-  // Precompute dead-end tree structure once over the allowed network (supports synthetic cul-de-sac tip U-turns!).
+  // Precompute dead-end tree structure synchronized with exact `wayEligibleFor` inside the zone (plus outside connectors
+  // and synthetic bridge connectors) so `deInfo`, `tour.cpp`, and `buildMopUpWays` agree 100% on every cul-de-sac tip!
   const auto basicAllow = [&](int w) -> bool {
     const size_t wu = static_cast<size_t>(w);
     if (wu >= g.len.size() || g.len[wu] <= 0) return false;
     if (isTram) return true;
-    const bool isFootLike = (req.transport == "bicycle" || req.transport == "ebike" || req.transport == "foot");
-    if ((g.kind[wu] & RG_BIKE_FOOTPATH) != 0) return isFootLike;
-    const Edge* we = (world && (wu >> 1) < world->edges.size()) ? world->edges[static_cast<int>(wu >> 1)] : nullptr;
-    const bool allowAgri = isFootLike && g.cls[wu] == TRACK &&
-                           (we == nullptr || we->access == ACCESS_AGRICULTURAL || we->access == ACCESS_YES) &&
-                           (g.no.empty() || (g.no[wu] & (NO_ALL | NO_BICYCLE)) == 0);
-    return ((g.kind[wu] & RG_NO_ENTRY) == 0 || allowAgri) &&
-           (req.transport == "car" || req.transport == "motorcycle" || req.transport == "bus" || g.cls[wu] > TRUNK_LINK);
+    const size_t e = wu >> 1;
+    if (e >= origNumEdges) return true;  // Synthetic disconnected-stub bridge connector
+    if (geomInZone[e]) return wayEligibleFor(g, world, wu, req.filters, req.transport);
+    if (wayEligibleFor(g, world, wu, req.filters, req.transport)) return true;
+    const bool isMotor = (req.transport == "car" || req.transport == "motorcycle" || req.transport == "bus");
+    const bool noAll = (!g.no.empty() && wu < g.no.size() && (g.no[wu] & NO_ALL) != 0);
+    return ((g.kind[wu] & RG_NO_ENTRY) == 0) && !noAll &&
+           (isMotor ? (req.filters.includeMotorway || g.cls[wu] > MOTORWAY_LINK) : g.cls[wu] > TRUNK_LINK);
   };
   const DeadEndGraphInfo deInfo = analyzeDeadEndGraph(g, basicAllow);
 
@@ -2763,16 +3563,26 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   const int maxLoops = dynamicPetalBudget ? 48 : numDays;
   int estTotalRoutes = std::max(1, numDays);
   int lockedGoalWay = -1;
+  std::vector<double> depotFwdDist;
+  std::vector<double> depotHomeDist;
+  int distCachedStart = -1;
+  int distCachedGoal = -1;
 
   emitProg("routing", 0.03, 1, estTotalRoutes, coveredFreshZone, totalZoneM, 0);
 
   for (int d = 0; d < maxLoops; d++) {
     std::vector<uint8_t> sectorMask(numEdges, 0);
+    for (size_t e = 0; e < origNumEdges; ++e) {
+      if (geomInZone[e]) sectorMask[e] = inZone[e] ? 3 : 4;
+    }
     double secLenM = 0;
     double secCx = 0, secCz = 0;
     int secCount = 0;
     double targetM = 0.0;
     double remUncoveredM = 0.0;
+    bool finalSweep = false;
+    double remWeightedM = 0.0;
+    double maxRemRoundTripM = 0.0;
 
     if (dynamicPetalBudget) {
       // 3.1.4 / 3.2.0: Compact Graph-BFS Petal Coverage — dynamically carve a geometrically round,
@@ -2781,7 +3591,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       std::vector<size_t> remEdges;
       remEdges.reserve(zoneEdges.size());
       std::vector<uint8_t> isRem(numEdges, 0);
-      double remWeightedM = 0.0;
+      double rMinX = 1e30, rMaxX = -1e30, rMinZ = 1e30, rMaxZ = -1e30;
       for (size_t e : zoneEdges) {
         if (cumulativeKnown[e]) continue;
         remEdges.push_back(e);
@@ -2790,6 +3600,13 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
         const double lm = static_cast<double>(g.len[w]);
         remUncoveredM += lm;
         remWeightedM += lm * ((req.filters.includeDeadEnds && deInfo.deadEndEdge[e]) ? 2.05 : 1.22);
+        double emx = 0.0, emz = 0.0;
+        if (edgeMidpoint(g, e, emx, emz)) {
+          rMinX = std::min(rMinX, emx);
+          rMaxX = std::max(rMaxX, emx);
+          rMinZ = std::min(rMinZ, emz);
+          rMaxZ = std::max(rMaxZ, emz);
+        }
       }
       if (remEdges.empty() || remUncoveredM < 5.0) break;
 
@@ -2814,7 +3631,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
         }
       }
       const double seedDist = std::sqrt(std::max(0.0, seedDist2));
-      const bool finalSweep = (remWeightedM <= fixedDayBudgetM * 0.88);
+      finalSweep = (remWeightedM <= fixedDayBudgetM * 0.88);
       const double petalRideBudget =
           finalSweep ? remWeightedM
                      : std::max(fixedDayBudgetM * 0.48, fixedDayBudgetM - std::min(fixedDayBudgetM * 0.34, seedDist * 2.15));
@@ -2879,8 +3696,36 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       secCx /= static_cast<double>(secCount);
       secCz /= static_cast<double>(secCount);
       const double stemDist = std::hypot(secCx - req.start.x, secCz - req.start.z);
-      targetM = finalSweep ? std::min(fixedDayBudgetM, std::max(1200.0, remWeightedM * 1.15 + stemDist * 2.15))
-                           : fixedDayBudgetM;
+      const double remSpan = (rMaxX > rMinX || rMaxZ > rMinZ) ? std::hypot(rMaxX - rMinX, rMaxZ - rMinZ) : 0.0;
+      if (finalSweep) {
+        const int refS = startWay;
+        const int refG = lockedGoalWay >= 0 ? lockedGoalWay : startWay;
+        if (distCachedStart != refS || distCachedGoal != refG || depotFwdDist.empty() || depotHomeDist.empty()) {
+          depotFwdDist = computeForwardDistances(g, deInfo, static_cast<size_t>(refS), req.filters.includeDeadEnds);
+          depotHomeDist = computeHomeDistances(g, deInfo, static_cast<size_t>(refG), static_cast<size_t>(refS), req.filters.includeDeadEnds);
+          distCachedStart = refS;
+          distCachedGoal = refG;
+        }
+        for (size_t e : remEdges) {
+          const size_t w0 = e * 2, w1 = w0 + 1;
+          double bestRt = std::numeric_limits<double>::infinity();
+          if (w0 < depotFwdDist.size() && std::isfinite(depotFwdDist[w0]) && std::isfinite(depotHomeDist[w0])) {
+            bestRt = std::min(bestRt, depotFwdDist[w0] + depotHomeDist[w0]);
+          }
+          if (w1 < depotFwdDist.size() && std::isfinite(depotFwdDist[w1]) && std::isfinite(depotHomeDist[w1])) {
+            bestRt = std::min(bestRt, depotFwdDist[w1] + depotHomeDist[w1]);
+          }
+          if (std::isfinite(bestRt) && bestRt <= fixedDayBudgetM) {
+            maxRemRoundTripM = std::max(maxRemRoundTripM, bestRt);
+          }
+        }
+        // Never shrink finalSweep below actual road round-trip distance to the farthest remaining street or scatter span!
+        const double reachNeed = maxRemRoundTripM > 0.0 ? (maxRemRoundTripM + remWeightedM * 1.35 + 1500.0) : 0.0;
+        const double spanNeed = remWeightedM * 1.35 + remSpan * 1.65 + stemDist * 2.15;
+        targetM = std::min(fixedDayBudgetM, std::max({1200.0, reachNeed, spanNeed}));
+      } else {
+        targetM = fixedDayBudgetM;
+      }
     } else {
       for (size_t i = 0; i < zoneEdges.size(); i++) {
         const size_t e = zoneEdges[i];
@@ -2906,6 +3751,22 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       targetM = fixedDayBudgetM > 100.0
                     ? fixedDayBudgetM
                     : std::max(1200.0, secLenM * 1.35 + (req.roundTrip ? stemDist * 2.2 : stemDist * 1.2));
+    }
+
+    // Propagate active/overflow/covered status onto synthetic disconnected-stub bridge connectors.
+    if (repairedGraph) {
+      for (size_t bi = 0; bi < repairedGraph->bridgeTargetStubEdge.size(); ++bi) {
+        const size_t be = origNumEdges + bi;
+        const size_t stubE = static_cast<size_t>(repairedGraph->bridgeTargetStubEdge[bi]);
+        if (be >= numEdges || stubE >= origNumEdges) continue;
+        if (!cumulativeKnown[stubE] && inZone[stubE]) {
+          cumulativeKnown[be] = 0;
+          sectorMask[be] = (sectorMask[stubE] == 2) ? 6 : 5;
+        } else {
+          cumulativeKnown[be] = 1;
+          sectorMask[be] = 7;
+        }
+      }
     }
 
     const double dayChill = (req.rideProfile == "chill")
@@ -3001,14 +3862,14 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       }
     }
 
-    // Check how much fresh zone distance `tp` actually added; if `planTourInSlices` stalled on small/hard leftovers
-    // in dynamic petal mode, invoke our deterministic RouteGraph-native mop-up route builder to pick them up cleanly!
+    // Check how much fresh original zone distance `tp` actually added (excluding synthetic connector bridges);
+    // if `planTourInSlices` stalled or left scattered reachable leftovers on finalSweep, invoke deterministic mop-up!
     auto measureAddedFresh = [&](const std::vector<int>& ws) -> double {
       double add = 0.0;
       std::unordered_set<size_t> localSeen;
       for (int w : ws) {
         const size_t e = static_cast<size_t>(w) >> 1;
-        if (e < numEdges && inZone[e] && !cumulativeKnown[e] && localSeen.insert(e).second) {
+        if (e < origNumEdges && inZone[e] && !cumulativeKnown[e] && localSeen.insert(e).second) {
           const size_t wr = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
           add += static_cast<double>(g.len[wr]);
         }
@@ -3017,7 +3878,10 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     };
 
     double addedZoneFreshM = (tp && !tp->ways.empty()) ? measureAddedFresh(tp->ways) : 0.0;
-    if (dynamicPetalBudget && addedZoneFreshM < 10.0 && remUncoveredM >= 5.0) {
+    const bool tryMopUp = dynamicPetalBudget && remUncoveredM >= 5.0 &&
+                          (addedZoneFreshM < 10.0 ||
+                           (finalSweep && remUncoveredM > 40.0 && addedZoneFreshM < std::min(remUncoveredM * 0.45, 2500.0)));
+    if (tryMopUp) {
       const size_t sW = static_cast<size_t>(usedStartWay);
       const size_t gW = static_cast<size_t>(lockedGoalWay >= 0 ? lockedGoalWay : usedGoalWay);
       const std::vector<double> homeDist = computeHomeDistances(g, deInfo, gW, sW, req.filters.includeDeadEnds);
@@ -3030,12 +3894,24 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
             if (sectorMask[e] == 2) clusterMask[e] = 1;
           }
         }
+        if (repairedGraph) {
+          for (size_t bi = 0; bi < repairedGraph->bridgeTargetStubEdge.size(); ++bi) {
+            const size_t be = origNumEdges + bi;
+            const size_t stubE = static_cast<size_t>(repairedGraph->bridgeTargetStubEdge[bi]);
+            if (be < numEdges && stubE < origNumEdges && !cumulativeKnown[stubE] && inZone[stubE]) {
+              freshMask[be] = 1;
+              if (sectorMask[stubE] == 2) clusterMask[be] = 1;
+            }
+          }
+        }
+        const double mopBudget =
+            std::max(targetM, std::min(fixedDayBudgetM, std::max(maxRemRoundTripM + remWeightedM * 1.5 + 2500.0, fixedDayBudgetM)));
         std::vector<int> mopWays = buildMopUpWays(
-            g, deInfo, inZone, clusterMask, homeDist, sW, gW, targetM, req.filters.includeDeadEnds, std::move(freshMask));
+            g, deInfo, inZone, clusterMask, homeDist, sW, gW, mopBudget, req.filters.includeDeadEnds, std::move(freshMask));
         const double mopAdded = measureAddedFresh(mopWays);
-        if (!mopWays.empty() && mopAdded >= 5.0) {
+        if (!mopWays.empty() && mopAdded >= 5.0 && mopAdded > addedZoneFreshM + 10.0) {
           DayPlan mopDay = buildDayPlanMetrics(
-              g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, isTram ? nullptr : req.extraPaths,
+              g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, activeExtra,
               req.farGround, req.transport, req.bikeSafety, req.ebikeSpeedKmh, req.customSpeedKmh, req.ebikeBatteryWh,
               req.filters.includeDeadEnds, static_cast<int>(sW), std::move(mopWays), cumulativeKnown,
               static_cast<int>(plan.days.size()),
@@ -3047,7 +3923,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
           continue;
         }
       }
-      break;
+      if (addedZoneFreshM < 10.0) break;
     }
 
     if (!tp || tp->ways.empty()) {
@@ -3070,7 +3946,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     day.title = "Day " + std::to_string(day.dayIndex + 1);
     if (!req.scheduledDate.empty()) day.scheduledDate = addDaysIso(req.scheduledDate, day.dayIndex);
     day.ways = tp->ways;
-    day.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, usedStartWay, tp->ways, isTram ? nullptr : req.extraPaths);
+    day.line = polylineForWays(g, isTram ? nullptr : world, isTram ? nullptr : net, usedStartWay, tp->ways, activeExtra);
     day.metres = tp->metres;
     day.fresh = tp->fresh;
     day.again = tp->again;
@@ -3120,9 +3996,23 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
   RouteGraph tramG;
   const bool isTram = basePlan.transport == "tram" && tramTracks && !tramTracks->empty();
   if (isTram) tramG = buildTramRouteGraph(*tramTracks);
-  const RouteGraph& g = isTram ? tramG : gIn;
+
+  const ZoneFilters targetFilters = [&]() {
+    ZoneFilters f = basePlan.filters;
+    f.includeDeadEnds = includeDeadEnds;
+    return f;
+  }();
+
+  const bool hasZone = basePlan.zone && basePlan.zone->valid();
+  std::optional<RepairedPlannerGraph> repairedGraph;
+  if (!isTram && hasZone) {
+    repairedGraph = preparePlannerGraph(gIn, world, net, extraPaths, *basePlan.zone, targetFilters, basePlan.transport);
+  }
+  const RouteGraph& g = isTram ? tramG : (repairedGraph ? repairedGraph->aug.graph : gIn);
+  const OsmAugmentedGraph* activeExtra = isTram ? nullptr : (repairedGraph ? &repairedGraph->aug : extraPaths);
   const size_t numWays = static_cast<size_t>(std::max(0, g.n));
   const size_t numEdges = numWays >> 1;
+  const size_t origNumEdges = repairedGraph ? static_cast<size_t>(repairedGraph->bridgeEdgeStart) : numEdges;
   if (numEdges == 0) co_return std::nullopt;
 
   double hiShare = 0.0;
@@ -3141,36 +4031,16 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
     progress(info);
   };
 
-  const ZoneFilters targetFilters = [&]() {
-    ZoneFilters f = basePlan.filters;
-    f.includeDeadEnds = includeDeadEnds;
-    return f;
-  }();
-
-  const auto basicAllow = [&](int w) -> bool {
-    const size_t wu = static_cast<size_t>(w);
-    if (wu >= g.len.size() || g.len[wu] <= 0) return false;
-    if (isTram) return true;
-    const bool isFootLike = (basePlan.transport == "bicycle" || basePlan.transport == "ebike" || basePlan.transport == "foot");
-    if ((g.kind[wu] & RG_BIKE_FOOTPATH) != 0) return isFootLike;
-    const Edge* we = (world && (wu >> 1) < world->edges.size()) ? world->edges[static_cast<int>(wu >> 1)] : nullptr;
-    const bool allowAgri = isFootLike && g.cls[wu] == TRACK &&
-                           (we == nullptr || we->access == ACCESS_AGRICULTURAL || we->access == ACCESS_YES) &&
-                           (g.no.empty() || (g.no[wu] & (NO_ALL | NO_BICYCLE)) == 0);
-    return ((g.kind[wu] & RG_NO_ENTRY) == 0 || allowAgri) &&
-           (basePlan.transport == "car" || basePlan.transport == "motorcycle" || basePlan.transport == "bus" || g.cls[wu] > TRUNK_LINK);
-  };
-  const DeadEndGraphInfo deInfo = analyzeDeadEndGraph(g, basicAllow);
-
   // Build eligible zone mask (if zone is present; otherwise allow all edges in g).
+  std::vector<uint8_t> geomInZone(numEdges, 0);
   std::vector<uint8_t> inZone(numEdges, 0);
   double totalZoneM = 0.0;
-  const bool hasZone = basePlan.zone && basePlan.zone->valid();
-  for (size_t e = 0; e < numEdges; ++e) {
+  for (size_t e = 0; e < origNumEdges; ++e) {
     if (hasZone) {
       double mx = 0.0, mz = 0.0;
       if (!edgeMidpoint(g, e, mx, mz) || !zoneContains(*basePlan.zone, mx, mz)) continue;
     }
+    geomInZone[e] = 1;
     const size_t w0 = e * 2, w1 = w0 + 1;
     if (!wayEligibleFor(g, isTram ? nullptr : world, w0, targetFilters, basePlan.transport) &&
         !wayEligibleFor(g, isTram ? nullptr : world, w1, targetFilters, basePlan.transport))
@@ -3178,7 +4048,29 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
     inZone[e] = 1;
     totalZoneM += static_cast<double>(g.len[w0] > 0 ? g.len[w0] : g.len[w1]);
   }
+  if (repairedGraph) {
+    for (size_t bi = 0; bi < repairedGraph->bridgeTargetStubEdge.size(); ++bi) {
+      const size_t be = origNumEdges + bi;
+      const size_t stubE = static_cast<size_t>(repairedGraph->bridgeTargetStubEdge[bi]);
+      if (be < numEdges && stubE < origNumEdges && inZone[stubE]) inZone[be] = 1;
+    }
+  }
   if (totalZoneM < 1.0) totalZoneM = std::max(1.0, basePlan.totalZoneM);
+
+  const auto basicAllow = [&](int w) -> bool {
+    const size_t wu = static_cast<size_t>(w);
+    if (wu >= g.len.size() || g.len[wu] <= 0) return false;
+    if (isTram) return true;
+    const size_t e = wu >> 1;
+    if (e >= origNumEdges) return true;
+    if (geomInZone[e]) return wayEligibleFor(g, world, wu, targetFilters, basePlan.transport);
+    if (wayEligibleFor(g, world, wu, targetFilters, basePlan.transport)) return true;
+    const bool isMotor = (basePlan.transport == "car" || basePlan.transport == "motorcycle" || basePlan.transport == "bus");
+    const bool noAll = (!g.no.empty() && wu < g.no.size() && (g.no[wu] & NO_ALL) != 0);
+    return ((g.kind[wu] & RG_NO_ENTRY) == 0) && !noAll &&
+           (isMotor ? (targetFilters.includeMotorway || g.cls[wu] > MOTORWAY_LINK) : g.cls[wu] > TRUNK_LINK);
+  };
+  const DeadEndGraphInfo deInfo = analyzeDeadEndGraph(g, basicAllow);
 
   const int fallbackStartW = findNearestAllowedWay(g, basePlan.start.x, basePlan.start.z, basicAllow);
   if (fallbackStartW < 0) co_return std::nullopt;
@@ -3298,7 +4190,7 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
       std::unordered_set<size_t> localSeen;
       for (int w : repaired) {
         const size_t e = static_cast<size_t>(w) >> 1;
-        if (e < numEdges && inZone[e] && !deInfo.deadEndEdge[e] && !cumulativeKnown[e] && localSeen.insert(e).second) {
+        if (e < origNumEdges && inZone[e] && !deInfo.deadEndEdge[e] && !cumulativeKnown[e] && localSeen.insert(e).second) {
           const size_t wr = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
           freshCore += static_cast<double>(g.len[wr]);
         }
@@ -3306,11 +4198,11 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
       if (!repaired.empty() && (freshCore >= 10.0 || out.days.empty())) {
         std::vector<uint8_t> beforeKnown = cumulativeKnown;
         DayPlan dp = buildDayPlanMetrics(
-            g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, isTram ? nullptr : extraPaths,
+            g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, activeExtra,
             farGround, basePlan.transport, basePlan.bikeSafety, settings.ebikeSpeedKmh, settings.customSpeedKmh,
             settings.ebikeBatteryWh, false, static_cast<int>(sW), std::move(repaired), cumulativeKnown,
             static_cast<int>(out.days.size()), src.scheduledDate);
-        for (size_t e = 0; e < numEdges; ++e) {
+        for (size_t e = 0; e < origNumEdges; ++e) {
           if (cumulativeKnown[e] && !beforeKnown[e] && inZone[e]) {
             const size_t wr = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
             coveredZoneM += static_cast<double>(g.len[wr]);
@@ -3392,11 +4284,11 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
 
       std::vector<uint8_t> beforeKnown = cumulativeKnown;
       DayPlan dp = buildDayPlanMetrics(
-          g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, isTram ? nullptr : extraPaths,
+          g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, activeExtra,
           farGround, basePlan.transport, basePlan.bikeSafety, settings.ebikeSpeedKmh, settings.customSpeedKmh,
           settings.ebikeBatteryWh, true, static_cast<int>(sW), std::move(aug), cumulativeKnown,
           static_cast<int>(out.days.size()), src.scheduledDate);
-      for (size_t e = 0; e < numEdges; ++e) {
+      for (size_t e = 0; e < origNumEdges; ++e) {
         if (cumulativeKnown[e] && !beforeKnown[e] && inZone[e]) {
           const size_t wr = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
           coveredZoneM += static_cast<double>(g.len[wr]);
@@ -3414,7 +4306,7 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
     if (ovStart < homeOn.size() && std::isfinite(homeOn[ovStart])) {
       for (int ov = 0; ov < 24; ++ov) {
         std::vector<size_t> remDead;
-        for (size_t e = 0; e < numEdges; ++e) {
+        for (size_t e = 0; e < origNumEdges; ++e) {
           if (freshDead[e] && !cumulativeKnown[e] && inZone[e]) remDead.push_back(e);
         }
         if (remDead.empty()) break;
@@ -3436,6 +4328,13 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
           acc += static_cast<double>(g.len[w]) * 2.2;
           if (acc >= baseBudgetM * 0.65) break;
         }
+        if (repairedGraph) {
+          for (size_t bi = 0; bi < repairedGraph->bridgeTargetStubEdge.size(); ++bi) {
+            const size_t be = origNumEdges + bi;
+            const size_t stubE = static_cast<size_t>(repairedGraph->bridgeTargetStubEdge[bi]);
+            if (be < numEdges && stubE < origNumEdges && clMask[stubE]) clMask[be] = 1;
+          }
+        }
         std::vector<int> ovWays = buildMopUpWays(
             g, deInfo, inZone, clMask, homeOn, ovStart, ovGoal, baseBudgetM, true, freshDead);
         bool addedAny = false;
@@ -3443,18 +4342,18 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
           const size_t e = static_cast<size_t>(w) >> 1;
           if (e < numEdges && freshDead[e]) {
             freshDead[e] = 0;
-            addedAny = true;
+            if (e < origNumEdges) addedAny = true;
           }
         }
         if (!addedAny || ovWays.empty()) break;
         std::vector<uint8_t> beforeKnown = cumulativeKnown;
         DayPlan dp = buildDayPlanMetrics(
-            g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, isTram ? nullptr : extraPaths,
+            g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, activeExtra,
             farGround, basePlan.transport, basePlan.bikeSafety, settings.ebikeSpeedKmh, settings.customSpeedKmh,
             settings.ebikeBatteryWh, true, static_cast<int>(ovStart), std::move(ovWays), cumulativeKnown,
             static_cast<int>(out.days.size()),
             !basePlan.scheduledDate.empty() ? addDaysIso(basePlan.scheduledDate, static_cast<int>(out.days.size())) : "");
-        for (size_t e = 0; e < numEdges; ++e) {
+        for (size_t e = 0; e < origNumEdges; ++e) {
           if (cumulativeKnown[e] && !beforeKnown[e] && inZone[e]) {
             const size_t wr = g.len[e * 2] > 0 ? e * 2 : e * 2 + 1;
             coveredZoneM += static_cast<double>(g.len[wr]);
@@ -3506,10 +4405,10 @@ Task<std::optional<SavedPlan>> recalculatePlanFrom(
         const size_t e = static_cast<size_t>(w) >> 1;
         if (e < numEdges) known[e] = 1;
       }
-      if (!d.actualLine.empty()) markEdgesNearLine(g, d.actualLine, 18.0, known);
+      if (!d.actualLine.empty()) markEdgesNearLine(g, d.actualLine, 18.0, known, orig.filters.strictEdgeOverlapMatch);
     }
   }
-  if (!actualTrackLine.empty()) markEdgesNearLine(g, actualTrackLine, 18.0, known);
+  if (!actualTrackLine.empty()) markEdgesNearLine(g, actualTrackLine, 18.0, known, orig.filters.strictEdgeOverlapMatch);
 
   SavedPlan updated = orig;
   if (clampedIdx >= 0 && static_cast<size_t>(clampedIdx) < updated.days.size() && !actualTrackLine.empty()) {
@@ -3664,7 +4563,7 @@ Task<std::optional<HomeRouteResult>> planRouteHome(
   std::vector<uint8_t> known = req.knownEdges;
   if (known.size() < numEdges) known.resize(numEdges, 0);
   if (req.actualTrackLine.size() >= 4) {
-    markEdgesNearLine(g, req.actualTrackLine, 16.0, known);
+    markEdgesNearLine(g, req.actualTrackLine, 16.0, known, req.filters.strictEdgeOverlapMatch);
   }
 
   // Build transport- and safety-aware routing options (reuses full Cyclist Safety Mode weights).
@@ -3965,7 +4864,7 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
   std::vector<uint8_t> known = req.knownEdges;
   if (known.size() < numEdges) known.resize(numEdges, 0);
   if (req.actualTrackLine.size() >= 4) {
-    markEdgesNearLine(g, req.actualTrackLine, 16.0, known);
+    markEdgesNearLine(g, req.actualTrackLine, 16.0, known, req.filters.strictEdgeOverlapMatch);
   }
   if (req.activePlan) {
     for (const DayPlan& d : req.activePlan->days) {

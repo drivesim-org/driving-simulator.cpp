@@ -662,7 +662,8 @@ class Game {
   mutable size_t cachedKnownGpsSz_ = 0;
   mutable uint64_t cachedKnownTracksRev_ = 0;
   mutable double cachedKnownAtMs_ = 0;
-  void markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known) const;
+  mutable bool cachedKnownStrict_ = true;
+  void markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known, bool strictOverlap = true) const;
   /** 3.1.8: Bikeable OSM footpaths/pedestrian/cycleway network cache & augmented planner graph. */
   struct OsmLifeGuard {
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);

@@ -1305,6 +1305,410 @@ int main() {
           "3.2.0 augmentRouteGraphWithOsmPaths stitches mid-block footpaths (>18 m from endpoints) cleanly onto base roads");
   }
 
+  // 12. Configurable near-100% coverage fixes:
+  //     (a) Isolated parking stubs like Theodor-Heuss-Allee 5 (3.6 m mid-segment gap, SERVICE + RG_ACCESS_ONLY)
+  //         with configurable includeParkingAisles / stitchDisconnectedStubs / disconnectedStitchRadiusM + fast toggle
+  //     (b) One-way calm cul-de-sac unlock (allowOneWayDeadEndUturn) for bike/ebike/foot vs car
+  //     (c) finalSweep far-cluster reachability budget fix
+  //     (d) Strict multi-point markEdgesNearLine overlap matching vs midpoint-only
+  //     (e) ZoneFilters JSON persistence round-trip for all new options
+  std::printf("  12. Configurable coverage fixes (THA5 stub stitching, parking aisles, one-way stubs, finalSweep, strict overlap)\n");
+  {
+    auto rebuildInLists = [](RouteGraph& rg) {
+      const size_t nw = static_cast<size_t>(std::max(0, rg.n));
+      std::vector<uint32_t> cnt(nw + 1, 0);
+      for (uint32_t t : rg.to)
+        if (t < nw) cnt[static_cast<size_t>(t) + 1]++;
+      for (size_t w = 0; w < nw; ++w) cnt[w + 1] += cnt[w];
+      rg.firstIn = cnt;
+      rg.from.assign(rg.to.size(), 0);
+      rg.inTurn.assign(rg.to.size(), 0);
+      std::vector<uint32_t> fill(cnt.begin(), cnt.begin() + static_cast<ptrdiff_t>(nw));
+      for (size_t w = 0; w < nw; ++w) {
+        for (uint32_t k = rg.first[w]; k < rg.first[w + 1]; ++k) {
+          const uint32_t t = rg.to[k];
+          if (t >= nw) continue;
+          const uint32_t at = fill[t]++;
+          rg.from[at] = static_cast<uint32_t>(w);
+          rg.inTurn[at] = k;
+        }
+      }
+    };
+
+    // 12a: 3x3 town + disconnected Theodor-Heuss-Allee 5 parking stub (3.6 m south of mid-block)
+    //      + connected public SERVICE street (without RG_ACCESS_ONLY) at east corner (240, 0).
+    TownOptions thaOpt;
+    thaOpt.cols = 3;
+    thaOpt.rows = 3;
+    thaOpt.block = 120.0;
+    thaOpt.pavement = 2.0;
+    Town thaTown = makeTown(thaOpt);
+    RouteGraph thaG = routeGraphOf(*thaTown.lanes, true);
+
+    // Find the south-edge horizontal street between x=0 and x=120 near z=0.
+    double amx = 60.0, amz = 0.0;
+    for (int e = 0; e * 2 < thaG.n; ++e) {
+      const size_t w0 = static_cast<size_t>(e * 2);
+      if (thaG.len[w0] <= 0.0f) continue;
+      const double mx = 0.5 * (thaG.x0[w0] + thaG.x1[w0]);
+      const double mz = 0.5 * (thaG.z0[w0] + thaG.z1[w0]);
+      if (mx > 30.0 && mx < 90.0 && std::fabs(mz) < 8.0) {
+        amx = mx;
+        amz = mz;
+        break;
+      }
+    }
+    std::vector<uint32_t> eastIn, eastOut;
+    for (int w = 0; w < thaG.n; ++w) {
+      if (thaG.len[static_cast<size_t>(w)] <= 0.0f) continue;
+      if (std::hypot(thaG.x1[static_cast<size_t>(w)] - 240.0f, thaG.z1[static_cast<size_t>(w)] - 0.0f) < 6.0f) {
+        eastIn.push_back(static_cast<uint32_t>(w));
+      }
+      if (std::hypot(thaG.x0[static_cast<size_t>(w)] - 240.0f, thaG.z0[static_cast<size_t>(w)] - 0.0f) < 6.0f) {
+        eastOut.push_back(static_cast<uint32_t>(w));
+      }
+    }
+
+    const int baseWays = thaG.n;
+    const int parkEdge = baseWays >> 1;      // Disconnected SERVICE + RG_ACCESS_ONLY parking bay (3.6 m gap!)
+    const int pubSvcEdge = parkEdge + 1;     // Connected public SERVICE street (no RG_ACCESS_ONLY)
+    const int newWays = baseWays + 4;
+    thaG.n = newWays;
+    thaG.len.resize(static_cast<size_t>(newWays), 0.f);
+    thaG.secs.resize(static_cast<size_t>(newWays), 0.f);
+    thaG.kind.resize(static_cast<size_t>(newWays), RG_URBAN);
+    thaG.cls.resize(static_cast<size_t>(newWays), SERVICE);
+    thaG.x0.resize(static_cast<size_t>(newWays), 0.f);
+    thaG.z0.resize(static_cast<size_t>(newWays), 0.f);
+    thaG.x1.resize(static_cast<size_t>(newWays), 0.f);
+    thaG.z1.resize(static_cast<size_t>(newWays), 0.f);
+    if (!thaG.no.empty()) thaG.no.resize(static_cast<size_t>(newWays), 0);
+
+    // parkEdge: physically disconnected 1-edge island (no turns!) 3.6 m south of road midpoint
+    const size_t pw0 = static_cast<size_t>(parkEdge * 2);
+    const size_t pw1 = pw0 + 1;
+    thaG.len[pw0] = thaG.len[pw1] = 60.0f;
+    thaG.secs[pw0] = thaG.secs[pw1] = 12.0f;
+    thaG.cls[pw0] = thaG.cls[pw1] = static_cast<uint8_t>(SERVICE);
+    thaG.kind[pw0] = thaG.kind[pw1] = static_cast<uint8_t>(RG_ACCESS_ONLY | RG_MINOR | RG_URBAN);
+    thaG.x0[pw0] = static_cast<float>(amx);
+    thaG.z0[pw0] = static_cast<float>(amz - 3.6);
+    thaG.x1[pw0] = static_cast<float>(amx);
+    thaG.z1[pw0] = static_cast<float>(amz - 63.6);
+    thaG.x0[pw1] = thaG.x1[pw0];
+    thaG.z0[pw1] = thaG.z1[pw0];
+    thaG.x1[pw1] = thaG.x0[pw0];
+    thaG.z1[pw1] = thaG.z0[pw0];
+
+    // pubSvcEdge: connected public service road extending east from (240, 0)
+    const size_t sw0 = static_cast<size_t>(pubSvcEdge * 2);
+    const size_t sw1 = sw0 + 1;
+    thaG.len[sw0] = thaG.len[sw1] = 65.0f;
+    thaG.secs[sw0] = thaG.secs[sw1] = 13.0f;
+    thaG.cls[sw0] = thaG.cls[sw1] = static_cast<uint8_t>(SERVICE);
+    thaG.kind[sw0] = thaG.kind[sw1] = static_cast<uint8_t>(RG_MINOR | RG_URBAN);
+    thaG.x0[sw0] = 240.0f;
+    thaG.z0[sw0] = 0.0f;
+    thaG.x1[sw0] = 305.0f;
+    thaG.z1[sw0] = 0.0f;
+    thaG.x0[sw1] = 305.0f;
+    thaG.z0[sw1] = 0.0f;
+    thaG.x1[sw1] = 240.0f;
+    thaG.z1[sw1] = 0.0f;
+
+    std::vector<std::vector<std::tuple<uint32_t, uint8_t, float>>> adj(static_cast<size_t>(newWays));
+    for (int w = 0; w < baseWays; ++w) {
+      for (uint32_t k = thaG.first[static_cast<size_t>(w)]; k < thaG.first[static_cast<size_t>(w + 1)]; ++k) {
+        adj[static_cast<size_t>(w)].emplace_back(thaG.to[k], thaG.turn[k], thaG.across[k]);
+      }
+    }
+    for (uint32_t u : eastIn) adj[u].emplace_back(static_cast<uint32_t>(sw0), TURN_STRAIGHT, 2.0f);
+    for (uint32_t v : eastOut) adj[sw1].emplace_back(v, TURN_STRAIGHT, 2.0f);
+    adj[sw0].emplace_back(static_cast<uint32_t>(sw1), TURN_UTURN, 1.5f);
+
+    thaG.first.assign(static_cast<size_t>(newWays) + 1, 0);
+    thaG.to.clear();
+    thaG.turn.clear();
+    thaG.across.clear();
+    for (int w = 0; w < newWays; ++w) {
+      thaG.first[static_cast<size_t>(w)] = static_cast<uint32_t>(thaG.to.size());
+      for (const auto& [tv, tk, ac] : adj[static_cast<size_t>(w)]) {
+        thaG.to.push_back(tv);
+        thaG.turn.push_back(tk);
+        thaG.across.push_back(ac);
+      }
+    }
+    thaG.first[static_cast<size_t>(newWays)] = static_cast<uint32_t>(thaG.to.size());
+    rebuildInLists(thaG);
+
+    PlanZone thaZone;
+    thaZone.kind = "box";
+    thaZone.name = "THA5Test";
+    thaZone.minX = -30.0;
+    thaZone.maxX = 330.0;
+    thaZone.minZ = -90.0;
+    thaZone.maxZ = 270.0;
+
+    // Default car filters now enable includeService=true, includeParkingAisles=true, stitchDisconnectedStubs=true!
+    const ZoneFilters carDef = defaultFiltersForTransport("car");
+    check(carDef.includeService && carDef.includeParkingAisles && carDef.stitchDisconnectedStubs &&
+              carDef.strictEdgeOverlapMatch && carDef.allowOneWayDeadEndUturn,
+          "defaultFiltersForTransport(car) enables service roads, parking aisles, stub stitching, strict overlap & one-way toggle");
+
+    const std::optional<RepairedPlannerGraph> repCar =
+        preparePlannerGraph(thaG, nullptr, nullptr, nullptr, thaZone, carDef, "car");
+    check(repCar.has_value() && repCar->stitchedStubCount == 1 && repCar->aug.extraEdgePolys.size() == 1 &&
+              repCar->aug.extraEdgePolys[0].size() >= 6,
+          "preparePlannerGraph stitches isolated 3.6 m parking stub with on-road multi-vertex connector polyline");
+
+    ZoneFilters noStitchF = carDef;
+    noStitchF.stitchDisconnectedStubs = false;
+    const std::optional<RepairedPlannerGraph> repNoStitch =
+        preparePlannerGraph(thaG, nullptr, nullptr, nullptr, thaZone, noStitchF, "car");
+    check(!repNoStitch.has_value(), "disabling stitchDisconnectedStubs suppresses auto-stitching");
+
+    ZoneFilters tinyRadF = carDef;
+    tinyRadF.disconnectedStitchRadiusM = 2.0;
+    const std::optional<RepairedPlannerGraph> repTiny =
+        preparePlannerGraph(thaG, nullptr, nullptr, nullptr, thaZone, tinyRadF, "car");
+    check(!repTiny.has_value(), "disconnectedStitchRadiusM smaller than 3.6 m gap does not stitch parking stub");
+
+    MultiDayRequest thaReq;
+    thaReq.title = "THA5 Car Coverage";
+    thaReq.transport = "car";
+    thaReq.zone = thaZone;
+    thaReq.filters = carDef;
+    thaReq.start.x = 60.0;
+    thaReq.start.z = 0.0;
+    thaReq.roundTrip = true;
+    thaReq.splitMode = "kmPerDay";
+    thaReq.splitByKm = true;
+    thaReq.targetKmPerDay = 8.0;
+    thaReq.strategy = "strict";
+    thaReq.budgetPerDayMs = 180.0;
+
+    auto planHitsEdge = [](const std::optional<SavedPlan>& p, int eid) -> bool {
+      if (!p) return false;
+      for (const DayPlan& d : p->days)
+        for (int w : d.ways)
+          if ((w >> 1) == eid) return true;
+      return false;
+    };
+
+    const std::optional<SavedPlan> thaCarOn = plat::native::wait(planMultiDayZone(thaG, nullptr, nullptr, nullptr, thaReq));
+    check(thaCarOn.has_value() && planHitsEdge(thaCarOn, parkEdge) && planHitsEdge(thaCarOn, pubSvcEdge),
+          "car City 50 km covers both isolated THA5 parking stub and public service road by default");
+
+    // Fast dead-end toggle ON -> OFF strips the stitched parking stub cleanly, and OFF -> ON restores it!
+    if (thaCarOn) {
+      PlannerSettings tCfg;
+      tCfg.transport = "car";
+      tCfg.splitMode = "kmPerDay";
+      tCfg.targetKmPerDay = 8.0;
+      const std::optional<SavedPlan> thaCarOff =
+          plat::native::wait(togglePlanDeadEndsFast(*thaCarOn, false, thaG, nullptr, nullptr, nullptr, tCfg));
+      check(thaCarOff.has_value() && !planHitsEdge(thaCarOff, parkEdge) && !planHitsEdge(thaCarOff, pubSvcEdge),
+            "togglePlanDeadEndsFast (ON -> OFF) strips stitched parking stub and service dead-end");
+      if (thaCarOff) {
+        const std::optional<SavedPlan> thaCarBackOn =
+            plat::native::wait(togglePlanDeadEndsFast(*thaCarOff, true, thaG, nullptr, nullptr, nullptr, tCfg));
+        check(thaCarBackOn.has_value() && planHitsEdge(thaCarBackOn, parkEdge) && planHitsEdge(thaCarBackOn, pubSvcEdge),
+              "togglePlanDeadEndsFast (OFF -> ON) restores stitched THA5 parking stub and service dead-end");
+      }
+    }
+
+    // ebike mode also covers isolated THA5 parking stub by default
+    MultiDayRequest thaBikeReq = thaReq;
+    thaBikeReq.transport = "ebike";
+    thaBikeReq.filters = defaultFiltersForTransport("ebike");
+    const std::optional<SavedPlan> thaBikeOn = plat::native::wait(planMultiDayZone(thaG, nullptr, nullptr, nullptr, thaBikeReq));
+    check(thaBikeOn.has_value() && planHitsEdge(thaBikeOn, parkEdge),
+          "e-bike City 50 km covers isolated THA5 parking stub by default");
+
+    // Disabling stitchDisconnectedStubs leaves isolated THA5 stub uncovered while still covering connected service street
+    MultiDayRequest thaNoStitchReq = thaReq;
+    thaNoStitchReq.filters.stitchDisconnectedStubs = false;
+    const std::optional<SavedPlan> thaNoStitchPlan =
+        plat::native::wait(planMultiDayZone(thaG, nullptr, nullptr, nullptr, thaNoStitchReq));
+    check(thaNoStitchPlan.has_value() && !planHitsEdge(thaNoStitchPlan, parkEdge) && planHitsEdge(thaNoStitchPlan, pubSvcEdge),
+          "disabling stitchDisconnectedStubs skips disconnected stub while covering connected service road");
+
+    // Disabling includeParkingAisles excludes RG_ACCESS_ONLY parking bay while preserving public non-parking SERVICE road
+    MultiDayRequest thaNoParkReq = thaReq;
+    thaNoParkReq.filters.includeParkingAisles = false;
+    const ZoneRoadStats stWithPark = analyzeZoneRoads(thaG, nullptr, nullptr, thaZone, carDef, "car");
+    const ZoneRoadStats stNoPark = analyzeZoneRoads(thaG, nullptr, nullptr, thaZone, thaNoParkReq.filters, "car");
+    check(stWithPark.totalM >= stNoPark.totalM + 55.0,
+          "analyzeZoneRoads reflects configurable includeParkingAisles toggle (+60 m parking aisle)");
+    const std::optional<SavedPlan> thaNoParkPlan =
+        plat::native::wait(planMultiDayZone(thaG, nullptr, nullptr, nullptr, thaNoParkReq));
+    check(thaNoParkPlan.has_value() && !planHitsEdge(thaNoParkPlan, parkEdge) && planHitsEdge(thaNoParkPlan, pubSvcEdge),
+          "disabling includeParkingAisles excludes RG_ACCESS_ONLY parking bay but keeps public SERVICE street");
+
+    // 12b: One-way calm cul-de-sac trap (allowOneWayDeadEndUturn ON vs OFF for ebike vs car)
+    Town owTown = makeTown(thaOpt);
+    RouteGraph owG = routeGraphOf(*owTown.lanes, true);
+    std::vector<uint32_t> owIn;
+    for (int w = 0; w < owG.n; ++w) {
+      if (owG.len[static_cast<size_t>(w)] <= 0.0f) continue;
+      if (std::hypot(owG.x1[static_cast<size_t>(w)] - 240.0f, owG.z1[static_cast<size_t>(w)] - 0.0f) < 6.0f) {
+        owIn.push_back(static_cast<uint32_t>(w));
+      }
+    }
+    const int owBaseWays = owG.n;
+    const int owEdge = owBaseWays >> 1;
+    const int owNewWays = owBaseWays + 2;
+    owG.n = owNewWays;
+    owG.len.resize(static_cast<size_t>(owNewWays), 0.f);
+    owG.secs.resize(static_cast<size_t>(owNewWays), 0.f);
+    owG.kind.resize(static_cast<size_t>(owNewWays), RG_URBAN);
+    owG.cls.resize(static_cast<size_t>(owNewWays), SERVICE);
+    owG.x0.resize(static_cast<size_t>(owNewWays), 0.f);
+    owG.z0.resize(static_cast<size_t>(owNewWays), 0.f);
+    owG.x1.resize(static_cast<size_t>(owNewWays), 0.f);
+    owG.z1.resize(static_cast<size_t>(owNewWays), 0.f);
+    if (!owG.no.empty()) owG.no.resize(static_cast<size_t>(owNewWays), 0);
+    // One-way entry only: len[ow0] = 75, len[ow1] = 0!
+    const size_t ow0 = static_cast<size_t>(owEdge * 2);
+    owG.len[ow0] = 75.0f;
+    owG.secs[ow0] = 15.0f;
+    owG.cls[ow0] = static_cast<uint8_t>(SERVICE);
+    owG.kind[ow0] = static_cast<uint8_t>(RG_MINOR | RG_URBAN);
+    owG.x0[ow0] = 240.0f;
+    owG.z0[ow0] = 0.0f;
+    owG.x1[ow0] = 315.0f;
+    owG.z1[ow0] = 0.0f;
+
+    std::vector<std::vector<std::tuple<uint32_t, uint8_t, float>>> owAdj(static_cast<size_t>(owNewWays));
+    for (int w = 0; w < owBaseWays; ++w) {
+      for (uint32_t k = owG.first[static_cast<size_t>(w)]; k < owG.first[static_cast<size_t>(w + 1)]; ++k) {
+        owAdj[static_cast<size_t>(w)].emplace_back(owG.to[k], owG.turn[k], owG.across[k]);
+      }
+    }
+    for (uint32_t u : owIn) owAdj[u].emplace_back(static_cast<uint32_t>(ow0), TURN_STRAIGHT, 2.0f);
+    owG.first.assign(static_cast<size_t>(owNewWays) + 1, 0);
+    owG.to.clear();
+    owG.turn.clear();
+    owG.across.clear();
+    for (int w = 0; w < owNewWays; ++w) {
+      owG.first[static_cast<size_t>(w)] = static_cast<uint32_t>(owG.to.size());
+      for (const auto& [tv, tk, ac] : owAdj[static_cast<size_t>(w)]) {
+        owG.to.push_back(tv);
+        owG.turn.push_back(tk);
+        owG.across.push_back(ac);
+      }
+    }
+    owG.first[static_cast<size_t>(owNewWays)] = static_cast<uint32_t>(owG.to.size());
+    rebuildInLists(owG);
+
+    const ZoneFilters bikeOwOn = defaultFiltersForTransport("ebike");
+    ZoneFilters bikeOwOff = bikeOwOn;
+    bikeOwOff.allowOneWayDeadEndUturn = false;
+    const auto repOwBikeOn = preparePlannerGraph(owG, nullptr, nullptr, nullptr, thaZone, bikeOwOn, "ebike");
+    const auto repOwBikeOff = preparePlannerGraph(owG, nullptr, nullptr, nullptr, thaZone, bikeOwOff, "ebike");
+    const auto repOwCar = preparePlannerGraph(owG, nullptr, nullptr, nullptr, thaZone, defaultFiltersForTransport("car"), "car");
+    check(repOwBikeOn.has_value() && repOwBikeOn->unlockedOneWayCount == 1,
+          "preparePlannerGraph unlocks calm one-way dead-end trap for e-bike when allowOneWayDeadEndUturn=true");
+    check(!repOwBikeOff.has_value() || repOwBikeOff->unlockedOneWayCount == 0,
+          "disabling allowOneWayDeadEndUturn leaves one-way trap locked for e-bike");
+    check(!repOwCar.has_value() || repOwCar->unlockedOneWayCount == 0,
+          "one-way cul-de-sac turnaround unlock never applies to car mode");
+
+    MultiDayRequest owReq = thaBikeReq;
+    owReq.filters = bikeOwOn;
+    const std::optional<SavedPlan> owPlanOn = plat::native::wait(planMultiDayZone(owG, nullptr, nullptr, nullptr, owReq));
+    owReq.filters = bikeOwOff;
+    const std::optional<SavedPlan> owPlanOff = plat::native::wait(planMultiDayZone(owG, nullptr, nullptr, nullptr, owReq));
+    check(owPlanOn.has_value() && planHitsEdge(owPlanOn, owEdge),
+          "e-bike planner covers one-way calm cul-de-sac trap when allowOneWayDeadEndUturn=true");
+    check(owPlanOff.has_value() && !planHitsEdge(owPlanOff, owEdge),
+          "e-bike planner skips one-way trap when allowOneWayDeadEndUturn=false");
+
+    // 12c: finalSweep reachability budget fix — single far remaining edge 1320 m away from depot
+    TownOptions farOpt;
+    farOpt.cols = 12;
+    farOpt.rows = 2;
+    farOpt.block = 120.0;
+    farOpt.pavement = 2.0;
+    Town farTown = makeTown(farOpt);
+    RouteGraph farG = routeGraphOf(*farTown.lanes, true);
+    const size_t farEdges = static_cast<size_t>(farG.n >> 1);
+    std::vector<uint8_t> farKnown(farEdges, 1);
+    int farTargetEdge = -1;
+    for (size_t e = 0; e < farEdges; ++e) {
+      const size_t w0 = e * 2;
+      if (farG.len[w0] <= 0.0f) continue;
+      const double mx = 0.5 * (farG.x0[w0] + farG.x1[w0]);
+      if (mx > 1310.0) {
+        farKnown[e] = 0;
+        farTargetEdge = static_cast<int>(e);
+        break;
+      }
+    }
+    PlanZone farZone;
+    farZone.kind = "box";
+    farZone.name = "LongCorridor";
+    farZone.minX = -20.0;
+    farZone.maxX = 1400.0;
+    farZone.minZ = -20.0;
+    farZone.maxZ = 160.0;
+    MultiDayRequest farReq;
+    farReq.title = "Far FinalSweep";
+    farReq.transport = "ebike";
+    farReq.zone = farZone;
+    farReq.filters = defaultFiltersForTransport("ebike");
+    farReq.filters.excludeAlreadyDriven = true;
+    farReq.knownEdges = farKnown;
+    farReq.start.x = 10.0;
+    farReq.start.z = 0.0;
+    farReq.roundTrip = true;
+    farReq.splitMode = "kmPerDay";
+    farReq.splitByKm = true;
+    farReq.targetKmPerDay = 6.0;
+    farReq.strategy = "strict";
+    farReq.budgetPerDayMs = 180.0;
+    const std::optional<SavedPlan> farPlan = plat::native::wait(planMultiDayZone(farG, nullptr, nullptr, nullptr, farReq));
+    check(farTargetEdge >= 0 && farPlan.has_value() && planHitsEdge(farPlan, farTargetEdge),
+          "finalSweep never shrinks target budget below actual road round-trip distance to far uncovered edge");
+
+    // 12d: Strict multi-point markEdgesNearLine vs midpoint-only on a 20 m perpendicular parking stub
+    RouteGraph ovG;
+    ovG.n = 4;
+    ovG.len = {120.f, 120.f, 20.f, 20.f};
+    ovG.secs = {12.f, 12.f, 4.f, 4.f};
+    ovG.kind = {RG_URBAN, RG_URBAN, RG_URBAN, RG_URBAN};
+    ovG.cls = {RESIDENTIAL, RESIDENTIAL, SERVICE, SERVICE};
+    ovG.x0 = {0.f, 120.f, 60.f, 60.f};
+    ovG.z0 = {0.f, 0.f, 0.f, -20.f};
+    ovG.x1 = {120.f, 0.f, 60.f, 60.f};
+    ovG.z1 = {0.f, 0.f, -20.f, 0.f};
+    std::vector<uint8_t> mLoose(2, 0), mStrict(2, 0);
+    const std::vector<double> mainTrack = {0.0, 0.0, 120.0, 0.0};
+    markEdgesNearLine(ovG, mainTrack, 14.0, mLoose, false);
+    markEdgesNearLine(ovG, mainTrack, 14.0, mStrict, true);
+    check(mLoose[0] == 1 && mLoose[1] == 1,
+          "midpoint-only markEdgesNearLine (strictOverlap=false) marks nearby 20 m perpendicular stub");
+    check(mStrict[0] == 1 && mStrict[1] == 0,
+          "strictOverlap=true marks driven main road without falsely marking 20 m perpendicular parking stub");
+
+    // 12e: ZoneFilters JSON persistence round-trip for all new configurable coverage fields
+    PlannerSettings ps;
+    ps.filters.includeService = true;
+    ps.filters.includeParkingAisles = false;
+    ps.filters.strictEdgeOverlapMatch = false;
+    ps.filters.stitchDisconnectedStubs = false;
+    ps.filters.disconnectedStitchRadiusM = 25.0;
+    ps.filters.allowOneWayDeadEndUturn = false;
+    savePlannerSettings(ps);
+    const PlannerSettings loadedPs = loadPlannerSettings();
+    check(loadedPs.filters.includeService && !loadedPs.filters.includeParkingAisles &&
+              !loadedPs.filters.strictEdgeOverlapMatch && !loadedPs.filters.stitchDisconnectedStubs &&
+              std::fabs(loadedPs.filters.disconnectedStitchRadiusM - 25.0) < 0.01 &&
+              !loadedPs.filters.allowOneWayDeadEndUturn,
+          "PlannerSettings JSON round-trips all 5 new configurable ZoneFilters fields accurately");
+    plat::localStorage().removeItem(PLANNER_SETTINGS_KEY);
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;

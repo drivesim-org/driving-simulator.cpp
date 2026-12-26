@@ -312,16 +312,21 @@ ZoneRoadStats BigMap::getCachedZoneStats(bool force) {
                     (plannerCfg.filters.includeCycleways ? 16 : 0) |
                     (plannerCfg.filters.includeFootpaths ? 32 : 0) |
                     (plannerCfg.filters.includeService ? 64 : 0) |
+                    (plannerCfg.filters.includeParkingAisles ? 1024 : 0) |
                     (plannerCfg.filters.includeTracks ? 128 : 0) |
                     (plannerCfg.filters.excludeAlreadyDriven ? 256 : 0) |
-                    (plannerCfg.filters.includeDeadEnds ? 512 : 0);
+                    (plannerCfg.filters.strictEdgeOverlapMatch ? 2048 : 0) |
+                    (plannerCfg.filters.includeDeadEnds ? 512 : 0) |
+                    (plannerCfg.filters.stitchDisconnectedStubs ? 4096 : 0) |
+                    (plannerCfg.filters.allowOneWayDeadEndUturn ? 8192 : 0);
+  const int stitchR = static_cast<int>(std::llround(plannerCfg.filters.disconnectedStitchRadiusM));
   const int osmVer = (host.osmBikePaths && host.osmBikePaths()) ? host.osmBikePaths()->version : 0;
   size_t polyPts = 0;
   for (const ZonePolygon& zp : zoneSpec.polygons) polyPts += zp.outer.size();
-  std::snprintf(kbuf, sizeof(kbuf), "%s|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%zu|%s|%d|%s|%llu|%d",
+  std::snprintf(kbuf, sizeof(kbuf), "%s|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f|%zu|%s|%d|%d|%s|%llu|%d",
                 zoneSpec.kind.c_str(), zoneSpec.cx, zoneSpec.cz, zoneSpec.radiusM,
                 zoneSpec.minX, zoneSpec.maxX, zoneSpec.minZ, zoneSpec.maxZ,
-                polyPts, zoneSpec.boundarySource.c_str(), fbits, plannerCfg.transport.c_str(),
+                polyPts, zoneSpec.boundarySource.c_str(), fbits, stitchR, plannerCfg.transport.c_str(),
                 static_cast<unsigned long long>(gpsTracksRevision()), osmVer);
   const std::string key(kbuf);
   if (!force && cachedZoneStats && cachedZoneStatsKey == key) {
@@ -2319,8 +2324,10 @@ std::string BigMap::buildBatchBaseSignature(bool forceCity50) const {
   const ZoneFilters& f = plannerCfg.filters;
   const int fBits = (f.includeMotorway ? 1 : 0) | (f.includeExpress ? 2 : 0) | (f.includeMain ? 4 : 0) |
                     (f.includeResidential ? 8 : 0) | (f.includeCycleways ? 16 : 0) | (f.includeFootpaths ? 32 : 0) |
-                    (f.includeService ? 64 : 0) | (f.includeTracks ? 128 : 0);
-  sig += "|F" + std::to_string(fBits);
+                    (f.includeService ? 64 : 0) | (f.includeTracks ? 128 : 0) | (f.includeParkingAisles ? 256 : 0) |
+                    (f.strictEdgeOverlapMatch ? 512 : 0) | (f.stitchDisconnectedStubs ? 1024 : 0) |
+                    (f.allowOneWayDeadEndUturn ? 2048 : 0);
+  sig += "|F" + std::to_string(fBits) + ":" + std::to_string(static_cast<int>(std::llround(f.disconnectedStitchRadiusM)));
   sig += "|BS" + std::string(plannerCfg.bikeSafety.enabled ? "1" : "0") +
          ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.avoidMultiLaneCrossings))) +
          ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.preferCycleInfra)));
@@ -4238,6 +4245,7 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   if (st.coveredM > 10.0) addStat(fmtKm(st.coveredM, lang), t("zone.statCovered"));
   if (st.mainM > 10.0) addStat(fmtKm(st.mainM, lang), t("zone.catMain"));
   if (st.residentialM > 10.0) addStat(fmtKm(st.residentialM, lang), t("zone.catResidential"));
+  if (st.serviceM > 10.0) addStat(fmtKm(st.serviceM, lang), t("zone.catService"));
   if (st.cyclewayM > 10.0) addStat(fmtKm(st.cyclewayM, lang), t("zone.catCycleways"));
   if (st.footpathM > 10.0 || st.trackM > 10.0) addStat(fmtKm(st.footpathM + st.trackM, lang), t("zone.catFootTracks"));
   if (st.motorwayM + st.expressM > 10.0) addStat(fmtKm(st.motorwayM + st.expressM, lang), t("zone.catMotorway"));
@@ -4276,6 +4284,8 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       } else {
         plannerCfg.filters.*field = cb.checked();
         savePlannerSettings(plannerCfg);
+        invalidateZoneStatsCache();
+        if (showCoverageOverlay) refreshCoverageCache();
       }
       fillPlan();
     });
@@ -4289,9 +4299,30 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   addFilter(&ZoneFilters::includeCycleways, t("zone.catCycleways"));
   addFilter(&ZoneFilters::includeFootpaths, t("zone.catFootpaths"));
   addFilter(&ZoneFilters::includeService, t("zone.catService"));
+  addFilter(&ZoneFilters::includeParkingAisles, t("zone.catParkingAisles"));
   addFilter(&ZoneFilters::includeTracks, t("zone.catTracks"));
   addFilter(&ZoneFilters::excludeAlreadyDriven, t("zone.excludeDriven"));
+  addFilter(&ZoneFilters::strictEdgeOverlapMatch, t("zone.strictDrivenMatch"));
   addFilter(&ZoneFilters::includeDeadEnds, "↶ " + t("zone.includeDeadEnds"));
+  addFilter(&ZoneFilters::allowOneWayDeadEndUturn, t("zone.oneWayDeadEnds"));
+  addFilter(&ZoneFilters::stitchDisconnectedStubs, t("zone.stitchStubs"));
+  if (plannerCfg.filters.stitchDisconnectedStubs) {
+    El radRow = el("div", "bm-tour-presets");
+    radRow.append(el("small", "", t("zone.stitchRadius") + ":"));
+    for (int rm : {8, 16, 25, 35}) {
+      const bool on = static_cast<int>(std::llround(plannerCfg.filters.disconnectedStitchRadiusM)) == rm;
+      El chip = el("button", on ? "bm-chip on" : "bm-chip", std::to_string(rm) + " m");
+      chip.type("button");
+      chip.onclick([this, rm] {
+        plannerCfg.filters.disconnectedStitchRadiusM = static_cast<double>(rm);
+        savePlannerSettings(plannerCfg);
+        invalidateZoneStatsCache();
+        fillPlan();
+      });
+      radRow.append(chip);
+    }
+    filtBox.append(radRow);
+  }
   filtDet.append(filtBox);
   secStats.append(filtDet);
 

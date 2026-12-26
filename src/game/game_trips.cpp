@@ -1317,7 +1317,7 @@ void Game::setCountUniqueStreets(bool on) {
   }
 }
 
-void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known) const {
+void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known, bool strictOverlap) const {
   const size_t nEdges = static_cast<size_t>(g.n) >> 1;
   const size_t pathSz = path ? path->points.size() : 0;
   const size_t gpsSz = (gpsNav && gpsNav->active()) ? gpsNav->countedWorldLine().size() : 0;
@@ -1325,17 +1325,18 @@ void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known
   const double now = plat::nowMs();
   if (cachedKnownN_ == g.n && cachedKnownMask_.size() == nEdges &&
       cachedKnownPathSz_ == pathSz && cachedKnownGpsSz_ == gpsSz &&
-      cachedKnownTracksRev_ == trkRev && (now - cachedKnownAtMs_) < 5000.0) {
+      cachedKnownTracksRev_ == trkRev && cachedKnownStrict_ == strictOverlap &&
+      (now - cachedKnownAtMs_) < 5000.0) {
     known = cachedKnownMask_;
     return;
   }
 
   known.assign(nEdges, 0);
   if (path && path->points.size() >= 4) {
-    markEdgesNearLine(g, path->points, 14.0, known);
+    markEdgesNearLine(g, path->points, 14.0, known, strictOverlap);
   }
   for (const TourRecord& tr : loadTours()) {
-    if (tr.line.size() >= 4) markEdgesNearLine(g, tr.line, 14.0, known);
+    if (tr.line.size() >= 4) markEdgesNearLine(g, tr.line, 14.0, known, strictOverlap);
   }
   const double qnan = std::numeric_limits<double>::quiet_NaN();
   for (const GpsTrackRecord& rec : loadGpsTracks()) {
@@ -1356,11 +1357,11 @@ void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known
       line.push_back(wx);
       line.push_back(wz);
     }
-    if (line.size() >= 4) markEdgesNearLine(g, line, 16.0, known);
+    if (line.size() >= 4) markEdgesNearLine(g, line, 16.0, known, strictOverlap);
   }
   if (gpsNav && gpsNav->active()) {
     const std::vector<double>& activeCounted = gpsNav->countedWorldLine();
-    if (activeCounted.size() >= 4) markEdgesNearLine(g, activeCounted, 16.0, known);
+    if (activeCounted.size() >= 4) markEdgesNearLine(g, activeCounted, 16.0, known, strictOverlap);
   }
   cachedKnownMask_ = known;
   cachedKnownN_ = g.n;
@@ -1368,6 +1369,7 @@ void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known
   cachedKnownGpsSz_ = gpsSz;
   cachedKnownTracksRev_ = trkRev;
   cachedKnownAtMs_ = now;
+  cachedKnownStrict_ = strictOverlap;
 }
 
 std::optional<AvoidRoad> Game::pickRoadAtForMap(double wx, double wz, bool entireStreet) {
@@ -1487,7 +1489,7 @@ ZoneRoadStats Game::analyzeZoneRoadsForMap(
   std::vector<uint8_t> known;
   if (filters.excludeAlreadyDriven) {
     known.assign(static_cast<size_t>(g->n) >> 1, 0);
-    markKnownDrivenEdges(*g, known);
+    markKnownDrivenEdges(*g, known, filters.strictEdgeOverlapMatch);
   }
   const BigMapHost::Tramways* trams = tramways();
   return analyzeZoneRoads(
@@ -1508,7 +1510,7 @@ ZoneCoverageOverlay Game::zoneCoverageOverlayForMap(
   (void)aug;
   if (!g) return ZoneCoverageOverlay{};
   std::vector<uint8_t> known(static_cast<size_t>(g->n) >> 1, 0);
-  markKnownDrivenEdges(*g, known);
+  markKnownDrivenEdges(*g, known, filters.strictEdgeOverlapMatch);
   return buildZoneCoverageOverlay(*g, app.world, zone, filters, transport, &known);
 }
 
@@ -1568,7 +1570,7 @@ Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
 
   if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
     req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
-    markKnownDrivenEdges(*g, req.knownEdges);
+    markKnownDrivenEdges(*g, req.knownEdges, req.filters.strictEdgeOverlapMatch);
   }
   if (!req.farGround && far && far->data) req.farGround = &*far->data;
   req.seed = tourSeed++;
@@ -1650,7 +1652,7 @@ Task<std::optional<HomeRouteResult>> Game::planHomeRouteForMap(HomeRouteRequest 
 
   if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
     req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
-    markKnownDrivenEdges(*g, req.knownEdges);
+    markKnownDrivenEdges(*g, req.knownEdges, req.filters.strictEdgeOverlapMatch);
   }
   if (!req.farGround && far && far->data) req.farGround = &*far->data;
   const BigMapHost::Tramways* trams = tramways();
@@ -1670,7 +1672,7 @@ Task<std::optional<PaceAdjustResult>> Game::adaptRouteForPaceForMap(PaceAdjustRe
 
   if (req.filters.excludeAlreadyDriven && req.knownEdges.empty()) {
     req.knownEdges.assign(static_cast<size_t>(g->n) >> 1, 0);
-    markKnownDrivenEdges(*g, req.knownEdges);
+    markKnownDrivenEdges(*g, req.knownEdges, req.filters.strictEdgeOverlapMatch);
   }
   if (!req.farGround && far && far->data) req.farGround = &*far->data;
   const BigMapHost::Tramways* trams = tramways();
