@@ -29,8 +29,8 @@
 #include "platform/plat.h"
 #include "render/navscreen.h"
 #include "ui/screentap.h"
-#include "ui/tiltsteer.h"
-#include "ui/touchstick.h"
+#include "input/tiltsteer.h"
+#include "input/touchstick.h"
 #include "ui/worldtap.h"
 
 using namespace fs;

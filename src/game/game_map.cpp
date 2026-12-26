@@ -49,7 +49,7 @@
 #include "ui/bigmap.h"
 #include "ui/hud.h"
 #include "ui/maplayers.h"
-#include "ui/touchstick.h"
+#include "input/touchstick.h"
 #include "ui/worldlayer.h"
 #include "world/loader.h"
 #include "world/regions.h"

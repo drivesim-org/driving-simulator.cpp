@@ -7,7 +7,7 @@
 #include <memory>
 #include <vector>
 
-#include "game/netstats.h"
+#include "net/netstats.h"
 #include "platform/plat.h"
 #include "ui/hud_parts.h"
 #include "spatial/mappack.h"

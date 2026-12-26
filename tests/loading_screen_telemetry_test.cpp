@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-#include "game/netstats.h"
+#include "net/netstats.h"
 #include "platform/dom.h"
 #include "platform/native/dom_native.h"
 #include "platform/native/native.h"

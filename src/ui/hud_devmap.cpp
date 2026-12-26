@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "game/netstats.h"
+#include "net/netstats.h"
 #include "game/settings.h"
 #include "platform/dom.h"
 #include "ui/hud.h"

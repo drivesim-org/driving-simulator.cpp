@@ -18,7 +18,7 @@
 #include "platform/native/dom_native.h"
 #include "sim/rail.h"
 #include "tests/vehicle_harness.h"
-#include "ui/touchstick.h"
+#include "input/touchstick.h"
 #include "world/types.h"
 
 using namespace fs;

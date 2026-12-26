@@ -23,7 +23,7 @@
 #include <vector>
 
 #include "core/js.h"
-#include "game/netstats.h"
+#include "net/netstats.h"
 #include "game/offlineareas.h"
 #include "platform/plat.h"
 #include "reality/aerial.h"

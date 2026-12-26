@@ -11,7 +11,7 @@
 #include "core/date.h"
 #include "core/js.h"
 #include "game/history.h"
-#include "game/netstats.h"
+#include "net/netstats.h"
 #include "i18n/unicode.h"
 #include "platform/frame.h"
 #include "platform/geolocation.h"

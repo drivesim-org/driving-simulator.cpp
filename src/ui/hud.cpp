@@ -9,7 +9,7 @@
 #include <cstdio>
 
 #include "core/js.h"
-#include "game/netstats.h"
+#include "net/netstats.h"
 #include "i18n/unicode.h"
 #include "i18n/violations.h"
 #include "input/input.h"
