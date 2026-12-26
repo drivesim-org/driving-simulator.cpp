@@ -2398,6 +2398,7 @@ void BigMap::reopenLastBatchRoutes(bool animateAlready) {
 }
 
 void BigMap::updateBatchReopenUi() {
+  if (!city50TopBtn && !batchReopenPill) return;
   const SavedPlan* batch = (previewPlan && !previewPlan->days.empty())
                                ? &*previewPlan
                                : ((lastGeneratedBatch && !lastGeneratedBatch->days.empty()) ? &*lastGeneratedBatch : nullptr);

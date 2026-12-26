@@ -760,6 +760,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   lastNavTopStructKey.clear();
   lastNavDockKey.clear();
   lastNavSpeedoStructKey.clear();
+  lastBatchReopenUiKey.clear();
   updateBatchReopenUi();
   navTopArrowEl = El();
   navTopHeadEl = El();
@@ -1949,6 +1950,7 @@ void BigMap::close() {
   lastNavTopStructKey.clear();
   lastNavDockKey.clear();
   lastNavSpeedoStructKey.clear();
+  lastBatchReopenUiKey.clear();
   updateBatchReopenUi();
   navTopArrowEl = El();
   navTopHeadEl = El();

@@ -1269,9 +1269,11 @@ int main() {
     agriZone.maxX = 260.0;
     agriZone.minZ = 20.0;
     agriZone.maxZ = 80.0;
-    const ZoneRoadStats carAgri = analyzeZoneRoads(agriG, nullptr, nullptr, agriZone, defaultFiltersForTransport("car"), "car");
+    ZoneFilters carAgriFilters = defaultFiltersForTransport("car");
+    carAgriFilters.includeTracks = true;
+    const ZoneRoadStats carAgri = analyzeZoneRoads(agriG, nullptr, nullptr, agriZone, carAgriFilters, "car");
     const ZoneRoadStats bikeAgri = analyzeZoneRoads(agriG, nullptr, nullptr, agriZone, defaultFiltersForTransport("ebike"), "ebike");
-    check(bikeAgri.trackM >= 170.0 && carAgri.trackM < 1.0,
+    check(bikeAgri.totalM >= 170.0 && bikeAgri.eligibleEdges >= 1 && carAgri.totalM < 1.0 && carAgri.eligibleEdges == 0,
           "3.2.0 unloaded regional agricultural TRACK edges are included for e-bike/bicycle and excluded for car");
 
     // 11d: Mid-segment OSM footpath stitching (joins midpoint (60,0) of a 120 m street, 60 m away from endpoints!)
