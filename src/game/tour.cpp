@@ -134,10 +134,14 @@ struct TourContext {
   std::function<double(int, int, int)> turnRisk;
   double speedOverrideMs = 0;
   bool hasRisk = false;
-  /** 3.1.8: dead-end / cul-de-sac routing support (U-turns strictly permitted at cul-de-sac tips only) */
+  /** 3.1.8 / 3.2.0: dead-end / cul-de-sac routing support (U-turns strictly permitted at cul-de-sac tips only) */
   bool allowDeadEnds = false;
-  /** Per-way mask: 1 if `w` is a cul-de-sac tip with no allowed non-U-turn exit and a valid TURN_UTURN reversal. */
+  /** Per-way mask: 1 if `w` is a cul-de-sac tip with no allowed non-U-turn exit and a valid reversal (`w^1` allowed). */
   std::vector<uint8_t> isCulDeSacTip;
+  /** Per-way mask: 1 if `g` already stores an explicit TURN_UTURN transition out of `w` to `w^1`. */
+  std::vector<uint8_t> hasStoredUturn;
+  /** Per-way mask: 1 if way `w` leads strictly into a dead-end tree branch (peeled inward direction). */
+  std::vector<uint8_t> peeledWay;
   /** Per-edge mask: 1 if edge `e` lies on a dead-end tree spur (must be exited back along its opposite way). */
   std::vector<uint8_t> deadEndEdge;
 
@@ -147,6 +151,38 @@ struct TourContext {
   bool canTurn(size_t u, size_t k) const {
     if (g->turn[k] != TURN_UTURN) return true;
     return allowDeadEnds && u < isCulDeSacTip.size() && isCulDeSacTip[u] != 0;
+  }
+  /** True when `u` is a cul-de-sac tip whose `u -> u^1` turnaround is not stored in `g` (e.g. ends at a private/filtered road). */
+  bool hasSyntheticUturn(size_t u) const {
+    return allowDeadEnds && u < isCulDeSacTip.size() && isCulDeSacTip[u] != 0 &&
+           u < hasStoredUturn.size() && hasStoredUturn[u] == 0 &&
+           (u ^ 1) < n && ok[u ^ 1] != 0;
+  }
+  /** Across-junction distance from `u` to `v` (-1.0 if not a valid transition); supports synthetic cul-de-sac tip U-turns. */
+  double turnAcross(size_t u, size_t v, bool allowUturn, bool* isUturnOut = nullptr, size_t* kOut = nullptr) const {
+    size_t uturnK = std::numeric_limits<size_t>::max();
+    for (size_t k = g->first[u]; k < g->first[u + 1]; ++k) {
+      if (g->to[k] != v) continue;
+      if (g->turn[k] != TURN_UTURN) {
+        if (isUturnOut) *isUturnOut = false;
+        if (kOut) *kOut = k;
+        return across(k);
+      }
+      if (allowUturn && uturnK == std::numeric_limits<size_t>::max()) uturnK = k;
+    }
+    if (uturnK != std::numeric_limits<size_t>::max() && canTurn(u, uturnK)) {
+      if (isUturnOut) *isUturnOut = true;
+      if (kOut) *kOut = uturnK;
+      return across(uturnK);
+    }
+    if (allowUturn && v == (u ^ 1) && hasSyntheticUturn(u)) {
+      if (isUturnOut) *isUturnOut = true;
+      if (kOut) *kOut = std::numeric_limits<size_t>::max();
+      return 1.5;
+    }
+    if (isUturnOut) *isUturnOut = false;
+    if (kOut) *kOut = std::numeric_limits<size_t>::max();
+    return -1.0;
   }
   double risk(size_t fromW, size_t toW, size_t k) const {
     if (!hasRisk) return 0.0;
@@ -161,6 +197,8 @@ struct TourContext {
 /** Scratch buffers kept per worker / single-threaded walk to avoid heap churn. */
 struct WalkScratch {
   std::vector<double> dist;
+  /** Physical metres accumulated during frontier bridge search (kept separate from risk-weighted `dist`). */
+  std::vector<double> geomDist;
   std::vector<uint32_t> stamp;
   std::vector<int32_t> prev;
   std::vector<uint8_t> fresh;
@@ -172,7 +210,7 @@ struct WalkScratch {
   uint32_t groupStamp = 0;
 
   explicit WalkScratch(size_t n, size_t edges, size_t groups)
-      : dist(n), stamp(n, 0), prev(n, -1), fresh(edges), visited(edges), groupSeen(groups, 0), heap(4096) {}
+      : dist(n), geomDist(n), stamp(n, 0), prev(n, -1), fresh(edges), visited(edges), groupSeen(groups, 0), heap(4096) {}
 };
 
 /** Find connector index from way `u` to way `v`; prefers non-U-turn, falls back to U-turn when `allowUturn` is true. */
@@ -207,10 +245,11 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
   int turnarounds = 0;
   for (int wi : ways) {
     const size_t v = static_cast<size_t>(wi);
-    const size_t k = findTurn(g, cur, v, ctx.allowDeadEnds);
-    const bool isUturn = (k != std::numeric_limits<size_t>::max() && g.turn[k] == TURN_UTURN) ||
-                         ((cur >> 1) == (v >> 1) && cur != v);
-    const double ac = k != std::numeric_limits<size_t>::max() ? ctx.across(k) : 0.0;
+    bool isUturn = false;
+    size_t k = std::numeric_limits<size_t>::max();
+    const double tac = ctx.turnAcross(cur, v, ctx.allowDeadEnds, &isUturn, &k);
+    if (!isUturn && (cur >> 1) == (v >> 1) && cur != v) isUturn = true;
+    const double ac = tac >= 0.0 ? tac : 0.0;
     const double lv = ctx.len(v);
     used += ac + lv;
     double segSec = 0.0;
@@ -263,10 +302,10 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
     } else if (e < ctx.freeRepeatOf.size() && ctx.freeRepeatOf[e]) {
       safeRep += lv;
     } else if (ctx.allowDeadEnds && e < deadEndFirstSeen.size() && deadEndFirstSeen[e] && !deadEndExitCredited[e]) {
-      // One-time unavoidable return leg out of a newly covered dead-end spur counts as excused repeat so Strict
-      // uniqueness mode actually rewards sweeping cul-de-sacs instead of discarding them!
+      // One-time unavoidable return leg out of a newly covered dead-end spur counts 100% as excused repeat so
+      // Strict uniqueness mode always rewards covering every cul-de-sac without penalty.
       deadEndExitCredited[e] = 1;
-      safeRep += lv * 0.85;
+      safeRep += lv;
     }
     cur = v;
   }
@@ -341,38 +380,152 @@ double quickClusterValue(const TourContext& ctx, const std::vector<uint8_t>& fre
   return best1 + static_cast<double>(deg1) * 35.0;
 }
 
+/**
+ * 3.2.0: Strictly turn-valid Eulerian DFS sweeper over an entire attached branching dead-end subtree.
+ * Enters `entryW` from `curW` (non-U-turn), recursively sweeps all uncovered child dead-end branches
+ * (with rollback if any asymmetric junction cannot legally rejoin the parent's return leg), U-turns
+ * cleanly at cul-de-sac tips (stored or synthetic), and exits via `entryW ^ 1`.
+ */
+bool sweepDeadEndTree(
+    const TourContext& ctx,
+    size_t curW,
+    size_t entryW,
+    std::vector<uint8_t>& fresh,
+    double availM,
+    double minWorth,
+    std::vector<int>& outSeq,
+    double& outLen) {
+  outSeq.clear();
+  outLen = 0.0;
+  if (!ctx.allowDeadEnds || availM < 8.0) return false;
+  if (entryW >= ctx.n || !ctx.ok[entryW] || !ctx.ok[entryW ^ 1]) return false;
+  if (entryW >= ctx.peeledWay.size() || !ctx.peeledWay[entryW]) return false;
+  if (ctx.turnAcross(curW, entryW, false) < 0.0) return false;
+
+  const RouteGraph& g = *ctx.g;
+  std::vector<size_t> visitedEdges;
+  visitedEdges.reserve(16);
+  constexpr size_t MAX_TREE_EDGES = 128;
+
+  auto dfs = [&](auto&& self, size_t fromW, size_t w) -> bool {
+    const size_t e = w >> 1;
+    const size_t opp = w ^ 1;
+    if (e >= ctx.edges || !ctx.ok[w] || !ctx.ok[opp]) return false;
+    if (visitedEdges.size() >= MAX_TREE_EDGES) return false;
+    const double enterAc = ctx.turnAcross(fromW, w, false);
+    if (enterAc < 0.0) return false;
+    const double needMin = enterAc + ctx.len(w) + ctx.len(opp) + 3.0;
+    if (outLen + needMin > availM) return false;
+
+    const bool wasFresh = fresh[e] != 0;
+    if (wasFresh) {
+      fresh[e] = 0;
+      visitedEdges.push_back(e);
+    }
+    outSeq.push_back(static_cast<int>(w));
+    outLen += enterAc + ctx.len(w);
+
+    // Gather child dead-end branches attached at the far end of `w`.
+    std::vector<size_t> children;
+    for (size_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+      if (g.turn[k] == TURN_UTURN) continue;
+      const size_t cv = g.to[k];
+      if (!ctx.ok[cv] || !ctx.ok[cv ^ 1]) continue;
+      const size_t ce = cv >> 1;
+      if (ce == e || !fresh[ce]) continue;
+      if (cv >= ctx.peeledWay.size() || !ctx.peeledWay[cv]) continue;
+      if (ctx.worth(ce) < minWorth) continue;
+      children.push_back(cv);
+    }
+
+    size_t prevW = w;
+    for (size_t cv : children) {
+      if (!fresh[cv >> 1]) continue;
+      if (ctx.turnAcross(prevW, cv, false) < 0.0) continue;
+      const size_t snapSeq = outSeq.size();
+      const double snapLen = outLen;
+      const size_t snapVis = visitedEdges.size();
+      if (self(self, prevW, cv) && ctx.turnAcross(cv ^ 1, opp, true) >= 0.0) {
+        prevW = cv ^ 1;
+      } else {
+        for (size_t vi = snapVis; vi < visitedEdges.size(); ++vi) fresh[visitedEdges[vi]] = 1;
+        visitedEdges.resize(snapVis);
+        outSeq.resize(snapSeq);
+        outLen = snapLen;
+      }
+    }
+
+    const double exitAc = ctx.turnAcross(prevW, opp, true);
+    if (exitAc < 0.0 || outLen + exitAc + ctx.len(opp) > availM) return false;
+    outSeq.push_back(static_cast<int>(opp));
+    outLen += exitAc + ctx.len(opp);
+    return true;
+  };
+
+  if (!dfs(dfs, curW, entryW) || visitedEdges.empty()) {
+    for (size_t e : visitedEdges) fresh[e] = 1;
+    outSeq.clear();
+    outLen = 0.0;
+    return false;
+  }
+  return true;
+}
+
 /** Cluster-aware frontier bridge: evaluates up to K reachable fresh entries and picks the best value/bridge-cost trade-off. */
 std::optional<std::vector<size_t>> toBestFreshCluster(const TourContext& ctx, WalkScratch& sc, size_t from, double left) {
   const RouteGraph& g = *ctx.g;
   sc.round++;
   sc.heap.clear();
   sc.dist[from] = 0;
+  sc.geomDist[from] = 0;
   sc.stamp[from] = sc.round;
   sc.prev[from] = -1;
   sc.heap.push(static_cast<uint32_t>(from), 0);
 
-  constexpr int MAX_CANDS = 8;
+  constexpr int MAX_CANDS = 24;
   size_t bestWay = std::numeric_limits<size_t>::max();
   double bestScore = -JS_INF;
-  double firstDist = JS_INF;
+  size_t bestPrimaryWay = std::numeric_limits<size_t>::max();
+  double bestPrimaryScore = -JS_INF;
+  double firstGeom = JS_INF;
   int found = 0;
   const double bridgeWeight = ctx.strat == TourStrategy::Strict ? 2.2 : ctx.strat == TourStrategy::Explore ? 0.9 : 1.2;
+
+  auto relax = [&](size_t w, size_t v, double geom, double extraPen) {
+    const double ng = sc.geomDist[w] + geom;
+    // Compare strictly against physical metres (`ng + home[v] <= left`) so cyclist-safety risk never falsely prunes reachable streets!
+    if (ng + ctx.home[v] > left) return;
+    const double nd = sc.dist[w] + geom + extraPen;
+    if (sc.stamp[v] != sc.round || nd < sc.dist[v]) {
+      sc.stamp[v] = sc.round;
+      sc.dist[v] = nd;
+      sc.geomDist[v] = ng;
+      sc.prev[v] = static_cast<int32_t>(w);
+      sc.heap.push(static_cast<uint32_t>(v), nd);
+    }
+  };
 
   while (sc.heap.size > 0) {
     const double key = sc.heap.topKey();
     const size_t w = sc.heap.pop();
     if (key > sc.dist[w]) continue;
-    if (found > 0 && key > firstDist * 2.2 + 250.0) break;
+    const double gDist = sc.geomDist[w];
+    if (found > 0 && gDist > firstGeom * 2.2 + 300.0) break;
     if (w != from && sc.fresh[w >> 1]) {
-      if (found == 0) firstDist = key;
-      const double bridgeCost = std::max(0.0, key - ctx.len(w));
-      const double ownVal = ctx.len(w) * ctx.worth(w >> 1);
-      const double clVal = quickClusterValue(ctx, sc.fresh, w, left - key);
+      if (found == 0) firstGeom = gDist;
+      const double bridgeCost = std::max(0.0, gDist - ctx.len(w));
+      const double ew = ctx.worth(w >> 1);
+      const double ownVal = ctx.len(w) * ew;
+      const double clVal = quickClusterValue(ctx, sc.fresh, w, left - gDist);
       const double groupBonus = (ctx.groupCount > 0 && ctx.groupOf[w >> 1] >= 0 && sc.groupSeen[static_cast<size_t>(ctx.groupOf[w >> 1])] != sc.groupStamp) ? 55.0 : 0.0;
       const double score = (ownVal + clVal + groupBonus) / (bridgeCost * bridgeWeight + 65.0);
       if (score > bestScore) {
         bestScore = score;
         bestWay = w;
+      }
+      if (ew >= 1.5 && score > bestPrimaryScore) {
+        bestPrimaryScore = score;
+        bestPrimaryWay = w;
       }
       if (++found >= MAX_CANDS) break;
       continue;
@@ -382,19 +535,18 @@ std::optional<std::vector<size_t>> toBestFreshCluster(const TourContext& ctx, Wa
       if (!ctx.ok[v] || !ctx.canTurn(w, k)) continue;
       const double geom = ctx.across(k) + ctx.len(v);
       const double uturnPen = (g.turn[k] == TURN_UTURN) ? 18.0 : 0.0;
-      const double nd = sc.dist[w] + geom + uturnPen + ctx.risk(w, v, k);
-      if (sc.dist[w] + geom + ctx.home[v] > left) continue;
-      if (sc.stamp[v] != sc.round || nd < sc.dist[v]) {
-        sc.stamp[v] = sc.round;
-        sc.dist[v] = nd;
-        sc.prev[v] = static_cast<int32_t>(w);
-        sc.heap.push(static_cast<uint32_t>(v), nd);
-      }
+      relax(w, v, geom, uturnPen + ctx.risk(w, v, k));
+    }
+    if (ctx.hasSyntheticUturn(w)) {
+      const size_t v = w ^ 1;
+      const double geom = 1.5 + ctx.len(v);
+      relax(w, v, geom, 18.0 + ctx.risk(w, v, std::numeric_limits<size_t>::max()));
     }
   }
-  if (bestWay == std::numeric_limits<size_t>::max()) return std::nullopt;
+  const size_t pickWay = bestPrimaryWay != std::numeric_limits<size_t>::max() ? bestPrimaryWay : bestWay;
+  if (pickWay == std::numeric_limits<size_t>::max()) return std::nullopt;
   std::vector<size_t> path;
-  for (size_t v = bestWay; v != from; v = static_cast<size_t>(sc.prev[v])) path.push_back(v);
+  for (size_t v = pickWay; v != from; v = static_cast<size_t>(sc.prev[v])) path.push_back(v);
   std::reverse(path.begin(), path.end());
   return path;
 }
@@ -450,12 +602,12 @@ TourPlan optimizeTour(const TourContext& ctx, TourPlan plan) {
 
   // --- Pass 2: splice short unvisited side-street detours when budget remains ---
   double slack = ctx.metres - plan.metres;
-  if (slack < 40.0 || plan.ways.size() < 2) return plan;
+  if (slack < 12.0 || plan.ways.size() < 2) return plan;
 
   std::vector<uint8_t> fresh = ctx.fresh0;
   for (int wi : plan.ways) fresh[static_cast<size_t>(wi) >> 1] = 0;
 
-  constexpr int MAX_SPLICES = 14;
+  constexpr int MAX_SPLICES = 48;
   constexpr int MAX_DEPTH = 6;
   struct Node {
     size_t w;
@@ -468,12 +620,11 @@ TourPlan optimizeTour(const TourContext& ctx, TourPlan plan) {
   q.reserve(96);
 
   int splices = 0;
-  for (size_t idx = 0; idx < plan.ways.size() && splices < MAX_SPLICES && slack >= 40.0; idx++) {
+  for (size_t idx = 0; idx < plan.ways.size() && splices < MAX_SPLICES && slack >= 25.0; idx++) {
     const size_t u = idx == 0 ? ctx.start : static_cast<size_t>(plan.ways[idx - 1]);
     const size_t target = static_cast<size_t>(plan.ways[idx]);
-    const size_t directK = findTurn(g, u, target, ctx.allowDeadEnds);
-    if (directK == std::numeric_limits<size_t>::max()) continue;
-    const double directAcross = ctx.across(directK);
+    const double directAcross = ctx.turnAcross(u, target, ctx.allowDeadEnds);
+    if (directAcross < 0.0) continue;
 
     // Bounded BFS from u to target through unused fresh ways (no U-turns, added distance <= slack).
     q.clear();
@@ -533,94 +684,41 @@ TourPlan optimizeTour(const TourContext& ctx, TourPlan plan) {
     }
   }
 
-  // --- Pass 2b (3.1.8): when allowDeadEnds is enabled, splice unvisited cul-de-sac spurs (out + U-turn + back) ---
-  if (ctx.allowDeadEnds && slack >= 20.0) {
-    constexpr int MAX_SPUR_SPLICES = 24;
-    constexpr int MAX_SPUR_DEPTH = 4;
+  // --- Pass 2b (3.1.8 / 3.2.0): when allowDeadEnds is enabled, Eulerian-DFS splice entire branching cul-de-sac trees ---
+  if (ctx.allowDeadEnds && slack >= 10.0) {
+    constexpr int MAX_SPUR_SPLICES = 256;
     int spurSplices = 0;
-    for (size_t idx = 0; idx < plan.ways.size() && spurSplices < MAX_SPUR_SPLICES && slack >= 20.0; idx++) {
+    std::vector<int> spurSeq;
+    for (size_t idx = 0; idx < plan.ways.size() && spurSplices < MAX_SPUR_SPLICES && slack >= 10.0; idx++) {
       const size_t u = idx == 0 ? ctx.start : static_cast<size_t>(plan.ways[idx - 1]);
       const size_t target = static_cast<size_t>(plan.ways[idx]);
-      const size_t directK = findTurn(g, u, target, true);
-      if (directK == std::numeric_limits<size_t>::max()) continue;
-      const double directAcross = ctx.across(directK);
+      const double directAcross = ctx.turnAcross(u, target, true);
+      if (directAcross < 0.0) continue;
 
-      // Explore short unvisited dead-end chains u -> d1 -> ... -> tip -> (TURN_UTURN) -> tip^1 -> ... -> d1^1 -> target.
-      std::vector<int> bestSpur;
-      double bestSpurGain = 12.0;
-      double bestSpurAdd = 0.0;
-      std::vector<size_t> chain;
-      auto dfsSpur = [&](auto&& self, size_t curW, double inLen, double freshVal, int depth) -> void {
-        if (depth >= 1) {
-          // Check if curW is a cul-de-sac tip that can U-turn cleanly and retrace all the way back to `target`.
-          if (curW < ctx.isCulDeSacTip.size() && ctx.isCulDeSacTip[curW]) {
-            const size_t uK = findTurn(g, curW, curW ^ 1, true);
-            if (uK != std::numeric_limits<size_t>::max() && ctx.ok[curW ^ 1]) {
-              double backLen = ctx.across(uK) + ctx.len(curW ^ 1);
-              bool backOk = true;
-              size_t bw = curW ^ 1;
-              for (int j = static_cast<int>(chain.size()) - 2; j >= 0; --j) {
-                const size_t nextBack = chain[static_cast<size_t>(j)] ^ 1;
-                if (!ctx.ok[nextBack]) {
-                  backOk = false;
-                  break;
-                }
-                const size_t bk = findTurn(g, bw, nextBack, false);
-                if (bk == std::numeric_limits<size_t>::max()) {
-                  backOk = false;
-                  break;
-                }
-                backLen += ctx.across(bk) + ctx.len(nextBack);
-                bw = nextBack;
-              }
-              if (backOk) {
-                const size_t outK = findTurn(g, bw, target, false);
-                if (outK != std::numeric_limits<size_t>::max()) {
-                  const double totalAdd = inLen + backLen + ctx.across(outK) - directAcross;
-                  if (totalAdd <= slack && freshVal > bestSpurGain) {
-                    bestSpurGain = freshVal;
-                    bestSpurAdd = totalAdd;
-                    bestSpur.clear();
-                    for (size_t fw : chain) bestSpur.push_back(static_cast<int>(fw));
-                    for (int j = static_cast<int>(chain.size()) - 1; j >= 0; --j) {
-                      bestSpur.push_back(static_cast<int>(chain[static_cast<size_t>(j)] ^ 1));
-                    }
-                  }
-                }
-              }
-            }
+      for (size_t k = g.first[u]; k < g.first[u + 1] && spurSplices < MAX_SPUR_SPLICES && slack >= 10.0; ++k) {
+        if (g.turn[k] == TURN_UTURN) continue;
+        const size_t v = g.to[k];
+        if (v == target || !ctx.ok[v] || !ctx.ok[v ^ 1]) continue;
+        const size_t ve = v >> 1;
+        if (!fresh[ve] || v >= ctx.peeledWay.size() || !ctx.peeledWay[v]) continue;
+        const double outAc = ctx.turnAcross(v ^ 1, target, false);
+        if (outAc < 0.0) continue;
+        double treeLen = 0.0;
+        const double maxTreeAvail = slack + directAcross - outAc;
+        if (maxTreeAvail < 8.0) continue;
+        if (sweepDeadEndTree(ctx, u, v, fresh, maxTreeAvail, 0.05, spurSeq, treeLen)) {
+          const double delta = treeLen + outAc - directAcross;
+          if (delta <= slack + 1e-3 && !spurSeq.empty()) {
+            plan.ways.insert(plan.ways.begin() + static_cast<long>(idx), spurSeq.begin(), spurSeq.end());
+            slack = std::max(0.0, slack - std::max(0.0, delta));
+            idx += spurSeq.size();
+            splices++;
+            spurSplices++;
+            break;
+          } else {
+            for (int sw : spurSeq) fresh[static_cast<size_t>(sw) >> 1] = 1;
           }
         }
-        if (depth >= MAX_SPUR_DEPTH) return;
-        for (size_t k = g.first[curW]; k < g.first[curW + 1]; k++) {
-          const size_t v = g.to[k];
-          if (v == target || !ctx.ok[v] || g.turn[k] == TURN_UTURN) continue;
-          const size_t ve = v >> 1;
-          if (!fresh[ve]) continue;
-          if (ve >= ctx.deadEndEdge.size() || !ctx.deadEndEdge[ve]) continue;
-          bool already = false;
-          for (size_t prevW : chain) {
-            if ((prevW >> 1) == ve) {
-              already = true;
-              break;
-            }
-          }
-          if (already) continue;
-          const double nextIn = inLen + ctx.across(k) + ctx.len(v);
-          if (nextIn * 2.0 - directAcross > slack) continue;
-          chain.push_back(v);
-          self(self, v, nextIn, freshVal + ctx.len(v) * ctx.worth(ve), depth + 1);
-          chain.pop_back();
-        }
-      };
-      dfsSpur(dfsSpur, u, 0.0, 0.0, 0);
-      if (!bestSpur.empty()) {
-        for (int dw : bestSpur) fresh[static_cast<size_t>(dw) >> 1] = 0;
-        plan.ways.insert(plan.ways.begin() + static_cast<long>(idx), bestSpur.begin(), bestSpur.end());
-        slack -= std::max(0.0, bestSpurAdd);
-        idx += bestSpur.size();
-        splices++;
-        spurSplices++;
       }
     }
   }
@@ -687,7 +785,50 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
     w = v;
   };
 
+  // 3.2.0: Inline Eulerian dead-end tree sweep whenever we pass the attachment junction of an uncovered cul-de-sac tree!
+  std::vector<int> deSeq;
+  const auto sweepAttachedDeadEnds = [&](double minWorth) -> bool {
+    if (!ctx.allowDeadEnds) return false;
+    bool didAny = false;
+    for (int iter = 0; iter < 16; ++iter) {
+      const double avail = ctx.metres - used - ctx.home[w] - 8.0;
+      if (avail < 10.0) break;
+      size_t cand = std::numeric_limits<size_t>::max();
+      for (size_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+        if (g.turn[k] == TURN_UTURN) continue;
+        const size_t v = g.to[k];
+        if (!ctx.ok[v] || !ctx.ok[v ^ 1]) continue;
+        const size_t ve = v >> 1;
+        if (!sc.fresh[ve] || v >= ctx.peeledWay.size() || !ctx.peeledWay[v]) continue;
+        if (ctx.worth(ve) < minWorth) continue;
+        if (!std::isfinite(ctx.home[v ^ 1])) continue;
+        cand = v;
+        break;
+      }
+      if (cand == std::numeric_limits<size_t>::max()) break;
+      double treeLen = 0.0;
+      if (!sweepDeadEndTree(ctx, w, cand, sc.fresh, avail, minWorth, deSeq, treeLen)) break;
+      if (used + treeLen + ctx.home[static_cast<size_t>(deSeq.back())] > ctx.metres) {
+        for (int sw : deSeq) sc.fresh[static_cast<size_t>(sw) >> 1] = 1;
+        break;
+      }
+      for (int sw : deSeq) {
+        const size_t sv = static_cast<size_t>(sw);
+        ways.push_back(sw);
+        const size_t se = sv >> 1;
+        sc.visited[se] = 1;
+        sc.fresh[se] = 0;
+        if (ctx.groupCount > 0 && ctx.groupOf[se] >= 0) sc.groupSeen[static_cast<size_t>(ctx.groupOf[se])] = sc.groupStamp;
+      }
+      used += treeLen;
+      w = static_cast<size_t>(deSeq.back());
+      didAny = true;
+    }
+    return didAny;
+  };
+
   for (int guard = 0; guard < 400000; guard++) {
+    if (ctx.allowDeadEnds && sweepAttachedDeadEnds(1.5)) continue;
     const double left = ctx.metres - used;
     std::ptrdiff_t best = -1;
     double bestCost = 0;
@@ -712,9 +853,9 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
         if (grp >= 0 && sc.groupSeen[static_cast<size_t>(grp)] != sc.groupStamp) score += lean.streetNovelty;
       }
       // Strict mode avoids stepping into 0-exit bottlenecks early unless close to finishing (relaxed for intentional cul-de-sacs).
-      const bool isIntendedDeadEnd = ctx.allowDeadEnds && v < ctx.isCulDeSacTip.size() && ctx.isCulDeSacTip[v] != 0;
+      const bool isIntendedDeadEnd = ctx.allowDeadEnds && v < ctx.peeledWay.size() && ctx.peeledWay[v] != 0;
       if (ctx.strat == TourStrategy::Strict && exits == 0 && !isIntendedDeadEnd && v != ctx.goal && left - cost > ctx.home[v] + 150.0) score -= 0.45;
-      if (isIntendedDeadEnd) score -= 0.12;
+      if (isIntendedDeadEnd) score += 0.06;
       // Scenic mode rewards gentle turn variety and non-arterial streets.
       if (lean.turnVariety > 0 && g.turn[k] != TURN_STRAIGHT) score += lean.turnVariety;
       // 3.0.3: Risk-aware penalty (e.g. cyclist safety avoiding multi-lane arterial crossings).
@@ -729,11 +870,12 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
       take(static_cast<size_t>(best), bestCost);
       continue;
     }
+    if (ctx.allowDeadEnds && sweepAttachedDeadEnds(0.5)) continue;
     const std::optional<std::vector<size_t>> path = toBestFreshCluster(ctx, sc, w, left);
     if (path) {
       for (size_t v : *path) {
-        const size_t k = findTurn(g, w, v, ctx.allowDeadEnds);
-        const double cost = ctx.len(v) + (k != std::numeric_limits<size_t>::max() ? ctx.across(k) : 0.0);
+        const double tac = ctx.turnAcross(w, v, ctx.allowDeadEnds);
+        const double cost = ctx.len(v) + (tac >= 0.0 ? tac : 0.0);
         take(v, cost);
       }
       continue;
@@ -755,11 +897,9 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
     std::ptrdiff_t shortestNext = -1;
     double shortestCost = 0;
     bool hasCloser = false;
-    for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
-      const size_t v = g.to[k];
-      if (!ctx.ok[v] || !ctx.canTurn(w, k)) continue;
-      if (!std::isfinite(ctx.home[v])) continue;
-      const double cost = ctx.across(k) + ctx.len(v);
+    auto considerHomeEdge = [&](size_t v, double ac) {
+      if (!std::isfinite(ctx.home[v])) return;
+      const double cost = ac + ctx.len(v);
       const double d = cost + ctx.home[v];
       if (d < minHome) {
         minHome = d;
@@ -767,7 +907,13 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
         shortestCost = cost;
       }
       if (v == ctx.goal || ctx.home[v] < ctx.home[w] - 1e-3) hasCloser = true;
+    };
+    for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
+      const size_t v = g.to[k];
+      if (!ctx.ok[v] || !ctx.canTurn(w, k)) continue;
+      considerHomeEdge(v, ctx.across(k));
     }
+    if (ctx.hasSyntheticUturn(w)) considerHomeEdge(w ^ 1, 1.5);
     if (shortestNext < 0) break;
 
     if (alreadyLooping) {
@@ -778,15 +924,12 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
     std::ptrdiff_t best = -1;
     double bestCost = 0;
     double bestRank = JS_INF;
-    for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
-      const size_t v = g.to[k];
-      if (!ctx.ok[v] || !ctx.canTurn(w, k)) continue;
-      const double cost = ctx.across(k) + ctx.len(v);
+    auto considerRankEdge = [&](size_t v, double ac, size_t k) {
+      const double cost = ac + ctx.len(v);
       const double totalToGoal = cost + ctx.home[v];
-      if (!std::isfinite(totalToGoal)) continue;
+      if (!std::isfinite(totalToGoal)) return;
       const bool closer = (v == ctx.goal || ctx.home[v] < ctx.home[w] - 1e-3);
-      if (hasCloser && !closer) continue;
-      // Only take a non-shortest fresh/safer return hop if it strictly decreases distance to goal and stays inside target budget.
+      if (hasCloser && !closer) return;
       double rank = totalToGoal;
       if (ctx.hasRisk) rank += std::min(ctx.risk(w, v, k), 350.0);
       if (totalToGoal <= left && closer && totalToGoal <= minHome + 260.0) {
@@ -798,12 +941,19 @@ TourPlan runWalkSync(const TourContext& ctx, WalkScratch& sc, Rng32& rand, const
         best = static_cast<std::ptrdiff_t>(v);
         bestCost = cost;
       }
+    };
+    for (size_t k = g.first[w]; k < g.first[w + 1]; k++) {
+      const size_t v = g.to[k];
+      if (!ctx.ok[v] || !ctx.canTurn(w, k)) continue;
+      considerRankEdge(v, ctx.across(k), k);
     }
+    if (ctx.hasSyntheticUturn(w)) considerRankEdge(w ^ 1, 1.5, std::numeric_limits<size_t>::max());
     if (best < 0) {
       best = shortestNext;
       bestCost = shortestCost;
     }
     take(static_cast<size_t>(best), bestCost);
+    if (ctx.allowDeadEnds && w != ctx.goal && !alreadyLooping) sweepAttachedDeadEnds(0.5);
   }
   return evaluatePlan(ctx, std::move(ways));
 }
@@ -900,11 +1050,14 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
   open(ctx.goal, false);
   ctx.ok[ctx.goal] = g.len[ctx.goal] > 0 ? 1 : 0;
 
-  // 3.1.8: Identify true cul-de-sac tips & dead-end tree spurs when `allowDeadEnds` is enabled.
-  // A way `w` is a cul-de-sac tip iff it has ZERO allowed non-U-turn continuations and a valid TURN_UTURN reversal.
-  // Peeling outward from cul-de-sac tips marks all edges belonging exclusively to dead-end branches in O(N + M).
+  // 3.1.8 / 3.2.0: Identify true cul-de-sac tips & dead-end tree spurs when `allowDeadEnds` is enabled.
+  // A way `w` is a cul-de-sac tip iff it has ZERO allowed non-U-turn continuations and its reverse way `w^1` is allowed
+  // (covers both stored TURN_UTURN tips AND dead-ends terminating at private driveways / filtered highways!).
+  // Peeling outward from cul-de-sac tips marks all inward dead-end ways (`peeledWay`) and spur edges in O(N + M).
   if (ctx.allowDeadEnds) {
     ctx.isCulDeSacTip.assign(ctx.n, 0);
+    ctx.hasStoredUturn.assign(ctx.n, 0);
+    ctx.peeledWay.assign(ctx.n, 0);
     ctx.deadEndEdge.assign(ctx.edges, 0);
     std::vector<int> nonUturnOut(ctx.n, 0);
     std::vector<size_t> peelQ;
@@ -917,30 +1070,31 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
         const size_t v = g.to[k];
         if (!ctx.ok[v]) continue;
         if (g.turn[k] == TURN_UTURN) {
-          hasUturn = true;
+          if (v == (w ^ 1)) hasUturn = true;
         } else {
           outCnt++;
         }
       }
       nonUturnOut[w] = outCnt;
-      if (outCnt == 0 && hasUturn) {
+      const bool oppOk = ((w ^ 1) < ctx.n && ctx.ok[w ^ 1] != 0 && g.len[w ^ 1] > 0.0f);
+      if (outCnt == 0 && (hasUturn || oppOk)) {
         ctx.isCulDeSacTip[w] = 1;
+        ctx.hasStoredUturn[w] = hasUturn ? 1 : 0;
+        ctx.peeledWay[w] = 1;
         ctx.deadEndEdge[w >> 1] = 1;
         peelQ.push_back(w);
       }
     }
-    // Peel back multi-segment dead-end branches: if every non-U-turn exit of `u` leads only into dead-end ways,
-    // `u >> 1` is also part of the dead-end spur tree!
-    std::vector<uint8_t> peeledWay(ctx.n, 0);
-    for (size_t w : peelQ) peeledWay[w] = 1;
+    // Peel back multi-segment & branching dead-end trees: if every non-U-turn exit of `u` leads only into dead-end ways,
+    // `u` is also part of the dead-end spur tree!
     for (size_t qi = 0; qi < peelQ.size(); ++qi) {
       const size_t w = peelQ[qi];
       for (size_t p = g.firstIn[w]; p < g.firstIn[w + 1]; ++p) {
         const size_t u = g.from[p];
         const size_t k = g.inTurn[p];
-        if (g.turn[k] == TURN_UTURN || peeledWay[u] || !ctx.ok[u]) continue;
+        if (g.turn[k] == TURN_UTURN || ctx.peeledWay[u] || !ctx.ok[u]) continue;
         if (--nonUturnOut[u] == 0) {
-          peeledWay[u] = 1;
+          ctx.peeledWay[u] = 1;
           ctx.deadEndEdge[u >> 1] = 1;
           peelQ.push_back(u);
         }
@@ -967,6 +1121,16 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
       if (nd < ctx.home[v]) {
         ctx.home[v] = nd;
         heap.push(static_cast<uint32_t>(v), nd);
+      }
+    }
+    if (ctx.allowDeadEnds) {
+      const size_t tipW = w ^ 1;
+      if (ctx.hasSyntheticUturn(tipW) && (ctx.ok[tipW] || tipW == ctx.start)) {
+        const double nd = ctx.home[w] + 1.5 + ctx.len(w);
+        if (nd < ctx.home[tipW]) {
+          ctx.home[tipW] = nd;
+          heap.push(static_cast<uint32_t>(tipW), nd);
+        }
       }
     }
   }

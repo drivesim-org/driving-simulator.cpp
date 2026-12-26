@@ -1279,6 +1279,10 @@ Task<void> Game::boot(URLSearchParams q) {
     host.planMultiDay = [this](MultiDayRequest req, std::function<void(double share)> progress) {
       return planMultiDayForMap(std::move(req), std::move(progress));
     };
+    host.togglePlanDeadEnds = [this](const SavedPlan& basePlan, bool includeDeadEnds, const PlannerSettings& settings,
+                                     std::function<void(const PlanProgressInfo&)> progress) {
+      return togglePlanDeadEndsForMap(basePlan, includeDeadEnds, settings, std::move(progress));
+    };
     host.recalculatePlan = [this](const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
                                   const std::vector<double>& actualTrack, std::function<void(double share)> progress) {
       return recalculatePlanForMap(plan, activeDayIndex, fromSpot, actualTrack, std::move(progress));

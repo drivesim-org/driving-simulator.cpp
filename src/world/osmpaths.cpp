@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -369,6 +370,18 @@ OsmAugmentedGraph augmentRouteGraphWithOsmPaths(const RouteGraph& base, const Os
     return id;
   };
 
+  // 3.2.0: Also spatially index base road segments so footpaths joining the middle of long road edges (>18 m from
+  // endpoints) stitch smoothly onto the road network instead of staying unreachable isolated islands!
+  struct BaseSeg {
+    float x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+    size_t nStart = 0;
+    size_t nEnd = 0;
+  };
+  constexpr double kSegCell = 40.0;
+  std::vector<BaseSeg> baseSegs;
+  std::unordered_map<int64_t, std::vector<size_t>> segGrid;
+  baseSegs.reserve(baseWays / 2 + 16);
+
   for (size_t w = 0; w < baseWays; ++w) {
     if (base.len[w] <= 0.0f) continue;
     // Never stitch footpaths onto motorways/expressways or private no-entry roads.
@@ -379,7 +392,63 @@ OsmAugmentedGraph augmentRouteGraphWithOsmPaths(const RouteGraph& base, const Os
     const size_t nEnd = findOrCreateBaseNode(base.x1[w], base.z1[w]);
     baseNodes[nStart].outWays.push_back(static_cast<uint32_t>(w));
     baseNodes[nEnd].inWays.push_back(static_cast<uint32_t>(w));
+    // Index each undirected road edge once (prefer even way, or odd if one-way).
+    if ((w & 1u) == 0 || base.len[w ^ 1u] <= 0.0f) {
+      const size_t sid = baseSegs.size();
+      baseSegs.push_back(BaseSeg{base.x0[w], base.z0[w], base.x1[w], base.z1[w], nStart, nEnd});
+      const double pad = 20.0;
+      const int minCx = static_cast<int>(std::floor((std::min(base.x0[w], base.x1[w]) - pad) / kSegCell));
+      const int maxCx = static_cast<int>(std::floor((std::max(base.x0[w], base.x1[w]) + pad) / kSegCell));
+      const int minCz = static_cast<int>(std::floor((std::min(base.z0[w], base.z1[w]) - pad) / kSegCell));
+      const int maxCz = static_cast<int>(std::floor((std::max(base.z0[w], base.z1[w]) + pad) / kSegCell));
+      // Guard against unusually long edges flooding the hash map
+      if ((maxCx - minCx) <= 24 && (maxCz - minCz) <= 24) {
+        for (int cz = minCz; cz <= maxCz; ++cz) {
+          for (int cx = minCx; cx <= maxCx; ++cx) {
+            segGrid[cellKey(cx, cz)].push_back(sid);
+          }
+        }
+      }
+    }
   }
+
+  struct SegHit {
+    size_t targetBaseNode = 0;
+    float projX = 0;
+    float projZ = 0;
+    double distToSeg = 1e18;
+    double stitchLen = 1e18;
+  };
+  auto nearestBaseSeg = [&](float x, float z, double maxRadiusM) -> std::optional<SegHit> {
+    const int cx = static_cast<int>(std::floor(x / kSegCell));
+    const int cz = static_cast<int>(std::floor(z / kSegCell));
+    auto it = segGrid.find(cellKey(cx, cz));
+    if (it == segGrid.end()) return std::nullopt;
+    double bestD2 = maxRadiusM * maxRadiusM;
+    std::optional<SegHit> best;
+    for (size_t sid : it->second) {
+      const BaseSeg& sg = baseSegs[sid];
+      const double dx = static_cast<double>(sg.x1 - sg.x0);
+      const double dz = static_cast<double>(sg.z1 - sg.z0);
+      const double l2 = dx * dx + dz * dz;
+      if (l2 < 1.0) continue;
+      const double t = std::clamp(((static_cast<double>(x) - sg.x0) * dx + (static_cast<double>(z) - sg.z0) * dz) / l2, 0.0, 1.0);
+      const double px = sg.x0 + t * dx;
+      const double pz = sg.z0 + t * dz;
+      const double rx = static_cast<double>(x) - px;
+      const double rz = static_cast<double>(z) - pz;
+      const double d2 = rx * rx + rz * rz;
+      if (d2 < bestD2) {
+        const size_t bn = (t <= 0.5) ? sg.nStart : sg.nEnd;
+        const double toBn = std::hypot(px - baseNodes[bn].x, pz - baseNodes[bn].z);
+        if (toBn <= 180.0) {
+          bestD2 = d2;
+          best = SegHit{bn, static_cast<float>(px), static_cast<float>(pz), std::sqrt(d2), std::sqrt(d2) + toBn};
+        }
+      }
+    }
+    return best;
+  };
 
   auto nearestBaseNode = [&](float x, float z, double maxRadiusM) -> int {
     const int cx = static_cast<int>(std::floor(x / kRoadCell));
@@ -509,6 +578,31 @@ OsmAugmentedGraph augmentRouteGraphWithOsmPaths(const RouteGraph& base, const Os
       }
       segStart = i;
     }
+  }
+
+  // 3.2.0: Stitch unmatched footpath endpoints / junctions that meet the middle of a base road edge (> 18 m from
+  // endpoints) via a clean road-shoulder connector to the nearer base junction node.
+  const size_t origPathNodes = pathNodes.size();
+  for (size_t ni = 0; ni < origPathNodes; ++ni) {
+    if (pathNodes[ni].snapBaseNode >= 0) continue;
+    if (pathNodes[ni].degree == 0) continue;
+    if (pathNodes[ni].degree == 2) continue;  // Only endpoints (deg 1) and path junctions (deg >= 3)
+    const auto hit = nearestBaseSeg(pathNodes[ni].x, pathNodes[ni].z, 18.0);
+    if (!hit) continue;
+    const BaseNode& bn = baseNodes[hit->targetBaseNode];
+    const int stitchNodeId = static_cast<int>(pathNodes.size());
+    PathNode sn;
+    sn.x = bn.x;
+    sn.z = bn.z;
+    sn.snapBaseNode = static_cast<int>(hit->targetBaseNode);
+    sn.degree = 1;
+    pathNodes.push_back(sn);
+    NewEdge ne;
+    ne.nodeA = static_cast<int>(ni);
+    ne.nodeB = stitchNodeId;
+    ne.len = static_cast<float>(std::max(2.0, hit->stitchLen));
+    ne.poly = {pathNodes[ni].x, pathNodes[ni].z, hit->projX, hit->projZ, bn.x, bn.z};
+    newEdges.push_back(std::move(ne));
   }
   if (newEdges.empty()) return out;
 

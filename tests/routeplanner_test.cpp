@@ -6,12 +6,15 @@
  *
  *   tools/t.sh routeplanner_test
  */
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <memory>
 #include <string>
+#include <tuple>
+#include <unordered_set>
 #include <vector>
 
 #include "game/gpx.h"
@@ -1011,6 +1014,293 @@ int main() {
     }
     check(parkPlan.has_value() && rodeFootpath && parkPlan->days[0].fresh >= 150.0,
           "3.1.8 e-bike multi-day planner routes through stitched bikeable OSM footpath and counts it as fresh unique metres");
+  }
+
+  // 11. 3.2.0: Near-100% road & branching dead-end coverage, synthetic tip U-turns, unloaded agri tracks,
+  //     mid-segment OSM footpath stitching, strictly monotonic progress, and fast incremental dead-end toggle
+  std::printf("  11. 3.2.0 near-100%% coverage, branching dead-ends, fast dead-end toggle & mid-segment footpaths\n");
+  {
+    // 11a: Build a 3x3 town and attach a branching 5-edge dead-end tree (trunk + 2 branches, one with NO stored TURN_UTURN!)
+    TownOptions brOpt;
+    brOpt.cols = 3;
+    brOpt.rows = 3;
+    brOpt.block = 120.0;
+    brOpt.pavement = 2.0;
+    Town brTown = makeTown(brOpt);
+    RouteGraph brG = routeGraphOf(*brTown.lanes, true);
+
+    // Find a junction way ending at corner (240, 0) to attach a branching dead-end tree extending east!
+    std::vector<uint32_t> cornerIn, cornerOut;
+    for (int w = 0; w < brG.n; ++w) {
+      if (brG.len[static_cast<size_t>(w)] <= 0.0f) continue;
+      if (std::hypot(brG.x1[static_cast<size_t>(w)] - 240.0f, brG.z1[static_cast<size_t>(w)] - 0.0f) < 6.0f) {
+        cornerIn.push_back(static_cast<uint32_t>(w));
+      }
+      if (std::hypot(brG.x0[static_cast<size_t>(w)] - 240.0f, brG.z0[static_cast<size_t>(w)] - 0.0f) < 6.0f) {
+        cornerOut.push_back(static_cast<uint32_t>(w));
+      }
+    }
+    // Append 5 dead-end tree edges:
+    //   e0 (trunk):    (240,0) -> (310,0)
+    //   e1 (branch A): (310,0) -> (380,-40)
+    //   e2 (tip A):    (380,-40) -> (450,-40)   [explicit TURN_UTURN]
+    //   e3 (branch B): (310,0) -> (380,+40)
+    //   e4 (tip B):    (380,+40) -> (450,+40)   [NO stored TURN_UTURN -> must be solved via synthetic cul-de-sac tip U-turn!]
+    const int baseWays = brG.n;
+    const int baseEdges = baseWays >> 1;
+    struct SegDef { float x0, z0, x1, z1, len; };
+    const std::array<SegDef, 5> treeSegs = {{
+        {240.f, 0.f, 310.f, 0.f, 70.f},
+        {310.f, 0.f, 380.f, -40.f, 80.6f},
+        {380.f, -40.f, 450.f, -40.f, 70.f},
+        {310.f, 0.f, 380.f, 40.f, 80.6f},
+        {380.f, 40.f, 450.f, 40.f, 70.f},
+    }};
+    const int newWays = baseWays + 10;
+    brG.n = newWays;
+    brG.len.resize(static_cast<size_t>(newWays), 0.f);
+    brG.secs.resize(static_cast<size_t>(newWays), 0.f);
+    brG.kind.resize(static_cast<size_t>(newWays), RG_URBAN);
+    brG.cls.resize(static_cast<size_t>(newWays), RESIDENTIAL);
+    brG.x0.resize(static_cast<size_t>(newWays), 0.f);
+    brG.z0.resize(static_cast<size_t>(newWays), 0.f);
+    brG.x1.resize(static_cast<size_t>(newWays), 0.f);
+    brG.z1.resize(static_cast<size_t>(newWays), 0.f);
+    if (!brG.no.empty()) brG.no.resize(static_cast<size_t>(newWays), 0);
+
+    for (size_t i = 0; i < treeSegs.size(); ++i) {
+      const size_t w0 = static_cast<size_t>(baseWays) + i * 2;
+      const size_t w1 = w0 + 1;
+      brG.len[w0] = brG.len[w1] = treeSegs[i].len;
+      brG.secs[w0] = brG.secs[w1] = treeSegs[i].len / 5.0f;
+      brG.x0[w0] = treeSegs[i].x0;
+      brG.z0[w0] = treeSegs[i].z0;
+      brG.x1[w0] = treeSegs[i].x1;
+      brG.z1[w0] = treeSegs[i].z1;
+      brG.x0[w1] = treeSegs[i].x1;
+      brG.z0[w1] = treeSegs[i].z1;
+      brG.x1[w1] = treeSegs[i].x0;
+      brG.z1[w1] = treeSegs[i].z0;
+    }
+    std::vector<std::vector<std::tuple<uint32_t, uint8_t, float>>> adj(static_cast<size_t>(newWays));
+    for (int w = 0; w < baseWays; ++w) {
+      for (uint32_t k = brG.first[static_cast<size_t>(w)]; k < brG.first[static_cast<size_t>(w + 1)]; ++k) {
+        adj[static_cast<size_t>(w)].emplace_back(brG.to[k], brG.turn[k], brG.across[k]);
+      }
+    }
+    auto addC = [&](int u, int v, uint8_t tk, float ac = 2.0f) {
+      adj[static_cast<size_t>(u)].emplace_back(static_cast<uint32_t>(v), tk, ac);
+    };
+    const int e0f = baseWays + 0, e0b = baseWays + 1;
+    const int e1f = baseWays + 2, e1b = baseWays + 3;
+    const int e2f = baseWays + 4, e2b = baseWays + 5;
+    const int e3f = baseWays + 6, e3b = baseWays + 7;
+    const int e4f = baseWays + 8, e4b = baseWays + 9;
+    for (uint32_t cw : cornerIn) addC(static_cast<int>(cw), e0f, TURN_STRAIGHT);
+    for (uint32_t cw : cornerOut) addC(e0b, static_cast<int>(cw), TURN_STRAIGHT);
+    // Trunk <-> Branch A & Branch B
+    addC(e0f, e1f, TURN_LEFT);
+    addC(e0f, e3f, TURN_RIGHT);
+    addC(e1b, e3f, TURN_LEFT);
+    addC(e1b, e0b, TURN_RIGHT);
+    addC(e3b, e1f, TURN_RIGHT);
+    addC(e3b, e0b, TURN_LEFT);
+    // Branch A <-> Tip A (stored U-turn at tip A)
+    addC(e1f, e2f, TURN_STRAIGHT);
+    addC(e2f, e2b, TURN_UTURN, 1.5f);
+    addC(e2b, e1b, TURN_STRAIGHT);
+    // Branch B <-> Tip B (INTENTIONALLY NO stored TURN_UTURN at e4f -> tests synthetic cul-de-sac tip U-turn!)
+    addC(e3f, e4f, TURN_STRAIGHT);
+    addC(e4b, e3b, TURN_STRAIGHT);
+
+    brG.first.assign(static_cast<size_t>(newWays) + 1, 0);
+    brG.to.clear();
+    brG.turn.clear();
+    brG.across.clear();
+    for (int w = 0; w < newWays; ++w) {
+      brG.first[static_cast<size_t>(w)] = static_cast<uint32_t>(brG.to.size());
+      for (const auto& [tv, tk, ac] : adj[static_cast<size_t>(w)]) {
+        brG.to.push_back(tv);
+        brG.turn.push_back(tk);
+        brG.across.push_back(ac);
+      }
+    }
+    brG.first[static_cast<size_t>(newWays)] = static_cast<uint32_t>(brG.to.size());
+    {
+      const size_t nw = static_cast<size_t>(newWays);
+      std::vector<uint32_t> cnt(nw + 1, 0);
+      for (uint32_t t : brG.to)
+        if (t < nw) cnt[static_cast<size_t>(t) + 1]++;
+      for (size_t w = 0; w < nw; ++w) cnt[w + 1] += cnt[w];
+      brG.firstIn = cnt;
+      brG.from.assign(brG.to.size(), 0);
+      brG.inTurn.assign(brG.to.size(), 0);
+      std::vector<uint32_t> fill(cnt.begin(), cnt.begin() + static_cast<ptrdiff_t>(nw));
+      for (size_t w = 0; w < nw; ++w) {
+        for (uint32_t k = brG.first[w]; k < brG.first[w + 1]; ++k) {
+          const uint32_t t = brG.to[k];
+          if (t >= nw) continue;
+          const uint32_t at = fill[t]++;
+          brG.from[at] = static_cast<uint32_t>(w);
+          brG.inTurn[at] = k;
+        }
+      }
+    }
+
+    MultiDayRequest brReq;
+    brReq.title = "Branching Dead-Ends";
+    brReq.transport = "ebike";
+    brReq.zone.kind = "box";
+    brReq.zone.name = "BranchTown";
+    brReq.zone.minX = -30.0;
+    brReq.zone.maxX = 480.0;
+    brReq.zone.minZ = -80.0;
+    brReq.zone.maxZ = 300.0;
+    brReq.filters = defaultFiltersForTransport("ebike");
+    brReq.filters.includeDeadEnds = true;
+    brReq.bikeSafety.enabled = true;
+    brReq.start.x = 60.0;
+    brReq.start.z = 0.0;
+    brReq.roundTrip = true;
+    brReq.splitMode = "kmPerDay";
+    brReq.splitByKm = true;
+    brReq.targetKmPerDay = 6.0;
+    brReq.strategy = "strict";
+    brReq.budgetPerDayMs = 180.0;
+
+    bool monotonicOk = true;
+    double lastShare = -1.0;
+    int detailedCalls = 0;
+    brReq.detailedProgress = [&](const PlanProgressInfo& info) {
+      detailedCalls++;
+      if (info.share + 1e-9 < lastShare) monotonicOk = false;
+      lastShare = info.share;
+    };
+
+    const std::optional<SavedPlan> brPlanOn = plat::native::wait(planMultiDayZone(brG, nullptr, nullptr, nullptr, brReq));
+    check(brPlanOn.has_value() && !brPlanOn->days.empty(),
+          "3.2.0 planMultiDayZone succeeds on town with branching 5-edge dead-end tree & synthetic tip U-turn");
+    check(monotonicOk && detailedCalls >= 2 && lastShare >= 0.99,
+          "3.2.0 planMultiDayZone emits strictly monotonic PlanProgressInfo up to 100%");
+    if (brPlanOn && !brPlanOn->days.empty()) {
+      std::unordered_set<int> hitEdges;
+      for (const DayPlan& d : brPlanOn->days) {
+        for (int w : d.ways) hitEdges.insert(w >> 1);
+      }
+      int deadHit = 0;
+      for (int i = 0; i < 5; ++i) {
+        if (hitEdges.count(baseEdges + i)) deadHit++;
+      }
+      const double covPct = brPlanOn->totalZoneM > 1.0 ? (100.0 * brPlanOn->coveredZoneM / brPlanOn->totalZoneM) : 0.0;
+      check(deadHit == 5,
+            "3.2.0 branching dead-end tree sweeper covers all 5/5 dead-end edges including synthetic-U-turn tip (got " +
+                std::to_string(deadHit) + "/5)");
+      check(covPct >= 98.0,
+            "3.2.0 planMultiDayZone covers >= 98% of all reachable streets & dead-ends (got " + std::to_string(covPct) + "%)");
+
+      // 11b: Fast incremental dead-end toggle ON -> OFF and OFF -> ON without full replan!
+      PlannerSettings toggleCfg;
+      toggleCfg.transport = "ebike";
+      toggleCfg.splitMode = "kmPerDay";
+      toggleCfg.targetKmPerDay = 6.0;
+      bool toggleMono = true;
+      double tLast = -1.0;
+      const std::optional<SavedPlan> strippedOff = plat::native::wait(togglePlanDeadEndsFast(
+          *brPlanOn, false, brG, nullptr, nullptr, nullptr, toggleCfg, nullptr, nullptr,
+          [&](const PlanProgressInfo& pi) {
+            if (pi.share + 1e-9 < tLast) toggleMono = false;
+            tLast = pi.share;
+          }));
+      check(strippedOff.has_value() && !strippedOff->days.empty() && !strippedOff->filters.includeDeadEnds && toggleMono,
+            "3.2.0 togglePlanDeadEndsFast (ON -> OFF) strips dead-ends cleanly with monotonic progress");
+      if (strippedOff && !strippedOff->days.empty()) {
+        int deadLeft = 0;
+        int uturnsLeft = 0;
+        std::unordered_set<int> coreHitOff;
+        for (const DayPlan& d : strippedOff->days) {
+          uturnsLeft += d.turnaroundCount;
+          for (int w : d.ways) {
+            if ((w >> 1) >= baseEdges) deadLeft++;
+            else coreHitOff.insert(w >> 1);
+          }
+        }
+        check(deadLeft == 0 && uturnsLeft == 0 && static_cast<int>(coreHitOff.size()) >= baseEdges - 1,
+              "3.2.0 fast ON -> OFF strip removes all dead-ends & U-turns while preserving core road coverage");
+
+        const std::optional<SavedPlan> splicedOn = plat::native::wait(togglePlanDeadEndsFast(
+            *strippedOff, true, brG, nullptr, nullptr, nullptr, toggleCfg));
+        int splicedDeadHit = 0;
+        if (splicedOn) {
+          std::unordered_set<int> spEdges;
+          for (const DayPlan& d : splicedOn->days)
+            for (int w : d.ways) spEdges.insert(w >> 1);
+          for (int i = 0; i < 5; ++i)
+            if (spEdges.count(baseEdges + i)) splicedDeadHit++;
+        }
+        check(splicedOn.has_value() && splicedOn->filters.includeDeadEnds && splicedDeadHit == 5,
+              "3.2.0 fast OFF -> ON splice restores all 5/5 branching dead-end edges (got " + std::to_string(splicedDeadHit) + "/5)");
+      }
+    }
+
+    // 11c: Unloaded regional agricultural TRACK (world == nullptr, RG_NO_ENTRY, cls == TRACK) is eligible for bike/ebike/foot, blocked for car
+    RouteGraph agriG = syn.g;
+    const size_t agriW0 = static_cast<size_t>(agriG.n);
+    agriG.n += 2;
+    for (int d = 0; d < 2; ++d) {
+      agriG.len.push_back(180.0f);
+      agriG.secs.push_back(40.0f);
+      agriG.kind.push_back(static_cast<uint8_t>(RG_NO_ENTRY));
+      agriG.cls.push_back(static_cast<uint8_t>(TRACK));
+      agriG.x0.push_back(d == 0 ? 50.0f : 230.0f);
+      agriG.z0.push_back(50.0f);
+      agriG.x1.push_back(d == 0 ? 230.0f : 50.0f);
+      agriG.z1.push_back(50.0f);
+      agriG.first.push_back(agriG.first.back());
+      agriG.firstIn.push_back(agriG.firstIn.back());
+    }
+    if (!agriG.no.empty()) {
+      agriG.no.push_back(0);
+      agriG.no.push_back(0);
+    }
+    (void)agriW0;
+    PlanZone agriZone;
+    agriZone.kind = "box";
+    agriZone.minX = 0.0;
+    agriZone.maxX = 260.0;
+    agriZone.minZ = 20.0;
+    agriZone.maxZ = 80.0;
+    const ZoneRoadStats carAgri = analyzeZoneRoads(agriG, nullptr, nullptr, agriZone, defaultFiltersForTransport("car"), "car");
+    const ZoneRoadStats bikeAgri = analyzeZoneRoads(agriG, nullptr, nullptr, agriZone, defaultFiltersForTransport("ebike"), "ebike");
+    check(bikeAgri.trackM >= 170.0 && carAgri.trackM < 1.0,
+          "3.2.0 unloaded regional agricultural TRACK edges are included for e-bike/bicycle and excluded for car");
+
+    // 11d: Mid-segment OSM footpath stitching (joins midpoint (60,0) of a 120 m street, 60 m away from endpoints!)
+    OsmPathNetwork midNet;
+    midNet.version = 2;
+    midNet.minX = -50.0;
+    midNet.maxX = 650.0;
+    midNet.minZ = -120.0;
+    midNet.maxZ = 650.0;
+    OsmPathWay midFoot;
+    midFoot.osmId = 9901;
+    midFoot.kind = "footway";
+    midFoot.name = "Mittelpfad";
+    midFoot.pts = {60.0f, -2.0f, 60.0f, -82.0f};  // 60 m from both road endpoints (0,0) and (120,0), 2 m from segment!
+    midFoot.minX = 58.0f;
+    midFoot.maxX = 62.0f;
+    midFoot.minZ = -82.0f;
+    midFoot.maxZ = 0.0f;
+    midNet.ways.push_back(midFoot);
+
+    const OsmAugmentedGraph midAug = augmentRouteGraphWithOsmPaths(syn.g, midNet);
+    bool midStitchedToRoad = false;
+    for (int w = midAug.baseEdgeCount * 2; w < midAug.graph.n; ++w) {
+      for (uint32_t k = midAug.graph.first[static_cast<size_t>(w)]; k < midAug.graph.first[static_cast<size_t>(w + 1)]; ++k) {
+        if (static_cast<int>(midAug.graph.to[k]) < midAug.baseEdgeCount * 2) midStitchedToRoad = true;
+      }
+    }
+    check(midAug.graph.n > syn.g.n && midStitchedToRoad,
+          "3.2.0 augmentRouteGraphWithOsmPaths stitches mid-block footpaths (>18 m from endpoints) cleanly onto base roads");
   }
 
   if (failures) {

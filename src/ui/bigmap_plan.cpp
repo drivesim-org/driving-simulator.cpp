@@ -2243,18 +2243,314 @@ void BigMap::openBatchRoutesBar() {
   closeTrackPreview(false);
   if (spotBar) spotBar.hidden(true);
   renderBatchRoutesBar();
+  updateBatchReopenUi();
 }
 
 void BigMap::closeBatchRoutesBar(bool clearPreview) {
   batchRoutesBarOpen = false;
+  batchAlreadyPulseActive = false;
   closeRoutePickPopup();
-  if (batchRoutesBar) batchRoutesBar.hidden(true);
+  if (batchRoutesBar) {
+    batchRoutesBar.removeClass("bm-batch-already-pulse");
+    batchRoutesBar.hidden(true);
+  }
   if (clearPreview) {
+    // 3.2.0: Hide active overlay lines on map while keeping `lastGeneratedBatch` & dead-end caches intact
+    // so the user can return to the City 50 km window in 1 tap without regenerating!
+    if (previewPlan && !previewPlan->days.empty() && !lastGeneratedBatch) {
+      lastGeneratedBatch = *previewPlan;
+    }
     previewPlan.reset();
     previewDayIndex = -1;
     batchSoloMode = false;
     batchListExpanded = false;
     lastRouteBadges.clear();
+  }
+  updateBatchReopenUi();
+}
+
+std::string BigMap::buildBatchBaseSignature(bool forceCity50) const {
+  auto q10 = [](double v) -> long long { return static_cast<long long>(std::llround(v / 10.0)); };
+  auto q15 = [](double v) -> long long { return static_cast<long long>(std::llround(v / 15.0)); };
+  std::string sig;
+  sig.reserve(192);
+  sig += zoneSpec.kind + "|" + zoneSpec.name + "|";
+  if (zoneSpec.kind == "circle") {
+    sig += std::to_string(q10(zoneSpec.cx)) + "," + std::to_string(q10(zoneSpec.cz)) + "," + std::to_string(q10(zoneSpec.radiusM));
+  } else {
+    sig += std::to_string(q10(zoneSpec.minX)) + "," + std::to_string(q10(zoneSpec.minZ)) + "," +
+           std::to_string(q10(zoneSpec.maxX)) + "," + std::to_string(q10(zoneSpec.maxZ));
+    if (zoneSpec.kind == "polygon") {
+      size_t vcnt = 0;
+      long long h = 0;
+      for (const ZonePolygon& p : zoneSpec.polygons) {
+        vcnt += p.outer.size();
+        for (size_t i = 0; i < p.outer.size(); i += 8) {
+          h = h * 131 + q10(p.outer[i]);
+        }
+      }
+      sig += ",P" + std::to_string(zoneSpec.polygons.size()) + ":" + std::to_string(vcnt) + ":" + std::to_string(h);
+    }
+  }
+  double sx = 0.0, sz = 0.0;
+  if (zoneStartSpot) {
+    sx = zoneStartSpot->x;
+    sz = zoneStartSpot->z;
+  } else if (host.car) {
+    const BigMapHost::Car c = host.car();
+    sx = c.x;
+    sz = c.z;
+  }
+  sig += "|S" + std::to_string(q15(sx)) + "," + std::to_string(q15(sz));
+  sig += "|T" + plannerCfg.transport;
+  if (forceCity50) {
+    sig += "|MkmPerDay:50|RT1|EX1";
+  } else {
+    const std::string sm = !plannerCfg.splitMode.empty() ? plannerCfg.splitMode : (plannerCfg.splitByKm ? "kmPerDay" : "days");
+    sig += "|M" + sm + ":";
+    if (sm == "kmPerDay") sig += std::to_string(static_cast<int>(std::llround(plannerCfg.targetKmPerDay)));
+    else if (sm == "hoursPerDay") sig += std::to_string(static_cast<int>(std::llround(plannerCfg.targetHoursPerDay * 100.0)));
+    else if (sm == "totalHours") sig += std::to_string(static_cast<int>(std::llround(plannerCfg.totalTargetHours * 100.0)));
+    else sig += std::to_string(plannerCfg.defaultDays);
+    sig += std::string("|RT") + (plannerCfg.roundTrip ? "1" : "0");
+    sig += std::string("|EX") + (plannerCfg.filters.excludeAlreadyDriven ? "1" : "0");
+  }
+  // Encode all road filters EXCEPT includeDeadEnds so ON and OFF share the same base signature!
+  const ZoneFilters& f = plannerCfg.filters;
+  const int fBits = (f.includeMotorway ? 1 : 0) | (f.includeExpress ? 2 : 0) | (f.includeMain ? 4 : 0) |
+                    (f.includeResidential ? 8 : 0) | (f.includeCycleways ? 16 : 0) | (f.includeFootpaths ? 32 : 0) |
+                    (f.includeService ? 64 : 0) | (f.includeTracks ? 128 : 0);
+  sig += "|F" + std::to_string(fBits);
+  sig += "|BS" + std::string(plannerCfg.bikeSafety.enabled ? "1" : "0") +
+         ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.avoidMultiLaneCrossings))) +
+         ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.preferCycleInfra)));
+  sig += "|RP" + plannerCfg.rideProfile + "|HM" + plannerCfg.hillMode;
+  sig += "|AV" + std::to_string(plannerCfg.avoidAreas.size()) + ":" + std::to_string(plannerCfg.avoidRoads.size());
+  return sig;
+}
+
+void BigMap::storeBatchInCache(const SavedPlan& plan, const std::string& baseSig, bool includeDeadEnds) {
+  SavedPlan copy = plan;
+  copy.filters.includeDeadEnds = includeDeadEnds;
+  lastGeneratedBatch = copy;
+  if (!baseSig.empty()) {
+    if (baseSig != activeBatchBaseSig) {
+      activeBatchBaseSig = baseSig;
+      cachedBatchDeadOn.reset();
+      cachedBatchDeadOff.reset();
+    }
+    if (includeDeadEnds) cachedBatchDeadOn = copy;
+    else cachedBatchDeadOff = copy;
+  }
+  updateBatchReopenUi();
+}
+
+void BigMap::triggerBatchAlreadyAnimation(const SavedPlan& plan) {
+  const std::string lang = host.lang();
+  double totM = 0.0;
+  for (const DayPlan& d : plan.days) totM += d.metres;
+  batchAlreadyPulseActive = true;
+  batchAlreadyNotice = t("batch.alreadyGenerated", {
+      {"days", static_cast<double>(plan.days.size())},
+      {"km", fmtKm(totM, lang)},
+  });
+  const int tok = ++batchPulseToken;
+  const std::shared_ptr<bool> guard = alive;
+  if (city50TopBtn) {
+    city50TopBtn.removeClass("bm-batch-already-pulse");
+    city50TopBtn.addClass("bm-batch-already-pulse");
+  }
+  renderBatchRoutesBar();
+  showNavToast(batchAlreadyNotice, 2400.0);
+  plat::setTimeout(
+      [this, guard, tok]() {
+        if (!*guard || tok != batchPulseToken) return;
+        batchAlreadyPulseActive = false;
+        if (batchRoutesBar) batchRoutesBar.removeClass("bm-batch-already-pulse");
+        if (city50TopBtn) city50TopBtn.removeClass("bm-batch-already-pulse");
+        if (batchRoutesBarOpen && !multiDayPlanning) renderBatchRoutesBar();
+      },
+      2400.0);
+}
+
+void BigMap::reopenLastBatchRoutes(bool animateAlready) {
+  const std::optional<SavedPlan>* chosenPlan = nullptr;
+  if (previewPlan && !previewPlan->days.empty()) {
+    chosenPlan = &previewPlan;
+  } else {
+    const std::optional<SavedPlan>& slot = plannerCfg.filters.includeDeadEnds ? cachedBatchDeadOn : cachedBatchDeadOff;
+    if (slot && !slot->days.empty()) chosenPlan = &slot;
+    else if (lastGeneratedBatch && !lastGeneratedBatch->days.empty()) chosenPlan = &lastGeneratedBatch;
+  }
+  if (!chosenPlan || !(*chosenPlan)) return;
+
+  previewPlan = **chosenPlan;
+  lastGeneratedBatch = *previewPlan;
+  previewDayIndex = -1;
+  std::vector<float> allPts;
+  for (const DayPlan& d : previewPlan->days) {
+    for (double v : d.line) allPts.push_back(static_cast<float>(v));
+  }
+  if (allPts.size() >= 4) showAll(allPts);
+  openBatchRoutesBar();
+  if (animateAlready) triggerBatchAlreadyAnimation(*previewPlan);
+  redraw();
+}
+
+void BigMap::updateBatchReopenUi() {
+  const SavedPlan* batch = (previewPlan && !previewPlan->days.empty())
+                               ? &*previewPlan
+                               : ((lastGeneratedBatch && !lastGeneratedBatch->days.empty()) ? &*lastGeneratedBatch : nullptr);
+  const int nDays = batch ? static_cast<int>(batch->days.size()) : 0;
+  const std::string title = batch ? batch->title : "";
+  const bool planVisible = planBox && !planBox.hidden();
+  const bool showPill = (nDays > 0) && !batchRoutesBarOpen && !multiDayPlanning && !navMapView && !exportMode &&
+                        !routePreviewOpen && !planVisible;
+  const std::string key = std::to_string(nDays) + "|" + title + "|" + (showPill ? "1" : "0") + "|" + host.lang();
+  if (key == lastBatchReopenUiKey) return;
+  lastBatchReopenUiKey = key;
+
+  if (city50TopBtn) {
+    if (nDays > 0) {
+      city50TopBtn.addClass("has-batch");
+      city50TopBtn.textContent("🏙 " + t("zone.city50Btn") + " (" + std::to_string(nDays) + ")");
+    } else {
+      city50TopBtn.removeClass("has-batch");
+      city50TopBtn.textContent("🏙 " + t("zone.city50Btn"));
+    }
+  }
+  if (batchReopenPill) {
+    if (showPill) {
+      batchReopenPill.hidden(false);
+      std::string shortTitle = title.empty() ? t("zone.city50Btn") : title;
+      if (shortTitle.size() > 26) shortTitle = shortTitle.substr(0, 25) + "…";
+      batchReopenPill.textContent("🗺 " + shortTitle + " · " + t("batch.reopenBtn", {{"n", static_cast<double>(nDays)}}) + " ↗");
+    } else {
+      batchReopenPill.hidden(true);
+    }
+  }
+}
+
+std::string BigMap::formatPlanStageText(const PlanProgressInfo& info) const {
+  if (info.stage == "net") return t("planStage.net");
+  if (info.stage == "boundary") return t("planStage.boundary");
+  if (info.stage == "osm") return t("planStage.osm");
+  if (info.stage == "mopup") {
+    return t("planStage.mopup", {{"cur", static_cast<double>(std::max(1, info.currentRoute))}});
+  }
+  if (info.stage == "deadends") {
+    if (info.estimatedRoutes > 0) {
+      return t("planStage.deadends", {
+          {"cur", static_cast<double>(std::max(1, info.currentRoute))},
+          {"est", static_cast<double>(std::max(1, info.estimatedRoutes))},
+      });
+    }
+    return t("batch.deadEndsUpdating");
+  }
+  if (info.currentRoute > 0) {
+    return t("planStage.routing", {
+        {"cur", static_cast<double>(info.currentRoute)},
+        {"est", static_cast<double>(std::max(info.currentRoute, info.estimatedRoutes))},
+    });
+  }
+  return t("tourPlanning", {{"p", static_cast<double>(multiDayProgressPct)}});
+}
+
+std::string BigMap::formatPlanDetailText(const PlanProgressInfo& info) const {
+  const std::string lang = host.lang();
+  std::string out;
+  if (info.totalM > 10.0) {
+    const int covPct = static_cast<int>(std::clamp(std::round(100.0 * info.coveredM / info.totalM), 0.0, 100.0));
+    out = fmtKm(info.coveredM, lang) + " / " + fmtKm(info.totalM, lang) + " (" + std::to_string(covPct) + "%)";
+  } else if (!planStatusMsg.empty()) {
+    out = planStatusMsg;
+  }
+  if (multiDayStartMs > 0.0) {
+    const double sec = std::max(0.0, (plat::nowMs() - multiDayStartMs) * 0.001);
+    if (sec >= 0.3) {
+      if (!out.empty()) out += " · ";
+      out += toFixed(sec, 1) + " s";
+    }
+  }
+  return out;
+}
+
+void BigMap::updatePlanningProgress(int jobId, const PlanProgressInfo& info) {
+  if (jobId != multiDayJobId || !multiDayPlanning) return;
+  const int rawPct = static_cast<int>(jsRound(std::clamp(info.share, 0.0, 1.0) * 100.0));
+  // Strict monotonic high-water mark so the progress bar NEVER jumps backwards!
+  const int clampedPct = std::max(multiDayProgressPct, std::clamp(rawPct, 0, 100));
+  multiDayProgressPct = clampedPct;
+  multiDayProgressInfo = info;
+  multiDayProgressInfo.share = static_cast<double>(clampedPct) * 0.01;
+
+  const std::string pctStr = std::to_string(clampedPct) + "%";
+  const std::string widthStr = std::to_string(std::clamp(clampedPct, 2, 100)) + "%";
+  const std::string stageStr = formatPlanStageText(multiDayProgressInfo);
+  const std::string detailStr = formatPlanDetailText(multiDayProgressInfo);
+  planStatusMsg = stageStr + (detailStr.empty() ? "" : " · " + detailStr);
+
+  if (batchProgFillEl) batchProgFillEl.style("width", widthStr);
+  if (batchProgPctEl) batchProgPctEl.textContent(pctStr);
+  if (batchProgStageEl) batchProgStageEl.textContent(stageStr);
+  if (batchProgDetailEl) batchProgDetailEl.textContent(detailStr);
+
+  if (zoneProgFillEl) zoneProgFillEl.style("width", widthStr);
+  if (zoneProgPctEl) zoneProgPctEl.textContent(pctStr);
+  if (zoneProgStageEl) zoneProgStageEl.textContent(stageStr);
+  if (zoneProgDetailEl) zoneProgDetailEl.textContent(detailStr);
+}
+
+Task<void> BigMap::runFastDeadEndToggle(bool wantDeadEnds) {
+  if (multiDayPlanning || !host.togglePlanDeadEnds) co_return;
+  const SavedPlan* base = (previewPlan && !previewPlan->days.empty())
+                              ? &*previewPlan
+                              : ((lastGeneratedBatch && !lastGeneratedBatch->days.empty()) ? &*lastGeneratedBatch : nullptr);
+  if (!base) co_return;
+  const SavedPlan baseCopy = *base;
+  const std::string baseSig = !activeBatchBaseSig.empty() ? activeBatchBaseSig : buildBatchBaseSignature(false);
+  const std::shared_ptr<bool> guard = alive;
+
+  multiDayPlanning = true;
+  const int jobId = ++multiDayJobId;
+  multiDayStartMs = plat::nowMs();
+  multiDayProgressPct = 4;
+  multiDayProgressInfo = PlanProgressInfo{};
+  multiDayProgressInfo.stage = "deadends";
+  multiDayProgressInfo.share = 0.04;
+  multiDayProgressInfo.totalM = baseCopy.totalZoneM;
+  batchRoutesBarOpen = true;
+  renderBatchRoutesBar();
+  redraw();
+
+  std::optional<SavedPlan> updated;
+  try {
+    updated = co_await host.togglePlanDeadEnds(
+        baseCopy, wantDeadEnds, plannerCfg,
+        [this, guard, jobId](const PlanProgressInfo& info) {
+          if (!*guard) return;
+          updatePlanningProgress(jobId, info);
+        });
+  } catch (...) {
+    updated.reset();
+  }
+  if (!*guard) co_return;
+  multiDayPlanning = false;
+  multiDayProgressPct = 100;
+  if (updated && !updated->days.empty()) {
+    updated->filters.includeDeadEnds = wantDeadEnds;
+    previewPlan = *updated;
+    previewDayIndex = -1;
+    storeBatchInCache(*updated, baseSig, wantDeadEnds);
+    planStatusMsg = t("zone.planReady", {{"days", static_cast<double>(updated->days.size())}});
+    openBatchRoutesBar();
+    redraw();
+  } else if (host.planMultiDay && zoneSpec.valid()) {
+    // Graceful fallback if cached graph wasn't ready yet
+    co_await runZoneMultiDayPlan(dom::El{}, dom::El{}, true, false);
+  } else {
+    renderBatchRoutesBar();
+    redraw();
   }
 }
 
@@ -2262,15 +2558,21 @@ void BigMap::renderBatchRoutesBar() {
   if (!batchRoutesBar) return;
   if (!batchRoutesBarOpen || (!multiDayPlanning && (!previewPlan || previewPlan->days.empty()))) {
     batchRoutesBar.hidden(true);
+    batchProgFillEl = El();
+    batchProgPctEl = El();
+    batchProgStageEl = El();
+    batchProgDetailEl = El();
     return;
   }
   batchRoutesBar.replaceChildren();
   batchRoutesBar.hidden(false);
   if (batchListExpanded) batchRoutesBar.addClass("bm-batch-list-open");
   else batchRoutesBar.removeClass("bm-batch-list-open");
+  if (batchAlreadyPulseActive && !multiDayPlanning) batchRoutesBar.addClass("bm-batch-already-pulse");
+  else batchRoutesBar.removeClass("bm-batch-already-pulse");
   const std::string lang = host.lang();
 
-  // Live progress mode while City 50 km is computing routes directly over the visible map!
+  // Live informative monotonic progress mode while City 50 km or fast dead-end update is running!
   if (multiDayPlanning) {
     El head = el("div", "bm-batch-head");
     const std::string title = !zoneTitleInput.empty() ? zoneTitleInput
@@ -2283,14 +2585,25 @@ void BigMap::renderBatchRoutesBar() {
       redraw();
     });
     head.append(cancelX);
+
+    El pCard = el("div", "bm-progress-card");
+    El pHead = el("div", "bm-progress-head");
+    batchProgStageEl = el("span", "bm-progress-stage", formatPlanStageText(multiDayProgressInfo));
+    batchProgPctEl = el("b", "bm-progress-pct", std::to_string(std::clamp(multiDayProgressPct, 0, 100)) + "%");
+    pHead.append(batchProgStageEl, batchProgPctEl);
     El bar = el("div", "bm-progress");
-    El fill = el("i");
-    fill.style("width", std::to_string(std::clamp(multiDayProgressPct, 4, 100)) + "%");
-    bar.append(fill);
-    El sub = el("small", "", !planStatusMsg.empty() ? planStatusMsg : t("tourPlanning", {{"p", static_cast<double>(multiDayProgressPct)}}));
-    batchRoutesBar.append(head, bar, sub);
+    batchProgFillEl = el("i");
+    batchProgFillEl.style("width", std::to_string(std::clamp(multiDayProgressPct, 2, 100)) + "%");
+    bar.append(batchProgFillEl);
+    batchProgDetailEl = el("small", "bm-progress-detail", formatPlanDetailText(multiDayProgressInfo));
+    pCard.append(pHead, bar, batchProgDetailEl);
+    batchRoutesBar.append(head, pCard);
     return;
   }
+  batchProgFillEl = El();
+  batchProgPctEl = El();
+  batchProgStageEl = El();
+  batchProgDetailEl = El();
 
   const SavedPlan& plan = *previewPlan;
   const int nDays = static_cast<int>(plan.days.size());
@@ -2347,9 +2660,28 @@ void BigMap::renderBatchRoutesBar() {
         el("span", "bm-deadend-txt", t("zone.deadEndsShort")),
         el("b", "bm-deadend-state", t(deadOn ? "zone.deadEndsOn" : "zone.deadEndsOff")));
     deadBtn.onclick([this] {
-      setIncludeDeadEnds(!plannerCfg.filters.includeDeadEnds);
+      const bool wantDead = !plannerCfg.filters.includeDeadEnds;
+      setIncludeDeadEnds(wantDead);
+      // 3.2.0: 0 ms paired-cache hit first!
+      const std::string curBase = buildBatchBaseSignature(false);
+      const std::optional<SavedPlan>& slot = wantDead ? cachedBatchDeadOn : cachedBatchDeadOff;
+      if (slot && !slot->days.empty() && !activeBatchBaseSig.empty() &&
+          (curBase == activeBatchBaseSig || (previewPlan && previewPlan->zone.has_value()))) {
+        previewPlan = *slot;
+        lastGeneratedBatch = *slot;
+        previewDayIndex = -1;
+        renderBatchRoutesBar();
+        showNavToast(t("batch.deadEndsInstant"), 1800.0);
+        redraw();
+        return;
+      }
+      // Fast incremental strip/splice directly on the active RouteGraph (avoids full regeneration!)
+      if (host.togglePlanDeadEnds && previewPlan && !previewPlan->days.empty()) {
+        runFastDeadEndToggle(wantDead).detach();
+        return;
+      }
       if (host.planMultiDay && zoneSpec.valid()) {
-        runZoneMultiDayPlan(dom::El{}, dom::El{}, true).detach();
+        runZoneMultiDayPlan(dom::El{}, dom::El{}, true, false).detach();
       } else {
         renderBatchRoutesBar();
         redraw();
@@ -2395,6 +2727,10 @@ void BigMap::renderBatchRoutesBar() {
   headBtns.append(allBtn, editBtn, closeBtn);
   head.append(headBtns);
   batchRoutesBar.append(head);
+
+  if (batchAlreadyPulseActive && !batchAlreadyNotice.empty()) {
+    batchRoutesBar.append(el("div", "bm-batch-already-banner", "✓ " + batchAlreadyNotice));
+  }
 
   // Selected route crisp summary strip when one route is focused
   if (previewDayIndex >= 0 && previewDayIndex < nDays) {
@@ -2562,6 +2898,39 @@ Task<void> BigMap::runCity50kmAutoPlan() {
   const bool reuseCity =
       zoneSpec.kind == "polygon" && zoneSpec.valid() && !zoneSpec.name.empty() && zoneContains(zoneSpec, refX, refZ);
 
+  // 3.2.0: Idempotency check BEFORE regenerating! If the exact same City 50 km batch is already generated/cached,
+  // immediately reveal the floating batch window + play the "already generated" pulse animation instead of replanning!
+  auto tryReuseExistingCity50 = [&]() -> int {
+    // Returns: 0 = no cache match, 1 = exact hit restored, 2 = opposite dead-end slot hit (use fast toggle!)
+    if (!zoneSpec.valid()) return 0;
+    const std::string candBase = buildBatchBaseSignature(true);
+    if (candBase.empty() || candBase != activeBatchBaseSig) return 0;
+    const std::optional<SavedPlan>& slot = plannerCfg.filters.includeDeadEnds ? cachedBatchDeadOn : cachedBatchDeadOff;
+    if (slot && !slot->days.empty()) {
+      multiDayPlanning = false;
+      previewPlan = *slot;
+      lastGeneratedBatch = *slot;
+      reopenLastBatchRoutes(/*animateAlready=*/true);
+      return 1;
+    }
+    const std::optional<SavedPlan>& oppSlot = plannerCfg.filters.includeDeadEnds ? cachedBatchDeadOff : cachedBatchDeadOn;
+    if (host.togglePlanDeadEnds && oppSlot && !oppSlot->days.empty()) {
+      multiDayPlanning = false;
+      previewPlan = *oppSlot;
+      lastGeneratedBatch = *oppSlot;
+      return 2;
+    }
+    return 0;
+  };
+  {
+    const int hit = tryReuseExistingCity50();
+    if (hit == 1) co_return;
+    if (hit == 2) {
+      co_await runFastDeadEndToggle(plannerCfg.filters.includeDeadEnds);
+      co_return;
+    }
+  }
+
   std::string cityName = zoneSpec.name;
   std::optional<PlaceJson> bestPlace;
   if (!reuseCity) {
@@ -2588,7 +2957,15 @@ Task<void> BigMap::runCity50kmAutoPlan() {
 
   zoneTitleInput = cityName + " (50 km)";
   planStatusMsg = t("zone.city50Ready", {{"city", cityName}});
-  multiDayProgressPct = 5;
+
+  // Start ONE unified monotonic planning job spanning boundary resolution + routing (zero resets!)
+  multiDayPlanning = true;
+  const int jobId = ++multiDayJobId;
+  multiDayStartMs = plat::nowMs();
+  multiDayProgressPct = reuseCity ? 4 : 2;
+  multiDayProgressInfo = PlanProgressInfo{};
+  multiDayProgressInfo.stage = reuseCity ? "routing" : "boundary";
+  multiDayProgressInfo.share = static_cast<double>(multiDayProgressPct) * 0.01;
   batchRoutesBarOpen = true;
   renderBatchRoutesBar();
   redraw();
@@ -2596,6 +2973,10 @@ Task<void> BigMap::runCity50kmAutoPlan() {
   if (!reuseCity) {
     co_await fetchCityBoundary(cityName, bestPlace);
     if (!*guard) co_return;
+    PlanProgressInfo bDone;
+    bDone.stage = "boundary";
+    bDone.share = 0.08;
+    updatePlanningProgress(jobId, bDone);
   }
 
   // Guard against distant homonym polygons from online lookup or empty polygons outside the loaded road network:
@@ -2659,18 +3040,30 @@ Task<void> BigMap::runCity50kmAutoPlan() {
   }
 
   if (zoneSpec.valid()) {
+    // Re-check idempotency after boundary resolution in case the resolved city polygon matches the cached batch!
+    const int hitAfter = tryReuseExistingCity50();
+    if (hitAfter == 1) co_return;
+    if (hitAfter == 2) {
+      co_await runFastDeadEndToggle(plannerCfg.filters.includeDeadEnds);
+      co_return;
+    }
     fitZoneOnMap();
     if (!zoneSpec.name.empty()) cityName = zoneSpec.name;
     // Immediately split the whole city into ~50 km unique round-trip loops and display ALL colorful routes on the live map!
     if (host.planMultiDay) {
       zoneTitleInput = cityName + " (50 km)";
-      co_await runZoneMultiDayPlan(dom::El{}, dom::El{}, /*openMapBatchBar=*/true);
+      co_await runZoneMultiDayPlan(dom::El{}, dom::El{}, /*openMapBatchBar=*/true, /*continuingJob=*/true);
       if (!*guard) co_return;
     } else {
+      multiDayPlanning = false;
       planStatusMsg = t("zone.city50Ready", {{"city", cityName}});
       renderBatchRoutesBar();
       redraw();
     }
+  } else {
+    multiDayPlanning = false;
+    closeBatchRoutesBar(false);
+    redraw();
   }
 }
 
@@ -4235,13 +4628,24 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
 
   El statusBox = el("div", "bm-tour-status");
   if (multiDayPlanning) {
+    El pCard = el("div", "bm-progress-card");
+    El pHead = el("div", "bm-progress-head");
+    zoneProgStageEl = el("span", "bm-progress-stage", formatPlanStageText(multiDayProgressInfo));
+    zoneProgPctEl = el("b", "bm-progress-pct", std::to_string(std::clamp(multiDayProgressPct, 0, 100)) + "%");
+    pHead.append(zoneProgStageEl, zoneProgPctEl);
     El bar = el("div", "bm-progress");
-    El fill = el("i");
-    fill.style("width", std::to_string(std::clamp(multiDayProgressPct, 0, 100)) + "%");
-    bar.append(fill);
-    statusBox.append(bar, el("small", "", t("tourPlanning", {{"p", static_cast<double>(std::clamp(multiDayProgressPct, 0, 100))}})));
-  } else if (!planStatusMsg.empty()) {
-    statusBox.append(el("small", "bm-result", planStatusMsg));
+    zoneProgFillEl = el("i");
+    zoneProgFillEl.style("width", std::to_string(std::clamp(multiDayProgressPct, 2, 100)) + "%");
+    bar.append(zoneProgFillEl);
+    zoneProgDetailEl = el("small", "bm-progress-detail", formatPlanDetailText(multiDayProgressInfo));
+    pCard.append(pHead, bar, zoneProgDetailEl);
+    statusBox.append(pCard);
+  } else {
+    zoneProgFillEl = El();
+    zoneProgPctEl = El();
+    zoneProgStageEl = El();
+    zoneProgDetailEl = El();
+    if (!planStatusMsg.empty()) statusBox.append(el("small", "bm-result", planStatusMsg));
   }
   secSplit.append(statusBox);
 
@@ -4257,6 +4661,18 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   colB.append(secStats, secSplit);
   cols.append(colA, colB);
   body.append(cols);
+
+  // 3.2.0: Even if the floating batch bar was closed earlier, offer a 1-tap button to reopen the last generated batch!
+  if ((!previewPlan || previewPlan->days.empty()) && lastGeneratedBatch && !lastGeneratedBatch->days.empty()) {
+    El secReopen = el("div", "bm-sec");
+    El reopenBtn = el("button", "btn bm-zone-reopen-batch-btn",
+                      "🗺 " + lastGeneratedBatch->title + " · " +
+                          t("batch.reopenBtn", {{"n", static_cast<double>(lastGeneratedBatch->days.size())}}));
+    reopenBtn.type("button");
+    reopenBtn.onclick([this] { reopenLastBatchRoutes(false); });
+    secReopen.append(reopenBtn);
+    body.append(secReopen);
+  }
 
   // Generated zone preview cards (both single-day and multi-day zone campaigns)
   if (previewPlan && (previewPlan->kind == "multiday" || previewPlan->zone.has_value()) && !previewPlan->days.empty()) {
@@ -4400,26 +4816,75 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   go.append(genBtn);
 }
 
-Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool openMapBatchBar) {
-  if (multiDayPlanning || !host.planMultiDay) co_return;
+Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool openMapBatchBar, bool continuingJob) {
+  if ((multiDayPlanning && !continuingJob) || !host.planMultiDay) co_return;
   ensureZoneInit();
   const std::shared_ptr<bool> guard = alive;
-  multiDayPlanning = true;
-  multiDayProgressPct = 0;
+  const std::string reqBaseSig = buildBatchBaseSignature(false);
+  const bool reqDeadEnds = plannerCfg.filters.includeDeadEnds;
+
+  // 3.2.0: If an identical campaign is already cached for these exact zone/settings, restore immediately without replanning!
+  if (!continuingJob && !reqBaseSig.empty() && reqBaseSig == activeBatchBaseSig) {
+    const std::optional<SavedPlan>& slot = reqDeadEnds ? cachedBatchDeadOn : cachedBatchDeadOff;
+    if (slot && !slot->days.empty()) {
+      previewPlan = *slot;
+      lastGeneratedBatch = *slot;
+      if (openMapBatchBar) {
+        reopenLastBatchRoutes(/*animateAlready=*/true);
+      } else {
+        previewDayIndex = -1;
+        fillPlan();
+        showNavToast(t("batch.alreadyGenerated", {
+            {"days", static_cast<double>(slot->days.size())},
+            {"km", fmtKm(slot->coveredZoneM > 1.0 ? slot->coveredZoneM : slot->days.front().metres, host.lang())},
+        }));
+        redraw();
+      }
+      co_return;
+    }
+    const std::optional<SavedPlan>& oppSlot = reqDeadEnds ? cachedBatchDeadOff : cachedBatchDeadOn;
+    if (host.togglePlanDeadEnds && oppSlot && !oppSlot->days.empty()) {
+      previewPlan = *oppSlot;
+      lastGeneratedBatch = *oppSlot;
+      co_await runFastDeadEndToggle(reqDeadEnds);
+      if (!openMapBatchBar) {
+        closeBatchRoutesBar(false);
+        fillPlan();
+        redraw();
+      }
+      co_return;
+    }
+  }
+
+  int jobId = multiDayJobId;
+  if (!continuingJob) {
+    multiDayPlanning = true;
+    jobId = ++multiDayJobId;
+    multiDayStartMs = plat::nowMs();
+    multiDayProgressPct = 2;
+    multiDayProgressInfo = PlanProgressInfo{};
+    multiDayProgressInfo.stage = "routing";
+    multiDayProgressInfo.share = 0.02;
+  }
   if (openMapBatchBar) {
     batchRoutesBarOpen = true;
     renderBatchRoutesBar();
   }
   if (runBtn) runBtn.disabled(true);
-  El fill;
-  El label;
   if (statusBox) {
     statusBox.replaceChildren();
+    El pCard = el("div", "bm-progress-card");
+    El pHead = el("div", "bm-progress-head");
+    zoneProgStageEl = el("span", "bm-progress-stage", formatPlanStageText(multiDayProgressInfo));
+    zoneProgPctEl = el("b", "bm-progress-pct", std::to_string(std::clamp(multiDayProgressPct, 0, 100)) + "%");
+    pHead.append(zoneProgStageEl, zoneProgPctEl);
     El bar = el("div", "bm-progress");
-    fill = el("i");
-    label = el("small", "", t("tourPlanning", {{"p", 0}}));
-    bar.append(fill);
-    statusBox.append(bar, label);
+    zoneProgFillEl = el("i");
+    zoneProgFillEl.style("width", std::to_string(std::clamp(multiDayProgressPct, 2, 100)) + "%");
+    bar.append(zoneProgFillEl);
+    zoneProgDetailEl = el("small", "bm-progress-detail", formatPlanDetailText(multiDayProgressInfo));
+    pCard.append(pHead, bar, zoneProgDetailEl);
+    statusBox.append(pCard);
   } else if (!openMapBatchBar) {
     fillPlan();
   }
@@ -4457,22 +4922,24 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool o
   req.avoidRoads = plannerCfg.avoidRoads;
   req.strategy = "strict";
 
+  // Map downstream [0..1] progress seamlessly above any prior boundary-fetch progress!
+  const double startFloor = continuingJob ? std::clamp(static_cast<double>(multiDayProgressPct) * 0.01, 0.0, 0.15) : 0.0;
+  req.detailedProgress = [this, guard, jobId, startFloor](const PlanProgressInfo& raw) {
+    if (!*guard) return;
+    PlanProgressInfo mapped = raw;
+    mapped.share = startFloor + std::clamp(raw.share, 0.0, 1.0) * (1.0 - startFloor);
+    updatePlanningProgress(jobId, mapped);
+  };
+
   const double tRoute0 = perfLog().enabled() ? plat::nowMs() : 0.0;
   std::optional<SavedPlan> planned;
   try {
-    planned = co_await host.planMultiDay(std::move(req), [this, guard, fill, label, openMapBatchBar](double share) {
+    planned = co_await host.planMultiDay(std::move(req), [this, guard, jobId, startFloor](double share) {
       if (!*guard) return;
-      const int pInt = static_cast<int>(jsRound(std::clamp(share, 0.0, 1.0) * 100.0));
-      const int prevPct = multiDayProgressPct;
-      multiDayProgressPct = pInt;
-      if (fill) fill.style("width", std::to_string(pInt) + "%");
-      if (label) label.textContent(t("tourPlanning", {{"p", static_cast<double>(pInt)}}));
-      if (openMapBatchBar && (pInt >= prevPct + 6 || pInt >= 100)) {
-        planStatusMsg = t("tourPlanning", {{"p", static_cast<double>(pInt)}});
-        renderBatchRoutesBar();
-      } else if (!fill && !openMapBatchBar && (pInt >= prevPct + 10 || pInt >= 100)) {
-        fillPlan();
-      }
+      PlanProgressInfo info = multiDayProgressInfo;
+      info.share = startFloor + std::clamp(share, 0.0, 1.0) * (1.0 - startFloor);
+      if (info.stage.empty()) info.stage = "routing";
+      updatePlanningProgress(jobId, info);
     });
   } catch (...) {
     planned.reset();
@@ -4481,6 +4948,7 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool o
   multiDayPlanning = false;
   multiDayProgressPct = 100;
   if (planned && !planned->days.empty()) {
+    planned->filters.includeDeadEnds = reqDeadEnds;
     if (perfLog().enabled()) {
       double totM = 0.0, totF = 0.0;
       for (const DayPlan& d : planned->days) {
@@ -4493,6 +4961,7 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool o
     }
     previewPlan = *planned;
     previewDayIndex = -1;
+    storeBatchInCache(*planned, reqBaseSig, reqDeadEnds);
     planStatusMsg = t("zone.planReady", {{"days", static_cast<double>(planned->days.size())}});
     std::vector<float> allPts;
     for (const DayPlan& d : planned->days) {
@@ -4518,6 +4987,7 @@ Task<void> BigMap::runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool o
     }
     fillPlan();
   }
+  updateBatchReopenUi();
   redraw();
 }
 

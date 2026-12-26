@@ -682,6 +682,9 @@ class Game {
   std::optional<AvoidRoad> pickRoadAtForMap(double wx, double wz, bool entireStreet);
   std::vector<RouteStreetItem> routeStreetsForMap(const std::vector<int>& ways, const std::vector<double>& line);
   Task<std::optional<SavedPlan>> planMultiDayForMap(MultiDayRequest req, std::function<void(double share)> progress = nullptr);
+  Task<std::optional<SavedPlan>> togglePlanDeadEndsForMap(
+      const SavedPlan& basePlan, bool includeDeadEnds, const PlannerSettings& settings,
+      std::function<void(const PlanProgressInfo&)> progress = nullptr);
   Task<std::optional<SavedPlan>> recalculatePlanForMap(
       const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
       const std::vector<double>& actualTrack, std::function<void(double share)> progress = nullptr);

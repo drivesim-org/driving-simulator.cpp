@@ -1515,15 +1515,30 @@ ZoneCoverageOverlay Game::zoneCoverageOverlayForMap(
 Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
     MultiDayRequest req,
     std::function<void(double share)> progress) {
+  auto userDetailed = std::move(req.detailedProgress);
+  double hiShare = 0.0;
+  auto emitStage = [&](const std::string& stage, double rawShare) {
+    const double s = std::clamp(rawShare, 0.0, 1.0);
+    if (s > hiShare) hiShare = s;
+    if (progress) progress(hiShare);
+    if (userDetailed) {
+      PlanProgressInfo info;
+      info.stage = stage;
+      info.share = hiShare;
+      userDetailed(info);
+    }
+  };
+
   if (netRetryAt > plat::nowMs()) netRetryAt = 0;
   wantNet();
   if (app.map && app.map->pieces && !routeGraphNow() && !netGaveUp) {
+    emitStage("net", 0.02);
     const double waitStart = plat::nowMs();
     constexpr double MAX_WAIT_MS = 12000.0;
     while (!routeGraphNow() && !netGaveUp && bigMap && bigMap->isOpen()) {
       const double elapsed = plat::nowMs() - waitStart;
       if (elapsed >= MAX_WAIT_MS) break;
-      if (progress) progress(0.02 + 0.08 * std::min(1.0, elapsed / MAX_WAIT_MS));
+      emitStage("net", 0.02 + 0.08 * std::min(1.0, elapsed / MAX_WAIT_MS));
       co_await plat::sleep(150);
     }
   }
@@ -1536,9 +1551,13 @@ Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
     const double zMinZ = req.zone.kind == "circle" ? (req.zone.cz - req.zone.radiusM) : req.zone.minZ;
     const double zMaxZ = req.zone.kind == "circle" ? (req.zone.cz + req.zone.radiusM) : req.zone.maxZ;
     if (!osmBikePaths_.coversBox(zMinX, zMinZ, zMaxX, zMaxZ, 120.0)) {
+      emitStage("osm", std::max(hiShare, 0.10));
       requestOsmBikePathsForBox(zMinX, zMinZ, zMaxX, zMaxZ);
       const double w0 = plat::nowMs();
-      while (osmPathsFetching_ && (plat::nowMs() - w0) < 3500.0) {
+      constexpr double MAX_OSM_WAIT_MS = 3500.0;
+      while (osmPathsFetching_ && (plat::nowMs() - w0) < MAX_OSM_WAIT_MS) {
+        const double frac = std::min(1.0, (plat::nowMs() - w0) / MAX_OSM_WAIT_MS);
+        emitStage("osm", 0.10 + 0.08 * frac);
         co_await plat::sleep(120);
       }
     }
@@ -1555,9 +1574,48 @@ Task<std::optional<SavedPlan>> Game::planMultiDayForMap(
   req.seed = tourSeed++;
   const BigMapHost::Tramways* trams = tramways();
   const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
+
+  // Map planMultiDayZone [0..1] cleanly into [routeBase..1.0] so progress NEVER jumps backwards!
+  const double routeBase = std::clamp(hiShare, 0.0, 0.20);
+  if (userDetailed) {
+    req.detailedProgress = [userDetailed, &hiShare, routeBase](const PlanProgressInfo& raw) {
+      PlanProgressInfo mapped = raw;
+      const double mShare = routeBase + std::clamp(raw.share, 0.0, 1.0) * (1.0 - routeBase);
+      if (mShare > hiShare) hiShare = mShare;
+      mapped.share = hiShare;
+      userDetailed(mapped);
+    };
+  }
+  std::function<void(double)> mappedSimple;
+  if (progress) {
+    mappedSimple = [progress, &hiShare, routeBase](double s) {
+      const double mShare = routeBase + std::clamp(s, 0.0, 1.0) * (1.0 - routeBase);
+      if (mShare > hiShare) hiShare = mShare;
+      progress(hiShare);
+    };
+  }
   co_return co_await planMultiDayZone(
       *g, app.world, netPtr, trams ? &trams->tracks : nullptr,
-      std::move(req), std::move(progress));
+      std::move(req), std::move(mappedSimple));
+}
+
+Task<std::optional<SavedPlan>> Game::togglePlanDeadEndsForMap(
+    const SavedPlan& basePlan,
+    bool includeDeadEnds,
+    const PlannerSettings& settings,
+    std::function<void(const PlanProgressInfo&)> progress) {
+  wantNet();
+  const bool wantBikePaths =
+      (basePlan.transport == "bicycle" || basePlan.transport == "ebike" || basePlan.transport == "foot") &&
+      (basePlan.filters.includeFootpaths || basePlan.filters.includeCycleways);
+  const auto [g, aug] = activePlannerGraph(wantBikePaths);
+  if (!g) co_return std::nullopt;
+  const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
+  const BigMapHost::Tramways* trams = tramways();
+  const NetData* netPtr = netIndex ? netIndex->net.get() : nullptr;
+  co_return co_await togglePlanDeadEndsFast(
+      basePlan, includeDeadEnds, *g, app.world, netPtr, trams ? &trams->tracks : nullptr,
+      settings, fg, aug, std::move(progress));
 }
 
 Task<std::optional<SavedPlan>> Game::recalculatePlanForMap(

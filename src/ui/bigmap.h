@@ -231,6 +231,10 @@ struct BigMapHost {
   std::function<ZoneRoadStats(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport)> analyzeZone = nullptr;
   std::function<ZoneCoverageOverlay(const PlanZone& zone, const ZoneFilters& filters, const TransportMode& transport)> zoneCoverageOverlay = nullptr;
   std::function<Task<std::optional<SavedPlan>>(MultiDayRequest req, std::function<void(double share)> progress)> planMultiDay = nullptr;
+  /** 3.2.0: Fast incremental dead-end toggle on an existing SavedPlan using the cached RouteGraph. */
+  std::function<Task<std::optional<SavedPlan>>(
+      const SavedPlan& basePlan, bool includeDeadEnds, const PlannerSettings& settings,
+      std::function<void(const PlanProgressInfo&)> progress)> togglePlanDeadEnds = nullptr;
   std::function<Task<std::optional<SavedPlan>>(const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot, const std::vector<double>& actualTrack, std::function<void(double share)> progress)> recalculatePlan = nullptr;
   std::function<Task<std::optional<HomeRouteResult>>(HomeRouteRequest req)> planHomeRoute = nullptr;
   std::function<Task<std::optional<PaceAdjustResult>>(PaceAdjustRequest req)> adaptRouteForPace = nullptr;
@@ -628,6 +632,29 @@ class BigMap {
   dom::El trackPreviewBar;
   bool multiDayPlanning = false;
   int multiDayProgressPct = 0;
+  /** 3.2.0: Strictly monotonic multi-day planning progress snapshot & live in-place DOM handles. */
+  PlanProgressInfo multiDayProgressInfo;
+  double multiDayStartMs = 0.0;
+  int multiDayJobId = 0;
+  dom::El batchProgFillEl;
+  dom::El batchProgPctEl;
+  dom::El batchProgStageEl;
+  dom::El batchProgDetailEl;
+  dom::El zoneProgFillEl;
+  dom::El zoneProgPctEl;
+  dom::El zoneProgStageEl;
+  dom::El zoneProgDetailEl;
+  /** 3.2.0: Persistent last generated City 50 km / multi-day batch + paired Dead-Ends ON/OFF cache + idempotency feedback. */
+  std::optional<SavedPlan> lastGeneratedBatch;
+  std::string activeBatchBaseSig;
+  std::optional<SavedPlan> cachedBatchDeadOn;
+  std::optional<SavedPlan> cachedBatchDeadOff;
+  bool batchAlreadyPulseActive = false;
+  std::string batchAlreadyNotice;
+  int batchPulseToken = 0;
+  dom::El city50TopBtn;
+  dom::El batchReopenPill;
+  std::string lastBatchReopenUiKey;
   dom::El zoneBar;
   dom::El gpsHudBox;
   dom::El rainLockOverlay;
@@ -832,6 +859,15 @@ class BigMap {
   void openBatchRoutesBar();
   void closeBatchRoutesBar(bool clearPreview = false);
   void renderBatchRoutesBar();
+  std::string buildBatchBaseSignature(bool forceCity50 = false) const;
+  void storeBatchInCache(const SavedPlan& plan, const std::string& baseSig, bool includeDeadEnds);
+  void triggerBatchAlreadyAnimation(const SavedPlan& plan);
+  void reopenLastBatchRoutes(bool animateAlready = false);
+  void updateBatchReopenUi();
+  std::string formatPlanStageText(const PlanProgressInfo& info) const;
+  std::string formatPlanDetailText(const PlanProgressInfo& info) const;
+  void updatePlanningProgress(int jobId, const PlanProgressInfo& info);
+  Task<void> runFastDeadEndToggle(bool wantDeadEnds);
   void markMapGesture(double holdMs = 150.0);
   void invalidateMapSnap() {
     mapSnapValid = false;
@@ -923,7 +959,7 @@ class BigMap {
   void drawZoneOverlay(const Ctx2D& g, double W, double H, double s);
   void drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s);
   int hitZoneHandle(double px, double py) const;
-  Task<void> runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool openMapBatchBar = false);
+  Task<void> runZoneMultiDayPlan(dom::El statusBox, dom::El runBtn, bool openMapBatchBar = false, bool continuingJob = false);
   Task<void> runRecalculatePlan(SavedPlan plan, int dayIndex, SpawnJson fromSpot);
   Task<void> runRouteHome();
   Task<void> runPaceAdapt();

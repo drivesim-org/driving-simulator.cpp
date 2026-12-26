@@ -1046,3 +1046,117 @@
   display: block;
   opacity: 0.78;
 }
+
+/* 3.2.0: Idempotent City 50 km pulse animation, reopen pill, and informative monotonic progress card */
+@keyframes bmAlreadyPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(46, 230, 107, 0.75), 0 0 18px rgba(0, 212, 255, 0.55);
+    transform: scale(1);
+  }
+  35% {
+    box-shadow: 0 0 0 10px rgba(46, 230, 107, 0.0), 0 0 26px rgba(0, 212, 255, 0.75);
+    transform: scale(1.018);
+  }
+  70% {
+    box-shadow: 0 0 0 0 rgba(0, 212, 255, 0.55), 0 0 14px rgba(46, 230, 107, 0.45);
+    transform: scale(1);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgba(0, 212, 255, 0.0);
+    transform: scale(1);
+  }
+}
+.bigmap .bm-batch-routes-bar.bm-batch-already-pulse {
+  border-color: #2ee66b;
+  animation: bmAlreadyPulse 0.75s ease-out 2;
+}
+.bigmap .bm-city50-btn.has-batch {
+  border-color: #2ee66b;
+  box-shadow: 0 0 0 1px rgba(46, 230, 107, 0.45) inset;
+}
+.bigmap .bm-city50-btn.bm-batch-already-pulse {
+  animation: bmAlreadyPulse 0.75s ease-out 2;
+}
+.bigmap .bm-batch-already-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(46, 230, 107, 0.68);
+  background: rgba(46, 230, 107, 0.18);
+  color: #d8ffe6;
+  font-size: 12px;
+  font-weight: 700;
+}
+.bigmap.bm-light .bm-batch-already-banner {
+  background: rgba(20, 145, 70, 0.14);
+  border-color: rgba(20, 145, 70, 0.62);
+  color: #0b4a24;
+}
+.bigmap .bm-batch-reopen-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(0, 212, 255, 0.72);
+  background: rgba(10, 18, 28, 0.90);
+  color: #e6f9ff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.36);
+  pointer-events: auto;
+}
+.bigmap.bm-light .bm-batch-reopen-pill {
+  background: rgba(250, 253, 255, 0.96);
+  border-color: rgba(14, 116, 210, 0.65);
+  color: #0f172a;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+}
+.bigmap .bm-progress > i {
+  transition: width 180ms ease-out;
+}
+.bigmap .bm-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(56, 182, 255, 0.24);
+}
+.bigmap.bm-light .bm-progress-card {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(16, 110, 210, 0.22);
+}
+.bigmap .bm-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.bigmap .bm-progress-stage {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bigmap .bm-progress-pct {
+  font-variant-numeric: tabular-nums;
+  color: #38b6ff;
+  flex: none;
+}
+.bigmap.bm-light .bm-progress-pct {
+  color: #0369a1;
+}
+.bigmap .bm-progress-detail {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}

@@ -602,8 +602,10 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
             if (plannerCfg.panelVertical && !(host.gpsNavState && host.gpsNavState().active)) {
               plat::setScreenOrientation("auto");
             }
+            updateBatchReopenUi();
             redraw();
           }
+          if (opening) updateBatchReopenUi();
         },
         "bm-demo");
     scaleBox.after(planBtn);
@@ -623,12 +625,13 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
           planBox.hidden(false);
           applyPlanViewPrefs();
           fillPlan();
+          updateBatchReopenUi();
           redraw();
         },
         "bm-open-nav-btn");
     planBtn.after(openNavTopBtn);
-    El city50Btn = button("🏙 " + t("zone.city50Btn"), t("zone.city50Hint"), [this] { openCity50kmPlanner(); }, "bm-city50-btn");
-    openNavTopBtn.after(city50Btn);
+    city50TopBtn = button("🏙 " + t("zone.city50Btn"), t("zone.city50Hint"), [this] { openCity50kmPlanner(); }, "bm-city50-btn");
+    openNavTopBtn.after(city50TopBtn);
   }
   spotBar = el("div", "bm-spot");
   spotBar.hidden(true);
@@ -673,6 +676,10 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   routePreviewBar.hidden(true);
   trackPreviewBar = el("div", "bm-preview-sheet bm-track-preview-bar");
   trackPreviewBar.hidden(true);
+  batchReopenPill = el("button", "bm-batch-reopen-pill");
+  batchReopenPill.type("button");
+  batchReopenPill.hidden(true);
+  batchReopenPill.onclick([this] { reopenLastBatchRoutes(false); });
   batchRoutesBar = el("div", "bm-preview-sheet bm-batch-routes-bar");
   batchRoutesBar.hidden(true);
   routePickPopup = el("div", "bm-preview-sheet bm-route-pick-popup");
@@ -708,7 +715,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   });
   rainLockOverlay.append(rainHudBox, unlockBtn);
 
-  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, trackPreviewBar, routePickPopup, batchRoutesBar, spotBar, bottom);
+  ui.append(top, zoneBar, navTopBar, mid, navReplanBox, navDockBar, routePreviewBar, trackPreviewBar, routePickPopup, batchReopenPill, batchRoutesBar, spotBar, bottom);
   spotBar.after(regionBar);   // 2.0
   regionBar.after(exportCard);  // 3.0.0
   o.append(canvas.el(), navHorizonEl, ui, navFabBox, navSpeedoBox, navToastEl, rainLockOverlay);
@@ -753,6 +760,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
   lastNavTopStructKey.clear();
   lastNavDockKey.clear();
   lastNavSpeedoStructKey.clear();
+  updateBatchReopenUi();
   navTopArrowEl = El();
   navTopHeadEl = El();
   navTopSubEl = El();
@@ -1742,23 +1750,38 @@ Task<void> BigMap::planIt(dom::El km, dom::El planBtn, dom::El statusBox) {
     tourKm = std::max(1.0, std::min(300.0, jsRound(v == v && v != 0 ? v : 10)));
     targetM = tourKm * 1000.0;
   }
-  // a long tour takes a while to work out: a bar shows how far it is, the button waits
+  // a long tour takes a while to work out: a strictly monotonic, informative bar shows how far it is
   planning = true;
   planBtn.disabled(true);
   statusBox.replaceChildren();
+  El card = el("div", "bm-progress-card");
+  El head = el("div", "bm-progress-head");
+  El stageEl = el("span", "bm-progress-stage", t("planStage.tourGraph"));
+  El pctEl = el("b", "bm-progress-pct", "0%");
+  head.append(stageEl, pctEl);
   El bar = el("div", "bm-progress");
   El fill = el("i");
-  El label = el("small", "", t("tourPlanning", {{"p", 0}}));
   bar.append(fill);
-  statusBox.append(bar, label);
+  El label = el("small", "bm-progress-detail", t("tourPlanning", {{"p", 0}}));
+  card.append(head, bar, label);
+  statusBox.append(card);
   std::optional<TourPreview> planned;
   std::exception_ptr failed;
+  const double tourT0 = plat::nowMs();
+  auto hiTourPct = std::make_shared<double>(0.0);
   try {
-    planned = co_await host.planTour(targetM, stops.empty() ? std::nullopt : std::optional<SpawnJson>(stops.back()), [this, guard, fill, label](double share) {
+    planned = co_await host.planTour(targetM, stops.empty() ? std::nullopt : std::optional<SpawnJson>(stops.back()), [this, guard, fill, pctEl, stageEl, label, tourT0, hiTourPct](double share) {
       if (!*guard) return;
-      const double p = jsRound(std::max(0.0, std::min(1.0, share)) * 100);
+      const double rawP = jsRound(std::max(0.0, std::min(1.0, share)) * 100.0);
+      const double p = std::max(*hiTourPct, rawP);
+      *hiTourPct = p;
       fill.style("width", jsStr(p) + "%");
-      label.textContent(t("tourPlanning", {{"p", p}}));
+      pctEl.textContent(std::to_string(static_cast<int>(p)) + "%");
+      stageEl.textContent(p < 20.0 ? t("planStage.tourGraph") : t("planStage.tourOptimizing"));
+      const double sec = std::max(0.0, (plat::nowMs() - tourT0) * 0.001);
+      std::string det = t("tourPlanning", {{"p", p}});
+      if (sec >= 0.4) det += " · " + toFixed(sec, 1) + " s";
+      label.textContent(det);
     });
   } catch (...) {
     failed = std::current_exception();
@@ -1874,7 +1897,19 @@ void BigMap::close() {
   routePreviewBar = El();
   trackPreviewBar = El();
   batchRoutesBar = El();
+  batchReopenPill = El();
+  city50TopBtn = El();
+  lastBatchReopenUiKey.clear();
+  batchProgFillEl = El();
+  batchProgPctEl = El();
+  batchProgStageEl = El();
+  batchProgDetailEl = El();
+  zoneProgFillEl = El();
+  zoneProgPctEl = El();
+  zoneProgStageEl = El();
+  zoneProgDetailEl = El();
   batchRoutesBarOpen = false;
+  batchAlreadyPulseActive = false;
   batchSoloMode = false;
   batchListExpanded = false;
   routePickPopup = El();
@@ -1914,6 +1949,7 @@ void BigMap::close() {
   lastNavTopStructKey.clear();
   lastNavDockKey.clear();
   lastNavSpeedoStructKey.clear();
+  updateBatchReopenUi();
   navTopArrowEl = El();
   navTopHeadEl = El();
   navTopSubEl = El();
@@ -3002,7 +3038,9 @@ void BigMap::onAerialTileLoaded() {
 }
 
 void BigMap::redraw() {
-  if (frame || !node) return;
+  if (!node) return;
+  updateBatchReopenUi();
+  if (frame) return;
   frame = plat::requestAnimationFrame([this](double) {
     frame = 0;
     draw();

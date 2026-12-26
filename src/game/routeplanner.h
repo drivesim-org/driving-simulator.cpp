@@ -319,6 +319,24 @@ struct SavedPlan {
   double coveredZoneM = 0;
 };
 
+/** 3.2.0: Monotonic, richly informative progress snapshot emitted during multi-day / City 50 km planning. */
+struct PlanProgressInfo {
+  /** "net" | "boundary" | "osm" | "routing" | "mopup" | "deadends" | "done" */
+  std::string stage = "routing";
+  /** Strictly monotonic progress in [0.0, 1.0]. */
+  double share = 0.0;
+  /** 1-based route currently being computed (0 before routing starts). */
+  int currentRoute = 0;
+  /** Current estimated total routes. */
+  int estimatedRoutes = 0;
+  /** Unique eligible zone road metres covered so far. */
+  double coveredM = 0.0;
+  /** Total eligible zone road metres. */
+  double totalM = 0.0;
+  /** Routes completed so far. */
+  int completedRoutes = 0;
+};
+
 /** Input parameters for multi-day zone coverage planning. */
 struct MultiDayRequest {
   std::string title;
@@ -355,6 +373,8 @@ struct MultiDayRequest {
   /** Per-day solver budget in ms (defaults to 220 ms). */
   double budgetPerDayMs = 220.0;
   double seed = 1.0;
+  /** 3.2.0: Optional structured monotonic progress callback with stage, route index, and km coverage details. */
+  std::function<void(const PlanProgressInfo&)> detailedProgress;
 };
 
 /** Check whether world point `(x, z)` lies inside `zone` (supports circle, box, and polygon/multipolygon with holes). */
@@ -496,6 +516,26 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     const std::vector<std::vector<float>>* tramTracks,
     MultiDayRequest req,
     std::function<void(double share)> progress = nullptr);
+
+/**
+ * 3.2.0: Fast incremental dead-end toggle on an existing SavedPlan using the active RouteGraph
+ * without full multi-day regeneration:
+ *  - `includeDeadEnds == false`: strips matched dead-end excursions in O(V+E), repairs junctions,
+ *    and drops routes with no remaining fresh core streets while preserving ~100% of core coverage.
+ *  - `includeDeadEnds == true`: splices attached dead-end trees into existing routes via Eulerian DFS
+ *    and packs any overflow dead-end trees into compact clustered extra routes.
+ */
+Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
+    const SavedPlan& basePlan,
+    bool includeDeadEnds,
+    const RouteGraph& g,
+    const World* world,
+    const NetData* net,
+    const std::vector<std::vector<float>>* tramTracks,
+    const PlannerSettings& settings,
+    const FarGround* farGround = nullptr,
+    const OsmAugmentedGraph* extraPaths = nullptr,
+    std::function<void(const PlanProgressInfo&)> progress = nullptr);
 
 /**
  * Dynamically recalculate `plan` mid-trip starting from `fromSpot` (current GPS or user-picked map point):

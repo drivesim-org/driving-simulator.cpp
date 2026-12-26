@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <set>
 #include <string>
@@ -1945,6 +1946,172 @@ int main() {
                       copyAddr && !copyAddr.hidden(),
                   "3.1.9 tapping a building on the map displays its exact house number & address with a copy button");
             m319.close();
+          }
+
+          // 11f. 3.2.0: Idempotent City 50 km + pulse animation + reopen pill across window & map close + fast dead-end toggle + monotonic progress
+          {
+            int planCalls320 = 0;
+            int fastToggleCalls320 = 0;
+            std::vector<int> observedProgPcts;
+            BigMapHost h320 = h313;
+            h320.planMultiDay = [&](MultiDayRequest req, std::function<void(double)> prog) -> Task<std::optional<SavedPlan>> {
+              planCalls320++;
+              // Deliberately emit an out-of-order dip (0.45 -> 0.20 -> 0.85 -> 1.0) to prove UI progress NEVER jumps backwards!
+              auto emitStep = [&](const std::string& stg, double sh, int curR, int estR, double covM) {
+                if (req.detailedProgress) {
+                  PlanProgressInfo pi;
+                  pi.stage = stg;
+                  pi.share = sh;
+                  pi.currentRoute = curR;
+                  pi.estimatedRoutes = estR;
+                  pi.coveredM = covM;
+                  pi.totalM = 120000.0;
+                  pi.completedRoutes = std::max(0, curR - 1);
+                  req.detailedProgress(pi);
+                } else if (prog) {
+                  prog(sh);
+                }
+              };
+              emitStep("routing", 0.45, 1, 2, 42000.0);
+              co_await plat::sleep(10);
+              {
+                El pctEl = dom::body().querySelector(".bigmap .bm-batch-routes-bar .bm-progress-pct");
+                if (pctEl) observedProgPcts.push_back(std::atoi(pctEl.textContent().c_str()));
+              }
+              emitStep("routing", 0.20, 1, 2, 42000.0);  // Backward dip must be clamped!
+              co_await plat::sleep(10);
+              {
+                El pctEl = dom::body().querySelector(".bigmap .bm-batch-routes-bar .bm-progress-pct");
+                if (pctEl) observedProgPcts.push_back(std::atoi(pctEl.textContent().c_str()));
+              }
+              emitStep("routing", 0.85, 2, 2, 108000.0);
+              co_await plat::sleep(10);
+              {
+                El pctEl = dom::body().querySelector(".bigmap .bm-batch-routes-bar .bm-progress-pct");
+                if (pctEl) observedProgPcts.push_back(std::atoi(pctEl.textContent().c_str()));
+              }
+              emitStep("done", 1.0, 2, 2, 120000.0);
+
+              SavedPlan sp;
+              sp.id = "city50_v320";
+              sp.title = req.title;
+              sp.kind = "multiday";
+              sp.transport = req.transport;
+              sp.start = req.start;
+              sp.roundTrip = true;
+              sp.zone = req.zone;
+              sp.filters = req.filters;
+              sp.totalZoneM = 120000.0;
+              sp.coveredZoneM = 119500.0;
+              for (int d = 0; d < 2; ++d) {
+                DayPlan dp;
+                dp.dayIndex = d;
+                dp.title = "Day " + std::to_string(d + 1);
+                dp.metres = 49000.0;
+                dp.fresh = 43000.0;
+                dp.again = 6000.0;
+                dp.estSeconds = 7200.0;
+                dp.turnaroundCount = req.filters.includeDeadEnds ? 6 : 0;
+                dp.line = {req.start.x, req.start.z, req.start.x + 80.0 * (d == 0 ? 1.0 : -1.0), req.start.z - 60.0, req.start.x, req.start.z};
+                sp.days.push_back(std::move(dp));
+              }
+              co_return sp;
+            };
+            h320.togglePlanDeadEnds = [&](const SavedPlan& base, bool includeDeadEnds, const PlannerSettings&,
+                                          std::function<void(const PlanProgressInfo&)> prog) -> Task<std::optional<SavedPlan>> {
+              fastToggleCalls320++;
+              if (prog) {
+                PlanProgressInfo pi;
+                pi.stage = "deadends";
+                pi.share = 1.0;
+                pi.currentRoute = static_cast<int>(base.days.size());
+                pi.estimatedRoutes = static_cast<int>(base.days.size());
+                prog(pi);
+              }
+              SavedPlan out = base;
+              out.id = includeDeadEnds ? "city50_v320_on" : "city50_v320_off";
+              out.filters.includeDeadEnds = includeDeadEnds;
+              for (DayPlan& dp : out.days) dp.turnaroundCount = includeDeadEnds ? 6 : 0;
+              co_return out;
+            };
+
+            BigMap m320(h320);
+            m320.open(dom::body());
+            El root320 = dom::body().querySelector(".bigmap");
+            El c320 = dom::body().querySelector(".bigmap canvas");
+            dom::native::setRect(root320, {0, 0, MW, MH});
+            dom::native::setRect(c320, {0, 0, MW, MH});
+            settle();
+
+            // 1. Initial City 50 km click -> plans once with strictly monotonic progress!
+            El btn320 = root320.querySelector(".bm-city50-btn");
+            if (btn320) btn320.click();
+            for (int i = 0; i < 30; ++i) {
+              plat::native::advance(20.0);
+              plat::native::drain();
+              plat::native::runFrames();
+            }
+            bool uiProgMonotonic = (observedProgPcts.size() >= 3);
+            for (size_t i = 1; i < observedProgPcts.size(); ++i) {
+              if (observedProgPcts[i] < observedProgPcts[i - 1]) uiProgMonotonic = false;
+            }
+            check(planCalls320 == 1 && uiProgMonotonic,
+                  "3.2.0 City 50 km planning progress bar stays strictly monotonic and never jumps backwards");
+
+            // 2. Second click on City 50 km right away -> MUST NOT regenerate; plays pulse animation + already-generated banner!
+            if (btn320) btn320.click();
+            settle();
+            El batch320 = root320.querySelector(".bm-batch-routes-bar");
+            El alreadyBanner = root320.querySelector(".bm-batch-already-banner");
+            check(planCalls320 == 1 && batch320 && !batch320.hidden() &&
+                      batch320.hasClass("bm-batch-already-pulse") && static_cast<bool>(alreadyBanner),
+                  "3.2.0 clicking City 50 km when already generated does NOT replan and shows pulse animation + banner");
+
+            // 3. Close the batch bar via X -> reopen pill appears on the live map HUD!
+            El closeX320 = root320.querySelector(".bm-batch-close-btn");
+            if (closeX320) closeX320.click();
+            settle();
+            El reopenPill = root320.querySelector(".bm-batch-reopen-pill");
+            check(batch320 && batch320.hidden() && reopenPill && !reopenPill.hidden(),
+                  "3.2.0 closing City 50 km batch bar keeps a 1-tap reopen pill on the map HUD");
+
+            // 4. Close the ENTIRE map and reopen it -> reopen pill persists and restores the City 50 km window without replanning!
+            m320.close();
+            m320.open(dom::body());
+            El root320b = dom::body().querySelector(".bigmap");
+            El c320b = dom::body().querySelector(".bigmap canvas");
+            dom::native::setRect(root320b, {0, 0, MW, MH});
+            dom::native::setRect(c320b, {0, 0, MW, MH});
+            settle();
+            El reopenAfterMap = root320b.querySelector(".bm-batch-reopen-pill");
+            El city50AfterMap = root320b.querySelector(".bm-city50-btn");
+            check(reopenAfterMap && !reopenAfterMap.hidden() && city50AfterMap && city50AfterMap.hasClass("has-batch"),
+                  "3.2.0 City 50 km reopen pill and button badge persist even after closing and reopening the map");
+            if (reopenAfterMap) reopenAfterMap.click();
+            settle();
+            El batchRestored = root320b.querySelector(".bm-batch-routes-bar");
+            check(planCalls320 == 1 && batchRestored && !batchRestored.hidden() &&
+                      root320b.querySelectorAll(".bm-batch-pill").size() == 2,
+                  "3.2.0 tapping the reopen pill restores the City 50 km floating window instantly without regenerating");
+
+            // 5. Toggle Dead-Ends OFF -> uses fast incremental toggle (NOT full planMultiDay!), then ON -> 0 ms cache hit!
+            El deadToggle = root320b.querySelector(".bm-batch-deadend");
+            if (deadToggle) deadToggle.click();
+            for (int i = 0; i < 15; ++i) {
+              plat::native::advance(20.0);
+              plat::native::drain();
+              plat::native::runFrames();
+            }
+            El deadToggleOff = root320b.querySelector(".bm-batch-deadend");
+            check(planCalls320 == 1 && fastToggleCalls320 == 1 && deadToggleOff && !deadToggleOff.hasClass("on"),
+                  "3.2.0 toggling Dead-Ends OFF uses fast incremental toggle instead of full regeneration");
+            if (deadToggleOff) deadToggleOff.click();
+            settle();
+            El deadToggleBackOn = root320b.querySelector(".bm-batch-deadend");
+            check(planCalls320 == 1 && fastToggleCalls320 == 1 && deadToggleBackOn && deadToggleBackOn.hasClass("on"),
+                  "3.2.0 toggling Dead-Ends back ON hits the paired cache in 0 ms with zero re-computation");
+
+            m320.close();
           }
         }
       }
