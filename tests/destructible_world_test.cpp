@@ -27,6 +27,7 @@
 #include "sim/vehicle/health.h"
 #include "sim/vehicle/spec.h"
 #include "sim/vehicle/vehicle.h"
+#include "world/tilefmt.h"
 
 using namespace fs;
 

@@ -643,7 +643,8 @@ Task<void> Game::boot(URLSearchParams q) {
   destructibles = std::make_unique<DestructibleWorldSystem>();
   app.scene->add(destructibles->group);
   collider->discSuppressed = [this](double x, double z, double r) {
-    return destructibles && effectiveDamageMode() == "realistic" && devTog.simJBeam &&
+    const bool simJBeam = devTools ? devTools->toggles().simJBeam : true;
+    return destructibles && effectiveDamageMode() == "realistic" && simJBeam &&
            !aircraft && !tram && (!def || def->kind != "pedestrian") && destructibles->ownsDiscAt(x, z, r);
   };
   if (landmarks) app.scene->add(landmarks->group);
