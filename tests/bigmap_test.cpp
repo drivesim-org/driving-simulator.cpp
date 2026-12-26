@@ -1953,7 +1953,7 @@ int main() {
             int planCalls320 = 0;
             int fastToggleCalls320 = 0;
             std::vector<int> observedProgPcts;
-            BigMapHost h320 = h313;
+            BigMapHost h320 = h307;
             h320.planMultiDay = [&](MultiDayRequest req, std::function<void(double)> prog) -> Task<std::optional<SavedPlan>> {
               planCalls320++;
               // Deliberately emit an out-of-order dip (0.45 -> 0.20 -> 0.85 -> 1.0) to prove UI progress NEVER jumps backwards!
