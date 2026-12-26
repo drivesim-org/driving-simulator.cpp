@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Genişletilmiş Hakkında sayfası: artık DriveSim ve Progressive Engine sürümlerini, motor özelliklerini ve Progressive Engine deposuna doğrudan bağlantıyı içerir.",
 "vehBicycle":"Bisiklet",
 "vehEbike":"Elektrikli bisiklet",
-"stageBicycles":"Bisikletler"
+"stageBicycles":"Bisikletler",
+"news.3_3_2.intro":"Seçilen Şehir 50 km rotalarında dakikalık zaman etiketleri, sürülebilir 3D bisiklet ve elektrikli bisiklet, kayıtlı rotalar için düzeltilmiş 3D otopilot ve çarpışma sonrası gövdeye yapışık DriveSim.org yazıları.",
+"news.3_3_2.timecodes":"Rota dakikalık zaman kodları: 50 km rotayı incelerken hem GPU hem 2D haritada yakınlaştırmaya uyumlu dakika etiketleri üst üste binmeden çizilir.",
+"news.3_3_2.bicycle":"Sürülebilir 3D bisiklet ve elektrikli bisiklet: döner maşa, pedal çeviren sürücü, viraj yatışı, sessiz sürüş ve pil ekranı ile ayrıntılı 3D bisiklet veya elektrikli bisiklet sürün ya da otopilotla izleyin.",
+"news.3_3_2.autopilot":"Kayıtlı plan 3D otopilot düzeltmesi: bir bisiklet rotasında 3D otopilot başlatıldığında artık doğru bisiklet otomatik seçilir, başlangıç şeridine hizalanır ve döngüye girmeden tüm rotayı izler.",
+"news.3_3_2.crashLogo":"Çarpışma sonrası logo düzeltmesi: kaput ve ön kısımdaki DriveSim.org yazıları artık kavisli kaputa tam oturur ve havada asılı kalmadan ya da plakayı kapatmadan gövdeyle birlikte bükülür."
 }

@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Bővített Névjegy oldal: megmutatja a DriveSim és a Progressive Engine verzióit, a motor fő képességeit és a Progressive Engine tárhely közvetlen linkjét.",
 "vehBicycle":"Kerékpár",
 "vehEbike":"Elektromos kerékpár",
-"stageBicycles":"Kerékpárok"
+"stageBicycles":"Kerékpárok",
+"news.3_3_2.intro":"Percalapú időjelzők a kiválasztott Város 50 km útvonalakon, vezethető 3D kerékpár és elektromos kerékpár, javított 3D robotpilóta a mentett tervekhez, valamint pontosan illeszkedő DriveSim.org feliratok ütközés után.",
+"news.3_3_2.timecodes":"Percalapú időjelzők az útvonalon: egy 50 km-es útvonal megtekintésekor nagyításhoz igazodó perccímkék jelennek meg GPU- és 2D-térképen is átfedés nélkül.",
+"news.3_3_2.bicycle":"Vezethető 3D kerékpár és elektromos kerékpár: tekerj magad vagy robotpilótával részletes 3D kerékpáron kormányozható villával, pedálozó biciklissel, kanyardőléssel, halk hajtással és akkukijelzővel.",
+"news.3_3_2.autopilot":"Mentett útvonalak 3D robotpilóta javítása: kerékpáros túra 3D előnézetekor automatikusan a megfelelő kerékpár jelenik meg, a kezdő sáv irányába áll és körözés nélkül követi a teljes útvonalat.",
+"news.3_3_2.crashLogo":"Ütközés utáni logójavítás: a motorháztetőn és az orron lévő DriveSim.org feliratok mostantól pontosan követik a motorháztető ívét és a karosszériával együtt gyűrődnek, nem lebegnek és nem takarják a rendszámot."
 }

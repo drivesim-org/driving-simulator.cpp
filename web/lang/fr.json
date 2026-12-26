@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Page À propos enrichie : affiche désormais les versions de DriveSim et Progressive Engine, les technologies du moteur et un lien direct vers le dépôt Progressive Engine.",
 "vehBicycle":"Vélo",
 "vehEbike":"Vélo électrique",
-"stageBicycles":"Vélos"
+"stageBicycles":"Vélos",
+"news.3_3_2.intro":"Repères de temps en minutes sur les parcours Ville 50 km, vélo et vélo électrique 3D jouables, pilote automatique 3D corrigé pour les plans enregistrés et logos DriveSim.org plaqués après choc.",
+"news.3_3_2.timecodes":"Repères en minutes sur le tracé : l'inspection d'un itinéraire 50 km affiche des pastilles de temps adaptées au zoom sur les cartes GPU et 2D sans chevauchement.",
+"news.3_3_2.bicycle":"Vélo et vélo électrique 3D jouables : roulez ou lancez le pilote automatique sur un vélo ou vélo électrique 3D avec fourche directrice, cycliste qui pédale, inclinaison en virage, roulement silencieux et écran de batterie.",
+"news.3_3_2.autopilot":"Correction du pilote automatique 3D : lancer l'aperçu 3D d'un parcours vélo fait désormais apparaître le vélo ou vélo électrique adapté, l'aligne dans la voie de départ et suit tout l'itinéraire sans tourner en rond.",
+"news.3_3_2.crashLogo":"Correction du logo après collision : les marquages DriveSim.org du capot et de l'avant épousent désormais la courbe du capot et se déforment avec la carrosserie sans flotter ni chevaucher la plaque."
 }

@@ -282,6 +282,7 @@ class VehicleDamageRig {
     std::vector<uint8_t> islandTag;  // 0 = body, 1 = front bumper island, 2 = rear bumper island
     std::vector<int8_t> glassPaneTag;  // -1 = non-ESG / windshield, 1..5 = VehiclePaneId (RearWindow..DoorRR)
     bool isGlassMesh = false;        // true: glazed window mesh participating in TemperedESG open-hole shatter
+    bool isDecal = false;            // true: lettering / branding decal / procedural number plate riding on a host panel
     double skinScale = 1.0;          // 1.0 sheet metal/trim/doors, 0.16 solid engine core
     bool rigidEngineCore = false;    // true: rigidly translates with JB_F_ENG_C so engine stays crisp & never pokes out front!
     bool isHood = false;             // true: hinge-pinned curved transverse V-tent buckling (never stabs windshield!)

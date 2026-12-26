@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Halaman Tentang diperluas: kini menampilkan versi DriveSim dan Progressive Engine, ringkasan fitur mesin, dan tautan langsung ke repositori Progressive Engine.",
 "vehBicycle":"Sepeda",
 "vehEbike":"Sepeda listrik",
-"stageBicycles":"Sepeda"
+"stageBicycles":"Sepeda",
+"news.3_3_2.intro":"Penanda waktu per menit di rute Kota 50 km yang dipilih, sepeda dan sepeda listrik 3D yang bisa dikendarai, perbaikan autopilot 3D untuk rute tersimpan, serta stiker DriveSim.org yang tetap menempel setelah tabrakan.",
+"news.3_3_2.timecodes":"Penanda waktu per menit: saat melihat rute 50 km, label menit yang menyesuaikan zoom kini tampil rapi di peta GPU maupun 2D tanpa saling bertumpuk.",
+"news.3_3_2.bicycle":"Sepeda & sepeda listrik 3D: kendarai sendiri atau dengan autopilot sepeda 3D lengkap dengan garpu kemudi, pengendara mengayuh, kemiringan belok, laju senyap, dan layar baterai.",
+"news.3_3_2.autopilot":"Perbaikan autopilot 3D rute tersimpan: menjalankan autopilot 3D pada rute sepeda kini otomatis memilih sepeda yang sesuai, meluruskannya di lajur awal, dan mengikuti seluruh rute tanpa berputar-putar.",
+"news.3_3_2.crashLogo":"Perbaikan logo pascatabrakan: tulisan DriveSim.org di kap mesin dan bagian depan kini mengikuti lengkungan kap dan ikut penyok bersama bodi tanpa melayang atau menutupi pelat nomor."
 }

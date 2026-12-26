@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Expanded About page: now shows the DriveSim and Progressive Engine versions, engine and simulation highlights, and a direct link to the Progressive Engine repository.",
 "vehBicycle":"Bicycle",
 "vehEbike":"E-bike",
-"stageBicycles":"Bicycles"
+"stageBicycles":"Bicycles",
+"news.3_3_2.intro":"Route minute timecodes along focused City 50 km routes, playable 3D bicycle and e-bike classes, fixed saved-route 3D autopilot, and flush post-crash DriveSim.org decals.",
+"news.3_3_2.timecodes":"Route minute timecodes: inspecting a City 50 km route now draws zoom-adaptive minute badges along the ribbon on both GPU and 2D maps without overlapping.",
+"news.3_3_2.bicycle":"Playable 3D bicycle & e-bike: ride or autopilot a detailed 3D bicycle or e-bike with steering fork, pedaling rider, banking lean, silent drive, and battery display.",
+"news.3_3_2.autopilot":"Saved-plan 3D autopilot fix: launching 3D autopilot on a saved or cycling tour now automatically spawns the matching bicycle/e-bike, aligns onto the starting lane, and follows the full route cleanly without looping.",
+"news.3_3_2.crashLogo":"Post-crash logo fix: DriveSim.org hood and front lettering now conform to the curved hood surface and deform together with the crushed body instead of floating or overlapping the number plate."
 }

@@ -1045,6 +1045,10 @@ enum class MeshAffinity : uint8_t { General = 0, Hood = 1, Roof = 2, Trunk = 3, 
 MeshAffinity detectMeshAffinity(const Object3D& obj) {
   for (const Object3D* cur = &obj; cur != nullptr; cur = cur->parent) {
     const std::string lo = lowerStr(cur->name);
+    // Decal/lettering strips ("lettering hood", "lettering front", "decal_drivesim_hood") ride on top of a
+    // host panel: never classify them as a standalone Hood or Bumper from their own name (only from a real
+    // ancestor node such as a GLB Hood_Pivot or FrontBumper), so they deform identically with the panel beneath.
+    if (cur == &obj && containsAny(lo, {"lettering", "decal", "drivesim", "sticker"})) continue;
     if (containsAny(lo, {"widebody_flare", "fender_flare", "arch_flare", "widebodyflare"})) return MeshAffinity::FenderFlare;
     if (containsAny(lo, {"hood", "bonnet"})) return MeshAffinity::Hood;
     if (containsAny(lo, {"roof_solid", "roof_interior", "roof_sign", "sunroof"})) return MeshAffinity::Roof;
@@ -1667,10 +1671,11 @@ double windscreenBorderFade(double u, double v) {
 /** True when material represents automotive window glazing (excluding lamps, mirrors, screens & gauges). */
 bool isGlazingMaterial(const Material* m) {
   if (!m) return false;
+  if (m->alphaMap != nullptr) return false;
   const std::string lo = lowerStr(m->name);
   if (containsAny(lo, {"lamp", "light", "lens", "mirror", "screen", "gauge", "cluster", "beacon",
                        "indicator", "blinker", "headlight", "taillight", "brakelight", "coolant",
-                       "tank", "decal", "emblem", "badge"})) {
+                       "tank", "decal", "emblem", "badge", "lettering", "drivesim", "sticker", "plate", "sign"})) {
     return false;
   }
   if (containsAny(lo, {"glass", "window", "glaz", "backlight", "windshield", "windscreen"})) return true;
@@ -3063,6 +3068,14 @@ void VehicleDamageRig::captureDeformableMeshes() {
 
           // Detect panel affinity, hood hinge bounds & inner door/hood layers by walking ancestor names!
           const MeshAffinity aff = detectMeshAffinity(*m);
+          const std::string mLoName = lowerStr(m->name);
+          const std::string matLoName = m->material ? lowerStr(m->material->name) : std::string();
+          const bool isDecalOrPlate = containsAny(mLoName, {"lettering", "decal", "drivesim", "sticker"}) ||
+                                      containsAny(matLoName, {"lettering", "decal", "drivesim", "sticker"}) ||
+                                      (m->material && m->material->alphaMap != nullptr) ||
+                                      (m->userData.count("plate") > 0) ||
+                                      hasAncestorName(*m, {"drivesim_branding"});
+          tr.isDecal = isDecalOrPlate;
           tr.isTuning = isUnderTuningKit(*m);
           tr.isHood = (aff == MeshAffinity::Hood);
           tr.isFenderFlare = (aff == MeshAffinity::FenderFlare);
@@ -3125,11 +3138,19 @@ void VehicleDamageRig::captureDeformableMeshes() {
             tr.flareMinAbsX = (minAbsX < 1e8) ? minAbsX : 0.0;
             tr.flareMaxAbsX = (maxAbsX > -1e8) ? std::max(maxAbsX, minAbsX + 0.02) : 1.0;
           }
-          classifyBumperIslands(*cloned, tr.restRoot, zFront_, zRear_, yMin_, tr.skinScale, aff,
-                                tr.islandTag, tr.hasFrontBumperIsland, tr.hasRearBumperIsland);
+          if (isDecalOrPlate && aff != MeshAffinity::FrontBumper && aff != MeshAffinity::RearBumper) {
+            // Do not heuristically classify standalone procedural decal/plate strips as detachable bumper
+            // islands while the car's bumper itself is fused into a single body shell!
+            tr.islandTag.assign(nv, 0);
+            tr.hasFrontBumperIsland = false;
+            tr.hasRearBumperIsland = false;
+          } else {
+            classifyBumperIslands(*cloned, tr.restRoot, zFront_, zRear_, yMin_, tr.skinScale, aff,
+                                  tr.islandTag, tr.hasFrontBumperIsland, tr.hasRearBumperIsland);
+          }
 
           // 3.2.0 (PE 0.3.0): Detect side/rear TemperedESG window glazing meshes for genuine open-hole shatter!
-          {
+          if (!isDecalOrPlate) {
             bool glassMat = isGlazingMaterial(m->material.get());
             if (!glassMat) {
               for (const MaterialPtr& gm : m->materials) {
@@ -3301,6 +3322,38 @@ void VehicleDamageRig::captureDeformableMeshes() {
   if (startNode != root) {
     for (const ObjectPtr& ch : root->children) {
       if (ch && ch->name.rfind("tuning:", 0) == 0) walk(ch);
+    }
+  }
+
+  // 3.3.2 (Issue #15): Synchronize hood decal tracks with the car's real articulated hood panel (if any).
+  // When a GLB car has a real articulated Hood panel, share its full [hoodZNose, hoodZHinge] span across
+  // all hood decals (embedded or overlay) so decals bend 100% flush with the bonnet instead of tenting
+  // independently; on procedural cars without a separate Hood panel, decals stay General just like CarShell::body.
+  {
+    bool hasRealHood = false;
+    double realZNose = 1e9, realZHinge = -1e9;
+    for (const MeshTrack& tr : tracks_) {
+      if (!tr.isDecal && tr.isHood && !tr.restRoot.empty()) {
+        hasRealHood = true;
+        realZNose = std::min(realZNose, tr.hoodZNose);
+        realZHinge = std::max(realZHinge, tr.hoodZHinge);
+      }
+    }
+    if (hasRealHood) {
+      realZHinge = std::max(realZNose + 0.35, realZHinge);
+      for (MeshTrack& tr : tracks_) {
+        auto m = tr.mesh.lock();
+        const bool overlayHood = tr.isDecal && m && lowerStr(m->name) == "decal_drivesim_hood";
+        if (tr.isHood || overlayHood) {
+          tr.isHood = true;
+          tr.hoodZNose = realZNose;
+          tr.hoodZHinge = realZHinge;
+        }
+      }
+    } else {
+      for (MeshTrack& tr : tracks_) {
+        if (tr.isDecal) tr.isHood = false;
+      }
     }
   }
 

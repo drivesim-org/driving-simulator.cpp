@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Rozšířená stránka O aplikaci: nově zobrazuje verze DriveSim a Progressive Engine, přehled enginu a přímý odkaz na repozitář Progressive Engine.",
 "vehBicycle":"Jízdní kolo",
 "vehEbike":"Elektrokolo",
-"stageBicycles":"Jízdní kola"
+"stageBicycles":"Jízdní kola",
+"news.3_3_2.intro":"Minutové časové značky na vybraných trasách Město 50 km, hratelné 3D jízdní kolo a elektrokolo, opravený 3D autopilot pro uložené trasy a přiléhající nápisy DriveSim.org po nehodě.",
+"news.3_3_2.timecodes":"Minutové značky na trase: při prohlížení trasy 50 km se podél linie zobrazují zoomu přizpůsobené minutové štítky na GPU i 2D mapách bez překrývání.",
+"news.3_3_2.bicycle":"Hratelné 3D jízdní kolo a elektrokolo: jezděte sami nebo s autopilotem na detailním 3D kole či elektrokole s řízenou vidlicí, šlapajícím jezdcem, náklonem v zatáčkách, tichým pohonem a displejem baterie.",
+"news.3_3_2.autopilot":"Oprava 3D autopilota pro uložené plány: spuštění 3D autopilota u cyklotrasy automaticky zvolí odpovídající kolo, srovná ho na výchozí pruh a projede celou trasu bez točení dokola.",
+"news.3_3_2.crashLogo":"Oprava loga po nárazu: nápisy DriveSim.org na kapotě a přídi nyní přesně kopírují tvar kapoty a deformují se spolu s karoserií, takže se nevznášejí ani nepřekrývají registrační značku."
 }

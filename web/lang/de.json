@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Erweiterte Über-Seite: zeigt nun die Versionen von DriveSim und Progressive Engine, Technik- und Funktionsübersicht sowie den direkten Link zum Progressive-Engine-Repository.",
 "vehBicycle":"Fahrrad",
 "vehEbike":"E-Bike",
-"stageBicycles":"Fahrräder"
+"stageBicycles":"Fahrräder",
+"news.3_3_2.intro":"Minuten-Zeitmarken entlang ausgewählter Stadt-50-km-Routen, fahrbares 3D-Fahrrad und E-Bike, reparierter 3D-Autopilot für gespeicherte Routen sowie bündige DriveSim.org-Schriftzüge nach Unfällen.",
+"news.3_3_2.timecodes":"Minuten-Zeitmarken auf der Route: beim Prüfen einer 50-km-Route erscheinen jetzt zoomabhängige Minuten-Markierungen auf GPU- und 2D-Karten ohne Überlappung.",
+"news.3_3_2.bicycle":"Fahrbares 3D-Fahrrad & E-Bike: steuere oder starte per Autopilot ein detailliertes 3D-Fahrrad oder E-Bike mit lenkender Gabel, tretendem Fahrer, Kurvenneigung, lautlosem Antrieb und Akku-Anzeige.",
+"news.3_3_2.autopilot":"3D-Autopilot-Fix für gespeicherte Pläne: beim Starten des 3D-Autopiloten auf einer Radtour wird automatisch das passende Fahrrad/E-Bike gespawnt, korrekt auf der Startspur ausgerichtet und ohne Endlosschleifen gefahren.",
+"news.3_3_2.crashLogo":"Logo-Fix nach Unfällen: die DriveSim.org-Schriftzüge auf Motorhaube und Front passen sich nun der gewölbten Haube an und verformen sich sauber mit der Karosserie, ohne zu schweben oder das Kennzeichen zu überlagern."
 }

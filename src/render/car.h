@@ -140,7 +140,7 @@ class CarExterior {
    * each flank, on the doors between the wheel arches, reading left to right
    * from that side – the playtest of 2.1.2 asked for the name on every side.)
    */
-  void addLettering(const std::string& text, int paint, bool withHood = false);
+  void addLettering(const std::string& text, int paint, bool withHood = false, bool hasPlate = false);
   std::unique_ptr<ExpVehicleRig> expRig_;
   bool expHidden_ = false;
   double bodyDropY_ = 0.0;

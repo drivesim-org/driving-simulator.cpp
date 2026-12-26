@@ -1995,11 +1995,13 @@ void ExpVehicleRig::bindPivots() {
       const double zR = hZ1;
       // 1) Rear bumper
       auto rear = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.54), 0.19), mat);
+      rear->name = "decal_drivesim_rear";
       rear->position.set(0.5 * (hX0 + hX1), hY0 + bh * 0.28, zR + 0.004);
       rear->renderOrder = 4;
       brandOverlayGroup_->add(rear);
       // 2) Hood right behind front emblem
-      auto hood = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.54), 0.19), mat);
+      auto hood = make<Mesh>(planeGeometry(std::min(1.05, bw * 0.54), 0.19, 8, 2), mat);
+      hood->name = "decal_drivesim_hood";
       hood->position.set(0.5 * (hX0 + hX1), hY0 + bh * 0.60, zF + bl * 0.13);
       hood->rotation.set(-PI * 0.44, PI, 0, Euler::YXZ);
       hood->renderOrder = 4;
@@ -2007,6 +2009,7 @@ void ExpVehicleRig::bindPivots() {
       // 3) Both front doors, flush with the widest part of the body shell
       for (const double side : {-1.0, 1.0}) {
         auto door = make<Mesh>(planeGeometry(std::min(1.0, bl * 0.22), 0.18), mat);
+        door->name = side < 0 ? "decal_drivesim_door_l" : "decal_drivesim_door_r";
         const double xDoor = (side < 0 ? hX0 : hX1) + side * 0.004;
         door->position.set(xDoor, hY0 + bh * 0.40, zF + bl * 0.43);
         door->rotation.y = side * PI * 0.5;

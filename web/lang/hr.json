@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Proširena stranica O aplikaciji: sada prikazuje verzije DriveSim i Progressive Engine, pregled tehnologije i izravnu poveznicu na repozitorij Progressive Engine.",
 "vehBicycle":"Bicikl",
 "vehEbike":"Električni bicikl",
-"stageBicycles":"Bicikli"
+"stageBicycles":"Bicikli",
+"news.3_3_2.intro":"Vremenske oznake u minutama duž odabranih ruta Grad 50 km, upravljivi 3D bicikl i električni bicikl, popravljen 3D autopilot za spremljene rute i prianjajući natpisi DriveSim.org nakon sudara.",
+"news.3_3_2.timecodes":"Minutne oznake na ruti: pri pregledu rute od 50 km uz traku se prikazuju oznake minuta prilagođene zumiranju na GPU i 2D kartama bez preklapanja.",
+"news.3_3_2.bicycle":"Upravljivi 3D bicikl i električni bicikl: vozite sami ili s autopilotom detaljni 3D bicikl ili električni bicikl s upravljivom vilicom, pedaliranjem, nagibom u zavojima, tihim pogonom i zaslonom baterije.",
+"news.3_3_2.autopilot":"Popravak 3D autopilota za spremljene planove: pokretanje 3D autopilota na biciklističkoj ruti automatski odabire odgovarajući bicikl, poravnava ga u početnoj traci i prati cijelu rutu bez kruženja.",
+"news.3_3_2.crashLogo":"Popravak logotipa nakon sudara: natpisi DriveSim.org na poklopcu motora i prednjem dijelu sada prate zakrivljenost haube i deformiraju se zajedno s karoserijom bez lebdenja ili preklapanja s tablicom."
 }

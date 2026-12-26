@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Uitgebreide Over-pagina: toont nu de versies van DriveSim en Progressive Engine, technische hoogtepunten en een directe link naar de Progressive Engine-repository.",
 "vehBicycle":"Fiets",
 "vehEbike":"Elektrische fiets",
-"stageBicycles":"Fietsen"
+"stageBicycles":"Fietsen",
+"news.3_3_2.intro":"Minuut-tijdmarkeringen langs geselecteerde Stad-50-km-routes, bespeelbare 3D-fiets en elektrische fiets, herstelde 3D-autopiloot voor opgeslagen routes en strak aansluitende DriveSim.org-logo's na een botsing.",
+"news.3_3_2.timecodes":"Minuut-tijdmarkeringen op de route: bij het bekijken van een 50-km-route verschijnen zoom-adaptieve minuutlabels op zowel GPU- als 2D-kaarten zonder overlap.",
+"news.3_3_2.bicycle":"Bespeelbare 3D-fiets & elektrische fiets: fiets zelf of met autopiloot op een gedetailleerde 3D-fiets of elektrische fiets met sturende voorvork, trappende fietser, bochtenhelling, stille aandrijving en accudisplay.",
+"news.3_3_2.autopilot":"3D-autopiloot voor opgeslagen routes hersteld: het starten van de 3D-autopiloot bij een fietsroute spawnt automatisch de juiste fiets, lijnt uit op de startstrook en volgt de hele route zonder rondjes te rijden.",
+"news.3_3_2.crashLogo":"Logo-fix na botsing: DriveSim.org-opschriften op motorkap en neus volgen nu de vorm van de motorkap en vervormen mee met de carrosserie zonder te zweven of het kenteken te bedekken."
 }

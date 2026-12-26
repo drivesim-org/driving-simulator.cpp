@@ -1125,6 +1125,83 @@ void testDestructionV4CockpitDebrisAndMultiVehicle() {
       VehicleStream::setLodBias(0);
     }
   }
+
+  // 7. 3.3.2 (Issue #15): DriveSim.org hood & front lettering decals must deform flush with the crushed
+  //    procedural car body — NEVER floating in mid-air above the crumpled hood or detaching independently!
+  {
+    PlayerCar car;
+    car.root->updateMatrixWorld(true);
+    std::shared_ptr<Mesh> hoodDecal;
+    std::shared_ptr<Mesh> frontDecal;
+    std::shared_ptr<Mesh> bodyMesh;
+    std::function<void(const ObjectPtr&)> findParts = [&](const ObjectPtr& o) {
+      if (!o) return;
+      if (o->type == ObjectType::Mesh) {
+        auto m = std::static_pointer_cast<Mesh>(o);
+        if (m->name == "lettering hood") hoodDecal = m;
+        else if (m->name == "lettering front") frontDecal = m;
+        else if (!bodyMesh && m->geometry && m->geometry->getAttribute("position") &&
+                 m->geometry->getAttribute("position")->count() > 200 && m->material && !m->material->transparent) {
+          bodyMesh = m;
+        }
+      }
+      for (const ObjectPtr& ch : o->children) findParts(ch);
+    };
+    findParts(car.root);
+    CHECK(hoodDecal && frontDecal && bodyMesh, "Issue #15: procedural PlayerCar has lettering hood, front, and body meshes");
+    if (hoodDecal && frontDecal && bodyMesh) {
+      VehicleHealth h;
+      VehicleDamageRig dmg;
+      dmg.attachTo(&car, 4.28, 1.79, 1.48, 1380.0);
+      LocalImpact wallImp{.lx = 0.0, .ly = 0.55, .lz = -2.14, .nx = 0.0, .ny = 0.0, .nz = 1.0,
+                          .speed = 32.0, .impulse = 1380.0 * 32.0, .geometry = ImpactGeometry::FlatWall};
+      h.applyImpact(wallImp, 4.28, 1.79, 1.48);
+      dmg.onImpact(wallImp, h, Vector3(0, 0, 0), Quaternion(), Vector3(0, 0, -32.0), 0xf4f4f0);
+      for (int i = 0; i < 80; ++i) {
+        dmg.step(h, Vector3(0, 0, 0), Quaternion(), 0.005, i * 0.005, [](double, double) { return 0.0; });
+      }
+      car.root->updateMatrixWorld(true);
+      AttrPtr hPos = hoodDecal->geometry->getAttribute("position");
+      AttrPtr bPos = bodyMesh->geometry->getAttribute("position");
+      CHECK(hPos && bPos && hPos->count() >= 12, "Issue #15: lettering hood is subdivided for conformal crush");
+      // Check every deformed vertex of lettering hood against the nearest deformed body vertex in (x, z)
+      double maxVertGapY = 0.0;
+      double maxHoodY = -1e9;
+      for (size_t i = 0; i < hPos->count(); ++i) {
+        Vector3 hp(hPos->getX(i), hPos->getY(i), hPos->getZ(i));
+        hp.applyMatrix4(hoodDecal->matrixWorld);
+        maxHoodY = std::max(maxHoodY, hp.y);
+        double bestD2 = 1e9;
+        double nearestBodyY = hp.y;
+        for (size_t j = 0; j < bPos->count(); ++j) {
+          Vector3 bp(bPos->getX(j), bPos->getY(j), bPos->getZ(j));
+          bp.applyMatrix4(bodyMesh->matrixWorld);
+          if (bp.y < 0.55) continue;  // upper hood surface only (ignore underbody)
+          const double d2 = (bp.x - hp.x) * (bp.x - hp.x) + (bp.z - hp.z) * (bp.z - hp.z);
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            nearestBodyY = bp.y;
+          }
+        }
+        maxVertGapY = std::max(maxVertGapY, std::abs(hp.y - nearestBodyY));
+      }
+      CHECK(maxVertGapY < 0.09 && maxHoodY < 1.15,
+            "Issue #15: lettering hood stays flush on crumpled hood after 115 km/h crash (maxGapY=%.3f m, maxY=%.3f m)",
+            maxVertGapY, maxHoodY);
+      // Verify front lettering did not get collapsed to chassis center or dropped onto the ground
+      AttrPtr fPos = frontDecal->geometry->getAttribute("position");
+      double minFrontY = 1e9, maxFrontY = -1e9;
+      for (size_t i = 0; i < fPos->count(); ++i) {
+        Vector3 fp(fPos->getX(i), fPos->getY(i), fPos->getZ(i));
+        fp.applyMatrix4(frontDecal->matrixWorld);
+        minFrontY = std::min(minFrontY, fp.y);
+        maxFrontY = std::max(maxFrontY, fp.y);
+      }
+      CHECK(minFrontY > 0.25 && maxFrontY < 0.90,
+            "Issue #15: lettering front remains attached cleanly to deformed front nose (y=%.3f..%.3f m)",
+            minFrontY, maxFrontY);
+    }
+  }
 }
 
 }  // namespace

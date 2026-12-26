@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Trang Giới thiệu mở rộng: hiển thị phiên bản DriveSim và Progressive Engine, giới thiệu công nghệ engine cùng liên kết trực tiếp tới kho mã Progressive Engine.",
 "vehBicycle":"Xe đạp",
 "vehEbike":"Xe đạp điện",
-"stageBicycles":"Xe đạp"
+"stageBicycles":"Xe đạp",
+"news.3_3_2.intro":"Mốc thời gian theo phút trên tuyến Thành phố 50 km đang xem, xe đạp và xe đạp điện 3D điều khiển được, sửa lỗi lái tự động 3D cho lộ trình đã lưu và nhãn DriveSim.org ôm sát thân xe sau va chạm.",
+"news.3_3_2.timecodes":"Mốc thời gian theo phút trên tuyến: khi xem một tuyến 50 km, các nhãn phút tự thích ứng mức thu phóng hiển thị gọn gàng trên cả bản đồ GPU và 2D mà không chồng lấn.",
+"news.3_3_2.bicycle":"Xe đạp và xe đạp điện 3D điều khiển được: tự đạp hoặc chạy tự động với xe đạp 3D có phuộc lái, người đạp chuyển động, nghiêng khi vào cua, vận hành êm và màn hình pin.",
+"news.3_3_2.autopilot":"Sửa lỗi lái tự động 3D cho lộ trình đã lưu: khi chạy lái tự động 3D cho tuyến xe đạp, trò chơi tự động chọn đúng xe đạp, căn hướng theo làn xuất phát và đi trọn tuyến không còn quay vòng.",
+"news.3_3_2.crashLogo":"Sửa lỗi logo sau va chạm: chữ DriveSim.org trên nắp ca-pô và đầu xe nay ôm sát mặt cong nắp ca-pô và biến dạng đồng bộ cùng thân xe thay vì lơ lửng hay đè lên biển số."
 }

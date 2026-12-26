@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Rozbudowana sekcja O programie: wyświetla wersje DriveSim i Progressive Engine, opis możliwości silnika oraz bezpośredni link do repozytorium Progressive Engine.",
 "vehBicycle":"Rower",
 "vehEbike":"Rower elektryczny",
-"stageBicycles":"Rowery"
+"stageBicycles":"Rowery",
+"news.3_3_2.intro":"Znaczniki czasu co minutę na wybranych trasach Miasto 50 km, grywalny rower i rower elektryczny 3D, naprawiony autopilot 3D dla zapisanych tras oraz przylegające napisy DriveSim.org po kolizji.",
+"news.3_3_2.timecodes":"Znaczniki czasu na trasie: podczas podglądu trasy 50 km na wstędze pojawiają się dopasowane do przybliżenia etykiety minutowe na mapach GPU i 2D bez nakładania się.",
+"news.3_3_2.bicycle":"Grywalny rower i rower elektryczny 3D: jedź samodzielnie lub z autopilotem na szczegółowym rowerze 3D ze skrętnym widelcem, pedałującym rowerzystą, przechyłem w zakrętach, cichą jazdą i wyświetlaczem baterii.",
+"news.3_3_2.autopilot":"Poprawka autopilota 3D dla zapisanych planów: uruchomienie autopilota 3D dla trasy rowerowej automatycznie wybiera rower, ustawia go zgodnie z pasem startowym i prowadzi całą trasą bez zawracania w kółko.",
+"news.3_3_2.crashLogo":"Poprawka logo po kolizji: napisy DriveSim.org na masce i zderzaku dopasowują się teraz do krzywizny maski i odkształcają razem z nadwoziem zamiast unosić się lub zasłaniać tablicę rejestracyjną."
 }

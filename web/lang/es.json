@@ -3987,5 +3987,10 @@
 "news.3_3_1.aboutEngine":"Acerca de ampliado: ahora muestra las versiones de DriveSim y Progressive Engine, resumen de tecnología y enlace directo al repositorio de Progressive Engine.",
 "vehBicycle":"Bicicleta",
 "vehEbike":"Bicicleta eléctrica",
-"stageBicycles":"Bicicletas"
+"stageBicycles":"Bicicletas",
+"news.3_3_2.intro":"Marcadores de tiempo por minuto en rutas Ciudad 50 km, bicicleta y bicicleta eléctrica 3D jugables, piloto automático 3D corregido para rutas guardadas y logotipos DriveSim.org ajustados tras choque.",
+"news.3_3_2.timecodes":"Marcadores de tiempo en la ruta: al inspeccionar una ruta de 50 km se muestran etiquetas de minutos adaptadas al zoom en mapas GPU y 2D sin superponerse.",
+"news.3_3_2.bicycle":"Bicicleta y bicicleta eléctrica 3D jugables: conduce o usa el piloto automático en una bicicleta o bicicleta eléctrica 3D con horquilla direccional, ciclista pedaleando, inclinación en curvas, marcha silenciosa y pantalla de batería.",
+"news.3_3_2.autopilot":"Corrección del piloto automático 3D: al iniciar el piloto automático 3D en un plan ciclista aparece automáticamente la bicicleta correspondiente, se alinea en el carril inicial y sigue toda la ruta sin dar vueltas en bucle.",
+"news.3_3_2.crashLogo":"Corrección del logo tras choque: los rótulos DriveSim.org del capó y el frontal ahora siguen la curvatura del capó y se deforman junto con la carrocería sin flotar ni tapar la matrícula."
 }

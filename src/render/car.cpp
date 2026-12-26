@@ -402,7 +402,7 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
     plateMeshes.push_back(rear);
     g.add(front, rear);
   }
-  if (!opts.lettering.empty()) addLettering(opts.lettering, color, opts.roofSign);
+  if (!opts.lettering.empty()) addLettering(opts.lettering, color, opts.roofSign, !opts.plate.empty());
   if (opts.roofSign) {
     const TexturePtr tex = roofSignTexture();
     const MaterialPtr sm = basic({.map = tex});
@@ -424,7 +424,7 @@ CarExterior::CarExterior(int color, const CarExteriorOptions& opts) : dims(opts.
   // --- lane perf: end ---
 }
 
-void CarExterior::addLettering(const std::string& text, int paint_, bool withHood) {
+void CarExterior::addLettering(const std::string& text, int paint_, bool withHood, bool hasPlate) {
   const CarShell& sh = shell;
   // dark letters on light paint, light ones on dark paint
   ink = lambert({
@@ -436,8 +436,13 @@ void CarExterior::addLettering(const std::string& text, int paint_, bool withHoo
       .polygonOffsetFactor = -2,
       .polygonOffsetUnits = -4,
   });
+  ink->name = "decal_drivesim_lettering";
   ink->alphaMap = letteringTexture(text);
-  const auto strip = [this](const std::vector<UV>& outline, double yLow, double yHigh, double z, double facing) {
+  const auto strip = [this, hasPlate](const std::vector<UV>& outline, double yLow, double yHigh, double z, double facing) {
+    // On real car shapes with a front number plate (y in [0.305, 0.415]), keep the front lettering strip cleanly above the plate.
+    if (facing < 0 && hasPlate && dims.shape != nullptr && yLow < 0.425 && yHigh > 0.485) {
+      yLow = 0.425;
+    }
     // as large as fits between yLow and yHigh without leaving the flat face
     double h = yHigh - yLow;
     for (int i = 0; i < 4; i++) h = jsMin(h, (2 * jsMin(halfWidthAt(outline, yLow), halfWidthAt(outline, yLow + h)) - 0.03) / LETTERING_ASPECT);
@@ -454,18 +459,48 @@ void CarExterior::addLettering(const std::string& text, int paint_, bool withHoo
   const BodyShape& at = dims.shape ? *dims.shape : PLAIN;
   strip(sh.noseOutline, at.letterFront[0], at.letterFront[1], sh.zFront, -1);
   strip(sh.tailOutline, at.letterRear[0], at.letterRear[1], sh.zRear, 1);
-  // 3.0.0 (Pillar 6): crisp DriveSim.org strip on the hood right behind the front emblem on driving-school cars
+  // 3.0.0 / 3.3.2 (Issue #15): conform DriveSim.org hood lettering directly onto the lofted bodyProfile hood
+  // surface (subdivided so JBeam crash deformation bends it flush with the metal bonnet without floating).
   if (withHood) {
     const double hoodLen = std::max(0.35, sh.zCowl - sh.zFront);
-    const double hoodW = std::min(1.18, sh.halfWidth * 1.38);
+    const double hoodW = std::min(1.12, sh.halfWidth * 1.32);
     const double hoodH = hoodW / LETTERING_ASPECT;
-    const double hoodSlope = std::atan2(std::max(0.02, sh.cowlY - at.bonnet), hoodLen);
-    const double hoodZ = sh.zFront + std::min(0.46, hoodLen * 0.34);
-    const double tHood = std::clamp((hoodZ - sh.zFront) / hoodLen, 0.0, 1.0);
-    const double hoodY = at.bonnet + (sh.cowlY - at.bonnet) * tHood + 0.014;
-    const std::shared_ptr<Mesh> hm = make<Mesh>(planeGeometry(hoodW, hoodH), ink);
-    hm->position.set(0, hoodY, hoodZ);
-    hm->rotation.set(-PI / 2 - hoodSlope, PI, 0, Euler::YXZ);
+    const double minZ = sh.zFront + 0.12 + hoodH * 0.5;
+    const double maxZ = sh.zCowl - 0.10 - hoodH * 0.5;
+    const double hoodZ = std::clamp(sh.zFront + std::min(0.46, hoodLen * 0.36), std::min(minZ, maxZ), std::max(minZ, maxZ));
+    const auto prof = bodyProfile(dims);
+    const auto hoodYAt = [&](double vx, double vz) -> double {
+      const std::vector<std::array<double, 2>> p = prof(vz);
+      if (p.size() >= 7) {
+        const double wr = std::max(0.05, p[5][0]);
+        const double yr = p[5][1];
+        const double yc = p[6][1];
+        const double t = std::clamp(std::abs(vx) / wr, 0.0, 1.0);
+        return yc + (yr - yc) * t;
+      }
+      const double tHood = std::clamp((vz - sh.zFront) / hoodLen, 0.0, 1.0);
+      return at.nose0 + (sh.cowlY - at.nose0) * tHood;
+    };
+    GeometryPtr hoodGeo = planeGeometry(hoodW, hoodH, 10, 2);
+    AttrPtr pos = hoodGeo->getAttribute("position");
+    AttrPtr nor = hoodGeo->getAttribute("normal");
+    if (pos) {
+      for (size_t i = 0; i < pos->count(); ++i) {
+        const double lx = pos->getX(i);
+        const double ly = pos->getY(i);
+        const double vx = -lx;
+        const double vz = hoodZ + ly;
+        const double vy = hoodYAt(vx, vz) + 0.008;
+        pos->setXYZ(i, vx, vy, vz);
+        if (nor && i < nor->count()) {
+          const double dydx = (hoodYAt(vx + 0.015, vz) - hoodYAt(vx - 0.015, vz)) / 0.03;
+          const double dydz = (hoodYAt(vx, vz + 0.015) - hoodYAt(vx, vz - 0.015)) / 0.03;
+          const Vector3 n = Vector3(-dydx, 1.0, -dydz).normalize();
+          nor->setXYZ(i, n.x, n.y, n.z);
+        }
+      }
+    }
+    const std::shared_ptr<Mesh> hm = make<Mesh>(hoodGeo, ink);
     hm->name = "lettering hood";
     hm->userData["detail"] = 1;
     hm->renderOrder = 4;
