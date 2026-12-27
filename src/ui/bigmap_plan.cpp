@@ -3540,6 +3540,7 @@ void BigMap::renderBatchRoutesBar() {
 /** 3.3.4: Overlap statistics card: km driven once / twice / ..., repeat share and the busiest places (tap to zoom there). */
 dom::El BigMap::buildOverlapStatsCard(const SavedPlan& plan) {
   El card = el("div", "bm-batch-stats");
+  const std::string lang = host.lang();
   double sumM = 0.0;
   size_t sumWays = 0;
   for (const DayPlan& d : plan.days) {
