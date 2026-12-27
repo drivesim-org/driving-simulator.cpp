@@ -4678,8 +4678,8 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   // 3.0.5: Ride style (Normal / Chill / Chill-first) + Elevation mode (Any / Min / Max hills) + Chill 2.5h preset
   {
     El profRow = el("div", "bm-tour-presets");
-    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 4>{
-             {{"normal", "planProfile.normal"}, {"chill", "planProfile.chill"}, {"chillFirst", "planProfile.chillFirst"}, {"deepen", "planProfile.deepen"}}}) {
+    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 5>{
+             {{"normal", "planProfile.normal"}, {"chill", "planProfile.chill"}, {"chillFirst", "planProfile.chillFirst"}, {"deepen", "planProfile.deepen"}, {"mainFirst", "planProfile.mainFirst"}}}) {
       const std::string pm = pId;
       El ch = el("button", plannerCfg.rideProfile == pm ? "bm-chip on" : "bm-chip", t(pKey));
       ch.type("button");

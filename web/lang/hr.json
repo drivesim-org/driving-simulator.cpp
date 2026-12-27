@@ -4020,5 +4020,6 @@
 "news.3_3_4.intro":"Statistike preklapanja i podesiva politika ponavljanja za planove ruta, miran stil vožnje «Produbljivanje» te radnje jednim dodirom «Postavi kao Dom» i «Koristi kao početnu točku» na karti.",
 "news.3_3_4.mapActions":"Radnje na karti: izbornik točke sada uvijek nudi «Postavi kao Dom» i novi gumb «Koristi kao početnu točku» za točku polaska i povratka vaših ruta.",
 "news.3_3_4.repeatPolicy":"Politika ponavljanja: odaberite izbjegavanje, uravnoteženje ili dopuštanje preklapanja između ruta, ili postavite vlastitu kaznu po ponovljenom kilometru i besplatni udio ponavljanja.",
-"news.3_3_4.stats":"Statistike preklapanja: pogledajte koliko se kilometara plana pređe jednom, dvaput, triput i više, udio ponavljanja i najprometnija mjesta gdje se susreće mnogo ruta (dodirnite za povećanje)."
+"news.3_3_4.stats":"Statistike preklapanja: pogledajte koliko se kilometara plana pređe jednom, dvaput, triput i više, udio ponavljanja i najprometnija mjesta gdje se susreće mnogo ruta (dodirnite za povećanje).",
+"planProfile.mainFirst":"Prvo glavne ulice (sporedne poslije)"
 }

@@ -4020,5 +4020,6 @@
 "news.3_3_4.intro":"Overlapstatistieken en een instelbaar herhaalbeleid voor routeplannen, een rustige rijstijl «Verdiepen» en acties met één tik «Instellen als Thuis» en «Als startpunt gebruiken» op de kaart.",
 "news.3_3_4.mapActions":"Kaartacties: het puntmenu biedt nu altijd «Instellen als Thuis» en een nieuwe knop «Als startpunt gebruiken» voor het vertrek- en terugkeerpunt van je routes.",
 "news.3_3_4.repeatPolicy":"Herhaalbeleid: kies overlap tussen routes vermijden, in balans brengen of toestaan, of stel je eigen straf per herhaalde kilometer en een gratis herhaalaandeel in.",
-"news.3_3_4.stats":"Overlapstatistieken: zie hoeveel kilometer van een plan één, twee, drie keer en vaker wordt gereden, het herhaalaandeel en de drukste plekken waar veel routes samenkomen (tik om in te zoomen)."
+"news.3_3_4.stats":"Overlapstatistieken: zie hoeveel kilometer van een plan één, twee, drie keer en vaker wordt gereden, het herhaalaandeel en de drukste plekken waar veel routes samenkomen (tik om in te zoomen).",
+"planProfile.mainFirst":"Eerst hoofdstraten (zijstraten later)"
 }

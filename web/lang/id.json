@@ -4020,5 +4020,6 @@
 "news.3_3_4.intro":"Statistik tumpang tindih dan kebijakan pengulangan yang bisa diatur untuk rencana rute, gaya berkendara «Mendalam» yang tenang, serta aksi sekali ketuk «Atur sebagai Rumah» dan «Pakai sebagai titik awal» di peta.",
 "news.3_3_4.mapActions":"Aksi peta: menu titik kini selalu menawarkan «Atur sebagai Rumah» dan tombol baru «Pakai sebagai titik awal» untuk titik keberangkatan dan kembali rute Anda.",
 "news.3_3_4.repeatPolicy":"Kebijakan pengulangan: pilih menghindari, menyeimbangkan, atau menyambut tumpang tindih antar rute, atau atur penalti Anda sendiri per kilometer berulang dan porsi pengulangan gratis.",
-"news.3_3_4.stats":"Statistik tumpang tindih: lihat berapa kilometer rencana yang dilalui sekali, dua kali, tiga kali dan lebih, porsi pengulangan, dan tempat tersibuk tempat banyak rute bertemu (ketuk untuk memperbesar)."
+"news.3_3_4.stats":"Statistik tumpang tindih: lihat berapa kilometer rencana yang dilalui sekali, dua kali, tiga kali dan lebih, porsi pengulangan, dan tempat tersibuk tempat banyak rute bertemu (ketuk untuk memperbesar).",
+"planProfile.mainFirst":"Jalan utama dulu (jalan kecil belakangan)"
 }

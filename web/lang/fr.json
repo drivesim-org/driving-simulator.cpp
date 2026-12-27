@@ -4020,5 +4020,6 @@
 "news.3_3_4.intro":"Statistiques de chevauchement et politique de répétition réglable pour les plans d'itinéraire, un style de conduite tranquille «Approfondir», et des actions en un geste «Définir comme Domicile» et «Utiliser comme départ» sur la carte.",
 "news.3_3_4.mapActions":"Actions de la carte : le menu du point propose désormais toujours «Définir comme Domicile» et un nouveau bouton «Utiliser comme départ» pour le point de départ et de retour de vos itinéraires.",
 "news.3_3_4.repeatPolicy":"Politique de répétition : choisissez d'éviter, d'équilibrer ou d'accepter les chevauchements entre itinéraires, ou définissez votre propre pénalité par kilomètre répété et une part de répétition gratuite.",
-"news.3_3_4.stats":"Statistiques de chevauchement : voyez combien de kilomètres d'un plan sont parcourus une, deux, trois fois et plus, la part de répétition et les lieux les plus fréquentés où se croisent de nombreux itinéraires (touchez pour zoomer)."
+"news.3_3_4.stats":"Statistiques de chevauchement : voyez combien de kilomètres d'un plan sont parcourus une, deux, trois fois et plus, la part de répétition et les lieux les plus fréquentés où se croisent de nombreux itinéraires (touchez pour zoomer).",
+"planProfile.mainFirst":"Rues principales d'abord (rues secondaires ensuite)"
 }

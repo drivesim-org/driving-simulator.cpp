@@ -2301,6 +2301,45 @@ int main() {
     }
   }
 
+  std::printf("  3.3.5 main-streets-first ride style\n");
+  {
+    ZoneFilters mf = defaultFiltersForTransport("car");
+    const TourOptions optMain = buildTransportTourOptions(g, world, mf, "car", BikeSafetyConfig{}, "strict", nullptr, nullptr, 28.0, 0.0,
+                                                          "mainFirst", "any", nullptr, nullptr, 1.0, nullptr);
+    const TourOptions optMainLate = buildTransportTourOptions(g, world, mf, "car", BikeSafetyConfig{}, "strict", nullptr, nullptr, 28.0, 0.0,
+                                                              "mainFirst", "any", nullptr, nullptr, 0.0, nullptr);
+    const int sideEdge = syn.town.street(0, 0, 1, 0);
+    check(syn.arterialEdge >= 0 && sideEdge >= 0 && sideEdge != syn.arterialEdge, "3.3.5 test grid has an arterial and a side street");
+    if (optMain.like && optMainLate.like && syn.arterialEdge >= 0 && sideEdge >= 0) {
+      check(optMain.like(syn.arterialEdge) > 2.0 * optMain.like(sideEdge),
+            "3.3.5 main-streets-first: early routes value the arterial far above a side street");
+      check(std::fabs(optMainLate.like(syn.arterialEdge) - optMainLate.like(sideEdge)) < 1e-6,
+            "3.3.5 main-streets-first: with zero strength (last route) arterial and side street are equal");
+    } else {
+      check(false, "3.3.5 main-streets-first options expose an edge preference");
+    }
+    MultiDayRequest mq;
+    mq.title = "Main first";
+    mq.transport = "car";
+    mq.zone.kind = "box";
+    mq.zone.minX = -20.0;
+    mq.zone.maxX = 500.0;
+    mq.zone.minZ = -20.0;
+    mq.zone.maxZ = 500.0;
+    mq.filters = defaultFiltersForTransport("car");
+    mq.rideProfile = "mainFirst";
+    mq.start.x = 0.0;
+    mq.start.z = 0.0;
+    mq.numDays = 3;
+    mq.budgetPerDayMs = 120.0;
+    const std::optional<SavedPlan> mp = plat::native::wait(planMultiDayZone(g, world, nullptr, nullptr, mq));
+    check(mp.has_value() && mp->days.size() == 3, "3.3.5 main-streets-first still plans a full multi-day campaign");
+    PlannerSettings pm = loadPlannerSettings();
+    pm.rideProfile = "mainFirst";
+    savePlannerSettings(pm);
+    check(loadPlannerSettings().rideProfile == "mainFirst", "3.3.5 main-streets-first ride style survives the settings roundtrip");
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;

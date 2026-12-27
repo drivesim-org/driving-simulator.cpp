@@ -4020,5 +4020,6 @@
 "news.3_3_4.intro":"Rota planları için çakışma istatistikleri ve ayarlanabilir tekrar politikası, sakin «Derinleşme» sürüş tarzı ve haritada tek dokunuşluk «Ev olarak ayarla» ile «Başlangıç noktası yap» işlemleri.",
 "news.3_3_4.mapActions":"Harita işlemleri: nokta menüsü artık her zaman «Ev olarak ayarla» ve rotalarınızın kalkış ve dönüş noktası için yeni «Başlangıç noktası yap» düğmesini sunar.",
 "news.3_3_4.repeatPolicy":"Tekrar politikası: rotalar arasındaki çakışmalardan kaçınmayı, dengelemeyi veya izin vermeyi seçin ya da tekrarlanan kilometre başına kendi cezanızı ve ücretsiz tekrar payını belirleyin.",
-"news.3_3_4.stats":"Çakışma istatistikleri: bir planın kaç kilometresinin bir, iki, üç ve daha fazla kez sürüldüğünü, tekrar payını ve birçok rotanın buluştuğu en yoğun yerleri görün (yakınlaştırmak için dokunun)."
+"news.3_3_4.stats":"Çakışma istatistikleri: bir planın kaç kilometresinin bir, iki, üç ve daha fazla kez sürüldüğünü, tekrar payını ve birçok rotanın buluştuğu en yoğun yerleri görün (yakınlaştırmak için dokunun).",
+"planProfile.mainFirst":"Önce ana caddeler (yan sokaklar sonra)"
 }
