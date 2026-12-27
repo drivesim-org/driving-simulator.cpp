@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"Azioni mappa: il menu del punto ora offre sempre «Imposta come Casa» e un nuovo pulsante «Usa come punto di partenza» per il punto di partenza e di ritorno dei tuoi percorsi.",
 "news.3_3_4.repeatPolicy":"Politica di ripetizione: scegli di evitare, bilanciare o accettare le sovrapposizioni tra percorsi, oppure imposta la tua penalità per chilometro ripetuto e una quota di ripetizione gratuita.",
 "news.3_3_4.stats":"Statistiche di sovrapposizione: scopri quanti chilometri di un piano vengono percorsi una, due, tre volte e più, la quota di ripetizione e i luoghi più affollati dove si incontrano molti percorsi (tocca per ingrandire).",
-"planProfile.mainFirst":"Prima le vie principali (le secondarie dopo)"
+"planProfile.mainFirst":"Prima le vie principali (le secondarie dopo)",
+"planProfile.mainLast":"Vie principali alla fine (prima secondarie e strade agricole)",
+"zone.mainViaSidewalk":"Vie principali: usa il marciapiede dove c'è (controlla le regole locali)",
+"zone.trackSurface":"Strade agricole",
+"zone.trackAny":"Qualsiasi fondo",
+"zone.trackAvoidSoft":"Evita i morbidi",
+"zone.trackPaved":"Solo asfaltate"
 }

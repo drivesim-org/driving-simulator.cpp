@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"地图操作：地点菜单现在始终提供「设为家」，以及新的「设为出发点」按钮，用于路线的出发与返回点。",
 "news.3_3_4.repeatPolicy":"重复策略：可选择避免、平衡或允许路线之间的重叠，也可设置每重复公里的自定义惩罚和免费重复比例。",
 "news.3_3_4.stats":"重叠统计：查看计划中有多少公里被走过一次、两次、三次及以上，重复比例，以及多条路线交汇的最繁忙地点（点按可放大）。",
-"planProfile.mainFirst":"先走主干道（小街小巷稍后）"
+"planProfile.mainFirst":"先走主干道（小街小巷稍后）",
+"planProfile.mainLast":"主干道放最后（先走小街和农田道路）",
+"zone.mainViaSidewalk":"主干道：有人行道时走人行道（请留意当地规定）",
+"zone.trackSurface":"农田道路",
+"zone.trackAny":"任意路面",
+"zone.trackAvoidSoft":"避开松软路面",
+"zone.trackPaved":"仅限铺装路面"
 }

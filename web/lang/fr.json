@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"Actions de la carte : le menu du point propose désormais toujours «Définir comme Domicile» et un nouveau bouton «Utiliser comme départ» pour le point de départ et de retour de vos itinéraires.",
 "news.3_3_4.repeatPolicy":"Politique de répétition : choisissez d'éviter, d'équilibrer ou d'accepter les chevauchements entre itinéraires, ou définissez votre propre pénalité par kilomètre répété et une part de répétition gratuite.",
 "news.3_3_4.stats":"Statistiques de chevauchement : voyez combien de kilomètres d'un plan sont parcourus une, deux, trois fois et plus, la part de répétition et les lieux les plus fréquentés où se croisent de nombreux itinéraires (touchez pour zoomer).",
-"planProfile.mainFirst":"Rues principales d'abord (rues secondaires ensuite)"
+"planProfile.mainFirst":"Rues principales d'abord (rues secondaires ensuite)",
+"planProfile.mainLast":"Rues principales à la fin (d'abord rues secondaires et chemins agricoles)",
+"zone.mainViaSidewalk":"Rues principales : utiliser le trottoir s'il existe (vérifiez les règles locales)",
+"zone.trackSurface":"Chemins agricoles",
+"zone.trackAny":"Tout revêtement",
+"zone.trackAvoidSoft":"Éviter les meubles",
+"zone.trackPaved":"Revêtus seulement"
 }

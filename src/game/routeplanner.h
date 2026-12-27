@@ -114,6 +114,10 @@ struct ZoneFilters {
    * "custom" uses `repeatWeight` (penalty scale per repeated km, 0 = free .. 4 = very costly) and
    * `repeatFreeShare` (share of a route's km, 0 .. 0.6, that may repeat without any penalty).
    */
+  /** 3.3.5: Cyclists / pedestrians may take the pavement along main streets where one exists (their crossing / speed risk is eased; check local rules). */
+  bool mainViaSidewalk = false;
+  /** 3.3.5: Farm roads (highway=track) by surface: "any" | "avoidSoft" (gravel / dirt / grass count much less) | "pavedOnly" (asphalt, concrete, paving only). */
+  std::string trackSurface = "any";
   std::string repeatMode = "minimize";
   double repeatWeight = 1.0;
   double repeatFreeShare = 0.0;

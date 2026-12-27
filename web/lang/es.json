@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"Acciones del mapa: el menú del punto ofrece ahora siempre «Fijar como Casa» y un nuevo botón «Usar como punto de salida» para el punto de salida y regreso de tus rutas.",
 "news.3_3_4.repeatPolicy":"Política de repetición: elige evitar, equilibrar o aceptar los solapamientos entre rutas, o define tu propia penalización por kilómetro repetido y una parte de repetición gratis.",
 "news.3_3_4.stats":"Estadísticas de solapamiento: consulta cuántos kilómetros de un plan se recorren una, dos, tres y más veces, la parte de repetición y los puntos más concurridos donde se cruzan muchas rutas (toca para ampliar).",
-"planProfile.mainFirst":"Primero las calles principales (las secundarias después)"
+"planProfile.mainFirst":"Primero las calles principales (las secundarias después)",
+"planProfile.mainLast":"Calles principales al final (primero secundarias y caminos agrícolas)",
+"zone.mainViaSidewalk":"Calles principales: usar la acera donde la haya (revisa las normas locales)",
+"zone.trackSurface":"Caminos agrícolas",
+"zone.trackAny":"Cualquier firme",
+"zone.trackAvoidSoft":"Evitar blandos",
+"zone.trackPaved":"Solo pavimentados"
 }

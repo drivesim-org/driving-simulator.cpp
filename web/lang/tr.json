@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"Harita işlemleri: nokta menüsü artık her zaman «Ev olarak ayarla» ve rotalarınızın kalkış ve dönüş noktası için yeni «Başlangıç noktası yap» düğmesini sunar.",
 "news.3_3_4.repeatPolicy":"Tekrar politikası: rotalar arasındaki çakışmalardan kaçınmayı, dengelemeyi veya izin vermeyi seçin ya da tekrarlanan kilometre başına kendi cezanızı ve ücretsiz tekrar payını belirleyin.",
 "news.3_3_4.stats":"Çakışma istatistikleri: bir planın kaç kilometresinin bir, iki, üç ve daha fazla kez sürüldüğünü, tekrar payını ve birçok rotanın buluştuğu en yoğun yerleri görün (yakınlaştırmak için dokunun).",
-"planProfile.mainFirst":"Önce ana caddeler (yan sokaklar sonra)"
+"planProfile.mainFirst":"Önce ana caddeler (yan sokaklar sonra)",
+"planProfile.mainLast":"Ana caddeler en sonda (önce yan sokaklar ve tarla yolları)",
+"zone.mainViaSidewalk":"Ana caddeler: kaldırım varsa kaldırımı kullan (yerel kuralları kontrol et)",
+"zone.trackSurface":"Tarla yolları",
+"zone.trackAny":"Her zemin",
+"zone.trackAvoidSoft":"Yumuşakları kaçın",
+"zone.trackPaved":"Yalnız asfalt"
 }

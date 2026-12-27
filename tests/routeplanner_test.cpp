@@ -2334,6 +2334,49 @@ int main() {
     mq.budgetPerDayMs = 120.0;
     const std::optional<SavedPlan> mp = plat::native::wait(planMultiDayZone(g, world, nullptr, nullptr, mq));
     check(mp.has_value() && mp->days.size() == 3, "3.3.5 main-streets-first still plans a full multi-day campaign");
+    // main streets last: the strength grows towards the last route; the pavement option eases the carriageway risk of a main street
+    ZoneFilters sw = defaultFiltersForTransport("bicycle");
+    BikeSafetyConfig swSafe;
+    swSafe.enabled = true;
+    const TourOptions swOff = buildTransportTourOptions(g, world, sw, "bicycle", swSafe, "strict");
+    sw.mainViaSidewalk = true;
+    const TourOptions swOn = buildTransportTourOptions(g, world, sw, "bicycle", swSafe, "strict");
+    if (swOff.wayRisk && swOn.wayRisk && syn.arterialEdge >= 0) {
+      const Edge* ae = world->edges[syn.arterialEdge];
+      const bool hasPad = ae && (ae->swL > 0.2 || ae->swR > 0.2);
+      const double rOff = swOff.wayRisk(syn.arterialEdge * 2), rOn = swOn.wayRisk(syn.arterialEdge * 2);
+      check(hasPad ? rOn < rOff : std::fabs(rOn - rOff) < 1e-9,
+            "3.3.5 pavement option eases the risk of a main street only where it has a pavement (risk off=" + std::to_string(rOff) + " on=" + std::to_string(rOn) + ")");
+    }
+    // farm roads by surface: "paved only" drops a gravel track, "avoid soft" keeps it but values it less
+    {
+      Edge* te = world ? syn.town.world->edges[syn.town.street(0, 0, 1, 0)] : nullptr;
+      if (te) {
+        const int savedCls = te->cls, savedSurf = te->surf;
+        const size_t tw = static_cast<size_t>(syn.town.street(0, 0, 1, 0)) * 2;
+        RouteGraph tg = g;
+        tg.cls[tw] = TRACK;
+        tg.cls[tw + 1] = TRACK;
+        te->cls = TRACK;
+        te->surf = SURF_GRAVEL;
+        ZoneFilters tf = defaultFiltersForTransport("bicycle");
+        tf.includeTracks = true;
+        const TourOptions trAny = buildTransportTourOptions(tg, world, tf, "bicycle", BikeSafetyConfig{}, "strict");
+        check(trAny.allow && trAny.allow(static_cast<int>(tw)), "3.3.5 any-surface farm roads include a gravel track");
+        tf.trackSurface = "pavedOnly";
+        const TourOptions trPaved = buildTransportTourOptions(tg, world, tf, "bicycle", BikeSafetyConfig{}, "strict");
+        check(trPaved.allow && !trPaved.allow(static_cast<int>(tw)), "3.3.5 paved-only farm roads drop a gravel track");
+        te->surf = SURF_ASPHALT;
+        const TourOptions trAsph = buildTransportTourOptions(tg, world, tf, "bicycle", BikeSafetyConfig{}, "strict");
+        check(trAsph.allow && trAsph.allow(static_cast<int>(tw)), "3.3.5 paved-only farm roads keep an asphalt track");
+        te->cls = savedCls;
+        te->surf = savedSurf;
+      }
+    }
+    MultiDayRequest lq = mq;
+    lq.rideProfile = "mainLast";
+    const std::optional<SavedPlan> lp = plat::native::wait(planMultiDayZone(g, world, nullptr, nullptr, lq));
+    check(lp.has_value() && lp->days.size() == 3, "3.3.5 main-streets-last still plans a full multi-day campaign");
     PlannerSettings pm = loadPlannerSettings();
     pm.rideProfile = "mainFirst";
     savePlannerSettings(pm);

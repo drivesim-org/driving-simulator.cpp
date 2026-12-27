@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"Aksi peta: menu titik kini selalu menawarkan «Atur sebagai Rumah» dan tombol baru «Pakai sebagai titik awal» untuk titik keberangkatan dan kembali rute Anda.",
 "news.3_3_4.repeatPolicy":"Kebijakan pengulangan: pilih menghindari, menyeimbangkan, atau menyambut tumpang tindih antar rute, atau atur penalti Anda sendiri per kilometer berulang dan porsi pengulangan gratis.",
 "news.3_3_4.stats":"Statistik tumpang tindih: lihat berapa kilometer rencana yang dilalui sekali, dua kali, tiga kali dan lebih, porsi pengulangan, dan tempat tersibuk tempat banyak rute bertemu (ketuk untuk memperbesar).",
-"planProfile.mainFirst":"Jalan utama dulu (jalan kecil belakangan)"
+"planProfile.mainFirst":"Jalan utama dulu (jalan kecil belakangan)",
+"planProfile.mainLast":"Jalan utama terakhir (jalan kecil dan jalan tani lebih dulu)",
+"zone.mainViaSidewalk":"Jalan utama: pakai trotoar jika ada (periksa aturan setempat)",
+"zone.trackSurface":"Jalan tani",
+"zone.trackAny":"Permukaan apa pun",
+"zone.trackAvoidSoft":"Hindari yang lunak",
+"zone.trackPaved":"Hanya beraspal"
 }

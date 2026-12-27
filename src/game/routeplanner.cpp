@@ -196,7 +196,12 @@ bool wayEligibleFor(const RouteGraph& g, const World* world, size_t w, const Zon
   if (cls <= MOTORWAY_LINK) return f.includeMotorway;
   if (cls <= TRUNK_LINK) return f.includeExpress;
   if (cls <= SECONDARY_LINK) return f.includeMain;
-  if (cls == TRACK) return f.includeTracks || f.includeFootpaths || (f.includeCycleways && isFootLike);
+  if (cls == TRACK) {
+    if (!(f.includeTracks || f.includeFootpaths || (f.includeCycleways && isFootLike))) return false;
+    // 3.3.5: "paved only" keeps asphalt / concrete / paving farm roads and drops gravel, dirt and grass ones
+    if (f.trackSurface == "pavedOnly" && e != nullptr && e->surf > SURF_SETT) return false;
+    return true;
+  }
   if (cls == SERVICE) {
     const bool isParkingOrMinor = (kind & RG_ACCESS_ONLY) != 0;
     if (isParkingOrMinor && !f.includeParkingAisles) return false;
@@ -551,6 +556,8 @@ Json filtersToJson(const ZoneFilters& f) {
   o.set("disconnectedStitchRadiusM", f.disconnectedStitchRadiusM);
   o.set("allowOneWayDeadEndUturn", f.allowOneWayDeadEndUturn);
   o.set("includeMotorRestrictedForBike", f.includeMotorRestrictedForBike);
+  o.set("mainViaSidewalk", f.mainViaSidewalk);
+  o.set("trackSurface", f.trackSurface);
   o.set("repeatMode", f.repeatMode);
   o.set("repeatWeight", f.repeatWeight);
   o.set("repeatFreeShare", f.repeatFreeShare);
@@ -576,6 +583,9 @@ ZoneFilters filtersFromJson(const Json& o) {
   f.disconnectedStitchRadiusM = std::clamp(jNum(o, "disconnectedStitchRadiusM", f.disconnectedStitchRadiusM), 0.0, 40.0);
   f.allowOneWayDeadEndUturn = jBool(o, "allowOneWayDeadEndUturn", f.allowOneWayDeadEndUturn);
   f.includeMotorRestrictedForBike = jBool(o, "includeMotorRestrictedForBike", f.includeMotorRestrictedForBike);
+  f.mainViaSidewalk = jBool(o, "mainViaSidewalk", f.mainViaSidewalk);
+  f.trackSurface = jStr(o, "trackSurface", f.trackSurface);
+  if (f.trackSurface != "any" && f.trackSurface != "avoidSoft" && f.trackSurface != "pavedOnly") f.trackSurface = "any";
   f.repeatMode = jStr(o, "repeatMode", f.repeatMode);
   if (f.repeatMode != "minimize" && f.repeatMode != "balanced" && f.repeatMode != "tolerant" && f.repeatMode != "custom") f.repeatMode = "minimize";
   f.repeatWeight = std::clamp(jNum(o, "repeatWeight", f.repeatWeight), 0.0, 4.0);
@@ -1702,7 +1712,8 @@ TourOptions buildTransportTourOptions(
 
   const bool isDeepen = (rideProfile == "deepen");
   // 3.3.5 main-streets-first: `chillStrength` is then the day's strength of the preference for main streets
-  const bool isMainFirst = (rideProfile == "mainFirst");
+  // (3.3.5 "mainLast": the same weights, but the day strength grows towards the last route: main streets close the campaign)
+  const bool isMainFirst = (rideProfile == "mainFirst" || rideProfile == "mainLast");
   const double mainW = isMainFirst ? std::clamp(chillStrength, 0.0, 1.0) : 0.0;
   const bool isChill = (rideProfile == "chill" || rideProfile == "chillFirst" || isDeepen) && chillStrength > 0.05;
   const double chill = isChill ? std::clamp(chillStrength, 0.0, 1.0) : 0.0;
@@ -1775,6 +1786,11 @@ TourOptions buildTransportTourOptions(
       if (isDeepen && chill > 0.5 && !isFarmTrack && !isBikePath && !isOpenCountry) like *= std::max(0.15, 1.0 - 0.75 * chill);
     }
 
+    // 3.3.5 farm roads by surface: soft ones (dirt / grass, then gravel) count for much less when the rider asks to avoid them
+    if (isFarmTrack && filters.trackSurface == "avoidSoft" && we != nullptr) {
+      if (we->surf >= SURF_DIRT) like *= 0.25;
+      else if (we->surf == SURF_GRAVEL) like *= 0.6;
+    }
     // 3.3.5 main streets first: arterial / primary / secondary / tertiary roads are worth much more early on, side streets wait
     if (mainW > 0.05) {
       if (major || eCls <= TERTIARY_LINK) like *= (1.0 + 2.6 * mainW);
@@ -1826,11 +1842,13 @@ TourOptions buildTransportTourOptions(
       if (bikeSafe) {
         const double spd = estimateSpeedKmh(g, we, w);
         const int lanes = estimateLaneCount(g, we, e);
+        // 3.3.5: where the main street has a pavement and the rider may use it, the carriageway risks shrink
+        const double padEase = (filters.mainViaSidewalk && hasSidewalk(we) && (transport == "bicycle" || transport == "ebike" || transport == "foot")) ? 0.3 : 1.0;
         if (!cycleInf && spd > bikeSafety.maxSafeSpeedKmh) {
-          r += (spd - bikeSafety.maxSafeSpeedKmh) * 3.2 * speedW;
+          r += (spd - bikeSafety.maxSafeSpeedKmh) * 3.2 * speedW * padEase;
         }
         if (major && !cycleInf && !bridge) {
-          r += (lanes >= 3 ? 95.0 : 45.0) * crossW;
+          r += (lanes >= 3 ? 95.0 : 45.0) * crossW * padEase;
         }
         if (transport == "foot" && !hasSidewalk(we) && spd >= 50.0) {
           r += 85.0 * speedW;
@@ -4076,7 +4094,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       sectors = partitionEdgesIntoSectors(g, zoneEdges, numDays);
     }
     // 3.0.5: When rideProfile == "chillFirst", order sectors so Day 1 covers the calmest farm-track / car-free sector first.
-    if ((req.rideProfile == "chillFirst" || req.rideProfile == "deepen" || req.rideProfile == "mainFirst") && numDays > 1) {
+    if ((req.rideProfile == "chillFirst" || req.rideProfile == "deepen" || req.rideProfile == "mainFirst" || req.rideProfile == "mainLast") && numDays > 1) {
       std::vector<double> chillScore(static_cast<size_t>(numDays), 0.0);
       std::vector<double> totalLen(static_cast<size_t>(numDays), 1.0);
       for (size_t i = 0; i < zoneEdges.size(); i++) {
@@ -4094,7 +4112,10 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
         double mx = 0, mz = 0;
         if (req.farGround && edgeMidpoint(g, e, mx, mz) && farBuilt(*req.farGround, mx, mz) == 0) sc += 1.5;
         // 3.3.5 main streets first: the sector richest in main streets becomes route 1
-        if (req.rideProfile == "mainFirst") sc = (isMajorArterial(g, we, e) || cls <= TERTIARY_LINK) ? 3.0 : 0.0;
+        if (req.rideProfile == "mainFirst" || req.rideProfile == "mainLast") {
+          sc = (isMajorArterial(g, we, e) || cls <= TERTIARY_LINK) ? 3.0 : 0.0;
+          if (req.rideProfile == "mainLast") sc = -sc;  // the sector poorest in main streets becomes route 1
+        }
         chillScore[static_cast<size_t>(sec)] += lm * sc;
       }
       std::vector<int> order(static_cast<size_t>(numDays));
@@ -4427,7 +4448,9 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     const bool deepenDay = (req.rideProfile == "deepen");
     const double dayChill = (req.rideProfile == "chill")
                                 ? 1.0
-                                : ((req.rideProfile == "chillFirst" || req.rideProfile == "mainFirst")
+                                : (req.rideProfile == "mainLast"
+                                       ? std::clamp(static_cast<double>(d) / std::max(1.0, static_cast<double>(std::max(1, numDays - 1))), 0.0, 1.0)
+                                       : (req.rideProfile == "chillFirst" || req.rideProfile == "mainFirst")
                                        ? std::max(0.0, 1.0 - static_cast<double>(d) / std::max(1.0, static_cast<double>(std::max(1, numDays - 1))))
                                        : (deepenDay ? (d == 0 ? 1.0
                                                               : std::clamp(0.65 * (1.0 - static_cast<double>(d - 1) / std::max(1.0, static_cast<double>(numDays - 1))), 0.0, 0.65))
@@ -6615,7 +6638,7 @@ PlannerSettings loadPlannerSettings() {
   s.panelBgOpacity = std::clamp(jNum(o, "panelBgOpacity", s.panelBgOpacity), 0.20, 0.95);
   s.countUniqueStreets = jBool(o, "countUniqueStreets", s.countUniqueStreets);
   s.rideProfile = jStr(o, "rideProfile", s.rideProfile);
-  if (s.rideProfile != "normal" && s.rideProfile != "chill" && s.rideProfile != "chillFirst" && s.rideProfile != "deepen" && s.rideProfile != "mainFirst") s.rideProfile = "normal";
+  if (s.rideProfile != "normal" && s.rideProfile != "chill" && s.rideProfile != "chillFirst" && s.rideProfile != "deepen" && s.rideProfile != "mainFirst" && s.rideProfile != "mainLast") s.rideProfile = "normal";
   s.hillMode = jStr(o, "hillMode", s.hillMode);
   if (s.hillMode != "any" && s.hillMode != "flat" && s.hillMode != "hilly") s.hillMode = "any";
   s.ebikeBatteryWh = std::clamp(jNum(o, "ebikeBatteryWh", s.ebikeBatteryWh), 150.0, 2000.0);

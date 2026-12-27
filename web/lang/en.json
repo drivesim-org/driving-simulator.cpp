@@ -4021,5 +4021,11 @@
 "news.3_3_4.repeatPolicy":"Repeat policy: choose to avoid, balance or welcome overlaps between routes, or set your own penalty per repeated km and a free repeat share.",
 "news.3_3_4.deepen":"Deepening ride style: the first route is a calm, repeat-free ride over farm tracks and open country with as few city streets as possible; every further route goes deeper into the town.",
 "news.3_3_4.mapActions":"Map actions: the point menu now always offers Set as Home and a new Use as start point button for the departure and return point of your routes.",
-"planProfile.mainFirst":"Main streets first (side streets later)"
+"planProfile.mainFirst":"Main streets first (side streets later)",
+"planProfile.mainLast":"Main streets last (side streets and farm roads first)",
+"zone.mainViaSidewalk":"Main streets: use the pavement where there is one (check local rules)",
+"zone.trackSurface":"Farm roads",
+"zone.trackAny":"Any surface",
+"zone.trackAvoidSoft":"Avoid soft",
+"zone.trackPaved":"Paved only"
 }

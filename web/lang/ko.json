@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"지도 동작: 지점 메뉴에 이제 항상 «집으로 설정»과 경로의 출발 및 복귀 지점을 위한 새 «출발 지점으로 사용» 버튼이 표시됩니다.",
 "news.3_3_4.repeatPolicy":"반복 정책: 경로 간 중복을 피하거나 균형을 잡거나 허용하도록 선택하거나, 반복 킬로미터당 고유의 페널티와 무료 반복 비율을 설정하세요.",
 "news.3_3_4.stats":"중복 통계: 계획의 몇 킬로미터가 한 번, 두 번, 세 번 이상 주행되는지, 반복 비율, 많은 경로가 만나는 가장 붐비는 장소를 확인하세요 (탭하여 확대).",
-"planProfile.mainFirst":"큰 도로 먼저 (골목길은 나중에)"
+"planProfile.mainFirst":"큰 도로 먼저 (골목길은 나중에)",
+"planProfile.mainLast":"큰 도로는 마지막에 (골목길과 농로 먼저)",
+"zone.mainViaSidewalk":"큰 도로: 인도가 있으면 인도 이용 (지역 규정 확인)",
+"zone.trackSurface":"농로",
+"zone.trackAny":"모든 노면",
+"zone.trackAvoidSoft":"무른 노면 피하기",
+"zone.trackPaved":"포장도로만"
 }

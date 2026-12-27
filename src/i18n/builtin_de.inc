@@ -4022,5 +4022,11 @@ R"FSLANG({
 "news.3_3_4.mapActions":"Kartenaktionen: das Punktmenü bietet jetzt immer «Als Zuhause festlegen» und einen neuen Knopf «Als Startpunkt nutzen» für den Abfahrts- und Rückkehrpunkt deiner Routen.",
 "news.3_3_4.repeatPolicy":"Wiederholungsrichtlinie: Überlappungen zwischen Routen vermeiden, ausgleichen oder erlauben oder eine eigene Strafe pro Wiederholungskilometer und einen kostenlosen Wiederholungsanteil festlegen.",
 "news.3_3_4.stats":"Überlappungsstatistiken: sieh, wie viele Kilometer eines Plans einmal, zweimal, dreimal und öfter gefahren werden, der Wiederholungsanteil und die belebtesten Orte, an denen sich viele Routen treffen (zum Zoomen tippen).",
-"planProfile.mainFirst":"Hauptstraßen zuerst (Nebenstraßen später)"
+"planProfile.mainFirst":"Hauptstraßen zuerst (Nebenstraßen später)",
+"planProfile.mainLast":"Hauptstraßen zuletzt (erst Nebenstraßen und Feldwege)",
+"zone.mainViaSidewalk":"Hauptstraßen: Gehweg nutzen, wo vorhanden (örtliche Regeln beachten)",
+"zone.trackSurface":"Feldwege",
+"zone.trackAny":"Beliebiger Belag",
+"zone.trackAvoidSoft":"Weiche meiden",
+"zone.trackPaved":"Nur befestigt"
 })FSLANG"

@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"Akce na mapě: nabídka bodu nyní vždy nabízí «Nastavit jako Domov» a nové tlačítko «Použít jako výchozí bod» pro místo odjezdu a návratu vašich tras.",
 "news.3_3_4.repeatPolicy":"Politika opakování: zvolte, zda se překryvům mezi trasami vyhnout, vyvážit je, nebo je uvítat, anebo nastavte vlastní pokutu za opakovaný kilometr a podíl opakování zdarma.",
 "news.3_3_4.stats":"Statistiky překryvů: podívejte se, kolik kilometrů plánu se projede jednou, dvakrát, třikrát a více, jaký je podíl opakování a která nejvytíženější místa spojuje mnoho tras (klepnutím přiblížíte).",
-"planProfile.mainFirst":"Nejdřív hlavní ulice (vedlejší později)"
+"planProfile.mainFirst":"Nejdřív hlavní ulice (vedlejší později)",
+"planProfile.mainLast":"Hlavní ulice nakonec (nejdřív vedlejší a polní cesty)",
+"zone.mainViaSidewalk":"Hlavní ulice: jet po chodníku, kde je (ověřte místní pravidla)",
+"zone.trackSurface":"Polní cesty",
+"zone.trackAny":"Jakýkoli povrch",
+"zone.trackAvoidSoft":"Vyhnout se měkkým",
+"zone.trackPaved":"Jen zpevněné"
 }

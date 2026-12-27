@@ -4021,5 +4021,11 @@
 "news.3_3_4.mapActions":"Acțiuni pe hartă: meniul punctului oferă acum întotdeauna «Setează ca Acasă» și un buton nou «Folosește ca punct de start» pentru punctul de plecare și de întoarcere al rutelor tale.",
 "news.3_3_4.repeatPolicy":"Politica de repetare: alege să eviți, să echilibrezi sau să accepți suprapunerile dintre rute, ori setează-ți propria penalizare pe kilometru repetat și o cotă gratuită de repetare.",
 "news.3_3_4.stats":"Statistici de suprapunere: vezi câți kilometri dintr-un plan sunt parcurși o dată, de două ori, de trei ori și mai mult, cota de repetare și locurile cele mai aglomerate unde se întâlnesc multe rute (atinge pentru a mări).",
-"planProfile.mainFirst":"Mai întâi străzile principale (cele laterale mai târziu)"
+"planProfile.mainFirst":"Mai întâi străzile principale (cele laterale mai târziu)",
+"planProfile.mainLast":"Străzile principale la final (mai întâi cele laterale și drumurile agricole)",
+"zone.mainViaSidewalk":"Străzi principale: folosește trotuarul unde există (verifică regulile locale)",
+"zone.trackSurface":"Drumuri agricole",
+"zone.trackAny":"Orice suprafață",
+"zone.trackAvoidSoft":"Evită cele moi",
+"zone.trackPaved":"Doar asfaltate"
 }

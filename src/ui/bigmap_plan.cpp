@@ -2956,7 +2956,7 @@ std::string BigMap::buildBatchBaseSignature(bool forceCity50) const {
                     (f.includeResidential ? 8 : 0) | (f.includeCycleways ? 16 : 0) | (f.includeFootpaths ? 32 : 0) |
                     (f.includeService ? 64 : 0) | (f.includeTracks ? 128 : 0) | (f.includeParkingAisles ? 256 : 0) |
                     (f.strictEdgeOverlapMatch ? 512 : 0) | (f.stitchDisconnectedStubs ? 1024 : 0) |
-                    (f.allowOneWayDeadEndUturn ? 2048 : 0) | (f.includeMotorRestrictedForBike ? 4096 : 0);
+                    (f.allowOneWayDeadEndUturn ? 2048 : 0) | (f.includeMotorRestrictedForBike ? 4096 : 0) | (f.mainViaSidewalk ? 8192 : 0) | (f.trackSurface == "avoidSoft" ? 16384 : 0) | (f.trackSurface == "pavedOnly" ? 32768 : 0);
   sig += "|F" + std::to_string(fBits) + ":" + std::to_string(static_cast<int>(std::llround(f.disconnectedStitchRadiusM)));
   sig += "|BS" + std::string(plannerCfg.bikeSafety.enabled ? "1" : "0") +
          ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.avoidMultiLaneCrossings))) +
@@ -4678,8 +4678,8 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   // 3.0.5: Ride style (Normal / Chill / Chill-first) + Elevation mode (Any / Min / Max hills) + Chill 2.5h preset
   {
     El profRow = el("div", "bm-tour-presets");
-    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 5>{
-             {{"normal", "planProfile.normal"}, {"chill", "planProfile.chill"}, {"chillFirst", "planProfile.chillFirst"}, {"deepen", "planProfile.deepen"}, {"mainFirst", "planProfile.mainFirst"}}}) {
+    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 6>{
+             {{"normal", "planProfile.normal"}, {"chill", "planProfile.chill"}, {"chillFirst", "planProfile.chillFirst"}, {"deepen", "planProfile.deepen"}, {"mainFirst", "planProfile.mainFirst"}, {"mainLast", "planProfile.mainLast"}}}) {
       const std::string pm = pId;
       El ch = el("button", plannerCfg.rideProfile == pm ? "bm-chip on" : "bm-chip", t(pKey));
       ch.type("button");
@@ -5069,6 +5069,7 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   addFilter(&ZoneFilters::includeDeadEnds, "↶ " + t("zone.includeDeadEnds"));
   addFilter(&ZoneFilters::allowOneWayDeadEndUturn, t("zone.oneWayDeadEnds"));
   addFilter(&ZoneFilters::includeMotorRestrictedForBike, t("zone.motorRestrictedBike"));
+  addFilter(&ZoneFilters::mainViaSidewalk, t("zone.mainViaSidewalk"));
   addFilter(&ZoneFilters::stitchDisconnectedStubs, t("zone.stitchStubs"));
   if (plannerCfg.filters.stitchDisconnectedStubs) {
     El radRow = el("div", "bm-tour-presets");
@@ -5086,6 +5087,29 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       radRow.append(chip);
     }
     filtBox.append(radRow);
+  }
+  // 3.3.5: Farm roads by surface (any / avoid soft / paved only)
+  {
+    El trRow = el("div", "bm-tour-presets");
+    trRow.append(el("small", "", t("zone.trackSurface") + ":"));
+    struct TrChip {
+      const char* mode;
+      const char* key;
+    };
+    const TrChip trChips[] = {{"any", "zone.trackAny"}, {"avoidSoft", "zone.trackAvoidSoft"}, {"pavedOnly", "zone.trackPaved"}};
+    for (const TrChip& tc : trChips) {
+      const std::string mode = tc.mode;
+      El chip = el("button", plannerCfg.filters.trackSurface == mode ? "bm-chip on" : "bm-chip", t(tc.key));
+      chip.type("button");
+      chip.onclick([this, mode] {
+        plannerCfg.filters.trackSurface = mode;
+        savePlannerSettings(plannerCfg);
+        invalidateZoneStatsCache();
+        fillPlan();
+      });
+      trRow.append(chip);
+    }
+    filtBox.append(trRow);
   }
   // 3.3.4: Repeat policy – how hard overlapping km between routes are punished (presets + custom formula)
   {
