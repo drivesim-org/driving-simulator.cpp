@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Se aplica a",
 "zone.trackScopeAll":"Todas las rutas",
 "zone.trackScopeFirst":"Solo la primera ruta",
-"zone.trackScopeFirstN":"Las primeras {n} rutas"
+"zone.trackScopeFirstN":"Las primeras {n} rutas",
+"news.3_3_5.farmSurface":"Caminos agrícolas por firme: usar cualquier firme, evitar los blandos o quedarse solo con los pavimentados — para todas las rutas o solo para la primera, la segunda o la tercera.",
+"news.3_3_5.intro":"Planificación de rutas más flexible: calles principales primero o al final, caminos agrícolas por firme y una opción de acera para las calles principales.",
+"news.3_3_5.mainOrder":"Calles principales primero o al final: dos nuevos estilos de conducción permiten que un plan de varios días o las rutas urbanas empiecen por las calles principales y terminen por las secundarias, o al revés.",
+"news.3_3_5.sidewalk":"Acera en las calles principales: ciclistas y peatones pueden usar la acera donde la haya, lo que suaviza el riesgo de una calle principal (desactivado por defecto, revisa las normas locales)."
 }

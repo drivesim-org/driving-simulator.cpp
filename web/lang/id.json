@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Berlaku untuk",
 "zone.trackScopeAll":"Semua rute",
 "zone.trackScopeFirst":"Hanya rute pertama",
-"zone.trackScopeFirstN":"{n} rute pertama"
+"zone.trackScopeFirstN":"{n} rute pertama",
+"news.3_3_5.farmSurface":"Jalan tani menurut permukaan: pakai permukaan apa pun, hindari yang lunak, atau hanya beraspal — untuk semua rute atau hanya rute pertama, kedua, atau ketiga.",
+"news.3_3_5.intro":"Perencanaan rute yang lebih fleksibel: jalan utama lebih dulu atau terakhir, jalan tani menurut permukaan, dan opsi trotoar untuk jalan utama.",
+"news.3_3_5.mainOrder":"Jalan utama lebih dulu atau terakhir: dua gaya berkendara baru memungkinkan rencana multi-hari atau rute kota dimulai dengan jalan utama dan diakhiri jalan kecil, atau sebaliknya.",
+"news.3_3_5.sidewalk":"Trotoar di jalan utama: pesepeda dan pejalan kaki dapat memakai trotoar jika ada, yang mengurangi risiko jalan utama (nonaktif secara bawaan, periksa aturan setempat)."
 }

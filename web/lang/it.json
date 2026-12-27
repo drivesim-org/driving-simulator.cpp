@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Vale per",
 "zone.trackScopeAll":"Tutti i percorsi",
 "zone.trackScopeFirst":"Solo il primo percorso",
-"zone.trackScopeFirstN":"I primi {n} percorsi"
+"zone.trackScopeFirstN":"I primi {n} percorsi",
+"news.3_3_5.farmSurface":"Strade agricole per fondo: qualsiasi fondo, evitare i morbidi o solo asfaltate — per tutti i percorsi o solo il primo, il secondo o il terzo.",
+"news.3_3_5.intro":"Pianificazione dei percorsi più flessibile: vie principali all'inizio o alla fine, strade agricole per fondo e un'opzione marciapiede per le vie principali.",
+"news.3_3_5.mainOrder":"Vie principali all'inizio o alla fine: due nuovi stili di guida permettono a un piano di più giorni o ai percorsi urbani di iniziare dalle vie principali e finire con le secondarie, o viceversa.",
+"news.3_3_5.sidewalk":"Marciapiede sulle vie principali: ciclisti e pedoni possono usare il marciapiede dove c'è, il che attenua il rischio di una via principale (disattivato di default, controlla le regole locali)."
 }

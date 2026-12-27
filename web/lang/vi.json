@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Áp dụng cho",
 "zone.trackScopeAll":"Mọi tuyến",
 "zone.trackScopeFirst":"Chỉ tuyến đầu tiên",
-"zone.trackScopeFirstN":"{n} tuyến đầu tiên"
+"zone.trackScopeFirstN":"{n} tuyến đầu tiên",
+"news.3_3_5.farmSurface":"Đường ruộng theo mặt đường: dùng mọi mặt đường, tránh đường mềm, hoặc chỉ đường trải nhựa — cho tất cả tuyến hoặc chỉ tuyến đầu, thứ hai hoặc thứ ba.",
+"news.3_3_5.intro":"Lập kế hoạch tuyến linh hoạt hơn: đường chính trước hoặc sau cùng, đường ruộng theo mặt đường, và tùy chọn vỉa hè cho đường chính.",
+"news.3_3_5.mainOrder":"Đường chính trước hoặc sau cùng: hai kiểu chạy mới cho phép kế hoạch nhiều ngày hoặc các tuyến trong thành phố bắt đầu bằng đường chính và kết thúc bằng đường nhỏ, hoặc ngược lại.",
+"news.3_3_5.sidewalk":"Vỉa hè trên đường chính: người đi xe đạp và người đi bộ có thể dùng vỉa hè nơi có, giúp giảm rủi ro của đường chính (mặc định tắt, kiểm tra quy định địa phương)."
 }

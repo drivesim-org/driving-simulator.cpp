@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Platí pro",
 "zone.trackScopeAll":"Všechny trasy",
 "zone.trackScopeFirst":"Jen první trasu",
-"zone.trackScopeFirstN":"Prvních {n} tras"
+"zone.trackScopeFirstN":"Prvních {n} tras",
+"news.3_3_5.farmSurface":"Polní cesty podle povrchu: jakýkoli povrch, vyhnout se měkkým nebo jen zpevněné — pro všechny trasy nebo jen pro první, druhou či třetí.",
+"news.3_3_5.intro":"Flexibilnější plánování tras: hlavní ulice první nebo nakonec, polní cesty podle povrchu a možnost chodníku pro hlavní ulice.",
+"news.3_3_5.mainOrder":"Hlavní ulice první nebo nakonec: dva nové styly jízdy umožňují vícedennímu plánu nebo městským trasám začít hlavními ulicemi a skončit vedlejšími, nebo naopak.",
+"news.3_3_5.sidewalk":"Chodník na hlavních ulicích: cyklisté a chodci mohou jet po chodníku, kde je, což zmírňuje riziko hlavní ulice (ve výchozím nastavení vypnuto, ověřte místní pravidla)."
 }

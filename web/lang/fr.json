@@ -4031,5 +4031,9 @@
 "zone.trackScope":"S'applique à",
 "zone.trackScopeAll":"Tous les itinéraires",
 "zone.trackScopeFirst":"Premier itinéraire seulement",
-"zone.trackScopeFirstN":"Les {n} premiers itinéraires"
+"zone.trackScopeFirstN":"Les {n} premiers itinéraires",
+"news.3_3_5.farmSurface":"Chemins agricoles selon le revêtement : tout revêtement, éviter les meubles ou se limiter aux revêtus — pour tous les itinéraires ou seulement le premier, le deuxième ou le troisième.",
+"news.3_3_5.intro":"Planification d'itinéraires plus souple : rues principales d'abord ou à la fin, chemins agricoles selon le revêtement et une option trottoir pour les rues principales.",
+"news.3_3_5.mainOrder":"Rues principales d'abord ou à la fin : deux nouveaux styles de conduite permettent à un plan sur plusieurs jours ou aux itinéraires urbains de commencer par les rues principales et de finir par les secondaires, ou l'inverse.",
+"news.3_3_5.sidewalk":"Trottoir sur les rues principales : cyclistes et piétons peuvent utiliser le trottoir là où il existe, ce qui atténue le risque d'une rue principale (désactivé par défaut, vérifiez les règles locales)."
 }

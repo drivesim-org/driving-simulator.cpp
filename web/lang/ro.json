@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Se aplică la",
 "zone.trackScopeAll":"Toate traseele",
 "zone.trackScopeFirst":"Doar primul traseu",
-"zone.trackScopeFirstN":"Primele {n} trasee"
+"zone.trackScopeFirstN":"Primele {n} trasee",
+"news.3_3_5.farmSurface":"Drumuri agricole după suprafață: orice suprafață, evită cele moi sau doar asfaltate — pentru toate rutele sau doar pentru prima, a doua sau a treia.",
+"news.3_3_5.intro":"Planificare mai flexibilă a rutelor: străzile principale la început sau la final, drumuri agricole după suprafață și o opțiune de trotuar pentru străzile principale.",
+"news.3_3_5.mainOrder":"Străzile principale la început sau la final: două stiluri noi de condus permit unui plan de mai multe zile sau rutelor urbane să înceapă cu străzile principale și să se termine cu cele laterale, sau invers.",
+"news.3_3_5.sidewalk":"Trotuar pe străzile principale: bicicliștii și pietonii pot folosi trotuarul unde există, ceea ce reduce riscul unei străzi principale (dezactivat implicit, verifică regulile locale)."
 }

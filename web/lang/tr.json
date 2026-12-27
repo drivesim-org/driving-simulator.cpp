@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Geçerli olduğu yer",
 "zone.trackScopeAll":"Tüm rotalar",
 "zone.trackScopeFirst":"Yalnız ilk rota",
-"zone.trackScopeFirstN":"İlk {n} rota"
+"zone.trackScopeFirstN":"İlk {n} rota",
+"news.3_3_5.farmSurface":"Zeminine göre tarla yolları: her zemini kullan, yumuşaklardan kaçın veya yalnız asfalt — tüm rotalar için ya da yalnızca birinci, ikinci veya üçüncü için.",
+"news.3_3_5.intro":"Daha esnek rota planlama: ana caddeler önce veya en sonda, zeminine göre tarla yolları ve ana caddeler için kaldırım seçeneği.",
+"news.3_3_5.mainOrder":"Ana caddeler önce veya en sonda: iki yeni sürüş tarzı, çok günlük bir planın veya şehir rotalarının ana caddelerle başlayıp yan sokaklarla bitmesini ya da tam tersini sağlar.",
+"news.3_3_5.sidewalk":"Ana caddelerde kaldırım: bisikletliler ve yayalar kaldırımın olduğu yerde onu kullanabilir, bu da ana cadde riskini hafifletir (varsayılan olarak kapalı, yerel kuralları kontrol et)."
 }

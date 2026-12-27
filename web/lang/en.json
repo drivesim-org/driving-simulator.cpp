@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Applies to",
 "zone.trackScopeAll":"All routes",
 "zone.trackScopeFirst":"First route only",
-"zone.trackScopeFirstN":"First {n} routes"
+"zone.trackScopeFirstN":"First {n} routes",
+"news.3_3_5.intro":"More flexible route planning: main streets first or last, farm roads by surface, and a pavement option for main streets.",
+"news.3_3_5.mainOrder":"Main streets first or last: two new ride styles let a multi-day plan or the city routes start with the main streets and finish with side streets, or the other way round.",
+"news.3_3_5.sidewalk":"Pavement on main streets: cyclists and pedestrians can use the pavement where there is one, which eases the risk of a main street (off by default, check local rules).",
+"news.3_3_5.farmSurface":"Farm roads by surface: use any surface, avoid soft roads, or keep to paved ones only, for all routes or just the first one, two or three."
 }

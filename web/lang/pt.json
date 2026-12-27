@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Aplica-se a",
 "zone.trackScopeAll":"Todas as rotas",
 "zone.trackScopeFirst":"Só a primeira rota",
-"zone.trackScopeFirstN":"As primeiras {n} rotas"
+"zone.trackScopeFirstN":"As primeiras {n} rotas",
+"news.3_3_5.farmSurface":"Caminhos agrícolas por piso: usar qualquer piso, evitar os moles ou ficar só pelos pavimentados — para todas as rotas ou apenas para a primeira, a segunda ou a terceira.",
+"news.3_3_5.intro":"Planeamento de rotas mais flexível: ruas principais primeiro ou no fim, caminhos agrícolas por piso e uma opção de passeio para as ruas principais.",
+"news.3_3_5.mainOrder":"Ruas principais primeiro ou no fim: dois novos estilos de condução permitem que um plano de vários dias ou as rotas da cidade comecem pelas ruas principais e terminem nas secundárias, ou o contrário.",
+"news.3_3_5.sidewalk":"Passeio nas ruas principais: ciclistas e peões podem usar o passeio onde houver, o que atenua o risco de uma rua principal (desligado por omissão, confira as regras locais)."
 }

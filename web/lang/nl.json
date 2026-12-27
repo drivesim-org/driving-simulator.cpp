@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Geldt voor",
 "zone.trackScopeAll":"Alle routes",
 "zone.trackScopeFirst":"Alleen eerste route",
-"zone.trackScopeFirstN":"Eerste {n} routes"
+"zone.trackScopeFirstN":"Eerste {n} routes",
+"news.3_3_5.farmSurface":"Landwegen op wegdek: elk wegdek, zachte mijden of alleen verhard — voor alle routes of alleen de eerste, tweede of derde.",
+"news.3_3_5.intro":"Flexibeler routeplannen: hoofdstraten eerst of als laatste, landwegen op wegdek en een trottoiroptie voor hoofdstraten.",
+"news.3_3_5.mainOrder":"Hoofdstraten eerst of als laatste: twee nieuwe rijstijlen laten een meerdaags plan of de stadsroutes beginnen met de hoofdstraten en eindigen met zijstraten, of andersom.",
+"news.3_3_5.sidewalk":"Trottoir op hoofdstraten: fietsers en voetgangers kunnen het trottoir gebruiken waar dat er is, wat het risico van een hoofdstraat verzacht (standaard uit, check de lokale regels)."
 }

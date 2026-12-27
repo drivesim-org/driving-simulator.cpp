@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Vlen për",
 "zone.trackScopeAll":"Të gjitha itineraret",
 "zone.trackScopeFirst":"Vetëm itinerari i parë",
-"zone.trackScopeFirstN":"{n} itineraret e para"
+"zone.trackScopeFirstN":"{n} itineraret e para",
+"news.3_3_5.farmSurface":"Rrugët e fushës sipas sipërfaqes: çdo sipërfaqe, shmang të butat ose vetëm të asfaltuara — për të gjitha itineraret ose vetëm për të parin, të dytin ose të tretin.",
+"news.3_3_5.intro":"Planifikim më fleksibël i itinerareve: rrugët kryesore fillimisht ose në fund, rrugët e fushës sipas sipërfaqes dhe një mundësi trotuari për rrugët kryesore.",
+"news.3_3_5.mainOrder":"Rrugët kryesore fillimisht ose në fund: dy stile të reja drejtimi lejojnë që një plan shumëditor ose itineraret e qytetit të fillojnë me rrugët kryesore dhe të mbarojnë me ato anësore, ose e kundërta.",
+"news.3_3_5.sidewalk":"Trotuarin në rrugët kryesore: çiklistët dhe këmbësorët mund të përdorin trotuarin ku ka, gjë që zbut rrezikun e një rruge kryesore (i fikur si parazgjedhje, kontrollo rregullat vendore)."
 }

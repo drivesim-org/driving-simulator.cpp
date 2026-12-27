@@ -4032,5 +4032,9 @@ R"FSLANG({
 "zone.trackScope":"Gilt für",
 "zone.trackScopeAll":"Alle Routen",
 "zone.trackScopeFirst":"Nur erste Route",
-"zone.trackScopeFirstN":"Erste {n} Routen"
+"zone.trackScopeFirstN":"Erste {n} Routen",
+"news.3_3_5.farmSurface":"Feldwege nach Belag: beliebigen Belag nutzen, weiche meiden oder nur befestigte nehmen – für alle Routen oder nur die erste, zweite oder dritte.",
+"news.3_3_5.intro":"Flexiblere Routenplanung: Hauptstraßen zuerst oder zuletzt, Feldwege nach Belag und eine Gehweg-Option für Hauptstraßen.",
+"news.3_3_5.mainOrder":"Hauptstraßen zuerst oder zuletzt: zwei neue Fahrstile lassen einen Mehrtagesplan oder die Stadtrouten mit den Hauptstraßen beginnen und mit Nebenstraßen enden – oder umgekehrt.",
+"news.3_3_5.sidewalk":"Gehweg auf Hauptstraßen: Radfahrer und Fußgänger können den Gehweg nutzen, wo es einen gibt, was das Risiko einer Hauptstraße mildert (standardmäßig aus, örtliche Regeln beachten)."
 })FSLANG"

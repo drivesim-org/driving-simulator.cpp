@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Vrijedi za",
 "zone.trackScopeAll":"Sve rute",
 "zone.trackScopeFirst":"Samo prvu rutu",
-"zone.trackScopeFirstN":"Prvih {n} ruta"
+"zone.trackScopeFirstN":"Prvih {n} ruta",
+"news.3_3_5.farmSurface":"Poljski putovi prema podlozi: bilo koja podloga, izbjegavanje mekih ili samo asfaltirani — za sve rute ili samo prvu, drugu ili treću.",
+"news.3_3_5.intro":"Prilagodljivije planiranje ruta: glavne ulice prvo ili na kraju, poljski putovi prema podlozi i opcija nogostupa za glavne ulice.",
+"news.3_3_5.mainOrder":"Glavne ulice prvo ili na kraju: dva nova stila vožnje omogućuju višednevnom planu ili gradskim rutama da počnu glavnim ulicama i završe sporednima, ili obrnuto.",
+"news.3_3_5.sidewalk":"Nogostup na glavnim ulicama: biciklisti i pješaci mogu koristiti nogostup gdje postoji, što ublažava rizik glavne ulice (prema zadanim postavkama isključeno, provjeri lokalna pravila)."
 }

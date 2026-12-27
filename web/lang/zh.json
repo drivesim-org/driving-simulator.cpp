@@ -4031,5 +4031,9 @@
 "zone.trackScope":"适用范围",
 "zone.trackScopeAll":"所有路线",
 "zone.trackScopeFirst":"仅第一条路线",
-"zone.trackScopeFirstN":"前 {n} 条路线"
+"zone.trackScopeFirstN":"前 {n} 条路线",
+"news.3_3_5.farmSurface":"农田道路按路面：可选任意路面、避开松软路面或仅限铺装路面——适用于全部路线，或仅前一条、两条或三条。",
+"news.3_3_5.intro":"更灵活的路线规划：主干道可放最前或最后，农田道路按路面选择，主干道还可走人行道。",
+"news.3_3_5.mainOrder":"主干道放最前或最后：两种新的骑行风格可让多日计划或城市路线先走主干道、最后走小街，或反过来。",
+"news.3_3_5.sidewalk":"主干道走人行道：在有人行道时，骑行者和行人可以使用人行道，从而降低主干道的风险（默认关闭，请留意当地规定）。"
 }

@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Dotyczy",
 "zone.trackScopeAll":"Wszystkie trasy",
 "zone.trackScopeFirst":"Tylko pierwsza trasa",
-"zone.trackScopeFirstN":"Pierwsze {n} tras"
+"zone.trackScopeFirstN":"Pierwsze {n} tras",
+"news.3_3_5.farmSurface":"Polne drogi według nawierzchni: dowolna nawierzchnia, unikanie miękkich lub tylko utwardzone — dla wszystkich tras albo tylko pierwszej, drugiej lub trzeciej.",
+"news.3_3_5.intro":"Elastyczniejsze planowanie tras: główne ulice najpierw lub na końcu, polne drogi według nawierzchni i opcja chodnika dla głównych ulic.",
+"news.3_3_5.mainOrder":"Główne ulice najpierw lub na końcu: dwa nowe style jazdy pozwalają planowi wielodniowemu lub trasom miejskim zacząć od głównych ulic i skończyć na bocznych, albo odwrotnie.",
+"news.3_3_5.sidewalk":"Chodnik na głównych ulicach: rowerzyści i piesi mogą korzystać z chodnika tam, gdzie jest, co łagodzi ryzyko głównej ulicy (domyślnie wyłączone, sprawdź lokalne przepisy)."
 }

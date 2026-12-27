@@ -4031,5 +4031,9 @@
 "zone.trackScope":"Érvényes erre",
 "zone.trackScopeAll":"Minden útvonal",
 "zone.trackScopeFirst":"Csak az első útvonal",
-"zone.trackScopeFirstN":"Az első {n} útvonal"
+"zone.trackScopeFirstN":"Az első {n} útvonal",
+"news.3_3_5.farmSurface":"Földutak burkolat szerint: bármilyen burkolat, a puhák kerülése vagy csak a burkoltak — minden útvonalhoz vagy csak az elsőhöz, másodikhoz, harmadikhoz.",
+"news.3_3_5.intro":"Rugalmasabb útvonaltervezés: főutcák elöl vagy a végén, földutak burkolat szerint és járdalehetőség a főutcákhoz.",
+"news.3_3_5.mainOrder":"Főutcák elöl vagy a végén: két új vezetési stílus lehetővé teszi, hogy egy többnapos terv vagy a városi útvonalak a főutcákkal kezdjenek és mellékutcákkal érjenek véget, vagy fordítva.",
+"news.3_3_5.sidewalk":"Járda a főutcákon: a kerékpárosok és gyalogosok ott használhatják a járdát, ahol van, ami enyhíti a főutca kockázatát (alapból kikapcsolva, nézd meg a helyi szabályokat)."
 }
