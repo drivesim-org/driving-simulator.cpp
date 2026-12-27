@@ -22,6 +22,7 @@
 #include "platform/perflog.h"
 #include "platform/plat.h"
 #include "platform/sensors.h"
+#include "ui/mapwindow.h"
 
 namespace fs {
 
@@ -1746,6 +1747,7 @@ void BigMap::renderRoutePreviewSheet() {
   backBtn.onclick([this] { closeRoutePreview(true); });
   head.append(backBtn);
   routePreviewBar.append(head);
+  makeWindowDraggable(routePreviewBar, head, node, "drivesim.win.preview");
 
   std::string summary = fmtKm(metres, lang) + " · " + fmtDuration(estSec);
   if (uniqPct > 1.0) summary += " · " + toFixed(uniqPct, 0) + "%";
@@ -1997,6 +1999,7 @@ void BigMap::openTrackPreview(const GpsTrackRecord& rec) {
     closeRow.append(backBtn, xBtn);
     head.append(closeRow);
     trackPreviewBar.append(head);
+    makeWindowDraggable(trackPreviewBar, head, node, "drivesim.win.track");
 
     El metaRow = el("div", "bm-row");
     metaRow.append(el("small", "bm-result",
@@ -2084,6 +2087,7 @@ void BigMap::openSavedPlanPreview(const SavedPlan& plan) {
     closeRow.append(backBtn, xBtn);
     head.append(closeRow);
     trackPreviewBar.append(head);
+    makeWindowDraggable(trackPreviewBar, head, node, "drivesim.win.track");
 
     trackPreviewBar.append(el("small", "bm-result",
                               t("planTransport." + plan.transport) + " · " + fmtKm(totalM, lang)));
@@ -2149,33 +2153,225 @@ std::string BigMap::routeBatchColorHex(size_t idx) {
   return buf;
 }
 
-void BigMap::computeRouteBadgeAnchors(double W, double H) {
-  lastRouteBadges.clear();
-  if (!previewPlan || previewPlan->days.empty()) return;
-  const auto pt = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
+namespace {
+
+inline int popcount64(uint64_t x) {
+  x = x - ((x >> 1) & 0x5555555555555555ULL);
+  x = (x & 0x3333333333333333ULL) + ((x >> 2) & 0x3333333333333333ULL);
+  return static_cast<int>((((x + (x >> 4)) & 0x0f0f0f0f0f0f0f0fULL) * 0x0101010101010101ULL) >> 56);
+}
+
+inline uint64_t hashBatchCorridor(double x0, double z0, double x1, double z1) {
+  const int64_t ax = static_cast<int64_t>(std::llround(x0 / 14.0));
+  const int64_t az = static_cast<int64_t>(std::llround(z0 / 14.0));
+  const int64_t bx = static_cast<int64_t>(std::llround(x1 / 14.0));
+  const int64_t bz = static_cast<int64_t>(std::llround(z1 / 14.0));
+  const bool flip = (ax > bx) || (ax == bx && az > bz);
+  const uint64_t h1 = static_cast<uint64_t>((flip ? bx : ax) * 73856093LL) ^ static_cast<uint64_t>((flip ? bz : az) * 19349663LL);
+  const uint64_t h2 = static_cast<uint64_t>((flip ? ax : bx) * 83492791LL) ^ static_cast<uint64_t>((flip ? az : bz) * 2971215073LL);
+  return (h1 * 0x9e3779b97f4a7c15ULL) ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
+}
+
+uint64_t fingerprintPreviewPlan(const SavedPlan& plan) {
+  uint64_t h = 1469598103934665603ULL;
+  auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ULL; };
+  for (unsigned char c : plan.id) mix(static_cast<uint64_t>(c));
+  mix(plan.roundTrip ? 1ULL : 2ULL);
+  mix(static_cast<uint64_t>(plan.days.size()));
+  mix(static_cast<uint64_t>(std::llround(plan.start.x * 10.0)));
+  mix(static_cast<uint64_t>(std::llround(plan.start.z * 10.0)));
+  for (const DayPlan& dp : plan.days) {
+    mix(static_cast<uint64_t>(dp.line.size()));
+    mix(static_cast<uint64_t>(std::llround(dp.metres * 10.0)));
+    if (dp.line.size() >= 4) {
+      mix(static_cast<uint64_t>(std::llround(dp.line[0] * 10.0)));
+      mix(static_cast<uint64_t>(std::llround(dp.line[1] * 10.0)));
+      const size_t mid = (dp.line.size() / 4) * 2;
+      mix(static_cast<uint64_t>(std::llround(dp.line[mid] * 10.0)));
+      mix(static_cast<uint64_t>(std::llround(dp.line[mid + 1] * 10.0)));
+      mix(static_cast<uint64_t>(std::llround(dp.line[dp.line.size() - 2] * 10.0)));
+      mix(static_cast<uint64_t>(std::llround(dp.line.back() * 10.0)));
+    }
+  }
+  return h == 0 ? 1ULL : h;
+}
+
+}  // namespace
+
+void BigMap::ensureBatchCache() const {
+  if (!previewPlan || previewPlan->days.empty()) {
+    if (batchCachePlanSig != 0 || !batchDayCache.empty()) {
+      batchCachePlanSig = 0;
+      batchDayCache.clear();
+      batchScreenLinesCache.clear();
+      batchScreenCacheValid = false;
+    }
+    return;
+  }
+  const uint64_t sig = fingerprintPreviewPlan(*previewPlan);
+  if (sig == batchCachePlanSig && batchDayCache.size() == previewPlan->days.size()) return;
+
+  const size_t nDays = previewPlan->days.size();
+  batchDayCache.assign(nDays, BatchDayCache{});
   const double depX = previewPlan->start.x;
   const double depZ = previewPlan->start.z;
-  for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+  size_t totalSegs = 0;
+
+  constexpr size_t kChunkPts = 64;
+  for (size_t di = 0; di < nDays; ++di) {
     const DayPlan& dp = previewPlan->days[di];
-    if (dp.line.size() < 4) continue;
+    BatchDayCache& dc = batchDayCache[di];
     const size_t nPts = dp.line.size() / 2;
-    size_t bestIdx = nPts / 2;
-    if (previewPlan->roundTrip) {
-      // Pick the vertex farthest from the shared start depot so each petal's numbered badge sits cleanly on its outer lobe!
-      double bestD2 = -1.0;
-      const size_t step = std::max<size_t>(1, nPts / 64);
-      for (size_t i = 0; i < nPts; i += step) {
-        const double dx = dp.line[i * 2] - depX;
-        const double dz = dp.line[i * 2 + 1] - depZ;
-        const double d2 = dx * dx + dz * dz;
-        if (d2 > bestD2) {
-          bestD2 = d2;
-          bestIdx = i;
+    dc.nPts = nPts;
+    if (nPts < 2) continue;
+    totalSegs += (nPts - 1);
+
+    float rMinX = 1e30f, rMaxX = -1e30f, rMinZ = 1e30f, rMaxZ = -1e30f;
+    dc.cumWorldM.assign(nPts, 0.0);
+    size_t bestBadgeIdx = nPts / 2;
+    double bestBadgeD2 = -1.0;
+    const size_t badgeStep = std::max<size_t>(1, nPts / 64);
+
+    dc.chunks.reserve((nPts + kChunkPts - 1) / kChunkPts);
+    for (size_t cStart = 0; cStart + 1 < nPts; cStart += kChunkPts) {
+      const size_t cEnd = std::min(nPts - 1, cStart + kChunkPts);
+      BatchChunkBox ch;
+      ch.startPt = cStart;
+      ch.endPt = cEnd;
+      ch.minX = 1e30f;
+      ch.maxX = -1e30f;
+      ch.minZ = 1e30f;
+      ch.maxZ = -1e30f;
+      for (size_t i = cStart; i <= cEnd; ++i) {
+        const double wx = dp.line[i * 2];
+        const double wz = dp.line[i * 2 + 1];
+        if (!std::isfinite(wx) || !std::isfinite(wz)) continue;
+        const float fx = static_cast<float>(wx);
+        const float fz = static_cast<float>(wz);
+        if (fx < ch.minX) ch.minX = fx;
+        if (fx > ch.maxX) ch.maxX = fx;
+        if (fz < ch.minZ) ch.minZ = fz;
+        if (fz > ch.maxZ) ch.maxZ = fz;
+      }
+      if (ch.minX <= ch.maxX) {
+        if (ch.minX < rMinX) rMinX = ch.minX;
+        if (ch.maxX > rMaxX) rMaxX = ch.maxX;
+        if (ch.minZ < rMinZ) rMinZ = ch.minZ;
+        if (ch.maxZ > rMaxZ) rMaxZ = ch.maxZ;
+        dc.chunks.push_back(ch);
+      }
+    }
+    dc.minX = rMinX;
+    dc.maxX = rMaxX;
+    dc.minZ = rMinZ;
+    dc.maxZ = rMaxZ;
+
+    for (size_t i = 0; i < nPts; ++i) {
+      const double wx = dp.line[i * 2];
+      const double wz = dp.line[i * 2 + 1];
+      if (i > 0) {
+        const double px = dp.line[(i - 1) * 2];
+        const double pz = dp.line[(i - 1) * 2 + 1];
+        const double dw = (std::isfinite(wx) && std::isfinite(wz) && std::isfinite(px) && std::isfinite(pz))
+                              ? std::hypot(wx - px, wz - pz)
+                              : 0.0;
+        dc.cumWorldM[i] = dc.cumWorldM[i - 1] + dw;
+      }
+      if (previewPlan->roundTrip && (i % badgeStep == 0) && std::isfinite(wx) && std::isfinite(wz)) {
+        const double d2 = (wx - depX) * (wx - depX) + (wz - depZ) * (wz - depZ);
+        if (d2 > bestBadgeD2) {
+          bestBadgeD2 = d2;
+          bestBadgeIdx = i;
         }
       }
     }
-    auto [bx, by] = pt(dp.line[bestIdx * 2], dp.line[bestIdx * 2 + 1]);
-    // Nudge slightly if overlapping another route's badge
+    if (bestBadgeIdx < nPts && std::isfinite(dp.line[bestBadgeIdx * 2]) && std::isfinite(dp.line[bestBadgeIdx * 2 + 1])) {
+      dc.badgeWx = dp.line[bestBadgeIdx * 2];
+      dc.badgeWz = dp.line[bestBadgeIdx * 2 + 1];
+      dc.hasBadge = true;
+    }
+    dc.turnarounds = extractRouteTurnarounds(dp.line);
+  }
+
+  // Precompute static world-space metro-map lateral shifts & congested-stem overdraw deduplication ONCE per batch!
+  if (nDays >= 2) {
+    const size_t maxTracked = std::min<size_t>(nDays, 63);
+    std::unordered_map<uint64_t, uint64_t> segMask;
+    segMask.reserve(std::min<size_t>(totalSegs, 131072));
+    for (size_t di = 0; di < maxTracked; ++di) {
+      const std::vector<double>& ln = previewPlan->days[di].line;
+      const size_t nPts = ln.size() / 2;
+      const uint64_t bit = 1ULL << di;
+      for (size_t i = 0; i + 1 < nPts; ++i) {
+        const double x0 = ln[i * 2], z0 = ln[i * 2 + 1];
+        const double x1 = ln[(i + 1) * 2], z1 = ln[(i + 1) * 2 + 1];
+        if (!std::isfinite(x0) || !std::isfinite(z0) || !std::isfinite(x1) || !std::isfinite(z1)) continue;
+        segMask[hashBatchCorridor(x0, z0, x1, z1)] |= bit;
+      }
+    }
+
+    constexpr float kRibbonSpacingPx = 4.6f;
+    constexpr float kMaxOffsetPx = 15.0f;
+    constexpr int kMaxCongestedRibbons = 8;
+    for (size_t di = 0; di < maxTracked; ++di) {
+      const std::vector<double>& ln = previewPlan->days[di].line;
+      BatchDayCache& dc = batchDayCache[di];
+      const size_t nPts = dc.nPts;
+      if (nPts < 2) continue;
+
+      std::vector<float> rawShift(nPts, 0.0f);
+      std::vector<uint8_t> hasShift(nPts, 0);
+      dc.congestedSkip.assign(nPts - 1, 0);
+      const uint64_t lowerMask = (1ULL << di) - 1ULL;
+      for (size_t i = 0; i + 1 < nPts; ++i) {
+        const double x0 = ln[i * 2], z0 = ln[i * 2 + 1];
+        const double x1 = ln[(i + 1) * 2], z1 = ln[(i + 1) * 2 + 1];
+        if (!std::isfinite(x0) || !std::isfinite(z0) || !std::isfinite(x1) || !std::isfinite(z1)) continue;
+        const auto it = segMask.find(hashBatchCorridor(x0, z0, x1, z1));
+        if (it == segMask.end()) continue;
+        const uint64_t mask = it->second;
+        const int total = popcount64(mask);
+        if (total <= 1) continue;
+        const int slot = popcount64(mask & lowerMask);
+        const float step = std::min(kRibbonSpacingPx, (2.0f * kMaxOffsetPx) / static_cast<float>(total - 1));
+        const float sh = (static_cast<float>(slot) - 0.5f * static_cast<float>(total - 1)) * step;
+        rawShift[i] = hasShift[i] ? (0.5f * (rawShift[i] + sh)) : sh;
+        hasShift[i] = 1;
+        rawShift[i + 1] = sh;
+        hasShift[i + 1] = 1;
+
+        if (total > kMaxCongestedRibbons) {
+          const bool keepRibbon = (slot == 0) || (slot == total - 1) ||
+                                  (((slot * kMaxCongestedRibbons) / total) != (((slot - 1) * kMaxCongestedRibbons) / total));
+          if (!keepRibbon) dc.congestedSkip[i] = 1;
+        }
+      }
+      dc.shiftPx.resize(nPts);
+      for (size_t i = 0; i < nPts; ++i) {
+        if (i > 0 && i + 1 < nPts) {
+          dc.shiftPx[i] = 0.25f * rawShift[i - 1] + 0.5f * rawShift[i] + 0.25f * rawShift[i + 1];
+        } else {
+          dc.shiftPx[i] = rawShift[i];
+        }
+      }
+    }
+  }
+
+  batchCachePlanSig = sig;
+  batchScreenCacheValid = false;
+}
+
+void BigMap::computeRouteBadgeAnchors(double W, double H) {
+  lastRouteBadges.clear();
+  if (!previewPlan || previewPlan->days.empty()) return;
+  ensureBatchCache();
+  const auto pt = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
+  for (size_t di = 0; di < batchDayCache.size(); ++di) {
+    const BatchDayCache& dc = batchDayCache[di];
+    if (!dc.hasBadge) continue;
+    auto [bx, by] = pt(dc.badgeWx, dc.badgeWz);
+    if (bx < -42.0 || bx > W + 42.0 || by < -42.0 || by > H + 42.0) continue;
+    // Nudge slightly if overlapping another visible route's badge
     for (int tries = 0; tries < 6; ++tries) {
       bool collide = false;
       for (const RouteBadgeAnchor& prev : lastRouteBadges) {
@@ -2193,103 +2389,279 @@ void BigMap::computeRouteBadgeAnchors(double W, double H) {
   }
 }
 
-std::vector<std::vector<float>> BigMap::buildBatchScreenLines(double W, double H) const {
-  std::vector<std::vector<float>> out;
-  if (!previewPlan || previewPlan->days.empty()) return out;
-  const size_t nDays = previewPlan->days.size();
-  out.resize(nDays);
+const std::vector<std::vector<float>>& BigMap::getBatchScreenLines(double W, double H, bool fastInteractive) const {
+  ensureBatchCache();
+  if (!previewPlan || previewPlan->days.empty()) {
+    batchScreenLinesCache.clear();
+    batchScreenCacheValid = false;
+    return batchScreenLinesCache;
+  }
 
-  // 1. Project every route to screen coordinates.
+  const BatchScreenCacheKey key{
+      batchCachePlanSig, W, H, cx, cz, scale,
+      activeMapRotationRad(), activeAnchorYRatio(), activePitchScaleY(), activePitchZoom(),
+      previewDayIndex, batchSoloMode, fastInteractive,
+  };
+  if (batchScreenCacheValid && batchScreenKey == key && batchScreenLinesCache.size() == previewPlan->days.size()) {
+    return batchScreenLinesCache;
+  }
+
+  const size_t nDays = previewPlan->days.size();
+  batchScreenLinesCache.resize(nDays);
+
+  // Conservative world-space viewport AABB (handles 2D, rotated, and tilted 2.5D perspective views cleanly)
+  const double padPx = 56.0;
+  const double corners[4][2] = {{-padPx, -padPx}, {W + padPx, -padPx}, {-padPx, H + padPx}, {W + padPx, H + padPx}};
+  double wMinX = 1e30, wMaxX = -1e30, wMinZ = 1e30, wMaxZ = -1e30;
+  for (const auto& pt : corners) {
+    const auto [wx, wz] = screenToWorld(pt[0], pt[1], W, H);
+    if (wx < wMinX) wMinX = wx;
+    if (wx > wMaxX) wMaxX = wx;
+    if (wz < wMinZ) wMinZ = wz;
+    if (wz > wMaxZ) wMaxZ = wz;
+  }
+  const double extraWorld = 24.0 / std::max(1e-4, scale);
+  const float vMinX = static_cast<float>(wMinX - extraWorld);
+  const float vMaxX = static_cast<float>(wMaxX + extraWorld);
+  const float vMinZ = static_cast<float>(wMinZ - extraWorld);
+  const float vMaxZ = static_cast<float>(wMaxZ + extraWorld);
+
+  const float qnan = std::numeric_limits<float>::quiet_NaN();
   for (size_t di = 0; di < nDays; ++di) {
-    const DayPlan& dp = previewPlan->days[di];
-    if (dp.line.size() < 4) continue;
-    std::vector<float>& dst = out[di];
-    dst.reserve(dp.line.size());
-    for (size_t i = 0; i + 1 < dp.line.size(); i += 2) {
-      const auto [px, py] = worldToScreen(dp.line[i], dp.line[i + 1], W, H);
-      dst.push_back(static_cast<float>(px));
-      dst.push_back(static_cast<float>(py));
+    std::vector<float>& dst = batchScreenLinesCache[di];
+    dst.clear();
+    const bool sel = (previewDayIndex < 0 || previewDayIndex == static_cast<int>(di));
+    if (!sel && batchSoloMode) continue;
+    if (di >= batchDayCache.size()) continue;
+    const BatchDayCache& dc = batchDayCache[di];
+    if (dc.nPts < 2) continue;
+    if (dc.maxX < vMinX || dc.minX > vMaxX || dc.maxZ < vMinZ || dc.minZ > vMaxZ) continue;
+
+    const std::vector<double>& ln = previewPlan->days[di].line;
+    const bool singleSel = (previewDayIndex == static_cast<int>(di));
+    const float minSegPx = singleSel
+                               ? (fastInteractive ? 2.4f : 1.4f)
+                               : (sel ? (fastInteractive ? 4.4f : (nDays >= 8 ? 2.8f : 1.9f))
+                                      : (fastInteractive ? 5.8f : 3.6f));
+    const float minSegPx2 = minSegPx * minSegPx;
+    const float turnDevPx = singleSel ? 0.85f : (fastInteractive ? 2.2f : 1.25f);
+    const bool useOffset = (previewDayIndex < 0 && nDays >= 2 && dc.shiftPx.size() == dc.nPts);
+    const bool useCongestSkip =
+        (previewDayIndex < 0 && nDays > 8 && dc.congestedSkip.size() + 1 == dc.nPts && (scale < 0.35 || fastInteractive));
+
+    bool inRun = false;
+    size_t lastVisPt = std::numeric_limits<size_t>::max();
+    float lastEmitX = 0.0f, lastEmitY = 0.0f;
+    float prevRawX = 0.0f, prevRawY = 0.0f;
+    float prevDirX = 0.0f, prevDirY = 0.0f;
+    bool hasPrevDir = false;
+
+    auto applyShift = [&](float px, float py, float tdx, float tdy, float sh, float& outX, float& outY) {
+      if (std::fabs(sh) <= 0.05f) {
+        outX = px;
+        outY = py;
+        return;
+      }
+      const float sl = std::hypot(tdx, tdy);
+      if (sl < 0.35f) {
+        outX = px;
+        outY = py;
+        return;
+      }
+      if (tdx < -1e-3f || (std::fabs(tdx) <= 1e-3f && tdy < 0.0f)) {
+        tdx = -tdx;
+        tdy = -tdy;
+      }
+      outX = px + (-tdy / sl) * sh;
+      outY = py + (tdx / sl) * sh;
+    };
+
+    for (const BatchChunkBox& ch : dc.chunks) {
+      if (ch.maxX < vMinX || ch.minX > vMaxX || ch.maxZ < vMinZ || ch.minZ > vMaxZ) {
+        inRun = false;
+        hasPrevDir = false;
+        continue;
+      }
+      for (size_t i = ch.startPt; i <= ch.endPt; ++i) {
+        if (inRun && i == lastVisPt) continue;
+        const double wx = ln[i * 2];
+        const double wz = ln[i * 2 + 1];
+        if (!std::isfinite(wx) || !std::isfinite(wz)) {
+          inRun = false;
+          hasPrevDir = false;
+          continue;
+        }
+        if (useCongestSkip) {
+          const bool skipPrev = (i == 0) || (dc.congestedSkip[i - 1] != 0);
+          const bool skipNext = (i + 1 >= dc.nPts) || (dc.congestedSkip[i] != 0);
+          if (skipPrev && skipNext) {
+            inRun = false;
+            hasPrevDir = false;
+            continue;
+          }
+        }
+
+        const auto [pxD, pyD] = worldToScreen(wx, wz, W, H);
+        const float px = static_cast<float>(pxD);
+        const float py = static_cast<float>(pyD);
+
+        if (!inRun) {
+          if (!dst.empty()) {
+            dst.push_back(qnan);
+            dst.push_back(qnan);
+          }
+          float ex = px, ey = py;
+          if (useOffset && std::fabs(dc.shiftPx[i]) > 0.05f && i + 1 < dc.nPts &&
+              std::isfinite(ln[(i + 1) * 2]) && std::isfinite(ln[(i + 1) * 2 + 1])) {
+            const auto [nxD, nyD] = worldToScreen(ln[(i + 1) * 2], ln[(i + 1) * 2 + 1], W, H);
+            applyShift(px, py, static_cast<float>(nxD) - px, static_cast<float>(nyD) - py, dc.shiftPx[i], ex, ey);
+          }
+          dst.push_back(ex);
+          dst.push_back(ey);
+          inRun = true;
+          lastEmitX = px;
+          lastEmitY = py;
+          prevRawX = px;
+          prevRawY = py;
+          hasPrevDir = false;
+          lastVisPt = i;
+          continue;
+        }
+
+        const bool forceEnd = (i == ch.endPt) || (i + 1 == dc.nPts) ||
+                              (useCongestSkip && i + 1 < dc.nPts && dc.congestedSkip[i] != 0);
+        const float dx = px - lastEmitX;
+        const float dy = py - lastEmitY;
+        const float d2 = dx * dx + dy * dy;
+        if (!forceEnd && d2 < minSegPx2) {
+          const float perp = hasPrevDir ? std::fabs(dx * prevDirY - dy * prevDirX) : 0.0f;
+          if (perp < turnDevPx) {
+            prevRawX = px;
+            prevRawY = py;
+            lastVisPt = i;
+            continue;
+          }
+        }
+        float ex = px, ey = py;
+        if (useOffset) {
+          float tdx = px - prevRawX;
+          float tdy = py - prevRawY;
+          if (tdx * tdx + tdy * tdy < 0.25f) {
+            tdx = dx;
+            tdy = dy;
+          }
+          applyShift(px, py, tdx, tdy, dc.shiftPx[i], ex, ey);
+        }
+        dst.push_back(ex);
+        dst.push_back(ey);
+        if (d2 > 0.25f) {
+          const float invL = 1.0f / std::sqrt(d2);
+          prevDirX = dx * invL;
+          prevDirY = dy * invL;
+          hasPrevDir = true;
+        }
+        lastEmitX = px;
+        lastEmitY = py;
+        prevRawX = px;
+        prevRawY = py;
+        lastVisPt = i;
+        if (useCongestSkip && i + 1 < dc.nPts && dc.congestedSkip[i] != 0) {
+          inRun = false;
+          hasPrevDir = false;
+        }
+      }
     }
   }
 
-  // 2. When showing ALL routes together (previewDayIndex < 0 and 2+ routes), laterally separate shared overlapping
-  // corridors like a metro map so parallel tracks remain visibly distinct instead of the top track hiding all others!
-  if (previewDayIndex >= 0 || nDays < 2) return out;
+  batchScreenKey = key;
+  batchScreenCacheValid = true;
+  return batchScreenLinesCache;
+}
 
-  const auto quantCell = [](double v) -> int64_t { return static_cast<int64_t>(std::llround(v / 14.0)); };
-  const auto corridorKey = [&](double x0, double z0, double x1, double z1) -> uint64_t {
-    const int64_t ax = quantCell(x0), az = quantCell(z0);
-    const int64_t bx = quantCell(x1), bz = quantCell(z1);
-    const bool flip = (ax > bx) || (ax == bx && az > bz);
-    const uint64_t h1 = static_cast<uint64_t>((flip ? bx : ax) * 73856093LL) ^ static_cast<uint64_t>((flip ? bz : az) * 19349663LL);
-    const uint64_t h2 = static_cast<uint64_t>((flip ? ax : bx) * 83492791LL) ^ static_cast<uint64_t>((flip ? az : bz) * 2971215073LL);
-    return (h1 * 0x9e3779b97f4a7c15ULL) ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
+std::vector<std::vector<float>> BigMap::buildBatchScreenLines(double W, double H) const {
+  return getBatchScreenLines(W, H, false);
+}
+
+std::vector<RouteTimecode> BigMap::extractCachedRouteTimecodes(size_t dayIndex, double estSeconds, double fallbackSpeedKmh,
+                                                               double W, double H, bool offsetStart) const {
+  std::vector<RouteTimecode> out;
+  ensureBatchCache();
+  if (!previewPlan || dayIndex >= previewPlan->days.size() || dayIndex >= batchDayCache.size()) return out;
+  const DayPlan& dp = previewPlan->days[dayIndex];
+  const BatchDayCache& dc = batchDayCache[dayIndex];
+  const size_t nPts = dc.nPts;
+  if (nPts < 2 || dc.cumWorldM.size() != nPts) return out;
+
+  const double totalWorldM = dc.cumWorldM.back();
+  const double totalScreenPx = totalWorldM * scale * activePitchZoom();
+  if (totalWorldM < 25.0 || totalScreenPx < 24.0) return out;
+
+  const double speedMs = std::max(3.0, fallbackSpeedKmh) / 3.6;
+  const double totalSec = (estSeconds > 1.0 && std::isfinite(estSeconds)) ? estSeconds : (totalWorldM / speedMs);
+  const double totalMin = totalSec / 60.0;
+  if (totalMin < 0.5) return out;
+
+  const double pxPerMin = totalScreenPx / std::max(0.5, totalMin);
+  static constexpr int kSteps[] = {1, 2, 5, 10, 15, 30, 60};
+  int stepMin = 60;
+  for (int cand : kSteps) {
+    if (static_cast<double>(cand) * pxPerMin >= 54.0) {
+      stepMin = cand;
+      break;
+    }
+  }
+
+  auto sampleAtWorldDist = [&](double targetW, double& sxOut, double& syOut) -> bool {
+    const double clamped = std::clamp(targetW, 0.0, totalWorldM);
+    auto it = std::lower_bound(dc.cumWorldM.begin(), dc.cumWorldM.end(), clamped);
+    size_t idx = static_cast<size_t>(it - dc.cumWorldM.begin());
+    double wx = 0.0, wz = 0.0;
+    if (idx == 0) {
+      wx = dp.line[0];
+      wz = dp.line[1];
+    } else {
+      if (idx >= nPts) idx = nPts - 1;
+      const double d0 = dc.cumWorldM[idx - 1], d1 = dc.cumWorldM[idx];
+      const double t = (d1 > d0 + 1e-6) ? std::clamp((clamped - d0) / (d1 - d0), 0.0, 1.0) : 0.0;
+      const double x0 = dp.line[(idx - 1) * 2], z0 = dp.line[(idx - 1) * 2 + 1];
+      const double x1 = dp.line[idx * 2], z1 = dp.line[idx * 2 + 1];
+      if (!std::isfinite(x0) || !std::isfinite(z0) || !std::isfinite(x1) || !std::isfinite(z1)) return false;
+      wx = x0 + (x1 - x0) * t;
+      wz = z0 + (z1 - z0) * t;
+    }
+    if (!std::isfinite(wx) || !std::isfinite(wz)) return false;
+    const auto [sx, sy] = worldToScreen(wx, wz, W, H);
+    sxOut = sx;
+    syOut = sy;
+    return std::isfinite(sxOut) && std::isfinite(syOut);
   };
 
-  std::unordered_map<uint64_t, uint64_t> segMask;
-  const size_t maxTracked = std::min<size_t>(nDays, 63);
-  for (size_t di = 0; di < maxTracked; ++di) {
-    const std::vector<double>& ln = previewPlan->days[di].line;
-    const size_t nPts = ln.size() / 2;
-    const uint64_t bit = 1ULL << di;
-    for (size_t i = 0; i + 1 < nPts; ++i) {
-      segMask[corridorKey(ln[i * 2], ln[i * 2 + 1], ln[(i + 1) * 2], ln[(i + 1) * 2 + 1])] |= bit;
+  auto tryEmit = [&](double targetW, int minute, bool isStart, bool isEnd) {
+    if (out.size() >= 90) return;
+    double sx = 0.0, sy = 0.0;
+    if (!sampleAtWorldDist(targetW, sx, sy)) return;
+    if (sx < -24.0 || sx > W + 24.0 || sy < -16.0 || sy > H + 16.0) return;
+    const double minSep = isStart ? 0.0 : 44.0;
+    for (const RouteTimecode& prev : out) {
+      if (std::hypot(sx - prev.sx, sy - prev.sy) < minSep) return;
     }
+    out.push_back(RouteTimecode{sx, sy, minute, isStart, isEnd});
+  };
+
+  const double startOffsetW = (offsetStart && totalScreenPx >= 60.0)
+                                  ? std::min(totalWorldM * 0.08, (20.0 / std::max(1.0, totalScreenPx)) * totalWorldM)
+                                  : 0.0;
+  tryEmit(startOffsetW, 0, true, false);
+
+  const int maxMin = static_cast<int>(std::floor(totalMin));
+  for (int m = stepMin; m <= maxMin; m += stepMin) {
+    const double targetW = (static_cast<double>(m) / totalMin) * totalWorldM;
+    tryEmit(targetW, m, false, m == maxMin);
   }
-
-  constexpr float kRibbonSpacingPx = 4.6f;
-  constexpr float kMaxOffsetPx = 15.0f;
-  for (size_t di = 0; di < maxTracked; ++di) {
-    const std::vector<double>& ln = previewPlan->days[di].line;
-    std::vector<float>& spts = out[di];
-    const size_t nPts = spts.size() / 2;
-    if (nPts < 2) continue;
-
-    std::vector<float> offX(nPts, 0.0f);
-    std::vector<float> offY(nPts, 0.0f);
-    for (size_t i = 0; i + 1 < nPts; ++i) {
-      const auto it = segMask.find(corridorKey(ln[i * 2], ln[i * 2 + 1], ln[(i + 1) * 2], ln[(i + 1) * 2 + 1]));
-      if (it == segMask.end()) continue;
-      const uint64_t mask = it->second;
-      int total = 0;
-      int slot = 0;
-      for (size_t b = 0; b < maxTracked; ++b) {
-        if ((mask & (1ULL << b)) == 0) continue;
-        if (b < di) slot++;
-        total++;
-      }
-      if (total <= 1) continue;
-      float dx = spts[(i + 1) * 2] - spts[i * 2];
-      float dy = spts[(i + 1) * 2 + 1] - spts[i * 2 + 1];
-      const float sl = std::hypot(dx, dy);
-      if (sl < 0.5f) continue;
-      // Canonical normal orientation so opposite-direction routes on the same street fan out consistently without colliding!
-      if (dx < -1e-3f || (std::fabs(dx) <= 1e-3f && dy < 0.0f)) {
-        dx = -dx;
-        dy = -dy;
-      }
-      const float nx = -dy / sl;
-      const float ny = dx / sl;
-      const float shift = std::clamp((static_cast<float>(slot) - 0.5f * static_cast<float>(total - 1)) * kRibbonSpacingPx,
-                                     -kMaxOffsetPx, kMaxOffsetPx);
-      const float ox = nx * shift;
-      const float oy = ny * shift;
-      offX[i] = (offX[i] == 0.0f) ? ox : 0.5f * (offX[i] + ox);
-      offY[i] = (offY[i] == 0.0f) ? oy : 0.5f * (offY[i] + oy);
-      offX[i + 1] = ox;
-      offY[i + 1] = oy;
-    }
-    // 1-tap smoothing prevents sharp offset spikes at shared->solo junction transitions.
-    for (size_t i = 0; i < nPts; ++i) {
-      float ox = offX[i];
-      float oy = offY[i];
-      if (i > 0 && i + 1 < nPts) {
-        ox = 0.25f * offX[i - 1] + 0.5f * offX[i] + 0.25f * offX[i + 1];
-        oy = 0.25f * offY[i - 1] + 0.5f * offY[i] + 0.25f * offY[i + 1];
-      }
-      spts[i * 2] += ox;
-      spts[i * 2 + 1] += oy;
-    }
+  const int endMin = static_cast<int>(std::lround(totalMin));
+  if (endMin > 0 && (out.empty() || out.back().minute != endMin)) {
+    const double endW = offsetStart ? totalWorldM * 0.985 : totalWorldM;
+    tryEmit(endW, endMin, false, true);
   }
   return out;
 }
@@ -2297,6 +2669,7 @@ std::vector<std::vector<float>> BigMap::buildBatchScreenLines(double W, double H
 std::vector<BigMap::RouteHit> BigMap::hitPreviewRoutesAt(double px, double py, double W, double H) const {
   std::vector<RouteHit> hits;
   if (!previewPlan || previewPlan->days.empty()) return hits;
+  ensureBatchCache();
   const size_t nDays = previewPlan->days.size();
   std::vector<double> bestPerDay(nDays, 1e9);
 
@@ -2306,35 +2679,71 @@ std::vector<BigMap::RouteHit> BigMap::hitPreviewRoutesAt(double px, double py, d
     if (batchSoloMode && previewDayIndex >= 0 && ba.dayIndex != previewDayIndex) continue;
     const double d = std::hypot(px - ba.x, py - ba.y);
     if (d <= 28.0) {
-      // Slightly prefer direct badge hits over line hits at the same pixel distance.
       bestPerDay[static_cast<size_t>(ba.dayIndex)] = std::min(bestPerDay[static_cast<size_t>(ba.dayIndex)], d * 0.72);
     }
   }
 
-  // 2. Check distance to every projected (and laterally offset) colored polyline segment (30 px touch tolerance)
-  const std::vector<std::vector<float>> screenLines = buildBatchScreenLines(W, H);
+  // 2. Check distance to cached projected (& laterally offset) colored polyline segments (30 px touch tolerance)
+  const std::vector<std::vector<float>>& screenLines = getBatchScreenLines(W, H, false);
   for (size_t di = 0; di < nDays; ++di) {
     if (batchSoloMode && previewDayIndex >= 0 && static_cast<int>(di) != previewDayIndex) continue;
     if (di >= screenLines.size()) continue;
     const std::vector<float>& spts = screenLines[di];
     const size_t nPts = spts.size() / 2;
     if (nPts < 2) continue;
-    const size_t step = std::max<size_t>(1, nPts / 280);
-    double x0 = static_cast<double>(spts[0]);
-    double y0 = static_cast<double>(spts[1]);
     double minD = bestPerDay[di];
-    for (size_t i = step; i < nPts; i += step) {
+    bool hasPrev = false;
+    double x0 = 0.0, y0 = 0.0;
+    for (size_t i = 0; i < nPts; ++i) {
       const double x1 = static_cast<double>(spts[i * 2]);
       const double y1 = static_cast<double>(spts[i * 2 + 1]);
-      const double vx = x1 - x0, vy = y1 - y0;
-      const double len2 = vx * vx + vy * vy;
-      const double tSeg = len2 > 1e-6 ? std::clamp(((px - x0) * vx + (py - y0) * vy) / len2, 0.0, 1.0) : 0.0;
-      const double d = std::hypot(px - (x0 + vx * tSeg), py - (y0 + vy * tSeg));
-      if (d < minD) minD = d;
+      if (!std::isfinite(x1) || !std::isfinite(y1)) {
+        hasPrev = false;
+        continue;
+      }
+      if (hasPrev) {
+        const double vx = x1 - x0, vy = y1 - y0;
+        const double len2 = vx * vx + vy * vy;
+        const double tSeg = len2 > 1e-6 ? std::clamp(((px - x0) * vx + (py - y0) * vy) / len2, 0.0, 1.0) : 0.0;
+        const double d = std::hypot(px - (x0 + vx * tSeg), py - (y0 + vy * tSeg));
+        if (d < minD) minD = d;
+      }
       x0 = x1;
       y0 = y1;
+      hasPrev = true;
     }
     if (minD <= 30.0) bestPerDay[di] = minD;
+  }
+
+  // 3. For congested stems (>8 overlapping routes) where display deduplication omitted interior ribbons,
+  //    check cached world-space chunks near the tap point so EVERY overlapping route remains selectable!
+  if (previewDayIndex < 0 && nDays > 8) {
+    const auto [tapWx, tapWz] = screenToWorld(px, py, W, H);
+    const double tolWorld = 34.0 / std::max(1e-4, scale);
+    const float qMinX = static_cast<float>(tapWx - tolWorld);
+    const float qMaxX = static_cast<float>(tapWx + tolWorld);
+    const float qMinZ = static_cast<float>(tapWz - tolWorld);
+    const float qMaxZ = static_cast<float>(tapWz + tolWorld);
+    for (size_t di = 0; di < nDays && di < batchDayCache.size(); ++di) {
+      if (bestPerDay[di] <= 30.0) continue;
+      const BatchDayCache& dc = batchDayCache[di];
+      if (dc.maxX < qMinX || dc.minX > qMaxX || dc.maxZ < qMinZ || dc.minZ > qMaxZ) continue;
+      const std::vector<double>& ln = previewPlan->days[di].line;
+      double minD = bestPerDay[di];
+      for (const BatchChunkBox& ch : dc.chunks) {
+        if (ch.maxX < qMinX || ch.minX > qMaxX || ch.maxZ < qMinZ || ch.minZ > qMaxZ) continue;
+        for (size_t i = ch.startPt; i < ch.endPt; ++i) {
+          const auto [ax, ay] = worldToScreen(ln[i * 2], ln[i * 2 + 1], W, H);
+          const auto [bx, by] = worldToScreen(ln[(i + 1) * 2], ln[(i + 1) * 2 + 1], W, H);
+          const double vx = bx - ax, vy = by - ay;
+          const double len2 = vx * vx + vy * vy;
+          const double tSeg = len2 > 1e-6 ? std::clamp(((px - ax) * vx + (py - ay) * vy) / len2, 0.0, 1.0) : 0.0;
+          const double d = std::hypot(px - (ax + vx * tSeg), py - (ay + vy * tSeg));
+          if (d < minD) minD = d;
+        }
+      }
+      if (minD <= 30.0) bestPerDay[di] = minD;
+    }
   }
 
   for (size_t di = 0; di < nDays; ++di) {
@@ -2417,6 +2826,7 @@ void BigMap::openRoutePickPopup(const std::vector<RouteHit>& hits) {
   });
   head.append(xBtn);
   routePickPopup.append(head);
+  makeWindowDraggable(routePickPopup, head, node, "");
 
   El list = el("div", "bm-route-pick-list");
   for (const RouteHit& h : hits) {
@@ -2862,6 +3272,7 @@ void BigMap::renderBatchRoutesBar() {
     batchProgDetailEl = el("small", "bm-progress-detail", formatPlanDetailText(multiDayProgressInfo));
     pCard.append(pHead, bar, batchProgDetailEl);
     batchRoutesBar.append(head, pCard);
+    makeWindowDraggable(batchRoutesBar, head, node, "drivesim.win.batch");
     return;
   }
   batchProgFillEl = El();
@@ -2884,6 +3295,7 @@ void BigMap::renderBatchRoutesBar() {
       el("b", "", "🏙 " + plan.title + " · " + std::to_string(plan.days.size()) + " " + t("zone.daysUnit")),
       el("small", "", fmtKm(totM, lang) + " · " + std::to_string(uniqPct) + "% " + t("zone.unique")));
   head.append(titleWrap);
+  makeWindowDraggable(batchRoutesBar, head, node, "drivesim.win.batch");
 
   El headBtns = el("div", "bm-batch-head-btns");
   // 3.1.8: Thumb-friendly ◀ #N/M ▶ stepper so mobile users can cycle overlapping tracks without fighting taps!
@@ -7720,13 +8132,17 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
     computeRouteBadgeAnchors(W, H);
   }
   if (previewPlan && !previewPlan->days.empty() && !batchLinesHidden) {
-    const std::vector<std::vector<float>> screenLines = buildBatchScreenLines(W, H);
+    ensureBatchCache();
+    const bool fastInteractive = mapGestureActive;
+    const std::vector<std::vector<float>>& screenLines = getBatchScreenLines(W, H, fastInteractive);
+    const size_t nBatchDays = previewPlan->days.size();
+    const bool lightGestureCasing = fastInteractive && previewDayIndex < 0 && nBatchDays >= 6;
     g.save();
     g.lineCap("round");
     g.lineJoin("round");
     // Draw dimmed non-selected routes first (hidden in Solo mode!), then vivid selected/all routes ON TOP!
     for (int pass = 0; pass < 2; ++pass) {
-      for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+      for (size_t di = 0; di < nBatchDays; ++di) {
         if (di >= screenLines.size() || screenLines[di].size() < 4) continue;
         const bool sel = (previewDayIndex < 0 || previewDayIndex == static_cast<int>(di));
         if (!sel && batchSoloMode) continue;
@@ -7735,21 +8151,31 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
         const std::string col = routeBatchColorHex(di);
         const std::vector<float>& spts = screenLines[di];
         g.beginPath();
+        bool penDown = false;
         for (size_t i = 0; i + 1 < spts.size(); i += 2) {
-          if (i == 0) g.moveTo(spts[i], spts[i + 1]);
-          else g.lineTo(spts[i], spts[i + 1]);
+          const float sx = spts[i], sy = spts[i + 1];
+          if (!std::isfinite(sx) || !std::isfinite(sy)) {
+            penDown = false;
+            continue;
+          }
+          if (!penDown) {
+            g.moveTo(sx, sy);
+            penDown = true;
+          } else {
+            g.lineTo(sx, sy);
+          }
         }
-        if (sel) {
+        if (sel && !lightGestureCasing) {
           // Dark high-contrast casing so vivid colors remain unmistakable over light, dark, and satellite maps
           g.strokeStyle("rgba(8, 14, 24, 0.90)");
           g.globalAlpha(0.94);
-          g.lineWidth(singleSel ? 10.2 : 7.8);
+          g.lineWidth(singleSel ? 10.2 : (nBatchDays >= 10 ? 6.8 : 7.8));
           g.stroke();
         }
         // Vivid unique route core (soft thin background ribbon when unfocused)
         g.strokeStyle(col);
         g.globalAlpha(sel ? 0.98 : 0.22);
-        g.lineWidth(singleSel ? 6.2 : (sel ? 4.6 : 2.2));
+        g.lineWidth(singleSel ? 6.2 : (sel ? (nBatchDays >= 10 ? 4.2 : 4.6) : 2.2));
         g.stroke();
         if (singleSel) {
           g.strokeStyle("rgba(255, 255, 255, 0.62)");
@@ -7766,6 +8192,7 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
           for (size_t i = 0; i + 1 < nPts && emitted < 32; ++i) {
             const double x0 = spts[i * 2], y0 = spts[i * 2 + 1];
             const double x1 = spts[(i + 1) * 2], y1 = spts[(i + 1) * 2 + 1];
+            if (!std::isfinite(x0) || !std::isfinite(y0) || !std::isfinite(x1) || !std::isfinite(y1)) continue;
             const double dx = x1 - x0, dy = y1 - y0;
             const double seg = std::hypot(dx, dy);
             if (seg < 2.0) continue;
@@ -7790,7 +8217,8 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
                              : previewPlan->transport == "foot" ? 5.0
                              : previewPlan->transport == "bus" ? 30.0
                              : previewPlan->transport == "tram" ? 24.0 : 45.0;
-          const std::vector<RouteTimecode> tcs = extractRouteTimecodes(dp.line, spts, dp.estSeconds, fbKmh, W, H, previewPlan->roundTrip);
+          const std::vector<RouteTimecode> tcs =
+              extractCachedRouteTimecodes(di, dp.estSeconds, fbKmh, W, H, previewPlan->roundTrip);
           if (!tcs.empty()) {
             g.save();
             g.font("800 10px system-ui, sans-serif");
@@ -7821,14 +8249,13 @@ void BigMap::drawMultiDayAndGps(const Ctx2D& g, double W, double H, double s) {
         }
       }
     }
-    // 3.1.8: U-turn turnaround markers at cul-de-sac tips of selected route (or all routes when <=3 or zoomed in)
-    for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+    // 3.1.8 / 3.3.3: Cached U-turn turnaround markers at cul-de-sac tips (0 ms extraction + viewport culling)
+    for (size_t di = 0; di < nBatchDays && di < batchDayCache.size(); ++di) {
       const bool singleSel = (previewDayIndex == static_cast<int>(di));
-      const bool showAllUturns = (previewDayIndex < 0 && (previewPlan->days.size() <= 3 || s >= 0.14));
+      const bool showAllUturns = (previewDayIndex < 0 && !fastInteractive && (nBatchDays <= 3 || s >= 0.14));
       if (!singleSel && !showAllUturns) continue;
-      const DayPlan& dp = previewPlan->days[di];
-      if (dp.line.size() < 6) continue;
-      for (const TurnaroundPoint& tp : extractRouteTurnarounds(dp.line)) {
+      if (di < screenLines.size() && screenLines[di].empty()) continue;
+      for (const TurnaroundPoint& tp : batchDayCache[di].turnarounds) {
         drawUturnSymbol(tp.x, tp.z, tp.dirX, tp.dirZ, singleSel ? 10.5 : 8.5);
       }
     }

@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"路线分钟时间刻度：查看单条 50 公里路线时，GPU 和 2D 地图都会沿路线绘制随缩放自适应且不重叠的分钟标签。",
 "news.3_3_2.bicycle":"可骑行的 3D 自行车与电动自行车：亲自骑行或自动驾驶带转向车叉、蹬踏动画、过弯倾角、静音驱动与电池显示器的 3D 自行车和电动自行车。",
 "news.3_3_2.autopilot":"已保存路线 3D 自动驾驶修复：启动骑行路线的 3D 自动驾驶时自动切换为对应自行车，对准起始车道并顺畅跑完全程，不再原地打转。",
-"news.3_3_2.crashLogo":"碰撞后标识修复：引擎盖与前部的 DriveSim.org 字样现已紧贴曲面并随车体同步变形，不再悬浮空中或遮挡车牌。"
+"news.3_3_2.crashLogo":"碰撞后标识修复：引擎盖与前部的 DriveSim.org 字样现已紧贴曲面并随车体同步变形，不再悬浮空中或遮挡车牌。",
+"news.3_3_3.intro":"Complete reachable road coverage in City 50 km, draggable floating map windows (including minimized Plan a drive), and fast high-FPS rendering for overlapping multi-route batches.",
+"news.3_3_3.coverage":"Complete City 50 km road coverage (issue #16): fixed Strict-mode objective collapse on remaining streets, added bbox-pruned mop-up sweeping, inline gap & branching dead-end splicing, 2-pass chained one-way unlocks, and a tighter 7 m polyline match radius so parallel streets are never skipped.",
+"news.3_3_3.dragWindows":"Draggable floating map windows: Plan a drive (both normal and minimized/folded), the City 50 km route bar, route/track previews, offline areas, and transit windows can now be freely dragged anywhere on screen by their title bar, with position persistence and double-tap reset.",
+"news.3_3_3.routePerf":"High-FPS overlapping route rendering: cached world-space corridor offsets, chunk AABB viewport culling, zoom-adaptive vertex simplification (LOD), congested-stem overdraw deduplication, and interactive gesture fast-casing keep 20-40+ overlapping City 50 km routes smooth on mobile and desktop."
 }

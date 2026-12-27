@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"Marcatori temporali sul percorso: esaminando un percorso da 50 km compaiono etichette dei minuti adattate allo zoom sia su mappa GPU sia 2D senza sovrapposizioni.",
 "news.3_3_2.bicycle":"Bicicletta e bici elettrica 3D guidabili: pedala o usa il pilota automatico su una bicicletta o bici elettrica 3D con forcella sterzante, ciclista animato, inclinazione in curva, guida silenziosa e display batteria.",
 "news.3_3_2.autopilot":"Correzione del pilota automatico 3D: avviando il pilota automatico 3D su un percorso ciclabile appare automaticamente la bici corrispondente, allineata nella corsia iniziale e senza più girare in tondo.",
-"news.3_3_2.crashLogo":"Correzione del logo dopo l'urto: le scritte DriveSim.org su cofano e frontale ora seguono la curvatura del cofano e si deformano insieme alla carrozzeria senza fluttuare né coprire la targa."
+"news.3_3_2.crashLogo":"Correzione del logo dopo l'urto: le scritte DriveSim.org su cofano e frontale ora seguono la curvatura del cofano e si deformano insieme alla carrozzeria senza fluttuare né coprire la targa.",
+"news.3_3_3.intro":"Copertura completa delle strade raggiungibili in Città 50 km, finestre mobili trascinabili sulla mappa (incluso «Pianifica viaggio» ridotto) e rendering fluido per decine di percorsi sovrapposti.",
+"news.3_3_3.coverage":"Copertura completa Città 50 km (issue #16): corretto il calo della modalità Strict sulle strade residue, aggiunta raccolta con bbox, inserimento di collegamenti e vicoli ciechi ramificati, sblocco in 2 passaggi di sensi unici concatenati e raggio di 7 m per non saltare vie parallele.",
+"news.3_3_3.dragWindows":"Finestre mobili trascinabili: Pianifica viaggio (normale e ridotto), barra Città 50 km, anteprime percorso/traccia, aree offline e finestre trasporti si spostano liberamente dalla barra del titolo con salvataggio e ripristino con doppio tocco.",
+"news.3_3_3.routePerf":"Rendering fluido per percorsi sovrapposti: offset in cache, culling AABB per blocchi, semplificazione adattiva (LOD), deduplicazione dell'overdraw sui tratti condivisi e gesti leggeri mantengono fluidi oltre 20–40 percorsi."
 }

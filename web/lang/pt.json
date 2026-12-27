@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"Marcadores de minutos na rota: ao inspecionar uma rota de 50 km aparecem etiquetas de tempo adaptadas ao zoom nos mapas GPU e 2D sem sobreposição.",
 "news.3_3_2.bicycle":"Bicicleta e bicicleta elétrica 3D jogáveis: pedale ou use o piloto automático numa bicicleta ou bicicleta elétrica 3D com garfo direcional, ciclista pedalando, inclinação em curvas, condução silenciosa e visor de bateria.",
 "news.3_3_2.autopilot":"Correção do piloto automático 3D: ao iniciar o piloto automático 3D num plano de bicicleta surge automaticamente a bicicleta certa, alinhada na faixa inicial e seguindo toda a rota sem ficar em círculos.",
-"news.3_3_2.crashLogo":"Correção do logotipo após colisão: os letreiros DriveSim.org no capô e na frente agora acompanham a curva do capô e se deformam junto com a carroceria sem flutuar nem sobrepor a placa."
+"news.3_3_2.crashLogo":"Correção do logotipo após colisão: os letreiros DriveSim.org no capô e na frente agora acompanham a curva do capô e se deformam junto com a carroceria sem flutuar nem sobrepor a placa.",
+"news.3_3_3.intro":"Cobertura completa das ruas alcançáveis em Cidade 50 km, janelas flutuantes arrastáveis no mapa (incluindo «Planear viagem» minimizado) e renderização rápida para dezenas de rotas sobrepostas.",
+"news.3_3_3.coverage":"Cobertura completa Cidade 50 km (issue #16): corrigido o colapso do modo Strict em ruas restantes, varredura limitada por bbox, inserção direta de ligações e becos ramificados, desbloqueio em 2 passagens de acessos de sentido único e raio de 7 m para ruas paralelas.",
+"news.3_3_3.dragWindows":"Janelas flutuantes arrastáveis: Planear viagem (normal e minimizado), barra Cidade 50 km, pré-visualizações de rotas/trilhos, áreas offline e janelas de transporte agora arrastam-se livremente pelo título com memorização e reposição com duplo toque.",
+"news.3_3_3.routePerf":"Renderização fluida de rotas sobrepostas: deslocamentos em cache, culling AABB por blocos, simplificação adaptativa (LOD), deduplicação de overdraw em troços partilhados e gestos leves mantêm 20–40+ rotas suaves."
 }

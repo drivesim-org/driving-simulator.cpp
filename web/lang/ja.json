@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"ルート上の分タイムコード：50 km ルートを確認する際、GPU・2D 地図の両方でズームに応じた分バッジが重なりなく表示されます。",
 "news.3_3_2.bicycle":"運転可能な 3D 自転車・電動自転車：操舵フォーク、ペダルを漕ぐライダー、カーブでのバンク傾き、静音走行、バッテリー表示を備えた 3D 自転車を操作またはオートパイロット走行できます。",
 "news.3_3_2.autopilot":"保存プランの 3D オートパイロット修正：自転車ルートで 3D オートパイロットを開始すると対応する自転車が自動選択され、開始車線に整列してループせず全ルートを走破します。",
-"news.3_3_2.crashLogo":"衝突後のロゴ修正：ボンネットと前面の DriveSim.org 表記が曲面に密着し、宙に浮いたりナンバープレートに重なったりせず車体と一緒に変形するようになりました。"
+"news.3_3_2.crashLogo":"衝突後のロゴ修正：ボンネットと前面の DriveSim.org 表記が曲面に密着し、宙に浮いたりナンバープレートに重なったりせず車体と一緒に変形するようになりました。",
+"news.3_3_3.intro":"Complete reachable road coverage in City 50 km, draggable floating map windows (including minimized Plan a drive), and fast high-FPS rendering for overlapping multi-route batches.",
+"news.3_3_3.coverage":"Complete City 50 km road coverage (issue #16): fixed Strict-mode objective collapse on remaining streets, added bbox-pruned mop-up sweeping, inline gap & branching dead-end splicing, 2-pass chained one-way unlocks, and a tighter 7 m polyline match radius so parallel streets are never skipped.",
+"news.3_3_3.dragWindows":"Draggable floating map windows: Plan a drive (both normal and minimized/folded), the City 50 km route bar, route/track previews, offline areas, and transit windows can now be freely dragged anywhere on screen by their title bar, with position persistence and double-tap reset.",
+"news.3_3_3.routePerf":"High-FPS overlapping route rendering: cached world-space corridor offsets, chunk AABB viewport culling, zoom-adaptive vertex simplification (LOD), congested-stem overdraw deduplication, and interactive gesture fast-casing keep 20-40+ overlapping City 50 km routes smooth on mobile and desktop."
 }

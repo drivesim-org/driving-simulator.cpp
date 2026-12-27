@@ -877,9 +877,53 @@ class BigMap {
   bool lastNavHorizonShown = false;
   bool useGpuMap() const;
   void collectAerialLayerGpuQuads(double W, double H, double dpr, bool fastInteractive, std::vector<GpuMapQuad>& outQuads);
-  void buildGpuForegroundOverlays(double W, double H, double s, double rotRad, bool aerial);
+  void buildGpuForegroundOverlays(double W, double H, double s, double rotRad, bool aerial, bool fastInteractive = false);
+  /** 3.3.3: Precomputed world-space chunk AABB / overlap-offset / turnaround cache + camera-keyed
+   *  simplified screen polyline cache so 20-40+ overlapping City 50 km routes stay 60 FPS on mobile GPU & CPU. */
+  struct BatchChunkBox {
+    size_t startPt = 0;
+    size_t endPt = 0;
+    float minX = 0.0f, maxX = 0.0f, minZ = 0.0f, maxZ = 0.0f;
+  };
+  struct BatchDayCache {
+    size_t nPts = 0;
+    float minX = 0.0f, maxX = 0.0f, minZ = 0.0f, maxZ = 0.0f;
+    double badgeWx = 0.0, badgeWz = 0.0;
+    bool hasBadge = false;
+    std::vector<BatchChunkBox> chunks;
+    std::vector<float> shiftPx;
+    std::vector<uint8_t> congestedSkip;
+    std::vector<double> cumWorldM;
+    std::vector<TurnaroundPoint> turnarounds;
+  };
+  struct BatchScreenCacheKey {
+    uint64_t planSig = 0;
+    double W = 0.0, H = 0.0;
+    double cx = 0.0, cz = 0.0, scale = 0.0;
+    double rot = 0.0, anchorY = 0.5, pitchY = 1.0, pitchZoom = 1.0;
+    int previewDayIndex = -1;
+    bool solo = false;
+    bool fast = false;
+    bool operator==(const BatchScreenCacheKey& o) const {
+      return planSig == o.planSig && previewDayIndex == o.previewDayIndex && solo == o.solo && fast == o.fast &&
+             std::abs(W - o.W) < 0.25 && std::abs(H - o.H) < 0.25 &&
+             std::abs(cx - o.cx) < 1e-4 && std::abs(cz - o.cz) < 1e-4 &&
+             std::abs(scale - o.scale) < 1e-7 && std::abs(rot - o.rot) < 1e-5 &&
+             std::abs(anchorY - o.anchorY) < 1e-5 && std::abs(pitchY - o.pitchY) < 1e-5 &&
+             std::abs(pitchZoom - o.pitchZoom) < 1e-5;
+    }
+  };
+  mutable uint64_t batchCachePlanSig = 0;
+  mutable std::vector<BatchDayCache> batchDayCache;
+  mutable BatchScreenCacheKey batchScreenKey;
+  mutable std::vector<std::vector<float>> batchScreenLinesCache;
+  mutable bool batchScreenCacheValid = false;
+  void ensureBatchCache() const;
+  const std::vector<std::vector<float>>& getBatchScreenLines(double W, double H, bool fastInteractive = false) const;
+  std::vector<RouteTimecode> extractCachedRouteTimecodes(size_t dayIndex, double estSeconds, double fallbackSpeedKmh,
+                                                         double W, double H, bool offsetStart) const;
   void computeRouteBadgeAnchors(double W, double H);
-  /** 3.1.8: Project previewPlan routes to screen coords with metro-map lateral offset on shared overlapping corridors. */
+  /** 3.1.8 / 3.3.3: Project previewPlan routes to screen coords with cached metro-map offsets, AABB culling & LOD. */
   std::vector<std::vector<float>> buildBatchScreenLines(double W, double H) const;
   int hitPreviewRouteAt(double px, double py, double W, double H) const;
   std::vector<RouteHit> hitPreviewRoutesAt(double px, double py, double W, double H) const;

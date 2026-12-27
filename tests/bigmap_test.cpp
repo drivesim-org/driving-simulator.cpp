@@ -2183,6 +2183,190 @@ int main() {
 
             m320.close();
           }
+
+          // 11g. 3.3.3: Draggable floating map windows (including folded/minimized Plan a drive & City 50 km bar)
+          //      and high-FPS overlapping multi-route rendering optimization (LOD + chunk AABB culling + overdraw cap)
+          {
+            plat::localStorage().removeItem("drivesim.win.plan");
+            plat::localStorage().removeItem("drivesim.win.batch");
+            BigMapHost h333 = h307;
+            h333.planMultiDay = [&](MultiDayRequest req, std::function<void(double)> prog) -> Task<std::optional<SavedPlan>> {
+              if (prog) prog(1.0);
+              SavedPlan sp;
+              sp.id = "city50_v333_perf24";
+              sp.title = "Baunatal 3.3.3 Perf24";
+              sp.kind = "multiday";
+              sp.transport = "ebike";
+              sp.start = req.start;
+              sp.roundTrip = true;
+              sp.zone = req.zone;
+              sp.totalZoneM = 840000.0;
+              sp.coveredZoneM = 820000.0;
+              // 24 dense overlapping routes (360 vertices each = 8,640 total vertices):
+              // all share a 60-vertex congested depot stem eastward, then fan out into distinct radial petals!
+              for (int d = 0; d < 24; ++d) {
+                DayPlan dp;
+                dp.dayIndex = d;
+                dp.title = "Day " + std::to_string(d + 1);
+                dp.metres = 48000.0;
+                dp.fresh = 44000.0;
+                dp.again = 4000.0;
+                dp.estSeconds = 7200.0;
+                dp.uniqueStreets = 80;
+                dp.line.reserve(360 * 2);
+                // 60 vertices along shared congested stem (5 m spacing -> 300 m)
+                for (int k = 0; k < 60; ++k) {
+                  dp.line.push_back(carX + static_cast<double>(k) * 5.0);
+                  dp.line.push_back(carZ);
+                }
+                // 240 vertices forming a dense outer radial loop (1200 m radius lobe)
+                const double baseAng = (static_cast<double>(d) / 24.0) * 6.28318530718;
+                const double lobeCx = carX + 300.0 + std::cos(baseAng) * 1400.0;
+                const double lobeCz = carZ + std::sin(baseAng) * 1400.0;
+                for (int k = 0; k < 240; ++k) {
+                  const double a = (static_cast<double>(k) / 240.0) * 6.28318530718;
+                  dp.line.push_back(lobeCx + std::cos(a) * 350.0);
+                  dp.line.push_back(lobeCz + std::sin(a) * 350.0);
+                }
+                // 60 vertices returning along shared stem
+                for (int k = 59; k >= 0; --k) {
+                  dp.line.push_back(carX + static_cast<double>(k) * 5.0);
+                  dp.line.push_back(carZ);
+                }
+                sp.days.push_back(std::move(dp));
+              }
+              co_return sp;
+            };
+
+            sdlGpuUnderlaySupported = true;
+            BigMap m333(h333);
+            m333.open(dom::body());
+            El root333 = dom::body().querySelector(".bigmap");
+            El c333 = dom::body().querySelector(".bigmap canvas");
+            const double W3 = 460.0, H3 = 780.0;
+            dom::native::setRect(root333, {0, 0, W3, H3});
+            dom::native::setRect(c333, {0, 0, W3, H3});
+            settle();
+
+            // A. Draggable Plan a drive panel — BOTH folded (minimized) AND unfolded, plus double-tap reset!
+            El openPlanBtn = root333.querySelector(".bm-demo");
+            if (openPlanBtn) openPlanBtn.click();
+            settle();
+            El planBox333 = root333.querySelector(".bm-plan");
+            El planHead333 = planBox333 ? planBox333.querySelector(".bm-head") : El();
+            El foldBtn333 = planBox333 ? planBox333.querySelector(".bm-fold") : El();
+            check(planBox333 && !planBox333.hidden() && planHead333 && planHead333.hasClass("bm-drag-handle") &&
+                      static_cast<bool>(planHead333.querySelector(".bm-win-grip")),
+                  "3.3.3 Plan a drive header exposes drag handle and grip indicator");
+            // Minimize (fold) Plan a drive, then drag the minimized title bar to a new screen position!
+            if (foldBtn333) foldBtn333.click();
+            settle();
+            check(planBox333 && planBox333.hasClass("bm-folded"), "3.3.3 Plan a drive folds cleanly");
+            dom::native::setRect(planBox333, {8.0, 64.0, 260.0, 48.0});
+            pointer(planHead333, "pointerdown", 60.0, 82.0);
+            pointer(planHead333, "pointermove", 190.0, 420.0);
+            pointer(planHead333, "pointerup", 190.0, 420.0);
+            settle();
+            check(planBox333.hasClass("bm-moved") && !planBox333.style("left").empty() && !planBox333.style("top").empty() &&
+                      plat::localStorage().getItem("drivesim.win.plan").has_value(),
+                  "3.3.3 minimized/folded Plan a drive window can be dragged freely and persists its moved position");
+            // Unfold button inside the drag handle still works cleanly while keeping moved position!
+            if (foldBtn333) foldBtn333.click();
+            settle();
+            check(!planBox333.hasClass("bm-folded") && planBox333.hasClass("bm-moved"),
+                  "3.3.3 tapping fold button inside moved drag handle unfolds window while keeping custom position");
+            // Double-tap on the header resets window back to default docked layout
+            plat::native::advance(500.0);
+            pointer(planHead333, "pointerdown", 200.0, 420.0);
+            pointer(planHead333, "pointerup", 200.0, 420.0);
+            plat::native::advance(120.0);
+            pointer(planHead333, "pointerdown", 200.0, 420.0);
+            pointer(planHead333, "pointerup", 200.0, 420.0);
+            settle();
+            check(!planBox333.hasClass("bm-moved") && !plat::localStorage().getItem("drivesim.win.plan").has_value(),
+                  "3.3.3 double-tapping dragged window header resets position back to default docked layout");
+
+            // B. Overlapping 24-route City 50 km rendering optimization:
+            //    LOD decimation + congested-stem deduplication + fastInteractive casing skip + chunk viewport culling!
+            El city50_333 = root333.querySelector(".bm-city50-btn");
+            if (city50_333) city50_333.click();
+            for (int i = 0; i < 20; ++i) {
+              plat::native::advance(30.0);
+              plat::native::drain();
+              plat::native::runFrames();
+            }
+            El batchBar333 = root333.querySelector(".bm-batch-routes-bar");
+            El batchHead333 = batchBar333 ? batchBar333.querySelector(".bm-batch-head") : El();
+            check(batchHead333 && batchHead333.hasClass("bm-drag-handle"),
+                  "3.3.3 floating City 50 km route batch bar is also draggable by its header");
+
+            const GpuMapFrame* gfSettled = sdlGpuUnderlayHook ? sdlGpuUnderlayHook() : nullptr;
+            size_t settledVerts = 0;
+            size_t settledCased = 0;
+            if (gfSettled) {
+              for (const GpuMapPolyline& pl : gfSettled->polylines) {
+                if (pl.width >= 3.5f) {
+                  settledVerts += pl.pts.size() / 2;
+                  if (pl.casingWidth > 0.0f) settledCased++;
+                }
+              }
+            }
+            // Raw input is 24 * 360 = 8,640 vertices; LOD + overdraw dedup must compress dramatically (< 40% of raw!)
+            check(gfSettled && gfSettled->active && settledVerts >= 100 && settledVerts < 3400 && settledCased >= 16,
+                  "3.3.3 24 overlapping routes use LOD + stem deduplication (emitted " + std::to_string(settledVerts) +
+                      " verts vs 8640 raw, cased=" + std::to_string(settledCased) + ")");
+
+            // Active touch pan gesture on 24 routes skips redundant dark casing pass & keeps 0 CPU canvas calls!
+            const Ctx2D gpuCtx333 = Canvas(c333).getContext2D();
+            const long callsBefore333 = canvasNative::calls(gpuCtx333);
+            pointer(c333, "pointerdown", 230.0, 390.0);
+            pointer(c333, "pointermove", 290.0, 430.0);
+            plat::native::advance(16.0);
+            plat::native::drain();
+            plat::native::runFrames();
+            const long callsDuring333 = canvasNative::calls(gpuCtx333);
+            const GpuMapFrame* gfPan = sdlGpuUnderlayHook ? sdlGpuUnderlayHook() : nullptr;
+            size_t panCasedRoutes = 0;
+            size_t panVerts = 0;
+            if (gfPan) {
+              for (const GpuMapPolyline& pl : gfPan->polylines) {
+                if (pl.width >= 3.5f) {
+                  panVerts += pl.pts.size() / 2;
+                  if (pl.casingWidth > 0.0f) panCasedRoutes++;
+                }
+              }
+            }
+            pointer(c333, "pointerup", 290.0, 430.0);
+            check(callsDuring333 == callsBefore333 && panCasedRoutes == 0 && panVerts > 0 && panVerts <= settledVerts + 200,
+                  "3.3.3 active pan on 24 overlapping routes skips redundant casing pass with zero CPU canvas redraws");
+
+            // Zooming closely onto the eastern outer lobe (via wheel zoom at right edge) viewport-culls distant routes!
+            for (int zi = 0; zi < 5; ++zi) {
+              dom::Event we;
+              we.type = "wheel";
+              we.deltaY = -120.0;
+              we.clientX = W3 * 0.84;
+              we.clientY = H3 * 0.5;
+              dom::native::dispatch(c333, we);
+            }
+            plat::native::advance(320.0);
+            settle();
+            const GpuMapFrame* gfZoom = sdlGpuUnderlayHook ? sdlGpuUnderlayHook() : nullptr;
+            size_t zoomedRoutePolys = 0;
+            if (gfZoom) {
+              for (const GpuMapPolyline& pl : gfZoom->polylines) {
+                if (pl.width >= 3.5f) zoomedRoutePolys++;
+              }
+            }
+            check(zoomedRoutePolys >= 1 && zoomedRoutePolys <= 12,
+                  "3.3.3 zoomed-in viewport AABB culling skips off-screen routes (rendered " +
+                      std::to_string(zoomedRoutePolys) + "/24)");
+
+            m333.close();
+            sdlGpuUnderlaySupported = false;
+            plat::localStorage().removeItem("drivesim.win.plan");
+            plat::localStorage().removeItem("drivesim.win.batch");
+          }
         }
       }
       plat::native::clearGeolocation();

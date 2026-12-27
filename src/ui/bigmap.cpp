@@ -579,6 +579,7 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
 
     exportBodyEl = el("div", "bm-export-body");
     exportCard.append(exHead, exportMiniBarEl, exportTabsEl, exportBodyEl);
+    makeWindowDraggable(exportCard, exHead, o, "drivesim.win.export");
   }
   // a drive is planned here: places by a tap on the map or by their address, or a tour of the streets
   planBox = el("div", "bm-plan bm-plan-shell");
@@ -1029,6 +1030,13 @@ void BigMap::open(const dom::El& parent, bool closeUp) {
       dom::ListenOptions{.passive = false});
   onResize = dom::window().on("resize", [this] {
     if (navMapView) applySpeedoPosition();
+    clampMovedWindow(planBox, node);
+    clampMovedWindow(batchRoutesBar, node);
+    clampMovedWindow(routePreviewBar, node);
+    clampMovedWindow(trackPreviewBar, node);
+    clampMovedWindow(routePickPopup, node);
+    clampMovedWindow(exportCard, node);
+    if (transit) clampMovedWindow(transit->linesPanel(), node);
     redraw();
   });
   onKey = dom::window().on("keydown", [this](dom::Event& e) { key(e); }, dom::ListenOptions{.capture = true});
@@ -1148,6 +1156,7 @@ void BigMap::fillPlan() {
         redraw();
       });
   box.append(head);
+  makeWindowDraggable(box, head, node, "drivesim.win.plan");
   fillPlanTabs(box);
   El body = el("div", "bm-plan-body");
   El go = el("div", "bm-row bm-go");
@@ -1933,6 +1942,10 @@ void BigMap::close() {
   routePickPopup = El();
   routePickCandidates.clear();
   lastRouteBadges.clear();
+  batchDayCache.clear();
+  batchCachePlanSig = 0;
+  batchScreenLinesCache.clear();
+  batchScreenCacheValid = false;
   gpuFrame.active = false;
   gpuFrame.quads.clear();
   gpuFrame.polylines.clear();
@@ -3605,7 +3618,7 @@ void appendGpuDirectionChevrons(std::vector<GpuMapPolyline>& out, const std::vec
 
 }  // namespace
 
-void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rotRad, bool aerial) {
+void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rotRad, bool aerial, bool fastInteractive) {
   gpuFrame.polylines.clear();
   gpuFrame.circles.clear();
   const auto proj = [this, W, H](double x, double z) { return worldToScreen(x, z, W, H); };
@@ -3776,7 +3789,10 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
     computeRouteBadgeAnchors(W, H);
   }
   if (previewPlan && !previewPlan->days.empty() && !batchLinesHidden) {
-    const std::vector<std::vector<float>> screenLines = buildBatchScreenLines(W, H);
+    ensureBatchCache();
+    const std::vector<std::vector<float>>& screenLines = getBatchScreenLines(W, H, fastInteractive);
+    const size_t nBatchDays = previewPlan->days.size();
+    const bool lightGestureCasing = fastInteractive && previewDayIndex < 0 && nBatchDays >= 6;
     auto pushScreenLine = [&](const std::vector<float>& spts, float width, float r, float g, float b, float a, float casingW = 0.0f,
                               float cr = 0.03f, float cg = 0.06f, float cb = 0.10f, float ca = 0.90f) {
       if (spts.size() < 4) return;
@@ -3797,7 +3813,7 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
 
     // Draw dimmed non-selected routes first (skipped when batchSoloMode is active!), then vivid selected/all routes ON TOP!
     for (int pass = 0; pass < 2; ++pass) {
-      for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+      for (size_t di = 0; di < nBatchDays; ++di) {
         if (di >= screenLines.size() || screenLines[di].size() < 4) continue;
         const bool sel = (previewDayIndex < 0 || previewDayIndex == static_cast<int>(di));
         if (!sel && batchSoloMode) continue;
@@ -3805,10 +3821,10 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
         float r = 0, g = 0, b = 0;
         routeBatchColorRgb(di, r, g, b);
         const bool singleSel = (previewDayIndex == static_cast<int>(di));
-        const float coreW = singleSel ? 6.4f : (sel ? 4.8f : 2.2f);
-        const float caseW = singleSel ? 10.4f : (sel ? 7.8f : 0.0f);
+        const float coreW = singleSel ? 6.4f : (sel ? (nBatchDays >= 10 ? 4.2f : 4.8f) : 2.2f);
+        const float caseW = singleSel ? 10.4f : ((sel && !lightGestureCasing) ? (nBatchDays >= 10 ? 6.8f : 7.8f) : 0.0f);
         const float alpha = sel ? 0.98f : 0.22f;
-        pushScreenLine(screenLines[di], coreW, r, g, b, alpha, caseW, 0.03f, 0.055f, 0.095f, sel ? 0.92f : 0.0f);
+        pushScreenLine(screenLines[di], coreW, r, g, b, alpha, caseW, 0.03f, 0.055f, 0.095f, caseW > 0.0f ? 0.92f : 0.0f);
         if (singleSel) {
           pushScreenLine(screenLines[di], 1.7f, 1.0f, 1.0f, 1.0f, 0.62f, 0.0f);
           appendGpuDirectionChevrons(gpuFrame.polylines, screenLines[di], W, H, 92.0f);
@@ -3818,7 +3834,8 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
                              : previewPlan->transport == "foot" ? 5.0
                              : previewPlan->transport == "bus" ? 30.0
                              : previewPlan->transport == "tram" ? 24.0 : 45.0;
-          const std::vector<RouteTimecode> tcs = extractRouteTimecodes(dp.line, screenLines[di], dp.estSeconds, fbKmh, W, H, previewPlan->roundTrip);
+          const std::vector<RouteTimecode> tcs =
+              extractCachedRouteTimecodes(di, dp.estSeconds, fbKmh, W, H, previewPlan->roundTrip);
           for (const RouteTimecode& tc : tcs) {
             appendGpuTimecodePill(gpuFrame.polylines, static_cast<float>(tc.sx), static_cast<float>(tc.sy),
                                   formatRouteTimecode(tc.minute), r, g, b, tc.isStart);
@@ -3826,14 +3843,13 @@ void BigMap::buildGpuForegroundOverlays(double W, double H, double s, double rot
         }
       }
     }
-    // 3.1.8: Draw distinct U-turn turnaround symbols at cul-de-sac tips of selected route (or zoomed-in routes)
-    for (size_t di = 0; di < previewPlan->days.size(); ++di) {
+    // 3.1.8 / 3.3.3: Draw cached U-turn turnaround symbols (0 ms extraction + viewport AABB culling!)
+    for (size_t di = 0; di < nBatchDays && di < batchDayCache.size(); ++di) {
       const bool singleSel = (previewDayIndex == static_cast<int>(di));
-      const bool showAllUturns = (previewDayIndex < 0 && (previewPlan->days.size() <= 3 || s >= 0.14));
+      const bool showAllUturns = (previewDayIndex < 0 && !fastInteractive && (nBatchDays <= 3 || s >= 0.14));
       if (!singleSel && !showAllUturns) continue;
-      const DayPlan& dp = previewPlan->days[di];
-      if (dp.line.size() < 6) continue;
-      const std::vector<TurnaroundPoint> uturns = extractRouteTurnarounds(dp.line);
+      if (di < screenLines.size() && screenLines[di].empty()) continue;
+      const std::vector<TurnaroundPoint>& uturns = batchDayCache[di].turnarounds;
       for (const TurnaroundPoint& tp : uturns) {
         const auto [ux, uy] = proj(tp.x, tp.z);
         if (ux < -20.0 || ux > W + 20.0 || uy < -20.0 || uy > H + 20.0) continue;
@@ -4315,7 +4331,7 @@ void BigMap::draw() {
       }
       gpuFrame.quads.push_back(baseQ);
       const double tFg0 = logPerf ? plat::nowMs() : 0.0;
-      buildGpuForegroundOverlays(W, H, s, rotRad, aerial);
+      buildGpuForegroundOverlays(W, H, s, rotRad, aerial, gesturing);
       if (logPerf) {
         const double tEnd = plat::nowMs();
         MapDrawPerfSample smp;

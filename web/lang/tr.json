@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"Rota dakikalık zaman kodları: 50 km rotayı incelerken hem GPU hem 2D haritada yakınlaştırmaya uyumlu dakika etiketleri üst üste binmeden çizilir.",
 "news.3_3_2.bicycle":"Sürülebilir 3D bisiklet ve elektrikli bisiklet: döner maşa, pedal çeviren sürücü, viraj yatışı, sessiz sürüş ve pil ekranı ile ayrıntılı 3D bisiklet veya elektrikli bisiklet sürün ya da otopilotla izleyin.",
 "news.3_3_2.autopilot":"Kayıtlı plan 3D otopilot düzeltmesi: bir bisiklet rotasında 3D otopilot başlatıldığında artık doğru bisiklet otomatik seçilir, başlangıç şeridine hizalanır ve döngüye girmeden tüm rotayı izler.",
-"news.3_3_2.crashLogo":"Çarpışma sonrası logo düzeltmesi: kaput ve ön kısımdaki DriveSim.org yazıları artık kavisli kaputa tam oturur ve havada asılı kalmadan ya da plakayı kapatmadan gövdeyle birlikte bükülür."
+"news.3_3_2.crashLogo":"Çarpışma sonrası logo düzeltmesi: kaput ve ön kısımdaki DriveSim.org yazıları artık kavisli kaputa tam oturur ve havada asılı kalmadan ya da plakayı kapatmadan gövdeyle birlikte bükülür.",
+"news.3_3_3.intro":"Şehir 50 km'de ulaşılabilir tüm yolların kapsanması, sürüklenebilir harita pencereleri (küçültülmüş «Sürüş planla» dahil) ve çok sayıda çakışan rota için yüksek FPS optimizasyonu.",
+"news.3_3_3.coverage":"Tam Şehir 50 km yol kapsaması (issue #16): kalan sokaklarda Strict modu düzeltildi, bbox sınırlı toplama, eksik bağlantılar ve dallanan çıkmaz sokak ekleme, 2 geçişli tek yön açma ve paralel yolları atlamamak için 7 m eşleşme yarıçapı eklendi.",
+"news.3_3_3.dragWindows":"Sürüklenebilir harita pencereleri: Sürüş planla (normal ve küçültülmüş), Şehir 50 km çubuğu, rota/iz önizlemeleri, çevrimdışı haritalar ve toplu taşıma pencereleri artık başlık çubuğundan serbestçe taşınabilir, konum kaydedilir ve çift dokunuşla sıfırlanır.",
+"news.3_3_3.routePerf":"Çakışan rotalar için yüksek FPS: önbellekli koridor kaydırmaları, blok AABB kırpma, yakınlaştırmaya duyarlı LOD sadeleştirme, ortak koridor overdraw azaltma ve hafif hareket çizimi ile 20–40+ rota akıcı kalır."
 }

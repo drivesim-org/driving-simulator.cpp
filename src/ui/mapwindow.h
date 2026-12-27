@@ -40,4 +40,19 @@ struct GripMin {
  */
 std::function<void()> addGrip(const dom::El& panel, const std::string& label, GripMin min = {});
 
+/**
+ * 3.3.3: Make a floating map window draggable by its header bar (both normal and folded/minimized
+ * states; disabled while full-screen expanded). Ignores clicks on interactive header controls,
+ * clamps inside `bounds`, optionally persists normalized position under `persistKey`, and resets
+ * back to docked position on header double-tap.
+ */
+void makeWindowDraggable(const dom::El& panel, const dom::El& handle, const dom::El& bounds,
+                         const std::string& persistKey = "", bool showGrip = true);
+
+/** Re-clamp a moved floating window inside `bounds` (after resize, fold/unfold, or tab changes). */
+void clampMovedWindow(const dom::El& panel, const dom::El& bounds);
+
+/** Return a moved floating window to its default docked layout and clear its saved position. */
+void resetMovedWindow(const dom::El& panel, const std::string& persistKey = "");
+
 }  // namespace fs

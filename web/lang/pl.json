@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"Znaczniki czasu na trasie: podczas podglądu trasy 50 km na wstędze pojawiają się dopasowane do przybliżenia etykiety minutowe na mapach GPU i 2D bez nakładania się.",
 "news.3_3_2.bicycle":"Grywalny rower i rower elektryczny 3D: jedź samodzielnie lub z autopilotem na szczegółowym rowerze 3D ze skrętnym widelcem, pedałującym rowerzystą, przechyłem w zakrętach, cichą jazdą i wyświetlaczem baterii.",
 "news.3_3_2.autopilot":"Poprawka autopilota 3D dla zapisanych planów: uruchomienie autopilota 3D dla trasy rowerowej automatycznie wybiera rower, ustawia go zgodnie z pasem startowym i prowadzi całą trasą bez zawracania w kółko.",
-"news.3_3_2.crashLogo":"Poprawka logo po kolizji: napisy DriveSim.org na masce i zderzaku dopasowują się teraz do krzywizny maski i odkształcają razem z nadwoziem zamiast unosić się lub zasłaniać tablicę rejestracyjną."
+"news.3_3_2.crashLogo":"Poprawka logo po kolizji: napisy DriveSim.org na masce i zderzaku dopasowują się teraz do krzywizny maski i odkształcają razem z nadwoziem zamiast unosić się lub zasłaniać tablicę rejestracyjną.",
+"news.3_3_3.intro":"Pełne pokrycie osiągalnych dróg w Miasto 50 km, swobodnie przesuwane okna mapy (w tym zwinięte „Zaplanuj jazdę”) oraz szybkie renderowanie wielu nakładających się tras.",
+"news.3_3_3.coverage":"Pełne pokrycie dróg Miasto 50 km (issue #16): naprawiono spadek funkcji celu w trybie Strict, dodano domiatane z ograniczeniem BBox, wplatanie pominiętych łączników i rozgałęzionych ślepych uliczek, 2-przebiegowe odblokowanie jednokierunkowych wjazdów i dokładny promień 7 m dla dróg równoległych.",
+"news.3_3_3.dragWindows":"Przesuwane okna mapy: Zaplanuj jazdę (rozwinięte i zminimalizowane), pasek Miasto 50 km, podglądy tras/śladów, mapy offline i okna transportu można swobodnie przesuwać za nagłówek z zapisem pozycji i resetem podwójnym stuknięciem.",
+"news.3_3_3.routePerf":"Płynne renderowanie nakładających się tras: buforowane przesunięcia korytarzy, przycinanie AABB, adaptacyjne upraszczanie (LOD), redukcja nadrysowania na wspólnych odcinkach i lżejsza obwódka podczas gestów utrzymują wysoki FPS dla 20–40+ tras."
 }

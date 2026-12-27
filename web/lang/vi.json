@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"Mốc thời gian theo phút trên tuyến: khi xem một tuyến 50 km, các nhãn phút tự thích ứng mức thu phóng hiển thị gọn gàng trên cả bản đồ GPU và 2D mà không chồng lấn.",
 "news.3_3_2.bicycle":"Xe đạp và xe đạp điện 3D điều khiển được: tự đạp hoặc chạy tự động với xe đạp 3D có phuộc lái, người đạp chuyển động, nghiêng khi vào cua, vận hành êm và màn hình pin.",
 "news.3_3_2.autopilot":"Sửa lỗi lái tự động 3D cho lộ trình đã lưu: khi chạy lái tự động 3D cho tuyến xe đạp, trò chơi tự động chọn đúng xe đạp, căn hướng theo làn xuất phát và đi trọn tuyến không còn quay vòng.",
-"news.3_3_2.crashLogo":"Sửa lỗi logo sau va chạm: chữ DriveSim.org trên nắp ca-pô và đầu xe nay ôm sát mặt cong nắp ca-pô và biến dạng đồng bộ cùng thân xe thay vì lơ lửng hay đè lên biển số."
+"news.3_3_2.crashLogo":"Sửa lỗi logo sau va chạm: chữ DriveSim.org trên nắp ca-pô và đầu xe nay ôm sát mặt cong nắp ca-pô và biến dạng đồng bộ cùng thân xe thay vì lơ lửng hay đè lên biển số.",
+"news.3_3_3.intro":"Complete reachable road coverage in City 50 km, draggable floating map windows (including minimized Plan a drive), and fast high-FPS rendering for overlapping multi-route batches.",
+"news.3_3_3.coverage":"Complete City 50 km road coverage (issue #16): fixed Strict-mode objective collapse on remaining streets, added bbox-pruned mop-up sweeping, inline gap & branching dead-end splicing, 2-pass chained one-way unlocks, and a tighter 7 m polyline match radius so parallel streets are never skipped.",
+"news.3_3_3.dragWindows":"Draggable floating map windows: Plan a drive (both normal and minimized/folded), the City 50 km route bar, route/track previews, offline areas, and transit windows can now be freely dragged anywhere on screen by their title bar, with position persistence and double-tap reset.",
+"news.3_3_3.routePerf":"High-FPS overlapping route rendering: cached world-space corridor offsets, chunk AABB viewport culling, zoom-adaptive vertex simplification (LOD), congested-stem overdraw deduplication, and interactive gesture fast-casing keep 20-40+ overlapping City 50 km routes smooth on mobile and desktop."
 }

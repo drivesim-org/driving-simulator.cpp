@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"Minuut-tijdmarkeringen op de route: bij het bekijken van een 50-km-route verschijnen zoom-adaptieve minuutlabels op zowel GPU- als 2D-kaarten zonder overlap.",
 "news.3_3_2.bicycle":"Bespeelbare 3D-fiets & elektrische fiets: fiets zelf of met autopiloot op een gedetailleerde 3D-fiets of elektrische fiets met sturende voorvork, trappende fietser, bochtenhelling, stille aandrijving en accudisplay.",
 "news.3_3_2.autopilot":"3D-autopiloot voor opgeslagen routes hersteld: het starten van de 3D-autopiloot bij een fietsroute spawnt automatisch de juiste fiets, lijnt uit op de startstrook en volgt de hele route zonder rondjes te rijden.",
-"news.3_3_2.crashLogo":"Logo-fix na botsing: DriveSim.org-opschriften op motorkap en neus volgen nu de vorm van de motorkap en vervormen mee met de carrosserie zonder te zweven of het kenteken te bedekken."
+"news.3_3_2.crashLogo":"Logo-fix na botsing: DriveSim.org-opschriften op motorkap en neus volgen nu de vorm van de motorkap en vervormen mee met de carrosserie zonder te zweven of het kenteken te bedekken.",
+"news.3_3_3.intro":"Volledige dekking van bereikbare straten in Stad 50 km, vrij versleepbare kaartvensters (inclusief geminimaliseerd «Rit plannen») en snelle weergave van veel overlappende routes.",
+"news.3_3_3.coverage":"Volledige Stad 50 km-dekking (issue #16): Strict-modus op overgebleven straten hersteld, bbox-begrensd opvegen, inline invoegen van gemiste verbindingen & vertakte doodlopende wegen, 2-pass vrijgave van geketende eenrichtingswegen en krappe 7 m-straal voor parallelwegen.",
+"news.3_3_3.dragWindows":"Versleepbare kaartvensters: Rit plannen (normaal én ingeklapt), de Stad 50 km-balk, route-/trackvoorbeelden, offline kaarten en OV-vensters zijn nu vrij via de titelbalk te verplaatsen met opslag en dubbel-tik reset.",
+"news.3_3_3.routePerf":"Vlotte weergave van overlappende routes: gecachete corridorverschuivingen, chunk-AABB-culling, zoom-adaptieve LOD, overdraw-reductie op gedeelde trajecten en lichte gebaren houden 20–40+ routes vloeiend."
 }

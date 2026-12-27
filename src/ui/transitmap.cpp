@@ -10,6 +10,7 @@
 #include "core/js.h"
 #include "geo/utm.h"
 #include "platform/plat.h"
+#include "ui/mapwindow.h"
 
 namespace fs {
 
@@ -877,8 +878,12 @@ void TransitLayer::render() {
   pop.toggleClass("bm-ctx", sel.kind == "vehicle");
   pop.toggleClass("bm-linecard", sel.kind == "line");  // (2.6 lane c)
   if (sel.kind != "vehicle") {
-    pop.style("left", "");
-    pop.style("top", "");
+    if (!pop.hasClass("bm-moved")) {
+      pop.style("left", "");
+      pop.style("top", "");
+    }
+  } else {
+    pop.removeClass("bm-moved");
   }
   // --- 2.6 lane c: the card of the line chosen from the list ---
   if (sel.kind == "line") {
@@ -956,6 +961,7 @@ void TransitLayer::render() {
   if (!p.town.empty()) title.append(el("small", "", p.town));
   head.append(title, close);
   pop.append(head);
+  makeWindowDraggable(pop, head, pop.closest(".bigmap"), "");
   if (!src) {
     pop.append(el("small", "", t("transitNoTimetable")));
     return;
@@ -1134,6 +1140,7 @@ void TransitLayer::fillLines() {
   close.onclick([this] { showLines(false); });
   head.append(close);
   box.append(head);
+  makeWindowDraggable(box, head, box.closest(".bigmap"), "drivesim.win.lines");
   TransitSource* src = host_.source();
   const std::vector<LineListEntry> all =
       src ? lineList(*src, [this](const TransitKind& k, int l, const std::string& r, const std::string& o) { return colourOf(k, l, r, o); }) : std::vector<LineListEntry>{};
@@ -1205,6 +1212,7 @@ void TransitLayer::renderLineCard(const El& pop, const El& head, const El& close
   title.append(badge(e.kind, e.ref, e.colour), el("b", "", e.from.empty() && e.to.empty() ? t(e.kind == "tram" ? "transitTram" : "transitBus") : e.from + " – " + e.to));
   head.append(title, close);
   pop.append(head);
+  makeWindowDraggable(pop, head, pop.closest(".bigmap"), "");
   // the courses that can be ridden: the patterns of its timetable, the longest first (four at most to choose from)
   std::vector<const TimetablePattern*> courses;
   if (tt)

@@ -3992,5 +3992,9 @@
 "news.3_3_2.timecodes":"রুটে মিনিট টাইমকোড: কোনো 50 কিমি রুট দেখার সময় GPU ও 2D উভয় মানচিত্রে জুম অনুযায়ী মিনিট ব্যাজ ওভারল্যাপ ছাড়াই দেখায়।",
 "news.3_3_2.bicycle":"চালানোযোগ্য 3D সাইকেল ও ইলেকট্রিক সাইকেল: ঘোরানো ফর্ক, প্যাডেল করা আরোহী, বাঁকে হেলানো, নীরব চালনা এবং ব্যাটারি ডিসপ্লেসহ 3D সাইকেল নিজে চালান বা অটোপাইলটে দেখুন।",
 "news.3_3_2.autopilot":"সংরক্ষিত রুটের 3D অটোপাইলট সংশোধন: সাইকেল রুটে 3D অটোপাইলট চালু করলে এখন স্বয়ংক্রিয়ভাবে সঠিক সাইকেল আসে, শুরুর লেনে সোজা হয় এবং ঘুরপাক না খেয়ে পুরো রুট অনুসরণ করে।",
-"news.3_3_2.crashLogo":"দুর্ঘটনার পর লোগো সংশোধন: হুড ও সামনের DriveSim.org লেখা এখন হুডের বাঁকের সাথে নিখুঁতভাবে বসে এবং শূন্যে ভেসে থাকা বা নম্বর প্লেট ঢাকার বদলে বডির সাথেই বেঁকে যায়।"
+"news.3_3_2.crashLogo":"দুর্ঘটনার পর লোগো সংশোধন: হুড ও সামনের DriveSim.org লেখা এখন হুডের বাঁকের সাথে নিখুঁতভাবে বসে এবং শূন্যে ভেসে থাকা বা নম্বর প্লেট ঢাকার বদলে বডির সাথেই বেঁকে যায়।",
+"news.3_3_3.intro":"Complete reachable road coverage in City 50 km, draggable floating map windows (including minimized Plan a drive), and fast high-FPS rendering for overlapping multi-route batches.",
+"news.3_3_3.coverage":"Complete City 50 km road coverage (issue #16): fixed Strict-mode objective collapse on remaining streets, added bbox-pruned mop-up sweeping, inline gap & branching dead-end splicing, 2-pass chained one-way unlocks, and a tighter 7 m polyline match radius so parallel streets are never skipped.",
+"news.3_3_3.dragWindows":"Draggable floating map windows: Plan a drive (both normal and minimized/folded), the City 50 km route bar, route/track previews, offline areas, and transit windows can now be freely dragged anywhere on screen by their title bar, with position persistence and double-tap reset.",
+"news.3_3_3.routePerf":"High-FPS overlapping route rendering: cached world-space corridor offsets, chunk AABB viewport culling, zoom-adaptive vertex simplification (LOD), congested-stem overdraw deduplication, and interactive gesture fast-casing keep 20-40+ overlapping City 50 km routes smooth on mobile and desktop."
 }

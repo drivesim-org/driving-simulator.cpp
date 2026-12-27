@@ -28,6 +28,7 @@
 #include "platform/plat.h"
 #include "reality/aerial.h"
 #include "spatial/mappack.h"
+#include "ui/mapwindow.h"
 
 namespace fs {
 
@@ -94,6 +95,7 @@ void BigMap::setExportCollapsed(bool collapsed) {
     exportCollapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
   }
   updateExportCard();
+  clampMovedWindow(exportCard, node);
   redraw();
 }
 

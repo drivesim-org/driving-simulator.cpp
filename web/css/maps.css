@@ -65,9 +65,46 @@
 .bigmap .bm-head button.bm-tool:disabled { opacity: 0.38; cursor: default; }
 /* 3.0.3: full-screen expanded Plan a Drive panel (GitHub issue #12) */
 .bigmap .bm-plan.bm-expanded {
-  position: fixed; inset: 0; width: 100%; min-width: 100%; max-width: 100%; height: 100%; max-height: 100%;
+  position: fixed !important; inset: 0 !important; left: 0 !important; top: 0 !important; right: 0 !important; bottom: 0 !important;
+  width: 100%; min-width: 100%; max-width: 100%; height: 100%; max-height: 100%;
   border-radius: 0; border: 0; z-index: 40; box-sizing: border-box;
   padding: max(0.85em, env(safe-area-inset-top)) max(1em, env(safe-area-inset-right)) max(0.85em, env(safe-area-inset-bottom)) max(1em, env(safe-area-inset-left));
+}
+/* 3.3.3: Draggable floating map windows (both normal and minimized/folded states) */
+.bigmap .bm-moved:not(.bm-expanded) {
+  position: fixed !important;
+  right: auto !important;
+  bottom: auto !important;
+  margin: 0 !important;
+  max-width: calc(100vw - 16px);
+  z-index: 28;
+}
+.bigmap .bm-plan.bm-moved:not(.bm-expanded):not(.bm-folded) {
+  max-height: calc(100vh - 16px);
+}
+.bigmap .bm-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+}
+.bigmap .bm-drag-handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bigmap .bm-dragging .bm-drag-handle,
+.bigmap .bm-drag-handle:active {
+  cursor: grabbing;
+}
+.bigmap .bm-win-grip {
+  flex: none;
+  opacity: 0.55;
+  font-size: 0.92em;
+  line-height: 1;
+  letter-spacing: -1px;
+  pointer-events: none;
+  padding-inline-end: 2px;
 }
 /* 3.0.4 / 3.0.6: optional translucent panel background (blur only on fine-pointer desktops to keep mobile 60 FPS) */
 .bigmap .bm-plan.bm-transparent {
@@ -92,7 +129,7 @@
   background: rgba(74, 24, 18, 0.72);
 }
 /* 3.0.4: forced vertical (portrait) display mode for Plan a Drive panel */
-.bigmap .bm-plan.bm-portrait:not(.bm-expanded) {
+.bigmap .bm-plan.bm-portrait:not(.bm-expanded):not(.bm-folded) {
   width: min(23em, 100%); min-width: min(19em, 100%); max-width: min(24em, 100%);
   height: 100%; max-height: 100%;
 }
