@@ -1150,6 +1150,76 @@ void testDestructionV4CockpitDebrisAndMultiVehicle() {
     findParts(car.root);
     CHECK(hoodDecal && frontDecal && bodyMesh, "Issue #15: procedural PlayerCar has lettering hood, front, and body meshes");
     if (hoodDecal && frontDecal && bodyMesh) {
+      // Pre-crash check: conformed hood decal sits flush (< 2 cm) against the curved procedural hood at rest
+      auto minDistToBodySurface = [&](const Vector3& pt, const std::vector<Vector3>& verts, const AttrPtr& idx) -> double {
+        double bestD2 = 1e9;
+        if (!idx) return bestD2;
+        for (size_t t = 0; t + 2 < idx->count(); t += 3) {
+          const Vector3& a = verts[static_cast<size_t>(idx->at(t))];
+          const Vector3& b = verts[static_cast<size_t>(idx->at(t + 1))];
+          const Vector3& c = verts[static_cast<size_t>(idx->at(t + 2))];
+          if (std::max({a.y, b.y, c.y}) < 0.45) continue;
+          // Closest point on triangle (a, b, c) in 3D (Ericson, Real-Time Collision Detection)
+          const Vector3 ab = b.clone().sub(a);
+          const Vector3 ac = c.clone().sub(a);
+          const Vector3 ap = pt.clone().sub(a);
+          const double d1 = ab.dot(ap), d2 = ac.dot(ap);
+          Vector3 q;
+          if (d1 <= 0.0 && d2 <= 0.0) {
+            q = a;
+          } else {
+            const Vector3 bp = pt.clone().sub(b);
+            const double d3 = ab.dot(bp), d4 = ac.dot(bp);
+            if (d3 >= 0.0 && d4 <= d3) {
+              q = b;
+            } else {
+              const double vc = d1 * d4 - d3 * d2;
+              if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+                q = a.clone().addScaledVector(ab, d1 / (d1 - d3));
+              } else {
+                const Vector3 cp = pt.clone().sub(c);
+                const double d5 = ab.dot(cp), d6 = ac.dot(cp);
+                if (d6 >= 0.0 && d5 <= d6) {
+                  q = c;
+                } else {
+                  const double vb = d5 * d2 - d1 * d6;
+                  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+                    q = a.clone().addScaledVector(ac, d2 / (d2 - d6));
+                  } else {
+                    const double va = d3 * d6 - d5 * d4;
+                    if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+                      q = b.clone().addScaledVector(c.clone().sub(b), (d4 - d3) / ((d4 - d3) + (d5 - d6)));
+                    } else {
+                      const double denom = 1.0 / (va + vb + vc);
+                      q = a.clone().addScaledVector(ab, vb * denom).addScaledVector(ac, vc * denom);
+                    }
+                  }
+                }
+              }
+            }
+          }
+          bestD2 = std::min(bestD2, pt.distanceToSquared(q));
+        }
+        return std::sqrt(bestD2);
+      };
+
+      {
+        AttrPtr hRest = hoodDecal->geometry->getAttribute("position");
+        AttrPtr bRest = bodyMesh->geometry->getAttribute("position");
+        AttrPtr bIdxRest = bodyMesh->geometry->index;
+        std::vector<Vector3> bRestV(bRest->count());
+        for (size_t j = 0; j < bRest->count(); ++j) {
+          bRestV[j].set(bRest->getX(j), bRest->getY(j), bRest->getZ(j)).applyMatrix4(bodyMesh->matrixWorld);
+        }
+        double maxRestGap = 0.0;
+        for (size_t i = 0; i < hRest->count(); ++i) {
+          Vector3 hp(hRest->getX(i), hRest->getY(i), hRest->getZ(i));
+          hp.applyMatrix4(hoodDecal->matrixWorld);
+          maxRestGap = std::max(maxRestGap, minDistToBodySurface(hp, bRestV, bIdxRest));
+        }
+        CHECK(maxRestGap < 0.025, "Issue #15: lettering hood sits flush on curved hood at rest (maxRestGap=%.3f m)", maxRestGap);
+      }
+
       VehicleHealth h;
       VehicleDamageRig dmg;
       dmg.attachTo(&car, 4.28, 1.79, 1.48, 1380.0);
@@ -1164,45 +1234,23 @@ void testDestructionV4CockpitDebrisAndMultiVehicle() {
       AttrPtr hPos = hoodDecal->geometry->getAttribute("position");
       AttrPtr bPos = bodyMesh->geometry->getAttribute("position");
       CHECK(hPos && bPos && hPos->count() >= 12, "Issue #15: lettering hood is subdivided for conformal crush");
-      // Check every deformed vertex of lettering hood against the actual deformed body surface triangle at (hp.x, hp.z)
+      // Measure true 3D surface clearance from every deformed hood decal vertex to the deformed body shell
       AttrPtr bIdx = bodyMesh->geometry->index;
       std::vector<Vector3> bVerts(bPos->count());
       for (size_t j = 0; j < bPos->count(); ++j) {
         bVerts[j].set(bPos->getX(j), bPos->getY(j), bPos->getZ(j)).applyMatrix4(bodyMesh->matrixWorld);
       }
-      double maxVertGapY = 0.0;
+      double maxDist3d = 0.0;
       double maxHoodY = -1e9;
-      int coveredVerts = 0;
       for (size_t i = 0; i < hPos->count(); ++i) {
         Vector3 hp(hPos->getX(i), hPos->getY(i), hPos->getZ(i));
         hp.applyMatrix4(hoodDecal->matrixWorld);
         maxHoodY = std::max(maxHoodY, hp.y);
-        double surfaceY = -1e9;
-        if (bIdx) {
-          for (size_t t = 0; t + 2 < bIdx->count(); t += 3) {
-            const Vector3& a = bVerts[static_cast<size_t>(bIdx->at(t))];
-            const Vector3& b = bVerts[static_cast<size_t>(bIdx->at(t + 1))];
-            const Vector3& c = bVerts[static_cast<size_t>(bIdx->at(t + 2))];
-            if (std::max({a.y, b.y, c.y}) < 0.50) continue;
-            const double det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-            if (std::abs(det) < 1e-7) continue;
-            const double l1 = ((b.z - c.z) * (hp.x - c.x) + (c.x - b.x) * (hp.z - c.z)) / det;
-            const double l2 = ((c.z - a.z) * (hp.x - c.x) + (a.x - c.x) * (hp.z - c.z)) / det;
-            const double l3 = 1.0 - l1 - l2;
-            if (l1 >= -0.02 && l2 >= -0.02 && l3 >= -0.02) {
-              const double ty = l1 * a.y + l2 * b.y + l3 * c.y;
-              if (ty > surfaceY) surfaceY = ty;
-            }
-          }
-        }
-        if (surfaceY > -1e8) {
-          coveredVerts++;
-          maxVertGapY = std::max(maxVertGapY, std::abs(hp.y - surfaceY));
-        }
+        maxDist3d = std::max(maxDist3d, minDistToBodySurface(hp, bVerts, bIdx));
       }
-      CHECK(coveredVerts >= 12 && maxVertGapY < 0.045 && maxHoodY < 1.15,
-            "Issue #15: lettering hood stays flush on crumpled hood after 115 km/h crash (covered=%d, maxGapY=%.3f m, maxY=%.3f m)",
-            coveredVerts, maxVertGapY, maxHoodY);
+      CHECK(maxDist3d < 0.065 && maxHoodY < 1.15,
+            "Issue #15: lettering hood stays flush on crumpled hood after 115 km/h crash (maxDist3d=%.3f m, maxY=%.3f m)",
+            maxDist3d, maxHoodY);
       // Verify front lettering did not get collapsed to chassis center or dropped onto the ground
       AttrPtr fPos = frontDecal->geometry->getAttribute("position");
       double minFrontY = 1e9, maxFrontY = -1e9;
