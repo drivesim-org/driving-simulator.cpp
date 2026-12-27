@@ -108,7 +108,25 @@ struct ZoneFilters {
   bool allowOneWayDeadEndUturn = true;
   /** 3.3.1: Allow bicycle/e-bike/foot along motor-restricted streets & open service zones (e.g. ZOB, commercial lots) unless barred for bikes. */
   bool includeMotorRestrictedForBike = true;
+  /**
+   * 3.3.4: Repeat policy of the planner – how hard overlapping (repeated) road km are punished:
+   * "minimize" (default, as before) | "balanced" | "tolerant" (fewer, simpler routes; repeats welcome) | "custom".
+   * "custom" uses `repeatWeight` (penalty scale per repeated km, 0 = free .. 4 = very costly) and
+   * `repeatFreeShare` (share of a route's km, 0 .. 0.6, that may repeat without any penalty).
+   */
+  std::string repeatMode = "minimize";
+  double repeatWeight = 1.0;
+  double repeatFreeShare = 0.0;
 };
+
+/** 3.3.4: Resolved repeat-penalty parameters of a ZoneFilters repeat policy (penalty = weight * max(0, repeatKm - freeShare * routeKm)). */
+struct RepeatTune {
+  double weight = 1.0;
+  double freeShare = 0.0;
+};
+
+/** 3.3.4: Resolve `f.repeatMode` (+ custom values) into concrete objective parameters (clamped: weight 0..4, freeShare 0..0.6). */
+RepeatTune resolveRepeatTune(const ZoneFilters& f);
 
 /** Configurable cyclist safety scoring weights (0..10 scale). */
 struct BikeSafetyConfig {
@@ -331,6 +349,51 @@ struct SavedPlan {
   double totalZoneM = 0;
   double coveredZoneM = 0;
 };
+
+/** 3.3.4: One place where many routes of a plan meet (the road edge with the most distinct routes, merged with close neighbours). */
+struct OverlapHotspot {
+  /** Midpoint of the busiest road edge, world coordinates. */
+  double x = 0;
+  double z = 0;
+  int edgeId = -1;
+  /** Street name of that edge (filled by the game, which knows the map; may be empty). */
+  std::string street;
+  /** How many different routes pass here. */
+  int routes = 0;
+  /** Total passes over the edge (an out-and-back counts twice). */
+  int passes = 0;
+  /** Length of that edge in metres. */
+  double edgeMetres = 0;
+  /** 0-based indices of the routes (days) passing here. */
+  std::vector<int> routeIdx;
+};
+
+/** 3.3.4: How much of a plan's road km is driven once, twice, three times, … and where the routes pile up. */
+struct PlanOverlapStats {
+  int routeCount = 0;
+  /** Sum of all routes' metres as the planner counted them (every pass). */
+  double totalM = 0;
+  /** Metres of road covered at least once (each edge counted once). */
+  double uniqueM = 0;
+  /** `totalM - uniqueM`: metres driven again. */
+  double repeatM = 0;
+  /** `repeatM / totalM` (0 when empty). */
+  double repeatShare = 0;
+  /** Highest number of passes over any edge. */
+  int maxPasses = 0;
+  /** Road metres by number of passes: index 0 = driven once, 1 = twice, ... last = that many or more. */
+  std::vector<double> metresByPasses;
+  /** Repeated metres of each route (its passes over edges already used by an earlier route, or again within itself). */
+  std::vector<double> perRouteRepeatM;
+  /** Busiest places, most distinct routes first (non-overlapping within ~150 m). */
+  std::vector<OverlapHotspot> hotspots;
+};
+
+/**
+ * 3.3.4: Overlap statistics of a plan from the `ways` of its routes on graph `g`.
+ * `buckets` = number of pass-count buckets (>= 2, the last one is "that many or more"); `topHotspots` = how many places to report.
+ */
+PlanOverlapStats computePlanOverlapStats(const SavedPlan& plan, const RouteGraph& g, int buckets = 6, int topHotspots = 5);
 
 /** 3.2.0: Monotonic, richly informative progress snapshot emitted during multi-day / City 50 km planning. */
 struct PlanProgressInfo {

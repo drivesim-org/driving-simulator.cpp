@@ -2207,6 +2207,100 @@ int main() {
     }
   }
 
+  std::printf("  3.3.4 repeat policy presets + overlap statistics\n");
+  {
+    // Presets resolve to objective parameters; custom values are clamped
+    ZoneFilters pf;
+    const RepeatTune tMin = resolveRepeatTune(pf);
+    check(tMin.weight == 1.0 && tMin.freeShare == 0.0, "3.3.4 default repeat policy is the classic 'minimize' (weight 1, no free share)");
+    pf.repeatMode = "balanced";
+    const RepeatTune tBal = resolveRepeatTune(pf);
+    pf.repeatMode = "tolerant";
+    const RepeatTune tTol = resolveRepeatTune(pf);
+    check(tTol.weight < tBal.weight && tBal.weight < tMin.weight && tTol.freeShare > tBal.freeShare,
+          "3.3.4 presets get progressively more tolerant of repeats: minimize > balanced > tolerant");
+    pf.repeatMode = "custom";
+    pf.repeatWeight = 9.0;
+    pf.repeatFreeShare = -1.0;
+    const RepeatTune tCus = resolveRepeatTune(pf);
+    check(tCus.weight == 4.0 && tCus.freeShare == 0.0, "3.3.4 custom repeat policy values are clamped (weight 0..4, free share 0..0.6)");
+
+    // The policy reaches the tour options and survives the planner settings roundtrip
+    ZoneFilters cf = defaultFiltersForTransport("bicycle");
+    cf.repeatMode = "custom";
+    cf.repeatWeight = 0.5;
+    cf.repeatFreeShare = 0.2;
+    const TourOptions to = buildTransportTourOptions(g, world, cf, "bicycle", BikeSafetyConfig{}, "strict");
+    check(std::fabs(to.repeatWeight - 0.5) < 1e-9 && std::fabs(to.repeatFreeShare - 0.2) < 1e-9,
+          "3.3.4 repeat policy is handed to the tour options");
+    PlannerSettings ps = loadPlannerSettings();
+    ps.filters = cf;
+    savePlannerSettings(ps);
+    const PlannerSettings back = loadPlannerSettings();
+    check(back.filters.repeatMode == "custom" && std::fabs(back.filters.repeatWeight - 0.5) < 1e-9 &&
+              std::fabs(back.filters.repeatFreeShare - 0.2) < 1e-9,
+          "3.3.4 repeat policy roundtrips through the planner settings");
+
+    // Overlap statistics on a hand-built graph: 3 edges of 100 m (ways 0/1, 2/3, 4/5); edge 2 lies 1 km away
+    RouteGraph sg;
+    sg.n = 6;
+    sg.len = {100.f, 100.f, 100.f, 100.f, 100.f, 100.f};
+    sg.x0 = {0.f, 100.f, 100.f, 200.f, 1000.f, 1100.f};
+    sg.z0 = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
+    sg.x1 = {100.f, 0.f, 200.f, 100.f, 1100.f, 1000.f};
+    sg.z1 = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
+    SavedPlan sp;
+    sp.days.resize(4);
+    sp.days[0].ways = {0, 2};
+    sp.days[1].ways = {0, 2};
+    sp.days[2].ways = {0, 4};
+    sp.days[3].ways = {4, 5};
+    const PlanOverlapStats os = computePlanOverlapStats(sp, sg);
+    check(os.routeCount == 4 && std::fabs(os.totalM - 800.0) < 1e-6 && std::fabs(os.uniqueM - 300.0) < 1e-6 &&
+              std::fabs(os.repeatM - 500.0) < 1e-6,
+          "3.3.4 overlap stats: total / distinct / repeated metres");
+    check(std::fabs(os.repeatShare - 500.0 / 800.0) < 1e-9 && os.maxPasses == 3, "3.3.4 overlap stats: repeat share and max passes");
+    check(os.metresByPasses.size() == 6 && std::fabs(os.metresByPasses[0]) < 1e-9 && std::fabs(os.metresByPasses[1] - 100.0) < 1e-6 &&
+              std::fabs(os.metresByPasses[2] - 200.0) < 1e-6,
+          "3.3.4 overlap stats: km by number of passes (none once, 100 m twice, 200 m three times)");
+    check(os.perRouteRepeatM.size() == 4 && std::fabs(os.perRouteRepeatM[0]) < 1e-9 && std::fabs(os.perRouteRepeatM[1] - 200.0) < 1e-6 &&
+              std::fabs(os.perRouteRepeatM[2] - 100.0) < 1e-6 && std::fabs(os.perRouteRepeatM[3] - 200.0) < 1e-6,
+          "3.3.4 overlap stats: repeated metres of each route");
+    check(os.hotspots.size() == 2 && os.hotspots[0].edgeId == 0 && os.hotspots[0].routes == 3 && os.hotspots[1].edgeId == 2 &&
+              os.hotspots[1].routes == 2,
+          "3.3.4 overlap stats: busiest place first (edges within 150 m merged), then the second place");
+    check(os.hotspots.size() == 2 && os.hotspots[0].routeIdx == std::vector<int>({0, 1, 2}), "3.3.4 overlap stats: hotspot lists its routes");
+    const PlanOverlapStats os2 = computePlanOverlapStats(sp, sg, 2, 0);
+    check(os2.metresByPasses.size() == 2 && std::fabs(os2.metresByPasses[1] - 300.0) < 1e-6 && os2.hotspots.empty(),
+          "3.3.4 overlap stats: last bucket is 'that many or more', zero hotspots on request");
+
+    // A real planned campaign: stats are consistent with the routes (and tolerant mode still plans every day)
+    MultiDayRequest rq;
+    rq.title = "Overlap stats";
+    rq.transport = "bicycle";
+    rq.zone.kind = "box";
+    rq.zone.minX = -20.0;
+    rq.zone.maxX = 500.0;
+    rq.zone.minZ = -20.0;
+    rq.zone.maxZ = 500.0;
+    rq.filters = defaultFiltersForTransport("bicycle");
+    rq.filters.repeatMode = "tolerant";
+    rq.bikeSafety.enabled = true;
+    rq.start.x = 0.0;
+    rq.start.z = 0.0;
+    rq.numDays = 3;
+    rq.budgetPerDayMs = 120.0;
+    const std::optional<SavedPlan> rp = plat::native::wait(planMultiDayZone(g, world, nullptr, nullptr, rq));
+    check(rp.has_value() && rp->days.size() == 3, "3.3.4 tolerant repeat policy still plans a full multi-day campaign");
+    if (rp) {
+      const PlanOverlapStats rs = computePlanOverlapStats(*rp, g);
+      double bucketSum = 0.0;
+      for (double m : rs.metresByPasses) bucketSum += m;
+      check(rs.totalM > 500.0 && rs.uniqueM > 0.0 && rs.uniqueM <= rs.totalM + 1e-6 && std::fabs(bucketSum - rs.uniqueM) < 1e-3,
+            "3.3.4 overlap stats of a planned campaign are self-consistent (buckets add up to the distinct road)");
+    }
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;

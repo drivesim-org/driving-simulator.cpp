@@ -690,6 +690,7 @@ class Game {
   Task<std::optional<SavedPlan>> togglePlanDeadEndsForMap(
       const SavedPlan& basePlan, bool includeDeadEnds, const PlannerSettings& settings,
       std::function<void(const PlanProgressInfo&)> progress = nullptr);
+  std::optional<PlanOverlapStats> planOverlapStatsForMap(const SavedPlan& plan);
   Task<std::optional<SavedPlan>> recalculatePlanForMap(
       const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
       const std::vector<double>& actualTrack, std::function<void(double share)> progress = nullptr);

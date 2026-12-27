@@ -1673,6 +1673,24 @@ Task<std::optional<SavedPlan>> Game::togglePlanDeadEndsForMap(
       settings, fg, aug, std::move(progress));
 }
 
+std::optional<PlanOverlapStats> Game::planOverlapStatsForMap(const SavedPlan& plan) {
+  const bool wantBikePaths =
+      (plan.transport == "bicycle" || plan.transport == "ebike" || plan.transport == "foot") &&
+      (plan.filters.includeFootpaths || plan.filters.includeCycleways);
+  const auto [g, aug] = activePlannerGraph(wantBikePaths);
+  (void)aug;
+  if (!g) return std::nullopt;
+  PlanOverlapStats st = computePlanOverlapStats(plan, *g);
+  const FarGround* fg = (far && far->data) ? &*far->data : nullptr;
+  const PlannerSettings pcfg = loadPlannerSettings();
+  for (OverlapHotspot& h : st.hotspots) {
+    if (h.edgeId < 0) continue;
+    const std::vector<RouteStreetItem> names = extractRouteStreets({h.edgeId * 2}, *g, app.world, fg, pcfg.avoidRoads);
+    if (!names.empty()) h.street = names.front().name;
+  }
+  return st;
+}
+
 Task<std::optional<SavedPlan>> Game::recalculatePlanForMap(
     const SavedPlan& plan,
     int activeDayIndex,

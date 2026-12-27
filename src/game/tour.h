@@ -98,6 +98,10 @@ struct TourOptions {
   bool allowDeadEnds = false;
   /** 3.3.3: prioritize total fresh-road coverage over repeat penalties (used by multi-day / City 50 km sweepers). */
   bool maximizeCoverage = false;
+  /** 3.3.4: scale of the repeat penalty in the tour objective (1 = as before, below 1 tolerates repeats, above 1 avoids them harder). */
+  double repeatWeight = 1.0;
+  /** 3.3.4: share of a tour's metres (0 .. 0.6) that may be repeats before any repeat penalty applies. */
+  double repeatFreeShare = 0.0;
 };
 
 /** … and, planned a slice at a time: who is told how far it is, and how long a slice may take (ms; 30 unless said) */

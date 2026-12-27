@@ -2839,7 +2839,7 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         actionsHost.append(navBtn);
       }
     }
-    if (navCtx) {
+    {
       El setHomeBtn = el("button", "btn ghost bm-spot-home-btn", "🏠 " + t("home.setHereBtn"));
       setHomeBtn.type("button");
       setHomeBtn.onclick([this, currentSpot, bar] {
@@ -2856,6 +2856,21 @@ void BigMap::showSpot(double x, double z, const std::string& name) {
         redraw();
       });
       actionsHost.append(setHomeBtn);
+    }
+    // 3.3.4: 1-tap "Use as start point" for zone / City 50 km planning (the departure and return point of the routes)
+    if (canPlanNow() || navCtx) {
+      El startBtn = el("button", "btn ghost bm-spot-start-btn", "📍 " + t("zone.useAsStart"));
+      startBtn.type("button");
+      startBtn.onclick([this, currentSpot, bar] {
+        SpawnJson cur = currentSpot();
+        if (cur.name.empty()) cur.name = t("zone.customStart");
+        zoneStartSpot = cur;
+        planStatusMsg = t("zone.startSet", {{"name", cur.name}});
+        bar.hidden(true);
+        if (planBox && !planBox.hidden()) fillPlan();
+        redraw();
+      });
+      actionsHost.append(startBtn);
     }
     // 3.3.1: 1-tap "Can't pass here" / "Allow road" toggle for any tapped road/spot (persists to avoidRoads & replans!)
     if (canPlanNow() || navCtx) {

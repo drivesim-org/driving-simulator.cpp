@@ -1292,6 +1292,7 @@ Task<void> Game::boot(URLSearchParams q) {
                                      std::function<void(const PlanProgressInfo&)> progress) {
       return togglePlanDeadEndsForMap(basePlan, includeDeadEnds, settings, std::move(progress));
     };
+    host.planOverlapStats = [this](const SavedPlan& plan) { return planOverlapStatsForMap(plan); };
     host.recalculatePlan = [this](const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot,
                                   const std::vector<double>& actualTrack, std::function<void(double share)> progress) {
       return recalculatePlanForMap(plan, activeDayIndex, fromSpot, actualTrack, std::move(progress));

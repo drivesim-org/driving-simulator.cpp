@@ -138,6 +138,9 @@ struct TourContext {
   bool allowDeadEnds = false;
   /** 3.3.3: multi-day / zone coverage mode — prioritize fresh street coverage over repeat penalties. */
   bool maximizeCoverage = false;
+  /** 3.3.4: repeat-penalty scale and penalty-free repeat share of the objective (configurable repeat policy). */
+  double repeatWeight = 1.0;
+  double repeatFreeShare = 0.0;
   /** Per-way mask: 1 if `w` is a cul-de-sac tip with no allowed non-U-turn exit and a valid reversal (`w^1` allowed). */
   std::vector<uint8_t> isCulDeSacTip;
   /** Per-way mask: 1 if `g` already stores an explicit TURN_UTURN transition out of `w` to `w^1`. */
@@ -332,8 +335,11 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
 }
 
 /** Objective score used to compare candidate tours under the selected strategy. */
-double tourObjective(const TourPlan& p, TourStrategy strat, bool maximizeCoverage = false) {
-  const double penAgain = std::max(0.0, p.again - p.safeRepeatMetres);
+double tourObjective(const TourPlan& p, TourStrategy strat, bool maximizeCoverage = false, double repeatWeight = 1.0,
+                     double repeatFreeShare = 0.0) {
+  // Repeat policy: only the repeats beyond the penalty-free share of the tour count, scaled by the weight.
+  const double freeM = std::clamp(repeatFreeShare, 0.0, 0.6) * std::max(0.0, p.metres);
+  const double penAgain = std::max(0.0, p.again - p.safeRepeatMetres - freeM) * std::clamp(repeatWeight, 0.0, 6.0);
   const double riskPen = p.riskScore * 0.45;
   if (maximizeCoverage) {
     // In multi-day / City 50 km zone coverage, gathering scattered remaining streets must always beat
@@ -355,13 +361,14 @@ double tourObjective(const TourPlan& p, TourStrategy strat, bool maximizeCoverag
   }
 }
 
-bool betterPlan(const TourPlan& a, const TourPlan& b, TourStrategy strat, bool maximizeCoverage = false) {
+bool betterPlan(const TourPlan& a, const TourPlan& b, TourStrategy strat, bool maximizeCoverage = false, double repeatWeight = 1.0,
+                double repeatFreeShare = 0.0) {
   if (maximizeCoverage) {
     if (a.fresh >= 10.0 && b.fresh < 5.0) return true;
     if (b.fresh >= 10.0 && a.fresh < 5.0) return false;
   }
-  const double sa = tourObjective(a, strat, maximizeCoverage);
-  const double sb = tourObjective(b, strat, maximizeCoverage);
+  const double sa = tourObjective(a, strat, maximizeCoverage, repeatWeight, repeatFreeShare);
+  const double sb = tourObjective(b, strat, maximizeCoverage, repeatWeight, repeatFreeShare);
   if (sa > sb + 1.0) return true;
   if (sb > sa + 1.0) return false;
   return a.metres < b.metres;
@@ -1030,6 +1037,8 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
   ctx.turnRisk = opt.turnRisk;
   ctx.allowDeadEnds = opt.allowDeadEnds;
   ctx.maximizeCoverage = opt.maximizeCoverage;
+  ctx.repeatWeight = std::clamp(opt.repeatWeight, 0.0, 6.0);
+  ctx.repeatFreeShare = std::clamp(opt.repeatFreeShare, 0.0, 0.6);
   const auto wayAllowed = [&](size_t w) -> bool {
     if (opt.allow) return g.len[w] > 0 && opt.allow(static_cast<int>(w));
     return tourable(g, w);
@@ -1325,10 +1334,11 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
       for (int b = 0; b < count; b++) {
         if (!batch[static_cast<size_t>(b)]) continue;
         TourPlan& cand = *batch[static_cast<size_t>(b)];
-        if (!bestPlan || betterPlan(cand, *bestPlan, ctx.strat, ctx.maximizeCoverage) ||
-            tourObjective(cand, ctx.strat, ctx.maximizeCoverage) > tourObjective(*bestPlan, ctx.strat, ctx.maximizeCoverage) - 120.0) {
+        if (!bestPlan || betterPlan(cand, *bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare) ||
+            tourObjective(cand, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare) >
+                tourObjective(*bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare) - 120.0) {
           TourPlan optCand = optimizeTour(ctx, std::move(cand));
-          if (!bestPlan || betterPlan(optCand, *bestPlan, ctx.strat, ctx.maximizeCoverage)) bestPlan = std::move(optCand);
+          if (!bestPlan || betterPlan(optCand, *bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare)) bestPlan = std::move(optCand);
         }
       }
       const double share = 0.35 + 0.62 * std::min(1.0, (plat::dateMs() - t0) / std::max(budgetMs, 1.0));

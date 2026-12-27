@@ -551,6 +551,9 @@ Json filtersToJson(const ZoneFilters& f) {
   o.set("disconnectedStitchRadiusM", f.disconnectedStitchRadiusM);
   o.set("allowOneWayDeadEndUturn", f.allowOneWayDeadEndUturn);
   o.set("includeMotorRestrictedForBike", f.includeMotorRestrictedForBike);
+  o.set("repeatMode", f.repeatMode);
+  o.set("repeatWeight", f.repeatWeight);
+  o.set("repeatFreeShare", f.repeatFreeShare);
   return o;
 }
 
@@ -573,6 +576,10 @@ ZoneFilters filtersFromJson(const Json& o) {
   f.disconnectedStitchRadiusM = std::clamp(jNum(o, "disconnectedStitchRadiusM", f.disconnectedStitchRadiusM), 0.0, 40.0);
   f.allowOneWayDeadEndUturn = jBool(o, "allowOneWayDeadEndUturn", f.allowOneWayDeadEndUturn);
   f.includeMotorRestrictedForBike = jBool(o, "includeMotorRestrictedForBike", f.includeMotorRestrictedForBike);
+  f.repeatMode = jStr(o, "repeatMode", f.repeatMode);
+  if (f.repeatMode != "minimize" && f.repeatMode != "balanced" && f.repeatMode != "tolerant" && f.repeatMode != "custom") f.repeatMode = "minimize";
+  f.repeatWeight = std::clamp(jNum(o, "repeatWeight", f.repeatWeight), 0.0, 4.0);
+  f.repeatFreeShare = std::clamp(jNum(o, "repeatFreeShare", f.repeatFreeShare), 0.0, 0.6);
   return f;
 }
 
@@ -1678,6 +1685,11 @@ TourOptions buildTransportTourOptions(
   opt.mode = strategy;
   opt.speedOverrideMs = nominalSpeedMs(transport, ebikeSpeedKmh, customSpeedKmh);
   opt.allowDeadEnds = filters.includeDeadEnds;
+  {
+    const RepeatTune rt = resolveRepeatTune(filters);
+    opt.repeatWeight = rt.weight;
+    opt.repeatFreeShare = rt.freeShare;
+  }
 
   const size_t numWays = static_cast<size_t>(g.n);
   const size_t numEdges = numWays >> 1;
@@ -1688,7 +1700,8 @@ TourOptions buildTransportTourOptions(
   auto isMajorE = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
   auto isSafeCrossE = std::make_shared<std::vector<uint8_t>>(numEdges, 0);
 
-  const bool isChill = (rideProfile == "chill" || rideProfile == "chillFirst") && chillStrength > 0.05;
+  const bool isDeepen = (rideProfile == "deepen");
+  const bool isChill = (rideProfile == "chill" || rideProfile == "chillFirst" || isDeepen) && chillStrength > 0.05;
   const double chill = isChill ? std::clamp(chillStrength, 0.0, 1.0) : 0.0;
   const bool bikeSafe = ((transport == "bicycle" || transport == "ebike" || transport == "foot") && bikeSafety.enabled) || isChill;
   const double crossW = bikeSafe ? std::min(1.5, (bikeSafety.avoidMultiLaneCrossings / 10.0) + 0.45 * chill) : 0.0;
@@ -1755,6 +1768,8 @@ TourOptions buildTransportTourOptions(
       if (isOpenCountry) like *= (1.0 + 1.4 * chill);
       if (major) like *= std::max(0.05, 1.0 - 0.88 * chill);
       else if (eCls <= TERTIARY_LINK && !cycleInf) like *= std::max(0.25, 1.0 - 0.55 * chill);
+      // 3.3.4 deepening mode: the calm first route keeps away from built-up city streets (farm tracks, cycleways and open country only)
+      if (isDeepen && chill > 0.5 && !isFarmTrack && !isBikePath && !isOpenCountry) like *= std::max(0.15, 1.0 - 0.75 * chill);
     }
 
     if (avoided) like *= 0.01;
@@ -4052,7 +4067,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       sectors = partitionEdgesIntoSectors(g, zoneEdges, numDays);
     }
     // 3.0.5: When rideProfile == "chillFirst", order sectors so Day 1 covers the calmest farm-track / car-free sector first.
-    if (req.rideProfile == "chillFirst" && numDays > 1) {
+    if ((req.rideProfile == "chillFirst" || req.rideProfile == "deepen") && numDays > 1) {
       std::vector<double> chillScore(static_cast<size_t>(numDays), 0.0);
       std::vector<double> totalLen(static_cast<size_t>(numDays), 1.0);
       for (size_t i = 0; i < zoneEdges.size(); i++) {
@@ -4397,15 +4412,25 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       }
     }
 
+    // 3.3.4 deepening mode: route 1 is fully calm; every following route goes a little deeper into the city
+    const bool deepenDay = (req.rideProfile == "deepen");
     const double dayChill = (req.rideProfile == "chill")
                                 ? 1.0
                                 : (req.rideProfile == "chillFirst"
                                        ? std::max(0.0, 1.0 - static_cast<double>(d) / std::max(1.0, static_cast<double>(std::max(1, numDays - 1))))
-                                       : 0.0);
+                                       : (deepenDay ? (d == 0 ? 1.0
+                                                              : std::clamp(0.65 * (1.0 - static_cast<double>(d - 1) / std::max(1.0, static_cast<double>(numDays - 1))), 0.0, 0.65))
+                                                    : 0.0));
     TourOptions baseOpt = buildTransportTourOptions(
         g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask,
         req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, dayChill, &req.avoidRoads);
     baseOpt.maximizeCoverage = true;
+    if (deepenDay && d == 0) {
+      // the first, calm route: no repeats at all, an easy walk-like pace
+      baseOpt.repeatWeight = 4.0;
+      baseOpt.repeatFreeShare = 0.0;
+      baseOpt.speedOverrideMs *= 0.85;
+    }
     TourSliceOptions sliceOpt;
     static_cast<TourOptions&>(sliceOpt) = std::move(baseOpt);
     sliceOpt.budgetMs = req.budgetPerDayMs;
@@ -5734,7 +5759,7 @@ Task<std::optional<PaceAdjustResult>> adaptRouteToTimeBudget(
                                   : ((req.hillMode == "hilly") ? "any" : "flat");
   const std::string effProfile = req.honorHillMode
                                      ? req.rideProfile
-                                     : ((req.rideProfile == "chill" || req.rideProfile == "chillFirst") ? "normal" : req.rideProfile);
+                                     : ((req.rideProfile == "chill" || req.rideProfile == "chillFirst" || req.rideProfile == "deepen") ? "normal" : req.rideProfile);
   TourOptions opt = buildTransportTourOptions(
       g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, "strict", &known, nullptr,
       req.ebikeSpeedKmh, req.customSpeedKmh, effProfile, effHill, &req.avoidAreas, req.farGround, req.honorHillMode ? 1.0 : 0.35, &req.avoidRoads);
@@ -6442,6 +6467,112 @@ void deleteSavedPlan(const std::string& id) {
   plat::localStorage().setItem(SAVED_PLANS_KEY, arr.stringify());
 }
 
+RepeatTune resolveRepeatTune(const ZoneFilters& f) {
+  RepeatTune t;
+  if (f.repeatMode == "balanced") {
+    t.weight = 0.45;
+    t.freeShare = 0.05;
+  } else if (f.repeatMode == "tolerant") {
+    t.weight = 0.12;
+    t.freeShare = 0.15;
+  } else if (f.repeatMode == "custom") {
+    t.weight = std::clamp(f.repeatWeight, 0.0, 4.0);
+    t.freeShare = std::clamp(f.repeatFreeShare, 0.0, 0.6);
+  }
+  return t;
+}
+
+PlanOverlapStats computePlanOverlapStats(const SavedPlan& plan, const RouteGraph& g, int buckets, int topHotspots) {
+  PlanOverlapStats out;
+  buckets = std::clamp(buckets, 2, 12);
+  out.routeCount = static_cast<int>(plan.days.size());
+  out.metresByPasses.assign(static_cast<size_t>(buckets), 0.0);
+  out.perRouteRepeatM.assign(plan.days.size(), 0.0);
+  const size_t numWays = g.n > 0 ? static_cast<size_t>(g.n) : 0;
+  const size_t numEdges = numWays >> 1;
+  if (numEdges == 0 || g.len.size() < numWays) return out;
+  std::vector<int> passes(numEdges, 0), routesThrough(numEdges, 0), lastRoute(numEdges, -1);
+  std::vector<float> edgeLen(numEdges, 0.0f);
+  for (size_t d = 0; d < plan.days.size(); ++d) {
+    for (int w : plan.days[d].ways) {
+      if (w < 0 || static_cast<size_t>(w) >= numWays) continue;
+      const size_t e = static_cast<size_t>(w) >> 1;
+      const double lm = static_cast<double>(g.len[static_cast<size_t>(w)]);
+      if (lm <= 0.0) continue;
+      passes[e]++;
+      if (edgeLen[e] <= 0.0f) edgeLen[e] = static_cast<float>(lm);
+      if (lastRoute[e] != static_cast<int>(d)) {
+        lastRoute[e] = static_cast<int>(d);
+        routesThrough[e]++;
+      }
+      out.totalM += lm;
+      if (passes[e] > 1) out.perRouteRepeatM[d] += lm;
+    }
+  }
+  for (size_t e = 0; e < numEdges; ++e) {
+    if (passes[e] <= 0) continue;
+    const double lm = static_cast<double>(edgeLen[e]);
+    out.uniqueM += lm;
+    out.maxPasses = std::max(out.maxPasses, passes[e]);
+    const size_t b = static_cast<size_t>(std::min(passes[e], buckets)) - 1;
+    out.metresByPasses[b] += lm;
+  }
+  out.repeatM = std::max(0.0, out.totalM - out.uniqueM);
+  out.repeatShare = out.totalM > 1.0 ? out.repeatM / out.totalM : 0.0;
+
+  // Hotspots: busiest edges first, merged with everything within 150 m of an already chosen place.
+  const bool haveXY = g.x0.size() >= numWays && g.z0.size() >= numWays && g.x1.size() >= numWays && g.z1.size() >= numWays;
+  if (!haveXY || topHotspots <= 0) return out;
+  const auto midX = [&](size_t e) { return 0.5 * (static_cast<double>(g.x0[e * 2]) + static_cast<double>(g.x1[e * 2])); };
+  const auto midZ = [&](size_t e) { return 0.5 * (static_cast<double>(g.z0[e * 2]) + static_cast<double>(g.z1[e * 2])); };
+  std::vector<size_t> cand;
+  for (size_t e = 0; e < numEdges; ++e)
+    if (routesThrough[e] >= 2) cand.push_back(e);
+  std::sort(cand.begin(), cand.end(), [&](size_t a, size_t b) {
+    if (routesThrough[a] != routesThrough[b]) return routesThrough[a] > routesThrough[b];
+    if (passes[a] != passes[b]) return passes[a] > passes[b];
+    if (edgeLen[a] != edgeLen[b]) return edgeLen[a] > edgeLen[b];
+    return a < b;
+  });
+  constexpr double kMergeM = 150.0;
+  for (size_t e : cand) {
+    if (static_cast<int>(out.hotspots.size()) >= topHotspots) break;
+    const double cx = midX(e), cz = midZ(e);
+    bool merged = false;
+    for (const OverlapHotspot& h : out.hotspots)
+      if (std::hypot(h.x - cx, h.z - cz) < kMergeM) {
+        merged = true;
+        break;
+      }
+    if (merged) continue;
+    OverlapHotspot h;
+    h.x = cx;
+    h.z = cz;
+    h.edgeId = static_cast<int>(e);
+    h.passes = passes[e];
+    h.edgeMetres = static_cast<double>(edgeLen[e]);
+    // Routes of the whole junction area (all edges within 100 m of the place).
+    std::vector<uint8_t> seen(plan.days.size(), 0);
+    for (size_t d = 0; d < plan.days.size(); ++d) {
+      for (int w : plan.days[d].ways) {
+        if (w < 0 || static_cast<size_t>(w) >= numWays) continue;
+        const size_t we = static_cast<size_t>(w) >> 1;
+        if (std::hypot(midX(we) - cx, midZ(we) - cz) <= 100.0) {
+          seen[d] = 1;
+          break;
+        }
+      }
+    }
+    for (size_t d = 0; d < seen.size(); ++d)
+      if (seen[d]) h.routeIdx.push_back(static_cast<int>(d));
+    h.routes = static_cast<int>(h.routeIdx.size());
+    out.hotspots.push_back(std::move(h));
+  }
+  std::stable_sort(out.hotspots.begin(), out.hotspots.end(),
+                   [](const OverlapHotspot& a, const OverlapHotspot& b) { return a.routes > b.routes; });
+  return out;
+}
+
 PlannerSettings loadPlannerSettings() {
   PlannerSettings s;
   const auto raw = plat::localStorage().getItem(PLANNER_SETTINGS_KEY);
@@ -6473,7 +6604,7 @@ PlannerSettings loadPlannerSettings() {
   s.panelBgOpacity = std::clamp(jNum(o, "panelBgOpacity", s.panelBgOpacity), 0.20, 0.95);
   s.countUniqueStreets = jBool(o, "countUniqueStreets", s.countUniqueStreets);
   s.rideProfile = jStr(o, "rideProfile", s.rideProfile);
-  if (s.rideProfile != "normal" && s.rideProfile != "chill" && s.rideProfile != "chillFirst") s.rideProfile = "normal";
+  if (s.rideProfile != "normal" && s.rideProfile != "chill" && s.rideProfile != "chillFirst" && s.rideProfile != "deepen") s.rideProfile = "normal";
   s.hillMode = jStr(o, "hillMode", s.hillMode);
   if (s.hillMode != "any" && s.hillMode != "flat" && s.hillMode != "hilly") s.hillMode = "any";
   s.ebikeBatteryWh = std::clamp(jNum(o, "ebikeBatteryWh", s.ebikeBatteryWh), 150.0, 2000.0);

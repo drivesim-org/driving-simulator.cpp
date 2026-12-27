@@ -2962,6 +2962,11 @@ std::string BigMap::buildBatchBaseSignature(bool forceCity50) const {
          ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.avoidMultiLaneCrossings))) +
          ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.preferCycleInfra)));
   sig += "|RP" + plannerCfg.rideProfile + "|HM" + plannerCfg.hillMode;
+  {
+    const RepeatTune rt = resolveRepeatTune(f);
+    sig += "|RW" + std::to_string(static_cast<int>(std::llround(rt.weight * 100.0))) + ":" +
+           std::to_string(static_cast<int>(std::llround(rt.freeShare * 100.0)));
+  }
   uint64_t avHash = 1469598103934665603ULL;
   auto mixAv = [&](uint64_t v) { avHash = (avHash ^ v) * 1099511628211ULL; };
   for (const AvoidRoad& ar : plannerCfg.avoidRoads) {
@@ -3511,6 +3516,15 @@ void BigMap::renderBatchRoutesBar() {
     });
     acts.append(simBtn);
   }
+  if (host.planOverlapStats) {
+    El statsBtn = el("button", batchStatsOpen ? "btn bm-batch-stats-btn on" : "btn ghost bm-batch-stats-btn", "📊 " + t("stats.title"));
+    statsBtn.type("button");
+    statsBtn.onclick([this] {
+      batchStatsOpen = !batchStatsOpen;
+      renderBatchRoutesBar();
+    });
+    acts.append(statsBtn);
+  }
   El saveBtn = el("button", "btn ghost bm-batch-save-btn", "💾 " + t("saved.saveCampaign"));
   saveBtn.type("button");
   saveBtn.onclick([this] {
@@ -3519,7 +3533,75 @@ void BigMap::renderBatchRoutesBar() {
     showNavToast(t("saved.savedOk", {{"name", previewPlan->title}}));
   });
   acts.append(saveBtn);
+  if (batchStatsOpen && host.planOverlapStats) batchRoutesBar.append(buildOverlapStatsCard(plan));
   batchRoutesBar.append(acts);
+}
+
+/** 3.3.4: Overlap statistics card: km driven once / twice / ..., repeat share and the busiest places (tap to zoom there). */
+dom::El BigMap::buildOverlapStatsCard(const SavedPlan& plan) {
+  El card = el("div", "bm-batch-stats");
+  double sumM = 0.0;
+  size_t sumWays = 0;
+  for (const DayPlan& d : plan.days) {
+    sumM += d.metres;
+    sumWays += d.ways.size();
+  }
+  const std::string key = plan.id + "|" + std::to_string(plan.days.size()) + "|" + std::to_string(sumWays) + "|" +
+                          std::to_string(static_cast<long long>(std::llround(sumM)));
+  if (!overlapStatsCache || overlapStatsKey != key) {
+    overlapStatsCache = host.planOverlapStats(plan);
+    overlapStatsKey = key;
+  }
+  if (!overlapStatsCache || overlapStatsCache->totalM < 1.0) {
+    card.append(el("small", "", t("stats.none")));
+    return card;
+  }
+  const PlanOverlapStats& st = *overlapStatsCache;
+  card.append(el("b", "bm-stats-sum",
+                 t("stats.summary", {{"total", fmtKm(st.totalM, lang)}, {"unique", fmtKm(st.uniqueM, lang)},
+                                     {"repeat", fmtKm(st.repeatM, lang)}, {"share", toFixed(st.repeatShare * 100.0, 0)}})));
+  double maxBucket = 1.0;
+  for (double m : st.metresByPasses) maxBucket = std::max(maxBucket, m);
+  const size_t nb = st.metresByPasses.size();
+  for (size_t i = 0; i < nb; ++i) {
+    const double m = st.metresByPasses[i];
+    if (m < 1.0) continue;
+    const std::string label = (i + 1 < nb) ? t("stats.passes", {{"n", std::to_string(i + 1)}})
+                                           : t("stats.passesMore", {{"n", std::to_string(i + 1)}});
+    El bar = el("i", "bm-stats-bar");
+    bar.style("width", toFixed(std::max(2.0, 100.0 * m / maxBucket), 0) + "%");
+    El track = el("span", "bm-stats-track");
+    track.append(bar);
+    El row = el("div", "bm-stats-row");
+    row.append(el("span", "bm-stats-lbl", label), track, el("span", "bm-stats-val", fmtKm(m, lang)));
+    card.append(row);
+  }
+  if (!st.hotspots.empty()) {
+    card.append(el("small", "bm-stats-head", t("stats.hotspots")));
+    for (const OverlapHotspot& h : st.hotspots) {
+      std::string text = "🔥 " + (h.street.empty() ? t("stats.place") : h.street) + " · " + t("stats.hotRoutes", {{"n", std::to_string(h.routes)}});
+      std::string ids;
+      int shown = 0;
+      for (int ri : h.routeIdx) {
+        if (shown++ >= 8) {
+          ids += " …";
+          break;
+        }
+        ids += (ids.empty() ? "#" : " #") + std::to_string(ri + 1);
+      }
+      El btn = el("button", "bm-stats-hot");
+      btn.type("button");
+      btn.append(el("b", "", text), el("small", "", ids));
+      const double hx = h.x, hz = h.z;
+      btn.onclick([this, hx, hz] {
+        const float x = static_cast<float>(hx), z = static_cast<float>(hz);
+        showAll({x - 140.0f, z - 140.0f, x + 140.0f, z + 140.0f});
+        redraw();
+      });
+      card.append(btn);
+    }
+  }
+  return card;
 }
 
 void BigMap::openCity50kmPlanner() {
@@ -4595,8 +4677,8 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
   // 3.0.5: Ride style (Normal / Chill / Chill-first) + Elevation mode (Any / Min / Max hills) + Chill 2.5h preset
   {
     El profRow = el("div", "bm-tour-presets");
-    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 3>{
-             {{"normal", "planProfile.normal"}, {"chill", "planProfile.chill"}, {"chillFirst", "planProfile.chillFirst"}}}) {
+    for (const auto& [pId, pKey] : std::array<std::pair<const char*, const char*>, 4>{
+             {{"normal", "planProfile.normal"}, {"chill", "planProfile.chill"}, {"chillFirst", "planProfile.chillFirst"}, {"deepen", "planProfile.deepen"}}}) {
       const std::string pm = pId;
       El ch = el("button", plannerCfg.rideProfile == pm ? "bm-chip on" : "bm-chip", t(pKey));
       ch.type("button");
@@ -5003,6 +5085,60 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       radRow.append(chip);
     }
     filtBox.append(radRow);
+  }
+  // 3.3.4: Repeat policy – how hard overlapping km between routes are punished (presets + custom formula)
+  {
+    El polRow = el("div", "bm-tour-presets bm-repeat-policy");
+    polRow.append(el("small", "", t("zone.repeatPolicy") + ":"));
+    struct ModeChip {
+      const char* mode;
+      const char* key;
+    };
+    const ModeChip chips[] = {{"minimize", "zone.repeatMinimize"}, {"balanced", "zone.repeatBalanced"},
+                              {"tolerant", "zone.repeatTolerant"}, {"custom", "zone.repeatCustom"}};
+    for (const ModeChip& mc : chips) {
+      const std::string mode = mc.mode;
+      El chip = el("button", plannerCfg.filters.repeatMode == mode ? "bm-chip on" : "bm-chip", t(mc.key));
+      chip.type("button");
+      chip.onclick([this, mode] {
+        plannerCfg.filters.repeatMode = mode;
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      polRow.append(chip);
+    }
+    filtBox.append(polRow);
+    if (plannerCfg.filters.repeatMode == "custom") {
+      El wRow = el("div", "bm-tour-presets");
+      wRow.append(el("small", "", t("zone.repeatWeight") + ":"));
+      for (double wv : {0.0, 0.25, 0.5, 1.0, 2.0, 4.0}) {
+        const bool on = std::fabs(plannerCfg.filters.repeatWeight - wv) < 0.01;
+        El chip = el("button", on ? "bm-chip on" : "bm-chip", "×" + toFixed(wv, (wv > 0.0 && wv < 1.0) ? 2 : 0));
+        chip.type("button");
+        chip.onclick([this, wv] {
+          plannerCfg.filters.repeatWeight = wv;
+          savePlannerSettings(plannerCfg);
+          fillPlan();
+        });
+        wRow.append(chip);
+      }
+      filtBox.append(wRow);
+      El fRow = el("div", "bm-tour-presets");
+      fRow.append(el("small", "", t("zone.repeatFree") + ":"));
+      for (int pc : {0, 5, 10, 20, 40}) {
+        const bool on = static_cast<int>(std::llround(plannerCfg.filters.repeatFreeShare * 100.0)) == pc;
+        El chip = el("button", on ? "bm-chip on" : "bm-chip", std::to_string(pc) + "%");
+        chip.type("button");
+        chip.onclick([this, pc] {
+          plannerCfg.filters.repeatFreeShare = static_cast<double>(pc) / 100.0;
+          savePlannerSettings(plannerCfg);
+          fillPlan();
+        });
+        fRow.append(chip);
+      }
+      filtBox.append(fRow);
+    }
+    filtBox.append(el("small", "bm-repeat-hint", t("zone.repeatHint")));
   }
   filtDet.append(filtBox);
   secStats.append(filtDet);

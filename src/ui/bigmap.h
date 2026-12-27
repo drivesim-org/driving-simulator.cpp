@@ -256,6 +256,8 @@ struct BigMapHost {
   std::function<Task<std::optional<SavedPlan>>(
       const SavedPlan& basePlan, bool includeDeadEnds, const PlannerSettings& settings,
       std::function<void(const PlanProgressInfo&)> progress)> togglePlanDeadEnds = nullptr;
+  /** 3.3.4: Overlap statistics (km driven once / twice / ..., busiest places) of a plan on the active planner graph. */
+  std::function<std::optional<PlanOverlapStats>(const SavedPlan& plan)> planOverlapStats = nullptr;
   std::function<Task<std::optional<SavedPlan>>(const SavedPlan& plan, int activeDayIndex, const SpawnJson& fromSpot, const std::vector<double>& actualTrack, std::function<void(double share)> progress)> recalculatePlan = nullptr;
   std::function<Task<std::optional<HomeRouteResult>>(HomeRouteRequest req)> planHomeRoute = nullptr;
   std::function<Task<std::optional<PaceAdjustResult>>(PaceAdjustRequest req)> adaptRouteForPace = nullptr;
@@ -755,6 +757,11 @@ class BigMap {
   bool batchRoutesBarOpen = false;
   bool batchSoloMode = false;
   bool batchListExpanded = false;
+  /** 3.3.4: overlap statistics card of the batch bar (open flag + cache keyed by plan signature). */
+  bool batchStatsOpen = false;
+  std::string overlapStatsKey;
+  std::optional<PlanOverlapStats> overlapStatsCache;
+  dom::El buildOverlapStatsCard(const SavedPlan& plan);
   dom::El routePickPopup;
   std::vector<int> routePickCandidates;
   struct RouteBadgeAnchor {
