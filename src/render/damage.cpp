@@ -3926,8 +3926,10 @@ void VehicleDamageRig::updateDeformedMeshes(bool forceUpdate) {
     }
   }
 
-  if (maxJDisp > 1e-5 || forceUpdate) {
+  if (forceUpdate || (jbeam_.dirty() && maxJDisp > 1e-5)) {
     totalDisp_ = sumDisp;
+    maxDisp_ = maxVertDisp;
+  } else if (maxVertDisp > maxDisp_) {
     maxDisp_ = maxVertDisp;
   }
   jbeam_.clearDirty();
