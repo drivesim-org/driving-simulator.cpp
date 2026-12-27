@@ -4016,5 +4016,10 @@ R"FSLANG({
 "zone.repeatHint":"Penalty = weight × (repeated km − free share × route km). A lower weight gives fewer, simpler routes with more overlap.",
 "planProfile.deepen":"Deepening (calm first route, then deeper)",
 "zone.useAsStart":"Use as start point",
-"zone.startSet":"Departure point set: {name}"
+"zone.startSet":"Departure point set: {name}",
+"news.3_3_4.intro":"Overlap statistics and a configurable repeat policy for route plans, a calm Deepening ride style, and one-tap Home and Start point actions on the map.",
+"news.3_3_4.stats":"Overlap statistics: see how many km of a plan are driven once, twice, three times and more, the repeat share, and the busiest places where many routes meet (tap to zoom in).",
+"news.3_3_4.repeatPolicy":"Repeat policy: choose to avoid, balance or welcome overlaps between routes, or set your own penalty per repeated km and a free repeat share.",
+"news.3_3_4.deepen":"Deepening ride style: the first route is a calm, repeat-free ride over farm tracks and open country with as few city streets as possible; every further route goes deeper into the town.",
+"news.3_3_4.mapActions":"Map actions: the point menu now always offers Set as Home and a new Use as start point button for the departure and return point of your routes."
 })FSLANG"

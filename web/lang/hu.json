@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Büntetés ismételt km-enként",
 "planProfile.deepen":"Mélyítés (első útvonal nyugodt, aztán mélyebben)",
 "zone.startSet":"Indulási pont beállítva: {name}",
-"zone.useAsStart":"Használat kiindulópontként"
+"zone.useAsStart":"Használat kiindulópontként",
+"news.3_3_4.deepen":"Mélyítés vezetési stílus: az első útvonal nyugodt, ismétlés nélküli kör a tanyasi utakon és nyílt vidéken, a lehető legkevesebb városi utcával; minden további útvonal mélyebbre visz a városba.",
+"news.3_3_4.intro":"Átfedés-statisztika és beállítható ismétlési szabály az útvonaltervekhez, nyugodt «Mélyítés» vezetési stílus, valamint egyérintéses «Beállítás Otthonként» és «Használat kiindulópontként» műveletek a térképen.",
+"news.3_3_4.mapActions":"Térképműveletek: a pont menüje most mindig kínálja a «Beállítás Otthonként» lehetőséget és az új «Használat kiindulópontként» gombot az útvonalak induló és visszatérő pontjához.",
+"news.3_3_4.repeatPolicy":"Ismétlési szabály: válassza az útvonalak közötti átfedések elkerülését, kiegyensúlyozását vagy elfogadását, vagy állítsa be saját büntetését ismételt kilométerenként és az ingyenes ismétlési arányt.",
+"news.3_3_4.stats":"Átfedés-statisztika: nézze meg, hány kilométert tesz meg a terv egyszer, kétszer, háromszor és többször, mekkora az ismétlési arány, és melyek a legforgalmasabb helyek, ahol sok útvonal találkozik (koppintson a nagyításhoz)."
 }

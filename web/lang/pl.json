@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Kara za powtórzony km",
 "planProfile.deepen":"W głąb (pierwsza trasa spokojna, potem głębiej)",
 "zone.startSet":"Punkt startowy ustawiony: {name}",
-"zone.useAsStart":"Użyj jako punkt startowy"
+"zone.useAsStart":"Użyj jako punkt startowy",
+"news.3_3_4.deepen":"Styl jazdy W głąb: pierwsza trasa to spokojna przejażdżka bez powtórzeń po drogach polnych i otwartej okolicy z możliwie najmniejszą liczbą ulic w mieście; każda kolejna trasa wchodzi głębiej w miejscowość.",
+"news.3_3_4.intro":"Statystyki nakładania się tras i konfigurowalna zasada powtórzeń dla planów tras, spokojny styl jazdy «W głąb» oraz działania jednym dotknięciem «Ustaw jako Dom» i «Użyj jako punkt startowy» na mapie.",
+"news.3_3_4.mapActions":"Działania na mapie: menu punktu oferuje teraz zawsze «Ustaw jako Dom» oraz nowy przycisk «Użyj jako punkt startowy» dla punktu wyjazdu i powrotu tras.",
+"news.3_3_4.repeatPolicy":"Zasada powtórzeń: wybierz unikanie, równoważenie lub akceptowanie nakładania się tras albo ustaw własną karę za powtórzony kilometr i darmowy udział powtórzeń.",
+"news.3_3_4.stats":"Statystyki nakładania się: zobacz, ile kilometrów planu przejeżdża się raz, dwa, trzy razy i więcej, jaki jest udział powtórzeń i gdzie jest najtłoczniej, bo spotyka się tam wiele tras (dotknij, aby powiększyć)."
 }

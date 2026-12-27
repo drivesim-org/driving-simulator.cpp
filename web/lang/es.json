@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Penalización por km repetido",
 "planProfile.deepen":"Profundizar (primera ruta tranquila, luego más adentro)",
 "zone.startSet":"Punto de salida fijado: {name}",
-"zone.useAsStart":"Usar como punto de salida"
+"zone.useAsStart":"Usar como punto de salida",
+"news.3_3_4.deepen":"Estilo de conducción Profundizar: la primera ruta es un recorrido tranquilo y sin repeticiones por caminos rurales y campo abierto con las mínimas calles de ciudad posibles; cada ruta siguiente entra más en el pueblo.",
+"news.3_3_4.intro":"Estadísticas de solapamiento y una política de repetición configurable para los planes de ruta, un estilo de conducción tranquilo «Profundizar» y acciones de un toque «Fijar como Casa» y «Usar como punto de salida» en el mapa.",
+"news.3_3_4.mapActions":"Acciones del mapa: el menú del punto ofrece ahora siempre «Fijar como Casa» y un nuevo botón «Usar como punto de salida» para el punto de salida y regreso de tus rutas.",
+"news.3_3_4.repeatPolicy":"Política de repetición: elige evitar, equilibrar o aceptar los solapamientos entre rutas, o define tu propia penalización por kilómetro repetido y una parte de repetición gratis.",
+"news.3_3_4.stats":"Estadísticas de solapamiento: consulta cuántos kilómetros de un plan se recorren una, dos, tres y más veces, la parte de repetición y los puntos más concurridos donde se cruzan muchas rutas (toca para ampliar)."
 }

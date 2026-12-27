@@ -4016,5 +4016,10 @@ R"FSLANG({
 "zone.repeatWeight":"Strafe pro Wiederholungskm",
 "planProfile.deepen":"Vertiefend (erste Route ruhig, dann tiefer)",
 "zone.startSet":"Startpunkt gesetzt: {name}",
-"zone.useAsStart":"Als Startpunkt nutzen"
+"zone.useAsStart":"Als Startpunkt nutzen",
+"news.3_3_4.deepen":"Fahrstil Vertiefend: die erste Route ist eine ruhige, wiederholungsfreie Fahrt über Feldwege und offenes Land mit möglichst wenigen Stadtstraßen; jede weitere Route führt tiefer in den Ort.",
+"news.3_3_4.intro":"Überlappungsstatistiken und eine einstellbare Wiederholungsrichtlinie für Routenpläne, ein ruhiger Fahrstil «Vertiefend» und Ein-Tipp-Aktionen «Als Zuhause festlegen» und «Als Startpunkt nutzen» auf der Karte.",
+"news.3_3_4.mapActions":"Kartenaktionen: das Punktmenü bietet jetzt immer «Als Zuhause festlegen» und einen neuen Knopf «Als Startpunkt nutzen» für den Abfahrts- und Rückkehrpunkt deiner Routen.",
+"news.3_3_4.repeatPolicy":"Wiederholungsrichtlinie: Überlappungen zwischen Routen vermeiden, ausgleichen oder erlauben oder eine eigene Strafe pro Wiederholungskilometer und einen kostenlosen Wiederholungsanteil festlegen.",
+"news.3_3_4.stats":"Überlappungsstatistiken: sieh, wie viele Kilometer eines Plans einmal, zweimal, dreimal und öfter gefahren werden, der Wiederholungsanteil und die belebtesten Orte, an denen sich viele Routen treffen (zum Zoomen tippen)."
 })FSLANG"

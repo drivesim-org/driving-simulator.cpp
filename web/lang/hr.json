@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Kazna po ponovljenom km",
 "planProfile.deepen":"Produbljivanje (prva ruta mirna, zatim dublje)",
 "zone.startSet":"Polazište postavljeno: {name}",
-"zone.useAsStart":"Koristi kao početnu točku"
+"zone.useAsStart":"Koristi kao početnu točku",
+"news.3_3_4.deepen":"Stil vožnje Produbljivanje: prva ruta mirna je vožnja bez ponavljanja po poljskim putovima i otvorenom kraju s najmanje gradskih ulica; svaka sljedeća ruta ide dublje u mjesto.",
+"news.3_3_4.intro":"Statistike preklapanja i podesiva politika ponavljanja za planove ruta, miran stil vožnje «Produbljivanje» te radnje jednim dodirom «Postavi kao Dom» i «Koristi kao početnu točku» na karti.",
+"news.3_3_4.mapActions":"Radnje na karti: izbornik točke sada uvijek nudi «Postavi kao Dom» i novi gumb «Koristi kao početnu točku» za točku polaska i povratka vaših ruta.",
+"news.3_3_4.repeatPolicy":"Politika ponavljanja: odaberite izbjegavanje, uravnoteženje ili dopuštanje preklapanja između ruta, ili postavite vlastitu kaznu po ponovljenom kilometru i besplatni udio ponavljanja.",
+"news.3_3_4.stats":"Statistike preklapanja: pogledajte koliko se kilometara plana pređe jednom, dvaput, triput i više, udio ponavljanja i najprometnija mjesta gdje se susreće mnogo ruta (dodirnite za povećanje)."
 }

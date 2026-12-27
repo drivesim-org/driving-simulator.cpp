@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Penalità per km ripetuto",
 "planProfile.deepen":"In profondità (primo percorso tranquillo, poi più dentro)",
 "zone.startSet":"Punto di partenza impostato: {name}",
-"zone.useAsStart":"Usa come punto di partenza"
+"zone.useAsStart":"Usa come punto di partenza",
+"news.3_3_4.deepen":"Stile di guida In profondità: il primo percorso è un giro tranquillo senza ripetizioni su strade poderali e in aperta campagna con il minor numero possibile di strade cittadine; ogni percorso successivo entra più a fondo nel paese.",
+"news.3_3_4.intro":"Statistiche di sovrapposizione e una politica di ripetizione configurabile per i piani di percorso, uno stile di guida tranquillo «In profondità» e azioni con un tocco «Imposta come Casa» e «Usa come punto di partenza» sulla mappa.",
+"news.3_3_4.mapActions":"Azioni mappa: il menu del punto ora offre sempre «Imposta come Casa» e un nuovo pulsante «Usa come punto di partenza» per il punto di partenza e di ritorno dei tuoi percorsi.",
+"news.3_3_4.repeatPolicy":"Politica di ripetizione: scegli di evitare, bilanciare o accettare le sovrapposizioni tra percorsi, oppure imposta la tua penalità per chilometro ripetuto e una quota di ripetizione gratuita.",
+"news.3_3_4.stats":"Statistiche di sovrapposizione: scopri quanti chilometri di un piano vengono percorsi una, due, tre volte e più, la quota di ripetizione e i luoghi più affollati dove si incontrano molti percorsi (tocca per ingrandire)."
 }

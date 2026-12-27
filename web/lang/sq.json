@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Dënim për çdo km të përsëritur",
 "planProfile.deepen":"Thellim (itinerari i parë i qetë, pastaj më thellë)",
 "zone.startSet":"Pika e nisjes u vendos: {name}",
-"zone.useAsStart":"Përdore si pikë nisjeje"
+"zone.useAsStart":"Përdore si pikë nisjeje",
+"news.3_3_4.deepen":"Stil drejtimi Thellim: itinerari i parë është një xhiro e qetë pa përsëritje në rrugica ferme dhe natyrë të hapur me sa më pak rrugë qyteti; çdo itinerar pasues hyn më thellë në qytet.",
+"news.3_3_4.intro":"Statistika mbivendosjeje dhe një politikë e përsëritjes e konfigurueshme për planet e itinerarit, një stil i qetë drejtimi «Thellim» dhe veprime me një prekje «Cakto si Shtëpi» dhe «Përdore si pikë nisjeje» në hartë.",
+"news.3_3_4.mapActions":"Veprimet e hartës: menuja e pikës tani ofron gjithmonë «Cakto si Shtëpi» dhe një buton të ri «Përdore si pikë nisjeje» për pikën e nisjes dhe të kthimit të itinerareve tuaja.",
+"news.3_3_4.repeatPolicy":"Politika e përsëritjes: zgjidh të shmangësh, të balancosh ose të pranosh mbivendosjet mes itinerareve, ose cakto dënimin tënd tënd për çdo kilometër të përsëritur dhe një pjesë falas përsëritjeje.",
+"news.3_3_4.stats":"Statistika mbivendosjeje: shih sa kilometra të një plani kalohen një herë, dy herë, tri herë e më shumë, pjesa e përsëritjes dhe vendet më të zëna ku takohen shumë itinerare (prek për ta zmadhuar)."
 }

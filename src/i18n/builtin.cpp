@@ -12,7 +12,7 @@
 
 namespace fs::i18n {
 
-const char BUILTIN_STAMP[] = "3b763b882e70";
+const char BUILTIN_STAMP[] = "0c11911a77ca";
 const char BUILTIN_SOURCE[] = "1.7.7";
 
 const BuiltinLang BUILTIN_LANGS[] = {

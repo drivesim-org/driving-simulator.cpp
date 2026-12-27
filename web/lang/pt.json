@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Penalização por km repetido",
 "planProfile.deepen":"Aprofundar (primeira rota calma, depois mais fundo)",
 "zone.startSet":"Ponto de partida definido: {name}",
-"zone.useAsStart":"Usar como ponto de partida"
+"zone.useAsStart":"Usar como ponto de partida",
+"news.3_3_4.deepen":"Estilo de condução Aprofundar: a primeira rota é um passeio calmo e sem repetições por caminhos agrícolas e campo aberto com o mínimo de ruas da cidade; cada rota seguinte entra mais fundo na vila.",
+"news.3_3_4.intro":"Estatísticas de sobreposição e uma política de repetição configurável para planos de rota, um estilo de condução calmo «Aprofundar» e ações de um toque «Definir como Casa» e «Usar como ponto de partida» no mapa.",
+"news.3_3_4.mapActions":"Ações do mapa: o menu do ponto oferece agora sempre «Definir como Casa» e um novo botão «Usar como ponto de partida» para o ponto de partida e regresso das suas rotas.",
+"news.3_3_4.repeatPolicy":"Política de repetição: escolha evitar, equilibrar ou aceitar as sobreposições entre rotas, ou defina a sua própria penalização por quilómetro repetido e uma parte de repetição grátis.",
+"news.3_3_4.stats":"Estatísticas de sobreposição: veja quantos quilómetros de um plano são percorridos uma, duas, três vezes e mais, a parte de repetição e os locais mais movimentados onde muitas rotas se encontram (toque para ampliar)."
 }

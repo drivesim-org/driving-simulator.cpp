@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Pokuta za opakovaný km",
 "planProfile.deepen":"Prohlubování (první trasa klidná, pak hlouběji)",
 "zone.startSet":"Výchozí bod nastaven: {name}",
-"zone.useAsStart":"Použít jako výchozí bod"
+"zone.useAsStart":"Použít jako výchozí bod",
+"news.3_3_4.deepen":"Styl jízdy Prohlubování: první trasa je klidná jízda bez opakování po polních cestách a otevřené krajině s co nejmenším počtem městských ulic; každá další trasa jde hlouběji do města.",
+"news.3_3_4.intro":"Statistiky překryvů a nastavitelná politika opakování pro plány tras, klidný styl jízdy «Prohlubování» a akce «Nastavit jako Domov» a «Použít jako výchozí bod» jedním klepnutím na mapě.",
+"news.3_3_4.mapActions":"Akce na mapě: nabídka bodu nyní vždy nabízí «Nastavit jako Domov» a nové tlačítko «Použít jako výchozí bod» pro místo odjezdu a návratu vašich tras.",
+"news.3_3_4.repeatPolicy":"Politika opakování: zvolte, zda se překryvům mezi trasami vyhnout, vyvážit je, nebo je uvítat, anebo nastavte vlastní pokutu za opakovaný kilometr a podíl opakování zdarma.",
+"news.3_3_4.stats":"Statistiky překryvů: podívejte se, kolik kilometrů plánu se projede jednou, dvakrát, třikrát a více, jaký je podíl opakování a která nejvytíženější místa spojuje mnoho tras (klepnutím přiblížíte)."
 }

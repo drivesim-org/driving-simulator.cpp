@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Penalizare pe km repetat",
 "planProfile.deepen":"Adâncire (prima rută liniștită, apoi mai adânc)",
 "zone.startSet":"Punct de plecare setat: {name}",
-"zone.useAsStart":"Folosește ca punct de start"
+"zone.useAsStart":"Folosește ca punct de start",
+"news.3_3_4.deepen":"Stil de condus Adâncire: prima rută este o plimbare liniștită fără repetări pe drumuri de țară și câmp deschis, cu cât mai puține străzi de oraș; fiecare rută următoare pătrunde mai adânc în localitate.",
+"news.3_3_4.intro":"Statistici de suprapunere și o politică de repetare configurabilă pentru planurile de rută, un stil de condus liniștit «Adâncire» și acțiuni cu o atingere «Setează ca Acasă» și «Folosește ca punct de start» pe hartă.",
+"news.3_3_4.mapActions":"Acțiuni pe hartă: meniul punctului oferă acum întotdeauna «Setează ca Acasă» și un buton nou «Folosește ca punct de start» pentru punctul de plecare și de întoarcere al rutelor tale.",
+"news.3_3_4.repeatPolicy":"Politica de repetare: alege să eviți, să echilibrezi sau să accepți suprapunerile dintre rute, ori setează-ți propria penalizare pe kilometru repetat și o cotă gratuită de repetare.",
+"news.3_3_4.stats":"Statistici de suprapunere: vezi câți kilometri dintr-un plan sunt parcurși o dată, de două ori, de trei ori și mai mult, cota de repetare și locurile cele mai aglomerate unde se întâlnesc multe rute (atinge pentru a mări)."
 }

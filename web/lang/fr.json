@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Pénalité par km répété",
 "planProfile.deepen":"Approfondir (premier trajet calme, puis plus loin)",
 "zone.startSet":"Point de départ défini : {name}",
-"zone.useAsStart":"Utiliser comme départ"
+"zone.useAsStart":"Utiliser comme départ",
+"news.3_3_4.deepen":"Style de conduite Approfondir : le premier itinéraire est une balade tranquille sans répétition sur des chemins agricoles et en pleine campagne avec le moins de rues de ville possible ; chaque itinéraire suivant s'enfonce plus loin dans la ville.",
+"news.3_3_4.intro":"Statistiques de chevauchement et politique de répétition réglable pour les plans d'itinéraire, un style de conduite tranquille «Approfondir», et des actions en un geste «Définir comme Domicile» et «Utiliser comme départ» sur la carte.",
+"news.3_3_4.mapActions":"Actions de la carte : le menu du point propose désormais toujours «Définir comme Domicile» et un nouveau bouton «Utiliser comme départ» pour le point de départ et de retour de vos itinéraires.",
+"news.3_3_4.repeatPolicy":"Politique de répétition : choisissez d'éviter, d'équilibrer ou d'accepter les chevauchements entre itinéraires, ou définissez votre propre pénalité par kilomètre répété et une part de répétition gratuite.",
+"news.3_3_4.stats":"Statistiques de chevauchement : voyez combien de kilomètres d'un plan sont parcourus une, deux, trois fois et plus, la part de répétition et les lieux les plus fréquentés où se croisent de nombreux itinéraires (touchez pour zoomer)."
 }

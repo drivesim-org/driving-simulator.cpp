@@ -4015,5 +4015,10 @@
 "zone.repeatWeight":"Phạt mỗi km lặp lại",
 "planProfile.deepen":"Đi sâu dần (tuyến đầu yên tĩnh, sau đó sâu hơn)",
 "zone.startSet":"Đã đặt điểm xuất phát: {name}",
-"zone.useAsStart":"Dùng làm điểm xuất phát"
+"zone.useAsStart":"Dùng làm điểm xuất phát",
+"news.3_3_4.deepen":"Kiểu chạy Đi sâu dần: tuyến đầu là chuyến đi êm á không lặp lại trên đường đồng và vùng quê thoáng đãng với ít đường phố nhất có thể; mọi tuyến tiếp theo đi sâu hơn vào thị trấn.",
+"news.3_3_4.intro":"Thống kê trùng lặp và chính sách lặp lại có thể cấu hình cho kế hoạch tuyến, kiểu chạy «Đi sâu dần» êm á, và thao tác một chạm «Đặt làm Nhà» và «Dùng làm điểm xuất phát» trên bản đồ.",
+"news.3_3_4.mapActions":"Thao tác bản đồ: menu điểm giờ luôn có «Đặt làm Nhà» và nút mới «Dùng làm điểm xuất phát» cho điểm khởi hành và quay về của tuyến.",
+"news.3_3_4.repeatPolicy":"Chính sách lặp lại: chọn tránh, cân bằng hoặc chấp nhận trùng lặp giữa các tuyến, hoặc đặt mức phạt riêng cho mỗi kilômét lặp lại và tỷ lệ lặp miễn phí.",
+"news.3_3_4.stats":"Thống kê trùng lặp: xem bao nhiêu kilômét của kế hoạch được đi một, hai, ba lần và hơn nữa, tỷ lệ lặp lại và những nơi đông nhất nơi nhiều tuyến gặp nhau (chạm để phóng to)."
 }
