@@ -2190,6 +2190,7 @@ int main() {
             plat::localStorage().removeItem("drivesim.win.plan");
             plat::localStorage().removeItem("drivesim.win.batch");
             BigMapHost h333 = h307;
+            h333.gpsActiveRouteLine = nullptr;
             h333.planMultiDay = [&](MultiDayRequest req, std::function<void(double)> prog) -> Task<std::optional<SavedPlan>> {
               if (prog) prog(1.0);
               SavedPlan sp;
@@ -2202,8 +2203,8 @@ int main() {
               sp.zone = req.zone;
               sp.totalZoneM = 840000.0;
               sp.coveredZoneM = 820000.0;
-              // 24 dense overlapping routes (360 vertices each = 8,640 total vertices):
-              // all share a 60-vertex congested depot stem eastward, then fan out into distinct radial petals!
+              // 24 dense overlapping routes (360 vertices each = 8,640 total vertices) positioned inside
+              // the 300x300 m test town: all share a 60-vertex congested depot stem, then fan out into 24 radial petals!
               for (int d = 0; d < 24; ++d) {
                 DayPlan dp;
                 dp.dayIndex = d;
@@ -2214,24 +2215,24 @@ int main() {
                 dp.estSeconds = 7200.0;
                 dp.uniqueStreets = 80;
                 dp.line.reserve(360 * 2);
-                // 60 vertices along shared congested stem (5 m spacing -> 300 m)
+                // 60 vertices along shared congested stem (150, 150) -> (180, 150)
                 for (int k = 0; k < 60; ++k) {
-                  dp.line.push_back(carX + static_cast<double>(k) * 5.0);
-                  dp.line.push_back(carZ);
+                  dp.line.push_back(150.0 + static_cast<double>(k) * 0.5);
+                  dp.line.push_back(150.0);
                 }
-                // 240 vertices forming a dense outer radial loop (1200 m radius lobe)
+                // 240 vertices forming a dense outer radial loop (stays within [10, 290] town reach!)
                 const double baseAng = (static_cast<double>(d) / 24.0) * 6.28318530718;
-                const double lobeCx = carX + 300.0 + std::cos(baseAng) * 1400.0;
-                const double lobeCz = carZ + std::sin(baseAng) * 1400.0;
+                const double lobeCx = 150.0 + std::cos(baseAng) * 116.0;
+                const double lobeCz = 150.0 + std::sin(baseAng) * 116.0;
                 for (int k = 0; k < 240; ++k) {
                   const double a = (static_cast<double>(k) / 240.0) * 6.28318530718;
-                  dp.line.push_back(lobeCx + std::cos(a) * 350.0);
-                  dp.line.push_back(lobeCz + std::sin(a) * 350.0);
+                  dp.line.push_back(lobeCx + std::cos(a) * 22.0);
+                  dp.line.push_back(lobeCz + std::sin(a) * 22.0);
                 }
                 // 60 vertices returning along shared stem
                 for (int k = 59; k >= 0; --k) {
-                  dp.line.push_back(carX + static_cast<double>(k) * 5.0);
-                  dp.line.push_back(carZ);
+                  dp.line.push_back(150.0 + static_cast<double>(k) * 0.5);
+                  dp.line.push_back(150.0);
                 }
                 sp.days.push_back(std::move(dp));
               }
@@ -2320,7 +2321,7 @@ int main() {
             const Ctx2D gpuCtx333 = Canvas(c333).getContext2D();
             const long callsBefore333 = canvasNative::calls(gpuCtx333);
             pointer(c333, "pointerdown", 230.0, 390.0);
-            pointer(c333, "pointermove", 290.0, 430.0);
+            pointer(c333, "pointermove", 260.0, 405.0);
             plat::native::advance(16.0);
             plat::native::drain();
             plat::native::runFrames();
@@ -2336,17 +2337,21 @@ int main() {
                 }
               }
             }
-            pointer(c333, "pointerup", 290.0, 430.0);
+            pointer(c333, "pointerup", 260.0, 405.0);
             check(callsDuring333 == callsBefore333 && panCasedRoutes == 0 && panVerts > 0 && panVerts <= settledVerts + 200,
-                  "3.3.3 active pan on 24 overlapping routes skips redundant casing pass with zero CPU canvas redraws");
+                  "3.3.3 active pan on 24 overlapping routes skips redundant casing pass with zero CPU canvas redraws (calls=" +
+                      std::to_string(callsDuring333 - callsBefore333) + " cased=" + std::to_string(panCasedRoutes) +
+                      " panVerts=" + std::to_string(panVerts) + " settled=" + std::to_string(settledVerts) + ")");
 
-            // Zooming closely onto the eastern outer lobe (via wheel zoom at right edge) viewport-culls distant routes!
-            for (int zi = 0; zi < 5; ++zi) {
+            // Zooming closely onto the NE outer corner (via wheel zoom inside town reach) viewport-culls distant routes!
+            plat::native::advance(260.0);
+            settle();
+            for (int zi = 0; zi < 6; ++zi) {
               dom::Event we;
               we.type = "wheel";
               we.deltaY = -120.0;
-              we.clientX = W3 * 0.84;
-              we.clientY = H3 * 0.5;
+              we.clientX = 380.0;
+              we.clientY = 240.0;
               dom::native::dispatch(c333, we);
             }
             plat::native::advance(320.0);
@@ -2358,7 +2363,7 @@ int main() {
                 if (pl.width >= 3.5f) zoomedRoutePolys++;
               }
             }
-            check(zoomedRoutePolys >= 1 && zoomedRoutePolys <= 12,
+            check(zoomedRoutePolys >= 1 && zoomedRoutePolys <= 10,
                   "3.3.3 zoomed-in viewport AABB culling skips off-screen routes (rendered " +
                       std::to_string(zoomedRoutePolys) + "/24)");
 

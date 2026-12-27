@@ -4772,7 +4772,7 @@ void BigMap::draw() {
     baseQ.linear = true;
     gpuFrame.quads.push_back(baseQ);
     const double tFg0 = logPerf ? plat::nowMs() : 0.0;
-    buildGpuForegroundOverlays(W, H, s, rotRad, aerial);
+    buildGpuForegroundOverlays(W, H, s, rotRad, aerial, gesturing);
     if (!gesturing) drawScale(W, s, aerial);
     if (logPerf) {
       const double tEnd = plat::nowMs();
