@@ -3996,5 +3996,5 @@
 "news.3_3_3.intro":"Volledige dekking van bereikbare straten in Stad 50 km, vrij versleepbare kaartvensters (inclusief geminimaliseerd «Rit plannen») en snelle weergave van veel overlappende routes.",
 "news.3_3_3.coverage":"Volledige Stad 50 km-dekking (issue #16): Strict-modus op overgebleven straten hersteld, bbox-begrensd opvegen, inline invoegen van gemiste verbindingen & vertakte doodlopende wegen, 2-pass vrijgave van geketende eenrichtingswegen en krappe 7 m-straal voor parallelwegen.",
 "news.3_3_3.dragWindows":"Versleepbare kaartvensters: Rit plannen (normaal én ingeklapt), de Stad 50 km-balk, route-/trackvoorbeelden, offline kaarten en OV-vensters zijn nu vrij via de titelbalk te verplaatsen met opslag en dubbel-tik reset.",
-"news.3_3_3.routePerf":"Vlotte weergave van overlappende routes: gecachete corridorverschuivingen, chunk-AABB-culling, zoom-adaptieve LOD, overdraw-reductie op gedeelde trajecten en lichte gebaren houden 20–40+ routes vloeiend."
+"news.3_3_3.routePerf":"Vlotte weergave van overlappende routes: gecachete corridorverschuivingen, chunk-AABB-culling, zoom-adaptieve LOD, overdraw-reductie op gedeelde trajecten en lichte gebaren houden 20–40+ Stad 50 km-routes vloeiend."
 }

@@ -3996,5 +3996,5 @@
 "news.3_3_3.intro":"Cobertura completa de calles alcanzables en Ciudad 50 km, ventanas flotantes arrastrables en el mapa (incluido «Planear un viaje» minimizado) y renderizado fluido para muchas rutas superpuestas.",
 "news.3_3_3.coverage":"Cobertura completa en Ciudad 50 km (issue #16): corregido el colapso del modo Strict en calles restantes, barrido con límite espacial, inserción directa de enlaces y callejones ramificados, desbloqueo en 2 pasadas de accesos de sentido único y radio de 7 m para no excluir calles paralelas.",
 "news.3_3_3.dragWindows":"Ventanas flotantes arrastrables: Planear un viaje (normal y minimizado), la barra de rutas Ciudad 50 km, vistas previas, mapas sin conexión y ventanas de transporte ahora se arrastran libremente desde la barra de título con guardado y reinicio con doble toque.",
-"news.3_3_3.routePerf":"Renderizado fluido de rutas superpuestas: desplazamientos en caché, recorte AABB por bloques, simplificación adaptativa (LOD), deduplicación de sobredibujado en tramos compartidos y gestos ligeros mantienen fluidas más de 20–40 rutas."
+"news.3_3_3.routePerf":"Renderizado fluido de rutas superpuestas: desplazamientos en caché, recorte AABB por bloques, simplificación adaptativa (LOD), deduplicación de sobredibujado en tramos compartidos y gestos ligeros mantienen fluidas más de 20–40 rutas Ciudad 50 km."
 }

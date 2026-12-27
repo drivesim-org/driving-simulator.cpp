@@ -3996,5 +3996,5 @@
 "news.3_3_3.intro":"Şehir 50 km'de ulaşılabilir tüm yolların kapsanması, sürüklenebilir harita pencereleri (küçültülmüş «Sürüş planla» dahil) ve çok sayıda çakışan rota için yüksek FPS optimizasyonu.",
 "news.3_3_3.coverage":"Tam Şehir 50 km yol kapsaması (issue #16): kalan sokaklarda Strict modu düzeltildi, bbox sınırlı toplama, eksik bağlantılar ve dallanan çıkmaz sokak ekleme, 2 geçişli tek yön açma ve paralel yolları atlamamak için 7 m eşleşme yarıçapı eklendi.",
 "news.3_3_3.dragWindows":"Sürüklenebilir harita pencereleri: Sürüş planla (normal ve küçültülmüş), Şehir 50 km çubuğu, rota/iz önizlemeleri, çevrimdışı haritalar ve toplu taşıma pencereleri artık başlık çubuğundan serbestçe taşınabilir, konum kaydedilir ve çift dokunuşla sıfırlanır.",
-"news.3_3_3.routePerf":"Çakışan rotalar için yüksek FPS: önbellekli koridor kaydırmaları, blok AABB kırpma, yakınlaştırmaya duyarlı LOD sadeleştirme, ortak koridor overdraw azaltma ve hafif hareket çizimi ile 20–40+ rota akıcı kalır."
+"news.3_3_3.routePerf":"Çakışan rotalar için yüksek FPS: önbellekli koridor kaydırmaları, blok AABB kırpma, yakınlaştırmaya duyarlı LOD sadeleştirme, ortak koridor overdraw azaltma ve hafif hareket çizimi ile 20–40+ Şehir 50 km rotası akıcı kalır."
 }
