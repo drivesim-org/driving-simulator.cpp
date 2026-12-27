@@ -3993,8 +3993,8 @@
 "news.3_3_2.bicycle":"運転可能な 3D 自転車・電動自転車：操舵フォーク、ペダルを漕ぐライダー、カーブでのバンク傾き、静音走行、バッテリー表示を備えた 3D 自転車を操作またはオートパイロット走行できます。",
 "news.3_3_2.autopilot":"保存プランの 3D オートパイロット修正：自転車ルートで 3D オートパイロットを開始すると対応する自転車が自動選択され、開始車線に整列してループせず全ルートを走破します。",
 "news.3_3_2.crashLogo":"衝突後のロゴ修正：ボンネットと前面の DriveSim.org 表記が曲面に密着し、宙に浮いたりナンバープレートに重なったりせず車体と一緒に変形するようになりました。",
-"news.3_3_3.intro":"Complete reachable road coverage in City 50 km, draggable floating map windows (including minimized Plan a drive), and fast high-FPS rendering for overlapping multi-route batches.",
-"news.3_3_3.coverage":"Complete City 50 km road coverage (issue #16): fixed Strict-mode objective collapse on remaining streets, added bbox-pruned mop-up sweeping, inline gap & branching dead-end splicing, 2-pass chained one-way unlocks, and a tighter 7 m polyline match radius so parallel streets are never skipped.",
-"news.3_3_3.dragWindows":"Draggable floating map windows: Plan a drive (both normal and minimized/folded), the City 50 km route bar, route/track previews, offline areas, and transit windows can now be freely dragged anywhere on screen by their title bar, with position persistence and double-tap reset.",
-"news.3_3_3.routePerf":"High-FPS overlapping route rendering: cached world-space corridor offsets, chunk AABB viewport culling, zoom-adaptive vertex simplification (LOD), congested-stem overdraw deduplication, and interactive gesture fast-casing keep 20-40+ overlapping City 50 km routes smooth on mobile and desktop."
+"news.3_3_3.intro":"シティ50 kmでの到達可能な道路の完全網羅、ドラッグ移動できるフローティング地図ウィンドウ（最小化したルート計画パネルを含む）、重なり合う複数ルート群の高FPS高速描画に対応しました。",
+"news.3_3_3.coverage":"シティ50 kmの完全道路カバー（Issue #16）：残存道路での厳格モード評価崩れを修正し、境界ボックスで絞り込んだ補完スイープ、途切れ区間や分岐袋小路の挿入、2段階の連鎖一方通行解除、並行道路を見落とさない7 mの高精度ポリライン判定半径を追加しました。",
+"news.3_3_3.dragWindows":"ドラッグ可能なフローティング地図ウィンドウ：ルート計画（通常・折りたたみ状態の両方）、シティ50 kmルートバー、ルート・軌跡プレビュー、オフライン地図エリア、公共交通ウィンドウをタイトルバーで画面上の好きな位置へ移動でき、位置の保存とダブルタップでのリセットに対応します。",
+"news.3_3_3.routePerf":"重複ルートの高FPS描画最適化：ワールド座標でのオフセットキャッシュ、チャンクAABBによる視界外カリング、ズーム適応型の頂点簡略化（LOD）、混雑区間での重複描画削減、操作ジェスチャー中の高速アウトライン処理により、20-40+本の重複するシティ50 kmルートをモバイルでもデスクトップでも滑らかに表示します。"
 }
