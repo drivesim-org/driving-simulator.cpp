@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"農道",
 "zone.trackAny":"路面は問わない",
 "zone.trackAvoidSoft":"軟らかい路面を避ける",
-"zone.trackPaved":"舗装路のみ"
+"zone.trackPaved":"舗装路のみ",
+"zone.trackScope":"適用範囲",
+"zone.trackScopeAll":"すべてのルート",
+"zone.trackScopeFirst":"最初のルートのみ",
+"zone.trackScopeFirstN":"最初の{n}ルート"
 }

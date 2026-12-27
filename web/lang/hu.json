@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Földutak",
 "zone.trackAny":"Bármilyen burkolat",
 "zone.trackAvoidSoft":"Puhák kerülése",
-"zone.trackPaved":"Csak burkolt"
+"zone.trackPaved":"Csak burkolt",
+"zone.trackScope":"Érvényes erre",
+"zone.trackScopeAll":"Minden útvonal",
+"zone.trackScopeFirst":"Csak az első útvonal",
+"zone.trackScopeFirstN":"Az első {n} útvonal"
 }

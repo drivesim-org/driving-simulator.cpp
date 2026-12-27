@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Drumuri agricole",
 "zone.trackAny":"Orice suprafață",
 "zone.trackAvoidSoft":"Evită cele moi",
-"zone.trackPaved":"Doar asfaltate"
+"zone.trackPaved":"Doar asfaltate",
+"zone.trackScope":"Se aplică la",
+"zone.trackScopeAll":"Toate traseele",
+"zone.trackScopeFirst":"Doar primul traseu",
+"zone.trackScopeFirstN":"Primele {n} trasee"
 }

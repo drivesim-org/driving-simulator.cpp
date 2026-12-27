@@ -4028,5 +4028,9 @@ R"FSLANG({
 "zone.trackSurface":"Farm roads",
 "zone.trackAny":"Any surface",
 "zone.trackAvoidSoft":"Avoid soft",
-"zone.trackPaved":"Paved only"
+"zone.trackPaved":"Paved only",
+"zone.trackScope":"Applies to",
+"zone.trackScopeAll":"All routes",
+"zone.trackScopeFirst":"First route only",
+"zone.trackScopeFirstN":"First {n} routes"
 })FSLANG"

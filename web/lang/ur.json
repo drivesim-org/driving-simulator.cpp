@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"کھیت کے راستے",
 "zone.trackAny":"کوئی بھی سطح",
 "zone.trackAvoidSoft":"نرم سے بچیں",
-"zone.trackPaved":"صرف پختہ"
+"zone.trackPaved":"صرف پختہ",
+"zone.trackScope":"لاگو ہوتا ہے",
+"zone.trackScopeAll":"تمام راستے",
+"zone.trackScopeFirst":"صرف پہلا راستہ",
+"zone.trackScopeFirstN":"پہلے {n} راستے"
 }

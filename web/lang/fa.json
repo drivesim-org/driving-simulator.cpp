@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"جاده‌های مزرعه",
 "zone.trackAny":"هر سطحی",
 "zone.trackAvoidSoft":"پرهیز از نرم",
-"zone.trackPaved":"فقط آسفالت"
+"zone.trackPaved":"فقط آسفالت",
+"zone.trackScope":"اعمال روی",
+"zone.trackScopeAll":"همه مسیرها",
+"zone.trackScopeFirst":"فقط مسیر اول",
+"zone.trackScopeFirstN":"{n} مسیر اول"
 }

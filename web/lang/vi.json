@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Đường ruộng",
 "zone.trackAny":"Mọi mặt đường",
 "zone.trackAvoidSoft":"Tránh đường mềm",
-"zone.trackPaved":"Chỉ đường trải nhựa"
+"zone.trackPaved":"Chỉ đường trải nhựa",
+"zone.trackScope":"Áp dụng cho",
+"zone.trackScopeAll":"Mọi tuyến",
+"zone.trackScopeFirst":"Chỉ tuyến đầu tiên",
+"zone.trackScopeFirstN":"{n} tuyến đầu tiên"
 }

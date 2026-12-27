@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"농로",
 "zone.trackAny":"모든 노면",
 "zone.trackAvoidSoft":"무른 노면 피하기",
-"zone.trackPaved":"포장도로만"
+"zone.trackPaved":"포장도로만",
+"zone.trackScope":"적용 대상",
+"zone.trackScopeAll":"모든 경로",
+"zone.trackScopeFirst":"첫 경로만",
+"zone.trackScopeFirstN":"처음 {n}개 경로"
 }

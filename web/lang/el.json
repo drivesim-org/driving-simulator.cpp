@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Αγροτικοί δρόμοι",
 "zone.trackAny":"Οποιαδήποτε επιφάνεια",
 "zone.trackAvoidSoft":"Αποφυγή μαλακών",
-"zone.trackPaved":"Μόνο ασφαλτοστρωμένοι"
+"zone.trackPaved":"Μόνο ασφαλτοστρωμένοι",
+"zone.trackScope":"Ισχύει για",
+"zone.trackScopeAll":"Όλες οι διαδρομές",
+"zone.trackScopeFirst":"Μόνο η πρώτη διαδρομή",
+"zone.trackScopeFirstN":"Οι πρώτες {n} διαδρομές"
 }

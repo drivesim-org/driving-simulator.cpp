@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Strade agricole",
 "zone.trackAny":"Qualsiasi fondo",
 "zone.trackAvoidSoft":"Evita i morbidi",
-"zone.trackPaved":"Solo asfaltate"
+"zone.trackPaved":"Solo asfaltate",
+"zone.trackScope":"Vale per",
+"zone.trackScopeAll":"Tutti i percorsi",
+"zone.trackScopeFirst":"Solo il primo percorso",
+"zone.trackScopeFirstN":"I primi {n} percorsi"
 }

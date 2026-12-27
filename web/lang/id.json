@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Jalan tani",
 "zone.trackAny":"Permukaan apa pun",
 "zone.trackAvoidSoft":"Hindari yang lunak",
-"zone.trackPaved":"Hanya beraspal"
+"zone.trackPaved":"Hanya beraspal",
+"zone.trackScope":"Berlaku untuk",
+"zone.trackScopeAll":"Semua rute",
+"zone.trackScopeFirst":"Hanya rute pertama",
+"zone.trackScopeFirstN":"{n} rute pertama"
 }

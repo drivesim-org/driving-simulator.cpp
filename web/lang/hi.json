@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"खेत के रास्ते",
 "zone.trackAny":"कोई भी सतह",
 "zone.trackAvoidSoft":"नरम से बचें",
-"zone.trackPaved":"सिर्फ़ पक्के"
+"zone.trackPaved":"सिर्फ़ पक्के",
+"zone.trackScope":"लागू होता है",
+"zone.trackScopeAll":"सभी रूट पर",
+"zone.trackScopeFirst":"सिर्फ़ पहले रूट पर",
+"zone.trackScopeFirstN":"पहले {n} रूट पर"
 }

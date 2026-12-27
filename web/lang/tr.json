@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Tarla yolları",
 "zone.trackAny":"Her zemin",
 "zone.trackAvoidSoft":"Yumuşakları kaçın",
-"zone.trackPaved":"Yalnız asfalt"
+"zone.trackPaved":"Yalnız asfalt",
+"zone.trackScope":"Geçerli olduğu yer",
+"zone.trackScopeAll":"Tüm rotalar",
+"zone.trackScopeFirst":"Yalnız ilk rota",
+"zone.trackScopeFirstN":"İlk {n} rota"
 }

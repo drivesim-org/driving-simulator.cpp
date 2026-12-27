@@ -118,6 +118,8 @@ struct ZoneFilters {
   bool mainViaSidewalk = false;
   /** 3.3.5: Farm roads (highway=track) by surface: "any" | "avoidSoft" (gravel / dirt / grass count much less) | "pavedOnly" (asphalt, concrete, paving only). */
   std::string trackSurface = "any";
+  /** 3.3.5: The farm-road surface rule applies only to the first N routes of a multi-day plan (0 = to every route). */
+  int trackSurfaceDays = 0;
   std::string repeatMode = "minimize";
   double repeatWeight = 1.0;
   double repeatFreeShare = 0.0;

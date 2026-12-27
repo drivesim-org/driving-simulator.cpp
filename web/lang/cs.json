@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Polní cesty",
 "zone.trackAny":"Jakýkoli povrch",
 "zone.trackAvoidSoft":"Vyhnout se měkkým",
-"zone.trackPaved":"Jen zpevněné"
+"zone.trackPaved":"Jen zpevněné",
+"zone.trackScope":"Platí pro",
+"zone.trackScopeAll":"Všechny trasy",
+"zone.trackScopeFirst":"Jen první trasu",
+"zone.trackScopeFirstN":"Prvních {n} tras"
 }

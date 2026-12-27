@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Poljski putovi",
 "zone.trackAny":"Bilo koja podloga",
 "zone.trackAvoidSoft":"Izbjegavaj meke",
-"zone.trackPaved":"Samo asfaltirani"
+"zone.trackPaved":"Samo asfaltirani",
+"zone.trackScope":"Vrijedi za",
+"zone.trackScopeAll":"Sve rute",
+"zone.trackScopeFirst":"Samo prvu rutu",
+"zone.trackScopeFirstN":"Prvih {n} ruta"
 }

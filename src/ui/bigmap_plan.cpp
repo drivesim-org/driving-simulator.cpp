@@ -2957,6 +2957,7 @@ std::string BigMap::buildBatchBaseSignature(bool forceCity50) const {
                     (f.includeService ? 64 : 0) | (f.includeTracks ? 128 : 0) | (f.includeParkingAisles ? 256 : 0) |
                     (f.strictEdgeOverlapMatch ? 512 : 0) | (f.stitchDisconnectedStubs ? 1024 : 0) |
                     (f.allowOneWayDeadEndUturn ? 2048 : 0) | (f.includeMotorRestrictedForBike ? 4096 : 0) | (f.mainViaSidewalk ? 8192 : 0) | (f.trackSurface == "avoidSoft" ? 16384 : 0) | (f.trackSurface == "pavedOnly" ? 32768 : 0);
+  sig += "|TD" + std::to_string(f.trackSurface == "any" ? 0 : f.trackSurfaceDays);
   sig += "|F" + std::to_string(fBits) + ":" + std::to_string(static_cast<int>(std::llround(f.disconnectedStitchRadiusM)));
   sig += "|BS" + std::string(plannerCfg.bikeSafety.enabled ? "1" : "0") +
          ":" + std::to_string(static_cast<int>(std::llround(plannerCfg.bikeSafety.avoidMultiLaneCrossings))) +
@@ -5110,6 +5111,22 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       trRow.append(chip);
     }
     filtBox.append(trRow);
+    if (plannerCfg.filters.trackSurface != "any") {
+      El scRow = el("div", "bm-tour-presets");
+      scRow.append(el("small", "", t("zone.trackScope") + ":"));
+      for (int n : {0, 1, 2, 3}) {
+        const std::string lbl = n == 0 ? t("zone.trackScopeAll") : (n == 1 ? t("zone.trackScopeFirst") : t("zone.trackScopeFirstN", {{"n", std::to_string(n)}}));
+        El chip = el("button", plannerCfg.filters.trackSurfaceDays == n ? "bm-chip on" : "bm-chip", lbl);
+        chip.type("button");
+        chip.onclick([this, n] {
+          plannerCfg.filters.trackSurfaceDays = n;
+          savePlannerSettings(plannerCfg);
+          fillPlan();
+        });
+        scRow.append(chip);
+      }
+      filtBox.append(scRow);
+    }
   }
   // 3.3.4: Repeat policy – how hard overlapping km between routes are punished (presets + custom formula)
   {

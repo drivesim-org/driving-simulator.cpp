@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Drogi polne",
 "zone.trackAny":"Dowolna nawierzchnia",
 "zone.trackAvoidSoft":"Unikaj miękkich",
-"zone.trackPaved":"Tylko utwardzone"
+"zone.trackPaved":"Tylko utwardzone",
+"zone.trackScope":"Dotyczy",
+"zone.trackScopeAll":"Wszystkie trasy",
+"zone.trackScopeFirst":"Tylko pierwsza trasa",
+"zone.trackScopeFirstN":"Pierwsze {n} tras"
 }

@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Chemins agricoles",
 "zone.trackAny":"Tout revêtement",
 "zone.trackAvoidSoft":"Éviter les meubles",
-"zone.trackPaved":"Revêtus seulement"
+"zone.trackPaved":"Revêtus seulement",
+"zone.trackScope":"S'applique à",
+"zone.trackScopeAll":"Tous les itinéraires",
+"zone.trackScopeFirst":"Premier itinéraire seulement",
+"zone.trackScopeFirstN":"Les {n} premiers itinéraires"
 }

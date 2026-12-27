@@ -558,6 +558,7 @@ Json filtersToJson(const ZoneFilters& f) {
   o.set("includeMotorRestrictedForBike", f.includeMotorRestrictedForBike);
   o.set("mainViaSidewalk", f.mainViaSidewalk);
   o.set("trackSurface", f.trackSurface);
+  o.set("trackSurfaceDays", f.trackSurfaceDays);
   o.set("repeatMode", f.repeatMode);
   o.set("repeatWeight", f.repeatWeight);
   o.set("repeatFreeShare", f.repeatFreeShare);
@@ -586,6 +587,7 @@ ZoneFilters filtersFromJson(const Json& o) {
   f.mainViaSidewalk = jBool(o, "mainViaSidewalk", f.mainViaSidewalk);
   f.trackSurface = jStr(o, "trackSurface", f.trackSurface);
   if (f.trackSurface != "any" && f.trackSurface != "avoidSoft" && f.trackSurface != "pavedOnly") f.trackSurface = "any";
+  f.trackSurfaceDays = std::clamp(static_cast<int>(std::llround(jNum(o, "trackSurfaceDays", 0.0))), 0, 30);
   f.repeatMode = jStr(o, "repeatMode", f.repeatMode);
   if (f.repeatMode != "minimize" && f.repeatMode != "balanced" && f.repeatMode != "tolerant" && f.repeatMode != "custom") f.repeatMode = "minimize";
   f.repeatWeight = std::clamp(jNum(o, "repeatWeight", f.repeatWeight), 0.0, 4.0);
@@ -3773,6 +3775,11 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     const std::vector<std::vector<float>>* tramTracks,
     MultiDayRequest req,
     std::function<void(double share)> progress) {
+  // 3.3.5: a farm-road surface rule limited to the first N routes: the zone itself (what must be covered) keeps every
+  // road, only those first routes are planned with the rule; the saved plan still remembers the rider's setting
+  const ZoneFilters earlyFilters = req.filters;
+  const int earlyRoutes = (earlyFilters.trackSurface != "any") ? std::clamp(earlyFilters.trackSurfaceDays, 0, 30) : 0;
+  if (earlyRoutes > 0) req.filters.trackSurface = "any";
   RouteGraph tramG;
   const bool isTram = req.transport == "tram" && tramTracks && !tramTracks->empty();
   if (isTram) tramG = buildTramRouteGraph(*tramTracks);
@@ -4140,7 +4147,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   plan.start = req.start;
   plan.roundTrip = req.roundTrip;
   plan.zone = req.zone;
-  plan.filters = req.filters;
+  plan.filters = earlyFilters;
   plan.bikeSafety = req.bikeSafety;
   plan.totalZoneM = totalZoneM;
 
@@ -4456,7 +4463,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
                                                               : std::clamp(0.65 * (1.0 - static_cast<double>(d - 1) / std::max(1.0, static_cast<double>(numDays - 1))), 0.0, 0.65))
                                                     : 0.0));
     TourOptions baseOpt = buildTransportTourOptions(
-        g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask,
+        g, isTram ? nullptr : world, (earlyRoutes > 0 && d < earlyRoutes) ? earlyFilters : req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask,
         req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, dayChill, &req.avoidRoads);
     baseOpt.maximizeCoverage = true;
     if (deepenDay && d == 0) {

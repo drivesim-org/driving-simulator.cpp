@@ -4028,5 +4028,9 @@ R"FSLANG({
 "zone.trackSurface":"Feldwege",
 "zone.trackAny":"Beliebiger Belag",
 "zone.trackAvoidSoft":"Weiche meiden",
-"zone.trackPaved":"Nur befestigt"
+"zone.trackPaved":"Nur befestigt",
+"zone.trackScope":"Gilt für",
+"zone.trackScopeAll":"Alle Routen",
+"zone.trackScopeFirst":"Nur erste Route",
+"zone.trackScopeFirstN":"Erste {n} Routen"
 })FSLANG"

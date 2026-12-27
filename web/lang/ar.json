@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"طرق المزارع",
 "zone.trackAny":"أي سطح",
 "zone.trackAvoidSoft":"تجنب اللينة",
-"zone.trackPaved":"المعبّدة فقط"
+"zone.trackPaved":"المعبّدة فقط",
+"zone.trackScope":"ينطبق على",
+"zone.trackScopeAll":"كل المسارات",
+"zone.trackScopeFirst":"المسار الأول فقط",
+"zone.trackScopeFirstN":"أول {n} مسارات"
 }

@@ -2373,6 +2373,25 @@ int main() {
         te->surf = savedSurf;
       }
     }
+    // the surface rule limited to the first route: settings roundtrip, plan keeps the rider's setting, every day is still planned
+    {
+      MultiDayRequest sq = mq;
+      sq.transport = "bicycle";
+      sq.filters = defaultFiltersForTransport("bicycle");
+      sq.filters.includeTracks = true;
+      sq.filters.trackSurface = "pavedOnly";
+      sq.filters.trackSurfaceDays = 1;
+      const std::optional<SavedPlan> sp1 = plat::native::wait(planMultiDayZone(g, world, nullptr, nullptr, sq));
+      check(sp1.has_value() && sp1->days.size() == 3, "3.3.5 surface rule on the first route only still plans every route");
+      check(sp1.has_value() && sp1->filters.trackSurface == "pavedOnly" && sp1->filters.trackSurfaceDays == 1,
+            "3.3.5 the saved plan remembers the surface rule and its scope");
+      PlannerSettings ps2 = loadPlannerSettings();
+      ps2.filters.trackSurface = "avoidSoft";
+      ps2.filters.trackSurfaceDays = 2;
+      savePlannerSettings(ps2);
+      const PlannerSettings back2 = loadPlannerSettings();
+      check(back2.filters.trackSurface == "avoidSoft" && back2.filters.trackSurfaceDays == 2, "3.3.5 surface rule scope roundtrips through the settings");
+    }
     MultiDayRequest lq = mq;
     lq.rideProfile = "mainLast";
     const std::optional<SavedPlan> lp = plat::native::wait(planMultiDayZone(g, world, nullptr, nullptr, lq));

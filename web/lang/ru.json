@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Полевые дороги",
 "zone.trackAny":"Любое покрытие",
 "zone.trackAvoidSoft":"Избегать грунтовых",
-"zone.trackPaved":"Только с твёрдым покрытием"
+"zone.trackPaved":"Только с твёрдым покрытием",
+"zone.trackScope":"Действует для",
+"zone.trackScopeAll":"Все маршруты",
+"zone.trackScopeFirst":"Только первый маршрут",
+"zone.trackScopeFirstN":"Первые {n} маршрута"
 }

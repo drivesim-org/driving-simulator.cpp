@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Landwegen",
 "zone.trackAny":"Elk wegdek",
 "zone.trackAvoidSoft":"Zachte mijden",
-"zone.trackPaved":"Alleen verhard"
+"zone.trackPaved":"Alleen verhard",
+"zone.trackScope":"Geldt voor",
+"zone.trackScopeAll":"Alle routes",
+"zone.trackScopeFirst":"Alleen eerste route",
+"zone.trackScopeFirstN":"Eerste {n} routes"
 }

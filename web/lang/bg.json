@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Селскостопански пътища",
 "zone.trackAny":"Всяка настилка",
 "zone.trackAvoidSoft":"Без меките",
-"zone.trackPaved":"Само асфалтирани"
+"zone.trackPaved":"Само асфалтирани",
+"zone.trackScope":"Важи за",
+"zone.trackScopeAll":"Всички маршрути",
+"zone.trackScopeFirst":"Само първия маршрут",
+"zone.trackScopeFirstN":"Първите {n} маршрута"
 }

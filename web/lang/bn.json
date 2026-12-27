@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"খামারের পথ",
 "zone.trackAny":"যেকোনো পৃষ্ঠ",
 "zone.trackAvoidSoft":"নরম এড়ানো",
-"zone.trackPaved":"শুধু পাকা"
+"zone.trackPaved":"শুধু পাকা",
+"zone.trackScope":"প্রযোজ্য",
+"zone.trackScopeAll":"সব রুটে",
+"zone.trackScopeFirst":"শুধু প্রথম রুটে",
+"zone.trackScopeFirstN":"প্রথম {n}টি রুটে"
 }

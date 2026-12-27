@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"农田道路",
 "zone.trackAny":"任意路面",
 "zone.trackAvoidSoft":"避开松软路面",
-"zone.trackPaved":"仅限铺装路面"
+"zone.trackPaved":"仅限铺装路面",
+"zone.trackScope":"适用范围",
+"zone.trackScopeAll":"所有路线",
+"zone.trackScopeFirst":"仅第一条路线",
+"zone.trackScopeFirstN":"前 {n} 条路线"
 }

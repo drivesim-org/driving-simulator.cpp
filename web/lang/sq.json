@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Rrugë fushe",
 "zone.trackAny":"Çdo sipërfaqe",
 "zone.trackAvoidSoft":"Shmang të buta",
-"zone.trackPaved":"Vetëm të asfaltuara"
+"zone.trackPaved":"Vetëm të asfaltuara",
+"zone.trackScope":"Vlen për",
+"zone.trackScopeAll":"Të gjitha itineraret",
+"zone.trackScopeFirst":"Vetëm itinerari i parë",
+"zone.trackScopeFirstN":"{n} itineraret e para"
 }

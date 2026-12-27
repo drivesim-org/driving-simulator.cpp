@@ -4027,5 +4027,9 @@
 "zone.trackSurface":"Caminhos agrícolas",
 "zone.trackAny":"Qualquer piso",
 "zone.trackAvoidSoft":"Evitar moles",
-"zone.trackPaved":"Só pavimentados"
+"zone.trackPaved":"Só pavimentados",
+"zone.trackScope":"Aplica-se a",
+"zone.trackScopeAll":"Todas as rotas",
+"zone.trackScopeFirst":"Só a primeira rota",
+"zone.trackScopeFirstN":"As primeiras {n} rotas"
 }
