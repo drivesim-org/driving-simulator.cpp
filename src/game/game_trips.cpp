@@ -1383,11 +1383,13 @@ void Game::markKnownDrivenEdges(const RouteGraph& g, std::vector<uint8_t>& known
   }
 
   known.assign(nEdges, 0);
+  // Use a tight 7 m match radius for exact simulator 3D polylines (driven path & past tours) so driving
+  // one carriageway or parallel cycleway never falsely marks an adjacent street 8..14 m away as driven.
   if (path && path->points.size() >= 4) {
-    markEdgesNearLine(g, path->points, 14.0, known, strictOverlap);
+    markEdgesNearLine(g, path->points, 7.0, known, strictOverlap);
   }
   for (const TourRecord& tr : loadTours()) {
-    if (tr.line.size() >= 4) markEdgesNearLine(g, tr.line, 14.0, known, strictOverlap);
+    if (tr.line.size() >= 4) markEdgesNearLine(g, tr.line, 7.0, known, strictOverlap);
   }
   const double qnan = std::numeric_limits<double>::quiet_NaN();
   for (const GpsTrackRecord& rec : loadGpsTracks()) {

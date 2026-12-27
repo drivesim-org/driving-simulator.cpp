@@ -1977,6 +1977,234 @@ int main() {
       check(!loaded331.filters.includeMotorRestrictedForBike,
             "3.3.1 PlannerSettings persists includeMotorRestrictedForBike");
     }
+
+    // 12h: 3.3.3 Complete reachable road coverage under Strict + bikeSafety (issue #16):
+    //      - Covers 100% of reachable uncovered grid streets, 50 km/h TERTIARY links, side-branch behind an
+    //        already-known dead-end trunk, and a 2-hop chained one-way SERVICE parking pocket.
+    //      - Tight 7 m polyline match radius avoids falsely marking parallel streets 10 m away as already driven.
+    {
+      TownOptions covOpt;
+      covOpt.cols = 4;
+      covOpt.rows = 4;
+      covOpt.block = 100.0;
+      covOpt.pavement = 2.0;
+      Town covTown = makeTown(covOpt);
+      RouteGraph covG = routeGraphOf(*covTown.lanes, true);
+
+      const int covBaseWays = covG.n;
+      for (int w = 0; w < covBaseWays; ++w) {
+        const size_t wu = static_cast<size_t>(w);
+        if (covG.len[wu] <= 0.0f) continue;
+        if (std::fabs(covG.z0[wu] - covG.z1[wu]) < 2.0f &&
+            (std::fabs(covG.z0[wu] - 100.0f) < 6.0f || std::fabs(covG.z0[wu] - 200.0f) < 6.0f)) {
+          covG.cls[wu] = static_cast<uint8_t>(TERTIARY);
+          covG.secs[wu] = std::max(1.0f, covG.len[wu] / (50.0f / 3.6f));
+        }
+      }
+
+      std::vector<uint32_t> jEastIn, jEastOut, jWestIn;
+      for (int w = 0; w < covBaseWays; ++w) {
+        const size_t wu = static_cast<size_t>(w);
+        if (covG.len[wu] <= 0.0f) continue;
+        if (std::hypot(covG.x1[wu] - 300.0f, covG.z1[wu] - 0.0f) < 7.0f) jEastIn.push_back(static_cast<uint32_t>(w));
+        if (std::hypot(covG.x0[wu] - 300.0f, covG.z0[wu] - 0.0f) < 7.0f) jEastOut.push_back(static_cast<uint32_t>(w));
+        if (std::hypot(covG.x1[wu] - 0.0f, covG.z1[wu] - 300.0f) < 7.0f) jWestIn.push_back(static_cast<uint32_t>(w));
+      }
+
+      // Append 6 extra edges:
+      // 0: trunkE (300,0)<->(360,0) [RESIDENTIAL, 2-way, pre-marked known]
+      // 1: branchAE (360,0)<->(410,-40) [RESIDENTIAL, 2-way, pre-marked known]
+      // 2: branchBE (360,0)<->(410,40) [RESIDENTIAL, 2-way, UNCOVERED child behind known trunk!]
+      // 3: chainOw1E (0,300)->(-50,300) [SERVICE, 1-way only]
+      // 4: chainOw2E (-50,300)->(-100,300) [SERVICE, 1-way only]
+      // 5: trapped2WayE (-100,300)<->(-100,350) [SERVICE, 2-way pocket trapped behind 2 one-way hops]
+      const int trunkE = covBaseWays >> 1;
+      const int branchAE = trunkE + 1;
+      const int branchBE = trunkE + 2;
+      const int chainOw1E = trunkE + 3;
+      const int chainOw2E = trunkE + 4;
+      const int trapped2WayE = trunkE + 5;
+      const int covNewWays = covBaseWays + 12;
+
+      covG.n = covNewWays;
+      covG.len.resize(static_cast<size_t>(covNewWays), 0.f);
+      covG.secs.resize(static_cast<size_t>(covNewWays), 0.f);
+      covG.kind.resize(static_cast<size_t>(covNewWays), RG_URBAN);
+      covG.cls.resize(static_cast<size_t>(covNewWays), RESIDENTIAL);
+      covG.x0.resize(static_cast<size_t>(covNewWays), 0.f);
+      covG.z0.resize(static_cast<size_t>(covNewWays), 0.f);
+      covG.x1.resize(static_cast<size_t>(covNewWays), 0.f);
+      covG.z1.resize(static_cast<size_t>(covNewWays), 0.f);
+      if (!covG.no.empty()) covG.no.resize(static_cast<size_t>(covNewWays), 0);
+
+      auto setEdge = [&](int eid, float ax, float az, float bx, float bz, uint8_t cls, uint8_t kind, bool twoWay) {
+        const float l = std::hypot(bx - ax, bz - az);
+        const size_t w0 = static_cast<size_t>(eid * 2);
+        const size_t w1 = w0 + 1;
+        covG.len[w0] = l;
+        covG.secs[w0] = l / 5.0f;
+        covG.cls[w0] = cls;
+        covG.kind[w0] = kind;
+        covG.x0[w0] = ax;
+        covG.z0[w0] = az;
+        covG.x1[w0] = bx;
+        covG.z1[w0] = bz;
+        if (twoWay) {
+          covG.len[w1] = l;
+          covG.secs[w1] = l / 5.0f;
+          covG.cls[w1] = cls;
+          covG.kind[w1] = kind;
+          covG.x0[w1] = bx;
+          covG.z0[w1] = bz;
+          covG.x1[w1] = ax;
+          covG.z1[w1] = az;
+        }
+      };
+      setEdge(trunkE, 300.f, 0.f, 360.f, 0.f, RESIDENTIAL, RG_URBAN, true);
+      setEdge(branchAE, 360.f, 0.f, 410.f, -40.f, RESIDENTIAL, RG_URBAN, true);
+      setEdge(branchBE, 360.f, 0.f, 410.f, 40.f, RESIDENTIAL, RG_URBAN, true);
+      setEdge(chainOw1E, 0.f, 300.f, -50.f, 300.f, SERVICE, static_cast<uint8_t>(RG_MINOR | RG_URBAN), false);
+      setEdge(chainOw2E, -50.f, 300.f, -100.f, 300.f, SERVICE, static_cast<uint8_t>(RG_MINOR | RG_URBAN), false);
+      setEdge(trapped2WayE, -100.f, 300.f, -100.f, 350.f, SERVICE, static_cast<uint8_t>(RG_MINOR | RG_URBAN), true);
+
+      std::vector<std::vector<std::tuple<uint32_t, uint8_t, float>>> covAdj(static_cast<size_t>(covNewWays));
+      for (int w = 0; w < covBaseWays; ++w) {
+        for (uint32_t k = covG.first[static_cast<size_t>(w)]; k < covG.first[static_cast<size_t>(w + 1)]; ++k) {
+          covAdj[static_cast<size_t>(w)].emplace_back(covG.to[k], covG.turn[k], covG.across[k]);
+        }
+      }
+      const uint32_t tw0 = static_cast<uint32_t>(trunkE * 2), tw1 = tw0 + 1;
+      const uint32_t baw0 = static_cast<uint32_t>(branchAE * 2), baw1 = baw0 + 1;
+      const uint32_t bbw0 = static_cast<uint32_t>(branchBE * 2), bbw1 = bbw0 + 1;
+      const uint32_t c1w0 = static_cast<uint32_t>(chainOw1E * 2);
+      const uint32_t c2w0 = static_cast<uint32_t>(chainOw2E * 2);
+      const uint32_t trw0 = static_cast<uint32_t>(trapped2WayE * 2);
+      for (uint32_t u : jEastIn) covAdj[u].emplace_back(tw0, TURN_STRAIGHT, 2.0f);
+      for (uint32_t v : jEastOut) covAdj[tw1].emplace_back(v, TURN_STRAIGHT, 2.0f);
+      covAdj[tw0].emplace_back(baw0, TURN_LEFT, 2.0f);
+      covAdj[tw0].emplace_back(bbw0, TURN_RIGHT, 2.0f);
+      covAdj[baw1].emplace_back(bbw0, TURN_STRAIGHT, 2.0f);
+      covAdj[baw1].emplace_back(tw1, TURN_RIGHT, 2.0f);
+      covAdj[bbw1].emplace_back(baw0, TURN_STRAIGHT, 2.0f);
+      covAdj[bbw1].emplace_back(tw1, TURN_LEFT, 2.0f);
+      for (uint32_t u : jWestIn) covAdj[u].emplace_back(c1w0, TURN_STRAIGHT, 2.0f);
+      covAdj[c1w0].emplace_back(c2w0, TURN_STRAIGHT, 2.0f);
+      covAdj[c2w0].emplace_back(trw0, TURN_RIGHT, 2.0f);
+
+      covG.first.assign(static_cast<size_t>(covNewWays) + 1, 0);
+      covG.to.clear();
+      covG.turn.clear();
+      covG.across.clear();
+      for (int w = 0; w < covNewWays; ++w) {
+        covG.first[static_cast<size_t>(w)] = static_cast<uint32_t>(covG.to.size());
+        for (const auto& [tv, tk, ac] : covAdj[static_cast<size_t>(w)]) {
+          covG.to.push_back(tv);
+          covG.turn.push_back(tk);
+          covG.across.push_back(ac);
+        }
+      }
+      covG.first[static_cast<size_t>(covNewWays)] = static_cast<uint32_t>(covG.to.size());
+      rebuildInLists(covG);
+
+      PlanZone covZone;
+      covZone.kind = "box";
+      covZone.name = "Issue16CoverageTown";
+      covZone.minX = -120.0;
+      covZone.maxX = 440.0;
+      covZone.minZ = -60.0;
+      covZone.maxZ = 380.0;
+
+      const ZoneFilters covFilters = defaultFiltersForTransport("ebike");
+      const auto repCov = preparePlannerGraph(covG, nullptr, nullptr, nullptr, covZone, covFilters, "ebike");
+      check(repCov.has_value() && repCov->unlockedOneWayCount == 2,
+            "3.3.3 preparePlannerGraph unlocks 2-hop chained one-way SERVICE entry into trapped parking pocket");
+
+      std::vector<uint8_t> covKnown(static_cast<size_t>(covNewWays >> 1), 0);
+      covKnown[static_cast<size_t>(trunkE)] = 1;
+      covKnown[static_cast<size_t>(branchAE)] = 1;
+
+      MultiDayRequest covReq;
+      covReq.title = "Issue16 Full Coverage";
+      covReq.transport = "ebike";
+      covReq.zone = covZone;
+      covReq.filters = covFilters;
+      covReq.filters.excludeAlreadyDriven = true;
+      covReq.knownEdges = covKnown;
+      covReq.bikeSafety.enabled = true;
+      covReq.start.x = 50.0;
+      covReq.start.z = 0.0;
+      covReq.roundTrip = true;
+      covReq.splitMode = "kmPerDay";
+      covReq.splitByKm = true;
+      covReq.targetKmPerDay = 1.6;
+      covReq.strategy = "strict";
+      covReq.budgetPerDayMs = 180.0;
+
+      const std::optional<SavedPlan> covPlan = plat::native::wait(planMultiDayZone(covG, nullptr, nullptr, nullptr, covReq));
+      check(covPlan.has_value() && !covPlan->days.empty(),
+            "3.3.3 Strict + bikeSafety multi-day planner succeeds on town with TERTIARY roads, partial dead-end tree & chained one-way pocket");
+      if (covPlan) {
+        const size_t totalOrigE = static_cast<size_t>(covNewWays >> 1);
+        std::vector<uint8_t> hitE(totalOrigE, 0);
+        const RouteGraph& valG = repCov ? repCov->aug.graph : covG;
+        bool allTransitionsValid = true;
+        for (const DayPlan& dp : covPlan->days) {
+          for (size_t i = 0; i < dp.ways.size(); ++i) {
+            const int w = dp.ways[i];
+            if (w >= 0 && static_cast<size_t>(w >> 1) < totalOrigE) hitE[static_cast<size_t>(w >> 1)] = 1;
+            if (i > 0) {
+              const size_t u = static_cast<size_t>(dp.ways[i - 1]);
+              const size_t v = static_cast<size_t>(w);
+              bool okStep = (v == (u ^ 1));
+              if (!okStep && u < static_cast<size_t>(valG.n)) {
+                for (uint32_t k = valG.first[u]; k < valG.first[u + 1]; ++k) {
+                  if (valG.to[k] == v) {
+                    okStep = true;
+                    break;
+                  }
+                }
+              }
+              if (!okStep) allTransitionsValid = false;
+            }
+          }
+        }
+        int missedUncovered = 0;
+        for (size_t e = 0; e < totalOrigE; ++e) {
+          if (covKnown[e]) continue;
+          if (!hitE[e]) missedUncovered++;
+        }
+        check(allTransitionsValid,
+              "3.3.3 every way transition across spliced and mop-up multi-day routes is strictly turn-valid");
+        check(hitE[static_cast<size_t>(branchBE)] == 1,
+              "3.3.3 planner enters already-known dead-end trunk to cover uncovered side-branch");
+        check(hitE[static_cast<size_t>(chainOw1E)] == 1 && hitE[static_cast<size_t>(chainOw2E)] == 1 &&
+                  hitE[static_cast<size_t>(trapped2WayE)] == 1,
+              "3.3.3 planner covers 2-hop chained one-way SERVICE entry and trapped 2-way parking pocket");
+        check(missedUncovered == 0,
+              "3.3.3 Strict + bikeSafety City 50 km covers 100% of reachable uncovered streets (missed=" +
+                  std::to_string(missedUncovered) + ")");
+      }
+
+      // Parallel carriageway / cycleway 10 m apart must NOT cross-contaminate known mask at 7 m polyline radius
+      RouteGraph parG;
+      parG.n = 4;
+      parG.len = {120.f, 120.f, 120.f, 120.f};
+      parG.secs = {12.f, 12.f, 12.f, 12.f};
+      parG.kind = {RG_URBAN, RG_URBAN, RG_URBAN, RG_URBAN};
+      parG.cls = {TERTIARY, TERTIARY, TERTIARY, TERTIARY};
+      parG.x0 = {0.f, 120.f, 0.f, 120.f};
+      parG.z0 = {0.f, 0.f, 10.f, 10.f};
+      parG.x1 = {120.f, 0.f, 120.f, 0.f};
+      parG.z1 = {0.f, 0.f, 10.f, 10.f};
+      std::vector<uint8_t> parOld(2, 0), parTight(2, 0);
+      const std::vector<double> drivenLane = {0.0, 0.0, 120.0, 0.0};
+      markEdgesNearLine(parG, drivenLane, 14.0, parOld, true);
+      markEdgesNearLine(parG, drivenLane, 7.0, parTight, true);
+      check(parOld[0] == 1 && parOld[1] == 1,
+            "legacy 14 m match radius falsely marks parallel carriageway 10 m away as already driven");
+      check(parTight[0] == 1 && parTight[1] == 0,
+            "3.3.3 tight 7 m match radius marks only the driven road and leaves parallel street 10 m away uncovered");
+    }
   }
 
   if (failures) {

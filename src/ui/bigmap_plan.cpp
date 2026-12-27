@@ -3139,12 +3139,12 @@ Task<void> BigMap::runCity50kmAutoPlan() {
 
   const std::shared_ptr<bool> guard = alive;
 
-  // Configure 50 km unique round-trip loops all departing from & returning to the same start point!
+  // Configure 50 km unique round-trip loops all departing from & returning to the same start point
+  // while respecting the user's `excludeAlreadyDriven` filter preference (default ON).
   plannerCfg.splitMode = "kmPerDay";
   plannerCfg.splitByKm = true;
   plannerCfg.targetKmPerDay = 50.0;
   plannerCfg.roundTrip = true;
-  plannerCfg.filters.excludeAlreadyDriven = true;
   savePlannerSettings(plannerCfg);
 
   if (!zoneStartSpot) {

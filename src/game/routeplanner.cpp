@@ -2,8 +2,10 @@
 #include "game/routeplanner.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <limits>
 #include <queue>
@@ -2154,6 +2156,27 @@ std::vector<double> computeHomeDistances(
   return home;
 }
 
+/** Check whether a peeled dead-end subtree rooted at `rootW` contains any uncovered in-zone edge. */
+bool deadEndSubtreeHasFresh(
+    const RouteGraph& g,
+    const DeadEndGraphInfo& de,
+    const std::vector<uint8_t>& inZone,
+    const std::vector<uint8_t>& fresh,
+    size_t rootW,
+    int maxDepth = 5) {
+  if (rootW >= de.numWays || !de.ok[rootW] || !de.peeledWay[rootW]) return false;
+  const size_t re = rootW >> 1;
+  if (re < fresh.size() && fresh[re] && (inZone.empty() || (re < inZone.size() && inZone[re]))) return true;
+  if (maxDepth <= 0) return false;
+  for (uint32_t k = g.first[rootW]; k < g.first[rootW + 1]; ++k) {
+    if (g.turn[k] == TURN_UTURN) continue;
+    const size_t cv = g.to[k];
+    if (cv >= de.numWays || (cv >> 1) == re || !de.ok[cv] || !de.ok[cv ^ 1] || !de.peeledWay[cv]) continue;
+    if (deadEndSubtreeHasFresh(g, de, inZone, fresh, cv, maxDepth - 1)) return true;
+  }
+  return false;
+}
+
 bool sweepDeadEndTreeFast(
     const RouteGraph& g,
     const DeadEndGraphInfo& de,
@@ -2163,9 +2186,11 @@ bool sweepDeadEndTreeFast(
     std::vector<uint8_t>& fresh,
     double availM,
     std::vector<int>& outSeq,
-    double& outLen) {
+    double& outLen,
+    std::vector<size_t>* outNewlyCovered = nullptr) {
   outSeq.clear();
   outLen = 0.0;
+  if (outNewlyCovered) outNewlyCovered->clear();
   if (availM < 8.0 || entryW >= de.numWays || !de.ok[entryW] || !de.ok[entryW ^ 1]) return false;
   if (!de.peeledWay[entryW] || de.turnAcross(g, curW, entryW, false) < 0.0) return false;
   std::vector<size_t> visitedEdges;
@@ -2194,13 +2219,16 @@ bool sweepDeadEndTreeFast(
       const size_t cv = g.to[k];
       if (cv >= de.numWays || !de.ok[cv] || !de.ok[cv ^ 1]) continue;
       const size_t ce = cv >> 1;
-      if (ce == e || !fresh[ce] || !de.peeledWay[cv]) continue;
-      if (!inZone.empty() && !inZone[ce]) continue;
+      if (ce == e || !de.peeledWay[cv]) continue;
+      const bool childFresh = fresh[ce] && (inZone.empty() || inZone[ce]);
+      if (!childFresh && !deadEndSubtreeHasFresh(g, de, inZone, fresh, cv, 4)) continue;
       children.push_back(cv);
     }
     size_t prevW = w;
     for (size_t cv : children) {
-      if (!fresh[cv >> 1]) continue;
+      const size_t ce = cv >> 1;
+      const bool childFresh = fresh[ce] && (inZone.empty() || inZone[ce]);
+      if (!childFresh && !deadEndSubtreeHasFresh(g, de, inZone, fresh, cv, 4)) continue;
       if (de.turnAcross(g, prevW, cv, false) < 0.0) continue;
       const size_t snapSeq = outSeq.size();
       const double snapLen = outLen;
@@ -2227,6 +2255,7 @@ bool sweepDeadEndTreeFast(
     outLen = 0.0;
     return false;
   }
+  if (outNewlyCovered) *outNewlyCovered = std::move(visitedEdges);
   return true;
 }
 
@@ -2282,8 +2311,10 @@ std::optional<std::vector<int>> shortestWayPathBounded(
 }
 
 /**
- * 3.2.0: Deterministic RouteGraph-native mop-up route builder that picks up any remaining reachable
+ * 3.2.0 / 3.3.3: Deterministic RouteGraph-native mop-up route builder that picks up any remaining reachable
  * edges or dead-end trees inside a zone within `budgetM` (guaranteeing near-100% map coverage).
+ * Uses stamped dense buffers and optional zone bbox pruning so Dijkstra never exhausts its expansion cap
+ * in neighboring cities on large regional graphs.
  */
 std::vector<int> buildMopUpWays(
     const RouteGraph& g,
@@ -2295,34 +2326,50 @@ std::vector<int> buildMopUpWays(
     size_t goalW,
     double budgetM,
     bool allowDeadEnds,
-    std::vector<uint8_t> fresh) {
+    std::vector<uint8_t> fresh,
+    double bboxMinX = -1e18,
+    double bboxMaxX = 1e18,
+    double bboxMinZ = -1e18,
+    double bboxMaxZ = 1e18) {
   std::vector<int> ways;
   double used = 0.0;
   size_t cur = startW;
   std::vector<int> deSeq;
 
+  const bool hasBbox = (bboxMinX > -1e17 && bboxMaxX < 1e17 && bboxMinZ > -1e17 && bboxMaxZ < 1e17);
+  std::vector<double> bDist(de.numWays, 0.0);
+  std::vector<double> bGeom(de.numWays, 0.0);
+  std::vector<uint32_t> bPrev(de.numWays, 0);
+  std::vector<uint32_t> bStamp(de.numWays, 0);
+  uint32_t bRound = 0;
+
   auto sweepAttached = [&](bool preferClusterOnly) {
     if (!allowDeadEnds) return;
+    std::vector<size_t> newlyCov;
     for (int iter = 0; iter < 32; ++iter) {
-      const double avail = budgetM - used - home[cur] - 8.0;
-      if (avail < 10.0) break;
       size_t cand = std::numeric_limits<size_t>::max();
+      double candAvail = 0.0;
       for (uint32_t k = g.first[cur]; k < g.first[cur + 1]; ++k) {
         if (g.turn[k] == TURN_UTURN) continue;
         const size_t v = g.to[k];
         if (v >= de.numWays || !de.ok[v] || !de.ok[v ^ 1]) continue;
         const size_t ve = v >> 1;
-        if (!fresh[ve] || !de.peeledWay[v] || !inZone[ve]) continue;
-        if (preferClusterOnly && !preferredCluster.empty() && !preferredCluster[ve]) continue;
+        if (!de.peeledWay[v]) continue;
+        const bool directFresh = fresh[ve] && inZone[ve];
+        if (!directFresh && !deadEndSubtreeHasFresh(g, de, inZone, fresh, v, 4)) continue;
+        if (preferClusterOnly && !preferredCluster.empty() && directFresh && !preferredCluster[ve]) continue;
         if (!std::isfinite(home[v ^ 1])) continue;
+        const double av = budgetM - used - home[v ^ 1] - 2.0;
+        if (av < 10.0) continue;
         cand = v;
+        candAvail = av;
         break;
       }
       if (cand == std::numeric_limits<size_t>::max()) break;
       double addLen = 0.0;
-      if (!sweepDeadEndTreeFast(g, de, inZone, cur, cand, fresh, avail, deSeq, addLen)) break;
+      if (!sweepDeadEndTreeFast(g, de, inZone, cur, cand, fresh, candAvail, deSeq, addLen, &newlyCov)) break;
       if (used + addLen + home[static_cast<size_t>(deSeq.back())] > budgetM) {
-        for (int sw : deSeq) fresh[static_cast<size_t>(sw) >> 1] = 1;
+        for (size_t e : newlyCov) fresh[e] = 1;
         break;
       }
       for (int sw : deSeq) {
@@ -2334,47 +2381,55 @@ std::vector<int> buildMopUpWays(
     }
   };
 
-  auto bridgeToFresh = [&](double leftM, bool clusterOnly) -> std::optional<std::vector<int>> {
-    std::unordered_map<size_t, double> dist;
-    std::unordered_map<size_t, double> geomD;
-    std::unordered_map<size_t, size_t> prev;
+  auto bridgeToFresh = [&](double leftM, bool clusterOnly, bool allowTransitUturn) -> std::optional<std::vector<int>> {
+    if (++bRound == 0) {
+      std::fill(bStamp.begin(), bStamp.end(), 0);
+      bRound = 1;
+    }
     using QItem = std::pair<double, size_t>;
     std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
-    dist[cur] = 0.0;
-    geomD[cur] = 0.0;
+    bStamp[cur] = bRound;
+    bDist[cur] = 0.0;
+    bGeom[cur] = 0.0;
+    bPrev[cur] = static_cast<uint32_t>(cur);
     pq.push({0.0, cur});
     size_t bestW = std::numeric_limits<size_t>::max();
     int expanded = 0;
-    constexpr int MAX_EXPAND = 96000;
+    constexpr int MAX_EXPAND = 240000;
     while (!pq.empty() && expanded < MAX_EXPAND) {
       const auto [d, u] = pq.top();
       pq.pop();
-      auto itU = dist.find(u);
-      if (itU == dist.end() || d > itU->second) continue;
+      if (bStamp[u] != bRound || d > bDist[u]) continue;
       const size_t ue = u >> 1;
       if (u != cur && fresh[ue] && inZone[ue] && (!clusterOnly || preferredCluster.empty() || preferredCluster[ue])) {
         bestW = u;
         break;
       }
       expanded++;
-      const double ug = geomD[u];
+      const double ug = bGeom[u];
       auto relax = [&](size_t v, double ac, bool isUturn) {
         if (v >= de.numWays || !de.ok[v]) return;
+        const size_t ve = v >> 1;
+        if (hasBbox && v != goalW && !inZone[ve]) {
+          const double vx = static_cast<double>(g.x1[v]);
+          const double vz = static_cast<double>(g.z1[v]);
+          if (vx < bboxMinX || vx > bboxMaxX || vz < bboxMinZ || vz > bboxMaxZ) return;
+        }
         const double gstep = ac + static_cast<double>(g.len[v]);
         const double ng = ug + gstep;
         if (ng + home[v] > leftM) return;
-        const double step = gstep * (fresh[v >> 1] ? 0.85 : 1.0) + (isUturn ? 15.0 : 0.0);
+        const double step = gstep * (fresh[ve] ? 0.85 : 1.0) + (isUturn ? 15.0 : 0.0);
         const double nd = d + step;
-        auto itV = dist.find(v);
-        if (itV == dist.end() || nd < itV->second) {
-          dist[v] = nd;
-          geomD[v] = ng;
-          prev[v] = u;
+        if (bStamp[v] != bRound || nd < bDist[v]) {
+          bStamp[v] = bRound;
+          bDist[v] = nd;
+          bGeom[v] = ng;
+          bPrev[v] = static_cast<uint32_t>(u);
           pq.push({nd, v});
         }
       };
       const bool blockDeadEndUturn =
-          allowDeadEnds && u < de.peeledWay.size() && de.peeledWay[u] != 0 &&
+          allowDeadEnds && !allowTransitUturn && u < de.peeledWay.size() && de.peeledWay[u] != 0 &&
           (cur >= de.peeledWay.size() || de.peeledWay[cur] == 0);
       for (uint32_t k = g.first[u]; k < g.first[u + 1]; ++k) {
         const bool isU = (g.turn[k] == TURN_UTURN);
@@ -2385,7 +2440,7 @@ std::vector<int> buildMopUpWays(
     }
     if (bestW == std::numeric_limits<size_t>::max()) return std::nullopt;
     std::vector<int> p;
-    for (size_t c = bestW; c != cur; c = prev[c]) p.push_back(static_cast<int>(c));
+    for (size_t c = bestW; c != cur; c = static_cast<size_t>(bPrev[c])) p.push_back(static_cast<int>(c));
     std::reverse(p.begin(), p.end());
     return p;
   };
@@ -2431,10 +2486,13 @@ std::vector<int> buildMopUpWays(
     }
 
     // 2) Shortest physical-budget bridge to nearest fresh edge in active cluster, then anywhere in zone
-    std::optional<std::vector<int>> br = bridgeToFresh(left, true);
+    std::optional<std::vector<int>> br = bridgeToFresh(left, true, false);
     if (!br) {
       sweepAttached(false);
-      br = bridgeToFresh(budgetM - used, false);
+      br = bridgeToFresh(budgetM - used, false, false);
+    }
+    if (!br && allowDeadEnds) {
+      br = bridgeToFresh(budgetM - used, false, true);
     }
     if (!br || br->empty()) break;
     for (int sw : *br) {
@@ -2446,6 +2504,8 @@ std::vector<int> buildMopUpWays(
       cur = sv;
     }
   }
+
+  if (ways.empty()) return {};
 
   // Return cleanly to goalW using monotonic home descent (sweeping attached dead-ends if room allows).
   const std::vector<uint8_t> goalInDe = allowDeadEnds ? markGoalDeadEndAncestors(g, de, goalW) : std::vector<uint8_t>{};
@@ -2489,6 +2549,14 @@ std::vector<int> buildMopUpWays(
     cur = bestV;
     if (cur != goalW) sweepAttached(false);
   }
+  // Fallback bounded shortest path to guarantee clean loop closure at goalW even across asymmetric junctions.
+  if (!ways.empty() && cur != goalW) {
+    if (auto tail = shortestWayPathBounded(g, de, cur, goalW, allowDeadEnds, false, std::max(6000.0, (budgetM - used) + 4000.0))) {
+      for (int sw : *tail) ways.push_back(sw);
+      cur = goalW;
+    }
+  }
+  if (ways.empty() || static_cast<size_t>(ways.back()) != goalW) return {};
   return ways;
 }
 
@@ -2578,6 +2646,325 @@ DayPlan buildDayPlanMetrics(
     day.estSeconds += hillSec;
   }
   return day;
+}
+
+/**
+ * 3.3.3: Inline Gap & Spur Splicing Pass — weaves adjacent missed street connectors, parallel links,
+ * and branching dead-ends directly into existing multi-day routes at shared junctions (strictly
+ * turn-valid, zero extra round-trip stems!) before any tail mop-up routes are created.
+ */
+void spliceMissedZoneEdgesIntoDays(
+    const RouteGraph& g,
+    const DeadEndGraphInfo& de,
+    const World* world,
+    const NetData* net,
+    const OsmAugmentedGraph* extraPaths,
+    const FarGround* farGround,
+    const std::vector<uint8_t>& inZone,
+    const std::vector<size_t>& zoneEdges,
+    size_t origNumEdges,
+    const std::vector<uint8_t>& initialKnown,
+    std::vector<uint8_t>& cumulativeKnown,
+    std::vector<DayPlan>& days,
+    const std::vector<int>& dayStartWays,
+    int fallbackStartW,
+    bool roundTrip,
+    double fixedDayBudgetM,
+    const TransportMode& transport,
+    const BikeSafetyConfig& bikeSafety,
+    double ebikeSpeedKmh,
+    double customSpeedKmh,
+    double ebikeBatteryWh,
+    bool allowDeadEnds) {
+  if (days.empty()) return;
+  const size_t numWays = de.numWays;
+  const size_t numEdges = de.numEdges;
+
+  std::vector<uint8_t> fresh(numEdges, 0);
+  size_t remCount = 0;
+  for (size_t e : zoneEdges) {
+    if (e < numEdges && !cumulativeKnown[e]) {
+      fresh[e] = 1;
+      remCount++;
+    }
+  }
+  if (remCount == 0) return;
+
+  auto resolveStartW = [&](size_t di, const DayPlan& dp) -> size_t {
+    if (di < dayStartWays.size() && dayStartWays[di] >= 0 && static_cast<size_t>(dayStartWays[di]) < numWays) {
+      return static_cast<size_t>(dayStartWays[di]);
+    }
+    size_t sW = static_cast<size_t>(std::max(0, fallbackStartW));
+    if (roundTrip && !dp.ways.empty() && dp.ways.front() >= 0 && dp.ways.back() >= 0 &&
+        static_cast<size_t>(dp.ways.front()) < numWays && static_cast<size_t>(dp.ways.back()) < numWays) {
+      const size_t firstW = static_cast<size_t>(dp.ways.front());
+      const size_t gW = static_cast<size_t>(dp.ways.back());
+      if (de.turnAcross(g, gW, firstW, allowDeadEnds) >= 0.0) sW = gW;
+      else if ((gW ^ 1) < numWays && de.turnAcross(g, gW ^ 1, firstW, allowDeadEnds) >= 0.0) sW = gW ^ 1;
+    }
+    return sW;
+  };
+
+  std::vector<uint8_t> priorKnown = initialKnown;
+  if (priorKnown.size() < numEdges) priorKnown.resize(numEdges, 0);
+  std::vector<uint8_t> newlySplicedByEarlier(numEdges, 0);
+  bool anyEarlierModified = false;
+
+  std::vector<int> spurSeq;
+  std::vector<size_t> newlyCov;
+  for (size_t di = 0; di < days.size() && (remCount > 0 || anyEarlierModified); ++di) {
+    DayPlan& dp = days[di];
+    if (dp.ways.empty()) continue;
+    const size_t dayStartW = resolveStartW(di, dp);
+
+    // Allow modest local slack (+6% of budget or up to +450 m / +8% floor) so adjacent 30..250 m missed connectors
+    // weave cleanly into the route passing right past them instead of spawning a whole new 50 km loop!
+    const double capM = fixedDayBudgetM > 100.0
+                            ? std::max(dp.metres + std::min(450.0, fixedDayBudgetM * 0.08), fixedDayBudgetM * 1.06)
+                            : (dp.metres + std::max(600.0, dp.metres * 0.12));
+    double slack = std::max(0.0, capM - dp.metres);
+    bool modified = false;
+
+    if (remCount > 0 && slack >= 12.0) {
+      std::vector<int> aug;
+      aug.reserve(dp.ways.size() + 64);
+      size_t prevW = dayStartW;
+
+      for (size_t idx = 0; idx < dp.ways.size(); ++idx) {
+        const int rawNext = dp.ways[idx];
+        if (rawNext < 0 || static_cast<size_t>(rawNext) >= numWays) continue;
+        const size_t target = static_cast<size_t>(rawNext);
+        const double directAc = de.turnAcross(g, prevW, target, allowDeadEnds);
+
+        if (remCount > 0 && slack >= 12.0 && directAc >= 0.0) {
+          // 1) Splice any attached uncovered dead-end trees / side-branches at `prevW -> target`
+          if (allowDeadEnds) {
+            for (int spurGuard = 0; spurGuard < 8 && remCount > 0 && slack >= 12.0; ++spurGuard) {
+              bool didSpur = false;
+              for (uint32_t k = g.first[prevW]; k < g.first[prevW + 1]; ++k) {
+                if (g.turn[k] == TURN_UTURN) continue;
+                const size_t v = g.to[k];
+                if (v == target || v >= numWays || !de.ok[v] || !de.ok[v ^ 1] || !de.peeledWay[v]) continue;
+                const size_t ve = v >> 1;
+                const bool hasFr = (fresh[ve] && inZone[ve]) || deadEndSubtreeHasFresh(g, de, inZone, fresh, v, 4);
+                if (!hasFr) continue;
+                const double outAc = de.turnAcross(g, v ^ 1, target, false);
+                if (outAc < 0.0) continue;
+                const double curDirAc = de.turnAcross(g, prevW, target, allowDeadEnds);
+                const double availTree = slack + std::max(0.0, curDirAc) - outAc;
+                if (availTree < 8.0) continue;
+                double treeLen = 0.0;
+                if (sweepDeadEndTreeFast(g, de, inZone, prevW, v, fresh, availTree, spurSeq, treeLen, &newlyCov) && !spurSeq.empty()) {
+                  const double delta = treeLen + outAc - std::max(0.0, curDirAc);
+                  if (delta <= slack + 1e-3) {
+                    for (int sw : spurSeq) {
+                      aug.push_back(sw);
+                      const size_t se = static_cast<size_t>(sw) >> 1;
+                      if (se < numEdges && !priorKnown[se]) newlySplicedByEarlier[se] = 1;
+                      if (se < origNumEdges && inZone[se] && !cumulativeKnown[se]) {
+                        cumulativeKnown[se] = 1;
+                        if (remCount > 0) remCount--;
+                      }
+                    }
+                    prevW = static_cast<size_t>(spurSeq.back());
+                    slack = std::max(0.0, slack - std::max(0.0, delta));
+                    modified = true;
+                    didSpur = true;
+                    break;
+                  } else {
+                    for (size_t se : newlyCov) fresh[se] = 1;
+                  }
+                }
+              }
+              if (!didSpur) break;
+            }
+          }
+
+          // 2) Splice adjacent uncovered non-dead-end connectors / street links (`prevW -> v -> ... -> target`)
+          if (remCount > 0 && slack >= 15.0) {
+            const double curDirAc = de.turnAcross(g, prevW, target, allowDeadEnds);
+            if (curDirAc >= 0.0) {
+              for (uint32_t k = g.first[prevW]; k < g.first[prevW + 1] && remCount > 0 && slack >= 15.0; ++k) {
+                if (g.turn[k] == TURN_UTURN) continue;
+                const size_t v0 = g.to[k];
+                if (v0 == target || v0 >= numWays || !de.ok[v0]) continue;
+                const size_t ve0 = v0 >> 1;
+                if (!fresh[ve0] || !inZone[ve0] || (allowDeadEnds && de.peeledWay[v0])) continue;
+                const double firstCost = static_cast<double>(g.across[k]) + static_cast<double>(g.len[v0]);
+                const double maxDetourM = std::min(slack + curDirAc, 1600.0);
+                if (firstCost > maxDetourM) continue;
+
+                // Greedily collect up to 10 consecutive fresh in-zone edges, tracking best direct rejoin to `target`.
+                std::vector<int> chain;
+                std::vector<size_t> chainEdges;
+                chain.reserve(16);
+                chainEdges.reserve(16);
+                std::unordered_set<size_t> localE;
+                chain.push_back(static_cast<int>(v0));
+                chainEdges.push_back(ve0);
+                localE.insert(ve0);
+                fresh[ve0] = 0;
+                double chainLen = firstCost;
+                size_t curW = v0;
+
+                size_t bestDirectSize = 0;
+                double bestDirectDelta = std::numeric_limits<double>::infinity();
+                if (const double exAc = de.turnAcross(g, curW, target, allowDeadEnds); exAc >= 0.0) {
+                  const double dlt = chainLen + exAc - curDirAc;
+                  if (dlt <= slack + 1e-3) {
+                    bestDirectSize = chain.size();
+                    bestDirectDelta = dlt;
+                  }
+                }
+
+                for (int step = 0; step < 10; ++step) {
+                  size_t nxt = std::numeric_limits<size_t>::max();
+                  double nxtCost = 0.0;
+                  for (uint32_t k2 = g.first[curW]; k2 < g.first[curW + 1]; ++k2) {
+                    if (g.turn[k2] == TURN_UTURN) continue;
+                    const size_t v2 = g.to[k2];
+                    if (v2 == target || v2 >= numWays || !de.ok[v2]) continue;
+                    const size_t ve2 = v2 >> 1;
+                    if (!fresh[ve2] || !inZone[ve2] || localE.count(ve2) || (allowDeadEnds && de.peeledWay[v2])) continue;
+                    const double c2 = static_cast<double>(g.across[k2]) + static_cast<double>(g.len[v2]);
+                    if (chainLen + c2 > maxDetourM) continue;
+                    nxt = v2;
+                    nxtCost = c2;
+                    break;
+                  }
+                  if (nxt == std::numeric_limits<size_t>::max()) break;
+                  chain.push_back(static_cast<int>(nxt));
+                  chainEdges.push_back(nxt >> 1);
+                  localE.insert(nxt >> 1);
+                  fresh[nxt >> 1] = 0;
+                  chainLen += nxtCost;
+                  curW = nxt;
+                  if (const double exAc = de.turnAcross(g, curW, target, allowDeadEnds); exAc >= 0.0) {
+                    const double dlt = chainLen + exAc - curDirAc;
+                    if (dlt <= slack + 1e-3) {
+                      bestDirectSize = chain.size();
+                      bestDirectDelta = dlt;
+                    }
+                  }
+                }
+
+                std::vector<int> finalDetour;
+                double finalDelta = std::numeric_limits<double>::infinity();
+                if (bestDirectSize == chain.size() && bestDirectSize > 0) {
+                  finalDetour = chain;
+                  finalDelta = bestDirectDelta;
+                } else {
+                  const double retBudget = std::min(slack + curDirAc - chainLen, 1000.0);
+                  if (retBudget > 5.0) {
+                    if (auto retPath = shortestWayPathBounded(g, de, curW, target, allowDeadEnds, false, retBudget)) {
+                      if (!retPath->empty() && static_cast<size_t>(retPath->back()) == target) {
+                        retPath->pop_back();
+                        std::vector<int> cand = chain;
+                        cand.insert(cand.end(), retPath->begin(), retPath->end());
+                        // Strictly validate every transition `prevW -> cand[0] -> ... -> cand.back() -> target`
+                        double totLen = 0.0;
+                        size_t pw = prevW;
+                        bool valid = !cand.empty();
+                        for (int cw : cand) {
+                          const size_t cwu = static_cast<size_t>(cw);
+                          const double ac = de.turnAcross(g, pw, cwu, allowDeadEnds);
+                          if (ac < 0.0) {
+                            valid = false;
+                            break;
+                          }
+                          totLen += ac + static_cast<double>(g.len[cwu]);
+                          pw = cwu;
+                        }
+                        const double endAc = valid ? de.turnAcross(g, pw, target, allowDeadEnds) : -1.0;
+                        if (valid && endAc >= 0.0 && (totLen + endAc - curDirAc) <= slack + 1e-3) {
+                          finalDetour = std::move(cand);
+                          finalDelta = totLen + endAc - curDirAc;
+                        }
+                      }
+                    }
+                  }
+                  if (finalDetour.empty() && bestDirectSize > 0) {
+                    finalDetour.assign(chain.begin(), chain.begin() + static_cast<std::ptrdiff_t>(bestDirectSize));
+                    finalDelta = bestDirectDelta;
+                  }
+                }
+
+                if (!finalDetour.empty()) {
+                  // Restore any chain edges beyond `finalDetour` (if truncated back to `bestDirectSize`)
+                  std::unordered_set<size_t> keptE;
+                  for (int dw : finalDetour) keptE.insert(static_cast<size_t>(dw) >> 1);
+                  for (size_t ce : chainEdges) {
+                    if (!keptE.count(ce) && inZone[ce] && !cumulativeKnown[ce]) fresh[ce] = 1;
+                  }
+                  for (int dw : finalDetour) {
+                    aug.push_back(dw);
+                    const size_t deIdx = static_cast<size_t>(dw) >> 1;
+                    if (deIdx < numEdges) {
+                      fresh[deIdx] = 0;
+                      if (!priorKnown[deIdx]) newlySplicedByEarlier[deIdx] = 1;
+                    }
+                    if (deIdx < origNumEdges && inZone[deIdx] && !cumulativeKnown[deIdx]) {
+                      cumulativeKnown[deIdx] = 1;
+                      if (remCount > 0) remCount--;
+                    }
+                  }
+                  prevW = static_cast<size_t>(finalDetour.back());
+                  slack = std::max(0.0, slack - std::max(0.0, finalDelta));
+                  modified = true;
+                  break;
+                } else {
+                  for (size_t ce : chainEdges) {
+                    if (inZone[ce] && !cumulativeKnown[ce]) fresh[ce] = 1;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        aug.push_back(rawNext);
+        prevW = target;
+      }
+
+      if (modified) {
+        anyEarlierModified = true;
+        std::vector<uint8_t> dayKnown = priorKnown;
+        DayPlan rebuilt = buildDayPlanMetrics(
+            g, de, world, net, extraPaths, farGround, transport, bikeSafety,
+            ebikeSpeedKmh, customSpeedKmh, ebikeBatteryWh, allowDeadEnds,
+            static_cast<int>(dayStartW), std::move(aug), dayKnown,
+            dp.dayIndex, dp.scheduledDate);
+        rebuilt.title = dp.title;
+        dp = std::move(rebuilt);
+      }
+    }
+
+    if (!modified && anyEarlierModified) {
+      bool overlapsNew = false;
+      for (int w : dp.ways) {
+        const size_t e = static_cast<size_t>(w) >> 1;
+        if (e < numEdges && newlySplicedByEarlier[e]) {
+          overlapsNew = true;
+          break;
+        }
+      }
+      if (overlapsNew) {
+        std::vector<uint8_t> dayKnown = priorKnown;
+        DayPlan rebuilt = buildDayPlanMetrics(
+            g, de, world, net, extraPaths, farGround, transport, bikeSafety,
+            ebikeSpeedKmh, customSpeedKmh, ebikeBatteryWh, allowDeadEnds,
+            static_cast<int>(dayStartW), dp.ways, dayKnown,
+            dp.dayIndex, dp.scheduledDate);
+        rebuilt.title = dp.title;
+        dp = std::move(rebuilt);
+      }
+    }
+
+    for (int w : dp.ways) {
+      const size_t e = static_cast<size_t>(w) >> 1;
+      if (e < priorKnown.size()) priorKnown[e] = 1;
+    }
+  }
 }
 
 std::vector<double> computeForwardDistances(
@@ -2841,53 +3228,54 @@ std::optional<RepairedPlannerGraph> preparePlannerGraph(
       }
     }
     if (hubW != std::numeric_limits<size_t>::max()) {
-      std::vector<uint8_t> fwd(baseWays, 0), bwd(baseWays, 0);
-      std::vector<size_t> q;
-      q.reserve(localEligWays.size());
-      fwd[hubW] = 1;
-      q.push_back(hubW);
-      for (size_t qi = 0; qi < q.size(); ++qi) {
-        const size_t u = q[qi];
-        for (uint32_t k = g.first[u]; k < g.first[u + 1]; ++k) {
-          const size_t v = g.to[k];
-          if (v < baseWays && eligW[v] && !fwd[v]) {
-            fwd[v] = 1;
-            q.push_back(v);
+      for (int passA = 0; passA < 2; ++passA) {
+        std::vector<uint8_t> fwd(baseWays, 0), bwd(baseWays, 0);
+        std::vector<size_t> q;
+        q.reserve(localEligWays.size());
+        fwd[hubW] = 1;
+        q.push_back(hubW);
+        for (size_t qi = 0; qi < q.size(); ++qi) {
+          const size_t u = q[qi];
+          for (uint32_t k = g.first[u]; k < g.first[u + 1]; ++k) {
+            const size_t v = g.to[k];
+            if (v < baseWays && eligW[v] && !fwd[v]) {
+              fwd[v] = 1;
+              q.push_back(v);
+            }
           }
         }
-      }
-      q.clear();
-      bwd[hubW] = 1;
-      q.push_back(hubW);
-      for (size_t qi = 0; qi < q.size(); ++qi) {
-        const size_t w = q[qi];
-        for (uint32_t p = g.firstIn[w]; p < g.firstIn[w + 1]; ++p) {
-          const size_t u = g.from[p];
-          if (u < baseWays && eligW[u] && !bwd[u]) {
-            bwd[u] = 1;
-            q.push_back(u);
+        q.clear();
+        bwd[hubW] = 1;
+        q.push_back(hubW);
+        for (size_t qi = 0; qi < q.size(); ++qi) {
+          const size_t w = q[qi];
+          for (uint32_t p = g.firstIn[w]; p < g.firstIn[w + 1]; ++p) {
+            const size_t u = g.from[p];
+            if (u < baseWays && eligW[u] && !bwd[u]) {
+              bwd[u] = 1;
+              q.push_back(u);
+            }
           }
         }
-      }
 
-      std::vector<std::pair<size_t, size_t>> toUnlock;
-      for (size_t e : haloEdges) {
-        if (!edgeInZone[e]) continue;
-        const size_t w0 = e * 2, w1 = w0 + 1;
-        const int cls = static_cast<int>(g.cls[g.len[w0] > 0.0f ? w0 : w1]);
-        if (cls != LIVING_STREET && cls != SERVICE && cls != TRACK) continue;
-        for (size_t d = 0; d < 2; ++d) {
-          const size_t w = e * 2 + d;
-          const size_t rw = w ^ 1;
-          if (!eligW[w] || g.len[rw] > 0.0f) continue;
-          if ((g.kind[w] & RG_BIKE_FOOTPATH) != 0) continue;
-          if (!fwd[w] || !bwd[w]) {
-            toUnlock.emplace_back(w, rw);
+        std::vector<std::pair<size_t, size_t>> toUnlock;
+        for (size_t e : haloEdges) {
+          if (!edgeInZone[e]) continue;
+          const size_t w0 = e * 2, w1 = w0 + 1;
+          const int cls = static_cast<int>(g.cls[g.len[w0] > 0.0f ? w0 : w1]);
+          if (cls != LIVING_STREET && cls != SERVICE && cls != TRACK) continue;
+          for (size_t d = 0; d < 2; ++d) {
+            const size_t w = e * 2 + d;
+            const size_t rw = w ^ 1;
+            if (!eligW[w] || g.len[rw] > 0.0f) continue;
+            if ((g.kind[w] & RG_BIKE_FOOTPATH) != 0) continue;
+            if (!fwd[w] || !bwd[w]) {
+              toUnlock.emplace_back(w, rw);
+            }
           }
         }
-      }
+        if (toUnlock.empty()) break;
 
-      if (!toUnlock.empty()) {
         for (const auto& [w, rw] : toUnlock) {
           g.len[rw] = g.len[w];
           g.secs[rw] = std::max(1.0f, g.len[w] / 2.2f);
@@ -2901,25 +3289,33 @@ std::optional<RepairedPlannerGraph> preparePlannerGraph(
           eligW[rw] = 1;
           localEligWays.push_back(rw);
         }
+        constexpr double kSnapCell = 3.0;
         std::unordered_map<int64_t, std::vector<uint32_t>> nodeIn, nodeOut;
         nodeIn.reserve(localEligWays.size());
         nodeOut.reserve(localEligWays.size());
         for (size_t w : localEligWays) {
-          nodeOut[quantCoordKey(g.x0[w], g.z0[w])].push_back(static_cast<uint32_t>(w));
-          nodeIn[quantCoordKey(g.x1[w], g.z1[w])].push_back(static_cast<uint32_t>(w));
+          nodeOut[gridCellKey(static_cast<int>(std::floor(g.x0[w] / kSnapCell)), static_cast<int>(std::floor(g.z0[w] / kSnapCell)))]
+              .push_back(static_cast<uint32_t>(w));
+          nodeIn[gridCellKey(static_cast<int>(std::floor(g.x1[w] / kSnapCell)), static_cast<int>(std::floor(g.z1[w] / kSnapCell)))]
+              .push_back(static_cast<uint32_t>(w));
         }
         std::vector<std::vector<ExtraBridgeTurn>> extraOut(baseWays);
         for (const auto& [w, rw] : toUnlock) {
-          const int64_t startKey = quantCoordKey(g.x0[rw], g.z0[rw]);
-          const int64_t endKey = quantCoordKey(g.x1[rw], g.z1[rw]);
           const double rdx = static_cast<double>(g.x1[rw] - g.x0[rw]);
           const double rdz = static_cast<double>(g.z1[rw] - g.z0[rw]);
-          if (auto itIn = nodeIn.find(startKey); itIn != nodeIn.end()) {
-            for (uint32_t u : itIn->second) {
-              if (u == static_cast<uint32_t>(w) || u == static_cast<uint32_t>(rw)) continue;
-              const double udx = static_cast<double>(g.x1[u] - g.x0[u]);
-              const double udz = static_cast<double>(g.z1[u] - g.z0[u]);
-              extraOut[u].push_back(ExtraBridgeTurn{static_cast<uint32_t>(rw), classifyBridgeTurn(udx, udz, rdx, rdz), 2.0f});
+          const int scx = static_cast<int>(std::floor(g.x0[rw] / kSnapCell));
+          const int scz = static_cast<int>(std::floor(g.z0[rw] / kSnapCell));
+          for (int dz = -1; dz <= 1; ++dz) {
+            for (int dx = -1; dx <= 1; ++dx) {
+              auto itIn = nodeIn.find(gridCellKey(scx + dx, scz + dz));
+              if (itIn == nodeIn.end()) continue;
+              for (uint32_t u : itIn->second) {
+                if (u == static_cast<uint32_t>(w) || u == static_cast<uint32_t>(rw)) continue;
+                if (std::hypot(static_cast<double>(g.x1[u] - g.x0[rw]), static_cast<double>(g.z1[u] - g.z0[rw])) > 2.2) continue;
+                const double udx = static_cast<double>(g.x1[u] - g.x0[u]);
+                const double udz = static_cast<double>(g.z1[u] - g.z0[u]);
+                extraOut[u].push_back(ExtraBridgeTurn{static_cast<uint32_t>(rw), classifyBridgeTurn(udx, udz, rdx, rdz), 2.0f});
+              }
             }
           }
           // Topological fallback at rw's destination (original start of w): connect to reverse of incoming edges of w.
@@ -2933,17 +3329,24 @@ std::optional<RepairedPlannerGraph> preparePlannerGraph(
               extraOut[rw].push_back(ExtraBridgeTurn{static_cast<uint32_t>(uOpp), classifyBridgeTurn(rdx, rdz, vdx, vdz), 2.0f});
             }
           }
-          if (auto itOut = nodeOut.find(endKey); itOut != nodeOut.end()) {
-            for (uint32_t v : itOut->second) {
-              if (v == static_cast<uint32_t>(w) || v == static_cast<uint32_t>(rw)) continue;
-              const double vdx = static_cast<double>(g.x1[v] - g.x0[v]);
-              const double vdz = static_cast<double>(g.z1[v] - g.z0[v]);
-              extraOut[rw].push_back(ExtraBridgeTurn{v, classifyBridgeTurn(rdx, rdz, vdx, vdz), 2.0f});
+          const int ecx = static_cast<int>(std::floor(g.x1[rw] / kSnapCell));
+          const int ecz = static_cast<int>(std::floor(g.z1[rw] / kSnapCell));
+          for (int dz = -1; dz <= 1; ++dz) {
+            for (int dx = -1; dx <= 1; ++dx) {
+              auto itOut = nodeOut.find(gridCellKey(ecx + dx, ecz + dz));
+              if (itOut == nodeOut.end()) continue;
+              for (uint32_t v : itOut->second) {
+                if (v == static_cast<uint32_t>(w) || v == static_cast<uint32_t>(rw)) continue;
+                if (std::hypot(static_cast<double>(g.x0[v] - g.x1[rw]), static_cast<double>(g.z0[v] - g.z1[rw])) > 2.2) continue;
+                const double vdx = static_cast<double>(g.x1[v] - g.x0[v]);
+                const double vdz = static_cast<double>(g.z1[v] - g.z0[v]);
+                extraOut[rw].push_back(ExtraBridgeTurn{v, classifyBridgeTurn(rdx, rdz, vdx, vdz), 2.0f});
+              }
             }
           }
         }
         rebuildGraphCsrWithExtras(g, extraOut);
-        rep.unlockedOneWayCount = static_cast<int>(toUnlock.size());
+        rep.unlockedOneWayCount += static_cast<int>(toUnlock.size());
       }
     }
   }
@@ -3022,7 +3425,7 @@ std::optional<RepairedPlannerGraph> preparePlannerGraph(
       }
       std::vector<uint8_t> anchored(baseEdges, 0);
       for (size_t i = 0; i < comps.size(); ++i) {
-        if (i == mainCid || comps[i].edges.size() >= 40 || comps[i].totalLen >= 2500.0) {
+        if (i == mainCid || comps[i].edges.size() >= 120 || comps[i].totalLen >= 5000.0) {
           for (size_t e : comps[i].edges) anchored[e] = 1;
         }
       }
@@ -3076,7 +3479,7 @@ std::optional<RepairedPlannerGraph> preparePlannerGraph(
 
       std::vector<size_t> candCids;
       for (size_t i = 0; i < comps.size(); ++i) {
-        if (i == mainCid || comps[i].edges.size() > 40 || comps[i].totalLen >= 2500.0 || !comps[i].touchesZone) continue;
+        if (i == mainCid || comps[i].edges.size() > 120 || comps[i].totalLen >= 5000.0 || !comps[i].touchesZone) continue;
         candCids.push_back(i);
       }
       std::sort(candCids.begin(), candCids.end(), [&](size_t a, size_t b) { return comps[a].minEdge < comps[b].minEdge; });
@@ -3455,16 +3858,16 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   }
 
   const std::string effSplit = !req.splitMode.empty() ? req.splitMode : (req.splitByKm ? "kmPerDay" : "days");
-  int numDays = std::clamp(req.numDays, 1, 48);
+  int numDays = std::clamp(req.numDays, 1, 64);
   double fixedDayBudgetM = 0.0;
   const bool dynamicPetalBudget =
       req.roundTrip && ((effSplit == "kmPerDay" && req.targetKmPerDay > 0.5) || (effSplit == "hoursPerDay" && req.targetHoursPerDay > 0.1));
   if (effSplit == "kmPerDay" && req.targetKmPerDay > 0.5) {
     fixedDayBudgetM = req.targetKmPerDay * 1000.0;
-    numDays = std::clamp(static_cast<int>(std::ceil(estWeightedM / fixedDayBudgetM)), 1, 48);
+    numDays = std::clamp(static_cast<int>(std::ceil(estWeightedM / fixedDayBudgetM)), 1, 64);
   } else if (effSplit == "hoursPerDay" && req.targetHoursPerDay > 0.1) {
     fixedDayBudgetM = durationHoursToTargetMetres(req.targetHoursPerDay, req.transport, req.ebikeSpeedKmh, req.customSpeedKmh);
-    numDays = std::clamp(static_cast<int>(std::ceil(estWeightedM / std::max(800.0, fixedDayBudgetM))), 1, 48);
+    numDays = std::clamp(static_cast<int>(std::ceil(estWeightedM / std::max(800.0, fixedDayBudgetM))), 1, 64);
   } else if (effSplit == "totalHours" && req.totalTargetHours > 0.1) {
     const double totalBudgetM = durationHoursToTargetMetres(req.totalTargetHours, req.transport, req.ebikeSpeedKmh, req.customSpeedKmh);
     fixedDayBudgetM = std::max(800.0, totalBudgetM / static_cast<double>(numDays));
@@ -3694,9 +4097,80 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
   plan.bikeSafety = req.bikeSafety;
   plan.totalZoneM = totalZoneM;
 
+  // Compute generous zone + depot search bbox so mop-up Dijkstra stays focused on this city
+  // instead of burning expansions in distant neighboring metropolitan networks.
+  double zBMinX = 0.0, zBMaxX = 0.0, zBMinZ = 0.0, zBMaxZ = 0.0;
+  zoneBounds(req.zone, zBMinX, zBMaxX, zBMinZ, zBMaxZ);
+  zBMinX = std::min(zBMinX, req.start.x);
+  zBMaxX = std::max(zBMaxX, req.start.x);
+  zBMinZ = std::min(zBMinZ, req.start.z);
+  zBMaxZ = std::max(zBMaxZ, req.start.z);
+  const double zBPad = std::max(2000.0, 0.35 * std::hypot(zBMaxX - zBMinX, zBMaxZ - zBMinZ));
+  const double mopBboxMinX = zBMinX - zBPad;
+  const double mopBboxMaxX = zBMaxX + zBPad;
+  const double mopBboxMinZ = zBMinZ - zBPad;
+  const double mopBboxMaxZ = zBMaxZ + zBPad;
+
+  // Align `deInfo` with `tour.cpp::open()` around the departure depot so `computeHomeDistances` and
+  // `buildMopUpWays` can always depart from and return to a yard/driveway start just like `planTourInSlices`.
+  DeadEndGraphInfo mopDeInfo = deInfo;
+  {
+    auto openDepotSide = [&](size_t firstW, bool forward) {
+      if (firstW >= numWays || g.len[firstW] <= 0.0f) return;
+      std::vector<size_t> stk = {firstW};
+      std::unordered_set<size_t> seen = {firstW};
+      while (!stk.empty()) {
+        const size_t w = stk.back();
+        stk.pop_back();
+        if (w != firstW && mopDeInfo.ok[w]) continue;
+        if (g.len[w] > 0.0f) mopDeInfo.ok[w] = 1;
+        if (forward) {
+          for (uint32_t k = g.first[w]; k < g.first[w + 1]; ++k) {
+            const size_t v = g.to[k];
+            if ((req.filters.includeDeadEnds || g.turn[k] != TURN_UTURN) && v < numWays &&
+                g.len[v] > 0.0f && !seen.count(v) && seen.size() < 240) {
+              seen.insert(v);
+              stk.push_back(v);
+            }
+          }
+        } else {
+          for (uint32_t p = g.firstIn[w]; p < g.firstIn[w + 1]; ++p) {
+            const size_t v = g.from[p];
+            if ((req.filters.includeDeadEnds || g.turn[g.inTurn[p]] != TURN_UTURN) && v < numWays &&
+                g.len[v] > 0.0f && !seen.count(v) && seen.size() < 240) {
+              seen.insert(v);
+              stk.push_back(v);
+            }
+          }
+        }
+      }
+    };
+    bool openedAny = false;
+    for (size_t ci = 0; ci < std::min<size_t>(depotCandidates.size(), 6); ++ci) {
+      const size_t w0 = static_cast<size_t>(depotCandidates[ci]);
+      const size_t w1 = w0 ^ 1;
+      if (w0 < numWays && !mopDeInfo.ok[w0]) {
+        openDepotSide(w0, true);
+        openDepotSide(w0, false);
+        openedAny = true;
+      }
+      if (w1 < numWays && g.len[w1] > 0.0f && !mopDeInfo.ok[w1]) {
+        openDepotSide(w1, true);
+        openDepotSide(w1, false);
+        openedAny = true;
+      }
+    }
+    if (openedAny) {
+      mopDeInfo = analyzeDeadEndGraph(g, [&](int w) {
+        return w >= 0 && static_cast<size_t>(w) < numWays && mopDeInfo.ok[static_cast<size_t>(w)] != 0;
+      });
+    }
+  }
+
   std::vector<uint8_t> cumulativeKnown = known;
+  std::vector<int> dayStartWays;
   double coveredFreshZone = totalZoneM - uncoveredZoneM;
-  const int maxLoops = dynamicPetalBudget ? 48 : numDays;
+  const int maxLoops = dynamicPetalBudget ? 64 : numDays;
   int estTotalRoutes = std::max(1, numDays);
   int lockedGoalWay = -1;
   std::vector<double> depotFwdDist;
@@ -3837,8 +4311,8 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
         const int refS = startWay;
         const int refG = lockedGoalWay >= 0 ? lockedGoalWay : startWay;
         if (distCachedStart != refS || distCachedGoal != refG || depotFwdDist.empty() || depotHomeDist.empty()) {
-          depotFwdDist = computeForwardDistances(g, deInfo, static_cast<size_t>(refS), req.filters.includeDeadEnds);
-          depotHomeDist = computeHomeDistances(g, deInfo, static_cast<size_t>(refG), static_cast<size_t>(refS), req.filters.includeDeadEnds);
+          depotFwdDist = computeForwardDistances(g, mopDeInfo, static_cast<size_t>(refS), req.filters.includeDeadEnds);
+          depotHomeDist = computeHomeDistances(g, mopDeInfo, static_cast<size_t>(refG), static_cast<size_t>(refS), req.filters.includeDeadEnds);
           distCachedStart = refS;
           distCachedGoal = refG;
         }
@@ -3931,6 +4405,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     TourOptions baseOpt = buildTransportTourOptions(
         g, isTram ? nullptr : world, req.filters, req.transport, req.bikeSafety, req.strategy, &cumulativeKnown, &sectorMask,
         req.ebikeSpeedKmh, req.customSpeedKmh, req.rideProfile, req.hillMode, &req.avoidAreas, req.farGround, dayChill, &req.avoidRoads);
+    baseOpt.maximizeCoverage = true;
     TourSliceOptions sliceOpt;
     static_cast<TourOptions&>(sliceOpt) = std::move(baseOpt);
     sliceOpt.budgetMs = req.budgetPerDayMs;
@@ -4032,14 +4507,34 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
     };
 
     double addedZoneFreshM = (tp && !tp->ways.empty()) ? measureAddedFresh(tp->ways) : 0.0;
+    const bool weakRegular = !finalSweep && remUncoveredM > 400.0 &&
+                             addedZoneFreshM < std::min(remUncoveredM * 0.25, std::max(800.0, fixedDayBudgetM * 0.06));
+    const bool weakFinal = finalSweep && remUncoveredM > 30.0 &&
+                           addedZoneFreshM < std::min(remUncoveredM * 0.65, 6000.0);
     const bool tryMopUp = dynamicPetalBudget && remUncoveredM >= 5.0 &&
-                          (addedZoneFreshM < 10.0 ||
-                           (finalSweep && remUncoveredM > 40.0 && addedZoneFreshM < std::min(remUncoveredM * 0.45, 2500.0)));
+                          (addedZoneFreshM < 10.0 || weakFinal || weakRegular);
     if (tryMopUp) {
-      const size_t sW = static_cast<size_t>(usedStartWay);
-      const size_t gW = static_cast<size_t>(lockedGoalWay >= 0 ? lockedGoalWay : usedGoalWay);
-      const std::vector<double> homeDist = computeHomeDistances(g, deInfo, gW, sW, req.filters.includeDeadEnds);
-      if (sW < homeDist.size() && std::isfinite(homeDist[sW])) {
+      std::vector<std::pair<size_t, size_t>> mopPairs;
+      auto pushMopPair = [&](int sI, int gI) {
+        if (sI < 0 || gI < 0 || static_cast<size_t>(sI) >= numWays || static_cast<size_t>(gI) >= numWays) return;
+        if (g.len[static_cast<size_t>(sI)] <= 0.0f || g.len[static_cast<size_t>(gI)] <= 0.0f) return;
+        const std::pair<size_t, size_t> pr{static_cast<size_t>(sI), static_cast<size_t>(gI)};
+        if (std::find(mopPairs.begin(), mopPairs.end(), pr) == mopPairs.end()) mopPairs.push_back(pr);
+      };
+      const int prefG = lockedGoalWay >= 0 ? lockedGoalWay : usedGoalWay;
+      pushMopPair(usedStartWay, prefG);
+      pushMopPair(startWay, prefG);
+      pushMopPair(startWay, startWay);
+      pushMopPair(startWay, startWay ^ 1);
+      pushMopPair(startWay ^ 1, startWay ^ 1);
+      pushMopPair(startWay ^ 1, startWay);
+
+      size_t bestMopS = static_cast<size_t>(usedStartWay);
+      std::vector<int> bestMopWays;
+      double bestMopAdded = 0.0;
+      for (const auto& [sW, gW] : mopPairs) {
+        const std::vector<double> homeDist = computeHomeDistances(g, mopDeInfo, gW, sW, req.filters.includeDeadEnds);
+        if (sW >= homeDist.size() || !std::isfinite(homeDist[sW])) continue;
         std::vector<uint8_t> freshMask(numEdges, 0);
         std::vector<uint8_t> clusterMask(numEdges, 0);
         for (size_t e : zoneEdges) {
@@ -4077,22 +4572,31 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
         }
         const double mopBudget =
             std::max(targetM, std::min(fixedDayBudgetM, std::max(maxRemRoundTripM + remWeightedM * 1.5 + 2500.0, fixedDayBudgetM)));
-        std::vector<int> mopWays = buildMopUpWays(
-            g, deInfo, inZone, clusterMask, homeDist, sW, gW, mopBudget, req.filters.includeDeadEnds, std::move(freshMask));
-        const double mopAdded = measureAddedFresh(mopWays);
-        if (!mopWays.empty() && mopAdded >= 5.0 && mopAdded > addedZoneFreshM + 10.0) {
-          DayPlan mopDay = buildDayPlanMetrics(
-              g, deInfo, isTram ? nullptr : world, isTram ? nullptr : net, activeExtra,
-              req.farGround, req.transport, req.bikeSafety, req.ebikeSpeedKmh, req.customSpeedKmh, req.ebikeBatteryWh,
-              req.filters.includeDeadEnds, static_cast<int>(sW), std::move(mopWays), cumulativeKnown,
-              static_cast<int>(plan.days.size()),
-              !req.scheduledDate.empty() ? addDaysIso(req.scheduledDate, static_cast<int>(plan.days.size())) : "");
-          coveredFreshZone += mopAdded;
-          plan.days.push_back(std::move(mopDay));
-          emitProg("mopup", dayEndFrac, static_cast<int>(plan.days.size()), estTotalRoutes,
-                   coveredFreshZone, totalZoneM, static_cast<int>(plan.days.size()));
-          continue;
+        std::vector<int> candWays = buildMopUpWays(
+            g, mopDeInfo, inZone, clusterMask, homeDist, sW, gW, mopBudget, req.filters.includeDeadEnds,
+            std::move(freshMask), mopBboxMinX, mopBboxMaxX, mopBboxMinZ, mopBboxMaxZ);
+        const double candAdded = measureAddedFresh(candWays);
+        if (!candWays.empty() && candAdded > bestMopAdded) {
+          bestMopAdded = candAdded;
+          bestMopWays = std::move(candWays);
+          bestMopS = sW;
+          if (lockedGoalWay < 0) lockedGoalWay = static_cast<int>(gW);
+          if (bestMopAdded >= 200.0 || bestMopAdded >= remUncoveredM * 0.5) break;
         }
+      }
+      if (!bestMopWays.empty() && bestMopAdded >= 5.0 && (addedZoneFreshM < 10.0 || bestMopAdded > addedZoneFreshM + 10.0)) {
+        DayPlan mopDay = buildDayPlanMetrics(
+            g, mopDeInfo, isTram ? nullptr : world, isTram ? nullptr : net, activeExtra,
+            req.farGround, req.transport, req.bikeSafety, req.ebikeSpeedKmh, req.customSpeedKmh, req.ebikeBatteryWh,
+            req.filters.includeDeadEnds, static_cast<int>(bestMopS), std::move(bestMopWays), cumulativeKnown,
+            static_cast<int>(plan.days.size()),
+            !req.scheduledDate.empty() ? addDaysIso(req.scheduledDate, static_cast<int>(plan.days.size())) : "");
+        coveredFreshZone += bestMopAdded;
+        plan.days.push_back(std::move(mopDay));
+        dayStartWays.push_back(static_cast<int>(bestMopS));
+        emitProg("mopup", dayEndFrac, static_cast<int>(plan.days.size()), estTotalRoutes,
+                 coveredFreshZone, totalZoneM, static_cast<int>(plan.days.size()));
+        continue;
       }
       if (addedZoneFreshM < 10.0) break;
     }
@@ -4140,11 +4644,165 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       day.estSeconds += hillSec;
     }
     plan.days.push_back(std::move(day));
+    dayStartWays.push_back(usedStartWay);
     emitProg("routing", dayEndFrac, static_cast<int>(plan.days.size()), estTotalRoutes,
              coveredFreshZone, totalZoneM, static_cast<int>(plan.days.size()));
   }
 
   if (plan.days.empty()) co_return std::nullopt;
+
+  // 3.3.3 Phase 1: Weave any adjacent missed street connectors, parallel links, and branching dead-ends
+  // directly into existing routes passing right past them (zero extra round-trip stems!).
+  spliceMissedZoneEdgesIntoDays(
+      g, mopDeInfo, isTram ? nullptr : world, isTram ? nullptr : net, activeExtra, req.farGround,
+      inZone, zoneEdges, origNumEdges, known, cumulativeKnown, plan.days, dayStartWays, startWay, req.roundTrip,
+      fixedDayBudgetM, req.transport, req.bikeSafety, req.ebikeSpeedKmh, req.customSpeedKmh,
+      req.ebikeBatteryWh, req.filters.includeDeadEnds);
+
+  // 3.3.3 Phase 2: Guaranteed Coverage Tail Sweeper — for dynamic round-trip campaigns (City 50 km),
+  // explicitly pack any remaining strongly-reachable uncovered streets inside `fixedDayBudgetM` into
+  // compact deterministic mop-up loops so zero reachable roads are left uncovered!
+  if (dynamicPetalBudget && !plan.days.empty()) {
+    size_t tailS = static_cast<size_t>(std::max(0, startWay));
+    size_t tailG = static_cast<size_t>(lockedGoalWay >= 0 ? lockedGoalWay : startWay);
+    std::vector<double> tailHome = computeHomeDistances(g, mopDeInfo, tailG, tailS, req.filters.includeDeadEnds);
+    if (tailS >= tailHome.size() || !std::isfinite(tailHome[tailS])) {
+      const std::array<std::pair<int, int>, 4> fallbacks = {{
+          {startWay, startWay},
+          {startWay, startWay ^ 1},
+          {startWay ^ 1, startWay ^ 1},
+          {startWay ^ 1, startWay},
+      }};
+      for (const auto& [fsW, fgW] : fallbacks) {
+        if (fsW < 0 || fgW < 0 || static_cast<size_t>(fsW) >= numWays || static_cast<size_t>(fgW) >= numWays) continue;
+        if (g.len[static_cast<size_t>(fsW)] <= 0.0f || g.len[static_cast<size_t>(fgW)] <= 0.0f) continue;
+        std::vector<double> hTry = computeHomeDistances(g, mopDeInfo, static_cast<size_t>(fgW), static_cast<size_t>(fsW), req.filters.includeDeadEnds);
+        if (static_cast<size_t>(fsW) < hTry.size() && std::isfinite(hTry[static_cast<size_t>(fsW)])) {
+          tailS = static_cast<size_t>(fsW);
+          tailG = static_cast<size_t>(fgW);
+          tailHome = std::move(hTry);
+          break;
+        }
+      }
+    }
+    if (tailS < tailHome.size() && std::isfinite(tailHome[tailS])) {
+      const std::vector<double> tailFwd = computeForwardDistances(g, mopDeInfo, tailS, req.filters.includeDeadEnds);
+      for (int tailIter = 0; tailIter < 24 && plan.days.size() < 72; ++tailIter) {
+        std::vector<size_t> remReach;
+        for (size_t e : zoneEdges) {
+          if (cumulativeKnown[e]) continue;
+          const size_t w0 = e * 2, w1 = w0 + 1;
+          const bool ok0 = w0 < tailFwd.size() && std::isfinite(tailFwd[w0]) && std::isfinite(tailHome[w0]) &&
+                           (tailFwd[w0] + tailHome[w0] <= fixedDayBudgetM);
+          const bool ok1 = w1 < tailFwd.size() && std::isfinite(tailFwd[w1]) && std::isfinite(tailHome[w1]) &&
+                           (tailFwd[w1] + tailHome[w1] <= fixedDayBudgetM);
+          if (ok0 || ok1) remReach.push_back(e);
+        }
+        if (remReach.empty()) break;
+
+        // Cluster remaining reachable edges around the farthest uncovered street for compact round-trip sweeping.
+        size_t farE = remReach.front();
+        double farD2 = -1.0;
+        double farX = req.start.x, farZ = req.start.z;
+        for (size_t e : remReach) {
+          double mx = 0.0, mz = 0.0;
+          if (edgeMidpoint(g, e, mx, mz)) {
+            const double d2 = (mx - req.start.x) * (mx - req.start.x) + (mz - req.start.z) * (mz - req.start.z);
+            if (d2 > farD2) {
+              farD2 = d2;
+              farE = e;
+              farX = mx;
+              farZ = mz;
+            }
+          }
+        }
+        (void)farE;
+        std::sort(remReach.begin(), remReach.end(), [&](size_t a, size_t b) {
+          double ax = farX, az = farZ, bx = farX, bz = farZ;
+          edgeMidpoint(g, a, ax, az);
+          edgeMidpoint(g, b, bx, bz);
+          return ((ax - farX) * (ax - farX) + (az - farZ) * (az - farZ)) <
+                 ((bx - farX) * (bx - farX) + (bz - farZ) * (bz - farZ));
+        });
+
+        std::vector<uint8_t> freshMask(numEdges, 0);
+        std::vector<uint8_t> clMask(numEdges, 0);
+        for (size_t e : zoneEdges) {
+          if (!cumulativeKnown[e]) freshMask[e] = 1;
+        }
+        double accCl = 0.0;
+        for (size_t e : remReach) {
+          clMask[e] = 1;
+          const size_t wr = g.len[e * 2] > 0.0f ? e * 2 : e * 2 + 1;
+          accCl += static_cast<double>(g.len[wr]) * ((req.filters.includeDeadEnds && mopDeInfo.deadEndEdge[e]) ? 2.1 : 1.3);
+          if (accCl >= fixedDayBudgetM * 0.65) break;
+        }
+        if (repairedGraph) {
+          for (size_t bi = 0; bi < repairedGraph->bridgeTargetStubEdge.size(); ++bi) {
+            const size_t be = origNumEdges + bi;
+            if (be >= numEdges) continue;
+            bool anyUnc = false, anyCl = false;
+            if (bi < repairedGraph->bridgeComponentEdges.size() && !repairedGraph->bridgeComponentEdges[bi].empty()) {
+              for (int rawSe : repairedGraph->bridgeComponentEdges[bi]) {
+                const size_t se = static_cast<size_t>(rawSe);
+                if (se < origNumEdges && inZone[se] && !cumulativeKnown[se]) {
+                  anyUnc = true;
+                  if (clMask[se]) anyCl = true;
+                }
+              }
+            } else {
+              const size_t stubE = static_cast<size_t>(repairedGraph->bridgeTargetStubEdge[bi]);
+              if (stubE < origNumEdges && inZone[stubE] && !cumulativeKnown[stubE]) {
+                anyUnc = true;
+                if (clMask[stubE]) anyCl = true;
+              }
+            }
+            if (anyUnc) {
+              freshMask[be] = 1;
+              if (anyCl) clMask[be] = 1;
+            }
+          }
+        }
+
+        std::vector<int> tailWays = buildMopUpWays(
+            g, mopDeInfo, inZone, clMask, tailHome, tailS, tailG, fixedDayBudgetM, req.filters.includeDeadEnds,
+            std::move(freshMask), mopBboxMinX, mopBboxMaxX, mopBboxMinZ, mopBboxMaxZ);
+        double tailAdded = 0.0;
+        {
+          std::unordered_set<size_t> seenTail;
+          for (int w : tailWays) {
+            const size_t e = static_cast<size_t>(w) >> 1;
+            if (e < origNumEdges && inZone[e] && !cumulativeKnown[e] && seenTail.insert(e).second) {
+              const size_t wr = g.len[e * 2] > 0.0f ? e * 2 : e * 2 + 1;
+              tailAdded += static_cast<double>(g.len[wr]);
+            }
+          }
+        }
+        if (tailWays.empty() || tailAdded < 1.0) break;
+
+        DayPlan tailDay = buildDayPlanMetrics(
+            g, mopDeInfo, isTram ? nullptr : world, isTram ? nullptr : net, activeExtra,
+            req.farGround, req.transport, req.bikeSafety, req.ebikeSpeedKmh, req.customSpeedKmh, req.ebikeBatteryWh,
+            req.filters.includeDeadEnds, static_cast<int>(tailS), std::move(tailWays), cumulativeKnown,
+            static_cast<int>(plan.days.size()),
+            !req.scheduledDate.empty() ? addDaysIso(req.scheduledDate, static_cast<int>(plan.days.size())) : "");
+        coveredFreshZone += tailAdded;
+        plan.days.push_back(std::move(tailDay));
+        emitProg("mopup", std::min(0.99, hiShare + 0.01), static_cast<int>(plan.days.size()),
+                 static_cast<int>(plan.days.size()), coveredFreshZone, totalZoneM, static_cast<int>(plan.days.size()));
+        co_await plat::sleep(0);
+      }
+    }
+  }
+
+  // Recompute exact covered zone metres from `cumulativeKnown` so splicing & mop-up totals stay 100% consistent.
+  coveredFreshZone = 0.0;
+  for (size_t e = 0; e < origNumEdges; ++e) {
+    if (!inZone[e] || !cumulativeKnown[e]) continue;
+    const size_t wr = g.len[e * 2] > 0.0f ? e * 2 : e * 2 + 1;
+    coveredFreshZone += static_cast<double>(g.len[wr]);
+  }
+
   plan.kind = plan.days.size() > 1 ? "multiday" : "tour";
   plan.coveredZoneM = std::min(totalZoneM, coveredFreshZone);
   emitProg("done", 1.0, static_cast<int>(plan.days.size()), static_cast<int>(plan.days.size()),
@@ -4414,6 +5072,7 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
     const double flexBudgetM = baseBudgetM * 1.08;
 
     std::vector<int> spurSeq;
+    std::vector<size_t> newlyCov;
     for (size_t di = 0; di < basePlan.days.size(); ++di) {
       const DayPlan& src = basePlan.days[di];
       if (src.ways.empty()) continue;
@@ -4435,7 +5094,8 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
               const size_t dv = g.to[k];
               if (dv >= numWays || !deInfo.ok[dv] || !deInfo.ok[dv ^ 1]) continue;
               const size_t de = dv >> 1;
-              if (!freshDead[de] || !deInfo.peeledWay[dv]) continue;
+              if (!deInfo.peeledWay[dv]) continue;
+              if (!freshDead[de] && !deadEndSubtreeHasFresh(g, deInfo, inZone, freshDead, dv, 4)) continue;
               if (deInfo.turnAcross(g, dv ^ 1, nxtW, false) < 0.0) continue;
               cand = dv;
               break;
@@ -4444,10 +5104,10 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
             const double outAc = deInfo.turnAcross(g, cand ^ 1, nxtW, false);
             const double maxAvail = slack + dirAc - outAc;
             double treeLen = 0.0;
-            if (maxAvail < 8.0 || !sweepDeadEndTreeFast(g, deInfo, inZone, prevW, cand, freshDead, maxAvail, spurSeq, treeLen)) break;
+            if (maxAvail < 8.0 || !sweepDeadEndTreeFast(g, deInfo, inZone, prevW, cand, freshDead, maxAvail, spurSeq, treeLen, &newlyCov)) break;
             const double delta = treeLen + outAc - dirAc;
             if (delta > slack + 1e-3 || spurSeq.empty()) {
-              for (int sw : spurSeq) freshDead[static_cast<size_t>(sw) >> 1] = 1;
+              for (size_t e : newlyCov) freshDead[e] = 1;
               break;
             }
             for (int sw : spurSeq) aug.push_back(sw);
@@ -4478,6 +5138,19 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
     }
 
     // Pass 2: Pack any remaining overflow dead-end trees into compact angular-clustered extra routes!
+    double ovMinX = -1e18, ovMaxX = 1e18, ovMinZ = -1e18, ovMaxZ = 1e18;
+    if (hasZone) {
+      zoneBounds(*basePlan.zone, ovMinX, ovMaxX, ovMinZ, ovMaxZ);
+      ovMinX = std::min(ovMinX, basePlan.start.x);
+      ovMaxX = std::max(ovMaxX, basePlan.start.x);
+      ovMinZ = std::min(ovMinZ, basePlan.start.z);
+      ovMaxZ = std::max(ovMaxZ, basePlan.start.z);
+      const double ovPad = std::max(2000.0, 0.35 * std::hypot(ovMaxX - ovMinX, ovMaxZ - ovMinZ));
+      ovMinX -= ovPad;
+      ovMaxX += ovPad;
+      ovMinZ -= ovPad;
+      ovMaxZ += ovPad;
+    }
     const auto [ovStart, ovGoal] = resolveDayStartGoal(basePlan.days.front());
     const std::vector<double> homeOn = computeHomeDistances(g, deInfo, ovGoal, ovStart, true);
     if (ovStart < homeOn.size() && std::isfinite(homeOn[ovStart])) {
@@ -4513,7 +5186,8 @@ Task<std::optional<SavedPlan>> togglePlanDeadEndsFast(
           }
         }
         std::vector<int> ovWays = buildMopUpWays(
-            g, deInfo, inZone, clMask, homeOn, ovStart, ovGoal, baseBudgetM, true, freshDead);
+            g, deInfo, inZone, clMask, homeOn, ovStart, ovGoal, baseBudgetM, true, freshDead,
+            ovMinX, ovMaxX, ovMinZ, ovMaxZ);
         bool addedAny = false;
         for (int w : ovWays) {
           const size_t e = static_cast<size_t>(w) >> 1;

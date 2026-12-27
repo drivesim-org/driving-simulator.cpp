@@ -324,6 +324,24 @@ int main() {
     }
     assert(untouchedCount >= 6);
     assert(followUp->fresh >= 600.0);
+
+    // 6. maximizeCoverage under Strict mode never collapses to a zero-fresh loop when only scattered leftovers remain
+    std::set<int> scatteredFresh;
+    scatteredFresh.insert(town.street(0, 0, 1, 0));
+    scatteredFresh.insert(town.street(4, 0, 5, 0));
+    scatteredFresh.insert(town.street(0, 5, 1, 5));
+    scatteredFresh.insert(town.street(4, 5, 5, 5));
+    const std::optional<TourPlan> sweepStrict = planTour(
+        g, start, start, 3200,
+        {.known = [&scatteredFresh](int e) { return scatteredFresh.count(e) == 0; },
+         .budgetMs = 200,
+         .seed = 13,
+         .mode = "strict",
+         .maximizeCoverage = true});
+    assert(sweepStrict && !sweepStrict->ways.empty());
+    assert(sweepStrict->ways.back() == start);
+    assert(chained(g, start, sweepStrict->ways));
+    assert(sweepStrict->fresh >= 180.0);
   }
 
   std::printf("game_tour_test: ok\n");

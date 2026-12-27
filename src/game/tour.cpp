@@ -136,6 +136,8 @@ struct TourContext {
   bool hasRisk = false;
   /** 3.1.8 / 3.2.0: dead-end / cul-de-sac routing support (U-turns strictly permitted at cul-de-sac tips only) */
   bool allowDeadEnds = false;
+  /** 3.3.3: multi-day / zone coverage mode — prioritize fresh street coverage over repeat penalties. */
+  bool maximizeCoverage = false;
   /** Per-way mask: 1 if `w` is a cul-de-sac tip with no allowed non-U-turn exit and a valid reversal (`w^1` allowed). */
   std::vector<uint8_t> isCulDeSacTip;
   /** Per-way mask: 1 if `g` already stores an explicit TURN_UTURN transition out of `w` to `w^1`. */
@@ -330,9 +332,16 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
 }
 
 /** Objective score used to compare candidate tours under the selected strategy. */
-double tourObjective(const TourPlan& p, TourStrategy strat) {
+double tourObjective(const TourPlan& p, TourStrategy strat, bool maximizeCoverage = false) {
   const double penAgain = std::max(0.0, p.again - p.safeRepeatMetres);
   const double riskPen = p.riskScore * 0.45;
+  if (maximizeCoverage) {
+    // In multi-day / City 50 km zone coverage, gathering scattered remaining streets must always beat
+    // returning early on a short zero-fresh loop, while still preferring lower repeat & risk among comparable plans.
+    const double cappedRisk = std::min(p.valued * 0.35 + 220.0, riskPen);
+    const double repWeight = (strat == TourStrategy::Strict) ? 0.22 : 0.12;
+    return p.valued * 1.45 - repWeight * penAgain + p.uniqueShare * 280.0 - cappedRisk;
+  }
   switch (strat) {
     case TourStrategy::Strict:
       return p.valued - 1.35 * penAgain + p.uniqueShare * 140.0 - riskPen;
@@ -346,9 +355,13 @@ double tourObjective(const TourPlan& p, TourStrategy strat) {
   }
 }
 
-bool betterPlan(const TourPlan& a, const TourPlan& b, TourStrategy strat) {
-  const double sa = tourObjective(a, strat);
-  const double sb = tourObjective(b, strat);
+bool betterPlan(const TourPlan& a, const TourPlan& b, TourStrategy strat, bool maximizeCoverage = false) {
+  if (maximizeCoverage) {
+    if (a.fresh >= 10.0 && b.fresh < 5.0) return true;
+    if (b.fresh >= 10.0 && a.fresh < 5.0) return false;
+  }
+  const double sa = tourObjective(a, strat, maximizeCoverage);
+  const double sb = tourObjective(b, strat, maximizeCoverage);
   if (sa > sb + 1.0) return true;
   if (sb > sa + 1.0) return false;
   return a.metres < b.metres;
@@ -616,7 +629,7 @@ TourPlan optimizeTour(const TourContext& ctx, TourPlan plan) {
   std::vector<uint8_t> fresh = ctx.fresh0;
   for (int wi : plan.ways) fresh[static_cast<size_t>(wi) >> 1] = 0;
 
-  constexpr int MAX_SPLICES = 48;
+  const int maxSplices = ctx.maximizeCoverage ? 128 : 48;
   constexpr int MAX_DEPTH = 6;
   struct Node {
     size_t w;
@@ -629,7 +642,7 @@ TourPlan optimizeTour(const TourContext& ctx, TourPlan plan) {
   q.reserve(96);
 
   int splices = 0;
-  for (size_t idx = 0; idx < plan.ways.size() && splices < MAX_SPLICES && slack >= 25.0; idx++) {
+  for (size_t idx = 0; idx < plan.ways.size() && splices < maxSplices && slack >= 25.0; idx++) {
     const size_t u = idx == 0 ? ctx.start : static_cast<size_t>(plan.ways[idx - 1]);
     const size_t target = static_cast<size_t>(plan.ways[idx]);
     const double directAcross = ctx.turnAcross(u, target, ctx.allowDeadEnds);
@@ -1016,6 +1029,7 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
   ctx.speedOverrideMs = opt.speedOverrideMs;
   ctx.turnRisk = opt.turnRisk;
   ctx.allowDeadEnds = opt.allowDeadEnds;
+  ctx.maximizeCoverage = opt.maximizeCoverage;
   const auto wayAllowed = [&](size_t w) -> bool {
     if (opt.allow) return g.len[w] > 0 && opt.allow(static_cast<int>(w));
     return tourable(g, w);
@@ -1311,10 +1325,10 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
       for (int b = 0; b < count; b++) {
         if (!batch[static_cast<size_t>(b)]) continue;
         TourPlan& cand = *batch[static_cast<size_t>(b)];
-        if (!bestPlan || betterPlan(cand, *bestPlan, ctx.strat) ||
-            tourObjective(cand, ctx.strat) > tourObjective(*bestPlan, ctx.strat) - 120.0) {
+        if (!bestPlan || betterPlan(cand, *bestPlan, ctx.strat, ctx.maximizeCoverage) ||
+            tourObjective(cand, ctx.strat, ctx.maximizeCoverage) > tourObjective(*bestPlan, ctx.strat, ctx.maximizeCoverage) - 120.0) {
           TourPlan optCand = optimizeTour(ctx, std::move(cand));
-          if (!bestPlan || betterPlan(optCand, *bestPlan, ctx.strat)) bestPlan = std::move(optCand);
+          if (!bestPlan || betterPlan(optCand, *bestPlan, ctx.strat, ctx.maximizeCoverage)) bestPlan = std::move(optCand);
         }
       }
       const double share = 0.35 + 0.62 * std::min(1.0, (plat::dateMs() - t0) / std::max(budgetMs, 1.0));

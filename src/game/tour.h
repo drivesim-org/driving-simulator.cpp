@@ -96,6 +96,8 @@ struct TourOptions {
   double speedOverrideMs = 0;
   /** 3.1.8: optionally allow entering dead-end streets / cul-de-sacs and turning around cleanly at their tip */
   bool allowDeadEnds = false;
+  /** 3.3.3: prioritize total fresh-road coverage over repeat penalties (used by multi-day / City 50 km sweepers). */
+  bool maximizeCoverage = false;
 };
 
 /** … and, planned a slice at a time: who is told how far it is, and how long a slice may take (ms; 30 unless said) */
