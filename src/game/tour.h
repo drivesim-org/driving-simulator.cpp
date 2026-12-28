@@ -39,6 +39,19 @@ struct TurnaroundPoint {
   double dirZ = -1;
 };
 
+/**
+ * 3.3.6: A wanted mix of road types for a tour: shares of its metres along farm roads (0), main roads (1) and ordinary
+ * streets (2), and where along the tour each type should lie (`place`: 0 = start .. 1 = end, negative = anywhere).
+ * The tour objective punishes the distance from the wanted mix; the wishes (`TourOptions::like`) steer the walk to it.
+ */
+struct TourMix {
+  bool on = false;
+  double target[3] = {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0};
+  double place[3] = {-1.0, -1.0, -1.0};
+  /** how much the mix counts against everything else (1 = default) */
+  double weight = 1.0;
+};
+
 struct TourPlan {
   /** the ways to drive along, one after the other, after the one the tour starts on */
   std::vector<int> ways;
@@ -67,6 +80,9 @@ struct TourPlan {
   /** 3.1.8: count and world coordinates of U-turn turnarounds (e.g. dead-end / cul-de-sac visits) */
   int turnaroundCount = 0;
   std::vector<TurnaroundPoint> turnarounds;
+  /** 3.3.6: metres along farm / main / ordinary roads and the mean place of each along the tour (0 .. 1, -1 = none); only with a `TourMix` */
+  double mixM[3] = {0, 0, 0};
+  double mixPos[3] = {-1, -1, -1};
 };
 
 struct TourOptions {
@@ -102,6 +118,9 @@ struct TourOptions {
   double repeatWeight = 1.0;
   /** 3.3.4: share of a tour's metres (0 .. 0.6) that may be repeats before any repeat penalty applies. */
   double repeatFreeShare = 0.0;
+  /** 3.3.6: wanted mix of road types (see TourMix) and the type of each road edge: 0 farm road, 1 main road, 2 ordinary street */
+  TourMix mix;
+  std::function<int(int edge)> mixCategory = nullptr;
 };
 
 /** … and, planned a slice at a time: who is told how far it is, and how long a slice may take (ms; 30 unless said) */

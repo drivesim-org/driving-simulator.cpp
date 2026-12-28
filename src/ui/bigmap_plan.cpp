@@ -1556,7 +1556,7 @@ void BigMap::renderNavMapOverlay() {
   const std::string dockKey =
       lang + "|" + (showTestBtn ? "1" : "0") + "|" + (navFreePan ? "1" : "0") + "|" +
       (navReplanDrawerOpen ? "1" : "0") + "|" + (host.planHomeRoute ? "1" : "0") + "|" +
-      (cntNow ? "1" : "0") + "|" + (st.active ? (st.simulating ? "2" : "1") : "0");
+      (cntNow ? "1" : "0") + "|" + (st.active ? (st.simulating ? "2" : "1") : "0") + "|" + (st.paused ? "1" : "0");
   if (dockKey != lastNavDockKey || navDockBar.childElementCount() == 0) {
     lastNavDockKey = dockKey;
     navDockBar.replaceChildren();
@@ -1602,6 +1602,15 @@ void BigMap::renderNavMapOverlay() {
       fillPlan();
       redraw();
     });
+    if (st.active && host.pauseGpsNav) {
+      // 3.3.6 (issue #17): pause the navigation by hand, next to Stop
+      dockBtn(st.paused ? ("▶ " + t("gpsNav.resumeNavShort")) : ("⏸ " + t("gpsNav.pauseNavShort")),
+              st.paused ? "btn bm-nav-pause-btn" : "btn ghost bm-nav-pause-btn", [this, paused = st.paused] {
+                host.pauseGpsNav(!paused);
+                showNavToast(t(paused ? "gpsNav.resumedToast" : "gpsNav.pausedToast"));
+                renderNavMapOverlay();
+              });
+    }
     if (st.active) {
       dockBtn("⏹ " + t("navView.stopShort"), "btn ghost", [this, sim = st.simulating] {
         if (host.stopGpsNav) host.stopGpsNav(!sim);
@@ -1747,7 +1756,7 @@ void BigMap::renderRoutePreviewSheet() {
   backBtn.onclick([this] { closeRoutePreview(true); });
   head.append(backBtn);
   routePreviewBar.append(head);
-  makeWindowDraggable(routePreviewBar, head, node, "drivesim.win.preview");
+  addWindowControls(routePreviewBar, head, node, "drivesim.win.preview", t("winFold"), t("winUnfold"), t("planExpand"), t("planRestore"));
 
   std::string summary = fmtKm(metres, lang) + " · " + fmtDuration(estSec);
   if (uniqPct > 1.0) summary += " · " + toFixed(uniqPct, 0) + "%";
@@ -1999,7 +2008,7 @@ void BigMap::openTrackPreview(const GpsTrackRecord& rec) {
     closeRow.append(backBtn, xBtn);
     head.append(closeRow);
     trackPreviewBar.append(head);
-    makeWindowDraggable(trackPreviewBar, head, node, "drivesim.win.track");
+    addWindowControls(trackPreviewBar, head, node, "drivesim.win.track", t("winFold"), t("winUnfold"), t("planExpand"), t("planRestore"));
 
     El metaRow = el("div", "bm-row");
     metaRow.append(el("small", "bm-result",
@@ -2087,7 +2096,7 @@ void BigMap::openSavedPlanPreview(const SavedPlan& plan) {
     closeRow.append(backBtn, xBtn);
     head.append(closeRow);
     trackPreviewBar.append(head);
-    makeWindowDraggable(trackPreviewBar, head, node, "drivesim.win.track");
+    addWindowControls(trackPreviewBar, head, node, "drivesim.win.track", t("winFold"), t("winUnfold"), t("planExpand"), t("planRestore"));
 
     trackPreviewBar.append(el("small", "bm-result",
                               t("planTransport." + plan.transport) + " · " + fmtKm(totalM, lang)));
@@ -2957,6 +2966,9 @@ std::string BigMap::buildBatchBaseSignature(bool forceCity50) const {
                     (f.includeService ? 64 : 0) | (f.includeTracks ? 128 : 0) | (f.includeParkingAisles ? 256 : 0) |
                     (f.strictEdgeOverlapMatch ? 512 : 0) | (f.stitchDisconnectedStubs ? 1024 : 0) |
                     (f.allowOneWayDeadEndUturn ? 2048 : 0) | (f.includeMotorRestrictedForBike ? 4096 : 0) | (f.mainViaSidewalk ? 8192 : 0) | (f.trackSurface == "avoidSoft" ? 16384 : 0) | (f.trackSurface == "pavedOnly" ? 32768 : 0);
+  if (f.mixOn)
+    sig += "|MX" + std::to_string(f.mixFarmPct) + ":" + std::to_string(f.mixMainPct) + ":" + std::to_string(f.mixSidePct) + f.mixFarmAt + f.mixMainAt +
+           f.mixSideAt + std::to_string(f.mixRoutes);
   sig += "|TD" + std::to_string(f.trackSurface == "any" ? 0 : f.trackSurfaceDays);
   sig += "|F" + std::to_string(fBits) + ":" + std::to_string(static_cast<int>(std::llround(f.disconnectedStitchRadiusM)));
   sig += "|BS" + std::string(plannerCfg.bikeSafety.enabled ? "1" : "0") +
@@ -3278,7 +3290,7 @@ void BigMap::renderBatchRoutesBar() {
     batchProgDetailEl = el("small", "bm-progress-detail", formatPlanDetailText(multiDayProgressInfo));
     pCard.append(pHead, bar, batchProgDetailEl);
     batchRoutesBar.append(head, pCard);
-    makeWindowDraggable(batchRoutesBar, head, node, "drivesim.win.batch");
+    addWindowControls(batchRoutesBar, head, node, "drivesim.win.batch", t("winFold"), t("winUnfold"), t("planExpand"), t("planRestore"));
     return;
   }
   batchProgFillEl = El();
@@ -3301,7 +3313,6 @@ void BigMap::renderBatchRoutesBar() {
       el("b", "", "🏙 " + plan.title + " · " + std::to_string(plan.days.size()) + " " + t("zone.daysUnit")),
       el("small", "", fmtKm(totM, lang) + " · " + std::to_string(uniqPct) + "% " + t("zone.unique")));
   head.append(titleWrap);
-  makeWindowDraggable(batchRoutesBar, head, node, "drivesim.win.batch");
 
   El headBtns = el("div", "bm-batch-head-btns");
   // 3.1.8: Thumb-friendly ◀ #N/M ▶ stepper so mobile users can cycle overlapping tracks without fighting taps!
@@ -3418,6 +3429,7 @@ void BigMap::renderBatchRoutesBar() {
   headBtns.append(allBtn, editBtn, closeBtn);
   head.append(headBtns);
   batchRoutesBar.append(head);
+  addWindowControls(batchRoutesBar, head, node, "drivesim.win.batch", t("winFold"), t("winUnfold"), t("planExpand"), t("planRestore"));
 
   if (batchAlreadyPulseActive && !batchAlreadyNotice.empty()) {
     batchRoutesBar.append(el("div", "bm-batch-already-banner", "✓ " + batchAlreadyNotice));
@@ -5128,6 +5140,105 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       filtBox.append(scRow);
     }
   }
+  // 3.3.6 (issue #17): compose the first routes by road type: sliders for the shares, where each type lies, how many routes
+  {
+    El mixBox = el("div", "bm-mix");
+    El mixLbl = el("label", "bm-check");
+    El mixCb = el("input");
+    mixCb.type("checkbox");
+    mixCb.checked(plannerCfg.filters.mixOn);
+    mixCb.onchange([this, mixCb] {
+      plannerCfg.filters.mixOn = mixCb.checked();
+      savePlannerSettings(plannerCfg);
+      fillPlan();
+    });
+    mixLbl.append(mixCb, el("span", "", t("zone.mixOn")));
+    mixBox.append(mixLbl);
+    if (plannerCfg.filters.mixOn) {
+      int* const pcts[3] = {&plannerCfg.filters.mixFarmPct, &plannerCfg.filters.mixMainPct, &plannerCfg.filters.mixSidePct};
+      std::string* const ats[3] = {&plannerCfg.filters.mixFarmAt, &plannerCfg.filters.mixMainAt, &plannerCfg.filters.mixSideAt};
+      const std::string names[3] = {t("zone.trackSurface"), t("zone.mixMain"), t("zone.mixSide")};
+      if (*pcts[0] + *pcts[1] + *pcts[2] != 100) {
+        // (old or hand-edited settings: bring the shares back to 100)
+        const int sum = std::max(1, *pcts[0] + *pcts[1] + *pcts[2]);
+        *pcts[0] = static_cast<int>(std::llround(100.0 * *pcts[0] / sum));
+        *pcts[1] = static_cast<int>(std::llround(100.0 * *pcts[1] / sum));
+        *pcts[2] = 100 - *pcts[0] - *pcts[1];
+      }
+      std::array<El, 3> sliders;
+      std::array<El, 3> labels;
+      for (int i = 0; i < 3; ++i) {
+        El row = el("div", "bm-mix-row");
+        labels[static_cast<size_t>(i)] = el("b", "bm-mix-val", std::to_string(*pcts[i]) + "%");
+        El r = el("input", "bm-mix-slider");
+        r.type("range");
+        r.set("min", "0");
+        r.set("max", "100");
+        r.set("step", "5");
+        r.value(std::to_string(*pcts[i]));
+        sliders[static_cast<size_t>(i)] = r;
+        row.append(el("span", "bm-mix-name", names[i]), r, labels[static_cast<size_t>(i)]);
+        mixBox.append(row);
+      }
+      for (int i = 0; i < 3; ++i) {
+        sliders[static_cast<size_t>(i)].on("input", [this, i, sliders, labels](dom::Event&) {
+          int* const p[3] = {&plannerCfg.filters.mixFarmPct, &plannerCfg.filters.mixMainPct, &plannerCfg.filters.mixSidePct};
+          const int v = std::clamp(static_cast<int>(std::llround(jsNumber(sliders[static_cast<size_t>(i)].value()))), 0, 100);
+          const int a = (i + 1) % 3, b = (i + 2) % 3;
+          const int oa = *p[a], ob = *p[b];
+          const int rest = 100 - v;
+          const int na = (oa + ob) > 0 ? static_cast<int>(std::llround(static_cast<double>(oa) * rest / (oa + ob))) : rest / 2;
+          *p[i] = v;
+          *p[a] = na;
+          *p[b] = rest - na;
+          for (size_t k = 0; k < 3; ++k) {
+            sliders[k].value(std::to_string(*p[k]));
+            labels[k].textContent(std::to_string(*p[k]) + "%");
+          }
+          savePlannerSettings(plannerCfg);
+        });
+      }
+      // where along the route each type should lie
+      for (int i = 0; i < 3; ++i) {
+        El atRow = el("div", "bm-tour-presets");
+        atRow.append(el("small", "", names[i] + ":"));
+        struct AtChip {
+          const char* v;
+          const char* key;
+        };
+        const AtChip chips[] = {{"start", "zone.mixAtStart"}, {"any", "zone.mixAtAny"}, {"end", "zone.mixAtEnd"}};
+        for (const AtChip& ac : chips) {
+          const std::string v = ac.v;
+          El chip = el("button", *ats[i] == v ? "bm-chip on" : "bm-chip", t(ac.key));
+          chip.type("button");
+          chip.onclick([this, i, v] {
+            std::string* const q[3] = {&plannerCfg.filters.mixFarmAt, &plannerCfg.filters.mixMainAt, &plannerCfg.filters.mixSideAt};
+            *q[i] = v;
+            savePlannerSettings(plannerCfg);
+            fillPlan();
+          });
+          atRow.append(chip);
+        }
+        mixBox.append(atRow);
+      }
+      El scRow = el("div", "bm-tour-presets");
+      scRow.append(el("small", "", t("zone.trackScope") + ":"));
+      for (int n : {0, 1, 2, 3}) {
+        const std::string lbl = n == 0 ? t("zone.trackScopeAll") : (n == 1 ? t("zone.trackScopeFirst") : t("zone.trackScopeFirstN", {{"n", std::to_string(n)}}));
+        El chip = el("button", plannerCfg.filters.mixRoutes == n ? "bm-chip on" : "bm-chip", lbl);
+        chip.type("button");
+        chip.onclick([this, n] {
+          plannerCfg.filters.mixRoutes = n;
+          savePlannerSettings(plannerCfg);
+          fillPlan();
+        });
+        scRow.append(chip);
+      }
+      mixBox.append(scRow);
+      mixBox.append(el("small", "bm-repeat-hint", t("zone.mixHint")));
+    }
+    filtBox.append(mixBox);
+  }
   // 3.3.4: Repeat policy – how hard overlapping km between routes are punished (presets + custom formula)
   {
     El polRow = el("div", "bm-tour-presets bm-repeat-policy");
@@ -6387,7 +6498,7 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
   const std::string structKey =
       std::string(forRainLock ? "R" : "P") + ":" + lang + ":" + (st.active ? "1" : "0") + ":" + std::to_string(st.errorCode) + ":" +
       (st.hasFix ? "1" : "0") + ":" + (st.offRoute ? "1" : "0") + ":" +
-      ((st.active ? st.countingUnique : plannerCfg.countUniqueStreets) ? "1" : "0") + ":" + (st.autoPaused ? "1" : "0") +
+      ((st.active ? st.countingUnique : plannerCfg.countUniqueStreets) ? "1" : "0") + ":" + (st.autoPaused ? "1" : "0") + (st.paused ? "P" : "") +
       ":" + (st.returnHomeAlert ? "1" : "0") + ":" + (st.timeBudgetSec > 60.0 ? "1" : "0") + ":" +
       (st.paceActive ? st.paceStatus : "none") + ":" + (st.routeTotalM > 1.0 ? "1" : "0") + ":" +
       (st.hasImu ? "1" : "0") + ":" + (paceAdjusting ? "1" : "0");
@@ -6478,8 +6589,9 @@ void BigMap::renderGpsHudInto(const dom::El& container, bool forRainLock) {
     banner.append(agePill);
   }
   container.append(banner);
-  if ((st.active && !st.countingUnique) || (!st.active && !plannerCfg.countUniqueStreets) || st.autoPaused) {
+  if ((st.active && !st.countingUnique) || (!st.active && !plannerCfg.countUniqueStreets) || st.autoPaused || st.paused) {
     El pauseRow = el("div", "bm-row");
+    if (st.paused) pauseRow.append(el("span", "bm-badge warn", "⏸ " + t("gpsNav.pausedBadge")));
     if ((st.active && !st.countingUnique) || (!st.active && !plannerCfg.countUniqueStreets)) {
       pauseRow.append(el("span", "bm-badge warn", "⏸ " + t("gpsNav.countPausedBadge")));
     }
@@ -7399,7 +7511,19 @@ void BigMap::fillPlanGps(const dom::El& body, const dom::El& go) {
     El lockNow = el("button", "btn ghost", "🔒 " + t("rainLock.short"));
     lockNow.type("button");
     lockNow.onclick([this] { setRainLocked(true); });
-    go.append(stopBtn, cntFoot, homeFoot, lockNow);
+    if (st.active && host.pauseGpsNav) {
+      El pauseFoot = el("button", st.paused ? "btn bm-nav-pause-btn" : "btn ghost bm-nav-pause-btn",
+                        st.paused ? ("▶ " + t("gpsNav.resumeNavBtn")) : ("⏸ " + t("gpsNav.pauseNavBtn")));
+      pauseFoot.type("button");
+      pauseFoot.onclick([this, paused = st.paused] {
+        host.pauseGpsNav(!paused);
+        fillPlan();
+        redraw();
+      });
+      go.append(stopBtn, pauseFoot, cntFoot, homeFoot, lockNow);
+    } else {
+      go.append(stopBtn, cntFoot, homeFoot, lockNow);
+    }
   }
 }
 

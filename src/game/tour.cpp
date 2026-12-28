@@ -141,6 +141,9 @@ struct TourContext {
   /** 3.3.4: repeat-penalty scale and penalty-free repeat share of the objective (configurable repeat policy). */
   double repeatWeight = 1.0;
   double repeatFreeShare = 0.0;
+  /** 3.3.6: wanted road-type mix and the type of every edge (empty = no mix) */
+  TourMix mix;
+  std::vector<uint8_t> catOf;
   /** Per-way mask: 1 if `w` is a cul-de-sac tip with no allowed non-U-turn exit and a valid reversal (`w^1` allowed). */
   std::vector<uint8_t> isCulDeSacTip;
   /** Per-way mask: 1 if `g` already stores an explicit TURN_UTURN transition out of `w` to `w^1`. */
@@ -252,6 +255,9 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
   int uniqueEdges = 0;
   int unnamedFresh = 0;
   int turnarounds = 0;
+  const bool mixOn = ctx.mix.on && !ctx.catOf.empty();
+  double mixM[3] = {0, 0, 0};
+  double mixPosSum[3] = {0, 0, 0};
   for (int wi : ways) {
     const size_t v = static_cast<size_t>(wi);
     bool isUturn = false;
@@ -261,6 +267,11 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
     const double ac = tac >= 0.0 ? tac : 0.0;
     const double lv = ctx.len(v);
     used += ac + lv;
+    if (mixOn && (v >> 1) < ctx.catOf.size()) {
+      const size_t cat = ctx.catOf[v >> 1];
+      mixM[cat] += lv;
+      mixPosSum[cat] += lv * (used - 0.5 * lv);
+    }
     double segSec = 0.0;
     if (ctx.speedOverrideMs > 0.2) {
       segSec = (lv + ac) / ctx.speedOverrideMs;
@@ -331,12 +342,18 @@ TourPlan evaluatePlan(const TourContext& ctx, std::vector<int> ways) {
   out.majorCrossings = majorCross;
   out.safeRepeatMetres = safeRep;
   out.turnaroundCount = turnarounds;
+  if (mixOn) {
+    for (int c = 0; c < 3; ++c) {
+      out.mixM[c] = mixM[c];
+      out.mixPos[c] = (mixM[c] > 0.0 && used > 1.0) ? std::clamp(mixPosSum[c] / (mixM[c] * used), 0.0, 1.0) : -1.0;
+    }
+  }
   return out;
 }
 
 /** Objective score used to compare candidate tours under the selected strategy. */
-double tourObjective(const TourPlan& p, TourStrategy strat, bool maximizeCoverage = false, double repeatWeight = 1.0,
-                     double repeatFreeShare = 0.0) {
+double tourObjectiveCore(const TourPlan& p, TourStrategy strat, bool maximizeCoverage = false, double repeatWeight = 1.0,
+                         double repeatFreeShare = 0.0) {
   // Repeat policy: only the repeats beyond the penalty-free share of the tour count, scaled by the weight.
   const double freeM = std::clamp(repeatFreeShare, 0.0, 0.6) * std::max(0.0, p.metres);
   const double penAgain = std::max(0.0, p.again - p.safeRepeatMetres - freeM) * std::clamp(repeatWeight, 0.0, 6.0);
@@ -361,14 +378,35 @@ double tourObjective(const TourPlan& p, TourStrategy strat, bool maximizeCoverag
   }
 }
 
+/** 3.3.6: How far a tour is from the wanted road-type mix, in objective units (0 = exactly as wanted). */
+double mixPenalty(const TourPlan& p, const TourMix& m) {
+  if (!m.on || p.metres < 50.0) return 0.0;
+  double dev = 0.0;
+  for (int c = 0; c < 3; ++c) dev += std::fabs(p.mixM[c] / p.metres - m.target[c]);
+  dev *= 0.5;
+  double pen = m.weight * 2.4 * dev * p.metres;
+  for (int c = 0; c < 3; ++c) {
+    if (m.place[c] < 0.0 || p.mixPos[c] < 0.0) continue;
+    pen += m.weight * 0.9 * std::fabs(p.mixPos[c] - m.place[c]) * std::min(p.mixM[c], m.target[c] * p.metres);
+  }
+  return pen;
+}
+
+double tourObjective(const TourPlan& p, TourStrategy strat, bool maximizeCoverage = false, double repeatWeight = 1.0,
+                     double repeatFreeShare = 0.0, const TourMix* mix = nullptr) {
+  double s = tourObjectiveCore(p, strat, maximizeCoverage, repeatWeight, repeatFreeShare);
+  if (mix && mix->on) s -= mixPenalty(p, *mix);
+  return s;
+}
+
 bool betterPlan(const TourPlan& a, const TourPlan& b, TourStrategy strat, bool maximizeCoverage = false, double repeatWeight = 1.0,
-                double repeatFreeShare = 0.0) {
+                double repeatFreeShare = 0.0, const TourMix* mix = nullptr) {
   if (maximizeCoverage) {
     if (a.fresh >= 10.0 && b.fresh < 5.0) return true;
     if (b.fresh >= 10.0 && a.fresh < 5.0) return false;
   }
-  const double sa = tourObjective(a, strat, maximizeCoverage, repeatWeight, repeatFreeShare);
-  const double sb = tourObjective(b, strat, maximizeCoverage, repeatWeight, repeatFreeShare);
+  const double sa = tourObjective(a, strat, maximizeCoverage, repeatWeight, repeatFreeShare, mix);
+  const double sb = tourObjective(b, strat, maximizeCoverage, repeatWeight, repeatFreeShare, mix);
   if (sa > sb + 1.0) return true;
   if (sb > sa + 1.0) return false;
   return a.metres < b.metres;
@@ -1039,6 +1077,11 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
   ctx.maximizeCoverage = opt.maximizeCoverage;
   ctx.repeatWeight = std::clamp(opt.repeatWeight, 0.0, 6.0);
   ctx.repeatFreeShare = std::clamp(opt.repeatFreeShare, 0.0, 0.6);
+  if (opt.mix.on && opt.mixCategory) {
+    ctx.mix = opt.mix;
+    ctx.catOf.assign(ctx.edges, 2);
+    for (size_t e = 0; e < ctx.edges; e++) ctx.catOf[e] = static_cast<uint8_t>(std::clamp(opt.mixCategory(static_cast<int>(e)), 0, 2));
+  }
   const auto wayAllowed = [&](size_t w) -> bool {
     if (opt.allow) return g.len[w] > 0 && opt.allow(static_cast<int>(w));
     return tourable(g, w);
@@ -1334,11 +1377,12 @@ Generator<double, std::optional<TourPlan>> planner(const RouteGraph& g, int star
       for (int b = 0; b < count; b++) {
         if (!batch[static_cast<size_t>(b)]) continue;
         TourPlan& cand = *batch[static_cast<size_t>(b)];
-        if (!bestPlan || betterPlan(cand, *bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare) ||
-            tourObjective(cand, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare) >
-                tourObjective(*bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare) - 120.0) {
+        const TourMix* mixP = ctx.mix.on ? &ctx.mix : nullptr;
+        if (!bestPlan || betterPlan(cand, *bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare, mixP) ||
+            tourObjective(cand, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare, mixP) >
+                tourObjective(*bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare, mixP) - 120.0) {
           TourPlan optCand = optimizeTour(ctx, std::move(cand));
-          if (!bestPlan || betterPlan(optCand, *bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare)) bestPlan = std::move(optCand);
+          if (!bestPlan || betterPlan(optCand, *bestPlan, ctx.strat, ctx.maximizeCoverage, ctx.repeatWeight, ctx.repeatFreeShare, mixP)) bestPlan = std::move(optCand);
         }
       }
       const double share = 0.35 + 0.62 * std::min(1.0, (plat::dateMs() - t0) / std::max(budgetMs, 1.0));

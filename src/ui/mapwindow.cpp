@@ -278,6 +278,16 @@ dom::El expandButton(const dom::El& panel, const dom::El& head,
   return b;
 }
 
+void addWindowControls(const dom::El& panel, const dom::El& head, const dom::El& bounds, const std::string& persistKey,
+                       const std::string& foldLabel, const std::string& unfoldLabel,
+                       const std::string& expandLabel, const std::string& restoreLabel) {
+  panel.addClass("bm-winctl");
+  head.addClass("bm-win-head");
+  foldButton(panel, head, [foldLabel, unfoldLabel](bool folded) { return folded ? unfoldLabel : foldLabel; });
+  expandButton(panel, head, [expandLabel, restoreLabel](bool expanded) { return expanded ? restoreLabel : expandLabel; });
+  makeWindowDraggable(panel, head, bounds, persistKey);
+}
+
 std::function<void()> addGrip(const dom::El& panel_, const std::string& label, GripMin min) {
   // On touch screens a corner drag grip steals taps from bottom-right action buttons.
   if (plat::matchMedia("(pointer: coarse)")) return [] {};

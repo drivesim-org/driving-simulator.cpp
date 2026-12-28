@@ -21,6 +21,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -120,6 +121,19 @@ struct ZoneFilters {
   std::string trackSurface = "any";
   /** 3.3.5: The farm-road surface rule applies only to the first N routes of a multi-day plan (0 = to every route). */
   int trackSurfaceDays = 0;
+  /**
+   * 3.3.6 (GitHub issue #17): compose the first `mixRoutes` routes of a multi-day plan by road type: wanted shares (percent, they
+   * add up to 100) of farm roads, main roads and ordinary streets, and for each type where along the route it should lie
+   * ("start" | "any" | "end").
+   */
+  bool mixOn = false;
+  int mixFarmPct = 40;
+  int mixMainPct = 20;
+  int mixSidePct = 40;
+  std::string mixFarmAt = "any";
+  std::string mixMainAt = "any";
+  std::string mixSideAt = "any";
+  int mixRoutes = 1;
   std::string repeatMode = "minimize";
   double repeatWeight = 1.0;
   double repeatFreeShare = 0.0;
@@ -130,6 +144,12 @@ struct RepeatTune {
   double weight = 1.0;
   double freeShare = 0.0;
 };
+
+/** 3.3.6: Road type of every edge of `g` for the road-type mix: 0 farm road (highway=track), 1 main road, 2 ordinary street. */
+std::shared_ptr<std::vector<uint8_t>> buildRoadMixCategories(const RouteGraph& g, const World* world);
+
+/** 3.3.6: Set the road-type mix of `f` (when `f.mixOn`) on `opt`: the wanted shares and places, and the wishes steering the walk. */
+bool applyRoadMix(TourOptions& opt, const ZoneFilters& f, const std::shared_ptr<std::vector<uint8_t>>& cats);
 
 /** 3.3.4: Resolve `f.repeatMode` (+ custom values) into concrete objective parameters (clamped: weight 0..4, freeShare 0..0.6). */
 RepeatTune resolveRepeatTune(const ZoneFilters& f);

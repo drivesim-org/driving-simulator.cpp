@@ -559,6 +559,14 @@ Json filtersToJson(const ZoneFilters& f) {
   o.set("mainViaSidewalk", f.mainViaSidewalk);
   o.set("trackSurface", f.trackSurface);
   o.set("trackSurfaceDays", f.trackSurfaceDays);
+  o.set("mixOn", f.mixOn);
+  o.set("mixFarmPct", f.mixFarmPct);
+  o.set("mixMainPct", f.mixMainPct);
+  o.set("mixSidePct", f.mixSidePct);
+  o.set("mixFarmAt", f.mixFarmAt);
+  o.set("mixMainAt", f.mixMainAt);
+  o.set("mixSideAt", f.mixSideAt);
+  o.set("mixRoutes", f.mixRoutes);
   o.set("repeatMode", f.repeatMode);
   o.set("repeatWeight", f.repeatWeight);
   o.set("repeatFreeShare", f.repeatFreeShare);
@@ -588,6 +596,20 @@ ZoneFilters filtersFromJson(const Json& o) {
   f.trackSurface = jStr(o, "trackSurface", f.trackSurface);
   if (f.trackSurface != "any" && f.trackSurface != "avoidSoft" && f.trackSurface != "pavedOnly") f.trackSurface = "any";
   f.trackSurfaceDays = std::clamp(static_cast<int>(std::llround(jNum(o, "trackSurfaceDays", 0.0))), 0, 30);
+  f.mixOn = jBool(o, "mixOn", f.mixOn);
+  f.mixFarmPct = std::clamp(static_cast<int>(std::llround(jNum(o, "mixFarmPct", f.mixFarmPct))), 0, 100);
+  f.mixMainPct = std::clamp(static_cast<int>(std::llround(jNum(o, "mixMainPct", f.mixMainPct))), 0, 100);
+  f.mixSidePct = std::clamp(static_cast<int>(std::llround(jNum(o, "mixSidePct", f.mixSidePct))), 0, 100);
+  {
+    const auto at = [&](const char* k, const std::string& def) {
+      const std::string v = jStr(o, k, def);
+      return (v == "start" || v == "end") ? v : std::string("any");
+    };
+    f.mixFarmAt = at("mixFarmAt", f.mixFarmAt);
+    f.mixMainAt = at("mixMainAt", f.mixMainAt);
+    f.mixSideAt = at("mixSideAt", f.mixSideAt);
+  }
+  f.mixRoutes = std::clamp(static_cast<int>(std::llround(jNum(o, "mixRoutes", f.mixRoutes))), 0, 30);
   f.repeatMode = jStr(o, "repeatMode", f.repeatMode);
   if (f.repeatMode != "minimize" && f.repeatMode != "balanced" && f.repeatMode != "tolerant" && f.repeatMode != "custom") f.repeatMode = "minimize";
   f.repeatWeight = std::clamp(jNum(o, "repeatWeight", f.repeatWeight), 0.0, 4.0);
@@ -4234,6 +4256,7 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
 
   emitProg("routing", 0.03, 1, estTotalRoutes, coveredFreshZone, totalZoneM, 0);
 
+  std::shared_ptr<std::vector<uint8_t>> mixCats;  // 3.3.6: road type of every edge (built when a mix is asked for)
   for (int d = 0; d < maxLoops; d++) {
     std::vector<uint8_t> sectorMask(numEdges, 0);
     for (size_t e = 0; e < origNumEdges; ++e) {
@@ -4471,6 +4494,11 @@ Task<std::optional<SavedPlan>> planMultiDayZone(
       baseOpt.repeatWeight = 4.0;
       baseOpt.repeatFreeShare = 0.0;
       baseOpt.speedOverrideMs *= 0.85;
+    }
+    // 3.3.6 (issue #17): the first routes composed by road type (farm / main / ordinary shares and where they lie)
+    if (req.filters.mixOn && (req.filters.mixRoutes == 0 || d < req.filters.mixRoutes)) {
+      if (!mixCats) mixCats = buildRoadMixCategories(g, isTram ? nullptr : world);
+      applyRoadMix(baseOpt, req.filters, mixCats);
     }
     TourSliceOptions sliceOpt;
     static_cast<TourOptions&>(sliceOpt) = std::move(baseOpt);
@@ -6506,6 +6534,44 @@ void deleteSavedPlan(const std::string& id) {
   Json arr = Json::makeArray();
   for (const SavedPlan& p : list) arr.push(savedPlanToJson(p));
   plat::localStorage().setItem(SAVED_PLANS_KEY, arr.stringify());
+}
+
+std::shared_ptr<std::vector<uint8_t>> buildRoadMixCategories(const RouteGraph& g, const World* world) {
+  auto cats = std::make_shared<std::vector<uint8_t>>(g.n > 0 ? static_cast<size_t>(g.n) >> 1 : 0, uint8_t{2});
+  for (size_t e = 0; e < cats->size(); ++e) {
+    const size_t wr = (g.len[e * 2] > 0) ? e * 2 : e * 2 + 1;
+    const Edge* we = (world && e < world->edges.size()) ? world->edges[static_cast<int>(e)] : nullptr;
+    const int cls = wr < g.cls.size() ? static_cast<int>(g.cls[wr]) : static_cast<int>(RESIDENTIAL);
+    (*cats)[e] = (cls == TRACK) ? 0 : ((isMajorArterial(g, we, e) || cls <= TERTIARY_LINK) ? 1 : 2);
+  }
+  return cats;
+}
+
+bool applyRoadMix(TourOptions& opt, const ZoneFilters& f, const std::shared_ptr<std::vector<uint8_t>>& cats) {
+  if (!f.mixOn || !cats) return false;
+  const double pct[3] = {static_cast<double>(f.mixFarmPct), static_cast<double>(f.mixMainPct), static_cast<double>(f.mixSidePct)};
+  const double sum = pct[0] + pct[1] + pct[2];
+  if (sum <= 0.5) return false;
+  const std::string* ats[3] = {&f.mixFarmAt, &f.mixMainAt, &f.mixSideAt};
+  opt.mix.on = true;
+  double boost[3];
+  for (int c = 0; c < 3; ++c) {
+    opt.mix.target[c] = pct[c] / sum;
+    opt.mix.place[c] = (*ats[c] == "start") ? 0.22 : ((*ats[c] == "end") ? 0.78 : -1.0);
+    boost[c] = opt.mix.target[c] < 0.01 ? 0.05 : std::clamp(std::pow(opt.mix.target[c] * 3.0, 0.9), 0.2, 3.5);
+  }
+  opt.mixCategory = [cats](int e) -> int {
+    return (e >= 0 && static_cast<size_t>(e) < cats->size()) ? static_cast<int>((*cats)[static_cast<size_t>(e)]) : 2;
+  };
+  // steer the walk: types wanted in a large share are welcome, types wanted barely (or not at all) are not
+  const auto innerLike = opt.like;
+  const double b0 = boost[0], b1 = boost[1], b2 = boost[2];
+  opt.like = [innerLike, cats, b0, b1, b2](int e) -> double {
+    const double base = innerLike ? innerLike(e) : 1.0;
+    const int c = (e >= 0 && static_cast<size_t>(e) < cats->size()) ? static_cast<int>((*cats)[static_cast<size_t>(e)]) : 2;
+    return base * (c == 0 ? b0 : (c == 1 ? b1 : b2));
+  };
+  return true;
 }
 
 RepeatTune resolveRepeatTune(const ZoneFilters& f) {

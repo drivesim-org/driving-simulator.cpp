@@ -278,6 +278,8 @@ struct BigMapHost {
   /** 3.0.8: Start a simulated test route in Live Navigator without needing hardware GPS. */
   std::function<bool(const std::vector<double>& routeLine, const std::string& transport, const std::string& title)> startTestNav = nullptr;
   std::function<std::optional<GpsTrackRecord>(bool save)> stopGpsNav = nullptr;
+  /** 3.3.6: pause / resume the live navigation by hand (no recording, guidance or timers meanwhile). */
+  std::function<void(bool paused)> pauseGpsNav = nullptr;
   std::function<void()> retryGpsNav = nullptr;
   std::function<void(const std::vector<double>& routeLine, const std::string& planId, int dayIndex)> updateGpsNavRoute = nullptr;
   /** 3.1.2: Switch active GPS navigator transport mode mid-trip (updates ETA/pace/sim speed). */

@@ -1522,6 +1522,9 @@ Task<void> Game::boot(URLSearchParams q) {
       }
       return started;
     };
+    host.pauseGpsNav = [this](bool paused) {
+      if (gpsNav) gpsNav->setPaused(paused);
+    };
     host.stopGpsNav = [this](bool save) -> std::optional<GpsTrackRecord> {
       return gpsNav ? gpsNav->stop(save) : std::nullopt;
     };

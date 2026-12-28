@@ -49,6 +49,15 @@ std::function<void()> addGrip(const dom::El& panel, const std::string& label, Gr
 void makeWindowDraggable(const dom::El& panel, const dom::El& handle, const dom::El& bounds,
                          const std::string& persistKey = "", bool showGrip = true);
 
+/**
+ * 3.3.6 (GitHub issue #17): the same controls for every floating window of the big map in one call: a fold-up
+ * button, a full-screen button and dragging by the title row.  `head` is the title row; the buttons go before its
+ * close button (or at its end).  The window folds up to that row and fills the map when expanded.
+ */
+void addWindowControls(const dom::El& panel, const dom::El& head, const dom::El& bounds, const std::string& persistKey,
+                       const std::string& foldLabel, const std::string& unfoldLabel,
+                       const std::string& expandLabel, const std::string& restoreLabel);
+
 /** Re-clamp a moved floating window inside `bounds` (after resize, fold/unfold, or tab changes). */
 void clampMovedWindow(const dom::El& panel, const dom::El& bounds);
 

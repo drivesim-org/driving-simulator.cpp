@@ -1140,7 +1140,7 @@ void TransitLayer::fillLines() {
   close.onclick([this] { showLines(false); });
   head.append(close);
   box.append(head);
-  makeWindowDraggable(box, head, box.closest(".bigmap"), "drivesim.win.lines");
+  addWindowControls(box, head, box.closest(".bigmap"), "drivesim.win.lines", t("winFold"), t("winUnfold"), t("planExpand"), t("planRestore"));
   TransitSource* src = host_.source();
   const std::vector<LineListEntry> all =
       src ? lineList(*src, [this](const TransitKind& k, int l, const std::string& r, const std::string& o) { return colourOf(k, l, r, o); }) : std::vector<LineListEntry>{};

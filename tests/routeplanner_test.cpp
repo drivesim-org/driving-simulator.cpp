@@ -2402,6 +2402,76 @@ int main() {
     check(loadPlannerSettings().rideProfile == "mainFirst", "3.3.5 main-streets-first ride style survives the settings roundtrip");
   }
 
+  std::printf("  3.3.6 road-type mix (sliders) of the first routes\n");
+  {
+    const std::shared_ptr<std::vector<uint8_t>> cats = buildRoadMixCategories(g, world);
+    const int sideE = syn.town.street(0, 0, 1, 0);
+    check(cats && syn.arterialEdge >= 0 && static_cast<size_t>(syn.arterialEdge) < cats->size() && (*cats)[static_cast<size_t>(syn.arterialEdge)] == 1 &&
+              static_cast<size_t>(sideE) < cats->size() && (*cats)[static_cast<size_t>(sideE)] == 2,
+          "3.3.6 road types: the arterial is a main road, a residential street an ordinary one");
+    const int mixStart = syn.town.street(1, 1, 2, 1) * 2;
+    const auto run = [&](int farm, int main, int side, const char* mainAt) {
+      ZoneFilters mf = defaultFiltersForTransport("car");
+      mf.mixOn = true;
+      mf.mixFarmPct = farm;
+      mf.mixMainPct = main;
+      mf.mixSidePct = side;
+      mf.mixMainAt = mainAt;
+      TourOptions o = buildTransportTourOptions(g, world, mf, "car", BikeSafetyConfig{}, "balanced");
+      applyRoadMix(o, mf, cats);
+      o.budgetMs = 250;
+      o.seed = 3;
+      return planTour(g, mixStart, mixStart, 1800.0, o);
+    };
+    const std::optional<TourPlan> mainHeavy = run(0, 90, 10, "any");
+    const std::optional<TourPlan> sideHeavy = run(0, 5, 95, "any");
+    check(mainHeavy && sideHeavy && mainHeavy->metres > 200.0 && sideHeavy->metres > 200.0, "3.3.6 mixed tours are found");
+    if (mainHeavy && sideHeavy) {
+      const double shareMain = mainHeavy->mixM[1] / mainHeavy->metres;
+      const double shareSide = sideHeavy->mixM[1] / sideHeavy->metres;
+      check(shareMain > shareSide + 0.05,
+            "3.3.6 the main-road slider moves the tour onto main roads (" + std::to_string(shareMain) + " vs " + std::to_string(shareSide) + ")");
+      check(std::fabs(mainHeavy->mixM[0]) < 1e-6, "3.3.6 a 0% farm-road share keeps the tour off farm roads (the grid has none)");
+    }
+    // the mix is part of the filters: it survives the settings roundtrip and unusable shares are repaired
+    PlannerSettings pmx = loadPlannerSettings();
+    pmx.filters.mixOn = true;
+    pmx.filters.mixFarmPct = 55;
+    pmx.filters.mixMainPct = 15;
+    pmx.filters.mixSidePct = 30;
+    pmx.filters.mixMainAt = "end";
+    pmx.filters.mixRoutes = 2;
+    savePlannerSettings(pmx);
+    const PlannerSettings bmx = loadPlannerSettings();
+    check(bmx.filters.mixOn && bmx.filters.mixFarmPct == 55 && bmx.filters.mixMainPct == 15 && bmx.filters.mixSidePct == 30 &&
+              bmx.filters.mixMainAt == "end" && bmx.filters.mixFarmAt == "any" && bmx.filters.mixRoutes == 2,
+          "3.3.6 the road-type mix roundtrips through the planner settings");
+    ZoneFilters off = defaultFiltersForTransport("car");
+    TourOptions plainOpt;
+    check(!applyRoadMix(plainOpt, off, cats) && !plainOpt.mix.on, "3.3.6 without the mix switched on the tour options stay untouched");
+    // a plan with the mix on its first route still plans every route
+    MultiDayRequest xq;
+    xq.title = "Mix";
+    xq.transport = "car";
+    xq.zone.kind = "box";
+    xq.zone.minX = -20.0;
+    xq.zone.maxX = 500.0;
+    xq.zone.minZ = -20.0;
+    xq.zone.maxZ = 500.0;
+    xq.filters = defaultFiltersForTransport("car");
+    xq.filters.mixOn = true;
+    xq.filters.mixMainPct = 70;
+    xq.filters.mixSidePct = 30;
+    xq.filters.mixFarmPct = 0;
+    xq.filters.mixRoutes = 1;
+    xq.start.x = 0.0;
+    xq.start.z = 0.0;
+    xq.numDays = 3;
+    xq.budgetPerDayMs = 120.0;
+    const std::optional<SavedPlan> xp = plat::native::wait(planMultiDayZone(g, world, nullptr, nullptr, xq));
+    check(xp.has_value() && xp->days.size() == 3, "3.3.6 a road-type mix on the first route still plans every route");
+  }
+
   if (failures) {
     std::fprintf(stderr, "routeplanner_test: %d failed\n", failures);
     return 1;
