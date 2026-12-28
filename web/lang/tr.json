@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"{budget} sınırına uymak için eve dönme zamanı (~{min} dk).",
 "gpsNav.returnHomeVoice":"Eve dönme zamanı. Tahmini dönüş süresi {min} dakika.",
 "gpsNav.returnBufferMin":"Eve dönüş uyarı payı (dk)",
-"saved.importGpxTrack":"GPX dosyasını geçilen parkur olarak al",
+"saved.importGpxTrack":"GPX dosyalarını sürülmüş parkur olarak içe aktar",
 "saved.gpxTrackImported":"Parkur benzersiz kapsama eklendi: {name}",
 "saved.driveIn3d":"3D sür",
 "saved.exportBackup":"Yedek (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Planlayıcı ilk rotaları bu paylara ve konumlara yönlendirir; birçok aday arasından en iyisini seçer, bu yüzden sonuç yakındır, tam değildir.",
 "zone.mixMain":"Ana caddeler",
 "zone.mixOn":"Rotaları yol türüne göre oluştur (kaydırıcılar)",
-"zone.mixSide":"Yan sokaklar"
+"zone.mixSide":"Yan sokaklar",
+"news.3_3_6.gpx":"GPX içe aktarma: istediğiniz kadar GPX dosyasını (Strava, Komoot, OsmAnd) tek seferde seçin; zaten sürülmüş sayılırlar, tekrar eden dosyalar atlanır ve yeni rotalar ne kadar güçlü olacağını belirleyen bir ayarla o yollardan uzak durur.",
+"saved.gpxManyImported":"{n} parkur ({km}) sürülmüş olarak içe aktarıldı; {dup} zaten vardı, {bad} okunamadı",
+"zone.knownAvoid":"Sürülmüş yollardan uzak dur",
+"zone.knownHigh":"Yüksek",
+"zone.knownLow":"Düşük",
+"zone.knownNormal":"Normal",
+"zone.knownOff":"Kapalı"
 }

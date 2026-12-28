@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Time to head home (~{min} min ride) to finish within your {budget} limit.",
 "gpsNav.returnHomeVoice":"Time to head home. Estimated return is {min} minutes.",
 "gpsNav.returnBufferMin":"Return-home warning margin (min)",
-"saved.importGpxTrack":"Import GPX as driven track",
+"saved.importGpxTrack":"Import GPX files as driven tracks",
 "saved.gpxTrackImported":"Track imported into unique coverage: {name}",
 "saved.driveIn3d":"Drive in 3D",
 "saved.exportBackup":"Backup (JSON)",
@@ -4053,5 +4053,12 @@
 "news.3_3_6.intro":"Every floating map window can now be folded up, expanded and moved, navigation can be paused, and the first routes of a city plan can be composed by road type with sliders.",
 "news.3_3_6.windows":"Window controls: route previews, track previews, the city routes bar and the line list now have fold-up and full-screen buttons next to their close button and can be dragged by their title row, like the planner.",
 "news.3_3_6.pause":"Pause navigation: a new button next to Stop pauses guidance, recording and timers (a coffee stop, a call); resuming continues the route, and the walk in between adds no distance.",
-"news.3_3_6.mix":"Route mix by road type: set with sliders how much of the first routes should lie on farm roads, main roads and ordinary streets, and whether each type comes at the start or at the end."
+"news.3_3_6.mix":"Route mix by road type: set with sliders how much of the first routes should lie on farm roads, main roads and ordinary streets, and whether each type comes at the start or at the end.",
+"saved.gpxManyImported":"Imported {n} tracks ({km}) as driven; {dup} already there, {bad} unreadable",
+"zone.knownAvoid":"Keep away from driven roads",
+"zone.knownOff":"Off",
+"zone.knownLow":"Low",
+"zone.knownNormal":"Normal",
+"zone.knownHigh":"High",
+"news.3_3_6.gpx":"GPX import: pick any number of GPX files (Strava, Komoot, OsmAnd) at once; they count as already driven, repeated files are skipped, and new routes keep away from those roads with a setting of how strongly."
 }

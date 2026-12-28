@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Hora de regressar a casa (~{min} min) para cumprir o limite de {budget}.",
 "gpsNav.returnHomeVoice":"Hora de voltar para casa. Regresso estimado em {min} minutos.",
 "gpsNav.returnBufferMin":"Margem de aviso de regresso (min)",
-"saved.importGpxTrack":"Importar GPX como trilho percorrido",
+"saved.importGpxTrack":"Importar ficheiros GPX como percursos feitos",
 "saved.gpxTrackImported":"Trilho adicionado à cobertura única: {name}",
 "saved.driveIn3d":"Conduzir em 3D",
 "saved.exportBackup":"Cópia (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"O planeador orienta as primeiras rotas para estas proporções e locais; escolhe a melhor de muitas candidatas, por isso o resultado fica próximo, mas não exato.",
 "zone.mixMain":"Ruas principais",
 "zone.mixOn":"Compor rotas por tipo de estrada (deslizadores)",
-"zone.mixSide":"Ruas secundárias"
+"zone.mixSide":"Ruas secundárias",
+"news.3_3_6.gpx":"Importação GPX: escolha qualquer número de ficheiros GPX (Strava, Komoot, OsmAnd) de uma vez; contam como já feitos, os ficheiros repetidos são ignorados, e as novas rotas afastam-se dessas estradas com uma definição da força.",
+"saved.gpxManyImported":"{n} percursos ({km}) importados como feitos; {dup} já existiam, {bad} ilegíveis",
+"zone.knownAvoid":"Afastar-se das estradas feitas",
+"zone.knownHigh":"Alta",
+"zone.knownLow":"Baixa",
+"zone.knownNormal":"Normal",
+"zone.knownOff":"Desligado"
 }

@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Czas wracać do domu (~{min} min), aby zmieścić się w limicie {budget}.",
 "gpsNav.returnHomeVoice":"Czas wracać do domu. Szacowany powrót to {min} minut.",
 "gpsNav.returnBufferMin":"Zapas ostrzeżenia o powrocie (min)",
-"saved.importGpxTrack":"Importuj GPX jako przejechany ślad",
+"saved.importGpxTrack":"Importuj pliki GPX jako przejechane ślady",
 "saved.gpxTrackImported":"Ślad dodany do unikalnego pokrycia: {name}",
 "saved.driveIn3d":"Jedź w 3D",
 "saved.exportBackup":"Kopia (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Planer kieruje pierwsze trasy ku tym udziałom i miejscom; wybiera najlepszą z wielu kandydatek, więc wynik jest bliski, a nie dokładny.",
 "zone.mixMain":"Główne ulice",
 "zone.mixOn":"Układaj trasy według typu drogi (suwaki)",
-"zone.mixSide":"Boczne ulice"
+"zone.mixSide":"Boczne ulice",
+"news.3_3_6.gpx":"Import GPX: wybierz dowolną liczbę plików GPX (Strava, Komoot, OsmAnd) naraz; liczą się jako już przejechane, powtórzone pliki są pomijane, a nowe trasy trzymają się z dala od tych dróg z ustawieniem siły.",
+"saved.gpxManyImported":"Zaimportowano {n} śladów ({km}) jako przejechane; {dup} już było, {bad} nieczytelnych",
+"zone.knownAvoid":"Trzymaj się z dala od przejechanych dróg",
+"zone.knownHigh":"Wysoki",
+"zone.knownLow":"Niski",
+"zone.knownNormal":"Normalny",
+"zone.knownOff":"Wyłączone"
 }

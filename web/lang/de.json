@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Zeit für den Heimweg (~{min} Min.), um im {budget}-Limit zu bleiben.",
 "gpsNav.returnHomeVoice":"Zeit für den Heimweg. Geschätzte Rückfahrt {min} Minuten.",
 "gpsNav.returnBufferMin":"Vorlaufzeit Heimweg-Warnung (Min)",
-"saved.importGpxTrack":"GPX als gefahrenen Track importieren",
+"saved.importGpxTrack":"GPX-Dateien als gefahrene Tracks importieren",
 "saved.gpxTrackImported":"Track in einzigartige Abdeckung übernommen: {name}",
 "saved.driveIn3d":"In 3D fahren",
 "saved.exportBackup":"Backup (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Der Planer lenkt die ersten Routen zu diesen Anteilen und Orten; er wählt das Beste aus vielen Kandidaten, daher ist das Ergebnis nah dran, nicht exakt.",
 "zone.mixMain":"Hauptstraßen",
 "zone.mixOn":"Routen nach Straßentyp zusammenstellen (Schieberegler)",
-"zone.mixSide":"Nebenstraßen"
+"zone.mixSide":"Nebenstraßen",
+"news.3_3_6.gpx":"GPX-Import: wähle beliebig viele GPX-Dateien (Strava, Komoot, OsmAnd) auf einmal; sie zählen als bereits gefahren, doppelte Dateien werden übersprungen, und neue Routen halten sich mit einer Einstellung für die Stärke von diesen Straßen fern.",
+"saved.gpxManyImported":"{n} Tracks ({km}) als gefahren importiert; {dup} bereits vorhanden, {bad} unlesbar",
+"zone.knownAvoid":"Gefahrenen Straßen fernbleiben",
+"zone.knownHigh":"Hoch",
+"zone.knownLow":"Niedrig",
+"zone.knownNormal":"Normal",
+"zone.knownOff":"Aus"
 }

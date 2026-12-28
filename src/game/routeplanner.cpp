@@ -559,6 +559,7 @@ Json filtersToJson(const ZoneFilters& f) {
   o.set("mainViaSidewalk", f.mainViaSidewalk);
   o.set("trackSurface", f.trackSurface);
   o.set("trackSurfaceDays", f.trackSurfaceDays);
+  o.set("knownAvoidPct", f.knownAvoidPct);
   o.set("mixOn", f.mixOn);
   o.set("mixFarmPct", f.mixFarmPct);
   o.set("mixMainPct", f.mixMainPct);
@@ -596,6 +597,7 @@ ZoneFilters filtersFromJson(const Json& o) {
   f.trackSurface = jStr(o, "trackSurface", f.trackSurface);
   if (f.trackSurface != "any" && f.trackSurface != "avoidSoft" && f.trackSurface != "pavedOnly") f.trackSurface = "any";
   f.trackSurfaceDays = std::clamp(static_cast<int>(std::llround(jNum(o, "trackSurfaceDays", 0.0))), 0, 30);
+  f.knownAvoidPct = std::clamp(static_cast<int>(std::llround(jNum(o, "knownAvoidPct", f.knownAvoidPct))), 0, 400);
   f.mixOn = jBool(o, "mixOn", f.mixOn);
   f.mixFarmPct = std::clamp(static_cast<int>(std::llround(jNum(o, "mixFarmPct", f.mixFarmPct))), 0, 100);
   f.mixMainPct = std::clamp(static_cast<int>(std::llround(jNum(o, "mixMainPct", f.mixMainPct))), 0, 100);
@@ -1897,8 +1899,10 @@ TourOptions buildTransportTourOptions(
       if (avoided) r += 5000.0;
       // 3.1.4: In multi-day zone coverage (`sectorMask != nullptr`), discourage retracing streets
       // already covered on previous routes so each loop takes fresh parallel corridors out and back!
-      if (sectorMask && knownEdges && e < knownEdges->size() && (*knownEdges)[e] != 0 && (*freeRepE)[e] == 0) {
-        r += std::clamp(static_cast<double>(g.len[w]) * 0.45, 10.0, 75.0);
+      // 3.3.6: the strength is configurable (filters.knownAvoidPct: 0 = off, 100 = as before, more also for single tours)
+      const double knownK = std::clamp(static_cast<double>(filters.knownAvoidPct) / 100.0, 0.0, 4.0);
+      if ((sectorMask || knownK > 1.0) && knownK > 0.0 && knownEdges && e < knownEdges->size() && (*knownEdges)[e] != 0 && (*freeRepE)[e] == 0) {
+        r += std::clamp(static_cast<double>(g.len[w]) * 0.45 * knownK, 10.0 * knownK, 75.0 * knownK);
       }
       (*wayRiskW)[w] = static_cast<float>(r);
     }
@@ -1916,7 +1920,7 @@ TourOptions buildTransportTourOptions(
       return e >= 0 && static_cast<size_t>(e) < knownCopy->size() && (*knownCopy)[static_cast<size_t>(e)] != 0;
     };
   }
-  const bool hasKnownPenalty = (sectorMask != nullptr && knownEdges != nullptr && !knownEdges->empty());
+  const bool hasKnownPenalty = ((sectorMask != nullptr || filters.knownAvoidPct > 100) && knownEdges != nullptr && !knownEdges->empty() && filters.knownAvoidPct > 0);
   if (bikeSafe || wantFlat || wantHilly || hasAvoid || hasKnownPenalty) {
     opt.wayRisk = [wayRiskW](int w) -> double {
       return (w >= 0 && static_cast<size_t>(w) < wayRiskW->size()) ? static_cast<double>((*wayRiskW)[static_cast<size_t>(w)]) : 0.0;
@@ -6534,6 +6538,34 @@ void deleteSavedPlan(const std::string& id) {
   Json arr = Json::makeArray();
   for (const SavedPlan& p : list) arr.push(savedPlanToJson(p));
   plat::localStorage().setItem(SAVED_PLANS_KEY, arr.stringify());
+}
+
+bool sameImportedTrack(const GpsTrackRecord& a, const GpsTrackRecord& b) {
+  if (a.points.size() < 2 || b.points.size() < 2) return false;
+  if (a.points.size() != b.points.size()) return false;
+  const auto near5 = [](double x, double y) { return std::fabs(x - y) < 1e-5; };  // ~1 m
+  const GpxTrackPoint& a0 = a.points.front();
+  const GpxTrackPoint& b0 = b.points.front();
+  const GpxTrackPoint& a1 = a.points.back();
+  const GpxTrackPoint& b1 = b.points.back();
+  return near5(a0.lat, b0.lat) && near5(a0.lon, b0.lon) && near5(a1.lat, b1.lat) && near5(a1.lon, b1.lon) &&
+         std::fabs(a.distanceM - b.distanceM) <= 1.0 + 0.002 * std::max(a.distanceM, b.distanceM);
+}
+
+void thinImportedTrack(GpsTrackRecord& rec, double minStepM) {
+  if (rec.points.size() < 3 || minStepM <= 0.0) return;
+  std::vector<GpxTrackPoint> kept;
+  kept.reserve(rec.points.size() / 4 + 2);
+  kept.push_back(rec.points.front());
+  for (size_t i = 1; i + 1 < rec.points.size(); ++i) {
+    const GpxTrackPoint& p = rec.points[i];
+    const GpxTrackPoint& last = kept.back();
+    const double dLat = (p.lat - last.lat) * 111200.0;
+    const double dLon = (p.lon - last.lon) * 111200.0 * std::cos(p.lat * 0.017453292519943295);
+    if (std::hypot(dLat, dLon) >= minStepM || p.counted != last.counted || p.teleport != last.teleport) kept.push_back(p);
+  }
+  kept.push_back(rec.points.back());
+  rec.points = std::move(kept);
 }
 
 std::shared_ptr<std::vector<uint8_t>> buildRoadMixCategories(const RouteGraph& g, const World* world) {

@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"اپنی {budget} حد میں واپس پہنچنے کے لیے گھر روانہ ہوں (~{min} منٹ)۔",
 "gpsNav.returnHomeVoice":"گھر واپس جانے کا وقت ہے۔ متوقع وقت {min} منٹ ہے۔",
 "gpsNav.returnBufferMin":"واپسی تنبیہ کا مارجن (منٹ)",
-"saved.importGpxTrack":"طے شدہ ٹریک کے طور پر GPX درآمد",
+"saved.importGpxTrack":"GPX فائلیں چلے ہوئے ٹریک کے طور پر درآمد کریں",
 "saved.gpxTrackImported":"منفرد کوریج میں ٹریک شامل ہو گیا: {name}",
 "saved.driveIn3d":"3D میں چلائیں",
 "saved.exportBackup":"بیک اپ (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"منصوبہ ساز پہلے راستوں کو ان حصوں اور مقامات کی طرف موڑتا ہے؛ بہت سے امیدواروں میں سے بہترین چنتا ہے، اس لیے نتیجہ قریب ہوتا ہے، عین مطابق نہیں۔",
 "zone.mixMain":"مرکزی سڑکیں",
 "zone.mixOn":"سڑک کی قسم کے مطابق راستے ترتیب دیں (سلائیڈر)",
-"zone.mixSide":"عام گلیاں"
+"zone.mixSide":"عام گلیاں",
+"news.3_3_6.gpx":"GPX درآمد: کسی بھی تعداد میں GPX فائلیں (Strava، Komoot، OsmAnd) ایک ساتھ منتخب کریں؛ وہ پہلے سے چلی ہوئی گنی جاتی ہیں، دہرائی گئی فائلیں چھوڑ دی جاتی ہیں، اور نئے راستے طاقت کی ترتیب کے ساتھ ان سڑکوں سے دور رہتے ہیں۔",
+"saved.gpxManyImported":"{n} ٹریک ({km}) چلے ہوئے کے طور پر درآمد ہوئے؛ {dup} پہلے سے موجود، {bad} ناقابلِ مطالعہ",
+"zone.knownAvoid":"چلی ہوئی سڑکوں سے دور رہیں",
+"zone.knownHigh":"زیادہ",
+"zone.knownLow":"کم",
+"zone.knownNormal":"عام",
+"zone.knownOff":"بند"
 }

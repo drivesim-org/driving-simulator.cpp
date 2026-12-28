@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Tijd om naar huis te rijden (~{min} min) binnen je limiet van {budget}.",
 "gpsNav.returnHomeVoice":"Tijd om naar huis te gaan. Geschatte terugreis {min} minuten.",
 "gpsNav.returnBufferMin":"Waarschuwingsmarge terugweg (min)",
-"saved.importGpxTrack":"GPX importeren als gereden track",
+"saved.importGpxTrack":"GPX-bestanden importeren als gereden tracks",
 "saved.gpxTrackImported":"Track toegevoegd aan unieke dekking: {name}",
 "saved.driveIn3d":"Rijden in 3D",
 "saved.exportBackup":"Back-up (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"De planner stuurt de eerste routes naar deze aandelen en plekken; hij kiest de beste uit veel kandidaten, dus het resultaat is dichtbij, niet exact.",
 "zone.mixMain":"Hoofdstraten",
 "zone.mixOn":"Routes samenstellen op wegtype (schuifregelaars)",
-"zone.mixSide":"Zijstraten"
+"zone.mixSide":"Zijstraten",
+"news.3_3_6.gpx":"GPX-import: kies in één keer zoveel GPX-bestanden (Strava, Komoot, OsmAnd) als je wilt; ze tellen als al gereden, dubbele bestanden worden overgeslagen, en nieuwe routes mijden die wegen met een instelling voor hoe sterk.",
+"saved.gpxManyImported":"{n} tracks ({km}) geïmporteerd als gereden; {dup} al aanwezig, {bad} onleesbaar",
+"zone.knownAvoid":"Gereden wegen mijden",
+"zone.knownHigh":"Hoog",
+"zone.knownLow":"Laag",
+"zone.knownNormal":"Normaal",
+"zone.knownOff":"Uit"
 }

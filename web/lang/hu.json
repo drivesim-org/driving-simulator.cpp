@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Ideje hazaindulni (~{min} perc) a(z) {budget} keret betartásához.",
 "gpsNav.returnHomeVoice":"Ideje hazaindulni. Becsült hazaút {min} perc.",
 "gpsNav.returnBufferMin":"Hazaút figyelmeztetési tartalék (perc)",
-"saved.importGpxTrack":"GPX importálása bejárt útként",
+"saved.importGpxTrack":"GPX-fájlok importálása megtett nyomvonalakként",
 "saved.gpxTrackImported":"Útvonal hozzáadva az egyedi lefedettséghez: {name}",
 "saved.driveIn3d":"Vezetés 3D-ben",
 "saved.exportBackup":"Mentés (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"A tervező az első útvonalakat ezek felé az arányok és helyek felé tereli; sok jelölt közül a legjobbat választja, így az eredmény közeli, nem pontos.",
 "zone.mixMain":"Főutcák",
 "zone.mixOn":"Útvonalak összeállítása úttípus szerint (csúszkák)",
-"zone.mixSide":"Mellékutcák"
+"zone.mixSide":"Mellékutcák",
+"news.3_3_6.gpx":"GPX-import: válasszon tetszőleges számú GPX-fájlt (Strava, Komoot, OsmAnd) egyszerre; azok már megtettként számítanak, az ismétlődő fájlok kimaradnak, és az új útvonalak egy erősséget szabályzó beállítással távol maradnak ezektől az utaktól.",
+"saved.gpxManyImported":"{n} nyomvonal ({km}) importálva megtettként; {dup} már ott volt, {bad} olvashatatlan",
+"zone.knownAvoid":"Tartsa távol a megtett utaktól",
+"zone.knownHigh":"Magas",
+"zone.knownLow":"Alacsony",
+"zone.knownNormal":"Normál",
+"zone.knownOff":"Ki"
 }

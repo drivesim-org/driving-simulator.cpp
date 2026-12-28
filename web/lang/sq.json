@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Koha për t'u kthyer (~{min} min) brenda limitit {budget}.",
 "gpsNav.returnHomeVoice":"Koha për t'u kthyer në shtëpi. Kthimi i vlerësuar {min} minuta.",
 "gpsNav.returnBufferMin":"Margjina e paralajmërimit të kthimit (min)",
-"saved.importGpxTrack":"Importo GPX si gjurmë e kaluar",
+"saved.importGpxTrack":"Importo skedarët GPX si gjurmë të kaluara",
 "saved.gpxTrackImported":"Gjurma u shtua në mbulimin unik: {name}",
 "saved.driveIn3d":"Ngasje në 3D",
 "saved.exportBackup":"Rezervë (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Planifikuesi drejton itineraret e para drejt këtyre pjesëve dhe vendeve; zgjedh më të mirën mes shumë kandidatëve, prandaj rezultati është i afërt, jo i saktë.",
 "zone.mixMain":"Rrugët kryesore",
 "zone.mixOn":"Kompozo itineraret sipas llojit të rrugës (rrëshqitës)",
-"zone.mixSide":"Rrugët anësore"
+"zone.mixSide":"Rrugët anësore",
+"news.3_3_6.gpx":"Import GPX: zgjidh çdo numër skedarësh GPX (Strava, Komoot, OsmAnd) njëherësh; llogariten si tashmë të kaluara, skedarët e përsëritur anashkalohen, dhe itineraret e reja qëndrojnë larg atyre rrugëve me një cilësim se sa fuqishëm.",
+"saved.gpxManyImported":"U importuan {n} gjurmë ({km}) si të kaluara; {dup} tashmë aty, {bad} të palexueshme",
+"zone.knownAvoid":"Mbahu larg rrugëve të kaluara",
+"zone.knownHigh":"Lartë",
+"zone.knownLow":"Ulët",
+"zone.knownNormal":"Normal",
+"zone.knownOff":"Jo"
 }

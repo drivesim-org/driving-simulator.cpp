@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"该返程回家了（约 {min} 分钟），以便在 {budget} 限制内结束。",
 "gpsNav.returnHomeVoice":"该返程回家了。预计返程需要 {min} 分钟。",
 "gpsNav.returnBufferMin":"返程提醒提前量（分钟）",
-"saved.importGpxTrack":"将 GPX 导入为已走轨迹",
+"saved.importGpxTrack":"将 GPX 文件导入为已行驶轨迹",
 "saved.gpxTrackImported":"轨迹已计入不重复覆盖：{name}",
 "saved.driveIn3d":"在 3D 中重跑",
 "saved.exportBackup":"备份 (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"规划器会把前面的路线引向这些比例和位置；它从众多候选中挑出最佳者，所以结果只是接近，并不精确。",
 "zone.mixMain":"主干道",
 "zone.mixOn":"按道路类型组合路线（滑块）",
-"zone.mixSide":"普通街道"
+"zone.mixSide":"普通街道",
+"news.3_3_6.gpx":"GPX 导入：可一次选择任意数量的 GPX 文件（Strava、Komoot、OsmAnd）；它们计为已行驶，重复文件会被跳过，新路线会根据强度设置远离这些道路。",
+"saved.gpxManyImported":"已导入 {n} 条轨迹（{km}）为已行驶；{dup} 条已存在，{bad} 条无法读取",
+"zone.knownAvoid":"远离已行驶道路",
+"zone.knownHigh":"高",
+"zone.knownLow":"低",
+"zone.knownNormal":"正常",
+"zone.knownOff":"关"
 }

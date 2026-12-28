@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Čas vyrazit domů (~{min} min jízdy), abyste stihli limit {budget}.",
 "gpsNav.returnHomeVoice":"Čas vrátit se domů. Odhad návratu je {min} minut.",
 "gpsNav.returnBufferMin":"Rezerva upozornění na návrat (min)",
-"saved.importGpxTrack":"Importovat GPX jako projetou trasu",
+"saved.importGpxTrack":"Importovat soubory GPX jako projeté stopy",
 "saved.gpxTrackImported":"Trasa přidána do unikátního pokrytí: {name}",
 "saved.driveIn3d":"Jet ve 3D",
 "saved.exportBackup":"Záloha (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Plánovač vede první trasy k těmto podílům a místům; vybírá nejlepší z mnoha kandidátů, takže výsledek je blízký, ne přesný.",
 "zone.mixMain":"Hlavní ulice",
 "zone.mixOn":"Skládat trasy podle typu cesty (posuvníky)",
-"zone.mixSide":"Vedlejší ulice"
+"zone.mixSide":"Vedlejší ulice",
+"news.3_3_6.gpx":"Import GPX: vyberte libovolný počet souborů GPX (Strava, Komoot, OsmAnd) najednou; počítají se jako už projeté, opakované soubory se přeskočí a nové trasy se od těchto cest drží dál s nastavením, jak silně.",
+"saved.gpxManyImported":"Importováno {n} stop ({km}) jako projetých; {dup} už tam byly, {bad} nečitelných",
+"zone.knownAvoid":"Držet se dál od projetých cest",
+"zone.knownHigh":"Vysoká",
+"zone.knownLow":"Nízká",
+"zone.knownNormal":"Normální",
+"zone.knownOff":"Vypnuto"
 }

@@ -122,6 +122,11 @@ struct ZoneFilters {
   /** 3.3.5: The farm-road surface rule applies only to the first N routes of a multi-day plan (0 = to every route). */
   int trackSurfaceDays = 0;
   /**
+   * 3.3.6: How hard new routes keep away from roads already driven (own tracks, imported GPX files, earlier routes), in percent of the
+   * usual penalty: 0 = off, 100 = as before (multi-day plans), above 100 = also single tours avoid them.
+   */
+  int knownAvoidPct = 100;
+  /**
    * 3.3.6 (GitHub issue #17): compose the first `mixRoutes` routes of a multi-day plan by road type: wanted shares (percent, they
    * add up to 100) of farm roads, main roads and ordinary streets, and for each type where along the route it should lie
    * ("start" | "any" | "end").
@@ -144,6 +149,12 @@ struct RepeatTune {
   double weight = 1.0;
   double freeShare = 0.0;
 };
+
+/** 3.3.6: Is `a` the same ride as `b` (the same number of points, ends and length): importing a GPX file twice adds nothing. */
+bool sameImportedTrack(const GpsTrackRecord& a, const GpsTrackRecord& b);
+
+/** 3.3.6: Thin an imported track to one point per `minStepM` metres (always keeps the ends and the points where the time or the counted flag changes). */
+void thinImportedTrack(GpsTrackRecord& rec, double minStepM = 8.0);
 
 /** 3.3.6: Road type of every edge of `g` for the road-type mix: 0 farm road (highway=track), 1 main road, 2 ordinary street. */
 std::shared_ptr<std::vector<uint8_t>> buildRoadMixCategories(const RouteGraph& g, const World* world);

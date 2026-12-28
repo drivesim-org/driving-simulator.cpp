@@ -2402,6 +2402,50 @@ int main() {
     check(loadPlannerSettings().rideProfile == "mainFirst", "3.3.5 main-streets-first ride style survives the settings roundtrip");
   }
 
+  std::printf("  3.3.6 imported GPX tracks: duplicates, thinning, keeping away from driven roads\n");
+  {
+    GpsTrackRecord ta;
+    ta.distanceM = 400.0;
+    for (int i = 0; i <= 400; ++i) {
+      GpxTrackPoint p;
+      p.lat = 51.25 + i * 9e-6;  // ~1 m per point
+      p.lon = 9.40;
+      p.counted = true;
+      ta.points.push_back(p);
+    }
+    GpsTrackRecord tb = ta;
+    check(sameImportedTrack(ta, tb), "3.3.6 the same GPX ride imported twice is recognised");
+    tb.points.back().lat += 0.001;
+    tb.distanceM = 520.0;
+    check(!sameImportedTrack(ta, tb), "3.3.6 a different ride is not taken for a duplicate");
+    GpsTrackRecord thin = ta;
+    thinImportedTrack(thin, 8.0);
+    check(thin.points.size() < 80 && thin.points.size() > 40 && thin.points.front().lat == ta.points.front().lat &&
+              thin.points.back().lat == ta.points.back().lat,
+          "3.3.6 imported tracks are thinned to about one point per 8 m, ends kept (" + std::to_string(thin.points.size()) + " points)");
+
+    // how strongly new routes keep away from roads already driven is configurable
+    std::vector<uint8_t> knownMask(static_cast<size_t>(g.n) >> 1, 0);
+    check(syn.arterialEdge >= 0, "3.3.6 grid has an arterial");
+    if (syn.arterialEdge >= 0) {
+      knownMask[static_cast<size_t>(syn.arterialEdge)] = 1;
+      ZoneFilters kf = defaultFiltersForTransport("bicycle");
+      const auto riskWith = [&](int pct) {
+        kf.knownAvoidPct = pct;
+        const TourOptions o = buildTransportTourOptions(g, world, kf, "bicycle", BikeSafetyConfig{}, "strict", &knownMask);
+        return o.wayRisk ? o.wayRisk(syn.arterialEdge * 2) : -1.0;
+      };
+      const double rOff = riskWith(0), rNormal = riskWith(100), rHigh = riskWith(250);
+      check(rOff >= 0.0 && rHigh > rNormal + 1e-9 && rNormal <= rOff + 1e-9,
+            "3.3.6 single tours keep away from driven roads only when asked (off " + std::to_string(rOff) + ", normal " + std::to_string(rNormal) +
+                ", high " + std::to_string(rHigh) + ")");
+    }
+    PlannerSettings pk = loadPlannerSettings();
+    pk.filters.knownAvoidPct = 250;
+    savePlannerSettings(pk);
+    check(loadPlannerSettings().filters.knownAvoidPct == 250, "3.3.6 the keep-away strength roundtrips through the planner settings");
+  }
+
   std::printf("  3.3.6 road-type mix (sliders) of the first routes\n");
   {
     const std::shared_ptr<std::vector<uint8_t>> cats = buildRoadMixCategories(g, world);

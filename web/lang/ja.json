@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"{budget} 以内に戻るため帰宅を開始してください（約 {min} 分）。",
 "gpsNav.returnHomeVoice":"帰宅する時間です。帰宅まで約 {min} 分です。",
 "gpsNav.returnBufferMin":"帰宅通知の余裕時間（分）",
-"saved.importGpxTrack":"走行済みトラックとしてGPX読込",
+"saved.importGpxTrack":"GPXファイルを走行済みトラックとしてインポート",
 "saved.gpxTrackImported":"ユニーク達成にトラックを追加: {name}",
 "saved.driveIn3d":"3Dで走行",
 "saved.exportBackup":"バックアップ (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"プランナーは最初のルートをこの割合と位置へ導きます。多くの候補から最適なものを選ぶため、結果は近いものの完全一致ではありません。",
 "zone.mixMain":"幹線道路",
 "zone.mixOn":"道路の種類でルートを組み合わせる (スライダー)",
-"zone.mixSide":"細い道"
+"zone.mixSide":"細い道",
+"news.3_3_6.gpx":"GPXインポート：GPXファイル (Strava、Komoot、OsmAnd) を何個でもまとめて選べます。走行済みとして扱われ、重複ファイルはスキップされ、新しいルートは強さの設定に従ってそれらの道路を避けます。",
+"saved.gpxManyImported":"{n}件のトラック ({km}) を走行済みとしてインポートしました。既存 {dup}件、読めない {bad}件",
+"zone.knownAvoid":"走行済み道路を避ける",
+"zone.knownHigh":"強",
+"zone.knownLow":"弱",
+"zone.knownNormal":"標準",
+"zone.knownOff":"オフ"
 }

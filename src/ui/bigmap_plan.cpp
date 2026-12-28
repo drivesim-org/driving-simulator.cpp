@@ -2966,6 +2966,7 @@ std::string BigMap::buildBatchBaseSignature(bool forceCity50) const {
                     (f.includeService ? 64 : 0) | (f.includeTracks ? 128 : 0) | (f.includeParkingAisles ? 256 : 0) |
                     (f.strictEdgeOverlapMatch ? 512 : 0) | (f.stitchDisconnectedStubs ? 1024 : 0) |
                     (f.allowOneWayDeadEndUturn ? 2048 : 0) | (f.includeMotorRestrictedForBike ? 4096 : 0) | (f.mainViaSidewalk ? 8192 : 0) | (f.trackSurface == "avoidSoft" ? 16384 : 0) | (f.trackSurface == "pavedOnly" ? 32768 : 0);
+  sig += "|KV" + std::to_string(f.knownAvoidPct);
   if (f.mixOn)
     sig += "|MX" + std::to_string(f.mixFarmPct) + ":" + std::to_string(f.mixMainPct) + ":" + std::to_string(f.mixSidePct) + f.mixFarmAt + f.mixMainAt +
            f.mixSideAt + std::to_string(f.mixRoutes);
@@ -5140,6 +5141,28 @@ void BigMap::fillPlanZone(const dom::El& body, const dom::El& go) {
       filtBox.append(scRow);
     }
   }
+  // 3.3.6: how hard new routes keep away from roads already driven (own tracks, imported GPX files)
+  {
+    El kvRow = el("div", "bm-tour-presets");
+    kvRow.append(el("small", "", t("zone.knownAvoid") + ":"));
+    struct KvChip {
+      int pct;
+      const char* key;
+    };
+    const KvChip kvChips[] = {{0, "zone.knownOff"}, {50, "zone.knownLow"}, {100, "zone.knownNormal"}, {250, "zone.knownHigh"}};
+    for (const KvChip& kc : kvChips) {
+      const int pct = kc.pct;
+      El chip = el("button", plannerCfg.filters.knownAvoidPct == pct ? "bm-chip on" : "bm-chip", t(kc.key));
+      chip.type("button");
+      chip.onclick([this, pct] {
+        plannerCfg.filters.knownAvoidPct = pct;
+        savePlannerSettings(plannerCfg);
+        fillPlan();
+      });
+      kvRow.append(chip);
+    }
+    filtBox.append(kvRow);
+  }
   // 3.3.6 (issue #17): compose the first routes by road type: sliders for the shares, where each type lies, how many routes
   {
     El mixBox = el("div", "bm-mix");
@@ -6331,28 +6354,51 @@ void BigMap::fillPlanSaved(const dom::El& body, const dom::El& go) {
   importTrkBtn.onclick([this] {
     const std::shared_ptr<bool> guard = alive;
     auto task = [this, guard]() -> Task<void> {
-      std::optional<std::string> xml;
-      std::string fname = "Imported Track";
+      // 3.3.6: any number of GPX files at once (a Strava / Komoot export); every ride counts as driven
+      std::vector<std::pair<std::string, std::string>> files;  // name, xml
       if (host.pickGpxFile) {
-        xml = co_await host.pickGpxFile();
+        std::optional<std::string> one = co_await host.pickGpxFile();
+        if (one && !one->empty()) files.emplace_back("Imported Track", std::move(*one));
       } else {
-        auto picked = co_await plat::pickFile(".gpx,application/gpx+xml,text/xml");
-        if (picked && !picked->bytes.empty()) {
-          fname = picked->name;
-          xml = std::string(picked->bytes.begin(), picked->bytes.end());
+        std::vector<plat::ChosenFile> picked = co_await plat::pickFiles(".gpx,application/gpx+xml,text/xml", false, 0, "\\.gpx$");
+        for (const plat::ChosenFile& f : picked) {
+          if (f.bytes.empty()) continue;
+          std::string title = f.name;
+          if (const size_t slash = title.find_last_of('/'); slash != std::string::npos) title = title.substr(slash + 1);
+          if (title.size() > 4 && (title.compare(title.size() - 4, 4, ".gpx") == 0 || title.compare(title.size() - 4, 4, ".GPX") == 0)) title.resize(title.size() - 4);
+          files.emplace_back(title, std::string(f.bytes.begin(), f.bytes.end()));
         }
       }
-      if (!*guard || !xml || xml->empty()) co_return;
-      const GpxDocument doc = parseGpx(*xml);
-      auto rec = RealWorldNavigator::fromGpx(doc, fname, plannerCfg.transport);
-      if (!rec) {
-        planStatusMsg = t("saved.gpxFail");
-        fillPlan();
-        co_return;
+      if (!*guard || files.empty()) co_return;
+      std::vector<GpsTrackRecord> have = loadGpsTracks();
+      int added = 0, duplicates = 0, unreadable = 0;
+      double metres = 0.0;
+      for (const auto& [title, xml] : files) {
+        const GpxDocument doc = parseGpx(xml);
+        std::optional<GpsTrackRecord> rec = RealWorldNavigator::fromGpx(doc, title, plannerCfg.transport);
+        if (!rec) {
+          ++unreadable;
+          continue;
+        }
+        thinImportedTrack(*rec, 8.0);
+        bool same = false;
+        for (const GpsTrackRecord& h : have)
+          if (sameImportedTrack(*rec, h)) {
+            same = true;
+            break;
+          }
+        if (same) {
+          ++duplicates;
+          continue;
+        }
+        saveGpsTrack(*rec);
+        have.push_back(*rec);
+        ++added;
+        metres += rec->distanceM;
       }
-      saveGpsTrack(*rec);
       refreshCoverageCache();
-      planStatusMsg = t("saved.gpxTrackImported", {{"name", rec->title}});
+      planStatusMsg = t("saved.gpxManyImported", {{"n", std::to_string(added)}, {"km", fmtKm(metres, host.lang())},
+                                                  {"dup", std::to_string(duplicates)}, {"bad", std::to_string(unreadable)}});
       fillPlan();
       redraw();
     };

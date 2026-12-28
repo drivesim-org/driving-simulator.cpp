@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"E timpul să te întorci acasă (~{min} min) pentru limita de {budget}.",
 "gpsNav.returnHomeVoice":"E timpul să te întorci acasă. Întoarcere estimată {min} minute.",
 "gpsNav.returnBufferMin":"Marjă avertizare întoarcere (min)",
-"saved.importGpxTrack":"Importă GPX ca traseu parcurs",
+"saved.importGpxTrack":"Importă fișiere GPX ca trasee parcurse",
 "saved.gpxTrackImported":"Traseu adăugat la acoperirea unică: {name}",
 "saved.driveIn3d":"Condu în 3D",
 "saved.exportBackup":"Backup (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Planificatorul direcționează primele rute spre aceste proporții și locuri; alege cea mai bună dintre multe candidate, așa că rezultatul este apropiat, nu exact.",
 "zone.mixMain":"Străzi principale",
 "zone.mixOn":"Compune rute după tipul de drum (glisoare)",
-"zone.mixSide":"Străzi laterale"
+"zone.mixSide":"Străzi laterale",
+"news.3_3_6.gpx":"Import GPX: alege oricâte fișiere GPX (Strava, Komoot, OsmAnd) deodată; contează ca deja parcurse, fișierele duplicate sunt sărite, iar rutele noi stau departe de acele drumuri cu o setare a intensității.",
+"saved.gpxManyImported":"{n} trasee ({km}) importate ca parcurse; {dup} deja existau, {bad} ilizibile",
+"zone.knownAvoid":"Ține-te departe de drumurile parcurse",
+"zone.knownHigh":"Ridicat",
+"zone.knownLow":"Scăzut",
+"zone.knownNormal":"Normal",
+"zone.knownOff":"Oprit"
 }

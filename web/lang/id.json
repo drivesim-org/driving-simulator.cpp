@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Waktunya pulang (~{min} mnt) agar selesai dalam batas {budget}.",
 "gpsNav.returnHomeVoice":"Waktunya pulang ke rumah. Perkiraan perjalanan {min} menit.",
 "gpsNav.returnBufferMin":"Margin peringatan pulang (mnt)",
-"saved.importGpxTrack":"Impor GPX sebagai trek tercapai",
+"saved.importGpxTrack":"Impor file GPX sebagai trek yang sudah dilalui",
 "saved.gpxTrackImported":"Trek ditambahkan ke cakupan unik: {name}",
 "saved.driveIn3d":"Kendarai di 3D",
 "saved.exportBackup":"Cadangan (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Perencana mengarahkan rute pertama ke porsi dan tempat ini; ia memilih yang terbaik dari banyak kandidat, jadi hasilnya mendekati, bukan persis.",
 "zone.mixMain":"Jalan utama",
 "zone.mixOn":"Susun rute menurut jenis jalan (penggeser)",
-"zone.mixSide":"Jalan kecil"
+"zone.mixSide":"Jalan kecil",
+"news.3_3_6.gpx":"Impor GPX: pilih berapa pun file GPX (Strava, Komoot, OsmAnd) sekaligus; semuanya dihitung sudah dilalui, file berulang dilewati, dan rute baru menjauhi jalan tersebut dengan pengaturan seberapa kuat.",
+"saved.gpxManyImported":"{n} trek ({km}) diimpor sebagai dilalui; {dup} sudah ada, {bad} tidak terbaca",
+"zone.knownAvoid":"Jauhi jalan yang sudah dilalui",
+"zone.knownHigh":"Tinggi",
+"zone.knownLow":"Rendah",
+"zone.knownNormal":"Normal",
+"zone.knownOff":"Mati"
 }

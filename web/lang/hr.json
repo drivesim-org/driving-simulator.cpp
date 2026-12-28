@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Vrijeme za povratak kući (~{min} min) unutar ograničenja od {budget}.",
 "gpsNav.returnHomeVoice":"Vrijeme je za povratak kući. Procijenjeni povratak je {min} minuta.",
 "gpsNav.returnBufferMin":"Rezerva upozorenja za povratak (min)",
-"saved.importGpxTrack":"Uvezi GPX kao prijeđeni trag",
+"saved.importGpxTrack":"Uvezi GPX datoteke kao prijeđene tragove",
 "saved.gpxTrackImported":"Trag dodan u jedinstvenu pokrivenost: {name}",
 "saved.driveIn3d":"Vozi u 3D",
 "saved.exportBackup":"Sigurnosna kopija (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Planer usmjerava prve rute prema tim udjelima i mjestima; bira najboljeg od mnogo kandidata, pa je rezultat približan, ne točan.",
 "zone.mixMain":"Glavne ulice",
 "zone.mixOn":"Sastavi rute po vrsti ceste (klizači)",
-"zone.mixSide":"Sporedne ulice"
+"zone.mixSide":"Sporedne ulice",
+"news.3_3_6.gpx":"Uvoz GPX: odaberi bilo koji broj GPX datoteka (Strava, Komoot, OsmAnd) odjednom; računaju se kao već prijeđene, ponovljene datoteke se preskaču, a nove rute se drže podalje od tih cesta uz postavku koliko snažno.",
+"saved.gpxManyImported":"Uvezeno {n} tragova ({km}) kao prijeđenih; {dup} već postoji, {bad} nečitljivih",
+"zone.knownAvoid":"Kloni se prijeđenih cesta",
+"zone.knownHigh":"Visoko",
+"zone.knownLow":"Nisko",
+"zone.knownNormal":"Normalno",
+"zone.knownOff":"Isključeno"
 }

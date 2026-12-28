@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Il est temps de rentrer (~{min} min) pour respecter la limite de {budget}.",
 "gpsNav.returnHomeVoice":"Il est temps de rentrer à la maison. Retour estimé à {min} minutes.",
 "gpsNav.returnBufferMin":"Marge d'alerte de retour (min)",
-"saved.importGpxTrack":"Importer GPX comme trace parcourue",
+"saved.importGpxTrack":"Importer des fichiers GPX comme traces parcourues",
 "saved.gpxTrackImported":"Trace ajoutée à la couverture unique : {name}",
 "saved.driveIn3d":"Conduire en 3D",
 "saved.exportBackup":"Sauvegarde (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Le planificateur oriente les premiers itinéraires vers ces parts et ces emplacements ; il choisit le meilleur parmi de nombreux candidats, le résultat est donc proche, sans être exact.",
 "zone.mixMain":"Rues principales",
 "zone.mixOn":"Composer les itinéraires par type de route (curseurs)",
-"zone.mixSide":"Rues secondaires"
+"zone.mixSide":"Rues secondaires",
+"news.3_3_6.gpx":"Import GPX : choisissez autant de fichiers GPX (Strava, Komoot, OsmAnd) que vous voulez en une fois ; ils comptent comme déjà parcourus, les fichiers en double sont ignorés, et les nouveaux itinéraires évitent ces routes avec un réglage de la force.",
+"saved.gpxManyImported":"{n} traces ({km}) importées comme parcourues ; {dup} déjà présentes, {bad} illisibles",
+"zone.knownAvoid":"Éviter les routes parcourues",
+"zone.knownHigh":"Élevé",
+"zone.knownLow":"Faible",
+"zone.knownNormal":"Normal",
+"zone.knownOff":"Désactivé"
 }

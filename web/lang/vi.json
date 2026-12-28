@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"Đã đến lúc về nhà (~{min} phút) để kịp giới hạn {budget}.",
 "gpsNav.returnHomeVoice":"Đã đến lúc về nhà. Thời gian về dự kiến {min} phút.",
 "gpsNav.returnBufferMin":"Biên độ cảnh báo về nhà (phút)",
-"saved.importGpxTrack":"Nhập GPX làm lộ trình đã đi",
+"saved.importGpxTrack":"Nhập tệp GPX làm vệt đã chạy",
 "saved.gpxTrackImported":"Đã thêm lộ trình vào đường đã phủ: {name}",
 "saved.driveIn3d":"Lái thử 3D",
 "saved.exportBackup":"Sao lưu (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"Công cụ lập kế hoạch hướng các tuyến đầu về các tỷ lệ và vị trí này; nó chọn phương án tốt nhất trong nhiều ứng viên, nên kết quả chỉ gần đúng, không chính xác tuyệt đối.",
 "zone.mixMain":"Đường chính",
 "zone.mixOn":"Soạn tuyến theo loại đường (thanh trượt)",
-"zone.mixSide":"Đường nhỏ"
+"zone.mixSide":"Đường nhỏ",
+"news.3_3_6.gpx":"Nhập GPX: chọn bao nhiêu tệp GPX (Strava, Komoot, OsmAnd) cùng lúc cũng được; chúng được tính là đã chạy, tệp trùng bị bỏ qua, và tuyến mới tránh xa những con đường đó với thiết lập mức độ mạnh.",
+"saved.gpxManyImported":"Đã nhập {n} vệt ({km}) là đã chạy; {dup} đã có sẵn, {bad} không đọc được",
+"zone.knownAvoid":"Tránh xa đường đã chạy",
+"zone.knownHigh":"Cao",
+"zone.knownLow":"Thấp",
+"zone.knownNormal":"Bình thường",
+"zone.knownOff":"Tắt"
 }

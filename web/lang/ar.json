@@ -3672,7 +3672,7 @@
 "gpsNav.returnHomeAlert":"حان وقت العودة للبيت (~{min} دقيقة) للانتهاء ضمن حد {budget}.",
 "gpsNav.returnHomeVoice":"حان وقت العودة للبيت. مدة العودة المقدرة {min} دقيقة.",
 "gpsNav.returnBufferMin":"هامش تنبيه العودة (دقيقة)",
-"saved.importGpxTrack":"استيراد GPX كمسار مقطوع",
+"saved.importGpxTrack":"استيراد ملفات GPX كمسارات مقطوعة",
 "saved.gpxTrackImported":"تم استيراد المسار إلى التغطية الفريدة: {name}",
 "saved.driveIn3d":"القيادة ثلاثية الأبعاد 3D",
 "saved.exportBackup":"نسخ احتياطي (JSON)",
@@ -4053,5 +4053,12 @@
 "zone.mixHint":"يوجّه المخطط المسارات الأولى نحو هذه الحصص والأماكن؛ يختار الأفضل من بين مرشحين كثيرين، لذا تكون النتيجة قريبة وليست دقيقة.",
 "zone.mixMain":"الشوارع الرئيسية",
 "zone.mixOn":"تركيب المسارات حسب نوع الطريق (منزلقات)",
-"zone.mixSide":"الشوارع الفرعية"
+"zone.mixSide":"الشوارع الفرعية",
+"news.3_3_6.gpx":"استيراد GPX: اختر أي عدد من ملفات GPX (Strava وKomoot وOsmAnd) دفعة واحدة؛ تُحتسب كمقطوعة مسبقًا، والملفات المكررة تُتخطى، والمسارات الجديدة تبتعد عن تلك الطرق مع إعداد لمدى القوة.",
+"saved.gpxManyImported":"تم استيراد {n} مسارات ({km}) كمقطوعة؛ {dup} موجودة مسبقًا، {bad} غير مقروءة",
+"zone.knownAvoid":"الابتعاد عن الطرق المقطوعة",
+"zone.knownHigh":"مرتفع",
+"zone.knownLow":"منخفض",
+"zone.knownNormal":"عادي",
+"zone.knownOff":"إيقاف"
 }
